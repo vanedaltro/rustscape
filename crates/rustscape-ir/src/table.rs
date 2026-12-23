@@ -6,6 +6,12 @@
 //! exactly at a breakpoint is that of the piece above it, and at the last
 //! breakpoint that of the piece below it. Between the simplices of scattered
 //! data it is that of one of the adjacent pieces, always the same one.
+//!
+//! Passing a breakpoint is not an event. The error control of the solver
+//! shortens the steps around a kink by itself. Compared with events at the
+//! breakpoints this takes about as many steps for the same tolerance, and
+//! tables with many breakpoints do not interrupt the run at each of them. A
+//! model that needs a located kink can use a condition instead.
 
 mod delaunay;
 mod gridded;

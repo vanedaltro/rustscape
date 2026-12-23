@@ -9,6 +9,7 @@
 //! from them, one [`Block`] after another.
 
 mod alias;
+mod checks;
 mod compiled;
 mod diagnose;
 mod fold;
@@ -24,7 +25,7 @@ mod tear;
 pub use compiled::{CompiledModel, Mode, Options, compile};
 pub use fold::simplify;
 pub use reduce::Selection;
-pub use runtime::{EventPlan, IntegralPlan, NominalSource, Runtime, Target};
+pub use runtime::{Check, EventPlan, IntegralPlan, NominalSource, Runtime, Stage, Subject, Target};
 pub use scalar::{Host, InputDerivative, Point, Symbol, SymbolId, SymbolKind};
 pub use statistics::{Entry, Statistics};
 pub use system::{State, System};

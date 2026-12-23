@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_ir::{
-    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Severity,
+    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, Environment, ExprId, Graph, HostFunction, HostId, Op,
+    Partial, Severity, Table,
 };
 
 use crate::fold::{binary, simplify};
@@ -229,6 +230,7 @@ impl Index {
         }
         let point = generic_point(symbols, nominal);
         let point = Point { time: 0.1, symbols: &point, parameters, host: None };
+        let point = Typical(point);
         for block in incidence.blocks(&pairs) {
             let mut list = Vec::new();
             for &row in &block {
@@ -273,7 +275,7 @@ impl Index {
         &self,
         graph: &Graph,
         symbols: &Symbols,
-        point: &Point,
+        point: &impl Environment<f64>,
         weight: &impl Fn(SymbolId) -> f64,
         tolerance: f64,
     ) -> Option<(BTreeSet<SymbolId>, f64)> {
@@ -285,7 +287,7 @@ impl Index {
         &self,
         graph: &Graph,
         symbols: &Symbols,
-        point: &Point,
+        point: &impl Environment<f64>,
         weight: &impl Fn(SymbolId) -> f64,
         chosen: &BTreeSet<SymbolId>,
     ) -> f64 {
@@ -299,7 +301,7 @@ impl Index {
         &self,
         graph: &Graph,
         symbols: &Symbols,
-        point: &Point,
+        point: &impl Environment<f64>,
         weight: &impl Fn(SymbolId) -> f64,
         tolerance: f64,
         allowed: Option<&BTreeSet<SymbolId>>,
@@ -413,6 +415,25 @@ fn search(
         }
     }
     (rows, unknowns, None)
+}
+
+/// A generic point at which tables have slopes of typical size. Their actual
+/// slope there says nothing: the point may lie outside the data, where a table
+/// can be constant.
+pub(crate) struct Typical<'a>(pub Point<'a>);
+
+impl Environment<f64> for Typical<'_> {
+    fn atom(&self, graph: &Graph, atom: &Op, element: u32) -> f64 {
+        self.0.atom(graph, atom, element)
+    }
+
+    fn call(&self, host: HostId, arguments: &[f64]) -> f64 {
+        self.0.call(host, arguments)
+    }
+
+    fn lookup(&self, table: &Table, partial: Partial, _point: &[f64]) -> f64 {
+        table.typical(partial)
+    }
 }
 
 /// Values of typical size with no special relation to each other, so that
