@@ -10,8 +10,9 @@ use std::sync::Arc;
 use rustscape_compile::{Mode, SymbolId, System};
 use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Severity, Trigger};
 
+use crate::delay::REPEATS;
 use crate::diagnose::error;
-use crate::impulse::Balance;
+use crate::impulse::{Balance, Landing};
 use crate::integrate::as_float;
 use crate::simulator::{Outcome, ROUNDS, Simulator};
 use crate::start::{Rules, Saved, Wish};
@@ -270,7 +271,9 @@ impl Simulator {
         let mut first = true;
         // Whether the active modes are not in the results yet.
         let mut unseen = false;
-        for _ in 0..=self.settings.micro_step_limit {
+        // Shaped signals follow events; they do not count as events themselves.
+        let (mut events, mut shaped) = (0, 0);
+        while events.max(shaped) <= self.settings.micro_step_limit {
             let due = self.due(false);
             if !due.causes.is_empty() || first {
                 if unseen && self.sampling == Sampling::Steps {
@@ -281,6 +284,7 @@ impl Simulator {
                 if first {
                     self.move_cursors()?;
                 }
+                events += usize::from(!due.causes.is_empty());
                 self.commit(&due);
                 let changed = self.reconcile(self.settings.conserve_impulses)?;
                 if changed || !due.causes.is_empty() {
@@ -288,6 +292,7 @@ impl Simulator {
                 }
                 first = false;
             } else if self.shape(&slopes)? {
+                shaped += 1;
                 level = None;
                 slopes.clear();
                 self.reconcile(self.settings.conserve_impulses)?;
@@ -324,6 +329,7 @@ impl Simulator {
             } else {
                 self.settle(index)?;
             }
+            self.settle_delays(index)?;
             let values = &self.state.values;
             let plan = self.plan(index);
             // Exactly at a threshold, rounding can make a condition alternate
@@ -348,6 +354,21 @@ impl Simulator {
                 return if first { Ok(moved) } else { Err(vec![self.undecided()]) };
             }
             seen.push((mode, self.state.held.clone(), self.state.values.clone()));
+        }
+        Err(vec![self.undecided()])
+    }
+
+    /// Solves again as long as a delay that jumped reads another part of the
+    /// past than before.
+    fn settle_delays(&mut self, index: usize) -> Outcome<()> {
+        for _ in 0..REPEATS {
+            if !self.move_cursors()? {
+                return Ok(());
+            }
+            let mut values = std::mem::take(&mut self.state.values);
+            self.fill_known(&mut values);
+            self.state.values = values;
+            self.settle(index)?;
         }
         Err(vec![self.undecided()])
     }
@@ -385,20 +406,19 @@ impl Simulator {
         let mut balance = self.balances[position].1.take();
         let found = balance.as_mut().and_then(|balance| {
             let context = crate::plan::Context { fixed: &[], ..self.context() };
-            balance.solve(&context, &before[..count])
+            balance.solve(&context, &before[..count], 2.0 * self.settings.event_tolerance)
         });
         self.balances[position].1 = balance;
         if let Some(found) = found {
             let fallback = self.state.values.clone();
-            for (symbol, value) in &found {
-                self.state.values[*symbol] = *value;
+            for new in &found {
+                self.state.values[new.symbol] = new.value;
             }
             self.settle(index)?;
             // The solver may integrate other variables than the model does.
-            let kept = |(k, value): &(usize, f64)| {
-                let size = self.model.scaling(self.model.symbol_at(*k)).0;
-                !moved.contains(k)
-                    || (self.state.values[*k] - value).abs() <= 1e-9 * (value.abs() + size)
+            let kept = |new: &Landing| {
+                !moved.contains(&new.symbol)
+                    || (self.state.values[new.symbol] - new.value).abs() <= new.tolerance
             };
             if found.iter().all(kept) {
                 return Ok(());
@@ -441,11 +461,11 @@ impl Simulator {
 
     // --- Messages
 
-    /// What was involved most recently, each once and in the order of the
-    /// model.
-    fn causes(&self) -> Vec<(String, Origin)> {
+    /// What was involved in the last `count` things that happened, each once
+    /// and in the order of the model.
+    fn causes(&self, count: usize) -> Vec<(String, Origin)> {
         let model = self.model.model();
-        let mut causes: Vec<Cause> = self.recent.iter().copied().collect();
+        let mut causes: Vec<Cause> = self.recent.iter().rev().take(count).copied().collect();
         causes.sort_unstable();
         causes.dedup();
         let text = |id: ExprId| model.expression_text(id).unwrap_or_else(|| "...".to_owned());
@@ -489,7 +509,8 @@ impl Simulator {
             "an event must make its own condition false; also ask for the direction of movement, \
              or add hysteresis",
         );
-        for (label, origin) in self.causes() {
+        // Each micro-step has a cause, so older ones belong to earlier moments.
+        for (label, origin) in self.causes(limit) {
             message = message.at(&origin, label);
         }
         message
@@ -499,7 +520,7 @@ impl Simulator {
         let time = self.state.time;
         let mut message = error(format!("the conditions of this model never settle at {time} s"))
             .help("a condition may depend on the result of its own choice; add hysteresis");
-        for (label, origin) in self.causes() {
+        for (label, origin) in self.causes(REMEMBERED) {
             message = message.at(&origin, label);
         }
         let plan = self.plan(self.current());

@@ -3,12 +3,13 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use rustscape_compile::{Host, SymbolId, SymbolKind, System, simplify};
+use rustscape_compile::{Host, Runtime, SymbolId, SymbolKind, System, simplify};
 use rustscape_ir::{DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, Model, Op, UnaryOp};
 
 use crate::constrained::{Constrained, symbols_in, variable};
 use crate::diagnose::{error, largest};
 use crate::linear::{LinearSolver, Pattern, solver};
+use crate::signals::operands;
 use crate::tape::{Inputs, Tape};
 
 /// Everything expressions depend on except the symbols.
@@ -78,9 +79,10 @@ pub(crate) struct Plan {
     pattern: Pattern,
     eliminated: Tape,
     eliminated_symbols: Vec<usize>,
-    /// For each delay, whether its input depends only on integrated variables
-    /// and not on what jumps together with delayed signals.
-    pub smooth: Vec<bool>,
+    /// Input, delay and maximum of each delay, with conditions held.
+    pub delays: Tape,
+    /// For each delay, how signals from outside act on its input.
+    pub influences: Vec<Influence>,
 }
 
 /// Factors for one plan, which change with the step size.
@@ -180,35 +182,80 @@ impl Derivatives {
     }
 }
 
-/// Finds which expressions depend only on states and on unknowns that have
-/// nothing to do with signals from outside.
-fn smooth(system: &System, roots: &[ExprId]) -> Vec<bool> {
+/// How the input of a delay depends on signals from outside the equations, such
+/// as other delayed ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Influence {
+    Nothing,
+    /// Only through variables that are integrated, so that it is smoother than
+    /// these signals.
+    Integrated,
+    /// It can jump together with them.
+    Direct,
+}
+
+/// Finds the influence of signals from outside on expressions.
+fn influences(system: &System, roots: &[ExprId]) -> Vec<Influence> {
     if roots.is_empty() {
         return Vec::new();
     }
-    let kind = |k: usize| system.symbol(system.symbol_at(k)).kind;
-    let mut rough: Vec<bool> =
-        (0..system.symbol_count()).map(|k| kind(k) == SymbolKind::External).collect();
-    let mut unknown = vec![false; system.symbol_count()];
+    let count = system.symbol_count();
+    let mut unknown = vec![false; count];
     system.unknowns().iter().for_each(|id| unknown[id.index()] = true);
-    let rows: Vec<Vec<usize>> =
+    let mut rows: Vec<Vec<usize>> =
         system.equations().iter().map(|row| symbols_in(system.graph(), *row)).collect();
-    loop {
-        let mut spread = false;
-        for row in &rows {
-            if row.iter().any(|k| rough[*k]) {
-                for &k in row {
-                    spread |= unknown[k] && !rough[k];
-                    rough[k] |= unknown[k];
+    for (id, definition) in system.eliminated() {
+        unknown[id.index()] = true;
+        let mut row = symbols_in(system.graph(), *definition);
+        row.push(id.index());
+        rows.push(row);
+    }
+    let mut users = vec![Vec::new(); count];
+    for (row, symbols) in rows.iter().enumerate() {
+        for k in symbols {
+            users[*k].push(row);
+        }
+    }
+    let mut integral = vec![None; count];
+    for state in system.states() {
+        integral[state.derivative.index()] = Some(state.symbol.index());
+    }
+    // Everything reached from outside, with or without passing integrals.
+    let spread = |integrate: bool| {
+        let outside = |k: usize| system.symbol(system.symbol_at(k)).kind == SymbolKind::External;
+        let mut reached: Vec<bool> = (0..count).map(outside).collect();
+        let mut pending: Vec<usize> = (0..count).filter(|k| reached[*k]).collect();
+        let mut visited = vec![false; rows.len()];
+        while let Some(symbol) = pending.pop() {
+            let mut reach = |k: usize| {
+                if !std::mem::replace(&mut reached[k], true) {
+                    pending.push(k);
+                }
+            };
+            if integrate {
+                integral[symbol].into_iter().for_each(&mut reach);
+            }
+            for &row in &users[symbol] {
+                if !std::mem::replace(&mut visited[row], true) {
+                    rows[row].iter().filter(|k| unknown[**k]).for_each(|k| reach(*k));
                 }
             }
         }
-        if !spread {
-            break;
-        }
-    }
+        reached
+    };
+    let (direct, any) = (spread(false), spread(true));
     let (graph, roots) = system.express(roots);
-    roots.iter().map(|root| symbols_in(&graph, *root).iter().all(|k| !rough[*k])).collect()
+    let influence = |root: &ExprId| {
+        let symbols = symbols_in(&graph, *root);
+        if symbols.iter().any(|k| direct[*k]) {
+            Influence::Direct
+        } else if symbols.iter().any(|k| any[*k]) {
+            Influence::Integrated
+        } else {
+            Influence::Nothing
+        }
+    };
+    roots.iter().map(influence).collect()
 }
 
 impl Plan {
@@ -216,12 +263,22 @@ impl Plan {
         system: &Arc<System>,
         model: &Model,
         parameters: usize,
-        delayed: &[ExprId],
+        runtime: &Runtime,
     ) -> Result<(Self, Factors), Diagnostic> {
-        let mut graph = system.graph().clone();
+        let delays: Vec<ExprId> =
+            runtime.delays.iter().flat_map(|d| [d.input, d.delay, d.maximum]).collect();
+        // Operands of operators may depend on conditions of replaced unknowns.
+        let operands = operands(runtime);
+        let (mut graph, expressed) = if operands.is_empty() {
+            (system.graph().clone(), Vec::new())
+        } else {
+            system.express(&[&operands[..], &delays[..]].concat())
+        };
+        let (operands, delays) = expressed.split_at(operands.len());
         let symbols = system.symbol_count();
         let equations = system.equations();
-        let all: Vec<ExprId> = equations.iter().chain(system.constraints()).copied().collect();
+        let all: Vec<ExprId> =
+            equations.iter().chain(system.constraints()).chain(operands).copied().collect();
         let held = conditions(&graph, &all);
         let unknowns = system.unknowns().to_vec();
 
@@ -285,6 +342,7 @@ impl Plan {
             let rows = system.constraints();
             Some(Constrained::new(&mut graph, rows, columns, &model.hosts, counts, &held)?)
         };
+        let inputs: Vec<ExprId> = runtime.delays.iter().map(|delay| delay.input).collect();
         let plan = Self {
             system: Arc::clone(system),
             states,
@@ -296,13 +354,14 @@ impl Plan {
             watch: Tape::new(&graph, &held, symbols, parameters, &[]),
             residual: Tape::new(&graph, equations, symbols, parameters, &held),
             slopes: Tape::new(&graph, &slopes, symbols, parameters, &held),
-            conditions: held,
             parts,
             pattern,
-            eliminated: Tape::new(&graph, &definitions, symbols, parameters, &[]),
+            delays: Tape::new(&graph, delays, symbols, parameters, &held),
+            eliminated: Tape::new(&graph, &definitions, symbols, parameters, &held),
             eliminated_symbols,
             unknowns,
-            smooth: smooth(system, delayed),
+            influences: influences(system, &inputs),
+            conditions: held,
         };
         Ok((plan, Factors { solver, coefficient: None, uses: 0, projection }))
     }
@@ -312,10 +371,10 @@ impl Plan {
         self.unknowns.iter().map(|id| id.index()).chain(self.states.iter().map(|s| s.symbol))
     }
 
-    /// Computes the unknowns that were replaced by expressions.
+    /// Computes the unknowns that were replaced by expressions. Conditions that
+    /// are not held are evaluated anew.
     pub fn complete(&self, context: &Context, values: &mut [f64]) {
-        let live = Context { fixed: &[], ..*context };
-        let results = live.run(&self.eliminated, values);
+        let results = context.run(&self.eliminated, values);
         for (symbol, value) in self.eliminated_symbols.iter().zip(results) {
             values[*symbol] = value;
         }

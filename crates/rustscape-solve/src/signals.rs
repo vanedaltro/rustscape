@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use rustscape_compile::CompiledModel;
+use rustscape_compile::{CompiledModel, Runtime};
 use rustscape_ir::{ExprId, Trigger};
 
 use crate::integrate::as_float;
@@ -63,6 +63,15 @@ fn trigger_roles(trigger: &Trigger, roles: &mut Vec<Role>) {
     }
 }
 
+/// What delays, ramps and rate limits are computed from.
+pub(crate) fn operands(runtime: &Runtime) -> Vec<ExprId> {
+    let mut operands = Vec::new();
+    operands.extend(runtime.delays.iter().flat_map(|d| [d.input, d.delay]));
+    operands.extend(runtime.ramps.iter().flat_map(|r| [r.input, r.delay, r.rise, r.fall]));
+    operands.extend(runtime.slews.iter().flat_map(|s| [s.input, s.rise, s.fall]));
+    operands
+}
+
 impl Signals {
     pub fn new(model: &CompiledModel) -> Self {
         let (graph, runtime) = (model.graph(), model.runtime());
@@ -94,11 +103,7 @@ impl Signals {
         }
         // Operands of operators are not among the equations, but what jumps in
         // them matters as well.
-        let mut operands: Vec<ExprId> = Vec::new();
-        operands.extend(runtime.delays.iter().flat_map(|d| [d.input, d.delay]));
-        operands.extend(runtime.ramps.iter().flat_map(|r| [r.input, r.delay, r.rise, r.fall]));
-        operands.extend(runtime.slews.iter().flat_map(|s| [s.input, s.rise, s.fall]));
-        let watched = conditions(graph, &operands);
+        let watched = conditions(graph, &operands(runtime));
         roles.extend(watched.iter().map(|_| Role::Watch));
         roots.extend(watched);
         // Whoever waits for an event wants to know exactly when it happens.

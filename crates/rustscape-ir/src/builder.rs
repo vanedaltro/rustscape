@@ -219,6 +219,15 @@ pub struct ComponentBuilder<'a> {
     pub(crate) library: &'a Library,
     pub(crate) component: Component,
     names: HashMap<String, Origin>,
+    /// Which clause or chart assigns a variable.
+    writers: HashMap<VariableId, Writer>,
+}
+
+/// The position of the first event of a clause, or of a chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Writer {
+    Clause(usize),
+    Chart(usize),
 }
 
 fn names(component: &Component) -> impl Iterator<Item = (&str, &Origin)> {
@@ -288,7 +297,7 @@ impl<'a> ComponentBuilder<'a> {
     #[track_caller]
     pub fn new(library: &'a Library, name: &str) -> Self {
         let component = Component::new(name, Origin::caller());
-        Self { library, component, names: HashMap::new() }
+        Self { library, component, names: HashMap::new(), writers: HashMap::new() }
     }
 
     /// Checks a new name and reserves it.
@@ -687,7 +696,7 @@ impl<'a> ComponentBuilder<'a> {
     #[track_caller]
     pub fn when(&mut self, condition: impl Into<Expr>, updates: &[(&Expr, Expr)]) -> Built<()> {
         let trigger = Trigger::BecomesTrue(condition.into());
-        self.event(&trigger, updates, false, Origin::caller())
+        self.whole_clause(&[(trigger, updates)], &Origin::caller(), false)
     }
 
     /// Assigns discrete variables at the start of the simulation, once all
@@ -698,7 +707,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails like [`ComponentBuilder::when`].
     #[track_caller]
     pub fn when_started(&mut self, updates: &[(&Expr, Expr)]) -> Built<()> {
-        self.event(&Trigger::Start, updates, false, Origin::caller())
+        self.whole_clause(&[(Trigger::Start, updates)], &Origin::caller(), false)
     }
 
     /// Adds an event clause with several cases. Of the cases that are
@@ -709,13 +718,38 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails like [`ComponentBuilder::when`].
     #[track_caller]
     pub fn clause(&mut self, cases: &[Case]) -> Built<()> {
-        let caller = Origin::caller();
-        for (position, (trigger, updates)) in cases.iter().enumerate() {
-            // The place of a case is that of its condition, if it has one.
-            let own = trigger.operands().first().map(|condition| condition.origin().clone());
-            let origin = own.unwrap_or_else(|| caller.clone());
-            self.event(trigger, updates, position > 0, origin)?;
+        self.whole_clause(cases, &Origin::caller(), true)
+    }
+
+    /// Adds all cases of a clause or, if one of them is wrong, none.
+    /// `separate` tells that each case has the place of its condition.
+    fn whole_clause(&mut self, cases: &[Case], caller: &Origin, separate: bool) -> Built<()> {
+        let first = self.component.events.len();
+        let mut add = || {
+            for (position, (trigger, updates)) in cases.iter().enumerate() {
+                let operands = trigger.operands();
+                let own = operands.first().filter(|_| separate).map(|c| c.origin().clone());
+                let origin = own.unwrap_or_else(|| caller.clone());
+                self.event(trigger, updates, position > 0, origin)?;
+            }
+            let events = self.component.events[first..].iter();
+            let targets = events.flat_map(|event| event.updates.iter().map(|(id, _)| *id));
+            self.claim(targets.collect(), Writer::Clause(first))
+        };
+        let added = add();
+        if added.is_err() {
+            self.component.events.truncate(first);
         }
+        added
+    }
+
+    /// Notes who assigns variables. Fails if an independent part of the
+    /// component assigns one of them.
+    pub(crate) fn claim(&mut self, targets: Vec<VariableId>, writer: Writer) -> Built<()> {
+        if targets.iter().any(|id| self.writers.get(id).is_some_and(|other| *other != writer)) {
+            self.check_writers()?;
+        }
+        self.writers.extend(targets.into_iter().map(|id| (id, writer)));
         Ok(())
     }
 
@@ -734,11 +768,7 @@ impl<'a> ComponentBuilder<'a> {
         })?;
         let updates = self.updates(updates.iter().map(|(t, v)| (*t, v)), &origin)?;
         self.component.events.push(Event { trigger, otherwise, updates, origin });
-        let checked = self.check_writers();
-        if checked.is_err() {
-            self.component.events.pop();
-        }
-        checked
+        Ok(())
     }
 
     /// Checks assignments made at one moment.

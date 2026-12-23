@@ -26,6 +26,10 @@ const AGREE: f64 = 1e-10;
 /// to their terms, still hold after it: positions do not jump.
 const MET: f64 = 1e-9;
 
+/// A variable that changes more slowly than this during the jump, relative to
+/// its typical size and in 1/s, does not take part in it.
+const CALM: f64 = 1e6;
+
 /// Largest error of an equation at the end, relative to its terms.
 const ERROR: f64 = 1e-10;
 
@@ -44,6 +48,15 @@ struct Part {
     column: usize,
     /// Whether it is the slope by the derivative of the unknown.
     is_rate: bool,
+}
+
+/// The value of a symbol after a jump.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Landing {
+    pub symbol: usize,
+    pub value: f64,
+    /// Changes up to this size do not matter to the balance.
+    pub tolerance: f64,
 }
 
 /// The balance of impulses in one mode.
@@ -147,18 +160,30 @@ impl Balance {
 
     /// Variables after the jump from the given values, or `None` if the balance
     /// does not determine the integrated ones. Those that have no finite value
-    /// during the jump, such as impacting forces, are left out.
-    pub fn solve(&mut self, context: &Context, before: &[f64]) -> Option<Vec<(usize, f64)>> {
-        let first = self.step(context, before, LENGTHS[0])?;
-        let second = self.step(context, before, LENGTHS[1])?;
+    /// during the jump, such as impacting forces, are left out. `late` is how
+    /// many seconds after the exact time of its event the jump may be.
+    pub fn solve(&mut self, context: &Context, before: &[f64], late: f64) -> Option<Vec<Landing>> {
+        let first = self.step(context, before, LENGTHS[0], late)?;
+        let second = self.step(context, before, LENGTHS[1], late)?;
+        let slopes = context.run(&self.slopes, before);
+        let drift = self.drift(&slopes, before, late);
+        // How far each variable has to move to close these gaps alone.
+        let mut gaps = vec![0.0_f64; self.unknowns.len()];
+        for (part, slope) in self.parts.iter().zip(&slopes) {
+            if !self.dynamic[part.row] && *slope != 0.0 {
+                gaps[part.column] = gaps[part.column].max(drift[part.row] / slope.abs());
+            }
+        }
         let mut found = Vec::new();
-        for unknown in &self.unknowns {
+        for (unknown, gap) in self.unknowns.iter().zip(gaps) {
             for symbol in [Some(unknown.symbol), unknown.rate].into_iter().flatten() {
                 let (a, b) = (first[symbol], second[symbol]);
                 let size = a.abs().max(before[symbol].abs()).max(unknown.size);
                 // Also false for values that are not numbers.
                 if (a - b).abs() <= AGREE * size {
-                    found.push((symbol, a));
+                    let gap = if symbol == unknown.symbol { gap } else { 0.0 };
+                    let tolerance = MET * (a.abs() + unknown.size) + gap;
+                    found.push(Landing { symbol, value: a, tolerance });
                 } else if unknown.rate.is_some_and(|rate| rate != symbol) {
                     return None;
                 }
@@ -179,17 +204,39 @@ impl Balance {
         terms
     }
 
-    fn step(&mut self, context: &Context, before: &[f64], length: f64) -> Option<Vec<f64>> {
+    /// For each equation, how much its error can grow in a short time. Fast parts
+    /// pass the point where they meet by a little until the event is found.
+    fn drift(&self, slopes: &[f64], before: &[f64], time: f64) -> Vec<f64> {
+        let mut drift = vec![0.0; self.unknowns.len()];
+        for (part, slope) in self.parts.iter().zip(slopes).filter(|(part, _)| !part.is_rate) {
+            if let Some(rate) = self.unknowns[part.column].rate {
+                drift[part.row] += (slope * before[rate]).abs() * time;
+            }
+        }
+        drift
+    }
+
+    fn step(
+        &mut self,
+        context: &Context,
+        before: &[f64],
+        length: f64,
+        late: f64,
+    ) -> Option<Vec<f64>> {
         let mut values = before.to_vec();
         self.unknowns.iter().filter_map(|unknown| unknown.rate).for_each(|k| values[k] = 0.0);
         let mut offset = context.run(&self.residual, &values);
-        let terms = self.terms(&context.run(&self.slopes, &values), &values);
-        for ((offset, terms), dynamic) in offset.iter_mut().zip(terms).zip(&self.dynamic) {
-            if *dynamic || offset.abs() > MET * terms {
+        let slopes = context.run(&self.slopes, &values);
+        let (terms, drift) = (self.terms(&slopes, &values), self.drift(&slopes, before, late));
+        let allowed = terms.iter().zip(drift).map(|(terms, drift)| MET * terms + drift);
+        for ((offset, allowed), dynamic) in offset.iter_mut().zip(allowed).zip(&self.dynamic) {
+            if *dynamic || offset.abs() > allowed {
                 *offset = 0.0;
             }
         }
-        // Changes of positions are too small to be seen in their values.
+        // Changes of positions are too small to be seen in their values. Half
+        // seen, they would only add rounding errors.
+        let unseen = |unknown: &Unknown, moved: f64| moved.abs() <= CALM * unknown.size * length;
         let mut moved = vec![0.0; self.unknowns.len()];
         let mut calm = 0;
         for _ in 0..50 {
@@ -214,7 +261,8 @@ impl Balance {
             for ((unknown, change), moved) in self.unknowns.iter().zip(&change).zip(&mut moved) {
                 *moved -= change;
                 if let Some(rate) = unknown.rate {
-                    values[unknown.symbol] = before[unknown.symbol] + *moved;
+                    let seen = if unseen(unknown, *moved) { 0.0 } else { *moved };
+                    values[unknown.symbol] = before[unknown.symbol] + seen;
                     values[rate] = *moved / length;
                     let size = values[unknown.symbol].abs() + unknown.size;
                     largest = largest.max(change.abs() / size);

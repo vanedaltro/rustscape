@@ -891,3 +891,146 @@ fn a_reset_integral_and_a_chart_work_together() {
     let run = run(&model, 2.75);
     close(run.value("saw").unwrap(), 0.5 + 4.0 * 0.25, 1e-7);
 }
+
+/// Two masses that move freely along a line until they meet.
+fn masses(speed: f64, meet: impl Fn(&mut ChartBuilder, [&Expr; 4], &Expr)) -> Model {
+    single(|c| {
+        let (x, y) = (c.variable("x", "m")?, c.variable("y", "m")?);
+        let (v, w) = (c.variable("v", "m/s")?, c.variable("w", "m/s")?);
+        let f = c.variable("f", "N")?;
+        for (variable, value, unit) in
+            [(&x, -1.0, "m"), (&y, 0.0, "m"), (&v, speed, "m/s"), (&w, 0.0, "m/s")]
+        {
+            c.initial(variable, q(value, unit), Priority::High)?;
+        }
+        c.equation(x.der(), &v)?;
+        c.equation(y.der(), &w)?;
+        c.equation(q(1.0, "kg") * v.der(), -&f)?;
+        c.equation(q(3.0, "kg") * w.der(), &f)?;
+        let leaving = c.discrete("leaving", "m/s", q(0.0, "m/s"))?;
+        let mut chart = ChartBuilder::new();
+        let free = chart.mode("free");
+        chart.equation(free, f, q(0.0, "N"));
+        meet(&mut chart, [&x, &y, &v, &w], &leaving);
+        c.chart("contact", &chart).map(|_| ())
+    })
+}
+
+#[test]
+fn an_elastic_impact_keeps_momentum_and_energy() {
+    let model = masses(4.0, |chart, [x, y, v, w], leaving| {
+        let free = rustscape_ir::ModeId::from_index(0);
+        let impact = chart.mode("impact");
+        chart.equation(impact, v - w, leaving);
+        chart.on_entry(impact, leaving, w - v);
+        let hit = above(x, y).combine(BinaryOp::And, above(v, w));
+        chart.transition_through(free, impact, free, hit);
+    });
+    let mut run = simulator(&model, conserving());
+    run.advance(1.0).unwrap();
+    assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
+    close(run.value("v").unwrap(), -2.0, 1e-9);
+    close(run.value("w").unwrap(), 2.0, 1e-9);
+}
+
+#[test]
+fn fast_parts_that_join_keep_their_momentum() {
+    // The faster they are, the further they pass each other before the event
+    // is found.
+    for speed in [1.0, 30.0, 1e3, 1e4] {
+        let model = masses(speed, |chart, [x, y, ..], _| {
+            let free = rustscape_ir::ModeId::from_index(0);
+            let joined = chart.mode("joined");
+            chart.equation(joined, x, y);
+            chart.transition(free, joined, above(x, y));
+        });
+        let mut run = simulator(&model, conserving());
+        run.advance(2.0 / speed).unwrap();
+        assert!(run.warnings().is_empty(), "{speed}: {}", text(run.warnings()));
+        for name in ["v", "w"] {
+            close(4.0 * run.value(name).unwrap() / speed, 1.0, 1e-9);
+        }
+    }
+}
+
+#[test]
+fn a_failed_event_leaves_no_results_behind() {
+    for sampling in [Sampling::Steps, Sampling::Every(0.01)] {
+        let model = single(|c| {
+            let early = c.discrete("early", "1", 0.0)?;
+            c.when(above(Expr::time(), seconds(0.1)), &[(&early, 1.0.into())])?;
+            let on = above(c.input("on", "1", 1.0)?, 0.5);
+            let mut chart = ChartBuilder::new();
+            let (a, b) = (chart.mode("a"), chart.mode("b"));
+            let late = above(Expr::time(), seconds(0.3));
+            chart.transition(a, b, late.combine(BinaryOp::And, on.clone()));
+            chart.transition(b, a, on);
+            c.chart("chart", &chart).map(|_| ())
+        });
+        let mut run = simulator(&model, Settings { micro_step_limit: 10, ..Settings::default() });
+        run.record(&[], sampling).unwrap();
+        let message = text(&run.advance(1.0).unwrap_err());
+        // The event at 0.1 s has nothing to do with it.
+        assert!(message.contains("a -> b") && message.contains("b -> a"), "{message}");
+        assert!(!message.contains("time > 0.1"), "{message}");
+        assert!(run.trace().times.iter().all(|time| *time <= run.time()));
+        // After a correction the run goes on, and time never goes back.
+        run.set_input("on", 0.0).unwrap();
+        run.advance(1.0).unwrap();
+        assert!(run.trace().times.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert_eq!(run.trace().changes.len(), 1);
+    }
+}
+
+#[test]
+fn restoring_drops_what_happened_later_at_the_same_time() {
+    let model = single(|c| {
+        let on = c.input("on", "1", 0.0)?;
+        let mut chart = ChartBuilder::new();
+        let (a, b) = (chart.mode("a"), chart.mode("b"));
+        chart.transition(a, b, above(on, 0.5));
+        c.chart("chart", &chart).map(|_| ())
+    });
+    let mut run = simulator(&model, Settings::default());
+    run.advance(1.0).unwrap();
+    let (saved, expected) = (run.snapshot(), run.trace().clone());
+    run.set_input("on", 1.0).unwrap();
+    run.advance(2.0).unwrap();
+    assert_eq!(run.trace().changes[1].time, 1.0);
+    run.restore(&saved).unwrap();
+    assert_eq!(run.trace(), &expected);
+}
+
+#[test]
+fn the_limit_counts_events_only() {
+    let outcome = |limit: usize| {
+        let model = single(|c| {
+            let mut condition = above(Expr::time(), seconds(0.5));
+            for k in 0..3 {
+                let n = c.discrete(&format!("n{k}"), "1", 0.0)?;
+                c.when(condition, &[(&n, 1.0.into())])?;
+                condition = above(&n, 0.5);
+                let rate = || q(4.0, "1/s");
+                let slew = Operator::Slew { input: n, rise: rate(), fall: rate() };
+                c.operator(&format!("y{k}"), &slew)?;
+            }
+            Ok(())
+        });
+        let mut run =
+            simulator(&model, Settings { micro_step_limit: limit, ..Settings::default() });
+        run.advance(1.0).map(|_| run.value("y2").unwrap())
+    };
+    assert!(outcome(2).is_err());
+    close(outcome(3).unwrap(), 1.0, 1e-9);
+}
+
+#[test]
+fn a_clause_with_a_mistake_is_not_added() {
+    let library = Library::new();
+    let mut c = ComponentBuilder::new(&library, "Test");
+    let (n, x) = (c.discrete("n", "1", 0.0).unwrap(), c.variable("x", "1").unwrap());
+    let late = |time: f64| above(Expr::time(), seconds(time));
+    let (good, bad) = ([(&n, 1.0.into())], [(&x, 1.0.into())]);
+    assert!(c.clause(&[(rises(late(1.0)), &good), (rises(late(2.0)), &bad)]).is_err());
+    c.when(late(3.0), &good).unwrap();
+}

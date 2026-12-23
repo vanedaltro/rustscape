@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::builder::{Built, ComponentBuilder, check_name};
+use crate::builder::{Built, ComponentBuilder, Writer, check_name};
 use crate::diagnostic::{Diagnostic, Origin};
 use crate::expr::Expr;
 use crate::graph::{BinaryOp, ExprId, ModeId, Op, VariableId};
@@ -312,9 +312,15 @@ impl ComponentBuilder<'_> {
         }
         let active = self.discrete_at(name, "1", &Expr::from(0.0), origin.clone())?;
         let id = self.variable_id(&active)?;
+        let entry = modes.iter().flat_map(|mode| mode.entry.iter().map(|(id, _)| *id));
+        let targets = entry.collect();
+        let writer = Writer::Chart(self.component.charts.len());
         self.component.charts.push(ModeChart { active: id, modes, initial, transitions, origin });
-        self.check_writers()?;
-        Ok(active)
+        let claimed = self.claim(targets, writer);
+        if claimed.is_err() {
+            self.component.charts.pop();
+        }
+        claimed.map(|()| active)
     }
 
     /// Checks that a value depends only on parameters, and on time if that is

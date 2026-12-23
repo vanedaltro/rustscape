@@ -40,6 +40,13 @@ impl Trace {
         }
     }
 
+    /// Drops the newest rows and changes until only so many are left.
+    pub(crate) fn truncate(&mut self, rows: usize, changes: usize) {
+        self.times.truncate(rows);
+        self.values.iter_mut().for_each(|list| list.truncate(rows));
+        self.changes.truncate(changes);
+    }
+
     /// The values of a variable.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&[f64]> {

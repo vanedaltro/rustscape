@@ -9,6 +9,7 @@ use rustscape_ir::Graph;
 
 use crate::buffer::{Buffer, Kept, NODES};
 use crate::diagnose::error;
+use crate::plan::Influence;
 use crate::simulator::{Outcome, Simulator};
 use crate::tape::Tape;
 
@@ -73,7 +74,12 @@ impl Simulator {
     }
 
     fn read_delays(&self, time: f64, values: &[f64]) -> Vec<Reading> {
-        let list = self.run_base(&self.delays.tape, time, values);
+        // During a step, conditions keep their value until an event changes it.
+        let list = if self.state.system.is_some() {
+            self.context_at(time).run(&self.plan(self.current()).delays, values)
+        } else {
+            self.run_base(&self.delays.tape, time, values)
+        };
         let reading = |[input, delay, maximum]: &[f64; 3]| Reading {
             input: *input,
             delay: *delay,
@@ -276,11 +282,13 @@ impl Simulator {
         level
     }
 
-    /// Lets delays read what follows the current time.
-    pub(crate) fn move_cursors(&mut self) -> Outcome<()> {
+    /// Lets delays read what follows the current time. Returns whether any of
+    /// them reads another piece than before.
+    pub(crate) fn move_cursors(&mut self) -> Outcome<bool> {
         if !self.has_delays() {
-            return Ok(());
+            return Ok(false);
         }
+        let mut moved = false;
         let time = self.state.time;
         let readings = self.read_delays(time, &self.state.values);
         for (k, reading) in readings.iter().enumerate() {
@@ -289,19 +297,22 @@ impl Simulator {
             if at < buffer.oldest() - slack {
                 let plan = &self.model.runtime().delays[k];
                 let name = self.model.name(plan.of);
+                let (what, help) = if plan.integral.is_some() {
+                    ("window of the integral", "start with the longest window")
+                } else {
+                    ("delay of", "start with the longest delay as its maximum")
+                };
                 let text = format!(
-                    "the delay of `{name}` grew to {} s, but earlier values are not known",
+                    "the {what} `{name}` grew to {} s, but earlier values are not known",
                     reading.delay
                 );
-                return Err(vec![
-                    error(text)
-                        .at(&plan.origin, "defined here")
-                        .help("start with the longest delay as its maximum"),
-                ]);
+                return Err(vec![error(text).at(&plan.origin, "defined here").help(help)]);
             }
-            cursor.piece = buffer.find(at, slack, cursor.rate < 0.0);
+            let piece = buffer.find(at, slack, cursor.rate < 0.0);
+            moved |= piece != cursor.piece;
+            cursor.piece = piece;
         }
-        Ok(())
+        Ok(moved)
     }
 
     /// Begins new pieces of the past after an event. If it was only a jump in a
@@ -313,11 +324,14 @@ impl Simulator {
         let time = self.state.time;
         let readings = self.read_delays(time, &self.state.values);
         self.check_delays(time, &readings)?;
-        let smooth = self.plan(self.current()).smooth.clone();
+        let plan = std::sync::Arc::clone(&self.plans[self.current()].0);
         for (k, buffer) in self.delays.buffers.iter_mut().enumerate() {
-            // A signal that only depends on integrated variables is smoother
-            // than what drives them.
-            let own = level.map_or(0, |level| level + u8::from(smooth[k]));
+            let own = match (level, plan.influences[k]) {
+                (None, _) => 0,
+                (Some(level), Influence::Direct) => level,
+                (Some(level), Influence::Integrated) => level + 1,
+                (Some(_), Influence::Nothing) => continue,
+            };
             if own <= SMOOTH {
                 buffer.split(time, readings[k].input, own);
             }

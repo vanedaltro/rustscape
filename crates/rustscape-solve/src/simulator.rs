@@ -163,6 +163,8 @@ pub struct Snapshot {
     model: Arc<CompiledModel>,
     state: State,
     past: Vec<Buffer>,
+    /// The results this belongs to, with their numbers of rows and changes.
+    recording: (Arc<()>, usize, usize),
 }
 
 /// Runs a compiled model.
@@ -177,7 +179,7 @@ pub struct Simulator {
     pub(crate) signals: Signals,
     pub(crate) shapes: Shapes,
     pub(crate) delays: Delays,
-    plans: Vec<(Arc<Plan>, Factors)>,
+    pub(crate) plans: Vec<(Arc<Plan>, Factors)>,
     /// Balances of impulses, as far as they were needed.
     pub(crate) balances: Vec<(Mode, Option<Balance>)>,
     pub(crate) state: State,
@@ -188,6 +190,8 @@ pub struct Simulator {
     columns: Vec<usize>,
     pub(crate) sampling: Sampling,
     pub(crate) trace: Trace,
+    /// Differs between results that have nothing in common.
+    recording: Arc<()>,
 }
 
 /// Times that differ by less than this, relative to their size, are the same.
@@ -269,6 +273,7 @@ impl Simulator {
             columns,
             sampling: Sampling::Steps,
             trace: Trace::new(titles),
+            recording: Arc::new(()),
             model,
         };
         let targets = simulator.targets();
@@ -379,6 +384,7 @@ impl Simulator {
         }
         let titles = self.columns.iter().map(|k| self.model.name(self.model.symbol_at(*k)));
         self.trace = Trace::new(titles.collect());
+        self.recording = Arc::new(());
         self.sampling = sampling;
         if let Sampling::Every(interval) = sampling {
             // The next multiple of the interval from here on.
@@ -413,7 +419,9 @@ impl Simulator {
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         let past = self.delays.buffers.clone();
-        Snapshot { model: Arc::clone(&self.model), state: self.state.clone(), past }
+        let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
+        let recording = (Arc::clone(&self.recording), rows, changes);
+        Snapshot { model: Arc::clone(&self.model), state: self.state.clone(), past, recording }
     }
 
     /// Returns to a saved state, also one of another simulator of the same
@@ -432,12 +440,18 @@ impl Simulator {
         self.state = snapshot.state.clone();
         self.delays.buffers.clone_from(&snapshot.past);
         self.recent.clear();
-        let kept = self.trace.times.iter().take_while(|t| **t <= self.state.time).count();
-        self.trace.times.truncate(kept);
-        self.trace.values.iter_mut().for_each(|list| list.truncate(kept));
-        self.trace.changes.retain(|change| change.time <= self.state.time);
+        let now = self.state.time;
+        let mut rows = self.trace.times.iter().take_while(|time| **time <= now).count();
+        let mut changes = self.trace.changes.iter().take_while(|c| c.time <= now).count();
+        // Something can have happened at the same time but after the snapshot.
+        let (recording, own_rows, own_changes) = &snapshot.recording;
+        if Arc::ptr_eq(&self.recording, recording) {
+            (rows, changes) = (rows.min(*own_rows), changes.min(*own_changes));
+        }
+        self.trace.truncate(rows, changes);
         if let Sampling::Every(_) = self.sampling {
             let sampling = self.sampling;
+            let recording = Arc::clone(&self.recording);
             let trace = std::mem::replace(&mut self.trace, Trace::new(Vec::new()));
             self.record(&[], sampling)?;
             // The sample at the current time may have been taken already.
@@ -445,6 +459,7 @@ impl Simulator {
                 self.state.samples += 1;
             }
             self.trace = trace;
+            self.recording = recording;
         }
         Ok(())
     }
@@ -486,6 +501,10 @@ impl Simulator {
         context(&self.state, self.host.as_ref(), self.state.time)
     }
 
+    pub(crate) fn context_at(&self, time: f64) -> Context<'_> {
+        context(&self.state, self.host.as_ref(), time)
+    }
+
     pub(crate) fn symbol_named(&self, name: &str) -> Option<SymbolId> {
         self.names.get(name).copied()
     }
@@ -504,9 +523,8 @@ impl Simulator {
         if let Some(index) = known {
             return Ok(index);
         }
-        let delayed: Vec<ExprId> = self.model.runtime().delays.iter().map(|d| d.input).collect();
         let parameters = self.state.parameters.len();
-        let made = Plan::new(system, self.model.model(), parameters, &delayed);
+        let made = Plan::new(system, self.model.model(), parameters, self.model.runtime());
         let (plan, factors) = made.map_err(|error| vec![error])?;
         self.plans.push((Arc::new(plan), factors));
         for note in system.notes() {
@@ -686,6 +704,7 @@ impl Simulator {
         self.state.crowded = 0;
         self.restart();
         self.trace = Trace::new(std::mem::take(&mut self.trace.names));
+        self.recording = Arc::new(());
         self.record_first_modes();
         match self.sampling {
             Sampling::Steps => self.record_row(),
@@ -898,14 +917,14 @@ impl Simulator {
         self.tidy_past();
         let saved = self.state.clone();
         let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
-        let changes = self.trace.changes.len();
+        let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
         let result = self.advance_once(limit);
         if result.is_err() {
             self.state = saved;
             for (buffer, mark) in self.delays.buffers.iter_mut().zip(&marks) {
                 buffer.rewind(mark);
             }
-            self.trace.changes.truncate(changes);
+            self.trace.truncate(rows, changes);
         }
         result
     }

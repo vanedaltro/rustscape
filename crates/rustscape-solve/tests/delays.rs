@@ -644,3 +644,120 @@ fn a_chart_reacts_to_a_delayed_signal() {
     }
     assert_eq!(run.trace().changes.len(), 5);
 }
+
+// --- Jumps
+
+/// How a model can make a delay jump.
+#[derive(Debug, Clone, Copy)]
+enum Jump {
+    Event,
+    Variable,
+    Expression,
+    Chart,
+}
+
+#[test]
+fn a_delay_can_jump() {
+    let model = |way: Jump, from: f64, to: f64| {
+        single(|c| {
+            let u = c.discrete("u", "1", 0.0)?;
+            c.when(after(0.6), &[(&u, 1.0.into())])?;
+            let (from, to, change) = (seconds(from), seconds(to), after(1.0));
+            let tau = match way {
+                Jump::Event => {
+                    let tau = c.discrete("tau", "s", from)?;
+                    c.when(change, &[(&tau, to)])?;
+                    tau
+                }
+                Jump::Variable => {
+                    let tau = c.variable("tau", "s")?;
+                    c.equation(&tau, change.select(to, from))?;
+                    tau
+                }
+                Jump::Expression => change.select(to, from),
+                Jump::Chart => {
+                    let tau = c.variable("tau", "s")?;
+                    let mut chart = ChartBuilder::new();
+                    let (before, later) = (chart.mode("before"), chart.mode("later"));
+                    chart.equation(before, &tau, from);
+                    chart.equation(later, &tau, to);
+                    chart.transition(before, later, change);
+                    c.chart("chart", &chart)?;
+                    tau
+                }
+            };
+            c.operator("late", &delay(u + now(), tau, 1.0, 0.0.into()))?;
+            Ok(())
+        })
+    };
+    let input = |at: f64| if at < 0.0 { 0.0 } else { at + f64::from(at > 0.6) };
+    for way in [Jump::Event, Jump::Variable, Jump::Expression, Jump::Chart] {
+        // The jump of the input at 0.6 s is skipped, or passed twice.
+        for (from, to) in [(0.5, 0.2), (0.2, 0.8)] {
+            let mut run = simulator(&model(way, from, to), tight(1e-9));
+            run.record(&["late"], Sampling::Every(0.03)).unwrap();
+            run.advance(2.0).unwrap();
+            for (time, late) in run.trace().times.iter().zip(run.trace().get("late").unwrap()) {
+                let at = time - if *time < 1.0 { from } else { to };
+                if (at - 0.6).abs() > 1e-6 && at.abs() > 1e-6 {
+                    close(*late, input(at), 1e-8);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_jump_of_a_replaced_variable_is_located() {
+    // Nothing but the operators uses `u`, so that no equation is left for it.
+    let model = single(|c| {
+        let u = c.variable("u", "1")?;
+        c.equation(&u, after(1.0).select(now() + 3.0, now()))?;
+        let (rise, fall) = (q(2.0, "1/s"), q(1.0, "1/s"));
+        c.operator("slew", &Operator::Slew { input: u.clone(), rise, fall })?;
+        c.operator("late", &delay(u, seconds(0.5), 0.5, 0.0.into()))?;
+        Ok(())
+    });
+    let mut run = simulator(&model, tight(1e-9));
+    run.record(&["slew", "late"], Sampling::Every(0.07)).unwrap();
+    run.advance(5.0).unwrap();
+    for (k, time) in run.trace().times.iter().enumerate() {
+        let slew = if *time < 1.0 { *time } else { (2.0 * time - 1.0).min(time + 3.0) };
+        close(run.trace().get("slew").unwrap()[k], slew, 1e-8);
+        let at = time - 0.5;
+        let late = if at < 0.0 { 0.0 } else { at + if at < 1.0 { 0.0 } else { 3.0 } };
+        close(run.trace().get("late").unwrap()[k], late, 1e-8);
+    }
+}
+
+#[test]
+fn a_swinging_delay_takes_few_steps() {
+    // The time that is read passes the jump of the input again and again. The
+    // input does not depend on the result, so these passages leave no trace.
+    let model = single(|c| {
+        let u = c.discrete("u", "1", 1.0)?;
+        c.when(after(0.5), &[(&u, 3.0.into())])?;
+        let tau = seconds(1.0) + seconds(0.9) * sin(5.0 * now());
+        c.operator("late", &delay(u, tau, 2.0, 0.0.into()))?;
+        Ok(())
+    });
+    let mut run = simulator(&model, Settings::default());
+    run.advance(5.0).unwrap();
+    for (time, late) in run.trace().times.iter().zip(run.trace().get("late").unwrap()) {
+        let at = time - 1.0 - 0.9 * (5.0 * time).sin();
+        if at.abs() > 1e-6 && (at - 0.5).abs() > 1e-6 {
+            assert_eq!(
+                *late,
+                if at < 0.0 {
+                    0.0
+                } else if at < 0.5 {
+                    1.0
+                } else {
+                    3.0
+                }
+            );
+        }
+    }
+    let steps = run.trace().times.len();
+    assert!(steps < 500, "{steps}");
+}
