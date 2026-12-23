@@ -163,8 +163,16 @@ impl Parse {
     /// beginning if it is very long.
     #[must_use]
     pub fn line(&self, span: Span) -> &str {
+        self.line_from(self.lines.line_start(span.start.min(self.tree.source().len())))
+    }
+
+    /// A line by its number, counted from one.
+    pub(crate) fn line_number(&self, line: u32) -> &str {
+        self.lines.start_of(line).map_or("", |start| self.line_from(start))
+    }
+
+    fn line_from(&self, start: usize) -> &str {
         let source = self.tree.source();
-        let start = self.lines.line_start(span.start.min(source.len()));
         let line = source.get(start..).unwrap_or_default();
         let line = line.split(['\n', '\r']).next().unwrap_or_default();
         let line = line.trim_start_matches('\u{feff}').trim_end();

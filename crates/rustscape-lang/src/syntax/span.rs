@@ -66,6 +66,11 @@ impl LineIndex {
         self.starts[self.line(offset)]
     }
 
+    /// Offset of the first byte of a line, counted from one.
+    pub(crate) fn start_of(&self, line: u32) -> Option<usize> {
+        self.starts.get(usize::try_from(line).ok()?.checked_sub(1)?).copied()
+    }
+
     /// Line and column, both counted from one. Columns count characters.
     pub(crate) fn position(&self, offset: usize) -> (u32, u32) {
         let line = self.line(offset);

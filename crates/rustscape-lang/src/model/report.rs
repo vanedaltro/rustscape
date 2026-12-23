@@ -1,0 +1,86 @@
+//! Collecting messages, so that one run reports every independent error.
+
+use std::collections::HashSet;
+
+use rustscape_ir::{Diagnostic, Severity};
+
+/// Messages kept in one run. Whatever follows is hardly ever read.
+const LIMIT: usize = 500;
+
+/// Stands for an error that has been reported already. Whatever depends on the
+/// failed part is skipped without another message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Reported;
+
+/// The result of a step that reports its own errors.
+pub(super) type Outcome<T = ()> = Result<T, Reported>;
+
+/// Which messages are kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Attention {
+    /// All.
+    Full,
+    /// All but wrong units and sizes. This is for components that leave the
+    /// size and unit of an input open when nothing is connected to it.
+    Untyped,
+    /// Only errors about names that exist nowhere. This is for branches that
+    /// are not used with the current parameter values: a wrong size there may
+    /// be the very reason for the condition, a wrong name is a mistake.
+    Names,
+    /// None.
+    Nothing,
+}
+
+#[derive(Debug)]
+pub(super) struct Reports {
+    list: Vec<Diagnostic>,
+    seen: HashSet<String>,
+    attention: Attention,
+}
+
+impl Reports {
+    pub fn new() -> Self {
+        Self { list: Vec::new(), seen: HashSet::new(), attention: Attention::Full }
+    }
+
+    /// Changes what is kept and returns the previous setting.
+    pub fn attend(&mut self, attention: Attention) -> Attention {
+        std::mem::replace(&mut self.attention, attention)
+    }
+
+    pub fn attention(&self) -> Attention {
+        self.attention
+    }
+
+    /// Keeps a message unless the same one is there already: several instances
+    /// of one component have the same mistakes.
+    pub fn push(&mut self, diagnostic: Diagnostic) {
+        let wanted = match self.attention {
+            Attention::Full => true,
+            Attention::Untyped => !matches!(
+                diagnostic.code.as_deref(),
+                Some("unit-mismatch" | "size-mismatch" | "equation-count")
+            ),
+            Attention::Names => matches!(
+                diagnostic.code.as_deref(),
+                Some("unknown-name" | "unknown-function" | "not-available" | "ambiguous-name")
+            ),
+            Attention::Nothing => false,
+        };
+        if wanted && self.list.len() < LIMIT && self.seen.insert(diagnostic.to_string()) {
+            self.list.push(diagnostic);
+        }
+    }
+
+    pub fn extend(&mut self, diagnostics: impl IntoIterator<Item = Diagnostic>) {
+        diagnostics.into_iter().for_each(|diagnostic| self.push(diagnostic));
+    }
+
+    pub fn has_errors(&self) -> bool {
+        self.list.iter().any(|diagnostic| diagnostic.severity == Severity::Error)
+    }
+
+    pub fn into_list(self) -> Vec<Diagnostic> {
+        self.list
+    }
+}

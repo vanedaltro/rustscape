@@ -269,6 +269,7 @@ impl<'a> Flattener<'a> {
         for (index, map) in maps.iter().enumerate() {
             self.copy_behaviour(index, map);
         }
+        self.set_targets(&maps);
         self.supply_inputs(&first);
         self.connection_equations(&first);
         if self.errors.is_empty() { Ok(self.model) } else { Err(self.errors) }
@@ -380,6 +381,26 @@ impl<'a> Flattener<'a> {
         });
         self.model.graph = graph;
         map
+    }
+
+    /// Applies the initial values that parents want for variables of children.
+    /// A target without a value of its own starts from zero.
+    fn set_targets(&mut self, maps: &[Vec<ExprId>]) {
+        for (index, instance) in self.instances.iter().enumerate() {
+            for (child, place) in instance.component.children.iter().zip(&instance.children) {
+                let first = self.instances[*place].first_variable;
+                for target in &child.targets {
+                    let own = self.model.variables[first + target.variable.index()].initial;
+                    let own_value = own.map(|initial| initial.value);
+                    let value = target.value.map(|value| maps[index][value.index()]).or(own_value);
+                    let value = value.unwrap_or_else(|| self.model.graph.constant(0.0));
+                    let own_priority = own.map_or(Priority::None, |initial| initial.priority);
+                    let priority = target.priority.unwrap_or(own_priority);
+                    self.model.variables[first + target.variable.index()].initial =
+                        Some(Initial { value, priority });
+                }
+            }
+        }
     }
 
     /// Turns the inputs that a parent supplies into unknowns. The parent has

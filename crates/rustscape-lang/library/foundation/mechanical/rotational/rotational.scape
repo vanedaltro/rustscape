@@ -1,0 +1,12 @@
+domain rotational
+% Mechanical rotation
+% Connected shafts turn together, and the torques on them add up to zero.
+
+  variables
+    w = {0, 'rad/s'};
+  end
+
+  variables (Balancing = true)
+    t = {0, 'N*m'};
+  end
+end

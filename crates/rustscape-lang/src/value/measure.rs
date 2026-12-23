@@ -178,7 +178,7 @@ fn scaled(unit: &Unit) -> (Unit, f64) {
     if counts { (plain, unit.scale()) } else { (unit.clone(), 1.0) }
 }
 
-fn too_large() -> Problem {
+pub(crate) fn too_large() -> Problem {
     Problem::new("the unit of this expression has an exponent that is too large")
         .code("unit-too-large")
 }

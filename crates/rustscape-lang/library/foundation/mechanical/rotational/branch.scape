@@ -1,0 +1,23 @@
+component (Hidden = true) branch
+% Rotational two-port element
+% Base for elements that act between a shaft and a case. The torque is
+% positive if it acts from R to C, and the speed is that of R relative to C.
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;   % R:left
+    C = foundation.mechanical.rotational.rotational;   % C:right
+  end
+
+  variables
+    t = {0, 'N*m'};     % Torque
+    w = {0, 'rad/s'};   % Angular velocity
+  end
+
+  branches
+    t : R.t -> C.t;
+  end
+
+  equations
+    w == R.w - C.w;
+  end
+end

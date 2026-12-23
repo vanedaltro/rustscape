@@ -14,7 +14,7 @@ use crate::lower::{Term, commensurate, second};
 use crate::model::{
     Action, Assertion, Branch, Child, Component, Connection, Domain, DomainParameter,
     DomainVariable, Equation, Event, FlowEnd, Initial, Library, Node, Operator, OperatorInstance,
-    Parameter, ParameterSource, Port, Priority, Trigger, Variable, VariableKind,
+    Parameter, ParameterSource, Port, Priority, Target, Trigger, Variable, VariableKind,
 };
 
 pub(crate) type Built<T> = Result<T, Diagnostic>;
@@ -1219,8 +1219,8 @@ impl<'a> ComponentBuilder<'a> {
         let origin = self.here();
         self.check_new(name, &origin)?;
         let id = ChildId::new(self.component.children.len());
-        let bindings = Vec::new();
-        self.component.children.push(Child { name: name.to_owned(), component, bindings, origin });
+        let (name, bindings, targets) = (name.to_owned(), Vec::new(), Vec::new());
+        self.component.children.push(Child { name, component, bindings, targets, origin });
         Ok(id)
     }
 
@@ -1243,6 +1243,34 @@ impl<'a> ComponentBuilder<'a> {
         let bindings = &mut self.component.children[child.index()].bindings;
         bindings.retain(|(other, _)| *other != id);
         bindings.push((id, value));
+        Ok(())
+    }
+
+    /// Asks for another initial value of a child's variable. `None` keeps the
+    /// value or the priority that the child itself declares.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such variable or the value does not fit.
+    #[track_caller]
+    pub fn target(
+        &mut self,
+        child: ChildId,
+        name: &str,
+        value: Option<Expr>,
+        priority: Option<Priority>,
+    ) -> Built<()> {
+        let origin = self.here();
+        let definition = self.library.component(self.component.children[child.index()].component);
+        let index = position(definition.variables.iter().map(|v| &v.name), name, || {
+            format!("component `{}` has no variable", definition.name)
+        });
+        let index = index.map_err(|e| e.at(&origin, "set here"))?;
+        let Variable { unit, origin: declared, .. } = &definition.variables[index as usize];
+        let value = value.map(|value| self.fixed(&value, unit, declared)).transpose()?;
+        let variable = VariableId::new(index as usize);
+        let target = Target { variable, value, priority };
+        self.component.children[child.index()].targets.push(target);
         Ok(())
     }
 

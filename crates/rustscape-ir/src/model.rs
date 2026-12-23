@@ -487,6 +487,18 @@ pub struct OperatorInstance {
     pub origin: Origin,
 }
 
+/// An initial value that a parent wants for a variable of a child.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Target {
+    /// The variable.
+    pub variable: VariableId,
+    /// The value in terms of the parent's parameters, or `None` to keep that
+    /// of the child.
+    pub value: Option<ExprId>,
+    /// How strongly it is wanted, or `None` to keep that of the child.
+    pub priority: Option<Priority>,
+}
+
 /// A component used inside another.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Child {
@@ -496,6 +508,9 @@ pub struct Child {
     pub component: ComponentId,
     /// Values for its parameters, in terms of the parent's parameters.
     pub bindings: Vec<(ParameterId, ExprId)>,
+    /// Initial values for its variables, in place of its own.
+    #[serde(default)]
+    pub targets: Vec<Target>,
     /// Where it was declared.
     pub origin: Origin,
 }

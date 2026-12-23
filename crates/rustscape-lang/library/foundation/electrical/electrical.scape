@@ -1,0 +1,18 @@
+domain electrical
+% Electrical
+% Voltage drives current. Connected terminals share one potential, and the
+% currents into a junction add up to zero.
+
+  parameters
+    Temperature = {300.15, 'K'};   % Device temperature
+    GMIN = {1e-12, '1/Ohm'};       % Smallest conductance of a junction
+  end
+
+  variables
+    v = {0, 'V'};
+  end
+
+  variables (Balancing = true)
+    i = {0, 'A'};
+  end
+end

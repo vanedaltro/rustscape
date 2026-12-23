@@ -1,0 +1,12 @@
+component resistor < foundation.electrical.branch
+% Resistor
+% The voltage is proportional to the current.
+
+  parameters
+    R = {1, 'Ohm'};   % Resistance
+  end
+
+  equations
+    v == R*i;
+  end
+end

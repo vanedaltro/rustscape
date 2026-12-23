@@ -125,6 +125,15 @@ impl Expr {
     /// name refers to the child. Shared parts stay shared.
     #[must_use]
     pub fn within(roots: &[Self], child: ChildId) -> Vec<Self> {
+        Self::rename(roots, |name| {
+            Self::new(ExprKind::Member(child, name.clone()), name.origin().clone())
+        })
+    }
+
+    /// Replaces every variable, parameter and other name in expressions.
+    /// Shared parts stay shared.
+    #[must_use]
+    pub fn rename(roots: &[Self], replace: impl Fn(&Self) -> Self) -> Vec<Self> {
         let mut done: HashMap<usize, Self> = HashMap::new();
         let mut pending: Vec<&Self> = roots.iter().rev().collect();
         while let Some(&expr) = pending.last() {
@@ -137,15 +146,15 @@ impl Expr {
             pending.extend(expr.operands().into_iter().filter(missing));
             if pending.len() == waiting {
                 pending.pop();
-                let moved = expr.moved(child, &|part| done[&part.address()].clone());
+                let moved = expr.moved(&replace, &|part| done[&part.address()].clone());
                 done.insert(expr.address(), moved);
             }
         }
         roots.iter().map(|root| done[&root.address()].clone()).collect()
     }
 
-    /// One step of [`Expr::within`], given what has become of the operands.
-    fn moved(&self, child: ChildId, part: &impl Fn(&Self) -> Self) -> Self {
+    /// One step of [`Expr::rename`], given what has become of the operands.
+    fn moved(&self, replace: &impl Fn(&Self) -> Self, part: &impl Fn(&Self) -> Self) -> Self {
         let parts = |list: &[Self]| list.iter().map(part).collect::<Vec<_>>();
         let kind = match self.kind() {
             ExprKind::Number { .. } | ExprKind::Quantity(..) | ExprKind::Time => {
@@ -155,7 +164,7 @@ impl Expr {
             | ExprKind::Parameter(_)
             | ExprKind::Across(..)
             | ExprKind::DomainParameter(..)
-            | ExprKind::Member(..) => ExprKind::Member(child, self.clone()),
+            | ExprKind::Member(..) => return replace(self),
             ExprKind::Derivative(a) => ExprKind::Derivative(part(a)),
             ExprKind::Previous(a) => ExprKind::Previous(part(a)),
             ExprKind::Unary(op, a) => ExprKind::Unary(*op, part(a)),

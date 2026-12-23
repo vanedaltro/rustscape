@@ -1,0 +1,251 @@
+//! One run of the compiler over a project.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write;
+use std::rc::Rc;
+
+use rustscape_ir::{Diagnostic, Expr, Library, Origin, Priority};
+use rustscape_units::Unit;
+
+use super::elaborate;
+use super::index::{self, Index, SourceFile};
+use super::report::{Outcome, Reported, Reports};
+use super::scope::{Compiled, CompiledDomain};
+use crate::syntax::ast::{self, Definition, MemberClass, Section, Target};
+use crate::value::Value;
+
+/// A parameter value from the parent or the user.
+#[derive(Debug, Clone)]
+pub(super) struct GivenValue {
+    /// The value, unless it depends on something only a run can tell.
+    pub known: Option<Value>,
+    pub dims: Vec<usize>,
+    /// The unit; `None` for truth values, text and so on.
+    pub unit: Option<Unit>,
+    pub origin: Origin,
+}
+
+/// The size and unit of something, without its value.
+pub(super) type Kind = (Vec<usize>, Unit);
+
+/// A size, one expression for each element, and their unit.
+pub(super) type Start = (Vec<usize>, Vec<Expr>, Unit);
+
+/// An initial value from the user.
+#[derive(Debug, Clone)]
+pub(super) struct GivenTarget {
+    pub value: Option<Start>,
+    pub priority: Option<Priority>,
+    pub origin: Origin,
+}
+
+/// What an instance of a component gets from outside.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Given {
+    pub parameters: BTreeMap<String, GivenValue>,
+    /// Sizes and units of inputs that leave them open.
+    pub inputs: BTreeMap<String, Kind>,
+    /// Initial values; only for the outermost component.
+    pub targets: BTreeMap<String, GivenTarget>,
+    /// Whether this is the whole model, whose parameters keep the given values.
+    pub outermost: bool,
+}
+
+impl Given {
+    /// Everything but the parameter values that matters for the result.
+    fn signature(&self) -> String {
+        let mut text = String::new();
+        for (name, given) in &self.parameters {
+            let unit = given.unit.as_ref().map(|unit| unit.dimension().to_string());
+            let unit = unit
+                .unwrap_or_else(|| given.known.as_ref().map_or_else(String::new, Value::describe));
+            let _ = write!(text, "{name}:{:?}:{unit};", given.dims);
+        }
+        for (name, (dims, unit)) in &self.inputs {
+            let _ = write!(text, "{name}={dims:?}:{unit};");
+        }
+        text
+    }
+
+    fn values(&self, names: &[String]) -> String {
+        let mut text = String::new();
+        for name in names {
+            let known = self.parameters.get(name).map(|given| &given.known);
+            let _ = write!(text, "{known:?};");
+        }
+        text
+    }
+}
+
+/// Results for one component that depend on the same parameters.
+#[derive(Debug)]
+struct Group {
+    consulted: Vec<String>,
+    results: HashMap<String, Outcome<Rc<Compiled>>>,
+}
+
+/// What can be said about a member without compiling its component.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Outlined {
+    pub class: MemberClass,
+    /// Whether it has no value, so its size and unit follow from its use.
+    pub open: bool,
+}
+
+pub(super) type Outline<'p> = BTreeMap<&'p str, Outlined>;
+
+/// Adds the members of sections and of the sections inside them.
+fn outline<'p>(sections: &'p [Section], found: &mut Outline<'p>) {
+    for section in sections {
+        match section {
+            Section::Members(block) => {
+                for member in &block.members {
+                    let outlined = Outlined { class: block.class, open: member.value.is_none() };
+                    let names: Vec<&ast::Name> = match &member.target {
+                        Target::Name(name) | Target::Element(name, _) => vec![name],
+                        Target::List(names) => names.iter().flatten().collect(),
+                        Target::Other(_) => Vec::new(),
+                    };
+                    found.extend(names.into_iter().map(|name| (name.text.as_str(), outlined)));
+                }
+            }
+            Section::If(conditional) => {
+                let branches = conditional.clauses.iter().map(|clause| &clause.items);
+                branches.chain(&conditional.otherwise).for_each(|items| outline(items, found));
+            }
+            Section::For(block) => outline(&block.sections, found),
+            _ => {}
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Session<'p> {
+    pub index: &'p Index,
+    pub library: Library,
+    pub reports: Reports,
+    /// Files whose definitions are being compiled, outermost first.
+    pub stack: Vec<usize>,
+    /// Nested steps, to stop before memory runs out.
+    pub depth: u32,
+    /// Whether that limit was reached.
+    pub exhausted: bool,
+    used: HashMap<usize, Outcome>,
+    outlines: HashMap<usize, Rc<Outline<'p>>>,
+    domains: HashMap<usize, Outcome<Rc<CompiledDomain>>>,
+    /// Compiled components by file and kind of arguments. Most parameters do
+    /// not matter for what is compiled, so many instances share one result.
+    components: HashMap<(usize, String), Vec<Group>>,
+}
+
+impl<'p> Session<'p> {
+    pub fn new(index: &'p Index) -> Self {
+        Self {
+            index,
+            library: Library::new(),
+            reports: Reports::new(),
+            stack: Vec::new(),
+            depth: 0,
+            exhausted: false,
+            used: HashMap::new(),
+            outlines: HashMap::new(),
+            domains: HashMap::new(),
+            components: HashMap::new(),
+        }
+    }
+
+    pub fn report(&mut self, diagnostic: Diagnostic) -> Reported {
+        self.reports.push(self.index.with_line(diagnostic));
+        Reported
+    }
+
+    /// The definition in a file. Reports what is wrong with the file itself
+    /// when it is first used.
+    pub fn definition(&mut self, file: usize) -> Outcome<(&'p SourceFile, &'p Definition)> {
+        let index: &'p Index = self.index;
+        let source = &index.files[file];
+        if let std::collections::hash_map::Entry::Vacant(entry) = self.used.entry(file) {
+            entry.insert(if source.parse.is_valid() { Ok(()) } else { Err(Reported) });
+            for problem in index.check_file(file) {
+                self.reports.push(problem);
+            }
+        }
+        self.used[&file]?;
+        source.ast.definition.as_ref().map(|definition| (source, definition)).ok_or(Reported)
+    }
+
+    /// The names from a file on the stack down to itself, if using it now
+    /// would never end.
+    pub fn circle(&self, file: usize) -> Option<String> {
+        let first = self.stack.iter().position(|other| *other == file)?;
+        let names = self.stack[first..].iter().chain([&file]);
+        let names: Vec<&str> = names.map(|file| self.index.files[*file].name.as_str()).collect();
+        Some(names.join("` -> `"))
+    }
+
+    /// The members of a component and of those it extends.
+    pub fn outline(&mut self, file: usize) -> Rc<Outline<'p>> {
+        if let Some(known) = self.outlines.get(&file) {
+            return Rc::clone(known);
+        }
+        let index: &'p Index = self.index;
+        let (mut found, mut seen) = (Outline::new(), Vec::new());
+        let mut next = Some(file);
+        while let Some(file) = next.filter(|file| !seen.contains(file)) {
+            seen.push(file);
+            next = None;
+            if let Some(Definition::Component(component)) = &index.files[file].ast.definition {
+                let mut own = Outline::new();
+                outline(&component.sections, &mut own);
+                own.append(&mut found);
+                found = own;
+                let base = component.base.as_ref();
+                let base = base.and_then(|base| index.resolve(file, &base.path).ok());
+                if let Some(index::Target::File(base)) = base.map(|found| found.target) {
+                    next = Some(base);
+                }
+            }
+        }
+        let found = Rc::new(found);
+        self.outlines.insert(file, Rc::clone(&found));
+        found
+    }
+
+    /// Compiles a component, or finds an earlier result that fits.
+    pub fn component(&mut self, file: usize, given: &Given) -> Outcome<Rc<Compiled>> {
+        let key = (file, given.signature());
+        if !given.outermost {
+            for group in self.components.get(&key).into_iter().flatten() {
+                if let Some(result) = group.results.get(&given.values(&group.consulted)) {
+                    return result.clone();
+                }
+            }
+        }
+        self.stack.push(file);
+        let (consulted, result) = elaborate::component(self, file, given);
+        self.stack.pop();
+        if !given.outermost {
+            let values = given.values(&consulted);
+            let groups = self.components.entry(key).or_default();
+            let position = groups.iter().position(|group| group.consulted == consulted);
+            let position = position.unwrap_or_else(|| {
+                groups.push(Group { consulted, results: HashMap::new() });
+                groups.len() - 1
+            });
+            groups[position].results.insert(values, result.clone());
+        }
+        result
+    }
+
+    /// Compiles a domain once.
+    pub fn domain(&mut self, file: usize) -> Outcome<Rc<CompiledDomain>> {
+        if let Some(result) = self.domains.get(&file) {
+            return result.clone();
+        }
+        self.stack.push(file);
+        let result = elaborate::domain(self, file);
+        self.stack.pop();
+        self.domains.insert(file, result.clone());
+        result
+    }
+}

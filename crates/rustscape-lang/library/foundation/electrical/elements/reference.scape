@@ -1,0 +1,12 @@
+component reference
+% Electrical reference
+% Holds its terminal at zero volts and takes whatever current arrives.
+
+  nodes
+    V = foundation.electrical.electrical;   % V:top
+  end
+
+  connections
+    connect(V, *);
+  end
+end

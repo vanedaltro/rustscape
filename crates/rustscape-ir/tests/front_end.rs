@@ -1,6 +1,6 @@
 //! What a front end needs: places in model files, members of children,
 //! supplied inputs, references and flows on existing variables.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::many_single_char_names)]
 
 mod common;
 
@@ -172,4 +172,42 @@ fn remainders_and_error_functions() {
     // Published values.
     assert!((0.5.unary(UnaryOp::Erf) - 0.520_499_877_813_046_5).abs() < 1e-15);
     assert!((3.0.unary(UnaryOp::Erfc) - 2.209_049_699_858_544e-5).abs() < 1e-19);
+}
+
+#[test]
+fn a_parent_sets_how_variables_of_a_child_start() {
+    let mut library = Library::new();
+    let mut c = ComponentBuilder::new(&library, "Tank");
+    let level = c.variable("level", "m").unwrap();
+    c.initial(&level, Expr::quantity(1.0, "m"), Priority::High).unwrap();
+    c.equation(level.der(), Expr::quantity(0.0, "m/s")).unwrap();
+    let tank = library.add(c.finish().unwrap());
+
+    let mut c = ComponentBuilder::new(&library, "Plant");
+    let full = c.parameter("full", 3.0, "m").unwrap();
+    let names = ["a", "b", "c", "d"];
+    let children: Vec<_> = names.iter().map(|name| c.child(name, tank).unwrap()).collect();
+    c.target(children[1], "level", Some(2.0 * full), None).unwrap();
+    c.target(children[2], "level", None, Some(Priority::Low)).unwrap();
+    c.target(children[3], "level", Some(Expr::quantity(5.0, "cm")), Some(Priority::None)).unwrap();
+    assert!(c.target(children[0], "wrong", None, None).is_err());
+    let seconds = Some(Expr::quantity(1.0, "s"));
+    let error = c.target(children[0], "level", seconds, None).unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("unit-mismatch"));
+    let plant = library.add(c.finish().unwrap());
+
+    let model = library.flatten(plant).unwrap();
+    let values = Values::new(&model, &[], &[]);
+    let expected = [
+        (1.0, Priority::High),
+        (6.0, Priority::High),
+        (1.0, Priority::Low),
+        (0.05, Priority::None),
+    ];
+    for (variable, (value, priority)) in model.variables.iter().zip(expected) {
+        let initial = variable.initial.as_ref().unwrap();
+        assert_eq!(initial.priority, priority, "{}", variable.name);
+        let found = model.graph.evaluate(initial.value, &values);
+        assert!((found - value).abs() < 1e-12, "{}: {found}", variable.name);
+    }
 }
