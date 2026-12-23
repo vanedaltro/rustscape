@@ -1,0 +1,260 @@
+//! Model files that belong together.
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use rustscape_ir::{Diagnostic, Model, Origin, Severity};
+
+use super::elaborate::DEPTH_LIMIT;
+use super::index::{self, Index};
+use super::report::{Outcome, Reported};
+use super::session::{Given, Session};
+use crate::spelling::closest;
+use crate::syntax::ast::Definition;
+
+/// Stack for one nested step of the compiler.
+const STEP_SIZE: usize = 128 * 1024;
+
+/// Files that belong together, and what can be built from them.
+///
+/// A file defines the name that its path below a root gives it: with the root
+/// `models`, the file `models/pumps/gear.scape` defines `pumps.gear`. A
+/// directory may start with `+`, which is not part of the name. The names
+/// under `foundation` belong to the built-in library.
+///
+/// Files are read when they are first needed, and only once.
+#[derive(Debug, Default)]
+pub struct Project {
+    roots: Vec<PathBuf>,
+    texts: Vec<(String, String)>,
+    index: OnceLock<Index>,
+}
+
+impl Project {
+    /// A project that contains only the built-in library.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds all model files in a directory and the directories in it, or a
+    /// single file, which defines a name without a namespace.
+    #[must_use]
+    pub fn root(mut self, path: impl Into<PathBuf>) -> Self {
+        self.roots.push(path.into());
+        self.index = OnceLock::new();
+        self
+    }
+
+    /// Adds a text as if it stood in a file with this path below a root, such
+    /// as `pumps/gear.scape`.
+    #[must_use]
+    pub fn source(mut self, path: impl Into<String>, text: impl Into<String>) -> Self {
+        self.texts.push((path.into(), text.into()));
+        self.index = OnceLock::new();
+        self
+    }
+
+    fn index(&self) -> &Index {
+        self.index.get_or_init(|| Index::new(&self.roots, &self.texts))
+    }
+
+    /// The qualified names of all components that can be built, in
+    /// alphabetical order, without those of the built-in library and those
+    /// with the attribute `Hidden`.
+    #[must_use]
+    pub fn components(&self) -> Vec<String> {
+        let index = self.index();
+        let shown = |file: &usize| {
+            let source = &index.files[*file];
+            let Some(Definition::Component(component)) = &source.ast.definition else {
+                return false;
+            };
+            let hidden = component.attributes.iter().any(|attribute| {
+                attribute.name.text == "Hidden" && source.parse.text(attribute.value.span) == "true"
+            });
+            !source.builtin && !hidden
+        };
+        let named = index.names().filter(|(_, files)| files.iter().any(shown));
+        named.map(|(name, _)| name.to_owned()).collect()
+    }
+
+    /// Looks for mistakes in all files and returns what it finds, in the order
+    /// of files and lines.
+    ///
+    /// Every component is compiled with the default values of its parameters.
+    /// Mistakes that show only in a complete model, such as a network without
+    /// a reference, are found by [`Project::model`].
+    #[must_use]
+    pub fn check(&self) -> Vec<Diagnostic> {
+        let index = self.index();
+        let found = with_stack(|| {
+            let mut session = Session::new(index);
+            session.checking = true;
+            session.reports.extend(index.problems.iter().cloned());
+            for (file, source) in index.files.iter().enumerate() {
+                if source.builtin {
+                    continue;
+                }
+                let Ok((_, definition)) = session.definition(file) else { continue };
+                match definition {
+                    Definition::Component(_) => {
+                        let _ = session.component(file, &Given::default());
+                    }
+                    Definition::Domain(_) => {
+                        let _ = session.domain(file);
+                    }
+                    Definition::Function(_) | Definition::Enumeration(_) => {}
+                }
+            }
+            // Now it is known which functions have been used.
+            for (file, source) in index.files.iter().enumerate() {
+                if !source.builtin {
+                    session.check_items(file);
+                }
+            }
+            session.reports.extend(index.cyclic_imports());
+            session.reports.into_list()
+        });
+        sorted(found)
+    }
+
+    /// Builds the model of a component with everything it contains.
+    ///
+    /// `overrides` changes parameters of the component: each has a name and a
+    /// value such as `4.7 kOhm`, `12` or `{2*pi, 'rad/s'}`. The value must
+    /// have a unit that fits the parameter. The start of a variable `x` is set
+    /// by `x` or `x.value` and its importance by `x.priority`, which is
+    /// `high`, `low` or `none`.
+    ///
+    /// Warnings are part of the result.
+    ///
+    /// # Errors
+    ///
+    /// Returns all errors, and the warnings, in the order of files and lines.
+    pub fn model(&self, name: &str, overrides: &[(&str, &str)]) -> Result<Model, Vec<Diagnostic>> {
+        let index = self.index();
+        with_stack(|| {
+            let mut session = Session::new(index);
+            let built = build(&mut session, name, overrides);
+            let mut unread = index.problems.clone();
+            match built {
+                Ok(mut model) if !session.reports.has_errors() => {
+                    // Files that cannot be read were not needed.
+                    for problem in &mut unread {
+                        problem.severity = Severity::Warning;
+                    }
+                    let mut warnings = session.reports.into_list();
+                    warnings.extend(unread);
+                    warnings.append(&mut model.warnings);
+                    warnings = warnings.into_iter().map(|w| index.with_line(w)).collect();
+                    model.warnings = sorted(warnings);
+                    Ok(model)
+                }
+                _ => {
+                    session.reports.extend(unread);
+                    if !session.reports.has_errors() {
+                        let message = format!("`{name}` cannot be built");
+                        let error = Diagnostic::error("internal", message);
+                        session
+                            .report(error.help("this is a mistake in rustscape; please report it"));
+                    }
+                    Err(sorted(session.reports.into_list()))
+                }
+            }
+        })
+    }
+}
+
+fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> Outcome<Model> {
+    let file = find(session, name)?;
+    let (source, definition) = session.definition(file)?;
+    if !matches!(definition, Definition::Component(_)) {
+        let message = format!("`{name}` is {}, not a component", index::kind(definition));
+        let label = "only components can be simulated";
+        return Err(session.report(source.error(
+            "type-mismatch",
+            definition.name().span,
+            message,
+            label,
+        )));
+    }
+    let given = session.overrides(file, overrides);
+    // Mistakes in the files are worth knowing even if a value is wrong.
+    let compiled = session.component(file, given.as_ref().unwrap_or(&Given::default()));
+    given?;
+    let compiled = compiled?;
+    if session.reports.has_errors() {
+        // Such as a wrong import, which may have further consequences.
+        return Err(Reported);
+    }
+    let model = session.library.flatten(compiled.id);
+    model.map_err(|errors| {
+        for error in errors {
+            session.report(error);
+        }
+        Reported
+    })
+}
+
+/// The file that defines a qualified name.
+fn find(session: &mut Session<'_>, name: &str) -> Outcome<usize> {
+    let index = session.index;
+    let files = index.names().find(|(other, _)| *other == name).map(|(_, files)| files);
+    let error = match files {
+        Some([file]) => return Ok(*file),
+        Some(files) => {
+            let message = format!("`{name}` is defined in several files");
+            let error = Diagnostic::error("ambiguous-name", message);
+            files.iter().fold(error, |error, file| {
+                let source = &index.files[*file];
+                let span =
+                    source.ast.definition.as_ref().map_or(source.ast.span, |d| d.name().span);
+                error.at(&source.parse.origin(span), "defined here")
+            })
+        }
+        None => {
+            let library = name.split('.').next() == Some(super::foundation::ROOT);
+            let error = if library {
+                Diagnostic::error("not-available", format!("`{name}` is not available yet"))
+            } else {
+                Diagnostic::error("unknown-name", format!("there is no component `{name}`"))
+            };
+            let near = closest(name, index.names().map(|(name, _)| name));
+            let near = near.map(|near| format!("did you mean `{near}`?"));
+            match index.about_foreign(name).or(near) {
+                Some(help) => error.help(help),
+                None => error,
+            }
+        }
+    };
+    Err(session.report(error))
+}
+
+/// Runs `step` on a thread whose stack is large enough for the nesting that
+/// the compiler allows, or directly if there is no such thread.
+fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
+    let size = STEP_SIZE * DEPTH_LIMIT as usize;
+    std::thread::scope(|scope| {
+        let builder = std::thread::Builder::new().name("compiler".to_owned()).stack_size(size);
+        match builder.spawn_scoped(scope, &step) {
+            Ok(thread) => match thread.join() {
+                Ok(result) => result,
+                Err(panic) => std::panic::resume_unwind(panic),
+            },
+            Err(_) => step(),
+        }
+    })
+}
+
+/// Sorts messages by place. Those without one come first.
+fn sorted(mut list: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let place = |diagnostic: &Diagnostic| match diagnostic.labels.first() {
+        Some((Origin::Source { file, line, column }, _)) => {
+            Some((file.to_string(), *line, *column))
+        }
+        _ => None,
+    };
+    list.sort_by_cached_key(place);
+    list
+}

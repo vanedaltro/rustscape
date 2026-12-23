@@ -16,6 +16,7 @@ mod flatten;
 mod graph;
 mod lower;
 mod model;
+mod special;
 mod table;
 
 pub use builder::{Case, ComponentBuilder, DomainBuilder};
@@ -30,10 +31,11 @@ pub use graph::{
 };
 pub use model::{
     Action, Assertion, Branch, Child, Component, Connection, Direction, Domain, DomainParameter,
-    DomainVariable, Equation, Event, HostFunction, Initial, Library, Model, Node, Operator,
-    OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, Trigger, Variable,
-    VariableKind,
+    DomainVariable, Equation, Event, FlowEnd, HostFunction, Initial, Library, Model, Node,
+    Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, Target, Trigger,
+    Variable, VariableKind,
 };
+pub use special::{erf, erfc, modulo, remainder};
 pub use table::{
     Extrapolation, Interpolation, Layout, MAX_AXES, Partial, RANGE_SLACK, Samples, Table,
 };

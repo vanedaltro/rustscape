@@ -32,12 +32,11 @@ mod functions;
 mod guide;
 mod index;
 mod linear;
-mod measure;
+pub(crate) mod measure;
 mod number;
 mod operators;
 mod problem;
 mod range;
-mod special;
 
 pub use array::Array;
 pub use data::{Member, Value};
@@ -51,3 +50,5 @@ pub use index::{Index, end};
 pub use measure::{Measure, Quantity};
 pub use operators::{BinaryOperator, UnaryOperator};
 pub use problem::Problem;
+
+pub(crate) use number::{from_size, to_integer, to_size};

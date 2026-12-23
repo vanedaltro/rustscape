@@ -1,3 +1,5 @@
 [unexpected] error: the file defines nothing
   nothing.ssc:1:1: here
+    | % only a comment
+    | ^
   help: start with `component`, `domain` or `function`

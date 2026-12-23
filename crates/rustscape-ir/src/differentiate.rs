@@ -52,9 +52,10 @@ impl Graph {
                 done.insert(id, derivative);
             }
             if self.len() - start > size_limit {
-                return Err(Diagnostic::error(format!(
-                    "a derivative needs more than {size_limit} operations"
-                ))
+                return Err(Diagnostic::error(
+                    "too-complex",
+                    format!("a derivative needs more than {size_limit} operations"),
+                )
                 .help("split the equation by giving intermediate results their own variables"));
             }
         }
@@ -164,6 +165,14 @@ impl Graph {
                 let squared = square(self, id);
                 self.binary(Subtract, one, squared)
             }
+            UnaryOp::Erf | UnaryOp::Erfc => {
+                let squared = square(self, a);
+                let exponent = self.unary(UnaryOp::Negate, squared);
+                let bell = self.unary(UnaryOp::Exp, exponent);
+                let sign = if op == UnaryOp::Erf { 1.0 } else { -1.0 };
+                let factor = self.constant(sign * std::f64::consts::FRAC_2_SQRT_PI);
+                self.binary(Multiply, factor, bell)
+            }
             UnaryOp::Sinh => self.unary(UnaryOp::Cosh, a),
             UnaryOp::Cosh => self.unary(UnaryOp::Sinh, a),
             UnaryOp::Atan | UnaryOp::Atanh => {
@@ -259,6 +268,10 @@ impl Graph {
                 let scaled = db.map(|db| {
                     let quotient = self.binary(Divide, a, b);
                     let whole = self.unary(UnaryOp::Floor, quotient);
+                    // The remainder by zero is the number itself.
+                    let zero = self.constant(0.0);
+                    let test = self.binary(BinaryOp::Equal, b, zero);
+                    let whole = self.select(test, zero, whole);
                     self.product(whole, db)
                 });
                 self.combine(Subtract, da, scaled)

@@ -1,5 +1,7 @@
 [missing-end] error: `component` has no `end`
   missing_end_if.ssc:1:1: `component`
+    | component missing_end_if
+    | ^
   missing_end_if.ssc:6:5: this may lack its own `end`: `if`
   missing_end_if.ssc:10:3: this `end` closes it, but is indented less
   help: add `end`

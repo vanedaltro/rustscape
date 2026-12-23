@@ -1,0 +1,23 @@
+component (Hidden = true) branch
+% Translational two-port element
+% Base for elements that act between a rod and a case. The force is positive
+% if it acts from R to C, and the velocity is that of R relative to C.
+
+  nodes
+    R = foundation.mechanical.translational.translational;   % R:left
+    C = foundation.mechanical.translational.translational;   % C:right
+  end
+
+  variables
+    v = {0, 'm/s'};   % Velocity of R relative to C
+    f = {0, 'N'};     % Force from R to C
+  end
+
+  branches
+    f : R.f -> C.f;
+  end
+
+  equations
+    v == R.v - C.v;
+  end
+end

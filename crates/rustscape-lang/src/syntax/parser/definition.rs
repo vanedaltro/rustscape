@@ -177,7 +177,12 @@ impl Parser<'_> {
         self.bump();
         self.path("a name to import");
         // `a.b.*` ends in the elementwise operator `.*`.
-        self.accept(SyntaxKind::DotStar);
+        let wildcard = self.accept(SyntaxKind::DotStar);
+        if !wildcard && self.at(SyntaxKind::Ident) && self.nth_text(0) == "as" {
+            self.scape_only("`as` in an import");
+            self.bump();
+            self.name("the name to use in this file");
+        }
         self.close();
     }
 

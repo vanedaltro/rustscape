@@ -48,9 +48,11 @@ One parser reads both kinds of files.
 | `.m` | compatible | The same; meant for files that define an enumeration as a class |
 | `.scape` | native | The same, and the additions below |
 
-An addition in a compatible file is the error `scape-only`, and its message suggests renaming the file to `.scape`. There are only three additions.
+An addition in a compatible file is the error `scape-only`, and its message suggests renaming the file to `.scape`. There are only four additions.
 
 **Edition.** The first line can state the edition of the language, so that later editions can change rules without breaking existing files. The only edition so far is 2026.
+
+**Names for imports.** `import a.b.motor as drive` gives the imported item another name in this file, for example because two libraries use the same one.
 
 **Enumeration definitions.** The compatible form of an enumeration is a MATLAB class in a file of its own, which needs a second language for one short list. The native form needs only the names. A member without `=` has no number; members stand on separate lines or are separated by `,` or `;`.
 
@@ -201,7 +203,7 @@ end
 
 ```text
 file        = [ edition ] { import } definition { function | enumeration }
-import      = "import" path [ ".*" ]
+import      = "import" path [ ".*" | "as" name ]
 definition  = component | domain | function | enumeration | class
 ```
 

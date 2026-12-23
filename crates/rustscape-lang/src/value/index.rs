@@ -109,6 +109,7 @@ fn positions(
             format!("dimension {operand} has size {size}")
         };
         Problem::new(format!("index {found} is out of range: {place}"))
+            .code("index-out-of-range")
             .on(0, format!("is {}", Sizes(value.dims())))
             .on(operand, "is out of range")
     };

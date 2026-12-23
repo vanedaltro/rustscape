@@ -74,13 +74,15 @@ pub struct Edition {
     pub span: Span,
 }
 
-/// `import a.b` or `import a.b.*`
+/// `import a.b`, `import a.b as c` or `import a.b.*`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Import {
     /// The namespace, component, domain or function.
     pub path: Path,
     /// Whether it ends in `.*`, which imports everything in a namespace.
     pub wildcard: bool,
+    /// The name to use in this file, if it is not the last one of the path.
+    pub alias: Option<Name>,
     /// Where it is.
     pub span: Span,
 }

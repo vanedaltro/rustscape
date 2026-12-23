@@ -1,0 +1,23 @@
+component (Hidden = true) branch
+% Electrical two-terminal element
+% Base for elements with one current path. The current is positive if it
+% enters at p, and the voltage is that of p above n.
+
+  nodes
+    p = foundation.electrical.electrical;   % +:left
+    n = foundation.electrical.electrical;   % -:right
+  end
+
+  variables
+    v = {0, 'V'};   % Voltage of p above n
+    i = {0, 'A'};   % Current from p to n
+  end
+
+  branches
+    i : p.i -> n.i;
+  end
+
+  equations
+    v == p.v - n.v;
+  end
+end

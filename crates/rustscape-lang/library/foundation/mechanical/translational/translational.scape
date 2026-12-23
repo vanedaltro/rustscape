@@ -1,0 +1,12 @@
+domain translational
+% Mechanical translation
+% Connected points move together, and the forces on them add up to zero.
+
+  variables
+    v = {0, 'm/s'};
+  end
+
+  variables (Balancing = true)
+    f = {0, 'N'};
+  end
+end

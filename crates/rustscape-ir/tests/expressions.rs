@@ -165,6 +165,12 @@ impl Number for Complex {
             UnaryOp::Acos => {
                 Self(std::f64::consts::FRAC_PI_2, 0.0).plus(self.unary(UnaryOp::Asin).scale(-1.0))
             }
+            // A first order step, which is enough for a tiny imaginary part.
+            UnaryOp::Erf | UnaryOp::Erfc => {
+                let slope = std::f64::consts::FRAC_2_SQRT_PI * (-self.0 * self.0).exp();
+                let sign = if op == UnaryOp::Erf { 1.0 } else { -1.0 };
+                Self(self.0.unary(op), sign * slope * self.1)
+            }
             UnaryOp::Atan => self.times(I).unary(UnaryOp::Atanh).over(I),
         }
     }
@@ -184,6 +190,7 @@ impl Number for Complex {
             BinaryOp::Minimum if self.0 <= other.0 => self,
             BinaryOp::Maximum if self.0 >= other.0 => self,
             BinaryOp::Minimum | BinaryOp::Maximum => other,
+            BinaryOp::Modulo if other.0 == 0.0 => self,
             BinaryOp::Modulo => self.plus(other.scale(-(self.0 / other.0).floor())),
             comparison => Self(f64::from(compare(comparison, self.0, other.0)), 0.0),
         }
@@ -233,14 +240,14 @@ fn check_derivatives(name: &str, f: impl Fn(&Expr, &Expr) -> Expr, points: &[(f6
 #[test]
 fn unary_derivatives_match_complex_step() {
     use UnaryOp::{
-        Abs, Acos, Acosh, Asin, Asinh, Atan, Atanh, Ceil, Cos, Cosh, Exp, Floor, Ln, Log10, Negate,
-        Not, Sign, Sin, Sinh, Sqrt, Tan, Tanh,
+        Abs, Acos, Acosh, Asin, Asinh, Atan, Atanh, Ceil, Cos, Cosh, Erf, Erfc, Exp, Floor, Ln,
+        Log10, Negate, Not, Sign, Sin, Sinh, Sqrt, Tan, Tanh,
     };
     let both = [(0.3, 0.0), (-0.7, 0.0), (0.05, 0.0)];
     let positive = [(0.3, 0.0), (2.5, 0.0)];
     for op in [
         Negate, Abs, Sign, Floor, Ceil, Exp, Sin, Cos, Tan, Asin, Acos, Atan, Sinh, Cosh, Tanh,
-        Asinh, Atanh,
+        Asinh, Atanh, Erf, Erfc,
     ] {
         // The inner factor also tests the chain rule.
         check_derivatives(&format!("{op:?}"), |x, _| (x * 1.1).apply(op), &both);

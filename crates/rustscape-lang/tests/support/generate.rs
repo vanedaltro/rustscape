@@ -245,7 +245,23 @@ fn expression(random: &mut Random, depth: usize, place: Place) -> String {
             expression(random, depth, Place::Parentheses)
         ),
         6 => array(random, depth),
-        7 => format!("f{}", arguments(random, depth)),
+        7 => {
+            let names = [
+                "f",
+                "f",
+                "edge",
+                "delay",
+                "integ",
+                "tablelookup",
+                "scatteredlookup",
+                "repmat",
+                "size",
+                "max",
+                "der",
+                "nozc",
+            ];
+            format!("{}{}", random.pick(&names), arguments(random, depth))
+        }
         8 => format!("a.b{}.c", arguments(random, depth)),
         9 => conditional(random, depth),
         10 => format!("(a{}){}", arguments(random, depth), random.pick(&["'", ".'", "'^2", "''"])),
@@ -262,13 +278,25 @@ pub fn valid_file(random: &mut Random) -> String {
         let space = random.pick(&["", " ", "\t", "        "]);
         let value = expression(random, depth, Place::Statement);
         text += space;
-        let section = match random.below(6) {
+        let section = match random.below(9) {
             0 => format!("parameters (Access=private)\n{space}p={value}; % P\n{space}q(i)=1\nend"),
             1 => format!("equations\n{space}x==({value});assert(a, 'b' );\n\n\nend % note"),
             2 => format!(
                 "equations;if {value}\nx == 1;else let k={value}\nin x==[{space}k];end\n{space}end end"
             ),
             3 => format!("events\nwhen edge(a)\nx={value}\nelsewhen b,x=2;end\nend"),
+            6 => format!(
+                "variables (Event=true)\nx={value}; q=2\nend\nequations\nassert({value})\nend"
+            ),
+            7 => format!(
+                "modecharts\nc=modechart\nmodes\nmode A\nequations\nx==({value})\nend\nend\nmode B\n\
+                 entry\nx=({value})\nend\nend\nend\ntransitions\nA->B:({value})\nend\nend\nend"
+            ),
+            8 => {
+                format!(
+                    "nodes\nn=repmat(a.b,2,1)\nend\nconnections\nconnect([n.p,({value})],*)\nend"
+                )
+            }
             4 => "branches\ni:p.i->*;\n%{\n any thing\n%}\nend".to_owned(),
             _ => format!("annotations\n{space}[a,b]:Side=left;Icon='x'\nend"),
         };

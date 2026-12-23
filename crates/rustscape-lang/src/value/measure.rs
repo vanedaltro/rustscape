@@ -178,8 +178,9 @@ fn scaled(unit: &Unit) -> (Unit, f64) {
     if counts { (plain, unit.scale()) } else { (unit.clone(), 1.0) }
 }
 
-fn too_large() -> Problem {
+pub(crate) fn too_large() -> Problem {
     Problem::new("the unit of this expression has an exponent that is too large")
+        .code("unit-too-large")
 }
 
 /// The unit of a product, and the factor on the product of the numbers.
@@ -243,7 +244,10 @@ impl Evaluator<'_> {
             problem.on(operands.0, left.describe()).on(operands.1, right.describe())
         };
         if !left.unit.is_commensurate(&right.unit) {
-            let problem = about(Problem::new(format!("cannot {action} `{left}` and `{right}`")));
+            let problem = about(
+                Problem::new(format!("cannot {action} `{left}` and `{right}`"))
+                    .code("unit-mismatch"),
+            );
             let unit = match (is_plain(&left.unit), is_plain(&right.unit)) {
                 (true, false) => right,
                 (false, true) => left,
@@ -276,6 +280,7 @@ impl Evaluator<'_> {
             return Err(Problem::new(format!(
                 "cannot {action} a temperature and a temperature difference"
             ))
+            .code("unit-mismatch")
             .on(operands.0, left.describe())
             .on(operands.1, right.describe()));
         }

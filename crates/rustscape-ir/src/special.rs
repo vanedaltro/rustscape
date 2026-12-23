@@ -1,13 +1,14 @@
 //! Functions the standard library lacks.
 
-use std::f64::consts::PI;
+use std::f64::consts::{FRAC_2_SQRT_PI, PI};
 
 /// Bound on the terms of a series; far more than any argument needs.
 const TERMS: u32 = 1000;
 
 /// The error function, from its series with positive terms only
 /// (Abramowitz and Stegun, 7.1.6).
-pub(crate) fn erf(x: f64) -> f64 {
+#[must_use]
+pub fn erf(x: f64) -> f64 {
     if x.abs() >= 2.0 {
         return x.signum() * (1.0 - upper(x.abs()));
     }
@@ -20,11 +21,12 @@ pub(crate) fn erf(x: f64) -> f64 {
             break;
         }
     }
-    2.0 / PI.sqrt() * (-x * x).exp() * sum
+    FRAC_2_SQRT_PI * (-x * x).exp() * sum
 }
 
 /// One minus the error function, accurate also where it is tiny.
-pub(crate) fn erfc(x: f64) -> f64 {
+#[must_use]
+pub fn erfc(x: f64) -> f64 {
     if x >= 1.0 { upper(x) } else { 1.0 - erf(x) }
 }
 
@@ -40,4 +42,29 @@ fn upper(x: f64) -> f64 {
         tail = x + f64::from(k) / 2.0 / tail;
     }
     (-x * x).exp() / (PI.sqrt() * tail)
+}
+
+/// The remainder of a division with the sign of the first number.
+///
+/// It is exact, except that a multiple of a fraction such as 0.1, which is
+/// itself rounded, has no remainder.
+#[must_use]
+pub fn remainder(a: f64, b: f64) -> f64 {
+    let quotient = a / b;
+    let whole = quotient.round();
+    let multiple = b.fract() != 0.0
+        && whole != 0.0
+        && (quotient - whole).abs() <= f64::EPSILON * quotient.abs();
+    if multiple { 0.0 } else { a % b }
+}
+
+/// The remainder with the sign of the divisor; the first number if the divisor
+/// is zero.
+#[must_use]
+pub fn modulo(a: f64, b: f64) -> f64 {
+    if b == 0.0 {
+        return a;
+    }
+    let remainder = remainder(a, b);
+    if remainder != 0.0 && (remainder < 0.0) != (b < 0.0) { remainder + b } else { remainder }
 }

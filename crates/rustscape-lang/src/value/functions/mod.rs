@@ -17,6 +17,7 @@ use super::evaluator::Evaluator;
 use super::measure::Measure;
 use super::operators::{BinaryOperator, UnaryOperator, numeric};
 use super::problem::Problem;
+use crate::spelling::closest;
 use arguments::Call;
 
 /// A function that may be used in constant expressions.
@@ -237,42 +238,8 @@ pub fn time_operator(name: &str) -> Option<&'static TimeOperator> {
 /// this one, if any is close.
 #[must_use]
 pub fn suggest(name: &str) -> Option<&'static str> {
-    let length = name.chars().count();
-    if length > 32 {
-        return None;
-    }
-    let allowed = match length {
-        0..=2 => 0,
-        3..=5 => 1,
-        _ => 2,
-    };
-    let lower = name.to_lowercase();
     let names = functions().iter().map(|f| f.name).chain(time_operators().iter().map(|o| o.name));
-    names
-        .map(|candidate| (distance(&lower, &candidate.to_lowercase()), candidate))
-        .filter(|(distance, _)| *distance <= allowed)
-        .min_by_key(|(distance, _)| *distance)
-        .map(|(_, candidate)| candidate)
-}
-
-/// Number of letters to insert, drop, replace or swap with a neighbour.
-fn distance(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let mut before: Vec<usize> = Vec::new();
-    let mut previous: Vec<usize> = (0..=b.len()).collect();
-    for i in 1..=a.len() {
-        let mut row = vec![i];
-        for j in 1..=b.len() {
-            let replace = previous[j - 1] + usize::from(a[i - 1] != b[j - 1]);
-            let mut best = replace.min(previous[j] + 1).min(row[j - 1] + 1);
-            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                best = best.min(before[j - 2] + 1);
-            }
-            row.push(best);
-        }
-        before = std::mem::replace(&mut previous, row);
-    }
-    previous[b.len()]
+    closest(name, names)
 }
 
 impl Evaluator<'_> {
@@ -313,6 +280,7 @@ impl Evaluator<'_> {
                 "`{name}` takes {expected}, not {}",
                 arguments.len()
             ))
+            .code("argument-count")
             .help(format!("usage: {}", function.usage)));
         }
         if outputs == 0 || outputs > function.outputs.min(64) {
@@ -354,16 +322,20 @@ fn unknown(name: &str) -> Problem {
         return Problem::new(format!(
             "`{name}` depends on time and cannot be used in a constant expression or a function"
         ))
+        .code("time-dependent")
         .help(format!("it stands for {}; use it in an equation", operator.summary));
     }
     if let Some((_, reason)) = table::ELSEWHERE.iter().find(|(other, _)| *other == name) {
         return Problem::new(format!("`{name}` cannot be used in a constant expression"))
             .help(*reason);
     }
-    let problem = Problem::new(format!("`{name}` is not a function that can be used here"));
+    let problem = Problem::new(format!("`{name}` is not a function that can be used here"))
+        .code("unknown-function");
     problem.help(match suggest(name) {
         Some(near) => format!("did you mean `{near}`?"),
-        None => "the supported functions are listed in docs/language/functions.md".to_owned(),
+        None => "the supported functions are listed in `docs/language/functions.md`; \
+                 `docs/compatibility.md` tells about other parts of MATLAB"
+            .to_owned(),
     })
 }
 

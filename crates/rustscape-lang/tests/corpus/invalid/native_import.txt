@@ -1,0 +1,9 @@
+[scape-only] error: `as` in an import is not part of the Simscape language
+  native_import.ssc:1:37: `as`
+    | import foundation.electrical.branch as two_terminal
+    |                                     ^
+  help: rename the file to `.scape` to use it
+[unexpected] error: expected the end of the line, found `as`
+  native_import.ssc:2:32: `as`
+    | import foundation.electrical.* as all
+    |                                ^

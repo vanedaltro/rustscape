@@ -26,8 +26,11 @@ pub(crate) fn second() -> Unit {
 }
 
 fn too_large(origin: &Origin) -> Diagnostic {
-    Diagnostic::error("the unit of this expression has an exponent that is too large")
-        .at(origin, "here")
+    Diagnostic::error(
+        "unit-too-large",
+        "the unit of this expression has an exponent that is too large",
+    )
+    .at(origin, "here")
 }
 
 /// Checks that two quantities may be added, compared or equated. A result is a
@@ -46,9 +49,12 @@ pub(crate) fn commensurate(
         }
     };
     if !left.is_commensurate(right) {
-        return Err(Diagnostic::error(format!("cannot {action} `{left}` and `{right}`"))
-            .at(left_at, describe(left))
-            .at(right_at, describe(right)));
+        return Err(Diagnostic::error(
+            "unit-mismatch",
+            format!("cannot {action} `{left}` and `{right}`"),
+        )
+        .at(left_at, describe(left))
+        .at(right_at, describe(right)));
     }
     if left.mixes_cycles_and_angle(right) {
         return Ok(Some(
@@ -93,12 +99,16 @@ impl Component {
     pub(crate) fn lower_fixed(&mut self, library: &Library, expr: &Expr) -> Checked {
         let term = self.lower(library, expr)?;
         let fixed = self.graph.reachable(&[term.id]).into_iter().all(|id| {
-            matches!(self.graph.op(id), Op::Parameter(_)) || !self.graph.op(id).is_atom()
+            let mut op = self.graph.op(id);
+            while let Op::Member(_, inner) = op {
+                op = inner;
+            }
+            matches!(op, Op::Parameter(_)) || !op.is_atom()
         });
         if fixed {
             Ok(term)
         } else {
-            Err(Diagnostic::error("this value may depend only on parameters")
+            Err(Diagnostic::error("not-fixed", "this value may depend only on parameters")
                 .at(&term.origin, "depends on something that varies"))
         }
     }
@@ -133,15 +143,18 @@ impl Component {
     pub(crate) fn reject_previous(&self, term: &Term) -> Result<(), Diagnostic> {
         let reachable = self.graph.reachable(&[term.id]);
         if reachable.iter().any(|id| matches!(self.graph.op(*id), Op::Previous(_))) {
-            return Err(Diagnostic::error("a previous value may be used only in an event update")
-                .at(&term.origin, "used here"));
+            return Err(Diagnostic::error(
+                "misplaced-previous",
+                "a previous value may be used only in an event update",
+            )
+            .at(&term.origin, "used here"));
         }
         Ok(())
     }
 
     fn real(term: &Term) -> Result<(), Diagnostic> {
         if term.boolean {
-            return Err(Diagnostic::error("expected a number, found a condition")
+            return Err(Diagnostic::error("type-mismatch", "expected a number, found a condition")
                 .at(&term.origin, "is true or false")
                 .help("use a conditional to turn it into a number"));
         }
@@ -152,7 +165,7 @@ impl Component {
         if term.boolean && self.graph.shape(term.id).is_scalar() {
             return Ok(());
         }
-        Err(Diagnostic::error("expected a single condition").at(
+        Err(Diagnostic::error("type-mismatch", "expected a single condition").at(
             &term.origin,
             if term.boolean { "is an array".to_owned() } else { format!("has unit {}", term.unit) },
         ))
@@ -163,7 +176,7 @@ impl Component {
         if term.unit.dimension().is_none() {
             return Ok(());
         }
-        Err(Diagnostic::error(format!("{what} must be dimensionless"))
+        Err(Diagnostic::error("unit-mismatch", format!("{what} must be dimensionless"))
             .at(&term.origin, format!("has unit {}", term.unit)))
     }
 
@@ -172,7 +185,7 @@ impl Component {
         if left == right || left.is_scalar() || right.is_scalar() {
             return Ok(());
         }
-        Err(Diagnostic::error(format!("sizes {left} and {right} do not match"))
+        Err(Diagnostic::error("size-mismatch", format!("sizes {left} and {right} do not match"))
             .at(&a.origin, format!("is {left}"))
             .at(&b.origin, format!("is {right}")))
     }
@@ -197,54 +210,45 @@ impl Component {
     fn check(&mut self, library: &Library, expr: &Expr, terms: &[Term]) -> Checked {
         let origin = expr.origin();
         let term = |id, unit| Term { id, unit, boolean: false, origin: origin.clone() };
-        let foreign =
-            || Diagnostic::error("this name belongs to another component").at(origin, "used here");
+        let foreign = || {
+            Diagnostic::error("foreign-name", "this name belongs to another component")
+                .at(origin, "used here")
+        };
         Ok(match expr.kind() {
             ExprKind::Number { value, unit, difference } => {
                 let unit = match unit {
                     None => Unit::one(),
-                    Some(text) => library
-                        .units
-                        .parse(text)
-                        .map_err(|e| Diagnostic::error(e.to_string()).at(origin, text.clone()))?,
+                    Some(text) => library.units.parse(text).map_err(|e| {
+                        Diagnostic::error("invalid-unit", e.to_string()).at(origin, text.clone())
+                    })?,
                 };
                 let kind =
                     if *difference { Temperature::Difference } else { Temperature::Absolute };
                 term(self.graph.constant(unit.to_si(*value, kind)), unit)
             }
+            ExprKind::Quantity(value, unit) => term(self.graph.constant(*value), unit.clone()),
             ExprKind::Time => term(self.graph.time(), second()),
-            ExprKind::Variable(id) => {
-                let variable = self.variables.get(id.index()).ok_or_else(foreign)?;
-                term(self.graph.variable(*id, variable.shape), variable.unit.clone())
-            }
-            ExprKind::Parameter(id) => {
-                let parameter = self.parameters.get(id.index()).ok_or_else(foreign)?;
-                let id = self.graph.insert(Op::Parameter(*id), Shape::SCALAR);
-                term(id, parameter.unit.clone())
-            }
-            ExprKind::Across(at, index) => {
-                self.nodes.get(at.node.index()).ok_or_else(foreign)?;
-                let domain = library.domain(library.domain_at(&self.nodes, *at));
-                let across = domain.across.get(*index as usize).ok_or_else(foreign)?;
-                term(self.graph.insert(Op::Across(*at, *index), across.shape), across.unit.clone())
-            }
-            ExprKind::DomainParameter(at, index) => {
-                self.nodes.get(at.node.index()).ok_or_else(foreign)?;
-                let domain = library.domain(library.domain_at(&self.nodes, *at));
-                let parameter = domain.parameters.get(*index as usize).ok_or_else(foreign)?;
-                let id = self.graph.insert(Op::DomainParameter(*at, *index), Shape::SCALAR);
-                term(id, parameter.unit.clone())
+            ExprKind::Variable(_)
+            | ExprKind::Parameter(_)
+            | ExprKind::Across(..)
+            | ExprKind::DomainParameter(..)
+            | ExprKind::Member(..) => {
+                let (op, unit, shape) = self.quantity(library, expr).ok_or_else(foreign)?;
+                term(self.graph.insert(op, shape), unit)
             }
             ExprKind::Derivative(_) => {
                 Self::real(&terms[0])?;
                 let per_second = second().power(Ratio::MINUS_ONE);
                 let unit = per_second.and_then(|u| terms[0].unit.multiply(&u));
-                term(self.derivative(&terms[0])?, unit.ok_or_else(|| too_large(origin))?)
+                term(self.derivative(library, &terms[0])?, unit.ok_or_else(|| too_large(origin))?)
             }
             ExprKind::Previous(_) => {
                 if !matches!(self.graph.op(terms[0].id), Op::Variable(_)) {
-                    return Err(Diagnostic::error("only a variable has a previous value")
-                        .at(&terms[0].origin, "is not a variable"));
+                    return Err(Diagnostic::error(
+                        "misplaced-previous",
+                        "only a variable has a previous value",
+                    )
+                    .at(&terms[0].origin, "is not a variable"));
                 }
                 term(self.graph.previous(terms[0].id), terms[0].unit.clone())
             }
@@ -259,9 +263,10 @@ impl Component {
                 Self::real(a)?;
                 Self::real(b)?;
                 if left.columns != right.rows {
-                    return Err(Diagnostic::error(format!(
-                        "cannot multiply matrices of sizes {left} and {right}"
-                    ))
+                    return Err(Diagnostic::error(
+                        "size-mismatch",
+                        format!("cannot multiply matrices of sizes {left} and {right}"),
+                    )
                     .at(&a.origin, format!("has {} columns", left.columns))
                     .at(&b.origin, format!("has {} rows", right.rows)));
                 }
@@ -273,9 +278,12 @@ impl Component {
                 self.condition(condition)?;
                 self.same_shape(yes, no)?;
                 if yes.boolean != no.boolean {
-                    return Err(Diagnostic::error("both sides must be numbers or both conditions")
-                        .at(&yes.origin, "one side")
-                        .at(&no.origin, "other side"));
+                    return Err(Diagnostic::error(
+                        "type-mismatch",
+                        "both sides must be numbers or both conditions",
+                    )
+                    .at(&yes.origin, "one side")
+                    .at(&no.origin, "other side"));
                 }
                 self.warnings.extend(commensurate(
                     "choose between",
@@ -289,6 +297,7 @@ impl Component {
                 let columns = rows.first().map_or(0, Vec::len);
                 if columns == 0 || rows.iter().any(|row| row.len() != columns) {
                     return Err(Diagnostic::error(
+                        "size-mismatch",
                         "array rows must have the same length, at least 1",
                     )
                     .at(origin, "this array"));
@@ -296,8 +305,11 @@ impl Component {
                 for item in terms {
                     Self::real(item)?;
                     if !self.graph.shape(item.id).is_scalar() {
-                        return Err(Diagnostic::error("array elements must be single values")
-                            .at(&item.origin, "is an array"));
+                        return Err(Diagnostic::error(
+                            "size-mismatch",
+                            "array elements must be single values",
+                        )
+                        .at(&item.origin, "is an array"));
                     }
                     self.warnings.extend(commensurate(
                         "put in one array",
@@ -312,7 +324,7 @@ impl Component {
             ExprKind::Element(_, row, column) => {
                 let shape = self.graph.shape(terms[0].id);
                 if *row >= shape.rows || *column >= shape.columns {
-                    return Err(Diagnostic::error(format!(
+                    return Err(Diagnostic::error("index-out-of-range", format!(
                         "element ({row}, {column}), counted from zero, is outside a {shape} array"
                     ))
                     .at(origin, "used here"));
@@ -327,19 +339,25 @@ impl Component {
             ExprKind::Call(host, _) => {
                 let function = library.hosts().get(host.index()).ok_or_else(foreign)?;
                 if function.arguments.len() != terms.len() {
-                    return Err(Diagnostic::error(format!(
-                        "`{}` takes {} arguments, not {}",
-                        function.name,
-                        function.arguments.len(),
-                        terms.len()
-                    ))
+                    return Err(Diagnostic::error(
+                        "argument-count",
+                        format!(
+                            "`{}` takes {} arguments, not {}",
+                            function.name,
+                            function.arguments.len(),
+                            terms.len()
+                        ),
+                    )
                     .at(origin, "called here"));
                 }
                 for (unit, argument) in function.arguments.iter().zip(terms) {
                     self.expect_unit("pass between", unit, origin, argument)?;
                     if !self.graph.shape(argument.id).is_scalar() {
-                        return Err(Diagnostic::error("host functions take single values")
-                            .at(&argument.origin, "is an array"));
+                        return Err(Diagnostic::error(
+                            "size-mismatch",
+                            "host functions take single values",
+                        )
+                        .at(&argument.origin, "is an array"));
                     }
                 }
                 let arguments = terms.iter().map(|argument| argument.id).collect();
@@ -352,11 +370,10 @@ impl Component {
     fn check_lookup(&mut self, table: &Table, point: &[Term], origin: &Origin) -> Checked {
         let axes = table.axes();
         if axes.len() != point.len() {
-            return Err(Diagnostic::error(format!(
-                "this table has {} coordinates, not {}",
-                axes.len(),
-                point.len()
-            ))
+            return Err(Diagnostic::error(
+                "argument-count",
+                format!("this table has {} coordinates, not {}", axes.len(), point.len()),
+            )
             .at(origin, "used here"));
         }
         for (axis, coordinate) in axes.iter().zip(point) {
@@ -386,7 +403,7 @@ impl Component {
             UnaryOp::Quiet => unit = a.unit.clone(),
             UnaryOp::Not => {
                 if !a.boolean {
-                    return Err(Diagnostic::error("expected a condition")
+                    return Err(Diagnostic::error("type-mismatch", "expected a condition")
                         .at(&a.origin, format!("has unit {}", a.unit)));
                 }
             }
@@ -463,7 +480,7 @@ impl Component {
                 } else {
                     let exponent = self.graph.as_constant(b.id).and_then(Ratio::from_f64);
                     let exponent = exponent.ok_or_else(|| {
-                        Diagnostic::error(
+                        Diagnostic::error("invalid-exponent", 
                             "a quantity with a unit can be raised only to a constant simple fraction",
                         )
                         .at(&a.origin, format!("has unit {}", a.unit))
@@ -479,17 +496,22 @@ impl Component {
 
     /// Differentiates by time. Anything but a variable gets a variable of its
     /// own, so that a stored quantity such as charge is conserved exactly.
-    fn derivative(&mut self, term: &Term) -> Result<ExprId, Diagnostic> {
+    fn derivative(&mut self, library: &Library, term: &Term) -> Result<ExprId, Diagnostic> {
         let (atom, element) = match self.graph.op(term.id) {
             Op::Element(atom, index) => (*atom, Some(*index)),
             _ => (term.id, None),
         };
         match self.graph.op(atom) {
-            Op::Variable(id) if self.variables[id.index()].kind == VariableKind::Discrete => {
-                Err(Diagnostic::error("a discrete variable has no time derivative")
-                    .at(&term.origin, "changes only at events"))
-            }
-            Op::Variable(_) | Op::Across(..) => {
+            Op::Variable(id) if self.variables[id.index()].kind == VariableKind::Discrete => Err(
+                Diagnostic::error("no-derivative", "a discrete variable has no time derivative")
+                    .at(&term.origin, "changes only at events"),
+            ),
+            Op::Member(..) if self.changes_at_events(library, atom) => Err(Diagnostic::error(
+                "no-derivative",
+                "a discrete variable has no time derivative",
+            )
+            .at(&term.origin, "changes only at events")),
+            Op::Variable(_) | Op::Across(..) | Op::Member(..) => {
                 let derivative = self.graph.derivative(atom);
                 Ok(element.map_or(derivative, |i| self.graph.element(derivative, i)))
             }
@@ -522,6 +544,55 @@ impl Component {
         id
     }
 
+    /// Resolves a name of this component or of a child to its operation, unit
+    /// and shape.
+    fn quantity(&self, library: &Library, expr: &Expr) -> Option<(Op, Unit, Shape)> {
+        let at_node = |at: &NodeRef| {
+            self.nodes.get(at.node.index())?;
+            Some(library.domain(library.domain_at(&self.nodes, *at)))
+        };
+        Some(match expr.kind() {
+            ExprKind::Variable(id) => {
+                let variable = self.variables.get(id.index())?;
+                (Op::Variable(*id), variable.unit.clone(), variable.shape)
+            }
+            ExprKind::Parameter(id) => {
+                let parameter = self.parameters.get(id.index())?;
+                (Op::Parameter(*id), parameter.unit.clone(), Shape::SCALAR)
+            }
+            ExprKind::Across(at, index) => {
+                let across = at_node(at)?.across.get(*index as usize)?;
+                (Op::Across(*at, *index), across.unit.clone(), across.shape)
+            }
+            ExprKind::DomainParameter(at, index) => {
+                let parameter = at_node(at)?.parameters.get(*index as usize)?;
+                (Op::DomainParameter(*at, *index), parameter.unit.clone(), Shape::SCALAR)
+            }
+            ExprKind::Member(child, inner) => {
+                let child_component = self.children.get(child.index())?.component;
+                let (op, unit, shape) =
+                    library.component(child_component).quantity(library, inner)?;
+                (Op::Member(*child, Box::new(op)), unit, shape)
+            }
+            _ => return None,
+        })
+    }
+
+    /// The variable of a child that an operation names.
+    pub(crate) fn child_variable<'l>(&self, library: &'l Library, op: &Op) -> Option<&'l Variable> {
+        let Op::Member(child, inner) = op else { return None };
+        let component = library.component(self.children.get(child.index())?.component);
+        match inner.as_ref() {
+            Op::Variable(id) => component.variables.get(id.index()),
+            inner => component.child_variable(library, inner),
+        }
+    }
+
+    fn changes_at_events(&self, library: &Library, atom: ExprId) -> bool {
+        self.child_variable(library, self.graph.op(atom))
+            .is_some_and(|variable| variable.kind == VariableKind::Discrete)
+    }
+
     /// Checks that a node exists here and is not a whole bundle.
     pub(crate) fn single(&self, library: &Library, at: NodeRef) -> Result<(), Diagnostic> {
         let domain = library.domain(library.domain_at(&self.nodes, at));
@@ -529,11 +600,14 @@ impl Component {
             return Ok(());
         }
         let names: Vec<&str> = domain.members.iter().map(|(name, _)| name.as_str()).collect();
-        Err(Diagnostic::error(format!(
-            "node `{}` bundles several domains; choose one of: {}",
-            library.node_name(&self.nodes, at),
-            names.join(", ")
-        ))
+        Err(Diagnostic::error(
+            "bundle",
+            format!(
+                "node `{}` bundles several domains; choose one of: {}",
+                library.node_name(&self.nodes, at),
+                names.join(", ")
+            ),
+        )
         .at(&self.nodes[at.node.index()].origin, "declared here"))
     }
 }

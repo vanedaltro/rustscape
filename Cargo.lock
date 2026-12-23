@@ -252,7 +252,9 @@ name = "rustscape-lang"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "rustscape-compile",
  "rustscape-ir",
+ "rustscape-solve",
  "rustscape-units",
 ]
 

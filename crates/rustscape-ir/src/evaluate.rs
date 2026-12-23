@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use crate::graph::{BinaryOp, ExprId, Graph, HostId, Op, UnaryOp};
+use crate::special::{erf, erfc, modulo};
 use crate::table::{Partial, Table};
 
 /// A number type expressions can be evaluated with.
@@ -57,6 +58,8 @@ impl Number for f64 {
             UnaryOp::Asinh => self.asinh(),
             UnaryOp::Acosh => self.acosh(),
             UnaryOp::Atanh => self.atanh(),
+            UnaryOp::Erf => erf(self),
+            UnaryOp::Erfc => erfc(self),
         }
     }
 
@@ -83,7 +86,7 @@ impl Number for f64 {
                     other
                 }
             }
-            BinaryOp::Modulo => self - other * (self / other).floor(),
+            BinaryOp::Modulo => modulo(self, other),
             comparison => f64::from(compare(comparison, self, other)),
         }
     }

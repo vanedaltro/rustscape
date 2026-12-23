@@ -1,5 +1,6 @@
 //! Source locations and messages.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::panic::Location;
 use std::sync::Arc;
@@ -66,10 +67,18 @@ pub enum Severity {
 pub struct Diagnostic {
     /// How serious it is.
     pub severity: Severity,
+    /// Names the kind of problem, for tools and tests. It stays the same when
+    /// the wording of the message changes. Messages of a running simulation may
+    /// have none.
+    #[serde(default)]
+    pub code: Option<Cow<'static, str>>,
     /// What is wrong.
     pub message: String,
     /// The places involved and what is there.
     pub labels: Vec<(Origin, String)>,
+    /// The source line of the first place, if a front end knows it.
+    #[serde(default)]
+    pub excerpt: Option<Box<str>>,
     /// How to fix it.
     pub help: Option<String>,
 }
@@ -78,11 +87,34 @@ impl Diagnostic {
     /// Creates a message without locations.
     #[must_use]
     pub fn new(severity: Severity, message: impl Into<String>) -> Self {
-        Self { severity, message: message.into(), labels: Vec::new(), help: None }
+        Self {
+            severity,
+            code: None,
+            message: message.into(),
+            labels: Vec::new(),
+            excerpt: None,
+            help: None,
+        }
     }
 
-    pub(crate) fn error(message: impl Into<String>) -> Self {
-        Self::new(Severity::Error, message)
+    /// Creates an error with a code; see [`Diagnostic::code`].
+    #[must_use]
+    pub fn error(code: &'static str, message: impl Into<String>) -> Self {
+        Self::new(Severity::Error, message).with_code(code)
+    }
+
+    /// Sets the code; see [`Diagnostic::code`].
+    #[must_use]
+    pub fn with_code(mut self, code: &'static str) -> Self {
+        self.code = Some(Cow::Borrowed(code));
+        self
+    }
+
+    /// Shows the source line of the first place.
+    #[must_use]
+    pub fn with_excerpt(mut self, line: impl Into<Box<str>>) -> Self {
+        self.excerpt = Some(line.into());
+        self
     }
 
     /// Adds a place and a description of what is there.
@@ -108,8 +140,14 @@ impl fmt::Display for Diagnostic {
             Severity::Note => "note",
         };
         write!(f, "{severity}: {}", self.message)?;
-        for (origin, text) in &self.labels {
+        for (index, (origin, text)) in self.labels.iter().enumerate() {
             write!(f, "\n  {origin}: {text}")?;
+            if let (0, Some(line), Origin::Source { column, .. }) = (index, &self.excerpt, origin) {
+                // Tabs are kept, so that the mark stands below its text.
+                let before = line.chars().take(column.saturating_sub(1) as usize);
+                let margin: String = before.map(|c| if c == '\t' { c } else { ' ' }).collect();
+                write!(f, "\n    | {line}\n    | {margin}^")?;
+            }
         }
         if let Some(help) = &self.help {
             write!(f, "\n  help: {help}")?;

@@ -654,3 +654,19 @@ fn statistics_match_snapshots() {
     }
     assert_eq!(text, std::fs::read_to_string(&path).unwrap());
 }
+
+#[test]
+fn shared_sums_are_read_once() {
+    // Every step uses the one before twice, so there are 2^100 ways through.
+    let model = single(|c| {
+        let (x, y) = (c.variable("x", "1")?, c.variable("y", "1")?);
+        let mut sum = x.clone();
+        for _ in 0..100 {
+            sum = (sum.clone() + sum) / 2.0;
+        }
+        c.equation(&x, 3.0)?;
+        c.equation(&y, sum)
+    });
+    let compiled = compile(&model, &Options::default()).unwrap();
+    assert!(compiled.system(&compiled.mode(|_, _| true)).is_ok());
+}

@@ -1,5 +1,9 @@
 [unsupported] error: `properties` is not supported in a class
   class.m:2:3: `properties`
+    |   properties
+    |   ^
   help: only classes with `enumeration` and `methods` can be read
 [unexpected] error: expected `function`, found `x`
   class.m:9:5: `x`
+    |     x = 1;
+    |     ^

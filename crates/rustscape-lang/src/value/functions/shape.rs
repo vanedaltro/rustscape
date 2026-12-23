@@ -80,6 +80,7 @@ pub(super) fn reshape(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Compute
             "cannot arrange {count} elements as {}; the number of elements must stay the same",
             Sizes(&dims)
         ))
+        .code("size-mismatch")
         .on(0, format!("is {}", Sizes(value.dims()))));
     }
     evaluator.reserve(&dims)?;

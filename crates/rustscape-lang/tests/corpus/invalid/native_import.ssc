@@ -1,0 +1,5 @@
+import foundation.electrical.branch as two_terminal
+import foundation.electrical.* as all
+
+component native_import < two_terminal
+end

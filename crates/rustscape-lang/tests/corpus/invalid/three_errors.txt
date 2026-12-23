@@ -1,9 +1,15 @@
 [unknown-section] error: `paramters` is not a section
   three_errors.ssc:2:3: `paramters`
+    |   paramters
+    |   ^
   help: did you mean `parameters`?
 [unexpected] error: expected `}`, found `)`
   three_errors.ssc:7:16: `)`
+    |     v = {0, 'V');
+    |                ^
   three_errors.ssc:7:9: to close this `{`
 [wrong-equals] error: `=` does not state an equation
   three_errors.ssc:10:7: `=`
+    |     v = i*R;
+    |       ^
   help: write `==`

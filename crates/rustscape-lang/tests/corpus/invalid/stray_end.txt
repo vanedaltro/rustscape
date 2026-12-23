@@ -1,4 +1,6 @@
 [misplaced] error: `equations` is outside of a component
   stray_end.ssc:6:3: `equations`
+    |   equations
+    |   ^
   stray_end.ssc:5:3: this `end` closes a block that is indented less
   help: remove an `end` that comes too soon

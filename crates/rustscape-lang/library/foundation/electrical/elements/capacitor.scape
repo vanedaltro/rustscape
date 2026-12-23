@@ -1,0 +1,20 @@
+component capacitor < foundation.electrical.branch
+% Capacitor
+% Stores charge between two plates. A resistance in series and a conductance
+% in parallel stand for the losses of a real part.
+
+  parameters
+    c = {1, 'uF'};    % Capacitance
+    r = {0, 'Ohm'};   % Series resistance
+    g = {0, '1/Ohm'}; % Parallel conductance
+  end
+
+  variables
+    vc = {value = {0, 'V'}, priority = priority.high};   % Voltage across the plates
+  end
+
+  equations
+    i == c*der(vc) + g*vc;
+    v == vc + r*i;
+  end
+end

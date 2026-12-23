@@ -1,0 +1,20 @@
+component inductor < foundation.electrical.branch
+% Inductor
+% Stores energy in a magnetic field. A resistance in series and a conductance
+% in parallel stand for the losses of a real part.
+
+  parameters
+    l = {1, 'mH'};    % Inductance
+    r = {0, 'Ohm'};   % Series resistance
+    g = {0, '1/Ohm'}; % Parallel conductance
+  end
+
+  variables
+    i_L = {value = {0, 'A'}, priority = priority.high};   % Current through the winding
+  end
+
+  equations
+    v == l*der(i_L) + r*i_L;
+    i == i_L + g*v;
+  end
+end

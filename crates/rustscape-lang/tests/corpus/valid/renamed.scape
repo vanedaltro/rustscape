@@ -1,0 +1,9 @@
+import foundation.electrical.branch as two_terminal
+import foundation.electrical.*
+
+component renamed < two_terminal
+% A component whose base has another name here
+  equations
+    v == {0, 'V'};
+  end
+end

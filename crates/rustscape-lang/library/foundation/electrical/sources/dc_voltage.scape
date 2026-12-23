@@ -1,0 +1,12 @@
+component dc_voltage < foundation.electrical.branch
+% Constant voltage source
+% Holds p above n by a fixed voltage at any current.
+
+  parameters
+    v0 = {1, 'V'};   % Voltage
+  end
+
+  equations
+    v == v0;
+  end
+end

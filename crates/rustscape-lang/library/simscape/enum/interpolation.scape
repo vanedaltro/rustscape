@@ -1,0 +1,5 @@
+enumeration interpolation
+% How a table is read between its points
+  linear = 1   % Straight lines
+  smooth = 2   % Curves without corners
+end
