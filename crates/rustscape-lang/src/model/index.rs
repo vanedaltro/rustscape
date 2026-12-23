@@ -83,6 +83,9 @@ pub(super) struct Index {
     namespaces: BTreeSet<String>,
     /// Files of other tools that cannot be used here, by qualified name.
     foreign: BTreeMap<String, String>,
+    /// The files that were read, each with its qualified name. Roots can
+    /// overlap; a file that is reached twice defines its name only once.
+    read: BTreeSet<(PathBuf, Vec<String>)>,
     /// What went wrong while reading.
     pub problems: Vec<Diagnostic>,
 }
@@ -175,6 +178,10 @@ impl Index {
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
         let mut name = namespace.to_vec();
         name.push(stem.into_owned());
+        let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+        if !self.read.insert((real, name.clone())) {
+            return;
+        }
         let Some(profile) = Profile::of_file(path) else {
             self.problems.push(
                 Diagnostic::error("unreadable", format!("`{shown}` is not a model file"))

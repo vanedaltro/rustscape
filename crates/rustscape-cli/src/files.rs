@@ -40,8 +40,9 @@ pub fn collect(roots: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
             files.push(root.clone());
         }
     }
+    // One file can be reached in several ways, such as `.` and `./gear.scape`.
     let mut seen = std::collections::BTreeSet::new();
-    files.retain(|file| seen.insert(file.clone()));
+    files.retain(|file| seen.insert(file.canonicalize().unwrap_or_else(|_| file.clone())));
     if files.is_empty() {
         let names: Vec<String> = roots.iter().map(|root| format!("`{}`", root.display())).collect();
         return refuse(format!("there are no model files in {}", names.join(", ")));

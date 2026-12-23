@@ -82,6 +82,7 @@ These come from putting the definitions together.
 | `misplaced-function` | A function stands inside a component |
 | `misplaced-previous` | The value from before an event is used elsewhere |
 | `missing-element` | An array of components or nodes is incomplete |
+| `more-messages` | There are more messages than are shown; a note |
 | `no-derivative` | A value has no known rate of change, for example because it jumps |
 | `no-effect` | An attribute is accepted but changes nothing |
 | `no-reference` | An electrical or mechanical network has no reference |

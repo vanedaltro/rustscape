@@ -492,6 +492,8 @@ fn overrides_of_members_of_parts_are_checked() {
     for (name, value, code, part) in [
         ("lone.gain", "5 A", "unit-mismatch", "`gain`"),
         ("lone.gain", "5 +", "", ""),
+        ("lone.gain", "5 volt", "invalid-unit", "unknown unit `volt`"),
+        ("lone.gain", "5k", "invalid-unit", "unknown unit `k`"),
         ("lone.gian", "5 V", "unknown-name", "did you mean `gain`?"),
         ("lone.x", "5 A", "unit-mismatch", "`x` cannot start"),
         ("lone.y", "5 V", "unit-mismatch", "`y` cannot start"),

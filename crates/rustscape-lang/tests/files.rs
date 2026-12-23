@@ -274,3 +274,43 @@ fn setup_is_obsolete_with_advice() {
     let message = error_of("obsolete", &[("m.ssc", text)], "m", &[]);
     assert!(message.contains("m.ssc:5:"), "{message}");
 }
+
+#[test]
+fn a_file_below_several_roots_defines_its_name_once() {
+    let root = directory("overlapping");
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(root.join("gear.scape"), constant("gear", 3.0)).unwrap();
+    std::fs::write(root.join("user.scape"), user("", "gear")).unwrap();
+    let project = Project::new()
+        .root(root.join("user.scape"))
+        .root(root.join("gear.scape"))
+        .root(&root)
+        .root(root.join("sub/.."));
+    assert!(project.check().is_empty(), "{}", text(&project.check()));
+    let model = project.model("user", &[]).unwrap();
+    close(values(&model, 0.0, &["part.y"])[0], 3.0, 0.0);
+    // Two files with one name still clash, even if they are the same inside.
+    std::fs::write(root.join("sub/gear.scape"), constant("gear", 3.0)).unwrap();
+    let project = Project::new().root(&root).root(root.join("sub"));
+    let errors = project.model("user", &[]).unwrap_err();
+    assert!(brief(&errors[0]).starts_with("ambiguous-name: "), "{}", text(&errors));
+}
+
+#[test]
+fn many_notes_do_not_hide_an_error() {
+    let mut files: Vec<(String, String)> = (0..600)
+        .map(|k| {
+            let text =
+                format!("component c{k}\n parameters (Size = variable)\n  a = 1;\n end\nend");
+            (format!("c{k}.scape"), text)
+        })
+        .collect();
+    let wrong = "component wrong\n parameters\n  a = {1, 'V'} + {1, 'A'};\n end\nend";
+    files.push(("wrong.scape".to_owned(), wrong.to_owned()));
+    let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    let found = project(&files).check();
+    let errors = found.iter().filter(|message| message.severity == Severity::Error);
+    assert_eq!(errors.map(brief).collect::<Vec<_>>(), ["unit-mismatch: cannot add `V` and `A`"]);
+    let rest: Vec<String> = found.iter().map(brief).filter(|m| m.contains("are shown")).collect();
+    assert_eq!(rest, ["more-messages: only 500 of 600 warnings and notes are shown"]);
+}

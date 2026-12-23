@@ -42,8 +42,8 @@ fn words(command: &str) -> Vec<String> {
     words
 }
 
-/// Whether a piece of output is what is shown. Numbers with decimals may
-/// differ by one in the last digit shown.
+/// Whether a piece of output is what is shown. Numbers with decimals must be
+/// what is found after rounding, with a little room for other machines.
 fn same(shown: &str, found: &str) -> bool {
     let digits = |text: &str| {
         let number = text.split(['e', 'E']).next().unwrap_or_default();
@@ -54,7 +54,7 @@ fn same(shown: &str, found: &str) -> bool {
         return shown == found;
     };
     let exponent = shown.split(['e', 'E']).nth(1).map_or(0, |text| text.parse().unwrap());
-    (a - b).abs() <= 1.01 * 10_f64.powi(exponent - digits)
+    (a - b).abs() <= 0.6 * 10_f64.powi(exponent - digits)
 }
 
 fn same_line(shown: &str, found: &str) -> bool {
@@ -140,7 +140,7 @@ fn the_files_are_those_of_the_text() {
 #[test]
 fn output_is_compared_with_rounding() {
     assert!(same("5.6891", "5.689084114807924") && !same("5.6891", "5.6889"));
-    assert!(same("0.0", "7.1e-54") && same("8.10003e-5", "8.10004e-5"));
-    assert!(!same("8.10003e-5", "8.10103e-5") && !same("11", "12") && same("a", "a"));
+    assert!(same("0.0", "7.1e-54") && same("8.10003e-5", "8.100034e-5"));
+    assert!(!same("5.8939", "5.89382") && !same("11", "12") && same("a", "a"));
     assert!(fits(&["a", "...", "d"], &["a", "b", "c", "d"]) && !fits(&["a"], &["a", "b"]));
 }

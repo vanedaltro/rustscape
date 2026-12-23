@@ -65,7 +65,7 @@ A model can be run with other values without changing its file. Each value has a
 $ rustscape run circuit/rc.scape --stop "10 ms" --interval "5 ms" --record store.vc --set "R=4.7 kOhm"
 time [s],store.vc [V]
 0.0,0.0
-0.005,5.8939
+0.005,5.8938
 0.01,7.9280
 ```
 
@@ -358,7 +358,7 @@ The tea in the cup needs about an hour to be drinkable, or half of it with a thi
 $ rustscape run cooling cup --stop "1 hr" --interval "20 min" --record tea.T
 time [s],tea.T [degC]
 0.0,90.0
-1200.0,63.3813
+1200.0,63.3812
 2400.0,46.8847
 3600.0,36.6613
 $ rustscape run cooling cup --stop "1 hr" --interval "20 min" --record tea.T --set "china.G=1 W/K"

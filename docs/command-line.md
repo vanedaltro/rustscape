@@ -17,7 +17,7 @@ The command never uses the network.
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a run failed, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
 | 2 | The command could not do its work: wrong arguments, a missing file, or an output that cannot be written |
 
 With code 2, the reason is on standard error.

@@ -102,10 +102,13 @@ impl Session<'_> {
     pub fn constant(&mut self, file: usize, name: &str, text: &str) -> Outcome<(Value, Origin)> {
         let at = origin(name);
         if let Some((number, unit)) = number_with_unit(text)
-            && let Ok(parsed) = super::units().parse(unit)
+            // One unknown word is a mistake in the unit, not in an expression.
+            && let Some(label) = match super::units().parse(unit) {
+                Ok(parsed) => Some(parsed.to_string()),
+                Err(_) => unit.chars().all(char::is_alphanumeric).then(|| unit.to_owned()),
+            }
         {
             let mut evaluator = Evaluator::new(super::units());
-            let label = parsed.to_string();
             let value = evaluator.with_unit(&number.into(), &label, Temperature::Absolute);
             return value
                 .map(|value| (value, at.clone()))

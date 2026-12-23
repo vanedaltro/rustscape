@@ -123,3 +123,29 @@ fn messages_appear_once() {
     assert!(done.errors.starts_with("1 file, "), "{done:?}");
     assert_eq!(done.output.matches("error[unit-mismatch]").count(), 1, "{done:?}");
 }
+
+/// Paths that overlap are easy to write, for example with `*`.
+#[test]
+fn a_file_can_be_reached_in_several_ways() {
+    let top = "component top\n components\n  part = rc;\n end\nend\n";
+    let here = Directory::with(&[("m/rc.scape", RC), ("m/top.scape", top)]);
+    let whole = here.0.join("m").display().to_string();
+    for paths in [&["m", "./m"][..], &["m/top.scape", "m/rc.scape", "m"], &["m", &whole]] {
+        let done = here.run(&[&["check"], paths].concat()).with(0);
+        assert_eq!(done.output, "", "{paths:?}");
+        assert!(done.errors.starts_with("2 files, 0 errors"), "{paths:?}: {done:?}");
+    }
+    here.run(&["run", "m/top.scape", "--library", "m", "--stop", "1 ms"]).with(0);
+}
+
+#[test]
+fn an_error_after_many_notes_is_found() {
+    let here = Directory::with(&[("wrong.scape", WRONG)]);
+    for k in 0..501 {
+        let text = format!("component c{k}\n parameters (Size = variable)\n  a = 1;\n end\nend\n");
+        here.write(&format!("c{k}.scape"), text);
+    }
+    let done = here.run(&["check"]).with(1);
+    assert!(done.output.contains("error[unit-mismatch]"), "{}", done.errors);
+    assert!(done.output.contains("note[more-messages]"), "{}", done.errors);
+}

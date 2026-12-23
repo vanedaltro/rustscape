@@ -4,7 +4,8 @@ use std::collections::HashSet;
 
 use rustscape_ir::{Diagnostic, Severity};
 
-/// Messages kept in one run. Whatever follows is hardly ever read.
+/// Errors kept in one run, and as many warnings and notes. Whatever follows is
+/// hardly ever read, but it is counted.
 const LIMIT: usize = 500;
 
 /// Stands for an error that has been reported already. Whatever depends on the
@@ -35,6 +36,8 @@ pub(super) enum Attention {
 #[derive(Debug)]
 pub(super) struct Reports {
     list: Vec<Diagnostic>,
+    /// How many errors were found, and how many other messages.
+    found: [usize; 2],
     seen: HashSet<String>,
     attention: Attention,
     /// What members are evaluated with, whoever needs them first.
@@ -45,6 +48,7 @@ impl Reports {
     pub fn new() -> Self {
         Self {
             list: Vec::new(),
+            found: [0; 2],
             seen: HashSet::new(),
             attention: Attention::Full,
             base: Attention::Full,
@@ -90,8 +94,12 @@ impl Reports {
             ),
             Attention::Nothing => false,
         };
-        if wanted && self.list.len() < LIMIT && self.seen.insert(key) {
-            self.list.push(diagnostic);
+        if wanted && self.seen.insert(key) {
+            let found = &mut self.found[usize::from(diagnostic.severity != Severity::Error)];
+            *found += 1;
+            if *found <= LIMIT {
+                self.list.push(diagnostic);
+            }
         }
     }
 
@@ -105,10 +113,18 @@ impl Reports {
     }
 
     pub fn has_errors(&self) -> bool {
-        self.list.iter().any(|diagnostic| diagnostic.severity == Severity::Error)
+        self.found[0] > 0
     }
 
+    /// The messages, with a note if some were left out.
     pub fn into_list(self) -> Vec<Diagnostic> {
-        self.list
+        let mut list = self.list;
+        for (found, what) in self.found.into_iter().zip(["errors", "warnings and notes"]) {
+            if found > LIMIT {
+                let message = format!("only {LIMIT} of {found} {what} are shown");
+                list.push(Diagnostic::note("more-messages", message));
+            }
+        }
+        list
     }
 }
