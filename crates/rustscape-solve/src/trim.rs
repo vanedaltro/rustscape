@@ -108,7 +108,7 @@ fn list(names: impl Iterator<Item = String>) -> String {
 }
 
 /// The states that a variable stands for: itself, or those it is replaced by.
-fn states_behind(system: &System, id: SymbolId) -> Vec<SymbolId> {
+pub(crate) fn states_behind(system: &System, id: SymbolId) -> Vec<SymbolId> {
     let states: BTreeSet<SymbolId> = system.states().iter().map(|state| state.symbol).collect();
     if states.contains(&id) {
         return vec![id];

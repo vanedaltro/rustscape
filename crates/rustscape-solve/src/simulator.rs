@@ -25,7 +25,7 @@ use crate::signals::{Role, Signals};
 use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
 use crate::tape::Tape;
 use crate::trace::{Sampling, Trace};
-use crate::trim::Trimming;
+use crate::trim::{Trimming, states_behind};
 
 use monitor::Monitor;
 pub(crate) use sensitivity::StartSolution;
@@ -817,6 +817,17 @@ impl Simulator {
             // The states determine everything else, which only needs a guess.
             let mut own: Vec<(&SymbolId, &f64)> =
                 saved.iter().filter(|(id, _)| states.contains(id)).collect();
+            // A state such as `der(x)` may be known under the name of a
+            // variable that equals it.
+            let mut named: HashSet<SymbolId> = own.iter().map(|(id, _)| **id).collect();
+            for (id, _) in system.eliminated() {
+                if let Some(entry) = saved.get_key_value(id)
+                    && let [state] = states_behind(&system, *id)[..]
+                    && named.insert(state)
+                {
+                    own.push(entry);
+                }
+            }
             own.sort_by_key(|(id, _)| id.index());
             wishes.extend(own.into_iter().map(|(id, value)| Wish {
                 symbol: *id,

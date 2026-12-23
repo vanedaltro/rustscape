@@ -267,3 +267,22 @@ fn an_impossible_start_names_the_equation() {
     assert!(message.contains("no consistent values"), "{message}");
     assert!(message.contains("start.rs"), "{message}");
 }
+
+#[test]
+fn a_saved_speed_is_used_although_the_state_is_a_derivative() {
+    let model = single(|c| {
+        let (x, v) = (c.variable("x", "m")?, c.variable("v", "m/s")?);
+        c.initial(&x, Expr::quantity(1.0, "m"), Priority::High)?;
+        c.initial(&v, Expr::quantity(0.0, "m/s"), Priority::High)?;
+        c.equation(x.der(), &v)?;
+        c.equation(v.der(), -(x * Expr::quantity(4.0, "1/s^2")))
+    });
+    let mut run = started(&model);
+    run.advance(0.3).unwrap();
+    let (point, speed) = (run.operating_point(), run.value("v").unwrap());
+    assert!(speed < -0.5);
+    let mut other = simulator(&model, Settings::default());
+    other.start(&Start::From(point)).unwrap();
+    close(other.value("v").unwrap(), speed, 1e-9);
+    close(other.value("x").unwrap(), run.value("x").unwrap(), 1e-9);
+}
