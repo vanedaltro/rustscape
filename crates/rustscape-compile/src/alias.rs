@@ -184,22 +184,32 @@ impl Elimination<'_> {
     /// constant factors.
     fn affine(&mut self, root: ExprId) -> Option<Affine> {
         let mut result = Affine::default();
-        let mut pending = vec![(root, 1.0)];
-        while let Some((id, factor)) = pending.pop() {
+        // Operands have smaller numbers than what uses them. So the largest
+        // number comes first, and a shared part is read once, with the sum of
+        // its factors. Reading it for each use could take for ever.
+        let mut pending = BTreeMap::from([(root, 1.0)]);
+        while let Some((id, factor)) = pending.pop_last() {
+            let mut push = |id: ExprId, factor: f64| *pending.entry(id).or_insert(0.0) += factor;
             match *self.graph.op(id) {
                 Op::Constant(bits) => result.add(&Affine::number(f64::from_bits(bits)), factor),
-                Op::Unary(UnaryOp::Negate, a) => pending.push((a, -factor)),
-                Op::Binary(BinaryOp::Add, a, b) => pending.extend([(b, factor), (a, factor)]),
-                Op::Binary(BinaryOp::Subtract, a, b) => pending.extend([(b, -factor), (a, factor)]),
+                Op::Unary(UnaryOp::Negate, a) => push(a, -factor),
+                Op::Binary(BinaryOp::Add, a, b) => {
+                    push(a, factor);
+                    push(b, factor);
+                }
+                Op::Binary(BinaryOp::Subtract, a, b) => {
+                    push(a, factor);
+                    push(b, -factor);
+                }
                 Op::Binary(BinaryOp::Multiply, a, b) if self.graph.as_constant(a).is_some() => {
-                    pending.push((b, factor * self.graph.as_constant(a)?));
+                    push(b, factor * self.graph.as_constant(a)?);
                 }
                 Op::Binary(BinaryOp::Multiply | BinaryOp::Divide, a, b)
                     if self.graph.as_constant(b).is_some() =>
                 {
                     let number = self.graph.as_constant(b)?;
                     let product = matches!(self.graph.op(id), Op::Binary(BinaryOp::Multiply, ..));
-                    pending.push((a, if product { factor * number } else { factor / number }));
+                    push(a, if product { factor * number } else { factor / number });
                 }
                 ref op => match SymbolId::of(op) {
                     Some(symbol) if self.symbols.is_unknown(symbol) => {
