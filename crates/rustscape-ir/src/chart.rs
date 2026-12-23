@@ -6,10 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::builder::{Built, ComponentBuilder, Writer, check_name};
 use crate::diagnostic::{Diagnostic, Origin};
-use crate::expr::Expr;
+use crate::expr::{Expr, ExprKind};
 use crate::graph::{BinaryOp, ExprId, ModeId, Op, VariableId};
 use crate::lower::Term;
-use crate::model::{Component, Equation, Event, Model, Variable};
+use crate::model::{Component, Equation, Event, Model, Variable, VariableKind};
 
 /// One way in which a chart can behave.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -299,6 +299,37 @@ impl ComponentBuilder<'_> {
     #[track_caller]
     pub fn chart(&mut self, name: &str, chart: &ChartBuilder) -> Built<Expr> {
         let origin = self.here();
+        self.add_chart(name, chart, origin, None)
+    }
+
+    /// Like [`ComponentBuilder::chart`], but keeps the number of the active
+    /// mode in a discrete variable that was declared before.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`ComponentBuilder::chart`], or if `active` is no
+    /// dimensionless discrete variable of this component.
+    #[track_caller]
+    pub fn chart_for(&mut self, active: &Expr, chart: &ChartBuilder) -> Built<()> {
+        let origin = self.here();
+        let variable = &self.component.variables[self.variable_id(active)?.index()];
+        let fits = variable.kind == VariableKind::Discrete && variable.unit.dimension().is_none();
+        if !fits || self.component.charts.iter().any(|c| Some(c.active) == own(active)) {
+            let message = format!("`{}` cannot hold the active mode of a chart", variable.name);
+            return Err(Diagnostic::error("type-mismatch", message)
+                .at(&origin, "needs a discrete number of its own"));
+        }
+        let name = variable.name.clone();
+        self.add_chart(&name, chart, origin, Some(active)).map(drop)
+    }
+
+    fn add_chart(
+        &mut self,
+        name: &str,
+        chart: &ChartBuilder,
+        origin: Origin,
+        active: Option<&Expr>,
+    ) -> Built<Expr> {
         chart.validate(name, &origin)?;
         let mut modes = Vec::new();
         for draft in &chart.modes {
@@ -333,7 +364,10 @@ impl ComponentBuilder<'_> {
                 origin: step.origin.clone(),
             });
         }
-        let active = self.discrete_at(name, "1", &Expr::from(0.0), origin.clone())?;
+        let active = match active {
+            Some(active) => active.clone(),
+            None => self.discrete_at(name, "1", &Expr::from(0.0), origin.clone())?,
+        };
         let id = self.variable_id(&active)?;
         let entry = modes.iter().flat_map(|mode| mode.entry.iter().map(|(id, _)| *id));
         let targets = entry.collect();
@@ -386,6 +420,11 @@ impl Model {
     pub fn conflicting_updates(&self) -> Vec<Diagnostic> {
         conflicts(&self.variables, &self.events, &self.charts)
     }
+}
+
+/// The variable that an expression names.
+fn own(expr: &Expr) -> Option<VariableId> {
+    if let ExprKind::Variable(id) = expr.kind() { Some(*id) } else { None }
 }
 
 fn same_count(component: &Component, name: &str, modes: &[ChartMode]) -> Built<()> {

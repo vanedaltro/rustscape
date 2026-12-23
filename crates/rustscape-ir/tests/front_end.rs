@@ -6,8 +6,8 @@ mod common;
 
 use common::{Values, electrical};
 use rustscape_ir::{
-    BinaryOp, ChildId, ComponentBuilder, Diagnostic, DomainBuilder, Expr, ExprKind, Library,
-    Number, Origin, Priority, Shape, UnaryOp, VariableKind,
+    BinaryOp, ChartBuilder, ChildId, ComponentBuilder, Diagnostic, DomainBuilder, Expr, ExprKind,
+    Library, Number, Operator, Origin, Priority, Shape, UnaryOp, VariableKind,
 };
 
 fn place(line: u32, column: u32) -> Origin {
@@ -210,4 +210,68 @@ fn a_parent_sets_how_variables_of_a_child_start() {
         let found = model.graph.evaluate(initial.value, &values);
         assert!((found - value).abs() < 1e-12, "{}: {found}", variable.name);
     }
+}
+
+#[test]
+fn a_parent_sets_the_scale_and_limits_of_a_variable_of_a_child() {
+    let mut library = Library::new();
+    let mut c = ComponentBuilder::new(&library, "Tank");
+    let level = c.variable("level", "m").unwrap();
+    c.initial(&level, Expr::quantity(1.0, "m"), Priority::High).unwrap();
+    c.bounds(&level, 0.0, 9.0).unwrap();
+    c.equation(level.der(), Expr::quantity(0.0, "m/s")).unwrap();
+    let tank = c.finish().unwrap();
+    let tank = library.add(tank);
+
+    let mut c = ComponentBuilder::new(&library, "Plant");
+    let a = c.child("a", tank).unwrap();
+    c.child("b", tank).unwrap();
+    c.target_range(a, "level", Some(0.01), None, Some(5.0)).unwrap();
+    for (name, nominal, lower, code) in [
+        ("depth", None, None, "unknown-name"),
+        ("level", Some(-1.0), None, "invalid-nominal"),
+        ("level", Some(f64::NAN), None, "invalid-nominal"),
+        ("level", None, Some(9.0), "invalid-bounds"),
+        ("level", None, Some(f64::NAN), "invalid-bounds"),
+    ] {
+        let error = c.target_range(a, name, nominal, lower, None).unwrap_err();
+        assert_eq!(error.code.as_deref(), Some(code), "{error}");
+    }
+    let plant = c.finish().unwrap();
+    let plant = library.add(plant);
+    let model = library.flatten(plant).unwrap();
+    let (a, b) = (&model.variables[0], &model.variables[1]);
+    assert_eq!((a.nominal, a.bounds), (Some(0.01), Some((0.0, 5.0))));
+    assert_eq!((b.nominal, b.bounds), (None, Some((0.0, 9.0))));
+    // The value of the start is still the child's own.
+    assert_eq!(a.initial.unwrap().priority, Priority::High);
+}
+
+#[test]
+fn operators_and_charts_can_use_declared_variables() {
+    let library = Library::new();
+    let mut c = ComponentBuilder::new(&library, "Echo");
+    let sound = c.variable("sound", "m").unwrap();
+    let echo = c.variable("echo", "cm").unwrap();
+    let held = c.discrete("held", "1", 0.0).unwrap();
+    c.equation(sound.der(), Expr::quantity(1.0, "m/s")).unwrap();
+    let delay = Operator::Delay {
+        input: sound.clone(),
+        delay: Expr::quantity(1.0, "s"),
+        maximum: None,
+        history: None,
+    };
+    let code = |result: Result<(), Diagnostic>| result.unwrap_err().code.unwrap().into_owned();
+    c.operator_for(&echo, &delay).unwrap();
+    assert_eq!(code(c.operator_for(&held, &delay)), "type-mismatch");
+    assert_eq!(code(c.operator_for(&Expr::from(1.0), &delay)), "not-a-variable");
+
+    let mut chart = ChartBuilder::new();
+    chart.mode("only");
+    assert_eq!(code(c.chart_for(&echo, &chart)), "type-mismatch");
+    c.chart_for(&held, &chart).unwrap();
+    assert_eq!(code(c.chart_for(&held, &chart)), "type-mismatch");
+    let component = c.finish().unwrap();
+    assert_eq!((component.operators.len(), component.charts.len()), (1, 1));
+    assert_eq!(component.variables[component.charts[0].active.index()].name, "held");
 }

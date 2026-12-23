@@ -1083,20 +1083,61 @@ impl<'a> ComponentBuilder<'a> {
     pub fn operator(&mut self, name: &str, operator: &Operator<Expr>) -> Built<Expr> {
         let origin = self.here();
         self.check_new(name, &origin)?;
+        let (checked, unit) = self.check_operator(operator, &origin)?;
+        let kind = VariableKind::Continuous;
+        let output = declare(&mut self.component, name, unit, Shape::SCALAR, kind, origin.clone());
+        self.add_operator(&checked, &output, origin)?;
+        Ok(output)
+    }
+
+    /// Like [`ComponentBuilder::operator`], but gives the result to a variable
+    /// that was declared before. The operator determines it, so it needs no
+    /// equation.
+    ///
+    /// # Errors
+    ///
+    /// Fails if `output` is no continuous scalar variable of the component, or
+    /// an operand or the unit of the result does not fit.
+    #[track_caller]
+    pub fn operator_for(&mut self, output: &Expr, operator: &Operator<Expr>) -> Built<()> {
+        let origin = self.here();
+        let (checked, unit) = self.check_operator(operator, &origin)?;
+        let variable = &self.component.variables[self.variable_id(output)?.index()];
+        let fits = variable.kind == VariableKind::Continuous && variable.shape == Shape::SCALAR;
+        if !fits || !variable.unit.is_commensurate(&unit) {
+            let message = format!("`{}` cannot hold the result of an operator", variable.name);
+            return Err(Diagnostic::error("type-mismatch", message)
+                .at(&origin, format!("needs a continuous variable with unit {unit}")));
+        }
+        self.add_operator(&checked, output, origin)
+    }
+
+    fn check_operator(
+        &mut self,
+        operator: &Operator<Expr>,
+        origin: &Origin,
+    ) -> Built<(Operator<Term>, Unit)> {
         let checked = operator.try_map(|expr| {
             let term = self.component.lower(self.library, expr)?;
             self.component.reject_previous(&term)?;
             self.scalar(&term)?;
             Ok(term)
         })?;
-        let unit = self.operator_unit(&checked, &origin)?;
+        let unit = self.operator_unit(&checked, origin)?;
         self.fixed_operands(&checked)?;
-        let kind = VariableKind::Continuous;
-        let output = declare(&mut self.component, name, unit, Shape::SCALAR, kind, origin.clone());
-        let operator = checked.try_map(|term| Ok::<_, Diagnostic>(term.id))?;
-        let id = self.variable_id(&output)?;
+        Ok((checked, unit))
+    }
+
+    fn add_operator(
+        &mut self,
+        operator: &Operator<Term>,
+        output: &Expr,
+        origin: Origin,
+    ) -> Built<()> {
+        let operator = operator.try_map(|term| Ok::<_, Diagnostic>(term.id))?;
+        let id = self.variable_id(output)?;
         self.component.operators.push(OperatorInstance { operator, output: id, origin });
-        Ok(output)
+        Ok(())
     }
 
     /// Checks that limits on the past are known beforehand.
@@ -1269,7 +1310,46 @@ impl<'a> ComponentBuilder<'a> {
         let Variable { unit, origin: declared, .. } = &definition.variables[index as usize];
         let value = value.map(|value| self.fixed(&value, unit, declared)).transpose()?;
         let variable = VariableId::new(index as usize);
-        let target = Target { variable, value, priority };
+        let target = Target { value, priority, ..Target::new(variable) };
+        self.component.children[child.index()].targets.push(target);
+        Ok(())
+    }
+
+    /// Changes the typical size of a child's variable and the limits of its
+    /// start, in SI units. `None` keeps what the child itself declares.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such variable, the typical size is not positive and
+    /// finite, or the lower limit is not below the upper one.
+    #[track_caller]
+    pub fn target_range(
+        &mut self,
+        child: ChildId,
+        name: &str,
+        nominal: Option<f64>,
+        lower: Option<f64>,
+        upper: Option<f64>,
+    ) -> Built<()> {
+        let origin = self.here();
+        let definition = self.library.component(self.component.children[child.index()].component);
+        let index = position(definition.variables.iter().map(|v| &v.name), name, || {
+            format!("component `{}` has no variable", definition.name)
+        });
+        let index = index.map_err(|e| e.at(&origin, "set here"))? as usize;
+        if nominal.is_some_and(|value| !(value.is_finite() && value > 0.0)) {
+            let message = "a nominal value must be positive and finite";
+            return Err(Diagnostic::error("invalid-nominal", message).at(&origin, "set here"));
+        }
+        let own = definition.variables[index].bounds;
+        let low = lower.or(own.map(|own| own.0)).unwrap_or(f64::NEG_INFINITY);
+        let high = upper.or(own.map(|own| own.1)).unwrap_or(f64::INFINITY);
+        if low.partial_cmp(&high) != Some(std::cmp::Ordering::Less) {
+            let message = "the lower bound must be below the upper bound";
+            return Err(Diagnostic::error("invalid-bounds", message)
+                .at(&origin, format!("bounds are {low} and {high} in SI units")));
+        }
+        let target = Target { nominal, lower, upper, ..Target::new(VariableId::new(index)) };
         self.component.children[child.index()].targets.push(target);
         Ok(())
     }

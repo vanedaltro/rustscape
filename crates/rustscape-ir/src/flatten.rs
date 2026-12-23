@@ -390,7 +390,17 @@ impl<'a> Flattener<'a> {
             for (child, place) in instance.component.children.iter().zip(&instance.children) {
                 let first = self.instances[*place].first_variable;
                 for target in &child.targets {
-                    let own = self.model.variables[first + target.variable.index()].initial;
+                    let variable = &mut self.model.variables[first + target.variable.index()];
+                    variable.nominal = target.nominal.or(variable.nominal);
+                    if target.lower.is_some() || target.upper.is_some() {
+                        let own = variable.bounds.unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
+                        let limits = (target.lower.unwrap_or(own.0), target.upper.unwrap_or(own.1));
+                        variable.bounds = Some(limits);
+                    }
+                    if target.value.is_none() && target.priority.is_none() {
+                        continue;
+                    }
+                    let own = variable.initial;
                     let own_value = own.map(|initial| initial.value);
                     let value = target.value.map(|value| maps[index][value.index()]).or(own_value);
                     let value = value.unwrap_or_else(|| self.model.graph.constant(0.0));

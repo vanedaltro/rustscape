@@ -497,6 +497,23 @@ pub struct Target {
     pub value: Option<ExprId>,
     /// How strongly it is wanted, or `None` to keep that of the child.
     pub priority: Option<Priority>,
+    /// The typical size in SI units, or `None` to keep that of the child.
+    #[serde(default)]
+    pub nominal: Option<f64>,
+    /// The lower limit of the start in SI units, if it is changed.
+    #[serde(default)]
+    pub lower: Option<f64>,
+    /// The upper limit of the start in SI units, if it is changed.
+    #[serde(default)]
+    pub upper: Option<f64>,
+}
+
+impl Target {
+    /// A target that changes nothing about a variable.
+    pub(crate) fn new(variable: VariableId) -> Self {
+        let (value, priority) = (None, None);
+        Self { variable, value, priority, nominal: None, lower: None, upper: None }
+    }
 }
 
 /// A component used inside another.
