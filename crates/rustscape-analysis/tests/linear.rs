@@ -6,7 +6,7 @@ mod common;
 use common::{close, compiled, experiment, near, q, single, text, tight};
 use rustscape_analysis::{Complex, Experiment, Matrix, linearise, operating_point};
 use rustscape_compile::{InputDerivative, Options, compile};
-use rustscape_ir::{BinaryOp, Expr, Model, Operator, Priority, UnaryOp};
+use rustscape_ir::{BinaryOp, ChartBuilder, Expr, Model, Operator, Priority, UnaryOp};
 use rustscape_solve::Start;
 
 fn seconds(value: f64) -> Expr {
@@ -207,6 +207,35 @@ fn a_point_on_a_threshold_is_reported() {
     let linear = linearise(&beside.run, &["u"], &["i"]).unwrap();
     assert!(linear.warnings.is_empty(), "{}", text(&linear.warnings));
     near(linear.state_space().unwrap().d[(0, 0)], 0.1, 1e-12);
+}
+
+#[test]
+fn the_active_mode_is_linearised_and_its_transitions_are_watched() {
+    // An amplifier with two gains.
+    let model = single(|c| {
+        let u = c.input("u", "1", 0.0)?;
+        let y = c.variable("y", "1")?;
+        let mut chart = ChartBuilder::new();
+        let (low, high) = (chart.mode("low"), chart.mode("high"));
+        chart.equation(low, &y, 2.0 * &u);
+        chart.equation(high, &y, 10.0 * &u);
+        chart.transition(low, high, u.clone().combine(BinaryOp::Greater, 1.0));
+        chart.transition(high, low, u.combine(BinaryOp::Less, 0.5));
+        c.chart("gain", &chart).map(|_| ())
+    });
+    let at = |u: f64| {
+        let point = operating_point(&experiment(&model, &[]).with("u", u)).unwrap();
+        assert!(point.report.is_satisfied(), "{}", point.report);
+        let own = &point.report.equations[0].text;
+        assert!(own.contains(if u > 1.0 { "10" } else { "2" }), "{own}");
+        let linear = linearise(&point.run, &["u"], &["y"]).unwrap();
+        (linear.state_space().unwrap().d[(0, 0)], text(&linear.warnings))
+    };
+    assert_eq!(at(0.7), (2.0, String::new()));
+    assert_eq!(at(3.0), (10.0, String::new()));
+    let (gain, message) = at(1.0);
+    assert_eq!(gain, 2.0);
+    assert!(message.contains("`u > 1`") && message.contains("`gain`"), "{message}");
 }
 
 #[test]

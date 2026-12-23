@@ -13,10 +13,15 @@ pub struct Channel {
     pub unit: Unit,
 }
 
-/// The SI unit of a variable that is differentiated `order` times by time.
+/// The SI unit of a variable that is differentiated `order` times by time. A
+/// declared unit that is an SI unit already, such as `V`, is kept.
 pub(crate) fn si_unit(unit: &Unit, order: u32) -> Unit {
     let seconds = Dimension::base(Base::Second);
     let power = Ratio::new(-i64::from(order), 1).and_then(|power| seconds.power(power));
+    if unit.scale() == 1.0 && unit.offset() == 0.0 {
+        let whole = power.and_then(|power| unit.multiply(&Unit::si(power)));
+        return if order == 0 { unit.clone() } else { whole.unwrap_or_else(|| unit.clone()) };
+    }
     let dimension = power.and_then(|power| unit.dimension().multiply(&power));
     Unit::si(dimension.unwrap_or_else(|| unit.dimension()))
 }

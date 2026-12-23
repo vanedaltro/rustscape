@@ -237,7 +237,7 @@ impl<'a> Assembly<'a> {
 }
 
 /// The name and unit of a symbol of the compiled model.
-fn symbol_channel(model: &CompiledModel, symbol: usize) -> Channel {
+pub(crate) fn symbol_channel(model: &CompiledModel, symbol: usize) -> Channel {
     let id = model.symbol_at(symbol);
     let info = model.symbol_info(id);
     let unit = &model.model().variables[info.variable.index()].unit;
@@ -297,6 +297,9 @@ fn held_signals(run: &Simulator, moment: &Moment) -> Vec<Diagnostic> {
 /// Inputs are inputs of the model or adjustable parameters. Outputs are
 /// variables, inputs, or derivatives that the model uses, such as `der(x)`.
 /// Discrete variables stay as they are.
+///
+/// A model that was compiled to take derivatives of inputs as zero keeps that
+/// here: such a derivative adds nothing to the response.
 ///
 /// The point need not be one of rest. Around a moving point the result says
 /// how small differences develop at first.

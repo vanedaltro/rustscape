@@ -1,5 +1,5 @@
 //! Frequency responses, poles and zeros against closed forms.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::many_single_char_names)]
 
 mod common;
 

@@ -1,0 +1,301 @@
+//! Sensitivities along runs and parameter fitting.
+#![allow(clippy::unwrap_used, clippy::many_single_char_names)]
+
+mod common;
+
+use common::{close, experiment, near, q, single, text, tight};
+use rustscape_analysis::{
+    Distribution, Draws, Experiment, FitOptions, Measurement, Trial, Unknown, fit, sensitivities,
+};
+use rustscape_ir::{Expr, Model, Operator, Priority, UnaryOp};
+use rustscape_solve::Start;
+
+/// A capacitor that is charged through a resistor.
+fn charging() -> Model {
+    single(|c| {
+        let u = c.input("u", "V", q(5.0, "V"))?;
+        let r = c.parameter("R", 2.0, "kOhm")?;
+        let capacitance = c.parameter("C", 100.0, "uF")?;
+        let v = c.variable("v", "V")?;
+        c.initial(&v, q(0.0, "V"), Priority::High)?;
+        c.equation(capacitance * v.der(), (u - &v) / r)
+    })
+}
+
+#[test]
+fn a_capacitor_voltage_depends_on_the_resistance_as_it_should() {
+    let base = experiment(&charging(), &["R", "C"]);
+    let times = [0.0, 0.05, 0.05, 0.2, 0.6];
+    let found = sensitivities(&base, &["v", "der(v)"], &["R", "u"], &times).unwrap();
+    let time_constant = 0.2;
+    for (k, time) in times.iter().enumerate() {
+        let decay = (-time / time_constant).exp();
+        close(found.values[k][0], 5.0 * (1.0 - decay), 1e-5);
+        let of_resistance = -5.0 * decay * time / time_constant / 2000.0;
+        close(found.of("v", "R")[k], of_resistance, 1e-4 * of_resistance.abs() + 1e-15);
+        close(found.of("v", "u")[k], 1.0 - decay, 1e-4 * (1.0 - decay) + 1e-15);
+    }
+    assert_eq!((found.of("v", "C"), found.warnings.len()), (Vec::new(), 0));
+    assert_eq!(found.parameters[1].unit.to_string(), "V");
+    near(found.of("der(v)", "u")[0], 5.0, 1e-6);
+
+    let message = text(&sensitivities(&base, &["w"], &["L"], &[1.0, 0.5]).unwrap_err());
+    for part in ["`w`", "`L`", "0.5 s is not in order"] {
+        assert!(message.contains(part), "{message}");
+    }
+}
+
+#[test]
+fn a_start_at_rest_depends_on_parameters() {
+    let base = experiment(&charging(), &["R"]).from_start(Start::Steady);
+    let found = sensitivities(&base, &["v"], &["R", "u"], &[0.0, 0.3]).unwrap();
+    for k in 0..2 {
+        close(found.of("v", "R")[k], 0.0, 1e-9);
+        near(found.of("v", "u")[k], 1.0, 1e-6);
+    }
+}
+
+#[test]
+fn a_model_with_a_delay_is_differenced() {
+    // x' = -k x(t - 1) with x = 1 before: x = 1 - k t in the first second.
+    let model = single(|c| {
+        let k = c.parameter("k", 0.5, "1/s")?;
+        let x = c.variable("x", "1")?;
+        c.initial(&x, 1.0, Priority::High)?;
+        let delay = Operator::Delay {
+            input: x.clone(),
+            delay: q(1.0, "s"),
+            maximum: None,
+            history: Some(Expr::from(1.0)),
+        };
+        let late = c.operator("late", &delay)?;
+        c.equation(x.der(), -k * late)
+    });
+    let found = sensitivities(&experiment(&model, &["k"]), &["x"], &["k"], &[0.5, 2.0]).unwrap();
+    // x = 1 - k t + k^2 (t - 1)^2 / 2 until t = 2.
+    near(found.of("x", "k")[0], -0.5, 1e-6);
+    near(found.of("x", "k")[1], -2.0 + 0.5, 1e-5);
+    assert!(text(&found.warnings).contains("pairs of slightly different runs"));
+}
+
+/// What a run gives, with normal errors.
+fn measured(
+    experiment: &Experiment,
+    output: &str,
+    times: &[f64],
+    deviation: f64,
+    seed: u64,
+) -> Measurement {
+    let exact = experiment.clone().with_settings(tight(1e-10));
+    let found = sensitivities(&exact, &[output], &[], times).unwrap();
+    let mut draws = Draws::new(seed, 0);
+    let noise = Distribution::normal(0.0, 1.0);
+    let point = |(time, row): (&f64, &Vec<f64>)| (*time, row[0] + deviation * draws.value(&noise));
+    let points = times.iter().zip(&found.values).map(point).collect();
+    Measurement::new(output, points).with_deviation(deviation)
+}
+
+fn regular(count: u32, step: f64) -> Vec<f64> {
+    (0..count).map(|k| step * f64::from(k)).collect()
+}
+
+#[test]
+fn known_parameters_are_found_from_noisy_data() {
+    // The inertia and the friction of a motor, with its resistance.
+    let model = single(|c| {
+        let u = c.input("u", "V", q(6.0, "V"))?;
+        let r = c.parameter("R", 1.2, "Ohm")?;
+        let inertia = c.parameter("J", 2e-4, "kg*m^2")?;
+        let friction = c.parameter("B", 1e-4, "N*m*s")?;
+        let (i, w) = (c.variable("i", "A")?, c.variable("w", "rad/s")?);
+        c.initial(&i, q(0.0, "A"), Priority::High)?;
+        c.initial(&w, q(0.0, "rad/s"), Priority::High)?;
+        let (k, rad) = (q(0.05, "N*m/A"), q(1.0, "rad"));
+        c.equation(u, r * &i + q(3.0, "mH") * i.der() + &k * &w / &rad)?;
+        c.equation(inertia * w.der() / &rad, k * i - friction * w / rad)
+    });
+    let truth = experiment(&model, &["R", "J", "B"]);
+    let times = regular(120, 0.002);
+    let measurements =
+        vec![measured(&truth, "w", &times, 0.5, 11), measured(&truth, "i", &times, 0.02, 12)];
+    let trial = Trial { experiment: truth.clone(), measurements };
+    let unknowns = [
+        Unknown::new("R").from(3.0).within(0.1, 100.0),
+        Unknown::new("J").from(1e-3).within(1e-6, 1.0),
+        Unknown::new("B").from(1e-3).within(0.0, 1.0),
+    ];
+    let found = fit(&[trial], &unknowns, &FitOptions::default()).unwrap();
+    assert!(found.converged && found.warnings.is_empty(), "{found}{}", text(&found.warnings));
+    for (estimate, wanted) in found.parameters.iter().zip([1.2, 2e-4, 1e-4]) {
+        let (low, high) = estimate.interval.unwrap();
+        assert!(low < wanted && wanted < high, "{found}");
+        near(estimate.value, wanted, 0.1);
+        assert!(estimate.deviation.unwrap() < 0.05 * wanted, "{found}");
+    }
+    // Deviations were right, so the sum of squares is about the number of
+    // values.
+    assert!((180.0..300.0).contains(&found.sum_of_squares), "{found}");
+    assert_eq!(found.residuals.len(), 240);
+    let own = &found.residuals[130];
+    assert_eq!((own.trial, own.measurement, own.time), (0, 1, times[10]));
+    near(found.covariance[(0, 0)].sqrt(), found.parameters[0].deviation.unwrap(), 1e-12);
+    assert_eq!(found.covariance[(0, 1)], found.covariance[(1, 0)]);
+}
+
+#[test]
+fn confidence_intervals_contain_the_truth_as_often_as_they_say() {
+    let truth = experiment(&charging(), &["R"]);
+    let times = regular(30, 0.02);
+    let mut hits = 0;
+    for seed in 0..60 {
+        let data = measured(&truth, "v", &times, 0.05, seed);
+        let trial = Trial { experiment: truth.clone(), measurements: vec![data] };
+        let options = FitOptions { confidence: 0.8, ..FitOptions::default() };
+        let found = fit(&[trial], &[Unknown::new("R").from(1500.0)], &options).unwrap();
+        let (low, high) = found.parameters[0].interval.unwrap();
+        hits += i32::from(low < 2000.0 && 2000.0 < high);
+    }
+    // 48 are expected, with a deviation of 3.
+    assert!((39..=57).contains(&hits), "{hits}");
+}
+
+#[test]
+fn exact_data_gives_exact_parameters() {
+    let truth = experiment(&charging(), &["R"]);
+    let mut data = measured(&truth, "v", &regular(20, 0.03), 1.0, 1);
+    let exact =
+        sensitivities(&truth.clone().with_settings(tight(1e-10)), &["v"], &[], &regular(20, 0.03));
+    for (point, row) in data.points.iter_mut().zip(exact.unwrap().values) {
+        point.1 = row[0];
+    }
+    data.deviation = None;
+    let base = truth.with_settings(tight(1e-8));
+    let trial = Trial { experiment: base, measurements: vec![data] };
+    let found = fit(&[trial], &[Unknown::new("R").from(1e5)], &FitOptions::default()).unwrap();
+    assert!(found.converged, "{found}");
+    near(found.value("R").unwrap(), 2000.0, 1e-6);
+}
+
+#[test]
+fn parameters_that_cannot_be_told_apart_are_named() {
+    // Only the product of resistance and capacitance matters.
+    let truth = experiment(&charging(), &["R", "C"]);
+    let data = measured(&truth, "v", &regular(40, 0.02), 0.02, 5);
+    let trial = Trial { experiment: truth, measurements: vec![data] };
+    let unknowns = [Unknown::new("R").from(1500.0), Unknown::new("C"), Unknown::new("u")];
+    let found = fit(&[trial], &unknowns, &FitOptions::default()).unwrap();
+    let message = text(&found.warnings);
+    assert!(message.contains("only a combination of `R`, `C`"), "{message}");
+    assert_eq!((found.parameters[0].interval, found.parameters[1].deviation), (None, None));
+    let (low, high) = found.parameters[2].interval.unwrap();
+    assert!(low < 5.0 && 5.0 < high && high - low < 0.2, "{found}");
+    near(found.value("R").unwrap() * found.value("C").unwrap(), 0.2, 0.05);
+    assert!(found.to_string().contains("not determined"));
+
+    // One parameter does not matter at all.
+    let model = single(|c| {
+        let p = c.parameter("p", 1.0, "1")?;
+        let idle = c.parameter("idle", 1.0, "1")?;
+        let (x, y) = (c.variable("x", "1")?, c.variable("y", "1")?);
+        c.equation(x, p)?;
+        c.equation(y, idle)
+    });
+    let base = experiment(&model, &["p", "idle"]);
+    let data = Measurement::new("x", vec![(0.0, 2.0), (0.1, 2.0), (0.2, 2.0)]);
+    let trial = Trial { experiment: base, measurements: vec![data] };
+    let unknowns = [Unknown::new("p"), Unknown::new("idle")];
+    let found = fit(&[trial], &unknowns, &FitOptions::default()).unwrap();
+    near(found.value("p").unwrap(), 2.0, 1e-6);
+    assert!(text(&found.warnings).contains("`idle` has no influence"));
+}
+
+#[test]
+fn bounds_are_kept_and_reported() {
+    let truth = experiment(&charging(), &["R"]);
+    let data = measured(&truth, "v", &regular(20, 0.03), 0.01, 3);
+    let trial = Trial { experiment: truth, measurements: vec![data] };
+    let unknowns = [Unknown::new("R").within(2500.0, 9000.0), Unknown::new("u").from(4.0)];
+    let found = fit(&[trial], &unknowns, &FitOptions::default()).unwrap();
+    assert_eq!(found.value("R"), Some(2500.0));
+    assert!(found.parameters[0].is_at_bound && found.parameters[0].interval.is_none());
+    assert!(found.parameters[1].interval.is_some() && found.converged);
+    assert!(text(&found.warnings).contains("`R` ended at its bound 2500"));
+}
+
+#[test]
+fn several_trials_and_failing_guesses_are_handled() {
+    // y = u ln(p), which only exists for positive p.
+    let model = single(|c| {
+        let p = c.parameter("p", 3.0, "1")?;
+        let u = c.input("u", "1", 1.0)?;
+        let y = c.variable("y", "1")?;
+        c.equation(y, p.apply(UnaryOp::Ln) * u)
+    });
+    let base = experiment(&model, &["p"]);
+    let trial = |u: f64| Trial {
+        experiment: base.clone().with("u", u),
+        measurements: vec![Measurement::new("y", vec![(0.0, u * 0.5_f64.ln())])],
+    };
+    let found =
+        fit(&[trial(1.0), trial(2.0)], &[Unknown::new("p").from(4.0)], &FitOptions::default());
+    let found = found.unwrap();
+    // A full step from 4 would lead to a negative value, where the logarithm
+    // does not exist.
+    near(found.value("p").unwrap(), 0.5, 1e-6);
+    assert_eq!(found.residuals[1].trial, 1);
+}
+
+#[test]
+fn mistakes_are_explained() {
+    let base = experiment(&charging(), &["R"]);
+    let trial = |points: Vec<(f64, f64)>| Trial {
+        experiment: base.clone(),
+        measurements: vec![Measurement::new("v", points)],
+    };
+    let failed = |trials: &[Trial], unknowns: &[Unknown]| {
+        text(&fit(trials, unknowns, &FitOptions::default()).unwrap_err())
+    };
+    assert!(failed(&[], &[]).contains("nothing to fit to"));
+    let own = [trial(vec![(-1.0, 0.0)])];
+    assert!(failed(&own, &[Unknown::new("R")]).contains("impossible time"));
+    let own = [trial(vec![(1.0, 0.0)])];
+    let message = failed(&own, &[Unknown::new("R"), Unknown::new("u").within(1.0, 1.0)]);
+    assert!(message.contains("1 measured values cannot determine 2"), "{message}");
+    assert!(message.contains("bounds of `u` leave no choice"), "{message}");
+    assert!(failed(&own, &[Unknown::new("C")]).contains("list it in the compiler options"));
+    let options = FitOptions { confidence: 1.0, ..FitOptions::default() };
+    assert!(fit(&own, &[Unknown::new("R")], &options).is_err());
+    // Without a value left over nothing is known about the errors.
+    let own = [trial(vec![(0.2, 3.0)])];
+    let found = fit(&own, &[Unknown::new("R")], &FitOptions::default()).unwrap();
+    assert!(text(&found.warnings).contains("too few measured values"));
+    close(found.residuals[0].computed, 3.0, 1e-5);
+}
+
+#[test]
+fn a_search_that_ends_early_says_so() {
+    // The logarithm needs a positive p, but the data ask for a negative one.
+    let model = single(|c| {
+        let p = c.parameter("p", 1.0, "1")?;
+        let (x, y) = (c.variable("x", "1")?, c.variable("y", "1")?);
+        c.equation(x, 1e-3 * p.clone().apply(UnaryOp::Ln))?;
+        c.equation(y, p)
+    });
+    let trial = Trial {
+        experiment: experiment(&model, &["p"]),
+        measurements: vec![
+            Measurement::new("y", vec![(0.0, -1.0)]),
+            Measurement::new("x", vec![(0.0, 0.0)]).with_deviation(1e3),
+        ],
+    };
+    let found = fit(&[trial], &[Unknown::new("p")], &FitOptions::default()).unwrap();
+    assert!(!found.converged && found.value("p").unwrap() > 0.0, "{found}");
+    assert!(text(&found.warnings).contains("was stopped after"), "{}", text(&found.warnings));
+
+    let truth = experiment(&charging(), &["R"]);
+    let data = measured(&truth, "v", &regular(20, 0.03), 0.01, 3);
+    let trial = Trial { experiment: truth, measurements: vec![data] };
+    let options = FitOptions { evaluations: 2, ..FitOptions::default() };
+    let found = fit(&[trial], &[Unknown::new("R").from(500.0)], &options).unwrap();
+    assert!(!found.converged && found.evaluations == 2);
+}

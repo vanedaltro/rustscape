@@ -1,5 +1,5 @@
 //! Operating points and trimming.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::many_single_char_names)]
 
 mod common;
 

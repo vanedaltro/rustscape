@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+rustscape-analysis.workspace = true
 rustscape-compile.workspace = true
 rustscape-ir.workspace = true
 rustscape-solve.workspace = true

@@ -47,6 +47,15 @@ impl Simulator {
         self.state.parameters.get(position).copied()
     }
 
+    /// The value of an input at the current time, in SI units. Unlike
+    /// [`Simulator::value`], it is known before the start.
+    #[must_use]
+    pub fn input(&self, name: &str) -> Option<f64> {
+        let symbol = self.model.runtime().inputs.get(name)?.index();
+        let given = self.state.inputs.iter().find(|given| given.is(symbol))?;
+        Some(given.at(self.state.time))
+    }
+
     /// The position of a variable, input or derivative that the model uses
     /// among the symbols, such as `r.i` or `der(x)`.
     #[must_use]

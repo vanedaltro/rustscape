@@ -7,7 +7,10 @@ use std::sync::Arc;
 
 use common::{close, single, text, tight};
 use rustscape_compile::{CompiledModel, Options, compile};
-use rustscape_ir::{BinaryOp, ChartBuilder, Expr, Model, Operator, Priority, UnaryOp};
+use rustscape_ir::{
+    BinaryOp, ChartBuilder, ComponentBuilder, Expr, Extrapolation, Interpolation, Library, Model,
+    Operator, Priority, UnaryOp,
+};
 use rustscape_solve::{Method, Settings, Simulator, Start};
 
 fn seconds() -> Expr {
@@ -392,4 +395,36 @@ fn mistakes_are_explained() {
     run.follow_sensitivities(&["T"]).unwrap();
     let other = Simulator::new(adjustable(&charging(), &["T"]), Settings::default()).unwrap();
     assert!(run.restore(&other.snapshot()).is_err());
+}
+
+#[test]
+fn tables_and_host_functions_pass_sensitivities_on() {
+    // x' = f(p) - g(x), with a table for f and a function of the host for g.
+    let mut library = Library::new();
+    let square = library.add_host_function("square", &["1"], "1", &[None]).unwrap();
+    let (points, values) = ([0.0, 1.0, 3.0], [0.0, 2.0, 10.0]);
+    let table = library
+        .gridded_table(
+            &[(&points, "1")],
+            (&values, "1"),
+            Interpolation::Linear,
+            Extrapolation::Linear,
+        )
+        .unwrap();
+    let mut c = ComponentBuilder::new(&library, "Test");
+    let p = c.parameter("p", 2.0, "1").unwrap();
+    let x = c.variable("x", "1").unwrap();
+    c.initial(&x, 1.0, Priority::High).unwrap();
+    let leak = Expr::call(square, vec![x.clone()]);
+    c.equation(x.der() * seconds(), Expr::lookup(&table, vec![p]) - leak).unwrap();
+    let component = c.finish().unwrap();
+    let id = library.add(component);
+    let model = adjustable(&library.flatten(id).unwrap(), &["p"]);
+    let mut run = followed(&model, tight(1e-8), &["p"]);
+    run.set_host_functions(Arc::new(|_, values: &[f64]| values[0] * values[0]));
+    run.advance(20.0).unwrap();
+    // At rest x is the root of f, which is 6 with a slope of 4.
+    let root = 6.0_f64.sqrt();
+    near(run.value("x").unwrap(), root, 1e-6);
+    near(run.sensitivity("x", "p").unwrap(), 4.0 / (2.0 * root), 1e-5);
 }
