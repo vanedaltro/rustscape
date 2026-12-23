@@ -38,8 +38,9 @@ fn problem(
     standard_files: &[(&str, &str)],
     object_id: fn(&str) -> Result<String, String>,
 ) -> Option<String> {
-    let extension =
-        Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let extension = Path::new(name)
+        .extension()
+        .map_or_else(String::new, |e| e.to_string_lossy().to_lowercase());
     if extension == "pdf" || contents.starts_with(b"%PDF-") {
         return Some("PDF files are not accepted; link to the document instead".to_owned());
     }
