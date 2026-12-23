@@ -6,7 +6,7 @@ The repository is empty. Before any engine code lands, the project needs a build
 
 ## What Changes
 
-- Create the Cargo workspace, lint and format policy, and CI for Linux, macOS and Windows.
+- Create the Cargo workspace, lint and format policy, and CI for Linux and Windows, with macOS tested locally.
 - Add a `justfile` with shortcuts for building, installing, debugging and checking.
 - Add a conformance harness that runs models and compares them with analytic or independently produced references.
 - Add source-provenance rules covering contributions, test data and third-party licences.

@@ -21,11 +21,12 @@ jobs:
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
+      # macOS is tested with `just check` before each push; hosted runners for
+      # it were rarely available.
       matrix:
         include:
           - { platform: linux-x86_64, runner: ubuntu-24.04 }
           - { platform: linux-aarch64, runner: ubuntu-24.04-arm }
-          - { platform: macos-aarch64, runner: macos-latest }
           - { platform: windows-x86_64, runner: windows-latest }
     steps:
       - uses: actions/checkout@v7

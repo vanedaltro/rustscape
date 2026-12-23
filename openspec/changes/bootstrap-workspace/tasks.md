@@ -9,7 +9,7 @@
 
 ## 2. Continuous integration
 
-- [ ] 2.1 Add CI for Linux x86-64, Linux arm64, macOS arm64 and Windows x86-64 and verify all four jobs pass on a pull request
+- [x] 2.1 Add CI for Linux x86-64, Linux arm64 and Windows x86-64 and verify all three jobs pass on a pull request (macOS is tested locally)
 - [x] 2.2 Add MSRV and `cargo-deny` jobs and verify a test branch that adds a GPL crate fails
 - [x] 2.3 Add an OpenSpec job running `openspec validate --all --strict` and verify it fails on a malformed spec
 
