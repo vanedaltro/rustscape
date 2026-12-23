@@ -1,6 +1,7 @@
 //! One run of a model.
 
 mod monitor;
+mod sensitivity;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -26,6 +27,8 @@ use crate::tape::Tape;
 use crate::trace::{Sampling, Trace};
 
 use monitor::Monitor;
+pub(crate) use sensitivity::StartSolution;
+use sensitivity::Variation;
 
 /// Evaluates the host functions of a model.
 pub type HostFunctions = Arc<dyn Fn(HostId, &[f64]) -> f64 + Send + Sync>;
@@ -163,6 +166,11 @@ pub(crate) struct State {
     pub cursors: Vec<Cursor>,
     /// The first value of each delayed signal.
     pub held_back: Vec<f64>,
+    /// For each variation, the slope of every symbol.
+    pub slopes: Vec<Vec<f64>>,
+    pub slope_history: Vec<History>,
+    /// For each variation, how the time of the event being handled moves.
+    pub shift: Vec<f64>,
 }
 
 /// The complete state of a run at one moment.
@@ -199,6 +207,10 @@ pub struct Simulator {
     columns: Vec<usize>,
     pub(crate) sampling: Sampling,
     pub(crate) trace: Trace,
+    /// Parameters and inputs whose influence is followed.
+    variations: Vec<Variation>,
+    /// Slopes at the end of a step that was not accepted yet.
+    trial_slopes: Vec<Vec<f64>>,
     /// Differs between results that have nothing in common.
     recording: Arc<()>,
 }
@@ -265,6 +277,9 @@ impl Simulator {
             slews: Vec::new(),
             cursors: Vec::new(),
             held_back: Vec::new(),
+            slopes: Vec::new(),
+            slope_history: Vec::new(),
+            shift: Vec::new(),
         };
         let (graph, runtime) = (model.graph(), model.runtime());
         let sizes = (count, state.parameters.len());
@@ -285,6 +300,8 @@ impl Simulator {
             columns,
             sampling: Sampling::Steps,
             trace: Trace::new(titles),
+            variations: Vec::new(),
+            trial_slopes: Vec::new(),
             recording: Arc::new(()),
             model,
         };
@@ -446,6 +463,9 @@ impl Simulator {
         if !Arc::ptr_eq(&self.model, &snapshot.model) {
             return Err(vec![error("this snapshot belongs to another model")]);
         }
+        if snapshot.state.started && snapshot.state.slopes.len() != self.variations.len() {
+            return Err(vec![error("this snapshot belongs to a run with other sensitivities")]);
+        }
         if let Some(system) = &snapshot.state.system {
             self.prepare(system)?;
         }
@@ -573,6 +593,17 @@ impl Simulator {
         for k in base..system.symbol_count() {
             values.push(known.get(&key(system, k)).copied().unwrap_or(0.0));
         }
+        let old = self.state.system.as_ref();
+        for slopes in &mut self.state.slopes {
+            let mut known = HashMap::new();
+            if let Some(old) = old {
+                known.extend((base..old.symbol_count()).map(|k| (key(old, k), slopes[k])));
+            }
+            slopes.truncate(base);
+            for k in base..system.symbol_count() {
+                slopes.push(known.get(&key(system, k)).copied().unwrap_or(0.0));
+            }
+        }
         self.state.values = values;
         self.state.system = Some(Arc::clone(system));
         Ok(index)
@@ -656,6 +687,7 @@ impl Simulator {
             symbol: target.symbol,
             value,
             priority: target.priority,
+            from_model: true,
         };
         targets.iter().zip(values).map(wish).collect()
     }
@@ -704,6 +736,10 @@ impl Simulator {
             Start::Steady => Rules::Steady,
             Start::From(_) => Rules::Saved,
         };
+        self.begin_slopes(&targets);
+        for id in saved.keys() {
+            self.state.slopes.iter_mut().for_each(|slopes| slopes[id.index()] = 0.0);
+        }
         self.start_charts(&saved);
         self.find_start(&targets, &saved, rules)?;
         self.start_events(&targets, &saved, rules)?;
@@ -757,6 +793,7 @@ impl Simulator {
                 symbol: *id,
                 value: *value,
                 priority: Priority::High,
+                from_model: false,
             }));
             self.solve_start(current, &wishes, rules)?;
             self.settle(current)?;
@@ -797,7 +834,7 @@ impl Simulator {
         // Delays may depend on the solution.
         for _ in 0..REPEATS {
             if !self.settle_once(index)? {
-                return Ok(());
+                return self.settle_slopes(index);
             }
         }
         let time = self.state.time;
@@ -864,6 +901,18 @@ impl Simulator {
         }
     }
 
+    /// How much each of the last points counts at a time within the last step.
+    fn interpolation_weights(&self, time: f64) -> Vec<f64> {
+        let order = match self.settings.method {
+            // Straight lines would be less accurate than the steps.
+            Method::Trapezoidal => 2,
+            _ => self.state.order,
+        };
+        let history = &self.state.history;
+        let count = (order + 1).min(history.genuine()).max(2);
+        history.extrapolate(count, time).0
+    }
+
     /// Values at a time within the last step.
     pub(crate) fn interpolate(&self, time: f64) -> Vec<f64> {
         let history = &self.state.history;
@@ -872,13 +921,7 @@ impl Simulator {
             return values;
         }
         let plan = self.plan(self.current());
-        let order = match self.settings.method {
-            // Straight lines would be less accurate than the steps.
-            Method::Trapezoidal => 2,
-            _ => self.state.order,
-        };
-        let count = (order + 1).min(history.genuine()).max(2);
-        let (weights, _) = history.extrapolate(count, time);
+        let weights = self.interpolation_weights(time);
         for symbol in plan.known() {
             values[symbol] = history.combine(&weights, symbol);
         }
@@ -1010,6 +1053,7 @@ impl Simulator {
         self.state.history.points.truncate(1);
         self.state.history.points.push_back(Past { time, values: before });
         self.state.history.made_up = true;
+        self.first_slopes(length);
         length
     }
 
@@ -1064,6 +1108,7 @@ impl Simulator {
                         length = shorter;
                         continue;
                     }
+                    self.accept_slopes(end);
                     self.plan_next(length, wished, errors, fixed);
                     return self.finish_step(start);
                 }
@@ -1169,6 +1214,7 @@ impl Simulator {
         };
         let errors =
             if trapezoidal { measure.trapezoidal() } else { measure.backward(self.state.order) };
+        let errors = self.step_slopes(end, &values, &formula, trapezoidal, errors)?;
         Ok((values, errors))
     }
 
@@ -1364,6 +1410,7 @@ impl Simulator {
             self.record_past(start, time)?;
             self.state.time = time;
             self.state.values = values;
+            self.begin_event()?;
             self.record_samples();
             if self.sampling == Sampling::Steps {
                 self.record_row();
@@ -1443,6 +1490,7 @@ impl Simulator {
 
     pub(crate) fn restart(&mut self) {
         self.state.history.restart(self.state.time, &self.state.values);
+        self.restart_slopes();
         self.state.order = 1;
         self.state.at_order = 0;
         self.state.hold = 0;

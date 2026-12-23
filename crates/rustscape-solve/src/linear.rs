@@ -1,6 +1,11 @@
 //! Solving systems of linear equations.
 
+use std::fmt::Debug;
+use std::ops::{Add, AddAssign, Div, DivAssign, Mul, Sub, SubAssign};
+
 use rustscape_compile::structure::Incidence;
+
+use crate::complex::Complex;
 
 const NONE: usize = usize::MAX;
 
@@ -67,19 +72,63 @@ pub struct Singular {
     pub column: usize,
 }
 
+/// The numbers that a matrix can consist of.
+pub trait Scalar:
+    Copy
+    + Debug
+    + Default
+    + PartialEq
+    + Send
+    + Add<Output = Self>
+    + Sub<Output = Self>
+    + Mul<Output = Self>
+    + Mul<f64, Output = Self>
+    + Div<Output = Self>
+    + AddAssign
+    + SubAssign
+    + DivAssign
+{
+    /// A measure of the size that is cheap to compute. It differs from the
+    /// absolute value by a factor of at most the square root of two.
+    fn size(self) -> f64;
+
+    /// Whether the number is neither infinite nor undefined.
+    fn is_finite(self) -> bool;
+}
+
+impl Scalar for f64 {
+    fn size(self) -> f64 {
+        self.abs()
+    }
+
+    fn is_finite(self) -> bool {
+        self.is_finite()
+    }
+}
+
+impl Scalar for Complex {
+    fn size(self) -> f64 {
+        self.re.abs() + self.im.abs()
+    }
+
+    fn is_finite(self) -> bool {
+        self.is_finite()
+    }
+}
+
 /// Solves systems whose matrices share one pattern.
-pub trait LinearSolver: Send {
+pub trait LinearSolver<T: Scalar = f64>: Send {
     /// Prepares to solve with the given entries, which are in the order of the
     /// pattern.
     ///
     /// # Errors
     ///
     /// Fails if the matrix is singular or an entry is not finite.
-    fn factor(&mut self, values: &[f64]) -> Result<(), Singular>;
+    fn factor(&mut self, values: &[T]) -> Result<(), Singular>;
 
     /// Replaces a right-hand side by the solution. The matrix must have been
     /// factored successfully.
-    fn solve(&mut self, right: &mut [f64]);
+    fn solve(&mut self, right: &mut [T]);
 }
 
 /// Chooses a solver for a pattern.
@@ -96,22 +145,22 @@ pub fn solver(pattern: Pattern) -> Result<Box<dyn LinearSolver>, Singular> {
 
 /// The matrix with each row divided by its largest entry.
 #[derive(Debug)]
-struct Scaled {
+struct Scaled<T> {
     pattern: Pattern,
-    values: Vec<f64>,
+    values: Vec<T>,
     /// Factor applied to each row.
     factors: Vec<f64>,
-    right: Vec<f64>,
+    right: Vec<T>,
 }
 
-impl Scaled {
+impl<T: Scalar> Scaled<T> {
     fn new(pattern: Pattern) -> Self {
         let size = pattern.size;
-        let values = vec![0.0; pattern.entries()];
-        Self { pattern, values, factors: vec![1.0; size], right: vec![0.0; size] }
+        let values = vec![T::default(); pattern.entries()];
+        Self { pattern, values, factors: vec![1.0; size], right: vec![T::default(); size] }
     }
 
-    fn load(&mut self, values: &[f64]) -> Result<(), Singular> {
+    fn load(&mut self, values: &[T]) -> Result<(), Singular> {
         self.factors.fill(0.0);
         for column in 0..self.pattern.size {
             for entry in self.pattern.column(column) {
@@ -119,23 +168,23 @@ impl Scaled {
                     return Err(Singular { column });
                 }
                 let largest = &mut self.factors[self.pattern.rows[entry]];
-                *largest = largest.max(values[entry].abs());
+                *largest = largest.max(values[entry].size());
             }
         }
         for factor in &mut self.factors {
             *factor = if *factor > 0.0 { factor.recip() } else { 1.0 };
         }
         for ((scaled, value), row) in self.values.iter_mut().zip(values).zip(&self.pattern.rows) {
-            *scaled = value * self.factors[*row];
+            *scaled = *value * self.factors[*row];
         }
         Ok(())
     }
 
     /// Solves, then corrects the solution with its own error while that is not
     /// small.
-    fn refine(&mut self, right: &mut [f64], mut solve: impl FnMut(&Self, &mut [f64])) {
+    fn refine(&mut self, right: &mut [T], mut solve: impl FnMut(&Self, &mut [T])) {
         for (value, factor) in right.iter_mut().zip(&self.factors) {
-            *value *= factor;
+            *value = *value * *factor;
         }
         let wanted = right.to_vec();
         let mut error = std::mem::take(&mut self.right);
@@ -144,11 +193,11 @@ impl Scaled {
             error.copy_from_slice(&wanted);
             for (column, value) in right.iter().enumerate() {
                 for entry in self.pattern.column(column) {
-                    error[self.pattern.rows[entry]] -= self.values[entry] * value;
+                    error[self.pattern.rows[entry]] -= self.values[entry] * *value;
                 }
             }
-            let largest = right.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
-            let small = |(e, b): (&f64, &f64)| e.abs() <= ACCURATE * (largest + b.abs());
+            let largest = right.iter().fold(0.0_f64, |m, x| m.max(x.size()));
+            let small = |(e, b): (&T, &T)| e.size() <= ACCURATE * (largest + b.size());
             if error.iter().zip(&wanted).all(small) {
                 break;
             }
@@ -157,7 +206,7 @@ impl Scaled {
                 break;
             }
             for (value, correction) in right.iter_mut().zip(&error) {
-                *value += correction;
+                *value += *correction;
             }
         }
         self.right = error;
@@ -166,28 +215,37 @@ impl Scaled {
 
 /// Gaussian elimination on the full matrix, for small systems.
 #[derive(Debug)]
-pub struct Dense {
-    matrix: Scaled,
+pub struct Dense<T = f64> {
+    matrix: Scaled<T>,
     /// The factors, column by column.
-    factors: Vec<f64>,
+    factors: Vec<T>,
     /// The row swapped with each position.
     swaps: Vec<usize>,
 }
 
 impl Dense {
-    /// A solver for matrices with a pattern.
+    /// A solver for real matrices with a pattern.
     #[must_use]
     pub fn new(pattern: Pattern) -> Self {
-        let size = pattern.size;
-        Self { matrix: Scaled::new(pattern), factors: vec![0.0; size * size], swaps: vec![0; size] }
+        Self::with_pattern(pattern)
     }
 }
 
-impl LinearSolver for Dense {
-    fn factor(&mut self, values: &[f64]) -> Result<(), Singular> {
+impl<T: Scalar> Dense<T> {
+    /// A solver for matrices with a pattern.
+    #[must_use]
+    pub fn with_pattern(pattern: Pattern) -> Self {
+        let size = pattern.size;
+        let factors = vec![T::default(); size * size];
+        Self { matrix: Scaled::new(pattern), factors, swaps: vec![0; size] }
+    }
+}
+
+impl<T: Scalar> LinearSolver<T> for Dense<T> {
+    fn factor(&mut self, values: &[T]) -> Result<(), Singular> {
         self.matrix.load(values)?;
         let size = self.matrix.pattern.size;
-        self.factors.fill(0.0);
+        self.factors.fill(T::default());
         for column in 0..size {
             for entry in self.matrix.pattern.column(column) {
                 self.factors[column * size + self.matrix.pattern.rows[entry]] +=
@@ -202,17 +260,17 @@ impl LinearSolver for Dense {
             }
             for earlier in 0..column {
                 let factor = own[earlier];
-                if factor != 0.0 {
+                if factor != T::default() {
                     let lower = &done[earlier * size + earlier + 1..(earlier + 1) * size];
                     for (value, l) in own[earlier + 1..].iter_mut().zip(lower) {
-                        *value -= factor * l;
+                        *value -= factor * *l;
                     }
                 }
             }
             let pivot = (column..size)
-                .max_by(|a, b| own[*a].abs().total_cmp(&own[*b].abs()))
+                .max_by(|a, b| own[*a].size().total_cmp(&own[*b].size()))
                 .unwrap_or(column);
-            if own[pivot] == 0.0 || !own[pivot].is_finite() {
+            if own[pivot] == T::default() || !own[pivot].is_finite() {
                 return Err(Singular { column });
             }
             self.swaps[column] = pivot;
@@ -227,7 +285,7 @@ impl LinearSolver for Dense {
         Ok(())
     }
 
-    fn solve(&mut self, right: &mut [f64]) {
+    fn solve(&mut self, right: &mut [T]) {
         let (factors, swaps) = (&self.factors, &self.swaps);
         self.matrix.refine(right, |matrix, x| {
             let size = matrix.pattern.size;
@@ -238,7 +296,7 @@ impl LinearSolver for Dense {
                 let value = x[column];
                 let lower = &factors[column * size + column + 1..(column + 1) * size];
                 for (below, l) in x[column + 1..].iter_mut().zip(lower) {
-                    *below -= value * l;
+                    *below -= value * *l;
                 }
             }
             for column in (0..size).rev() {
@@ -246,7 +304,7 @@ impl LinearSolver for Dense {
                 x[column] /= upper[column];
                 let value = x[column];
                 for (above, u) in x[..column].iter_mut().zip(upper) {
-                    *above -= value * u;
+                    *above -= value * *u;
                 }
             }
         });
@@ -324,13 +382,13 @@ fn least_fill(pattern: &Pattern, columns: &[usize], local: &[usize]) -> Vec<usiz
 
 /// A triangular factor without its diagonal, by column.
 #[derive(Debug, Default)]
-struct Triangle {
+struct Triangle<T> {
     starts: Vec<usize>,
     rows: Vec<usize>,
-    values: Vec<f64>,
+    values: Vec<T>,
 }
 
-impl Triangle {
+impl<T: Scalar> Triangle<T> {
     fn clear(&mut self) {
         self.starts.clear();
         self.starts.push(0);
@@ -338,7 +396,7 @@ impl Triangle {
         self.values.clear();
     }
 
-    fn push(&mut self, row: usize, value: f64) {
+    fn push(&mut self, row: usize, value: T) {
         self.rows.push(row);
         self.values.push(value);
     }
@@ -348,10 +406,10 @@ impl Triangle {
     }
 
     /// Subtracts a multiple of a column.
-    fn subtract(&self, column: usize, factor: f64, from: &mut [f64]) {
+    fn subtract(&self, column: usize, factor: T, from: &mut [T]) {
         let range = self.column(column);
         for (row, value) in self.rows[range.clone()].iter().zip(&self.values[range]) {
-            from[*row] -= value * factor;
+            from[*row] -= *value * factor;
         }
     }
 }
@@ -362,24 +420,35 @@ impl Triangle {
 /// elimination after Gilbert and Peierls. Factoring again reuses the earlier
 /// pivots while they stay large enough, which is much faster.
 #[derive(Debug)]
-pub struct Sparse {
-    matrix: Scaled,
+pub struct Sparse<T = f64> {
+    matrix: Scaled<T>,
     order: Order,
     /// Position of the pivot in each row, or `NONE` during elimination.
     place: Vec<usize>,
-    lower: Triangle,
-    upper: Triangle,
-    pivots: Vec<f64>,
-    work: Vec<f64>,
+    lower: Triangle<T>,
+    upper: Triangle<T>,
+    pivots: Vec<T>,
+    work: Vec<T>,
 }
 
 impl Sparse {
-    /// A solver for matrices with a pattern.
+    /// A solver for real matrices with a pattern.
     ///
     /// # Errors
     ///
     /// Fails if every matrix with this pattern is singular.
     pub fn new(pattern: Pattern) -> Result<Self, Singular> {
+        Self::with_pattern(pattern)
+    }
+}
+
+impl<T: Scalar> Sparse<T> {
+    /// A solver for matrices with a pattern.
+    ///
+    /// # Errors
+    ///
+    /// Fails if every matrix with this pattern is singular.
+    pub fn with_pattern(pattern: Pattern) -> Result<Self, Singular> {
         let order = Order::new(&pattern)?;
         let size = pattern.size;
         Ok(Self {
@@ -389,7 +458,7 @@ impl Sparse {
             lower: Triangle::default(),
             upper: Triangle::default(),
             pivots: Vec::new(),
-            work: vec![0.0; size],
+            work: vec![T::default(); size],
         })
     }
 
@@ -406,7 +475,7 @@ impl Sparse {
         self.upper.clear();
         self.pivots.clear();
         self.place.fill(NONE);
-        self.work.fill(0.0);
+        self.work.fill(T::default());
         let mut home = vec![0; size];
         for (row, block) in self.order.rows.iter().zip(&self.order.blocks) {
             home[*row] = block.0;
@@ -435,12 +504,14 @@ impl Sparse {
                 .open
                 .iter()
                 .copied()
-                .max_by(|a, b| x[*a].abs().total_cmp(&x[*b].abs()).then(b.cmp(a)));
-            let Some(mut row) = largest.filter(|row| x[*row] != 0.0 && x[*row].is_finite()) else {
+                .max_by(|a, b| x[*a].size().total_cmp(&x[*b].size()).then(b.cmp(a)));
+            let Some(mut row) =
+                largest.filter(|row| x[*row] != T::default() && x[*row].is_finite())
+            else {
                 return Err(Singular { column });
             };
             let wanted = self.order.rows[position];
-            if search.open.contains(&wanted) && x[wanted].abs() >= PREFER * x[row].abs() {
+            if search.open.contains(&wanted) && x[wanted].size() >= PREFER * x[row].size() {
                 row = wanted;
             }
             let pivot = x[row];
@@ -484,11 +555,11 @@ impl Sparse {
             let mut largest = 0.0_f64;
             for entry in self.lower.column(position) {
                 let value = std::mem::take(&mut x[self.lower.rows[entry]]);
-                largest = largest.max(value.abs());
+                largest = largest.max(value.size());
                 self.lower.values[entry] = value / pivot;
             }
-            if !(pivot.is_finite() && pivot != 0.0 && pivot.abs() >= REUSE * largest) {
-                x.fill(0.0);
+            if !(pivot.is_finite() && pivot != T::default() && pivot.size() >= REUSE * largest) {
+                x.fill(T::default());
                 return false;
             }
         }
@@ -496,8 +567,8 @@ impl Sparse {
     }
 }
 
-impl LinearSolver for Sparse {
-    fn factor(&mut self, values: &[f64]) -> Result<(), Singular> {
+impl<T: Scalar> LinearSolver<T> for Sparse<T> {
+    fn factor(&mut self, values: &[T]) -> Result<(), Singular> {
         self.matrix.load(values)?;
         if self.pivots.len() == self.matrix.pattern.size && self.repeat() {
             return Ok(());
@@ -509,7 +580,7 @@ impl LinearSolver for Sparse {
         result
     }
 
-    fn solve(&mut self, right: &mut [f64]) {
+    fn solve(&mut self, right: &mut [T]) {
         let Self { matrix, order, place, lower, upper, pivots, work } = self;
         matrix.refine(right, |matrix, right| {
             let (pattern, x) = (&matrix.pattern, &mut *work);
@@ -527,10 +598,11 @@ impl LinearSolver for Sparse {
                     upper.subtract(position, x[position], x);
                 }
                 for position in start..end {
+                    let value = x[position];
                     for entry in pattern.column(order.columns[position]) {
                         let place = place[pattern.rows[entry]];
                         if place >= end {
-                            x[place] -= matrix.values[entry] * x[position];
+                            x[place] -= matrix.values[entry] * value;
                         }
                     }
                 }
@@ -556,7 +628,7 @@ struct Search {
 }
 
 impl Search {
-    fn visit(&mut self, position: usize, row: usize, place: &[usize], lower: &Triangle) {
+    fn visit<T>(&mut self, position: usize, row: usize, place: &[usize], lower: &Triangle<T>) {
         if std::mem::replace(&mut self.seen[row], position) == position {
             return;
         }

@@ -211,9 +211,12 @@ impl Simulator {
             return;
         }
         let roots: Vec<ExprId> = updates.iter().map(|(_, value)| *value).collect();
+        let slopes = self.base_slopes(&roots);
         for ((id, _), value) in updates.iter().zip(self.evaluate_base(&roots)) {
             self.state.values[id.index()] = value;
         }
+        let targets: Vec<SymbolId> = updates.iter().map(|(id, _)| *id).collect();
+        self.assign_slopes(&targets, &slopes);
     }
 
     // --- Start
@@ -312,6 +315,7 @@ impl Simulator {
                 self.reconcile(self.settings.conserve_impulses)?;
             } else {
                 self.split_past(level)?;
+                self.end_event()?;
                 self.restart();
                 if self.sampling == Sampling::Steps {
                     self.record_row();
@@ -329,6 +333,7 @@ impl Simulator {
         let mut before = self.state.values.clone();
         self.fill_known(&mut before);
         self.state.values.clone_from(&before);
+        let slopes = self.state.slopes.clone();
         let mut moved = false;
         for round in 0..ROUNDS {
             let changed = self.choose_mode()?;
@@ -339,7 +344,7 @@ impl Simulator {
             let index = self.current();
             let mode = self.state.mode.clone().expect("the mode was just chosen");
             if conserve && changed {
-                self.jump(index, &mode, &before)?;
+                self.jump(index, &mode, (&before, &slopes))?;
             } else {
                 self.settle(index)?;
             }
@@ -389,11 +394,19 @@ impl Simulator {
 
     /// Solves in a new mode. If states have to jump, they do so in a way that
     /// balances impulses.
-    fn jump(&mut self, index: usize, mode: &Mode, before: &[f64]) -> Outcome<()> {
+    fn jump(
+        &mut self,
+        index: usize,
+        mode: &Mode,
+        (before, slopes): (&[f64], &[Vec<f64>]),
+    ) -> Outcome<()> {
         // Another mode may have moved the states already on the way here.
         let system: Arc<System> = Arc::clone(&self.plan(index).system);
         let count = self.model.symbol_count();
         self.state.values[..count].copy_from_slice(&before[..count]);
+        for (own, slopes) in self.state.slopes.iter_mut().zip(slopes) {
+            own[..count].copy_from_slice(&slopes[..count]);
+        }
         self.settle(index)?;
         let known = self.balances.iter().position(|(other, _)| other == mode);
         let position = known.unwrap_or_else(|| {
@@ -422,9 +435,25 @@ impl Simulator {
             let context = crate::plan::Context { fixed: &[], ..self.context() };
             balance.solve(&context, &before[..count], 2.0 * self.settings.event_tolerance)
         });
+        let landed = found
+            .as_ref()
+            .zip(balance.as_mut())
+            .and_then(|(found, balance)| self.landing_slopes(balance, (before, slopes), found));
         self.balances[position].1 = balance;
         if let Some(found) = found {
-            let fallback = self.state.values.clone();
+            let fallback = (self.state.values.clone(), self.state.slopes.clone());
+            let targets: Vec<SymbolId> =
+                found.iter().map(|new| self.model.symbol_at(new.symbol)).collect();
+            match landed {
+                Some(landed) => self.assign_slopes(&targets, &landed),
+                None => self.warn(Diagnostic::new(
+                    Severity::Warning,
+                    format!(
+                        "sensitivities do not follow the jump at {} s correctly",
+                        self.state.time
+                    ),
+                )),
+            }
             for new in &found {
                 self.state.values[new.symbol] = new.value;
             }
@@ -437,7 +466,7 @@ impl Simulator {
             if found.iter().all(kept) {
                 return Ok(());
             }
-            self.state.values = fallback;
+            (self.state.values, self.state.slopes) = fallback;
         }
         self.warn_unbalanced(mode, &moved);
         Ok(())

@@ -256,6 +256,7 @@ impl Simulator {
         self.record_past(start, time)?;
         self.state.values = self.interpolate(time);
         self.state.time = time;
+        self.interpolate_slopes(time);
         let first = self.signals.structural;
         let now = self.read_signals(time, &self.state.values);
         self.state.truth[first..].copy_from_slice(&now[first..]);
