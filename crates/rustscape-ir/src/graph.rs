@@ -47,6 +47,8 @@ ids! {
     ChildId,
     /// A host function in a library.
     HostId,
+    /// A mode of a mode chart.
+    ModeId,
 }
 
 /// Converts a position or size to the compact form used in expressions.

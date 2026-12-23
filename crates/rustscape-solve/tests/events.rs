@@ -412,7 +412,7 @@ fn unsupported_and_senseless_requests_are_refused() {
         let x = c.variable("x", "1")?;
         c.equation(&x, Expr::time() / second())?;
         let delay = Expr::quantity(1.0, "s");
-        c.operator("late", &Operator::Delay { input: x, delay, maximum: None })?;
+        c.operator("late", &Operator::Delay { input: x, delay, maximum: None, history: None })?;
         Ok(())
     });
     let message = text(&Simulator::new(compiled(&delayed), Settings::default()).err().unwrap());

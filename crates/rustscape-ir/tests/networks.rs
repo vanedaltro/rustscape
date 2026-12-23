@@ -6,7 +6,7 @@ mod common;
 use common::{Outcome, Values, electrical, electrical_domain};
 use rustscape_ir::{
     BinaryOp, ComponentBuilder, ComponentId, Direction, DomainBuilder, DomainId, Expr, Library,
-    Model, Operator, Origin, Shape, UnaryOp,
+    Model, Operator, Origin, Shape, Trigger, UnaryOp,
 };
 
 fn add(
@@ -391,12 +391,14 @@ fn hybrid_behaviour_survives_serialisation() {
         let count = c.discrete("count", "1", 0.0)?;
         let limit = c.discrete("limit", "m", Expr::quantity(1.0, "m"))?;
         c.equation(x.der(), Expr::quantity(1.0, "m/s") - &x / Expr::quantity(3.0, "s"))?;
-        c.when_started(&[(&count, Expr::from(1.0))])?;
         let passed = x.combine(BinaryOp::Greater, &limit);
-        c.when(
-            passed.clone(),
-            &[(&count, count.previous() + 1.0), (&limit, limit.previous() * 2.0)],
-        )?;
+        c.clause(&[
+            (Trigger::Start, &[(&count, Expr::from(1.0))]),
+            (
+                Trigger::BecomesTrue(passed.clone()),
+                &[(&count, count.previous() + 1.0), (&limit, limit.previous() * 2.0)],
+            ),
+        ])?;
         let seconds = |value| Expr::quantity(value, "s");
         let input = || x.clone();
         for (name, operator) in [
@@ -414,6 +416,7 @@ fn hybrid_behaviour_survives_serialisation() {
                     input: input(),
                     delay: seconds(0.1),
                     maximum: Some(seconds(0.5)),
+                    history: None,
                 },
             ),
             (
@@ -479,7 +482,7 @@ fn events_and_operators_check_their_operands() {
     assert!(c.when(positive, &twice).unwrap_err().to_string().contains("assigned twice"));
     assert!(c.when(x.clone(), &[]).unwrap_err().to_string().contains("condition"));
     assert!(c.equation(n.der(), 0.0).unwrap_err().to_string().contains("no time derivative"));
-    let bad = Operator::Delay { input: x.clone(), delay: x, maximum: None };
+    let bad = Operator::Delay { input: x.clone(), delay: x, maximum: None, history: None };
     assert!(c.operator("late", &bad).unwrap_err().to_string().contains("`s` and `m`"));
 }
 
@@ -612,9 +615,11 @@ fn dumps_match_snapshots() {
             fall: Expr::quantity(2.0, "us"),
         };
         c.operator("out", &smooth)?;
-        c.when_started(&[(&level, Expr::from(1.0))])?;
         let late = Expr::time().combine(BinaryOp::GreaterEqual, Expr::quantity(1.0, "s"));
-        c.when(late, &[(&level, 1.0 - level.previous())])
+        c.clause(&[
+            (Trigger::Start, &[(&level, Expr::from(1.0))]),
+            (Trigger::BecomesTrue(late), &[(&level, 1.0 - level.previous())]),
+        ])
     })
     .unwrap();
     let matrix = add(&mut e.library, "Matrix", |c| {

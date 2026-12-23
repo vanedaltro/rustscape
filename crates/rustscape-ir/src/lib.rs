@@ -6,6 +6,7 @@
 //! together with events and operators that carry their own state.
 
 mod builder;
+mod chart;
 mod diagnostic;
 mod differentiate;
 mod dump;
@@ -17,12 +18,13 @@ mod lower;
 mod model;
 
 pub use builder::{ComponentBuilder, DomainBuilder};
+pub use chart::{ChartBuilder, ChartMode, ChartTransition, ModeChart};
 pub use diagnostic::{Diagnostic, Origin, Severity};
 pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};
 pub use evaluate::{Environment, Number, compare};
 pub use expr::{Expr, ExprKind};
 pub use graph::{
-    BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, NodeId, NodeRef, Op,
+    BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, ModeId, NodeId, NodeRef, Op,
     ParameterId, Shape, UnaryOp, VariableId,
 };
 pub use model::{

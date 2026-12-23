@@ -580,9 +580,14 @@ impl System {
             let owner = if source.owner.is_empty() { &model.name } else { &source.owner };
             Some(Entry { name: owner.clone(), origin: source.origin.clone() })
         };
-        let events = model.events.iter().filter_map(|event| match event.trigger {
-            rustscape_ir::Trigger::BecomesTrue(_) => Some(event.origin.clone()),
-            rustscape_ir::Trigger::Start => None,
+        let events = model.events.iter().filter(|event| !event.trigger.operands().is_empty());
+        let events = events.map(|event| event.origin.clone());
+        let transitions = model.charts.iter().flat_map(|chart| {
+            let name = &model.variables[chart.active.index()].name;
+            chart.transitions.iter().map(move |transition| Entry {
+                name: format!("{} in {name}", chart.transition_text(transition)),
+                origin: transition.origin.clone(),
+            })
         });
         let event = |origin: Origin| Entry { name: format!("event at {origin}"), origin };
         Statistics {
@@ -595,7 +600,11 @@ impl System {
                 .filter(|block| block.unknowns.len() > 1)
                 .map(|block| block.unknowns.iter().map(|id| entry(*id)).collect())
                 .collect(),
-            conditions: events.map(event).chain(base.condition_entries()).collect(),
+            conditions: events
+                .map(event)
+                .chain(transitions)
+                .chain(base.condition_entries())
+                .collect(),
             eliminated: self
                 .eliminated()
                 .iter()

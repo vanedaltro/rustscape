@@ -12,6 +12,7 @@ mod alias;
 mod compiled;
 mod diagnose;
 mod fold;
+mod hybrid;
 mod reduce;
 mod runtime;
 mod scalar;
@@ -24,7 +25,10 @@ mod tear;
 pub use compiled::{CompiledModel, Mode, Options, compile};
 pub use fold::simplify;
 pub use reduce::Selection;
-pub use runtime::{EventPlan, IntegralPlan, NominalSource, Runtime, Target};
+pub use runtime::{
+    ChartPlan, DelayPlan, EventPlan, IntegralPlan, NominalSource, RampPlan, Runtime, SlewPlan,
+    Target, TransitionPlan,
+};
 pub use scalar::{Host, InputDerivative, Point, Symbol, SymbolId, SymbolKind};
 pub use statistics::{Entry, Statistics};
 pub use system::{State, System};
