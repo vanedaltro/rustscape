@@ -45,7 +45,8 @@ impl Session<'_> {
                 ("", false) => self.constant(file, name, text).map(|(value, origin)| {
                     let unit = value.as_quantity().map(|q| q.measure.unit().clone());
                     let dims = value.dims().to_vec();
-                    let value = GivenValue { known: Some(value), dims, unit, origin };
+                    let any_unit = outline.get(member).is_some_and(|m| m.any_unit);
+                    let value = GivenValue { known: Some(value), dims, unit, any_unit, origin };
                     given.parameters.insert(member.to_owned(), value).is_some()
                 }),
                 ("" | "value", true) => {

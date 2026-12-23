@@ -283,6 +283,8 @@ fn algebra() -> Vec<Case> {
         ("value", vec![q("10", "degC"), c("K"), c("affine")], n(283.15)),
         ("value", vec![q("10", "degC"), c("K"), c("linear")], n(10.0)),
         ("value", vec![dq("10", "degC"), c("K")], n(10.0)),
+        ("unit", vec![q("10 20", "cm")], q("1", "cm")),
+        ("unit", vec![m("7")], n(1.0)),
         ("double", vec![l("1 0")], m("1 0")),
         ("double", vec![member("mode", "b", 7)], n(7.0)),
         ("logical", vec![m("2 0 -1")], l("1 0 1")),

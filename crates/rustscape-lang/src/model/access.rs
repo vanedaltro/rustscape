@@ -4,6 +4,8 @@ use std::rc::Rc;
 
 use rustscape_ir::{ChildId, Diagnostic, Expr, ExprKind};
 
+use rustscape_units::Unit;
+
 use super::attributes::Access;
 use super::elaborate::Elaborator;
 use super::functions::Item;
@@ -15,8 +17,8 @@ use super::report::{Outcome, Reported};
 use super::scope::{Binding, DomainMember, Member, NodeValue, Nodes, Part, Parts, renamed};
 use super::term::{Needs, Run, Term, Varies, quantity, union};
 use crate::spelling::closest;
-use crate::syntax::Span;
 use crate::syntax::ast::{self, Argument, Definition, ExprKind as Kind, MemberClass};
+use crate::syntax::{Profile, Span};
 use crate::value::{self, Array, Index};
 
 /// What a part of an expression refers to.
@@ -633,8 +635,24 @@ impl<'p> Elaborator<'_, 'p> {
             "time" => Err(self.fail("argument-count", span, "`time` has no arguments", "here")),
             "der" => self.derivative(&operands, span),
             "nozc" => self.quiet(&operands, span),
+            "unit" if operands.len() == 1 => self.unit_of(&operands[0], span),
             _ => self.call(name, &operands, span),
         }
+    }
+
+    /// `unit(x)`: known before the run even if `x` is not.
+    fn unit_of(&mut self, operand: &Operand, span: Span) -> Outcome<Term> {
+        if self.file().parse.profile() == Profile::Compatible {
+            let message = "`unit` cannot be used in `.ssc` files";
+            let error = self.error("scape-only", span, message, "is a feature of Scape");
+            return Err(self.report(error.help("rename the file to `.scape`")));
+        }
+        let unit = match (&operand.term.run, &operand.term.known) {
+            (Some(run), _) => run.unit.clone(),
+            (None, Some(known)) => known.to_quantity().map(|q| q.measure.unit().clone()),
+            (None, None) => None,
+        };
+        Ok(Term::constant(value::one_in(&unit.unwrap_or_else(Unit::one))))
     }
 
     pub fn call_for_several(

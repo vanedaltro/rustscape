@@ -226,6 +226,7 @@ These names depend on time. They are allowed in equations, but not in constant e
 | Function | Usage | Result | Units | In equations |
 |---|---|---|---|---|
 | `value` | `value(a, 'unit'), value(a, 'unit', 'linear')` | Pure number in a unit; 'linear' treats a temperature as a difference | named | yes |
+| `unit` | `unit(x)` | The number 1 in the unit of x, which may be a signal or variable whose value is not known yet; not in `.ssc` files | same | yes |
 | `double` | `double(x)` | Truth values and enumeration members as numbers | none | yes |
 | `logical` | `logical(x)` | Whether elements are not 0 | any | yes, jumps |
 | `int32` | `int32(x)` | Rounded and limited to 32-bit whole numbers | none | yes, jumps |

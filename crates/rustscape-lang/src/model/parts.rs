@@ -12,7 +12,7 @@ use super::index;
 use super::plan;
 use super::report::{Outcome, Reported};
 use super::scope::{Binding, Compiled, Member, Part, Parts, element_names};
-use super::session::{Given, GivenValue};
+use super::session::{Given, GivenValue, Outline};
 use super::term::{Run, Term, Varies, sizes};
 use crate::spelling::closest;
 use crate::syntax::Span;
@@ -24,7 +24,7 @@ const PART_LIMIT: usize = 1_000_000;
 
 /// What a parent says about a member of a child.
 #[derive(Debug, Default)]
-struct Setting {
+pub(super) struct Setting {
     value: Option<(Term, Span)>,
     priority: Option<Priority>,
     /// Typical size and limits, with their places.
@@ -265,25 +265,7 @@ impl<'p> Elaborator<'_, 'p> {
         let (file, _, arguments, span) = self.named(declaration, "a component")?;
         let settings = self.settings(arguments)?;
         let outline = self.session.outline(file);
-        let mut given = Given::default();
-        for (name, setting) in &settings {
-            let parameter =
-                outline.get(name.as_str()).is_none_or(|o| o.class == MemberClass::Parameters);
-            if let (Some((term, span)), true) = (&setting.value, parameter) {
-                let unit = term.run.as_ref().map(|run| run.unit.clone().unwrap_or_else(Unit::one));
-                let known = term.known.as_ref();
-                let unit = unit.or_else(|| Some(known?.as_quantity()?.measure.unit().clone()));
-                given.parameters.insert(
-                    name.clone(),
-                    GivenValue {
-                        known: term.known.clone(),
-                        dims: term.dims().to_vec(),
-                        unit,
-                        origin: self.origin(*span),
-                    },
-                );
-            }
-        }
+        let mut given = self.given(&settings, &outline);
         for (input, member) in outline.iter() {
             if member.open && member.class == MemberClass::Inputs {
                 let owner = declaration.member.target.clone();
@@ -291,7 +273,8 @@ impl<'p> Elaborator<'_, 'p> {
                     ast::Target::Name(name) | ast::Target::Element(name, _) => name.text.clone(),
                     _ => continue,
                 };
-                if let Some(found) = self.incoming(&(owner, index.to_vec(), (*input).to_owned())) {
+                if let Some(found) = self.input_kind(&(owner, index.to_vec(), (*input).to_owned()))
+                {
                     given.inputs.insert((*input).to_owned(), found);
                 }
             }
@@ -320,9 +303,34 @@ impl<'p> Elaborator<'_, 'p> {
         Ok(Part { id: self.plan.child(child), compiled })
     }
 
+    /// The parameter values among the settings of a part.
+    pub fn given(&self, settings: &BTreeMap<String, Setting>, outline: &Outline<'p>) -> Given {
+        let mut given = Given::default();
+        for (name, setting) in settings {
+            let parameter =
+                outline.get(name.as_str()).is_none_or(|o| o.class == MemberClass::Parameters);
+            if let (Some((term, span)), true) = (&setting.value, parameter) {
+                let unit = term.run.as_ref().map(|run| run.unit.clone().unwrap_or_else(Unit::one));
+                let known = term.known.as_ref();
+                let unit = unit.or_else(|| Some(known?.as_quantity()?.measure.unit().clone()));
+                given.parameters.insert(
+                    name.clone(),
+                    GivenValue {
+                        known: term.known.clone(),
+                        dims: term.dims().to_vec(),
+                        unit,
+                        any_unit: outline.get(name.as_str()).is_some_and(|o| o.any_unit),
+                        origin: self.origin(*span),
+                    },
+                );
+            }
+        }
+        given
+    }
+
     /// Reads the arguments of a component: `R = 1`, `x.value = 2`,
     /// `x = {value = 2, priority = priority.high}`.
-    fn settings(&mut self, arguments: &'p [Argument]) -> Outcome<BTreeMap<String, Setting>> {
+    pub fn settings(&mut self, arguments: &'p [Argument]) -> Outcome<BTreeMap<String, Setting>> {
         let mut settings: BTreeMap<String, Setting> = BTreeMap::new();
         let mut failed = false;
         for argument in arguments {

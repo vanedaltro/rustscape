@@ -1,6 +1,6 @@
 //! One run of the compiler over a project.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 use std::rc::Rc;
 
@@ -11,7 +11,7 @@ use super::elaborate;
 use super::functions::{Item, Members};
 use super::index::{self, Index, SourceFile};
 use super::report::{Attention, Outcome, Reported, Reports};
-use super::scope::{Compiled, CompiledDomain};
+use super::scope::{Binding, Compiled, CompiledDomain, Member};
 use crate::syntax::ast::{self, Definition, MemberClass, Section, Target};
 use crate::value::Value;
 
@@ -23,6 +23,8 @@ pub(super) struct GivenValue {
     pub dims: Vec<usize>,
     /// The unit; `None` for truth values, text and so on.
     pub unit: Option<Unit>,
+    /// Whether the parameter takes on this unit, whatever its default has.
+    pub any_unit: bool,
     pub origin: Origin,
 }
 
@@ -46,6 +48,8 @@ pub(super) struct Given {
     pub parameters: BTreeMap<String, GivenValue>,
     /// Sizes and units of inputs that leave them open.
     pub inputs: BTreeMap<String, Kind>,
+    /// Open inputs whose size and unit are not known yet.
+    pub unknown: BTreeSet<String>,
     /// Initial values; only for the outermost component.
     pub targets: BTreeMap<String, GivenTarget>,
     /// Whether this is the whole model, whose parameters keep the given values.
@@ -57,7 +61,9 @@ impl Given {
     fn signature(&self) -> String {
         let mut text = String::new();
         for (name, given) in &self.parameters {
-            let unit = given.unit.as_ref().map(|unit| unit.dimension().to_string());
+            let unit = given.unit.as_ref().map(|unit| {
+                if given.any_unit { unit.to_string() } else { unit.dimension().to_string() }
+            });
             let unit = unit
                 .unwrap_or_else(|| given.known.as_ref().map_or_else(String::new, Value::describe));
             let _ = write!(text, "{name}:{:?}:{unit};", given.dims);
@@ -91,6 +97,8 @@ pub(super) struct Outlined {
     pub class: MemberClass,
     /// Whether it has no value, so its size and unit follow from its use.
     pub open: bool,
+    /// Whether it is a parameter that takes any unit.
+    pub any_unit: bool,
 }
 
 pub(super) type Outline<'p> = BTreeMap<&'p str, Outlined>;
@@ -100,8 +108,10 @@ fn outline<'p>(sections: &'p [Section], found: &mut Outline<'p>) {
     for section in sections {
         match section {
             Section::Members(block) => {
+                let any_unit = block.attributes.iter().any(|a| a.name.text == "Unit");
                 for member in &block.members {
-                    let outlined = Outlined { class: block.class, open: member.value.is_none() };
+                    let outlined =
+                        Outlined { class: block.class, open: member.value.is_none(), any_unit };
                     let names: Vec<&ast::Name> = match &member.target {
                         Target::Name(name) | Target::Element(name, _) => vec![name],
                         Target::List(names) => names.iter().flatten().collect(),
@@ -129,6 +139,8 @@ pub(super) struct Session<'p> {
     pub stack: Vec<usize>,
     /// Whether components are compiled on their own, only to find mistakes.
     pub checking: bool,
+    /// Whether components are only asked for the units of their outputs.
+    pub probing: bool,
     /// Nested steps, to stop before memory runs out.
     pub depth: u32,
     /// Whether that limit was reached.
@@ -153,6 +165,7 @@ impl<'p> Session<'p> {
             reports: Reports::new(),
             stack: Vec::new(),
             checking: false,
+            probing: false,
             depth: 0,
             exhausted: false,
             enumerations: HashMap::new(),
@@ -174,6 +187,11 @@ impl<'p> Session<'p> {
     pub fn definition(&mut self, file: usize) -> Outcome<(&'p SourceFile, &'p Definition)> {
         let index: &'p Index = self.index;
         let source = &index.files[file];
+        if self.reports.attention() == Attention::Nothing && !self.used.contains_key(&file) {
+            // What is wrong is reported when the file is used in earnest.
+            let definition = source.ast.definition.as_ref().filter(|_| source.parse.is_valid());
+            return definition.map(|definition| (source, definition)).ok_or(Reported);
+        }
         if let std::collections::hash_map::Entry::Vacant(entry) = self.used.entry(file) {
             entry.insert(if source.parse.is_valid() { Ok(()) } else { Err(Reported) });
             for problem in index.check_file(file) {
@@ -224,6 +242,9 @@ impl<'p> Session<'p> {
     /// What to report about a component. If nobody says what type an input has,
     /// a guess may give errors that are none.
     fn base(&mut self, file: usize, given: &Given) -> Attention {
+        if self.probing {
+            return Attention::Nothing;
+        }
         let guessed = self.checking
             && self.outline(file).iter().any(|(name, member)| {
                 let typed =
@@ -251,7 +272,8 @@ impl<'p> Session<'p> {
         self.stack.pop();
         self.reports.attend(attention);
         self.reports.base = outer;
-        if !given.outermost {
+        // A mistake must be reported when the component is needed in earnest.
+        if !given.outermost && !self.probing {
             let values = given.values(&consulted);
             let groups = self.components.entry(key).or_default();
             let position = groups.iter().position(|group| group.consulted == consulted);
@@ -262,6 +284,37 @@ impl<'p> Session<'p> {
             groups[position].results.insert(values, result.clone());
         }
         result
+    }
+
+    /// The sizes and units of the outputs of a component, as far as they
+    /// follow from what is given. Nothing is reported unless all is given.
+    pub fn outputs(&mut self, file: usize, given: &Given) -> BTreeMap<String, Kind> {
+        if given.unknown.is_empty() {
+            let Ok(compiled) = self.component(file, given) else { return BTreeMap::new() };
+            let outputs =
+                compiled.members.iter().filter(|(_, member)| member.class == MemberClass::Outputs);
+            let kind = |member: &Member| match &member.binding {
+                Binding::Value(term) => {
+                    let unit = term.run.as_ref()?.unit.clone();
+                    Some((term.dims().to_vec(), unit.unwrap_or_else(Unit::one)))
+                }
+                _ => None,
+            };
+            return outputs.filter_map(|(name, m)| Some((name.clone(), kind(m)?))).collect();
+        }
+        if self.stack.contains(&file) {
+            return BTreeMap::new();
+        }
+        let probing = std::mem::replace(&mut self.probing, true);
+        let outer = std::mem::replace(&mut self.reports.base, Attention::Nothing);
+        let attention = self.reports.attend_base();
+        self.stack.push(file);
+        let found = elaborate::outputs(self, file, given);
+        self.stack.pop();
+        self.reports.attend(attention);
+        self.reports.base = outer;
+        self.probing = probing;
+        found
     }
 
     /// Compiles a domain once.

@@ -1,6 +1,6 @@
 //! Comparisons of whole values, and conversions.
 
-use rustscape_units::Temperature;
+use rustscape_units::{Temperature, Unit};
 
 use super::arguments::Call;
 use crate::value::array::Array;
@@ -68,6 +68,18 @@ pub(super) fn value(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed 
         Temperature::Absolute
     };
     evaluator.value_in(&call.arguments[0], &unit, temperature)
+}
+
+/// One in the unit of the argument, whatever its value is.
+pub(super) fn unit(_: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
+    let quantity = call.quantity(0)?;
+    Ok(one_in(quantity.measure.unit()))
+}
+
+/// One in a unit, as a difference if it is a temperature.
+pub(crate) fn one_in(unit: &Unit) -> Value {
+    let unit = if unit.offset() == 0.0 { unit.clone() } else { Unit::si(unit.dimension()) };
+    Value::quantity(Array::scalar(1.0), unit)
 }
 
 pub(super) fn double(_: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {

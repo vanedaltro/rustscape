@@ -107,7 +107,8 @@ impl<'p> Elaborator<'_, 'p> {
             None => (Some(value.clone()), super::term::union(&own, &default.needs)),
             Some(given) => {
                 let place = (declaration.span, self.origin(span));
-                (self.given_value(name, given, &value, relative, &place)?, own)
+                let any = self.entries[id].attributes.any_unit;
+                (self.given_value(name, given, &value, (relative, any), &place)?, own)
             }
         };
         // Only numbers can be adjusted while the model stays as it is.
@@ -115,13 +116,19 @@ impl<'p> Elaborator<'_, 'p> {
         if !numeric {
             return Ok(Term { known, needs, run: None, varies: Varies::Never });
         }
-        let unit = value.as_quantity().map_or_else(Unit::one, |q| q.measure.unit().clone());
+        let mut unit = value.as_quantity().map_or_else(Unit::one, |q| q.measure.unit().clone());
+        if self.entries[id].attributes.any_unit
+            && let Some(given) = &given
+        {
+            unit = given.unit.clone().unwrap_or_else(Unit::one);
+        }
         let dims = given.as_ref().map_or(value.dims(), |given| given.dims.as_slice()).to_vec();
         if given.is_none() && default.run.is_none() {
             // The default is written into the model as it is now.
             self.settle(&default.needs.clone());
         }
-        let defaults = self.defaults(&default, &value, span, given.as_ref(), known.as_ref(), &dims);
+        let shape = (dims.as_slice(), &unit);
+        let defaults = self.defaults(&default, &value, span, given.as_ref(), known.as_ref(), shape);
         let origin = self.origin(declaration.span);
         let name = self.built_name(id);
         let mut items = Vec::with_capacity(defaults.len());
@@ -142,7 +149,7 @@ impl<'p> Elaborator<'_, 'p> {
         span: Span,
         given: Option<&GivenValue>,
         known: Option<&Value>,
-        dims: &[usize],
+        (dims, unit): (&[usize], &Unit),
     ) -> Vec<Expr> {
         let origin = self.origin(span);
         // The whole model keeps the values it was built with.
@@ -151,14 +158,14 @@ impl<'p> Elaborator<'_, 'p> {
         {
             return run.items.into_items();
         }
-        if value.dims() == dims {
+        let declared = value.as_quantity().map_or_else(Unit::one, |q| q.measure.unit().clone());
+        if value.dims() == dims && declared.is_commensurate(unit) {
             let constants = || Run::constants(value, &origin).map(Rc::new);
             let run = default.run.clone().or_else(constants);
             return run.map_or_else(Vec::new, |run| run.items.items().to_vec());
         }
-        // The parent gives another size, so the default is never used.
-        let unit = value.as_quantity().map_or_else(Unit::one, |q| q.measure.unit().clone());
-        let zero = Expr::new(ExprKind::Quantity(0.0, unit), origin);
+        // The parent gives another size or unit, so the default is never used.
+        let zero = Expr::new(ExprKind::Quantity(0.0, unit.clone()), origin);
         vec![zero; dims.iter().product()]
     }
 
@@ -168,7 +175,7 @@ impl<'p> Elaborator<'_, 'p> {
         name: &str,
         given: &GivenValue,
         declared: &Value,
-        relative: bool,
+        (relative, any_unit): (bool, bool),
         (span, at): &(Span, Origin),
     ) -> Outcome<Option<Value>> {
         let wrong = |this: &mut Self, code, message: String, label: String| {
@@ -211,7 +218,7 @@ impl<'p> Elaborator<'_, 'p> {
             return wrong(self, "type-mismatch", format!("`{name}` must be a number"), label);
         }
         let (unit, found) = (quantity.measure.unit(), given.unit.clone().unwrap_or_else(Unit::one));
-        if !unit.is_commensurate(&found) {
+        if !any_unit && !unit.is_commensurate(&found) {
             let message = format!("cannot set `{name}` in `{unit}` to a value in `{found}`");
             let error = Diagnostic::error("unit-mismatch", message)
                 .at(&given.origin, format!("has unit {found}"))
@@ -223,12 +230,14 @@ impl<'p> Elaborator<'_, 'p> {
             };
             return Err(self.report(error));
         }
-        let points = (
-            &Measure::new(unit.clone(), Temperature::Absolute),
-            &Measure::new(found, Temperature::Absolute),
-        );
-        let _ = self.evaluator.commensurate("set", (0, 1), points.0, points.1);
-        self.warnings(*span, &[at.clone(), given.origin.clone()]);
+        if unit.is_commensurate(&found) {
+            let points = (
+                &Measure::new(unit.clone(), Temperature::Absolute),
+                &Measure::new(found, Temperature::Absolute),
+            );
+            let _ = self.evaluator.commensurate("set", (0, 1), points.0, points.1);
+            self.warnings(*span, &[at.clone(), given.origin.clone()]);
+        }
         let known = given.known.clone();
         let known = if relative { known.map(as_difference) } else { known };
         Ok(known.map(|known| match known.to_quantity() {
