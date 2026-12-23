@@ -65,7 +65,7 @@ fn directories_become_namespaces() {
 #[test]
 fn names_can_be_qualified_imported_or_renamed() {
     let gear = constant("gear", 3.0);
-    let uses = [
+    let ways = [
         ("", "plant.pumps.gear"),
         ("import plant.pumps.gear;", "gear"),
         ("import plant.pumps.*;", "gear"),
@@ -73,7 +73,7 @@ fn names_can_be_qualified_imported_or_renamed() {
         ("import plant.pumps;", "pumps.gear"),
         ("import plant.pumps.gear as wheel;", "wheel"),
     ];
-    for (imports, name) in uses {
+    for (imports, name) in ways {
         let user = user(imports, name);
         let files = [("+plant/pumps/gear.ssc", gear.as_str()), ("user.scape", &user)];
         close(part_value(&files), 3.0, 0.0);

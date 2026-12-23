@@ -126,8 +126,9 @@ fn wrong_loops_are_refused() {
 
 #[test]
 fn deep_nesting_ends_with_an_error() {
-    let chain: String = (1..5000).map(|k| format!("p{k} = p{} + 1;\n", k + 1)).collect();
-    let sections = format!("parameters\n p0 = p1;\n {chain} p5000 = 1;\n end");
+    let chain: Vec<String> = (1..5000).map(|k| format!("p{k} = p{} + 1;", k + 1)).collect();
+    let chain = chain.join("\n");
+    let sections = format!("parameters\n p0 = p1;\n {chain}\n p5000 = 1;\n end");
     error("too-complex", &sections);
 }
 

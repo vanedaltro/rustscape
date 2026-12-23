@@ -69,9 +69,8 @@ pub fn error_of(
     name: &str,
     overrides: &[(&str, &str)],
 ) -> String {
-    let errors = match project(files).model(name, overrides) {
-        Ok(_) => panic!("expected an error with code `{code}`"),
-        Err(errors) => errors,
+    let Err(errors) = project(files).model(name, overrides) else {
+        panic!("expected an error with code `{code}`");
     };
     let all = text(&errors);
     let errors: Vec<_> = errors.iter().filter(|e| e.severity == Severity::Error).collect();

@@ -125,13 +125,9 @@ fn mistakes_in_equations_are_reported() {
         let sections = format!(
             "variables\n x = {{0, 'm'}}; w = [0, 0, 0];\n end\n equations\n x == {{1, 'm'}};\n {equation}\n end"
         );
-        if errors(&sections).iter().any(|e| e.starts_with(&format!("{code}: "))) {
-            ()
-        } else {
-            {
-                panic!("{equation}: {:#?}", errors(&sections));
-            }
-        };
+        let found = errors(&sections);
+        let expected = format!("{code}: ");
+        assert!(found.iter().any(|e| e.starts_with(&expected)), "{equation}: {found:#?}");
     };
     with("unit-mismatch", "w == x;");
     with("unit-mismatch", "w == sin(x);");
@@ -226,10 +222,8 @@ fn domains_carry_parameters_through_their_networks() {
         close(*found, expected, 1e-9);
     }
     // Without a source, the default holds.
-    let single = tank
-        .replace("q == G*a.above;", "q == {4, 'W'}; a.T == {1, 'K'}*q/{1, 'W'};")
-        .replace("s = 0;", "s = 0;");
-    let _ = single;
+    let files = [("heat.scape", HEAT), ("tank.scape", tank)];
+    close(values(&model_of(&files, "tank", &[]), 0.0, &["s"])[0], 1.0, 0.0);
     let wrong = feed.replace("scale =", "scael =");
     let files = [("heat.scape", HEAT), ("feed.scape", wrong.as_str())];
     let message = error_of("unknown-name", &files, "feed", &[]);

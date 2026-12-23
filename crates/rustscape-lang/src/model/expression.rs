@@ -1,7 +1,5 @@
 //! Expressions.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rustscape_ir::{BinaryOp, Expr, ExprKind, Origin};
@@ -11,12 +9,10 @@ use super::elaborate::Elaborator;
 use super::lowering::{Call, Operand};
 use super::reduction;
 use super::report::{Outcome, Reported};
-use super::scope::{Frame, Slot};
 use super::term::{Needs, Run, Term, Varies, quantity, union};
-use super::unsupported;
 use crate::syntax::Span;
-use crate::syntax::ast::{self, BinaryOperator, Conditional, Let, Statement, UnaryOperator};
-use crate::value::{self, Array, Evaluator, Lowering, Problem, Value, Varying};
+use crate::syntax::ast::{self, BinaryOperator, UnaryOperator};
+use crate::value::{self, Evaluator, Lowering, Problem, Value, Varying};
 
 /// Elements up to which a value that depends on parameters stays adjustable.
 const RUN_LIMIT: usize = 4096;

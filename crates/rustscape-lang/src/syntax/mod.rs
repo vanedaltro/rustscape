@@ -173,10 +173,13 @@ impl Parse {
 
     fn line_from(&self, start: usize) -> &str {
         let source = self.tree.source();
-        let line = source.get(start..).unwrap_or_default();
-        let line = line.split(['\n', '\r']).next().unwrap_or_default();
-        let line = line.trim_start_matches('\u{feff}').trim_end();
-        line.char_indices().nth(LINE_LENGTH).map_or(line, |(end, _)| &line[..end])
+        let line = source.get(start..).unwrap_or_default().trim_start_matches('\u{feff}');
+        // Only as far as needed: every error of a long line comes here.
+        let mut characters = line.char_indices().enumerate();
+        let end =
+            characters.find(|(count, (_, c))| *count == LINE_LENGTH || matches!(c, '\n' | '\r'));
+        let end = end.map_or(line.len(), |(_, (end, _))| end);
+        line[..end].trim_end()
     }
 
     /// The errors as messages with file, line, column and offending text.

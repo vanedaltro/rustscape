@@ -282,7 +282,7 @@ fn a_ladder_has_as_many_sections_as_wanted() {
     let files = [("ladder.scape", LADDER)];
     let model = model_of(&files, "ladder", &[("N", "100")]);
     assert_eq!(model.balance(), 0);
-    let voltages = model.variables.iter().filter(|v| v.name.ends_with(".vc")).count();
+    let voltages = model.variables.iter().filter(|v| v.name.contains(").vc")).count();
     assert_eq!(voltages, 100);
     assert!(model.variable("shunt(100).vc").is_some());
     let structural: Vec<_> =
