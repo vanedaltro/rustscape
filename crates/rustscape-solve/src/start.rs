@@ -150,6 +150,7 @@ impl Simulator {
             own.map(|(wish, (symbol, _))| match wish {
                 Some((value, Priority::High)) => Goal { value: *value, weight: strong },
                 Some((value, Priority::Low)) => Goal { value: *value, weight: WEAK },
+                Some((value, Priority::None)) => Goal { value: *value, weight: HINT },
                 None => hint(*symbol),
             })
             .collect()
@@ -211,7 +212,7 @@ impl Simulator {
             for (goal, (wish, (symbol, _))) in
                 again.iter_mut().zip(problem.wishes.iter().zip(&problem.columns))
             {
-                if wish.is_none() {
+                if !matches!(wish, Some((_, Priority::High | Priority::Low))) {
                     goal.value = found[*symbol];
                 }
             }

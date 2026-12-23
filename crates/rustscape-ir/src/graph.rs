@@ -135,6 +135,10 @@ pub enum UnaryOp {
     Asinh,
     Acosh,
     Atanh,
+    /// The error function.
+    Erf,
+    /// One minus the error function.
+    Erfc,
 }
 
 /// Operations on two values.
@@ -149,7 +153,7 @@ pub enum BinaryOp {
     Atan2,
     Minimum,
     Maximum,
-    /// `a - b * floor(a / b)`.
+    /// The remainder with the sign of the divisor; see [`modulo`](crate::modulo).
     Modulo,
     Less,
     LessEqual,
@@ -178,7 +182,10 @@ pub enum Op {
     Across(NodeRef, u32),
     /// A parameter of the domain network a node belongs to.
     DomainParameter(NodeRef, u32),
-    /// The time derivative of a `Variable` or `Across` entry.
+    /// A variable, parameter, across variable or domain parameter of a child,
+    /// or a member of one of its children. Only in components.
+    Member(ChildId, Box<Self>),
+    /// The time derivative of a `Variable`, `Across` or `Member` entry.
     Derivative(ExprId),
     /// The value of a `Variable` entry just before the current event.
     Previous(ExprId),
@@ -219,7 +226,8 @@ impl Op {
             | Self::Variable(_)
             | Self::Parameter(_)
             | Self::Across(..)
-            | Self::DomainParameter(..) => Vec::new(),
+            | Self::DomainParameter(..)
+            | Self::Member(..) => Vec::new(),
             Self::Derivative(a)
             | Self::Previous(a)
             | Self::Unary(_, a)
@@ -243,7 +251,8 @@ impl Op {
             | Self::Variable(_)
             | Self::Parameter(_)
             | Self::Across(..)
-            | Self::DomainParameter(..) => {}
+            | Self::DomainParameter(..)
+            | Self::Member(..) => {}
             Self::Derivative(a)
             | Self::Previous(a)
             | Self::Unary(_, a)
@@ -281,6 +290,7 @@ impl Op {
                 | Self::Parameter(_)
                 | Self::Across(..)
                 | Self::DomainParameter(..)
+                | Self::Member(..)
                 | Self::Derivative(_)
                 | Self::Previous(_)
         )

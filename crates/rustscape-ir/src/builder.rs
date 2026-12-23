@@ -7,35 +7,57 @@ use rustscape_units::{Dimension, Ratio, Temperature, Unit};
 use crate::diagnostic::{Diagnostic, Origin};
 use crate::expr::{Expr, ExprKind};
 use crate::graph::{
-    ChildId, ComponentId, DomainId, ExprId, Graph, NodeId, NodeRef, ParameterId, Shape, VariableId,
+    ChildId, ComponentId, DomainId, ExprId, Graph, NodeId, NodeRef, Op, ParameterId, Shape,
+    VariableId,
 };
-use crate::lower::{Term, second};
+use crate::lower::{Term, commensurate, second};
 use crate::model::{
     Action, Assertion, Branch, Child, Component, Connection, Domain, DomainParameter,
-    DomainVariable, Equation, Event, Initial, Library, Node, Operator, OperatorInstance, Parameter,
-    ParameterSource, Port, Priority, Trigger, Variable, VariableKind,
+    DomainVariable, Equation, Event, FlowEnd, Initial, Library, Node, Operator, OperatorInstance,
+    Parameter, ParameterSource, Port, Priority, Trigger, Variable, VariableKind,
 };
 
 pub(crate) type Built<T> = Result<T, Diagnostic>;
 
 fn parse_unit(library: &Library, text: &str, origin: &Origin) -> Built<Unit> {
-    library.units.parse(text).map_err(|e| Diagnostic::error(e.to_string()).at(origin, text))
+    library
+        .units
+        .parse(text)
+        .map_err(|e| Diagnostic::error("invalid-unit", e.to_string()).at(origin, text))
+}
+
+/// Whether this is a name, or an element of an array such as `cell(2,3)`.
+fn is_name(name: &str) -> bool {
+    let (name, index) = match name.strip_suffix(')').and_then(|rest| rest.split_once('(')) {
+        Some((name, index)) => (name, Some(index)),
+        None => (name, None),
+    };
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    name.starts_with(|c: char| c.is_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && index.is_none_or(|index| index.split(',').all(digits))
 }
 
 /// Checks a name and that it is new, so hierarchical names stay unambiguous.
 pub(crate) fn check_name<'a>(
     name: &str,
     origin: &Origin,
-    mut existing: impl Iterator<Item = (&'a str, &'a Origin)>,
+    existing: impl Iterator<Item = (&'a str, &'a Origin)>,
 ) -> Built<()> {
-    let valid = name.starts_with(|c: char| c.is_alphabetic() || c == '_')
-        && name.chars().all(|c| c.is_alphanumeric() || c == '_');
-    if !valid {
-        return Err(Diagnostic::error(format!("`{name}` is not a valid name"))
+    if !is_name(name) {
+        return Err(Diagnostic::error("invalid-name", format!("`{name}` is not a valid name"))
             .at(origin, "use letters, digits and `_`, not starting with a digit"));
     }
+    check_unused(name, origin, existing)
+}
+
+fn check_unused<'a>(
+    name: &str,
+    origin: &Origin,
+    mut existing: impl Iterator<Item = (&'a str, &'a Origin)>,
+) -> Built<()> {
     if let Some((_, first)) = existing.find(|(other, _)| *other == name) {
-        return Err(Diagnostic::error(format!("`{name}` is declared twice"))
+        return Err(Diagnostic::error("duplicate-name", format!("`{name}` is declared twice"))
             .at(first, "first declared here")
             .at(origin, "declared again here"));
     }
@@ -53,6 +75,8 @@ pub struct DomainBuilder<'a> {
     through: Vec<DomainVariable>,
     reference: Option<String>,
     members: Vec<(String, DomainId)>,
+    /// The place given by a front end.
+    place: Option<Origin>,
 }
 
 impl<'a> DomainBuilder<'a> {
@@ -67,6 +91,26 @@ impl<'a> DomainBuilder<'a> {
             through: Vec::new(),
             reference: None,
             members: Vec::new(),
+            place: None,
+        }
+    }
+
+    /// Says where in a model file the parts added from now on were written.
+    /// The first place is also that of the definition itself. Without this,
+    /// they have the place of the call in the Rust file.
+    pub fn locate(&mut self, origin: &Origin) {
+        if self.place.is_none() {
+            self.scope.origin = origin.clone();
+        }
+        self.place = Some(origin.clone());
+    }
+
+    #[track_caller]
+    pub(crate) fn here(&self) -> Origin {
+        // A closure would hide the caller.
+        match &self.place {
+            Some(place) => place.clone(),
+            None => Origin::caller(),
         }
     }
 
@@ -82,10 +126,35 @@ impl<'a> DomainBuilder<'a> {
     /// Fails if the name or unit is invalid.
     #[track_caller]
     pub fn across(&mut self, name: &str, unit: &str, shape: Shape) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let unit = parse_unit(self.library, unit, &origin)?;
         Ok(declare(&mut self.scope, name, unit, shape, VariableKind::Continuous, origin))
+    }
+
+    /// Gives an across variable a value from which the search for a start
+    /// begins, a typical size and limits, all in its declared unit.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a value is not usable; see [`ComponentBuilder::nominal`] and
+    /// [`ComponentBuilder::bounds`].
+    pub fn typical(
+        &mut self,
+        variable: &Expr,
+        start: f64,
+        nominal: Option<f64>,
+        bounds: Option<(f64, f64)>,
+    ) -> Built<()> {
+        let id = own_variable(&self.scope, variable)?;
+        let unit = self.scope.variables[id.index()].unit.clone();
+        let value = self.scope.graph.constant(unit.to_si(start, Temperature::Absolute));
+        let initial = Some(Initial { value, priority: Priority::None });
+        self.scope.variables[id.index()].initial = initial;
+        if let Some(nominal) = nominal {
+            set_nominal(&mut self.scope, variable, nominal)?;
+        }
+        bounds.map_or(Ok(()), |bounds| set_bounds(&mut self.scope, variable, bounds))
     }
 
     /// Adds a through variable.
@@ -95,10 +164,18 @@ impl<'a> DomainBuilder<'a> {
     /// Fails if the name or unit is invalid.
     #[track_caller]
     pub fn through(&mut self, name: &str, unit: &str, shape: Shape) -> Built<()> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let unit = parse_unit(self.library, unit, &origin)?;
-        self.through.push(DomainVariable { name: name.to_owned(), unit, shape });
+        let name = name.to_owned();
+        self.through.push(DomainVariable {
+            name,
+            unit,
+            shape,
+            nominal: None,
+            bounds: None,
+            start: None,
+        });
         Ok(())
     }
 
@@ -109,7 +186,7 @@ impl<'a> DomainBuilder<'a> {
     /// Fails if the name or unit is invalid.
     #[track_caller]
     pub fn parameter(&mut self, name: &str, default: f64, unit: &str) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let unit = parse_unit(self.library, unit, &origin)?;
         self.defaults.push(unit.to_si(default, Temperature::Absolute));
@@ -146,18 +223,22 @@ impl<'a> DomainBuilder<'a> {
         self.reference = Some(advice.to_owned());
     }
 
-    /// Makes this a bundle and adds a member to it.
+    /// Makes this a bundle and adds a member to it. A bundle in a bundle is
+    /// written as members with names such as `cable.shield`.
     ///
     /// # Errors
     ///
     /// Fails if the name is taken or the member is itself a bundle.
     #[track_caller]
     pub fn member(&mut self, name: &str, domain: DomainId) -> Built<()> {
-        let origin = Origin::caller();
+        let origin = self.here();
         let members = self.members.iter().map(|(name, _)| (name.as_str(), &self.scope.origin));
-        check_name(name, &origin, members)?;
+        for part in name.split('.') {
+            check_name(part, &origin, std::iter::empty())?;
+        }
+        check_unused(name, &origin, members)?;
         if !self.library.domain(domain).members.is_empty() {
-            return Err(Diagnostic::error("a bundle cannot contain another bundle")
+            return Err(Diagnostic::error("bundle", "a bundle cannot contain another bundle")
                 .at(&origin, format!("`{}` is a bundle", self.library.domain(domain).name)));
         }
         self.members.push((name.to_owned(), domain));
@@ -186,32 +267,43 @@ impl<'a> DomainBuilder<'a> {
         let through: usize = self.through.iter().map(|v| v.shape.count()).sum();
         let relations: usize = equations.iter().map(|e| graph.shape(e.residual).count()).sum();
         if variables.iter().any(|v| v.name.contains('#')) {
-            return Err(Diagnostic::error(format!(
-                "domain `{name}` may differentiate only its across variables"
-            ))
+            return Err(Diagnostic::error(
+                "unbalanced-domain",
+                format!("domain `{name}` may differentiate only its across variables"),
+            )
             .at(&origin, "declared here"));
         }
         if self.members.is_empty() {
             if across == 0 || across != through + relations {
-                return Err(Diagnostic::error(format!(
-                    "domain `{name}` has {across} across and {through} through variables, \
+                return Err(Diagnostic::error(
+                    "unbalanced-domain",
+                    format!(
+                        "domain `{name}` has {across} across and {through} through variables, \
                      so it needs {} equations but has {relations}",
-                    across.saturating_sub(through)
-                ))
+                        across.saturating_sub(through)
+                    ),
+                )
                 .at(&origin, "declared here")
                 .help(
                     "there must be as many across variables as through variables and equations",
                 ));
             }
         } else if across + through + relations + parameters.len() > 0 || self.reference.is_some() {
-            return Err(Diagnostic::error(format!(
-                "domain `{name}` is a bundle and cannot have variables, parameters or rules"
-            ))
+            return Err(Diagnostic::error(
+                "bundle",
+                format!(
+                    "domain `{name}` is a bundle and cannot have variables, parameters or rules"
+                ),
+            )
             .at(&origin, "declared here"));
         }
         let across = variables
             .into_iter()
-            .map(|v| DomainVariable { name: v.name, unit: v.unit, shape: v.shape })
+            .map(|v| {
+                let start = v.initial.and_then(|initial| graph.as_constant(initial.value));
+                let Variable { name, unit, shape, nominal, bounds, .. } = v;
+                DomainVariable { name, unit, shape, nominal, bounds, start }
+            })
             .collect();
         let parameters = parameters
             .into_iter()
@@ -248,6 +340,8 @@ pub struct ComponentBuilder<'a> {
     names: HashMap<String, Origin>,
     /// Which clause or chart assigns a variable.
     writers: HashMap<VariableId, Writer>,
+    /// The place given by a front end.
+    place: Option<Origin>,
 }
 
 /// The position of the first event of a clause, or of a chart.
@@ -340,13 +434,65 @@ fn add_assertion(
     Ok(())
 }
 
+fn own_variable(component: &Component, expr: &Expr) -> Built<VariableId> {
+    match expr.kind() {
+        ExprKind::Variable(id) if id.index() < component.variables.len() => Ok(*id),
+        _ => Err(Diagnostic::error("not-a-variable", "expected a variable of this component")
+            .at(expr.origin(), "is something else")),
+    }
+}
+
+fn set_nominal(component: &mut Component, variable: &Expr, value: f64) -> Built<()> {
+    let id = own_variable(component, variable)?;
+    if !(value.is_finite() && value > 0.0) {
+        let message = "a nominal value must be positive and finite";
+        return Err(Diagnostic::error("invalid-nominal", message)
+            .at(variable.origin(), format!("is {value}")));
+    }
+    let variable = &mut component.variables[id.index()];
+    variable.nominal = Some(variable.unit.to_si(value, Temperature::Difference));
+    Ok(())
+}
+
+fn set_bounds(component: &mut Component, variable: &Expr, (lower, upper): (f64, f64)) -> Built<()> {
+    let id = own_variable(component, variable)?;
+    if lower.partial_cmp(&upper) != Some(std::cmp::Ordering::Less) {
+        let message = "the lower bound must be below the upper bound";
+        return Err(Diagnostic::error("invalid-bounds", message)
+            .at(variable.origin(), format!("bounds are {lower} and {upper}")));
+    }
+    let variable = &mut component.variables[id.index()];
+    let limit = |value| variable.unit.to_si(value, Temperature::Absolute);
+    variable.bounds = Some((limit(lower), limit(upper)));
+    Ok(())
+}
+
 impl<'a> ComponentBuilder<'a> {
     /// Starts a component.
     #[must_use]
     #[track_caller]
     pub fn new(library: &'a Library, name: &str) -> Self {
         let component = Component::new(name, Origin::caller());
-        Self { library, component, names: HashMap::new(), writers: HashMap::new() }
+        Self { library, component, names: HashMap::new(), writers: HashMap::new(), place: None }
+    }
+
+    /// Says where in a model file the parts added from now on were written.
+    /// The first place is also that of the definition itself. Without this,
+    /// they have the place of the call in the Rust file.
+    pub fn locate(&mut self, origin: &Origin) {
+        if self.place.is_none() {
+            self.component.origin = origin.clone();
+        }
+        self.place = Some(origin.clone());
+    }
+
+    #[track_caller]
+    pub(crate) fn here(&self) -> Origin {
+        // A closure would hide the caller.
+        match &self.place {
+            Some(place) => place.clone(),
+            None => Origin::caller(),
+        }
     }
 
     /// Checks a new name and reserves it.
@@ -380,7 +526,7 @@ impl<'a> ComponentBuilder<'a> {
         unit: &str,
         default: impl Into<Expr>,
     ) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let unit = parse_unit(self.library, unit, &origin)?;
         let value = self.fixed(&default.into(), &unit, &origin)?;
@@ -409,7 +555,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if the name or unit is invalid.
     #[track_caller]
     pub fn required_parameter(&mut self, name: &str, unit: &str) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let unit = parse_unit(self.library, unit, &origin)?;
         Ok(declare_parameter(&mut self.component, name, unit, None, origin))
@@ -427,7 +573,8 @@ impl<'a> ComponentBuilder<'a> {
         if shape.is_scalar() {
             return Ok(());
         }
-        Err(Diagnostic::error("expected a single value").at(&term.origin, format!("is {shape}")))
+        Err(Diagnostic::error("size-mismatch", "expected a single value")
+            .at(&term.origin, format!("is {shape}")))
     }
 
     /// Adds a scalar variable.
@@ -447,7 +594,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if the name or unit is invalid.
     #[track_caller]
     pub fn array_variable(&mut self, name: &str, unit: &str, shape: Shape) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let unit = parse_unit(self.library, unit, &origin)?;
         Ok(declare(&mut self.component, name, unit, shape, VariableKind::Continuous, origin))
@@ -460,7 +607,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if the name or unit is invalid, or the default does not fit.
     #[track_caller]
     pub fn input(&mut self, name: &str, unit: &str, default: impl Into<Expr>) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let unit = parse_unit(self.library, unit, &origin)?;
         let kind = VariableKind::Input;
@@ -476,7 +623,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if the name or unit is invalid, or the initial value does not fit.
     #[track_caller]
     pub fn discrete(&mut self, name: &str, unit: &str, initial: impl Into<Expr>) -> Built<Expr> {
-        self.discrete_at(name, unit, &initial.into(), Origin::caller())
+        self.discrete_at(name, unit, &initial.into(), self.here())
     }
 
     pub(crate) fn discrete_at(
@@ -495,11 +642,7 @@ impl<'a> ComponentBuilder<'a> {
     }
 
     pub(crate) fn variable_id(&self, expr: &Expr) -> Built<VariableId> {
-        match expr.kind() {
-            ExprKind::Variable(id) if id.index() < self.component.variables.len() => Ok(*id),
-            _ => Err(Diagnostic::error("expected a variable of this component")
-                .at(expr.origin(), "is something else")),
-        }
+        own_variable(&self.component, expr)
     }
 
     /// Sets the wanted initial value of a variable.
@@ -526,14 +669,7 @@ impl<'a> ComponentBuilder<'a> {
     ///
     /// Fails if the value is not positive and finite.
     pub fn nominal(&mut self, variable: &Expr, value: f64) -> Built<()> {
-        let id = self.variable_id(variable)?;
-        if !(value.is_finite() && value > 0.0) {
-            return Err(Diagnostic::error("a nominal value must be positive and finite")
-                .at(variable.origin(), format!("is {value}")));
-        }
-        let variable = &mut self.component.variables[id.index()];
-        variable.nominal = Some(variable.unit.to_si(value, Temperature::Difference));
-        Ok(())
+        set_nominal(&mut self.component, variable, value)
     }
 
     /// Limits the values that a variable may start with, in its declared unit.
@@ -543,15 +679,7 @@ impl<'a> ComponentBuilder<'a> {
     ///
     /// Fails if the lower limit is not below the upper one.
     pub fn bounds(&mut self, variable: &Expr, lower: f64, upper: f64) -> Built<()> {
-        let id = self.variable_id(variable)?;
-        if lower.partial_cmp(&upper) != Some(std::cmp::Ordering::Less) {
-            return Err(Diagnostic::error("the lower bound must be below the upper bound")
-                .at(variable.origin(), format!("bounds are {lower} and {upper}")));
-        }
-        let variable = &mut self.component.variables[id.index()];
-        let limit = |value| variable.unit.to_si(value, Temperature::Absolute);
-        variable.bounds = Some((limit(lower), limit(upper)));
-        Ok(())
+        set_bounds(&mut self.component, variable, (lower, upper))
     }
 
     /// Adds a connection point.
@@ -561,7 +689,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if the name is invalid.
     #[track_caller]
     pub fn node(&mut self, name: &str, domain: DomainId) -> Built<NodeRef> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let node = NodeId::new(self.component.nodes.len());
         self.component.nodes.push(Node { name: name.to_owned(), domain, origin });
@@ -575,7 +703,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if there is no such member.
     #[track_caller]
     pub fn member(&self, node: NodeRef, name: &str) -> Built<NodeRef> {
-        self.member_of(&self.component, node.node, name, &Origin::caller())
+        self.member_of(&self.component, node.node, name, &self.here())
     }
 
     fn member_of(
@@ -604,7 +732,7 @@ impl<'a> ComponentBuilder<'a> {
         let index = position(domain.across.iter().map(|v| &v.name), name, || {
             format!("domain `{}` has no across variable", domain.name)
         });
-        let origin = Origin::caller();
+        let origin = self.here();
         let index = index.map_err(|e| e.at(&origin, "used here"))?;
         Ok(Expr::new(ExprKind::Across(node, index), origin))
     }
@@ -624,11 +752,10 @@ impl<'a> ComponentBuilder<'a> {
         from: NodeRef,
         to: Option<NodeRef>,
     ) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let nodes = &self.component.nodes;
         let id = self.library.domain_at(nodes, from);
-        let domain = self.library.domain(id);
         for node in std::iter::once(from).chain(to) {
             self.component.single(self.library, node)?;
             let other = self.library.domain_at(nodes, node);
@@ -640,17 +767,64 @@ impl<'a> ComponentBuilder<'a> {
                 ));
             }
         }
-        let index = position(domain.through.iter().map(|v| &v.name), through, || {
-            format!("domain `{}` has no through variable", domain.name)
-        });
-        let index = index.map_err(|e| e.at(&origin, "used here"))?;
-        let DomainVariable { unit, shape, .. } = domain.through[index as usize].clone();
+        let from = self.flow_end(from, through)?;
+        let through = &self.library.domain(id).through[from.through as usize];
+        let DomainVariable { unit, shape, .. } = through.clone();
         let kind = VariableKind::Continuous;
         let expr = declare(&mut self.component, name, unit, shape, kind, origin.clone());
         let variable = self.variable_id(&expr)?;
-        let from = Some(from);
-        self.component.branches.push(Branch { variable, through: index, from, to, origin });
+        let to = to.map(|node| FlowEnd { node, ..from });
+        self.component.branches.push(Branch { variable, from: Some(from), to, origin });
         Ok(expr)
+    }
+
+    /// One end of a flow: a through variable at a node.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the domain has no such through variable.
+    #[track_caller]
+    pub fn flow_end(&self, node: NodeRef, through: &str) -> Built<FlowEnd> {
+        let origin = self.here();
+        self.component.single(self.library, node)?;
+        let domain = self.library.domain(self.library.domain_at(&self.component.nodes, node));
+        let index = position(domain.through.iter().map(|v| &v.name), through, || {
+            format!("domain `{}` has no through variable", domain.name)
+        });
+        Ok(FlowEnd { node, through: index.map_err(|e| e.at(&origin, "used here"))? })
+    }
+
+    /// Makes an existing variable flow from one end to the other. `None`
+    /// stands for the reference of the domain at the other end. The domains
+    /// may differ as long as the units fit.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the unit or size of the variable does not fit the domains.
+    #[track_caller]
+    pub fn flow(
+        &mut self,
+        variable: &Expr,
+        from: Option<FlowEnd>,
+        to: Option<FlowEnd>,
+    ) -> Built<()> {
+        let origin = self.here();
+        let id = self.variable_id(variable)?;
+        let Variable { unit, shape, .. } = self.component.variables[id.index()].clone();
+        for end in from.into_iter().chain(to) {
+            let domain = self.library.domain_at(&self.component.nodes, end.node);
+            let through = &self.library.domain(domain).through[end.through as usize];
+            let (left, right) = ((&unit, variable.origin()), (&through.unit, &origin));
+            self.component.warnings.extend(commensurate("let flow between", left, right)?);
+            if through.shape != shape {
+                let text = format!("sizes {shape} and {} do not match", through.shape);
+                return Err(Diagnostic::error("size-mismatch", text)
+                    .at(variable.origin(), format!("is {shape}"))
+                    .at(&origin, format!("`{}` is {}", through.name, through.shape)));
+            }
+        }
+        self.component.branches.push(Branch { variable: id, from, to, origin });
+        Ok(())
     }
 
     fn different_domains(
@@ -661,9 +835,10 @@ impl<'a> ComponentBuilder<'a> {
     ) -> Diagnostic {
         let (left_domain, right_domain) =
             (&self.library.domain(left_domain).name, &self.library.domain(right_domain).name);
-        Diagnostic::error(format!(
-            "cannot connect `{left}` ({left_domain}) to `{right}` ({right_domain})"
-        ))
+        Diagnostic::error(
+            "domain-mismatch",
+            format!("cannot connect `{left}` ({left_domain}) to `{right}` ({right_domain})"),
+        )
         .at(origin, "the domains are different")
     }
 
@@ -674,7 +849,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if the domain has no such parameter.
     #[track_caller]
     pub fn domain_parameter(&self, node: NodeRef, name: &str) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         let index = self.domain_parameter_index(node, name, &origin)?;
         Ok(Expr::new(ExprKind::DomainParameter(node, index), origin))
     }
@@ -700,7 +875,7 @@ impl<'a> ComponentBuilder<'a> {
         name: &str,
         value: impl Into<Expr>,
     ) -> Built<()> {
-        let origin = Origin::caller();
+        let origin = self.here();
         let parameter = self.domain_parameter_index(node, name, &origin)?;
         let domain = self.library.domain(self.library.domain_at(&self.component.nodes, node));
         let unit = &domain.parameters[parameter as usize].unit;
@@ -778,7 +953,7 @@ impl<'a> ComponentBuilder<'a> {
     #[track_caller]
     pub fn when(&mut self, condition: impl Into<Expr>, updates: &[(&Expr, Expr)]) -> Built<()> {
         let trigger = Trigger::BecomesTrue(condition.into());
-        self.whole_clause(&[(trigger, updates)], &Origin::caller(), false)
+        self.whole_clause(&[(trigger, updates)], &self.here(), false)
     }
 
     /// Assigns discrete variables at the start of the simulation, once all
@@ -789,7 +964,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails like [`ComponentBuilder::when`].
     #[track_caller]
     pub fn when_started(&mut self, updates: &[(&Expr, Expr)]) -> Built<()> {
-        self.whole_clause(&[(Trigger::Start, updates)], &Origin::caller(), false)
+        self.whole_clause(&[(Trigger::Start, updates)], &self.here(), false)
     }
 
     /// Adds an event clause with several cases. Of the cases that are
@@ -800,7 +975,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails like [`ComponentBuilder::when`].
     #[track_caller]
     pub fn clause(&mut self, cases: &[Case]) -> Built<()> {
-        self.whole_clause(cases, &Origin::caller(), true)
+        self.whole_clause(cases, &self.here(), true)
     }
 
     /// Adds all cases of a clause or, if one of them is wrong, none.
@@ -864,22 +1039,31 @@ impl<'a> ComponentBuilder<'a> {
             let id = self.variable_id(target)?;
             let variable = self.component.variables[id.index()].clone();
             if variable.kind != VariableKind::Discrete {
-                return Err(Diagnostic::error(format!(
-                    "`{}` cannot be assigned at an event because it is not discrete",
-                    variable.name
-                ))
+                return Err(Diagnostic::error(
+                    "not-discrete",
+                    format!(
+                        "`{}` cannot be assigned at an event because it is not discrete",
+                        variable.name
+                    ),
+                )
                 .at(&variable.origin, "declared here"));
             }
             if self.component.charts.iter().any(|chart| chart.active == id) {
-                return Err(Diagnostic::error(format!(
-                    "`{}` cannot be assigned because it is the active mode of a chart",
-                    variable.name
-                ))
+                return Err(Diagnostic::error(
+                    "not-assignable",
+                    format!(
+                        "`{}` cannot be assigned because it is the active mode of a chart",
+                        variable.name
+                    ),
+                )
                 .at(&variable.origin, "declared here"));
             }
             if updates.iter().any(|(other, _)| *other == id) {
-                return Err(Diagnostic::error(format!("`{}` is assigned twice", variable.name))
-                    .at(origin, "in this event"));
+                return Err(Diagnostic::error(
+                    "assigned-twice",
+                    format!("`{}` is assigned twice", variable.name),
+                )
+                .at(origin, "in this event"));
             }
             let value = self.component.lower(self.library, value)?;
             let (unit, at) = (&variable.unit, &variable.origin);
@@ -897,7 +1081,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if the name is invalid or an operand does not fit.
     #[track_caller]
     pub fn operator(&mut self, name: &str, operator: &Operator<Expr>) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let checked = operator.try_map(|expr| {
             let term = self.component.lower(self.library, expr)?;
@@ -943,7 +1127,9 @@ impl<'a> ComponentBuilder<'a> {
                 .and_then(|power| second().power(power))
                 .and_then(|time| unit.dimension().multiply(&time.dimension()))
                 .map(Unit::si)
-                .ok_or_else(|| Diagnostic::error("the unit is too large").at(origin, "here"))
+                .ok_or_else(|| {
+                    Diagnostic::error("unit-too-large", "the unit is too large").at(origin, "here")
+                })
         };
         let component = &mut self.component;
         let mut expect = |unit: &Unit, term: &Term| {
@@ -996,8 +1182,11 @@ impl<'a> ComponentBuilder<'a> {
                 let mut gain = Dimension::NONE;
                 for (terms, sign) in [(numerator, Ratio::ONE), (denominator, Ratio::MINUS_ONE)] {
                     let Some(first) = terms.first() else {
-                        return Err(Diagnostic::error("a transfer function needs coefficients")
-                            .at(origin, "here"));
+                        return Err(Diagnostic::error(
+                            "argument-count",
+                            "a transfer function needs coefficients",
+                        )
+                        .at(origin, "here"));
                     };
                     for (power, term) in (0..).zip(terms) {
                         expect(&scaled(&first.unit, power)?, term)?;
@@ -1008,15 +1197,14 @@ impl<'a> ComponentBuilder<'a> {
                         .power(sign)
                         .and_then(|unit| gain.multiply(&unit))
                         .ok_or_else(|| {
-                            Diagnostic::error("the unit is too large").at(origin, "here")
+                            Diagnostic::error("unit-too-large", "the unit is too large")
+                                .at(origin, "here")
                         })?;
                 }
                 let unit = input.unit.dimension().multiply(&gain);
-                Unit::si(
-                    unit.ok_or_else(|| {
-                        Diagnostic::error("the unit is too large").at(origin, "here")
-                    })?,
-                )
+                Unit::si(unit.ok_or_else(|| {
+                    Diagnostic::error("unit-too-large", "the unit is too large").at(origin, "here")
+                })?)
             }
         })
     }
@@ -1028,7 +1216,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if the name is invalid.
     #[track_caller]
     pub fn child(&mut self, name: &str, component: ComponentId) -> Built<ChildId> {
-        let origin = Origin::caller();
+        let origin = self.here();
         self.check_new(name, &origin)?;
         let id = ChildId::new(self.component.children.len());
         let bindings = Vec::new();
@@ -1043,7 +1231,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if there is no such parameter or the value does not fit.
     #[track_caller]
     pub fn set(&mut self, child: ChildId, name: &str, value: impl Into<Expr>) -> Built<()> {
-        let origin = Origin::caller();
+        let origin = self.here();
         let definition = self.library.component(self.component.children[child.index()].component);
         let index = position(definition.parameters.iter().map(|p| &p.name), name, || {
             format!("component `{}` has no parameter", definition.name)
@@ -1065,12 +1253,15 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if there is no such node or member.
     #[track_caller]
     pub fn port(&self, child: ChildId, path: &str) -> Built<Port> {
-        let origin = Origin::caller();
+        let origin = self.here();
         let definition = self.library.component(self.component.children[child.index()].component);
         let (name, member) = path.split_once('.').map_or((path, None), |(a, b)| (a, Some(b)));
         let node = definition.node(name).ok_or_else(|| {
-            Diagnostic::error(format!("component `{}` has no node `{name}`", definition.name))
-                .at(&origin, "used here")
+            Diagnostic::error(
+                "unknown-name",
+                format!("component `{}` has no node `{name}`", definition.name),
+            )
+            .at(&origin, "used here")
         })?;
         let node = match member {
             Some(member) => self.member_of(definition, node, member, &origin)?,
@@ -1086,13 +1277,42 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if their domains are different.
     #[track_caller]
     pub fn connect(&mut self, a: impl Into<Port>, b: impl Into<Port>) -> Built<()> {
-        let origin = Origin::caller();
+        let origin = self.here();
         let ports = [a.into(), b.into()];
         let [left, right] = ports.map(|port| self.describe(port));
         if left.1 != right.1 {
             return Err(self.different_domains(&origin, (&left.0, left.1), (&right.0, right.1)));
         }
         self.component.connections.push(Connection { ports, origin });
+        Ok(())
+    }
+
+    /// Connects a port to the reference of its domain: all its across
+    /// variables become zero.
+    #[track_caller]
+    pub fn connect_reference(&mut self, port: impl Into<Port>) {
+        let origin = self.here();
+        self.component.grounds.push((port.into(), origin));
+    }
+
+    /// Supplies an input of a child with a value, instead of the user.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the target is not an input of a child or the value does not
+    /// fit.
+    pub fn supply(&mut self, input: &Expr, value: impl Into<Expr>) -> Built<()> {
+        let term = self.component.lower(self.library, input)?;
+        let is_input = |op: &Op| {
+            let variable = self.component.child_variable(self.library, op);
+            variable.is_some_and(|variable| variable.kind == VariableKind::Input)
+        };
+        if !is_input(self.component.graph.op(term.id)) {
+            return Err(Diagnostic::error("not-a-variable", "expected an input of a child")
+                .at(input.origin(), "is something else"));
+        }
+        add_equation(&mut self.component, self.library, input, &value.into())?;
+        self.component.supplied.push((term.id, input.origin().clone()));
         Ok(())
     }
 
@@ -1117,10 +1337,13 @@ impl<'a> ComponentBuilder<'a> {
     pub fn finish(self) -> Built<Component> {
         let component = self.component;
         if component.blocks_domain_parameters && !component.children.is_empty() {
-            return Err(Diagnostic::error(format!(
-                "`{}` contains other components, so it cannot block domain parameters itself",
-                component.name
-            ))
+            return Err(Diagnostic::error(
+                "misplaced-attribute",
+                format!(
+                    "`{}` contains other components, so it cannot block domain parameters itself",
+                    component.name
+                ),
+            )
             .at(&component.origin, "declared here")
             .help("block them in the component between the two networks"));
         }
@@ -1143,7 +1366,7 @@ fn position<'n>(
     let index = names.iter().position(|name| *name == wanted);
     index.and_then(|index| u32::try_from(index).ok()).ok_or_else(|| {
         let list: Vec<&str> = names.iter().map(|name| name.as_str()).collect();
-        let error = Diagnostic::error(format!("{} `{wanted}`", problem()));
+        let error = Diagnostic::error("unknown-name", format!("{} `{wanted}`", problem()));
         if list.is_empty() { error } else { error.help(format!("it has: {}", list.join(", "))) }
     })
 }

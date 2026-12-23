@@ -340,6 +340,7 @@ impl Printer<'_> {
             let priority = match initial.priority {
                 Priority::High => "high",
                 Priority::Low => "low",
+                Priority::None => "none",
             };
             write!(out, " initial {} ({priority})", self.text(initial.value))?;
         }
@@ -423,6 +424,7 @@ impl Printer<'_> {
             Op::Parameter(id) => (self.model.parameters[id.index()].name.clone(), 9),
             Op::Across(at, i) => (format!("across({}, {i})", at.node.index()), 9),
             Op::DomainParameter(at, i) => (format!("shared({}, {i})", at.node.index()), 9),
+            Op::Member(child, _) => (format!("member({})", child.index()), 9),
             Op::Derivative(a) => call("der", &[*a]),
             Op::Previous(a) => call("previous", &[*a]),
             Op::Unary(UnaryOp::Negate, a) => (format!("-{}", self.within(*a, 6)), 6),

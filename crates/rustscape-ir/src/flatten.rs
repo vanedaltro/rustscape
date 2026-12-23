@@ -8,7 +8,7 @@ use crate::graph::{
 };
 use crate::model::{
     Assertion, Component, Domain, Equation, Event, Initial, Library, Model, OperatorInstance,
-    Parameter, Port, Query, Variable, VariableKind,
+    Parameter, Port, Priority, Query, Variable, VariableKind,
 };
 
 /// Groups of connected items.
@@ -63,14 +63,26 @@ impl Library {
     ///
     /// # Errors
     ///
-    /// Reports every network without a reference, every domain parameter with
-    /// two sources, and every parameter without a value.
+    /// Reports every network without a reference, every domain parameter or
+    /// input with two sources, and every parameter without a value.
     pub fn flatten(&self, component: ComponentId) -> Result<Model, Vec<Diagnostic>> {
         let mut flat = Flattener::new(self, component);
         flat.connect();
         flat.check_references();
         flat.build()
     }
+}
+
+/// What a name of a component stands for in the model.
+enum Place {
+    Variable(usize),
+    Parameter(usize),
+}
+
+/// The first variable and the first domain parameter of each slot.
+struct Firsts {
+    across: Vec<usize>,
+    parameters: Vec<usize>,
 }
 
 struct Flattener<'a> {
@@ -169,18 +181,34 @@ impl<'a> Flattener<'a> {
         self.instances[instance].slots[at.node.index()] + at.member.unwrap_or(0) as usize
     }
 
+    /// The first slot of a port and how many it covers.
+    fn port(&self, index: usize, Port { child, node }: Port) -> (usize, usize) {
+        let owner = child.map_or(index, |child| self.instances[index].children[child.index()]);
+        let domain = self.instances[owner].component.nodes[node.node.index()].domain;
+        let members = self.library.domain(domain).members.len();
+        let width = if node.member.is_some() { 1 } else { members.max(1) };
+        (self.slot(owner, node), width)
+    }
+
+    /// Connection points that are a reference, with the place that says so.
+    fn grounded_points(&mut self) -> BTreeMap<usize, &'a Origin> {
+        let mut points = BTreeMap::new();
+        for index in 0..self.instances.len() {
+            for (port, origin) in &self.instances[index].component.grounds {
+                let (first, width) = self.port(index, *port);
+                for slot in first..first + width {
+                    points.entry(self.points.find(slot)).or_insert(origin);
+                }
+            }
+        }
+        points
+    }
+
     /// Joins slots that are connected, member by member for bundles.
     fn connect(&mut self) {
         for index in 0..self.instances.len() {
             for connection in &self.instances[index].component.connections {
-                let ends = connection.ports.map(|Port { child, node }| {
-                    let owner =
-                        child.map_or(index, |child| self.instances[index].children[child.index()]);
-                    let domain = self.instances[owner].component.nodes[node.node.index()].domain;
-                    let members = self.library.domain(domain).members.len();
-                    let width = if node.member.is_some() { 1 } else { members.max(1) };
-                    (self.slot(owner, node), width)
-                });
+                let ends = connection.ports.map(|port| self.port(index, port));
                 for offset in 0..ends[0].1 {
                     self.points.join(ends[0].0 + offset, ends[1].0 + offset);
                 }
@@ -191,14 +219,16 @@ impl<'a> Flattener<'a> {
     /// Finds networks in which no flow can reach a reference.
     fn check_references(&mut self) {
         let mut networks = Groups(self.points.0.clone());
-        let mut grounded = Vec::new();
+        let mut grounded: Vec<usize> = self.grounded_points().into_keys().collect();
         for (index, instance) in self.instances.iter().enumerate() {
             for branch in &instance.component.branches {
                 match (branch.from, branch.to) {
                     (Some(from), Some(to)) => {
-                        networks.join(self.slot(index, from), self.slot(index, to));
+                        networks.join(self.slot(index, from.node), self.slot(index, to.node));
                     }
-                    (Some(at), None) | (None, Some(at)) => grounded.push(self.slot(index, at)),
+                    (Some(at), None) | (None, Some(at)) => {
+                        grounded.push(self.slot(index, at.node));
+                    }
                     (None, None) => {}
                 }
             }
@@ -216,11 +246,10 @@ impl<'a> Flattener<'a> {
             let domain = self.slots[slots[0]].domain;
             let Some(advice) = &domain.reference else { continue };
             let names: Vec<&str> = slots.iter().map(|&s| self.slots[s].name.as_str()).collect();
-            let mut error = Diagnostic::error(format!(
-                "this {} network has no reference: {}",
-                domain.name,
-                names.join(", ")
-            ))
+            let mut error = Diagnostic::error(
+                "no-reference",
+                format!("this {} network has no reference: {}", domain.name, names.join(", ")),
+            )
             .help(advice.clone());
             for &slot in slots {
                 let Slot { name, origin, .. } = &self.slots[slot];
@@ -231,17 +260,17 @@ impl<'a> Flattener<'a> {
     }
 
     fn build(mut self) -> Result<Model, Vec<Diagnostic>> {
-        let across = self.across_variables();
-        let domain_parameters = self.domain_parameters();
-        let maps: Vec<Vec<ExprId>> = (0..self.instances.len())
-            .map(|index| self.import(index, &across, &domain_parameters))
-            .collect();
+        let first =
+            Firsts { across: self.across_variables(), parameters: self.domain_parameters() };
+        let maps: Vec<Vec<ExprId>> =
+            (0..self.instances.len()).map(|index| self.import(index, &first)).collect();
         self.set_parameters(&maps);
-        self.set_domain_parameters(&maps, &domain_parameters);
+        self.set_domain_parameters(&maps, &first.parameters);
         for (index, map) in maps.iter().enumerate() {
             self.copy_behaviour(index, map);
         }
-        self.connection_equations(&across, &domain_parameters);
+        self.supply_inputs(&first);
+        self.connection_equations(&first);
         if self.errors.is_empty() { Ok(self.model) } else { Err(self.errors) }
     }
 
@@ -263,9 +292,12 @@ impl<'a> Flattener<'a> {
                     unit: across.unit.clone(),
                     shape: across.shape,
                     kind: VariableKind::Continuous,
-                    nominal: None,
-                    bounds: None,
-                    initial: None,
+                    nominal: across.nominal,
+                    bounds: across.bounds,
+                    initial: across.start.map(|start| Initial {
+                        value: self.model.graph.constant(start),
+                        priority: Priority::None,
+                    }),
                     origin: (*origin).clone(),
                 });
             }
@@ -319,33 +351,74 @@ impl<'a> Flattener<'a> {
         first
     }
 
-    /// Copies the expressions of an instance, replacing local names.
-    fn import(
-        &mut self,
-        index: usize,
-        across: &[usize],
-        domain_parameters: &[usize],
-    ) -> Vec<ExprId> {
+    /// Finds what a name in an instance stands for.
+    fn place(&self, index: usize, op: &Op, first: &Firsts) -> Option<Place> {
         let instance = &self.instances[index];
-        let (variables, slots) = (&self.model.variables, &instance.slots);
-        let slot = |at: &NodeRef| slots[at.node.index()] + at.member.unwrap_or(0) as usize;
-        self.model.graph.import(&instance.component.graph, |graph, op| {
-            let variable = |graph: &mut Graph, id: usize| {
-                Some(graph.variable(VariableId::new(id), variables[id].shape))
-            };
-            let parameter = |graph: &mut Graph, id: usize| {
-                Some(graph.insert(Op::Parameter(ParameterId::new(id)), Shape::SCALAR))
-            };
-            match op {
-                Op::Variable(id) => variable(graph, instance.first_variable + id.index()),
-                Op::Parameter(id) => parameter(graph, instance.first_parameter + id.index()),
-                Op::Across(at, i) => variable(graph, across[slot(at)] + *i as usize),
-                Op::DomainParameter(at, i) => {
-                    parameter(graph, domain_parameters[slot(at)] + *i as usize)
-                }
-                _ => None,
+        Some(match op {
+            Op::Variable(id) => Place::Variable(instance.first_variable + id.index()),
+            Op::Parameter(id) => Place::Parameter(instance.first_parameter + id.index()),
+            Op::Across(at, i) => Place::Variable(first.across[self.slot(index, *at)] + *i as usize),
+            Op::DomainParameter(at, i) => {
+                Place::Parameter(first.parameters[self.slot(index, *at)] + *i as usize)
             }
+            Op::Member(child, inner) => {
+                return self.place(instance.children[child.index()], inner, first);
+            }
+            _ => return None,
         })
+    }
+
+    /// Copies the expressions of an instance, replacing local names.
+    fn import(&mut self, index: usize, first: &Firsts) -> Vec<ExprId> {
+        let mut graph = std::mem::take(&mut self.model.graph);
+        let variables = &self.model.variables;
+        let map = graph.import(&self.instances[index].component.graph, |graph, op| {
+            Some(match self.place(index, op, first)? {
+                Place::Variable(id) => graph.variable(VariableId::new(id), variables[id].shape),
+                Place::Parameter(id) => graph.parameter(ParameterId::new(id)),
+            })
+        });
+        self.model.graph = graph;
+        map
+    }
+
+    /// Turns the inputs that a parent supplies into unknowns. The parent has
+    /// the equations.
+    fn supply_inputs(&mut self, first: &Firsts) {
+        let mut sources: BTreeMap<usize, &Origin> = BTreeMap::new();
+        for index in 0..self.instances.len() {
+            let component = self.instances[index].component;
+            for (atom, origin) in &component.supplied {
+                let place = self.place(index, component.graph.op(*atom), first);
+                let Some(Place::Variable(id)) = place else { continue };
+                let variable = &mut self.model.variables[id];
+                variable.kind = VariableKind::Continuous;
+                variable.initial = None;
+                if let Some(other) = sources.insert(id, origin) {
+                    let message = format!("input `{}` has two sources", variable.name);
+                    self.errors.push(
+                        Diagnostic::error("conflicting-sources", message)
+                            .at(other, "one is connected here")
+                            .at(origin, "another one here"),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Makes the across variables of each reference zero.
+    fn reference_equations(&mut self, grounded: &BTreeMap<usize, &Origin>, across: &[usize]) {
+        for (point, origin) in grounded {
+            let Slot { name, domain, .. } = &self.slots[*point];
+            for id in across[*point]..across[*point] + domain.across.len() {
+                let shape = self.model.variables[id].shape;
+                let value = self.model.graph.variable(VariableId::new(id), shape);
+                let zero = self.model.graph.constant(0.0);
+                let residual = self.model.graph.binary(BinaryOp::Subtract, value, zero);
+                let origin = (*origin).clone();
+                self.model.equations.push(Equation { owner: name.clone(), residual, origin });
+            }
+        }
     }
 
     /// Fills in parameter values from the parent, or else the default.
@@ -363,8 +436,11 @@ impl<'a> Flattener<'a> {
                 target.value = value;
                 if value.is_none() {
                     self.errors.push(
-                        Diagnostic::error(format!("parameter `{}` has no value", target.name))
-                            .at(&parameter.origin, "has no default"),
+                        Diagnostic::error(
+                            "no-value",
+                            format!("parameter `{}` has no value", target.name),
+                        )
+                        .at(&parameter.origin, "has no default"),
                     );
                 }
             }
@@ -385,10 +461,13 @@ impl<'a> Flattener<'a> {
                 let parameter = &mut self.model.parameters[target];
                 if let Some((first, origin)) = sources.get(&target) {
                     self.errors.push(
-                        Diagnostic::error(format!(
-                            "`{first}` and `{owner}` both set domain parameter `{}`",
-                            parameter.name
-                        ))
+                        Diagnostic::error(
+                            "conflicting-sources",
+                            format!(
+                                "`{first}` and `{owner}` both set domain parameter `{}`",
+                                parameter.name
+                            ),
+                        )
                         .at(origin, format!("set by `{first}`"))
                         .at(&source.origin, format!("set by `{owner}`")),
                     );
@@ -445,7 +524,8 @@ impl<'a> Flattener<'a> {
     }
 
     /// Adds conservation and domain equations for each connection point.
-    fn connection_equations(&mut self, across: &[usize], domain_parameters: &[usize]) {
+    fn connection_equations(&mut self, first: &Firsts) {
+        let grounded = self.grounded_points();
         // For each point and through variable: port names and inward flows.
         let mut flows: BTreeMap<(usize, u32), (BTreeSet<usize>, Vec<ExprId>)> = BTreeMap::new();
         for index in 0..self.instances.len() {
@@ -457,9 +537,13 @@ impl<'a> Flattener<'a> {
                 let outward = graph.unary(UnaryOp::Negate, inward);
                 for (end, flow) in [(branch.from, inward), (branch.to, outward)] {
                     let Some(at) = end else { continue };
-                    let slot = self.slot(index, at);
+                    let slot = self.slot(index, at.node);
                     let point = self.points.find(slot);
-                    let (ports, terms) = flows.entry((point, branch.through)).or_default();
+                    // Any flow may leave through a reference.
+                    if grounded.contains_key(&point) {
+                        continue;
+                    }
+                    let (ports, terms) = flows.entry((point, at.through)).or_default();
                     ports.insert(slot);
                     terms.push(flow);
                 }
@@ -473,20 +557,21 @@ impl<'a> Flattener<'a> {
             let origin = Origin::Generated { reason, from };
             self.model.equations.push(Equation { owner: name.clone(), residual, origin });
         }
+        self.reference_equations(&grounded, &first.across);
         for point in 0..self.slots.len() {
             let Slot { name, domain, .. } = &self.slots[point];
             let empty = domain.equations.is_empty() && domain.assertions.is_empty();
-            if self.points.find(point) != point || empty {
+            if self.points.find(point) != point || empty || grounded.contains_key(&point) {
                 continue;
             }
             let variables = &self.model.variables;
             let map = self.model.graph.import(&domain.graph, |graph, op| match op {
                 Op::Variable(id) => {
-                    let id = across[point] + id.index();
+                    let id = first.across[point] + id.index();
                     Some(graph.variable(VariableId::new(id), variables[id].shape))
                 }
                 Op::Parameter(id) => {
-                    let id = ParameterId::new(domain_parameters[point] + id.index());
+                    let id = ParameterId::new(first.parameters[point] + id.index());
                     Some(graph.insert(Op::Parameter(id), Shape::SCALAR))
                 }
                 _ => None,

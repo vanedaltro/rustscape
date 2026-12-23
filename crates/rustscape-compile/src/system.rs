@@ -178,7 +178,7 @@ fn ranks(base: &Base) -> Vec<u8> {
         let initial = match variable.initial.map(|initial| initial.priority) {
             Some(Priority::High) => 4,
             Some(Priority::Low) => 2,
-            None => 0,
+            Some(Priority::None) | None => 0,
         };
         initial + u8::from(base.symbols.next(id).is_some())
     };

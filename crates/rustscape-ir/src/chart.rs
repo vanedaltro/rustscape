@@ -153,6 +153,8 @@ pub struct ChartBuilder {
     transitions: Vec<Step>,
     /// The first use of a mode that this chart does not have.
     foreign: Option<Origin>,
+    /// The place given by a front end.
+    place: Option<Origin>,
 }
 
 impl ChartBuilder {
@@ -162,16 +164,28 @@ impl ChartBuilder {
         Self::default()
     }
 
+    /// Says where in a model file the parts added from now on were written.
+    /// Without this, they have the place of the call in the Rust file.
+    pub fn locate(&mut self, origin: &Origin) {
+        self.place = Some(origin.clone());
+    }
+
+    #[track_caller]
+    fn here(&self) -> Origin {
+        // A closure would hide the caller.
+        match &self.place {
+            Some(place) => place.clone(),
+            None => Origin::caller(),
+        }
+    }
+
     /// Adds a mode. The first one is active at the start unless an initial
     /// condition chooses another.
     #[track_caller]
     pub fn mode(&mut self, name: &str) -> ModeId {
-        self.modes.push(Draft {
-            name: name.to_owned(),
-            equations: Vec::new(),
-            entry: Vec::new(),
-            origin: Origin::caller(),
-        });
+        let origin = self.here();
+        let (equations, entry) = (Vec::new(), Vec::new());
+        self.modes.push(Draft { name: name.to_owned(), equations, entry, origin });
         ModeId::new(self.modes.len() - 1)
     }
 
@@ -190,7 +204,8 @@ impl ChartBuilder {
     #[track_caller]
     pub fn equation(&mut self, mode: ModeId, left: impl Into<Expr>, right: impl Into<Expr>) {
         let sides = (left.into(), right.into());
-        if let Some(draft) = self.draft(mode, Origin::caller()) {
+        let origin = self.here();
+        if let Some(draft) = self.draft(mode, origin) {
             draft.equations.push(sides);
         }
     }
@@ -201,7 +216,8 @@ impl ChartBuilder {
     #[track_caller]
     pub fn on_entry(&mut self, mode: ModeId, target: &Expr, value: impl Into<Expr>) {
         let update = (target.clone(), value.into());
-        if let Some(draft) = self.draft(mode, Origin::caller()) {
+        let origin = self.here();
+        if let Some(draft) = self.draft(mode, origin) {
             draft.entry.push(update);
         }
     }
@@ -210,14 +226,16 @@ impl ChartBuilder {
     /// initial condition does.
     #[track_caller]
     pub fn initial(&mut self, mode: ModeId, condition: impl Into<Expr>) {
-        self.check(&[mode], Origin::caller());
+        let origin = self.here();
+        self.check(&[mode], origin);
         self.initial.push((mode, condition.into()));
     }
 
     /// Goes from one mode to another as soon as a condition is true.
     #[track_caller]
     pub fn transition(&mut self, from: ModeId, to: ModeId, condition: impl Into<Expr>) {
-        self.step(from, None, to, condition.into(), Origin::caller());
+        let origin = self.here();
+        self.step(from, None, to, condition.into(), origin);
     }
 
     /// Like [`ChartBuilder::transition`], but passes through a mode that is
@@ -230,7 +248,8 @@ impl ChartBuilder {
         to: ModeId,
         condition: impl Into<Expr>,
     ) {
-        self.step(from, Some(through), to, condition.into(), Origin::caller());
+        let origin = self.here();
+        self.step(from, Some(through), to, condition.into(), origin);
     }
 
     fn step(
@@ -248,13 +267,17 @@ impl ChartBuilder {
     /// Checks what can be checked without the component.
     fn validate(&self, name: &str, origin: &Origin) -> Built<()> {
         if self.modes.is_empty() {
-            return Err(Diagnostic::error(format!("mode chart `{name}` has no modes"))
-                .at(origin, "declared here"));
+            return Err(Diagnostic::error(
+                "empty-chart",
+                format!("mode chart `{name}` has no modes"),
+            )
+            .at(origin, "declared here"));
         }
         if let Some(place) = &self.foreign {
-            return Err(Diagnostic::error(format!(
-                "mode chart `{name}` uses a mode of another chart"
-            ))
+            return Err(Diagnostic::error(
+                "foreign-mode",
+                format!("mode chart `{name}` uses a mode of another chart"),
+            )
             .at(place, "used here"));
         }
         for (k, mode) in self.modes.iter().enumerate() {
@@ -275,7 +298,7 @@ impl ComponentBuilder<'_> {
     /// number of equations, or an initial condition depends on a variable.
     #[track_caller]
     pub fn chart(&mut self, name: &str, chart: &ChartBuilder) -> Built<Expr> {
-        let origin = Origin::caller();
+        let origin = self.here();
         chart.validate(name, &origin)?;
         let mut modes = Vec::new();
         for draft in &chart.modes {
@@ -345,7 +368,7 @@ impl ComponentBuilder<'_> {
             return Ok(());
         }
         let allowed = if time { "parameters and time" } else { "parameters" };
-        Err(Diagnostic::error(format!("{what} may depend only on {allowed}"))
+        Err(Diagnostic::error("not-fixed", format!("{what} may depend only on {allowed}"))
             .at(&term.origin, format!("depends on `{}`", names.join("`, `"))))
     }
 
@@ -372,9 +395,10 @@ fn same_count(component: &Component, name: &str, modes: &[ChartMode]) -> Built<(
     let first = count(&modes[0]);
     let Some(other) = modes.iter().find(|mode| count(mode) != first) else { return Ok(()) };
     let text = |mode: &ChartMode| format!("`{}` has {}", mode.name, count(mode));
-    Err(Diagnostic::error(format!(
-        "all modes of chart `{name}` must have the same number of equations"
-    ))
+    Err(Diagnostic::error(
+        "equation-count",
+        format!("all modes of chart `{name}` must have the same number of equations"),
+    )
     .at(&modes[0].origin, text(&modes[0]))
     .at(&other.origin, text(other)))
 }
@@ -404,10 +428,13 @@ fn conflicts(variables: &[Variable], events: &[Event], charts: &[ModeChart]) -> 
         }
         let name = variables.get(id.index()).map_or("?", |variable| variable.name.as_str());
         messages.push(
-            Diagnostic::error(format!("`{name}` is updated by independent events"))
-                .at(place, "updated here")
-                .at(origin, "updated again here")
-                .help("make them cases of one clause, so that their priority is defined"),
+            Diagnostic::error(
+                "conflicting-events",
+                format!("`{name}` is updated by independent events"),
+            )
+            .at(place, "updated here")
+            .at(origin, "updated again here")
+            .help("make them cases of one clause, so that their priority is defined"),
         );
     }
     messages

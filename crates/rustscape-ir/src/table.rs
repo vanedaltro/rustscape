@@ -238,16 +238,16 @@ impl Table {
         origin: &Origin,
     ) -> Result<Self, Diagnostic> {
         let samples = |(data, unit): &(&[f64], &str)| {
-            let unit = units
-                .parse(unit)
-                .map_err(|e| Diagnostic::error(e.to_string()).at(origin, (*unit).to_owned()))?;
+            let unit = units.parse(unit).map_err(|e| {
+                Diagnostic::error("invalid-unit", e.to_string()).at(origin, (*unit).to_owned())
+            })?;
             let data = data.iter().map(|v| unit.to_si(*v, Temperature::Absolute)).collect();
             Ok(Samples { data, unit })
         };
         let axes = axes.iter().map(samples).collect::<Result<_, Diagnostic>>()?;
         let source = Source { layout, extrapolation, axes, values: samples(&values)? };
         Self::build(source).map_err(|Problem { message, help }| {
-            let error = Diagnostic::error(message).at(origin, "this table");
+            let error = Diagnostic::error("invalid-table", message).at(origin, "this table");
             if let Some(help) = help { error.help(help) } else { error }
         })
     }

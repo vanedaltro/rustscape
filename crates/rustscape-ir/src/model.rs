@@ -20,6 +20,15 @@ pub struct DomainVariable {
     pub unit: Unit,
     /// Shape of the value.
     pub shape: Shape,
+    /// Typical size in SI units, used for scaling, if one was declared.
+    #[serde(default)]
+    pub nominal: Option<f64>,
+    /// Lowest and highest value allowed at the start, in SI units.
+    #[serde(default)]
+    pub bounds: Option<(f64, f64)>,
+    /// Value in SI units from which the search for a start begins.
+    #[serde(default)]
+    pub start: Option<f64>,
 }
 
 /// A value shared by everything on one network.
@@ -94,6 +103,8 @@ pub enum VariableKind {
 pub enum Priority {
     High,
     Low,
+    /// Not wanted at all; only where the search for a start begins.
+    None,
 }
 
 /// A wanted initial value.
@@ -153,17 +164,24 @@ pub struct Node {
     pub origin: Origin,
 }
 
+/// One end of a [`Branch`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlowEnd {
+    /// The node.
+    pub node: NodeRef,
+    /// Which through variable of its domain flows.
+    pub through: u32,
+}
+
 /// A flow through a component between two nodes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Branch {
     /// The component variable holding the flow.
     pub variable: VariableId,
-    /// Which through variable of the domain it is.
-    pub through: u32,
     /// Where the flow enters the component, or `None` for the reference.
-    pub from: Option<NodeRef>,
+    pub from: Option<FlowEnd>,
     /// Where the flow leaves the component, or `None` for the reference.
-    pub to: Option<NodeRef>,
+    pub to: Option<FlowEnd>,
     /// Where it was declared.
     pub origin: Origin,
 }
@@ -543,6 +561,12 @@ pub struct Component {
     pub operators: Vec<OperatorInstance>,
     pub children: Vec<Child>,
     pub connections: Vec<Connection>,
+    /// Ports connected to the reference of their domain.
+    #[serde(default)]
+    pub grounds: Vec<(Port, Origin)>,
+    /// Inputs of children that get their value from an equation here.
+    #[serde(default)]
+    pub supplied: Vec<(ExprId, Origin)>,
     pub parameter_sources: Vec<ParameterSource>,
     /// Whether networks on its nodes keep separate domain parameters.
     pub blocks_domain_parameters: bool,
@@ -568,6 +592,8 @@ impl Component {
             operators: Vec::new(),
             children: Vec::new(),
             connections: Vec::new(),
+            grounds: Vec::new(),
+            supplied: Vec::new(),
             parameter_sources: Vec::new(),
             blocks_domain_parameters: false,
             warnings: Vec::new(),
@@ -619,16 +645,19 @@ impl Library {
         partials: &[Option<HostId>],
     ) -> Result<HostId, Diagnostic> {
         let parse = |unit: &&str| {
-            self.units
-                .parse(unit)
-                .map_err(|e| Diagnostic::error(format!("host function `{name}`: {e}")))
+            self.units.parse(unit).map_err(|e| {
+                Diagnostic::error("invalid-unit", format!("host function `{name}`: {e}"))
+            })
         };
         if partials.len() != arguments.len() {
-            return Err(Diagnostic::error(format!(
-                "host function `{name}` has {} arguments but {} derivatives",
-                arguments.len(),
-                partials.len()
-            )));
+            return Err(Diagnostic::error(
+                "argument-count",
+                format!(
+                    "host function `{name}` has {} arguments but {} derivatives",
+                    arguments.len(),
+                    partials.len()
+                ),
+            ));
         }
         let function = HostFunction {
             name: name.to_owned(),

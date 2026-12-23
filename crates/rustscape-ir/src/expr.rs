@@ -1,10 +1,13 @@
 //! Expressions as written, before units and shapes are checked.
 
+use std::collections::HashMap;
 use std::ops;
 use std::sync::Arc;
 
+use rustscape_units::Unit;
+
 use crate::diagnostic::Origin;
-use crate::graph::{BinaryOp, HostId, NodeRef, ParameterId, UnaryOp, VariableId};
+use crate::graph::{BinaryOp, ChildId, HostId, NodeRef, ParameterId, UnaryOp, VariableId};
 use crate::table::Table;
 
 /// An expression with the place each part was written.
@@ -26,6 +29,8 @@ pub enum ExprKind {
         /// Whether a temperature is an interval instead of a point.
         difference: bool,
     },
+    /// A number in SI units that stands for a quantity with this unit.
+    Quantity(f64, Unit),
     /// Simulation time.
     Time,
     /// A variable of the component.
@@ -36,6 +41,9 @@ pub enum ExprKind {
     Across(NodeRef, u32),
     /// A parameter of the network at a node.
     DomainParameter(NodeRef, u32),
+    /// A name that belongs to a child: one of the four kinds above, or a
+    /// member of one of its children.
+    Member(ChildId, Expr),
     /// A time derivative.
     Derivative(Expr),
     /// The value of a variable just before the current event.
@@ -92,7 +100,9 @@ impl Expr {
     pub(crate) fn operands(&self) -> Vec<&Self> {
         match self.kind() {
             ExprKind::Number { .. }
+            | ExprKind::Quantity(..)
             | ExprKind::Time
+            | ExprKind::Member(..)
             | ExprKind::Variable(_)
             | ExprKind::Parameter(_)
             | ExprKind::Across(..)
@@ -109,6 +119,56 @@ impl Expr {
                 arguments.iter().collect()
             }
         }
+    }
+
+    /// The same expression, written in a child, as its parent sees it: every
+    /// name refers to the child. Shared parts stay shared.
+    #[must_use]
+    pub fn within(roots: &[Self], child: ChildId) -> Vec<Self> {
+        let mut done: HashMap<usize, Self> = HashMap::new();
+        let mut pending: Vec<&Self> = roots.iter().rev().collect();
+        while let Some(&expr) = pending.last() {
+            if done.contains_key(&expr.address()) {
+                pending.pop();
+                continue;
+            }
+            let waiting = pending.len();
+            let missing = |e: &&Self| !done.contains_key(&e.address());
+            pending.extend(expr.operands().into_iter().filter(missing));
+            if pending.len() == waiting {
+                pending.pop();
+                let moved = expr.moved(child, &|part| done[&part.address()].clone());
+                done.insert(expr.address(), moved);
+            }
+        }
+        roots.iter().map(|root| done[&root.address()].clone()).collect()
+    }
+
+    /// One step of [`Expr::within`], given what has become of the operands.
+    fn moved(&self, child: ChildId, part: &impl Fn(&Self) -> Self) -> Self {
+        let parts = |list: &[Self]| list.iter().map(part).collect::<Vec<_>>();
+        let kind = match self.kind() {
+            ExprKind::Number { .. } | ExprKind::Quantity(..) | ExprKind::Time => {
+                return self.clone();
+            }
+            ExprKind::Variable(_)
+            | ExprKind::Parameter(_)
+            | ExprKind::Across(..)
+            | ExprKind::DomainParameter(..)
+            | ExprKind::Member(..) => ExprKind::Member(child, self.clone()),
+            ExprKind::Derivative(a) => ExprKind::Derivative(part(a)),
+            ExprKind::Previous(a) => ExprKind::Previous(part(a)),
+            ExprKind::Unary(op, a) => ExprKind::Unary(*op, part(a)),
+            ExprKind::Binary(op, a, b) => ExprKind::Binary(*op, part(a), part(b)),
+            ExprKind::Product(a, b) => ExprKind::Product(part(a), part(b)),
+            ExprKind::Select(c, a, b) => ExprKind::Select(part(c), part(a), part(b)),
+            ExprKind::Array(rows) => ExprKind::Array(rows.iter().map(|row| parts(row)).collect()),
+            ExprKind::Element(a, row, column) => ExprKind::Element(part(a), *row, *column),
+            ExprKind::Transpose(a) => ExprKind::Transpose(part(a)),
+            ExprKind::Call(host, arguments) => ExprKind::Call(*host, parts(arguments)),
+            ExprKind::Lookup(table, point) => ExprKind::Lookup(table.clone(), parts(point)),
+        };
+        Self::new(kind, self.origin().clone())
     }
 
     /// A number with a unit. Temperatures are points on the scale.
@@ -308,6 +368,7 @@ impl Drop for Expr {
             if let Some((kind, _)) = Arc::get_mut(&mut expr.0) {
                 match std::mem::replace(kind, ExprKind::Time) {
                     ExprKind::Derivative(a)
+                    | ExprKind::Member(_, a)
                     | ExprKind::Previous(a)
                     | ExprKind::Unary(_, a)
                     | ExprKind::Element(a, ..)
