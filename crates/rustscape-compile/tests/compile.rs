@@ -10,8 +10,8 @@ use common::parts::{Electrical, Outcome, electrical};
 use common::{Simulation, add, single};
 use rustscape_compile::{Options, Point, compile};
 use rustscape_ir::{
-    BinaryOp, ChartBuilder, ChildId, ComponentBuilder, ComponentId, Diagnostic, DomainBuilder,
-    Expr, Library, Model, Operator, Priority, Shape, UnaryOp,
+    Action, BinaryOp, ChartBuilder, ChildId, ComponentBuilder, ComponentId, Diagnostic,
+    DomainBuilder, Expr, Library, Model, Operator, Priority, Shape, UnaryOp,
 };
 
 fn close(actual: f64, expected: f64, relative: f64) {
@@ -669,4 +669,27 @@ fn shared_sums_are_read_once() {
     });
     let compiled = compile(&model, &Options::default()).unwrap();
     assert!(compiled.system(&compiled.mode(|_, _| true)).is_ok());
+}
+
+#[test]
+fn an_assertion_that_can_never_hold_is_an_error() {
+    let model = |value: f64, action: Action| {
+        single(|c| {
+            let mass = c.parameter("mass", value, "kg")?;
+            let x = c.variable("x", "kg")?;
+            c.equation(x, &mass)?;
+            let positive = mass.combine(BinaryOp::Greater, Expr::quantity(0.0, "kg"));
+            c.assert(positive, "mass must be greater than 0 kg", action)
+        })
+    };
+    assert!(compile(&model(1.0, Action::Error), &Options::default()).is_ok());
+    let errors = compile(&model(-1.0, Action::Error), &Options::default()).unwrap_err();
+    assert_eq!(errors.len(), 1);
+    let message = errors[0].to_string();
+    assert!(message.contains("assertion violated: mass must be greater than 0 kg"), "{message}");
+    assert!(message.contains("requires"), "{message}");
+    // A warning stops nothing, and an adjustable parameter may still change.
+    assert!(compile(&model(-1.0, Action::Warn), &Options::default()).is_ok());
+    let options = Options { adjustable: vec!["mass".to_owned()], ..Options::default() };
+    assert!(compile(&model(-1.0, Action::Error), &options).is_ok());
 }

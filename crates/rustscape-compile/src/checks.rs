@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use rustscape_ir::{
-    Action, BinaryOp, Diagnostic, ExprId, Graph, Op, Operator, Severity, Shape, UnaryOp,
+    Action, Assertion, BinaryOp, Diagnostic, ExprId, Graph, Op, Operator, Severity, Shape, UnaryOp,
 };
 
 use crate::runtime::{Check, Stage, Subject};
@@ -162,15 +162,38 @@ impl Base {
         Ok(())
     }
 
-    /// Prepares assertions and the limits of tables.
+    /// Describes an assertion that fails whatever happens, for example because
+    /// a parameter is outside its range.
+    fn never_holds(&self, assertion: &Assertion) -> Diagnostic {
+        let owner = if assertion.owner.is_empty() { &self.model.name } else { &assertion.owner };
+        let text = match assertion.message.as_str() {
+            "" => "assertion violated".to_owned(),
+            message => format!("assertion violated: {message}"),
+        };
+        let place = match self.model.expression_text(assertion.condition) {
+            Some(condition) => format!("`{owner}` requires {condition}"),
+            None => format!("in `{owner}`"),
+        };
+        Diagnostic::new(Severity::Error, text).at(&assertion.origin, place)
+    }
+
+    /// Prepares assertions and the limits of tables. An assertion that can
+    /// never hold is an error.
     pub(crate) fn plan_checks(&mut self, parameters: &[ExprId]) -> Result<(), Vec<Diagnostic>> {
+        let mut violated = Vec::new();
         for (index, assertion) in self.model.assertions.clone().into_iter().enumerate() {
             if assertion.action == Action::Ignore {
                 continue;
             }
             let stage = if assertion.only_at_start { Stage::Start } else { Stage::Always };
             let condition = self.import(&[assertion.condition], parameters)?[0];
+            if assertion.action == Action::Error && self.graph.as_constant(condition) == Some(0.0) {
+                violated.push(self.never_holds(&assertion));
+            }
             self.add_check(condition, stage, Subject::Assertion(index));
+        }
+        if !violated.is_empty() {
+            return Err(violated);
         }
         if self.model.queries.is_empty() {
             return Ok(());
