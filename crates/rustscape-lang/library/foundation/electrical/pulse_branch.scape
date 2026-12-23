@@ -1,0 +1,51 @@
+component (Hidden = true) pulse_branch < foundation.electrical.branch
+% Two-terminal element with a pulse train
+% Base for pulse sources. The variable level is 0 at rest and 1 during a pulse,
+% with straight edges between. All corners are located exactly, also if a step
+% of the solver would be longer than a pulse.
+
+  parameters
+    t_delay = {0, 's'};       % Time before the first pulse
+    t_rise = {1, 'us'};       % Duration of the rising edge
+    t_width = {0.5, 'ms'};    % Duration of the pulse between its edges
+    t_fall = {1, 'us'};       % Duration of the falling edge
+    t_period = {1, 'ms'};     % Time from the start of a pulse to that of the next
+  end
+
+  variables
+    level = 0;   % Share of the way from the first value to the second
+  end
+
+  variables (Event = true)
+    begin_time = t_delay;   % Start of the latest pulse
+  end
+
+  events
+    when edge(time >= begin_time + t_period)
+      begin_time = begin_time + t_period;
+    end
+  end
+
+  equations
+    assert(t_delay >= {0, 's'}, 't_delay must be 0 s or more');
+    assert(t_rise > {0, 's'}, 't_rise must be greater than 0 s');
+    assert(t_width >= {0, 's'}, 't_width must be 0 s or more');
+    assert(t_fall > {0, 's'}, 't_fall must be greater than 0 s');
+    assert(t_period >= t_rise + t_width + t_fall, 't_period must be at least t_rise + t_width + t_fall');
+    let
+      since = time - begin_time;
+    in
+      if since <= {0, 's'}
+        level == 0;
+      elseif since < t_rise
+        level == since/t_rise;
+      elseif since <= t_rise + t_width
+        level == 1;
+      elseif since < t_rise + t_width + t_fall
+        level == 1 - (since - t_rise - t_width)/t_fall;
+      else
+        level == 0;
+      end
+    end
+  end
+end

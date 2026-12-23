@@ -2,6 +2,10 @@ component capacitor < foundation.electrical.branch
 % Capacitor
 % Stores charge between two plates. A resistance in series and a conductance
 % in parallel stand for the losses of a real part.
+%
+% Assumptions: the capacitance is constant. The conductance bridges the plates
+% only, not the series resistance.
+% Equations: i = c dvc/dt + g vc and v = vc + r i. The energy is c vc^2 / 2.
 
   parameters
     c = {1, 'uF'};    % Capacitance
@@ -14,6 +18,9 @@ component capacitor < foundation.electrical.branch
   end
 
   equations
+    assert(c > {0, 'F'}, 'c must be greater than 0 F');
+    assert(r >= {0, 'Ohm'}, 'r must be 0 Ohm or more');
+    assert(g >= {0, '1/Ohm'}, 'g must be 0 1/Ohm or more');
     i == c*der(vc) + g*vc;
     v == vc + r*i;
   end

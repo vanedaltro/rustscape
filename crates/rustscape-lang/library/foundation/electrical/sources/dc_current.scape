@@ -1,0 +1,16 @@
+component dc_current < foundation.electrical.branch
+% Constant current source
+% Drives a fixed current from p to n through itself at any voltage. The current
+% enters the rest of the circuit at n.
+%
+% Assumptions: no inner conductance. The current may be negative.
+% Equations: i = i0
+
+  parameters
+    i0 = {1, 'A'};   % Current
+  end
+
+  equations
+    i == i0;
+  end
+end

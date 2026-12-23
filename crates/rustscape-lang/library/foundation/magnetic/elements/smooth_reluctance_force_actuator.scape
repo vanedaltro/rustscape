@@ -1,0 +1,26 @@
+component smooth_reluctance_force_actuator < foundation.magnetic.gap_actuator
+% Reluctance force actuator, smooth
+% Like reluctance_force_actuator, but the force fades out gradually where the
+% gap closes. There are no events, which suits fixed steps.
+%
+% Assumptions: as for reluctance_force_actuator. The effective gap g stays
+% above x_min and approaches x far from it, within a few widths.
+% Equations: dx/dt = v, mmf = g/(mu0 mu_r area) phi and
+% f = phi^2/(2 mu0 mu_r area) dg/dx, where g = x_min + w ln(1 + exp(u)) and
+% u = (x - x_min)/w. The field stores mmf phi/2.
+
+  parameters
+    w = {10, 'um'};   % Width of the change
+  end
+
+  equations
+    assert(w > {0, 'm'}, 'w must be greater than 0 m');
+    let
+      u = (x - x_min)/w;
+      g = x_min + w*(if u > 0, u + log(1 + exp(-u)) else log(1 + exp(u)) end);
+    in
+      mmf == g/(N.mu0*mu_r*area)*phi;
+      f == phi^2/(2*N.mu0*mu_r*area)*(1 + tanh(u/2))/2;
+    end
+  end
+end

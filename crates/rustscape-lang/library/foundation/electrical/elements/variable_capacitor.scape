@@ -1,0 +1,34 @@
+component variable_capacitor < foundation.electrical.branch
+% Variable capacitor
+% A capacitor whose capacitance is given by the signal C. The charge is what is
+% kept, so a smaller capacitance at the same charge means a higher voltage.
+%
+% Assumptions: whoever moves the plates does the work that this needs, which is
+% v_c^2/2 dC/dt taken from the circuit. It appears as a loss or gain in energy
+% accounts, because the signal carries no energy. Below C_min the capacitance
+% stays at C_min. If the capacitance jumps, the charge does not.
+% Equations: i = dq/dt, q = max(C, C_min) v_c and v = v_c + r i. The energy is
+% q^2/(2 C).
+
+  parameters
+    C_min = {1, 'pF'};   % Smallest capacitance
+    r = {0, 'Ohm'};      % Series resistance
+  end
+
+  inputs
+    C = {1, 'uF'};   % C:left
+  end
+
+  variables
+    v_c = {value = {0, 'V'}, priority = priority.high};     % Voltage across the plates
+    q = {value = {0, 'C'}, nominal = {1e-6, 'C'}};            % Charge
+  end
+
+  equations
+    assert(C_min > {0, 'F'}, 'C_min must be greater than 0 F');
+    assert(r >= {0, 'Ohm'}, 'r must be 0 Ohm or more');
+    i == der(q);
+    q == max(C, C_min)*v_c;
+    v == v_c + r*i;
+  end
+end

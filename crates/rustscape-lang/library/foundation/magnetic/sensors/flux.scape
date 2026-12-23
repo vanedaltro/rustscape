@@ -1,0 +1,16 @@
+component flux < foundation.magnetic.branch
+% Flux sensor
+% The signal PHI is the flux that passes the sensor from N to S.
+%
+% Assumptions: there is no magnetomotive force across the sensor.
+% Equations: mmf = 0 and PHI = phi
+
+  outputs
+    PHI = {0, 'Wb'};   % PHI:right
+  end
+
+  equations
+    mmf == {0, 'A'};
+    PHI == phi;
+  end
+end

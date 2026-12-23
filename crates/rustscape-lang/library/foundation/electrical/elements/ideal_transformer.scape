@@ -1,0 +1,19 @@
+component ideal_transformer < foundation.electrical.two_port
+% Ideal transformer
+% Changes voltage and current in opposite proportion, so that the power that
+% enters one side leaves the other.
+%
+% Assumptions: no losses, no leakage and no magnetising current. For this
+% reason it transforms constant voltages too, unlike a real transformer.
+% Equations: v1 = n v2 and i2 = -n i1
+
+  parameters
+    n = 1;   % Turns of the first winding for each turn of the second
+  end
+
+  equations
+    assert(n > 0, 'n must be greater than 0');
+    v1 == n*v2;
+    i2 == -n*i1;
+  end
+end

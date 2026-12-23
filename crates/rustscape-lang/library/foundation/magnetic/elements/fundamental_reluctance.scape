@@ -1,0 +1,16 @@
+component fundamental_reluctance < foundation.magnetic.branch
+% Reluctance with a given value
+% The magnetomotive force is proportional to the flux. The field stores energy.
+%
+% Assumptions: no saturation, no hysteresis and no eddy currents.
+% Equations: mmf = R phi. The energy is R phi^2 / 2.
+
+  parameters
+    R = {1e6, 'A/Wb'};   % Reluctance
+  end
+
+  equations
+    assert(R > {0, 'A/Wb'}, 'R must be greater than 0 A/Wb');
+    mmf == R*phi;
+  end
+end

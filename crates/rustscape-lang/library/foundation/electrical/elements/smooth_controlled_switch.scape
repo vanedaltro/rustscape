@@ -1,0 +1,29 @@
+component smooth_controlled_switch < foundation.electrical.branch
+% Switch controlled by a signal, smooth
+% Like controlled_switch, but the conductance changes gradually while the
+% signal passes the threshold. There are no events, which suits fixed steps.
+%
+% Assumptions: as for controlled_switch. The logarithm of the conductance is a
+% smooth function of the signal. At half the width beyond the threshold it has
+% covered 98 percent of the way.
+% Equations: i = G v with ln(G) = (1 - s) ln(G_open) + s ln(1/R_closed) and
+% s = (1 + tanh(4 (vT - threshold)/width))/2.
+
+  parameters
+    R_closed = {0.01, 'Ohm'};    % Resistance when closed
+    G_open = {1e-8, '1/Ohm'};    % Conductance when open
+    threshold = {0.5, 'V'};      % Level of the signal in the middle of the change
+    width = {0.1, 'V'};          % Range of the signal in which it changes
+  end
+
+  inputs
+    vT = {0, 'V'};   % vT:left
+  end
+
+  equations
+    assert(R_closed > {0, 'Ohm'}, 'R_closed must be greater than 0 Ohm');
+    assert(G_open > {0, '1/Ohm'} && G_open*R_closed < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R_closed');
+    assert(width > {0, 'V'}, 'width must be greater than 0 V');
+    i == v*G_open*exp(-log(G_open*R_closed)*(1 + tanh(4*(vT - threshold)/width))/2);
+  end
+end

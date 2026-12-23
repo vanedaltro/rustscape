@@ -1,0 +1,19 @@
+domain magnetic
+% Magnetic
+% Magnetomotive force drives flux. Connected poles share one magnetic
+% potential, and the fluxes into a junction add up to zero. Potential times
+% flux is an energy and not a power: a part takes up energy at the rate of its
+% magnetomotive force times the change of its flux.
+
+  parameters
+    mu0 = {4*pi*1e-7, 'Wb/(m*A)'};   % Permeability of vacuum
+  end
+
+  variables
+    mmf = {0, 'A'};
+  end
+
+  variables (Balancing = true)
+    phi = {value = {0, 'Wb'}, nominal = {1, 'mWb'}};
+  end
+end

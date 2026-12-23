@@ -1,0 +1,27 @@
+component variable_reluctance < foundation.magnetic.branch
+% Variable reluctance
+% An air gap whose length is given by the signal x.
+%
+% Assumptions: as for reluctance. Whoever changes the gap does the work that
+% this needs, which is phi^2/2 dR/dt; use reluctance_force_actuator if the
+% motion belongs to the model. Below len_min the length stays at len_min.
+% Equations: mmf = R phi with R = max(x, len_min)/(mu0 mu_r area). The energy
+% is R phi^2 / 2.
+
+  parameters
+    len_min = {1, 'um'};     % Smallest length
+    area = {100, 'mm^2'};    % Area across the flux
+    mu_r = 1;                % Permeability relative to vacuum
+  end
+
+  inputs
+    x = {1, 'mm'};   % x:left
+  end
+
+  equations
+    assert(len_min > {0, 'm'}, 'len_min must be greater than 0 m');
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(mu_r > 0, 'mu_r must be greater than 0');
+    mmf == max(x, len_min)/(N.mu0*mu_r*area)*phi;
+  end
+end

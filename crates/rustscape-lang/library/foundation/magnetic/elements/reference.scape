@@ -1,0 +1,16 @@
+component reference
+% Magnetic reference
+% Holds its pole at the magnetic potential zero. Every magnetic circuit needs
+% one at any place, because only differences of the potential matter.
+%
+% Assumptions: takes any flux.
+% Equations: mmf = 0
+
+  nodes
+    N = foundation.magnetic.magnetic;   % N:top
+  end
+
+  connections
+    connect(N, *);
+  end
+end

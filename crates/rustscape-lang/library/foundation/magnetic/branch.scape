@@ -1,0 +1,23 @@
+component (Hidden = true) branch
+% Magnetic two-pole element
+% Base for elements with one flux path. The flux is positive if it enters at
+% N, and the magnetomotive force is the potential of N above that of S.
+
+  nodes
+    N = foundation.magnetic.magnetic;   % N:left
+    S = foundation.magnetic.magnetic;   % S:right
+  end
+
+  variables
+    mmf = {0, 'A'};                                 % Potential of N above S
+    phi = {value = {0, 'Wb'}, nominal = {1, 'mWb'}};  % Flux from N to S
+  end
+
+  branches
+    phi : N.phi -> S.phi;
+  end
+
+  equations
+    mmf == N.mmf - S.mmf;
+  end
+end

@@ -1,0 +1,39 @@
+component three_phase_voltage
+% Three-phase voltage source
+% Three sine waves of equal size, each a third of a period after the one
+% before, connected in a star around the terminal n.
+%
+% Assumptions: symmetric, without inner impedance. The amplitude is the peak
+% between a phase and n; between two phases it is sqrt(3) times larger.
+% Equations: V_k - v_n = amp sin(2 pi frequency t + shift - (k - 1) 2 pi/3) for
+% k = 1, 2, 3, and the currents of all four terminals add up to zero.
+
+  parameters
+    amp = {325, 'V'};         % Peak voltage of a phase above n
+    shift = {0, 'deg'};       % Phase of the first voltage at the start of the run
+    frequency = {50, 'Hz'};   % Frequency
+  end
+
+  nodes
+    p = foundation.electrical.three_phase;   % ~:right
+    n = foundation.electrical.electrical;    % n:left
+  end
+
+  variables
+    V = {[0, 0, 0], 'V'};   % Voltages of the phases above n
+    I = {[0, 0, 0], 'A'};   % Currents into the phases
+    i_n = {0, 'A'};         % Current into n
+  end
+
+  branches
+    I : p.I -> *;
+    i_n : n.i -> *;
+  end
+
+  equations
+    assert(frequency >= {0, 'Hz'}, 'frequency must be 0 Hz or more');
+    V == p.V - n.v;
+    V == amp*sin(2*pi*frequency*time + shift - [0, 2*pi/3, 4*pi/3]);
+    i_n == -sum(I);
+  end
+end

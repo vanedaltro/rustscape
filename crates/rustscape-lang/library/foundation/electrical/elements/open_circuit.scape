@@ -1,0 +1,13 @@
+component open_circuit < foundation.electrical.branch
+% Open circuit
+% Closes off a terminal through which no current shall flow, and shows the
+% voltage that appears there.
+%
+% Assumptions: the insulation is perfect. Something else must fix the
+% potential of both terminals.
+% Equations: i = 0
+
+  equations
+    i == {0, 'A'};
+  end
+end

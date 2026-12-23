@@ -1,0 +1,19 @@
+component current_controlled_voltage < foundation.electrical.two_port
+% Voltage source controlled by a current
+% The output side holds p2 above n2 by a voltage
+% proportional to the current from p1 to n1.
+%
+% Assumptions: the control side p1, n1 causes no voltage, and the output is
+% ideal. The gain may be negative. The power of the output comes from a supply
+% that is not part of the circuit.
+% Equations: v1 = 0 and v2 = K i1
+
+  parameters
+    K = {1, 'V/A'};   % Gain
+  end
+
+  equations
+    v1 == {0, 'V'};
+    v2 == K*i1;
+  end
+end

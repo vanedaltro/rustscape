@@ -1,0 +1,46 @@
+component potentiometer
+% Potentiometer
+% A resistor with a sliding contact. The signal x says how far the contact W
+% is from the end n, as a part of the whole way.
+%
+% Assumptions: the track is uniform. A signal outside of 0 to 1 counts as the
+% nearest end. Near an end, the smallest resistance remains.
+% Equations: v_pW = max(R (1 - x), R_min) i_p and v_Wn = max(R x, R_min) i_n,
+% where i_p flows from p to W and i_n from W to n.
+
+  parameters
+    R = {10, 'kOhm'};    % Resistance of the whole track
+    R_min = {1, 'Ohm'};  % Smallest resistance on each side of the contact
+  end
+
+  nodes
+    p = foundation.electrical.electrical;   % +:left
+    W = foundation.electrical.electrical;   % W:top
+    n = foundation.electrical.electrical;   % -:right
+  end
+
+  inputs
+    x = 0.5;   % x:left
+  end
+
+  variables
+    i_p = {0, 'A'};   % Current from p to W
+    i_n = {0, 'A'};   % Current from W to n
+  end
+
+  branches
+    i_p : p.i -> W.i;
+    i_n : W.i -> n.i;
+  end
+
+  equations
+    assert(R > {0, 'Ohm'}, 'R must be greater than 0 Ohm');
+    assert(R_min > {0, 'Ohm'} && R_min <= R/2, 'R_min must be greater than 0 Ohm and at most half of R');
+    let
+      place = min(max(x, 0), 1);
+    in
+      p.v - W.v == max(R*(1 - place), R_min)*i_p;
+      W.v - n.v == max(R*place, R_min)*i_n;
+    end
+  end
+end

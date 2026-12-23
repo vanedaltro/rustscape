@@ -1,0 +1,16 @@
+component flux < foundation.magnetic.branch
+% Constant flux source
+% Drives a fixed flux from N to S through itself. The flux enters the rest of
+% the circuit at S.
+%
+% Assumptions: no leakage. The flux may be negative.
+% Equations: phi = phi0
+
+  parameters
+    phi0 = {0.1, 'mWb'};   % Flux
+  end
+
+  equations
+    phi == phi0;
+  end
+end

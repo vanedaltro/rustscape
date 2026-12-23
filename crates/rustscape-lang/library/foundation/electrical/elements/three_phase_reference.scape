@@ -1,0 +1,16 @@
+component three_phase_reference
+% Three-phase reference
+% Holds all three phases at zero volts and takes whatever currents arrive.
+%
+% Assumptions: a perfect connection to ground, such as a short circuit of all
+% phases.
+% Equations: V_1 = V_2 = V_3 = 0
+
+  nodes
+    V = foundation.electrical.three_phase;   % ~:top
+  end
+
+  connections
+    connect(V, *);
+  end
+end

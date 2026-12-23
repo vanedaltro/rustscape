@@ -277,7 +277,10 @@ fn a_reversed_sign_is_found() {
     assert!(plain(wrong).run(0.05).is_ok());
     let message = text(&plain(wrong).run(0.4).unwrap_err());
     assert!(message.contains("`motor` created"), "{message}");
-    plain(right).run(0.4).unwrap();
+    let report = plain(right).run(0.4).unwrap();
+    // The same circuit after it was expanded.
+    let model = kit.library.flatten(right).unwrap();
+    assert_eq!(Audit::of_model(&model).source("battery").run(0.4).unwrap(), report);
 }
 
 #[test]

@@ -33,7 +33,7 @@ Directories are namespaces. With the root `models`, the file `models/pumps/gear.
 | `.scape` | The whole language |
 | `.ssc` | Only what Simscape files may contain; native additions are an error |
 
-Names below `foundation` belong to the built-in library. It is this project's own work and contains only a few items so far: the electrical domain with a resistor, capacitor, inductor, constant voltage source and reference, and the translational and rotational mechanical domains, each with a base component for elements with two ports. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
+Names below `foundation` belong to the built-in library. It is this project's own work. So far it contains the electrical, three-phase and magnetic domains with their elements, sources, sensors and converters, listed in [electrical and magnetic parts](../library/electrical.md), and the translational and rotational mechanical domains, each with a base component for elements with two ports. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
 
 A file refers to other definitions by their full names, or imports them:
 
@@ -315,7 +315,7 @@ Functions marked in [functions.md](functions.md) work on values that change; the
 
 ### Checks
 
-`assert(condition, 'message')` stands between equations and must hold during the whole run. If it fails, the run stops, and the message has the time, the component and the place in the file.
+`assert(condition, 'message')` stands between equations and must hold during the whole run. If it fails, the run stops, and the message has the time, the component and the place in the file. A condition on parameters that are fixed in the finished model is checked when it is compiled.
 
 ```scape
 import simscape.enum.assert.action;

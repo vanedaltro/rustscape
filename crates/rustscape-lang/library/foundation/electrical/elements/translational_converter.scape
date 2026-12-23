@@ -1,0 +1,35 @@
+component translational_converter < foundation.electrical.branch
+% Translational electromechanical converter
+% The ideal core of a voice coil: current gives force, and velocity gives
+% voltage. A positive current from p to n pushes R forward against C.
+%
+% Assumptions: no losses, no inductance and no mass, which other parts can add.
+% The constant is the same for force and voltage, as energy demands.
+% Equations: v = K u and f = -K i, where u is the velocity of R relative to C
+% and f the force from R through the converter to C.
+
+  parameters
+    K = {0.1, 'V*s/m'};   % Volts for each metre per second, or newtons for each ampere
+  end
+
+  nodes
+    R = foundation.mechanical.translational.translational;   % R:right
+    C = foundation.mechanical.translational.translational;   % C:right
+  end
+
+  variables
+    u = {0, 'm/s'};   % Velocity of R relative to C
+    f = {0, 'N'};     % Force from R to C
+  end
+
+  branches
+    f : R.f -> C.f;
+  end
+
+  equations
+    assert(K > {0, 'V*s/m'}, 'K must be greater than 0 V*s/m');
+    u == R.v - C.v;
+    v == K*u;
+    f == -K*i;
+  end
+end

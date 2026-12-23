@@ -1,0 +1,16 @@
+component mmf < foundation.magnetic.branch(mmf.nominal = {100, 'A'})
+% Constant magnetomotive force source
+% Holds N above S by a fixed magnetomotive force at any flux, as a permanent
+% magnet does together with a reluctance.
+%
+% Assumptions: no inner reluctance.
+% Equations: mmf = mmf0
+
+  parameters
+    mmf0 = {100, 'A'};   % Magnetomotive force
+  end
+
+  equations
+    mmf == mmf0;
+  end
+end

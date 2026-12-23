@@ -1,0 +1,39 @@
+component band_limited_op_amp < foundation.electrical.band_limited_amplifier
+% Operational amplifier with finite gain, bandwidth and output limits
+% The output follows the amplified input with a lag of first order. At a limit
+% it stops, and it leaves the limit as soon as the input asks for less. The
+% moments at which this happens are located exactly.
+%
+% Assumptions: one dominant pole. The output is measured against the reference.
+% The supply is not part of the circuit, so the amplifier may bring in energy.
+% Equations: v = R_in i_in, v_out = x + R_out i, and between the limits
+% dx/dt = 2 pi bandwidth (gain v - x).
+
+  modecharts (ExternalAccess = observe)
+    output = modechart
+      modes
+        mode FREE
+          equations
+            lag*der(x) == gain*v - x;
+          end
+        end
+        mode HIGH
+          equations
+            der(x) == {0, 'V/s'};
+          end
+        end
+        mode LOW
+          equations
+            der(x) == {0, 'V/s'};
+          end
+        end
+      end
+      transitions
+        FREE -> HIGH : x >= v_max && gain*v > x;
+        FREE -> LOW : x <= v_min && gain*v < x;
+        HIGH -> FREE : gain*v < x;
+        LOW -> FREE : gain*v > x;
+      end
+    end
+  end
+end

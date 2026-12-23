@@ -1,0 +1,30 @@
+component mutual_inductor < foundation.electrical.two_port( ...
+  i1.priority = priority.high, i2.priority = priority.high)
+% Mutual inductor
+% Two windings whose magnetic fields partly pass through each other. Current
+% entering at p1 and current entering at p2 magnetise in the same direction if
+% the coupling is positive.
+%
+% Assumptions: no losses and no saturation. Windings with perfect coupling
+% have dependent currents; use ideal_transformer for them.
+% Equations: v1 = l1 di1/dt + M di2/dt, v2 = M di1/dt + l2 di2/dt and
+% M = k sqrt(l1 l2). The energy is l1 i1^2 / 2 + l2 i2^2 / 2 + M i1 i2.
+
+  parameters
+    l1 = {10, 'mH'};   % Inductance of the first winding
+    l2 = {10, 'mH'};   % Inductance of the second winding
+    k = 0.9;           % Coupling
+  end
+
+  parameters (Access = protected)
+    M = k*sqrt(l1*l2);   % Mutual inductance
+  end
+
+  equations
+    assert(l1 > {0, 'H'}, 'l1 must be greater than 0 H');
+    assert(l2 > {0, 'H'}, 'l2 must be greater than 0 H');
+    assert(abs(k) < 1, 'k must be between -1 and 1, without these limits');
+    v1 == l1*der(i1) + M*der(i2);
+    v2 == M*der(i1) + l2*der(i2);
+  end
+end

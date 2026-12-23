@@ -1,0 +1,34 @@
+component variable_inductor < foundation.electrical.branch
+% Variable inductor
+% An inductor whose inductance is given by the signal L. The flux linkage is
+% what is kept, so a smaller inductance at the same flux means more current.
+%
+% Assumptions: whoever changes the inductance does the work that this needs,
+% which is i^2/2 dL/dt taken from the circuit. It appears as a loss or gain in
+% energy accounts, because the signal carries no energy. Below L_min the
+% inductance stays at L_min. If the inductance jumps, the flux does not.
+% Equations: v = dpsi/dt + r i and psi = max(L, L_min) i. The energy is
+% psi^2/(2 L).
+
+  parameters
+    L_min = {1, 'uH'};   % Smallest inductance
+    r = {0, 'Ohm'};      % Series resistance
+  end
+
+  inputs
+    L = {1, 'mH'};   % L:left
+  end
+
+  variables
+    i_L = {value = {0, 'A'}, priority = priority.high};    % Current through the winding
+    psi = {value = {0, 'Wb'}, nominal = {1, 'mWb'}};       % Flux linkage
+  end
+
+  equations
+    assert(L_min > {0, 'H'}, 'L_min must be greater than 0 H');
+    assert(r >= {0, 'Ohm'}, 'r must be 0 Ohm or more');
+    v == der(psi) + r*i_L;
+    psi == max(L, L_min)*i_L;
+    i == i_L;
+  end
+end

@@ -1,0 +1,16 @@
+component controlled_current < foundation.electrical.branch
+% Current source controlled by a signal
+% Drives the current that the signal iT gives from p to n through itself, at
+% any voltage. The current enters the rest of the circuit at n.
+%
+% Assumptions: no inner conductance.
+% Equations: i = iT
+
+  inputs
+    iT = {0, 'A'};   % iT:left
+  end
+
+  equations
+    i == iT;
+  end
+end

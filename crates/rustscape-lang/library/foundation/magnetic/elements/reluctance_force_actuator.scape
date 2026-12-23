@@ -1,0 +1,22 @@
+component reluctance_force_actuator < foundation.magnetic.gap_actuator
+% Reluctance force actuator
+% An air gap between a fixed part C and a moving part R. The field pulls the
+% parts together. The gap opens when R moves forward against C.
+%
+% Assumptions: the flux is spread evenly over the area and there is no stray
+% field. The actuator has neither mass nor an end stop, which other parts can
+% add. A gap below x_min counts as x_min and gives no force.
+% Equations: dx/dt = v, mmf = x/(mu0 mu_r area) phi and
+% f = phi^2/(2 mu0 mu_r area), where v is the velocity of R relative to C and f
+% the force from R to C. The field stores mmf phi/2.
+
+  equations
+    if x > x_min
+      mmf == x/(N.mu0*mu_r*area)*phi;
+      f == phi^2/(2*N.mu0*mu_r*area);
+    else
+      mmf == x_min/(N.mu0*mu_r*area)*phi;
+      f == {0, 'N'};
+    end
+  end
+end

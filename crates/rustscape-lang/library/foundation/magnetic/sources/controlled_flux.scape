@@ -1,0 +1,16 @@
+component controlled_flux < foundation.magnetic.branch
+% Flux source controlled by a signal
+% Drives the flux that the signal phiT gives from N to S through itself. The
+% flux enters the rest of the circuit at S.
+%
+% Assumptions: no leakage.
+% Equations: phi = phiT
+
+  inputs
+    phiT = {0, 'Wb'};   % phiT:left
+  end
+
+  equations
+    phi == phiT;
+  end
+end

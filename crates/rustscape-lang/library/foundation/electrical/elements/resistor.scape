@@ -1,12 +1,16 @@
 component resistor < foundation.electrical.branch
 % Resistor
-% The voltage is proportional to the current.
+% The voltage is proportional to the current. All power turns into heat.
+%
+% Assumptions: the resistance does not depend on temperature or frequency.
+% Equations: v = R i
 
   parameters
     R = {1, 'Ohm'};   % Resistance
   end
 
   equations
+    assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
     v == R*i;
   end
 end

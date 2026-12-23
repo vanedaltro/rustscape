@@ -1,0 +1,38 @@
+component electromagnetic_converter < foundation.electrical.branch
+% Electromagnetic converter
+% The ideal core of a winding: current gives magnetomotive force, and a
+% changing flux gives voltage. A positive current from p to n raises N above S,
+% so that flux leaves the winding at N.
+%
+% Assumptions: every turn holds the whole flux. No resistance, no stray field
+% and no eddy currents. The converter stores nothing; what enters
+% electrically leaves magnetically. The flux at the start is
+% zero unless another value is given or the circuit does not allow it.
+% Equations: mmf = n_turns i and v = -n_turns dphi/dt, where phi is the flux
+% from N through the winding to S (Faraday's law).
+
+  parameters
+    n_turns = 100;   % Number of turns
+  end
+
+  nodes
+    N = foundation.magnetic.magnetic;   % N:right
+    S = foundation.magnetic.magnetic;   % S:right
+  end
+
+  variables
+    mmf = {0, 'A'};   % Potential of N above S
+    phi = {value = {0, 'Wb'}, priority = priority.high, nominal = {1, 'mWb'}};   % Flux from N to S
+  end
+
+  branches
+    phi : N.phi -> S.phi;
+  end
+
+  equations
+    assert(n_turns > 0, 'n_turns must be greater than 0');
+    mmf == N.mmf - S.mmf;
+    mmf == n_turns*i;
+    v == -n_turns*der(phi);
+  end
+end

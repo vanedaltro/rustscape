@@ -1,0 +1,29 @@
+component (Hidden = true) two_port
+% Electrical element with two current paths
+% Base for elements that connect two circuits. Each path has its own current,
+% which is positive if it enters at p1 or p2, and its own voltage.
+
+  nodes
+    p1 = foundation.electrical.electrical;   % 1+:left
+    n1 = foundation.electrical.electrical;   % 1-:left
+    p2 = foundation.electrical.electrical;   % 2+:right
+    n2 = foundation.electrical.electrical;   % 2-:right
+  end
+
+  variables
+    v1 = {0, 'V'};   % Voltage of p1 above n1
+    i1 = {0, 'A'};   % Current from p1 to n1
+    v2 = {0, 'V'};   % Voltage of p2 above n2
+    i2 = {0, 'A'};   % Current from p2 to n2
+  end
+
+  branches
+    i1 : p1.i -> n1.i;
+    i2 : p2.i -> n2.i;
+  end
+
+  equations
+    v1 == p1.v - n1.v;
+    v2 == p2.v - n2.v;
+  end
+end

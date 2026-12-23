@@ -1,0 +1,34 @@
+component (Hidden = true) gap_actuator < foundation.magnetic.branch
+% Air gap between a fixed part C and a moving part R
+% Base for actuators whose field pulls two parts together. The gap opens when
+% R moves forward against C. An extension gives the reluctance and the force.
+
+  parameters
+    area = {100, 'mm^2'};    % Area across the flux
+    mu_r = 1;                % Permeability in the gap relative to vacuum
+    x_min = {1, 'um'};       % Smallest gap
+  end
+
+  nodes
+    R = foundation.mechanical.translational.translational;   % R:right
+    C = foundation.mechanical.translational.translational;   % C:left
+  end
+
+  variables
+    x = {value = {1, 'mm'}, priority = priority.high, nominal = {1, 'mm'}};   % Length of the gap
+    v = {0, 'm/s'};   % Velocity of R relative to C
+    f = {0, 'N'};     % Force from R to C, positive if it pulls them together
+  end
+
+  branches
+    f : R.f -> C.f;
+  end
+
+  equations
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(mu_r > 0, 'mu_r must be greater than 0');
+    assert(x_min > {0, 'm'}, 'x_min must be greater than 0 m');
+    v == R.v - C.v;
+    der(x) == v;
+  end
+end

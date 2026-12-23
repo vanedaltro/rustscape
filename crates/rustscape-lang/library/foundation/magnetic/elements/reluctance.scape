@@ -1,0 +1,22 @@
+component reluctance < foundation.magnetic.branch
+% Reluctance of a piece of material or an air gap
+% The magnetomotive force is proportional to the flux. The field stores energy.
+%
+% Assumptions: the flux is spread evenly over the area. No saturation, no
+% hysteresis, no eddy currents and no stray field.
+% Equations: mmf = R phi with R = len/(mu0 mu_r area). The energy is
+% R phi^2 / 2.
+
+  parameters
+    len = {10, 'mm'};        % Length of the path along the flux
+    area = {100, 'mm^2'};    % Area across the flux
+    mu_r = 1;                % Permeability relative to vacuum
+  end
+
+  equations
+    assert(len > {0, 'm'}, 'len must be greater than 0 m');
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(mu_r > 0, 'mu_r must be greater than 0');
+    mmf == len/(N.mu0*mu_r*area)*phi;
+  end
+end

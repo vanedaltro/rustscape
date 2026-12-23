@@ -1,0 +1,54 @@
+component three_phase_delta_load
+% Three-phase load in delta connection
+% Three equal branches join the phases to each other: the first leads from
+% phase 1 to 2, the second from 2 to 3 and the third from 3 to 1. Each has a
+% resistance and, if wanted, an inductance in series.
+%
+% Assumptions: symmetric, and the branches do not influence each other. With an
+% inductance of zero the load has no memory; changing L between zero and more
+% therefore means building the model again.
+% Equations: V = R I_b + L dI_b/dt for each branch, with V = [V_1 - V_2,
+% V_2 - V_3, V_3 - V_1]. A phase takes the current of the branch that starts
+% there minus that of the one that ends there.
+
+  parameters
+    R = {10, 'Ohm'};   % Resistance of each branch
+    L = {0, 'H'};      % Inductance in series with it
+  end
+
+  nodes
+    p = foundation.electrical.three_phase;   % ~:left
+  end
+
+  variables
+    V = {[0, 0, 0], 'V'};     % Voltages across the branches
+    I = {[0, 0, 0], 'A'};     % Currents into the phases
+    I_b = {[0, 0, 0], 'A'};   % Currents through the branches
+  end
+
+  branches
+    I : p.I -> *;
+  end
+
+  equations
+    assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
+    assert(L >= {0, 'H'}, 'L must be 0 H or more');
+    assert(R > {0, 'Ohm'} || L > {0, 'H'}, 'R or L must be greater than 0');
+    V == p.V - [p.V(2), p.V(3), p.V(1)];
+    I == I_b - [I_b(3), I_b(1), I_b(2)];
+  end
+
+  if L > {0, 'H'}
+    variables
+      I_L = {value = {[0, 0, 0], 'A'}, priority = priority.high};   % Currents through the inductances
+    end
+    equations
+      I_b == I_L;
+      V == R*I_b + L*der(I_L);
+    end
+  else
+    equations
+      V == R*I_b;
+    end
+  end
+end

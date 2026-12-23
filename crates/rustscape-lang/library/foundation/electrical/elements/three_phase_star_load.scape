@@ -1,0 +1,54 @@
+component three_phase_star_load
+% Three-phase load in star connection
+% Three equal branches lead from the phases to the common terminal n. Each has
+% a resistance and, if wanted, an inductance in series.
+%
+% Assumptions: symmetric, and the branches do not influence each other. With an
+% inductance of zero the load has no memory; changing L between zero and more
+% therefore means building the model again.
+% Equations: V_k - v_n = R I_k + L dI_k/dt for each phase k, and the currents
+% of all four terminals add up to zero.
+
+  parameters
+    R = {10, 'Ohm'};   % Resistance of each branch
+    L = {0, 'H'};      % Inductance in series with it
+  end
+
+  nodes
+    p = foundation.electrical.three_phase;   % ~:left
+    n = foundation.electrical.electrical;    % n:right
+  end
+
+  variables
+    V = {[0, 0, 0], 'V'};   % Voltages of the phases above n
+    I = {[0, 0, 0], 'A'};   % Currents into the phases
+    i_n = {0, 'A'};         % Current into n
+  end
+
+  branches
+    I : p.I -> *;
+    i_n : n.i -> *;
+  end
+
+  equations
+    assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
+    assert(L >= {0, 'H'}, 'L must be 0 H or more');
+    assert(R > {0, 'Ohm'} || L > {0, 'H'}, 'R or L must be greater than 0');
+    V == p.V - n.v;
+    i_n == -sum(I);
+  end
+
+  if L > {0, 'H'}
+    variables
+      I_L = {value = {[0, 0, 0], 'A'}, priority = priority.high};   % Currents through the inductances
+    end
+    equations
+      I == I_L;
+      V == R*I + L*der(I_L);
+    end
+  else
+    equations
+      V == R*I;
+    end
+  end
+end
