@@ -1,0 +1,111 @@
+{
+  "platform": "test-platform",
+  "features": [
+    {
+      "id": "alpha",
+      "area": "First area",
+      "title": "Alpha",
+      "status": "supported",
+      "passed": 2,
+      "cases": 2
+    },
+    {
+      "id": "beta",
+      "area": "First area",
+      "title": "Beta",
+      "status": "partial",
+      "passed": 1,
+      "cases": 2
+    },
+    {
+      "id": "gamma",
+      "area": "Second area",
+      "title": "Gamma",
+      "status": "unsupported",
+      "passed": 0,
+      "cases": 1
+    },
+    {
+      "id": "delta",
+      "area": "Second area",
+      "title": "Delta",
+      "status": "unverified",
+      "passed": 0,
+      "cases": 1
+    },
+    {
+      "id": "epsilon",
+      "area": "Second area",
+      "title": "Epsilon",
+      "status": "unverified",
+      "passed": 0,
+      "cases": 0
+    }
+  ],
+  "cases": [
+    {
+      "name": "ramp-drift",
+      "features": [
+        "beta",
+        "gamma"
+      ],
+      "outcome": {
+        "status": "failed",
+        "violations": [
+          {
+            "signal": "x",
+            "time": 1.5,
+            "expected": 3.0,
+            "actual": 3.25,
+            "error": 0.25,
+            "allowed": 0.004
+          }
+        ]
+      }
+    },
+    {
+      "name": "ramp-pass",
+      "features": [
+        "alpha",
+        "beta"
+      ],
+      "outcome": {
+        "status": "passed",
+        "largest_error": {
+          "signal": "x",
+          "time": 1.0,
+          "expected": 2.0,
+          "actual": 2.001,
+          "error": 0.0009999999999998899,
+          "allowed": 0.003
+        }
+      }
+    },
+    {
+      "name": "step-pass",
+      "features": [
+        "alpha"
+      ],
+      "outcome": {
+        "status": "passed",
+        "largest_error": {
+          "signal": "y",
+          "time": 0.0,
+          "expected": 0.0,
+          "actual": 0.0,
+          "error": 0.0,
+          "allowed": 0.001
+        }
+      }
+    },
+    {
+      "name": "unsupported-model",
+      "features": [
+        "delta"
+      ],
+      "outcome": {
+        "status": "not-run"
+      }
+    }
+  ]
+}

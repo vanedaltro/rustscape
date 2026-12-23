@@ -5,6 +5,7 @@
 - [ ] 1.1 Create the Cargo workspace with the `rustscape` facade crate and verify `cargo build --workspace` succeeds on a clean clone
 - [ ] 1.2 Add rustfmt, clippy and rustdoc warning policy and verify `cargo clippy --workspace -- -D warnings` passes
 - [ ] 1.3 Add an `xtask` command that runs every local gate and verify it exits non-zero when a deliberate lint error is added
+- [x] 1.4 Add a `justfile` with build, install, run, debug and check recipes and verify each recipe that does not change global tools runs
 
 ## 2. Continuous integration
 

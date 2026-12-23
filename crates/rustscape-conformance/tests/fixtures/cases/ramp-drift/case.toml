@@ -1,0 +1,17 @@
+description = "A ramp that drifts"
+features = ["beta", "gamma"]
+model = "trace.csv"
+
+[stimulus]
+stop_time = 2.0
+parameters = { rate = 1.0 }
+
+[tolerance]
+absolute = 1e-3
+relative = 1e-3
+
+[reference]
+kind = "closed-form"
+samples = 5
+signals = { "x" = "2 * rate * t" }
+origin = { method = "closed-form", derivation = "Integral of a constant" }

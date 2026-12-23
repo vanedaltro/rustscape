@@ -1,0 +1,306 @@
+# Features whose status is published. Keep in step with docs/compatibility.md.
+
+[[feature]]
+id = "component-and-domain-files-namespaces-imports"
+area = "Simscape language"
+title = "Component and domain files, namespaces, imports"
+
+[[feature]]
+id = "bundled-composite-domains"
+area = "Simscape language"
+title = "Bundled (composite) domains"
+
+[[feature]]
+id = "domain-parameters-set-by-a-source-component"
+area = "Simscape language"
+title = "Domain parameters set by a source component"
+
+[[feature]]
+id = "parameters-variables-inputs-outputs-nodes"
+area = "Simscape language"
+title = "Parameters, variables, inputs, outputs, nodes"
+
+[[feature]]
+id = "member-attributes-and-access-control"
+area = "Simscape language"
+title = "Member attributes and access control"
+
+[[feature]]
+id = "units-on-values-automatic-conversion"
+area = "Simscape language"
+title = "Units on values, automatic conversion"
+
+[[feature]]
+id = "branches-and-connections"
+area = "Simscape language"
+title = "Branches and connections"
+
+[[feature]]
+id = "equations-let-intermediates-conditionals"
+area = "Simscape language"
+title = "Equations, let, intermediates, conditionals"
+
+[[feature]]
+id = "initial-equations"
+area = "Simscape language"
+title = "Initial equations"
+
+[[feature]]
+id = "priorities-nominal-values-initial-bounds"
+area = "Simscape language"
+title = "Priorities, nominal values, initial bounds"
+
+[[feature]]
+id = "element-wise-conditionals"
+area = "Simscape language"
+title = "Element-wise conditionals"
+
+[[feature]]
+id = "run-time-assertions"
+area = "Simscape language"
+title = "Run-time assertions"
+
+[[feature]]
+id = "table-lookup-1-d-to-4-d"
+area = "Simscape language"
+title = "Table lookup, 1-D to 4-D"
+
+[[feature]]
+id = "scattered-lookup-2-d-and-3-d"
+area = "Simscape language"
+title = "Scattered lookup, 2-D and 3-D"
+
+[[feature]]
+id = "composite-components-arrays-loops-conditional-sections"
+area = "Simscape language"
+title = "Composite components, arrays, loops, conditional sections"
+
+[[feature]]
+id = "inheritance-with-overrides-enumerations"
+area = "Simscape language"
+title = "Inheritance with overrides, enumerations"
+
+[[feature]]
+id = "main-and-local-functions"
+area = "Simscape language"
+title = "Main and local functions"
+
+[[feature]]
+id = "arrays-of-nodes"
+area = "Simscape language"
+title = "Arrays of nodes"
+
+[[feature]]
+id = "domain-equations"
+area = "Simscape language"
+title = "Domain equations"
+
+[[feature]]
+id = "events-event-variables-start-event"
+area = "Simscape language"
+title = "Events, event variables, start event"
+
+[[feature]]
+id = "mode-charts-entry-actions"
+area = "Simscape language"
+title = "Mode charts, entry actions"
+
+[[feature]]
+id = "state-resets-through-a-pass-through-mode"
+area = "Simscape language"
+title = "State resets through a pass-through mode"
+
+[[feature]]
+id = "impulse-propagation"
+area = "Simscape language"
+title = "Impulse propagation"
+
+[[feature]]
+id = "event-iteration-limit"
+area = "Simscape language"
+title = "Event iteration limit"
+
+[[feature]]
+id = "delays"
+area = "Simscape language"
+title = "Delays"
+
+[[feature]]
+id = "running-integrals"
+area = "Simscape language"
+title = "Running integrals"
+
+[[feature]]
+id = "zero-crossing-suppression"
+area = "Simscape language"
+title = "Zero-crossing suppression"
+
+[[feature]]
+id = "block-annotations"
+area = "Simscape language"
+title = "Block annotations"
+
+[[feature]]
+id = "fault-annotations"
+area = "Simscape language"
+title = "Fault annotations"
+
+[[feature]]
+id = "domain-electrical"
+area = "Foundation domains"
+title = "Electrical domain"
+
+[[feature]]
+id = "domain-three-phase-electrical"
+area = "Foundation domains"
+title = "Three-phase electrical domain"
+
+[[feature]]
+id = "domain-translational"
+area = "Foundation domains"
+title = "Translational domain"
+
+[[feature]]
+id = "domain-rotational"
+area = "Foundation domains"
+title = "Rotational domain"
+
+[[feature]]
+id = "domain-position-based-translational"
+area = "Foundation domains"
+title = "Position-based translational domain"
+
+[[feature]]
+id = "domain-angle-based-rotational"
+area = "Foundation domains"
+title = "Angle-based rotational domain"
+
+[[feature]]
+id = "domain-magnetic"
+area = "Foundation domains"
+title = "Magnetic domain"
+
+[[feature]]
+id = "domain-thermal"
+area = "Foundation domains"
+title = "Thermal domain"
+
+[[feature]]
+id = "domain-isothermal-liquid"
+area = "Foundation domains"
+title = "Isothermal liquid domain"
+
+[[feature]]
+id = "domain-thermal-liquid"
+area = "Foundation domains"
+title = "Thermal liquid domain"
+
+[[feature]]
+id = "domain-gas"
+area = "Foundation domains"
+title = "Gas domain"
+
+[[feature]]
+id = "domain-two-phase-fluid"
+area = "Foundation domains"
+title = "Two-phase fluid domain"
+
+[[feature]]
+id = "domain-moist-air"
+area = "Foundation domains"
+title = "Moist air domain"
+
+[[feature]]
+id = "domain-moist-air-source"
+area = "Foundation domains"
+title = "Moist air source domain"
+
+[[feature]]
+id = "vams-lexical-rules-compiler-directives"
+area = "Verilog-AMS 2023"
+title = "Lexical rules, compiler directives (clause 2, 10)"
+
+[[feature]]
+id = "vams-data-types-natures-disciplines"
+area = "Verilog-AMS 2023"
+title = "Data types, natures, disciplines (clause 3)"
+
+[[feature]]
+id = "vams-expressions-analog-operators-noise-sources"
+area = "Verilog-AMS 2023"
+title = "Expressions, analog operators, noise sources (clause 4)"
+
+[[feature]]
+id = "vams-analog-behaviour"
+area = "Verilog-AMS 2023"
+title = "Analog behaviour (clause 5)"
+
+[[feature]]
+id = "vams-hierarchy-paramsets-generate"
+area = "Verilog-AMS 2023"
+title = "Hierarchy, paramsets, generate (clause 6)"
+
+[[feature]]
+id = "vams-mixed-signal-connect-modules"
+area = "Verilog-AMS 2023"
+title = "Mixed signal, connect modules (clause 7)"
+
+[[feature]]
+id = "vams-scheduling"
+area = "Verilog-AMS 2023"
+title = "Scheduling (clause 8)"
+
+[[feature]]
+id = "vams-system-tasks"
+area = "Verilog-AMS 2023"
+title = "System tasks (clause 9)"
+
+[[feature]]
+id = "vams-analog-subset"
+area = "Verilog-AMS 2023"
+title = "Analog subset (Annex C)"
+
+[[feature]]
+id = "vams-spice-compatibility"
+area = "Verilog-AMS 2023"
+title = "SPICE compatibility (Annex E)"
+
+[[feature]]
+id = "variable-step-implicit-solving-steady-state-start-operating-points"
+area = "Solver features"
+title = "Variable-step implicit solving, steady-state start, operating points"
+
+[[feature]]
+id = "index-reduction-with-a-projection-fallback"
+area = "Solver features"
+title = "Index reduction with a projection fallback"
+
+[[feature]]
+id = "run-time-adjustable-parameters"
+area = "Solver features"
+title = "Run-time adjustable parameters"
+
+[[feature]]
+id = "scaling-by-nominal-value-input-derivatives-and-filtering"
+area = "Solver features"
+title = "Scaling by nominal value, input derivatives and filtering"
+
+[[feature]]
+id = "trimming-linearisation-logging-energy-accounting"
+area = "Solver features"
+title = "Trimming, linearisation, logging, energy accounting"
+
+[[feature]]
+id = "fixed-cost-local-solvers-partitioning"
+area = "Solver features"
+title = "Fixed-cost local solvers, partitioning"
+
+[[feature]]
+id = "tunable-parameters-in-generated-code"
+area = "Solver features"
+title = "Tunable parameters in generated code"
+
+[[feature]]
+id = "nominal-frequency-simulation"
+area = "Solver features"
+title = "Nominal-frequency simulation"

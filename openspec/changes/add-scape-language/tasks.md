@@ -27,3 +27,4 @@
 
 - [ ] 4.1 Implement `check`, `run` and `fmt` and verify exit codes, JSON diagnostics and formatter idempotence
 - [ ] 4.2 Write a tutorial from RC circuit to custom domain and verify its commands run in CI
+- [ ] 4.3 Make the command line the default binary in the `justfile` and verify `just install` provides `rustscape`

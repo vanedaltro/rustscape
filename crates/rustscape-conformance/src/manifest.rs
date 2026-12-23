@@ -1,0 +1,362 @@
+//! The `case.toml` format.
+
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::expr::Expr;
+use crate::trajectory::Trajectories;
+
+/// Tools whose output may not be used as a reference.
+const EXCLUDED_TOOLS: [&str; 3] = ["matlab", "simulink", "simscape"];
+
+/// A validated case and where it was loaded from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Case {
+    /// Directory name, unique within the suite.
+    pub name: String,
+    /// Directory holding the case.
+    pub directory: PathBuf,
+    /// The parsed manifest.
+    pub manifest: Manifest,
+}
+
+/// The contents of `case.toml`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    /// One sentence saying what the case proves.
+    pub description: String,
+    /// Tracked features this case provides evidence for.
+    pub features: Vec<String>,
+    /// Model file, relative to the case directory.
+    pub model: PathBuf,
+    /// How the model is driven.
+    pub stimulus: Stimulus,
+    /// Permitted difference from the reference.
+    pub tolerance: Tolerance,
+    /// Expected results.
+    pub reference: Reference,
+}
+
+/// How a model is driven.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stimulus {
+    /// End of the simulation in seconds; it starts at zero.
+    pub stop_time: f64,
+    /// Parameter values in SI units.
+    #[serde(default)]
+    pub parameters: BTreeMap<String, f64>,
+    /// Optional CSV file of input signals over time.
+    pub inputs: Option<PathBuf>,
+}
+
+/// Permitted difference from the reference.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tolerance {
+    /// Absolute part, in the unit of the signal.
+    pub absolute: f64,
+    /// Part proportional to the reference value.
+    pub relative: f64,
+}
+
+/// Expected results and where they came from.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Reference {
+    /// Formulas in `t` and the case parameters.
+    ClosedForm {
+        /// Formula for each signal.
+        signals: BTreeMap<String, String>,
+        /// Number of equally spaced comparison times.
+        samples: usize,
+        /// How the reference was obtained.
+        origin: Origin,
+    },
+    /// Sampled values in a CSV file.
+    Csv {
+        /// File relative to the case directory.
+        file: PathBuf,
+        /// How the reference was obtained.
+        origin: Origin,
+    },
+}
+
+/// How a reference was obtained.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "method", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Origin {
+    /// Solved by hand or taken from a textbook.
+    ClosedForm {
+        /// Derivation or citation.
+        derivation: String,
+    },
+    /// Chosen in advance, with the model built to satisfy it.
+    Manufactured {
+        /// Derivation or citation.
+        derivation: String,
+    },
+    /// Computed by independent programs that agree with each other.
+    Software {
+        /// The programs used; at least two.
+        tools: Vec<Tool>,
+        /// Settings needed to repeat the computation.
+        settings: String,
+    },
+}
+
+/// A program used to compute a reference.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tool {
+    /// Program name.
+    pub name: String,
+    /// Exact version.
+    pub version: String,
+}
+
+impl Case {
+    /// Loads and validates the case in `directory`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message naming the manifest and the problem.
+    pub fn load(directory: &Path) -> Result<Self, String> {
+        let path = directory.join("case.toml");
+        let context = |message: &dyn std::fmt::Display| format!("{}: {message}", path.display());
+        let name = directory
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| context(&"the directory name is not valid text"))?
+            .to_owned();
+        let text = std::fs::read_to_string(&path).map_err(|e| context(&e))?;
+        let manifest = Manifest::parse(&text).map_err(|e| context(&e))?;
+        let case = Self { name, directory: directory.to_owned(), manifest };
+        for file in case.manifest.files() {
+            if !directory.join(file).is_file() {
+                return Err(context(&format!("`{}` does not exist", file.display())));
+            }
+        }
+        case.reference().map_err(|e| context(&e))?;
+        Ok(case)
+    }
+
+    /// Computes or reads the reference trajectories.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message if a formula or file is invalid.
+    pub fn reference(&self) -> Result<Trajectories, String> {
+        let stimulus = &self.manifest.stimulus;
+        let trajectories = match &self.manifest.reference {
+            Reference::Csv { file, .. } => Trajectories::read_csv(&self.directory.join(file))?,
+            Reference::ClosedForm { signals, samples, .. } => {
+                #[allow(clippy::cast_precision_loss)]
+                let time: Vec<f64> = (0..*samples)
+                    .map(|i| stimulus.stop_time * (i as f64 / (samples - 1) as f64))
+                    .collect();
+                let mut values = BTreeMap::new();
+                for (name, source) in signals {
+                    let formula = Expr::parse(source, &stimulus.parameters)
+                        .map_err(|e| format!("signal `{name}`: {e}"))?;
+                    let column =
+                        time.iter().map(|&t| formula.evaluate(t, &stimulus.parameters)).collect();
+                    values.insert(name.clone(), column);
+                }
+                Trajectories::new(time, values)?
+            }
+        };
+        if trajectories.signals().is_empty() {
+            return Err("the reference has no signals".to_owned());
+        }
+        for (name, values) in trajectories.signals() {
+            if values.iter().any(|v| !v.is_finite()) {
+                return Err(format!("the reference for `{name}` is not finite everywhere"));
+            }
+        }
+        let range = 0.0..=stimulus.stop_time;
+        if trajectories.time().iter().any(|t| !range.contains(t)) {
+            return Err("the reference has samples outside the simulated time".to_owned());
+        }
+        Ok(trajectories)
+    }
+}
+
+impl Manifest {
+    /// Parses and validates manifest text.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message describing the first problem.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let manifest: Self = toml::from_str(text).map_err(|e| e.to_string())?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    fn files(&self) -> impl Iterator<Item = &PathBuf> {
+        let reference = match &self.reference {
+            Reference::Csv { file, .. } => Some(file),
+            Reference::ClosedForm { .. } => None,
+        };
+        [Some(&self.model), self.stimulus.inputs.as_ref(), reference].into_iter().flatten()
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        require_text("description", &self.description)?;
+        if self.features.is_empty() {
+            return Err("`features` must name at least one tracked feature".to_owned());
+        }
+        for file in self.files() {
+            if !file.components().all(|c| matches!(c, Component::Normal(_))) {
+                return Err(format!("`{}` must stay inside the case directory", file.display()));
+            }
+        }
+        let Tolerance { absolute, relative } = self.tolerance;
+        let valid = |x: f64| x.is_finite() && x >= 0.0;
+        if !valid(absolute) || !valid(relative) || absolute + relative == 0.0 {
+            return Err("tolerances must be finite, not negative, and not both zero".to_owned());
+        }
+        if !(self.stimulus.stop_time.is_finite() && self.stimulus.stop_time > 0.0) {
+            return Err("`stop_time` must be positive".to_owned());
+        }
+        let origin = match &self.reference {
+            Reference::ClosedForm { origin, samples, .. } => {
+                if *samples < 2 {
+                    return Err("`samples` must be at least 2".to_owned());
+                }
+                if matches!(origin, Origin::Software { .. }) {
+                    return Err("software results must be stored as a CSV reference".to_owned());
+                }
+                origin
+            }
+            Reference::Csv { origin, .. } => origin,
+        };
+        origin.validate()
+    }
+}
+
+impl Origin {
+    fn validate(&self) -> Result<(), String> {
+        let (tools, settings) = match self {
+            Self::ClosedForm { derivation } | Self::Manufactured { derivation } => {
+                return require_text("derivation", derivation);
+            }
+            Self::Software { tools, settings } => (tools, settings),
+        };
+        require_text("settings", settings)?;
+        for tool in tools {
+            require_text("name", &tool.name)?;
+            require_text("version", &tool.version)?;
+            let name = tool.name.to_lowercase();
+            if EXCLUDED_TOOLS.iter().any(|excluded| name.contains(excluded)) {
+                return Err(format!("results from {} may not be used as a reference", tool.name));
+            }
+        }
+        let mut names: Vec<_> = tools.iter().map(|tool| tool.name.to_lowercase()).collect();
+        names.sort();
+        names.dedup();
+        if names.len() < 2 {
+            return Err("a software reference needs two independent tools that agree".to_owned());
+        }
+        Ok(())
+    }
+}
+
+fn require_text(field: &str, value: &str) -> Result<(), String> {
+    if value.trim().is_empty() {
+        return Err(format!("`{field}` must not be empty"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VALID: &str = r#"
+description = "Exponential decay"
+features = ["equations"]
+model = "model.scape"
+
+[stimulus]
+stop_time = 1.0
+parameters = { k = 2.0 }
+
+[tolerance]
+absolute = 1e-6
+relative = 1e-6
+
+[reference]
+kind = "closed-form"
+samples = 11
+signals = { "x" = "exp(-k*t)" }
+origin = { method = "closed-form", derivation = "Separation of variables" }
+"#;
+
+    const SOFTWARE: &str = r#"{ method = "software", settings = "reltol 1e-9", tools = [
+  { name = "ngspice", version = "44" }, { name = "OpenModelica", version = "1.25" } ] }"#;
+
+    fn error(from: &str, to: &str) -> String {
+        assert!(VALID.contains(from), "`{from}` is not in the sample manifest");
+        Manifest::parse(&VALID.replace(from, to)).unwrap_err()
+    }
+
+    fn with_origin(origin: &str) -> Result<Manifest, String> {
+        let start = VALID.find("[reference]").unwrap();
+        Manifest::parse(&format!(
+            "{}[reference]\nkind = \"csv\"\nfile = \"reference.csv\"\norigin = {origin}\n",
+            &VALID[..start]
+        ))
+    }
+
+    #[test]
+    fn accepts_a_complete_manifest() {
+        Manifest::parse(VALID).unwrap();
+        with_origin(SOFTWARE).unwrap();
+    }
+
+    #[test]
+    fn rejects_a_missing_reference() {
+        let start = VALID.find("[reference]").unwrap();
+        assert!(Manifest::parse(&VALID[..start]).unwrap_err().contains("`reference`"));
+    }
+
+    #[test]
+    fn rejects_a_missing_tolerance() {
+        let table = "[tolerance]\nabsolute = 1e-6\nrelative = 1e-6\n";
+        assert!(error(table, "").contains("`tolerance`"));
+        assert!(error("relative = 1e-6\n", "").contains("`relative`"));
+    }
+
+    #[test]
+    fn rejects_a_missing_origin() {
+        let line =
+            "origin = { method = \"closed-form\", derivation = \"Separation of variables\" }";
+        assert!(error(line, "").contains("`origin`"));
+        assert!(error("Separation of variables", " ").contains("derivation"));
+    }
+
+    #[test]
+    fn software_references_need_tools_with_versions() {
+        let without_version = SOFTWARE.replace(", version = \"44\"", "");
+        assert!(with_origin(&without_version).unwrap_err().contains("`version`"));
+        let one_tool = SOFTWARE.replace("OpenModelica", "ngspice");
+        assert!(with_origin(&one_tool).unwrap_err().contains("two independent tools"));
+        let excluded = SOFTWARE.replace("ngspice", "Simscape");
+        assert!(with_origin(&excluded).unwrap_err().contains("may not be used"));
+    }
+
+    #[test]
+    fn rejects_invalid_values() {
+        assert!(error("absolute = 1e-6", "absolute = -1.0").contains("tolerances"));
+        assert!(error("stop_time = 1.0", "stop_time = 0.0").contains("stop_time"));
+        assert!(error("[\"equations\"]", "[]").contains("features"));
+        assert!(error("model.scape", "../model.scape").contains("inside"));
+        assert!(error("samples = 11", "samples = 1").contains("samples"));
+        assert!(error("stop_time", "extra = 1\nstop_time").contains("extra"));
+    }
+}
