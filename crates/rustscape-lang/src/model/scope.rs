@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use rustscape_ir::{ChildId, ComponentId, DomainId, Expr, NodeId, NodeRef, Origin, Port};
 
-use super::attributes::Access;
+use super::attributes::{Access, External};
 use super::term::{Run, Term};
 use crate::syntax::ast::{MemberClass, Statement};
 
@@ -101,6 +101,8 @@ pub(super) struct Compiled {
 pub(super) struct Member {
     pub class: MemberClass,
     pub access: Access,
+    /// What users of a finished model may do.
+    pub external: External,
     /// Whether it reads temperatures as differences.
     pub relative: bool,
     /// Where it is declared.

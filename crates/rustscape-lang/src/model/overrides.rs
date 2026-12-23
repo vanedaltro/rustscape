@@ -6,6 +6,7 @@ use rustscape_units::Temperature;
 use super::elaborate;
 use super::functions::{Item, canonical};
 use super::index::Index;
+use super::inside::{self, Inside};
 use super::report::{Outcome, Reported};
 use super::session::{Given, GivenTarget, GivenValue, Session, Start};
 use super::term::Run;
@@ -28,7 +29,7 @@ fn number_with_unit(text: &str) -> Option<(f64, &str)> {
     unit.starts_with(|c: char| c.is_alphabetic() || c == '%').then_some((number, unit))
 }
 
-fn origin(name: &str) -> Origin {
+pub(super) fn origin(name: &str) -> Origin {
     Origin::Source { file: format!("{FILE} of `{name}`").into(), line: 1, column: 1 }
 }
 
@@ -39,6 +40,17 @@ impl Session<'_> {
         let outline = self.outline(file);
         let mut failed = false;
         for (name, text) in overrides {
+            let path = inside::split(name);
+            let part = outline.get(inside::array_of(&path[0]));
+            if path.len() > 1 && part.is_some_and(|m| m.class == MemberClass::Components) {
+                if given.inside.iter().any(|other| other.path == path) {
+                    failed = true;
+                    self.twice(name);
+                }
+                let (name, text) = ((*name).to_owned(), (*text).to_owned());
+                given.inside.push(Inside { name, path, text });
+                continue;
+            }
             let (member, setting) = name.split_once('.').unwrap_or((name, ""));
             let variable = outline.get(member).is_some_and(|m| m.class == MemberClass::Variables);
             let result = match (setting, variable) {
@@ -65,24 +77,29 @@ impl Session<'_> {
                 Ok(false) => {}
                 Ok(true) => {
                     failed = true;
-                    let message = format!("`{name}` is set twice");
-                    let error = Diagnostic::error("duplicate-name", message);
-                    self.report(error.at(&origin(name), "set again here"));
+                    self.twice(name);
                 }
             }
         }
         if failed { Err(Reported) } else { Ok(given) }
     }
 
+    /// Reports that a name has two values.
+    pub fn twice(&mut self, name: &str) {
+        let error = Diagnostic::error("duplicate-name", format!("`{name}` is set twice"));
+        self.report(error.at(&origin(name), "set again here"));
+    }
+
     fn unknown(&mut self, name: &str) -> Reported {
         let message = format!("`{name}` is no parameter or variable of the model");
         let error = Diagnostic::error("unknown-name", message);
-        let help = "set `parameter`, `variable.value` or `variable.priority` of the model itself";
+        let help = "set `parameter`, `variable.value` or `variable.priority`, after the names of the \
+                    parts that contain it";
         self.report(error.at(&origin(name), "is not known").help(help))
     }
 
     /// The value of a text such as `4.7 kOhm`, `{2, 'V'}` or `3*pi`.
-    fn constant(&mut self, file: usize, name: &str, text: &str) -> Outcome<(Value, Origin)> {
+    pub fn constant(&mut self, file: usize, name: &str, text: &str) -> Outcome<(Value, Origin)> {
         let at = origin(name);
         if let Some((number, unit)) = number_with_unit(text)
             && let Ok(parsed) = super::units().parse(unit)
@@ -144,7 +161,7 @@ impl Session<'_> {
         Ok(((dims, items.into_items(), unit), at))
     }
 
-    fn target_priority(&mut self, name: &str, text: &str) -> Outcome<rustscape_ir::Priority> {
+    pub fn target_priority(&mut self, name: &str, text: &str) -> Outcome<rustscape_ir::Priority> {
         match text.trim().trim_start_matches("priority.") {
             "high" => Ok(rustscape_ir::Priority::High),
             "low" => Ok(rustscape_ir::Priority::Low),

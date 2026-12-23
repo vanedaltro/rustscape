@@ -36,7 +36,8 @@
 //! `reduction` contain what the functions of [`crate::value`] mean for values
 //! that change during a run, `operators` and `tables` what `delay`, `integ` and
 //! lookup tables mean. `events`, `charts` and `assertions` are about moments,
-//! and `changes` about what a component changes in its base.
+//! `changes` is about what a component changes in its base, and `inside` about
+//! what a user changes in the parts of a model.
 
 mod access;
 mod annotations;
@@ -56,6 +57,7 @@ mod expression;
 mod foundation;
 mod functions;
 mod index;
+mod inside;
 mod lowering;
 mod members;
 mod nodes;

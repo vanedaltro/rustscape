@@ -79,6 +79,13 @@ impl Project {
         named.map(|(name, _)| name.to_owned()).collect()
     }
 
+    /// Adds the source line to a message about a file of this project, if it has
+    /// none. Messages of the compiler and the solver come without it.
+    #[must_use]
+    pub fn with_line(&self, message: Diagnostic) -> Diagnostic {
+        self.index().with_line(message)
+    }
+
     /// Looks for mistakes in all files and returns what it finds, in the order
     /// of files and lines.
     ///
@@ -125,7 +132,9 @@ impl Project {
     /// value such as `4.7 kOhm`, `12` or `{2*pi, 'rad/s'}`. The value must
     /// have a unit that fits the parameter. The start of a variable `x` is set
     /// by `x` or `x.value` and its importance by `x.priority`, which is
-    /// `high`, `low` or `none`.
+    /// `high`, `low` or `none`. Members of parts have the names of the parts in
+    /// front, as in `gear.motor.R`; `cell(2).R` is about one element of an array
+    /// and `cell.R` about all.
     ///
     /// Warnings are part of the result.
     ///

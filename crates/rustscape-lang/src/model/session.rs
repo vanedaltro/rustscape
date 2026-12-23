@@ -10,6 +10,7 @@ use rustscape_units::Unit;
 use super::elaborate;
 use super::functions::{Item, Members};
 use super::index::{self, Index, SourceFile};
+use super::inside::Inside;
 use super::report::{Attention, Outcome, Reported, Reports};
 use super::scope::{Compiled, CompiledDomain};
 use crate::syntax::ast::{self, Definition, MemberClass, Section, Target};
@@ -48,6 +49,8 @@ pub(super) struct Given {
     pub inputs: BTreeMap<String, Kind>,
     /// Initial values; only for the outermost component.
     pub targets: BTreeMap<String, GivenTarget>,
+    /// What the user says about members of parts.
+    pub inside: Vec<Inside>,
     /// Whether this is the whole model, whose parameters keep the given values.
     pub outermost: bool,
 }
@@ -64,6 +67,9 @@ impl Given {
         }
         for (name, (dims, unit)) in &self.inputs {
             let _ = write!(text, "{name}={dims:?}:{unit};");
+        }
+        for Inside { name, path, text: value } in &self.inside {
+            let _ = write!(text, "{name:?}{path:?}{value:?};");
         }
         text
     }
