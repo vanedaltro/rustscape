@@ -144,6 +144,11 @@ impl Simulator {
         Ok(())
     }
 
+    /// Whether any sensitivity is followed.
+    pub(crate) fn follows(&self) -> bool {
+        !self.variations.is_empty()
+    }
+
     fn remembers(&self) -> Diagnostic {
         let runtime = self.model.runtime();
         let origins = runtime
@@ -157,18 +162,16 @@ impl Simulator {
     }
 
     fn variation(&self, name: &str) -> Result<Variation, Diagnostic> {
-        let sized = |value: f64, unit: f64| if value == 0.0 { unit } else { value.abs() };
         let mut parameters = self.model.adjustable().iter();
         if let Some(position) = parameters.position(|(other, _)| other == name) {
-            let model = self.model.model();
-            let scale =
-                model.parameter(name).map_or(1.0, |id| model.parameters[id.index()].unit.scale());
-            let size = sized(self.state.parameters[position], scale);
+            let size = self.parameter_size(name, self.state.parameters[position]);
             let source = Source::Parameter(position);
             return Ok(Variation { name: name.to_owned(), source, size });
         }
         if let Some(symbol) = self.model.runtime().inputs.get(name) {
-            let size = sized(self.state.values[symbol.index()], self.model.scaling(*symbol).0);
+            let given = self.state.inputs.iter().find(|given| given.symbol == symbol.index());
+            let value = given.map_or(0.0, |given| given.at(self.state.time)).abs();
+            let size = if value == 0.0 { self.model.scaling(*symbol).0 } else { value };
             let source = Source::Input(symbol.index());
             return Ok(Variation { name: name.to_owned(), source, size });
         }

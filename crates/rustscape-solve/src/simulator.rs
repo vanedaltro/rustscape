@@ -25,6 +25,7 @@ use crate::signals::{Role, Signals};
 use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
 use crate::tape::Tape;
 use crate::trace::{Sampling, Trace};
+use crate::trim::Trimming;
 
 use monitor::Monitor;
 pub(crate) use sensitivity::StartSolution;
@@ -121,6 +122,25 @@ pub(crate) struct Given {
     since: f64,
 }
 
+impl Given {
+    pub fn is(&self, symbol: usize) -> bool {
+        self.symbol == symbol
+    }
+
+    pub fn symbol(&self) -> usize {
+        self.symbol
+    }
+
+    pub fn at(&self, time: f64) -> f64 {
+        self.value + self.rate * (time - self.since)
+    }
+
+    /// Changes it to a constant value.
+    pub fn hold(&mut self, value: f64, time: f64) {
+        (self.value, self.rate, self.since) = (value, 0.0, time);
+    }
+}
+
 /// Everything that changes during a run.
 #[derive(Debug, Clone)]
 pub(crate) struct State {
@@ -207,6 +227,8 @@ pub struct Simulator {
     columns: Vec<usize>,
     pub(crate) sampling: Sampling,
     pub(crate) trace: Trace,
+    /// The operating point being solved for.
+    pub(crate) trimming: Option<Trimming>,
     /// Parameters and inputs whose influence is followed.
     variations: Vec<Variation>,
     /// Slopes at the end of a step that was not accepted yet.
@@ -300,6 +322,7 @@ impl Simulator {
             columns,
             sampling: Sampling::Steps,
             trace: Trace::new(titles),
+            trimming: None,
             variations: Vec::new(),
             trial_slopes: Vec::new(),
             recording: Arc::new(()),
@@ -667,7 +690,7 @@ impl Simulator {
     fn fill_inputs(&self, time: f64, values: &mut [f64]) {
         let system = self.state.system.as_ref();
         for given in &self.state.inputs {
-            values[given.symbol] = given.value + given.rate * (time - given.since);
+            values[given.symbol] = given.at(time);
             let id = self.model.symbol_at(given.symbol);
             if let Some(rate) = system.and_then(|system| system.derivative(id)) {
                 values[rate.index()] = given.rate;
@@ -677,6 +700,12 @@ impl Simulator {
     }
 
     // --- Start
+
+    /// Initial values of discrete variables.
+    pub(crate) fn first_discrete(&self) -> Vec<f64> {
+        let unknown = |wish: &Wish| self.model.is_unknown(wish.symbol);
+        self.targets().iter().filter(|wish| !unknown(wish)).map(|wish| wish.value).collect()
+    }
 
     /// Initial values of variables in the model.
     fn targets(&self) -> Vec<Wish> {

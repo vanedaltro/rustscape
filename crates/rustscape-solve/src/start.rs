@@ -9,6 +9,7 @@ use crate::constrained::{Constrained, Goal, Stuck, symbols_in, variable};
 use crate::diagnose::error;
 use crate::plan::Plan;
 use crate::simulator::{Simulator, StartSolution};
+use crate::trim::Trimmed;
 
 /// Saved values of variables, by name. Arrays have one value for each element
 /// in row order; all are in SI units.
@@ -58,16 +59,22 @@ pub(crate) struct Wish {
 }
 
 /// The equations that hold at the start.
-struct Problem {
-    graph: Graph,
-    rows: Vec<ExprId>,
-    labels: Vec<(String, Origin)>,
+pub(crate) struct Problem {
+    pub graph: Graph,
+    pub rows: Vec<ExprId>,
+    pub labels: Vec<(String, Origin)>,
+    /// Conditions held while the equations are solved.
+    pub conditions: Vec<ExprId>,
     /// Symbol, typical size, bounds and wish of each unknown.
-    columns: Vec<(usize, f64)>,
-    bounds: Vec<(f64, f64)>,
-    wishes: Vec<Option<(f64, Priority)>>,
+    pub columns: Vec<(usize, f64)>,
+    pub bounds: Vec<(f64, f64)>,
+    pub wishes: Vec<Option<(f64, Priority)>>,
     /// The variables behind those wishes that come from the model.
-    sources: Vec<Option<SymbolId>>,
+    pub sources: Vec<Option<SymbolId>>,
+    /// First values of unknowns that are not variables of the model.
+    pub first: Vec<(usize, f64)>,
+    /// What belongs to a request for an operating point.
+    pub trimmed: Trimmed,
 }
 
 impl Problem {
@@ -100,6 +107,7 @@ impl Problem {
         let extra = self.columns.iter().map(|(symbol, _)| symbol + 1).max().unwrap_or(0);
         let mut values = current.to_vec();
         values.resize(current.len().max(extra), 0.0);
+        self.first.iter().for_each(|&(symbol, value)| values[symbol] = value);
         for ((&(symbol, _), wish), (lower, upper)) in
             self.columns.iter().zip(&self.wishes).zip(&self.bounds)
         {
@@ -164,6 +172,11 @@ fn own_rows(system: &System, model: &rustscape_ir::Model) -> (Vec<ExprId>, Vec<(
     (rows, sources.chain(constraints).collect())
 }
 
+/// Where the variable of a symbol was declared.
+fn declared(system: &System, model: &rustscape_ir::Model, id: SymbolId) -> Origin {
+    model.variables[system.symbol(id).variable.index()].origin.clone()
+}
+
 fn whole() -> (f64, f64) {
     (f64::NEG_INFINITY, f64::INFINITY)
 }
@@ -184,20 +197,26 @@ impl Simulator {
 
         let hosts = self.model().model().hosts.clone();
         let counts = (values.len(), self.parameters().len());
-        let fixed = self.plan(plan).conditions.clone();
 
         // First insist on the strong wishes, then only ask for them.
         let (mut graph, rows) = problem.with_strong_wishes(!steady);
         let build = |graph: &mut Graph, rows: &[ExprId]| {
-            Constrained::new(graph, rows, problem.columns.clone(), &hosts, counts, &fixed)
-                .map_err(|error| vec![error])
+            Constrained::new(
+                graph,
+                rows,
+                problem.columns.clone(),
+                &hosts,
+                counts,
+                &problem.conditions,
+            )
+            .map_err(|error| vec![error])
         };
         let mut strict = build(&mut graph, &rows)?;
         let mut loose = build(&mut problem.graph.clone(), &problem.rows)?;
         let shift = vec![0.0; rows.len()];
         let context = self.context();
         let mut stuck = Stuck(Vec::new());
-        let mut solution = None;
+        let (mut solution, mut last_trial) = (None, Vec::new());
         let elsewhere = perturbed(&values, &problem);
         // Homotopy and pseudo time are slower, so they come last.
         'search: for method in 0..3 {
@@ -217,14 +236,15 @@ impl Simulator {
                             solution = Some((trial, insist));
                             break 'search;
                         }
-                        Err(reason) if !insist => stuck = reason,
+                        Err(reason) if !insist => (stuck, last_trial) = (reason, trial),
                         Err(_) => {}
                     }
                 }
             }
         }
         let Some((mut found, mut insisted)) = solution else {
-            return Err(vec![start_failure(&problem, &stuck)]);
+            let failure = start_failure(&problem, &stuck);
+            return Err(vec![self.explain_trim(&problem, &last_trial, failure)]);
         };
         // A difficult model can fail with the wishes only because the way to
         // them was hard. Try once more from close by.
@@ -263,6 +283,7 @@ impl Simulator {
             bounds: &problem.bounds,
             found: &found,
         })?;
+        self.take_free(&problem.trimmed, &found);
         found.truncate(count);
         self.values_mut().copy_from_slice(&found);
         Ok(())
@@ -291,9 +312,6 @@ impl Simulator {
         roots.extend(same.iter().map(|(_, input, _)| *input));
         let (mut graph, roots) = system.express(&roots);
         let eliminated: BTreeMap<SymbolId, ExprId> = system.eliminated().iter().copied().collect();
-        let value_of = |graph: &mut Graph, id: SymbolId| {
-            eliminated.get(&id).copied().unwrap_or_else(|| variable(graph, id.index()))
-        };
 
         let (mut rows, mut labels) = own_rows(system, model);
         for (root, (_, index)) in roots.iter().zip(equations) {
@@ -303,22 +321,26 @@ impl Simulator {
         }
         let initials = roots.iter().skip(equations.len());
         for (initial, integral) in initials.zip(&integrals) {
-            let output = value_of(&mut graph, integral.output);
+            let own = eliminated.get(&integral.output).copied();
+            let output = own.unwrap_or_else(|| variable(&mut graph, integral.output.index()));
             rows.push(graph.binary(BinaryOp::Subtract, output, *initial));
             labels.push((system.name(integral.output), integral.origin.clone()));
         }
         let inputs = roots.iter().skip(equations.len() + integrals.len());
         for (input, (output, _, origin)) in inputs.zip(&same) {
-            let output_value = variable(&mut graph, output.index());
-            rows.push(graph.binary(BinaryOp::Subtract, output_value, *input));
+            let own = variable(&mut graph, output.index());
+            rows.push(graph.binary(BinaryOp::Subtract, own, *input));
             labels.push((system.name(*output), (*origin).clone()));
         }
+        let mut trimmed = Trimmed::default();
         if steady {
-            let moving = |id| integrals.iter().any(|integral| integral.output == id);
-            for state in system.states().iter().filter(|state| !moving(state.symbol)) {
-                rows.push(variable(&mut graph, state.derivative.index()));
-                let at = system.symbol(state.symbol).variable.index();
-                labels.push((system.name(state.symbol), model.variables[at].origin.clone()));
+            for state in system.states() {
+                let id = state.symbol;
+                if !self.may_move(system, id) && integrals.iter().all(|i| i.output != id) {
+                    trimmed.resting.push((rows.len(), id));
+                    rows.push(variable(&mut graph, state.derivative.index()));
+                    labels.push((system.name(id), declared(system, model, id)));
+                }
             }
         }
 
@@ -341,9 +363,8 @@ impl Simulator {
         let mut own_column = |graph: &mut Graph, id: SymbolId, definition: ExprId| {
             let symbol = variable(graph, extra);
             rows.push(graph.binary(BinaryOp::Subtract, symbol, definition));
-            let at = system.symbol(id).variable.index();
-            labels.push((system.name(id), model.variables[at].origin.clone()));
-            let limits = model.variables[at].bounds;
+            labels.push((system.name(id), declared(system, model, id)));
+            let limits = model.variables[system.symbol(id).variable.index()].bounds;
             position.insert(id, columns.len());
             columns.push((extra, plan.sizes[id.index()]));
             bounds.push(limits.unwrap_or(whole()));
@@ -365,7 +386,20 @@ impl Simulator {
                 sources[column] = wish.from_model.then_some(wish.symbol);
             }
         }
-        Ok(Problem { graph, rows, labels, columns, bounds, wishes: wanted, sources })
+        let mut problem = Problem {
+            graph,
+            rows,
+            labels,
+            conditions: plan.conditions.clone(),
+            columns,
+            bounds,
+            wishes: wanted,
+            sources,
+            first: Vec::new(),
+            trimmed,
+        };
+        self.add_trim(plan, &mut problem)?;
+        Ok(problem)
     }
 
     /// Warns about strong wishes that were not met.
