@@ -1,0 +1,18 @@
+description = "A counter whose reset comes at the same moment as a pulse is only reset"
+features = ["events-event-variables-start-event"]
+component = "counter"
+
+[stimulus]
+stop_time = 6.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 61
+origin = { method = "closed-form", derivation = "The wave rises through zero at 0.25, 1.25, 2.25 and so on. At 3.25 s the reset comes together with a pulse and wins" }
+
+[reference.signals]
+"n" = "step(t - 0.25) + step(t - 1.25) + step(t - 2.25) - 3*step(t - 3.25) + step(t - 4.25) + step(t - 5.25)"

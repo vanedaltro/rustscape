@@ -1,0 +1,13 @@
+component chain
+  outputs
+    seen = {0, 'mm'};
+  end
+  components
+    source = probe;
+    stage = scaler(gain = 3);
+  end
+  connections
+    connect(source.reading, stage.u);
+    connect(stage.y, seen);
+  end
+end

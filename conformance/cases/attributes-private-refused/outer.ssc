@@ -1,0 +1,5 @@
+component outer
+  components
+    part = inner(secret = 3);
+  end
+end

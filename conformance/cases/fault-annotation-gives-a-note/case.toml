@@ -1,0 +1,23 @@
+description = "A component with a declared fault runs, and a note says that faults cannot be triggered"
+features = ["fault-annotations"]
+component = "valve"
+
+[[messages]]
+severity = "note"
+code = "fault-annotation"
+place = "valve.ssc:15"
+
+[stimulus]
+stop_time = 6.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "The condition is an ordinary equation: 5 l/s for 3 s and 1 l/s after that" }
+
+[reference.signals]
+"passed" = "0.005*min(t, 3) + 0.001*max(t - 3, 0)"

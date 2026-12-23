@@ -1,0 +1,20 @@
+description = "A sledge is pushed and slides on oil; its branches end in the reference"
+features = ["branches-and-connections"]
+component = "sledge"
+
+[stimulus]
+stop_time = 8.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "4 v' + 2 v = 6: the speed goes to 3 m/s with the time constant 2 s; the way is its integral" }
+
+[reference.signals]
+"v" = "3*(1 - exp(-t/2))"
+"x" = "3*t - 6*(1 - exp(-t/2))"
+"inertia" = "6*exp(-t/2)"

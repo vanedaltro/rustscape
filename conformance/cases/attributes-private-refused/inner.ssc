@@ -1,0 +1,11 @@
+component inner
+  parameters (Access = private)
+    secret = 1;
+  end
+  variables
+    x = 0;
+  end
+  equations
+    x == secret;
+  end
+end

@@ -1,0 +1,16 @@
+component gate
+% Charge on the gate of a transistor leaks away
+
+  parameters
+    C = {2, 'pF'};
+    R = {5e11, 'Ohm'};
+  end
+  variables
+    q = {value = {6e-12, 'C'}, priority = priority.high, nominal = {1e-12, 'C'}};
+    i = {value = {0, 'pA'}, nominal = {1, 'pA'}};
+  end
+  equations
+    der(q) == -i;
+    i == q/(R*C);
+  end
+end

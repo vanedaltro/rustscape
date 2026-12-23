@@ -1,0 +1,20 @@
+description = "A parent joins arrays of ports with one line each"
+features = ["arrays-of-nodes", "composite-components-arrays-loops-conditional-sections"]
+component = "rig"
+
+[stimulus]
+stop_time = 1.0
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 3
+origin = { method = "closed-form", derivation = "Wire k carries k/2 A; the heat is (1 + 4 + 9 + 16)/2 W" }
+
+[reference.signals]
+"lead.wire(1).i" = "0.5"
+"lead.wire(4).i" = "2"
+"lead.heat" = "15"

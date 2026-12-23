@@ -1,0 +1,11 @@
+component m
+  variables
+    x = {0, 'm'};
+  end
+  equations
+    {1, 's'}*der(x) + x == {3, 'm'} + time*{1, 'm/s'};
+  end
+  equations (Initial = true)
+    der(x) == {0, 'm/s'};
+  end
+end

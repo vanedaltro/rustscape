@@ -1,0 +1,12 @@
+component (CompileReuse = true) m
+  parameters
+    slope = {1, '1/s'};
+  end
+  variables
+    x = {value = 0, priority = priority.high};
+  end
+  equations
+    der(x) == slope;
+    assert(x < 2, 'too large');
+  end
+end

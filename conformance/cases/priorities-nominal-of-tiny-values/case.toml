@@ -1,0 +1,19 @@
+description = "A typical size makes tiny charges as accurate as large ones"
+features = ["priorities-nominal-values-initial-bounds"]
+component = "gate"
+
+[stimulus]
+stop_time = 8.0
+
+[tolerance]
+absolute = 1e-17
+relative = 0.0001
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "The time constant is 5e11 * 2e-12 = 1 s" }
+
+[reference.signals]
+"q" = "6e-12*exp(-t)"
+"i" = "6e-12*exp(-t)"

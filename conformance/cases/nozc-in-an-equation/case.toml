@@ -1,0 +1,21 @@
+description = "Without a search for the moment, a jump is met only within the accuracy of a step"
+features = ["zero-crossing-suppression"]
+component = "m"
+
+[stimulus]
+stop_time = 2.0
+
+[solver]
+max_step = 0.01
+
+[tolerance]
+absolute = 0.02
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 41
+origin = { method = "closed-form", derivation = "t up to 0.7 and three times as steep after it. The allowed error of x is one step of 0.01 s times the change of slope" }
+
+[reference.signals]
+"x" = "t + 2*max(t - 0.7, 0)"

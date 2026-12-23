@@ -1,0 +1,19 @@
+description = "Of two transitions that become possible together the first in the text is taken"
+features = ["mode-charts-entry-actions"]
+component = "m"
+
+[stimulus]
+stop_time = 4.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 30
+origin = { method = "closed-form", derivation = "At 1 s both ways out of WAIT open, and that to RIGHT comes first. Nothing leads out of RIGHT, so it stays" }
+
+[reference.signals]
+"y" = "step(t - 1)"
+"way" = "2*step(t - 1)"

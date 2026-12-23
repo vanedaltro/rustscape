@@ -1,0 +1,19 @@
+description = "Three branches with two equations each take turns as a level rises"
+features = ["equations-let-intermediates-conditionals"]
+component = "basin"
+
+[stimulus]
+stop_time = 3.1
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 30
+origin = { method = "closed-form", derivation = "The level rises by 2, 1 and 0.5 m/s in the three zones and reaches 1 m at 0.5 s and 2 m at 1.5 s" }
+
+[reference.signals]
+"h" = "min(2*t, 1) + min(max(t - 0.5, 0), 1) + 0.5*max(t - 1.5, 0)"
+"zone" = "1 + step(t - 0.5) + step(t - 1.5)"

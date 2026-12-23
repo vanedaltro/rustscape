@@ -1,0 +1,21 @@
+description = "Ranges with .elseif work on a matrix, and single values stand for all elements"
+features = ["element-wise-conditionals"]
+component = "m"
+
+[stimulus]
+stop_time = 7.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "A dead zone is max(u - 1, 0) + min(u + 1, 0) for each element" }
+
+[reference.signals]
+"y(1,1)" = "0"
+"y(1,2)" = "2 + sin(t)"
+"y(2,1)" = "min(sin(t) - 1, 0)"
+"y(2,2)" = "max(sin(t) - 0.5, 0)"

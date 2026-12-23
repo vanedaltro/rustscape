@@ -1,0 +1,19 @@
+description = "A domain computes the density from the pressure for every component"
+features = ["domain-equations"]
+component = "leak"
+
+[stimulus]
+stop_time = 20.0
+
+[tolerance]
+absolute = 1e-05
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "R T = 1e5 J/kg, so 4 bar are 4 kg/m^3. V rho' = -rho q gives a decay with q/V = 0.1 per second" }
+
+[reference.signals]
+"bottle.p" = "4e5*exp(-0.1*t)"
+"hole.m" = "0.2*exp(-0.1*t)"

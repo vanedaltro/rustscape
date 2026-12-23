@@ -1,0 +1,19 @@
+component vessel
+  nodes
+    a = gas;
+  end
+  parameters
+    V = {0.5, 'm^3'};
+  end
+  variables
+    m = {0, 'kg/s'};
+    p = {value = {4, 'bar'}, priority = priority.high};
+  end
+  branches
+    m : a.m -> *;
+  end
+  equations
+    p == a.p;
+    V*der(a.rho) == m;
+  end
+end

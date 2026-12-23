@@ -1,0 +1,26 @@
+component body
+% Body with one temperature
+
+  parameters
+    C = {1, 'kJ/K'};       % Heat capacity
+    start = {275, 'K'};    % Temperature at the start
+  end
+
+  nodes
+    port = thermo.heat;
+  end
+
+  variables
+    Q = {0, 'W'};
+    T = {value = start, priority = priority.high};
+  end
+
+  branches
+    Q : port.Q -> *;
+  end
+
+  equations
+    T == port.T;
+    C*der(T) == Q;
+  end
+end

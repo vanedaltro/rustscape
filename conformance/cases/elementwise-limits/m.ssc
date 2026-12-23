@@ -1,0 +1,14 @@
+component m
+  parameters
+    most = {[2, 3, 100], 'V'};
+    pace = {[1, 6, 4], 'V/s'};
+  end
+  variables
+    u = {[0, 0, 0], 'V'};
+    y = {[0, 0, 0], 'V'};
+  end
+  equations
+    u == pace*time;
+    y == .if u > most, most .else u .end;
+  end
+end

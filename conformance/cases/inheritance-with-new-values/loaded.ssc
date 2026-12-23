@@ -1,0 +1,9 @@
+component loaded < mover
+% Pushed against a constant resistance
+  intermediates
+    extra = {0, 'N'};
+  end
+  equations
+    f == {7, 'N'} - extra;
+  end
+end

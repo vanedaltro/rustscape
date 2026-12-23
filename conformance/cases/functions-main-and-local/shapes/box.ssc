@@ -1,0 +1,13 @@
+function [area, around] = box(a, b)
+% Area and circumference of a rectangle
+  definitions
+    around = twice(a) + twice(b);
+    area = a*b;
+  end
+end
+
+function y = twice(x)
+  definitions
+    y = 2*x;
+  end
+end

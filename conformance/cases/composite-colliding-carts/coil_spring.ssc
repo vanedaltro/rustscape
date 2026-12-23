@@ -1,0 +1,12 @@
+component coil_spring < foundation.mechanical.translational.branch
+  parameters
+    k = {1, 'N/m'};
+  end
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};
+  end
+  equations
+    der(x) == v;
+    f == k*x;
+  end
+end

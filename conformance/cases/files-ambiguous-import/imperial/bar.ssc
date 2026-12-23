@@ -1,0 +1,5 @@
+component bar
+  parameters
+    len = {1, 'yd'};
+  end
+end

@@ -1,0 +1,7 @@
+component m
+  components
+    plain = gate;
+    chosen = gate(open_first = true);
+    moved = gate(v0 = {5, 'V'});
+  end
+end

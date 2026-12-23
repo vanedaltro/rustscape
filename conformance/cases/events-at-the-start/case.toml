@@ -1,0 +1,20 @@
+description = "The start event reads the values that have been found for the start, once"
+features = ["events-event-variables-start-event"]
+component = "m"
+
+[stimulus]
+stop_time = 3.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "At the start y is 14 m, whatever its own first guess; later it falls, but the kept value does not" }
+
+[reference.signals]
+"first" = "14"
+"y" = "14 - 2*t"
+"starts" = "1"

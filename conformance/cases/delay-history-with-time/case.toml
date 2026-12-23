@@ -1,0 +1,19 @@
+description = "A history that depends on time stands for the signal before the start"
+features = ["delays"]
+own_rule = "A history that depends on time is read at the delayed time, before the start. The guides write it as a function of the present time, so other tools may give another result until the delay has passed"
+component = "m"
+
+[stimulus]
+stop_time = 3.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "With the history as a continuation to times before zero, y is 3 + 5 (t - 1) up to 1 s and then 3 + 2 (t - 1)" }
+
+[reference.signals]
+"y" = "3 + 5*min(t - 1, 0) + 2*max(t - 1, 0)"

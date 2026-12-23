@@ -1,0 +1,25 @@
+component bank
+% Three capacitors, each with its own load
+
+  parameters
+    V = {9, 'V'};
+  end
+  components
+    c = repmat(foundation.electrical.elements.capacitor(c = {2, 'mF'}, vc = {value = V, priority = priority.high}), 1, 3);
+    extra = foundation.electrical.elements.inductor(l = {2, 'H'}, i_L.value = {4, 'A'});
+    load = foundation.electrical.elements.resistor(R = {8, 'Ohm'});
+  end
+  for k = 1:3
+    components
+      r(k) = foundation.electrical.elements.resistor(R = {100*k, 'Ohm'});
+    end
+    connections
+      connect(c(k).p, r(k).p);
+      connect(c(k).n, r(k).n, *);
+    end
+  end
+  connections
+    connect(extra.p, load.p);
+    connect(extra.n, load.n, *);
+  end
+end

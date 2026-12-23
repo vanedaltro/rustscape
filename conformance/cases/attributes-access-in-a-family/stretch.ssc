@@ -1,0 +1,19 @@
+component (Hidden = true) stretch
+  parameters
+    rate = {1, 'kN/m'};
+  end
+  parameters (Access = private)
+    slack = {100, 'm'};
+  end
+  variables (Access = protected)
+    x = {0, 'm'};
+  end
+  variables (ExternalAccess = observe)
+    f = {0, 'N'};
+    unused = {0, 'm'};
+  end
+  equations
+    f == rate*x;
+    unused == slack;
+  end
+end

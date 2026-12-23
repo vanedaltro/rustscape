@@ -1,0 +1,10 @@
+component m
+  variables
+    x = {value = 0, priority = priority.high};
+    y = 0;
+  end
+  equations
+    y == if nozc(time) > {0.7, 's'}, 3 else 1 end;
+    {1, 's'}*der(x) == y;
+  end
+end

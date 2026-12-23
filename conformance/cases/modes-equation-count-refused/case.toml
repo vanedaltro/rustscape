@@ -1,0 +1,11 @@
+description = "All modes of a chart need the same number of equations"
+features = ["mode-charts-entry-actions"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "equation-count"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/events.md, mode charts: all modes of a chart must have the same number of equations" }

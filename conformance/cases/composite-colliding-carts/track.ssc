@@ -1,0 +1,11 @@
+component track
+  components
+    left = cart(m = {1, 'kg'}, v = {value = {3, 'm/s'}, priority = priority.high});
+    right = cart(m = {2, 'kg'});
+    buffer = coil_spring(k = {6, 'N/m'});
+  end
+  connections
+    connect(left.body, buffer.R);
+    connect(right.body, buffer.C);
+  end
+end

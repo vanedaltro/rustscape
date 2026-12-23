@@ -1,0 +1,26 @@
+component conversions
+  parameters
+    turn = {90, 'deg'};
+    speed = {30, 'rpm'};
+    push = {2, 'bar'};
+    face = {50, 'cm^2'};
+    energy = {1, 'kWh'};
+    way = {1, 'ft'};
+  end
+  variables
+    height = 0;
+    angle = {0, 'rad'};
+    force = {0, 'N'};
+    power = {0, 'W'};
+    length = {0, 'm'};
+    sum = {0, 'min'};
+  end
+  equations
+    height == sin(turn);
+    angle == speed*time;
+    force == push*face;
+    power == energy/{2, 'hr'};
+    length == way + {2, 'in'};
+    sum == time + {0.5, 'min'};
+  end
+end

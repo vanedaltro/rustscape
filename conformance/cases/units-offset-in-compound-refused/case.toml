@@ -1,0 +1,13 @@
+description = "A unit whose zero is shifted cannot be part of another unit"
+features = ["units-on-values-automatic-conversion"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "invalid-unit"
+place = "m.ssc:3"
+contains = ["degC"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/compatibility.md: units with an offset are not allowed in compound units" }

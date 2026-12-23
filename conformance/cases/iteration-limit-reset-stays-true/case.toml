@@ -1,0 +1,23 @@
+description = "A reset that does not end its own condition is reported"
+features = ["event-iteration-limit", "state-resets-through-a-pass-through-mode"]
+own_rule = "The guides say that endless switching ends in an error, but not after how many rounds. The limit is a setting of ours, 1000 unless changed"
+component = "m"
+
+[[messages]]
+severity = "error"
+contains = ["RUN"]
+
+[stimulus]
+stop_time = 2.0
+
+[solver]
+max_step = 0.001
+
+[tolerance]
+absolute = 0.001
+relative = 0.0
+
+[reference]
+kind = "error"
+time = 1.0
+origin = { method = "closed-form", derivation = "x reaches 1 at 1 s and is then set to 2, where the condition still holds. The results end one step of at most 1 ms before" }

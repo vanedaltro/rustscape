@@ -1,0 +1,19 @@
+description = "Settings for the look of a block are kept without any effect or message"
+features = ["block-annotations"]
+component = "lamp"
+
+[stimulus]
+stop_time = 4.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "3 V at 6 Ohm are 0.5 A and 1.5 W" }
+
+[reference.signals]
+"i" = "0.5"
+"E" = "1.5*t"

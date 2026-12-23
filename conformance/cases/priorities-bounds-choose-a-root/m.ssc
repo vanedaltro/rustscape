@@ -1,0 +1,10 @@
+component m
+  variables
+    x = {value = {1, 'm'}, priority = priority.none, imin = {0, 'm'}};
+    y = {value = {-1, 'm'}, priority = priority.none, imax = {0, 'm'}};
+  end
+  equations
+    x^2 == {4, 'm^2'} + time*{1, 'm^2/s'};
+    y^2 == {4, 'm^2'} + time*{1, 'm^2/s'};
+  end
+end

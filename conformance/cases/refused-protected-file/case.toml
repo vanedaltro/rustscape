@@ -1,0 +1,14 @@
+description = "A protected component is refused by name"
+features = ["slx-models-and-protected-files"]
+component = "m"
+stand_ins = ["pump.sscp"]
+
+[[messages]]
+severity = "error"
+code = "unknown-name"
+place = "m.ssc:3"
+contains = ["pump.sscp", "docs/compatibility.md"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/compatibility.md lists it as not planned; the error names it and points at the matrix" }

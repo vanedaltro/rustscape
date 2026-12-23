@@ -1,0 +1,19 @@
+description = "An event is located exactly even if its condition contains nozc"
+features = ["zero-crossing-suppression", "events-event-variables-start-event"]
+component = "m"
+
+[stimulus]
+stop_time = 2.0
+
+[tolerance]
+absolute = 2e-06
+relative = 1e-06
+
+[reference]
+kind = "closed-form"
+samples = 20
+origin = { method = "closed-form", derivation = "x = t^2 passes one half at sqrt(1/2)" }
+
+[reference.signals]
+"at" = "sqrt(0.5)*step(t - 0.7072)"
+"x" = "t^2"

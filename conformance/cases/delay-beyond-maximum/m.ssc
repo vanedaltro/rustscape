@@ -1,0 +1,8 @@
+component m
+  variables
+    y = {0, 's'};
+  end
+  equations
+    y == delay(time, time/2 + {1, 's'}, MaximumDelay = {3, 's'});
+  end
+end

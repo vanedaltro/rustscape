@@ -1,0 +1,20 @@
+description = "Each element of a vector keeps its own limit from its own time on"
+features = ["element-wise-conditionals"]
+component = "m"
+
+[stimulus]
+stop_time = 3.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "The smaller of a ramp and its limit, for each element" }
+
+[reference.signals]
+"y(1)" = "min(t, 2)"
+"y(2)" = "min(6*t, 3)"
+"y(3)" = "4*t"

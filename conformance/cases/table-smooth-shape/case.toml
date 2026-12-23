@@ -1,0 +1,20 @@
+description = "A smooth curve through rising points never falls, and where they are level it is flat"
+features = ["table-lookup-1-d-to-4-d"]
+own_rule = "The curve between the points may differ from that of other tools. Ours never leaves the range of rising data"
+component = "m"
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "A curve that keeps to rising data stays between 0 and 7, so the larger of it and 7 is 7, and it is never below 0" }
+
+[reference.signals]
+"top" = "7"
+"fallen" = "0"

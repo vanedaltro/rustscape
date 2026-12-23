@@ -1,0 +1,35 @@
+import foundation.electrical.elements.resistor;
+
+component ladder
+% Chain of equal resistors, with the voltage at each joint
+
+  parameters
+    n = 3;
+    supply = {12, 'V'};
+  end
+  components
+    source = foundation.electrical.sources.dc_voltage(v0 = supply);
+  end
+  for k = 1:n
+    components
+      r(k) = resistor(R = {k, 'Ohm'});
+    end
+  end
+  for k = 1:n - 1
+    connections
+      connect(r(k).n, r(k + 1).p);
+    end
+  end
+  connections
+    connect(source.p, r(1).p);
+    connect(source.n, r(n).n, *);
+  end
+  variables
+    total = {0, 'V'};
+    largest = {0, 'V'};
+  end
+  equations
+    total == sum([r.v]);
+    largest == max([r.v]);
+  end
+end

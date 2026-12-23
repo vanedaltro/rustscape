@@ -1,0 +1,9 @@
+component probe
+% Travels with a constant speed
+  outputs
+    reading = {0, 'cm'};
+  end
+  equations
+    reading == {4, 'cm/s'}*time;
+  end
+end

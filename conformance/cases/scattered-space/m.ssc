@@ -1,0 +1,15 @@
+component m
+  parameters
+    px = [0, 3, 0, 0, 3, 1.1];
+    py = [0, 0, 3, 0, 3, 0.9];
+    pz = [0, 0, 0, 3, 3, 1.3];
+  end
+  variables
+    s = 0;
+    y = 0;
+  end
+  equations
+    s == time/{1, 's'};
+    y == scatteredlookup(px, py, pz, 1 + px - 2*py + 4*pz, s, 0.5*s, 0.25*s + 0.2);
+  end
+end

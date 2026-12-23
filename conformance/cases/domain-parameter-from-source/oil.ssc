@@ -1,0 +1,13 @@
+domain oil
+% Oil under pressure; how thick it is belongs to the network
+
+  parameters
+    mu = {0.02, 'Pa*s'};   % Viscosity
+  end
+  variables
+    p = {0, 'Pa'};
+  end
+  variables (Balancing = true)
+    q = {0, 'm^3/s'};
+  end
+end

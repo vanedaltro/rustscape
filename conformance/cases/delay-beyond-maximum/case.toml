@@ -1,0 +1,22 @@
+description = "A delay that grows beyond its maximum stops the run"
+features = ["delays"]
+component = "m"
+
+[[messages]]
+severity = "error"
+contains = ["delay", "3"]
+
+[stimulus]
+stop_time = 5.0
+
+[solver]
+max_step = 0.001
+
+[tolerance]
+absolute = 0.001
+relative = 0.0
+
+[reference]
+kind = "error"
+time = 4.0
+origin = { method = "closed-form", derivation = "1 + t/2 passes 3 s at t = 4 s. The results end one step of at most 1 ms before" }

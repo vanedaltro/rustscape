@@ -1,0 +1,21 @@
+description = "A class of named numbers in a file of its own selects equations and serves as a number"
+features = ["inheritance-with-overrides-enumerations"]
+component = "pump"
+
+[stimulus]
+stop_time = 1.0
+overrides = { kind = "control.pressure" }
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 3
+origin = { method = "closed-form", derivation = "With the override the pressure is 8 kPa, so the flow is 4 l/s = 0.004 m^3/s; the numbers are 7 + 10*7" }
+
+[reference.signals]
+"q" = "0.004"
+"p" = "8000"
+"number" = "77"

@@ -1,0 +1,10 @@
+component m
+  variables
+    u = {0, 'm'};
+    y = {0, 'm'};
+  end
+  equations
+    u == {3, 'm'} + {2, 'm/s'}*time;
+    y == delay(u, {1, 's'}, History = {3, 'm'} + {5, 'm/s'}*time);
+  end
+end

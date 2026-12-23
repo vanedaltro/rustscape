@@ -1,0 +1,19 @@
+description = "Limits at the start choose between two solutions"
+features = ["priorities-nominal-values-initial-bounds"]
+component = "m"
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "The two roots of 4 + t; the limits allow only the positive one for x and the negative one for y" }
+
+[reference.signals]
+"x" = "sqrt(4 + t)"
+"y" = "-sqrt(4 + t)"

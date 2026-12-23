@@ -1,0 +1,17 @@
+component valve
+  parameters
+    may_stick = true;
+    stuck = 0.2;
+  end
+  variables
+    opening = 1;
+    passed = {value = {0, 'l'}, priority = priority.high};
+  end
+  equations
+    opening == if may_stick && time > {3, 's'}, stuck else 1 end;
+    der(passed) == opening*{5, 'l/s'};
+  end
+  annotations
+    Faults = Fault('Sticks', may_stick, stuck);
+  end
+end

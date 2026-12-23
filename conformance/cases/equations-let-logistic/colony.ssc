@@ -1,0 +1,25 @@
+component colony
+% Growth that slows down as food runs out
+
+  parameters
+    r = {0.8, '1/s'};
+    room = 50;
+  end
+  variables
+    n = {value = 5, priority = priority.high};
+    growth = {0, '1/s'};
+  end
+  equations
+    let
+      free = 1 - used;          % Uses what comes next
+      used = n/room;
+    in
+      let
+        pace = r*free;
+      in
+        growth == pace*n;
+      end
+      der(n) == growth;
+    end
+  end
+end

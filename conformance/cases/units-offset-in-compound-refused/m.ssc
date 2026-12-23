@@ -1,0 +1,11 @@
+component m
+  parameters
+    G = {5, 'W/degC'};
+  end
+  variables
+    Q = {0, 'W'};
+  end
+  equations
+    Q == G*{3, 'K'};
+  end
+end

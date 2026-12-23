@@ -1,0 +1,18 @@
+description = "The first coordinate runs along the columns of the values and the second along the rows"
+features = ["table-lookup-1-d-to-4-d"]
+component = "m"
+
+[stimulus]
+stop_time = 3.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "manufactured", derivation = "Between the points of a grid the method is linear in each coordinate, so it returns 1 + 2 a + 3 b + 4 a b exactly; a = t, b = 2 - t/2" }
+
+[reference.signals]
+"y" = "1 + 2*t + 3*(2 - t/2) + 4*t*(2 - t/2)"

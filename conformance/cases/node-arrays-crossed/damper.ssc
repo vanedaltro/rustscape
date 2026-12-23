@@ -1,0 +1,8 @@
+component damper < foundation.mechanical.rotational.branch
+  parameters
+    d = {1, 'N*m*s/rad'};
+  end
+  equations
+    t == d*w;
+  end
+end

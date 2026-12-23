@@ -1,0 +1,5 @@
+component m
+  components
+    p = drives.pump;
+  end
+end

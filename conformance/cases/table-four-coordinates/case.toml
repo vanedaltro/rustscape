@@ -1,0 +1,18 @@
+description = "A table with four coordinates"
+features = ["table-lookup-1-d-to-4-d"]
+component = "m"
+
+[stimulus]
+stop_time = 1.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "manufactured", derivation = "Exact for products of the coordinates (s, s/2, 1 - s, 1/4): s + s + 3 (1 - s) + 1 + 16 s (s/2) (1 - s)/4" }
+
+[reference.signals]
+"y" = "4 - t + 2*t^2*(1 - t)"

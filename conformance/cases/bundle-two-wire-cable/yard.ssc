@@ -1,0 +1,14 @@
+component yard
+% Coil at the end of a two-wire cable
+
+  components
+    supply = cabinet;
+    line = cable;
+    magnet = coil;
+  end
+
+  connections
+    connect(supply.out, line.near);
+    connect(line.far, magnet.terminals);
+  end
+end

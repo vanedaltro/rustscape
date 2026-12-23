@@ -1,0 +1,12 @@
+component m
+  variables
+    u = {0, 'W'};
+    E = {0, 'J'};
+    T = {0, 'K'};
+  end
+  equations
+    u == {3, 'W'}*cos(time*{2, 'rad/s'});
+    E == integ(u);
+    T == integ(u + {1, 'W'})/{5, 'J/K'};
+  end
+end

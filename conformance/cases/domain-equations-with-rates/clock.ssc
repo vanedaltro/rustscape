@@ -1,0 +1,10 @@
+component clock
+% Balance wheel on a spiral spring
+  components
+    wheel = inertia;
+    spiral = spring;
+  end
+  connections
+    connect(wheel.r, spiral.r);
+  end
+end

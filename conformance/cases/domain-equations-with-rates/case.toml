@@ -1,0 +1,19 @@
+description = "A domain relates angle and speed, so that components can use both"
+features = ["domain-equations"]
+component = "clock"
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 0.0002
+relative = 0.0001
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "An oscillation with sqrt(4/0.25) = 4 rad/s that starts at rest from 0.5 rad" }
+
+[reference.signals]
+"spiral.phi" = "0.5*cos(4*t)"
+"wheel.w" = "-2*sin(4*t)"

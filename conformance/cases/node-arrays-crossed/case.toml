@@ -1,0 +1,21 @@
+description = "Nodes are arranged like numbers before they are connected"
+features = ["arrays-of-nodes"]
+component = "m"
+
+[stimulus]
+stop_time = 1.0
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 3
+origin = { method = "closed-form", derivation = "Brake 1 turns with drive 3, brake 2 with drive 1 and brake 3 with drive 2: 1*30, 2*10 and 3*20 N m" }
+
+[reference.signals]
+"brake(1).t" = "30"
+"brake(2).t" = "20"
+"brake(3).t" = "60"
+"drive(2).t" = "60"

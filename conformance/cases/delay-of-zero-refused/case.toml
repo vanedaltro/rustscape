@@ -1,0 +1,12 @@
+description = "A delay must be longer than zero"
+features = ["delays"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "invalid-time"
+place = "m.ssc:6"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/events.md, values from the past: a delay must be longer than zero" }

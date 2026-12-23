@@ -1,0 +1,8 @@
+domain wires
+% Two conductors that are laid together
+
+  nodes
+    live = foundation.electrical.electrical;
+    back = foundation.electrical.electrical;
+  end
+end

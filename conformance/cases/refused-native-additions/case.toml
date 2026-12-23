@@ -1,0 +1,13 @@
+description = "An addition of Scape in an .ssc file is refused with the advice to rename the file"
+features = ["component-and-domain-files-namespaces-imports"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "scape-only"
+place = "m.ssc:1"
+contains = [".scape"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/grammar.md, profiles: an addition in a compatible file is an error that suggests the ending .scape" }

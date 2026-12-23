@@ -1,0 +1,12 @@
+domain heat
+% Heat
+% Bodies in contact share a temperature, and heat flows add up to zero.
+
+  variables
+    T = {293.15, 'K'};
+  end
+
+  variables (Balancing = true)
+    Q = {0, 'W'};
+  end
+end

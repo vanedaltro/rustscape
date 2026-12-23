@@ -1,0 +1,11 @@
+component cloth
+  parameters
+    c = {31.36, 'N*s^2/m^2'};
+  end
+  variables
+    v = {0, 'm/s'};
+  end
+  intermediates
+    pull = c*v*abs(v);
+  end
+end

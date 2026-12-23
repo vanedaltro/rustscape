@@ -1,0 +1,5 @@
+component store
+  components
+    battery = cell;
+  end
+end

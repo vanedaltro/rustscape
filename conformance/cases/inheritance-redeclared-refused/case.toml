@@ -1,0 +1,12 @@
+description = "An inherited member cannot be declared again"
+features = ["inheritance-with-overrides-enumerations"]
+component = "child"
+
+[[messages]]
+severity = "error"
+code = "duplicate-name"
+place = "child.ssc:3"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, extending a component: an inherited member cannot be declared again" }

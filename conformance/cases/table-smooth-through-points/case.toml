@@ -1,0 +1,15 @@
+description = "Smooth curves pass through the data, and a straight row of points stays straight"
+features = ["table-lookup-1-d-to-4-d"]
+component = "m"
+
+[stimulus]
+stop_time = 4.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "csv"
+file = "reference.csv"
+origin = { method = "manufactured", derivation = "Compared at the points of the table, which every interpolation meets, whatever it does between them" }

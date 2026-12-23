@@ -1,0 +1,22 @@
+domain gas
+% Ideal gas at one temperature
+
+  parameters
+    R = {250, 'J/(kg*K)'};
+    T = {400, 'K'};
+  end
+  variables
+    p = {1, 'bar'};
+    rho = {1, 'kg/m^3'};
+  end
+  variables (Balancing = true)
+    m = {0, 'kg/s'};
+  end
+  intermediates
+    c2 = R*T;
+  end
+  equations
+    p == rho*c2;
+    assert(p > {0, 'Pa'}, 'the pressure must stay positive');
+  end
+end

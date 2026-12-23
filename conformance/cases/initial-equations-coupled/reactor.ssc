@@ -1,0 +1,14 @@
+component reactor
+  variables
+    a = {value = 4, priority = priority.none};
+    b = {value = 1, priority = priority.none};
+  end
+  equations
+    der(a) == -a*{1, '1/s'};
+    der(b) == -b*{2, '1/s'};
+  end
+  equations (Initial = true)
+    a*b == 6;
+    a - b == 1;
+  end
+end

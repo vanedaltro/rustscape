@@ -1,0 +1,15 @@
+component m
+% Dead zone around zero with a width of two
+
+  parameters
+    shift = [0, 3; -2, 0.5];
+  end
+  variables
+    u = zeros(2, 2);
+    y = zeros(2, 2);
+  end
+  equations
+    u == shift + sin(time*{1, 'rad/s'});
+    y == .if u > 1, u - 1 .elseif u < -1, u + 1 .else 0 .end;
+  end
+end

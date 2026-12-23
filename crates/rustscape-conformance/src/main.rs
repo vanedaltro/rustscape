@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use rustscape_conformance::engine::Engine;
+use rustscape_conformance::engine::{RustModels, TextModels};
 use rustscape_conformance::report::{Report, describe};
 use rustscape_conformance::suite::{Runner, load_cases, load_features, run_cases};
 
@@ -31,7 +31,7 @@ fn main() -> ExitCode {
 
 /// Returns whether every case that ran has passed.
 fn run(suite: &Path, output: &Path) -> Result<bool, Vec<String>> {
-    let runners: [&dyn Runner; 1] = [&Engine];
+    let runners: [&dyn Runner; 2] = [&RustModels, &TextModels];
 
     let features = load_features(&suite.join("features.toml")).map_err(|e| vec![e])?;
     let cases = load_cases(&suite.join("cases"), &features)?;

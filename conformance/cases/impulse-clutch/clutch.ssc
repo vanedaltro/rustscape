@@ -1,0 +1,21 @@
+component clutch < foundation.mechanical.rotational.branch
+  modecharts
+    plates = modechart
+      modes
+        mode APART
+          equations
+            t == {0, 'N*m'};
+          end
+        end
+        mode LOCKED
+          equations
+            w == {0, 'rad/s'};
+          end
+        end
+      end
+      transitions
+        APART -> LOCKED : time > {1, 's'};
+      end
+    end
+  end
+end

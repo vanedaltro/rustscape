@@ -1,0 +1,14 @@
+description = "A block diagram cannot serve as a component"
+features = ["slx-models-and-protected-files"]
+component = "m"
+stand_ins = ["drives/pump.slx"]
+
+[[messages]]
+severity = "error"
+code = "unknown-name"
+place = "m.ssc:3"
+contains = ["docs/compatibility.md"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/compatibility.md lists it as not planned; the error names it and points at the matrix" }

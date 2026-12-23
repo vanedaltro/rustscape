@@ -1,0 +1,20 @@
+component m
+  for k = 1:3
+    nodes
+      n(k) = foundation.mechanical.rotational.rotational;
+    end
+    components
+      drive(k) = motor(w0 = {10*k, 'rad/s'});
+      brake(k) = damper(d = {k, 'N*m*s/rad'});
+    end
+  end
+  connections
+    connect([drive.S], n);
+    connect([n(3), n(1), n(2)], [brake.R]);
+    connect(repmat(fixed, 1, 3), [brake.C]);
+    connect(fixed, *);
+  end
+  nodes
+    fixed = foundation.mechanical.rotational.rotational;
+  end
+end

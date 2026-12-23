@@ -1,0 +1,20 @@
+description = "A parameter of each copy decides whether it has another port, part and equation"
+features = ["composite-components-arrays-loops-conditional-sections"]
+component = "house"
+
+[stimulus]
+stop_time = 12.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "Without the duct 100 J/K cool through 10 W/K, with it through 40 W/K" }
+
+[reference.signals]
+"new.T" = "20*exp(-t/10)"
+"old.T" = "20*exp(-0.4*t)"
+"old.shaft.Q" = "600*exp(-0.4*t)"

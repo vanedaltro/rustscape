@@ -1,0 +1,13 @@
+description = "A ramp that ends at two seconds"
+features = ["alpha"]
+component = "m"
+
+[[messages]]
+severity = "error"
+place = "m.ssc:10"
+contains = ["too large"]
+
+[reference]
+kind = "error"
+
+origin = { method = "closed-form", derivation = "The ramp passes two at two seconds" }

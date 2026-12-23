@@ -1,0 +1,22 @@
+component bead
+% A bead slides on a ring without friction or weight
+
+  parameters
+    m = {0.5, 'kg'};
+    r = {2, 'm'};
+  end
+  variables
+    x = {value = {2, 'm'}, priority = priority.high};
+    y = {value = {0, 'm'}, priority = priority.low};
+    vx = {0, 'm/s'};
+    vy = {value = {3, 'm/s'}, priority = priority.high};
+    k = {0, 'N/m'};
+  end
+  equations
+    der(x) == vx;
+    der(y) == vy;
+    m*der(vx) == -k*x;
+    m*der(vy) == -k*y;
+    x^2 + y^2 == r^2;
+  end
+end

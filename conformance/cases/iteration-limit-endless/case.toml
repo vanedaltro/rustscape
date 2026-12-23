@@ -1,0 +1,24 @@
+description = "Two events that cause each other without end stop the run at their moment"
+features = ["event-iteration-limit", "events-event-variables-start-event"]
+own_rule = "The guides say that endless switching ends in an error, but not after how many rounds. The limit is a setting of ours, 1000 unless changed"
+component = "m"
+
+[[messages]]
+severity = "error"
+contains = ["m.ssc:7"]
+
+[stimulus]
+stop_time = 3.0
+
+[solver]
+micro_step_limit = 40
+max_step = 0.001
+
+[tolerance]
+absolute = 0.001
+relative = 0.0
+
+[reference]
+kind = "error"
+time = 2.0
+origin = { method = "closed-form", derivation = "From 2 s on, a passes b, then b passes a, and so on without any time between them. The results end one step of at most 1 ms before" }

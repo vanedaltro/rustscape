@@ -1,0 +1,24 @@
+component cable
+  parameters
+    n = 2;
+  end
+  for k = 1:n
+    nodes
+      a(k) = foundation.electrical.electrical;
+      b(k) = foundation.electrical.electrical;
+    end
+    components
+      wire(k) = foundation.electrical.elements.resistor(R = {2, 'Ohm'});
+    end
+  end
+  connections
+    connect(a, [wire.p]);
+    connect([wire.n], b);
+  end
+  variables
+    heat = {0, 'W'};
+  end
+  equations
+    heat == sum([wire.v].*[wire.i]);
+  end
+end

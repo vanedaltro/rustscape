@@ -1,0 +1,20 @@
+component tank
+% Keeps the pressure and says which oil is in the network
+
+  parameters
+    p0 = {1, 'bar'};
+    viscosity = {0.1, 'Pa*s'};
+  end
+  nodes
+    a = oil(mu = viscosity);
+  end
+  variables
+    q = {0, 'm^3/s'};
+  end
+  branches
+    q : a.q -> *;
+  end
+  equations
+    a.p == p0;
+  end
+end

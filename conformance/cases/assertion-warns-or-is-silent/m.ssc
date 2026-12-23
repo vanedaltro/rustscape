@@ -1,0 +1,12 @@
+import simscape.enum.assert.action;
+
+component m
+  variables
+    T = {value = {300, 'K'}, priority = priority.high};
+  end
+  equations
+    der(T) == {10, 'K/s'};
+    assert(T < {320, 'K'}, 'getting hot', Action = action.warn);
+    assert(T < {310, 'K'}, 'nobody should see this', Action = action.none);
+  end
+end

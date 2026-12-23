@@ -1,0 +1,21 @@
+description = "Parameters in any order follow a changed one, and a list receives several results"
+features = ["parameters-variables-inputs-outputs-nodes"]
+component = "cask"
+
+[stimulus]
+stop_time = 20.0
+overrides = { width = "80 cm" }
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "With a width of 80 cm the cask holds pi * 0.4^2 * 0.5 m^3; 0.01 m^3 arrive each second. The matrix has 2 rows and 3 columns" }
+
+[reference.signals]
+"filled" = "0.01*t"
+"share" = "0.01*t/(pi*0.08)"
+"shape" = "23"

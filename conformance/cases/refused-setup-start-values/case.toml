@@ -1,0 +1,13 @@
+description = "A setup function that sets start values is refused with the advice to declare them"
+features = ["setup-section"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "obsolete"
+place = "m.ssc:8"
+contains = ["initial targets", "docs/compatibility.md"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/compatibility.md lists it as not planned; the error names it and points at the matrix" }

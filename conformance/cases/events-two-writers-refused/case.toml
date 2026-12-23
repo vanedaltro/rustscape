@@ -1,0 +1,13 @@
+description = "Two separate events that set one variable are refused"
+features = ["events-event-variables-start-event"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "conflicting-events"
+place = "m.ssc:7"
+contains = ["m.ssc:10"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/events.md, what an event does: two separate events may not assign one variable, and the error shows both places" }

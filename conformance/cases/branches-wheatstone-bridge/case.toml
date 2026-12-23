@@ -1,0 +1,21 @@
+description = "Currents divide in a bridge that is out of balance"
+features = ["branches-and-connections"]
+component = "bridge"
+
+[stimulus]
+stop_time = 1.0
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 3
+origin = { method = "closed-form", derivation = "By symmetry the two middle nodes add up to 10 V. Kirchhoff at the first one: 10 - a = a/2 + (2 a - 10), so a = 40/7 V. The bridge carries 10/7 A and the battery 30/7 + 20/7" }
+
+[reference.signals]
+"middle.i" = "10/7"
+"a2.v" = "40/7"
+"b2.v" = "30/7"
+"battery.i" = "-50/7"

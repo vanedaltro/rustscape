@@ -1,0 +1,40 @@
+component ball
+  parameters
+    g = {8, 'm/s^2'};
+    keep = 0.75;
+  end
+  variables
+    h = {value = {4, 'm'}, priority = priority.high};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  variables (Event = true)
+    after = {0, 'm/s'};
+    hits = 0;
+  end
+  modecharts
+    motion = modechart
+      modes
+        mode AIR
+          equations
+            der(v) == -g;
+          end
+        end
+        mode FLOOR
+          entry
+            after = -keep*v;
+            hits = hits + 1;
+          end
+          equations
+            v == after;
+          end
+        end
+      end
+      transitions
+        AIR -> FLOOR -> AIR : h <= {0, 'm'} && v < {0, 'm/s'};
+      end
+    end
+  end
+  equations
+    der(h) == v;
+  end
+end

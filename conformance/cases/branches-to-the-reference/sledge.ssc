@@ -1,0 +1,28 @@
+component sledge
+  nodes
+    hook = foundation.mechanical.translational.translational;
+  end
+  parameters
+    m = {4, 'kg'};
+    b = {2, 'N*s/m'};
+  end
+  variables
+    push = {0, 'N'};
+    slide = {0, 'N'};
+    inertia = {0, 'N'};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+    x = {value = {0, 'm'}, priority = priority.high};
+  end
+  branches
+    push : * -> hook.f;
+    slide : hook.f -> *;
+    inertia : hook.f -> *;
+  end
+  equations
+    push == {6, 'N'};
+    v == hook.v;
+    slide == b*v;
+    inertia == m*der(v);
+    der(x) == v;
+  end
+end

@@ -1,0 +1,21 @@
+description = "Parameters choose the first mode, and a transition that is possible at once is taken before time runs"
+features = ["mode-charts-entry-actions"]
+component = "m"
+
+[stimulus]
+stop_time = 3.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "Three copies stay in different modes with the slopes 1, 10 and 0" }
+
+[reference.signals]
+"plain.x" = "t"
+"chosen.x" = "10*t"
+"moved.x" = "0"
+"moved.state" = "2"

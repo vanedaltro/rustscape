@@ -1,0 +1,12 @@
+description = "An element-wise conditional without .else is refused"
+features = ["element-wise-conditionals"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "missing-else"
+place = "m.ssc:6"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, equations: the element-wise conditional needs an .else" }

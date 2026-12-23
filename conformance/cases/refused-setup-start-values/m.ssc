@@ -1,0 +1,14 @@
+component m
+  parameters
+    first = {4, 'm'};
+  end
+  variables
+    x = {0, 'm'};
+  end
+  function setup
+    x = first;
+  end
+  equations
+    der(x) == {1, 'm/s'};
+  end
+end

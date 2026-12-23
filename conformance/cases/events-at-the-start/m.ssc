@@ -1,0 +1,20 @@
+component m
+  variables
+    x = {value = {7, 'm'}, priority = priority.high};
+    y = {0, 'm'};
+  end
+  variables (Event = true)
+    first = {0, 'm'};
+    starts = 0;
+  end
+  events
+    when initialevent
+      first = y;
+      starts = starts + 1;
+    end
+  end
+  equations
+    der(x) == {-1, 'm/s'};
+    y == 2*x;
+  end
+end

@@ -1,0 +1,13 @@
+description = "A MATLAB function that is not on the list is refused"
+features = ["matlab-declaration-functions"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "unknown-name"
+place = "m.ssc:3"
+contains = ["fzero", "docs/compatibility.md"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/compatibility.md lists it as not planned; the error names it and points at the matrix" }

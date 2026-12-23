@@ -1,0 +1,18 @@
+description = "An equation determines the argument of a function, whose value has two ranges"
+features = ["main-and-local-functions"]
+component = "m"
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 41
+origin = { method = "closed-form", derivation = "Up to 4 Pa the flow is dp/2, so dp = 2 t until t = 2; then sqrt(4 dp)/2 = t gives dp = t^2" }
+
+[reference.signals]
+"dp" = "max(2*min(t, 2), t^2*step(t - 2))"

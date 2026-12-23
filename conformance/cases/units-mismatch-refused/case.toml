@@ -1,0 +1,12 @@
+description = "Quantities of different kinds cannot be equated"
+features = ["units-on-values-automatic-conversion"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "unit-mismatch"
+place = "m.ssc:9"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, units and sizes: adding quantities of different kinds is an error" }

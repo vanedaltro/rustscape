@@ -1,0 +1,9 @@
+domain socket
+% Contacts and the seat of a component
+
+  nodes
+    p = foundation.electrical.electrical;
+    n = foundation.electrical.electrical;
+    seat = heat;
+  end
+end

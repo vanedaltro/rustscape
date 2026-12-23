@@ -1,0 +1,19 @@
+description = "An integrator starts again at each full unit while another state goes on"
+features = ["state-resets-through-a-pass-through-mode"]
+component = "m"
+
+[stimulus]
+stop_time = 3.1
+
+[tolerance]
+absolute = 1e-05
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 62
+origin = { method = "closed-form", derivation = "x = 0.5 + 2 t without its whole part. Its integral grows by 1/4 in each full period of half a second; within one it is x^2/4, less the part 1/16 before the start" }
+
+[reference.signals]
+"x" = "0.5 + 2*t - floor(0.5 + 2*t)"
+"y" = "floor(0.5 + 2*t)/4 + (0.5 + 2*t - floor(0.5 + 2*t))^2/4 - 1/16"

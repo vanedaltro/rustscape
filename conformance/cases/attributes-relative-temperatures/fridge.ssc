@@ -1,0 +1,17 @@
+component fridge
+  parameters
+    room = {25, 'degC'};
+  end
+  parameters (Conversion = relative)
+    rise = {5, 'degC'};
+    drop = {9, 'degF'};
+  end
+  variables
+    hot = {0, 'K'};
+    cold = {0, 'K'};
+  end
+  equations
+    hot == room + rise;
+    cold == room - drop;
+  end
+end

@@ -1,0 +1,17 @@
+component motor
+  parameters
+    w0 = {1, 'rad/s'};
+  end
+  nodes
+    S = foundation.mechanical.rotational.rotational;
+  end
+  variables
+    t = {0, 'N*m'};
+  end
+  branches
+    t : * -> S.t;
+  end
+  equations
+    S.w == w0;
+  end
+end

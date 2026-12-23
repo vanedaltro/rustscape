@@ -1,0 +1,9 @@
+domain warmth
+% Temperatures above that outside
+  variables
+    T = {0, 'K'};
+  end
+  variables (Balancing = true)
+    Q = {0, 'W'};
+  end
+end

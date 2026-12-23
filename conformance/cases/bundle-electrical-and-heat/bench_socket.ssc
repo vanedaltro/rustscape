@@ -1,0 +1,25 @@
+component bench_socket
+% Supplies 4 V and holds the part on a block of metal
+
+  nodes
+    s = socket;
+  end
+  components
+    supply = foundation.electrical.sources.dc_voltage(v0 = {4, 'V'});
+  end
+  variables
+    T = {value = {300, 'K'}, priority = priority.high};
+    Q = {0, 'W'};
+  end
+  branches
+    Q : s.seat.Q -> *;
+  end
+  connections
+    connect(supply.p, s.p);
+    connect(supply.n, s.n, *);
+  end
+  equations
+    T == s.seat.T;
+    Q == {0.5, 'J/K'}*der(T);
+  end
+end

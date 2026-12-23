@@ -1,0 +1,11 @@
+component m
+  parameters
+    v = {3, 'm/s'};
+  end
+  variables
+    x = {0, 'm'};
+  end
+  equations
+    x == v + time;
+  end
+end

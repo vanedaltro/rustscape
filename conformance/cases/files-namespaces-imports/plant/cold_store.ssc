@@ -1,0 +1,19 @@
+import thermo.parts.*;
+import thermo.sides.ambient;
+
+component cold_store
+% Cold store
+% A body behind a wall, with the parts in other namespaces.
+
+  components
+    goods = body(C = {4, 'kJ/K'});
+    panel = wall(G = {20, 'W/K'});
+    hall = ambient(T0 = {300, 'K'});
+    spare = thermo.parts.body(start = {310, 'K'});
+  end
+
+  connections
+    connect(goods.port, panel.a);
+    connect(panel.b, hall.port);
+  end
+end

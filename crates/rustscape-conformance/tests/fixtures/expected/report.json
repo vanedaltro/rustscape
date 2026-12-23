@@ -7,7 +7,9 @@
       "title": "Alpha",
       "status": "supported",
       "passed": 2,
-      "cases": 2
+      "cases": 2,
+      "own_rules": 0,
+      "refused": false
     },
     {
       "id": "beta",
@@ -15,7 +17,9 @@
       "title": "Beta",
       "status": "partial",
       "passed": 1,
-      "cases": 2
+      "cases": 2,
+      "own_rules": 0,
+      "refused": false
     },
     {
       "id": "gamma",
@@ -23,7 +27,9 @@
       "title": "Gamma",
       "status": "unsupported",
       "passed": 0,
-      "cases": 1
+      "cases": 1,
+      "own_rules": 0,
+      "refused": false
     },
     {
       "id": "delta",
@@ -31,7 +37,9 @@
       "title": "Delta",
       "status": "unverified",
       "passed": 0,
-      "cases": 1
+      "cases": 1,
+      "own_rules": 0,
+      "refused": false
     },
     {
       "id": "epsilon",
@@ -39,7 +47,9 @@
       "title": "Epsilon",
       "status": "unverified",
       "passed": 0,
-      "cases": 0
+      "cases": 0,
+      "own_rules": 0,
+      "refused": false
     }
   ],
   "cases": [
@@ -49,6 +59,7 @@
         "beta",
         "gamma"
       ],
+      "own_rule": null,
       "outcome": {
         "status": "failed",
         "violations": [
@@ -69,6 +80,7 @@
         "alpha",
         "beta"
       ],
+      "own_rule": null,
       "outcome": {
         "status": "passed",
         "largest_error": {
@@ -86,6 +98,7 @@
       "features": [
         "alpha"
       ],
+      "own_rule": null,
       "outcome": {
         "status": "passed",
         "largest_error": {
@@ -103,6 +116,7 @@
       "features": [
         "delta"
       ],
+      "own_rule": null,
       "outcome": {
         "status": "not-run"
       }

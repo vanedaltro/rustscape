@@ -1,0 +1,20 @@
+component counter
+  variables
+    wave = 0;
+    ramp = {0, 's'};
+  end
+  variables (Event = true)
+    n = 0;
+  end
+  events
+    when edge(ramp > {3.75, 's'})
+      n = 0;
+    elsewhen edge(wave > 0)
+      n = n + 1;
+    end
+  end
+  equations
+    ramp == time + {0.5, 's'};
+    wave == sin(2*pi*(time - {0.25, 's'})/{1, 's'});
+  end
+end

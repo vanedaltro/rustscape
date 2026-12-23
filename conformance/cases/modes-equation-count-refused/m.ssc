@@ -1,0 +1,21 @@
+component m
+  variables
+    y = 0;
+  end
+  modecharts
+    c = modechart
+      modes
+        mode A
+          equations
+            y == 0;
+          end
+        end
+        mode B
+        end
+      end
+      transitions
+        A -> B : time > {1, 's'};
+      end
+    end
+  end
+end

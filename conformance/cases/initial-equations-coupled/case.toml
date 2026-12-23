@@ -1,0 +1,19 @@
+description = "Two nonlinear conditions together give two start values"
+features = ["initial-equations", "priorities-nominal-values-initial-bounds"]
+component = "reactor"
+
+[stimulus]
+stop_time = 3.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "a (a - 1) = 6 gives 3 or -2; the first guess is near a = 3, b = 2. Both then decay" }
+
+[reference.signals]
+"a" = "3*exp(-t)"
+"b" = "2*exp(-2*t)"

@@ -1,0 +1,8 @@
+component pumb
+  variables
+    x = 0;
+  end
+  equations
+    x == 1;
+  end
+end

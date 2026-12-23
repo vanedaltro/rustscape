@@ -1,0 +1,15 @@
+component m
+  parameters
+    g = [0, 1];
+    [A, B, C, D] = ndgrid(g, g, g, g);
+    f = A + 2*B + 3*C + 4*D + 16*A.*B.*C.*D;
+  end
+  variables
+    s = 0;
+    y = 0;
+  end
+  equations
+    s == time/{1, 's'};
+    y == tablelookup(g, g, g, g, f, s, s/2, 1 - s, 0.25, extrapolation = error);
+  end
+end

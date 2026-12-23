@@ -1,0 +1,12 @@
+description = "A lower limit above the upper one is refused"
+features = ["priorities-nominal-values-initial-bounds"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "invalid-bounds"
+place = "m.ssc:3"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, messages: the lower limit must not be above the upper one" }

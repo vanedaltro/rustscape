@@ -1,0 +1,19 @@
+description = "A family of three generations changes a parameter, a start value and an intermediate"
+features = ["inheritance-with-overrides-enumerations"]
+component = "racer"
+
+[stimulus]
+stop_time = 4.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "7 - (1 + 2) = 4 N accelerate 2 kg from 5 m/s" }
+
+[reference.signals]
+"v" = "5 + 2*t"
+"f" = "4"

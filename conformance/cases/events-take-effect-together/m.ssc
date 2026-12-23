@@ -1,0 +1,20 @@
+component m
+  variables
+    x = {value = 0, priority = priority.high};
+  end
+  variables (Event = true)
+    a = 1;
+    b = 10;
+    pair = [3, 4];
+  end
+  events
+    when edge(time > {1, 's'}) || edge(time > {2, 's'}) || edge(time > {3, 's'})
+      a = b;
+      b = a + b;
+      pair = [pair(2), pair(1)];
+    end
+  end
+  equations
+    der(x) == a*{1, '1/s'};
+  end
+end

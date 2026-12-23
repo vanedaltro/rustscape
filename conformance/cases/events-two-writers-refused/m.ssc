@@ -1,0 +1,13 @@
+component m
+  variables (Event = true)
+    n = 0;
+  end
+  events
+    when edge(time > {1, 's'})
+      n = 1;
+    end
+    when edge(time > {2, 's'})
+      n = 2;
+    end
+  end
+end

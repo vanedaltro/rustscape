@@ -1,0 +1,5 @@
+component m
+  components
+    p = pump;
+  end
+end

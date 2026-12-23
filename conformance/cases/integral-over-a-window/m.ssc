@@ -1,0 +1,13 @@
+component m
+  parameters
+    window = {2, 's'};
+  end
+  variables
+    u = {[0, 0], 'V'};
+    mean_u = {[0, 0], 'V'};
+  end
+  equations
+    u == [{3, 'V'}, {1, 'V/s'}*time];
+    mean_u == integ(u, window)/window;
+  end
+end

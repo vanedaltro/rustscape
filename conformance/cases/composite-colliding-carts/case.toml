@@ -1,0 +1,20 @@
+description = "A buffer between two carts makes them oscillate against each other while their centre moves on"
+features = ["composite-components-arrays-loops-conditional-sections", "branches-and-connections"]
+component = "track"
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 0.0002
+relative = 0.0001
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "The centre moves with 1 m/s. The reduced mass is 2/3 kg, so the distance oscillates with sqrt(6*3/2) = 3 rad/s and the speed 3 m/s, of which the left cart has 2/3 and the right one 1/3" }
+
+[reference.signals]
+"buffer.x" = "sin(3*t)"
+"left.v" = "1 + 2*cos(3*t)"
+"right.v" = "1 - cos(3*t)"

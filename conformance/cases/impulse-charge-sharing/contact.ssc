@@ -1,0 +1,21 @@
+component contact < foundation.electrical.branch
+  modecharts
+    state = modechart
+      modes
+        mode OPEN
+          equations
+            i == {0, 'A'};
+          end
+        end
+        mode CLOSED
+          equations
+            v == {0, 'V'};
+          end
+        end
+      end
+      transitions
+        OPEN -> CLOSED : time > {2, 'ms'};
+      end
+    end
+  end
+end

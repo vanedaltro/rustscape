@@ -1,0 +1,26 @@
+description = "Protected members serve a descendant, private names are free again, and hints without effect give notes"
+features = ["member-attributes-and-access-control", "inheritance-with-overrides-enumerations"]
+component = "spring_scale"
+
+[[messages]]
+severity = "note"
+code = "no-effect"
+place = "spring_scale.ssc:1"
+contains = ["CompileReuse"]
+
+[stimulus]
+stop_time = 2.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "x = 50 t / 1000, shown with 2 mm more; the private slack of the parent stays 100 m" }
+
+[reference.signals]
+"x" = "0.05*t"
+"shown" = "0.05*t + 0.002"
+"unused" = "100"

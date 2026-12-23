@@ -1,0 +1,13 @@
+description = "A name that two imports supply is refused where it is used"
+features = ["component-and-domain-files-namespaces-imports"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "ambiguous-name"
+place = "m.ssc:6"
+contains = ["metric", "imperial"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, files and names: two imports with different things of one name are an error where the name is used, and the message lists both" }

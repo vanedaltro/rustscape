@@ -1,0 +1,11 @@
+component parent
+  parameters
+    a = 1;
+  end
+  variables
+    x = 0;
+  end
+  equations
+    x == a;
+  end
+end

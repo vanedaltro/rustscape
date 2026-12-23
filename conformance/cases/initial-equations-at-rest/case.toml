@@ -1,0 +1,18 @@
+description = "A run starts where a rate is zero, which gives the start value"
+features = ["initial-equations"]
+component = "m"
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "With der(x) = 0 at the start, x(0) = 3. The complete solution is x = 2 + t + exp(-t), as can be seen by putting it into the equation" }
+
+[reference.signals]
+"x" = "2 + t + exp(-t)"

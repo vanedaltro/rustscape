@@ -1,0 +1,14 @@
+component m
+  parameters
+    a = [0, 1, 3];
+    b = [0, 2];
+    % 1 + 2 a + 3 b + 4 a b at each pair of points
+    f = [1, 7; 3, 17; 7, 37];
+  end
+  variables
+    y = 0;
+  end
+  equations
+    y == tablelookup(a, b, f, time/{1, 's'}, 2 - time/{2, 's'});
+  end
+end

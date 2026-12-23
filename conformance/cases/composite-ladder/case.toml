@@ -1,0 +1,23 @@
+description = "A loop builds a chain of parts whose length is a parameter"
+features = ["composite-components-arrays-loops-conditional-sections"]
+component = "ladder"
+
+[stimulus]
+stop_time = 1.0
+overrides = { n = "5" }
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 3
+origin = { method = "closed-form", derivation = "With five resistors of 1 to 5 Ohm in series, 12 V drive 0.8 A; the drops add up to the supply" }
+
+[reference.signals]
+"source.i" = "-0.8"
+"r(2).v" = "1.6"
+"r(5).v" = "4"
+"total" = "12"
+"largest" = "4"

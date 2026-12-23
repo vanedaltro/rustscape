@@ -1,0 +1,14 @@
+component m
+  variables
+    x = 0;
+    y = 0;
+  end
+  equations
+    if time > {1, 's'}
+      x == 1;
+      y == 2;
+    else
+      x == 0;
+    end
+  end
+end

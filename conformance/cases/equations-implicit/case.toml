@@ -1,0 +1,19 @@
+description = "An equation is solved for whatever is unknown, also if that needs iteration"
+features = ["equations-let-intermediates-conditionals"]
+component = "m"
+
+[stimulus]
+stop_time = 6.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "manufactured", derivation = "Both left sides rise all the way, so x = t and y = sin t are the only solutions; they were chosen first" }
+
+[reference.signals]
+"x" = "t"
+"y" = "sin(t)"

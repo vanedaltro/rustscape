@@ -1,0 +1,19 @@
+import foundation.electrical.elements.*;
+
+component bridge
+  components
+    battery = foundation.electrical.sources.dc_voltage(v0 = {10, 'V'});
+    a1 = resistor(R = {1, 'Ohm'});
+    a2 = resistor(R = {2, 'Ohm'});
+    b1 = resistor(R = {2, 'Ohm'});
+    b2 = resistor(R = {1, 'Ohm'});
+    middle = resistor(R = {1, 'Ohm'});
+    ground = reference;
+  end
+  connections
+    connect(battery.p, a1.p, b1.p);
+    connect(a1.n, a2.p, middle.p);
+    connect(b1.n, b2.p, middle.n);
+    connect(battery.n, a2.n, b2.n, ground.V);
+  end
+end

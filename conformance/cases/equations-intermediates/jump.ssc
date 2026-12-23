@@ -1,0 +1,22 @@
+component jump
+  components
+    canopy = cloth;
+  end
+  parameters
+    m = {80, 'kg'};
+    g = {9.8, 'm/s^2'};
+  end
+  variables
+    v = {value = {0, 'm/s'}, priority = priority.high};
+    ratio = 0;
+  end
+  intermediates
+    weight = m*g;
+    net = weight - canopy.pull;
+  end
+  equations
+    canopy.v == v;
+    m*der(v) == net;
+    ratio == canopy.pull/weight;
+  end
+end

@@ -1,0 +1,22 @@
+description = "Two turning discs lock, and their angular momentum stays"
+features = ["impulse-propagation", "mode-charts-entry-actions"]
+component = "coupling"
+
+[stimulus]
+stop_time = 2.0
+
+[solver]
+conserve_impulses = true
+
+[tolerance]
+absolute = 1e-07
+relative = 1e-08
+
+[reference]
+kind = "closed-form"
+samples = 20
+origin = { method = "closed-form", derivation = "Before: 2*30 - 1*6 = 54 N m s. Locked, 3 kg m^2 turn with 18 rad/s" }
+
+[reference.signals]
+"first.w" = "30 - 12*step(t - 1)"
+"second.w" = "-6 + 24*step(t - 1)"

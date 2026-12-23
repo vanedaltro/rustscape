@@ -4,18 +4,18 @@ Platform: test-platform
 
 ## First area
 
-| Feature | Status | Cases passing |
-|---|---|---|
-| Alpha | supported | 2/2 |
-| Beta | partial | 1/2 |
+| Feature | Status | Cases passing | Notes |
+|---|---|---|---|
+| Alpha | supported | 2/2 |  |
+| Beta | partial | 1/2 |  |
 
 ## Second area
 
-| Feature | Status | Cases passing |
-|---|---|---|
-| Gamma | unsupported | 0/1 |
-| Delta | unverified | 0/1 |
-| Epsilon | unverified | 0/0 |
+| Feature | Status | Cases passing | Notes |
+|---|---|---|---|
+| Gamma | unsupported | 0/1 |  |
+| Delta | unverified | 0/1 |  |
+| Epsilon | unverified | 0/0 |  |
 
 ## Cases
 

@@ -1,0 +1,16 @@
+component press
+% Sets a pressure, but says nothing about the oil
+
+  nodes
+    a = oil;
+  end
+  variables
+    q = {0, 'm^3/s'};
+  end
+  branches
+    q : a.q -> *;
+  end
+  equations
+    a.p == {1, 'bar'};
+  end
+end

@@ -1,0 +1,35 @@
+component boiler
+  parameters
+    low = {330, 'K'};
+    high = {340, 'K'};
+  end
+  variables
+    T = {value = {330, 'K'}, priority = priority.high};
+  end
+  variables (Event = true)
+    starts = 0;
+  end
+  modecharts (ExternalAccess = observe)
+    burner = modechart
+      modes
+        mode ON
+          entry
+            starts = starts + 1;
+          end
+          equations
+            der(T) == {5, 'K/s'};
+          end
+        end
+        mode OFF
+          equations
+            der(T) == {-2, 'K/s'};
+          end
+        end
+      end
+      transitions
+        ON -> OFF : T >= high;
+        OFF -> ON : T <= low;
+      end
+    end
+  end
+end

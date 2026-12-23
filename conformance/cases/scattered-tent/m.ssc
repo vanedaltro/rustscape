@@ -1,0 +1,10 @@
+component m
+  variables
+    y = 0;
+    s = 0;
+  end
+  equations
+    s == time/{1, 's'};
+    y == scatteredlookup([0, 4, 0, 1], [0, 0, 4, 1], [0, 0, 0, 1], s, s);
+  end
+end

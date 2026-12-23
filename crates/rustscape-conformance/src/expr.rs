@@ -17,6 +17,7 @@ enum Node {
     Negate(Box<Node>),
     Binary(char, Box<Node>, Box<Node>),
     Call(fn(f64) -> f64, Box<Node>),
+    Pair(fn(f64, f64) -> f64, Box<Node>, Box<Node>),
 }
 
 impl Expr {
@@ -49,6 +50,9 @@ impl Node {
             Self::Variable(name) => parameters.get(name).copied().unwrap_or(f64::NAN),
             Self::Negate(inner) => -inner.evaluate(t, parameters),
             Self::Call(function, inner) => function(inner.evaluate(t, parameters)),
+            Self::Pair(function, left, right) => {
+                function(left.evaluate(t, parameters), right.evaluate(t, parameters))
+            }
             Self::Binary(operator, left, right) => {
                 let (left, right) = (left.evaluate(t, parameters), right.evaluate(t, parameters));
                 match operator {
@@ -154,6 +158,19 @@ impl Parser<'_> {
         Ok(inner)
     }
 
+    fn pair(&mut self) -> Result<(Node, Node), String> {
+        self.take(&['(']);
+        let left = self.sum()?;
+        if self.take(&[',']).is_none() {
+            return Err(self.error("expected `,`"));
+        }
+        let right = self.sum()?;
+        if self.take(&[')']).is_none() {
+            return Err(self.error("expected `)`"));
+        }
+        Ok((left, right))
+    }
+
     fn number(&mut self) -> Result<Node, String> {
         let mut text = self.take_while(|c| c.is_ascii_digit() || c == '.');
         if self.rest().starts_with(['e', 'E']) {
@@ -170,6 +187,15 @@ impl Parser<'_> {
     fn name(&mut self) -> Result<Node, String> {
         let name = self.take_while(|c| c.is_ascii_alphanumeric() || c == '_');
         if self.peek() == Some('(') {
+            let pair: Option<fn(f64, f64) -> f64> = match name.as_str() {
+                "min" => Some(f64::min),
+                "max" => Some(f64::max),
+                _ => None,
+            };
+            if let Some(function) = pair {
+                let (left, right) = self.pair()?;
+                return Ok(Node::Pair(function, Box::new(left), Box::new(right)));
+            }
             let function: fn(f64) -> f64 = match name.as_str() {
                 "sin" => f64::sin,
                 "cos" => f64::cos,
@@ -181,6 +207,9 @@ impl Parser<'_> {
                 "ln" => f64::ln,
                 "sqrt" => f64::sqrt,
                 "abs" => f64::abs,
+                "atan" => f64::atan,
+                "floor" => f64::floor,
+                "step" => |x| if x < 0.0 { 0.0 } else { 1.0 },
                 _ => return Err(self.error(&format!("unknown function `{name}`"))),
             };
             return Ok(Node::Call(function, Box::new(self.group()?)));
@@ -218,12 +247,17 @@ mod tests {
         assert_eq!(value("5 * (1 - exp(-t/tau))", 2.0), 5.0 * (1.0 - (-1.0_f64).exp()));
         assert!((value("sin(pi/2)", 0.0) - 1.0).abs() < 1e-15);
         assert_eq!(value("1.5e-3 + 2E2", 0.0), 200.0015);
+        assert_eq!(value("max(t, 1) - min(t, tau*2) + floor(t/2)", 5.0), 3.0);
+        assert_eq!(value("step(t - 1) + 2*step(1 - t) + 4*step(t - 1.5)", 1.0), 3.0);
     }
 
     #[test]
     fn rejects_malformed_input() {
         let none = BTreeMap::new();
-        for source in ["", "1 +", "(1", "1 2", "foo(1)", "speed", "1..2", "1e", "3 $ 4", "é"] {
+        for source in [
+            "", "1 +", "(1", "1 2", "foo(1)", "speed", "1..2", "1e", "3 $ 4", "é", "min(1)",
+            "max(1, 2",
+        ] {
             assert!(Expr::parse(source, &none).is_err(), "accepted `{source}`");
         }
         assert!(Expr::parse(&"(".repeat(10_000), &none).unwrap_err().contains("nested"));

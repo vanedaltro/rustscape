@@ -1,0 +1,12 @@
+description = "Nodes of different domains cannot be connected"
+features = ["branches-and-connections"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "domain-mismatch"
+place = "m.ssc:7"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md: connect joins nodes of the same domain" }

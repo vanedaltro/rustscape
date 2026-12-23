@@ -1,0 +1,20 @@
+description = "A member that may only be observed cannot be set from outside"
+features = ["member-attributes-and-access-control"]
+component = "timer"
+
+[[messages]]
+severity = "error"
+code = "access"
+contains = ["limit"]
+
+[stimulus]
+stop_time = 1.0
+overrides = { limit = "5 s" }
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, access: only members with ExternalAccess = modify can be set" }

@@ -1,0 +1,18 @@
+component conductor
+  parameters
+    G = {1, 'W/K'};
+  end
+  nodes
+    a = warmth;
+    b = warmth;
+  end
+  variables
+    Q = {0, 'W'};
+  end
+  branches
+    Q : a.Q -> b.Q;
+  end
+  equations
+    Q == G*(a.T - b.T);
+  end
+end

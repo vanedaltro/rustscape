@@ -1,0 +1,12 @@
+component m
+  parameters
+    mass = {1, 'kg'};
+  end
+  variables
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  equations
+    assert(mass > {0, 'kg'}, 'a mass is positive');
+    mass*der(v) == {1, 'N'};
+  end
+end

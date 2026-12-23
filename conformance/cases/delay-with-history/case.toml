@@ -1,0 +1,19 @@
+description = "Until the delay has passed, its history counts"
+features = ["delays"]
+component = "belt"
+
+[stimulus]
+stop_time = 4.0
+
+[tolerance]
+absolute = 0.0001
+relative = 0.0001
+
+[reference]
+kind = "closed-form"
+samples = 42
+origin = { method = "closed-form", derivation = "The delay is 1.5 s. Before that the history of 4 kg counts, or zero without one; after it (t - 0.5)^2" }
+
+[reference.signals]
+"out" = "4*(1 - step(t - 1.5)) + (t - 0.5)^2*step(t - 1.5)"
+"empty" = "(t - 0.5)^2*step(t - 1.5)"

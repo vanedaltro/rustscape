@@ -1,4 +1,6 @@
 # Features whose status is published. Keep in step with docs/compatibility.md.
+# `refused = true` marks what is not planned: its cases prove that an error
+# says so.
 
 [[feature]]
 id = "component-and-domain-files-namespaces-imports"
@@ -144,6 +146,24 @@ title = "Block annotations"
 id = "fault-annotations"
 area = "Simscape language"
 title = "Fault annotations"
+
+[[feature]]
+id = "matlab-declaration-functions"
+area = "Simscape language"
+title = "MATLAB declaration functions"
+refused = true
+
+[[feature]]
+id = "setup-section"
+area = "Simscape language"
+title = "setup section"
+refused = true
+
+[[feature]]
+id = "slx-models-and-protected-files"
+area = "Simscape language"
+title = ".slx models and protected files"
+refused = true
 
 [[feature]]
 id = "domain-electrical"

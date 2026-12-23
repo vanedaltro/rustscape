@@ -1,0 +1,18 @@
+description = "A table with three coordinates, held at its edge in the third"
+features = ["table-lookup-1-d-to-4-d"]
+component = "m"
+
+[stimulus]
+stop_time = 2.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "manufactured", derivation = "Exact for products of the coordinates: a = t, b = 1 + t, c = 2 t + 1, held at 4 from t = 1.5 on" }
+
+[reference.signals]
+"y" = "t + 10*(1 + t) + 100*min(2*t + 1, 4) + t*(1 + t)*min(2*t + 1, 4)"

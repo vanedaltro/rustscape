@@ -1,0 +1,4 @@
+import shapes.box as frame;
+
+component m
+end

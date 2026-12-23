@@ -1,0 +1,19 @@
+description = "Of two contradicting start values the more important one is met"
+features = ["priorities-nominal-values-initial-bounds"]
+component = "pair_of_tanks"
+
+[stimulus]
+stop_time = 6.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "Together the tanks have 4 m^2 and empty with the rate 2/4 per second from 5 m" }
+
+[reference.signals]
+"left" = "5*exp(-t/2)"
+"q" = "2.5*exp(-t/2)"

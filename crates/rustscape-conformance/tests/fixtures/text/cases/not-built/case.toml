@@ -1,0 +1,16 @@
+description = "A ramp that ends at two seconds"
+features = ["alpha"]
+component = "m"
+
+[stimulus]
+stop_time = 1.0
+
+[tolerance]
+absolute = 1e-6
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 5
+signals = { "x" = "t" }
+origin = { method = "closed-form", derivation = "Integral of a constant" }

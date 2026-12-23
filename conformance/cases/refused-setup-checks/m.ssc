@@ -1,0 +1,10 @@
+component m
+  parameters
+    mass = {1, 'kg'};
+  end
+  function setup
+    if mass <= 0
+      error('a mass is positive');
+    end
+  end
+end

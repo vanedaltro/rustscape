@@ -1,0 +1,15 @@
+component m
+  for k = 1:2
+    nodes
+      a(k) = foundation.electrical.electrical;
+    end
+  end
+  for k = 1:3
+    nodes
+      b(k) = foundation.electrical.electrical;
+    end
+  end
+  connections
+    connect(a, b);
+  end
+end

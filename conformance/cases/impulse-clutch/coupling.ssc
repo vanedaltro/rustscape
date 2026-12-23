@@ -1,0 +1,11 @@
+component coupling
+  components
+    first = disc(J = {2, 'kg*m^2'}, w = {value = {30, 'rad/s'}, priority = priority.high});
+    second = disc(J = {1, 'kg*m^2'}, w = {value = {-6, 'rad/s'}, priority = priority.high});
+    grip = clutch;
+  end
+  connections
+    connect(first.rim, grip.R);
+    connect(second.rim, grip.C);
+  end
+end

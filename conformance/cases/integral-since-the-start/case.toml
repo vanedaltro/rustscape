@@ -1,0 +1,22 @@
+description = "The integral of a changing value, alone and inside an equation"
+features = ["running-integrals"]
+component = "m"
+
+[stimulus]
+stop_time = 6.0
+
+[solver]
+relative_tolerance = 1e-08
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "The integral of 3 cos(2 t) is 1.5 sin(2 t)" }
+
+[reference.signals]
+"E" = "1.5*sin(2*t)"
+"T" = "(1.5*sin(2*t) + t)/5"

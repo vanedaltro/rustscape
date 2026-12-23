@@ -1,0 +1,11 @@
+component m
+  parameters
+    a = twofold(3);
+  end
+  variables
+    x = 0;
+  end
+  equations
+    x == a;
+  end
+end

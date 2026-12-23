@@ -1,0 +1,15 @@
+component m
+  parameters
+    a = {[0, 2], 'm'};
+    b = [1, 3];
+    c = [0, 1, 4];
+    % a + 10 b + 100 c + a b c, one page for each c
+    f = {cat(3, [10, 30; 12, 32], [110, 130; 114, 138], [410, 430; 420, 456]), 'W'};
+  end
+  variables
+    y = {0, 'W'};
+  end
+  equations
+    y == tablelookup(a, b, c, f, {1, 'm/s'}*time, 1 + time/{1, 's'}, 2*time/{1, 's'} + 1, extrapolation = nearest);
+  end
+end

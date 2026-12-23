@@ -1,0 +1,12 @@
+component m
+  variables
+    s = 0;
+    side = 0;
+    corner = 0;
+  end
+  equations
+    s == time/{1, 's'};
+    side == scatteredlookup([0, 2, 0, 2], [0, 0, 2, 2], [0, 2, 6, 8], s, 1, extrapolation = nearest);
+    corner == scatteredlookup([0, 2, 0, 2], [0, 0, 2, 2], [0, 2, 6, 8], 2 + s, 2 + 3*s, extrapolation = nearest);
+  end
+end

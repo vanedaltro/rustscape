@@ -1,0 +1,20 @@
+description = "A supply and a coil exchange both conductors through one node of a bundled domain"
+features = ["bundled-composite-domains", "branches-and-connections"]
+component = "yard"
+
+[stimulus]
+stop_time = 1.5
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "One loop with 24 V, 0.5 + 0.5 + 11 = 12 Ohm and 3 H: the current rises to 2 A with the time constant 0.25 s; both conductors drop 0.5 Ohm times the current" }
+
+[reference.signals]
+"magnet.i" = "2*(1 - exp(-4*t))"
+"magnet.drop" = "22 + 2*exp(-4*t)"
+"line.home.i" = "2*(1 - exp(-4*t))"

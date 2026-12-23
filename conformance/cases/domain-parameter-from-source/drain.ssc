@@ -1,0 +1,16 @@
+component drain
+% Open end
+
+  nodes
+    a = oil;
+  end
+  variables
+    q = {0, 'm^3/s'};
+  end
+  branches
+    q : a.q -> *;
+  end
+  equations
+    a.p == {0, 'Pa'};
+  end
+end

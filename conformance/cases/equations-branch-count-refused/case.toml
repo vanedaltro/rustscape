@@ -1,0 +1,12 @@
+description = "Branches with different numbers of equations are refused"
+features = ["equations-let-intermediates-conditionals"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "equation-count"
+place = "m.ssc:7"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, equations: each branch must have the same number of equations, and the error lists the number of every branch" }

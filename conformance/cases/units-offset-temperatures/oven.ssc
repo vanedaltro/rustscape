@@ -1,0 +1,19 @@
+component oven
+% An oven that loses heat to a room
+
+  parameters
+    room = {68, 'degF'};
+    set = {220, 'degC'};
+    rate = {1e-3, '1/s'};
+  end
+  variables
+    T = {value = set, priority = priority.high};
+    above = {0, 'K'};
+    warm = 0;
+  end
+  equations
+    der(T) == rate*(room - T);
+    above == T - room;
+    warm == if T > {393.15, 'K'}, 1 else 0 end;
+  end
+end

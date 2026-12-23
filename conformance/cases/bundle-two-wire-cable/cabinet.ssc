@@ -1,0 +1,12 @@
+component cabinet
+  nodes
+    out = wires;
+  end
+  components
+    battery = foundation.electrical.sources.dc_voltage(v0 = {24, 'V'});
+  end
+  connections
+    connect(battery.p, out.live);
+    connect(battery.n, out.back, *);
+  end
+end

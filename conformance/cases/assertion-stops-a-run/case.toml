@@ -1,0 +1,20 @@
+description = "A run stops at the moment at which a condition fails"
+features = ["run-time-assertions"]
+component = "store"
+
+[[messages]]
+severity = "error"
+place = "cell.ssc:7"
+contains = ["the cell is empty", "battery"]
+
+[stimulus]
+stop_time = 30.0
+
+[tolerance]
+absolute = 1e-06
+relative = 0.0
+
+[reference]
+kind = "error"
+time = 15.0
+origin = { method = "closed-form", derivation = "2 - 0.1 t reaches 0.5 at t = 15 s" }

@@ -1,0 +1,20 @@
+description = "Absolute temperatures in degC and degF mean the same as in kelvin"
+features = ["units-on-values-automatic-conversion"]
+component = "oven"
+
+[stimulus]
+stop_time = 2000.0
+
+[tolerance]
+absolute = 0.001
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "68 degF is 20 degC or 293.15 K, so the oven starts 200 K above the room and that excess decays with 1e-3 per second. It passes 120 degC, half the excess, at t = 1000 ln 2 = 693 s" }
+
+[reference.signals]
+"T" = "293.15 + 200*exp(-t/1000)"
+"above" = "200*exp(-t/1000)"
+"warm" = "step(1000*ln(2) - t)"

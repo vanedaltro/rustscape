@@ -1,0 +1,16 @@
+component belt
+  parameters
+    len = {3, 'm'};
+    speed = {2, 'm/s'};
+  end
+  variables
+    load = {0, 'kg'};
+    out = {0, 'kg'};
+    empty = {0, 'kg'};
+  end
+  equations
+    load == {1, 'kg/s^2'}*(time + {1, 's'})^2;
+    out == delay(load, len/speed, History = {4, 'kg'});
+    empty == delay(load, len/speed);
+  end
+end

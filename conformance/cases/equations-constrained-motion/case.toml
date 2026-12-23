@@ -1,0 +1,20 @@
+description = "A bead on a ring: the force follows from a constraint on positions"
+features = ["equations-let-intermediates-conditionals"]
+component = "bead"
+
+[stimulus]
+stop_time = 6.0
+
+[tolerance]
+absolute = 0.001
+relative = 0.0001
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "Without a force along the ring the speed stays 3 m/s, which is 1.5 rad/s on 2 m. The force towards the centre is m v^2/r = k r, so k = 0.5 * 9/4" }
+
+[reference.signals]
+"x" = "2*cos(1.5*t)"
+"y" = "2*sin(1.5*t)"
+"k" = "1.125"

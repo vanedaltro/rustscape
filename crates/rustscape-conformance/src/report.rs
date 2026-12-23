@@ -14,9 +14,9 @@ pub enum Status {
     Supported,
     /// Some cases pass.
     Partial,
-    /// Cases ran and none pass.
+    /// Cases ran and none pass, or the feature is refused on purpose.
     Unsupported,
-    /// No case has run, so nothing is claimed.
+    /// No case compares with documented behaviour, so nothing is claimed.
     Unverified,
 }
 
@@ -35,6 +35,11 @@ pub struct FeatureStatus {
     pub passed: usize,
     /// Number of cases covering the feature.
     pub cases: usize,
+    /// How many of them only show a rule of our own, where the guides leave
+    /// the behaviour open.
+    pub own_rules: usize,
+    /// Whether the feature is refused on purpose.
+    pub refused: bool,
 }
 
 /// The complete report for one platform.
@@ -71,7 +76,7 @@ impl Report {
     pub fn failures(&self) -> impl Iterator<Item = &CaseResult> {
         self.cases
             .iter()
-            .filter(|case| matches!(case.outcome, Outcome::Failed { .. } | Outcome::Error { .. }))
+            .filter(|case| !matches!(case.outcome, Outcome::Passed { .. } | Outcome::NotRun))
     }
 
     /// Formats the report as JSON.
@@ -94,16 +99,17 @@ impl Report {
             }
         }
         for area in areas {
-            let _ =
-                write!(out, "\n## {area}\n\n| Feature | Status | Cases passing |\n|---|---|---|\n");
+            let _ = writeln!(out, "\n## {area}\n\n| Feature | Status | Cases passing | Notes |");
+            out.push_str("|---|---|---|---|\n");
             for feature in self.features.iter().filter(|feature| feature.area == area) {
                 let _ = writeln!(
                     out,
-                    "| {} | {} | {}/{} |",
+                    "| {} | {} | {}/{} | {} |",
                     feature.title,
                     feature.status.label(),
                     feature.passed,
-                    feature.cases
+                    feature.cases,
+                    note(feature)
                 );
             }
         }
@@ -113,12 +119,29 @@ impl Report {
         }
         for case in &self.cases {
             let _ = writeln!(out, "- `{}`: {}", case.name, describe(&case.outcome));
+            if let Some(rule) = &case.own_rule {
+                let _ = writeln!(out, "  - Our own rule: {rule}");
+            }
         }
         out
     }
 }
 
-/// Describes an outcome in one line.
+fn note(feature: &FeatureStatus) -> String {
+    if feature.refused {
+        return "refused with an error, as planned".to_owned();
+    }
+    match feature.own_rules {
+        0 => String::new(),
+        own if own == feature.cases => {
+            "only our own rule is shown; the guides leave it open".into()
+        }
+        1 => "1 case only shows our own rule".to_owned(),
+        own => format!("{own} cases only show our own rule"),
+    }
+}
+
+/// Describes an outcome in one line, or in several if messages have more.
 #[must_use]
 pub fn describe(outcome: &Outcome) -> String {
     match outcome {
@@ -144,24 +167,25 @@ pub fn describe(outcome: &Outcome) -> String {
                 .collect();
             format!("failed; {}", list.join("; "))
         }
+        Outcome::Different { problems } => format!("failed; {}", problems.join("; ")),
         Outcome::Error { message } => format!("error; {message}"),
         Outcome::NotRun => "not run; no engine supports this model yet".to_owned(),
     }
 }
 
 fn feature_status(feature: &Feature, cases: &[CaseResult]) -> FeatureStatus {
-    let covering: Vec<&Outcome> = cases
-        .iter()
-        .filter(|case| case.features.contains(&feature.id))
-        .map(|case| &case.outcome)
-        .collect();
-    let passed = covering.iter().filter(|o| matches!(o, Outcome::Passed { .. })).count();
-    let ran = covering.iter().filter(|o| !matches!(o, Outcome::NotRun)).count();
+    let covering: Vec<&CaseResult> =
+        cases.iter().filter(|case| case.features.contains(&feature.id)).collect();
+    let passed = covering.iter().filter(|c| matches!(c.outcome, Outcome::Passed { .. })).count();
+    let ran = covering.iter().filter(|c| c.outcome != Outcome::NotRun).count();
+    let own_rules = covering.iter().filter(|case| case.own_rule.is_some()).count();
     let status = match (passed, ran) {
         (_, 0) => Status::Unverified,
         (0, _) => Status::Unsupported,
-        _ if passed == covering.len() => Status::Supported,
-        _ => Status::Partial,
+        _ if feature.refused => Status::Unsupported,
+        _ if passed < covering.len() => Status::Partial,
+        _ if own_rules == covering.len() => Status::Unverified,
+        _ => Status::Supported,
     };
     FeatureStatus {
         id: feature.id.clone(),
@@ -170,5 +194,48 @@ fn feature_status(feature: &Feature, cases: &[CaseResult]) -> FeatureStatus {
         status,
         passed,
         cases: covering.len(),
+        own_rules,
+        refused: feature.refused,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(refused: bool, cases: &[(Outcome, Option<&str>)]) -> FeatureStatus {
+        let [id, area, title] = ["a", "b", "c"].map(str::to_owned);
+        let feature = Feature { id: id.clone(), area, title, refused };
+        let cases: Vec<CaseResult> = cases
+            .iter()
+            .map(|(outcome, rule)| CaseResult {
+                name: "case".to_owned(),
+                features: vec![id.clone()],
+                own_rule: rule.map(str::to_owned),
+                outcome: outcome.clone(),
+            })
+            .collect();
+        feature_status(&feature, &cases)
+    }
+
+    #[test]
+    fn our_own_rules_are_no_evidence_of_compatibility() {
+        let passed = Outcome::Passed { largest_error: None };
+        let failed = Outcome::Different { problems: Vec::new() };
+        let only = status(false, &[(passed.clone(), Some("ours"))]);
+        assert_eq!((only.status, only.own_rules), (Status::Unverified, 1));
+        assert!(note(&only).contains("open"));
+        let mixed = status(false, &[(passed.clone(), Some("ours")), (passed.clone(), None)]);
+        assert_eq!(mixed.status, Status::Supported);
+        assert_eq!(note(&mixed), "1 case only shows our own rule");
+        let partial = status(false, &[(failed, Some("ours")), (passed, None)]);
+        assert_eq!(partial.status, Status::Partial);
+    }
+
+    #[test]
+    fn a_refused_feature_is_never_supported() {
+        let refused = status(true, &[(Outcome::Passed { largest_error: None }, None)]);
+        assert_eq!((refused.status, refused.passed), (Status::Unsupported, 1));
+        assert!(note(&refused).contains("refused"));
     }
 }

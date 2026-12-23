@@ -1,0 +1,5 @@
+component racer < loaded(m = {2, 'kg'}, v.value = {5, 'm/s'}, extra = {1, 'N'} + rough)
+  parameters
+    rough = {2, 'N'};
+  end
+end

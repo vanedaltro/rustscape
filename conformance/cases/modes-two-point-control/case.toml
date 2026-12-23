@@ -1,0 +1,20 @@
+description = "A heater switches between two limits and counts how often it starts"
+features = ["mode-charts-entry-actions"]
+component = "boiler"
+
+[stimulus]
+stop_time = 20.0
+
+[tolerance]
+absolute = 1e-05
+relative = 1e-06
+
+[reference]
+kind = "closed-form"
+samples = 74
+origin = { method = "closed-form", derivation = "10 K up take 2 s and down 5 s, so the pattern repeats after 7 s. The mode at the start makes no entry action, so the count goes up at 7 and 14 s" }
+
+[reference.signals]
+"T" = "330 + min(5*(t - 7*floor(t/7)), 2*(7 - t + 7*floor(t/7)))"
+"burner" = "step(t - 7*floor(t/7) - 2)"
+"starts" = "floor(t/7)"

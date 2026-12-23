@@ -1,0 +1,20 @@
+component (Propagation = blocks) slot
+% Narrow slot; the flow falls with the viscosity
+
+  parameters
+    k = {1e-9, 'm^3'};
+  end
+  nodes
+    a = oil;
+    b = oil;
+  end
+  variables
+    q = {0, 'm^3/s'};
+  end
+  branches
+    q : a.q -> b.q;
+  end
+  equations
+    q == k*(a.p - b.p)/a.mu;
+  end
+end

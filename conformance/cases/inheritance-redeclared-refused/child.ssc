@@ -1,0 +1,5 @@
+component child < parent
+  parameters
+    a = 2;
+  end
+end

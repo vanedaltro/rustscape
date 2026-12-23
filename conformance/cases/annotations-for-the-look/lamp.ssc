@@ -1,0 +1,40 @@
+component lamp
+% Lamp : with a title
+
+  nodes
+    p = foundation.electrical.electrical;   % +:left
+    n = foundation.electrical.electrical;   % -:right
+  end
+  parameters
+    R = {6, 'Ohm'};     % Resistance
+    hot = {1800, 'K'};    % Temperature
+  end
+  variables
+    i = {0, 'A'};
+    v = {0, 'V'};
+    E = {value = {0, 'J'}, priority = priority.high};
+  end
+  branches
+    i : p.i -> n.i;
+  end
+  components
+    cell = foundation.electrical.sources.dc_voltage(v0 = {3, 'V'});
+  end
+  connections
+    connect(cell.p, p);
+    connect(cell.n, n, *);
+  end
+  equations
+    v == p.v - n.v;
+    v == R*i;
+    der(E) == v*i;
+  end
+  annotations
+    [p, n] : Side = top;
+    R : UnitDropdown = {'Ohm', 'kOhm'};
+    v : LoggingUnit = 'mV';
+    Icon = 'glow.svg';
+    UILayout = [UIGroup('Electrical', R)
+                UIGroup('Thermal', hot)];
+  end
+end

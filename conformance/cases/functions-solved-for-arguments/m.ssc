@@ -1,0 +1,18 @@
+component m
+% Flow through an opening that is laminar near zero
+
+  variables
+    dp = {value = {1, 'Pa'}, priority = priority.none};
+    q = {0, 'm^3/s'};
+  end
+  equations
+    q == {1, 'm^3/s^2'}*time;
+    q == flow(dp, {4, 'Pa'}, {0.5, 'm^3/s/Pa'});
+  end
+end
+
+function q = flow(dp, limit, c)
+  definitions
+    q = if dp < limit, c*dp else sqrt(dp*limit)*c end;
+  end
+end

@@ -1,0 +1,18 @@
+component plant
+  components
+    supply = tank(p0 = {2, 'bar'}, viscosity = {0.05, 'Pa*s'});
+    first = slot;
+    second = slot;
+    out = drain;
+    lone = slot(k = {2e-9, 'm^3'});
+    pusher = press;
+    end2 = drain;
+  end
+  connections
+    connect(supply.a, first.a);
+    connect(first.b, second.a);
+    connect(second.b, out.a);
+    connect(pusher.a, lone.a);
+    connect(lone.b, end2.a);
+  end
+end

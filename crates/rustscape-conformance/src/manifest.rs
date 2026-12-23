@@ -30,27 +30,95 @@ pub struct Manifest {
     pub description: String,
     /// Tracked features this case provides evidence for.
     pub features: Vec<String>,
+    /// What the guides leave open and which rule of our own the case shows.
+    /// Such a case is no evidence of compatibility.
+    pub own_rule: Option<String>,
     /// Model file, relative to the case directory.
-    pub model: PathBuf,
-    /// How the model is driven.
+    pub model: Option<PathBuf>,
+    /// Component to build from the `.ssc` and `.scape` files of the case,
+    /// instead of `model`.
+    pub component: Option<String>,
+    /// Files that the model finds next to the others, but that may not be in
+    /// this repository, such as protected files. They are empty.
+    #[serde(default)]
+    pub stand_ins: Vec<String>,
+    /// How the model is driven. Not needed if it cannot be built.
+    #[serde(default)]
     pub stimulus: Stimulus,
+    /// Settings of the solver.
+    #[serde(default)]
+    pub solver: Solver,
     /// Permitted difference from the reference.
-    pub tolerance: Tolerance,
+    pub tolerance: Option<Tolerance>,
+    /// Every message that the compiler and the run must give. Others are
+    /// failures, so that no difference stays unnoticed.
+    #[serde(default)]
+    pub messages: Vec<Expected>,
     /// Expected results.
     pub reference: Reference,
 }
 
 /// How a model is driven.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stimulus {
     /// End of the simulation in seconds; it starts at zero.
+    #[serde(default)]
     pub stop_time: f64,
-    /// Parameter values in SI units.
+    /// Values for members of the component, such as `4.7 kOhm`, from which the
+    /// model is built.
+    #[serde(default)]
+    pub overrides: BTreeMap<String, String>,
+    /// Parameter values in SI units, set in the finished model.
     #[serde(default)]
     pub parameters: BTreeMap<String, f64>,
     /// Optional CSV file of input signals over time.
     pub inputs: Option<PathBuf>,
+}
+
+/// Settings that differ from the defaults of the solver.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Solver {
+    /// Error of each step relative to the value of a variable.
+    pub relative_tolerance: Option<f64>,
+    /// Error of each step relative to the typical size of a variable.
+    pub absolute_tolerance: Option<f64>,
+    /// Longest step in seconds.
+    pub max_step: Option<f64>,
+    /// Rounds of events allowed at one moment.
+    pub micro_step_limit: Option<usize>,
+    /// Whether sudden changes keep momentum and charge.
+    pub conserve_impulses: bool,
+    /// Whether the run starts from rest.
+    pub steady_start: bool,
+}
+
+/// A message that must appear.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Expected {
+    /// How serious it is.
+    pub severity: Severity,
+    /// Its code. Messages of a running simulation have none.
+    pub code: Option<String>,
+    /// File and line it points at, such as `pump.ssc:7`.
+    pub place: Option<String>,
+    /// Texts that it contains.
+    #[serde(default)]
+    pub contains: Vec<String>,
+}
+
+/// How serious a message is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Severity {
+    /// The model cannot be used, or the run stops.
+    Error,
+    /// Something is probably wrong.
+    Warning,
+    /// Information only.
+    Note,
 }
 
 /// Permitted difference from the reference.
@@ -83,6 +151,13 @@ pub enum Reference {
         /// How the reference was obtained.
         origin: Origin,
     },
+    /// The model cannot be built or its run stops. `messages` lists the errors.
+    Error {
+        /// When the run stops. Without it, the model cannot be built.
+        time: Option<f64>,
+        /// Why an error is right.
+        origin: Origin,
+    },
 }
 
 /// How a reference was obtained.
@@ -98,6 +173,11 @@ pub enum Origin {
     Manufactured {
         /// Derivation or citation.
         derivation: String,
+    },
+    /// A rule of the language that a document states.
+    Documented {
+        /// The document and the rule in our own words.
+        rule: String,
     },
     /// Computed by independent programs that agree with each other.
     Software {
@@ -144,14 +224,15 @@ impl Case {
         Ok(case)
     }
 
-    /// Computes or reads the reference trajectories.
+    /// Computes or reads the reference trajectories, if the case has any.
     ///
     /// # Errors
     ///
     /// Returns a message if a formula or file is invalid.
-    pub fn reference(&self) -> Result<Trajectories, String> {
+    pub fn reference(&self) -> Result<Option<Trajectories>, String> {
         let stimulus = &self.manifest.stimulus;
         let trajectories = match &self.manifest.reference {
+            Reference::Error { .. } => return Ok(None),
             Reference::Csv { file, .. } => Trajectories::read_csv(&self.directory.join(file))?,
             Reference::ClosedForm { signals, samples, .. } => {
                 #[allow(clippy::cast_precision_loss)]
@@ -181,7 +262,7 @@ impl Case {
         if trajectories.time().iter().any(|t| !range.contains(t)) {
             return Err("the reference has samples outside the simulated time".to_owned());
         }
-        Ok(trajectories)
+        Ok(Some(trajectories))
     }
 }
 
@@ -200,9 +281,9 @@ impl Manifest {
     fn files(&self) -> impl Iterator<Item = &PathBuf> {
         let reference = match &self.reference {
             Reference::Csv { file, .. } => Some(file),
-            Reference::ClosedForm { .. } => None,
+            Reference::ClosedForm { .. } | Reference::Error { .. } => None,
         };
-        [Some(&self.model), self.stimulus.inputs.as_ref(), reference].into_iter().flatten()
+        [self.model.as_ref(), self.stimulus.inputs.as_ref(), reference].into_iter().flatten()
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -215,16 +296,56 @@ impl Manifest {
                 return Err(format!("`{}` must stay inside the case directory", file.display()));
             }
         }
-        let Tolerance { absolute, relative } = self.tolerance;
+        if self.model.is_some() == self.component.is_some() {
+            return Err("give either `model` or `component`".to_owned());
+        }
+        if let Some(rule) = &self.own_rule {
+            require_text("own_rule", rule)?;
+        }
+        for message in &self.messages {
+            if message.code.is_none() && message.contains.is_empty() {
+                return Err("a message needs a `code` or a text that it `contains`".to_owned());
+            }
+        }
+        let errors = self.messages.iter().any(|message| message.severity == Severity::Error);
+        let fails = matches!(self.reference, Reference::Error { .. });
+        if errors != fails {
+            return Err(
+                "errors in `messages` and a reference of kind `error` belong together".to_owned()
+            );
+        }
+        if !matches!(self.reference, Reference::Error { time: None, .. }) {
+            self.validate_run()?;
+        }
+        self.reference.validate()
+    }
+
+    /// Checks what only a model that runs needs.
+    fn validate_run(&self) -> Result<(), String> {
+        let Some(Tolerance { absolute, relative }) = self.tolerance else {
+            return Err("`tolerance` is missing".to_owned());
+        };
         let valid = |x: f64| x.is_finite() && x >= 0.0;
         if !valid(absolute) || !valid(relative) || absolute + relative == 0.0 {
             return Err("tolerances must be finite, not negative, and not both zero".to_owned());
         }
-        if !(self.stimulus.stop_time.is_finite() && self.stimulus.stop_time > 0.0) {
+        let stop = self.stimulus.stop_time;
+        if !(stop.is_finite() && stop > 0.0) {
             return Err("`stop_time` must be positive".to_owned());
         }
-        let origin = match &self.reference {
-            Reference::ClosedForm { origin, samples, .. } => {
+        if let Reference::Error { time: Some(time), .. } = self.reference
+            && !(0.0..=stop).contains(&time)
+        {
+            return Err("the run must stop between zero and `stop_time`".to_owned());
+        }
+        Ok(())
+    }
+}
+
+impl Reference {
+    fn validate(&self) -> Result<(), String> {
+        let origin = match self {
+            Self::ClosedForm { origin, samples, .. } => {
                 if *samples < 2 {
                     return Err("`samples` must be at least 2".to_owned());
                 }
@@ -233,8 +354,11 @@ impl Manifest {
                 }
                 origin
             }
-            Reference::Csv { origin, .. } => origin,
+            Self::Csv { origin, .. } | Self::Error { origin, .. } => origin,
         };
+        if matches!(origin, Origin::Documented { .. }) && !matches!(self, Self::Error { .. }) {
+            return Err("values need a derivation, not only a document".to_owned());
+        }
         origin.validate()
     }
 }
@@ -245,6 +369,7 @@ impl Origin {
             Self::ClosedForm { derivation } | Self::Manufactured { derivation } => {
                 return require_text("derivation", derivation);
             }
+            Self::Documented { rule } => return require_text("rule", rule),
             Self::Software { tools, settings } => (tools, settings),
         };
         require_text("settings", settings)?;
@@ -358,5 +483,41 @@ origin = { method = "closed-form", derivation = "Separation of variables" }
         assert!(error("model.scape", "../model.scape").contains("inside"));
         assert!(error("samples = 11", "samples = 1").contains("samples"));
         assert!(error("stop_time", "extra = 1\nstop_time").contains("extra"));
+        assert!(error("model =", "component = \"m\"\nmodel =").contains("either"));
+        assert!(error("model = \"model.scape\"", "").contains("either"));
+        assert!(error("features", "own_rule = \" \"\nfeatures").contains("own_rule"));
+        let documented = error("closed-form\", derivation", "documented\", rule");
+        assert!(documented.contains("derivation"), "{documented}");
+    }
+
+    const REFUSED: &str = r#"
+description = "A model that cannot be built"
+features = ["equations"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "wrong"
+place = "m.ssc:3"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "The reference forbids it" }
+"#;
+
+    #[test]
+    fn a_model_that_cannot_be_built_needs_only_its_errors() {
+        Manifest::parse(REFUSED).unwrap();
+        let warning = REFUSED.replace("severity = \"error\"", "severity = \"warning\"");
+        assert!(Manifest::parse(&warning).unwrap_err().contains("belong together"));
+        let vague = REFUSED.replace("code = \"wrong\"\n", "");
+        assert!(Manifest::parse(&vague).unwrap_err().contains("needs a `code`"));
+        // A run that stops has a time and therefore a tolerance.
+        let stops = REFUSED.replace("kind = \"error\"", "kind = \"error\"\ntime = 1.0");
+        assert!(Manifest::parse(&stops).unwrap_err().contains("`tolerance`"));
+        let run = "[stimulus]\nstop_time = STOP\n[tolerance]\nabsolute = 1.0\nrelative = 0.0\n";
+        let stops = |stop: &str| format!("{stops}\n{}", run.replace("STOP", stop));
+        Manifest::parse(&stops("2.0")).unwrap();
+        assert!(Manifest::parse(&stops("0.5")).unwrap_err().contains("between"));
     }
 }

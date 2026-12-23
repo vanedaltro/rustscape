@@ -1,0 +1,23 @@
+description = "A failed check can warn while the run goes on, or be switched off"
+features = ["run-time-assertions"]
+component = "m"
+
+[[messages]]
+severity = "warning"
+place = "m.ssc:9"
+contains = ["getting hot"]
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "A constant heating rate; the checks do not touch the equations" }
+
+[reference.signals]
+"T" = "300 + 10*t"

@@ -1,0 +1,20 @@
+description = "Signals pass from outputs to inputs and are converted to the unit of the receiver"
+features = ["parameters-variables-inputs-outputs-nodes"]
+component = "chain"
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "4 cm/s times 3 is 0.12 m/s, whatever unit each signal has; results are in metres" }
+
+[reference.signals]
+"stage.u" = "0.04*t"
+"stage.y" = "0.12*t"
+"seen" = "0.12*t"

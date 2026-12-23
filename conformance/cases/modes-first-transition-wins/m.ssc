@@ -1,0 +1,31 @@
+component m
+  variables
+    y = 0;
+  end
+  modecharts
+    way = modechart
+      modes
+        mode WAIT
+          equations
+            y == 0;
+          end
+        end
+        mode LEFT
+          equations
+            y == -1;
+          end
+        end
+        mode RIGHT
+          equations
+            y == 1;
+          end
+        end
+      end
+      transitions
+        LEFT -> WAIT : time > {3, 's'};
+        WAIT -> RIGHT : time > {1, 's'} && time < {2, 's'};
+        WAIT -> LEFT : time > {1, 's'};
+      end
+    end
+  end
+end

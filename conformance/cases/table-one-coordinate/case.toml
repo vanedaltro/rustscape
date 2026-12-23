@@ -1,0 +1,19 @@
+description = "Straight lines between points, and three ways to leave the data"
+features = ["table-lookup-1-d-to-4-d"]
+component = "m"
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 41
+origin = { method = "closed-form", derivation = "The lines are 1 + 2 x up to x = 2 and 9 - 2 x after it; held outside of 1 to 4" }
+
+[reference.signals]
+"on" = "min(1 + 2*t, 9 - 2*t)"
+"held" = "min(1 + 2*max(t, 1), max(9 - 2*t, 1))"

@@ -1,0 +1,21 @@
+description = "A check of a parameter fails before time runs"
+features = ["run-time-assertions"]
+component = "m"
+
+[[messages]]
+severity = "error"
+place = "m.ssc:9"
+contains = ["a mass is positive"]
+
+[stimulus]
+stop_time = 1.0
+overrides = { mass = "-3 kg" }
+
+[tolerance]
+absolute = 1e-09
+relative = 0.0
+
+[reference]
+kind = "error"
+time = 0.0
+origin = { method = "closed-form", derivation = "The condition is false from the start" }

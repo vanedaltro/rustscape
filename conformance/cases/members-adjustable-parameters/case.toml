@@ -1,0 +1,20 @@
+description = "A finished model gets new parameter values, on which another parameter and a start value depend"
+features = ["parameters-variables-inputs-outputs-nodes"]
+component = "tank"
+
+[stimulus]
+stop_time = 10.0
+parameters = { area = 2.0, slowness = 1.5, fill = 0.4 }
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "Exponential emptying with the time constant area*slowness" }
+
+[reference.signals]
+"level" = "fill*exp(-t/(area*slowness))"
+"q" = "fill/slowness*exp(-t/(area*slowness))"

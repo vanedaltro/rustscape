@@ -1,0 +1,19 @@
+description = "A run stops when it leaves the data of a table that allows no extrapolation"
+features = ["table-lookup-1-d-to-4-d"]
+component = "m"
+
+[[messages]]
+severity = "error"
+contains = ["table"]
+
+[stimulus]
+stop_time = 10.0
+
+[tolerance]
+absolute = 1e-06
+relative = 0.0
+
+[reference]
+kind = "error"
+time = 8.0
+origin = { method = "closed-form", derivation = "t/4 passes the last point, 2, at t = 8 s" }

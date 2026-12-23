@@ -1,0 +1,12 @@
+description = "Points of a coordinate that go back and forth are refused"
+features = ["table-lookup-1-d-to-4-d"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "invalid-table"
+place = "m.ssc:3"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, tables: points must rise or fall all the way, and the mistake is reported where the data are declared" }

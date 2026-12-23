@@ -1,0 +1,19 @@
+component inertia
+  parameters
+    J = {0.25, 'kg*m^2'};
+  end
+  nodes
+    r = shaft;
+  end
+  variables
+    t = {0, 'N*m'};
+    w = {value = {0, 'rad/s'}, priority = priority.high};
+  end
+  branches
+    t : r.t -> *;
+  end
+  equations
+    w == r.w;
+    t == J*der(w);
+  end
+end

@@ -1,0 +1,18 @@
+description = "Any triangles between points of a plane give the plane, also outside"
+features = ["scattered-lookup-2-d-and-3-d"]
+component = "m"
+
+[stimulus]
+stop_time = 9.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "manufactured", derivation = "10 + 2 x - y along x = t, y = 1 + t/2, which leaves the points at the end" }
+
+[reference.signals]
+"y" = "9 + 1.5*t"

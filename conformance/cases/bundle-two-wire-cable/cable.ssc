@@ -1,0 +1,19 @@
+component cable
+  parameters
+    R = {0.5, 'Ohm'};   % Resistance of each conductor
+  end
+  nodes
+    near = wires;
+    far = wires;
+  end
+  components
+    there = foundation.electrical.elements.resistor(R = R);
+    home = foundation.electrical.elements.resistor(R = R);
+  end
+  connections
+    connect(near.live, there.p);
+    connect(there.n, far.live);
+    connect(far.back, home.p);
+    connect(home.n, near.back);
+  end
+end

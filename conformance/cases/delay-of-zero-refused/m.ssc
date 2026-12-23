@@ -1,0 +1,8 @@
+component m
+  variables
+    y = 0;
+  end
+  equations
+    y == delay(sin(time/{1, 's'}), {0, 's'});
+  end
+end

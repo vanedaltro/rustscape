@@ -1,0 +1,20 @@
+description = "A ball leaves the floor with a part of the speed it arrives with"
+features = ["state-resets-through-a-pass-through-mode"]
+component = "ball"
+
+[stimulus]
+stop_time = 3.5
+
+[tolerance]
+absolute = 0.0001
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 100
+origin = { method = "closed-form", derivation = "4 = 8 t^2/2 gives the first hit at 1 s with 8 m/s. The ball leaves with 6 m/s, flies 2*6/8 = 1.5 s, hits again at 2.5 s and leaves with 4.5 m/s for 1.125 s" }
+
+[reference.signals]
+"h" = "(4 - 4*t^2)*(1 - step(t - 1)) + (6*(t - 1) - 4*(t - 1)^2)*(step(t - 1) - step(t - 2.5)) + (4.5*(t - 2.5) - 4*(t - 2.5)^2)*step(t - 2.5)"
+"v" = "-8*t + 14*step(t - 1) + 10.5*step(t - 2.5)"
+"hits" = "step(t - 1) + step(t - 2.5)"

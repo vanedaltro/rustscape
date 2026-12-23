@@ -1,0 +1,20 @@
+description = "A function from a file of its own uses a local one, and several results serve in declarations and equations"
+features = ["main-and-local-functions"]
+component = "duct"
+
+[stimulus]
+stop_time = 3.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "0.3 * 0.2 = 0.06 m^2 and a circumference of 1 m; the last value is t*4/2 + 3" }
+
+[reference.signals]
+"q" = "0.12*t"
+"d" = "0.24"
+"e" = "2*t + 3"

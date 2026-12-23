@@ -1,0 +1,14 @@
+component (CompileReuse = true) spring_scale < stretch
+% Scale with a pointer
+
+  parameters (Access = private)
+    slack = {2, 'mm'};   % Has nothing to do with that of the parent
+  end
+  variables
+    shown = {0, 'm'};
+  end
+  equations
+    f == {50, 'N/s'}*time;
+    shown == x + slack;
+  end
+end

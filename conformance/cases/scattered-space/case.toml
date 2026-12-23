@@ -1,0 +1,18 @@
+description = "Points in space with a linear function"
+features = ["scattered-lookup-2-d-and-3-d"]
+component = "m"
+
+[stimulus]
+stop_time = 1.5
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "manufactured", derivation = "1 + x - 2 y + 4 z on the line (t, t/2, t/4 + 0.2)" }
+
+[reference.signals]
+"y" = "1.8 + t"

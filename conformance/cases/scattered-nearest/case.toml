@@ -1,0 +1,20 @@
+description = "Outside the data the value is that of the closest point of their edge"
+features = ["scattered-lookup-2-d-and-3-d"]
+own_rule = "The guides speak of the nearest neighbour on the boundary, which can mean a data point or any point of the edge. We take the closest point of the edge"
+component = "m"
+
+[stimulus]
+stop_time = 5.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "The data are x + 3 y on a square. At height 1 the value is x + 3 up to the edge at x = 2 and then stays 5; beyond the corner it is that of the corner" }
+
+[reference.signals]
+"side" = "3 + min(t, 2)"
+"corner" = "8"

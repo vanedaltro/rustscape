@@ -1,0 +1,18 @@
+description = "Names from nested let blocks in a growth law"
+features = ["equations-let-intermediates-conditionals"]
+component = "colony"
+
+[stimulus]
+stop_time = 10.0
+
+[tolerance]
+absolute = 0.0001
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "The logistic equation, solved by separation of variables: n = K/(1 + (K/n0 - 1) exp(-r t)) with K = 50 and n0 = 5" }
+
+[reference.signals]
+"n" = "50/(1 + 9*exp(-0.8*t))"

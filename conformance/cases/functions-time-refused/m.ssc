@@ -1,0 +1,14 @@
+component m
+  variables
+    x = 0;
+  end
+  equations
+    x == later(1);
+  end
+end
+
+function y = later(x)
+  definitions
+    y = x + time/{1, 's'};
+  end
+end

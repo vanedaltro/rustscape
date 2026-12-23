@@ -1,0 +1,8 @@
+import metric.*;
+import imperial.*;
+
+component m
+  components
+    rod = bar;
+  end
+end

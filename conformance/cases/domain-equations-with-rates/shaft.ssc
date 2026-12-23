@@ -1,0 +1,12 @@
+domain shaft
+  variables
+    phi = {0, 'rad'};
+    w = {0, 'rad/s'};
+  end
+  variables (Balancing = true)
+    t = {0, 'N*m'};
+  end
+  equations
+    w == der(phi);
+  end
+end

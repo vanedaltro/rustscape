@@ -1,0 +1,8 @@
+component m
+  variables
+    x = {value = {1, 'm'}, imin = {2, 'm'}, imax = {30, 'cm'}};
+  end
+  equations
+    der(x) == {1, 'm/s'};
+  end
+end

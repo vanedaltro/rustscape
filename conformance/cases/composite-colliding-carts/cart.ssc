@@ -1,0 +1,19 @@
+component cart
+  parameters
+    m = {1, 'kg'};
+  end
+  nodes
+    body = foundation.mechanical.translational.translational;
+  end
+  variables
+    f = {0, 'N'};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  branches
+    f : body.f -> *;
+  end
+  equations
+    v == body.v;
+    f == m*der(v);
+  end
+end

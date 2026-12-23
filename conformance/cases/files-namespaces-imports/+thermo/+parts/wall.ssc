@@ -1,0 +1,26 @@
+import thermo.heat;
+
+component wall
+% Wall that conducts heat
+
+  parameters
+    G = {1, 'W/K'};   % Conductance
+  end
+
+  nodes
+    a = heat;
+    b = heat;
+  end
+
+  variables
+    Q = {0, 'W'};
+  end
+
+  branches
+    Q : a.Q -> b.Q;
+  end
+
+  equations
+    Q == G*(a.T - b.T);
+  end
+end

@@ -1,0 +1,20 @@
+description = "A warm body cools through a wall; domain and parts lie in namespaces and are imported in three ways"
+features = ["component-and-domain-files-namespaces-imports", "branches-and-connections"]
+component = "plant.cold_store"
+
+[stimulus]
+stop_time = 600.0
+
+[tolerance]
+absolute = 0.001
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "C dT/dt = G (Ta - T) has the time constant C/G = 200 s, starting 25 K below the surroundings. The spare body is not connected and keeps its temperature" }
+
+[reference.signals]
+"goods.T" = "300 - 25*exp(-t/200)"
+"panel.Q" = "-500*exp(-t/200)"
+"spare.T" = "310"

@@ -1,0 +1,13 @@
+component m
+  parameters
+    px = {[0, 5, 1, 4, 2, 6], 'm'};
+    py = {[0, 1, 4, 5, 2, 6], 'm'};
+    f = {10 + 2*value(px, 'm') - value(py, 'm'), 'K'};
+  end
+  variables
+    y = {0, 'K'};
+  end
+  equations
+    y == scatteredlookup(px, py, f, {1, 'm/s'}*time, {0.5, 'm/s'}*time + {1, 'm'});
+  end
+end

@@ -2,21 +2,27 @@
 
 use std::path::{Path, PathBuf};
 
-use rustscape_conformance::manifest::Case;
+use rustscape_conformance::engine::{RustModels, TextModels};
+use rustscape_conformance::manifest::{Case, Manifest};
 use rustscape_conformance::report::{Report, Status, describe};
-use rustscape_conformance::suite::{Runner, load_cases, load_features, run_cases};
+use rustscape_conformance::suite::{
+    End, Observed, Outcome, Runner, load_cases, load_features, run_cases,
+};
 use rustscape_conformance::trajectory::Trajectories;
 
 /// Treats a CSV "model" as an already simulated result.
 struct TraceRunner;
 
 impl Runner for TraceRunner {
-    fn supports(&self, model: &Path) -> bool {
-        model.extension().is_some_and(|extension| extension == "csv")
+    fn supports(&self, manifest: &Manifest) -> bool {
+        let model = manifest.model.as_ref();
+        model.and_then(|path| path.extension()).is_some_and(|extension| extension == "csv")
     }
 
-    fn run(&self, case: &Case) -> Result<Trajectories, String> {
-        Trajectories::read_csv(&case.directory.join(&case.manifest.model))
+    fn run(&self, case: &Case) -> Result<Observed, String> {
+        let model = case.manifest.model.as_ref().ok_or("there is no trace")?;
+        let trace = Trajectories::read_csv(&case.directory.join(model))?;
+        Ok(Observed { messages: Vec::new(), end: End::Reached(trace) })
     }
 }
 
@@ -65,11 +71,58 @@ fn unknown_features_are_rejected() {
     assert!(problems.iter().any(|p| p.contains("ramp-pass") && p.contains("`alpha`")));
 }
 
+/// Everything about the language is refused, unverified or proven by cases, and
+/// the list of features is that of the published plan.
 #[test]
-fn published_suite_is_valid() {
+fn published_suite_passes_and_covers_the_language() {
     let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance");
     let features = load_features(&suite.join("features.toml")).unwrap();
-    load_cases(&suite.join("cases"), &features).unwrap();
+    let cases = load_cases(&suite.join("cases"), &features).unwrap();
+    let report = Report::new("test", &features, run_cases(&cases, &[&RustModels, &TextModels]));
+    let failures: Vec<String> = report
+        .failures()
+        .map(|case| format!("{}: {}", case.name, describe(&case.outcome)))
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(report.cases.iter().all(|case| case.outcome != Outcome::NotRun));
+
+    let area = "Simscape language";
+    let language: Vec<_> = report.features.iter().filter(|f| f.area == area).collect();
+    for feature in &language {
+        assert!(feature.cases > 0, "no case for `{}`", feature.title);
+    }
+    let plan = std::fs::read_to_string(suite.join("../docs/compatibility.md")).unwrap();
+    let table = plan.split(&format!("## {area}")).nth(1).unwrap().split("\n## ").next().unwrap();
+    let rows = table.lines().filter(|line| line.starts_with('|')).skip(2);
+    let rows: Vec<String> =
+        rows.map(|row| row.split('|').nth(1).unwrap().trim().replace('`', "")).collect();
+    let titles: Vec<&str> = language.iter().map(|feature| feature.title.as_str()).collect();
+    assert_eq!(titles, rows);
+}
+
+#[test]
+fn text_models_are_judged_by_values_messages_and_end() {
+    let suite = fixtures().join("text");
+    let features = load_features(&suite.join("features.toml")).unwrap();
+    let cases = load_cases(&suite.join("cases"), &features).unwrap();
+    let results = run_cases(&cases, &[&TextModels]);
+    let expected = [
+        ("builds-after-all", "although an error is expected"),
+        ("does-not-stop", "there was no error, although one is expected"),
+        ("not-built", "m.ssc:9:"),
+        ("other-signal", "no signal `y`, only x"),
+        ("passes", "passed"),
+        ("stops-as-expected", "passed"),
+        ("stops-at-another-time", "`end of the run` at t = 2.5: expected 2.5, got 1.99999"),
+        ("stops-early", "too large"),
+        ("unexpected-note", "unexpected `no-effect`"),
+    ];
+    assert_eq!(results.len(), expected.len());
+    for (result, (name, part)) in results.iter().zip(expected) {
+        let text = describe(&result.outcome);
+        assert!(result.name == name && text.contains(part), "{}: {text}", result.name);
+        assert_eq!(matches!(result.outcome, Outcome::Passed { .. }), part == "passed");
+    }
 }
 
 /// Set `UPDATE_SNAPSHOTS=1` to rewrite the stored files after a wanted change.

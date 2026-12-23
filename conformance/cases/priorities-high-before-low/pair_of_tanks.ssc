@@ -1,0 +1,14 @@
+component pair_of_tanks
+% Two tanks with a wide pipe between them always have one level
+
+  variables
+    left = {value = {1, 'm'}, priority = priority.low};
+    right = {value = {5, 'm'}, priority = priority.high};
+    q = {0, 'm^3/s'};
+  end
+  equations
+    left == right;
+    {1, 'm^2'}*der(left) == -q;
+    {3, 'm^2'}*der(right) == q - right*{2, 'm^2/s'};
+  end
+end

@@ -1,0 +1,20 @@
+component rig
+  parameters
+    n = 4;
+  end
+  components
+    lead = cable(n = n);
+  end
+  for k = 1:n
+    components
+      cell(k) = foundation.electrical.sources.dc_voltage(v0 = {k, 'V'});
+    end
+    connections
+      connect(lead.b(k), *);
+    end
+  end
+  connections
+    connect([cell.p], lead.a);
+    connect(cell.n, *);
+  end
+end

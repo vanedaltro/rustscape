@@ -1,0 +1,11 @@
+component timer
+  parameters (ExternalAccess = observe)
+    limit = {3, 's'};
+  end
+  variables
+    left = {0, 's'};
+  end
+  equations
+    left == limit - time;
+  end
+end

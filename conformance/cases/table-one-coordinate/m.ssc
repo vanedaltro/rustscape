@@ -1,0 +1,16 @@
+component m
+  parameters
+    xd = {[1, 2, 4], 'm'};
+    yd = {[3, 5, 1], 'N'};
+  end
+  variables
+    x = {0, 'm'};
+    on = {0, 'N'};
+    held = {0, 'N'};
+  end
+  equations
+    x == {1, 'm/s'}*time;
+    on == tablelookup(xd, yd, x, interpolation = linear, extrapolation = linear);
+    held == tablelookup(xd, yd, x, extrapolation = nearest);
+  end
+end

@@ -1,0 +1,18 @@
+description = "A point inside a triangle carries a tent"
+features = ["scattered-lookup-2-d-and-3-d"]
+component = "m"
+
+[stimulus]
+stop_time = 2.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "With one point inside a triangle there is only one division. Along the diagonal the tent rises to 1 at (1, 1) and falls to 0 at (2, 2), the middle of the far edge" }
+
+[reference.signals]
+"y" = "min(t, 2 - t)"

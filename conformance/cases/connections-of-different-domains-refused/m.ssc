@@ -1,0 +1,9 @@
+component m
+  components
+    lamp = foundation.electrical.elements.resistor;
+    axle = foundation.mechanical.rotational.branch;
+  end
+  connections
+    connect(lamp.p, axle.R);
+  end
+end

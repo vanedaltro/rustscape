@@ -1,0 +1,12 @@
+component m
+  variables
+    u = {0, 'm'};
+    lag = {1, 's'};
+    y = {0, 'm'};
+  end
+  equations
+    u == {1, 'm'}*sin(time*{1, 'rad/s'});
+    lag == {1, 's'} + time/5;
+    y == delay(u, lag, History = {-1, 'm'}, MaximumDelay = {2, 's'});
+  end
+end

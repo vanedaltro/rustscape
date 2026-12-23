@@ -1,0 +1,14 @@
+component scaler
+  parameters
+    gain = 1;
+  end
+  inputs
+    u = {0, 'm'};
+  end
+  outputs
+    y = {0, 'm'};
+  end
+  equations
+    y == gain*u;
+  end
+end

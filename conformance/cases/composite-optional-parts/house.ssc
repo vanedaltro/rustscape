@@ -1,0 +1,9 @@
+component house
+  components
+    old = room(vent = true);
+    new = room(vent = false);
+  end
+  connections
+    connect(old.duct, *);
+  end
+end

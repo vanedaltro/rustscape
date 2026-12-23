@@ -1,0 +1,18 @@
+description = "The delay grows with time and stays below its maximum"
+features = ["delays"]
+component = "m"
+
+[stimulus]
+stop_time = 4.0
+
+[tolerance]
+absolute = 0.0001
+relative = 0.0001
+
+[reference]
+kind = "closed-form"
+samples = 42
+origin = { method = "closed-form", derivation = "The look back goes to 0.8 t - 1, which is before the start until t = 1.25 s" }
+
+[reference.signals]
+"y" = "sin(0.8*t - 1)*step(t - 1.25) - 1 + step(t - 1.25)"

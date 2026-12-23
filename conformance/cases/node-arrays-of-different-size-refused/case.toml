@@ -1,0 +1,13 @@
+description = "Arrays of nodes with different sizes cannot be connected"
+features = ["arrays-of-nodes"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "size-mismatch"
+place = "m.ssc:13"
+contains = ["2", "3"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, arrays of nodes: different sizes are an error that shows both" }

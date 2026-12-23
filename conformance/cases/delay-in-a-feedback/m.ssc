@@ -1,0 +1,8 @@
+component m
+  variables
+    x = {value = 0, priority = priority.high};
+  end
+  equations
+    {1, 's'}*der(x) == 1 - delay(x, {0.5, 's'});
+  end
+end

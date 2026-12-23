@@ -1,0 +1,13 @@
+component m
+  variables
+    x = 0;
+    y = 0;
+  end
+  parameters
+    s = {1, 's'};
+  end
+  equations
+    x + x^3 == time/s + (time/s)^3;
+    exp(y) + y == exp(sin(time/s)) + sin(time/s);
+  end
+end

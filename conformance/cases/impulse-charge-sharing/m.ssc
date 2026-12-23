@@ -1,0 +1,12 @@
+component m
+  components
+    a = foundation.electrical.elements.capacitor(c = {3, 'uF'}, vc = {value = {8, 'V'}, priority = priority.high});
+    b = foundation.electrical.elements.capacitor(c = {1, 'uF'}, vc = {value = {0, 'V'}, priority = priority.high});
+    link = contact;
+  end
+  connections
+    connect(a.p, link.p);
+    connect(link.n, b.p);
+    connect(a.n, b.n, *);
+  end
+end

@@ -1,0 +1,22 @@
+description = "A switch joins two capacitors, and their charge stays"
+features = ["impulse-propagation", "mode-charts-entry-actions"]
+component = "m"
+
+[stimulus]
+stop_time = 0.005
+
+[solver]
+conserve_impulses = true
+
+[tolerance]
+absolute = 1e-07
+relative = 1e-07
+
+[reference]
+kind = "closed-form"
+samples = 30
+origin = { method = "closed-form", derivation = "The charge of 24 uC spreads over 4 uF, which gives 6 V" }
+
+[reference.signals]
+"a.vc" = "8 - 2*step(t - 2e-3)"
+"b.vc" = "6*step(t - 2e-3)"

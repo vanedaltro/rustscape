@@ -1,0 +1,16 @@
+component opening
+  nodes
+    a = gas;
+  end
+  variables
+    m = {0, 'kg/s'};
+    q = {0, 'l/s'};
+  end
+  branches
+    m : a.m -> *;
+  end
+  equations
+    q == {50, 'l/s'};
+    m == a.rho*q;
+  end
+end

@@ -1,0 +1,19 @@
+component disc
+  parameters
+    J = {1, 'kg*m^2'};
+  end
+  nodes
+    rim = foundation.mechanical.rotational.rotational;
+  end
+  variables
+    t = {0, 'N*m'};
+    w = {value = {0, 'rad/s'}, priority = priority.high};
+  end
+  branches
+    t : rim.t -> *;
+  end
+  equations
+    w == rim.w;
+    t == J*der(w);
+  end
+end

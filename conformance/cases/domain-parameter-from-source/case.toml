@@ -1,0 +1,20 @@
+description = "A tank gives its network another viscosity, which passes through a slot; a network without a tank keeps the default"
+features = ["domain-parameters-set-by-a-source-component"]
+component = "plant"
+
+[stimulus]
+stop_time = 1.0
+
+[tolerance]
+absolute = 1e-12
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 3
+origin = { method = "closed-form", derivation = "Two equal slots halve 2 bar: q = 1e-9 * 1e5 / 0.05 = 2e-3. The other network has the default 0.02: q = 2e-9 * 1e5 / 0.02 = 1e-2. In m^3/s" }
+
+[reference.signals]
+"first.q" = "2e-3"
+"second.q" = "2e-3"
+"lone.q" = "1e-2"

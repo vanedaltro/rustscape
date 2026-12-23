@@ -1,0 +1,12 @@
+description = "A function depends only on its arguments, so it cannot use time"
+features = ["main-and-local-functions"]
+component = "m"
+
+[[messages]]
+severity = "error"
+code = "time-dependent"
+place = "m.ssc:12"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, functions: time cannot be used, and the error is at that expression" }

@@ -1,0 +1,40 @@
+component room
+  parameters
+    vent = false;
+    C = {100, 'J/K'};
+    G = {10, 'W/K'};
+  end
+  nodes
+    air = warmth;
+  end
+  variables
+    Q = {0, 'W'};
+    T = {value = {20, 'K'}, priority = priority.high};
+  end
+  branches
+    Q : air.Q -> *;
+  end
+  equations
+    T == air.T;
+    Q == C*der(T);
+  end
+  if vent
+    nodes
+      duct = warmth;
+    end
+    components
+      shaft = conductor(G = 3*G);
+    end
+    connections
+      connect(air, shaft.a);
+      connect(shaft.b, duct);
+    end
+  end
+  components
+    wall = conductor(G = G);
+  end
+  connections
+    connect(air, wall.a);
+    connect(wall.b, *);
+  end
+end

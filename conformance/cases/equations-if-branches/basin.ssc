@@ -1,0 +1,22 @@
+component basin
+% A basin with steps, so that its area grows with the level
+
+  variables
+    h = {value = {0, 'm'}, priority = priority.high};
+    A = {1, 'm^2'};
+    zone = 0;
+  end
+  equations
+    A*der(h) == {2, 'm^3/s'};
+    if h < {1, 'm'}
+      A == {1, 'm^2'};
+      zone == 1;
+    elseif h < {2, 'm'}
+      A == {2, 'm^2'};
+      zone == 2;
+    else
+      A == {4, 'm^2'};
+      zone == 3;
+    end
+  end
+end

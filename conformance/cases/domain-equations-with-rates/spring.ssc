@@ -1,0 +1,19 @@
+component spring
+  parameters
+    c = {4, 'N*m/rad'};
+  end
+  nodes
+    r = shaft;
+  end
+  variables
+    t = {0, 'N*m'};
+    phi = {value = {0.5, 'rad'}, priority = priority.high};
+  end
+  branches
+    t : r.t -> *;
+  end
+  equations
+    phi == r.phi;
+    t == c*phi;
+  end
+end

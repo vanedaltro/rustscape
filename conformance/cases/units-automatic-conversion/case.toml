@@ -1,0 +1,23 @@
+description = "Values in many units meet in equations without factors"
+features = ["units-on-values-automatic-conversion"]
+component = "conversions"
+
+[stimulus]
+stop_time = 4.0
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 21
+origin = { method = "closed-form", derivation = "By definition: 90 deg is a right angle, 30 rpm is pi rad/s, 2e5 Pa on 5e-3 m^2 is 1 kN, half a kilowatt-hour per hour is 500 W, a foot and two inches are 14 * 25.4 mm" }
+
+[reference.signals]
+"height" = "1"
+"angle" = "pi*t"
+"force" = "1000"
+"power" = "500"
+"length" = "14*0.0254"
+"sum" = "t + 30"

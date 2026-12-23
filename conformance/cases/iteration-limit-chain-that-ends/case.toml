@@ -1,0 +1,23 @@
+description = "A chain of events at one moment is followed to its end if the limit allows it"
+features = ["event-iteration-limit", "events-event-variables-start-event"]
+own_rule = "The guides say that endless switching ends in an error, but not after how many rounds. The limit is a setting of ours, 1000 unless changed"
+component = "m"
+
+[stimulus]
+stop_time = 2.0
+
+[solver]
+micro_step_limit = 10
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 20
+origin = { method = "closed-form", derivation = "a = 1, b = 2, a = 3, b = 4, a = 5, b = 6; then a < 5 is false" }
+
+[reference.signals]
+"a" = "5*step(t - 1)"
+"b" = "6*step(t - 1)"

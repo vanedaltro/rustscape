@@ -1,0 +1,9 @@
+component cell
+  variables
+    charge = {value = {2, 'C'}, priority = priority.high};
+  end
+  equations
+    der(charge) == {-0.1, 'A'};
+    assert(charge > {0.5, 'C'}, 'the cell is empty');
+  end
+end

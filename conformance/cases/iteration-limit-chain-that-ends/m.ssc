@@ -1,0 +1,14 @@
+component m
+  variables (Event = true)
+    a = 0;
+    b = 0;
+  end
+  events
+    when edge(time > {1, 's'}) || edge(b > a && a < 5)
+      a = b + 1;
+    end
+    when edge(a > b)
+      b = a + 1;
+    end
+  end
+end

@@ -1,0 +1,21 @@
+description = "Values on the right are those before the event, so two variables trade places"
+features = ["events-event-variables-start-event"]
+component = "m"
+
+[stimulus]
+stop_time = 4.1
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 60
+origin = { method = "closed-form", derivation = "a takes 1, 10, 11, 21 and b takes 10, 11, 21, 32 in the four seconds; x adds up the values of a" }
+
+[reference.signals]
+"a" = "1 + 9*step(t - 1) + step(t - 2) + 10*step(t - 3)"
+"b" = "10 + step(t - 1) + 10*step(t - 2) + 11*step(t - 3)"
+"pair(1)" = "3 + step(t - 1) - step(t - 2) + step(t - 3)"
+"x" = "min(t, 1) + 10*min(max(t - 1, 0), 1) + 11*min(max(t - 2, 0), 1) + 21*max(t - 3, 0)"

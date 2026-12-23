@@ -1,0 +1,20 @@
+description = "Equal parts from repmat, and start values that the parent sets"
+features = ["composite-components-arrays-loops-conditional-sections", "priorities-nominal-values-initial-bounds"]
+component = "bank"
+
+[stimulus]
+stop_time = 1.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "Three separate decays with time constants of 0.2, 0.4 and 0.6 s, and a current that decays with 2/8 s" }
+
+[reference.signals]
+"c(1).vc" = "9*exp(-t/0.2)"
+"c(3).vc" = "9*exp(-t/0.6)"
+"extra.i_L" = "4*exp(-4*t)"

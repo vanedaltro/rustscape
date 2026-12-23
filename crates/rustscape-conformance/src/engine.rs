@@ -1,20 +1,21 @@
-//! Runs cases whose model is written with the Rust API.
+//! Runs cases with the simulation engine of this repository.
 //!
-//! The `model.rs` of such a case is part of this program, so a new case must
-//! also be listed in `builder`.
+//! Most models are text. The `model.rs` of the others is part of this program,
+//! so such a case must also be listed in `builder`.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use rustscape::compiler::{Options, compile};
+use rustscape::language::model::Project;
 use rustscape::solver::{Sampling, Settings, Simulator, Start};
 use rustscape::{
     Component, ComponentBuilder, Diagnostic, DomainBuilder, DomainId, Expr, Library, Model,
-    NodeRef, Shape,
+    NodeRef, Origin, Severity, Shape,
 };
 
-use crate::manifest::Case;
-use crate::suite::Runner;
+use crate::manifest::{self, Case, Manifest, Stimulus};
+use crate::suite::{End, Message, Observed, Runner};
 use crate::trajectory::Trajectories;
 
 #[path = "../../../conformance/cases/mass-spring-damper/model.rs"]
@@ -39,51 +40,146 @@ fn builder(case: &str) -> Option<fn() -> Built> {
     })
 }
 
-/// The simulation engine of this repository, with its default settings.
-pub struct Engine;
+/// Models written with the Rust API.
+pub struct RustModels;
+
+/// Models written in Scape or as `.ssc` files.
+pub struct TextModels;
 
 /// Intervals between recorded times.
 const INTERVALS: u32 = 2000;
 
-impl Runner for Engine {
-    fn supports(&self, model: &Path) -> bool {
-        model.file_name().is_some_and(|name| name == "model.rs")
+impl Runner for RustModels {
+    fn supports(&self, manifest: &Manifest) -> bool {
+        manifest.model.as_deref() == Some(Path::new("model.rs"))
     }
 
-    fn run(&self, case: &Case) -> Result<Trajectories, String> {
+    fn run(&self, case: &Case) -> Result<Observed, String> {
         let build = builder(&case.name).ok_or("this case is not listed in engine.rs")?;
-        let (model, start) = build().map_err(text)?;
-        let stimulus = &case.manifest.stimulus;
-        if stimulus.inputs.is_some() {
-            return Err("input signals are not supported for this kind of model".to_owned());
+        if !case.manifest.stimulus.overrides.is_empty() {
+            return Err("this kind of model has only `parameters`".to_owned());
         }
-        let adjustable = stimulus.parameters.keys().cloned().collect();
-        let options = Options { adjustable, ..Options::default() };
-        let compiled = compile(&model, &options).map_err(text)?;
-        let mut run = Simulator::new(Arc::new(compiled), Settings::default()).map_err(text)?;
-        for (name, value) in &stimulus.parameters {
-            run.set_parameter(name, *value).map_err(|error| error.to_string())?;
-        }
-        let interval = stimulus.stop_time / f64::from(INTERVALS);
-        run.record(&[], Sampling::Every(interval)).map_err(text)?;
-        run.start(&start).map_err(text)?;
-        run.advance(stimulus.stop_time).map_err(text)?;
-        let trace = run.trace();
-        let (mut times, mut values) = (trace.times.clone(), trace.values.clone());
-        // Rounding can leave the last sample just beyond the end.
-        if times.last().is_some_and(|last| *last < stimulus.stop_time) {
-            times.push(run.time());
-            for (name, list) in trace.names.iter().zip(&mut values) {
-                list.push(run.value(name).unwrap_or(f64::NAN));
-            }
-        }
-        Trajectories::new(times, trace.names.iter().cloned().zip(values).collect())
+        simulate(case, build())
     }
 }
 
-#[allow(clippy::needless_pass_by_value)]
-fn text(errors: Vec<Diagnostic>) -> String {
-    errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
+impl Runner for TextModels {
+    fn supports(&self, manifest: &Manifest) -> bool {
+        manifest.component.is_some()
+    }
+
+    fn run(&self, case: &Case) -> Result<Observed, String> {
+        let manifest = &case.manifest;
+        let name = manifest.component.as_deref().unwrap_or_default();
+        let project = Project::new().root(&case.directory);
+        let project = manifest.stand_ins.iter().fold(project, |all, path| all.source(path, ""));
+        let overrides: Vec<(&str, &str)> = manifest
+            .stimulus
+            .overrides
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        simulate(case, project.model(name, &overrides).map(|model| (model, Start::Targets)))
+    }
+}
+
+fn simulate(case: &Case, built: Built) -> Result<Observed, String> {
+    let stimulus = &case.manifest.stimulus;
+    if stimulus.inputs.is_some() {
+        return Err("input signals from files are not supported yet".to_owned());
+    }
+    let list = |found: &[Diagnostic]| found.iter().map(|d| message(d, &case.directory)).collect();
+    let failed = |errors: &[Diagnostic]| Observed { messages: list(errors), end: End::NotBuilt };
+    let (model, start) = match built {
+        Ok(built) => built,
+        Err(errors) => return Ok(failed(&errors)),
+    };
+    let adjustable = stimulus.parameters.keys().cloned().collect();
+    let compiled = match compile(&model, &Options { adjustable, ..Options::default() }) {
+        Ok(compiled) => compiled,
+        Err(errors) => return Ok(failed(&errors)),
+    };
+    let mut run = match Simulator::new(Arc::new(compiled), settings(&case.manifest)) {
+        Ok(run) => run,
+        Err(errors) => return Ok(failed(&errors)),
+    };
+    if stimulus.stop_time == 0.0 {
+        // An error was expected, so the case does not say how to run.
+        return Ok(Observed { messages: list(&model.warnings), end: End::Stopped(0.0) });
+    }
+    for (name, value) in &stimulus.parameters {
+        run.set_parameter(name, *value).map_err(|error| error.to_string())?;
+    }
+    let start = if case.manifest.solver.steady_start { Start::Steady } else { start };
+    let result = advance(&mut run, &start, stimulus);
+    let mut messages: Vec<Message> = list(run.warnings());
+    let end = match result {
+        Ok(()) => End::Reached(recorded(&run, stimulus.stop_time)?),
+        Err(errors) => {
+            messages.extend::<Vec<Message>>(list(&errors));
+            End::Stopped(run.time())
+        }
+    };
+    Ok(Observed { messages, end })
+}
+
+fn settings(manifest: &Manifest) -> Settings {
+    let (given, usual) = (&manifest.solver, Settings::default());
+    Settings {
+        relative_tolerance: given.relative_tolerance.unwrap_or(usual.relative_tolerance),
+        absolute_tolerance: given.absolute_tolerance.unwrap_or(usual.absolute_tolerance),
+        max_step: given.max_step,
+        micro_step_limit: given.micro_step_limit.unwrap_or(usual.micro_step_limit),
+        conserve_impulses: given.conserve_impulses,
+        ..usual
+    }
+}
+
+fn advance(run: &mut Simulator, start: &Start, with: &Stimulus) -> Result<(), Vec<Diagnostic>> {
+    let interval = with.stop_time / f64::from(INTERVALS);
+    run.record(&[], Sampling::EveryAndEvents(interval))?;
+    run.start(start)?;
+    run.advance(with.stop_time).map(drop)
+}
+
+fn recorded(run: &Simulator, stop_time: f64) -> Result<Trajectories, String> {
+    let trace = run.trace();
+    let (mut times, mut values) = (trace.times.clone(), trace.values.clone());
+    // Rounding can leave the last sample just beyond the end.
+    if times.last().is_some_and(|last| *last < stop_time) {
+        times.push(run.time());
+        for (name, list) in trace.names.iter().zip(&mut values) {
+            list.push(run.value(name).unwrap_or(f64::NAN));
+        }
+    }
+    Trajectories::new(times, trace.names.iter().cloned().zip(values).collect())
+}
+
+/// A message with places relative to the directory of the case.
+fn message(diagnostic: &Diagnostic, directory: &Path) -> Message {
+    let relative = |file: &str| {
+        let path = Path::new(file);
+        let short = path.strip_prefix(directory).unwrap_or(path);
+        short.to_string_lossy().replace('\\', "/")
+    };
+    let mut shown = diagnostic.clone();
+    let mut places = Vec::new();
+    for (origin, _) in &mut shown.labels {
+        if let Origin::Source { file, line, .. } = origin {
+            *file = relative(file).into();
+            places.push(format!("{file}:{line}"));
+        }
+    }
+    Message {
+        severity: match diagnostic.severity {
+            Severity::Error => manifest::Severity::Error,
+            Severity::Warning => manifest::Severity::Warning,
+            Severity::Note => manifest::Severity::Note,
+        },
+        code: diagnostic.code.as_deref().map(str::to_owned),
+        places,
+        text: shown.to_string(),
+    }
 }
 
 /// A domain with one across and one through variable.

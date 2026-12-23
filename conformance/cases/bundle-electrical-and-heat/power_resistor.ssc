@@ -1,0 +1,20 @@
+component power_resistor
+  parameters
+    R = {1, 'Ohm'};
+  end
+  nodes
+    s = socket;
+  end
+  variables
+    i = {0, 'A'};
+    Q = {0, 'W'};
+  end
+  branches
+    i : s.p.i -> s.n.i;
+    Q : s.seat.Q -> *;
+  end
+  equations
+    s.p.v - s.n.v == R*i;
+    Q == -R*i^2;
+  end
+end

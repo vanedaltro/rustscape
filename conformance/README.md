@@ -6,23 +6,21 @@ Each case compares a simulation with a reference that rustscape did not produce.
 cargo xtask conformance
 ```
 
-The report is written to `target/conformance/` as Markdown and JSON. Features without a case stay unverified.
+The report is written to `target/conformance/` as Markdown and JSON, with a status and the number of cases for each feature. The command fails if any case fails.
 
 ## Adding a case
 
-Until the modelling language exists, a model is a `model.rs` written with the Rust API. Such a case must also be listed in `crates/rustscape-conformance/src/engine.rs`.
-
-Create `cases/<name>/` with the model and a `case.toml`:
+Create `cases/<name>/` with the files of the model and a `case.toml`:
 
 ```toml
 description = "Capacitor charging through a resistor"
 features = ["equations-let-intermediates-conditionals"] # ids from features.toml
-model = "model.scape"
+component = "bench.charger"        # defined in bench/charger.ssc or .scape
 
 [stimulus]
 stop_time = 5.0                    # seconds, starting at zero
-parameters = { V = 5.0, tau = 1.0 } # SI values
-# inputs = "inputs.csv"            # optional input signals
+overrides = { stages = "3", C = "2 uF" } # the model is built with these
+parameters = { V = 5.0, tau = 1.0 } # SI values, set in the finished model
 
 [tolerance]
 absolute = 1e-6
@@ -35,9 +33,64 @@ signals = { "c.v" = "V * (1 - exp(-t/tau))" }
 origin = { method = "closed-form", derivation = "First-order linear equation, solved by hand" }
 ```
 
-A sample passes when `|actual - expected| <= absolute + relative * |expected|`.
+A sample passes when `|actual - expected| <= absolute + relative * |expected|`. All values are in SI units.
 
-Formulas may use `t`, `pi`, the parameters, `+ - * / ^`, and `sin cos tan sinh cosh tanh exp ln sqrt abs`.
+Formulas may use `t`, `pi`, the `parameters`, `+ - * / ^`, `min(a, b)`, `max(a, b)`, and `sin cos tan atan sinh cosh tanh exp ln sqrt abs floor step`. `step(x)` is 0 for negative `x` and 1 otherwise.
+
+The directory of the case is the root of the model, so directories in it are namespaces. A case defines all domains and components that it needs, except those of the built-in library. A model can also be written with the Rust API: such a case has `model = "model.rs"` in place of `component`, and must be listed in `crates/rustscape-conformance/src/engine.rs`.
+
+Rules for a case:
+
+- Derive the reference by hand and say how. Never copy a value from the output of rustscape.
+- Choose sample times that do not fall on a jump, which the simulation can place a little earlier or later.
+- If the accuracy of the solver is not enough, set it in `[solver]`; do not widen the tolerance.
+- Write every model, value and sentence yourself. See the independence rules in `CONTRIBUTING.md`.
+
+Settings of the solver, all optional:
+
+```toml
+[solver]
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+max_step = 0.01
+micro_step_limit = 40      # rounds of events at one moment
+conserve_impulses = true
+steady_start = true        # start from rest
+```
+
+## Messages
+
+A case fails if the compiler or the run gives a message that it does not list. Each entry needs a code or a text:
+
+```toml
+[[messages]]
+severity = "warning"       # or "note", "error"
+code = "no-effect"         # messages of a run have none
+place = "parts/pump.ssc:7" # file and line
+contains = ["pump"]
+```
+
+If the right result is an error, the reference says so. Without `time`, the model must not build, and the case needs neither `[stimulus]` nor `[tolerance]`:
+
+```toml
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md: a definition has the name of its file" }
+```
+
+With `time`, the run must stop there within the tolerance. This is the last time with results. For errors other than failed assertions it can be up to one step early, so limit the step.
+
+A model may need a file that must not be in this repository, such as a protected one. `stand_ins = ["pump.sscp"]` acts as if there were such a file, without content.
+
+## Rules of our own
+
+Where the public guides leave the behaviour open, a case can only show what we do. It then says so:
+
+```toml
+own_rule = "What the guides leave open, and what we do"
+```
+
+Such a case is no evidence of compatibility. A feature with no other cases stays unverified, and the report shows the rule.
 
 ## Sampled references
 
@@ -69,7 +122,7 @@ tools = [
 |---|---|
 | supported | every case passes |
 | partial | some cases pass |
-| unsupported | cases ran and none pass |
-| unverified | no case has run |
+| unsupported | cases ran and none pass, or the feature is refused on purpose |
+| unverified | no case has run, or the cases only show rules of our own |
 
-Features are listed in `features.toml`.
+Features are listed in `features.toml`. With `refused = true`, a feature is not planned, and its passing cases prove that an error says so.

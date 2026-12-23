@@ -1,0 +1,13 @@
+description = "A private parameter cannot be set by the component around it"
+features = ["member-attributes-and-access-control"]
+component = "outer"
+
+[[messages]]
+severity = "error"
+code = "access"
+place = "outer.ssc:3"
+contains = ["secret"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/reference.md, access: only the component itself can use a private member" }

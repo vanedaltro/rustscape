@@ -1,0 +1,20 @@
+component coil
+  parameters
+    R = {11, 'Ohm'};
+    L = {3, 'H'};
+  end
+  nodes
+    terminals = wires;
+  end
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    drop = {0, 'V'};
+  end
+  branches
+    i : terminals.live.i -> terminals.back.i;
+  end
+  equations
+    drop == terminals.live.v - terminals.back.v;
+    drop == R*i + L*der(i);
+  end
+end

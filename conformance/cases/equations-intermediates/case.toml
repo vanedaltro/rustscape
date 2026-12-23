@@ -1,0 +1,19 @@
+description = "Intermediates of a component and of a part serve in equations of a falling body"
+features = ["equations-let-intermediates-conditionals"]
+component = "jump"
+
+[stimulus]
+stop_time = 2.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "v' = g - (c/m) v^2 has the solution v = 5 tanh(g t/5), because the end speed is sqrt(80*9.8/31.36) = 5 m/s; the ratio of drag and weight is tanh squared" }
+
+[reference.signals]
+"v" = "5*tanh(9.8*t/5)"
+"ratio" = "tanh(9.8*t/5)^2"

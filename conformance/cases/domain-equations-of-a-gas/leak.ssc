@@ -1,0 +1,11 @@
+component leak
+% A vessel loses gas through a small hole at a constant temperature
+
+  components
+    bottle = vessel;
+    hole = opening;
+  end
+  connections
+    connect(bottle.a, hole.a);
+  end
+end

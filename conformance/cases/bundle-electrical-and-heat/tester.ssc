@@ -1,0 +1,12 @@
+component tester
+% Power resistor in a socket
+
+  components
+    base = bench_socket;
+    part = power_resistor(R = {8, 'Ohm'});
+  end
+
+  connections
+    connect(base.s, part.s);
+  end
+end

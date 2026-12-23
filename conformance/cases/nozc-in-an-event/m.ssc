@@ -1,0 +1,16 @@
+component m
+  variables
+    x = {value = 0, priority = priority.high};
+  end
+  variables (Event = true)
+    at = {0, 's'};
+  end
+  events
+    when edge(nozc(x) > 0.5)
+      at = time;
+    end
+  end
+  equations
+    {1, 's'}*der(x) == 2*time/{1, 's'};
+  end
+end

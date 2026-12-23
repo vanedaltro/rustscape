@@ -1,0 +1,24 @@
+component m
+  variables
+    x = {value = 0, priority = priority.high};
+  end
+  modecharts
+    c = modechart
+      modes
+        mode RUN
+          equations
+            der(x) == {1, '1/s'};
+          end
+        end
+        mode BACK
+          equations
+            x == 2;
+          end
+        end
+      end
+      transitions
+        RUN -> BACK -> RUN : x >= 1;
+      end
+    end
+  end
+end

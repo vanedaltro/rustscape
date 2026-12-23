@@ -1,0 +1,20 @@
+description = "A socket joins wires and a heat path of different domains; the heat of a resistor warms a block"
+features = ["bundled-composite-domains"]
+component = "tester"
+
+[stimulus]
+stop_time = 10.0
+
+[tolerance]
+absolute = 1e-06
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "The resistor takes 4^2/8 = 2 W, which heat 0.5 J/K by 4 K each second" }
+
+[reference.signals]
+"base.T" = "300 + 4*t"
+"part.i" = "0.5"
+"part.Q" = "-2"

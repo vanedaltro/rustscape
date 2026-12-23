@@ -1,0 +1,40 @@
+component gate
+  parameters
+    open_first = false;
+    v0 = {1, 'V'};
+  end
+  variables
+    v = {value = v0, priority = priority.high};
+    x = {value = 0, priority = priority.high};
+  end
+  modecharts
+    state = modechart
+      modes
+        mode SHUT
+          equations
+            der(x) == {1, '1/s'};
+          end
+        end
+        mode OPEN
+          equations
+            der(x) == {10, '1/s'};
+          end
+        end
+        mode BROKEN
+          equations
+            der(x) == {0, '1/s'};
+          end
+        end
+      end
+      transitions
+        SHUT -> BROKEN : v > {3, 'V'};
+      end
+      initial
+        OPEN : open_first;
+      end
+    end
+  end
+  equations
+    der(v) == {0, 'V/s'};
+  end
+end

@@ -1,0 +1,19 @@
+description = "Temperatures in a section with Conversion = relative are differences"
+features = ["member-attributes-and-access-control", "units-on-values-automatic-conversion"]
+component = "fridge"
+
+[stimulus]
+stop_time = 1.0
+
+[tolerance]
+absolute = 1e-09
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 3
+origin = { method = "closed-form", derivation = "25 degC are 298.15 K; a difference of 5 degC and one of 9 degF are both 5 K" }
+
+[reference.signals]
+"hot" = "303.15"
+"cold" = "293.15"

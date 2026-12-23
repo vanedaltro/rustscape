@@ -1,0 +1,22 @@
+component pump
+  parameters
+    kind = control.flow;
+    stage = control.pressure;
+  end
+  variables
+    q = {0, 'l/s'};
+    p = {0, 'kPa'};
+    number = 0;
+  end
+  equations
+    p == {2, 'kPa*s/l'}*q;
+    number == int32(stage) + 10*double(kind);
+    if kind == control.flow
+      q == {3, 'l/s'};
+    elseif kind == control.pressure
+      p == {8, 'kPa'};
+    else
+      q == {0, 'l/s'};
+    end
+  end
+end

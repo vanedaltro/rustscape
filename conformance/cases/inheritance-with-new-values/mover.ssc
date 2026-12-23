@@ -1,0 +1,12 @@
+component mover
+  parameters
+    m = {1, 'kg'};
+  end
+  variables
+    v = {value = {0, 'm/s'}, priority = priority.high};
+    f = {0, 'N'};
+  end
+  equations
+    m*der(v) == f;
+  end
+end

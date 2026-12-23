@@ -1,0 +1,23 @@
+component ambient
+% Surroundings with a fixed temperature
+
+  parameters
+    T0 = {290, 'K'};
+  end
+
+  nodes
+    port = thermo.heat;
+  end
+
+  variables
+    Q = {0, 'W'};
+  end
+
+  branches
+    Q : port.Q -> *;
+  end
+
+  equations
+    port.T == T0;
+  end
+end

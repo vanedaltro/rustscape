@@ -1,0 +1,11 @@
+component m
+  parameters
+    xd = [0, 2, 1];
+  end
+  variables
+    y = 0;
+  end
+  equations
+    y == tablelookup(xd, [1, 2, 3], time/{1, 's'});
+  end
+end

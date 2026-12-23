@@ -1,0 +1,23 @@
+component duct
+  parameters
+    a = {30, 'cm'};
+    b = {20, 'cm'};
+    [area, wetted] = shapes.box(a, b);
+  end
+  variables
+    q = {0, 'm^3/s'};
+    d = {0, 'm'};
+    e = 0;
+  end
+  equations
+    q == area*{2, 'm/s^2'}*time;
+    d == 4*area/wetted;
+    e == half(shapes.box(time/{1, 's'}, 4)) + half(6);
+  end
+end
+
+function y = half(x)
+  definitions
+    y = x/2;
+  end
+end
