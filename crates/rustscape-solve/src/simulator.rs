@@ -1,6 +1,6 @@
 //! One run of a model.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -9,18 +9,24 @@ use rustscape_compile::{
 };
 use rustscape_ir::{Diagnostic, ExprId, HostId, Priority, Severity};
 
+use crate::buffer::Mark;
 use crate::constrained::{Constrained, Goal};
+use crate::delay::{Cursor, Delays, REPEATS};
 use crate::diagnose::{blame_equations, blame_symbols, error, largest};
+use crate::event::{Cause, Passing};
+use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
-use crate::plan::{Context, Diverged, Factors, Plan, conditions, is_quiet};
-use crate::start::{OperatingPoint, Rules, Start, Wish};
+use crate::plan::{Context, Diverged, Factors, Plan};
+use crate::shape::{Ramp, Shapes, Slew};
+use crate::signals::{Role, Signals};
+use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
 use crate::tape::Tape;
 use crate::trace::{Sampling, Trace};
 
 /// Evaluates the host functions of a model.
 pub type HostFunctions = Arc<dyn Fn(HostId, &[f64]) -> f64 + Send + Sync>;
 
-type Outcome<T> = Result<T, Vec<Diagnostic>>;
+pub(crate) type Outcome<T> = Result<T, Vec<Diagnostic>>;
 
 /// How to advance in time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +61,12 @@ pub struct Settings {
     pub max_step: Option<f64>,
     /// How precisely events are located, in seconds.
     pub event_tolerance: f64,
+    /// How many events may follow each other without any time passing.
+    pub micro_step_limit: usize,
+    /// When a change of mode forces states to jump, choose their new values
+    /// such that impulses are balanced. Momentum and charge are then conserved.
+    /// Otherwise the new values only satisfy the equations.
+    pub conserve_impulses: bool,
 }
 
 impl Default for Settings {
@@ -66,6 +78,8 @@ impl Default for Settings {
             fixed_step: None,
             max_step: None,
             event_tolerance: 1e-10,
+            micro_step_limit: 1000,
+            conserve_impulses: false,
         }
     }
 }
@@ -93,7 +107,7 @@ impl Cancel {
 
 /// The value of an input as a function of time.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Given {
+pub(crate) struct Given {
     symbol: usize,
     value: f64,
     rate: f64,
@@ -102,37 +116,45 @@ struct Given {
 
 /// Everything that changes during a run.
 #[derive(Debug, Clone)]
-struct State {
-    started: bool,
+pub(crate) struct State {
+    pub started: bool,
     /// Start of the run.
-    begin: f64,
-    time: f64,
+    pub begin: f64,
+    pub time: f64,
     /// Values of all symbols of the current system.
-    values: Vec<f64>,
-    system: Option<Arc<System>>,
-    mode: Option<Mode>,
+    pub values: Vec<f64>,
+    pub system: Option<Arc<System>>,
+    pub mode: Option<Mode>,
     /// Truth of the conditions of the current plan.
-    held: Vec<f64>,
+    pub held: Vec<f64>,
     /// Truth of the signals.
-    truth: Vec<bool>,
-    parameters: Vec<f64>,
-    inputs: Vec<Given>,
+    pub truth: Vec<bool>,
+    pub parameters: Vec<f64>,
+    pub inputs: Vec<Given>,
     /// An input or parameter changed since the last step.
-    disturbed: bool,
-    history: History,
-    order: usize,
+    pub disturbed: bool,
+    pub history: History,
+    pub order: usize,
     /// Steps made with this order.
-    at_order: usize,
+    pub at_order: usize,
     /// Steps to make before the length may grow again after a rejected one.
-    hold: usize,
+    pub hold: usize,
     /// Whether order and step still grow quickly after a restart.
-    growing: bool,
+    pub growing: bool,
     /// Length of the next step, if known.
-    step: Option<f64>,
+    pub step: Option<f64>,
     /// Number of samples recorded at regular intervals.
-    samples: u32,
+    pub samples: u32,
     /// Events in immediate succession.
-    crowded: usize,
+    pub crowded: usize,
+    /// Charts that are in a mode for a single micro-step.
+    pub passing: Vec<Option<Passing>>,
+    pub ramps: Vec<Ramp>,
+    pub slews: Vec<Slew>,
+    /// Where each delay reads the past of its input.
+    pub cursors: Vec<Cursor>,
+    /// The first value of each delayed signal.
+    pub held_back: Vec<f64>,
 }
 
 /// The complete state of a run at one moment.
@@ -140,19 +162,7 @@ struct State {
 pub struct Snapshot {
     model: Arc<CompiledModel>,
     state: State,
-}
-
-/// Conditions of the whole model: those that decide the structure, then
-/// triggers of events, then resets of integrals.
-struct Signals {
-    tape: Tape,
-    quiet: Vec<bool>,
-    /// Number of structural conditions.
-    structural: usize,
-    /// The event of each trigger.
-    events: Vec<usize>,
-    /// The integral of each reset.
-    integrals: Vec<usize>,
+    past: Vec<crate::buffer::Buffer>,
 }
 
 /// Runs a compiled model.
@@ -160,22 +170,28 @@ struct Signals {
 /// All values are in SI units. Each simulator is independent; several can use
 /// the same compiled model on different threads.
 pub struct Simulator {
-    model: Arc<CompiledModel>,
-    settings: Settings,
+    pub(crate) model: Arc<CompiledModel>,
+    pub(crate) settings: Settings,
     host: Option<HostFunctions>,
     names: HashMap<String, SymbolId>,
-    signals: Signals,
-    plans: Vec<(Plan, Factors)>,
-    state: State,
+    pub(crate) signals: Signals,
+    pub(crate) shapes: Shapes,
+    pub(crate) delays: Delays,
+    plans: Vec<(Arc<Plan>, Factors)>,
+    /// Balances of impulses, as far as they were needed.
+    pub(crate) balances: Vec<(Mode, Option<Balance>)>,
+    pub(crate) state: State,
+    /// What happened most recently, for messages.
+    pub(crate) recent: VecDeque<Cause>,
     cancel: Cancel,
     warnings: Vec<Diagnostic>,
     columns: Vec<usize>,
-    sampling: Sampling,
-    trace: Trace,
+    pub(crate) sampling: Sampling,
+    pub(crate) trace: Trace,
 }
 
 /// How often conditions may change at one moment before giving up.
-const ROUNDS: usize = 100;
+pub(crate) const ROUNDS: usize = 100;
 
 /// Relative positions at which a step is searched for events.
 const PROBES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
@@ -194,22 +210,9 @@ impl Simulator {
     ///
     /// # Errors
     ///
-    /// Fails if the settings make no sense or the model uses something that
-    /// cannot be simulated yet.
+    /// Fails if the settings make no sense.
     pub fn new(model: Arc<CompiledModel>, settings: Settings) -> Outcome<Self> {
         check(&settings)?;
-        let past: Vec<Diagnostic> = model
-            .runtime()
-            .past
-            .iter()
-            .map(|(id, origin)| {
-                error("delays and shaped signals cannot be simulated yet")
-                    .at(origin, format!("`{}` is defined here", model.name(*id)))
-            })
-            .collect();
-        if !past.is_empty() {
-            return Err(past);
-        }
         let count = model.symbol_count();
         let names = (0..count)
             .map(|k| (model.name(model.symbol_at(k)), model.symbol_at(k)))
@@ -239,9 +242,20 @@ impl Simulator {
             step: None,
             samples: 0,
             crowded: 0,
+            passing: Vec::new(),
+            ramps: Vec::new(),
+            slews: Vec::new(),
+            cursors: Vec::new(),
+            held_back: Vec::new(),
         };
+        let (graph, runtime) = (model.graph(), model.runtime());
+        let sizes = (count, state.parameters.len());
         let mut simulator = Self {
             signals: Signals::new(&model),
+            shapes: Shapes::new(graph, runtime, sizes.0, sizes.1),
+            delays: Delays::new(graph, runtime, sizes.0, sizes.1),
+            balances: Vec::new(),
+            recent: VecDeque::new(),
             settings,
             host: None,
             names,
@@ -395,7 +409,8 @@ impl Simulator {
     /// Saves the state of the run. Recorded results are not included.
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { model: Arc::clone(&self.model), state: self.state.clone() }
+        let past = self.delays.buffers.clone();
+        Snapshot { model: Arc::clone(&self.model), state: self.state.clone(), past }
     }
 
     /// Returns to a saved state, also one of another simulator of the same
@@ -412,9 +427,12 @@ impl Simulator {
             self.prepare(system)?;
         }
         self.state = snapshot.state.clone();
+        self.delays.buffers.clone_from(&snapshot.past);
+        self.recent.clear();
         let kept = self.trace.times.iter().take_while(|t| **t <= self.state.time).count();
         self.trace.times.truncate(kept);
         self.trace.values.iter_mut().for_each(|list| list.truncate(kept));
+        self.trace.changes.retain(|change| change.time <= self.state.time);
         if let Sampling::Every(_) = self.sampling {
             let sampling = self.sampling;
             let trace = std::mem::replace(&mut self.trace, Trace::new(Vec::new()));
@@ -483,8 +501,11 @@ impl Simulator {
         if let Some(index) = known {
             return Ok(index);
         }
-        let made = Plan::new(system, self.model.model(), self.state.parameters.len());
-        self.plans.push(made.map_err(|error| vec![error])?);
+        let delayed: Vec<ExprId> = self.model.runtime().delays.iter().map(|d| d.input).collect();
+        let parameters = self.state.parameters.len();
+        let made = Plan::new(system, self.model.model(), parameters, &delayed);
+        let (plan, factors) = made.map_err(|error| vec![error])?;
+        self.plans.push((Arc::new(plan), factors));
         for note in system.notes() {
             self.warn(note.clone());
         }
@@ -492,7 +513,7 @@ impl Simulator {
     }
 
     /// The plan in use.
-    fn current(&self) -> usize {
+    pub(crate) fn current(&self) -> usize {
         let system = self.state.system.as_ref().expect("the run has started");
         let known = self.plans.iter().position(|(plan, _)| Arc::ptr_eq(&plan.system, system));
         known.expect("the current system has a plan")
@@ -525,25 +546,25 @@ impl Simulator {
     }
 
     /// Values of expressions of the whole model.
-    fn run_base(&self, tape: &Tape, time: f64, values: &[f64]) -> Vec<f64> {
+    pub(crate) fn run_base(&self, tape: &Tape, time: f64, values: &[f64]) -> Vec<f64> {
         let context = Context { fixed: &[], ..context(&self.state, self.host.as_ref(), time) };
         context.run(tape, &values[..self.model.symbol_count()])
     }
 
-    fn evaluate_base(&self, roots: &[ExprId]) -> Vec<f64> {
+    pub(crate) fn evaluate_base(&self, roots: &[ExprId]) -> Vec<f64> {
         let (symbols, parameters) = (self.model.symbol_count(), self.state.parameters.len());
         let tape = Tape::new(self.model.graph(), roots, symbols, parameters, &[]);
         self.run_base(&tape, self.state.time, &self.state.values)
     }
 
-    fn read_signals(&self, time: f64, values: &[f64]) -> Vec<bool> {
+    pub(crate) fn read_signals(&self, time: f64, values: &[f64]) -> Vec<bool> {
         let results = self.run_base(&self.signals.tape, time, values);
         results.into_iter().map(|value| value != 0.0).collect()
     }
 
     /// Chooses the system and the branches that fit the current values. Returns
     /// whether anything changed.
-    fn choose_mode(&mut self) -> Outcome<bool> {
+    pub(crate) fn choose_mode(&mut self) -> Outcome<bool> {
         let truth = self.read_signals(self.state.time, &self.state.values);
         let mut position = HashMap::new();
         for (k, id) in self.model.conditions().iter().enumerate() {
@@ -571,7 +592,14 @@ impl Simulator {
         Ok(changed)
     }
 
-    /// Puts the inputs for a time into a list of values.
+    /// Puts everything known beforehand for the current time into a list of
+    /// values.
+    pub(crate) fn fill_known(&self, values: &mut [f64]) {
+        self.fill_inputs(self.state.time, values);
+        self.fill_delays(self.state.time, values);
+    }
+
+    /// Puts the inputs and shaped signals for a time into a list of values.
     fn fill_inputs(&self, time: f64, values: &mut [f64]) {
         let system = self.state.system.as_ref();
         for given in &self.state.inputs {
@@ -581,6 +609,7 @@ impl Simulator {
                 values[rate.index()] = given.rate;
             }
         }
+        self.fill_shapes(time, values);
     }
 
     // --- Start
@@ -615,6 +644,11 @@ impl Simulator {
         self.state.system = None;
         self.state.mode = None;
         self.state.held.clear();
+        self.state.ramps.clear();
+        self.state.slews.clear();
+        self.state.cursors.clear();
+        self.state.held_back.clear();
+        self.delays.buffers.clear();
         self.state.values = vec![0.0; model.symbol_count()];
         self.warnings.clear();
         for warning in &model.model().warnings {
@@ -624,23 +658,23 @@ impl Simulator {
         for wish in &targets {
             self.state.values[wish.symbol.index()] = wish.value;
         }
-        let mut saved: HashMap<SymbolId, f64> = HashMap::new();
+        let mut saved = Saved::new();
         if let Start::From(point) = start {
             saved = self.match_point(point);
             for (id, value) in &saved {
                 self.state.values[id.index()] = *value;
             }
         }
-        let (rules, events) = match start {
-            Start::Targets => (Rules::Model, true),
-            Start::Steady => (Rules::Steady, true),
-            Start::From(_) => (Rules::Saved, false),
+        let rules = match start {
+            Start::Targets => Rules::Model,
+            Start::Steady => Rules::Steady,
+            Start::From(_) => Rules::Saved,
         };
+        self.start_charts(&saved);
         self.find_start(&targets, &saved, rules)?;
-        if events && self.start_events() {
-            self.find_start(&targets, &saved, rules)?;
-        }
-        self.state.truth = self.read_signals(self.state.time, &self.state.values);
+        self.start_events(&targets, &saved, rules)?;
+        self.start_shapes()?;
+        self.start_delays()?;
         let time = self.state.time;
         self.state.begin = time;
         self.state.started = true;
@@ -649,6 +683,7 @@ impl Simulator {
         self.state.crowded = 0;
         self.restart();
         self.trace = Trace::new(std::mem::take(&mut self.trace.names));
+        self.record_first_modes();
         match self.sampling {
             Sampling::Steps => self.record_row(),
             Sampling::Every(_) => self.record_samples(),
@@ -657,19 +692,19 @@ impl Simulator {
     }
 
     /// Alternates between solving and choosing the mode until both agree.
-    fn find_start(
+    pub(crate) fn find_start(
         &mut self,
         targets: &[Wish],
-        saved: &HashMap<SymbolId, f64>,
+        saved: &Saved,
         rules: Rules,
     ) -> Outcome<()> {
         let mut values = std::mem::take(&mut self.state.values);
-        self.fill_inputs(self.state.time, &mut values);
+        self.fill_known(&mut values);
         self.state.values = values;
         self.choose_mode()?;
         for _ in 0..ROUNDS {
             let mut values = std::mem::take(&mut self.state.values);
-            self.fill_inputs(self.state.time, &mut values);
+            self.fill_known(&mut values);
             self.state.values = values;
             let current = self.current();
             let system = Arc::clone(&self.plan(current).system);
@@ -696,28 +731,9 @@ impl Simulator {
         Err(vec![self.undecided()])
     }
 
-    /// Makes the assignments of events at the start. Returns whether there are
-    /// any.
-    fn start_events(&mut self) -> bool {
-        let model = Arc::clone(&self.model);
-        let events = model.runtime().events.iter().filter(|event| event.condition.is_none());
-        let updates: Vec<(SymbolId, ExprId)> =
-            events.flat_map(|event| event.updates.iter().copied()).collect();
-        self.assign(&updates);
-        !updates.is_empty()
-    }
-
-    /// Makes assignments computed from the values before any of them.
-    fn assign(&mut self, updates: &[(SymbolId, ExprId)]) {
-        let roots: Vec<ExprId> = updates.iter().map(|(_, value)| *value).collect();
-        for ((id, _), value) in updates.iter().zip(self.evaluate_base(&roots)) {
-            self.state.values[id.index()] = value;
-        }
-    }
-
     /// Finds the variables of a saved point and reports those that are missing.
-    fn match_point(&mut self, point: &OperatingPoint) -> HashMap<SymbolId, f64> {
-        let mut found = HashMap::new();
+    fn match_point(&mut self, point: &OperatingPoint) -> Saved {
+        let mut found = Saved::new();
         let mut missing = Vec::new();
         for (name, list) in point {
             let symbols: Option<Vec<SymbolId>> =
@@ -741,7 +757,19 @@ impl Simulator {
     }
 
     /// Solves for all unknowns with the states as they are.
-    fn settle(&mut self, index: usize) -> Outcome<()> {
+    pub(crate) fn settle(&mut self, index: usize) -> Outcome<()> {
+        // Delays may depend on the solution.
+        for _ in 0..REPEATS {
+            if !self.settle_once(index)? {
+                return Ok(());
+            }
+        }
+        let time = self.state.time;
+        Err(vec![error(format!("the delays of this model never settle at {time} s"))])
+    }
+
+    /// Solves with the delays as they are. Returns whether they changed.
+    fn settle_once(&mut self, index: usize) -> Outcome<bool> {
         let time = self.state.time;
         let mut values = std::mem::take(&mut self.state.values);
         self.fill_inputs(time, &mut values);
@@ -765,8 +793,9 @@ impl Simulator {
             }
         }
         plan.complete(&context, &mut values);
+        let moved = failure.is_none() && self.fill_delays(time, &mut values);
         self.state.values = values;
-        let Some(diverged) = failure else { return Ok(()) };
+        let Some(diverged) = failure else { return Ok(moved) };
         let text = format!("no solution was found for the state reached at {time} s");
         Err(vec![self.blame(error(text), &diverged)])
     }
@@ -778,34 +807,9 @@ impl Simulator {
         blame_equations(message, model, system, &diverged.equations)
     }
 
-    fn undecided(&self) -> Diagnostic {
-        let time = self.state.time;
-        let mut message = error(format!("the conditions of this model never settle at {time} s"))
-            .help("a condition may depend on the result of its own choice; add hysteresis");
-        let now = self.read_signals(time, &self.state.values);
-        for (event, k) in self.signals.events.iter().zip(self.signals.structural..) {
-            if now[k] {
-                let origin = &self.model.runtime().events[*event].origin;
-                message = message.at(origin, "this event takes part");
-            }
-        }
-        let system = &self.plan(self.current()).system;
-        let watched: HashSet<ExprId> =
-            self.plan(self.current()).conditions.iter().copied().collect();
-        for (k, equation) in system.equations().iter().enumerate().take(200) {
-            let uses = system.graph().reachable(&[*equation]);
-            if uses.iter().any(|id| watched.contains(id))
-                && let Some(source) = system.source(k)
-            {
-                message = message.at(&source.origin, format!("`{}` has a condition", source.owner));
-            }
-        }
-        message
-    }
-
     // --- Recording
 
-    fn record_row(&mut self) {
+    pub(crate) fn record_row(&mut self) {
         let values = &self.state.values;
         self.trace.push(self.state.time, self.columns.iter().map(|k| values[*k]));
     }
@@ -825,7 +829,7 @@ impl Simulator {
     }
 
     /// Values at a time within the last step.
-    fn interpolate(&self, time: f64) -> Vec<f64> {
+    pub(crate) fn interpolate(&self, time: f64) -> Vec<f64> {
         let history = &self.state.history;
         let mut values = history.points[0].values.clone();
         if time.to_bits() == history.points[0].time.to_bits() {
@@ -843,7 +847,14 @@ impl Simulator {
             values[symbol] = history.combine(&weights, symbol);
         }
         self.fill_inputs(time, &mut values);
-        plan.complete(&context(&self.state, self.host.as_ref(), time), &mut values);
+        let context = context(&self.state, self.host.as_ref(), time);
+        plan.complete(&context, &mut values);
+        for _ in 0..REPEATS {
+            if !self.fill_delays(time, &mut values) {
+                break;
+            }
+            plan.complete(&context, &mut values);
+        }
         values
     }
 
@@ -881,23 +892,34 @@ impl Simulator {
         if !self.state.started {
             self.start(&Start::Targets)?;
         }
-        if self.state.disturbed {
-            self.state.disturbed = false;
-            self.handle_event()?;
-        }
-        if !(limit.is_finite() && limit > self.state.time) {
-            return Ok(self.state.time);
-        }
+        self.tidy_past();
         let saved = self.state.clone();
-        let result = self.make_step(limit);
+        let marks: Vec<Mark> = self.delays.buffers.iter().map(|buffer| buffer.mark()).collect();
+        let changes = self.trace.changes.len();
+        let result = self.advance_once(limit);
         if result.is_err() {
             self.state = saved;
+            for (buffer, mark) in self.delays.buffers.iter_mut().zip(&marks) {
+                buffer.rewind(mark);
+            }
+            self.trace.changes.truncate(changes);
         }
         result
     }
 
+    fn advance_once(&mut self, limit: f64) -> Outcome<f64> {
+        if self.state.disturbed {
+            self.state.disturbed = false;
+            self.handle_event(None)?;
+        }
+        if !(limit.is_finite() && limit > self.state.time) {
+            return Ok(self.state.time);
+        }
+        self.make_step(limit)
+    }
+
     /// Error allowed for a symbol of the current plan.
-    fn tolerance(&self, plan: &Plan, symbol: usize, value: f64) -> f64 {
+    pub(crate) fn tolerance(&self, plan: &Plan, symbol: usize, value: f64) -> f64 {
         self.settings.relative_tolerance * value.abs()
             + self.settings.absolute_tolerance * plan.sizes[symbol]
     }
@@ -948,15 +970,17 @@ impl Simulator {
         let start = self.state.time;
         let fixed = self.settings.fixed_step.is_some();
         let smallest = 16.0 * f64::EPSILON * start.abs().max(1e-6 * (limit - self.state.begin));
-        let mut failures = 0;
+        // No step may pass a jump that is known beforehand.
+        let stop = limit.min(self.delay_horizon()).min(self.shape_horizon());
+        let (mut failures, mut cuts) = (0, 0);
         loop {
             if !fixed {
                 length = length.min(self.longest(limit));
             }
             let wished = length;
-            let rest = limit - start;
+            let rest = stop - start;
             let end = if length >= rest * (1.0 - 1e-9) {
-                limit
+                stop
             } else if !fixed && 2.0 * length > rest {
                 start + rest / 2.0
             } else {
@@ -965,6 +989,15 @@ impl Simulator {
             length = end - start;
             let problem = match self.attempt(end) {
                 Ok((values, errors)) if fixed || errors.made <= 1.0 => {
+                    if let Some(part) = self.overshoot(end, &values) {
+                        cuts += 1;
+                        // The part is exact only if delays change evenly.
+                        length *= if cuts > 5 { 0.9 * part } else { part };
+                        if length < smallest {
+                            return Err(vec![self.stuck_delay(start)]);
+                        }
+                        continue;
+                    }
                     if let Some(shorter) = self.accept(end, values, fixed, 1e3 * smallest)? {
                         length = shorter;
                         continue;
@@ -1000,7 +1033,7 @@ impl Simulator {
                     diverged
                 }
             };
-            if fixed || length < smallest {
+            if fixed && self.delays.buffers.is_empty() || length < smallest {
                 let text = if fixed {
                     format!("the equations could not be solved with this step at {start} s")
                 } else {
@@ -1030,7 +1063,7 @@ impl Simulator {
         self.fill_inputs(end, &mut values);
         let (relative, absolute) =
             (self.settings.relative_tolerance, self.settings.absolute_tolerance);
-        let (plan, factors) = &mut self.plans[index];
+        let plan = Arc::clone(&self.plans[index].0);
         let context = context(&self.state, self.host.as_ref(), end);
         let offsets: Vec<f64> = plan
             .states
@@ -1043,12 +1076,28 @@ impl Simulator {
             relative * value.abs() + absolute * plan.sizes[k] / coefficient.powi(plan.orders[k])
         };
         let goal = (8, 0.05);
-        plan.solve(&context, &mut values, (coefficient, &offsets), weight, goal, factors)?;
-        plan.complete(&context, &mut values);
-        let plan = self.plan(index);
+        let delayed = !self.delays.buffers.is_empty();
+        if delayed {
+            plan.complete(&context, &mut values);
+            self.fill_delays(end, &mut values);
+        }
+        let mut repeats = 0;
+        loop {
+            let factors = &mut self.plans[index].1;
+            plan.solve(&context, &mut values, (coefficient, &offsets), &weight, goal, factors)?;
+            plan.complete(&context, &mut values);
+            // Delays may depend on the solution.
+            if !(delayed && self.fill_delays(end, &mut values)) {
+                break;
+            }
+            repeats += 1;
+            if repeats > REPEATS {
+                return Err(Diverged::default());
+            }
+        }
         let symbols: Vec<(usize, bool)> =
             plan.controlled.iter().copied().zip(plan.is_state.iter().copied()).collect();
-        let tolerance = |symbol: usize, value: f64| self.tolerance(plan, symbol, value);
+        let tolerance = |symbol: usize, value: f64| self.tolerance(&plan, symbol, value);
         let measure = Measure {
             history,
             time: end,
@@ -1222,7 +1271,8 @@ impl Simulator {
         let mut truth = self.state.truth.clone();
         let mut left = start;
         let mut found = None;
-        if !self.signals.quiet.is_empty() || !self.state.held.is_empty() {
+        let watching = !self.signals.quiet.is_empty() || !self.state.slews.is_empty();
+        if watching || !self.state.held.is_empty() {
             for probe in PROBES {
                 let time = if probe < 1.0 { start + probe * (end - start) } else { end };
                 let values = self.interpolate(time);
@@ -1233,7 +1283,7 @@ impl Simulator {
                 // Triggers that became false can fire again later in the step.
                 let now = self.read_signals(time, &values);
                 for k in self.signals.structural..truth.len() {
-                    truth[k] &= now[k];
+                    truth[k] &= now[k] || self.signals.roles[k] == Role::Watch;
                 }
                 left = time;
             }
@@ -1246,20 +1296,28 @@ impl Simulator {
             if self.state.crowded > ROUNDS {
                 return Err(vec![self.undecided()]);
             }
+            self.record_past(start, time)?;
             self.state.time = time;
             self.state.values = values;
             self.record_samples();
             if self.sampling == Sampling::Steps {
                 self.record_row();
             }
-            self.handle_event()?;
+            self.handle_event(None)?;
             return Ok(self.state.time);
         }
+        self.record_past(start, end)?;
         self.state.crowded = 0;
         self.record_samples();
         if self.sampling == Sampling::Steps {
             self.record_row();
         }
+        let level = self.delay_break();
+        if self.ramp_is_due() || level.is_some() {
+            self.handle_event(level)?;
+            return Ok(end);
+        }
+        self.refresh_rates()?;
         let system = Arc::clone(&self.plan(self.current()).system);
         if system.has_choice()
             && let Some(better) = self.reselect(&system, end, &self.state.values)?
@@ -1280,15 +1338,9 @@ impl Simulator {
         let mode = self.state.mode.as_ref().expect("the run has started").truth();
         let now = self.read_signals(time, values);
         let changed = (0..now.len()).any(|k| {
-            if self.signals.quiet[k] && !end {
-                return false;
-            }
-            if k < self.signals.structural {
-                mode[k].is_some_and(|held| held != now[k])
-            } else {
-                now[k] && !truth[k]
-            }
+            (end || !self.signals.quiet[k]) && self.signals.matters(k, &now, truth, mode, values)
         });
+        let changed = changed || self.slew_is_due(time, values);
         let live = Context { fixed: &[], ..context(&self.state, self.host.as_ref(), time) };
         changed || live.run(&self.plan(self.current()).watch, values) != self.state.held
     }
@@ -1322,7 +1374,7 @@ impl Simulator {
         (right, values)
     }
 
-    fn restart(&mut self) {
+    pub(crate) fn restart(&mut self) {
         self.state.history.restart(self.state.time, &self.state.values);
         self.state.order = 1;
         self.state.at_order = 0;
@@ -1331,118 +1383,16 @@ impl Simulator {
         self.state.step = None;
     }
 
-    /// Makes the assignments of events that are due, finds the mode that fits
-    /// and restarts from consistent values.
-    fn handle_event(&mut self) -> Outcome<()> {
-        let mut values = std::mem::take(&mut self.state.values);
-        self.fill_inputs(self.state.time, &mut values);
-        self.state.values = values;
-        let mut seen: Vec<(Mode, Vec<f64>, Vec<f64>)> = Vec::new();
-        for round in 0..ROUNDS {
-            let fired = self.fire();
-            let changed = self.choose_mode()?;
-            if round > 0 && !fired && !changed {
-                self.restart();
-                if self.sampling == Sampling::Steps {
-                    self.record_row();
-                }
-                return Ok(());
-            }
-            let index = self.current();
-            let mode = self.state.mode.clone().expect("the mode was just chosen");
-            self.settle(index)?;
-            let values = &self.state.values;
-            let plan = self.plan(index);
-            // Exactly at a threshold, rounding can make a condition alternate
-            // although nothing else changes. Either choice is right then.
-            let same = |(other, held, old): &(Mode, Vec<f64>, Vec<f64>)| {
-                *other == mode
-                    && *held == self.state.held
-                    && plan
-                        .known()
-                        .all(|k| (values[k] - old[k]).abs() <= self.tolerance(plan, k, values[k]))
-            };
-            if fired {
-                seen.clear();
-            } else if seen.iter().any(same) {
-                let first = seen.first().is_some_and(|(_, _, old)| {
-                    let base = 0..self.model.symbol_count();
-                    base.into_iter().all(|k| {
-                        let size = self.model.scaling(self.model.symbol_at(k)).0;
-                        let allowed = self.settings.relative_tolerance * values[k].abs()
-                            + self.settings.absolute_tolerance * size;
-                        (values[k] - old[k]).abs() <= allowed
-                    })
-                });
-                if !first {
-                    return Err(vec![self.undecided()]);
-                }
-                self.restart();
-                if self.sampling == Sampling::Steps {
-                    self.record_row();
-                }
-                return Ok(());
-            }
-            seen.push((mode, self.state.held.clone(), self.state.values.clone()));
+    /// A delay moves in a way that no step can follow.
+    fn stuck_delay(&self, time: f64) -> Diagnostic {
+        let mut message = error(format!(
+            "the simulation cannot continue at {time} s; a delay is too short or changes too fast"
+        ));
+        for plan in &self.model.runtime().delays {
+            message =
+                message.at(&plan.origin, format!("`{}` is defined here", self.model.name(plan.of)));
         }
-        Err(vec![self.undecided()])
-    }
-
-    /// Makes the assignments of triggers that just became true. Returns whether
-    /// there were any.
-    fn fire(&mut self) -> bool {
-        let model = Arc::clone(&self.model);
-        let now = self.read_signals(self.state.time, &self.state.values);
-        let first = self.signals.structural;
-        let rising: Vec<bool> =
-            now.iter().zip(&self.state.truth).map(|(now, before)| *now && !before).collect();
-        let runtime = model.runtime();
-        let mut updates = Vec::new();
-        for (event, k) in self.signals.events.iter().zip(first..) {
-            if rising[k] {
-                updates.extend(runtime.events[*event].updates.iter().copied());
-            }
-        }
-        let first = first + self.signals.events.len();
-        let mut resets = Vec::new();
-        for (integral, k) in self.signals.integrals.iter().zip(first..) {
-            if rising[k] {
-                let integral = &runtime.integrals[*integral];
-                resets.push((integral.output, integral.initial));
-            }
-        }
-        self.state.truth = now;
-        // Integrals start again from the new values of discrete variables.
-        self.assign(&updates);
-        self.assign(&resets);
-        !updates.is_empty() || !resets.is_empty()
-    }
-}
-
-impl Signals {
-    fn new(model: &CompiledModel) -> Self {
-        let (graph, runtime) = (model.graph(), model.runtime());
-        let mut roots = model.conditions().to_vec();
-        let structural = roots.len();
-        let loud: HashSet<ExprId> = conditions(graph, &model.residuals()).into_iter().collect();
-        let mut quiet: Vec<bool> = roots.iter().map(|id| !loud.contains(id)).collect();
-        let (mut events, mut integrals) = (Vec::new(), Vec::new());
-        for (k, event) in runtime.events.iter().enumerate() {
-            if let Some(condition) = event.condition {
-                roots.push(condition);
-                events.push(k);
-            }
-        }
-        for (k, integral) in runtime.integrals.iter().enumerate() {
-            if let Some(reset) = integral.reset {
-                roots.push(reset);
-                integrals.push(k);
-            }
-        }
-        quiet.extend(roots[structural..].iter().map(|id| is_quiet(graph, *id)));
-        let (symbols, parameters) = (model.symbol_count(), model.adjustable().len());
-        let tape = Tape::new(graph, &roots, symbols, parameters, &[]);
-        Self { tape, quiet, structural, events, integrals }
+        message
     }
 }
 
@@ -1499,6 +1449,9 @@ fn check(settings: &Settings) -> Outcome<()> {
     positive("event tolerance", Some(settings.event_tolerance));
     positive("fixed step", settings.fixed_step);
     positive("longest step", settings.max_step);
+    if settings.micro_step_limit == 0 {
+        errors.push(error("the micro-step limit must be positive"));
+    }
     if let Method::Bdf { max_order } = settings.method
         && !(1..=5).contains(&max_order)
     {

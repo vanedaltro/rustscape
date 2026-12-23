@@ -78,6 +78,9 @@ pub(crate) struct Plan {
     pattern: Pattern,
     eliminated: Tape,
     eliminated_symbols: Vec<usize>,
+    /// For each delay, whether its input depends only on integrated variables
+    /// and not on what jumps together with delayed signals.
+    pub smooth: Vec<bool>,
 }
 
 /// Factors for one plan, which change with the step size.
@@ -177,11 +180,43 @@ impl Derivatives {
     }
 }
 
+/// Finds which expressions depend only on states and on unknowns that have
+/// nothing to do with signals from outside.
+fn smooth(system: &System, roots: &[ExprId]) -> Vec<bool> {
+    if roots.is_empty() {
+        return Vec::new();
+    }
+    let kind = |k: usize| system.symbol(system.symbol_at(k)).kind;
+    let mut rough: Vec<bool> =
+        (0..system.symbol_count()).map(|k| kind(k) == SymbolKind::External).collect();
+    let mut unknown = vec![false; system.symbol_count()];
+    system.unknowns().iter().for_each(|id| unknown[id.index()] = true);
+    let rows: Vec<Vec<usize>> =
+        system.equations().iter().map(|row| symbols_in(system.graph(), *row)).collect();
+    loop {
+        let mut spread = false;
+        for row in &rows {
+            if row.iter().any(|k| rough[*k]) {
+                for &k in row {
+                    spread |= unknown[k] && !rough[k];
+                    rough[k] |= unknown[k];
+                }
+            }
+        }
+        if !spread {
+            break;
+        }
+    }
+    let (graph, roots) = system.express(roots);
+    roots.iter().map(|root| symbols_in(&graph, *root).iter().all(|k| !rough[*k])).collect()
+}
+
 impl Plan {
     pub fn new(
         system: &Arc<System>,
         model: &Model,
         parameters: usize,
+        delayed: &[ExprId],
     ) -> Result<(Self, Factors), Diagnostic> {
         let mut graph = system.graph().clone();
         let symbols = system.symbol_count();
@@ -267,6 +302,7 @@ impl Plan {
             eliminated: Tape::new(&graph, &definitions, symbols, parameters, &[]),
             eliminated_symbols,
             unknowns,
+            smooth: smooth(system, delayed),
         };
         Ok((plan, Factors { solver, coefficient: None, uses: 0, projection }))
     }
