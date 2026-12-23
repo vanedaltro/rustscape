@@ -28,7 +28,7 @@ component ball
             der(v) == -g
           end
         end
-        mode IMPACT
+        mode BOUNCE
           entry
             before = v;
           end
@@ -43,7 +43,7 @@ component ball
         end
       end
       transitions
-        FLIGHT -> IMPACT -> FLIGHT : h <= 0 && v < 0
+        FLIGHT -> BOUNCE -> FLIGHT : h <= 0 && v < 0
         FLIGHT->REST : abs(v) < {1, 'mm/s'} && h <= 0;
       end
       initial

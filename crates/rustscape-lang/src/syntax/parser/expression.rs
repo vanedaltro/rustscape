@@ -8,7 +8,7 @@ use super::{Closer, Contents, Layout, Parser};
 const RANGE: u8 = 6;
 
 /// Binding strength of a binary operator. Powers are handled apart.
-fn strength(kind: SyntaxKind) -> Option<u8> {
+pub(super) fn strength(kind: SyntaxKind) -> Option<u8> {
     Some(match kind {
         SyntaxKind::OrOr => 1,
         SyntaxKind::AndAnd => 2,
@@ -40,6 +40,7 @@ impl<'s> Parser<'s> {
 
     fn binary(&mut self, weakest: u8) {
         let start = self.checkpoint();
+        let mut links = 0;
         self.prefixed();
         while let Some(strength) = strength(self.peek()) {
             if strength < weakest || self.operator_starts_element() {
@@ -58,7 +59,7 @@ impl<'s> Parser<'s> {
                 self.bump();
                 self.binary(strength + 1);
             }
-            self.close_link();
+            self.close_link(&mut links);
         }
     }
 
@@ -92,6 +93,7 @@ impl<'s> Parser<'s> {
     /// Powers and transposes, which bind equally and from the left.
     fn power(&mut self) {
         let start = self.checkpoint();
+        let mut links = 0;
         self.postfix();
         loop {
             match self.peek() {
@@ -106,7 +108,7 @@ impl<'s> Parser<'s> {
                 }
                 _ => break,
             }
-            self.close_link();
+            self.close_link(&mut links);
         }
     }
 
@@ -126,6 +128,8 @@ impl<'s> Parser<'s> {
     pub(super) fn postfix(&mut self) {
         let start = self.checkpoint();
         let mut callable = self.at(SyntaxKind::Ident);
+        let mut links = 0;
+        let is_number = self.at(SyntaxKind::Number);
         self.operand();
         loop {
             // In an array, `[a (1)]` has two elements.
@@ -136,6 +140,14 @@ impl<'s> Parser<'s> {
                     self.nested(|parser| parser.arguments(SyntaxKind::Arguments));
                 }
                 SyntaxKind::Dot if joined => {
+                    if is_number && links == 0 {
+                        let message = "a number has no members";
+                        self.error(
+                            ErrorCode::Unexpected,
+                            message,
+                            "check the number before the dot",
+                        );
+                    }
                     self.open_at(start, SyntaxKind::Field);
                     self.bump();
                     if self.at(SyntaxKind::LeftParen) {
@@ -156,7 +168,7 @@ impl<'s> Parser<'s> {
                 }
                 _ => break,
             }
-            self.close_link();
+            self.close_link(&mut links);
         }
     }
 
@@ -294,8 +306,10 @@ impl<'s> Parser<'s> {
             self.leaf(SyntaxKind::Reference);
         } else {
             let position = self.here();
+            let is_attribute = list == SyntaxKind::Attributes;
+            let has_name = self.nth(1) == SyntaxKind::Assign;
             let named = self.maybe_named();
-            if !named && list == SyntaxKind::Attributes {
+            if is_attribute && !(named && has_name) {
                 let message = "expected an attribute of the form `Name = value`";
                 self.report(SyntaxError::new(ErrorCode::Unexpected, position, message));
             }
@@ -311,19 +325,33 @@ impl<'s> Parser<'s> {
         if !self.at(SyntaxKind::Assign) {
             return false;
         }
-        let is_name = self.tree.last().is_some_and(|node| {
-            matches!(self.tree.kind(node), SyntaxKind::Name | SyntaxKind::Field)
-        });
-        if !is_name {
-            let message = "expected a name before `=`";
-            let error = SyntaxError::new(ErrorCode::WrongEquals, position, message);
-            self.report(error.help("write `==` to compare"));
+        match self.tree.last() {
+            Some(node) if self.is_path(node) => {}
+            Some(node) if self.tree.kind(node) == SyntaxKind::Field => {
+                let message = "expected a name such as `a.b` before `=`";
+                let error = SyntaxError::new(ErrorCode::InvalidTarget, position, message);
+                self.report(error.help("write only names and dots"));
+            }
+            _ => {
+                let message = "expected a name before `=`";
+                let error = SyntaxError::new(ErrorCode::WrongEquals, position, message);
+                self.report(error.help("write `==` to compare"));
+            }
         }
         self.open_at(start, SyntaxKind::Named);
         self.bump();
         self.expression();
         self.close();
         true
+    }
+
+    /// Whether a node is a name or names separated by dots.
+    fn is_path(&self, mut node: usize) -> bool {
+        while self.tree.kind(node) == SyntaxKind::Field {
+            let Some(object) = self.tree.nodes_below(node).next() else { return false };
+            node = object;
+        }
+        self.tree.kind(node) == SyntaxKind::Name
     }
 
     fn matrix(&mut self) {
@@ -338,6 +366,8 @@ impl<'s> Parser<'s> {
         self.open(kind);
         self.with_layout(Layout::Array, |parser| {
             let start = parser.here();
+            // The name of a section can be an element if the bracket is closed.
+            let is_closed = parser.closed[parser.ahead(0)];
             parser.bump();
             // Whether `name = value` cannot follow, so that it must be the
             // next statement after an array without its closing bracket.
@@ -357,7 +387,7 @@ impl<'s> Parser<'s> {
                         parser.bump();
                     }
                     _ if !parser.at_expression() => break,
-                    _ if parser.at_foreign_block(Contents::Statements) => break,
+                    _ if !is_closed && parser.at_foreign_block(Contents::Statements) => break,
                     _ => {
                         unnamed |= parser.nth(1) != SyntaxKind::Assign;
                         parser.row(kind);
@@ -367,6 +397,28 @@ impl<'s> Parser<'s> {
             parser.close_bracket(start, closing, text);
         });
         self.close();
+        if kind == SyntaxKind::Braces {
+            self.check_fields();
+        }
+    }
+
+    /// Reports the first element without a name if others have one, as in
+    /// `{value = 1, 'm'}`.
+    fn check_fields(&mut self) {
+        let Some(braces) = self.tree.last() else { return };
+        let is_named = |node: &usize| self.tree.kind(*node) == SyntaxKind::Named;
+        let elements: Vec<_> =
+            self.tree.nodes_below(braces).flat_map(|row| self.tree.nodes_below(row)).collect();
+        let unnamed = elements.iter().find(|node| !is_named(node));
+        if let Some(unnamed) = unnamed
+            && elements.iter().any(is_named)
+        {
+            let range = self.tree.token_range(*unnamed);
+            let span = self.tokens[range.start].span.to(self.tokens[range.end - 1].span);
+            let message = "this field has no name, but others have one";
+            let error = SyntaxError::new(ErrorCode::Unexpected, span, message);
+            self.report(error.help("write `name = value`"));
+        }
     }
 
     fn row(&mut self, array: SyntaxKind) {
@@ -425,6 +477,9 @@ impl<'s> Parser<'s> {
                 self.condition();
             }
             self.body(item, closer, contents);
+            if kind == SyntaxKind::IfExpression && self.at_closer(closer) {
+                self.check_values("a value for this case");
+            }
             self.close();
             let more = match closer {
                 Closer::DotClause => {
@@ -452,6 +507,16 @@ impl<'s> Parser<'s> {
             self.report(SyntaxError::new(ErrorCode::MissingElse, start, message).help(help));
         }
         self.close();
+    }
+
+    /// Reports a list of values that was closed last and is empty.
+    fn check_values(&mut self, what: &str) {
+        let is_empty =
+            self.tree.last().is_some_and(|body| self.tree.nodes_below(body).next().is_none());
+        if is_empty {
+            let message = format!("expected {what}, found {}", self.describe());
+            self.error(ErrorCode::MissingExpression, message, "");
+        }
     }
 
     /// Parses the condition of `if` or `when`.
@@ -484,6 +549,9 @@ impl<'s> Parser<'s> {
         if self.at_word("in") {
             self.bump();
             self.body(item, Closer::End, Contents::Statements);
+            if kind == SyntaxKind::LetExpression && self.at_closer(Closer::End) {
+                self.check_values("a value after `in`");
+            }
         } else {
             let error = SyntaxError::new(ErrorCode::Unexpected, start, "`let` has no `in`");
             self.report(error.help("write `let`, definitions, `in`, equations, `end`"));

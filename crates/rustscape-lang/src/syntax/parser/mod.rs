@@ -87,6 +87,9 @@ enum Closer {
 enum Contents {
     /// The block holds statements: any section ends it.
     Statements,
+    /// The block holds the members of an enumeration, which can have the
+    /// names of sections: only a new definition ends it.
+    Names,
     /// The block holds sections: only a new definition ends it.
     Sections,
     /// The block holds the modes of a chart.
@@ -106,6 +109,8 @@ struct Parser<'s> {
     /// count as trivia in the second list only.
     solid: Vec<usize>,
     solid_across_lines: Vec<usize>,
+    /// For each token, whether it is a bracket that is closed later.
+    closed: Vec<bool>,
     position: usize,
     tree: TreeBuilder,
     errors: Vec<SyntaxError>,
@@ -144,6 +149,7 @@ impl<'s> Parser<'s> {
             profile,
             solid: next(|kind| kind.is_trivia() && kind != SyntaxKind::Newline),
             solid_across_lines: next(SyntaxKind::is_trivia),
+            closed: closed_brackets(tokens),
             position: 0,
             tree: TreeBuilder::default(),
             errors: Vec::new(),
@@ -279,10 +285,16 @@ impl<'s> Parser<'s> {
         }
     }
 
-    /// Closes a node that is part of a chain such as `a + b + c`.
-    fn close_link(&mut self) {
-        if self.tree.close() > MAX_CHAIN {
+    /// Closes a node that is part of a chain such as `a + b + c`, of which
+    /// `links` were closed before.
+    fn close_link(&mut self, links: &mut usize) {
+        *links += 1;
+        if *links > MAX_CHAIN {
+            self.tree.close();
             self.flatten_last("this expression is too long");
+            *links = 0;
+        } else {
+            self.close();
         }
     }
 
@@ -414,12 +426,15 @@ impl<'s> Parser<'s> {
         if words::DEFINITIONS.contains(&word) && self.nth(1) == SyntaxKind::Ident {
             return true;
         }
-        let chart = words::CHART_SECTIONS.contains(&word);
+        // Outside of a mode chart these words are ordinary names.
+        let in_chart = matches!(self.container, Container::ModeChart | Container::Mode);
+        let chart = in_chart && words::CHART_SECTIONS.contains(&word);
+        let entry = in_chart && word == "entry";
         let section = match contents {
-            Contents::Statements => chart || words::SECTIONS.contains(&word) || word == "entry",
+            Contents::Statements => chart || entry || words::SECTIONS.contains(&word),
             Contents::Modes => chart || words::SECTIONS.contains(&word),
             Contents::Mode => chart,
-            Contents::Sections => false,
+            Contents::Sections | Contents::Names => false,
         };
         let mode = matches!(contents, Contents::Statements | Contents::Mode)
             && word == "mode"
@@ -552,6 +567,36 @@ impl<'s> Parser<'s> {
             self.arguments(SyntaxKind::Attributes);
         }
     }
+}
+
+/// For each token, whether it is an opening bracket with a closing one.
+fn closed_brackets(tokens: &[Token]) -> Vec<bool> {
+    let mut closed = vec![false; tokens.len()];
+    let mut open: Vec<(usize, usize)> = Vec::new();
+    // How many of each kind are open, so that a stray one is found at once.
+    let mut counts = [0_usize; 3];
+    for (index, token) in tokens.iter().enumerate() {
+        let slot = match token.kind {
+            SyntaxKind::LeftParen | SyntaxKind::RightParen => 0,
+            SyntaxKind::LeftBracket | SyntaxKind::RightBracket => 1,
+            SyntaxKind::LeftBrace | SyntaxKind::RightBrace => 2,
+            _ => continue,
+        };
+        if !token.kind.is_closing() {
+            open.push((index, slot));
+            counts[slot] += 1;
+        } else if counts[slot] > 0 {
+            // Brackets inside that are still open are not closed.
+            while let Some((start, inner)) = open.pop() {
+                counts[inner] -= 1;
+                if inner == slot {
+                    closed[start] = true;
+                    break;
+                }
+            }
+        }
+    }
+    closed
 }
 
 /// Cuts text that is too long for a message.

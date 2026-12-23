@@ -94,7 +94,7 @@ A comment right after the header of a definition describes it: the first line is
 
 **Names** consist of the letters `A` to `Z` in either case, digits and underscores, and start with a letter. Capital and small letters differ.
 
-**Reserved words** cannot be names: `else`, `elseif`, `end`, `for`, `function`, `if`, `let`, and the other keywords of MATLAB, such as `while` and `return`. All other words, among them `nodes`, `in`, `when` and `mode`, have a meaning only in certain places and are otherwise ordinary names.
+**Reserved words** cannot be names: `else`, `elseif`, `end`, `for`, `function`, `if`, `let`, and the other keywords of MATLAB, such as `while` and `return`. All other words, among them `nodes`, `in`, `when` and `mode`, have a meaning only in certain places and are otherwise ordinary names. One case is ambiguous: the name of a section, such as `nodes`, alone on a line inside another block begins that section. For an input of that name without a value, write `;` after it.
 
 **Numbers** are decimal, with an optional fraction and exponent: `7`, `0.5`, `.5`, `2.`, `1e-3`. `d` can stand for `e` in the exponent. In `2.*x` and similar the point belongs to the operator.
 
@@ -138,7 +138,7 @@ Braces have three uses:
 | Text | Meaning |
 |---|---|
 | `{value, unit}` or `{value unit}` | A value with a unit |
-| `{name = value, ...}` | Named fields, as in the initial target of a variable |
+| `{name = value, ...}` | Named fields, as in the initial target of a variable; every element needs a name |
 | Any other content | A cell array; the parser accepts it, later passes use it only where it has a meaning |
 
 ## Expressions
@@ -514,6 +514,7 @@ end
 |---|---|
 | Nested brackets, blocks and signs | 100 |
 | Operators in one chain such as `a + b + c` | 200 |
+| Height of the syntax tree, which grows with both | 500 |
 
 Beyond a limit there is one error, `too-deep`, and no crash. Generated sums that are longer can use `sum` of an array or named parts.
 
@@ -553,6 +554,7 @@ The formatter changes only white space. Tokens, comments and line breaks stay as
 - there is one space around most operators and after `,` and `;`, and none around `^`, `.` and the `:` of a range;
 - white space that separates array elements stays, so `[1 -2]` keeps its two elements;
 - comments at the end of neighbouring lines are aligned;
-- several blank lines become one, and spaces at the end of lines are removed.
+- several blank lines become one, and spaces at the end of lines are removed;
+- every line ends in a line feed alone, and a byte order mark is removed.
 
 Formatting twice gives the same result as formatting once. A file with syntax errors is not formatted.

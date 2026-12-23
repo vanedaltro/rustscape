@@ -3,16 +3,19 @@
 use super::super::error::{ErrorCode, SyntaxError};
 use super::super::kind::SyntaxKind;
 use super::super::span::Span;
+use super::expression::strength;
 use super::{Closer, Contents, Parser};
 
 impl<'s> Parser<'s> {
     /// Parses a statement of an `equations` section.
     pub(super) fn equation(&mut self) {
         match self.peek() {
-            SyntaxKind::IfKeyword if !self.if_is_operand() => {
+            SyntaxKind::IfKeyword if !self.block_is_operand() => {
                 self.conditional(SyntaxKind::IfStatement, Self::equation, Closer::Clause);
             }
-            SyntaxKind::LetKeyword => self.let_block(SyntaxKind::LetStatement, Self::equation),
+            SyntaxKind::LetKeyword if !self.block_is_operand() => {
+                self.let_block(SyntaxKind::LetStatement, Self::equation);
+            }
             SyntaxKind::ForKeyword => {
                 let message = "`for` cannot repeat equations";
                 let help = "write one equation between arrays";
@@ -24,9 +27,9 @@ impl<'s> Parser<'s> {
         }
     }
 
-    /// Whether the conditional starting here is the left side of an equation.
-    /// That is so if `end` is followed by an operator.
-    fn if_is_operand(&self) -> bool {
+    /// Whether the `if` or `let` starting here is on the left side of an
+    /// equation. That is so if its `end` is followed by an operator.
+    fn block_is_operand(&self) -> bool {
         let mut depth = 0_usize;
         let mut brackets = 0_usize;
         for index in self.ahead(0)..self.tokens.len() {
@@ -38,7 +41,8 @@ impl<'s> Parser<'s> {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
                         let after = self.tokens[self.solid_from(index + 1)].kind;
-                        return after == SyntaxKind::EqualEqual;
+                        return strength(after).is_some()
+                            || matches!(after, SyntaxKind::Caret | SyntaxKind::DotCaret);
                     }
                 }
                 // The branches of an operand are written on one line.
@@ -165,6 +169,7 @@ impl<'s> Parser<'s> {
             return;
         }
         let target = self.tree.kind(node);
+        let closers = [Closer::Clause, Closer::In, Closer::When];
         if target == SyntaxKind::Binary
             && let Some(operator) = self.comparison(node)
             && self.tokens[operator].kind == SyntaxKind::EqualEqual
@@ -175,7 +180,7 @@ impl<'s> Parser<'s> {
             self.report(error.help("write `=`"));
         } else if target != SyntaxKind::Missing
             && !(optional && target == SyntaxKind::Name)
-            && (self.at_separator() || self.at(SyntaxKind::EndKeyword))
+            && (self.at_separator() || closers.into_iter().any(|closer| self.at_closer(closer)))
         {
             let last = self.tokens[self.tree.token_range(node).end - 1].span;
             let span = first.to(last);
@@ -198,7 +203,7 @@ impl<'s> Parser<'s> {
                     || callee.is_some_and(|callee| self.tree.kind(callee) == SyntaxKind::Name)
             }
             SyntaxKind::Field => self.in_procedure,
-            SyntaxKind::Matrix => self.is_name_list(node),
+            SyntaxKind::Matrix => self.is_name_list(node, true),
             _ => false,
         };
         if !good {
@@ -209,13 +214,16 @@ impl<'s> Parser<'s> {
         }
     }
 
-    /// Whether a matrix node is one row of names, such as `[a, ~, b]`.
-    fn is_name_list(&self, matrix: usize) -> bool {
+    /// Whether a matrix node is one row of names, such as `[a, b]`. With
+    /// `skips`, `~` can stand for a name.
+    pub(super) fn is_name_list(&self, matrix: usize, skips: bool) -> bool {
         let rows: Vec<_> = self.tree.nodes_below(matrix).collect();
         let [row] = rows[..] else { return false };
         let names: Vec<_> = self.tree.nodes_below(row).map(|node| self.tree.kind(node)).collect();
         names.contains(&SyntaxKind::Name)
-            && names.iter().all(|kind| matches!(kind, SyntaxKind::Name | SyntaxKind::Placeholder))
+            && names.iter().all(|kind| {
+                *kind == SyntaxKind::Name || (skips && *kind == SyntaxKind::Placeholder)
+            })
     }
 
     /// Parses a statement of an obsolete function, which runs in order.
@@ -311,7 +319,7 @@ impl<'s> Parser<'s> {
                 )
                 || (kind == SyntaxKind::ForeignKeyword
                     && ["while", "switch", "try", "parfor", "spmd"].contains(&word))
-                || (kind == SyntaxKind::Ident && word == "when")
+                || (kind == SyntaxKind::Ident && ["when", "modechart"].contains(&word))
                 || self.at_foreign_block(Contents::Statements);
             first = false;
             let closes = kind == SyntaxKind::EndKeyword && brackets == 0;

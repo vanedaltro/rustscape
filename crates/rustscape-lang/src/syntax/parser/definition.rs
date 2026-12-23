@@ -117,8 +117,9 @@ impl Parser<'_> {
         let name = self.span_at(1);
         let is_enumeration = word == "enumeration";
         if let Some(first) = seen.main {
-            // Native files may add enumerations for their own use.
-            if !(is_enumeration && self.profile == Profile::Native) {
+            // Native files may add enumerations for their own use. In others
+            // the enumeration itself is reported.
+            if !is_enumeration {
                 let message = "a file holds only one definition";
                 let error = SyntaxError::new(ErrorCode::Misplaced, self.here(), message)
                     .related(first, format!("`{}` is defined first", self.text(first)))
@@ -230,15 +231,23 @@ impl Parser<'_> {
         self.open(SyntaxKind::Function);
         let start = self.here();
         self.bump();
+        let mut has_result = true;
         if self.at(SyntaxKind::LeftBracket) {
+            has_result = self.nth(1) != SyntaxKind::RightBracket;
             self.outputs();
         } else if self.nth(1) == SyntaxKind::Assign {
             self.open(SyntaxKind::Outputs);
             self.name("the name of an output");
             self.close();
             self.bump();
+        } else {
+            has_result = false;
         }
         let is_setup = self.at_word("setup");
+        if self.container == Container::File && !is_setup && !has_result {
+            let help = "write `function result = name(...)`";
+            self.error(ErrorCode::Unexpected, "the function has no result", help);
+        }
         self.name("the name of the function");
         if self.at(SyntaxKind::LeftParen) {
             self.inputs();
@@ -313,7 +322,7 @@ impl Parser<'_> {
         let start = self.here();
         self.bump();
         self.name("the name of the enumeration");
-        self.body(Self::enumeration_member, Closer::End, Contents::Statements);
+        self.body(Self::enumeration_member, Closer::End, Contents::Names);
         self.end_block(start, "enumeration");
         self.close();
     }
@@ -325,9 +334,26 @@ impl Parser<'_> {
         if self.accept(SyntaxKind::Assign) {
             self.expression();
         } else if self.at(SyntaxKind::LeftParen) {
+            let start = self.here();
             self.arguments(SyntaxKind::Arguments);
+            self.check_member_value(start);
         }
         self.close();
+    }
+
+    /// The parentheses after the name of a member hold one value.
+    fn check_member_value(&mut self, start: Span) {
+        let Some(list) = self.tree.last() else { return };
+        let values: Vec<_> =
+            self.tree.nodes_below(list).map(|value| self.tree.kind(value)).collect();
+        let is_value = |kind: &SyntaxKind| {
+            !matches!(kind, SyntaxKind::Named | SyntaxKind::All | SyntaxKind::Reference)
+        };
+        if values.len() != 1 || !values.iter().all(is_value) {
+            let message = "a member of an enumeration has one number in parentheses";
+            let error = SyntaxError::new(ErrorCode::Unexpected, start, message);
+            self.report(error.help("write `name (1)`"));
+        }
     }
 
     /// Parses `classdef NAME < int32 ... end`, the form that MATLAB uses for
@@ -354,7 +380,7 @@ impl Parser<'_> {
             (SyntaxKind::Ident, "enumeration") => {
                 self.open(SyntaxKind::EnumerationBlock);
                 self.bump();
-                self.body(Self::enumeration_member, Closer::End, Contents::Statements);
+                self.body(Self::enumeration_member, Closer::End, Contents::Names);
                 self.end_block(start, "enumeration");
                 self.close();
             }

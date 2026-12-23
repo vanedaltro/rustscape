@@ -4,7 +4,9 @@ use rustscape_lang::syntax::ast::{
     Argument, Component, Conditional, Definition, Expr, ExprKind, File, Function, MemberClass,
     Section, Statement, Target,
 };
-use rustscape_lang::syntax::{ErrorCode, MAX_CHAIN, Profile, Span, SyntaxKind, parse, tokenize};
+use rustscape_lang::syntax::{
+    ErrorCode, MAX_CHAIN, Profile, Span, SyntaxKind, format, parse, tokenize,
+};
 
 fn read(text: &str) -> File {
     let file = parse("test.scape", text, Profile::Native);
@@ -206,8 +208,8 @@ fn white_space_separates_array_elements() {
 #[test]
 fn conditional_values_hold_lists() {
     assert_eq!(
-        grouped("if a < 0, a; -a else -b; b end"),
-        "if((a Less 0)? a (Minus a) : (Minus b) b)"
+        grouped("if p > q, p; 2 else -q; 3*q end"),
+        "if((p Greater q)? p 2 : (Minus q) (3 Multiply q))"
     );
     assert_eq!(grouped("if a\n (b)\n elseif c\n d\n else\n e\n end"), "if(a? b c? d : e)");
     assert_eq!(grouped("(if a,b;else c; end)*2"), "(if(a? b : c) Multiply 2)");
@@ -370,9 +372,20 @@ fn deep_nesting_is_reported_without_overflow() {
         let file = parse("deep.ssc", &text, Profile::Compatible);
         assert_eq!(file.errors(), []);
         drop(file.ast());
-        rustscape_lang::syntax::format(&file).unwrap();
-        let sum = format!("x == 1{}", " + 1".repeat(MAX_CHAIN - 5));
-        assert_eq!(errors(&sum), []);
+        format(&file).unwrap();
+        // Chains inside of deep nesting, just below and above the greatest height.
+        for (length, expected) in [(90, vec![]), (MAX_CHAIN, vec![ErrorCode::TooDeep])] {
+            let text = format!(
+                "component c\nequations\nx == {}1{}{}\nend\nend\n",
+                "f(1 + 2*".repeat(95),
+                " + 1".repeat(length),
+                ")".repeat(95),
+            );
+            let file = parse("deep.ssc", &text, Profile::Compatible);
+            let found: Vec<_> = file.errors().iter().map(|error| error.code).collect();
+            assert_eq!(found, expected, "{length}");
+            drop((file.ast(), format(&file)));
+        }
     };
     // Smaller than the stack of any main thread.
     std::thread::Builder::new().stack_size(1 << 20).spawn(check).unwrap().join().unwrap();
@@ -402,4 +415,188 @@ fn items_have_the_spans_of_their_text() {
     assert_eq!(file.text(equation.span), "x == -a'");
     assert_eq!(file.text(equation.right.span), "-a'");
     assert_eq!(file.origin(equation.span).to_string(), "spans.ssc:9:13");
+}
+
+/// Codes of the errors in a whole file.
+fn codes(text: &str, profile: Profile) -> Vec<ErrorCode> {
+    parse("test", text, profile).errors().iter().map(|error| error.code).collect()
+}
+
+#[test]
+fn compatible_files_cannot_add_enumerations() {
+    let text = "component c\nend\nenumeration level\nlow\nhigh\nend\n";
+    let file = parse("c.ssc", text, Profile::Compatible);
+    let message = file.diagnostics()[0].to_string();
+    assert_eq!(file.errors().len(), 1, "{message}");
+    assert_eq!(file.errors()[0].code, ErrorCode::ScapeOnly);
+    assert!(message.contains("rename the file to `.scape`"), "{message}");
+    assert_eq!(codes(text, Profile::Native), []);
+}
+
+#[test]
+fn every_case_and_let_expression_has_a_value() {
+    use ErrorCode::MissingExpression;
+    let cases = [
+        "x == if a, else 2 end",
+        // This reads as `a - 1` without a value.
+        "x == if a -1 else 2 end",
+        "x == if a, 1 else end",
+        "x == .if a, 1; .else .end",
+        "x == let k = 1; in end",
+    ];
+    for text in cases {
+        assert_eq!(errors(text), [MissingExpression], "{text}");
+    }
+    // Only assertions, so no equation, is a valid case.
+    assert_eq!(errors("if a, assert(b) else end"), []);
+}
+
+#[test]
+fn names_that_would_be_lost_are_reported() {
+    use ErrorCode as E;
+    let cases = [
+        ("nodes (a.b = c)\np = q\nend", vec![E::Unexpected]),
+        ("components\nr = q(s(2).v = 3)\nend", vec![E::InvalidTarget]),
+        ("components\nr = q(s.v = 3)\nend", vec![]),
+        ("annotations\n[a, b(2)] : Side = left\nend", vec![E::InvalidTarget]),
+        ("annotations\na(3) : Side = left\nend", vec![E::InvalidTarget]),
+        ("annotations\na.b : Side = left\nend", vec![E::InvalidTarget]),
+        ("annotations\n[a, ~] : Side = left\nend", vec![E::InvalidTarget]),
+        ("annotations\na.b = 3\nend", vec![E::InvalidTarget]),
+        ("annotations\n[a b] : Side = left\nend", vec![]),
+    ];
+    for (text, expected) in cases {
+        let file = format!("component c\n{text}\nend\n");
+        assert_eq!(codes(&file, Profile::Compatible), expected, "{text}");
+    }
+}
+
+#[test]
+fn members_of_classes_have_one_number() {
+    for (value, valid) in
+        [("(1)", true), ("(-1)", true), ("()", false), ("(1, 2)", false), ("(n = 1)", false)]
+    {
+        let text = format!("classdef c < int32\nenumeration\na {value}\nend\nend\n");
+        let expected = if valid { vec![] } else { vec![ErrorCode::Unexpected] };
+        assert_eq!(codes(&text, Profile::Compatible), expected, "{value}");
+    }
+}
+
+#[test]
+fn functions_need_a_result() {
+    let codes_of = |header| {
+        let text = format!("function {header}\ndefinitions\ny = 1;\nend\nend\n");
+        codes(&text, Profile::Compatible)
+    };
+    assert_eq!(codes_of("y = f"), []);
+    assert_eq!(codes_of("f(x)"), [ErrorCode::Unexpected]);
+    assert_eq!(codes_of("[] = f(x)"), [ErrorCode::Unexpected]);
+}
+
+#[test]
+fn words_of_mode_charts_are_ordinary_names_elsewhere() {
+    let found = component("inputs\ninitial\nfinal\nentry\nend");
+    let [Section::Members(inputs)] = &found.sections[..] else { panic!("{found:?}") };
+    assert_eq!(inputs.members.len(), 3);
+    assert_eq!(grouped("if a\ninitial\nelse\nmodes\nend"), "if(a? initial : modes)");
+    // In a chart, the same word still shows where an `end` is missing.
+    let text = "component c\nmodecharts\nm = modechart\nmodes\nmode A\nequations\nx == 1\nend\nend\n\
+                transitions\nA -> A : x > 1\nend\nend\nend\nend\n";
+    assert_eq!(codes(text, Profile::Compatible), [ErrorCode::MissingEnd]);
+}
+
+#[test]
+fn names_of_sections_can_be_elements_and_members() {
+    assert_eq!(grouped("[a\nnodes\nb]"), "[a; nodes; b]");
+    assert_eq!(grouped("[inputs\n1]"), "[inputs; 1]");
+    let file = read("enumeration part\nnodes\ninitial\ninputs = 3\nend\n");
+    let Some(Definition::Enumeration(part)) = file.definition else { panic!() };
+    let names: Vec<_> = part.members.iter().map(|member| member.name.text.as_str()).collect();
+    assert_eq!(names, ["nodes", "initial", "inputs"]);
+    let found = component("inputs\nnodes;\nend");
+    assert!(matches!(&found.sections[..], [Section::Members(inputs)] if inputs.members.len() == 1));
+    // Without its closing bracket an array still ends before a section.
+    let text = "component c\nparameters\na = [1 2\nend\nnodes\np = q\nend\nend\n";
+    assert_eq!(codes(text, Profile::Compatible), [ErrorCode::UnclosedBracket]);
+}
+
+#[test]
+fn equations_can_begin_with_a_conditional_or_let_expression() {
+    let left = |text: &str| match &equations(text)[..] {
+        [Statement::Equation(equation)] => show(&equation.left),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(left("if a, 1 else 2 end == x"), "if(a? 1 : 2)");
+    assert_eq!(left("if a, 1 else 2 end + y == x"), "(if(a? 1 : 2) Add y)");
+    assert_eq!(left("if a, 1 else 2 end^2 == x"), "(if(a? 1 : 2) Power 2)");
+    assert_eq!(left("let k = 1; in k end*y == x"), "(let(1 in k) Multiply y)");
+}
+
+#[test]
+fn nested_expressions_are_not_counted_as_chains() {
+    for (open, close) in [("f(1 + 2*", ")"), ("f(", ")"), ("{a = b(", ")}")] {
+        let count = 96 / open.matches(['(', '{']).count();
+        let text = format!("x == {}1{}", open.repeat(count), close.repeat(count));
+        assert_eq!(errors(&text), [], "{open}");
+    }
+    let chain = |count| errors(&format!("x == 1{}", " + 1".repeat(count)));
+    assert_eq!(chain(MAX_CHAIN), []);
+    assert_eq!(chain(MAX_CHAIN + 1), [ErrorCode::TooDeep]);
+}
+
+#[test]
+fn definitions_need_a_value_before_every_closing_word() {
+    for text in ["let a in x == a end", "let if p, a else a = 1 end in x == a end", "let a; in end"]
+    {
+        assert_eq!(errors(text), [ErrorCode::MissingExpression], "{text}");
+    }
+    let text = "component c\nevents\nwhen p, a elsewhen q, a = 1; end\nend\nend\n";
+    assert_eq!(codes(text, Profile::Compatible), [ErrorCode::MissingExpression]);
+}
+
+#[test]
+fn fields_have_names_throughout() {
+    let cases = [("{a = 1, b == 2}", "b == 2"), ("{a = 1, 'm'}", "'m'"), ("{3, a = 1}", "3")];
+    for (value, offending) in cases {
+        let text = format!("component c\nvariables\nx = {value};\nend\nend\n");
+        let file = parse("c.ssc", &text, Profile::Compatible);
+        let [error] = file.errors() else { panic!("{value}: {:?}", file.errors()) };
+        assert_eq!((error.code, file.text(error.span)), (ErrorCode::Unexpected, offending));
+    }
+}
+
+#[test]
+fn conditions_and_loops_inside_of_sections_give_one_error() {
+    let sections = [
+        ("connections", "connect(a, b)"),
+        ("branches", "i : p.i -> n.i"),
+        ("annotations", "a : Side = left"),
+        ("parameters", "x = 1"),
+        ("inputs", "x"),
+        ("events", "when edge(a), x = 1; end"),
+        ("modecharts", "m = modechart\nend"),
+    ];
+    for (section, statement) in sections {
+        for word in ["if a", "for k = 1:3"] {
+            let text = format!(
+                "component c\n{section}\n{word}\n{statement};\nend\nend\n\
+                 equations\nx = 1;\nend\nend\n"
+            );
+            // The second error shows that the rest is still checked.
+            let expected = [ErrorCode::Misplaced, ErrorCode::WrongEquals];
+            assert_eq!(codes(&text, Profile::Compatible), expected, "{text}");
+        }
+    }
+}
+
+#[test]
+fn numbers_have_no_members() {
+    // These read as numbers with a member, which has no meaning. The
+    // formatter could not write the first one: `7.n` is no number.
+    for text in ["x == 7 .n", "x == 1.38.else9", "x == {1.38.m, 'J/K'}"] {
+        assert_eq!(errors(text), [ErrorCode::Unexpected], "{text}");
+    }
+    let text = "component c\nequations\nx == 2 .^ 3 + 2. .^ 3 + 1 .';\nend\nend\n";
+    let formatted = format(&parse("c.ssc", text, Profile::Compatible)).unwrap();
+    assert!(formatted.contains("x == 2.^3 + 2. .^3 + 1.';"), "{formatted}");
 }

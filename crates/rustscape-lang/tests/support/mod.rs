@@ -46,6 +46,13 @@ pub fn check_valid(text: &str) {
     check(text);
 }
 
+/// The debug form of a typed tree without the positions in it.
+fn without_spans(tree: &str) -> String {
+    let mut parts = tree.split("Span { start: ");
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts.fold(first, |text, part| text + part.split_once('}').map_or("", |(_, rest)| rest))
+}
+
 /// Checks everything that must hold for any input.
 pub fn check(text: &str) {
     for profile in [Profile::Compatible, Profile::Native] {
@@ -68,8 +75,16 @@ pub fn check(text: &str) {
             assert!(format(&file).is_err());
             continue;
         }
+        // What the tree cannot express must be an error, not a gap.
+        let tree = format!("{:?}", file.ast());
+        for gap in ["kind: Missing", "Name { text: \"\"", "names: []"] {
+            assert!(!tree.contains(gap), "`{gap}` in the tree of a valid file:\n{text}");
+        }
         let formatted = format(&file).unwrap_or_else(|error| panic!("{error}"));
         let again = parse("input", &formatted, profile);
+        // Labels and descriptions are comments, so they are compared too.
+        let expected = without_spans(&tree);
+        assert_eq!(without_spans(&format!("{:?}", again.ast())), expected, "{text}");
         assert_eq!(format(&again).as_deref(), Ok(formatted.as_str()), "must be stable");
     }
 }

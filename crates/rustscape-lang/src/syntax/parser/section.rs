@@ -2,6 +2,7 @@
 
 use super::super::error::{ErrorCode, SyntaxError};
 use super::super::kind::SyntaxKind;
+use super::super::span::Span;
 use super::{Closer, Container, Contents, Parser, words};
 
 impl<'s> Parser<'s> {
@@ -154,17 +155,45 @@ impl<'s> Parser<'s> {
         self.function();
     }
 
+    /// Reports `if` or `for` inside of a section that holds only declarations
+    /// and skips its block. They group whole sections instead.
+    fn misplaced_control(&mut self) -> bool {
+        if !matches!(self.peek(), SyntaxKind::IfKeyword | SyntaxKind::ForKeyword) {
+            return false;
+        }
+        let word = self.nth_text(0);
+        let message = format!("`{word}` cannot be inside of this section");
+        let in_chart = matches!(self.container, Container::ModeChart | Container::Mode);
+        let help = if in_chart {
+            String::new()
+        } else {
+            format!("put the whole section inside of the `{word}`")
+        };
+        self.error(ErrorCode::Misplaced, message, &help);
+        self.skip_block();
+        true
+    }
+
     fn member(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         self.assign(SyntaxKind::Member, false);
     }
 
     /// Inputs and outputs may be declared without a value.
     fn signal(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         self.assign(SyntaxKind::Member, true);
     }
 
     /// Parses `variable : from -> to`.
     fn branch(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         self.open(SyntaxKind::Branch);
         self.postfix();
         if self.accept(SyntaxKind::Colon) {
@@ -191,6 +220,9 @@ impl<'s> Parser<'s> {
     }
 
     fn connection(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         let start = self.here();
         let is_connect = self.at_word("connect") && self.nth(1) == SyntaxKind::LeftParen;
         if !is_connect {
@@ -203,6 +235,9 @@ impl<'s> Parser<'s> {
     }
 
     fn when(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         if !self.at_word("when") {
             let message = format!("expected `when`, found {}", self.describe());
             self.error(ErrorCode::Unexpected, message, "`events` holds only `when` blocks");
@@ -227,6 +262,9 @@ impl<'s> Parser<'s> {
 
     /// Parses `name = modechart ... end`.
     fn mode_chart(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         self.open(SyntaxKind::ModeChart);
         let found = self.name("the name of a mode chart")
             && if self.accept(SyntaxKind::Assign) && self.at_word("modechart") {
@@ -249,6 +287,9 @@ impl<'s> Parser<'s> {
     }
 
     fn mode(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         if !self.at_word("mode") {
             let message = format!("expected `mode`, found {}", self.describe());
             self.error(ErrorCode::Unexpected, message, "`modes` holds only `mode` blocks");
@@ -268,6 +309,9 @@ impl<'s> Parser<'s> {
 
     /// Parses `from -> to : condition`, with at most one mode between.
     fn transition(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         self.open(SyntaxKind::Transition);
         let start = self.here();
         let mut modes = 1;
@@ -288,6 +332,9 @@ impl<'s> Parser<'s> {
     }
 
     fn initial_mode(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         self.open(SyntaxKind::InitialMode);
         self.name("the name of a mode");
         self.colon_condition();
@@ -304,8 +351,13 @@ impl<'s> Parser<'s> {
 
     /// Parses `members : name = value, ...` or `name = value`.
     fn annotation(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
         self.open(SyntaxKind::Annotation);
+        let first = self.here();
         self.postfix();
+        self.check_annotated(first);
         if self.accept(SyntaxKind::Colon) {
             loop {
                 self.setting();
@@ -320,6 +372,27 @@ impl<'s> Parser<'s> {
             self.expected("`:` or `=`");
         }
         self.close();
+    }
+
+    /// Only names of members can stand before `:`, and only the name of an
+    /// annotation before `=`.
+    fn check_annotated(&mut self, first: Span) {
+        let Some(node) = self.tree.last() else { return };
+        let (good, help) = match (self.peek(), self.tree.kind(node)) {
+            (_, SyntaxKind::Name | SyntaxKind::Missing) => return,
+            (SyntaxKind::Colon, SyntaxKind::Matrix) => {
+                (self.is_name_list(node, false), "write names of members, as in `[a, b] : ...`")
+            }
+            (SyntaxKind::Colon, _) => (false, "write names of members, as in `[a, b] : ...`"),
+            (SyntaxKind::Assign, _) => (false, "write `Icon = value` or `member : Name = value`"),
+            _ => return,
+        };
+        if !good {
+            let end = self.tokens[self.position - 1].span;
+            let message = "this cannot have an annotation";
+            let error = SyntaxError::new(ErrorCode::InvalidTarget, first.to(end), message);
+            self.report(error.help(help));
+        }
     }
 
     fn setting(&mut self) {
