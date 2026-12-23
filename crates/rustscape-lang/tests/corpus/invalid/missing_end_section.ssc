@@ -1,0 +1,10 @@
+component missing_end_section
+  parameters
+    a = 1;
+  variables
+    x = 0;
+  end
+  equations
+    x == a;
+  end
+end

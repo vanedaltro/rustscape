@@ -1,0 +1,12 @@
+component three_errors
+  paramters
+    R = {1, 'Ohm'};
+  end
+  variables
+    i = {0, 'A'};
+    v = {0, 'V');
+  end
+  equations
+    v = i*R;
+  end
+end

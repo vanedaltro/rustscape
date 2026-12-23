@@ -1,0 +1,8 @@
+domain cable_plug
+% Two supply wires and one sleeve that carries heat
+  nodes
+    plus = foundation.electrical.electrical;
+    minus = foundation.electrical.electrical;
+    sleeve = foundation.thermal.thermal;
+  end
+end

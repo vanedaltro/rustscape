@@ -1,0 +1,5 @@
+edition   2026
+enumeration colour
+red=1 % Red
+green=20 % Green
+end

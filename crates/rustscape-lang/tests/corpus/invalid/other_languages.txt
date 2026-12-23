@@ -1,0 +1,48 @@
+[invalid-character] error: unexpected `//`
+  other_languages.ssc:2:3: `// a comment`
+  help: start comments with `%`
+[invalid-character] error: unexpected `#`
+  other_languages.ssc:3:3: `# another one`
+  help: start comments with `%`
+[invalid-character] error: unexpected `!=`
+  other_languages.ssc:5:7: `!=`
+  help: write `~=` for "not equal"
+[invalid-character] error: unexpected `!`
+  other_languages.ssc:6:10: `!`
+  help: write `~` for "not"
+[invalid-character] error: unexpected `**`
+  other_languages.ssc:7:11: `**`
+  help: write `^` for a power
+[invalid-character] error: unexpected character `“`
+  other_languages.ssc:8:10: `“`
+  help: use a straight quote: `'`
+[invalid-character] error: unexpected character `”`
+  other_languages.ssc:8:15: `”`
+  help: use a straight quote: `'`
+[invalid-character] error: unexpected character `−`
+  other_languages.ssc:9:12: `−`
+  help: use the ASCII minus sign: `-`
+[invalid-number] error: `2x` is not a number
+  other_languages.ssc:10:10: `2x`
+  help: write `2*x` for a product
+[invalid-number] error: `3i` is not a number
+  other_languages.ssc:10:15: `3i`
+  help: imaginary numbers are not supported
+[invalid-name] error: `größe` is not a valid name
+  other_languages.ssc:11:5: `größe`
+  help: use only letters from A to Z, digits and underscores in names
+[invalid-name] error: the name `_m` starts with an underscore
+  other_languages.ssc:12:5: `_m`
+  help: start names with a letter
+[unsupported] error: function handles are not supported
+  other_languages.ssc:13:10: `@`
+  help: define a function in this file and call it by name
+[unsupported] error: computed member names are not supported
+  other_languages.ssc:14:12: `(`
+  help: write the name of the member after the dot
+[unsupported] error: cell arrays are not supported
+  other_languages.ssc:15:15: `{`
+  help: use parentheses to index
+[invalid-character] error: unexpected `?`
+  other_languages.ssc:16:12: `?`
+  help: such characters may appear only in comments and text

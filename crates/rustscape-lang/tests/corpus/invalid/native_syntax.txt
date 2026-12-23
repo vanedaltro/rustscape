@@ -1,0 +1,6 @@
+[scape-only] error: `edition` is not part of the Simscape language
+  native_syntax.ssc:1:1: `edition`
+  help: rename the file to `.scape` to use it
+[scape-only] error: `enumeration` outside of `classdef` is not part of the Simscape language
+  native_syntax.ssc:2:1: `enumeration`
+  help: rename the file to `.scape` to use it

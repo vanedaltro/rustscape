@@ -1,0 +1,36 @@
+component expressions
+  variables
+    x = 0; y = 0; z = 0; w = [0 0 0];
+  end
+  equations
+    let
+      square = x^2;
+      [low, high] = if x < y, x; y else y; x end;
+      [m, i] = max(w);
+    in
+      z == low*high + square;
+      let k = 2*m in y == k + i end
+    end
+
+    if x > 0 && ...
+       y > 0
+      x == y;
+      assert(z > 0);
+    elseif x < 0, x == -y
+    else
+      if z > 1
+        x == 2*y;
+      else
+        x == 3*y;
+      end
+    end
+
+    w == .if w >= 1, 1; .elseif w <= -1, -1; .else w; .end;
+    y == {value(x, 'mm', 'linear')^1.5, 'Pa'};
+    (x == y) == true;
+    [x, y] == swap(y, x);
+    z == let t = x + y in t^2 end;
+    if x > 1, 2 else 3 end == y;
+    x == -y^2 + -(z')*2^-3 - +4;
+  end
+end

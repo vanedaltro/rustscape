@@ -1,0 +1,16 @@
+component unclosed
+  parameters
+    a = [1 2 3;
+    b = {4, 'm';
+  end
+  connections
+    connect(p, q
+    connect(r, s);
+  end
+  equations
+    x == (1 + 2;
+    y == sin(3]);
+    z == 'no quote;
+    w == [1, , 2];
+  end
+end

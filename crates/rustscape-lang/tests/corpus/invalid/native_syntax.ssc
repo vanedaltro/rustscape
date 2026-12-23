@@ -1,0 +1,4 @@
+edition 2026
+enumeration native_syntax
+  open = 0
+end

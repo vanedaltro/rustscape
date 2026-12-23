@@ -1,0 +1,48 @@
+component (Hidden = true, Propagation = blocks) heater < foundation.electrical.branch(...
+    i.value = {1, 'A'}, ...      % start with a current
+    i.priority = priority.low)
+% Electric heater
+  parameters
+    R0 = {24, 'Ohm'};               % Cold resistance
+    alpha = {4e-3, '1/K'};          % Temperature coefficient
+    thermal = onoff.on;             % Thermal port?
+  end
+  nodes (ExternalAccess = none)
+    H = foundation.thermal.thermal; % Heat
+  end
+
+  if thermal == onoff.on
+    variables
+      q = {0, 'W'}; % Heat flow
+    end
+    branches
+      q : * -> H.Q;
+    end
+    equations
+      v == i*R0*(1 + alpha*(H.T - {293, 'K'}));
+      q == v*i;
+    end
+    annotations
+      H : ExternalAccess = modify;
+      Icon = 'heater_with_port.svg';
+    end
+  elseif R0 > 0
+    equations
+      v == i*R0;
+    end
+  else
+    connections
+      connect(p, n);
+      connect(H, *);
+    end
+  end
+
+  annotations
+    [p, n] : Side = left, ExternalAccess = observe;
+    H : Side = bottom;
+    R0 : UnitDropdown = common
+    i : LoggingUnit = 'mA';
+    UILayout = [UIGroup("Electrical", R0)
+                UIGroup("Thermal", alpha, thermal)]
+  end
+end

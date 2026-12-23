@@ -1,0 +1,48 @@
+[ambiguous-equation] error: it is not clear which comparison states the equation
+  equations.ssc:3:12: `==`
+  equations.ssc:3:7: the other comparison
+  help: put one side in parentheses, as in `a == (b == c)`
+[ambiguous-equation] error: it is not clear which comparison states the equation
+  equations.ssc:4:11: `==`
+  equations.ssc:4:7: the other comparison
+  help: put one side in parentheses, as in `a == (b == c)`
+[not-an-equation] error: `>` does not state an equation
+  equations.ssc:5:7: `>`
+  help: write `==`, or `assert(condition)` to check a condition
+[not-an-equation] error: this is not an equation
+  equations.ssc:6:5: `a + b`
+  help: write `left == right`, or `assert(condition)`
+[not-an-equation] error: this is not an equation
+  equations.ssc:7:5: `through(i, p.i, n.i)`
+  help: state the relation in `equations` with `==`, and the flow in `branches`
+[wrong-equals] error: `=` in a condition
+  equations.ssc:8:10: `=`
+  help: write `==` to compare
+[missing-else] error: `if` has no `else`
+  equations.ssc:13:5: `if`
+  help: every case needs a value or equation; add an `else` branch
+[missing-else] error: `if` has no `else`
+  equations.ssc:14:10: `if`
+  help: every case needs a value or equation; add an `else` branch
+[unsupported] error: `for` cannot repeat equations
+  equations.ssc:15:5: `for`
+  help: write one equation between arrays
+[unsupported] error: `while` is not part of the language
+  equations.ssc:18:5: `while`
+  help: equations are not steps; use events to change values during a run
+[wrong-equals] error: `==` does not define a value
+  equations.ssc:22:9: `==`
+  help: write `=`
+[invalid-target] error: this cannot be given a value
+  equations.ssc:23:7: `q + 1`
+  help: write a name, or names in `[` and `]`, before `=`
+[unexpected] error: `let` has no `in`
+  equations.ssc:27:5: `let`
+  help: write `let`, definitions, `in`, equations, `end`
+[misplaced] error: `else` without `if`
+  equations.ssc:28:5: `else`
+  help: an earlier `end` may close the conditional too soon
+[missing-expression] error: expected an expression, found `;`
+  equations.ssc:29:10: `;`
+[unexpected] error: expected the end of the statement, found `3`
+  equations.ssc:30:12: `3`

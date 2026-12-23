@@ -1,0 +1,12 @@
+[missing-else] error: `.if` has no `.else`
+  elementwise.ssc:3:10: `.if`
+  help: every case needs a value or equation; add an `.else` branch
+[unexpected] error: `.if` ends with `.end`
+  elementwise.ssc:4:29: `end`
+  help: write `.end`
+[missing-else] error: `if` has no `else`
+  elementwise.ssc:5:10: `if`
+  help: every case needs a value or equation; add an `else` branch
+[misplaced] error: `.else` without `if`
+  elementwise.ssc:5:19: `.else`
+  help: it belongs to an element-wise conditional, which starts with `.if`

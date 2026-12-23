@@ -1,0 +1,36 @@
+edition 2026
+
+import foundation.electrical.*
+
+component relay < branch
+% Relay with a separate coil signal
+  parameters
+    start = contact.open;    % Initial state
+    pull_in = 0.8;
+  end
+  inputs
+    coil = 0;
+  end
+  equations
+    if coil > pull_in || start == contact.closed
+      v == {0, 'V'};
+    else
+      i == {0, 'A'};
+    end
+  end
+end
+
+enumeration contact
+  open = 0     % Contact is open
+  closed = 1   % Contact is closed
+end
+
+enumeration colour
+  red, green; blue
+end
+
+function y = twice(x)
+  definitions
+    y = 2*x;
+  end
+end

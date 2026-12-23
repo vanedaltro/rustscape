@@ -1,0 +1,18 @@
+domain heat
+% Heat conduction in solids
+
+  variables
+    T = {293, 'K'};
+  end
+
+  variables (Balancing = true)
+    q = {0, 'W'};
+  end
+
+  parameters
+    T_ambient = {293, 'K'}; % Surroundings
+  end
+  intermediates
+    excess = T - T_ambient;
+  end
+end

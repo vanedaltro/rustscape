@@ -1,0 +1,24 @@
+[unclosed-bracket] error: this `[` is not closed
+  unclosed.ssc:3:9: `[`
+  unclosed.ssc:4:5: `]` was expected before `b`
+  help: add `]`
+[unclosed-bracket] error: this `{` is not closed
+  unclosed.ssc:4:9: `{`
+  unclosed.ssc:5:3: `}` was expected before `end`
+  help: add `}`
+[unclosed-bracket] error: this `(` is not closed
+  unclosed.ssc:7:12: `(`
+  unclosed.ssc:8:5: `)` was expected before `connect`
+  help: add `)`
+[unclosed-bracket] error: this `(` is not closed
+  unclosed.ssc:11:10: `(`
+  unclosed.ssc:11:16: `)` was expected before `;`
+  help: add `)`
+[unexpected] error: expected `)`, found `]`
+  unclosed.ssc:12:15: `]`
+  unclosed.ssc:12:13: to close this `(`
+[unterminated] error: this text never ends
+  unclosed.ssc:13:10: `'no quote;`
+  help: close it with `'` on the same line
+[unexpected] error: expected an element, found `,`
+  unclosed.ssc:14:14: `,`

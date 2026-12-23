@@ -1,0 +1,48 @@
+import foundation.electrical.electrical;
+import foundation.electrical.elements.*;
+
+component ladder
+% Ladder of resistors and capacitors
+  parameters
+    N = 5;               % Number of sections
+    R = {1, 'kOhm'};     % Resistance of a section
+    C = {10, 'nF'};      % Capacitance of a section
+    weak = 2;            % Section with a doubled resistance
+  end
+  nodes
+    p = electrical; % +:left
+    n = electrical; % -:right
+  end
+
+  for k = 1:N
+    components (ExternalAccess = none)
+      series(k) = resistor(R = (if k == weak, 2*R; else R; end));
+      shunt(k) = capacitor(c = C, ...
+        vc.value = {0, 'V'}, vc.priority = priority.high);
+    end
+    connections
+      connect(series(k).n, shunt(k).p);
+      connect(shunt(k).n, n);
+    end
+  end
+
+  for k = 1:N-1
+    connections
+      connect(series(k).n, series(k + 1).p);
+    end
+  end
+
+  for i = 1:2
+    for j = 1:3
+      nodes (ExternalAccess = none)
+        grid(i, j) = foundation.thermal.thermal;
+      end
+    end
+  end
+
+  connections
+    connect(p, series(1).p);
+    connect([grid(1, 1:end-1)], [grid(1, 2:end)]);
+    connect(grid(:, 1), repmat(grid(2, 1), 2, 1));
+  end
+end

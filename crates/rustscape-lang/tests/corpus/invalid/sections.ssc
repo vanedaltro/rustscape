@@ -1,0 +1,46 @@
+import a.b.
+component sections < base < other
+  a = 1;
+  initial
+    m : true;
+  end
+  something
+    else_here = 3;
+  end
+  setup;
+  parameters (Hidden)
+    b;
+    c = ;
+    3 = d;
+    [e, 4] = f;
+  end
+  branches
+    i : p.i;
+    p.i -> n.i;
+  end
+  connections
+    p == q;
+  end
+  annotations
+    p : Side;
+    q
+  end
+  for i
+    equations
+      x == 1;
+    end
+    if a
+      nodes
+        n = electrical;
+      end
+    end
+  end
+  function y = inner(x)
+    definitions
+      y = x;
+    end
+  end
+end
+import c.d;
+component second
+end

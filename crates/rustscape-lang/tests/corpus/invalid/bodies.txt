@@ -1,0 +1,14 @@
+[misplaced] error: a function holds only a `definitions` block
+  bodies.ssc:2:3: `y`
+  help: write `definitions`, the assignments, and `end`
+[unclosed-bracket] error: this `[` is not closed
+  bodies.ssc:4:10: `[`
+  bodies.ssc:4:15: `]` was expected before `=`
+  help: add `]`
+[missing-end] error: `function` has no `end`
+  bodies.ssc:9:1: `function`
+  help: add `end`
+[unclosed-bracket] error: this `(` is not closed
+  bodies.ssc:9:18: `(`
+  bodies.ssc:9:20: `)` was expected before the end of the line
+  help: add `)`

@@ -1,0 +1,1 @@
+component compact, parameters, a = 1, b = [1 2]; end, equations, end; end

@@ -1,0 +1,23 @@
+component lookup
+  inputs
+    s1; s2, s3 = 0;
+  end
+  outputs
+    a; b; c;
+  end
+  parameters (Size = variable)
+    x1 = [1 2 3 4];
+    x2 = [1, 2, 3];
+    f1 = [1 4 9 16];
+    f2 = ones(4, 3);
+  end
+  parameters (Access = private, MATLABEvaluation = compiletime)
+    [largest, ~, spare] = extremes(f1);
+  end
+  equations
+    a == tablelookup(x1, f1, s1, interpolation = smooth, extrapolation = nearest);
+    b == tablelookup(x1, x2, f2, s1, s2);
+    c == scatteredlookup(x1, f1, f1, s1, s2, ...
+                         extrapolation = linear);
+  end
+end

@@ -1,0 +1,39 @@
+component leaky_tank
+% Leaky tank
+% An open tank that loses liquid through a hole in its floor.
+% The outflow follows the energy balance of a free jet.
+
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid; % A:top
+  end
+
+  parameters
+    area     = {0.5, 'm^2'};      % Floor area
+    hole     = {2e-4, 'm^2'};     % Hole area
+    rho      = {998, 'kg/m^3'};   % Density
+    limit    = {3 'm'};           % Height of the wall
+  end
+  parameters (Access = private)
+    g = {9.81, 'm/s^2'};
+  end
+
+  variables
+    level = {value = {1, 'm'}, priority = priority.high};   % Level
+    m_in  = {0, 'kg/s'};                                    % Inflow
+  end
+
+  branches
+    m_in : A.mdot -> *;
+  end
+
+  intermediates
+    speed = sqrt(2*g*level); % Jet speed
+  end
+
+  equations
+    assert(level > 0, 'The tank is empty')
+    assert(level < limit, 'The tank overflows', Action = simscape.enum.assert.action.warn);
+    rho*area*der(level) == m_in - rho*hole*speed;
+    A.p == rho*g*level;
+  end
+end

@@ -1,0 +1,9 @@
+component stray_end
+  parameters
+    a = 1;
+  end
+  end
+  equations
+    a == 1;
+  end
+end

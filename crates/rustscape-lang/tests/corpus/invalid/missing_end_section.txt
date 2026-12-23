@@ -1,0 +1,4 @@
+[missing-end] error: `parameters` has no `end`
+  missing_end_section.ssc:2:3: `parameters`
+  missing_end_section.ssc:4:3: it must end before this
+  help: add `end`

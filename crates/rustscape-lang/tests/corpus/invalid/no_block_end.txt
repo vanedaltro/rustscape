@@ -1,0 +1,6 @@
+[missing-end] error: `component` has no `end`
+  no_block_end.ssc:1:1: `component`
+  help: add `end`
+[unterminated] error: this block comment never ends
+  no_block_end.ssc:2:1: `%{`
+  help: close it with `%}` alone on a line

@@ -1,0 +1,13 @@
+domain domain_parts < base
+  variables
+    T = 1;
+  end
+  branches
+    a : b -> c;
+  end
+  if T
+    equations
+      T == 1;
+    end
+  end
+end

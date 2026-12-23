@@ -248,6 +248,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-lang"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "rustscape-ir",
+]
+
+[[package]]
 name = "rustscape-solve"
 version = "0.0.0"
 dependencies = [

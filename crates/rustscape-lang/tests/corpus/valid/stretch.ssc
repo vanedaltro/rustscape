@@ -1,0 +1,14 @@
+import foundation.mechanical.rotational.*;
+
+domain stretch
+  variables
+    x = {0, 'm'};
+    v = {0, 'm/s'};
+  end
+  variables(Balancing=true)
+    f = {0, 'N'};
+  end
+  equations
+    v == der(x);
+  end
+end

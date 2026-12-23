@@ -1,0 +1,54 @@
+component ball
+% Ball above a floor
+  parameters
+    e = 0.7                  % Restitution
+    g = {9.81, 'm/s^2'}
+    on_floor = false
+  end
+  variables
+    h = {value = {1, 'm'}, priority = priority.high, ...
+         imin = {0, 'm'}, imax = {100, 'm'}, nominal = {1, 'm'}}
+    v = {value = {0, 'm/s'},
+         priority = priority.high}
+  end
+  variables (Event = true, Access = private)
+    before = {0, 'm/s'}
+  end
+  equations
+    der(h) == v
+  end
+  equations (Initial = true)
+    der(v) == -g
+  end
+  modecharts (ExternalAccess = observe)
+    motion = modechart
+      modes
+        mode FLIGHT
+          equations
+            der(v) == -g
+          end
+        end
+        mode IMPACT
+          entry
+            before = v;
+          end
+          equations
+            v == -e*before
+          end
+        end
+        mode REST
+          equations
+            v == {0, 'm/s'}
+          end
+        end
+      end
+      transitions
+        FLIGHT -> IMPACT -> FLIGHT : h <= 0 && v < 0
+        FLIGHT->REST : abs(v) < {1, 'mm/s'} && h <= 0;
+      end
+      initial
+        REST : on_floor
+      end
+    end
+  end
+end

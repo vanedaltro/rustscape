@@ -1,0 +1,23 @@
+%{
+  Block comments may hold anything: end, 'quotes and (brackets.
+  %{
+     They nest.
+  %}
+%}
+
+component comments % this is next to the header
+  % 100 % correct
+  %{ this is a line comment, because more text follows
+
+  parameters
+    % a comment before a member
+    a = 1; %
+    b = 2;% no space
+    %{
+    c = 3;
+    %}
+    text = '% not a comment'; %% two signs
+  end % after the end
+  % the last line of the body
+end
+% after the definition

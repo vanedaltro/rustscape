@@ -1,0 +1,23 @@
+% Limits a value smoothly near both ends
+function [y, inside] = saturate(x, low, high)
+  definitions
+    middle = (low + high)/2;
+    half = (high - low)/2;
+    y = middle + half*tanh((x - middle)/half);
+    inside = if x > low && x < high
+      1;
+    else
+      0;
+    end
+  end
+end
+
+function s = sum_of_squares(a, b)
+definitions
+  if a > b
+    s = a^2 + b^2;
+  else
+    s = b^2 + a^2;
+  end
+end
+end

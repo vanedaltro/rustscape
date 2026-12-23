@@ -1,0 +1,11 @@
+component missing_end_if
+  variables
+    x = 0;
+  end
+  equations
+    if x > 0
+      x == 1;
+    else
+      x == 2;
+  end
+end

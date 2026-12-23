@@ -1,0 +1,11 @@
+[unknown-edition] error: edition `2031` is not known
+  editions.scape:1:9: `2031`
+  help: this version supports 2026
+[misplaced] error: `edition` must come first
+  editions.scape:2:1: `edition`
+  help: move it to the top of the file
+[unexpected] error: expected the year of an edition, found `next`
+  editions.scape:2:9: `next`
+[misplaced] error: `edition` must come first
+  editions.scape:5:1: `edition`
+  help: move it to the top of the file

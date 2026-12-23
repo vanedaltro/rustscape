@@ -1,0 +1,75 @@
+import a.b.*;
+component (Hidden = true) spacing < base(x = 1, y.priority = priority.high)
+    parameters(Access = private)
+        a = 1; b = [1 -2 +3];      % first
+        long_name = [a' b', c.'];  % second
+        c = {[1, 2; 3, 4] * 2 'm'};
+
+        d = -a^-2 .* 3:2:-(b(1));
+        e = 2. ^a;
+        f = ~a && b || c;
+        g = [1 - 2, 1 - 2, 1 -2, (1) (2), a (1), a(1)];
+        % a comment
+
+    end
+    nodes(ExternalAccess = none)  % nodes
+        p(i) = x.y;
+    end
+    branches
+        i : p.i -> *;
+    end
+    equations
+        if (a > 1) && b
+            x == 1;
+        elseif a, x == 2
+        else
+            let
+                k = 1;
+            in
+                x == k;
+            end
+        end
+        y == if a
+            1
+        else
+            2
+        end;
+        z == f(a, ...
+            b) + ...   and more
+            c;
+        w == f(g(
+            1,
+            2), [1 2
+                3 4]);
+        v == .if a, 1; .else 2; .end;
+    end
+    %{
+   kept   as it is
+%}
+    annotations
+        [p, n] : Side = left, ExternalAccess = none;
+    end
+    modecharts(ExternalAccess = observe)
+        c = modechart
+            modes
+                mode A
+                    entry
+                        x = 1;
+                    end
+                    equations
+                        x == 1;
+                    end
+                end
+            end
+            transitions
+                A -> B -> A : x > 1;
+            end
+        end
+    end
+end
+
+function [a, b] = two(x, y)
+    definitions
+        [a, b] = g(x, y);
+    end
+end

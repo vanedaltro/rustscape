@@ -1,0 +1,36 @@
+component sampler
+% Sampler with a limit
+  inputs
+    u;                         % u:left
+    clock = {0, '1'};          % clock:left
+  end
+  outputs
+    y = {0, '1'};              % y:right
+    late;
+  end
+  parameters
+    pause = {0.2, 's'};        % Delay
+    window = {5, 's'};
+  end
+  variables (Event = true, Access = private)
+    held = 0;
+    count = int32(0);
+    state = phase.idle;
+  end
+  events
+    when initialevent
+      held = u;
+    elsewhen edge(clock > 0.5) && count < 10
+      held = u;
+      count = count + 1;
+      state = phase.busy;
+    elsewhen edge(~(clock > 0.5)) || edge(time > {2, 's'})
+      state = phase.idle;
+    end
+  end
+  equations
+    y == held;
+    late == delay(u, pause, History = 0, MaximumDelay = {1, 's'}) ...
+      + integ(u, window)/window + nozc(if u > 1, 1 else u end, true);
+  end
+end

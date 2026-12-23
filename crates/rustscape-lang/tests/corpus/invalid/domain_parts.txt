@@ -1,0 +1,8 @@
+[unsupported] error: a domain cannot extend another one
+  domain_parts.ssc:1:21: `<`
+  help: repeat its sections instead
+[misplaced] error: `branches` is not allowed in a domain
+  domain_parts.ssc:5:3: `branches`
+  help: use `equations`, `intermediates`, `nodes`, `parameters` or `variables`
+[misplaced] error: `if` cannot group sections in a domain
+  domain_parts.ssc:8:3: `if`

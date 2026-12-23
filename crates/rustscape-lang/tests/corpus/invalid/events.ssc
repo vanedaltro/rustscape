@@ -1,0 +1,36 @@
+component events
+  events
+    x = 1;
+    when edge(a)
+      x = 1;
+      if b
+        x = 2;
+      else
+        x = 3;
+      end
+    else
+      x == 4;
+    end
+  end
+  modecharts (ExternalAccess = observe)
+    c = modechart
+      modes
+        A
+        mode B
+          parameters
+            k = 1;
+          end
+        end
+      end
+      transitions
+        A -> B;
+        A : true;
+        A -> B -> C -> D : true;
+      end
+      initial
+        B true;
+      end
+    end
+    d = 3;
+  end
+end

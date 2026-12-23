@@ -1,0 +1,7 @@
+component elementwise
+  equations
+    y == .if a, 1; .elseif b, 2; .end;
+    y == .if a, 1; .else 2; end;
+    y == if a, 1; .else 2; end;
+  end
+end

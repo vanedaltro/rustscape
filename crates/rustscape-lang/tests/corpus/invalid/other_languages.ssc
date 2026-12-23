@@ -1,0 +1,18 @@
+component other_languages
+  // a comment
+  # another one
+  equations
+    a != b;
+    c == !d;
+    e == f**2;
+    g == “text”;
+    h == 3 − 1;
+    k == 2x + 3i;
+    größe == 1;
+    _m == 1;
+    n == @(x) x + 1;
+    o == s.(name);
+    q == cells{1};
+    r == a ? b : c;
+  end
+end

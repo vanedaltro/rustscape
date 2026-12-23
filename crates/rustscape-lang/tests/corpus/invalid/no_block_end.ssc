@@ -1,0 +1,4 @@
+component no_block_end
+%{
+  This comment has no end.
+end

@@ -1,0 +1,27 @@
+component old_style
+  nodes
+    p = foundation.electrical.electrical;
+    n = foundation.electrical.electrical;
+  end
+  parameters
+    R = {1, 'Ohm'};
+  end
+  variables
+    i = {0, 'A'};
+    v = {0, 'V'};
+  end
+  function setup %#simple
+    if R <= 0
+      pm_error('simscape:GreaterThanZero', 'Resistance')
+    end
+    through(i, p.i, n.i);
+    across(v, p.v, n.v);
+    v.value = {1, 'V'};
+    for k = 1:3
+      R = R*2;
+    end
+  end
+  equations
+    v == i*R;
+  end
+end

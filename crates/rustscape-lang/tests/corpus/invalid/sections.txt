@@ -1,0 +1,57 @@
+[unexpected] error: expected a name after the dot, found the end of the line
+  sections.ssc:1:12: here
+[unexpected] error: expected the end of the line, found `<`
+  sections.ssc:2:27: `<`
+[misplaced] error: this is outside of a section
+  sections.ssc:3:3: `a`
+  help: put it into a section such as `parameters ... end`
+[misplaced] error: `initial` is not allowed directly in a component
+  sections.ssc:4:3: `initial`
+  help: use `annotations`, `branches`, `components`, `connections`, `equations`, `events`, `inputs`, `intermediates`, `modecharts`, `nodes`, `outputs`, `parameters` or `variables`
+[unknown-section] error: `something` is not a section
+  sections.ssc:7:3: `something`
+  help: use `annotations`, `branches`, `components`, `connections`, `equations`, `events`, `inputs`, `intermediates`, `modecharts`, `nodes`, `outputs`, `parameters` or `variables`
+[unknown-section] error: `setup` is not a section
+  sections.ssc:10:3: `setup`
+  help: use `annotations`, `branches`, `components`, `connections`, `equations`, `events`, `inputs`, `intermediates`, `modecharts`, `nodes`, `outputs`, `parameters` or `variables`
+[unexpected] error: expected an attribute of the form `Name = value`
+  sections.ssc:11:15: `Hidden`
+[missing-expression] error: `b` has no value
+  sections.ssc:12:5: `b`
+  help: write `b = value`
+[missing-expression] error: expected an expression, found `;`
+  sections.ssc:13:9: `;`
+[invalid-target] error: this cannot be given a value
+  sections.ssc:14:5: `3`
+  help: write a name, or names in `[` and `]`, before `=`
+[invalid-target] error: this cannot be given a value
+  sections.ssc:15:5: `[e, 4]`
+  help: write a name, or names in `[` and `]`, before `=`
+[unexpected] error: expected `->` and where the variable flows to, found `;`
+  sections.ssc:18:12: `;`
+[unexpected] error: expected `:` and a flow such as `p.i -> n.i`, found `->`
+  sections.ssc:19:9: `->`
+[unexpected] error: expected `connect(...)`, found `p`
+  sections.ssc:22:5: `p`
+[unexpected] error: expected `=` and a value, found `;`
+  sections.ssc:25:13: `;`
+[unexpected] error: expected `:` or `=`, found the end of the line
+  sections.ssc:26:6: here
+[unexpected] error: expected `=` and a range such as `1:N`, found the end of the line
+  sections.ssc:28:8: here
+[misplaced] error: `equations` is not allowed in a `for` section
+  sections.ssc:29:5: `equations`
+  help: use `components`, `connections` or `nodes`
+[misplaced] error: `if` cannot group sections in a `for` section
+  sections.ssc:32:5: `if`
+  help: put the `for` section inside the conditional section
+[misplaced] error: a function cannot be inside of a component or domain
+  sections.ssc:38:3: `function`
+  help: put it after the last `end` of the file
+[misplaced] error: `import` must come before the definition
+  sections.ssc:44:1: `import`
+  help: move it to the top of the file
+[misplaced] error: a file holds only one definition
+  sections.ssc:45:1: `component`
+  sections.ssc:2:11: `sections` is defined first
+  help: move it to a file of its own

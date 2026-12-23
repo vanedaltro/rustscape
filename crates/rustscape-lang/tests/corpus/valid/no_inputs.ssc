@@ -1,0 +1,5 @@
+function out = no_inputs()
+  definitions
+    out = {1.380649e-23, 'J/K'};
+  end
+end

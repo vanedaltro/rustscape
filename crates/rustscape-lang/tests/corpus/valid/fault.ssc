@@ -1,0 +1,25 @@
+component fault < foundation.electrical.branch
+  parameters
+    R = {10, 'Ohm'};
+    can_fail = true;
+    R_failed = {1, 'MOhm'};
+    trigger = simscape.fault.triggertype.external;
+  end
+  inputs
+    fail = 0;
+  end
+  intermediates
+    failed = can_fail && fail > 0;
+  end
+  equations
+    v == i*(if failed, R_failed else R end);
+  end
+  annotations
+    Faults = [Fault(Name = 'Open circuit', ...
+                    Switch = can_fail, ...
+                    Values = [R_failed, R], ...
+                    ExternalTrigger = fail,
+                    TriggerType = trigger)
+              Fault(Name = "Other", Switch = can_fail)];
+  end
+end
