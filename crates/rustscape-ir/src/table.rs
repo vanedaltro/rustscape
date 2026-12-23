@@ -75,7 +75,8 @@ pub enum Layout {
     /// triangulation and interpolated linearly in each.
     ///
     /// The triangulation is made after scaling the extent of each coordinate
-    /// to one, so it does not depend on units.
+    /// to one, so it does not depend on units. Where several triangulations are
+    /// possible or almost so, as in a regular grid, a fixed rule chooses one.
     Scattered,
 }
 
@@ -167,15 +168,19 @@ fn problem(message: impl Into<String>) -> Problem {
 }
 
 /// A hash that is the same on every platform and in every run.
-fn fingerprint(source: &Source) -> u64 {
+fn hash(words: impl Iterator<Item = u64>) -> u64 {
     // FNV-1a over whole numbers.
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    let mut mix = |word: u64| hash = (hash ^ word).wrapping_mul(0x0100_0000_01b3).rotate_left(29);
-    for samples in source.axes.iter().chain([&source.values]) {
-        mix(samples.data.len() as u64);
-        samples.data.iter().for_each(|value| mix(value.to_bits()));
-    }
-    hash
+    words.fold(0xcbf2_9ce4_8422_2325, |hash, word| {
+        (hash ^ word).wrapping_mul(0x0100_0000_01b3).rotate_left(29)
+    })
+}
+
+fn fingerprint(source: &Source) -> u64 {
+    let lists = source.axes.iter().chain([&source.values]);
+    hash(lists.flat_map(|samples| {
+        let numbers = samples.data.iter().map(|value| value.to_bits());
+        [samples.data.len() as u64].into_iter().chain(numbers)
+    }))
 }
 
 impl Table {
@@ -371,21 +376,27 @@ impl Table {
             }
     }
 
-    /// The size a derivative typically has, for an analysis that must not
-    /// depend on where the table is evaluated. Zero only if all values are
-    /// equal.
+    /// A number of the size that the value or a derivative typically has, for an
+    /// analysis that must not depend on where the table is evaluated.
+    ///
+    /// It is zero only if the table is zero everywhere or, for a derivative, if
+    /// all values are equal. Different points and different tables give
+    /// slightly different numbers, so that nothing cancels by accident.
     #[must_use]
-    pub fn typical(&self, partial: Partial) -> f64 {
+    pub fn typical(&self, partial: Partial, point: &[f64]) -> f64 {
         let (low, high) = extent(&self.values().data);
         let spans = (0..self.axes().len()).map(|axis| {
             let (low, high) = self.range(axis);
             (high - low).powi(i32::from(partial.0[axis]))
         });
-        if partial == Partial::VALUE {
-            f64::midpoint(low, high)
+        let size = if partial == Partial::VALUE {
+            if high.abs() >= low.abs() { high } else { low }
         } else {
             spans.fold(high - low, |size, span| size / span)
-        }
+        };
+        let words = point.iter().map(|x| x.to_bits()).chain([self.0.fingerprint]);
+        // The bits of one, with others after the point: a number from one to two.
+        size * f64::from_bits(1.0_f64.to_bits() | hash(words) >> 12)
     }
 
     /// Describes a point and the data next to each other, in the units of the

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustscape_compile::{
-    CompiledModel, Host, Mode, Point, Selection, SymbolId, SymbolKind, System,
+    CompiledModel, Host, Mode, Point, Selection, Stage, SymbolId, SymbolKind, System,
 };
 use rustscape_ir::{Diagnostic, ExprId, HostId, Priority, Severity};
 
@@ -902,8 +902,13 @@ impl Simulator {
         }
         if self.state.disturbed {
             self.check_parameters()?;
+            let saved = self.state.clone();
             self.state.disturbed = false;
-            self.handle_event()?;
+            if let Err(errors) = self.handle_event() {
+                // Nothing may be skipped by trying again.
+                self.state = saved;
+                return Err(errors);
+            }
             self.check_now();
         }
         self.can_go_on()?;
@@ -1365,8 +1370,7 @@ impl Simulator {
         self.state.values = values;
         let mut seen: Vec<(Mode, Vec<f64>, Vec<f64>)> = Vec::new();
         for round in 0..ROUNDS {
-            self.check_updates()?;
-            let fired = self.fire();
+            let fired = self.fire()?;
             let changed = self.choose_mode()?;
             if round > 0 && !fired && !changed {
                 self.restart();
@@ -1417,32 +1421,36 @@ impl Simulator {
 
     /// Makes the assignments of triggers that just became true. Returns whether
     /// there were any.
-    fn fire(&mut self) -> bool {
+    fn fire(&mut self) -> Outcome<bool> {
         let model = Arc::clone(&self.model);
         let now = self.read_signals(self.state.time, &self.state.values);
         let first = self.signals.structural;
         let rising: Vec<bool> =
             now.iter().zip(&self.state.truth).map(|(now, before)| *now && !before).collect();
         let runtime = model.runtime();
-        let mut updates = Vec::new();
+        let (mut updates, mut due) = (Vec::new(), Vec::new());
         for (event, k) in self.signals.events.iter().zip(first..) {
             if rising[k] {
+                due.push(Stage::Event(*event));
                 updates.extend(runtime.events[*event].updates.iter().copied());
             }
         }
         let first = first + self.signals.events.len();
-        let mut resets = Vec::new();
+        let (mut resets, mut restarted) = (Vec::new(), Vec::new());
         for (integral, k) in self.signals.integrals.iter().zip(first..) {
             if rising[k] {
+                restarted.push(Stage::Reset(*integral));
                 let integral = &runtime.integrals[*integral];
                 resets.push((integral.output, integral.initial));
             }
         }
         self.state.truth = now;
-        // Integrals start again from the new values of discrete variables.
+        self.check_updates(&due)?;
         self.assign(&updates);
+        // Integrals start again from the new values of discrete variables.
+        self.check_updates(&restarted)?;
         self.assign(&resets);
-        !updates.is_empty() || !resets.is_empty()
+        Ok(!updates.is_empty() || !resets.is_empty())
     }
 }
 

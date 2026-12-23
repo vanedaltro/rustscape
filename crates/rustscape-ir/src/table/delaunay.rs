@@ -9,6 +9,12 @@
 //! Coordinates are whole numbers of at most [`BITS`] bits. All decisions are
 //! made by exact integer arithmetic, so points on a common line, plane, circle
 //! or sphere need no special treatment: no cell without volume is ever made.
+//!
+//! Distances are measured with a metric that differs from the usual one by about
+//! one part in a thousand. In a turned grid, round-off alone would otherwise
+//! decide how each square is split, differently on its two sides, and leave a
+//! flat cell between them across which the interpolated value jumps. With this
+//! metric no common arrangement of points is ambiguous.
 
 use std::collections::HashMap;
 
@@ -59,8 +65,15 @@ fn determinant(rows: &[[i128; 3]]) -> i128 {
     }
 }
 
+/// The square of a length, times `2^20`, in the metric of this module. The small
+/// numbers are arbitrary.
+fn square([x, y, z]: [i128; 3]) -> i128 {
+    let usual = x * x + y * y + z * z;
+    (usual << 20) + 619 * y * y + 1013 * z * z + 389 * x * y - 271 * x * z + 733 * y * z
+}
+
 /// The sign of `sum of a * b`, for up to four terms with `|a| < 2^124` and
-/// `0 <= b < 2^82`. The products need more than 128 bits.
+/// `0 <= b < 2^102`. The products need more than 128 bits.
 fn sign_of_sum(terms: impl Iterator<Item = (i128, i128)>) -> i32 {
     const LOW_A: i128 = (1 << 62) - 1;
     const LOW_B: i128 = (1 << 41) - 1;
@@ -120,8 +133,7 @@ impl Mesh<'_> {
             let rest = rows.iter().enumerate().filter(|(other, _)| *other != k);
             others.iter_mut().zip(rest).for_each(|(target, (_, row))| *target = *row);
             let minor = determinant(&others[..self.dimensions]);
-            let square = row.iter().map(|x| x * x).sum();
-            (if k % 2 == 0 { minor } else { -minor }, square)
+            (if k % 2 == 0 { minor } else { -minor }, square(*row))
         })) > 0
     }
 
@@ -402,7 +414,7 @@ mod tests {
 
     #[test]
     fn products_beyond_128_bits_have_the_right_sign() {
-        let (a, b) = ((1_i128 << 123) + 12345, (3_i128 << 80) + 77);
+        let (a, b) = ((1_i128 << 123) + 12345, (3_i128 << 100) + 77);
         let sign = |terms: &[(i128, i128)]| sign_of_sum(terms.iter().copied());
         assert_eq!(sign(&[(a, b), (-a, b)]), 0);
         assert_eq!(sign(&[(a, b), (-a, b - 1)]), 1);

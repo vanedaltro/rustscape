@@ -171,25 +171,8 @@ impl Simulator {
         stop(self.check(moment, |check| matches!(check.stage, Stage::Event(e) if starts(e))))
     }
 
-    /// Checks what the events that are due are about to evaluate.
-    pub(super) fn check_updates(&mut self) -> Outcome<()> {
-        let special = |check: &Check| matches!(check.stage, Stage::Event(_) | Stage::Reset(_));
-        if !self.model.runtime().checks.iter().any(special) {
-            return Ok(());
-        }
-        let now = self.read_signals(self.state.time, &self.state.values);
-        let rising = |k: usize| now[k] && !self.state.truth[k];
-        let events = self.signals.events.iter().zip(self.signals.structural..);
-        let resets = self
-            .signals
-            .integrals
-            .iter()
-            .zip(self.signals.structural + self.signals.events.len()..);
-        let due: Vec<Stage> = events
-            .filter(|(_, k)| rising(*k))
-            .map(|(event, _)| Stage::Event(*event))
-            .chain(resets.filter(|(_, k)| rising(*k)).map(|(reset, _)| Stage::Reset(*reset)))
-            .collect();
+    /// Checks what assignments are about to evaluate.
+    pub(super) fn check_updates(&mut self, due: &[Stage]) -> Outcome<()> {
         stop(self.check(Moment::At(self.state.time), |check| due.contains(&check.stage)))
     }
 

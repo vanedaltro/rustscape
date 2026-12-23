@@ -126,7 +126,8 @@ impl Grid {
     }
 
     /// The cell a coordinate lies in, or the closest one, and the weights of
-    /// its left value, right value, left slope and right slope.
+    /// its left value, right value, left slope and right slope. With linear
+    /// interpolation the third is the weight of the rise from left to right.
     fn weights<T: Number>(&self, axis: usize, order: u8, x: T) -> (usize, [T; 4]) {
         let points = &self.axes[axis];
         let last = points.len() - 1;
@@ -149,9 +150,17 @@ impl Grid {
             }
             return (cell, weights);
         }
-        let mut basis = if self.smooth { CUBIC } else { LINEAR };
         let width = high - low;
         let per = width.recip();
+        if !self.smooth && order == 0 && (real < low || real > high) {
+            // Weights of the two values would be large and nearly cancel.
+            let (side, edge) = if real < low { (0, low) } else { (1, high) };
+            let mut weights = [number(0.0); 4];
+            weights[side] = number(1.0);
+            weights[2] = x.binary(Subtract, number(edge)).binary(Multiply, number(per));
+            return (cell, weights);
+        }
+        let mut basis = if self.smooth { CUBIC } else { LINEAR };
         for polynomial in &mut basis {
             for _ in 0..order {
                 let [_, one, two, three] = *polynomial;
@@ -164,6 +173,17 @@ impl Grid {
         let [left, right, rise, fall] = basis.map(|coefficients| polynomial(coefficients, t));
         let slope = |weight: T| weight.binary(Multiply, number(width));
         (cell, [left, right, slope(rise), slope(fall)])
+    }
+
+    /// Combines the values, and with smooth interpolation the slopes, at the two
+    /// ends of a cell along one axis.
+    fn along<T: Number>(&self, weights: &[T; 4], node: impl Fn(usize) -> T) -> T {
+        if self.smooth {
+            return dot(weights.iter().enumerate().map(|(digit, weight)| (*weight, node(digit))));
+        }
+        let (left, right) = (node(0), node(1));
+        let rise = right.binary(Subtract, left);
+        dot([(weights[0], left), (weights[1], right), (weights[2], rise)])
     }
 
     /// The value or a derivative. Works axis by axis, from the last to the
@@ -183,9 +203,8 @@ impl Grid {
         let bits = if self.smooth { 2 } else { 1 };
         if count == 1 {
             let nodes = &self.nodes[base * bits..];
-            let digits = weights[0].iter().take(1 << bits).enumerate();
             let node = |d: usize| T::from_f64(nodes[(d & 1) * bits + (d >> 1)]);
-            return dot(digits.map(|(d, weight)| (*weight, node(d))));
+            return self.along(&weights[0], node);
         }
         let kinds = if self.smooth { 1 << count } else { 1 };
         let mut buffer = [zero; 256];
@@ -205,8 +224,7 @@ impl Grid {
             let width = 1 << bits;
             size >>= bits;
             for target in 0..size {
-                let digits = own.iter().take(width).enumerate();
-                buffer[target] = dot(digits.map(|(d, w)| (*w, buffer[target * width + d])));
+                buffer[target] = self.along(own, |digit| buffer[target * width + digit]);
             }
         }
         buffer[0]

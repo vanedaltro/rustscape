@@ -88,10 +88,28 @@ struct Branch {
 }
 
 impl Branch {
-    /// The squared distance of a point.
+    /// How much farther the box is than the unit box; see [`excess`].
     fn distance(&self, point: Vector) -> f64 {
-        (0..3).map(|k| (self.low[k] - point[k]).max(point[k] - self.high[k]).max(0.0).powi(2)).sum()
+        excess(point, [0, 1, 2].map(|k| point[k].max(self.low[k]).min(self.high[k])))
     }
+}
+
+/// The squared distance from `point` to `other`, which lies in the unit box,
+/// minus that from `point` to the unit box. Unlike the distances themselves,
+/// this still tells places in the box apart when `point` is far away.
+fn excess(point: Vector, other: Vector) -> f64 {
+    (0..3)
+        .map(|k| {
+            let near = point[k].clamp(0.0, 1.0);
+            let step = near - other[k];
+            step * (step + 2.0 * (point[k] - near))
+        })
+        .sum()
+}
+
+/// The squared distance from a point to the unit box.
+fn beyond(point: Vector) -> f64 {
+    point.iter().map(|x| (x - x.clamp(0.0, 1.0)).powi(2)).sum()
 }
 
 /// More than enough for a tree over 2^32 items.
@@ -135,9 +153,10 @@ impl Tree {
         tree
     }
 
-    /// Visits the items in boxes that are at most the squared distance `limit`
-    /// away. `visit` returns the new limit; a negative one ends the search.
-    fn search(&self, point: Vector, mut limit: f64, mut visit: impl FnMut(u32) -> f64) {
+    /// Visits the items in boxes that are at most `limit` away by the measure of
+    /// [`excess`], closer ones first where that is easy to tell. `visit` returns
+    /// the new limit, or `None` to end the search.
+    fn search(&self, point: Vector, mut limit: f64, mut visit: impl FnMut(u32) -> Option<f64>) {
         let mut pending = [0_u32; DEPTH];
         let mut open = 1;
         while open > 0 {
@@ -149,17 +168,18 @@ impl Tree {
                 continue;
             }
             if node.count == 0 {
-                pending[open] = node.start;
-                pending[open + 1] = index + 1;
+                let far = |child: u32| self.nodes[child as usize].distance(point);
+                let (first, second) = (index + 1, node.start);
+                let swap = far(second) < far(first);
+                pending[open] = if swap { first } else { second };
+                pending[open + 1] = if swap { second } else { first };
                 open += 2;
                 continue;
             }
             let start = node.start as usize;
             for item in &self.items[start..start + node.count as usize] {
-                limit = visit(*item);
-                if limit < 0.0 {
-                    return;
-                }
+                let Some(new) = visit(*item) else { return };
+                limit = new;
             }
         }
     }
@@ -209,7 +229,7 @@ impl Mesh {
         }
         let flat = || Problem {
             message: format!(
-                "all points of this table lie on one {}",
+                "all points of this table lie on one {}, apart from round-off",
                 if dimensions == 2 { "line" } else { "plane" }
             ),
             help: Some("use a table with fewer coordinates, or add points beside it"),
@@ -255,6 +275,14 @@ impl Mesh {
         mesh.cell_tree = Tree::new(&mesh.boxes(mesh.cells.iter().map(|c| &c.corners[..c.count])));
         mesh.facet_tree =
             Tree::new(&mesh.boxes(mesh.facets.iter().map(|corners| &corners[..dimensions])));
+        // Too many flat cells may have been left out.
+        let mut used = vec![false; count];
+        for cell in &mesh.cells {
+            cell.corners[..cell.count].iter().for_each(|corner| used[*corner as usize] = true);
+        }
+        if (0..count).any(|point| !used[point] && !mesh.covers(mesh.points[point])) {
+            return Err(flat());
+        }
         Ok(mesh)
     }
 
@@ -357,18 +385,19 @@ impl Mesh {
     /// The cell a place lies in.
     fn find(&self, place: Vector) -> Option<&Patch> {
         let mut best: Option<(f64, &Patch)> = None;
-        self.cell_tree.search(place, EDGE * EDGE, |item| {
+        let limit = EDGE * EDGE - beyond(place);
+        self.cell_tree.search(place, limit, |item| {
             let cell = &self.cells[item as usize];
             let least = cell.least(self.offset(cell, place));
             if least >= -EDGE && best.is_none_or(|(other, _)| least > other) {
                 best = Some((least, cell));
             }
-            if least >= 0.0 { -1.0 } else { EDGE * EDGE }
+            (least < 0.0).then_some(limit)
         });
         best.map(|(_, cell)| cell)
     }
 
-    /// The part of the hull closest to a place, and the squared distance.
+    /// The part of the hull closest to a place, and its [`excess`].
     fn closest(&self, place: Vector) -> Option<(f64, Patch)> {
         let mut best: Option<(f64, u32, Patch)> = None;
         self.facet_tree.search(place, f64::INFINITY, |item| {
@@ -380,13 +409,13 @@ impl Mesh {
             if closer && !distance.is_nan() {
                 best = Some((distance, item, patch));
             }
-            best.as_ref().map_or(f64::INFINITY, |(distance, ..)| *distance)
+            Some(best.as_ref().map_or(f64::INFINITY, |(distance, ..)| *distance))
         });
         best.map(|(distance, _, patch)| (distance, patch))
     }
 
     /// The point of a corner, edge or triangle closest to a place, and its
-    /// squared distance.
+    /// [`excess`].
     fn project(&self, corners: &[u32], place: Vector) -> (f64, Patch) {
         let count = corners.len();
         let mut patch = Patch { corners: [u32::MAX; 4], count, rates: [[0.0; 3]; 4] };
@@ -414,8 +443,7 @@ impl Mesh {
                 let part = scaled(at(k), patch.share(k, offset));
                 foot = [0, 1, 2].map(|k| foot[k] + part[k]);
             }
-            let gap = minus(place, foot);
-            return (product(gap, gap), patch);
+            return (excess(place, foot), patch);
         }
         // Then the closest point lies on the boundary.
         let parts = (0..count).map(|skipped| {
@@ -435,10 +463,13 @@ impl Mesh {
         if !place.iter().all(|x| x.is_finite()) {
             return false;
         }
+        self.covers(place)
+    }
+
+    fn covers(&self, place: Vector) -> bool {
+        let limit = RANGE_SLACK * RANGE_SLACK - beyond(place);
         self.find(place).is_some()
-            || self
-                .closest(place)
-                .is_some_and(|(distance, _)| distance <= RANGE_SLACK * RANGE_SLACK)
+            || self.closest(place).is_some_and(|(distance, _)| distance <= limit)
     }
 
     pub fn evaluate<T: Number>(&self, partial: Partial, point: &[T]) -> T {

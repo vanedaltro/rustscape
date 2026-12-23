@@ -431,8 +431,8 @@ impl Environment<f64> for Typical<'_> {
         self.0.call(host, arguments)
     }
 
-    fn lookup(&self, table: &Table, partial: Partial, _point: &[f64]) -> f64 {
-        table.typical(partial)
+    fn lookup(&self, table: &Table, partial: Partial, point: &[f64]) -> f64 {
+        table.typical(partial, point)
     }
 }
 

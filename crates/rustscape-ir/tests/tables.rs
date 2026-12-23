@@ -655,3 +655,96 @@ fn a_wrong_number_of_coordinates_is_not_a_number() {
     let cloud = cloud(&random_points(&mut Random(10), 10, 2), |x| x[0], Linear);
     assert!(value(&cloud, &[f64::NAN, 0.0]).is_nan() && !cloud.contains(&[f64::NAN, 0.0]));
 }
+
+#[test]
+fn any_axis_can_fall() {
+    let axes = uneven();
+    let f = |x: &[f64]| (1.3 * x[0]).sin() * x[1] + x[2] * x[3] * x[0];
+    for mask in 1..16 {
+        let mut turned = axes.clone();
+        for (axis, points) in turned.iter_mut().enumerate() {
+            if mask >> axis & 1 == 1 {
+                points.reverse();
+            }
+        }
+        assert_eq!(grid(&turned, f, Smooth, Linear), grid(&axes, f, Smooth, Linear));
+    }
+}
+
+#[test]
+fn a_flat_edge_stays_flat_far_outside() {
+    // A pulse of nanoseconds is still looked up after a long time.
+    let axis: (&[f64], &str) = (&[0.0, 1.0, 2.0], "ns");
+    let values: (&[f64], &str) = (&[0.3, 0.1, 0.1], "1");
+    let linear = Interpolation::Linear;
+    let pulse = Library::new().gridded_table(&[axis], values, linear, Linear).unwrap();
+    for time in [1.0, 1e3, 1e9] {
+        close(value(&pulse, &[time]), 0.1, 1e-15);
+    }
+    let ramp = Library::new()
+        .gridded_table(
+            &[(&[0.0, 1e-9], "1"), (&[0.0, 1.0], "1")],
+            (&[5.0, 7.0, 5.0, 7.0], "1"),
+            Interpolation::Linear,
+            Linear,
+        )
+        .unwrap();
+    close(value(&ramp, &[1e6, 0.25]), 5.5, 1e-14);
+    close(value(&ramp, &[-1e6, 2.0]), 9.0, 1e-14);
+}
+
+#[test]
+fn the_nearest_point_is_found_from_far_away() {
+    let corners = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]].map(|p| p.to_vec());
+    let table = cloud(&corners, |x| x[0] + 10.0 * x[1], Nearest);
+    let mut far = 10.0;
+    while far < 1e200 {
+        close(value(&table, &[far, 0.25]), 3.5, 1e-12);
+        close(value(&table, &[-far, 0.25]), 2.5, 1e-12);
+        close(value(&table, &[0.25, far]), 10.25, 1e-12);
+        close(value(&table, &[far, far]), 11.0, 1e-12);
+        far *= 10.0;
+    }
+}
+
+/// Round-off must not split the squares between turned cubes differently on
+/// their two sides, because the value would then jump there.
+#[test]
+fn a_turned_regular_grid_has_no_jumps() {
+    let turn = |[x, y, z]: [f64; 3]| {
+        [2.0 * x - y + 2.0 * z, 2.0 * x + 2.0 * y - z, 2.0 * y + 2.0 * z - x].map(|x| x / 3.0)
+    };
+    let mut points = vec![];
+    for k in 0..216 {
+        points.push(turn([k % 6, k / 6 % 6, k / 36].map(|x| 0.2 * f64::from(x))).to_vec());
+    }
+    let table = cloud(&points, |x| x[0] * x[1] + 2.0 * x[1] * x[2] + x[0] * x[0], Linear);
+    let mut random = Random(11);
+    for k in 0..6000 {
+        let at = |side: f64, place: [f64; 3]| {
+            let mut place = place;
+            place[k % 3] = 0.2 * [1.0, 2.0, 3.0, 4.0][k / 3 % 4] + side * 1e-8;
+            value(&table, &turn(place))
+        };
+        let place = [random.next(), random.next(), random.next()];
+        close(at(1.0, place), at(-1.0, place), 1e-6);
+    }
+}
+
+#[test]
+fn points_almost_on_a_line_are_not_ignored() {
+    // Most triangles are too flat to be used, so most points would be in none.
+    let x = steps(39, 0.0, 1.0);
+    let mut y = x.clone();
+    y[20] += 1e-9;
+    let made = Library::new().scattered_table(&[(&x, "1"), (&y, "1")], (&x, "1"), Linear);
+    let text = message(made);
+    assert!(text.contains("lie on one line, apart from round-off"), "{text}");
+    // Far enough from a line, every point keeps its value.
+    let points: Vec<Vec<f64>> =
+        x.iter().zip(0..).map(|(x, k)| vec![*x, x + 1e-6 * f64::from(k * k % 7)]).collect();
+    let table = cloud(&points, |x| x[0].sin(), Linear);
+    for point in &points {
+        close(value(&table, point), point[0].sin(), 1e-9);
+    }
+}

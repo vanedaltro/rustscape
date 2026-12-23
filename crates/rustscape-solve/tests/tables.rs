@@ -293,3 +293,72 @@ fn an_unsuitable_constant_query_is_found_before_the_start() {
     let message = text(&run.advance(1.0).unwrap_err());
     assert!(message.contains("before the start") && message.contains("is 1.5"), "{message}");
 }
+
+/// Tables multiply unknowns in constraints that must be differentiated. That
+/// their values are negative as well as positive, or that both come from one
+/// table, does not make the constraints dependent.
+#[test]
+fn tables_can_be_factors_in_a_constraint() {
+    let line = |x: f64| table(&[-x, x], &[-x, x], Interpolation::Linear, Extrapolation::Linear);
+    let rising = || 1.0 + Expr::time() / second();
+    let model = single(|c| {
+        let (x, v) = (c.variable("x", "1")?, c.variable("v", "1/s")?);
+        c.equation(Expr::lookup(&line(10.0), vec![rising()]) * &x, rising() * rising())?;
+        c.equation(v, x.der())
+    });
+    let mut run = simulator(&model, tight(1e-8));
+    run.advance(2.0).unwrap();
+    close(run.value("x").unwrap(), 3.0, 1e-6);
+    close(run.value("v").unwrap(), 1.0, 1e-6);
+
+    let model = single(|c| {
+        let (x, y) = (c.variable("x", "1")?, c.variable("y", "1")?);
+        let (v, w) = (c.variable("v", "1/s")?, c.variable("w", "1/s")?);
+        let look = |point: Expr| Expr::lookup(&line(10.0), vec![point]);
+        c.equation(look(rising()) * &x + look(2.0 * rising()) * &y, rising() * rising())?;
+        c.equation(&x + &y, 0.0)?;
+        c.equation(v, x.der())?;
+        c.equation(w, y.der())
+    });
+    let mut run = simulator(&model, tight(1e-8));
+    run.advance(2.0).unwrap();
+    close(run.value("x").unwrap(), -3.0, 1e-6);
+    close(run.value("w").unwrap(), 1.0, 1e-6);
+}
+
+/// An event assigns `last` to a variable and at the same moment restarts an
+/// integral from a table at that variable, which was `first` before.
+fn restarting(first: f64, last: f64) -> Model {
+    let short = table(&[0.0, 1.0], &[0.0, 2.0], Interpolation::Linear, Extrapolation::Error);
+    single(|c| {
+        let go = c.input("go", "1", 0.0)?;
+        let place = c.discrete("place", "1", first)?;
+        let y = c.variable("y", "1")?;
+        let due = below(0.5, &go);
+        c.when(due.clone(), &[(&place, Expr::from(last))])?;
+        let early = below(Expr::time(), Expr::quantity(0.5, "s"));
+        let initial = early.select(0.0, Expr::lookup(&short, vec![place]));
+        let input = 0.0 / second();
+        let sum = c.operator("sum", &Operator::Integral { input, initial, reset: Some(due) })?;
+        c.equation(y, sum)
+    })
+}
+
+#[test]
+fn a_restarted_integral_is_checked_with_the_new_values() {
+    let mut run = simulator(&restarting(5.0, 0.5), Settings::default());
+    run.advance(1.0).unwrap();
+    run.set_input("go", 1.0).unwrap();
+    run.advance(2.0).unwrap();
+    close(run.value("y").unwrap(), 1.0, 1e-9);
+
+    let mut run = simulator(&restarting(0.5, 5.0), Settings::default());
+    run.advance(1.0).unwrap();
+    run.set_input("go", 1.0).unwrap();
+    // Trying again must not skip the restart.
+    for _ in 0..2 {
+        let message = text(&run.advance(2.0).unwrap_err());
+        assert!(message.contains("coordinate 1 is 5"), "{message}");
+        close(run.value("place").unwrap(), 0.5, 0.0);
+    }
+}
