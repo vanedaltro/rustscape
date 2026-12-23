@@ -4,11 +4,13 @@ use rustscape_ir::{Diagnostic, Origin};
 use rustscape_units::Temperature;
 
 use super::elaborate;
+use super::functions::{Item, canonical};
 use super::index::Index;
 use super::report::{Outcome, Reported};
 use super::session::{Given, GivenTarget, GivenValue, Session, Start};
 use super::term::Run;
-use crate::syntax::ast::MemberClass;
+use crate::spelling::closest;
+use crate::syntax::ast::{Definition, MemberClass};
 use crate::value::{Evaluator, Value};
 
 /// The name that messages use for the text of overrides.
@@ -40,16 +42,18 @@ impl Session<'_> {
             let (member, setting) = name.split_once('.').unwrap_or((name, ""));
             let variable = outline.get(member).is_some_and(|m| m.class == MemberClass::Variables);
             let result = match (setting, variable) {
-                ("", false) => self.constant(name, text).map(|(value, origin)| {
+                ("", false) => self.constant(file, name, text).map(|(value, origin)| {
                     let unit = value.as_quantity().map(|q| q.measure.unit().clone());
                     let dims = value.dims().to_vec();
                     let value = GivenValue { known: Some(value), dims, unit, origin };
                     given.parameters.insert(member.to_owned(), value).is_some()
                 }),
-                ("" | "value", true) => self.target_value(name, text).map(|(value, origin)| {
-                    let target = target(&mut given, member, origin);
-                    target.value.replace(value).is_some()
-                }),
+                ("" | "value", true) => {
+                    self.target_value(file, name, text).map(|(value, origin)| {
+                        let target = target(&mut given, member, origin);
+                        target.value.replace(value).is_some()
+                    })
+                }
                 ("priority", true) => self.target_priority(name, text).map(|priority| {
                     let target = target(&mut given, member, origin(name));
                     target.priority.replace(priority).is_some()
@@ -78,7 +82,7 @@ impl Session<'_> {
     }
 
     /// The value of a text such as `4.7 kOhm`, `{2, 'V'}` or `3*pi`.
-    fn constant(&mut self, name: &str, text: &str) -> Outcome<(Value, Origin)> {
+    fn constant(&mut self, file: usize, name: &str, text: &str) -> Outcome<(Value, Origin)> {
         let at = origin(name);
         if let Some((number, unit)) = number_with_unit(text)
             && let Ok(parsed) = super::units().parse(unit)
@@ -90,12 +94,46 @@ impl Session<'_> {
                 .map(|value| (value, at.clone()))
                 .map_err(|problem| self.report(problem.locate(&at, &[]).with_excerpt(text)));
         }
+        if let Some(member) = self.member_named(file, text.trim()) {
+            return Ok((member?, at));
+        }
         let value = evaluate(self, name, text)?;
         Ok((value, at))
     }
 
-    fn target_value(&mut self, name: &str, text: &str) -> Outcome<(Start, Origin)> {
-        let (value, at) = self.constant(name, text)?;
+    /// The member of an enumeration that a full name such as
+    /// `valves.position.open` stands for, if there is such an enumeration. An
+    /// enumeration in the file of the component needs only its own name.
+    fn member_named(&mut self, file: usize, text: &str) -> Option<Outcome<Value>> {
+        let (owner, name) = text.rsplit_once('.')?;
+        let mut local = self.index.files[file].ast.enumerations.iter();
+        if let Some(local) = local.position(|e| e.name.text == owner) {
+            return Some(self.member(Item { file, local: Some(local) }, name));
+        }
+        let (_, files) = self.index.names().find(|(other, _)| *other == owner)?;
+        let [file] = files else { return None };
+        if !matches!(self.index.files[*file].ast.definition, Some(Definition::Enumeration(_))) {
+            return None;
+        }
+        Some(self.member(Item { file: *file, local: None }, name))
+    }
+
+    fn member(&mut self, item: Item, name: &str) -> Outcome<Value> {
+        let members = self.members_of(item)?;
+        if let Some(found) = members.iter().find(|member| *member.name == *name) {
+            return Ok(canonical(&members, found));
+        }
+        let message = format!("enumeration has no member `{name}`");
+        let error = Diagnostic::error("unknown-name", message);
+        let names = members.iter().map(|member| &*member.name);
+        Err(self.report(match closest(name, names) {
+            Some(near) => error.help(format!("did you mean `{near}`?")),
+            None => error,
+        }))
+    }
+
+    fn target_value(&mut self, file: usize, name: &str, text: &str) -> Outcome<(Start, Origin)> {
+        let (value, at) = self.constant(file, name, text)?;
         let Some(run) = Run::constants(&value, &at) else {
             let message = format!("`{name}` must be a number");
             let error = Diagnostic::error("type-mismatch", message);

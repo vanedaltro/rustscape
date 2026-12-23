@@ -11,7 +11,7 @@ use super::elaborate::{Declaration, Elaborator};
 use super::index;
 use super::plan;
 use super::report::{Outcome, Reported};
-use super::scope::{Binding, Compiled, DomainMember, NodeValue, Part, Parts, element_names};
+use super::scope::{Binding, Compiled, Part, Parts, element_names};
 use super::session::{Given, GivenValue};
 use super::term::{Run, Term, Varies, sizes};
 use crate::spelling::closest;
@@ -27,6 +27,8 @@ const PART_LIMIT: usize = 1_000_000;
 struct Setting {
     value: Option<(Term, Span)>,
     priority: Option<Priority>,
+    /// Typical size and limits, with their places.
+    ranges: [Option<(f64, Unit, Span)>; 3],
     /// Where the member is named.
     name: Option<ast::Name>,
 }
@@ -47,11 +49,50 @@ enum PartSlot<'p> {
     Done(Outcome<Part>),
 }
 
+/// The elements of an array that is declared one by one.
+pub(super) struct Arrangement {
+    pub dims: Vec<usize>,
+    /// The index of each element and the position of its declaration.
+    pub order: Vec<(Vec<usize>, usize)>,
+    pub names: Vec<String>,
+}
+
 impl<'p> Elaborator<'_, 'p> {
     /// All components with one name.
     pub fn parts(&mut self, id: usize) -> Outcome<Binding> {
         let (layer, name) = (self.layer, self.entries[id].name);
-        let declarations = self.entries[id].declarations.clone();
+        let mut declarations = self.entries[id].declarations.clone();
+        let Arrangement { dims, order, names } = self.arrangement(id, &mut declarations)?;
+        let mut array = PartArray { layer, slots: HashMap::new() };
+        for ((index, position), name) in order.iter().zip(names) {
+            let declaration = declarations[*position].clone();
+            array.slots.insert(index.clone(), PartSlot::Waiting(Box::new(declaration), name));
+        }
+        self.arrays.insert(name, array);
+        // All are tried, so that each reports its own mistakes.
+        let items: Vec<Outcome<Part>> =
+            order.iter().map(|(index, _)| self.part_at(name, index)).collect();
+        self.arrays.remove(name);
+        let items = items.into_iter().collect::<Outcome<Vec<Part>>>()?;
+        Ok(Binding::Parts(Rc::new(Parts { dims, items })))
+    }
+
+    /// Puts the elements of an array in order, column by column.
+    pub fn arrangement(
+        &mut self,
+        id: usize,
+        declarations: &mut [Declaration<'p>],
+    ) -> Outcome<Arrangement> {
+        let (layer, name) = (self.layer, self.entries[id].name);
+        if let [one] = declarations
+            && one.index.is_none()
+            && let Some((dims, element)) =
+                self.within(layer, one.scope.clone(), |this| this.repeated(one))?
+        {
+            one.element = Some(element);
+            return self.repeated_arrangement(id, dims, one.span);
+        }
+        let declarations = &*declarations;
         let mut places: BTreeMap<Vec<usize>, usize> = BTreeMap::new();
         for (position, declaration) in declarations.iter().enumerate() {
             let scope = declaration.scope.clone();
@@ -66,7 +107,12 @@ impl<'p> Elaborator<'_, 'p> {
         let rank = places.keys().map(Vec::len).max().unwrap_or(0).max(2);
         let mut dims = vec![1; rank];
         for index in places.keys() {
-            index.iter().enumerate().for_each(|(d, i)| dims[d] = dims[d].max(i + 1));
+            // Elements with a single index form a row.
+            let first = usize::from(index.len() == 1);
+            for (dimension, position) in index.iter().enumerate() {
+                let size = &mut dims[first + dimension];
+                *size = (*size).max(position + 1);
+            }
         }
         let count = dims.iter().try_fold(1_usize, |count, size| count.checked_mul(*size));
         if places.keys().any(|index| index.len() != places.keys().next().map_or(0, Vec::len))
@@ -81,18 +127,37 @@ impl<'p> Elaborator<'_, 'p> {
         let mut order: Vec<(Vec<usize>, usize)> = places.into_iter().collect();
         order.sort_by(|(a, _), (b, _)| a.iter().rev().cmp(b.iter().rev()));
         let names = element_names(&self.built_name(id), &dims);
-        let mut array = PartArray { layer, slots: HashMap::new() };
-        for ((index, position), name) in order.iter().zip(names) {
-            let declaration = declarations[*position].clone();
-            array.slots.insert(index.clone(), PartSlot::Waiting(Box::new(declaration), name));
+        Ok(Arrangement { dims, order, names })
+    }
+
+    /// The elements of `repmat(definition, ...)`.
+    fn repeated_arrangement(
+        &mut self,
+        id: usize,
+        dims: Vec<usize>,
+        span: Span,
+    ) -> Outcome<Arrangement> {
+        let count: usize = dims.iter().product();
+        if count == 0 || count > PART_LIMIT {
+            let message = format!("`{}` must have at least one element", self.entries[id].name);
+            let label = format!("has size {}", sizes(&dims));
+            return Err(self.fail("missing-element", span, message, label));
         }
-        self.arrays.insert(name, array);
-        // All are tried, so that each reports its own mistakes.
-        let items: Vec<Outcome<Part>> =
-            order.iter().map(|(index, _)| self.part_at(name, index)).collect();
-        self.arrays.remove(name);
-        let items = items.into_iter().collect::<Outcome<Vec<Part>>>()?;
-        Ok(Binding::Parts(Rc::new(Parts { dims, items })))
+        let line = dims.len() == 2 && dims.contains(&1);
+        let index = |mut position: usize| {
+            if line {
+                return vec![position];
+            }
+            let mut index = Vec::with_capacity(dims.len());
+            for size in &dims {
+                index.push(position % size);
+                position /= size;
+            }
+            index
+        };
+        let order = (0..count).map(|position| (index(position), 0)).collect();
+        let names = element_names(&self.built_name(id), &dims);
+        Ok(Arrangement { dims, order, names })
     }
 
     /// One element of an array that is being evaluated. The type of a signal
@@ -144,12 +209,12 @@ impl<'p> Elaborator<'_, 'p> {
     }
 
     /// Finds a definition that a declaration names.
-    fn named(
+    pub fn named(
         &mut self,
         declaration: &Declaration<'p>,
         wanted: &'static str,
     ) -> Outcome<(usize, &'p Definition, &'p [Argument], Span)> {
-        let Some(value) = &declaration.member.value else {
+        let Some(value) = declaration.element.or(declaration.member.value.as_ref()) else {
             let message = format!("this member needs {wanted}");
             return Err(self.fail(
                 "no-value",
@@ -242,6 +307,7 @@ impl<'p> Elaborator<'_, 'p> {
             component: compiled.id,
             values: Vec::new(),
             targets: Vec::new(),
+            ranges: Vec::new(),
             origin: self.origin(declaration.span),
         };
         let mut failed = false;
@@ -297,14 +363,20 @@ impl<'p> Elaborator<'_, 'p> {
             let twice = match part {
                 "value" => setting.value.replace((self.expr(value)?, value.span)).is_some(),
                 "priority" => setting.priority.replace(self.priority(value)?).is_some(),
-                "nominal" | "imin" | "imax" => {
-                    self.not_yet("setting the scale or limits of a variable from outside is", span);
-                    return Err(Reported);
+                "nominal" => {
+                    let (size, unit) = self.nominal(value)?;
+                    setting.ranges[0].replace((size, unit, value.span)).is_some()
+                }
+                "imin" | "imax" => {
+                    let (limit, unit) = self.single_number(value)?;
+                    let place = if part == "imin" { 1 } else { 2 };
+                    setting.ranges[place].replace((limit, unit, value.span)).is_some()
                 }
                 other => {
                     let message = format!("a member has no setting `{other}`");
                     let error = self.error("unknown-name", span, message, "is not known");
-                    let near = closest(other, ["value", "priority"]).unwrap_or("value");
+                    let settings = ["value", "priority", "nominal", "imin", "imax"];
+                    let near = closest(other, settings).unwrap_or("value");
                     return Err(self.report(error.help(format!("did you mean `{near}`?"))));
                 }
             };
@@ -332,8 +404,8 @@ impl<'p> Elaborator<'_, 'p> {
         };
         match member.class {
             MemberClass::Parameters => {
-                if setting.priority.is_some() {
-                    let message = format!("`{name}` is a parameter and has no priority");
+                if setting.priority.is_some() || setting.ranges.iter().any(Option::is_some) {
+                    let message = format!("`{name}` is a parameter and has only a value");
                     return Err(self.fail("access", written.span, message, "is a parameter"));
                 }
                 let (Some((value, span)), true) = (&setting.value, term.run.is_some()) else {
@@ -352,12 +424,16 @@ impl<'p> Elaborator<'_, 'p> {
                 Ok(())
             }
             MemberClass::Variables => {
+                self.set_ranges(child, name, setting, term)?;
                 let dims = term.dims().to_vec();
                 let mut values = vec![None; dims.iter().product()];
                 if let Some((value, span)) = &setting.value {
                     let (items, dims) = self.initial_values(value, *span, term)?;
                     debug_assert_eq!(dims, term.dims());
                     values = items.into_iter().map(Some).collect();
+                }
+                if setting.value.is_none() && setting.priority.is_none() {
+                    return Ok(());
                 }
                 for (name, value) in element_names(name, &dims).into_iter().zip(values) {
                     child.targets.push((name, value, setting.priority));
@@ -374,8 +450,33 @@ impl<'p> Elaborator<'_, 'p> {
         }
     }
 
+    /// Checks the typical size and limits for a variable of a child.
+    fn set_ranges(
+        &mut self,
+        child: &mut plan::Child,
+        name: &str,
+        setting: &Setting,
+        declared: &Term,
+    ) -> Outcome {
+        let wanted = declared.run.as_ref().and_then(|run| run.unit.clone());
+        let wanted = wanted.unwrap_or_else(Unit::one);
+        for (_, unit, span) in setting.ranges.iter().flatten() {
+            if !unit.is_commensurate(&wanted) {
+                let message = format!("the limits and typical size of `{name}` must have its unit");
+                let label = format!("has unit {unit}, not {wanted}");
+                return Err(self.fail("unit-mismatch", *span, message, label));
+            }
+        }
+        if setting.ranges.iter().any(Option::is_some) {
+            let range = setting.ranges.each_ref().map(|r| r.as_ref().map(|(value, ..)| *value));
+            let names = element_names(name, declared.dims());
+            child.ranges.extend(names.into_iter().map(|name| (name, range)));
+        }
+        Ok(())
+    }
+
     /// Checks an initial value for a variable of a child.
-    fn initial_values(
+    pub fn initial_values(
         &mut self,
         value: &Term,
         span: Span,
@@ -404,65 +505,6 @@ impl<'p> Elaborator<'_, 'p> {
         }
         let dims = items.dims().to_vec();
         Ok((items.into_items(), dims))
-    }
-
-    /// A connection point.
-    pub fn node(&mut self, id: usize, declaration: &Declaration<'p>) -> Outcome<Binding> {
-        let (file, _, arguments, span) = self.named(declaration, "a domain")?;
-        let domain = self.nested(span, |this| this.session.domain(file))?;
-        let name = self.built_name(id);
-        let origin = self.origin(declaration.span);
-        let node = self.plan.node(name, domain.id, origin);
-        let value = NodeValue { child: None, node, domain, prefix: String::new() };
-        let mut failed = false;
-        for argument in arguments {
-            failed |= self.network_value(&value, argument).is_err();
-        }
-        if failed { Err(Reported) } else { Ok(Binding::Node(value)) }
-    }
-
-    /// `name = value` after the domain of a node: the node sets a parameter
-    /// for its whole network.
-    fn network_value(&mut self, node: &NodeValue, argument: &'p Argument) -> Outcome {
-        let name = argument.name.as_ref().and_then(|path| match path.names.as_slice() {
-            [name] => Some(name),
-            _ => None,
-        });
-        let Some(name) = name else {
-            let message = "the arguments of a domain are `parameter = value`";
-            return Err(self.fail("argument-count", argument.span, message, "is something else"));
-        };
-        let Some((at, domain)) = node.single() else {
-            let message = "a bundle has no parameters; set those of its parts";
-            return Err(self.fail("bundle", argument.span, message, "here"));
-        };
-        let parameter = if let Some(DomainMember::Value(MemberClass::Parameters, term)) =
-            domain.members.get(&name.text)
-        {
-            term.clone()
-        } else {
-            let message = format!("domain `{}` has no parameter `{}`", domain.name, name.text);
-            let mut names: Vec<&str> = domain
-                .members
-                .iter()
-                .filter(|(_, m)| matches!(m, DomainMember::Value(MemberClass::Parameters, _)))
-                .map(|(name, _)| name.as_str())
-                .collect();
-            names.sort_unstable();
-            let error = self.error("unknown-name", name.span, message, "is not known");
-            return Err(self.report(match closest(&name.text, names.iter().copied()) {
-                Some(near) => error.help(format!("did you mean `{near}`?")),
-                None if names.is_empty() => error,
-                None => error.help(format!("it has: {}", names.join(", "))),
-            }));
-        };
-        let value = self.expr(&argument.value)?;
-        let (items, dims) = self.initial_values(&value, argument.value.span, &parameter)?;
-        for (name, item) in element_names(&name.text, &dims).into_iter().zip(items) {
-            let origin = self.origin(argument.span);
-            self.plan.network_values.push((at, name, item, origin));
-        }
-        Ok(())
     }
 
     /// Checks what the user or parent sets that does not exist here, or that

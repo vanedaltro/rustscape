@@ -15,6 +15,7 @@ use crate::syntax::ast::{MemberClass, Statement};
 pub(super) enum Binding {
     Value(Term),
     Node(NodeValue),
+    Nodes(Rc<Nodes>),
     Parts(Rc<Parts>),
 }
 
@@ -62,6 +63,13 @@ impl NodeValue {
         let selected = Self { prefix: format!("{}{name}.", self.prefix), ..self.clone() };
         (!self.domain.bundle.is_empty() && !selected.leaves().is_empty()).then_some(selected)
     }
+}
+
+/// Nodes with one name, column by column.
+#[derive(Debug)]
+pub(super) struct Nodes {
+    pub dims: Vec<usize>,
+    pub items: Vec<NodeValue>,
 }
 
 /// Components with one name.
@@ -123,6 +131,9 @@ pub(super) enum DomainMember {
 pub(super) struct Frame<'p> {
     pub names: RefCell<HashMap<&'p str, Slot<'p>>>,
     pub outer: Scope<'p>,
+    /// Whether nothing of the model may depend on them; see
+    /// [`Elaborator::idle`](super::elaborate::Elaborator::idle).
+    pub idle: bool,
 }
 
 pub(super) type Scope<'p> = Option<Rc<Frame<'p>>>;

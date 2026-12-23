@@ -8,7 +8,6 @@ use super::elaborate::Elaborator;
 use super::report::{Outcome, Reported};
 use super::scope::{Frame, Slot};
 use super::term::Term;
-use super::unsupported;
 use crate::syntax::Span;
 use crate::syntax::ast::{self, Let, Statement};
 
@@ -41,7 +40,8 @@ impl<'p> Elaborator<'_, 'p> {
         }
         let all: Vec<&'p ast::Name> = definitions.iter().flat_map(defined).collect();
         let outer = self.scope.clone();
-        let frame = Rc::new(Frame { names: RefCell::new(names), outer: outer.clone() });
+        let frame =
+            Rc::new(Frame { names: RefCell::new(names), outer: outer.clone(), idle: self.idle });
         self.scope = Some(Rc::clone(&frame));
         let result = step(self);
         // Mistakes in definitions count even if nothing uses them.
@@ -72,9 +72,11 @@ impl<'p> Elaborator<'_, 'p> {
         }
         let scope = Some(Rc::clone(frame));
         let ends = std::mem::take(&mut self.ends);
+        let idle = std::mem::replace(&mut self.idle, frame.idle);
         let values = self.within(self.layer, scope, |this| {
             this.nested(span, |this| this.definition(definition, &names))
         });
+        self.idle = idle;
         self.ends = ends;
         let mut result = Err(Reported);
         for (position, other) in names.iter().enumerate() {
@@ -106,27 +108,8 @@ impl<'p> Elaborator<'_, 'p> {
                 }
             },
             Statement::If(conditional) => {
-                if conditional.elementwise {
-                    self.not_yet(unsupported::ELEMENTWISE, conditional.span);
-                    return Err(Reported);
-                }
                 let found = self.branches(conditional, |this, items| {
-                    this.with_definitions(items, |this| {
-                        let frame = this.scope.clone().ok_or(Reported)?;
-                        let value = |name: &&'p str| {
-                            if frame.names.borrow().contains_key(name) {
-                                return this.slot(&frame, name, conditional.span);
-                            }
-                            let message = format!("`{name}` is not defined in every branch");
-                            Err(this.fail(
-                                "unknown-name",
-                                conditional.span,
-                                message,
-                                "in this conditional",
-                            ))
-                        };
-                        names.iter().map(value).collect::<Outcome<Vec<Term>>>()
-                    })
+                    this.branch_definitions(items, names, conditional.span)
                 })?;
                 (0..names.len())
                     .map(|position| self.merge(&found, position, conditional.span))
@@ -142,6 +125,26 @@ impl<'p> Elaborator<'_, 'p> {
                 ))
             }
         }
+    }
+
+    /// The values that one branch of a conditional gives to `names`.
+    fn branch_definitions(
+        &mut self,
+        items: &'p [Statement],
+        names: &[&'p str],
+        span: Span,
+    ) -> Outcome<Vec<Term>> {
+        self.with_definitions(items, |this| {
+            let frame = this.scope.clone().ok_or(Reported)?;
+            let value = |name: &&'p str| {
+                if frame.names.borrow().contains_key(name) {
+                    return this.slot(&frame, name, span);
+                }
+                let message = format!("`{name}` is not defined in every branch");
+                Err(this.fail("unknown-name", span, message, "in this conditional"))
+            };
+            names.iter().map(value).collect::<Outcome<Vec<Term>>>()
+        })
     }
 }
 

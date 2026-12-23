@@ -1,47 +1,13 @@
-//! Parts of the language that are recognised but not translated yet.
-//!
-//! Each gives an error at its place, so nothing is left out silently. Whoever
-//! adds one of them removes its entry here; the uses of the entry are the
-//! places where its translation belongs.
+//! The obsolete function `setup`, and what replaces it.
 
 use rustscape_ir::Diagnostic;
 
 use super::index::SourceFile;
-use crate::syntax::Span;
 use crate::syntax::ast::{ExprKind, Function, MemberClass, Statement, Target};
-
-/// What is missing, with a verb.
-pub(super) type Construct = &'static str;
-
-pub(super) const EVENTS: Construct = "event clauses are";
-pub(super) const MODE_CHARTS: Construct = "mode charts are";
-pub(super) const ANNOTATIONS: Construct = "annotations other than `ExternalAccess` are";
-pub(super) const ASSERTIONS: Construct = "assertions are";
-pub(super) const FUNCTIONS: Construct = "user-defined functions are";
-pub(super) const ENUMERATIONS: Construct = "enumerations are";
-pub(super) const ELEMENTWISE: Construct = "element-wise conditionals are";
-pub(super) const OVERRIDES: Construct = "changes to inherited members are";
-pub(super) const NODE_ARRAYS: Construct = "arrays of nodes are";
-
-/// Operators in equations.
-pub(super) const OPERATORS: &[(&str, Construct)] = &[
-    ("delay", "`delay` is"),
-    ("integ", "`integ` is"),
-    ("edge", "`edge` is"),
-    ("initialevent", "`initialevent` is"),
-    ("tablelookup", "`tablelookup` is"),
-    ("scatteredlookup", "`scatteredlookup` is"),
-];
-
-/// The error for a construct.
-pub(super) fn at(file: &SourceFile, what: Construct, span: Span) -> Diagnostic {
-    file.error("not-supported", span, format!("{what} not supported yet"), "used here")
-        .help("see `docs/compatibility.md` for what is planned")
-}
 
 /// The error for the obsolete function `setup` or another misplaced function.
 /// The advice depends on what it does.
-pub(super) fn setup(
+pub(super) fn obsolete(
     file: &SourceFile,
     function: &Function,
     class: impl Fn(&str) -> Option<MemberClass>,
@@ -69,7 +35,8 @@ pub(super) fn setup(
         advice.push("compute parameter values where they are declared, or in a function");
     }
     let message = "`setup` is obsolete and not supported";
-    file.error("obsolete", name.span, message, "defined here").help(advice.join("; "))
+    file.error("obsolete", name.span, message, "defined here")
+        .help(format!("{}; see `docs/compatibility.md`", advice.join("; ")))
 }
 
 /// What a `setup` function does.

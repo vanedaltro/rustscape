@@ -6,13 +6,14 @@ use rustscape_ir::{ChildId, Diagnostic, Expr, ExprKind};
 
 use super::attributes::Access;
 use super::elaborate::Elaborator;
+use super::functions::Item;
 use super::index::{self, Target};
 use super::lowering::Operand;
+use super::objects::node_list;
 use super::reduction;
 use super::report::{Outcome, Reported};
-use super::scope::{Binding, DomainMember, Member, NodeValue, Part, Parts, renamed};
+use super::scope::{Binding, DomainMember, Member, NodeValue, Nodes, Part, Parts, renamed};
 use super::term::{Needs, Run, Term, Varies, quantity, union};
-use super::unsupported;
 use crate::spelling::closest;
 use crate::syntax::Span;
 use crate::syntax::ast::{self, Argument, Definition, ExprKind as Kind, MemberClass};
@@ -26,8 +27,14 @@ pub(super) enum Thing {
     Parts(Rc<Parts>),
     /// One value from each component of an array.
     List(Vec<Term>),
-    /// The main definition of a file.
+    Nodes(Rc<Nodes>),
+    /// The nodes with one name in each component of an array.
+    NodeList(Vec<Nodes>),
+    /// The component or domain in a file.
     Definition(usize),
+    /// A user function.
+    Function(Item),
+    Enumeration(Item),
 }
 
 impl From<Binding> for Thing {
@@ -35,6 +42,7 @@ impl From<Binding> for Thing {
         match binding {
             Binding::Value(term) => Self::Value(term),
             Binding::Node(node) => Self::Node(node),
+            Binding::Nodes(nodes) => Self::Nodes(nodes),
             Binding::Parts(parts) => Self::Parts(parts),
         }
     }
@@ -61,19 +69,22 @@ impl<'p> Elaborator<'_, 'p> {
                 "is a component".to_owned(),
                 Some("use one of its members, as in `part.x`"),
             ),
+            Thing::Nodes(_) | Thing::NodeList(_) => (
+                "type-mismatch",
+                "is an array of nodes".to_owned(),
+                Some("use a variable of one node, as in `p(1).v`"),
+            ),
+            Thing::Function(item) => {
+                return self.call_function(item, Vec::new(), 1, span)?.pop().ok_or(Reported);
+            }
+            Thing::Enumeration(_) => (
+                "type-mismatch",
+                "is an enumeration".to_owned(),
+                Some("use one of its members, as in `kind.first`"),
+            ),
             Thing::Definition(file) => {
                 let (_, definition) = self.session.definition(file)?;
-                match definition {
-                    Definition::Function(_) => {
-                        self.not_yet(unsupported::FUNCTIONS, span);
-                        return Err(Reported);
-                    }
-                    Definition::Enumeration(_) => {
-                        self.not_yet(unsupported::ENUMERATIONS, span);
-                        return Err(Reported);
-                    }
-                    other => ("type-mismatch", format!("is {}", index::kind(other)), None),
-                }
+                ("type-mismatch", format!("is {}", index::kind(definition)), None)
             }
         };
         let error = self.error(code, span, "a value is needed here", label);
@@ -108,7 +119,12 @@ impl<'p> Elaborator<'_, 'p> {
         Some(self.entry(id).map(Thing::from))
     }
 
-    fn is_local(&self, name: &str) -> bool {
+    pub fn is_local(&self, name: &str) -> bool {
+        self.is_defined_inside(name) || self.visible(name).is_some()
+    }
+
+    /// Whether `let`, a loop or a function gives a name a meaning here.
+    pub fn is_defined_inside(&self, name: &str) -> bool {
         let mut scope = self.scope.as_ref();
         while let Some(frame) = scope {
             if frame.names.borrow().contains_key(name) {
@@ -116,7 +132,7 @@ impl<'p> Elaborator<'_, 'p> {
             }
             scope = frame.outer.as_ref();
         }
-        self.visible(name).is_some()
+        false
     }
 
     /// What an expression of names, points and indices refers to.
@@ -125,6 +141,9 @@ impl<'p> Elaborator<'_, 'p> {
             Kind::Name(name) => {
                 if let Some(found) = self.local(name, expr.span) {
                     return found;
+                }
+                if let Some(item) = self.local_function(name) {
+                    return Ok(Thing::Function(item));
                 }
                 if name == "time" {
                     return self.time(expr.span).map(Thing::Value);
@@ -143,6 +162,8 @@ impl<'p> Elaborator<'_, 'p> {
                 self.field(thing, object.span, name)
             }
             Kind::Call(callee, arguments) => self.called(callee, arguments, expr.span),
+            Kind::Paren(inner) if self.is_object(inner) => self.thing(inner),
+            Kind::Matrix(rows) if self.is_object(expr) => self.object_matrix(rows, expr.span),
             _ => self.expr(expr).map(Thing::Value),
         }
     }
@@ -158,29 +179,43 @@ impl<'p> Elaborator<'_, 'p> {
             let message = "a priority can be used only with a variable, as in `x.priority`";
             return Err(self.fail("misplaced", expr.span, message, "used here"));
         }
-        match self.session.index.resolve(self.layers[self.layer], &path) {
+        match self.session.index.resolve(self.file_index(), &path) {
             Ok(found) => match found.target {
-                Target::File(file) if found.used == path.names.len() => Ok(Thing::Definition(file)),
+                Target::File(file) if found.used == path.names.len() => {
+                    let (_, definition) = self.session.definition(file)?;
+                    let item = Item { file, local: None };
+                    Ok(match definition {
+                        Definition::Function(_) => Thing::Function(item),
+                        Definition::Enumeration(_) => Thing::Enumeration(item),
+                        _ => Thing::Definition(file),
+                    })
+                }
                 Target::File(file) => {
                     let (_, definition) = self.session.definition(file)?;
-                    if matches!(definition, Definition::Enumeration(_)) {
-                        self.not_yet(unsupported::ENUMERATIONS, expr.span);
-                        return Err(Reported);
-                    }
                     let name = &path.names[found.used];
+                    if matches!(definition, Definition::Enumeration(_))
+                        && found.used + 1 == path.names.len()
+                    {
+                        let item = Item { file, local: None };
+                        return self.enumeration_member(item, name).map(Thing::Value);
+                    }
                     let message =
                         format!("`{}` has no `{}`", self.session.index.files[file].name, name.text);
                     let label = format!("belongs to {}", index::kind(definition));
                     Err(self.fail("unknown-name", name.span, message, label))
                 }
                 Target::Local => {
-                    let file = self.file();
-                    let name = &path.names[0].text;
-                    let function = file.ast.functions.iter().any(|f| f.name.text == *name);
-                    let what =
-                        if function { unsupported::FUNCTIONS } else { unsupported::ENUMERATIONS };
-                    self.not_yet(what, expr.span);
-                    Err(Reported)
+                    let first = &path.names[0].text;
+                    match (self.local_enumeration(first), path.names.as_slice()) {
+                        (Some(item), [_]) => Ok(Thing::Enumeration(item)),
+                        (Some(item), [_, name]) => {
+                            self.enumeration_member(item, name).map(Thing::Value)
+                        }
+                        _ => {
+                            let message = format!("`{}` has no meaning here", path.text());
+                            Err(self.fail("unknown-name", expr.span, message, "is not known"))
+                        }
+                    }
                 }
                 Target::Namespace => {
                     let message = "a namespace is not a value";
@@ -190,6 +225,13 @@ impl<'p> Elaborator<'_, 'p> {
             Err(error) => {
                 let unknown = error.code.as_deref() == Some("unknown-name");
                 let first = &path.names[0];
+                if unknown && self.calls.is_empty() && self.exists_sometimes(&first.text) {
+                    if self.incomplete {
+                        return Err(Reported);
+                    }
+                    let help = "the condition of the section that declares it does not hold";
+                    return Err(self.report(error.help(help)));
+                }
                 let error = match (unknown, error.help.is_some()) {
                     (true, false) => match self.suggestion(&first.text) {
                         Some(near)
@@ -197,6 +239,10 @@ impl<'p> Elaborator<'_, 'p> {
                         {
                             error.help(format!("did you mean `{near}`?"))
                         }
+                        None if path.names.len() == 1 => error.help(
+                            "`docs/language/functions.md` lists the functions, and \
+                             `docs/compatibility.md` the parts of the language",
+                        ),
                         _ => error,
                     },
                     _ => error,
@@ -231,8 +277,12 @@ impl<'p> Elaborator<'_, 'p> {
     ) -> Outcome<Thing> {
         if let Kind::Name(name) = &callee.kind
             && !self.is_local(name)
+            && self.local_function(name).is_none()
             && (value::function(name).is_some() || is_operator(name))
         {
+            if let Some(found) = self.object_call(name, arguments, span) {
+                return found;
+            }
             return self.function(name, arguments, span).map(Thing::Value);
         }
         match self.nested(callee.span, |this| this.thing(callee))? {
@@ -245,12 +295,37 @@ impl<'p> Elaborator<'_, 'p> {
                 let items = order.items().iter().map(|i| parts.items[*i].clone()).collect();
                 Ok(Thing::Parts(Rc::new(Parts { dims: order.dims().to_vec(), items })))
             }
-            Thing::Node(_) => {
-                self.not_yet(unsupported::NODE_ARRAYS, span);
-                Err(Reported)
+            thing @ (Thing::Node(_) | Thing::Nodes(_)) => {
+                let nodes = node_list(thing).and_then(|mut list| list.pop());
+                let nodes = nodes.ok_or(Reported)?;
+                let order = self.chosen(&nodes.dims, arguments, callee.span, span)?;
+                let mut items: Vec<_> =
+                    order.items().iter().map(|i| nodes.items[*i].clone()).collect();
+                if items.len() == 1 {
+                    return Ok(Thing::Node(items.swap_remove(0)));
+                }
+                Ok(Thing::Nodes(Rc::new(Nodes { dims: order.dims().to_vec(), items })))
+            }
+            Thing::Function(item) => {
+                let operands = self.plain_operands(arguments)?;
+                let mut results = self.call_function(item, operands, 1, span)?;
+                results.pop().map(Thing::Value).ok_or(Reported)
+            }
+            Thing::Enumeration(item) => {
+                let operands = self.plain_operands(arguments)?;
+                self.enumeration_value(item, &operands, span).map(Thing::Value)
             }
             other => self.term_of(other, callee.span).map(Thing::Value),
         }
+    }
+
+    /// Arguments of a function, which have no names.
+    fn plain_operands(&mut self, arguments: &'p [Argument]) -> Outcome<Vec<Operand>> {
+        if let Some(named) = arguments.iter().find(|argument| argument.name.is_some()) {
+            let message = "the arguments of a function have no names";
+            return Err(self.fail("argument-count", named.span, message, "here"));
+        }
+        self.operands(arguments.iter().map(|argument| &argument.value))
     }
 
     /// The positions that subscripts choose from an array.
@@ -304,7 +379,12 @@ impl<'p> Elaborator<'_, 'p> {
         Ok((subscripts, origins, needs))
     }
 
-    fn index(&mut self, array: &Operand, arguments: &'p [Argument], span: Span) -> Outcome<Term> {
+    pub fn index(
+        &mut self,
+        array: &Operand,
+        arguments: &'p [Argument],
+        span: Span,
+    ) -> Outcome<Term> {
         let term = &array.term;
         let dims = term.dims().to_vec();
         let (subscripts, mut origins, needs) = self.subscripts(&dims, arguments, span)?;
@@ -337,16 +417,25 @@ impl<'p> Elaborator<'_, 'p> {
             Thing::Node(node) => self.node_field(&node, name),
             Thing::Parts(parts) if parts.items.len() == 1 => self.part_field(&parts.items[0], name),
             Thing::Parts(parts) => {
-                let mut terms = Vec::with_capacity(parts.items.len());
-                for part in &parts.items {
-                    if let Thing::Value(term) = self.part_field(part, name)? {
-                        terms.push(term);
-                    } else {
-                        self.not_yet(unsupported::NODE_ARRAYS, name.span);
-                        return Err(Reported);
-                    }
-                }
-                Ok(Thing::List(terms))
+                let found: Vec<Thing> = parts
+                    .items
+                    .iter()
+                    .map(|part| self.part_field(part, name))
+                    .collect::<Outcome<_>>()?;
+                Ok(gathered(found))
+            }
+            Thing::Nodes(nodes) => {
+                let found: Vec<Thing> = nodes
+                    .items
+                    .iter()
+                    .map(|node| self.node_field(node, name))
+                    .collect::<Outcome<_>>()?;
+                Ok(gathered(found))
+            }
+            Thing::NodeList(_) => {
+                let message = "choose one component before the point";
+                let error = self.error("misplaced", name.span, message, "belongs to several nodes");
+                Err(self.report(error.help("write the index first, as in `cell(1).p`")))
             }
             Thing::Value(_) | Thing::List(_) => {
                 let message = format!("a value has no member `{}`", name.text);
@@ -360,7 +449,9 @@ impl<'p> Elaborator<'_, 'p> {
                     error
                 }))
             }
-            Thing::Definition(_) => self.term_of(thing, span).map(Thing::Value),
+            Thing::Definition(_) | Thing::Function(_) | Thing::Enumeration(_) => {
+                self.term_of(thing, span).map(Thing::Value)
+            }
         }
     }
 
@@ -380,6 +471,11 @@ impl<'p> Elaborator<'_, 'p> {
             }
             Binding::Node(node) => {
                 Ok(Thing::Node(NodeValue { child: Some(part.id), ..node.clone() }))
+            }
+            Binding::Nodes(nodes) => {
+                let own = |node: &NodeValue| NodeValue { child: Some(part.id), ..node.clone() };
+                let items = nodes.items.iter().map(own).collect();
+                Ok(Thing::Nodes(Rc::new(Nodes { dims: nodes.dims.clone(), items })))
             }
             Binding::Parts(_) => {
                 let message = "the parts of a part cannot be used here";
@@ -492,7 +588,14 @@ impl<'p> Elaborator<'_, 'p> {
 
     /// Checks that an operator that depends on time stands in an equation or
     /// an intermediate.
-    fn running_operator(&mut self, name: &str, span: Span) -> Outcome {
+    pub fn running_operator(&mut self, name: &str, span: Span) -> Outcome {
+        if !self.calls.is_empty() {
+            let message = format!("`{name}` cannot be used in a function");
+            let error = self.error("time-dependent", span, message, "depends on time");
+            return Err(self.report(error.help(
+                "a function computes its result only from its arguments; pass this as one",
+            )));
+        }
         let member = self.busy.last().map(|id| self.entries[*id].class);
         if member.is_none_or(|class| class == MemberClass::Intermediates) {
             return Ok(());
@@ -504,9 +607,18 @@ impl<'p> Elaborator<'_, 'p> {
 
     /// Calls a built-in function or an operator that depends on time.
     fn function(&mut self, name: &str, arguments: &'p [Argument], span: Span) -> Outcome<Term> {
-        if let Some((_, what)) = unsupported::OPERATORS.iter().find(|(other, _)| *other == name) {
-            self.not_yet(what, span);
-            return Err(Reported);
+        match name {
+            "delay" => return self.delay(arguments, span),
+            "integ" => return self.integral(arguments, span),
+            "tablelookup" => return self.table_lookup(arguments, span),
+            "scatteredlookup" => return self.scattered_lookup(arguments, span),
+            "edge" | "initialevent" => {
+                self.running_operator(name, span)?;
+                let message = format!("`{name}` is an event and has no value");
+                let error = self.error("misplaced", span, message, "is no condition");
+                return Err(self.report(error.help("use it after `when` in an `events` section")));
+            }
+            _ => {}
         }
         if let Some(named) = arguments.iter().find(|argument| argument.name.is_some()) {
             let message = format!("`{name}` has no named arguments");
@@ -528,6 +640,10 @@ impl<'p> Elaborator<'_, 'p> {
         span: Span,
         count: usize,
     ) -> Outcome<Vec<Term>> {
+        if let Some(item) = self.function_named(callee)? {
+            let operands = self.plain_operands(arguments)?;
+            return self.call_function(item, operands, count, span);
+        }
         let name = match &callee.kind {
             Kind::Name(name) if !self.is_local(name) => name.as_str(),
             _ => return Ok(vec![self.term_of_call(callee, arguments, span)?]),
@@ -560,6 +676,27 @@ impl<'p> Elaborator<'_, 'p> {
         Ok(results.into_iter().map(term).collect())
     }
 
+    /// The user function that is called, unless it is something else.
+    fn function_named(&mut self, callee: &'p ast::Expr) -> Outcome<Option<Item>> {
+        let Some(path) = callee.as_path() else { return Ok(None) };
+        let first = &path.names[0].text;
+        if self.is_local(first) {
+            return Ok(None);
+        }
+        if path.names.len() == 1 {
+            if let Some(item) = self.local_function(first) {
+                return Ok(Some(item));
+            }
+            if value::function(first).is_some() || is_operator(first) {
+                return Ok(None);
+            }
+        }
+        Ok(match self.thing(callee)? {
+            Thing::Function(item) => Some(item),
+            _ => None,
+        })
+    }
+
     fn term_of_call(
         &mut self,
         callee: &'p ast::Expr,
@@ -578,6 +715,9 @@ impl<'p> Elaborator<'_, 'p> {
             return Err(self.fail("argument-count", span, message, "here"));
         };
         let run = self.run(&operand.term, span)?;
+        if let Some(delay) = self.delayed(run.items.items()) {
+            return Err(self.no_delayed_derivative(&delay, span));
+        }
         let origin = self.origin(span);
         let per_second = super::units().parse("1/s").map_err(|_| Reported)?;
         let unit = match &run.unit {
@@ -638,6 +778,18 @@ impl<'p> Elaborator<'_, 'p> {
     }
 }
 
+/// The same member of several things, as a list.
+fn gathered(found: Vec<Thing>) -> Thing {
+    let (mut terms, mut nodes) = (Vec::new(), Vec::new());
+    for thing in found {
+        match thing {
+            Thing::Value(term) => terms.push(term),
+            other => nodes.extend(node_list(other).unwrap_or_default()),
+        }
+    }
+    if nodes.is_empty() { Thing::List(terms) } else { Thing::NodeList(nodes) }
+}
+
 /// The value of a member of a child in terms of the parent.
 fn seen_from_outside(term: &Term, child: ChildId) -> Option<Term> {
     if term.is_constant() {
@@ -651,8 +803,18 @@ fn seen_from_outside(term: &Term, child: ChildId) -> Option<Term> {
 
 /// Names with a meaning only in equations.
 fn is_operator(name: &str) -> bool {
-    matches!(name, "der" | "time" | "nozc")
-        || unsupported::OPERATORS.iter().any(|(other, _)| *other == name)
+    matches!(
+        name,
+        "der"
+            | "time"
+            | "nozc"
+            | "delay"
+            | "integ"
+            | "edge"
+            | "initialevent"
+            | "tablelookup"
+            | "scatteredlookup"
+    )
 }
 
 /// Positions in lists of the equation model.

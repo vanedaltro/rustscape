@@ -8,16 +8,16 @@ use std::rc::Rc;
 use rustscape_ir::{Diagnostic, Expr, ExprKind, Origin, Priority};
 use rustscape_units::{Temperature, Unit};
 
+use super::changes::same_kind;
 use super::elaborate::{Declaration, Elaborator};
 use super::plan::{Parameter, Variable, VariableClass};
 use super::report::Outcome;
 use super::scope::{Binding, element_names};
 use super::session::GivenValue;
 use super::term::{Needs, Run, Term, Varies, sizes};
-use super::unsupported;
 use crate::spelling::closest;
 use crate::syntax::Span;
-use crate::syntax::ast::{self, Argument, MemberClass};
+use crate::syntax::ast::{self, MemberClass};
 use crate::value::{Array, Measure, Quantity, Value};
 
 /// Arrays with more elements than this are not adjustable: their elements get
@@ -39,28 +39,25 @@ impl<'p> Elaborator<'_, 'p> {
     /// Evaluates a member of a component.
     pub fn member(&mut self, id: usize) -> Outcome<Binding> {
         let class = self.entries[id].class;
-        if class == MemberClass::Components {
-            return self.parts(id);
+        match class {
+            MemberClass::Components => return self.parts(id),
+            MemberClass::Nodes => return self.nodes(id),
+            _ => {}
         }
         let declaration = self.entries[id].declarations[0].clone();
         if let Some(first) = declaration.index {
             let span = first.first().map_or(declaration.span, |argument| argument.span);
-            if class == MemberClass::Nodes {
-                self.not_yet(unsupported::NODE_ARRAYS, declaration.span);
-                return Err(super::report::Reported);
-            }
             let message = "only components and nodes are declared element by element";
             return Err(self.fail("invalid-name", span, message, "has an index"));
         }
         let (layer, scope) = (self.layer, declaration.scope.clone());
         self.within(layer, scope, |this| match class {
             MemberClass::Parameters => this.parameter(id, &declaration).map(Binding::Value),
-            MemberClass::Nodes => this.node(id, &declaration),
-            MemberClass::Intermediates => this.intermediate(&declaration).map(Binding::Value),
+            MemberClass::Intermediates => this.intermediate(id, &declaration).map(Binding::Value),
             MemberClass::Variables | MemberClass::Inputs | MemberClass::Outputs => {
                 this.variable(id, &declaration).map(Binding::Value)
             }
-            MemberClass::Components => unreachable!("handled above"),
+            MemberClass::Components | MemberClass::Nodes => unreachable!("handled above"),
         })
     }
 
@@ -84,7 +81,8 @@ impl<'p> Elaborator<'_, 'p> {
 
     pub fn parameter(&mut self, id: usize, declaration: &Declaration<'p>) -> Outcome<Term> {
         let relative = self.entries[id].attributes.relative;
-        let (mut default, span) = self.declared_value(declaration)?;
+        let declared = self.declared_value(declaration)?;
+        let (mut default, span) = self.changed_value(id, declared)?;
         let Some(value) = default.known.as_mut().filter(|_| default.varies == Varies::Never) else {
             let message = "a parameter may depend only on other parameters of its component";
             return Err(self.fail(
@@ -119,6 +117,10 @@ impl<'p> Elaborator<'_, 'p> {
         }
         let unit = value.as_quantity().map_or_else(Unit::one, |q| q.measure.unit().clone());
         let dims = given.as_ref().map_or(value.dims(), |given| given.dims.as_slice()).to_vec();
+        if given.is_none() && default.run.is_none() {
+            // The default is written into the model as it is now.
+            self.settle(&default.needs.clone());
+        }
         let defaults = self.defaults(&default, &value, span, given.as_ref(), known.as_ref(), &dims);
         let origin = self.origin(declaration.span);
         let name = self.built_name(id);
@@ -188,10 +190,7 @@ impl<'p> Elaborator<'_, 'p> {
                     .map_err(|problem| self.problem(problem, *span, &[]))?,
                 _ => known.clone(),
             };
-            let text = |value: &Value| matches!(value, Value::Characters(_) | Value::Strings(_));
-            let same = std::mem::discriminant(declared) == std::mem::discriminant(&known)
-                || (text(declared) && text(&known));
-            if !same {
+            if !same_kind(declared, &known) {
                 let label = format!("is {}", known.describe());
                 return wrong(
                     self,
@@ -240,14 +239,16 @@ impl<'p> Elaborator<'_, 'p> {
         }))
     }
 
-    fn intermediate(&mut self, declaration: &Declaration<'p>) -> Outcome<Term> {
-        Ok(self.declared_value(declaration)?.0)
+    fn intermediate(&mut self, id: usize, declaration: &Declaration<'p>) -> Outcome<Term> {
+        let declared = self.declared_value(declaration)?;
+        Ok(self.changed_value(id, declared)?.0)
     }
 
     /// Variables, inputs and outputs.
     fn variable(&mut self, id: usize, declaration: &Declaration<'p>) -> Outcome<Term> {
         let (class, name) = (self.entries[id].class, self.entries[id].name);
-        let wanted = self.wanted(class, name, declaration)?;
+        let mut wanted = self.wanted(class, name, declaration)?;
+        self.changed_settings(id, &mut wanted)?;
         let (term, span) = match wanted.value {
             Some((term, span)) => (Some(term), span),
             None => (None, declaration.span),
@@ -350,7 +351,9 @@ impl<'p> Elaborator<'_, 'p> {
         };
         let mut result = Ok(());
         for field in fields {
-            result = result.and(self.variable_setting(&mut wanted, field));
+            let name = field.name.as_ref().map(ast::Path::text).unwrap_or_default();
+            result =
+                result.and(self.variable_setting(&mut wanted, &name, &field.value, field.span));
         }
         result?;
         if wanted.value.is_none() {
@@ -360,34 +363,23 @@ impl<'p> Elaborator<'_, 'p> {
         Ok(wanted)
     }
 
-    fn variable_setting(&mut self, wanted: &mut Wanted, field: &'p Argument) -> Outcome {
+    pub fn variable_setting(
+        &mut self,
+        wanted: &mut Wanted,
+        name: &str,
+        value: &'p ast::Expr,
+        span: Span,
+    ) -> Outcome {
         const FIELDS: [&str; 5] = ["value", "priority", "nominal", "imin", "imax"];
-        let name = field.name.as_ref().map(ast::Path::text).unwrap_or_default();
-        let limit = |this: &mut Self| {
-            let term = this.expr(&field.value)?;
-            let value = this.known(&term, field.value.span)?;
-            let number = value.to_quantity().filter(|_| value.is_scalar());
-            number.map(|q| (q.to_si().items()[0], q.measure.unit().clone())).ok_or_else(|| {
-                let label = format!("is {}", value.describe());
-                this.fail("type-mismatch", field.value.span, "expected a single number", label)
-            })
-        };
-        match name.as_str() {
-            "value" => wanted.value = Some((self.expr(&field.value)?, field.value.span)),
-            "priority" => wanted.priority = Some(self.priority(&field.value)?),
-            "nominal" => {
-                let (value, unit) = limit(self)?;
-                if !(value > 0.0 && value.is_finite()) {
-                    let message = "a nominal value must be positive and finite";
-                    return Err(self.fail("invalid-nominal", field.value.span, message, "here"));
-                }
-                wanted.nominal = Some((value, unit));
-            }
-            "imin" => wanted.lower = Some(limit(self)?),
-            "imax" => wanted.upper = Some(limit(self)?),
+        match name {
+            "value" => wanted.value = Some((self.expr(value)?, value.span)),
+            "priority" => wanted.priority = Some(self.priority(value)?),
+            "nominal" => wanted.nominal = Some(self.nominal(value)?),
+            "imin" => wanted.lower = Some(self.single_number(value)?),
+            "imax" => wanted.upper = Some(self.single_number(value)?),
             other => {
                 let message = format!("a variable has no setting `{other}`");
-                let error = self.error("unknown-name", field.span, message, "is not known");
+                let error = self.error("unknown-name", span, message, "is not known");
                 let help = match closest(other, FIELDS) {
                     Some(near) => format!("did you mean `{near}`?"),
                     None => format!("possible settings: {}", FIELDS.join(", ")),
@@ -396,6 +388,27 @@ impl<'p> Elaborator<'_, 'p> {
             }
         }
         Ok(())
+    }
+
+    /// A number in SI units and its unit.
+    pub fn single_number(&mut self, expr: &'p ast::Expr) -> Outcome<(f64, Unit)> {
+        let term = self.expr(expr)?;
+        let value = self.known(&term, expr.span)?;
+        let number = value.to_quantity().filter(|_| value.is_scalar());
+        number.map(|q| (q.to_si().items()[0], q.measure.unit().clone())).ok_or_else(|| {
+            let label = format!("is {}", value.describe());
+            self.fail("type-mismatch", expr.span, "expected a single number", label)
+        })
+    }
+
+    /// The typical size of a variable.
+    pub fn nominal(&mut self, expr: &'p ast::Expr) -> Outcome<(f64, Unit)> {
+        let (value, unit) = self.single_number(expr)?;
+        if value > 0.0 && value.is_finite() {
+            return Ok((value, unit));
+        }
+        let message = "a nominal value must be positive and finite";
+        Err(self.fail("invalid-nominal", expr.span, message, "here"))
     }
 
     /// `priority.high`, `priority.low` or `priority.none`.

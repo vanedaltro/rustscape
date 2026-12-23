@@ -31,24 +31,36 @@
 //! goes through the sections of a definition, `members`, `parts` and `domains`
 //! evaluate what they declare, `equations` and `connect` what relates it, and
 //! `plan` hands the result to the builder of `rustscape_ir`. `expression`,
-//! `access`, `branching` and `definitions` evaluate expressions; `lowering` and
+//! `access`, `branching`, `elementwise` and `definitions` evaluate expressions,
+//! `functions` those of users with their enumerations; `lowering` and
 //! `reduction` contain what the functions of [`crate::value`] mean for values
-//! that change during a run.
-//! `unsupported` lists the parts of the language that are still missing.
+//! that change during a run, `operators` and `tables` what `delay`, `integ` and
+//! lookup tables mean. `events`, `charts` and `assertions` are about moments,
+//! and `changes` about what a component changes in its base.
 
 mod access;
+mod annotations;
+mod assertions;
 mod attributes;
 mod branching;
+mod changes;
+mod charts;
 mod connect;
 mod definitions;
 mod domains;
 mod elaborate;
+mod elementwise;
 mod equations;
+mod events;
 mod expression;
 mod foundation;
+mod functions;
 mod index;
 mod lowering;
 mod members;
+mod nodes;
+mod objects;
+mod operators;
 mod overrides;
 mod parts;
 mod plan;
@@ -57,8 +69,9 @@ mod reduction;
 mod report;
 mod scope;
 mod session;
+mod setup;
+mod tables;
 mod term;
-mod unsupported;
 
 use std::sync::LazyLock;
 

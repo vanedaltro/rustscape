@@ -250,35 +250,6 @@ fn check_finds_independent_errors_in_all_files() {
 }
 
 #[test]
-fn unsupported_constructs_are_errors_with_a_place() {
-    let cases = [
-        ("events\n when true\n end\n end", "event clauses"),
-        ("annotations\n UILayout = UIGroup(\"a\", x)\n end", "annotations"),
-        ("equations\n assert(x > 0);\n end", "assertions"),
-        ("equations\n x == delay(x, {1, 's'});\n end", "`delay`"),
-        ("equations\n x == integ(x);\n end", "`integ`"),
-        ("equations\n x == tablelookup([1, 2], [3, 4], x);\n end", "`tablelookup`"),
-    ];
-    for (sections, name) in cases {
-        let text = component(&format!("variables\n x = 0;\n end\n {sections}"));
-        let errors = project(&[("m.scape", &text)]).model("m", &[]).unwrap_err();
-        let error = &errors[0];
-        assert_eq!(error.code.as_deref(), Some("not-supported"), "{error}");
-        assert!(
-            error.message.contains(name) && error.message.contains("not supported yet"),
-            "{error}"
-        );
-        assert!(
-            error.to_string().contains("m.scape:")
-                && error.to_string().contains("docs/compatibility.md")
-        );
-    }
-    let function = "function y = f(x)\n definitions\n  y = 2*x;\n end\nend";
-    let messages = project(&[("f.scape", function)]).check();
-    assert!(brief(&messages[0]).starts_with("not-supported: "), "{}", text(&messages));
-}
-
-#[test]
 fn setup_is_obsolete_with_advice() {
     let with = |body: &str| {
         let text = component(&format!(
@@ -289,35 +260,4 @@ fn setup_is_obsolete_with_advice() {
     assert!(with("if R < 0, error('no'); end").contains("assert"));
     assert!(with("x = 3;").contains("initial targets"));
     assert!(with("R = 2;").contains("function"));
-}
-
-#[test]
-fn unsupported_uses_of_supported_sections_are_errors_too() {
-    let base = "component base\nparameters\n a = 1;\nend\nvariables\n x = 0;\nend\nequations\n x == a;\nend\nend";
-    let colour = "classdef colour < int32\n enumeration\n  red (1)\n end\nend";
-    let twice = "function y = twice(x)\n definitions\n  y = 2*x;\n end\nend";
-    let cases = [
-        ("component m < base(a = 2)\nend", "changes to inherited members"),
-        (
-            "component m\nnodes\n n(3) = foundation.electrical.electrical;\nend\nend",
-            "arrays of nodes",
-        ),
-        ("component m\ncomponents\n b = base(x.nominal = 2);\nend\nend", "scale or limits"),
-        ("component m\nparameters\n c = colour.red;\nend\nend", "enumerations"),
-        ("component m\nparameters\n c = twice(3);\nend\nend", "user-defined functions"),
-        (
-            "component m\nvariables\n x = [0, 0];\nend\nequations\n x == .if [1, 2] > 1, 1 .else 2 .end;\nend\nend",
-            "element-wise conditionals",
-        ),
-        (
-            "component m\nvariables\n x = 0;\nend\nequations\n x == mine(2);\nend\nend\nfunction y = mine(x)\n definitions\n  y = x;\n end\nend",
-            "user-defined functions",
-        ),
-    ];
-    for (main, name) in cases {
-        let files =
-            [("base.scape", base), ("colour.m", colour), ("twice.scape", twice), ("m.scape", main)];
-        let message = error_of("not-supported", &files, "m", &[]);
-        assert!(message.contains(name) && message.contains("m.scape:"), "{message}");
-    }
 }

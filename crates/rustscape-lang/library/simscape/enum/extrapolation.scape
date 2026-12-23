@@ -1,0 +1,6 @@
+enumeration extrapolation
+% How a table is read outside of its points
+  linear = 1    % Continue straight on
+  nearest = 2   % Keep the value at the border
+  error = 3     % Stop the run
+end

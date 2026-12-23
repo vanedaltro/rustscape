@@ -75,6 +75,7 @@ pub(super) enum Place {
     /// Members of a domain.
     DomainMembers(MemberClass),
     Equations,
+    ModeCharts,
     /// Sections that take none.
     Other,
 }
@@ -93,9 +94,9 @@ impl Place {
             Self::Members(MemberClass::Inputs | MemberClass::Outputs) => {
                 &["Access", VISIBLE, "Conversion"]
             }
-            Self::Members(_) | Self::DomainMembers(MemberClass::Intermediates) => {
-                &["Access", VISIBLE]
-            }
+            Self::Members(_)
+            | Self::DomainMembers(MemberClass::Intermediates)
+            | Self::ModeCharts => &["Access", VISIBLE],
             Self::DomainMembers(MemberClass::Variables) => &["Balancing"],
             Self::DomainMembers(MemberClass::Parameters) => &["Size"],
             Self::DomainMembers(_) | Self::Other => &[],

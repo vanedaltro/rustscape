@@ -81,10 +81,16 @@ pub(super) struct Index {
     pub files: Vec<SourceFile>,
     names: BTreeMap<String, Vec<usize>>,
     namespaces: BTreeSet<String>,
-    /// MATLAB files that are no models, by qualified name.
+    /// Files of other tools that cannot be used here, by qualified name.
     foreign: BTreeMap<String, String>,
     /// What went wrong while reading.
     pub problems: Vec<Diagnostic>,
+}
+
+/// Whether a file is a block diagram or protected, by its ending.
+fn is_foreign(path: &Path) -> bool {
+    let ending = path.extension().and_then(|ending| ending.to_str()).unwrap_or_default();
+    ["mdl", "mdlp", "p", "slx", "slxp", "sscp"].contains(&ending)
 }
 
 fn unreadable(path: &str, error: &std::io::Error) -> Diagnostic {
@@ -154,6 +160,11 @@ impl Index {
                 namespace.pop();
             } else if Profile::of_file(&path).is_some() {
                 self.file(&path, namespace);
+            } else if is_foreign(&path) {
+                let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+                let parts = namespace.iter().map(String::as_str).chain([&*stem]);
+                let name = parts.collect::<Vec<_>>().join(".");
+                self.foreign.insert(name, path.display().to_string());
             }
         }
         open.pop();
@@ -195,7 +206,9 @@ impl Index {
 
     fn add(&mut self, path: &str, name: &[String], text: &str, profile: Profile, builtin: bool) {
         let qualified = name.join(".");
-        if Path::new(path).extension().is_some_and(|ending| ending == "m") && !is_class(text) {
+        let path_of = Path::new(path);
+        let function = path_of.extension().is_some_and(|ending| ending == "m") && !is_class(text);
+        if function || is_foreign(path_of) {
             self.foreign.insert(qualified, path.to_owned());
             return;
         }
@@ -351,8 +364,8 @@ impl Index {
         {
             return error.help(format!("write `{near}`, or import it"));
         }
-        if let Some(file) = self.foreign.get(text) {
-            return error.help(format!("`{file}` is a MATLAB function, which cannot be used"));
+        if let Some(help) = self.about_foreign(text) {
+            return error.help(help);
         }
         let imported = source.ast.imports.iter().filter(|import| !import.wildcard);
         let imported = imported.filter_map(|i| i.alias.as_ref().or(i.path.names.last()));
@@ -363,11 +376,25 @@ impl Index {
         }
     }
 
+    /// Why a name does not work if a file of another tool has it.
+    pub fn about_foreign(&self, name: &str) -> Option<String> {
+        let file = self.foreign.get(name)?;
+        let kind = if is_foreign(Path::new(file)) {
+            "is a block diagram or a protected file"
+        } else {
+            "is a MATLAB function"
+        };
+        Some(format!("`{file}` {kind}, which cannot be used; see `docs/compatibility.md`"))
+    }
+
     /// A name that a namespace does not have.
     fn missing(&self, source: &SourceFile, namespace: &str, name: &Name) -> Diagnostic {
         let full = format!("{namespace}.{}", name.text);
         let near = closest(&name.text, self.children(namespace));
-        let error = if namespace.split('.').next() == Some(foundation::ROOT) {
+        let error = if matches!(
+            namespace.split('.').next(),
+            Some(foundation::ROOT | foundation::OPTIONS)
+        ) {
             source.error(
                 "not-available",
                 name.span,
@@ -378,14 +405,10 @@ impl Index {
             let message = format!("`{namespace}` has no `{}`", name.text);
             source.error("unknown-name", name.span, message, "is not known")
         };
-        if let Some(near) = near {
-            return error.help(format!("did you mean `{near}`?"));
-        }
-        match self.foreign.get(&full) {
-            Some(file) => {
-                error.help(format!("`{file}` is a MATLAB function, which cannot be used"))
-            }
-            None => error,
+        match (self.about_foreign(&full), near) {
+            (Some(help), _) => error.help(help),
+            (None, Some(near)) => error.help(format!("did you mean `{near}`?")),
+            (None, None) => error,
         }
     }
 

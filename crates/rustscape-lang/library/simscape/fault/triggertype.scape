@@ -1,0 +1,5 @@
+enumeration triggertype
+% What starts a fault
+  behavioral = 1   % A condition in the model
+  external = 2     % A request from outside
+end

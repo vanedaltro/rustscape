@@ -120,3 +120,29 @@ pub fn close(actual: f64, expected: f64, tolerance: f64) {
     let error = (actual - expected).abs();
     assert!(error <= tolerance, "{actual} instead of {expected}, off by {error:e}");
 }
+
+/// Runs a model with narrow tolerances.
+#[track_caller]
+pub fn run(model: &Model, until: f64) -> Simulator {
+    let mut run = started(model);
+    run.advance(until).unwrap_or_else(|e| panic!("{}", text(&e)));
+    run
+}
+
+/// Why a run stops before `until`.
+#[track_caller]
+pub fn failure(model: &Model, until: f64) -> String {
+    let mut run = simulator(model, Settings::default());
+    match run.advance(until) {
+        Ok(_) => panic!("the run did not fail"),
+        Err(errors) => text(&errors),
+    }
+}
+
+/// Times and new values at which a recorded variable changes.
+pub fn changes(run: &Simulator, name: &str) -> Vec<(f64, f64)> {
+    let trace = run.trace();
+    let values = trace.get(name).unwrap_or_else(|| panic!("no variable `{name}`"));
+    let changed = (1..values.len()).filter(|k| values[*k] != values[k - 1]);
+    changed.map(|k| (trace.times[k], values[k])).collect()
+}

@@ -6,10 +6,14 @@
 //! the identifier that the builder will give out.
 
 use rustscape_ir::{
-    ChildId, Component, ComponentBuilder, ComponentId, Diagnostic, DomainId, Expr, ExprKind,
-    Library, NodeId, NodeRef, Origin, ParameterId, Port, Priority, VariableId,
+    ChartBuilder, ChildId, Component, ComponentBuilder, ComponentId, Diagnostic, DomainId, Expr,
+    ExprKind, Library, ModeId, NodeId, NodeRef, Operator, Origin, ParameterId, Port, Priority,
+    Trigger, VariableId,
 };
 use rustscape_units::Unit;
+
+use super::equations::Check;
+use super::events::Updates;
 
 /// A scalar parameter.
 #[derive(Debug)]
@@ -50,6 +54,8 @@ pub(super) struct Child {
     pub component: ComponentId,
     pub values: Vec<(String, Expr)>,
     pub targets: Vec<(String, Option<Expr>, Option<Priority>)>,
+    /// Typical size and limits of variables, in SI units.
+    pub ranges: Vec<(String, [Option<f64>; 3])>,
     pub origin: Origin,
 }
 
@@ -60,6 +66,51 @@ pub(super) struct Scalar {
     pub right: Expr,
     pub unit: Unit,
     pub origin: Origin,
+}
+
+/// Branches of `when`: the first whose event happens makes its updates.
+#[derive(Debug)]
+pub(super) struct Clause {
+    pub cases: Vec<(Trigger<Expr>, Updates)>,
+    /// Whether the first case comes from initial equations.
+    pub led: bool,
+    pub origin: Origin,
+}
+
+/// A mode of a chart.
+#[derive(Debug)]
+pub(super) struct Mode {
+    pub name: String,
+    pub equations: Vec<Scalar>,
+    pub entry: Updates,
+    pub origin: Origin,
+}
+
+/// A transition between modes, which are given by position.
+#[derive(Debug)]
+pub(super) struct Step {
+    pub from: usize,
+    pub through: Option<usize>,
+    pub to: usize,
+    pub condition: Expr,
+    pub origin: Origin,
+}
+
+#[derive(Debug)]
+pub(super) struct Chart {
+    /// The variable with the number of the active mode.
+    pub active: Expr,
+    pub modes: Vec<Mode>,
+    /// Modes in which a run may start, with their conditions.
+    pub initial: Vec<(usize, Expr, Origin)>,
+    pub transitions: Vec<Step>,
+    pub origin: Origin,
+}
+
+impl Chart {
+    pub fn new(active: Expr, origin: Origin) -> Self {
+        Self { active, modes: Vec::new(), initial: Vec::new(), transitions: Vec::new(), origin }
+    }
 }
 
 /// One end of a flow; `None` is the reference.
@@ -82,6 +133,12 @@ pub(super) struct Plan {
     pub grounds: Vec<(Port, Origin)>,
     /// Inputs of children and where their values come from.
     pub supplies: Vec<(Expr, Expr, Origin)>,
+    /// Operators on the past, with the variables that hold their results.
+    pub operators: Vec<(Expr, Operator<Expr>, Origin)>,
+    pub events: Vec<Clause>,
+    pub charts: Vec<Chart>,
+    /// Conditions that must hold, and whether only at the start.
+    pub checks: Vec<(Check, bool)>,
     pub blocks: bool,
 }
 
@@ -196,7 +253,70 @@ impl Plan {
             let input = Expr::new(input.kind().clone(), origin.clone());
             check(builder.supply(&input, value));
         }
+        self.relate_events(builder, errors);
     }
+
+    /// Adds operators on the past, events, charts and assertions.
+    fn relate_events(&self, builder: &mut ComponentBuilder<'_>, errors: &mut Vec<Diagnostic>) {
+        let mut check = |result: Result<(), Diagnostic>| errors.extend(result.err());
+        for (output, operator, origin) in &self.operators {
+            builder.locate(origin);
+            check(builder.operator_for(output, operator));
+        }
+        for Clause { cases, origin, .. } in &self.events {
+            builder.locate(origin);
+            let updates: Vec<Vec<(&Expr, Expr)>> = cases
+                .iter()
+                .map(|(_, updates)| updates.iter().map(|(to, new)| (to, new.clone())).collect())
+                .collect();
+            let cases = cases.iter().zip(&updates);
+            let cases: Vec<_> =
+                cases.map(|((trigger, _), list)| (trigger.clone(), list.as_slice())).collect();
+            check(builder.clause(&cases));
+        }
+        for chart in &self.charts {
+            builder.locate(&chart.origin);
+            check(builder.chart_for(&chart.active, &describe(chart)));
+        }
+        for (Check { condition, message, action }, at_start) in &self.checks {
+            check(if *at_start {
+                builder.assert_at_start(condition, message, *action)
+            } else {
+                builder.assert(condition, message, *action)
+            });
+        }
+    }
+}
+
+fn describe(chart: &Chart) -> ChartBuilder {
+    let mut builder = ChartBuilder::new();
+    let id = |mode: usize| ModeId::from_index(position(mode));
+    for mode in &chart.modes {
+        builder.locate(&mode.origin);
+        let id = builder.mode(&mode.name);
+        for Scalar { left, right, origin, .. } in &mode.equations {
+            builder.locate(origin);
+            builder.equation(id, left, right);
+        }
+        for (target, value) in &mode.entry {
+            builder.locate(target.origin());
+            builder.on_entry(id, target, value);
+        }
+    }
+    for (mode, condition, origin) in &chart.initial {
+        builder.locate(origin);
+        builder.initial(id(*mode), condition);
+    }
+    for Step { from, through, to, condition, origin } in &chart.transitions {
+        builder.locate(origin);
+        match through {
+            Some(through) => {
+                builder.transition_through(id(*from), id(*through), id(*to), condition);
+            }
+            None => builder.transition(id(*from), id(*to), condition),
+        }
+    }
+    builder
 }
 
 fn declare(builder: &mut ComponentBuilder<'_>, variable: &Variable) -> Result<(), Diagnostic> {
@@ -235,6 +355,9 @@ fn add_child(builder: &mut ComponentBuilder<'_>, child: &Child) -> Result<(), Di
     }
     for (name, value, priority) in &child.targets {
         builder.target(id, name, value.clone(), *priority)?;
+    }
+    for (name, [nominal, lower, upper]) in &child.ranges {
+        builder.target_range(id, name, *nominal, *lower, *upper)?;
     }
     Ok(())
 }

@@ -1,0 +1,140 @@
+//! Connection points, alone and in arrays.
+
+use std::rc::Rc;
+
+use super::elaborate::{Declaration, Elaborator};
+use super::parts::Arrangement;
+use super::plan::End;
+use super::report::{Outcome, Reported};
+use super::scope::{Binding, DomainMember, NodeValue, Nodes, element_names};
+use crate::spelling::closest;
+use crate::syntax::Span;
+use crate::syntax::ast::{self, Argument, MemberClass};
+
+impl<'p> Elaborator<'_, 'p> {
+    /// The node or nodes with one name.
+    pub fn nodes(&mut self, id: usize) -> Outcome<Binding> {
+        let mut declarations = self.entries[id].declarations.clone();
+        let layer = self.layer;
+        let Arrangement { dims, order, names } = self.arrangement(id, &mut declarations)?;
+        if declarations[0].index.is_none() && declarations[0].element.is_none() {
+            let (name, scope) = (self.built_name(id), declarations[0].scope.clone());
+            let node = self.within(layer, scope, |this| this.node_named(name, &declarations[0]));
+            return Ok(Binding::Node(node?));
+        }
+        let mut items = Vec::with_capacity(names.len());
+        for ((_, position), name) in order.into_iter().zip(names) {
+            let declaration = &declarations[position];
+            let scope = declaration.scope.clone();
+            items.push(self.within(layer, scope, |this| this.node_named(name, declaration))?);
+        }
+        Ok(Binding::Nodes(Rc::new(Nodes { dims, items })))
+    }
+
+    /// A connection point with the name it will have in the component.
+    fn node_named(&mut self, name: String, declaration: &Declaration<'p>) -> Outcome<NodeValue> {
+        let (file, _, arguments, span) = self.named(declaration, "a domain")?;
+        let domain = self.nested(span, |this| this.session.domain(file))?;
+        let origin = self.origin(declaration.span);
+        let node = self.plan.node(name, domain.id, origin);
+        let value = NodeValue { child: None, node, domain, prefix: String::new() };
+        let mut failed = false;
+        for argument in arguments {
+            failed |= self.network_value(&value, argument).is_err();
+        }
+        if failed { Err(Reported) } else { Ok(value) }
+    }
+
+    /// `name = value` after the domain of a node: the node sets a parameter
+    /// for its whole network.
+    fn network_value(&mut self, node: &NodeValue, argument: &'p Argument) -> Outcome {
+        let name = argument.name.as_ref().and_then(|path| match path.names.as_slice() {
+            [name] => Some(name),
+            _ => None,
+        });
+        let Some(name) = name else {
+            let message = "the arguments of a domain are `parameter = value`";
+            return Err(self.fail("argument-count", argument.span, message, "is something else"));
+        };
+        let Some((at, domain)) = node.single() else {
+            let message = "a bundle has no parameters; set those of its parts";
+            return Err(self.fail("bundle", argument.span, message, "here"));
+        };
+        let parameter = if let Some(DomainMember::Value(MemberClass::Parameters, term)) =
+            domain.members.get(&name.text)
+        {
+            term.clone()
+        } else {
+            let message = format!("domain `{}` has no parameter `{}`", domain.name, name.text);
+            let mut names: Vec<&str> = domain
+                .members
+                .iter()
+                .filter(|(_, m)| matches!(m, DomainMember::Value(MemberClass::Parameters, _)))
+                .map(|(name, _)| name.as_str())
+                .collect();
+            names.sort_unstable();
+            let error = self.error("unknown-name", name.span, message, "is not known");
+            return Err(self.report(match closest(&name.text, names.iter().copied()) {
+                Some(near) => error.help(format!("did you mean `{near}`?")),
+                None if names.is_empty() => error,
+                None => error.help(format!("it has: {}", names.join(", "))),
+            }));
+        };
+        let value = self.expr(&argument.value)?;
+        let (items, dims) = self.initial_values(&value, argument.value.span, &parameter)?;
+        for (name, item) in element_names(&name.text, &dims).into_iter().zip(items) {
+            let origin = self.origin(argument.span);
+            self.plan.network_values.push((at, name, item, origin));
+        }
+        Ok(())
+    }
+
+    /// `node.flow` for each element of an array of nodes.
+    pub fn flows_of(
+        &mut self,
+        nodes: &Nodes,
+        object: Span,
+        name: &ast::Name,
+    ) -> Outcome<(Vec<End>, Vec<usize>)> {
+        let mut found = Vec::with_capacity(nodes.items.len());
+        let mut dims = nodes.dims.clone();
+        for node in &nodes.items {
+            let (mut ends, size) = self.flow_of(node, object, name)?;
+            if nodes.items.len() == 1 {
+                dims = size;
+            } else if ends.len() != 1 {
+                let message = "an array of nodes needs flows with a single value";
+                let label = format!("has {} values at each node", ends.len());
+                return Err(self.fail("size-mismatch", name.span, message, label));
+            }
+            found.append(&mut ends);
+        }
+        Ok((found, dims))
+    }
+
+    fn flow_of(
+        &mut self,
+        node: &NodeValue,
+        object: Span,
+        name: &ast::Name,
+    ) -> Outcome<(Vec<End>, Vec<usize>)> {
+        let Some((at, domain)) = node.single().filter(|_| node.child.is_none()) else {
+            let message = "a branch ends at a single node of this component";
+            return Err(self.fail("misplaced", object, message, "is something else"));
+        };
+        let Some(DomainMember::Through(names, run)) = domain.members.get(&name.text) else {
+            let message = format!("domain `{}` has no flow `{}`", domain.name, name.text);
+            let mut flows: Vec<&str> = domain
+                .members
+                .iter()
+                .filter(|(_, member)| matches!(member, DomainMember::Through(..)))
+                .map(|(name, _)| name.as_str())
+                .collect();
+            flows.sort_unstable();
+            let error = self.error("unknown-name", name.span, message, "is no flow");
+            return Err(self.report(error.help(format!("it has: {}", flows.join(", ")))));
+        };
+        let ends = names.iter().map(|name| Some((at, name.clone()))).collect();
+        Ok((ends, run.items.dims().to_vec()))
+    }
+}

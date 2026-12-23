@@ -253,3 +253,36 @@ fn a_part_can_be_checked_by_conditions_of_its_parent() {
     let changed = [("kind", "'slow'"), ("rate", "2 s")];
     assert_eq!(values(&model_of(&files, "picker", &changed), 0.0, &["y"]), [-2.0]);
 }
+
+#[test]
+fn members_of_missing_sections_are_explained() {
+    let sections = "parameters
+           n = 2;
+           fast = false;
+         end
+         for k = 1:LAST
+           components
+             r(k) = foundation.electrical.elements.resistor;
+           end
+         end
+         if fast
+           parameters
+             extra = 3;
+           end
+         end
+         variables
+           x = 0;
+         end
+         equations
+           x == numel(r) + SECOND;
+         end";
+    // A wrong range has one error, not one for each use of the array.
+    let wrong = sections.replace("LAST", "last").replace("SECOND", "1");
+    assert!(error("unknown-name", &wrong).contains("m.scape:6:"));
+    let absent = sections.replace("LAST", "n").replace("SECOND", "extra");
+    assert!(
+        error("unknown-name", &absent).contains("condition"),
+        "{}",
+        error("unknown-name", &absent)
+    );
+}

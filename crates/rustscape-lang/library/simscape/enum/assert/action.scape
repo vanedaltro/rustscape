@@ -1,0 +1,6 @@
+enumeration action
+% What happens when a condition does not hold
+  error = 1   % Stop the run
+  warn = 2    % Report it and go on
+  none = 3    % Nothing
+end

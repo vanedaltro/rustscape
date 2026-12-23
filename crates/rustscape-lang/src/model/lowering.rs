@@ -86,16 +86,18 @@ impl Call<'_> {
         .help("divide it by a quantity with the same unit, or use `value`"))
     }
 
-    /// Truth values. A number that can change at any time is no condition: it
-    /// would be false only at single moments.
+    /// Truth values. A number counts as true unless it is zero.
     pub fn truths(&mut self, index: usize) -> Result<Array<Expr>, Problem> {
         let run = self.run(index)?;
         let Some(unit) = &run.unit else { return Ok(run.items.clone()) };
         if self.operands[index].term.varies == Varies::Always {
-            return Err(Problem::new("a condition is needed here, not a changing number")
-                .code("type-mismatch")
-                .on(index, format!("is {}", self.operands[index].term.describe()))
-                .help("compare it with something, for example `x > 0`"));
+            // The moments at which it leaves zero can be found only with
+            // comparisons that change there.
+            let zero = quantity(0.0, unit, self.origin);
+            return Ok(run.items.map(|item| {
+                let above = self.binary(BinaryOp::Greater, item, &zero);
+                self.binary(BinaryOp::Or, &above, &self.binary(BinaryOp::Less, item, &zero))
+            }));
         }
         Ok(self.not_zero(&run.items, unit))
     }

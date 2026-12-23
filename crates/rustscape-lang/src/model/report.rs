@@ -23,9 +23,10 @@ pub(super) enum Attention {
     /// All but wrong units and sizes. This is for components that leave the
     /// size and unit of an input open when nothing is connected to it.
     Untyped,
-    /// Only errors about names that exist nowhere. This is for branches that
-    /// are not used with the current parameter values: a wrong size there may
-    /// be the very reason for the condition, a wrong name is a mistake.
+    /// Only errors about names that exist nowhere, and about functions that
+    /// cannot work with any arguments. This is for branches that are not used
+    /// with the current parameter values: a wrong size there may be the very
+    /// reason for the condition, a wrong name is a mistake.
     Names,
     /// None.
     Nothing,
@@ -62,6 +63,13 @@ impl Reports {
     /// Keeps a message unless the same one is there already: several instances
     /// of one component have the same mistakes.
     pub fn push(&mut self, diagnostic: Diagnostic) {
+        let key = diagnostic.to_string();
+        self.push_as(key, diagnostic);
+    }
+
+    /// Like [`Reports::push`], but takes messages with the same key for the
+    /// same.
+    pub fn push_as(&mut self, key: String, diagnostic: Diagnostic) {
         let wanted = match self.attention {
             Attention::Full => true,
             Attention::Untyped => !matches!(
@@ -70,11 +78,19 @@ impl Reports {
             ),
             Attention::Names => matches!(
                 diagnostic.code.as_deref(),
-                Some("unknown-name" | "unknown-function" | "not-available" | "ambiguous-name")
+                Some(
+                    "unknown-name"
+                        | "unknown-function"
+                        | "not-available"
+                        | "ambiguous-name"
+                        | "time-dependent"
+                        | "recursion"
+                        | "undefined-result"
+                )
             ),
             Attention::Nothing => false,
         };
-        if wanted && self.list.len() < LIMIT && self.seen.insert(diagnostic.to_string()) {
+        if wanted && self.list.len() < LIMIT && self.seen.insert(key) {
             self.list.push(diagnostic);
         }
     }

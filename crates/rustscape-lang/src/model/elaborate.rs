@@ -12,20 +12,23 @@ use std::rc::Rc;
 use rustscape_ir::{Diagnostic, Origin, Severity};
 
 use super::attributes::{self, Access, Attributes, External, Place};
+use super::changes::Change;
 use super::connect::Wires;
+use super::events::Writers;
+use super::functions::Item;
 use super::index::{SourceFile, Target};
 use super::parts::PartArray;
 use super::plan::Plan;
 use super::report::{Attention, Outcome, Reported};
 use super::scope::{Binding, Compiled, CompiledDomain, Frame, Member, Scope, Slot};
 use super::session::{Given, Session};
+use super::setup;
 use super::term::{Needs, Term};
-use super::unsupported;
 use crate::spelling::closest;
 use crate::syntax::Span;
 use crate::syntax::ast::{
-    self, Argument, Branch, Conditional, Connect, Definition, ForSection, MemberClass, Section,
-    Statement,
+    self, Argument, Branch, Conditional, Connect, Definition, ForSection, MemberClass, ModeChart,
+    Section, Statement, When,
 };
 use crate::value::{Evaluator, Problem, Value};
 
@@ -59,6 +62,8 @@ pub(super) struct Declaration<'p> {
     pub index: Option<&'p [Argument]>,
     /// The position and number of results in `[a, b] = value`.
     pub output: Option<(usize, usize)>,
+    /// What the elements of `repmat(definition, ...)` are.
+    pub element: Option<&'p ast::Expr>,
 }
 
 #[derive(Debug, Clone)]
@@ -79,6 +84,7 @@ pub(super) struct Placed<'p, T> {
 
 /// Compiles one definition.
 #[derive(Debug)]
+#[allow(clippy::struct_excessive_bools)] // They do not depend on each other.
 pub(super) struct Elaborator<'s, 'p> {
     pub session: &'s mut Session<'p>,
     pub evaluator: Evaluator<'static>,
@@ -103,10 +109,29 @@ pub(super) struct Elaborator<'s, 'p> {
     pub branches: Vec<Placed<'p, Branch>>,
     pub equations: Vec<(Placed<'p, Statement>, bool)>,
     pub connections: Vec<Placed<'p, Connect>>,
+    pub clauses: Vec<Placed<'p, When>>,
+    pub charts: Vec<Placed<'p, ModeChart>>,
     pub annotations: Vec<Placed<'p, ast::Annotation>>,
     /// Whether a domain is being compiled.
     pub in_domain: bool,
+    /// Whether an expression is evaluated only for its type or its mistakes,
+    /// so that it must add nothing to the plan.
+    pub idle: bool,
     pub failed: bool,
+    /// User functions around the current text, with the places of the calls.
+    pub calls: Vec<(Item, Origin)>,
+    /// Whether members are missing because a condition or a range is wrong.
+    pub incomplete: bool,
+    /// Whether the outermost of `calls` is only a check, without a call.
+    pub unasked: bool,
+    /// How many calls there were.
+    pub inlined: usize,
+    /// Names given to variables that no member stands for.
+    pub generated: usize,
+    /// Which clause or chart assigns each event variable.
+    pub writers: Writers,
+    /// What components of the chain say about members of their bases.
+    pub changes: Vec<Change<'p>>,
     rounds: usize,
 }
 
@@ -154,7 +179,7 @@ pub(super) fn constant(session: &mut Session<'_>, range: std::ops::Range<usize>)
 }
 
 impl<'s, 'p> Elaborator<'s, 'p> {
-    fn new(session: &'s mut Session<'p>, given: &'s Given, in_domain: bool) -> Self {
+    pub fn new(session: &'s mut Session<'p>, given: &'s Given, in_domain: bool) -> Self {
         Self {
             session,
             evaluator: Evaluator::new(super::units()),
@@ -173,16 +198,30 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             branches: Vec::new(),
             equations: Vec::new(),
             connections: Vec::new(),
+            clauses: Vec::new(),
+            charts: Vec::new(),
             annotations: Vec::new(),
             in_domain,
+            idle: false,
             failed: false,
+            calls: Vec::new(),
+            incomplete: false,
+            unasked: false,
+            inlined: 0,
+            generated: 0,
+            writers: Writers::new(),
+            changes: Vec::new(),
             rounds: 0,
         }
     }
 
     /// The file whose text is being evaluated.
     pub fn file(&self) -> &'p SourceFile {
-        &self.session.index.files[self.layers[self.layer]]
+        &self.session.index.files[self.file_index()]
+    }
+
+    pub fn file_index(&self) -> usize {
+        self.calls.last().map_or_else(|| self.layers[self.layer], |(item, _)| item.file)
     }
 
     pub fn origin(&self, span: Span) -> Origin {
@@ -201,7 +240,14 @@ impl<'s, 'p> Elaborator<'s, 'p> {
     }
 
     pub fn report(&mut self, diagnostic: Diagnostic) -> Reported {
-        self.session.report(diagnostic)
+        if self.calls.is_empty() {
+            return self.session.report(diagnostic);
+        }
+        // A mistake in a function is the same whoever calls it.
+        let key = diagnostic.to_string();
+        let diagnostic = self.with_calls(self.session.index.with_line(diagnostic));
+        self.session.reports.push_as(key, diagnostic);
+        Reported
     }
 
     /// Reports an error at a place in the current file.
@@ -303,6 +349,15 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         result
     }
 
+    /// Runs `step` for something that will never be used: like
+    /// [`Elaborator::unused`], and nothing is added to the plan.
+    pub fn dropped<T>(&mut self, step: impl FnOnce(&mut Self) -> Outcome<T>) -> Outcome<T> {
+        let before = std::mem::replace(&mut self.idle, true);
+        let result = self.unused(step);
+        self.idle = before;
+        result
+    }
+
     /// Runs `step` for something that is not used with the current parameter
     /// values: of its mistakes, only wrong names are reported.
     pub fn unused<T>(&mut self, step: impl FnOnce(&mut Self) -> Outcome<T>) -> Outcome<T> {
@@ -321,16 +376,12 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         let mut later = Vec::new();
         for layer in 0..self.layers.len() {
             self.layer = layer;
-            let (source, definition) = self.session.definition(self.layers[layer])?;
+            let (_, definition) = self.session.definition(self.layers[layer])?;
             let Definition::Component(component) = definition else { return Err(Reported) };
             let read = self.read_attributes(&component.attributes, Place::Component);
             self.plan.blocks |= read.blocks;
-            if let Some(base) = &component.base
-                && let Some(first) = base.overrides.first()
-            {
-                let error = unsupported::at(source, unsupported::OVERRIDES, first.span);
-                self.failed = true;
-                self.report(error);
+            if let Some(base) = &component.base {
+                self.collect_changes(base);
             }
             // Members that always exist come first, so that conditions and
             // loops can use them wherever they stand.
@@ -349,6 +400,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             let result = self.within(layer, scope, |this| this.annotation(item));
             self.note(result);
         }
+        self.check_changes();
         self.check_given();
         for id in 0..self.entries.len() {
             let result = self.entry(id);
@@ -438,18 +490,28 @@ impl<'s, 'p> Elaborator<'s, 'p> {
                 let placed = |item| Placed { item, layer, scope: scope.clone() };
                 self.annotations.extend(block.items.iter().map(placed));
             }
-            Section::Events(block) => self.not_yet(unsupported::EVENTS, block.span),
-            Section::ModeCharts(block) => self.not_yet(unsupported::MODE_CHARTS, block.span),
+            Section::Events(block) => {
+                self.read_attributes(&block.attributes, Place::Other);
+                let placed = |item| Placed { item, layer, scope: scope.clone() };
+                self.clauses.extend(block.items.iter().map(placed));
+            }
+            Section::ModeCharts(block) => {
+                self.read_attributes(&block.attributes, Place::ModeCharts);
+                let placed = |item| Placed { item, layer, scope: scope.clone() };
+                self.charts.extend(block.items.iter().map(placed));
+            }
             Section::If(conditional) => {
                 let result = self.conditional_sections(conditional);
+                self.incomplete |= result.is_err();
                 self.note(result);
             }
             Section::For(section) => {
                 let result = self.repeated_sections(section);
+                self.incomplete |= result.is_err();
                 self.note(result);
             }
             Section::Function(function) => {
-                let error = unsupported::setup(self.file(), function, |name| {
+                let error = setup::obsolete(self.file(), function, |name| {
                     self.names
                         .get(name)
                         .and_then(|ids| ids.first())
@@ -459,13 +521,6 @@ impl<'s, 'p> Elaborator<'s, 'p> {
                 self.report(error);
             }
         }
-    }
-
-    /// Reports a part of the language that a later step will add.
-    pub fn not_yet(&mut self, what: unsupported::Construct, span: Span) {
-        self.failed = true;
-        let error = unsupported::at(self.file(), what, span);
-        self.report(error);
     }
 
     fn members(&mut self, section: &'p ast::MemberSection) {
@@ -514,7 +569,8 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         output: Option<(usize, usize)>,
     ) {
         let scope = self.scope.clone();
-        let declaration = Declaration { member, span: name.span, scope, index, output };
+        let declaration =
+            Declaration { member, span: name.span, scope, index, output, element: None };
         // A condition may add a member to a base component after those of the
         // components that extend it.
         let above = self.names.get(name.text.as_str()).and_then(|ids| {
@@ -556,8 +612,11 @@ impl<'s, 'p> Elaborator<'s, 'p> {
     }
 
     /// The member that a name means in the current file. Private members of
-    /// other components of the chain are hidden.
+    /// other components of the chain are hidden, and functions see none.
     pub fn visible(&self, name: &str) -> Option<usize> {
+        if !self.calls.is_empty() {
+            return None;
+        }
         let ids = self.names.get(name)?;
         ids.iter().copied().filter(|id| self.entries[*id].layer <= self.layer).find(|id| {
             let entry = &self.entries[*id];
@@ -642,32 +701,10 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             let index = Slot::Ready(Term::constant(value));
             let names =
                 std::cell::RefCell::new(HashMap::from([(section.index.text.as_str(), index)]));
-            self.scope = Some(Rc::new(Frame { names, outer: outer.clone() }));
+            self.scope = Some(Rc::new(Frame { names, outer: outer.clone(), idle: false }));
             self.sections(&section.sections);
         }
         self.scope = outer;
-        Ok(())
-    }
-
-    /// Settings for tools. Only access is part of the model.
-    fn annotation(&mut self, annotation: &'p ast::Annotation) -> Outcome {
-        for setting in &annotation.settings {
-            if setting.name.text != "ExternalAccess" {
-                self.not_yet(unsupported::ANNOTATIONS, setting.span);
-                continue;
-            }
-            let Some(external) = attributes::external_setting(setting) else {
-                let message = "`ExternalAccess` must be `modify`, `observe` or `none`";
-                return Err(self.fail("invalid-attribute", setting.value.span, message, "here"));
-            };
-            for name in &annotation.members {
-                let Some(id) = self.visible(&name.text) else {
-                    let error = self.unknown_member(name);
-                    return Err(self.report(error));
-                };
-                self.entries[id].external = Some(external);
-            }
-        }
         Ok(())
     }
 
@@ -696,6 +733,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         // Mistakes in a member count even if the part that needs it does not.
         let attention = self.session.reports.attend_base();
         self.busy.push(id);
+        let idle = std::mem::replace(&mut self.idle, false);
         let ends = std::mem::take(&mut self.ends);
         let result = self.nested(span, |this| {
             this.within(layer, None, |this| {
@@ -703,6 +741,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             })
         });
         self.ends = ends;
+        self.idle = idle;
         self.busy.pop();
         self.session.reports.attend(attention);
         self.failed |= result.is_err();

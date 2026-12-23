@@ -1,6 +1,6 @@
 //! One run of the compiler over a project.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write;
 use std::rc::Rc;
 
@@ -8,6 +8,7 @@ use rustscape_ir::{Diagnostic, Expr, Library, Origin, Priority};
 use rustscape_units::Unit;
 
 use super::elaborate;
+use super::functions::{Item, Members};
 use super::index::{self, Index, SourceFile};
 use super::report::{Attention, Outcome, Reported, Reports};
 use super::scope::{Compiled, CompiledDomain};
@@ -132,6 +133,10 @@ pub(super) struct Session<'p> {
     pub depth: u32,
     /// Whether that limit was reached.
     pub exhausted: bool,
+    /// Members of enumerations; nothing while they are evaluated.
+    pub enumerations: HashMap<Item, Option<Outcome<Members>>>,
+    /// Functions that were evaluated for some call.
+    pub called: HashSet<Item>,
     used: HashMap<usize, Outcome>,
     outlines: HashMap<usize, Rc<Outline<'p>>>,
     domains: HashMap<usize, Outcome<Rc<CompiledDomain>>>,
@@ -150,6 +155,8 @@ impl<'p> Session<'p> {
             checking: false,
             depth: 0,
             exhausted: false,
+            enumerations: HashMap::new(),
+            called: HashSet::new(),
             used: HashMap::new(),
             outlines: HashMap::new(),
             domains: HashMap::new(),

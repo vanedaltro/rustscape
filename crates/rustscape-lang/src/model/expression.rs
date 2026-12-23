@@ -314,7 +314,7 @@ impl<'p> Elaborator<'_, 'p> {
             let decided = decided.map_err(|problem| self.problem(problem, span, origins))?;
             if decided.is_some() {
                 // The other side may make no sense, which is why it is second.
-                let _ = self.unused(|this| this.expr(right));
+                let _ = self.dropped(|this| this.expr(right));
                 let needs = Rc::clone(&first.needs);
                 return Ok(Term { known: decided, needs, run: None, varies: Varies::Never });
             }

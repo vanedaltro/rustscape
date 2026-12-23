@@ -104,15 +104,13 @@ impl Project {
                     Definition::Domain(_) => {
                         let _ = session.domain(file);
                     }
-                    other @ (Definition::Function(_) | Definition::Enumeration(_)) => {
-                        let what = if matches!(other, Definition::Function(_)) {
-                            super::unsupported::FUNCTIONS
-                        } else {
-                            super::unsupported::ENUMERATIONS
-                        };
-                        let error = super::unsupported::at(source, what, other.name().span);
-                        session.report(error);
-                    }
+                    Definition::Function(_) | Definition::Enumeration(_) => {}
+                }
+            }
+            // Now it is known which functions have been used.
+            for (file, source) in index.files.iter().enumerate() {
+                if !source.builtin {
+                    session.check_items(file);
                 }
             }
             session.reports.extend(index.cyclic_imports());
@@ -222,8 +220,10 @@ fn find(session: &mut Session<'_>, name: &str) -> Outcome<usize> {
             } else {
                 Diagnostic::error("unknown-name", format!("there is no component `{name}`"))
             };
-            match closest(name, index.names().map(|(name, _)| name)) {
-                Some(near) => error.help(format!("did you mean `{near}`?")),
+            let near = closest(name, index.names().map(|(name, _)| name));
+            let near = near.map(|near| format!("did you mean `{near}`?"));
+            match index.about_foreign(name).or(near) {
+                Some(help) => error.help(help),
                 None => error,
             }
         }

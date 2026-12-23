@@ -333,7 +333,9 @@ fn unknown(name: &str) -> Problem {
         .code("unknown-function");
     problem.help(match suggest(name) {
         Some(near) => format!("did you mean `{near}`?"),
-        None => "the supported functions are listed in docs/language/functions.md".to_owned(),
+        None => "the supported functions are listed in `docs/language/functions.md`; \
+                 `docs/compatibility.md` tells about other parts of MATLAB"
+            .to_owned(),
     })
 }
 

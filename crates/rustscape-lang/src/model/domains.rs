@@ -7,6 +7,7 @@ use rustscape_ir::{Domain, DomainBuilder, Expr, Shape};
 
 use super::attributes::Place;
 use super::elaborate::{Declaration, Elaborator, State};
+use super::equations::{Check, Relations};
 use super::foundation;
 use super::plan::{Variable, VariableClass};
 use super::report::{Outcome, Reported};
@@ -31,16 +32,17 @@ impl<'p> Elaborator<'_, 'p> {
             self.note(result);
         }
         for (placed, initial) in std::mem::take(&mut self.equations) {
-            let mut equations = Vec::new();
+            let mut found = Relations::default();
             let result =
-                self.within(0, placed.scope, |this| this.statement(placed.item, &mut equations));
+                self.within(0, placed.scope, |this| this.statement(placed.item, &mut found));
             self.note(result);
             if initial {
                 self.failed = true;
                 let span = super::definitions::statement_span(placed.item);
                 self.fail("misplaced", span, "a domain has no initial equations", "used here");
             }
-            self.plan.equations.extend(equations);
+            self.plan.equations.extend(found.equations);
+            self.plan.checks.extend(found.checks.into_iter().map(|check| (check, false)));
         }
         if self.failed {
             return Err(Reported);
@@ -105,7 +107,7 @@ impl<'p> Elaborator<'_, 'p> {
             return Err(self.fail("invalid-name", declaration.span, message, "has an index"));
         }
         match class {
-            MemberClass::Nodes => self.node(id, &declaration),
+            MemberClass::Nodes => self.nodes(id),
             MemberClass::Intermediates => Ok(Binding::Value(self.declared_value(&declaration)?.0)),
             MemberClass::Parameters => {
                 let (term, span) = self.declared_value(&declaration)?;
@@ -228,6 +230,9 @@ impl<'p> Elaborator<'_, 'p> {
         }
         for equation in &self.plan.equations {
             builder.equation(&equation.left, &equation.right)?;
+        }
+        for (Check { condition, message, action }, _) in &self.plan.checks {
+            builder.assert(condition, message, *action)?;
         }
         for (name, part) in bundle {
             builder.member(name, part.id)?;

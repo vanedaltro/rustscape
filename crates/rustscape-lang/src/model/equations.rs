@@ -1,39 +1,55 @@
 //! Equations.
 
-use rustscape_ir::{BinaryOp, Expr, ExprKind, Origin};
+use rustscape_ir::{Action, BinaryOp, Expr, ExprKind, Origin};
 use rustscape_units::Unit;
 
 use super::branching::Branches;
 use super::definitions::statement_span;
 use super::elaborate::Elaborator;
 use super::plan::Scalar;
-use super::report::{Outcome, Reported};
-use super::term::{Run, quantity, sizes};
-use super::unsupported;
+use super::report::Outcome;
+use super::term::{Run, quantity, sizes, truth};
 use crate::syntax::Span;
 use crate::syntax::ast::{Conditional, Equation, Statement};
 
+/// A condition that must hold.
+#[derive(Debug, Clone)]
+pub(super) struct Check {
+    pub condition: Expr,
+    pub message: String,
+    pub action: Action,
+}
+
+/// What statements say about the values of a model.
+#[derive(Debug, Default)]
+pub(super) struct Relations {
+    pub equations: Vec<Scalar>,
+    pub checks: Vec<Check>,
+}
+
 impl<'p> Elaborator<'_, 'p> {
     /// Adds the equations of a statement to `out`, one for each element.
-    pub fn statement(&mut self, statement: &'p Statement, out: &mut Vec<Scalar>) -> Outcome {
+    pub fn statement(&mut self, statement: &'p Statement, out: &mut Relations) -> Outcome {
         let span = statement_span(statement);
         match statement {
-            Statement::Equation(equation) => self.equation(equation, out),
+            Statement::Equation(equation) => self.equation(equation, &mut out.equations),
             Statement::Let(block) => {
                 let found = self.with_definitions(&block.definitions, |this| {
                     this.nested(span, |this| this.statements(&block.items))
                 })?;
-                out.extend(found);
+                out.equations.extend(found.equations);
+                out.checks.extend(found.checks);
                 Ok(())
             }
             Statement::If(conditional) => {
                 let found = self.nested(span, |this| this.conditional_equations(conditional))?;
-                out.extend(found);
+                out.equations.extend(found.equations);
+                out.checks.extend(found.checks);
                 Ok(())
             }
-            Statement::Assert(_) => {
-                self.not_yet(unsupported::ASSERTIONS, span);
-                Err(Reported)
+            Statement::Assert(assert) => {
+                out.checks.push(self.assertion(assert)?);
+                Ok(())
             }
             Statement::Expression(_) => {
                 let message = "this states no equation";
@@ -54,8 +70,8 @@ impl<'p> Elaborator<'_, 'p> {
     }
 
     /// All equations of a list. A mistake in one does not hide the others.
-    fn statements(&mut self, items: &'p [Statement]) -> Outcome<Vec<Scalar>> {
-        let mut found = Vec::new();
+    fn statements(&mut self, items: &'p [Statement]) -> Outcome<Relations> {
+        let mut found = Relations::default();
         let mut result = Ok(());
         for item in items {
             result = self.statement(item, &mut found).and(result);
@@ -103,19 +119,32 @@ impl<'p> Elaborator<'_, 'p> {
     fn conditional_equations(
         &mut self,
         conditional: &'p Conditional<Statement>,
-    ) -> Outcome<Vec<Scalar>> {
-        if conditional.elementwise {
-            self.not_yet(unsupported::ELEMENTWISE, conditional.span);
-            return Err(Reported);
-        }
+    ) -> Outcome<Relations> {
         let mut found = self.branches(conditional, Self::statements)?;
         self.check_counts(conditional, &found)?;
+        let mut result = Relations::default();
+        // A check counts only while its branch is chosen, so that none before
+        // it may be.
+        let mut before: Vec<Expr> = Vec::new();
+        for (condition, branch) in &mut found.used {
+            for mut check in branch.checks.drain(..) {
+                if let Some(condition) = &condition {
+                    check.condition = guarded(condition, &check.condition, false);
+                }
+                for earlier in before.iter().rev() {
+                    check.condition = guarded(earlier, &check.condition, true);
+                }
+                result.checks.push(check);
+            }
+            before.extend(condition.clone());
+        }
         let mut branches = found.used.drain(..).rev();
-        let Some((_, mut result)) = branches.next() else { return Ok(Vec::new()) };
+        let Some((_, last)) = branches.next() else { return Ok(result) };
+        result.equations = last.equations;
         for (condition, branch) in branches {
             let Some(condition) = condition else { continue };
-            let pairs = branch.into_iter().zip(result);
-            result = pairs.map(|(yes, no)| choose(&condition, yes, &no)).collect();
+            let pairs = branch.equations.into_iter().zip(result.equations);
+            result.equations = pairs.map(|(yes, no)| choose(&condition, yes, &no)).collect();
         }
         Ok(result)
     }
@@ -123,11 +152,11 @@ impl<'p> Elaborator<'_, 'p> {
     fn check_counts(
         &mut self,
         conditional: &Conditional<Statement>,
-        found: &Branches<Vec<Scalar>>,
+        found: &Branches<Relations>,
     ) -> Outcome {
         let used =
-            found.places.iter().zip(&found.used).map(|(place, (_, list))| (*place, list.len()));
-        let others = found.others.iter().map(|(place, list)| (*place, list.len()));
+            found.places.iter().zip(&found.used).map(|(p, (_, list))| (*p, list.equations.len()));
+        let others = found.others.iter().map(|(place, list)| (*place, list.equations.len()));
         let mut counts: Vec<(usize, usize)> = used.chain(others).collect();
         counts.sort_unstable();
         if counts.iter().all(|(_, count)| *count == counts[0].1) {
@@ -157,6 +186,15 @@ impl<'p> Elaborator<'_, 'p> {
 fn else_span(conditional: &Conditional<Statement>) -> Span {
     let first = conditional.otherwise.as_deref().and_then(|items| items.first());
     first.map_or(conditional.span, statement_span)
+}
+
+/// `check` where `condition` holds, or where it does not if `inverted`, and
+/// true elsewhere.
+pub(super) fn guarded(condition: &Expr, check: &Expr, inverted: bool) -> Expr {
+    let origin = check.origin();
+    let (yes, no) = (check.clone(), truth(true, origin));
+    let (yes, no) = if inverted { (no, yes) } else { (yes, no) };
+    Expr::new(ExprKind::Select(condition.clone(), yes, no), origin.clone())
 }
 
 /// The same expression at another place, where messages will point.

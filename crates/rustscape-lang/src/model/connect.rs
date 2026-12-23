@@ -7,13 +7,14 @@ use rustscape_units::Unit;
 
 use super::access::Thing;
 use super::elaborate::{Declaration, Elaborator, Placed};
+use super::equations::Relations;
+use super::objects::node_list;
 use super::parts::zeros;
 use super::plan::{End, Scalar};
 use super::report::{Attention, Outcome, Reported};
-use super::scope::{Binding, DomainMember, NodeValue, Scope};
+use super::scope::{Binding, NodeValue, Nodes, Scope};
 use super::session::Kind as Type;
 use super::term::{Run, Term, sizes};
-use super::unsupported;
 use crate::syntax::Span;
 use crate::syntax::ast::{self, Branch, Connect, ExprKind as Kind, MemberClass, Statement};
 use crate::value::Array;
@@ -51,13 +52,23 @@ impl<'p> Elaborator<'_, 'p> {
             self.note(result);
         }
         for (Placed { item, layer, scope }, initial) in self.equations.clone() {
-            let mut equations = Vec::new();
-            let result = self.within(layer, scope, |this| this.statement(item, &mut equations));
+            let mut found = Relations::default();
+            let result = self.within(layer, scope, |this| this.statement(item, &mut found));
             self.note(result);
             let list =
                 if initial { &mut self.plan.initial_equations } else { &mut self.plan.equations };
-            list.extend(equations);
+            list.extend(found.equations);
+            self.plan.checks.extend(found.checks.into_iter().map(|check| (check, initial)));
         }
+        for Placed { item, layer, scope } in std::mem::take(&mut self.clauses) {
+            let result = self.within(layer, scope, |this| this.when(item));
+            self.note(result);
+        }
+        for Placed { item, layer, scope } in std::mem::take(&mut self.charts) {
+            let result = self.within(layer, scope, |this| this.chart(item));
+            self.note(result);
+        }
+        self.start_values();
         for Placed { item, layer, scope } in self.connections.clone() {
             let result = self.within(layer, scope, |this| this.connect(item));
             self.note(result);
@@ -124,41 +135,26 @@ impl<'p> Elaborator<'_, 'p> {
             return Err(self.report(error.help("write `node.flow`, for example `p.i`")));
         };
         let thing = self.thing(object)?;
-        let Thing::Node(node) = thing else {
-            let message = "a branch ends at a flow of a node";
-            return Err(self.fail("misplaced", object.span, message, "is no node"));
-        };
-        let Some((at, domain)) = node.single().filter(|_| node.child.is_none()) else {
-            let message = "a branch ends at a single node of this component";
-            return Err(self.fail("misplaced", object.span, message, "is something else"));
-        };
-        let Some(DomainMember::Through(names, run)) = domain.members.get(&name.text) else {
-            let message = format!("domain `{}` has no flow `{}`", domain.name, name.text);
-            let mut flows: Vec<&str> = domain
-                .members
-                .iter()
-                .filter(|(_, member)| matches!(member, DomainMember::Through(..)))
-                .map(|(name, _)| name.as_str())
-                .collect();
-            flows.sort_unstable();
-            let error = self.error("unknown-name", name.span, message, "is no flow");
-            return Err(self.report(error.help(format!("it has: {}", flows.join(", ")))));
-        };
-        let ends = names.iter().map(|name| Some((at, name.clone()))).collect();
-        Ok(Some((ends, run.items.dims().to_vec())))
+        if let [nodes] = node_list(thing).unwrap_or_default().as_slice() {
+            return self.flows_of(nodes, object.span, name).map(Some);
+        }
+        let message = "a branch ends at a flow of a node";
+        Err(self.fail("misplaced", object.span, message, "is no node"))
     }
 
     /// `connect(a, b, ...)`
     fn connect(&mut self, connect: &'p Connect) -> Outcome {
-        let mut nodes: Vec<(NodeValue, Span)> = Vec::new();
+        let mut nodes: Vec<(Nodes, Span)> = Vec::new();
         let mut signals: Vec<Signal> = Vec::new();
         let (mut references, mut failed) = (0, false);
         for port in &connect.ports {
             match self.port(&port.value) {
                 Err(Reported) => failed = true,
-                Ok(None) => references += 1,
-                Ok(Some(Port::Node(node))) => nodes.push((node, port.value.span)),
-                Ok(Some(Port::Signal(signal))) => signals.push(signal),
+                Ok(Port::Reference) => references += 1,
+                Ok(Port::Nodes(list)) => {
+                    nodes.extend(list.into_iter().map(|found| (found, port.value.span)));
+                }
+                Ok(Port::Signals(list)) => signals.extend(list),
             }
         }
         if failed {
@@ -169,7 +165,7 @@ impl<'p> Elaborator<'_, 'p> {
             return Err(self.fail("argument-count", connect.span, message, "here"));
         }
         if signals.is_empty() {
-            return self.connect_nodes(&nodes, references > 0, connect.span);
+            return self.connect_arrays(&nodes, references > 0, connect.span);
         }
         if let Some((_, span)) = nodes.first() {
             let error = self
@@ -184,70 +180,109 @@ impl<'p> Elaborator<'_, 'p> {
         self.connect_signals(&signals)
     }
 
-    /// What an end of a connection refers to; nothing for the reference.
-    fn port(&mut self, expr: &'p ast::Expr) -> Outcome<Option<Port>> {
-        match &expr.kind {
-            Kind::Reference => return Ok(None),
-            Kind::Matrix(_) => {
-                self.not_yet(unsupported::NODE_ARRAYS, expr.span);
-                return Err(Reported);
-            }
-            _ => {}
+    /// What an end of a connection refers to. The members of an array of
+    /// components are ends of their own, unless brackets join them.
+    fn port(&mut self, expr: &'p ast::Expr) -> Outcome<Port> {
+        if matches!(expr.kind, Kind::Reference) {
+            return Ok(Port::Reference);
         }
         // Signals need the declaration behind them, not only their value.
-        let (inner, class) = match &expr.kind {
-            Kind::Field(object, name) => {
-                let thing = self.nested(object.span, |this| this.thing(object))?;
-                let Thing::Parts(parts) = thing else {
-                    let thing = self.field(thing, object.span, name)?;
-                    return self.node_port(thing, expr.span).map(Some);
-                };
-                let class =
-                    parts.items.first().and_then(|part| part.compiled.members.get(&name.text));
-                (true, class.map(|member| member.class))
-            }
-            Kind::Name(name) => (false, self.visible(name).map(|id| self.entries[id].class)),
-            Kind::Call(callee, _) => match &callee.kind {
-                Kind::Name(name) => (false, self.visible(name).map(|id| self.entries[id].class)),
-                Kind::Field(object, name) => {
-                    let thing = self.nested(object.span, |this| this.thing(object))?;
-                    let class = match &thing {
-                        Thing::Parts(parts) => parts
-                            .items
-                            .first()
-                            .and_then(|part| part.compiled.members.get(&name.text)),
-                        _ => None,
-                    };
-                    (true, class.map(|member| member.class))
-                }
-                _ => (false, None),
-            },
-            _ => (false, None),
-        };
-        let thing = self.thing(expr)?;
-        let signal = matches!(class, Some(MemberClass::Inputs | MemberClass::Outputs));
-        let (Some(class), true) = (class, signal) else {
-            return self.node_port(thing, expr.span).map(Some);
-        };
-        let term = self.term_of(thing, expr.span)?;
-        let run = self.run(&term, expr.span)?;
-        let (items, unit) = Run::clone(&run).into_numbers(&self.origin(expr.span));
-        Ok(Some(Port::Signal(Signal { inner, class, items, unit, span: expr.span })))
+        if !self.is_object(expr)
+            && let Some((inner, class)) = self.signal_class(expr)
+        {
+            return self.signal_port(expr, inner, class);
+        }
+        let thing = self.nested(expr.span, |this| this.thing(expr))?;
+        let whole = matches!(thing, Thing::Parts(_));
+        if let Some(nodes) = node_list(thing) {
+            return Ok(Port::Nodes(nodes));
+        }
+        let label = if whole { "is a whole component" } else { "is neither a node nor a signal" };
+        let message = "only nodes, inputs and outputs can be connected";
+        Err(self.fail("domain-mismatch", expr.span, message, label))
     }
 
-    fn node_port(&mut self, thing: Thing, span: Span) -> Outcome<Port> {
-        let label = match thing {
-            Thing::Node(node) => return Ok(Port::Node(node)),
-            Thing::Parts(_) => "is a whole component",
-            _ => "is neither a node nor a signal",
+    fn signal_port(
+        &mut self,
+        expr: &'p ast::Expr,
+        inner: bool,
+        class: MemberClass,
+    ) -> Outcome<Port> {
+        let terms = match self.thing(expr)? {
+            Thing::List(terms) => terms,
+            thing => vec![self.term_of(thing, expr.span)?],
         };
-        let message = "only nodes, inputs and outputs can be connected";
-        Err(self.fail("domain-mismatch", span, message, label))
+        let mut signals = Vec::with_capacity(terms.len());
+        for term in terms {
+            let run = self.run(&term, expr.span)?;
+            let (items, unit) = Run::clone(&run).into_numbers(&self.origin(expr.span));
+            signals.push(Signal { inner, class, items, unit, span: expr.span });
+        }
+        Ok(Port::Signals(signals))
+    }
+
+    /// Whether an expression consists of inputs or outputs, and which: of
+    /// parts (then the first is true) or of this component.
+    fn signal_class(&mut self, expr: &'p ast::Expr) -> Option<(bool, MemberClass)> {
+        let found = match &expr.kind {
+            Kind::Paren(inner) | Kind::Call(inner, _) => return self.signal_class(inner),
+            Kind::Matrix(rows) => {
+                let mut items = rows.iter().flatten();
+                let first = self.signal_class(items.next()?)?;
+                return items.all(|item| self.signal_class(item) == Some(first)).then_some(first);
+            }
+            Kind::Name(name) => (false, self.entries[self.visible(name)?].class),
+            Kind::Field(object, name) => {
+                let mut root = &**object;
+                while let Kind::Call(callee, _) = &root.kind {
+                    root = callee;
+                }
+                let Kind::Name(part) = &root.kind else { return None };
+                let id = self.visible(part)?;
+                let Binding::Parts(parts) = self.entry(id).ok()? else { return None };
+                (true, parts.items.first()?.compiled.members.get(&name.text)?.class)
+            }
+            _ => return None,
+        };
+        matches!(found.1, MemberClass::Inputs | MemberClass::Outputs).then_some(found)
+    }
+
+    /// Connects arrays of nodes element by element.
+    fn connect_arrays(&mut self, arrays: &[(Nodes, Span)], grounded: bool, span: Span) -> Outcome {
+        let Some(((first, first_span), others)) = arrays.split_first() else { return Ok(()) };
+        let count = first.items.len();
+        let line = |dims: &[usize]| dims.iter().filter(|size| **size != 1).count() <= 1;
+        for (other, other_span) in others {
+            let fits = other.dims == first.dims
+                || (other.items.len() == count && line(&first.dims) && line(&other.dims));
+            if !fits {
+                let (a, b) = (sizes(&first.dims), sizes(&other.dims));
+                let message = format!("sizes {a} and {b} do not match");
+                let error = self
+                    .error("size-mismatch", *other_span, message, format!("is {b}"))
+                    .at(&self.origin(*first_span), format!("is {a}"));
+                let help = "nodes are connected element by element; `repmat` or a loop can connect one \
+                            node to many";
+                return Err(self.report(error.help(help)));
+            }
+        }
+        if grounded && count != 1 {
+            let message = "the reference can be connected only to a single node";
+            let label = format!("has {count} nodes");
+            let error = self.error("size-mismatch", *first_span, message, label);
+            return Err(self.report(error.help("connect the elements in a loop")));
+        }
+        for position in 0..count {
+            let nodes: Vec<(&NodeValue, Span)> =
+                arrays.iter().map(|(nodes, span)| (&nodes.items[position], *span)).collect();
+            self.connect_nodes(&nodes, grounded, span)?;
+        }
+        Ok(())
     }
 
     fn connect_nodes(
         &mut self,
-        nodes: &[(NodeValue, Span)],
+        nodes: &[(&NodeValue, Span)],
         grounded: bool,
         span: Span,
     ) -> Outcome {
@@ -392,7 +427,9 @@ impl<'p> Elaborator<'_, 'p> {
     /// Finds out something without reporting why it may be impossible.
     fn quietly<T>(&mut self, step: impl FnOnce(&mut Self) -> Outcome<T>) -> Option<T> {
         let before = self.session.reports.attend(Attention::Nothing);
+        let idle = std::mem::replace(&mut self.idle, true);
         let result = step(self);
+        self.idle = idle;
         self.session.reports.attend(before);
         result.ok()
     }
@@ -506,9 +543,12 @@ impl<'p> Elaborator<'_, 'p> {
     }
 }
 
+/// What stands at one place of a connection.
 enum Port {
-    Node(NodeValue),
-    Signal(Signal),
+    Reference,
+    /// Several arrays of nodes that are connected to each other.
+    Nodes(Vec<Nodes>),
+    Signals(Vec<Signal>),
 }
 
 /// The domain of a node, or the part of a bundle that was selected.

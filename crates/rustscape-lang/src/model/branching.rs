@@ -8,7 +8,6 @@ use super::elaborate::Elaborator;
 use super::lowering::{Call, Operand};
 use super::report::{Outcome, Reported};
 use super::term::{Needs, Run, Term, Varies, union};
-use super::unsupported;
 use crate::syntax::Span;
 use crate::syntax::ast::{self, Conditional};
 use crate::value::{Array, Problem, Value};
@@ -108,7 +107,7 @@ impl<'p> Elaborator<'_, 'p> {
             }
             let (condition, holds) = match decision {
                 None | Some((Decision::Fixed(false), ..)) => {
-                    if let Ok(content) = self.unused(|this| evaluate(this, &clause.items)) {
+                    if let Ok(content) = self.dropped(|this| evaluate(this, &clause.items)) {
                         found.others.push((place, content));
                     }
                     continue;
@@ -147,7 +146,7 @@ impl<'p> Elaborator<'_, 'p> {
         let last = conditional.otherwise.as_deref().unwrap_or_default();
         let place = conditional.clauses.len();
         if decided || failed {
-            if let Ok(content) = self.unused(|this| evaluate(this, last)) {
+            if let Ok(content) = self.dropped(|this| evaluate(this, last)) {
                 found.others.push((place, content));
             }
         } else {
@@ -167,18 +166,21 @@ impl<'p> Elaborator<'_, 'p> {
         count: usize,
     ) -> Outcome<Vec<Term>> {
         if conditional.elementwise {
-            self.not_yet(unsupported::ELEMENTWISE, conditional.span);
-            return Err(Reported);
+            let choices = self.choices(conditional)?;
+            let branches = self.all_branches(conditional, |this, items| this.list(items, count))?;
+            if branches.iter().any(|terms| terms.len() != count) {
+                return Err(self.wrong_number(count, conditional.span));
+            }
+            return (0..count)
+                .map(|position| {
+                    let terms: Vec<&Term> = branches.iter().map(|b| &b[position]).collect();
+                    self.choose_elements(&choices, &terms, conditional.span)
+                })
+                .collect();
         }
         let mut found = self.branches(conditional, |this, items| this.list(items, count))?;
-        if let Some((_, terms)) = found.used.iter().find(|(_, terms)| terms.len() != count) {
-            let message = format!("{count} values are needed here, not {}", terms.len());
-            return Err(self.fail(
-                "argument-count",
-                conditional.span,
-                message,
-                "in this conditional",
-            ));
+        if found.used.iter().any(|(_, terms)| terms.len() != count) {
+            return Err(self.wrong_number(count, conditional.span));
         }
         if let [(None, _)] = found.used.as_slice() {
             // The choice is made; only the parameters behind it matter.
@@ -190,6 +192,12 @@ impl<'p> Elaborator<'_, 'p> {
                 .collect());
         }
         (0..count).map(|position| self.merge(&found, position, conditional.span)).collect()
+    }
+
+    fn wrong_number(&mut self, count: usize, span: Span) -> Reported {
+        let plural = if count == 1 { " is" } else { "s are" };
+        let message = format!("{count} value{plural} needed from each branch");
+        self.fail("argument-count", span, message, "in this conditional")
     }
 
     /// One value from the branches of a conditional.
