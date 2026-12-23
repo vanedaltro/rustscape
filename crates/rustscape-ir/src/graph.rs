@@ -1,6 +1,6 @@
 //! Expressions stored as a graph in which equal parts exist once.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +13,12 @@ macro_rules! ids {
         impl $name {
             pub(crate) fn new(index: usize) -> Self {
                 Self(compact(index))
+            }
+
+            /// Identifies the item at a position, which must exist.
+            #[must_use]
+            pub fn from_index(index: u32) -> Self {
+                Self(index)
             }
 
             /// Position in the list this identifies an item of.
@@ -372,8 +378,13 @@ impl Graph {
         self.insert(Op::Variable(id), shape)
     }
 
+    /// Adds the value of a parameter.
+    pub fn parameter(&mut self, id: ParameterId) -> ExprId {
+        self.insert(Op::Parameter(id), Shape::SCALAR)
+    }
+
     /// Adds the time derivative of a variable or across variable.
-    pub(crate) fn derivative(&mut self, atom: ExprId) -> ExprId {
+    pub fn derivative(&mut self, atom: ExprId) -> ExprId {
         self.compute(Op::Derivative(atom))
     }
 
@@ -446,14 +457,17 @@ impl Graph {
     /// Every expression needed to compute `roots`, operands first.
     #[must_use]
     pub fn reachable(&self, roots: &[ExprId]) -> Vec<ExprId> {
-        let mut seen = vec![false; self.entries.len()];
+        // Costs only as much as the part that is reached, not the whole graph.
+        let mut seen = HashSet::new();
         let mut pending = roots.to_vec();
         while let Some(id) = pending.pop() {
-            if !std::mem::replace(&mut seen[id.index()], true) {
+            if seen.insert(id) {
                 pending.extend(self.op(id).operands());
             }
         }
-        seen.iter().enumerate().filter(|(_, seen)| **seen).map(|(i, _)| ExprId::new(i)).collect()
+        let mut order: Vec<ExprId> = seen.into_iter().collect();
+        order.sort_unstable();
+        order
     }
 
     /// Splits an expression into one scalar expression for each element, in
@@ -519,6 +533,52 @@ impl Graph {
                 self.binary(BinaryOp::Add, left, right)
             }
         }
+    }
+
+    /// Copies `roots` and everything they need from `source`, changing entries
+    /// on the way. `change` receives each operation with its operands already
+    /// copied, and may return a replacement. Returns the new roots.
+    pub fn rewrite_from(
+        &mut self,
+        source: &Self,
+        roots: &[ExprId],
+        change: impl FnMut(&mut Self, &Op, ExprId) -> Option<ExprId>,
+    ) -> Vec<ExprId> {
+        let entries = source
+            .reachable(roots)
+            .into_iter()
+            .map(|id| (id, source.entries[id.index()].clone()))
+            .collect();
+        self.rewrite_entries(entries, roots, change)
+    }
+
+    /// Like [`Graph::rewrite_from`], within one graph.
+    pub fn rewrite(
+        &mut self,
+        roots: &[ExprId],
+        change: impl FnMut(&mut Self, &Op, ExprId) -> Option<ExprId>,
+    ) -> Vec<ExprId> {
+        let entries = self
+            .reachable(roots)
+            .into_iter()
+            .map(|id| (id, self.entries[id.index()].clone()))
+            .collect();
+        self.rewrite_entries(entries, roots, change)
+    }
+
+    fn rewrite_entries(
+        &mut self,
+        entries: Vec<(ExprId, (Op, Shape))>,
+        roots: &[ExprId],
+        mut change: impl FnMut(&mut Self, &Op, ExprId) -> Option<ExprId>,
+    ) -> Vec<ExprId> {
+        let mut map: HashMap<ExprId, ExprId> = HashMap::with_capacity(entries.len());
+        for (id, (op, shape)) in entries {
+            let op = op.map_operands(|operand| map[&operand]);
+            let copy = change(self, &op, id).unwrap_or_else(|| self.insert(op, shape));
+            map.insert(id, copy);
+        }
+        roots.iter().map(|root| map[root]).collect()
     }
 
     /// Copies all of `source` into this graph. `replace` may substitute atoms;

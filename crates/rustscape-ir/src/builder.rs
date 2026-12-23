@@ -1,5 +1,7 @@
 //! Builds domains and components from Rust.
 
+use std::collections::HashMap;
+
 use rustscape_units::{Dimension, Ratio, Temperature, Unit};
 
 use crate::diagnostic::{Diagnostic, Origin};
@@ -212,6 +214,7 @@ impl<'a> DomainBuilder<'a> {
 pub struct ComponentBuilder<'a> {
     library: &'a Library,
     component: Component,
+    names: HashMap<String, Origin>,
 }
 
 fn names(component: &Component) -> impl Iterator<Item = (&str, &Origin)> {
@@ -256,6 +259,7 @@ fn declare_parameter(
         name: name.to_owned(),
         unit,
         value,
+        structural: false,
         origin: origin.clone(),
     });
     Expr::new(ExprKind::Parameter(id), origin)
@@ -278,11 +282,16 @@ impl<'a> ComponentBuilder<'a> {
     #[must_use]
     #[track_caller]
     pub fn new(library: &'a Library, name: &str) -> Self {
-        Self { library, component: Component::new(name, Origin::caller()) }
+        let component = Component::new(name, Origin::caller());
+        Self { library, component, names: HashMap::new() }
     }
 
-    fn check_new(&self, name: &str, origin: &Origin) -> Built<()> {
-        check_name(name, origin, names(&self.component))
+    /// Checks a new name and reserves it.
+    fn check_new(&mut self, name: &str, origin: &Origin) -> Built<()> {
+        let existing = self.names.get_key_value(name);
+        check_name(name, origin, existing.map(|(name, at)| (name.as_str(), at)).into_iter())?;
+        self.names.insert(name.to_owned(), origin.clone());
+        Ok(())
     }
 
     /// Adds a parameter with a default value.
@@ -313,6 +322,21 @@ impl<'a> ComponentBuilder<'a> {
         let unit = parse_unit(self.library, unit, &origin)?;
         let value = self.fixed(&default.into(), &unit, &origin)?;
         Ok(declare_parameter(&mut self.component, name, unit, Some(value), origin))
+    }
+
+    /// Adds a parameter that decides the shape of the model, such as an array
+    /// size. It cannot be changed after compilation.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the name or unit is invalid.
+    #[track_caller]
+    pub fn structural_parameter(&mut self, name: &str, default: f64, unit: &str) -> Built<Expr> {
+        let parameter = self.parameter(name, default, unit)?;
+        if let Some(last) = self.component.parameters.last_mut() {
+            last.structural = true;
+        }
+        Ok(parameter)
     }
 
     /// Adds a parameter that every user of the component must set.

@@ -1,7 +1,8 @@
 //! Open multi-domain physical simulation engine.
 //!
-//! Models can be described and expanded into equations. Solving them arrives
-//! in later changes described in `ROADMAP.md`.
+//! Models can be described, expanded into equations and prepared for solving
+//! with [`compiler`]. Solving them arrives in later changes described in
+//! `ROADMAP.md`.
 //!
 //! # An RC circuit
 //!
@@ -78,5 +79,6 @@
 //! # Ok::<(), rustscape::Diagnostic>(())
 //! ```
 
+pub use rustscape_compile as compiler;
 pub use rustscape_ir::*;
 pub use rustscape_units as units;

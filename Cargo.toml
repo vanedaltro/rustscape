@@ -13,6 +13,7 @@ repository = "https://github.com/vanedaltro/rustscape"
 [workspace.dependencies]
 csv = "1.4"
 proptest = { version = "1", default-features = false, features = ["std"] }
+rustscape-compile = { version = "0.0.0", path = "crates/rustscape-compile" }
 rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-units = { version = "0.0.0", path = "crates/rustscape-units" }
 serde = { version = "1.0", features = ["derive", "rc"] }
@@ -28,3 +29,7 @@ all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 # Tests compare exact values on purpose.
 float_cmp = "allow"
+
+# The tests simulate whole models, which takes long without optimisation.
+[profile.test]
+opt-level = 1

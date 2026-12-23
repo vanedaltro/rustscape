@@ -1,0 +1,429 @@
+//! Index reduction and the choice of states.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use rustscape_ir::{
+    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Severity,
+};
+
+use crate::fold::{binary, simplify};
+use crate::scalar::{Point, Scalar, SymbolId, SymbolKind, Symbols};
+use crate::structure::{Incidence, Matching};
+
+/// Differentiating an equation more often than this means that the model is
+/// singular in a way the structure does not show.
+const MAX_ORDER: u32 = 30;
+
+/// An equation, possibly the time derivative of another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Reduced {
+    pub scalar: Scalar,
+    /// How many times the model equation was differentiated.
+    pub order: u32,
+    /// The time derivative of this equation, if it was needed.
+    pub next: Option<usize>,
+    pub unknowns: Vec<SymbolId>,
+}
+
+/// A row of the matrix that decides which derivatives can be computed from
+/// differentiated constraints.
+#[derive(Debug, Clone, PartialEq)]
+struct Row {
+    order: u32,
+    entries: Vec<(SymbolId, ExprId)>,
+    /// Typical size of the entries.
+    size: f64,
+}
+
+/// How a system avoids drifting away from its constraints.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Selection {
+    /// These derivatives are computed from differentiated constraints instead
+    /// of being integrated. All constraints hold at every step.
+    Dummies(BTreeSet<SymbolId>),
+    /// Everything is integrated and must be moved back onto the constraints
+    /// after each step. Used where no valid choice of states exists.
+    Projection,
+}
+
+/// A structurally solvable system before states are chosen.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Index {
+    pub equations: Vec<Reduced>,
+    /// The highest derivative of each remaining unknown.
+    pub highest: Vec<SymbolId>,
+    /// Constraint rows of each block that has any.
+    constraints: Vec<Vec<Row>>,
+}
+
+/// The time derivative of an expression.
+fn total_derivative(
+    graph: &mut Graph,
+    symbols: &mut Symbols,
+    hosts: &[HostFunction],
+    root: ExprId,
+    notes: &mut Vec<Diagnostic>,
+) -> Result<ExprId, Diagnostic> {
+    let mut atoms = Vec::new();
+    for id in graph.reachable(&[root]) {
+        let Some(symbol) = SymbolId::of(graph.op(id)) else { continue };
+        match symbols.get(symbol).kind {
+            SymbolKind::Unknown => atoms.push((id, Some(symbol))),
+            SymbolKind::Discrete => {}
+            SymbolKind::External => {
+                return Err(Diagnostic::new(
+                    Severity::Error,
+                    "this model needs the time derivative of a delayed or shaped signal",
+                )
+                .help("avoid using the signal directly in a constraint between states"));
+            }
+        }
+    }
+    atoms.push((graph.time(), None));
+    let mut sum = graph.constant(0.0);
+    for (atom, symbol) in atoms {
+        let slope = graph.differentiate(root, atom, hosts, DEFAULT_SIZE_LIMIT)?;
+        notes.extend(slope.notes);
+        let Some(mut term) = slope.expression else { continue };
+        if let Some(symbol) = symbol {
+            let rate = symbols.derivative(symbol).expr(graph);
+            term = binary(graph, BinaryOp::Multiply, term, rate);
+        }
+        sum = binary(graph, BinaryOp::Add, sum, term);
+    }
+    Ok(graph.rewrite(&[sum], |graph, op, _| simplify(graph, op))[0])
+}
+
+impl Index {
+    /// Differentiates constraints with Pantelides' algorithm until the highest
+    /// derivatives can all be determined.
+    ///
+    /// The equations must be matchable when derivatives count as the unknown
+    /// they belong to. `nominal` gives the typical size of each base symbol.
+    #[allow(clippy::too_many_arguments)]
+    pub fn reduce(
+        graph: &mut Graph,
+        symbols: &mut Symbols,
+        hosts: &[HostFunction],
+        equations: Vec<Scalar>,
+        bases: &[SymbolId],
+        nominal: &impl Fn(SymbolId) -> f64,
+        parameters: &[f64],
+        notes: &mut Vec<Diagnostic>,
+    ) -> Result<Self, Diagnostic> {
+        let mut equations: Vec<Reduced> = equations
+            .into_iter()
+            .map(|scalar| {
+                let unknowns = symbols.unknowns(graph, scalar.residual);
+                Reduced { scalar, order: 0, next: None, unknowns }
+            })
+            .collect();
+        let mut highest: HashMap<SymbolId, SymbolId> = bases.iter().map(|b| (*b, *b)).collect();
+        for &unknown in equations.iter().flat_map(|e| &e.unknowns) {
+            let top = highest.entry(symbols.base(unknown)).or_insert(unknown);
+            if symbols.get(unknown).order > symbols.get(*top).order {
+                *top = unknown;
+            }
+        }
+
+        // Most equations need no differentiation and are matched at once.
+        let columns: Vec<SymbolId> = bases.iter().map(|b| highest[b]).collect();
+        let position: HashMap<SymbolId, usize> =
+            columns.iter().enumerate().map(|(i, s)| (*s, i)).collect();
+        let rows = equations
+            .iter()
+            .map(|e| e.unknowns.iter().filter_map(|u| position.get(u).copied()).collect())
+            .collect();
+        let start = Incidence { rows, columns: columns.len() }.matching();
+        let mut matched: HashMap<SymbolId, usize> = start
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(row, column)| column.map(|column| (columns[column], row)))
+            .collect();
+
+        for first in (0..equations.len()).filter(|row| start.rows[*row].is_none()) {
+            let mut row = first;
+            loop {
+                let (rows, unknowns, end) = search(&equations, symbols, &highest, &matched, row);
+                if let Some(path) = end {
+                    for (equation, unknown) in path {
+                        matched.insert(unknown, equation);
+                    }
+                    break;
+                }
+                if equations[row].order >= MAX_ORDER {
+                    return Err(Diagnostic::new(
+                        Severity::Error,
+                        "these equations cannot be solved however often they are differentiated",
+                    ));
+                }
+                for &unknown in &unknowns {
+                    let rate = symbols.derivative(unknown);
+                    highest.insert(symbols.base(unknown), rate);
+                }
+                for &equation in &rows {
+                    let Reduced { scalar, order, .. } = equations[equation];
+                    let residual = total_derivative(graph, symbols, hosts, scalar.residual, notes)?;
+                    equations[equation].next = Some(equations.len());
+                    equations.push(Reduced {
+                        scalar: Scalar { residual, ..scalar },
+                        order: order + 1,
+                        next: None,
+                        unknowns: symbols.unknowns(graph, residual),
+                    });
+                }
+                for unknown in unknowns {
+                    if let Some(equation) = matched.remove(&unknown) {
+                        let rate = symbols.derivative(unknown);
+                        matched.insert(rate, equations[equation].next.unwrap_or(equation));
+                    }
+                }
+                row = equations[row].next.unwrap_or(row);
+            }
+        }
+        let highest: Vec<SymbolId> = bases.iter().map(|b| highest[b]).collect();
+        let mut index = Self { equations, highest, constraints: Vec::new() };
+        index.collect_constraints(graph, symbols, hosts, &matched, nominal, parameters, notes)?;
+        Ok(index)
+    }
+
+    /// Positions of the equations that determine the highest derivatives.
+    pub fn top(&self) -> Vec<usize> {
+        (0..self.equations.len()).filter(|e| self.equations[*e].next.is_none()).collect()
+    }
+
+    /// Finds the matrix entries needed to choose states, block by block.
+    #[allow(clippy::too_many_arguments)]
+    fn collect_constraints(
+        &mut self,
+        graph: &mut Graph,
+        symbols: &Symbols,
+        hosts: &[HostFunction],
+        matched: &HashMap<SymbolId, usize>,
+        nominal: &impl Fn(SymbolId) -> f64,
+        parameters: &[f64],
+        notes: &mut Vec<Diagnostic>,
+    ) -> Result<(), Diagnostic> {
+        if self.equations.iter().all(|e| e.next.is_none()) {
+            return Ok(());
+        }
+        let top = self.top();
+        let row_of: HashMap<usize, usize> = top.iter().enumerate().map(|(i, e)| (*e, i)).collect();
+        let column_of: HashMap<SymbolId, usize> =
+            self.highest.iter().enumerate().map(|(i, s)| (*s, i)).collect();
+        let rows = top
+            .iter()
+            .map(|e| {
+                let unknowns = &self.equations[*e].unknowns;
+                unknowns.iter().filter_map(|u| column_of.get(u).copied()).collect()
+            })
+            .collect();
+        let incidence = Incidence { rows, columns: self.highest.len() };
+        let mut pairs =
+            Matching { rows: vec![None; top.len()], columns: vec![None; self.highest.len()] };
+        for (unknown, equation) in matched {
+            if let (Some(&row), Some(&column)) = (row_of.get(equation), column_of.get(unknown)) {
+                pairs.rows[row] = Some(column);
+                pairs.columns[column] = Some(row);
+            }
+        }
+        let point = generic_point(symbols, nominal);
+        let point = Point { time: 0.1, symbols: &point, parameters, host: None };
+        for block in incidence.blocks(&pairs) {
+            let mut list = Vec::new();
+            for &row in &block {
+                let equation = &self.equations[top[row]];
+                if equation.order == 0 {
+                    continue;
+                }
+                let mut entries = Vec::new();
+                for &column in &block {
+                    let unknown = self.highest[column_for(&pairs, column)];
+                    if !equation.unknowns.contains(&unknown) {
+                        continue;
+                    }
+                    let atom = unknown.expr(graph);
+                    let slope = graph.differentiate(
+                        equation.scalar.residual,
+                        atom,
+                        hosts,
+                        DEFAULT_SIZE_LIMIT,
+                    )?;
+                    notes.extend(slope.notes);
+                    entries.extend(slope.expression.map(|slope| (unknown, slope)));
+                }
+                let size = entries
+                    .iter()
+                    .map(|(u, slope)| graph.evaluate(*slope, &point) * nominal(symbols.base(*u)))
+                    .filter(|size| size.is_finite())
+                    .fold(0.0, |largest: f64, size| largest.max(size.abs()));
+                let size = if size > 0.0 { size } else { 1.0 };
+                list.push(Row { order: equation.order, entries, size });
+            }
+            if !list.is_empty() {
+                self.constraints.push(list);
+            }
+        }
+        Ok(())
+    }
+
+    /// Chooses states at a point. Returns the choice and how far it is from
+    /// being singular, or `None` if every choice is closer than `tolerance`.
+    pub fn choose(
+        &self,
+        graph: &Graph,
+        symbols: &Symbols,
+        point: &Point,
+        weight: &impl Fn(SymbolId) -> f64,
+        tolerance: f64,
+    ) -> Option<(BTreeSet<SymbolId>, f64)> {
+        self.pivot(graph, symbols, point, weight, tolerance, None)
+    }
+
+    /// How far an earlier choice is from being singular at a point.
+    pub fn quality(
+        &self,
+        graph: &Graph,
+        symbols: &Symbols,
+        point: &Point,
+        weight: &impl Fn(SymbolId) -> f64,
+        chosen: &BTreeSet<SymbolId>,
+    ) -> f64 {
+        self.pivot(graph, symbols, point, weight, 0.0, Some(chosen)).map_or(0.0, |(_, q)| q)
+    }
+
+    /// Eliminates the constraint rows, taking the largest entry of each as the
+    /// derivative it determines. Lower orders of the same constraint have the
+    /// same entries, one derivative down.
+    fn pivot(
+        &self,
+        graph: &Graph,
+        symbols: &Symbols,
+        point: &Point,
+        weight: &impl Fn(SymbolId) -> f64,
+        tolerance: f64,
+        allowed: Option<&BTreeSet<SymbolId>>,
+    ) -> Option<(BTreeSet<SymbolId>, f64)> {
+        let mut dummies = BTreeSet::new();
+        let mut quality = f64::INFINITY;
+        for block in &self.constraints {
+            let mut rows: Vec<(u32, BTreeMap<SymbolId, f64>)> = Vec::new();
+            for row in block {
+                let slopes: Vec<ExprId> = row.entries.iter().map(|(_, slope)| *slope).collect();
+                let values = graph.evaluate_all(&slopes, point);
+                let entries = row.entries.iter().zip(values).map(|((unknown, _), value)| {
+                    let base = symbols.base(*unknown);
+                    // An entry that cannot be evaluated here is taken to be
+                    // of typical size.
+                    let value = value * weight(base) / row.size;
+                    (*unknown, if value.is_finite() { value } else { 1.0 })
+                });
+                rows.push((row.order, entries.collect()));
+            }
+            // Symbols still available at this level, by highest derivative.
+            let mut available: Option<BTreeSet<SymbolId>> = None;
+            let mut level = 0;
+            while rows.iter().any(|(order, _)| *order > level) {
+                let mut taken: Vec<(SymbolId, BTreeMap<SymbolId, f64>)> = Vec::new();
+                for (_, row) in rows.iter().filter(|(order, _)| *order > level) {
+                    let mut row = row.clone();
+                    for (pivot, other) in &taken {
+                        let Some(factor) = row.remove(pivot) else { continue };
+                        let factor = factor / other[pivot];
+                        for (unknown, value) in other {
+                            if unknown != pivot {
+                                *row.entry(*unknown).or_insert(0.0) -= factor * value;
+                            }
+                        }
+                    }
+                    let mut best: Option<(SymbolId, f64)> = None;
+                    for (unknown, value) in &row {
+                        let lowered = lower(symbols, *unknown, level);
+                        let open = available.as_ref().is_none_or(|a| a.contains(unknown))
+                            && lowered.is_some_and(|l| {
+                                symbols.get(l).order > 0 && allowed.is_none_or(|a| a.contains(&l))
+                            });
+                        if open && best.is_none_or(|(_, size)| value.abs() > size) {
+                            best = Some((*unknown, value.abs()));
+                        }
+                    }
+                    let (pivot, size) = best?;
+                    if size <= tolerance {
+                        return None;
+                    }
+                    quality = quality.min(size);
+                    taken.push((pivot, row));
+                }
+                for (pivot, _) in &taken {
+                    dummies.extend(lower(symbols, *pivot, level));
+                }
+                available = Some(taken.into_iter().map(|(pivot, _)| pivot).collect());
+                level += 1;
+            }
+        }
+        Some((dummies, quality))
+    }
+}
+
+/// The symbol `steps` derivatives below another.
+fn lower(symbols: &Symbols, symbol: SymbolId, steps: u32) -> Option<SymbolId> {
+    let order = symbols.get(symbol).order.checked_sub(steps)?;
+    (0..order).try_fold(symbols.base(symbol), |id, _| symbols.next(id))
+}
+
+fn column_for(pairs: &Matching, row: usize) -> usize {
+    pairs.rows[row].unwrap_or(row)
+}
+
+/// Looks for an unmatched highest derivative that `start` can use, possibly by
+/// giving matched equations other partners. Returns the visited equations and
+/// unknowns, and the new pairs if the search succeeds.
+#[allow(clippy::type_complexity)]
+fn search(
+    equations: &[Reduced],
+    symbols: &Symbols,
+    highest: &HashMap<SymbolId, SymbolId>,
+    matched: &HashMap<SymbolId, usize>,
+    start: usize,
+) -> (Vec<usize>, Vec<SymbolId>, Option<Vec<(usize, SymbolId)>>) {
+    let mut rows = vec![start];
+    let mut unknowns = Vec::new();
+    // The unknown through which each equation was reached, and from where.
+    let mut parent: HashMap<usize, (usize, SymbolId)> = HashMap::new();
+    let mut seen: BTreeSet<SymbolId> = BTreeSet::new();
+    let mut position = 0;
+    while let Some(&row) = rows.get(position) {
+        position += 1;
+        for &unknown in &equations[row].unknowns {
+            if highest[&symbols.base(unknown)] != unknown || !seen.insert(unknown) {
+                continue;
+            }
+            unknowns.push(unknown);
+            let Some(&other) = matched.get(&unknown) else {
+                let mut path = vec![(row, unknown)];
+                let mut at = row;
+                while let Some(&(previous, unknown)) = parent.get(&at) {
+                    path.push((previous, unknown));
+                    at = previous;
+                }
+                return (rows, unknowns, Some(path));
+            };
+            parent.insert(other, (row, unknown));
+            rows.push(other);
+        }
+    }
+    (rows, unknowns, None)
+}
+
+/// Values of typical size with no special relation to each other, so that
+/// nothing cancels by accident.
+pub(crate) fn generic_point(symbols: &Symbols, nominal: &impl Fn(SymbolId) -> f64) -> Vec<f64> {
+    let mut fraction = 0.0_f64;
+    (0..symbols.list.len())
+        .map(|index| {
+            fraction = (fraction + 0.618_033_988_749_894_9).fract();
+            nominal(symbols.base(SymbolId::new(index))) * (0.6 + 0.4 * fraction)
+        })
+        .collect()
+}

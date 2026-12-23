@@ -1,6 +1,6 @@
 //! Turns a hierarchy of components into one system of equations.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::diagnostic::{Diagnostic, Origin};
 use crate::graph::{
@@ -200,7 +200,8 @@ impl<'a> Flattener<'a> {
                 }
             }
         }
-        let grounded: Vec<usize> = grounded.into_iter().map(|slot| networks.find(slot)).collect();
+        let grounded: BTreeSet<usize> =
+            grounded.into_iter().map(|slot| networks.find(slot)).collect();
         let mut floating: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for slot in 0..self.slots.len() {
             let network = networks.find(slot);
@@ -306,6 +307,7 @@ impl<'a> Flattener<'a> {
                     name: format!("{name}.{}", parameter.name),
                     unit: parameter.unit.clone(),
                     value,
+                    structural: false,
                     origin: (*origin).clone(),
                 });
             }
@@ -430,7 +432,7 @@ impl<'a> Flattener<'a> {
     /// Adds conservation and domain equations for each connection point.
     fn connection_equations(&mut self, across: &[usize], domain_parameters: &[usize]) {
         // For each point and through variable: port names and inward flows.
-        let mut flows: BTreeMap<(usize, u32), (Vec<String>, Vec<ExprId>)> = BTreeMap::new();
+        let mut flows: BTreeMap<(usize, u32), (BTreeSet<usize>, Vec<ExprId>)> = BTreeMap::new();
         for index in 0..self.instances.len() {
             let instance = &self.instances[index];
             for branch in &instance.component.branches {
@@ -442,15 +444,14 @@ impl<'a> Flattener<'a> {
                     let Some(at) = end else { continue };
                     let slot = self.slot(index, at);
                     let point = self.points.find(slot);
-                    let (names, terms) = flows.entry((point, branch.through)).or_default();
-                    if !names.contains(&self.slots[slot].name) {
-                        names.push(self.slots[slot].name.clone());
-                    }
+                    let (ports, terms) = flows.entry((point, branch.through)).or_default();
+                    ports.insert(slot);
                     terms.push(flow);
                 }
             }
         }
-        for ((point, through), (from, terms)) in flows {
+        for ((point, through), (ports, terms)) in flows {
+            let from = ports.into_iter().map(|slot| self.slots[slot].name.clone()).collect();
             let Slot { name, domain, .. } = &self.slots[point];
             let residual = self.model.graph.sum(&terms);
             let reason = format!("conservation of {}", domain.through[through as usize].name);

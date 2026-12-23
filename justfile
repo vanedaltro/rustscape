@@ -52,6 +52,11 @@ clean:
 run bin=default_bin *args:
     cargo run --locked --package {{ bin }} -- {{ args }}
 
+# Measure how compile time grows with model size
+[group('run')]
+bench:
+    cargo bench --locked --package rustscape-compile --bench ladder
+
 # Open a binary in the debugger
 [group('run')]
 [unix]

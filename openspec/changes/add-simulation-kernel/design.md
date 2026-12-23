@@ -29,3 +29,4 @@ Depends on `add-dae-compiler`. `diffsol` is a capable MIT-licensed Rust solver, 
 - [Writing a DAE solver is hard to get right] → order-of-convergence tests and comparison with IDA on published test problems.
 - [Sparse LU slower than KLU on circuits] → the trait permits an optional KLU backend, off by default because of its LGPL licence.
 - [Chattering events] → minimum-interval detection with a diagnostic naming the condition.
+- [A step jumps over the zone where the compiler switches to projection, and the solution leaves a singular point the wrong way without an error] → call `System::reselect` within steps and shorten a step that crosses the zone.

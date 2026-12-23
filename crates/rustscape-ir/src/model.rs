@@ -123,6 +123,9 @@ pub struct Parameter {
     pub unit: Unit,
     /// Value in terms of other parameters, or `None` if one must be given.
     pub value: Option<ExprId>,
+    /// Whether it decides the shape of the model, such as an array size, so
+    /// that it cannot change after compilation.
+    pub structural: bool,
     /// Where it was declared.
     pub origin: Origin,
 }

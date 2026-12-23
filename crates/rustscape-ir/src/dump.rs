@@ -5,7 +5,9 @@ use std::fmt::{self, Write as _};
 
 use crate::diagnostic::Origin;
 use crate::graph::{BinaryOp, ExprId, Op, Shape, UnaryOp};
-use crate::model::{Direction, Model, Operator, Priority, Trigger, Variable, VariableKind};
+use crate::model::{
+    Direction, Equation, Model, Operator, Priority, Trigger, Variable, VariableKind,
+};
 
 /// Nesting after which a part is written on its own line.
 const MAX_DEPTH: usize = 40;
@@ -24,6 +26,19 @@ impl Model {
         // Writing to a string cannot fail.
         let _ = printer.write(&mut out);
         out
+    }
+
+    /// Writes one equation as text, or `None` if it is too long to be useful
+    /// in a message.
+    #[must_use]
+    pub fn equation_text(&self, equation: &Equation) -> Option<String> {
+        if self.graph.reachable(&[equation.residual]).len() > 40 {
+            return None;
+        }
+        let printer = Printer { model: self, names: HashMap::new() };
+        let (left, right) = self.sides(equation);
+        let right = right.map_or_else(|| "0".to_owned(), |right| printer.text(right));
+        Some(format!("{} = {right}", printer.text(left)))
     }
 
     /// Every expression the model uses directly, in a fixed order.

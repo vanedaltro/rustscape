@@ -1,0 +1,21 @@
+[package]
+name = "rustscape-compile"
+description = "Structural analysis, index reduction and simplification for rustscape"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustscape-ir.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[[bench]]
+name = "ladder"
+harness = false
+
+[lints]
+workspace = true

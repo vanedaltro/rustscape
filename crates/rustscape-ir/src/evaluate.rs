@@ -1,5 +1,7 @@
 //! A reference evaluator, used by tests and for constant values.
 
+use std::collections::HashMap;
+
 use crate::graph::{BinaryOp, ExprId, Graph, HostId, Op, UnaryOp};
 
 /// A number type expressions can be evaluated with.
@@ -111,6 +113,30 @@ pub trait Environment<T> {
     fn call(&self, host: HostId, arguments: &[T]) -> T;
 }
 
+/// Values computed so far.
+enum Memo<T> {
+    Table(Vec<Option<T>>),
+    Map(HashMap<ExprId, T>),
+}
+
+impl<T: Copy> Memo<T> {
+    fn get(&self, id: ExprId) -> Option<T> {
+        match self {
+            Self::Table(table) => table[id.index()],
+            Self::Map(map) => map.get(&id).copied(),
+        }
+    }
+
+    fn set(&mut self, id: ExprId, value: T) {
+        match self {
+            Self::Table(table) => table[id.index()] = Some(value),
+            Self::Map(map) => {
+                map.insert(id, value);
+            }
+        }
+    }
+}
+
 impl Graph {
     /// Evaluates a scalar expression.
     ///
@@ -121,31 +147,54 @@ impl Graph {
     /// Panics if the expression contains array operations; split it with
     /// [`Graph::elements`] first.
     pub fn evaluate<T: Number>(&self, root: ExprId, environment: &impl Environment<T>) -> T {
-        let mut values: Vec<Option<T>> = vec![None; root.index() + 1];
-        let mut pending = vec![root];
-        while let Some(&id) = pending.last() {
-            if values[id.index()].is_none() {
-                match self.step(id, &values, environment) {
-                    Ok(value) => values[id.index()] = Some(value),
-                    Err(needed) => {
-                        pending.push(needed);
-                        continue;
+        self.evaluate_all(&[root], environment)[0]
+    }
+
+    /// Evaluates several scalar expressions, computing shared parts once.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an expression contains array operations; split it with
+    /// [`Graph::elements`] first.
+    pub fn evaluate_all<T: Number>(
+        &self,
+        roots: &[ExprId],
+        environment: &impl Environment<T>,
+    ) -> Vec<T> {
+        let size = roots.iter().map(|root| root.index() + 1).max().unwrap_or(0);
+        // A table is faster, but would dominate for a few roots of a large graph.
+        let mut values = if size <= 1024 || roots.len() * 64 >= size {
+            Memo::Table(vec![None; size])
+        } else {
+            Memo::Map(HashMap::new())
+        };
+        let mut pending = Vec::new();
+        for &root in roots {
+            pending.push(root);
+            while let Some(&id) = pending.last() {
+                if values.get(id).is_none() {
+                    match self.step(id, &values, environment) {
+                        Ok(value) => values.set(id, value),
+                        Err(needed) => {
+                            pending.push(needed);
+                            continue;
+                        }
                     }
                 }
+                pending.pop();
             }
-            pending.pop();
         }
-        values[root.index()].expect("the root was evaluated")
+        roots.iter().map(|root| values.get(*root).expect("every root was evaluated")).collect()
     }
 
     /// Computes one entry, or returns an operand that is needed first.
     fn step<T: Number>(
         &self,
         id: ExprId,
-        values: &[Option<T>],
+        values: &Memo<T>,
         environment: &impl Environment<T>,
     ) -> Result<T, ExprId> {
-        let get = |id: ExprId| values[id.index()].ok_or(id);
+        let get = |id: ExprId| values.get(id).ok_or(id);
         match self.op(id) {
             Op::Constant(bits) => Ok(T::from_f64(f64::from_bits(*bits))),
             Op::Unary(op, a) => Ok(get(*a)?.unary(*op)),
