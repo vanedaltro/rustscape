@@ -124,7 +124,8 @@ fn exercise(name: &str, text: &str) {
                     ));
                 }
                 Err(errors) => {
-                    assert!(!errors.is_empty(), "an error without a message:\n{text}");
+                    let internal = errors.iter().any(|e| e.code.as_deref() == Some("internal"));
+                    assert!(!internal, "an error without a reason:\n{text}");
                     let errors =
                         errors.iter().filter(|e| e.severity == rustscape_ir::Severity::Error);
                     assert!(errors.count() > 0, "only warnings:\n{text}");

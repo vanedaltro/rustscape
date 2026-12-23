@@ -1,6 +1,6 @@
 //! Components inside a component, and nodes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use rustscape_ir::Priority;
@@ -29,6 +29,22 @@ struct Setting {
     priority: Option<Priority>,
     /// Where the member is named.
     name: Option<ast::Name>,
+}
+
+/// An array of components during its evaluation.
+#[derive(Debug)]
+pub(super) struct PartArray<'p> {
+    layer: usize,
+    /// The elements by their indices, counted from zero.
+    slots: HashMap<Vec<usize>, PartSlot<'p>>,
+}
+
+#[derive(Debug)]
+enum PartSlot<'p> {
+    /// Its declaration and the name it will have.
+    Waiting(Box<Declaration<'p>>, String),
+    Busy,
+    Done(Outcome<Part>),
 }
 
 impl<'p> Elaborator<'_, 'p> {
@@ -64,19 +80,48 @@ impl<'p> Elaborator<'_, 'p> {
         // The first index varies fastest.
         let mut order: Vec<(Vec<usize>, usize)> = places.into_iter().collect();
         order.sort_by(|(a, _), (b, _)| a.iter().rev().cmp(b.iter().rev()));
-        let built = self.built_name(id);
-        let mut items = Vec::with_capacity(order.len());
-        let mut failed = false;
-        for ((index, position), name) in order.iter().zip(element_names(&built, &dims)) {
-            let declaration = &declarations[*position];
-            let scope = declaration.scope.clone();
-            let part = self.within(layer, scope, |this| this.part(declaration, index, name));
-            match part {
-                Ok(part) => items.push(part),
-                Err(Reported) => failed = true,
-            }
+        let names = element_names(&self.built_name(id), &dims);
+        let mut array = PartArray { layer, slots: HashMap::new() };
+        for ((index, position), name) in order.iter().zip(names) {
+            let declaration = declarations[*position].clone();
+            array.slots.insert(index.clone(), PartSlot::Waiting(Box::new(declaration), name));
         }
-        if failed { Err(Reported) } else { Ok(Binding::Parts(Rc::new(Parts { dims, items }))) }
+        self.arrays.insert(name, array);
+        // All are tried, so that each reports its own mistakes.
+        let items: Vec<Outcome<Part>> =
+            order.iter().map(|(index, _)| self.part_at(name, index)).collect();
+        self.arrays.remove(name);
+        let items = items.into_iter().collect::<Outcome<Vec<Part>>>()?;
+        Ok(Binding::Parts(Rc::new(Parts { dims, items })))
+    }
+
+    /// One element of an array that is being evaluated. The type of a signal
+    /// may depend on other elements, in any order.
+    pub fn part_at(&mut self, name: &'p str, index: &[usize]) -> Outcome<Part> {
+        let array = self.arrays.get_mut(name).ok_or(Reported)?;
+        let layer = array.layer;
+        let slot = array.slots.get_mut(index).ok_or(Reported)?;
+        let (declaration, part_name) = match std::mem::replace(slot, PartSlot::Busy) {
+            PartSlot::Waiting(declaration, part_name) => (declaration, part_name),
+            // It is needed for its own type, which therefore stays open.
+            PartSlot::Busy => return Err(Reported),
+            PartSlot::Done(part) => {
+                *slot = PartSlot::Done(part.clone());
+                return part;
+            }
+        };
+        let attention = self.session.reports.attend_base();
+        let scope = declaration.scope.clone();
+        let part = self.within(layer, scope, |this| {
+            let span = declaration.span;
+            this.nested(span, |this| this.part(&declaration, index, part_name))
+        });
+        self.session.reports.attend(attention);
+        self.failed |= part.is_err();
+        if let Some(array) = self.arrays.get_mut(name) {
+            array.slots.insert(index.to_vec(), PartSlot::Done(part.clone()));
+        }
+        part
     }
 
     /// The index in a declaration such as `cell(i, j) = ...`, from zero.

@@ -302,11 +302,18 @@ fn time_to_build_a_ladder_grows_about_linearly() {
             let model = ladder.model("ladder", &[("N", sections)]);
             let model = model.unwrap_or_else(|errors| panic!("{}", text(&errors)));
             assert_eq!(model.balance(), 0);
-            start.elapsed().as_secs_f64()
+            let built = start.elapsed().as_secs_f64();
+            compile(&model, &Options::default())
+                .unwrap_or_else(|errors| panic!("{}", text(&errors)));
+            (built, start.elapsed().as_secs_f64())
         };
         // The fastest of several is least disturbed by other programs.
-        times.push((0..3).map(|_| build()).fold(f64::INFINITY, f64::min));
+        let runs: Vec<(f64, f64)> = (0..3).map(|_| build()).collect();
+        let fastest =
+            |time: fn(&(f64, f64)) -> f64| runs.iter().map(time).fold(f64::INFINITY, f64::min);
+        times.push((fastest(|run| run.0), fastest(|run| run.1)));
+        println!("{sections} sections, built and also compiled: {:.4?} s", times.last().unwrap());
     }
-    println!("100 sections: {:.4} s, 1000 sections: {:.4} s", times[0], times[1]);
-    assert!(times[1] < 40.0 * times[0].max(1e-3), "{times:?}");
+    assert!(times[1].0 < 40.0 * times[0].0.max(1e-3), "{times:?}");
+    assert!(times[1].1 < 40.0 * times[0].1.max(1e-3), "{times:?}");
 }

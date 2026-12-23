@@ -290,3 +290,34 @@ fn setup_is_obsolete_with_advice() {
     assert!(with("x = 3;").contains("initial targets"));
     assert!(with("R = 2;").contains("function"));
 }
+
+#[test]
+fn unsupported_uses_of_supported_sections_are_errors_too() {
+    let base = "component base\nparameters\n a = 1;\nend\nvariables\n x = 0;\nend\nequations\n x == a;\nend\nend";
+    let colour = "classdef colour < int32\n enumeration\n  red (1)\n end\nend";
+    let twice = "function y = twice(x)\n definitions\n  y = 2*x;\n end\nend";
+    let cases = [
+        ("component m < base(a = 2)\nend", "changes to inherited members"),
+        (
+            "component m\nnodes\n n(3) = foundation.electrical.electrical;\nend\nend",
+            "arrays of nodes",
+        ),
+        ("component m\ncomponents\n b = base(x.nominal = 2);\nend\nend", "scale or limits"),
+        ("component m\nparameters\n c = colour.red;\nend\nend", "enumerations"),
+        ("component m\nparameters\n c = twice(3);\nend\nend", "user-defined functions"),
+        (
+            "component m\nvariables\n x = [0, 0];\nend\nequations\n x == .if [1, 2] > 1, 1 .else 2 .end;\nend\nend",
+            "element-wise conditionals",
+        ),
+        (
+            "component m\nvariables\n x = 0;\nend\nequations\n x == mine(2);\nend\nend\nfunction y = mine(x)\n definitions\n  y = x;\n end\nend",
+            "user-defined functions",
+        ),
+    ];
+    for (main, name) in cases {
+        let files =
+            [("base.scape", base), ("colour.m", colour), ("twice.scape", twice), ("m.scape", main)];
+        let message = error_of("not-supported", &files, "m", &[]);
+        assert!(message.contains(name) && message.contains("m.scape:"), "{message}");
+    }
+}

@@ -399,6 +399,7 @@ Every message has a code, a file, line and column, and the source line. Independ
 | `equation-count` | Branches have different numbers of equations |
 | `file-name` | A definition and its file have different names |
 | `index-out-of-range` | An index is not between 1 and the size |
+| `internal` | A mistake in rustscape itself; please report it |
 | `invalid-attribute` | An attribute has an unknown value |
 | `invalid-bounds` | The lower limit is above the upper one |
 | `invalid-connection` | A signal is connected against its direction |

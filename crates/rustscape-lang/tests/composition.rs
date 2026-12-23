@@ -182,3 +182,74 @@ fn unused_branches_may_not_fit_but_must_have_known_names() {
     let unknown = sections("kk(N)");
     error_of("unknown-name", &[("m.scape", &unknown)], "m", &[]);
 }
+
+#[test]
+fn parameters_that_follow_others_follow_the_parent() {
+    let filter = "component filter
+      parameters
+        gains = [1, 2, 3];
+        order = numel(gains);
+        half = {2, 's'};
+        whole = 2*half;
+      end
+      variables
+        y = zeros(order, 1); t = {0, 's'};
+      end
+      equations
+        y == gains.';
+        t == whole;
+      end
+    end";
+    let user = "component user
+      parameters
+        first = 7;
+        rest = [8, 9, 10];
+        pause = {1, 'min'};
+      end
+      components
+        a = filter;
+        b = filter(gains = [first, rest], half = pause/2);
+        c = filter(whole = pause);
+      end
+    end";
+    let files = [("filter.scape", filter), ("user.scape", user)];
+    let model = model_of(&files, "user", &[]);
+    let found = values(&model, 0.0, &["a.y(3)", "a.t", "b.y(1)", "b.y(4)", "b.t", "c.t"]);
+    assert_eq!(found, [3.0, 4.0, 7.0, 10.0, 60.0, 60.0]);
+    assert!(model.variable("a.y(4)").is_none());
+    let changed = [("rest", "[1, 2]"), ("pause", "4 s")];
+    let model = model_of(&files, "user", &changed);
+    assert_eq!(values(&model, 0.0, &["b.y(3)", "b.t", "c.t"]), [2.0, 4.0, 4.0]);
+    assert!(model.variable("b.y(4)").is_none());
+}
+
+#[test]
+fn a_part_can_be_checked_by_conditions_of_its_parent() {
+    let picker = "component picker
+      parameters
+        kind = 'fast';
+        rate = {1, 's'};
+      end
+      variables
+        y = 0;
+      end
+      if strcmp(kind, 'fast')
+        equations
+          y == rate/{1, 's'};
+        end
+      else
+        equations
+          y == -rate/{1, 's'};
+        end
+      end
+    end";
+    let user = "component user
+      components
+        a = picker(rate = {3, 's'}); b = picker(kind = 'slow', rate = {4, 's'});
+      end
+    end";
+    let files = [("picker.scape", picker), ("user.scape", user)];
+    assert_eq!(values(&model_of(&files, "user", &[]), 0.0, &["a.y", "b.y"]), [3.0, -4.0]);
+    let changed = [("kind", "'slow'"), ("rate", "2 s")];
+    assert_eq!(values(&model_of(&files, "picker", &changed), 0.0, &["y"]), [-2.0]);
+}

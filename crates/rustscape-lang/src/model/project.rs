@@ -7,10 +7,10 @@ use rustscape_ir::{Diagnostic, Model, Origin, Severity};
 
 use super::elaborate::DEPTH_LIMIT;
 use super::index::{self, Index};
-use super::report::{Attention, Outcome, Reported};
+use super::report::{Outcome, Reported};
 use super::session::{Given, Session};
 use crate::spelling::closest;
-use crate::syntax::ast::{Definition, MemberClass};
+use crate::syntax::ast::Definition;
 
 /// Stack for one nested step of the compiler.
 const STEP_SIZE: usize = 128 * 1024;
@@ -90,6 +90,7 @@ impl Project {
         let index = self.index();
         let found = with_stack(|| {
             let mut session = Session::new(index);
+            session.checking = true;
             session.reports.extend(index.problems.iter().cloned());
             for (file, source) in index.files.iter().enumerate() {
                 if source.builtin {
@@ -98,17 +99,7 @@ impl Project {
                 let Ok((_, definition)) = session.definition(file) else { continue };
                 match definition {
                     Definition::Component(_) => {
-                        let outline = session.outline(file);
-                        let open =
-                            |m: &super::session::Outlined| m.open && m.class == MemberClass::Inputs;
-                        let attention = if outline.values().any(open) {
-                            Attention::Untyped
-                        } else {
-                            Attention::Full
-                        };
-                        session.reports.attend(attention);
                         let _ = session.component(file, &Given::default());
-                        session.reports.attend(Attention::Full);
                     }
                     Definition::Domain(_) => {
                         let _ = session.domain(file);
@@ -164,6 +155,12 @@ impl Project {
                 }
                 _ => {
                     session.reports.extend(unread);
+                    if !session.reports.has_errors() {
+                        let message = format!("`{name}` cannot be built");
+                        let error = Diagnostic::error("internal", message);
+                        session
+                            .report(error.help("this is a mistake in rustscape; please report it"));
+                    }
                     Err(sorted(session.reports.into_list()))
                 }
             }

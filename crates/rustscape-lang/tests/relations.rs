@@ -462,3 +462,49 @@ fn untyped_inputs_take_what_is_connected() {
     close(simulator.value("x.c").unwrap(), 4.0, 1e-12);
     close(simulator.value("y.c(3)").unwrap(), 6.0, 1e-12);
 }
+
+#[test]
+fn signals_can_run_through_a_loop() {
+    let stage = "component stage
+      inputs
+        u;
+      end
+      outputs
+        y;
+      end
+      equations
+        y == 2*u;
+      end
+    end";
+    let user = "component user
+      parameters
+        N = 5;
+      end
+      components
+        s = level(value = {3, 'm'});
+      end
+      for k = 1:N
+        components
+          g(k) = stage;
+        end
+      end
+      for k = 1:N-1
+        connections
+          connect(g(k).y, g(k+1).u);
+        end
+      end
+      connections
+        connect(s.out, g(1).u);
+      end
+    end";
+    let files = [("stage.scape", stage), ("level.scape", LEVEL), ("user.scape", user)];
+    let back = user.replace("g(k).y, g(k+1).u", "g(k+1).y, g(k).u").replace("g(1).u", "g(N).u");
+    let turned = [files[0], files[1], ("user.scape", back.as_str())];
+    let model = model_of(&turned, "user", &[]);
+    close(values(&model, 0.0, &["g(1).y"])[0], 96.0, 1e-9);
+    assert!(project(&files).check().is_empty(), "{}", text(&project(&files).check()));
+    let model = model_of(&files, "user", &[]);
+    close(values(&model, 0.0, &["g(5).y"])[0], 96.0, 1e-9);
+    let last = &model.variables[model.variable("g(5).y").unwrap().index()];
+    assert_eq!(last.unit.to_string(), "m");
+}

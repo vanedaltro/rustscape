@@ -311,3 +311,33 @@ fn members_exist_only_under_their_condition() {
     let message = error_of("unknown-name", &files, "user", &[]);
     assert!(message.contains("no member `q`"), "{message}");
 }
+
+#[test]
+fn what_can_be_modified_may_depend_on_a_parameter() {
+    let text = component(
+        "annotations
+           shape : ExternalAccess = none;
+         end
+         parameters
+           round = true; shape = 1; width = 2;
+         end
+         if round
+           annotations
+             [width] : ExternalAccess = observe;
+           end
+         else
+           annotations
+             shape : ExternalAccess = modify;
+           end
+         end",
+    );
+    let files = [("m.ssc", text.as_str())];
+    model_of(&files, "m", &[("round", "false"), ("shape", "3"), ("width", "4")]);
+    for name in ["shape", "width"] {
+        let message = error_of("access", &files, "m", &[(name, "3")]);
+        assert!(message.contains("m.ssc:6:"), "{message}");
+    }
+    let wrong = text.replace("[width]", "[with]");
+    let message = error_of("unknown-name", &[("m.ssc", &wrong)], "m", &[]);
+    assert!(message.contains("did you mean `width`?"), "{message}");
+}

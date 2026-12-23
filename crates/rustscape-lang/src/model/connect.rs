@@ -10,7 +10,7 @@ use super::elaborate::{Declaration, Elaborator, Placed};
 use super::parts::zeros;
 use super::plan::{End, Scalar};
 use super::report::{Attention, Outcome, Reported};
-use super::scope::{DomainMember, NodeValue, Scope};
+use super::scope::{Binding, DomainMember, NodeValue, Scope};
 use super::session::Kind as Type;
 use super::term::{Run, Term, sizes};
 use super::unsupported;
@@ -436,7 +436,19 @@ impl<'p> Elaborator<'_, 'p> {
     }
 
     fn type_at(&mut self, expr: &'p ast::Expr, layer: usize, scope: Scope<'p>) -> Option<Type> {
-        let term = self.quietly(|this| this.within(layer, scope, |this| this.expr(expr)))?;
+        let name = self.within(layer, scope.clone(), |this| this.signal_name(expr));
+        let array = name.as_ref().and_then(|(part, ..)| self.arrays.get_key_value(part.as_str()));
+        let term = match (array.map(|(array, _)| *array), &name) {
+            // The array is not complete, but the part may be ready.
+            (Some(array), Some((_, index, member))) => {
+                let part = self.quietly(|this| this.part_at(array, index))?;
+                match &part.compiled.members.get(member)?.binding {
+                    Binding::Value(term) => term.clone(),
+                    _ => return None,
+                }
+            }
+            _ => self.quietly(|this| this.within(layer, scope, |this| this.expr(expr)))?,
+        };
         let unit = match (&term.run, &term.known) {
             (Some(run), _) => run.unit.clone(),
             (None, known) => known.as_ref()?.as_quantity().map(|q| q.measure.unit().clone()),

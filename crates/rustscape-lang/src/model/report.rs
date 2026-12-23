@@ -36,11 +36,18 @@ pub(super) struct Reports {
     list: Vec<Diagnostic>,
     seen: HashSet<String>,
     attention: Attention,
+    /// What members are evaluated with, whoever needs them first.
+    pub base: Attention,
 }
 
 impl Reports {
     pub fn new() -> Self {
-        Self { list: Vec::new(), seen: HashSet::new(), attention: Attention::Full }
+        Self {
+            list: Vec::new(),
+            seen: HashSet::new(),
+            attention: Attention::Full,
+            base: Attention::Full,
+        }
     }
 
     /// Changes what is kept and returns the previous setting.
@@ -74,6 +81,11 @@ impl Reports {
 
     pub fn extend(&mut self, diagnostics: impl IntoIterator<Item = Diagnostic>) {
         diagnostics.into_iter().for_each(|diagnostic| self.push(diagnostic));
+    }
+
+    /// Reports for the members of a definition.
+    pub fn attend_base(&mut self) -> Attention {
+        self.attend(self.base)
     }
 
     pub fn has_errors(&self) -> bool {

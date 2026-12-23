@@ -14,6 +14,7 @@ use rustscape_ir::{Diagnostic, Origin, Severity};
 use super::attributes::{self, Access, Attributes, External, Place};
 use super::connect::Wires;
 use super::index::{SourceFile, Target};
+use super::parts::PartArray;
 use super::plan::Plan;
 use super::report::{Attention, Outcome, Reported};
 use super::scope::{Binding, Compiled, CompiledDomain, Frame, Member, Scope, Slot};
@@ -97,9 +98,12 @@ pub(super) struct Elaborator<'s, 'p> {
     pub ends: Vec<(Vec<usize>, usize, usize)>,
     pub plan: Plan,
     pub wires: Wires<'p>,
+    /// Arrays of components that are being evaluated, by name.
+    pub arrays: HashMap<&'p str, PartArray<'p>>,
     pub branches: Vec<Placed<'p, Branch>>,
     pub equations: Vec<(Placed<'p, Statement>, bool)>,
     pub connections: Vec<Placed<'p, Connect>>,
+    pub annotations: Vec<Placed<'p, ast::Annotation>>,
     /// Whether a domain is being compiled.
     pub in_domain: bool,
     pub failed: bool,
@@ -165,9 +169,11 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             ends: Vec::new(),
             plan: Plan::default(),
             wires: Wires::default(),
+            arrays: HashMap::new(),
             branches: Vec::new(),
             equations: Vec::new(),
             connections: Vec::new(),
+            annotations: Vec::new(),
             in_domain,
             failed: false,
             rounds: 0,
@@ -277,6 +283,9 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         step: impl FnOnce(&mut Self) -> Outcome<T>,
     ) -> Outcome<T> {
         if self.session.depth >= DEPTH_LIMIT {
+            if self.session.reports.attention() == Attention::Nothing {
+                return Err(Reported);
+            }
             // The same chain would come up again from every link of it.
             if std::mem::replace(&mut self.session.exhausted, true) {
                 return Err(Reported);
@@ -335,6 +344,10 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         for (layer, section) in later {
             self.layer = layer;
             self.section(section);
+        }
+        for Placed { item, layer, scope } in std::mem::take(&mut self.annotations) {
+            let result = self.within(layer, scope, |this| this.annotation(item));
+            self.note(result);
         }
         self.check_given();
         for id in 0..self.entries.len() {
@@ -421,10 +434,9 @@ impl<'s, 'p> Elaborator<'s, 'p> {
                 self.equations.extend(block.items.iter().map(placed));
             }
             Section::Annotations(block) => {
-                for annotation in &block.items {
-                    let result = self.annotation(annotation);
-                    self.note(result);
-                }
+                // They may name members that are declared further on.
+                let placed = |item| Placed { item, layer, scope: scope.clone() };
+                self.annotations.extend(block.items.iter().map(placed));
             }
             Section::Events(block) => self.not_yet(unsupported::EVENTS, block.span),
             Section::ModeCharts(block) => self.not_yet(unsupported::MODE_CHARTS, block.span),
@@ -682,7 +694,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         entry.state = State::Busy;
         let (layer, span) = (entry.layer, entry.declarations[0].span);
         // Mistakes in a member count even if the part that needs it does not.
-        let attention = self.session.reports.attend(Attention::Full);
+        let attention = self.session.reports.attend_base();
         self.busy.push(id);
         let ends = std::mem::take(&mut self.ends);
         let result = self.nested(span, |this| {

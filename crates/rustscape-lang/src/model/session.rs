@@ -9,7 +9,7 @@ use rustscape_units::Unit;
 
 use super::elaborate;
 use super::index::{self, Index, SourceFile};
-use super::report::{Outcome, Reported, Reports};
+use super::report::{Attention, Outcome, Reported, Reports};
 use super::scope::{Compiled, CompiledDomain};
 use crate::syntax::ast::{self, Definition, MemberClass, Section, Target};
 use crate::value::Value;
@@ -126,6 +126,8 @@ pub(super) struct Session<'p> {
     pub reports: Reports,
     /// Files whose definitions are being compiled, outermost first.
     pub stack: Vec<usize>,
+    /// Whether components are compiled on their own, only to find mistakes.
+    pub checking: bool,
     /// Nested steps, to stop before memory runs out.
     pub depth: u32,
     /// Whether that limit was reached.
@@ -145,6 +147,7 @@ impl<'p> Session<'p> {
             library: Library::new(),
             reports: Reports::new(),
             stack: Vec::new(),
+            checking: false,
             depth: 0,
             exhausted: false,
             used: HashMap::new(),
@@ -211,6 +214,18 @@ impl<'p> Session<'p> {
         found
     }
 
+    /// What to report about a component. If nobody says what type an input has,
+    /// a guess may give errors that are none.
+    fn base(&mut self, file: usize, given: &Given) -> Attention {
+        let guessed = self.checking
+            && self.outline(file).iter().any(|(name, member)| {
+                let typed =
+                    given.inputs.contains_key(*name) && self.reports.base == Attention::Full;
+                member.open && member.class == MemberClass::Inputs && !typed
+            });
+        if guessed { Attention::Untyped } else { Attention::Full }
+    }
+
     /// Compiles a component, or finds an earlier result that fits.
     pub fn component(&mut self, file: usize, given: &Given) -> Outcome<Rc<Compiled>> {
         let key = (file, given.signature());
@@ -221,9 +236,14 @@ impl<'p> Session<'p> {
                 }
             }
         }
+        let base = self.base(file, given);
+        let outer = std::mem::replace(&mut self.reports.base, base);
+        let attention = self.reports.attend_base();
         self.stack.push(file);
         let (consulted, result) = elaborate::component(self, file, given);
         self.stack.pop();
+        self.reports.attend(attention);
+        self.reports.base = outer;
         if !given.outermost {
             let values = given.values(&consulted);
             let groups = self.components.entry(key).or_default();
@@ -242,9 +262,13 @@ impl<'p> Session<'p> {
         if let Some(result) = self.domains.get(&file) {
             return result.clone();
         }
+        let outer = std::mem::replace(&mut self.reports.base, Attention::Full);
+        let attention = self.reports.attend_base();
         self.stack.push(file);
         let result = elaborate::domain(self, file);
         self.stack.pop();
+        self.reports.attend(attention);
+        self.reports.base = outer;
         self.domains.insert(file, result.clone());
         result
     }
