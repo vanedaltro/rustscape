@@ -59,6 +59,17 @@ pub(crate) struct Landing {
     pub tolerance: f64,
 }
 
+/// What happens during a jump, as if it took a very short time.
+#[derive(Debug, Clone)]
+pub(crate) struct Passage {
+    /// That time in seconds.
+    pub length: f64,
+    /// A value for each symbol of the model. Forces and other flows that act
+    /// suddenly are so large that their product with the length is the impulse.
+    pub values: Vec<f64>,
+    pub landings: Vec<Landing>,
+}
+
 /// The balance of impulses in one mode.
 pub(crate) struct Balance {
     unknowns: Vec<Unknown>,
@@ -163,6 +174,11 @@ impl Balance {
     /// during the jump, such as impacting forces, are left out. `late` is how
     /// many seconds after the exact time of its event the jump may be.
     pub fn solve(&mut self, context: &Context, before: &[f64], late: f64) -> Option<Vec<Landing>> {
+        self.pass(context, before, late).map(|passage| passage.landings)
+    }
+
+    /// Like [`Balance::solve`], and also tells what acts during the jump.
+    pub fn pass(&mut self, context: &Context, before: &[f64], late: f64) -> Option<Passage> {
         let first = self.step(context, before, LENGTHS[0], late)?;
         let second = self.step(context, before, LENGTHS[1], late)?;
         let slopes = context.run(&self.slopes, before);
@@ -189,7 +205,7 @@ impl Balance {
                 }
             }
         }
-        Some(found)
+        Some(Passage { length: LENGTHS[0], values: first, landings: found })
     }
 
     /// For each equation, how large its terms are.

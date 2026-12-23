@@ -13,7 +13,7 @@ use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Severity, Trigger};
 use crate::count::Counted;
 use crate::delay::REPEATS;
 use crate::diagnose::error;
-use crate::impulse::{Balance, Landing};
+use crate::impulse::{Balance, Landing, Passage};
 use crate::integrate::as_float;
 use crate::simulator::{Outcome, ROUNDS, Simulator};
 use crate::start::{Rules, Saved, Wish};
@@ -308,7 +308,7 @@ impl Simulator {
                 }
                 events += usize::from(!due.causes.is_empty());
                 self.commit(&due)?;
-                let changed = self.reconcile(self.settings.conserve_impulses)?;
+                let changed = self.follow_event()?;
                 if changed || !due.causes.is_empty() {
                     level = None;
                 }
@@ -317,7 +317,7 @@ impl Simulator {
                 shaped += 1;
                 level = None;
                 slopes.clear();
-                self.reconcile(self.settings.conserve_impulses)?;
+                self.follow_event()?;
             } else {
                 self.split_past(level)?;
                 self.end_event()?;
@@ -329,6 +329,21 @@ impl Simulator {
             }
         }
         Err(vec![self.endless()])
+    }
+
+    /// Finds the values after an event and adds what a jump of the states
+    /// contributes to the tally. Returns whether the mode changed.
+    fn follow_event(&mut self) -> Outcome<bool> {
+        let before = self.tally.is_some().then(|| {
+            let mut before = self.state.values.clone();
+            self.fill_known(&mut before);
+            before
+        });
+        let changed = self.reconcile(self.settings.conserve_impulses)?;
+        if let Some(before) = before {
+            self.tally_jump(&before);
+        }
+        Ok(changed)
     }
 
     /// Alternates between choosing the mode and solving until both agree.
@@ -413,13 +428,7 @@ impl Simulator {
             own[..count].copy_from_slice(&slopes[..count]);
         }
         self.settle(index)?;
-        let known = self.balances.iter().position(|(other, _)| other == mode);
-        let position = known.unwrap_or_else(|| {
-            let parameters = self.state.parameters.len();
-            let balance = Balance::new(&self.model, mode, parameters);
-            self.balances.push((mode.clone(), balance));
-            self.balances.len() - 1
-        });
+        let position = self.balance(mode);
         let jumped = |k: usize| {
             let size = self.model.scaling(self.model.symbol_at(k)).0;
             let allowed = 1e-12 * (before[k].abs() + size);
@@ -475,6 +484,63 @@ impl Simulator {
         }
         self.warn_unbalanced(mode, &moved);
         Ok(())
+    }
+
+    /// The position of the balance of impulses for a mode.
+    fn balance(&mut self, mode: &Mode) -> usize {
+        let known = self.balances.iter().position(|(other, _)| other == mode);
+        known.unwrap_or_else(|| {
+            let parameters = self.state.parameters.len();
+            let balance = Balance::new(&self.model, mode, parameters);
+            self.balances.push((mode.clone(), balance));
+            self.balances.len() - 1
+        })
+    }
+
+    /// What acted during the jump from the given values to the current ones.
+    /// `None` if no state jumped, or if the impulses do not explain where the
+    /// states are now; there is a warning then.
+    pub(crate) fn passage(&mut self, before: &[f64]) -> Option<Passage> {
+        let model = Arc::clone(&self.model);
+        let count = model.symbol_count();
+        let jumped = |k: usize, now: f64, tolerance: f64| {
+            let size = model.scaling(model.symbol_at(k)).0;
+            (now - before[k]).abs() > tolerance.max(1e-12 * (before[k].abs() + size))
+        };
+        let mode = self.state.mode.clone()?;
+        let rated = |k: &usize| model.symbol_info(model.symbol_at(*k)).order > 0;
+        // Without any derivative there is nothing that could jump.
+        if !(0..count).any(|k| rated(&k))
+            || !(0..count).any(|k| jumped(k, self.state.values[k], 0.0))
+        {
+            return None;
+        }
+        let position = self.balance(&mode);
+        let mut balance = self.balances[position].1.take()?;
+        let states: Vec<usize> = balance.states().collect();
+        let moved = states.iter().any(|k| jumped(*k, self.state.values[*k], 0.0)).then(|| {
+            let context = crate::plan::Context { fixed: &[], ..self.context() };
+            balance.pass(&context, &before[..count], 2.0 * self.settings.event_tolerance)
+        });
+        self.balances[position].1 = Some(balance);
+        let passage = moved?;
+        let explained = passage.filter(|passage| {
+            passage.landings.iter().filter(|new| states.contains(&new.symbol)).all(|new| {
+                let size = 1e-9 * (new.value - before[new.symbol]).abs();
+                (self.state.values[new.symbol] - new.value).abs() <= new.tolerance.max(size)
+            })
+        });
+        if explained.is_none() {
+            let time = self.state.time;
+            self.warn(
+                Diagnostic::new(
+                    Severity::Warning,
+                    format!("the energy exchanged in the jump at {time} s is not known"),
+                )
+                .help("switch on `conserve_impulses` in the settings"),
+            );
+        }
+        explained
     }
 
     fn warn_unbalanced(&mut self, mode: &Mode, moved: &[usize]) {

@@ -12,7 +12,7 @@ use rustscape_ir::{
     BinaryOp, ChartBuilder, ComponentBuilder, Diagnostic, Expr, Library, Model, Operator, Priority,
     Trigger, UnaryOp,
 };
-use rustscape_solve::{Method, Sampling, Settings, Simulator, Start};
+use rustscape_solve::{Method, Sample, Sampling, Settings, Simulator, Start};
 
 fn q(value: f64, unit: &str) -> Expr {
     Expr::quantity(value, unit)
@@ -645,6 +645,40 @@ fn locking_inertias_keep_their_momentum() {
     run.advance(1.0).unwrap();
     assert_eq!(run.value("a"), run.value("b"));
     assert!((5.0 * run.value("a").unwrap() - total).abs() > 1.0);
+}
+
+#[test]
+fn a_tally_includes_the_energy_of_a_jump() {
+    let run = |settings: Settings| {
+        let mut run = simulator(&clutch(false), settings);
+        let model = run.model();
+        let place = |name: &str| {
+            let mut all = 0..model.symbol_count();
+            all.find(|k| model.name(model.symbol_at(*k)) == name).unwrap()
+        };
+        let [torque, a, b] = ["torque", "a", "b"].map(place);
+        // What the clutch turns into heat.
+        let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
+            for Sample { weight, values, .. } in samples {
+                totals[0] += weight * values[torque] * (values[a] - values[b]);
+            }
+        };
+        run.set_tally(1, std::sync::Arc::new(tally));
+        run.advance(1.0).unwrap();
+        run
+    };
+    let locked = run(conserving());
+    assert!(locked.warnings().is_empty(), "{}", text(locked.warnings()));
+    let kinetic = |a: f64, b: f64| a * a + 1.5 * b * b;
+    let end = locked.value("a").unwrap();
+    let lost = kinetic(100.0, -20.0) - kinetic(end, end);
+    close(locked.totals()[0] / lost, 1.0, 1e-7);
+
+    // Speeds that no impulse explains leave the energy open.
+    let guessed = run(tight(1e-9));
+    let message = text(guessed.warnings());
+    assert!(message.contains("the energy exchanged in the jump at 0.5"), "{message}");
+    assert!(message.contains("`conserve_impulses`"), "{message}");
 }
 
 /// The first inertia consists of two that are joined at equal angles.
