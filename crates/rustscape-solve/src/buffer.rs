@@ -26,7 +26,10 @@ impl Segment {
             return self.values[4];
         }
         let (weights, _) = interpolation(&NODES, position);
-        weights.iter().zip(&self.values).map(|(w, value)| w * value).sum()
+        // This way a constant signal stays exactly constant.
+        let first = self.values[0];
+        let changes = weights.iter().zip(&self.values).map(|(w, value)| w * (value - first));
+        first + changes.sum::<f64>()
     }
 }
 

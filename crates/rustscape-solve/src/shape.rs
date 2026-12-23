@@ -27,6 +27,9 @@ impl Shapes {
     }
 }
 
+/// Values of the operands of ramps and of rate limits.
+type Operands = (Vec<[f64; 4]>, Vec<[f64; 3]>);
+
 /// A step of the input that has not taken effect yet.
 #[derive(Debug, Clone, PartialEq)]
 struct Waiting {
@@ -143,7 +146,7 @@ impl Simulator {
     }
 
     /// Operands of ramps and rate limits, checked.
-    fn read_shapes(&self, time: f64, values: &[f64]) -> Outcome<(Vec<[f64; 4]>, Vec<[f64; 3]>)> {
+    fn read_shapes(&self, time: f64, values: &[f64]) -> Outcome<Operands> {
         let ramps = self.run_base(&self.shapes.ramps, time, values);
         let slews = self.run_base(&self.shapes.slews, time, values);
         let ramps: Vec<[f64; 4]> = ramps.as_chunks().0.to_vec();
@@ -179,8 +182,9 @@ impl Simulator {
         self.settings.relative_tolerance * value.abs() + self.settings.absolute_tolerance * size
     }
 
-    /// Whether ramps need attention after a step without events.
-    pub(crate) fn ramp_is_due(&mut self) -> bool {
+    /// Whether ramps need attention after a step without events that began at
+    /// `start`.
+    pub(crate) fn ramp_is_due(&mut self, start: f64) -> bool {
         if self.state.ramps.is_empty() {
             return false;
         }
@@ -206,7 +210,7 @@ impl Simulator {
             }
             let ramp = &self.state.ramps[k];
             due |= ramp.waiting.front().is_some_and(|next| next.start <= time);
-            due |= ramp.end.to_bits() == time.to_bits();
+            due |= ramp.end > start && ramp.end <= time;
         }
         due
     }

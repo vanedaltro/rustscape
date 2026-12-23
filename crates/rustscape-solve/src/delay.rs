@@ -4,7 +4,7 @@
 //! between its steps. A step never needs a value that is not known yet, and
 //! ends where a delayed signal has a jump or kink.
 
-use rustscape_compile::{DelayPlan, Runtime};
+use rustscape_compile::{DelayPlan, Runtime, SymbolId};
 use rustscape_ir::Graph;
 
 use crate::buffer::{Buffer, Kept, NODES};
@@ -36,6 +36,15 @@ pub(crate) struct Cursor {
     rate: f64,
 }
 
+/// A step that goes too far for a delay.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Overshoot {
+    /// Only this part of the step is possible.
+    Part(f64),
+    /// The time that is read is at a jump and moves the other way than before.
+    Turn { delay: usize, rate: f64 },
+}
+
 /// Input, delay and maximum at one time.
 #[derive(Debug, Clone, Copy)]
 struct Reading {
@@ -65,7 +74,12 @@ impl Simulator {
 
     fn read_delays(&self, time: f64, values: &[f64]) -> Vec<Reading> {
         let list = self.run_base(&self.delays.tape, time, values);
-        list.chunks_exact(3).map(|c| Reading { input: c[0], delay: c[1], maximum: c[2] }).collect()
+        let reading = |[input, delay, maximum]: &[f64; 3]| Reading {
+            input: *input,
+            delay: *delay,
+            maximum: *maximum,
+        };
+        list.as_chunks().0.iter().map(reading).collect()
     }
 
     /// How precisely the time of a jump in a delayed signal matters.
@@ -177,8 +191,8 @@ impl Simulator {
     }
 
     /// Checks whether a step to a time with the given values passes the end of
-    /// what a delay may read. Returns the part of the step that does not.
-    pub(crate) fn overshoot(&self, end: f64, values: &[f64]) -> Option<f64> {
+    /// what a delay may read.
+    pub(crate) fn overshoot(&self, end: f64, values: &[f64]) -> Option<Overshoot> {
         if !self.has_delays() {
             return None;
         }
@@ -188,19 +202,29 @@ impl Simulator {
         let mut part: Option<f64> = None;
         for (k, (old, new)) in before.iter().zip(&after).enumerate() {
             let (from, to) = (start - old.delay, end - new.delay);
-            let (first, last) = self.delays.buffers[k].span(self.state.cursors[k].piece);
+            let (buffer, piece) = (&self.delays.buffers[k], self.state.cursors[k].piece);
+            let (first, last) = buffer.span(piece);
             let slack = self.slack(end, new.delay);
-            let limit = if to > last + slack {
-                last
+            let (limit, open, rate) = if to > last + slack {
+                (last, !buffer.is_complete(piece), 1.0)
             } else if to < first - slack {
-                first
+                (first, false, -1.0)
             } else {
                 continue;
             };
+            if !open && (limit - from).abs() <= slack {
+                return Some(Overshoot::Turn { delay: k, rate });
+            }
             let own = ((limit - from) / (to - from)).clamp(0.0, 1.0);
             part = Some(part.map_or(own, |part| part.min(own)));
         }
-        part
+        part.map(Overshoot::Part)
+    }
+
+    /// Makes a delay read from the piece on the other side of a jump.
+    pub(crate) fn turn(&mut self, delay: usize, rate: f64) -> Outcome<()> {
+        self.state.cursors[delay].rate = rate;
+        self.handle_event(self.delay_break())
     }
 
     /// Keeps the inputs of delays during the part of the last step up to a
@@ -316,7 +340,7 @@ impl Simulator {
             let slack = self.slack(time, longest);
             let piece = self.state.cursors[k].piece;
             self.delays.buffers[k].forget(time - longest - slack, piece);
-            let Some(sum) = plan.integral.map(|sum| sum.index()) else { continue };
+            let Some(sum) = plan.integral.map(SymbolId::index) else { continue };
             let (output, size) = (plan.output.index(), self.model.scaling(plan.of).0);
             let left = self.state.values[output];
             let within = (self.state.values[sum] - left).abs();

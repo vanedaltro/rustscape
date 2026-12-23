@@ -48,7 +48,9 @@ fn trigger_roles(trigger: &Trigger, roles: &mut Vec<Role>) {
         Trigger::Start => {}
         Trigger::BecomesTrue(_) => roles.push(Role::Edge),
         Trigger::Any(items) | Trigger::All(items) => {
-            items.iter().for_each(|item| trigger_roles(item, roles));
+            for item in items {
+                trigger_roles(item, roles);
+            }
         }
         Trigger::While(trigger, _) => {
             trigger_roles(trigger, roles);

@@ -309,7 +309,7 @@ impl Simulator {
         let mut seen: Vec<(Mode, Vec<f64>, Vec<f64>)> = Vec::new();
         let mut before = self.state.values.clone();
         self.fill_known(&mut before);
-        self.state.values = before.clone();
+        self.state.values.clone_from(&before);
         let mut moved = false;
         for round in 0..ROUNDS {
             let changed = self.choose_mode()?;
@@ -357,15 +357,14 @@ impl Simulator {
     fn jump(&mut self, index: usize, mode: &Mode, before: &[f64]) -> Outcome<()> {
         // Another mode may have moved the states already on the way here.
         let system: Arc<System> = Arc::clone(&self.plan(index).system);
-        for k in 0..before.len().min(self.model.symbol_count()) {
-            self.state.values[k] = before[k];
-        }
+        let count = self.model.symbol_count();
+        self.state.values[..count].copy_from_slice(&before[..count]);
         self.settle(index)?;
         let known = self.balances.iter().position(|(other, _)| other == mode);
         let position = known.unwrap_or_else(|| {
             let parameters = self.state.parameters.len();
-            let made = Balance::new(&self.model, mode, parameters);
-            self.balances.push((mode.clone(), made));
+            let balance = Balance::new(&self.model, mode, parameters);
+            self.balances.push((mode.clone(), balance));
             self.balances.len() - 1
         });
         let jumped = |k: usize| {
@@ -375,53 +374,57 @@ impl Simulator {
         };
         let states: Vec<usize> = match &self.balances[position].1 {
             Some(balance) => balance.states().collect(),
-            None => system
-                .states()
-                .iter()
-                .map(|state| state.symbol.index())
-                .chain(
-                    (0..self.model.symbol_count())
-                        .filter(|k| system.derivative(system.symbol_at(*k)).is_some()),
-                )
-                .filter(|k| *k < self.model.symbol_count())
-                .collect(),
+            None => {
+                (0..count).filter(|k| system.derivative(system.symbol_at(*k)).is_some()).collect()
+            }
         };
         let moved: Vec<usize> = states.into_iter().filter(|k| jumped(*k)).collect();
         if moved.is_empty() {
             return Ok(());
         }
         let mut balance = self.balances[position].1.take();
-        let count = self.model.symbol_count();
         let found = balance.as_mut().and_then(|balance| {
             let context = crate::plan::Context { fixed: &[], ..self.context() };
             balance.solve(&context, &before[..count])
         });
         self.balances[position].1 = balance;
-        let Some(found) = found else {
-            let time = self.state.time;
-            let names: Vec<String> = moved
-                .iter()
-                .take(LISTED)
-                .map(|k| format!("`{}`", self.model.name(self.model.symbol_at(*k))))
-                .collect();
-            let mut message = Diagnostic::new(
-                Severity::Warning,
-                format!(
-                    "impulses could not be balanced at {time} s, so {} jumped to values that \
-                     only satisfy the equations",
-                    names.join(", ")
-                ),
-            );
-            for origin in self.mode_origins(mode) {
-                message = message.at(&origin.1, origin.0);
+        if let Some(found) = found {
+            let fallback = self.state.values.clone();
+            for (symbol, value) in &found {
+                self.state.values[*symbol] = *value;
             }
-            self.warn(message);
-            return Ok(());
-        };
-        for (symbol, value) in found {
-            self.state.values[symbol] = value;
+            self.settle(index)?;
+            // The solver may integrate other variables than the model does.
+            let kept = |(k, value): &(usize, f64)| {
+                let size = self.model.scaling(self.model.symbol_at(*k)).0;
+                !moved.contains(k)
+                    || (self.state.values[*k] - value).abs() <= 1e-9 * (value.abs() + size)
+            };
+            if found.iter().all(kept) {
+                return Ok(());
+            }
+            self.state.values = fallback;
         }
-        self.settle(index)
+        self.warn_unbalanced(mode, &moved);
+        Ok(())
+    }
+
+    fn warn_unbalanced(&mut self, mode: &Mode, moved: &[usize]) {
+        let time = self.state.time;
+        let name = |k: &usize| format!("`{}`", self.model.name(self.model.symbol_at(*k)));
+        let names: Vec<String> = moved.iter().take(LISTED).map(name).collect();
+        let mut message = Diagnostic::new(
+            Severity::Warning,
+            format!(
+                "impulses could not be balanced at {time} s, so {} jumped to values that only \
+                 satisfy the equations",
+                names.join(", ")
+            ),
+        );
+        for (label, origin) in self.mode_origins(mode) {
+            message = message.at(&origin, label);
+        }
+        self.warn(message);
     }
 
     /// The active modes of all charts and where they were declared.

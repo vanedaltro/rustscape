@@ -104,6 +104,14 @@ fn check_known(
     Ok(())
 }
 
+/// Signals that begin with their own input: those delayed without a history, and
+/// those made of ramps.
+fn copies(runtime: &Runtime) -> Vec<(SymbolId, ExprId, &Origin)> {
+    let delays = runtime.delays.iter().filter(|delay| delay.history.is_none());
+    let delays = delays.map(|delay| (delay.output, delay.input, &delay.origin));
+    delays.chain(runtime.ramps.iter().map(|ramp| (ramp.output, ramp.input, &ramp.origin))).collect()
+}
+
 fn whole() -> (f64, f64) {
     (f64::NEG_INFINITY, f64::INFINITY)
 }
@@ -239,16 +247,10 @@ impl Simulator {
         // Nothing happened before the start as far as a moving window sees it.
         let integrals: Vec<&IntegralPlan> =
             runtime.integrals.iter().filter(|integral| own || integral.moving).collect();
-        // Without a history, a delayed signal begins with its own input, and so
-        // does one that is made of ramps.
-        let delays = runtime.delays.iter().filter(|delay| delay.history.is_none());
-        let copies: Vec<(SymbolId, ExprId, &Origin)> = delays
-            .map(|delay| (delay.output, delay.input, &delay.origin))
-            .chain(runtime.ramps.iter().map(|ramp| (ramp.output, ramp.input, &ramp.origin)))
-            .collect();
+        let same = copies(runtime);
         let mut roots: Vec<ExprId> = equations.iter().map(|(residual, _)| *residual).collect();
         roots.extend(integrals.iter().map(|integral| integral.initial));
-        roots.extend(copies.iter().map(|(_, input, _)| *input));
+        roots.extend(same.iter().map(|(_, input, _)| *input));
         let (mut graph, roots) = system.express(&roots);
         let eliminated: BTreeMap<SymbolId, ExprId> = system.eliminated().iter().copied().collect();
         let value_of = |graph: &mut Graph, id: SymbolId| {
@@ -283,7 +285,7 @@ impl Simulator {
             labels.push((system.name(integral.output), integral.origin.clone()));
         }
         let inputs = roots.iter().skip(equations.len() + integrals.len());
-        for (input, (output, _, origin)) in inputs.zip(&copies) {
+        for (input, (output, _, origin)) in inputs.zip(&same) {
             let output_value = variable(&mut graph, output.index());
             rows.push(graph.binary(BinaryOp::Subtract, output_value, *input));
             labels.push((system.name(*output), (*origin).clone()));
@@ -301,8 +303,7 @@ impl Simulator {
         let mut bounds = Vec::new();
         let mut position = BTreeMap::new();
         let states = system.states().iter().map(|state| state.symbol);
-        let copied = copies.iter().map(|(output, ..)| *output);
-        for id in states.chain(system.unknowns().iter().copied()).chain(copied) {
+        for id in states.chain(system.unknowns().iter().copied()).chain(same.iter().map(|s| s.0)) {
             let symbol = system.symbol(id);
             let limits = model.variables[symbol.variable.index()].bounds;
             position.insert(id, columns.len());

@@ -9,9 +9,9 @@ use rustscape_compile::{
 };
 use rustscape_ir::{Diagnostic, ExprId, HostId, Priority, Severity};
 
-use crate::buffer::Mark;
+use crate::buffer::{Buffer, Mark};
 use crate::constrained::{Constrained, Goal};
-use crate::delay::{Cursor, Delays, REPEATS};
+use crate::delay::{Cursor, Delays, Overshoot, REPEATS};
 use crate::diagnose::{blame_equations, blame_symbols, error, largest};
 use crate::event::{Cause, Passing};
 use crate::impulse::Balance;
@@ -162,7 +162,7 @@ pub(crate) struct State {
 pub struct Snapshot {
     model: Arc<CompiledModel>,
     state: State,
-    past: Vec<crate::buffer::Buffer>,
+    past: Vec<Buffer>,
 }
 
 /// Runs a compiled model.
@@ -189,6 +189,9 @@ pub struct Simulator {
     pub(crate) sampling: Sampling,
     pub(crate) trace: Trace,
 }
+
+/// Times that differ by less than this, relative to their size, are the same.
+const NOTHING: f64 = 4.0 * f64::EPSILON;
 
 /// How often conditions may change at one moment before giving up.
 pub(crate) const ROUNDS: usize = 100;
@@ -894,7 +897,7 @@ impl Simulator {
         }
         self.tidy_past();
         let saved = self.state.clone();
-        let marks: Vec<Mark> = self.delays.buffers.iter().map(|buffer| buffer.mark()).collect();
+        let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
         let changes = self.trace.changes.len();
         let result = self.advance_once(limit);
         if result.is_err() {
@@ -914,6 +917,16 @@ impl Simulator {
         }
         if !(limit.is_finite() && limit > self.state.time) {
             return Ok(self.state.time);
+        }
+        if limit - self.state.time <= NOTHING * limit.abs() {
+            // An event fell on the limit except for rounding.
+            self.state.time = limit;
+            self.restart();
+            self.record_samples();
+            if self.sampling == Sampling::Steps {
+                self.record_row();
+            }
+            return Ok(limit);
         }
         self.make_step(limit)
     }
@@ -989,14 +1002,25 @@ impl Simulator {
             length = end - start;
             let problem = match self.attempt(end) {
                 Ok((values, errors)) if fixed || errors.made <= 1.0 => {
-                    if let Some(part) = self.overshoot(end, &values) {
-                        cuts += 1;
-                        // The part is exact only if delays change evenly.
-                        length *= if cuts > 5 { 0.9 * part } else { part };
-                        if length < smallest {
-                            return Err(vec![self.stuck_delay(start)]);
+                    match self.overshoot(end, &values) {
+                        None => {}
+                        Some(Overshoot::Turn { delay, rate }) => {
+                            self.state.crowded += 1;
+                            if self.state.crowded > ROUNDS {
+                                return Err(vec![self.stuck_delay(start)]);
+                            }
+                            self.turn(delay, rate)?;
+                            return Ok(start);
                         }
-                        continue;
+                        Some(Overshoot::Part(part)) => {
+                            cuts += 1;
+                            // The part is exact only if delays change evenly.
+                            length *= if cuts > 5 { 0.9 * part } else { part };
+                            if length < smallest {
+                                return Err(vec![self.stuck_delay(start)]);
+                            }
+                            continue;
+                        }
                     }
                     if let Some(shorter) = self.accept(end, values, fixed, 1e3 * smallest)? {
                         length = shorter;
@@ -1033,7 +1057,7 @@ impl Simulator {
                     diverged
                 }
             };
-            if fixed && self.delays.buffers.is_empty() || length < smallest {
+            if fixed || length < smallest {
                 let text = if fixed {
                     format!("the equations could not be solved with this step at {start} s")
                 } else {
@@ -1084,7 +1108,7 @@ impl Simulator {
         let mut repeats = 0;
         loop {
             let factors = &mut self.plans[index].1;
-            plan.solve(&context, &mut values, (coefficient, &offsets), &weight, goal, factors)?;
+            plan.solve(&context, &mut values, (coefficient, &offsets), weight, goal, factors)?;
             plan.complete(&context, &mut values);
             // Delays may depend on the solution.
             if !(delayed && self.fill_delays(end, &mut values)) {
@@ -1313,7 +1337,7 @@ impl Simulator {
             self.record_row();
         }
         let level = self.delay_break();
-        if self.ramp_is_due() || level.is_some() {
+        if self.ramp_is_due(start) || level.is_some() {
             self.handle_event(level)?;
             return Ok(end);
         }

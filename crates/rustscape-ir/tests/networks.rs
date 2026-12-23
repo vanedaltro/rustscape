@@ -5,8 +5,8 @@ mod common;
 
 use common::{Outcome, Values, electrical, electrical_domain};
 use rustscape_ir::{
-    BinaryOp, ComponentBuilder, ComponentId, Direction, DomainBuilder, DomainId, Expr, Library,
-    Model, Operator, Origin, Shape, Trigger, UnaryOp,
+    BinaryOp, ChartBuilder, ComponentBuilder, ComponentId, Direction, DomainBuilder, DomainId,
+    Expr, Library, Model, Operator, Origin, Shape, Trigger, UnaryOp,
 };
 
 fn add(
@@ -571,6 +571,42 @@ fn charge_storing_diode_and_switch_branch_are_expressible() {
     assert_eq!(residuals(&values, "s"), [0.0]);
 }
 
+/// A mass that bounces or is held, with every kind of trigger and memory.
+fn contact(c: &mut ComponentBuilder) -> Outcome {
+    let held = c.parameter("held", 0.0, "1")?;
+    let (x, v) = (c.variable("x", "m")?, c.variable("v", "m/s")?);
+    c.equation(x.der(), &v)?;
+    let leaving = c.discrete("leaving", "m/s", Expr::quantity(0.0, "m/s"))?;
+    let mut chart = ChartBuilder::new();
+    let (free, rest) = (chart.mode("free"), chart.mode("rest"));
+    let bounce = chart.mode("bounce");
+    chart.equation(free, v.der(), Expr::quantity(-9.81, "m/s^2"));
+    chart.equation(rest, &v, Expr::quantity(0.0, "m/s"));
+    chart.equation(bounce, &v, &leaving);
+    chart.on_entry(bounce, &leaving, -0.6 * &v);
+    chart.initial(rest, held.combine(BinaryOp::Greater, 0.5));
+    let low = x.combine(BinaryOp::Less, Expr::quantity(0.0, "m"));
+    let late = Expr::time().combine(BinaryOp::Greater, Expr::quantity(9.0, "s"));
+    chart.transition_through(free, bounce, free, low.clone());
+    chart.transition(free, rest, late.clone());
+    let mode = c.chart("contact", &chart)?;
+
+    let count = c.discrete("count", "1", 0.0)?;
+    let edge = |condition: &Expr| Trigger::BecomesTrue(condition.clone());
+    let quick = Trigger::While(Box::new(edge(&low)), free.is_active(&mode));
+    let either = Trigger::Any(vec![Trigger::Start, edge(&late)]);
+    let both = Trigger::All(vec![edge(&late), edge(&low)]);
+    c.clause(&[
+        (Trigger::Unless(Box::new(either), Box::new(both)), &[(&count, 0.0.into())]),
+        (quick, &[(&count, count.previous() + 1.0)]),
+    ])?;
+    let (delay, history) = (Expr::quantity(0.1, "s"), Some(Expr::quantity(1.0, "m")));
+    c.operator("late", &Operator::Delay { input: x.clone(), delay, maximum: None, history })?;
+    let window = Expr::quantity(2.0, "s");
+    c.operator("recent", &Operator::MovingIntegral { input: x, window })?;
+    Ok(())
+}
+
 #[test]
 fn dumps_match_snapshots() {
     let e = &mut electrical().unwrap();
@@ -630,6 +666,7 @@ fn dumps_match_snapshots() {
         c.nominal(&x, 0.001)
     })
     .unwrap();
+    let contact = add(&mut e.library, "Contact", contact).unwrap();
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
     for (name, id) in [
         ("rc", rc),
@@ -637,6 +674,7 @@ fn dumps_match_snapshots() {
         ("pendulum", pendulum),
         ("counter", counter),
         ("matrix", matrix),
+        ("contact", contact),
     ] {
         let model = e.library.flatten(id).unwrap();
         assert_eq!(model.balance(), 0, "{name}");

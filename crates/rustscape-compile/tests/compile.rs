@@ -10,8 +10,8 @@ use common::parts::{Electrical, Outcome, electrical};
 use common::{Simulation, add, single};
 use rustscape_compile::{Options, Point, compile};
 use rustscape_ir::{
-    BinaryOp, ChildId, ComponentBuilder, ComponentId, Diagnostic, DomainBuilder, Expr, Library,
-    Model, Operator, Priority, Shape, UnaryOp,
+    BinaryOp, ChartBuilder, ChildId, ComponentBuilder, ComponentId, Diagnostic, DomainBuilder,
+    Expr, Library, Model, Operator, Priority, Shape, UnaryOp,
 };
 
 fn close(actual: f64, expected: f64, relative: f64) {
@@ -523,6 +523,31 @@ fn adjustable_parameters_need_no_new_analysis() {
 
     let unknown = Options { adjustable: vec!["load.Q".to_owned()], ..Options::default() };
     assert!(compile(&model, &unknown).unwrap_err()[0].to_string().contains("`load.Q`"));
+}
+
+#[test]
+fn each_mode_of_a_chart_has_its_own_system() {
+    let model = single(|c| {
+        let (a, b) = (c.variable("a", "1")?, c.variable("b", "1")?);
+        let second = Expr::quantity(1.0, "s");
+        c.equation(a.der() * &second, 1.0)?;
+        let mut chart = ChartBuilder::new();
+        let (free, tied) = (chart.mode("free"), chart.mode("tied"));
+        chart.equation(free, b.der() * &second, 2.0);
+        chart.equation(tied, &a, &b);
+        chart.transition(free, tied, a.combine(BinaryOp::Greater, 1.0));
+        chart.transition(tied, free, a.combine(BinaryOp::Greater, 2.0));
+        c.chart("link", &chart).map(|_| ())
+    });
+    let compiled = compile(&model, &Options::default()).unwrap();
+    for (free, states, line) in [(true, 2, "`b`"), (false, 1, "`a`")] {
+        let mode = compiled.mode(|_, _| free);
+        assert_eq!(compiled.active_modes(&mode), [usize::from(!free)]);
+        let statistics = compiled.system(&mode).unwrap().statistics();
+        assert_eq!(statistics.states.len(), states, "{line}");
+        let names: Vec<&str> = statistics.conditions.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["free -> tied in link", "tied -> free in link"]);
+    }
 }
 
 #[test]

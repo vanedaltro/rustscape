@@ -401,7 +401,7 @@ fn conflicts(variables: &[Variable], events: &[Event], charts: &[ModeChart]) -> 
             Diagnostic::error(format!("`{name}` is updated by independent events"))
                 .at(place, "updated here")
                 .at(origin, "updated again here")
-                .help("make them branches of one clause, so that their priority is defined"),
+                .help("make them cases of one clause, so that their priority is defined"),
         );
     }
     messages

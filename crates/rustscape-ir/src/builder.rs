@@ -207,6 +207,10 @@ impl<'a> DomainBuilder<'a> {
     }
 }
 
+/// One case of an event clause: what triggers it, and discrete variables with
+/// their new values.
+pub type Case<'a> = (Trigger<Expr>, &'a [(&'a Expr, Expr)]);
+
 /// Builds a [`Component`].
 ///
 /// Expressions returned by one builder are valid only in that builder.
@@ -697,18 +701,19 @@ impl<'a> ComponentBuilder<'a> {
         self.event(&Trigger::Start, updates, false, Origin::caller())
     }
 
-    /// Adds an event clause with several branches. Of the branches that are
+    /// Adds an event clause with several cases. Of the cases that are
     /// triggered at the same moment, only the first makes its assignments.
     ///
     /// # Errors
     ///
     /// Fails like [`ComponentBuilder::when`].
     #[track_caller]
-    pub fn clause(&mut self, branches: &[(Trigger<Expr>, &[(&Expr, Expr)])]) -> Built<()> {
-        for (position, (trigger, updates)) in branches.iter().enumerate() {
-            // The place of a branch is that of its condition, if it has one.
+    pub fn clause(&mut self, cases: &[Case]) -> Built<()> {
+        let caller = Origin::caller();
+        for (position, (trigger, updates)) in cases.iter().enumerate() {
+            // The place of a case is that of its condition, if it has one.
             let own = trigger.operands().first().map(|condition| condition.origin().clone());
-            let origin = own.unwrap_or_else(Origin::caller);
+            let origin = own.unwrap_or_else(|| caller.clone());
             self.event(trigger, updates, position > 0, origin)?;
         }
         Ok(())

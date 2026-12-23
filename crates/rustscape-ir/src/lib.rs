@@ -17,7 +17,7 @@ mod graph;
 mod lower;
 mod model;
 
-pub use builder::{ComponentBuilder, DomainBuilder};
+pub use builder::{Case, ComponentBuilder, DomainBuilder};
 pub use chart::{ChartBuilder, ChartMode, ChartTransition, ModeChart};
 pub use diagnostic::{Diagnostic, Origin, Severity};
 pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};
