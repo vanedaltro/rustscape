@@ -1,0 +1,45 @@
+//! Recorded results.
+
+/// When values are recorded.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Sampling {
+    /// After each step of the solver.
+    Steps,
+    /// At multiples of an interval in seconds.
+    Every(f64),
+}
+
+/// Recorded values of some variables.
+///
+/// When recording after each step, two rows have the same time at an event: the
+/// values just before it and those just after it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Trace {
+    /// Names of the variables.
+    pub names: Vec<String>,
+    /// Times in seconds.
+    pub times: Vec<f64>,
+    /// For each variable, a value in SI units for each time.
+    pub values: Vec<Vec<f64>>,
+}
+
+impl Trace {
+    pub(crate) fn new(names: Vec<String>) -> Self {
+        let values = vec![Vec::new(); names.len()];
+        Self { names, times: Vec::new(), values }
+    }
+
+    pub(crate) fn push(&mut self, time: f64, row: impl IntoIterator<Item = f64>) {
+        self.times.push(time);
+        for (list, value) in self.values.iter_mut().zip(row) {
+            list.push(value);
+        }
+    }
+
+    /// The values of a variable.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&[f64]> {
+        let position = self.names.iter().position(|other| other == name)?;
+        Some(&self.values[position])
+    }
+}

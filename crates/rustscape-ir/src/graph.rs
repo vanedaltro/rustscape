@@ -105,6 +105,8 @@ pub struct NodeRef {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs)]
 pub enum UnaryOp {
+    /// The same value, but conditions inside do not cause events.
+    Quiet,
     Negate,
     Not,
     Abs,

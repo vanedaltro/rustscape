@@ -1,0 +1,289 @@
+//! Formulas for advancing in time.
+//!
+//! All methods have the form `x = offset + coefficient * x'` at the new time.
+//! The offsets come from a polynomial through earlier points. The backward
+//! differentiation formulas use a fixed leading coefficient, as described by
+//! Brenan, Campbell and Petzold; backward Euler is the first of them.
+
+use std::collections::VecDeque;
+
+/// Values of all symbols at one time.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Past {
+    pub time: f64,
+    pub values: Vec<f64>,
+}
+
+/// Earlier points, newest first.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct History {
+    pub points: VecDeque<Past>,
+    /// The oldest point was made up from the derivatives at the start, and is
+    /// only good for symbols with a known derivative.
+    pub made_up: bool,
+}
+
+/// Points kept for the highest order and the estimate for one above it.
+const KEPT: usize = 8;
+
+impl History {
+    pub fn restart(&mut self, time: f64, values: &[f64]) {
+        self.points.clear();
+        self.points.push_front(Past { time, values: values.to_vec() });
+        self.made_up = false;
+    }
+
+    /// Number of points that were really computed.
+    pub fn genuine(&self) -> usize {
+        self.points.len() - usize::from(self.made_up)
+    }
+
+    pub fn push(&mut self, time: f64, values: Vec<f64>) {
+        self.points.push_front(Past { time, values });
+        if self.points.len() > KEPT {
+            self.points.truncate(KEPT);
+            self.made_up = false;
+        }
+    }
+
+    /// Whether the newest `count` points include the made-up one.
+    pub fn reaches_made_up(&self, count: usize) -> bool {
+        self.made_up && count >= self.points.len()
+    }
+
+    fn times(&self, count: usize) -> Vec<f64> {
+        self.points.iter().take(count).map(|past| past.time).collect()
+    }
+
+    /// A weighted sum of the newest points.
+    pub fn combine(&self, weights: &[f64], symbol: usize) -> f64 {
+        weights.iter().zip(&self.points).map(|(w, past)| w * past.values[symbol]).sum()
+    }
+
+    /// Weights that give the value and slope at `time` of the polynomial
+    /// through the newest `count` points.
+    pub fn extrapolate(&self, count: usize, time: f64) -> (Vec<f64>, Vec<f64>) {
+        interpolation(&self.times(count), time)
+    }
+}
+
+/// Weights for the value and the slope at `at` of the polynomial through the
+/// points at `times`.
+pub(crate) fn interpolation(times: &[f64], at: f64) -> (Vec<f64>, Vec<f64>) {
+    let (mut values, mut slopes) = (Vec::new(), Vec::new());
+    for (i, own) in times.iter().enumerate() {
+        let (mut value, mut slope) = (1.0, 0.0);
+        for (j, other) in times.iter().enumerate() {
+            if i != j {
+                let width = own - other;
+                slope = (slope * (at - other) + value) / width;
+                value *= (at - other) / width;
+            }
+        }
+        values.push(value);
+        slopes.push(slope);
+    }
+    (values, slopes)
+}
+
+/// Weights of the divided difference over points at `times`.
+fn difference(times: &[f64]) -> Vec<f64> {
+    let width = |i: usize| -> f64 {
+        let others = times.iter().enumerate().filter(|(j, _)| *j != i);
+        others.map(|(_, other)| times[i] - other).product()
+    };
+    (0..times.len()).map(|i| width(i).recip()).collect()
+}
+
+/// How a step computes states from their derivatives.
+pub(crate) struct Formula {
+    pub coefficient: f64,
+    /// Weights of earlier values in the offsets.
+    offset: Vec<f64>,
+    /// Weight of the derivative at the last point in the offsets.
+    slope: f64,
+    /// Weights of earlier values in the first guess.
+    pub guess: Vec<f64>,
+}
+
+impl Formula {
+    /// The backward differentiation formula of an order from 1 to 5 for a step
+    /// to `time`.
+    pub fn backward(history: &History, order: usize, time: f64) -> Self {
+        let step = time - history.points[0].time;
+        let (guess, slopes) = history.extrapolate(order + 1, time);
+        let leading: f64 = (1..=order).map(|k| 1.0 / as_float(k)).sum();
+        let coefficient = step / leading;
+        let offset = guess.iter().zip(&slopes).map(|(g, s)| g - coefficient * s).collect();
+        Self { coefficient, offset, slope: 0.0, guess }
+    }
+
+    /// The trapezoidal rule for a step to `time`.
+    pub fn trapezoidal(history: &History, time: f64) -> Self {
+        let step = time - history.points[0].time;
+        let (guess, _) = history.extrapolate(history.points.len().min(3), time);
+        Self { coefficient: step / 2.0, offset: vec![1.0], slope: step / 2.0, guess }
+    }
+
+    pub fn offset(&self, history: &History, symbol: usize, derivative: usize) -> f64 {
+        let slope = self.slope * history.points[0].values[derivative];
+        history.combine(&self.offset, symbol) + slope
+    }
+}
+
+/// Estimates of the error of a step at neighbouring orders, each relative to
+/// the tolerance.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Errors {
+    /// Error of the step that was made.
+    pub made: f64,
+    /// Estimated terms `h^(q+1) x^(q+1)` for orders two and one below, equal to
+    /// and one above the one used. Infinite if there are not enough points.
+    pub terms: [f64; 4],
+}
+
+impl Errors {
+    /// Whether a lower order is clearly better. Little evidence is not enough,
+    /// because the terms are disturbed by changes of the step.
+    pub fn favour_lower(&self, order: usize) -> bool {
+        let [two_below, below, same, _] = self.terms;
+        match order {
+            0 | 1 => false,
+            2 => below <= 0.5 * same,
+            _ => below.max(two_below) <= same,
+        }
+    }
+}
+
+pub(crate) struct Measure<'a> {
+    pub history: &'a History,
+    pub time: f64,
+    pub values: &'a [f64],
+    /// Symbols to consider and whether each is a state.
+    pub symbols: &'a [(usize, bool)],
+    pub tolerance: &'a dyn Fn(usize, f64) -> f64,
+}
+
+impl Measure<'_> {
+    /// Largest divided difference of an order in units of the tolerance, or
+    /// `None` if there are not enough points.
+    fn difference(&self, order: usize) -> Option<f64> {
+        if self.history.points.len() < order {
+            return None;
+        }
+        let mut times = vec![self.time];
+        times.extend(self.history.times(order));
+        let weights = difference(&times);
+        let made_up = self.history.reaches_made_up(order);
+        let mut most = 0.0_f64;
+        for &(symbol, state) in self.symbols {
+            if made_up && !state {
+                continue;
+            }
+            let value = self.values[symbol];
+            let sum = weights[0] * value + self.history.combine(&weights[1..], symbol);
+            let size = value.abs().max(self.history.points[0].values[symbol].abs());
+            let ratio = sum.abs() / (self.tolerance)(symbol, size);
+            // A value that is not a number must not look small.
+            most = if ratio.is_nan() { f64::INFINITY } else { most.max(ratio) };
+        }
+        Some(most)
+    }
+
+    /// `h^(q+1) x^(q+1)` for an order `q`.
+    fn term(&self, order: usize) -> Option<f64> {
+        let step = self.time - self.history.points[0].time;
+        let factor: f64 = (1..=order + 1).map(|k| as_float(k) * step).product();
+        Some(self.difference(order + 1)? * factor)
+    }
+
+    /// Errors of a step made with a backward differentiation formula.
+    pub fn backward(&self, order: usize) -> Errors {
+        let ages: Vec<f64> =
+            self.history.points.iter().take(order + 1).map(|p| self.time - p.time).collect();
+        let step = ages[0];
+        // The error constant of a fixed-leading-coefficient formula: the error
+        // of the formula itself or of interpolating with it.
+        let leading: f64 = (1..=order).map(|k| 1.0 / as_float(k)).sum();
+        let actual: f64 = ages[..order].iter().map(|age| step / age).sum();
+        let last = ages.get(order).map_or(1.0, |age| step / age);
+        let constant = (last - leading + actual).abs().max(last);
+        // The distance to the first guess.
+        let product: f64 = ages.iter().product();
+        let distance = self.difference(order + 1).map_or(f64::INFINITY, |d| d * product);
+        let term = |order: usize| self.term(order).unwrap_or(f64::INFINITY);
+        Errors {
+            made: constant * distance,
+            terms: [
+                if order > 2 { term(order - 2) } else { f64::INFINITY },
+                if order > 1 { term(order - 1) } else { f64::INFINITY },
+                term(order),
+                term(order + 1),
+            ],
+        }
+    }
+
+    /// Errors of a step made with the trapezoidal rule.
+    pub fn trapezoidal(&self) -> Errors {
+        let term = self.term(2).unwrap_or(f64::INFINITY);
+        Errors { made: term / 12.0, terms: [f64::INFINITY, f64::INFINITY, term, f64::INFINITY] }
+    }
+}
+
+/// A small whole number as a float.
+pub(crate) fn as_float(value: usize) -> f64 {
+    u32::try_from(value).map_or(f64::INFINITY, f64::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Integrates `x' = -x + cos t` from exact starting values with a constant
+    /// step and returns the largest error.
+    fn error(order: usize, steps: u32) -> f64 {
+        // x = (cos t + sin t) / 2 + e^-t
+        let exact = |t: f64| f64::midpoint(t.cos(), t.sin()) + (-t).exp();
+        let step = 2.0 / f64::from(steps);
+        let mut history = History::default();
+        for k in (0..=order).rev() {
+            let time = -as_float(k) * step;
+            history.push(time, vec![exact(time), 0.0]);
+        }
+        let mut most = 0.0_f64;
+        for k in 1..=steps {
+            let time = f64::from(k) * step;
+            let formula = Formula::backward(&history, order, time);
+            // x = p + c x' with x' = -x + cos t
+            let offset = formula.offset(&history, 0, 1);
+            let c = formula.coefficient;
+            let x = (offset + c * time.cos()) / (1.0 + c);
+            history.push(time, vec![x, 0.0]);
+            most = most.max((x - exact(time)).abs());
+        }
+        most
+    }
+
+    #[test]
+    fn backward_formulas_have_their_order() {
+        for order in 1..=5 {
+            let ratio = error(order, 40) / error(order, 80);
+            let observed = ratio.log2();
+            assert!((observed - as_float(order)).abs() < 0.25, "order {order}: {observed}");
+        }
+    }
+
+    #[test]
+    fn interpolation_is_exact_for_polynomials() {
+        let times = [3.0, 2.5, 1.0, 0.2];
+        let (values, slopes) = interpolation(&times, 1.7);
+        let sum = |weights: &[f64], f: fn(f64) -> f64| -> f64 {
+            weights.iter().zip(&times).map(|(w, t)| w * f(*t)).sum()
+        };
+        let cube = |t: f64| t * t * t - 2.0 * t;
+        assert!((sum(&values, cube) - cube(1.7)).abs() < 1e-12);
+        assert!((sum(&slopes, cube) - (3.0 * 1.7 * 1.7 - 2.0)).abs() < 1e-12);
+        let third: f64 = difference(&times).iter().zip(&times).map(|(w, t)| w * cube(*t)).sum();
+        assert!((third - 1.0).abs() < 1e-12);
+    }
+}

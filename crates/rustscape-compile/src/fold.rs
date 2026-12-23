@@ -6,7 +6,8 @@ use rustscape_ir::{BinaryOp, ExprId, Graph, Number, Op, UnaryOp};
 ///
 /// A product with an exact zero is zero: a term switched off by a parameter
 /// must not count as a dependency.
-pub(crate) fn simplify(graph: &mut Graph, op: &Op) -> Option<ExprId> {
+#[must_use]
+pub fn simplify(graph: &mut Graph, op: &Op) -> Option<ExprId> {
     match *op {
         Op::Unary(op, a) => {
             if let Some(value) = graph.as_constant(a) {

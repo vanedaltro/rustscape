@@ -1,7 +1,7 @@
 //! Open multi-domain physical simulation engine.
 //!
-//! Models can be described, expanded into equations and prepared for solving
-//! with [`compiler`]. Solving them arrives in later changes described in
+//! Models are described with builders, expanded into equations, prepared with
+//! [`compiler`] and run with [`solver`]. What comes next is described in
 //! `ROADMAP.md`.
 //!
 //! # An RC circuit
@@ -62,6 +62,16 @@
 //! let model = library.flatten(circuit).map_err(|mut errors| errors.remove(0))?;
 //! assert_eq!(model.balance(), 0);
 //! assert!(model.dump().contains("c: c.i = c.C * der(c.v)"));
+//!
+//! // Charge the capacitor for one time constant.
+//! use rustscape::compiler::{Options, compile};
+//! use rustscape::solver::{Settings, Simulator};
+//!
+//! let compiled = compile(&model, &Options::default()).map_err(|mut e| e.remove(0))?;
+//! let mut run = Simulator::new(compiled.into(), Settings::default()).map_err(|mut e| e.remove(0))?;
+//! run.advance(2.2e-3).map_err(|mut e| e.remove(0))?;
+//! let voltage = run.value("c.v").unwrap();
+//! assert!((voltage - 5.0 * (1.0 - (-1.0_f64).exp())).abs() < 1e-4);
 //! # Ok::<(), rustscape::Diagnostic>(())
 //! ```
 //!
@@ -81,4 +91,5 @@
 
 pub use rustscape_compile as compiler;
 pub use rustscape_ir::*;
+pub use rustscape_solve as solver;
 pub use rustscape_units as units;

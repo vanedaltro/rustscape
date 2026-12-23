@@ -47,7 +47,7 @@ Front ends never depend on the solver, and the solver never depends on a languag
 | Language strategy | Native Scape is a superset of Simscape-style syntax. Verilog-AMS has its own front end. | One grammar cannot serve both: Simscape-style equations are symmetric, Verilog-A is procedural. |
 | Canonical form | Fully implicit residual `F(t, y, y', z, p) = 0` | Both languages allow derivatives anywhere. |
 | High-index systems | Pantelides with dummy derivatives and run-time state selection | Keeps the original constraints, so there is no drift. |
-| Solver | Own BDF, trapezoidal and backward Euler; `diffsol` and SUNDIALS as test oracles | Needs control over restarts, initialisation and fixed-cost steps. |
+| Solver | Own BDF, trapezoidal and backward Euler, tested against closed forms and published reference solutions | Needs control over restarts, initialisation and fixed-cost steps. |
 | Linear algebra | Own sparse LU behind a trait; `amd` crate for ordering | Measured against `faer` and KLU, see below. |
 | Execution | Bytecode first, Cranelift JIT later | Works everywhere, and gives the JIT a reference. |
 | Foreign interfaces | C ABI for C and C++; PyO3 for Python; `mlua` for Lua | Stable where needed, idiomatic elsewhere. |

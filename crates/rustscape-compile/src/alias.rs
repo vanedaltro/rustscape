@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
-use rustscape_ir::{BinaryOp, DEFAULT_SIZE_LIMIT, ExprId, Graph, Op, UnaryOp};
+use rustscape_ir::{BinaryOp, DEFAULT_SIZE_LIMIT, ExprId, Graph, HostFunction, Op, UnaryOp};
 
 use crate::fold::{binary, scale, simplify};
 use crate::scalar::{Scalar, SymbolId, SymbolKind, Symbols};
@@ -68,16 +68,21 @@ pub(crate) struct Reduced {
 struct Elimination<'a> {
     graph: &'a mut Graph,
     symbols: &'a mut Symbols,
+    hosts: &'a [HostFunction],
     /// What each removed base symbol equals.
     removed: HashMap<SymbolId, Affine>,
     known: HashMap<ExprId, bool>,
 }
+
+/// Unknowns with this rank are never removed.
+pub(crate) const ALWAYS: u8 = u8::MAX;
 
 /// `keep` orders unknowns by how much they are wanted as remaining ones.
 pub(crate) fn eliminate(
     graph: &mut Graph,
     symbols: &mut Symbols,
     equations: &[Scalar],
+    hosts: &[HostFunction],
     keep: impl Fn(SymbolId) -> u8,
 ) -> Reduced {
     let mut result = Reduced::default();
@@ -96,7 +101,8 @@ pub(crate) fn eliminate(
             occurrences.entry(base).or_default().push(index);
         }
     }
-    let mut work = Elimination { graph, symbols, removed: HashMap::new(), known: HashMap::new() };
+    let mut work =
+        Elimination { graph, symbols, hosts, removed: HashMap::new(), known: HashMap::new() };
     let mut queue: VecDeque<usize> = (0..equations.len()).collect();
     let mut queued = vec![true; equations.len()];
     let mut done = vec![false; equations.len()];
@@ -153,7 +159,8 @@ impl Elimination<'_> {
         if ids.len() == 2 && self.symbols.base(ids[0]) == self.symbols.base(ids[1]) {
             return None;
         }
-        ids.into_iter().filter(|id| self.symbols.get(*id).order == 0).min_by(|a, b| {
+        let removable = |id: &SymbolId| self.symbols.get(*id).order == 0 && keep(*id) != ALWAYS;
+        ids.into_iter().filter(removable).min_by(|a, b| {
             let size = |id| form.symbols[id].abs();
             keep(*a).cmp(&keep(*b)).then(size(b).total_cmp(&size(a))).then(b.cmp(a))
         })
@@ -263,9 +270,8 @@ impl Elimination<'_> {
         }
         let time = self.graph.time();
         for (id, factor) in &value.known {
-            // A host function without a derivative is differenced here too;
-            // the size limit cannot be reached by one known term.
-            let slope = self.graph.differentiate(*id, time, &[], DEFAULT_SIZE_LIMIT);
+            // The size limit cannot be reached by one known term.
+            let slope = self.graph.differentiate(*id, time, self.hosts, DEFAULT_SIZE_LIMIT);
             if let Some(slope) = slope.ok().and_then(|d| d.expression) {
                 match self.graph.as_constant(slope) {
                     Some(number) => result.add(&Affine::number(number), *factor),

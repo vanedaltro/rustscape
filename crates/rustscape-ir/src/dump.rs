@@ -183,11 +183,16 @@ impl Printer<'_> {
         if variable.shape != Shape::SCALAR {
             write!(out, " {}", variable.shape)?;
         }
-        if variable.kind == VariableKind::Discrete {
-            write!(out, " discrete")?;
+        match variable.kind {
+            VariableKind::Continuous => {}
+            VariableKind::Discrete => write!(out, " discrete")?,
+            VariableKind::Input => write!(out, " input")?,
         }
-        if variable.nominal != 1.0 {
-            write!(out, " nominal {}", number(variable.nominal))?;
+        if let Some(nominal) = variable.nominal {
+            write!(out, " nominal {}", number(nominal))?;
+        }
+        if let Some((lower, upper)) = variable.bounds {
+            write!(out, " from {} to {}", number(lower), number(upper))?;
         }
         if let Some(initial) = variable.initial {
             let priority = match initial.priority {

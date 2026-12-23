@@ -4,9 +4,11 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rustscape_ir::{Diagnostic, ExprId, Graph, Model, Op};
+use rustscape_units::Unit;
 
 use crate::fold::simplify;
-use crate::scalar::{Base, Scalar, SymbolId, SymbolKind};
+use crate::runtime::{NominalSource, Runtime};
+use crate::scalar::{Base, InputDerivative, Scalar, Symbol, SymbolId, SymbolKind};
 use crate::statistics::Entry;
 use crate::system::{Settings, System, analyse};
 
@@ -27,11 +29,23 @@ pub struct Options {
     /// a singular point in the wrong direction. Projection is correct
     /// everywhere, only slower, so a wide zone is the safe choice.
     pub pivot_tolerance: f64,
+    /// What is known about the time derivatives of inputs. An input that is not
+    /// listed may only be used where its derivative is not needed.
+    pub input_derivatives: BTreeMap<String, InputDerivative>,
+    /// Typical sizes for variables that declare none, by unit.
+    pub nominals: Vec<(f64, Unit)>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { adjustable: Vec::new(), tearing: true, share_flows: true, pivot_tolerance: 0.05 }
+        Self {
+            adjustable: Vec::new(),
+            tearing: true,
+            share_flows: true,
+            pivot_tolerance: 0.05,
+            input_derivatives: BTreeMap::new(),
+            nominals: Vec::new(),
+        }
     }
 }
 
@@ -39,6 +53,14 @@ impl Default for Options {
 /// `None` where it does not matter because of the others.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Mode(Vec<Option<bool>>);
+
+impl Mode {
+    /// The truth of each entry of [`CompiledModel::conditions`].
+    #[must_use]
+    pub fn truth(&self) -> &[Option<bool>] {
+        &self.0
+    }
+}
 
 type Outcome = Result<Arc<System>, Vec<Diagnostic>>;
 
@@ -62,7 +84,7 @@ pub struct CompiledModel {
 /// model. Problems with the equations are reported by
 /// [`CompiledModel::system`], because they can differ between modes.
 pub fn compile(model: &Model, options: &Options) -> Result<CompiledModel, Vec<Diagnostic>> {
-    let base = Arc::new(Base::new(model, &options.adjustable)?);
+    let base = Arc::new(Base::new(model, options)?);
     let conditions = structural_conditions(&base);
     let settings = Settings {
         tearing: options.tearing,
@@ -125,6 +147,23 @@ impl CompiledModel {
         &self.base.graph
     }
 
+    /// The residuals of all modes together, in the graph of the conditions.
+    #[must_use]
+    pub fn residuals(&self) -> Vec<ExprId> {
+        self.base.equations.iter().map(|equation| equation.residual).collect()
+    }
+
+    /// The symbol at a position in [`Point::symbols`](crate::Point::symbols).
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such symbol.
+    #[must_use]
+    pub fn symbol_at(&self, position: usize) -> SymbolId {
+        assert!(position < self.symbol_count(), "no symbol at this position");
+        SymbolId::new(position)
+    }
+
     /// Conditions that decide the structure. Their symbols are valid in every
     /// system of the model.
     #[must_use]
@@ -132,10 +171,37 @@ impl CompiledModel {
         &self.conditions
     }
 
-    /// Conditions that trigger events, in the order of the model's events.
+    /// What a simulation needs besides the equations.
     #[must_use]
-    pub fn triggers(&self) -> &[ExprId] {
-        &self.base.triggers
+    pub fn runtime(&self) -> &Runtime {
+        &self.base.runtime
+    }
+
+    /// Number of symbols that exist in every mode.
+    #[must_use]
+    pub fn symbol_count(&self) -> usize {
+        self.base.symbols.list.len()
+    }
+
+    /// What a symbol stands for.
+    #[must_use]
+    pub fn symbol_info(&self, id: SymbolId) -> Symbol {
+        self.base.symbols.get(id)
+    }
+
+    /// The name of a symbol, such as `r.i` or `der(x)`.
+    #[must_use]
+    pub fn name(&self, id: SymbolId) -> String {
+        self.base.symbols.name(&self.base.model, id)
+    }
+
+    /// The typical size of a variable in SI units, and where it comes from.
+    #[must_use]
+    pub fn scaling(&self, id: SymbolId) -> (f64, NominalSource) {
+        let variable = self.base.symbols.get(id).variable.index();
+        let size = self.base.model.variables[variable].nominal.unwrap_or(1.0);
+        let source = self.base.runtime.nominal_sources.get(variable);
+        (size, source.copied().unwrap_or(NominalSource::Unit))
     }
 
     /// Names and default values, in SI units, of the adjustable parameters.

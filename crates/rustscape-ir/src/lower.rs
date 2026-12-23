@@ -350,6 +350,7 @@ impl Component {
     fn check_unary(&mut self, op: UnaryOp, a: &Term, origin: &Origin) -> Checked {
         let mut unit = Unit::one();
         match op {
+            UnaryOp::Quiet => unit = a.unit.clone(),
             UnaryOp::Not => {
                 if !a.boolean {
                     return Err(Diagnostic::error("expected a condition")
@@ -373,7 +374,8 @@ impl Component {
             (UnaryOp::Negate, Some(value)) => self.graph.constant(-value),
             _ => self.graph.unary(op, a.id),
         };
-        Ok(Term { id, unit, boolean: op == UnaryOp::Not, origin: origin.clone() })
+        let boolean = op == UnaryOp::Not || (op == UnaryOp::Quiet && a.boolean);
+        Ok(Term { id, unit, boolean, origin: origin.clone() })
     }
 
     fn check_binary(&mut self, op: BinaryOp, a: &Term, b: &Term, origin: &Origin) -> Checked {
@@ -476,7 +478,8 @@ impl Component {
         let id = VariableId::new(self.variables.len());
         self.variables.push(Variable {
             name: format!("{purpose}#{}", id.index()),
-            nominal: unit.scale(),
+            nominal: None,
+            bounds: None,
             unit,
             shape,
             kind: VariableKind::Continuous,

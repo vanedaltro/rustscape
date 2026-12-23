@@ -1,0 +1,20 @@
+description = "A mass released from a deflected spring"
+features = ["variable-step-implicit-solving-steady-state-start-operating-points"]
+model = "model.rs"
+
+[stimulus]
+stop_time = 10.0
+parameters = { m = 2.0, d = 0.8, k = 50.0, x0 = 0.1 }
+
+[tolerance]
+absolute = 1e-04
+relative = 1e-04
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "Second-order linear equation with complex roots, solved by hand" }
+
+[reference.signals]
+"x" = "x0 * exp(-d*t/(2*m)) * (cos(sqrt(k/m - (d/(2*m))^2)*t) + d/(2*m)/sqrt(k/m - (d/(2*m))^2) * sin(sqrt(k/m - (d/(2*m))^2)*t))"
+"spring_f" = "k * x0 * exp(-d*t/(2*m)) * (cos(sqrt(k/m - (d/(2*m))^2)*t) + d/(2*m)/sqrt(k/m - (d/(2*m))^2) * sin(sqrt(k/m - (d/(2*m))^2)*t))"

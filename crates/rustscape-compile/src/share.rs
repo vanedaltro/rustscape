@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_ir::{
-    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, Model, Origin, Severity,
+    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Model, Origin, Severity,
 };
 
 use crate::fold::{binary, scale};
@@ -39,7 +39,7 @@ impl Open<'_> {
                 if !open.contains(&symbols.base(unknown)) {
                     continue;
                 }
-                let factor = slope(graph, residual, unknown)?;
+                let factor = slope(graph, &self.model.hosts, residual, unknown)?;
                 if symbols.get(unknown).order > 0 {
                     return None;
                 }
@@ -66,7 +66,7 @@ impl Open<'_> {
                 let mut change = 0.0;
                 for (&source, &amount) in &direction {
                     if symbols.unknowns(graph, value).contains(&source) {
-                        change += amount * slope(graph, value, source)?;
+                        change += amount * slope(graph, &self.model.hosts, value, source)?;
                     }
                 }
                 if change != 0.0 {
@@ -76,7 +76,9 @@ impl Open<'_> {
             // The sum of squares is smallest where its slope is zero.
             let mut sum = graph.constant(0.0);
             for (unknown, change, value) in moving {
-                let size = self.model.variables[symbols.get(unknown).variable.index()].nominal;
+                let size = self.model.variables[symbols.get(unknown).variable.index()]
+                    .nominal
+                    .unwrap_or(1.0);
                 let term = scale(graph, change / (size * size), value);
                 sum = binary(graph, BinaryOp::Add, sum, term);
                 shared.insert(unknown);
@@ -112,9 +114,14 @@ impl Open<'_> {
 }
 
 /// The constant slope of an expression by an unknown.
-fn slope(graph: &mut Graph, root: ExprId, unknown: SymbolId) -> Option<f64> {
+fn slope(
+    graph: &mut Graph,
+    hosts: &[HostFunction],
+    root: ExprId,
+    unknown: SymbolId,
+) -> Option<f64> {
     let atom = unknown.expr(graph);
-    let slope = graph.differentiate(root, atom, &[], DEFAULT_SIZE_LIMIT).ok()?.expression;
+    let slope = graph.differentiate(root, atom, hosts, DEFAULT_SIZE_LIMIT).ok()?.expression;
     let slope = slope.map(|s| graph.rewrite(&[s], |graph, op, _| crate::fold::simplify(graph, op)));
     slope.map_or(Some(0.0), |s| graph.as_constant(s[0]))
 }

@@ -76,6 +76,8 @@ pub enum VariableKind {
     Continuous,
     /// Changes only at events.
     Discrete,
+    /// Supplied from outside.
+    Input,
 }
 
 /// How strongly an initial value is wanted.
@@ -106,8 +108,10 @@ pub struct Variable {
     pub shape: Shape,
     /// How it changes.
     pub kind: VariableKind,
-    /// Typical size in SI units, used for scaling.
-    pub nominal: f64,
+    /// Typical size in SI units, used for scaling, if one was declared.
+    pub nominal: Option<f64>,
+    /// Lowest and highest value allowed at the start, in SI units.
+    pub bounds: Option<(f64, f64)>,
     /// Wanted initial value.
     pub initial: Option<Initial>,
     /// Where it was declared.

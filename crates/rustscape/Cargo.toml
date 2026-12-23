@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 rustscape-compile.workspace = true
 rustscape-ir.workspace = true
+rustscape-solve.workspace = true
 rustscape-units.workspace = true
 
 [lints]

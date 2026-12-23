@@ -142,6 +142,7 @@ impl Number for Complex {
     fn unary(self, op: UnaryOp) -> Self {
         let squared = self.times(self);
         match op {
+            UnaryOp::Quiet => self,
             UnaryOp::Negate => self.scale(-1.0),
             UnaryOp::Not | UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil => {
                 Self(self.0.unary(op), 0.0)

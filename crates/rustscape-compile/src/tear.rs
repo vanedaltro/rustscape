@@ -2,7 +2,7 @@
 
 use std::collections::{BinaryHeap, HashMap};
 
-use rustscape_ir::{BinaryOp, DEFAULT_SIZE_LIMIT, ExprId, Graph};
+use rustscape_ir::{BinaryOp, DEFAULT_SIZE_LIMIT, ExprId, Graph, HostFunction};
 
 use crate::fold::{negate, scale, simplify};
 use crate::scalar::SymbolId;
@@ -28,6 +28,7 @@ pub struct Block {
 
 /// The equations of a block and which of its unknowns each contains.
 pub(crate) struct Loop<'a> {
+    pub hosts: &'a [HostFunction],
     pub equations: &'a [usize],
     pub residuals: Vec<ExprId>,
     pub unknowns: Vec<SymbolId>,
@@ -41,7 +42,7 @@ impl Loop<'_> {
     fn solve(&self, graph: &mut Graph, row: usize, column: usize) -> Option<ExprId> {
         let (residual, unknown) = (self.residuals[row], self.unknowns[column]);
         let atom = unknown.expr(graph);
-        let slope = graph.differentiate(residual, atom, &[], DEFAULT_SIZE_LIMIT).ok()?;
+        let slope = graph.differentiate(residual, atom, self.hosts, DEFAULT_SIZE_LIMIT).ok()?;
         let slope = graph.rewrite(&[slope.expression?], |graph, op, _| simplify(graph, op))[0];
         let factor = graph.as_constant(slope).filter(|f| f.is_finite() && *f != 0.0)?;
         let rest = graph.rewrite(&[residual], |graph, op, _| {

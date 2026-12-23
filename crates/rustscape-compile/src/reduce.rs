@@ -7,7 +7,7 @@ use rustscape_ir::{
 };
 
 use crate::fold::{binary, simplify};
-use crate::scalar::{Point, Scalar, SymbolId, SymbolKind, Symbols};
+use crate::scalar::{Point, Scalar, SymbolId, Symbols};
 use crate::structure::{Incidence, Matching};
 
 /// Differentiating an equation more often than this means that the model is
@@ -67,16 +67,8 @@ fn total_derivative(
     let mut atoms = Vec::new();
     for id in graph.reachable(&[root]) {
         let Some(symbol) = SymbolId::of(graph.op(id)) else { continue };
-        match symbols.get(symbol).kind {
-            SymbolKind::Unknown => atoms.push((id, Some(symbol))),
-            SymbolKind::Discrete => {}
-            SymbolKind::External => {
-                return Err(Diagnostic::new(
-                    Severity::Error,
-                    "this model needs the time derivative of a delayed or shaped signal",
-                )
-                .help("avoid using the signal directly in a constraint between states"));
-            }
+        if symbols.changes(symbol)? {
+            atoms.push((id, Some(symbol)));
         }
     }
     atoms.push((graph.time(), None));
@@ -99,7 +91,8 @@ impl Index {
     /// derivatives can all be determined.
     ///
     /// The equations must be matchable when derivatives count as the unknown
-    /// they belong to. `nominal` gives the typical size of each base symbol.
+    /// they belong to. Derivatives in `demanded` are determined even if no
+    /// equation contains them. `nominal` gives the typical size of each base symbol.
     #[allow(clippy::too_many_arguments)]
     pub fn reduce(
         graph: &mut Graph,
@@ -107,6 +100,7 @@ impl Index {
         hosts: &[HostFunction],
         equations: Vec<Scalar>,
         bases: &[SymbolId],
+        demanded: &[SymbolId],
         nominal: &impl Fn(SymbolId) -> f64,
         parameters: &[f64],
         notes: &mut Vec<Diagnostic>,
@@ -119,7 +113,7 @@ impl Index {
             })
             .collect();
         let mut highest: HashMap<SymbolId, SymbolId> = bases.iter().map(|b| (*b, *b)).collect();
-        for &unknown in equations.iter().flat_map(|e| &e.unknowns) {
+        for &unknown in equations.iter().flat_map(|e| &e.unknowns).chain(demanded) {
             let top = highest.entry(symbols.base(unknown)).or_insert(unknown);
             if symbols.get(unknown).order > symbols.get(*top).order {
                 *top = unknown;
@@ -186,6 +180,11 @@ impl Index {
         let mut index = Self { equations, highest, constraints: Vec::new() };
         index.collect_constraints(graph, symbols, hosts, &matched, nominal, parameters, notes)?;
         Ok(index)
+    }
+
+    /// Whether some states are tied to each other.
+    pub fn has_constraints(&self) -> bool {
+        !self.constraints.is_empty()
     }
 
     /// Positions of the equations that determine the highest derivatives.

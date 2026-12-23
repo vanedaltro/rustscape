@@ -1,0 +1,20 @@
+description = "Underdamped series RLC circuit after a voltage step"
+features = ["variable-step-implicit-solving-steady-state-start-operating-points"]
+model = "model.rs"
+
+[stimulus]
+stop_time = 0.05
+parameters = { V = 10.0, R = 20.0, L = 0.1, C = 1e-5 }
+
+[tolerance]
+absolute = 1e-03
+relative = 1e-04
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "Second-order linear equation with complex roots, solved by hand" }
+
+[reference.signals]
+"vc" = "V * (1 - exp(-R*t/(2*L)) * (cos(sqrt(1/(L*C) - (R/(2*L))^2)*t) + R/(2*L)/sqrt(1/(L*C) - (R/(2*L))^2) * sin(sqrt(1/(L*C) - (R/(2*L))^2)*t)))"
+"l_i" = "V / (L*sqrt(1/(L*C) - (R/(2*L))^2)) * exp(-R*t/(2*L)) * sin(sqrt(1/(L*C) - (R/(2*L))^2)*t)"

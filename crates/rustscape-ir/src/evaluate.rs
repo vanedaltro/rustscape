@@ -31,6 +31,7 @@ impl Number for f64 {
 
     fn unary(self, op: UnaryOp) -> Self {
         match op {
+            UnaryOp::Quiet => self,
             UnaryOp::Negate => -self,
             UnaryOp::Not => f64::from(self == 0.0),
             UnaryOp::Abs => self.abs(),

@@ -5,6 +5,7 @@
 //! `conformance/README.md`.
 
 pub mod compare;
+pub mod engine;
 pub mod expr;
 pub mod manifest;
 pub mod report;

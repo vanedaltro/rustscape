@@ -1,0 +1,399 @@
+//! Finding values to start from.
+
+use std::collections::BTreeMap;
+
+use rustscape_compile::{Runtime, SymbolId, SymbolKind, System};
+use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority, Severity};
+
+use crate::constrained::{Constrained, Goal, Stuck, symbols_in, variable};
+use crate::diagnose::error;
+use crate::plan::Plan;
+use crate::simulator::Simulator;
+
+/// Saved values of variables, by name. Arrays have one value for each element
+/// in row order; all are in SI units.
+pub type OperatingPoint = BTreeMap<String, Vec<f64>>;
+
+/// How a run starts.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Start {
+    /// From the initial values and equations of the model.
+    #[default]
+    Targets,
+    /// From rest: all time derivatives of states are zero.
+    Steady,
+    /// From saved values, which replace the initial equations of the model.
+    /// Variables that are not listed start from their own initial values.
+    From(OperatingPoint),
+}
+
+/// Weights of wishes, from strong to barely there. Each is negligible next to
+/// the one before.
+const STRONG: f64 = 1.0;
+const WEAK: f64 = 1e-4;
+const HINT: f64 = 1e-9;
+
+/// What takes the place of missing starting values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Rules {
+    /// The initial equations and integrals of the model.
+    Model,
+    /// All derivatives of states are zero.
+    Steady,
+    /// Only the wishes, which come from saved values.
+    Saved,
+}
+
+/// A wish of the user for a variable.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Wish {
+    pub symbol: SymbolId,
+    pub value: f64,
+    pub priority: Priority,
+}
+
+/// The equations that hold at the start.
+struct Problem {
+    graph: Graph,
+    rows: Vec<ExprId>,
+    labels: Vec<(String, Origin)>,
+    /// Symbol, typical size, bounds and wish of each unknown.
+    columns: Vec<(usize, f64)>,
+    bounds: Vec<(f64, f64)>,
+    wishes: Vec<Option<(f64, Priority)>>,
+}
+
+impl Problem {
+    /// The equations, with the strong wishes among them if they count.
+    fn with_strong_wishes(&self, count: bool) -> (Graph, Vec<ExprId>) {
+        let (mut graph, mut rows) = (self.graph.clone(), self.rows.clone());
+        for (wish, (symbol, _)) in self.wishes.iter().zip(&self.columns) {
+            if let (true, Some((value, Priority::High))) = (count, wish) {
+                let (symbol, value) = (variable(&mut graph, *symbol), graph.constant(*value));
+                rows.push(graph.binary(BinaryOp::Subtract, symbol, value));
+            }
+        }
+        (graph, rows)
+    }
+}
+
+/// Checks that every symbol in the equations is solved for or has a value
+/// already.
+fn check_known(
+    graph: &Graph,
+    system: &System,
+    rows: &[ExprId],
+    labels: &[(String, Origin)],
+    solved: impl Fn(SymbolId) -> bool,
+) -> Result<(), Vec<Diagnostic>> {
+    for (row, (owner, origin)) in rows.iter().zip(labels) {
+        for symbol in symbols_in(graph, *row) {
+            let id = system.symbol_at(symbol);
+            if system.symbol(id).kind == SymbolKind::Unknown && !solved(id) {
+                return Err(vec![
+                    error(format!("`{}` is not known at the start", system.name(id)))
+                        .at(origin, format!("`{owner}` uses it here"))
+                        .help("only derivatives that the model itself determines can be used"),
+                ]);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn whole() -> (f64, f64) {
+    (f64::NEG_INFINITY, f64::INFINITY)
+}
+
+impl Simulator {
+    /// Finds values that satisfy the equations of a plan and the conditions of
+    /// the start, beginning from the current ones.
+    pub(crate) fn solve_start(
+        &mut self,
+        plan: usize,
+        wishes: &[Wish],
+        rules: Rules,
+    ) -> Result<(), Vec<Diagnostic>> {
+        let steady = rules == Rules::Steady;
+        let problem = self.start_problem(plan, wishes, rules)?;
+        let count = self.values().len();
+        let extra = problem.columns.iter().map(|(symbol, _)| symbol + 1).max().unwrap_or(0);
+        let mut values = self.values().to_vec();
+        values.resize(count.max(extra), 0.0);
+        for (index, &(symbol, _)) in problem.columns.iter().enumerate() {
+            if symbol >= count
+                && let Some((wish, _)) = problem.wishes[index]
+            {
+                values[symbol] = wish;
+            }
+            let (lower, upper) = problem.bounds[index];
+            values[symbol] = values[symbol].max(lower).min(upper);
+        }
+
+        let hosts = self.model().model().hosts.clone();
+        let counts = (values.len(), self.parameters().len());
+        let fixed = self.plan(plan).conditions.clone();
+        let goals = |strong: f64| -> Vec<Goal> {
+            let hint = |symbol: usize| Goal { value: values[symbol], weight: HINT };
+            let own = problem.wishes.iter().zip(&problem.columns);
+            own.map(|(wish, (symbol, _))| match wish {
+                Some((value, Priority::High)) => Goal { value: *value, weight: strong },
+                Some((value, Priority::Low)) => Goal { value: *value, weight: WEAK },
+                None => hint(*symbol),
+            })
+            .collect()
+        };
+
+        // First insist on the strong wishes, then only ask for them.
+        let (mut graph, rows) = problem.with_strong_wishes(!steady);
+        let build = |graph: &mut Graph, rows: &[ExprId]| {
+            Constrained::new(graph, rows, problem.columns.clone(), &hosts, counts, &fixed)
+                .map_err(|error| vec![error])
+        };
+        let mut strict = build(&mut graph, &rows)?;
+        let mut loose = build(&mut problem.graph.clone(), &problem.rows)?;
+        let shift = vec![0.0; rows.len()];
+        let context = self.context();
+        let mut stuck = Stuck(Vec::new());
+        let mut solution = None;
+        let elsewhere = perturbed(&values, &problem);
+        // Homotopy and pseudo time are slower, so they come last.
+        'search: for method in 0..3 {
+            for (insist, equations) in [(true, &mut strict), (false, &mut loose)] {
+                let goals = goals(if insist { HINT } else { STRONG });
+                for begin in [&values, &elsewhere] {
+                    let mut trial = begin.clone();
+                    let bounds = &problem.bounds;
+                    let shift = &shift[..if insist { rows.len() } else { problem.rows.len() }];
+                    let result = match method {
+                        0 => equations.solve(&context, &mut trial, &goals, bounds, shift),
+                        1 => equations.follow(&context, &mut trial, &goals, bounds),
+                        _ => equations.flow(&context, &mut trial, &goals, bounds),
+                    };
+                    match result {
+                        Ok(()) => {
+                            solution = Some((trial, insist));
+                            break 'search;
+                        }
+                        Err(reason) if !insist => stuck = reason,
+                        Err(_) => {}
+                    }
+                }
+            }
+        }
+        let Some((mut found, mut insisted)) = solution else {
+            return Err(vec![start_failure(&problem, &stuck)]);
+        };
+        // A difficult model can fail with the wishes only because the way to
+        // them was hard. Try once more from close by.
+        if !insisted && !steady {
+            let mut trial = found.clone();
+            if strict.solve(&context, &mut trial, &goals(HINT), &problem.bounds, &shift).is_ok() {
+                found = trial;
+                insisted = true;
+            }
+        }
+        // The hints pull the solution a little towards the first guess. Once
+        // more from the solution itself they no longer matter.
+        for _ in 0..2 {
+            let mut again = goals(if insisted { HINT } else { STRONG });
+            for (goal, (wish, (symbol, _))) in
+                again.iter_mut().zip(problem.wishes.iter().zip(&problem.columns))
+            {
+                if wish.is_none() {
+                    goal.value = found[*symbol];
+                }
+            }
+            let equations = if insisted { &mut strict } else { &mut loose };
+            let shift = &shift[..if insisted { rows.len() } else { problem.rows.len() }];
+            let mut trial = found.clone();
+            if equations.solve(&context, &mut trial, &again, &problem.bounds, shift).is_ok() {
+                found = trial;
+            }
+        }
+        if !steady {
+            self.report_unmet(&problem, &found);
+        }
+        found.truncate(count);
+        self.values_mut().copy_from_slice(&found);
+        Ok(())
+    }
+
+    fn start_problem(
+        &self,
+        plan: usize,
+        wishes: &[Wish],
+        rules: Rules,
+    ) -> Result<Problem, Vec<Diagnostic>> {
+        let steady = rules == Rules::Steady;
+        let plan: &Plan = self.plan(plan);
+        let system = &plan.system;
+        let model = self.model().model();
+        let runtime: &Runtime = self.model().runtime();
+        // Rest and saved values both take the place of the model's own start.
+        let own = rules == Rules::Model;
+        let equations = if own { &runtime.initial_equations[..] } else { &[] };
+        let integrals = if own { &runtime.integrals[..] } else { &[] };
+        let mut roots: Vec<ExprId> = equations.iter().map(|(residual, _)| *residual).collect();
+        roots.extend(integrals.iter().map(|integral| integral.initial));
+        let (mut graph, roots) = system.express(&roots);
+        let eliminated: BTreeMap<SymbolId, ExprId> = system.eliminated().iter().copied().collect();
+        let value_of = |graph: &mut Graph, id: SymbolId| {
+            eliminated.get(&id).copied().unwrap_or_else(|| variable(graph, id.index()))
+        };
+
+        let mut rows = Vec::new();
+        let mut labels = Vec::new();
+        let place = |owner: &str| {
+            if owner.is_empty() { model.name.clone() } else { owner.to_owned() }
+        };
+        for (position, equation) in system.equations().iter().enumerate() {
+            rows.push(*equation);
+            labels.push(system.source(position).map_or_else(
+                || ("shared flow".to_owned(), model_origin(model)),
+                |source| (place(&source.owner), source.origin.clone()),
+            ));
+        }
+        for constraint in system.constraints() {
+            rows.push(*constraint);
+            labels.push(("constraint".to_owned(), model_origin(model)));
+        }
+        for (root, (_, index)) in roots.iter().zip(equations) {
+            let equation = &model.initial_equations[*index];
+            rows.push(*root);
+            labels.push((place(&equation.owner), equation.origin.clone()));
+        }
+        let initials = roots.iter().skip(equations.len());
+        for (initial, integral) in initials.zip(integrals) {
+            let output = value_of(&mut graph, integral.output);
+            rows.push(graph.binary(BinaryOp::Subtract, output, *initial));
+            labels.push((system.name(integral.output), integral.origin.clone()));
+        }
+        if steady {
+            for state in system.states() {
+                rows.push(variable(&mut graph, state.derivative.index()));
+                let at = system.symbol(state.symbol).variable.index();
+                labels.push((system.name(state.symbol), model.variables[at].origin.clone()));
+            }
+        }
+
+        let mut columns = Vec::new();
+        let mut bounds = Vec::new();
+        let mut position = BTreeMap::new();
+        let states = system.states().iter().map(|state| state.symbol);
+        for id in states.chain(system.unknowns().iter().copied()) {
+            let symbol = system.symbol(id);
+            let limits = model.variables[symbol.variable.index()].bounds;
+            position.insert(id, columns.len());
+            columns.push((id.index(), plan.sizes[id.index()]));
+            bounds.push(if symbol.order == 0 { limits.unwrap_or(whole()) } else { whole() });
+        }
+        check_known(&graph, system, &rows, &labels, |id| position.contains_key(&id))?;
+        let mut wanted: Vec<Option<(f64, Priority)>> = vec![None; columns.len()];
+        // Wishes and bounds for replaced unknowns need an unknown of their own.
+        let mut extra = system.symbol_count();
+        let mut own_column = |graph: &mut Graph, id: SymbolId, definition: ExprId| {
+            let symbol = variable(graph, extra);
+            rows.push(graph.binary(BinaryOp::Subtract, symbol, definition));
+            let at = system.symbol(id).variable.index();
+            labels.push((system.name(id), model.variables[at].origin.clone()));
+            let limits = model.variables[at].bounds;
+            position.insert(id, columns.len());
+            columns.push((extra, plan.sizes[id.index()]));
+            bounds.push(limits.unwrap_or(whole()));
+            wanted.push(None);
+            extra += 1;
+        };
+        for (&id, &definition) in &eliminated {
+            let symbol = system.symbol(id);
+            let limited = model.variables[symbol.variable.index()].bounds.is_some();
+            let named = wishes.iter().any(|wish| wish.symbol == id);
+            if symbol.order == 0 && (limited || named) {
+                own_column(&mut graph, id, definition);
+            }
+        }
+        for wish in wishes {
+            if let Some(&column) = position.get(&wish.symbol) {
+                wanted[column] = Some((wish.value, wish.priority));
+            }
+        }
+        Ok(Problem { graph, rows, labels, columns, bounds, wishes: wanted })
+    }
+
+    /// Warns about strong wishes that were not met.
+    fn report_unmet(&mut self, problem: &Problem, values: &[f64]) {
+        let mut unmet = Vec::new();
+        for (wish, &(symbol, size)) in problem.wishes.iter().zip(&problem.columns) {
+            let Some((value, Priority::High)) = wish else { continue };
+            if (values[symbol] - value).abs() > 1e-6 * (value.abs() + size) {
+                unmet.push((symbol, *value));
+            }
+        }
+        if unmet.is_empty() {
+            return;
+        }
+        let mut message = Diagnostic::new(
+            Severity::Warning,
+            "not all initial values can be met together; they were approximated",
+        );
+        let names: Vec<(SymbolId, f64, f64)> = problem
+            .wishes
+            .iter()
+            .zip(&problem.columns)
+            .filter_map(|(wish, (symbol, _))| {
+                let (value, _) = (*wish)?;
+                unmet.iter().any(|(other, _)| other == symbol).then_some(())?;
+                Some((self.wish_symbol(problem, *symbol)?, value, values[*symbol]))
+            })
+            .collect();
+        for (id, wanted, reached) in names {
+            let variable = self.model().symbol_info(id).variable.index();
+            let text = format!("`{}` is {reached} instead of {wanted}", self.model().name(id));
+            message = message.at(&self.model().model().variables[variable].origin, text);
+        }
+        self.warn(message);
+    }
+
+    /// The variable behind a column of the problem.
+    fn wish_symbol(&self, problem: &Problem, symbol: usize) -> Option<SymbolId> {
+        if symbol < self.values().len() {
+            return (symbol < self.model().symbol_count()).then(|| self.model().symbol_at(symbol));
+        }
+        let position = problem.columns.iter().position(|(other, _)| *other == symbol)?;
+        let own = problem.columns.iter().take_while(|(s, _)| *s < self.values().len()).count();
+        // Columns of their own were added in the order of their equations.
+        let first = problem.rows.len() - (problem.columns.len() - own);
+        let (name, _) = problem.labels.get(first + position - own)?;
+        self.symbol_named(name)
+    }
+}
+
+fn model_origin(model: &rustscape_ir::Model) -> Origin {
+    let first = model.equations.first().map(|equation| equation.origin.clone());
+    first.unwrap_or_else(|| Origin::Generated { reason: model.name.clone(), from: Vec::new() })
+}
+
+/// Other values to begin from, for equations that are singular at the first
+/// ones. They are of typical size and have no special relation to each other.
+fn perturbed(values: &[f64], problem: &Problem) -> Vec<f64> {
+    let mut moved = values.to_vec();
+    let mut fraction = 0.0_f64;
+    for (&(symbol, size), (lower, upper)) in problem.columns.iter().zip(&problem.bounds) {
+        fraction = (fraction + 0.618_033_988_749_894_9).fract();
+        let change = size * (0.1 + 0.4 * fraction);
+        let up = (moved[symbol] + change).max(*lower).min(*upper);
+        let down = (moved[symbol] - change).max(*lower).min(*upper);
+        let up_is_further = (up - moved[symbol]).abs() >= (moved[symbol] - down).abs();
+        moved[symbol] = if up_is_further { up } else { down };
+    }
+    moved
+}
+
+fn start_failure(problem: &Problem, stuck: &Stuck) -> Diagnostic {
+    let mut message = error("no consistent values were found to start from")
+        .help("give initial values close to the expected ones, or bounds that exclude others");
+    for (owner, origin) in stuck.0.iter().filter_map(|row| problem.labels.get(*row)) {
+        message = message.at(origin, format!("`{owner}` is not satisfied"));
+    }
+    message
+}

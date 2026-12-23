@@ -170,6 +170,14 @@ impl Expr {
         Self::here(ExprKind::Select(self.clone(), yes.into(), no.into()))
     }
 
+    /// The same value, but conditions inside do not make a simulation stop to
+    /// find the moment at which they change.
+    #[must_use]
+    #[track_caller]
+    pub fn quiet(&self) -> Self {
+        Self::here(ExprKind::Unary(UnaryOp::Quiet, self.clone()))
+    }
+
     /// The element at a row and column, counted from zero.
     #[must_use]
     #[track_caller]

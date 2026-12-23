@@ -237,7 +237,8 @@ fn declare(
     let id = VariableId::new(component.variables.len());
     component.variables.push(Variable {
         name: name.to_owned(),
-        nominal: unit.scale(),
+        nominal: None,
+        bounds: None,
         unit,
         shape,
         kind,
@@ -390,6 +391,22 @@ impl<'a> ComponentBuilder<'a> {
         Ok(declare(&mut self.component, name, unit, shape, VariableKind::Continuous, origin))
     }
 
+    /// Adds a value that the user of the model supplies while it runs.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the name or unit is invalid, or the default does not fit.
+    #[track_caller]
+    pub fn input(&mut self, name: &str, unit: &str, default: impl Into<Expr>) -> Built<Expr> {
+        let origin = Origin::caller();
+        self.check_new(name, &origin)?;
+        let unit = parse_unit(self.library, unit, &origin)?;
+        let kind = VariableKind::Input;
+        let variable = declare(&mut self.component, name, unit, Shape::SCALAR, kind, origin);
+        self.initial(&variable, default, Priority::High)?;
+        Ok(variable)
+    }
+
     /// Adds a variable that changes only at events.
     ///
     /// # Errors
@@ -444,7 +461,25 @@ impl<'a> ComponentBuilder<'a> {
                 .at(variable.origin(), format!("is {value}")));
         }
         let variable = &mut self.component.variables[id.index()];
-        variable.nominal = variable.unit.to_si(value, Temperature::Difference);
+        variable.nominal = Some(variable.unit.to_si(value, Temperature::Difference));
+        Ok(())
+    }
+
+    /// Limits the values that a variable may start with, in its declared unit.
+    /// Use infinity for a side without a limit.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the lower limit is not below the upper one.
+    pub fn bounds(&mut self, variable: &Expr, lower: f64, upper: f64) -> Built<()> {
+        let id = self.variable_id(variable)?;
+        if lower.partial_cmp(&upper) != Some(std::cmp::Ordering::Less) {
+            return Err(Diagnostic::error("the lower bound must be below the upper bound")
+                .at(variable.origin(), format!("bounds are {lower} and {upper}")));
+        }
+        let variable = &mut self.component.variables[id.index()];
+        let limit = |value| variable.unit.to_si(value, Temperature::Absolute);
+        variable.bounds = Some((limit(lower), limit(upper)));
         Ok(())
     }
 

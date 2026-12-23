@@ -1,0 +1,20 @@
+description = "Capacitor charging through a resistor"
+features = ["variable-step-implicit-solving-steady-state-start-operating-points"]
+model = "model.rs"
+
+[stimulus]
+stop_time = 5.0
+parameters = { V = 5.0, R = 1e6, C = 1e-6 }
+
+[tolerance]
+absolute = 1e-10
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "First-order linear equation, solved by hand" }
+
+[reference.signals]
+"vc" = "V * (1 - exp(-t/(R*C)))"
+"r_i" = "V / R * exp(-t/(R*C))"

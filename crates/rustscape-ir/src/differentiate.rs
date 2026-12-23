@@ -126,6 +126,7 @@ impl Graph {
         let one = self.constant(1.0);
         let square = |graph: &mut Self, x| graph.binary(Multiply, x, x);
         Some(match op {
+            UnaryOp::Quiet => self.constant(1.0),
             UnaryOp::Negate => self.constant(-1.0),
             UnaryOp::Not | UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil => return None,
             UnaryOp::Abs => self.unary(UnaryOp::Sign, a),

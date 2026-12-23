@@ -14,6 +14,7 @@ repository = "https://github.com/vanedaltro/rustscape"
 amd = "0.2.2"
 csv = "1.4"
 proptest = { version = "1", default-features = false, features = ["std"] }
+rustscape = { version = "0.0.0", path = "crates/rustscape" }
 rustscape-compile = { version = "0.0.0", path = "crates/rustscape-compile" }
 rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-solve = { version = "0.0.0", path = "crates/rustscape-solve" }

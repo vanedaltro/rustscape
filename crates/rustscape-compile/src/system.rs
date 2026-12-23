@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rustscape_ir::{Diagnostic, ExprId, Graph, Origin, Priority, Severity};
+use rustscape_ir::{Diagnostic, Equation, ExprId, Graph, Origin, Priority, Severity};
 
 use crate::alias;
 use crate::diagnose::{Problem, incidence};
+use crate::fold::simplify;
 use crate::reduce::{Index, Selection, generic_point};
 use crate::scalar::{Base, Point, Scalar, Symbol, SymbolId, SymbolKind, Symbols};
 use crate::share::{Open, flows};
@@ -60,7 +61,10 @@ pub struct System {
     selection: Selection,
     graph: Graph,
     states: Vec<State>,
+    unknowns: Vec<SymbolId>,
     equations: Vec<ExprId>,
+    /// The model equation behind each equation.
+    sources: Vec<Option<usize>>,
     blocks: Vec<Block>,
     constraints: Vec<ExprId>,
 }
@@ -93,8 +97,7 @@ impl fmt::Debug for System {
 
 /// Typical size of a base symbol.
 fn nominal(base: &Base, symbols: &Symbols, id: SymbolId) -> f64 {
-    let size = base.model.variables[symbols.get(id).variable.index()].nominal;
-    if size.is_finite() && size > 0.0 { size } else { 1.0 }
+    base.model.variables[symbols.get(id).variable.index()].nominal.unwrap_or(1.0)
 }
 
 /// Equations that decide the flows left open by redundant equations, and a
@@ -130,6 +133,58 @@ fn share_open_flows(
     Some(if allowed { Ok((added, message)) } else { Err(message) })
 }
 
+/// Derivatives that results or events depend on although the remaining
+/// equations may not contain them.
+fn demanded(
+    base: &Base,
+    graph: &Graph,
+    symbols: &Symbols,
+    equations: &[Scalar],
+    original: &Graph,
+    reduced: &alias::Reduced,
+) -> Vec<SymbolId> {
+    let mut used: BTreeSet<SymbolId> = base
+        .runtime
+        .expressions()
+        .into_iter()
+        .flat_map(|root| symbols.unknowns(&base.graph, root))
+        .collect();
+    used.extend(equations.iter().flat_map(|e| symbols.unknowns(original, e.residual)));
+    let definitions = reduced
+        .eliminated
+        .iter()
+        .filter(|(id, _)| symbols.get(*id).order == 0 || used.contains(id))
+        .flat_map(|(_, definition)| symbols.unknowns(graph, *definition));
+    let removed: BTreeSet<SymbolId> = reduced.eliminated.iter().map(|(id, _)| *id).collect();
+    let runtime = base.runtime.expressions();
+    let own = runtime.into_iter().flat_map(|root| symbols.unknowns(&base.graph, root));
+    let wanted: BTreeSet<SymbolId> = definitions
+        .chain(own)
+        .filter(|id| symbols.get(*id).order > 0 && !removed.contains(id))
+        .collect();
+    wanted.into_iter().collect()
+}
+
+/// How much each symbol is wanted as a remaining unknown.
+fn ranks(base: &Base) -> Vec<u8> {
+    let integrals: BTreeSet<SymbolId> =
+        base.runtime.integrals.iter().map(|integral| integral.output).collect();
+    let rank = |id: SymbolId| {
+        // A reset must be able to set the integral itself.
+        if integrals.contains(&id) {
+            return alias::ALWAYS;
+        }
+        let variable = &base.model.variables[base.symbols.get(id).variable.index()];
+        let initial = match variable.initial.map(|initial| initial.priority) {
+            Some(Priority::High) => 4,
+            Some(Priority::Low) => 2,
+            None => 0,
+        };
+        initial + u8::from(base.symbols.next(id).is_some())
+    };
+    (0..base.symbols.list.len()).map(|i| rank(SymbolId::new(i))).collect()
+}
+
 /// Analyses the equations of one mode.
 pub(crate) fn analyse(
     base: &Arc<Base>,
@@ -140,19 +195,11 @@ pub(crate) fn analyse(
     let mut symbols = base.symbols.clone();
     let model = &base.model;
     let flows = flows(model, &graph, &symbols, equations);
-    let wanted = |id: SymbolId| {
-        let variable = &model.variables[symbols.get(id).variable.index()];
-        let initial = match variable.initial.map(|initial| initial.priority) {
-            Some(Priority::High) => 4,
-            Some(Priority::Low) => 2,
-            None => 0,
-        };
-        initial + u8::from(base.symbols.next(id).is_some())
-    };
-    let keep: Vec<u8> = (0..symbols.list.len()).map(|i| wanted(SymbolId::new(i))).collect();
+    let keep = ranks(base);
     let original = (graph.clone(), symbols.clone());
     let problem = Problem { model, graph: &original.0, symbols: &original.1, equations };
-    let mut reduced = alias::eliminate(&mut graph, &mut symbols, equations, |id| keep[id.index()]);
+    let mut reduced =
+        alias::eliminate(&mut graph, &mut symbols, equations, &model.hosts, |id| keep[id.index()]);
 
     let positions_of = |list: &[Scalar]| -> Vec<usize> {
         equations
@@ -209,6 +256,7 @@ pub(crate) fn analyse(
         reduced.equations.extend(added);
     }
 
+    let demanded = demanded(base, &graph, &symbols, equations, &original.0, &reduced);
     let parameters: Vec<f64> = base.adjustable.iter().map(|(_, value)| *value).collect();
     let table = symbols.clone();
     let size = |id: SymbolId| nominal(base, &table, id);
@@ -218,6 +266,7 @@ pub(crate) fn analyse(
         &model.hosts,
         reduced.equations,
         &bases,
+        &demanded,
         &size,
         &parameters,
         &mut notes,
@@ -331,6 +380,7 @@ impl Analysis {
             let local: HashMap<usize, usize> =
                 columns.iter().enumerate().map(|(i, c)| (*c, i)).collect();
             let block = Loop {
+                hosts: &self.base.model.hosts,
                 equations: &rows,
                 residuals: rows.iter().map(|row| all[used[*row]].scalar.residual).collect(),
                 unknowns: columns.iter().map(|c| unknowns[*c]).collect(),
@@ -349,6 +399,8 @@ impl Analysis {
             selection,
             graph,
             states,
+            unknowns,
+            sources: used.iter().map(|e| all[*e].scalar.source).collect(),
             equations: used.iter().map(residual).collect(),
             blocks,
             constraints: constraints.iter().map(residual).collect(),
@@ -367,6 +419,17 @@ impl System {
     #[must_use]
     pub fn symbol_count(&self) -> usize {
         self.analysis.symbols.list.len()
+    }
+
+    /// The symbol at a position in [`Point::symbols`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such symbol.
+    #[must_use]
+    pub fn symbol_at(&self, position: usize) -> SymbolId {
+        assert!(position < self.symbol_count(), "no symbol at this position");
+        SymbolId::new(position)
     }
 
     /// What a symbol stands for.
@@ -391,6 +454,40 @@ impl System {
     #[must_use]
     pub fn states(&self) -> &[State] {
         &self.states
+    }
+
+    /// The quantities to solve for once the states are known; as many as there
+    /// are equations.
+    #[must_use]
+    pub fn unknowns(&self) -> &[SymbolId] {
+        &self.unknowns
+    }
+
+    /// The model equation behind one of [`System::equations`], or `None` if
+    /// the compiler added it.
+    #[must_use]
+    pub fn source(&self, equation: usize) -> Option<&Equation> {
+        self.sources[equation].map(|source| &self.analysis.base.model.equations[source])
+    }
+
+    /// Whether states may have to be chosen again while the model runs.
+    #[must_use]
+    pub fn has_choice(&self) -> bool {
+        self.analysis.index.has_constraints()
+    }
+
+    /// Copies expressions from the graph of the compiled model to a copy of
+    /// the graph of this system, in terms of its states and unknowns.
+    #[must_use]
+    pub fn express(&self, roots: &[ExprId]) -> (Graph, Vec<ExprId>) {
+        let mut graph = self.graph.clone();
+        let eliminated: HashMap<SymbolId, ExprId> = self.eliminated().iter().copied().collect();
+        let roots = graph.rewrite_from(&self.analysis.base.graph, roots, |graph, op, _| {
+            SymbolId::of(op)
+                .and_then(|id| eliminated.get(&id).copied())
+                .or_else(|| simplify(graph, op))
+        });
+        (graph, roots)
     }
 
     fn state_names(&self) -> Vec<String> {

@@ -13,6 +13,7 @@ rustscape-compile.workspace = true
 rustscape-ir.workspace = true
 
 [dev-dependencies]
+rustscape-units.workspace = true
 proptest.workspace = true
 
 [lints]

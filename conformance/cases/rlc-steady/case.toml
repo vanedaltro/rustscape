@@ -1,0 +1,20 @@
+description = "An RLC circuit with a loss that starts from its steady state"
+features = ["variable-step-implicit-solving-steady-state-start-operating-points"]
+model = "model.rs"
+
+[stimulus]
+stop_time = 1.0
+parameters = { V = 12.0, R = 2.0, L = 0.1, C = 1e-3, G = 0.25 }
+
+[tolerance]
+absolute = 1e-08
+relative = 1e-08
+
+[reference]
+kind = "closed-form"
+samples = 101
+origin = { method = "closed-form", derivation = "With all rates zero the circuit is a voltage divider of R and 1/G" }
+
+[reference.signals]
+"vc" = "V / (1 + R*G)"
+"l_i" = "V * G / (1 + R*G)"

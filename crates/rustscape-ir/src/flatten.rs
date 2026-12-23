@@ -260,7 +260,8 @@ impl<'a> Flattener<'a> {
                     unit: across.unit.clone(),
                     shape: across.shape,
                     kind: VariableKind::Continuous,
-                    nominal: across.unit.scale(),
+                    nominal: None,
+                    bounds: None,
                     initial: None,
                     origin: (*origin).clone(),
                 });

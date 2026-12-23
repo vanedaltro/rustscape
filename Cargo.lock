@@ -214,6 +214,7 @@ version = "0.0.0"
 dependencies = [
  "rustscape-compile",
  "rustscape-ir",
+ "rustscape-solve",
  "rustscape-units",
 ]
 
@@ -223,6 +224,7 @@ version = "0.0.0"
 dependencies = [
  "proptest",
  "rustscape-ir",
+ "rustscape-units",
 ]
 
 [[package]]
@@ -230,6 +232,7 @@ name = "rustscape-conformance"
 version = "0.0.0"
 dependencies = [
  "csv",
+ "rustscape",
  "serde",
  "serde_json",
  "toml",
@@ -252,6 +255,7 @@ dependencies = [
  "proptest",
  "rustscape-compile",
  "rustscape-ir",
+ "rustscape-units",
 ]
 
 [[package]]

@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 rustscape-ir.workspace = true
+rustscape-units.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

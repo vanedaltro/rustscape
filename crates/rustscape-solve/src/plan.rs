@@ -1,0 +1,386 @@
+//! One system of a model, translated for repeated solving.
+
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
+use rustscape_compile::{Host, SymbolId, SymbolKind, System, simplify};
+use rustscape_ir::{DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, Model, Op, UnaryOp};
+
+use crate::constrained::{Constrained, symbols_in, variable};
+use crate::diagnose::{error, largest};
+use crate::linear::{LinearSolver, Pattern, solver};
+use crate::tape::{Inputs, Tape};
+
+/// Everything expressions depend on except the symbols.
+#[derive(Clone, Copy)]
+pub(crate) struct Context<'a> {
+    pub time: f64,
+    pub parameters: &'a [f64],
+    /// Truth of the conditions of a plan, held while a step is computed.
+    pub fixed: &'a [f64],
+    pub host: Option<Host<'a>>,
+}
+
+impl Context<'_> {
+    pub fn run(&self, tape: &Tape, values: &[f64]) -> Vec<f64> {
+        let inputs = Inputs {
+            time: self.time,
+            symbols: values,
+            parameters: self.parameters,
+            fixed: self.fixed,
+            host: self.host,
+        };
+        let (mut work, mut results) = (Vec::new(), Vec::new());
+        tape.run(&inputs, &mut work, &mut results);
+        results
+    }
+}
+
+/// An integrated symbol and its derivative.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Rate {
+    pub symbol: usize,
+    pub derivative: usize,
+}
+
+/// A contribution to an entry of the matrix: a slope times a power of the step
+/// coefficient.
+#[derive(Debug, Clone, Copy)]
+struct Part {
+    entry: usize,
+    slope: usize,
+    power: i32,
+}
+
+/// The immutable part.
+pub(crate) struct Plan {
+    pub system: Arc<System>,
+    pub unknowns: Vec<SymbolId>,
+    /// States; one whose derivative is a state too comes after it.
+    pub states: Vec<Rate>,
+    /// Every symbol whose derivative is known.
+    pub rates: Vec<Rate>,
+    /// Symbols whose error is controlled.
+    pub controlled: Vec<usize>,
+    /// Which of the controlled symbols are states.
+    pub is_state: Vec<bool>,
+    /// Typical size of each symbol, that of the variable for a derivative.
+    pub sizes: Vec<f64>,
+    /// Which derivative each symbol is.
+    pub orders: Vec<i32>,
+    /// Conditions held during a step.
+    pub conditions: Vec<ExprId>,
+    /// Computes the conditions.
+    pub watch: Tape,
+    pub residual: Tape,
+    slopes: Tape,
+    parts: Vec<Part>,
+    pattern: Pattern,
+    eliminated: Tape,
+    eliminated_symbols: Vec<usize>,
+}
+
+/// Factors for one plan, which change with the step size.
+pub(crate) struct Factors {
+    solver: Box<dyn LinearSolver>,
+    /// Step coefficient for which they were computed.
+    pub coefficient: Option<f64>,
+    uses: usize,
+    /// Moves states onto the constraints, where states are not independent.
+    pub projection: Option<Constrained>,
+}
+
+/// Newton's method did not converge.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Diverged {
+    /// The unknowns that changed most in the last iteration.
+    pub unknowns: Vec<SymbolId>,
+    /// The equations with the largest errors.
+    pub equations: Vec<usize>,
+}
+
+/// Conditions of conditionals that are not marked quiet.
+pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    let mut pending: Vec<ExprId> = roots.iter().rev().copied().collect();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) || is_quiet(graph, id) {
+            continue;
+        }
+        if let Op::Select(condition, ..) = graph.op(id)
+            && !is_quiet(graph, *condition)
+            && !found.contains(condition)
+        {
+            found.push(*condition);
+        }
+        pending.extend(graph.op(id).operands());
+    }
+    found
+}
+
+pub(crate) fn is_quiet(graph: &Graph, id: ExprId) -> bool {
+    matches!(graph.op(id), Op::Unary(UnaryOp::Quiet, _))
+}
+
+/// Derivatives of the equations by the unknowns.
+struct Derivatives {
+    /// For each unknown and each equation that contains it, the positions of
+    /// slopes with the powers of the step coefficient.
+    lists: Vec<BTreeMap<usize, Vec<(usize, i32)>>>,
+    slopes: Vec<ExprId>,
+    /// For each symbol, how many derivatives lead from it to an unknown.
+    powers: Vec<i32>,
+}
+
+impl Derivatives {
+    fn new(graph: &mut Graph, system: &System, model: &Model) -> Result<Self, Diagnostic> {
+        let symbols = system.symbol_count();
+        let mut column = vec![usize::MAX; symbols];
+        for (position, id) in system.unknowns().iter().enumerate() {
+            column[id.index()] = position;
+        }
+        // For each state, the unknown at the end of its chain of derivatives.
+        let mut derivative = vec![usize::MAX; symbols];
+        for state in system.states() {
+            derivative[state.symbol.index()] = state.derivative.index();
+        }
+        let resolve = |mut symbol: usize| {
+            let mut power = 0;
+            while derivative[symbol] != usize::MAX {
+                symbol = derivative[symbol];
+                power += 1;
+            }
+            (column[symbol], power)
+        };
+
+        let mut lists: Vec<BTreeMap<usize, Vec<(usize, i32)>>> =
+            vec![BTreeMap::new(); system.unknowns().len()];
+        let mut slopes = Vec::new();
+        for (row, &residual) in system.equations().iter().enumerate() {
+            for symbol in symbols_in(graph, residual) {
+                let (column, power) = resolve(symbol);
+                if column == usize::MAX {
+                    continue;
+                }
+                let atom = variable(graph, symbol);
+                let slope =
+                    graph.differentiate(residual, atom, &model.hosts, DEFAULT_SIZE_LIMIT)?;
+                let Some(slope) = slope.expression else { continue };
+                let slope = graph.rewrite(&[slope], |graph, op, _| simplify(graph, op))[0];
+                lists[column].entry(row).or_default().push((slopes.len(), power));
+                slopes.push(slope);
+            }
+        }
+        let powers = (0..symbols).map(|symbol| resolve(symbol).1).collect();
+        Ok(Self { lists, slopes, powers })
+    }
+}
+
+impl Plan {
+    pub fn new(
+        system: &Arc<System>,
+        model: &Model,
+        parameters: usize,
+    ) -> Result<(Self, Factors), Diagnostic> {
+        let mut graph = system.graph().clone();
+        let symbols = system.symbol_count();
+        let equations = system.equations();
+        let all: Vec<ExprId> = equations.iter().chain(system.constraints()).copied().collect();
+        let held = conditions(&graph, &all);
+        let unknowns = system.unknowns().to_vec();
+
+        let Derivatives { lists, slopes, powers } = Derivatives::new(&mut graph, system, model)?;
+        let mut parts = Vec::new();
+        for (entry, list) in lists.iter().flat_map(BTreeMap::values).enumerate() {
+            parts.extend(list.iter().map(|&(slope, power)| Part { entry, slope, power }));
+        }
+        let shape: Vec<Vec<usize>> = lists.iter().map(|l| l.keys().copied().collect()).collect();
+        let pattern = Pattern::new(&shape);
+        let solver = solver(pattern.clone()).map_err(|singular| {
+            let name = system.name(unknowns[singular.column]);
+            error(format!("no equation determines `{name}`"))
+        })?;
+
+        let mut states: Vec<(i32, Rate)> = system
+            .states()
+            .iter()
+            .map(|state| {
+                let rate =
+                    Rate { symbol: state.symbol.index(), derivative: state.derivative.index() };
+                (powers[rate.symbol], rate)
+            })
+            .collect();
+        states.sort_by_key(|(power, _)| *power);
+        let states: Vec<Rate> = states.into_iter().map(|(_, rate)| rate).collect();
+
+        let info = |index: usize| system.symbol(system.symbol_at(index));
+        let sizes: Vec<f64> = (0..symbols)
+            .map(|s| model.variables[info(s).variable.index()].nominal.unwrap_or(1.0))
+            .collect();
+        let orders = (0..symbols).map(|s| i32::try_from(info(s).order).unwrap_or(0)).collect();
+        let (eliminated_symbols, definitions): (Vec<usize>, Vec<ExprId>) =
+            system.eliminated().iter().map(|(id, value)| (id.index(), *value)).unzip();
+        let mut known = vec![false; symbols];
+        let chosen = unknowns.iter().map(|id| id.index());
+        for symbol in chosen.chain(states.iter().map(|s| s.symbol)) {
+            known[symbol] = true;
+        }
+        let rates = (0..symbols)
+            .filter(|s| known[*s])
+            .filter_map(|symbol| {
+                let derivative = system.derivative(system.symbol_at(symbol))?.index();
+                known[derivative].then_some(Rate { symbol, derivative })
+            })
+            .collect();
+        let mut controlled: Vec<usize> = states.iter().map(|s| s.symbol).collect();
+        let mut is_state = vec![true; controlled.len()];
+        for id in &unknowns {
+            let symbol = system.symbol(*id);
+            if symbol.order == 0 && symbol.kind == SymbolKind::Unknown {
+                controlled.push(id.index());
+                is_state.push(false);
+            }
+        }
+        let projection = if system.constraints().is_empty() {
+            None
+        } else {
+            let columns = states.iter().map(|s| (s.symbol, sizes[s.symbol])).collect();
+            let counts = (symbols, parameters);
+            let rows = system.constraints();
+            Some(Constrained::new(&mut graph, rows, columns, &model.hosts, counts, &held)?)
+        };
+        let plan = Self {
+            system: Arc::clone(system),
+            states,
+            rates,
+            controlled,
+            is_state,
+            sizes,
+            orders,
+            watch: Tape::new(&graph, &held, symbols, parameters, &[]),
+            residual: Tape::new(&graph, equations, symbols, parameters, &held),
+            slopes: Tape::new(&graph, &slopes, symbols, parameters, &held),
+            conditions: held,
+            parts,
+            pattern,
+            eliminated: Tape::new(&graph, &definitions, symbols, parameters, &[]),
+            eliminated_symbols,
+            unknowns,
+        };
+        Ok((plan, Factors { solver, coefficient: None, uses: 0, projection }))
+    }
+
+    /// Every symbol that is solved for or integrated.
+    pub fn known(&self) -> impl Iterator<Item = usize> + '_ {
+        self.unknowns.iter().map(|id| id.index()).chain(self.states.iter().map(|s| s.symbol))
+    }
+
+    /// Computes the unknowns that were replaced by expressions.
+    pub fn complete(&self, context: &Context, values: &mut [f64]) {
+        let live = Context { fixed: &[], ..*context };
+        let results = live.run(&self.eliminated, values);
+        for (symbol, value) in self.eliminated_symbols.iter().zip(results) {
+            values[*symbol] = value;
+        }
+    }
+
+    fn factor(
+        &self,
+        context: &Context,
+        values: &[f64],
+        coefficient: f64,
+        factors: &mut Factors,
+    ) -> Result<(), Diverged> {
+        let slopes = context.run(&self.slopes, values);
+        let mut matrix = vec![0.0; self.pattern.entries()];
+        for part in &self.parts {
+            let weight = if part.power == 0 { 1.0 } else { coefficient.powi(part.power) };
+            // A state that does not move contributes nothing, whatever its slope.
+            if weight != 0.0 {
+                matrix[part.entry] += slopes[part.slope] * weight;
+            }
+        }
+        factors.coefficient = None;
+        factors.solver.factor(&matrix).map_err(|singular| Diverged {
+            unknowns: vec![self.unknowns[singular.column]],
+            equations: Vec::new(),
+        })?;
+        factors.coefficient = Some(coefficient);
+        factors.uses = 0;
+        Ok(())
+    }
+
+    /// Computes the states from their derivatives.
+    fn follow(&self, values: &mut [f64], coefficient: f64, offsets: &[f64]) {
+        for (state, offset) in self.states.iter().zip(offsets) {
+            values[state.symbol] = offset + coefficient * values[state.derivative];
+        }
+    }
+
+    /// Solves for the unknowns by Newton's method. Each state is its offset
+    /// plus the coefficient times its derivative. `weights` gives the size of
+    /// change that is still acceptable for each unknown.
+    pub fn solve(
+        &self,
+        context: &Context,
+        values: &mut [f64],
+        (coefficient, offsets): (f64, &[f64]),
+        weights: impl Fn(usize, f64) -> f64,
+        (limit, tolerance): (usize, f64),
+        factors: &mut Factors,
+    ) -> Result<(), Diverged> {
+        let mut fresh = false;
+        if factors.coefficient != Some(coefficient) || factors.uses > 20 {
+            self.factor(context, values, coefficient, factors)?;
+            fresh = true;
+        }
+        factors.uses += 1;
+        self.follow(values, coefficient, offsets);
+        let mut before = f64::INFINITY;
+        let mut change = Vec::new();
+        for iteration in 0..limit {
+            change = context.run(&self.residual, values);
+            if !change.iter().all(|error| error.is_finite()) {
+                break;
+            }
+            if change.iter().all(|error| *error == 0.0) {
+                return Ok(());
+            }
+            factors.solver.solve(&mut change);
+            let mut size = 0.0_f64;
+            for (id, change) in self.unknowns.iter().zip(&change) {
+                let value = &mut values[id.index()];
+                *value -= change;
+                size = size.max(change.abs() / weights(id.index(), *value));
+            }
+            self.follow(values, coefficient, offsets);
+            if !size.is_finite() {
+                break;
+            }
+            let rate = size / before;
+            // After the first step nothing is known about the rate, except
+            // that a fresh matrix is exact for linear equations.
+            let expected = if iteration == 0 {
+                if fresh { size * size.min(1.0) } else { size }
+            } else {
+                size * (rate / (1.0 - rate.min(0.99))).min(1.0)
+            };
+            if expected <= tolerance || size <= 1e-3 * tolerance {
+                return Ok(());
+            }
+            before = size;
+            if (iteration == 0 && !fresh) || rate > 0.2 {
+                self.factor(context, values, coefficient, factors)?;
+                fresh = true;
+            }
+        }
+        let errors = context.run(&self.residual, values);
+        let relative = self.unknowns.iter().zip(&change);
+        let relative = relative.map(|(id, c)| c / weights(id.index(), values[id.index()]));
+        Err(Diverged {
+            unknowns: largest(relative).into_iter().map(|k| self.unknowns[k]).collect(),
+            equations: largest(errors),
+        })
+    }
+}

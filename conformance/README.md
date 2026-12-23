@@ -6,9 +6,11 @@ Each case compares a simulation with a reference that rustscape did not produce.
 cargo xtask conformance
 ```
 
-The report is written to `target/conformance/` as Markdown and JSON. There is no engine yet, so there are no cases and every feature is unverified.
+The report is written to `target/conformance/` as Markdown and JSON. Features without a case stay unverified.
 
 ## Adding a case
+
+Until the modelling language exists, a model is a `model.rs` written with the Rust API. Such a case must also be listed in `crates/rustscape-conformance/src/engine.rs`.
 
 Create `cases/<name>/` with the model and a `case.toml`:
 
