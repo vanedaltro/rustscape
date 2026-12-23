@@ -29,4 +29,4 @@
 
 ## 5. First light
 
-- [ ] 5.1 Verify the RC, RLC and mass-spring-damper conformance cases pass on all platforms through the Rust API
+- [x] 5.1 Verify the RC, RLC and mass-spring-damper conformance cases pass on all platforms through the Rust API
