@@ -1,0 +1,81 @@
+# Roadmap
+
+Each step is an OpenSpec change in `openspec/changes/`, holding its requirements, design and tasks. This page gives the order and the conditions for each release. There are no dates: team size is unknown, so sizes below are relative (S, M, L, XL).
+
+## Releases
+
+| Release | Outcome | Changes | Size |
+|---|---|---|---|
+| **0.1 First light** | A circuit written in Scape simulates correctly from Rust and the command line | `bootstrap-workspace` (S), `add-equation-model` (M), `add-dae-compiler` (L), `add-simulation-kernel` (L), `add-scape-language` (L) | XL |
+| **0.2 Useful models** | Switching, friction and the base library | `add-hybrid-events` (M), `add-foundation-library` (L) | L |
+| **0.3 Everywhere** | C, C++, Python and Lua, plus design analyses | `add-language-bindings` (L), `add-analysis-suite` (M) | L |
+| **0.4 Circuits** | Verilog-A models and noise, mixed with Scape | `add-verilog-a` | XL |
+| **0.5 Real time** | Fixed-cost stepping, JIT and C generation | `add-realtime-codegen` | L |
+| **0.6 Exchange** | FMI, SPICE and OSDI | `add-interoperability` | L |
+| **0.7 Mixed signal** | Digital engine and Verilog-AMS | `add-verilog-ams` | XL |
+| **0.8 Fluids** | Liquid, gas, two-phase and moist air | `add-fluid-library` | XL |
+| **0.9 Tooling** | Editor support, packages, documentation, debugging | `add-developer-tooling` | L |
+| **1.0 Stable** | Frozen APIs, C ABI and language edition | No new scope | M |
+| **After 1.0** | Application packs, then 3-D mechanics | `add-domain-packs` (XL), `add-multibody` (XL) | |
+
+## Dependencies
+
+```mermaid
+graph TD
+  boot[bootstrap-workspace] --> eq[add-equation-model]
+  eq --> dae[add-dae-compiler]
+  dae --> kern[add-simulation-kernel]
+  kern --> lang[add-scape-language]
+  lang --> ev[add-hybrid-events]
+  ev --> lib[add-foundation-library]
+  lib --> bind[add-language-bindings]
+  bind --> ana[add-analysis-suite]
+  ana --> va[add-verilog-a]
+  ev --> rt[add-realtime-codegen]
+  va --> ams[add-verilog-ams]
+  ev --> ams
+  va --> io[add-interoperability]
+  rt --> io
+  lib --> fluid[add-fluid-library]
+  ana --> fluid
+  va --> tool[add-developer-tooling]
+  tool --> packs[add-domain-packs]
+  lib --> packs
+  tool --> mb[add-multibody]
+```
+
+Bindings come before Verilog-A by decision, so every host language is served early.
+
+After 0.3, circuits, real-time and fluids can proceed in parallel with enough contributors. With one person, follow the release order.
+
+## Exit criteria
+
+A release ships when all its scenarios have passing tests, `openspec validate --all --strict` passes, its changes are archived, and the following hold.
+
+| Release | Must be demonstrated |
+|---|---|
+| 0.1 | RC, RLC and mass-spring-damper match closed forms on Linux, macOS and Windows; published stiff test problems match reference solutions |
+| 0.2 | Every library component passes the energy audit; a controlled motor drive runs across four domains |
+| 0.3 | One scenario gives bit-identical results from all five languages on each platform; wheels install without a compiler |
+| 0.4 | Diode, BJT, BSIM4 and PSP results within 0.1 percent of ngspice |
+| 0.5 | Generated C matches the fixed-step engine; step times published for one embedded board |
+| 0.6 | Exported units pass the FMI checker and run in at least two other tools |
+| 0.7 | A digitally controlled buck converter and a SAR converter run end to end |
+| 0.8 | Mass and energy close for a hydraulic, a cooling, a pneumatic and a refrigeration system |
+| 0.9 | Median editor feedback under 100 ms on 1,000 files |
+| 1.0 | Two consecutive minor releases without a breaking change; compatibility report published |
+
+## Largest risks
+
+1. **Solver robustness.** Most of the difficulty is in initialisation and events, not integration. The conformance suite therefore comes first and grows with each change.
+2. **Scope.** Full parity with Simscape and its add-ons is many person-years of work. Each release is useful alone, so the project can stop or redirect at any of them.
+3. **Compatibility claims.** Most Simscape language behaviour is documented, but some numerical details are not. The matrix marks those unverified until evidence exists.
+4. **Fluids and mixed signal** are the two hardest areas. Both follow the solver and bindings on purpose.
+
+## Backlog without a change yet
+
+Harmonic balance and periodic steady state, adjoint sensitivities, FPGA output, generated Rust, VPI, a fault-injection interface, splitting networks across processors, a graphical editor, a package registry, WebAssembly, Julia and JavaScript bindings.
+
+## Starting work
+
+Run `/openspec-apply-change bootstrap-workspace`. Archive each change once merged; that moves its requirements into `openspec/specs/`.

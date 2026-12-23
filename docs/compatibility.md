@@ -1,0 +1,96 @@
+# Compatibility plan
+
+Everything here is **planned**; nothing is implemented. Once the conformance suite exists, status will come from its results.
+
+"Unverified" means the documentation we read does not settle the behaviour. We will document our own rule and will not claim it matches. Everything else below is based on the R2026b guides.
+
+## Simscape language
+
+| Feature | Change | Notes |
+|---|---|---|
+| Component and domain files, namespaces, imports | `add-scape-language` | |
+| Bundled (composite) domains | `add-equation-model` | |
+| Domain parameters set by a source component | `add-equation-model` | |
+| Parameters, variables, inputs, outputs, nodes | `add-scape-language` | |
+| Member attributes and access control | `add-scape-language` | Compile-reuse and evaluation hints accepted without effect, with a note |
+| Units on values, automatic conversion | `add-equation-model` | Angles are dimensionless; temperature conversion defaults to absolute; offset units not allowed in compound units |
+| Branches and connections | `add-scape-language` | |
+| Equations, `let`, intermediates, conditionals | `add-scape-language` | |
+| Initial equations | `add-simulation-kernel` | |
+| Priorities, nominal values, initial bounds | `add-simulation-kernel` | Default nominal table will be our own |
+| Element-wise conditionals | `add-scape-language` | |
+| Run-time assertions | `add-scape-language` | Error, warning or ignore |
+| Table lookup, 1-D to 4-D | `add-scape-language` | Smooth method may differ slightly between data points |
+| Scattered lookup, 2-D and 3-D | `add-scape-language` | Triangulation may differ where points are ambiguous |
+| Composite components, arrays, loops, conditional sections | `add-scape-language` | |
+| Inheritance with overrides, enumerations | `add-scape-language` | |
+| Main and local functions | `add-scape-language` | No time-dependent operators inside |
+| Arrays of nodes | `add-scape-language` | |
+| Domain equations | `add-equation-model` | |
+| Events, event variables, start event | `add-hybrid-events` | |
+| Mode charts, entry actions | `add-hybrid-events` | First declared transition wins; transitions also tested at initialisation |
+| State resets through a pass-through mode | `add-hybrid-events` | |
+| Impulse propagation | `add-hybrid-events` | Results for redundant topologies unverified |
+| Event iteration limit | `add-hybrid-events` | Our limit and its default are unverified |
+| Delays | `add-hybrid-events` | |
+| Running integrals | `add-hybrid-events` | Optional fixed trailing window |
+| Zero-crossing suppression | `add-simulation-kernel` | Has no effect in event conditions |
+| Block annotations | `add-scape-language` | Preserved, no effect on simulation |
+| Fault annotations | `add-scape-language` | Component equations run; fault interface is backlog and produces a notice |
+| MATLAB declaration functions | none | Not planned; only an allow-list of functions is evaluated |
+| `setup` section | none | Obsolete; error suggests a replacement |
+| `.slx` models and protected files | none | Not planned |
+
+Constructs with no change produce an error, never a silent difference.
+
+## Foundation domains
+
+| Domain | Across | Through | Change |
+|---|---|---|---|
+| Electrical | voltage | current | `add-foundation-library` |
+| Three-phase electrical | three voltages | three currents | `add-foundation-library` |
+| Translational | velocity | force | `add-foundation-library` |
+| Rotational | angular velocity | torque | `add-foundation-library` |
+| Position-based translational | position, velocity | force | `add-foundation-library` |
+| Angle-based rotational | angle, angular velocity | torque | `add-foundation-library` |
+| Magnetic | magnetomotive force | flux | `add-foundation-library` |
+| Thermal | temperature | heat flow | `add-foundation-library` |
+| Isothermal liquid | pressure | mass flow | `add-fluid-library` |
+| Thermal liquid | pressure, temperature | mass flow, energy flow | `add-fluid-library` |
+| Gas | pressure, temperature | mass flow, energy flow | `add-fluid-library` |
+| Two-phase fluid | pressure, specific internal energy | mass flow, energy flow | `add-fluid-library` |
+| Moist air | pressure, temperature, moisture, trace gas, droplets | matching flows | `add-fluid-library` |
+| Moist air source | temperature, moisture, trace gas | matching flows | `add-fluid-library` |
+| Pneumatic (legacy) | | | Not planned; use gas |
+
+## Verilog-AMS 2023
+
+| Clause | Subject | Change |
+|---|---|---|
+| 2, 10 | Lexical rules, compiler directives | `add-verilog-a` |
+| 3 | Data types, natures, disciplines | `add-verilog-a`; real nets in `add-verilog-ams` |
+| 4 | Expressions, analog operators, noise sources | `add-verilog-a` |
+| 5 | Analog behaviour | `add-verilog-a` |
+| 6 | Hierarchy, paramsets, generate | `add-verilog-a` |
+| 7 | Mixed signal, connect modules | `add-verilog-ams` |
+| 8 | Scheduling | Analog part in `add-verilog-a`; the rest in `add-verilog-ams` |
+| 9 | System tasks | Analog in `add-verilog-a`; digital subset in `add-verilog-ams` |
+| 11, 12 | VPI | Not planned |
+| Annex C | Analog subset | `add-verilog-a` |
+| Annex E | SPICE compatibility | `add-interoperability` |
+
+From IEEE 1364, the target is behavioural code, hierarchy, gates and user-defined primitives. Switch-level primitives and timing checks are not planned.
+
+## Solver features
+
+| Capability | Change |
+|---|---|
+| Variable-step implicit solving, steady-state start, operating points | `add-simulation-kernel` |
+| Index reduction with a projection fallback | `add-dae-compiler` |
+| Run-time adjustable parameters | `add-dae-compiler` |
+| Scaling by nominal value, input derivatives and filtering | `add-simulation-kernel` |
+| Trimming, linearisation, logging, energy accounting | `add-analysis-suite` |
+| Fixed-cost local solvers, partitioning | `add-realtime-codegen` |
+| Tunable parameters in generated code | `add-realtime-codegen` |
+| Nominal-frequency simulation | `add-domain-packs` |
+| Splitting a network across processors | none yet (backlog) |

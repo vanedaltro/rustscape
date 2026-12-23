@@ -1,0 +1,25 @@
+schema: spec-driven
+
+context: |
+  rustscape is an open multi-domain physical simulation engine in Rust.
+  Read docs/architecture.md for crate layering and ROADMAP.md for order of work.
+
+  Constraints:
+  - Licensed under MIT. Linked dependencies must be compatible with it.
+  - Independent implementation. Never copy MathWorks source, documentation or
+    examples, or Verilog-AMS manual text. Never copy or link GPL code.
+  - Must work on Linux, macOS and Windows.
+  - No network access or telemetry in the engine.
+  - Do not state compatibility without a conformance case; mark unknown
+    behaviour as unverified in docs/compatibility.md.
+
+rules:
+  proposal:
+    - Name the roadmap release the change belongs to when it is not already listed there
+  specs:
+    - Give numerical scenarios an explicit tolerance
+    - Describe behaviour, not crate or type names
+  design:
+    - Respect the crate dependency table in docs/architecture.md
+  tasks:
+    - Numerical work needs a reference that this project did not generate from the same code

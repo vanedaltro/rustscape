@@ -1,0 +1,49 @@
+# Spec Delta
+
+## Purpose
+
+Makes recorded data easy to find, trust and use in other tools.
+
+## ADDED Requirements
+
+### Requirement: Hierarchical access
+Results SHALL be addressable by the model's component hierarchy and include units.
+
+#### Scenario: Nested variable
+- **WHEN** a user requests a current inside a subsystem
+- **THEN** the series is returned with its unit and full name
+
+### Requirement: Selective logging
+Users SHALL be able to select what is recorded by name pattern and interval.
+
+#### Scenario: Pattern
+- **WHEN** logging is limited to one subsystem
+- **THEN** only that subsystem's variables are stored
+
+### Requirement: Unit conversion
+Results SHALL be convertible to any commensurate unit on request.
+
+#### Scenario: Speed in rpm
+- **WHEN** a speed recorded in rad/s is requested in rpm
+- **THEN** converted values are returned
+
+### Requirement: Events in results
+Results SHALL preserve values immediately before and after each event.
+
+#### Scenario: Discontinuous current
+- **WHEN** a switch opens at 1 ms
+- **THEN** both sides of the discontinuity are recorded at 1 ms
+
+### Requirement: Export
+Results SHALL be exportable to CSV, Parquet and Arrow with names and units.
+
+#### Scenario: Round trip
+- **WHEN** results are exported to Parquet and read back
+- **THEN** names, units and values are preserved
+
+### Requirement: Run summary
+Each run SHALL report steps, rejected steps, iterations, events and elapsed time.
+
+#### Scenario: Slow model
+- **WHEN** a user inspects the summary
+- **THEN** the conditions that caused the most events are listed
