@@ -115,7 +115,7 @@ These names depend on time. They are allowed in equations, but not in constant e
 | `uminus` | `uminus(a)` | The negative number, as -a | same | yes |
 | `abs` | `abs(x)` | Absolute value | same | yes, jumps |
 | `sign` | `sign(x)` | -1, 0 or 1 | any | yes, jumps |
-| `mod` | `mod(a, b)` | Remainder with the sign of b; a if b is 0; 0 if a is a multiple of a fraction b apart from rounding | common | yes, jumps; b must not be 0 |
+| `mod` | `mod(a, b)` | Remainder with the sign of b; a if b is 0; 0 if a is a multiple of a fraction b apart from rounding | common | yes, jumps |
 | `rem` | `rem(a, b)` | Remainder with the sign of a; NaN if b is 0; 0 if a is a multiple of a fraction b apart from rounding | common | no |
 | `hypot` | `hypot(a, b)` | Square root of a^2 + b^2 without overflow | common | no |
 
@@ -137,8 +137,8 @@ These names depend on time. They are allowed in equations, but not in constant e
 | `log` | `log(x)` | Natural logarithm | none | yes |
 | `log10` | `log10(x)` | Logarithm to base 10 | none | yes |
 | `log2` | `log2(x)` | Logarithm to base 2 | none | no |
-| `erf` | `erf(x)` | Error function | none | planned |
-| `erfc` | `erfc(x)` | 1 - erf(x), accurate also where it is tiny | none | planned |
+| `erf` | `erf(x)` | Error function | none | yes |
+| `erfc` | `erfc(x)` | 1 - erf(x), accurate also where it is tiny | none | yes |
 
 ## Trigonometric and hyperbolic functions
 

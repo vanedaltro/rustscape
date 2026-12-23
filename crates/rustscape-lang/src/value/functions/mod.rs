@@ -313,6 +313,7 @@ impl Evaluator<'_> {
                 "`{name}` takes {expected}, not {}",
                 arguments.len()
             ))
+            .code("argument-count")
             .help(format!("usage: {}", function.usage)));
         }
         if outputs == 0 || outputs > function.outputs.min(64) {
@@ -354,13 +355,15 @@ fn unknown(name: &str) -> Problem {
         return Problem::new(format!(
             "`{name}` depends on time and cannot be used in a constant expression or a function"
         ))
+        .code("time-dependent")
         .help(format!("it stands for {}; use it in an equation", operator.summary));
     }
     if let Some((_, reason)) = table::ELSEWHERE.iter().find(|(other, _)| *other == name) {
         return Problem::new(format!("`{name}` cannot be used in a constant expression"))
             .help(*reason);
     }
-    let problem = Problem::new(format!("`{name}` is not a function that can be used here"));
+    let problem = Problem::new(format!("`{name}` is not a function that can be used here"))
+        .code("unknown-function");
     problem.help(match suggest(name) {
         Some(near) => format!("did you mean `{near}`?"),
         None => "the supported functions are listed in docs/language/functions.md".to_owned(),

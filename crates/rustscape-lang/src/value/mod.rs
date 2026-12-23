@@ -37,7 +37,6 @@ mod number;
 mod operators;
 mod problem;
 mod range;
-mod special;
 
 pub use array::Array;
 pub use data::{Member, Value};

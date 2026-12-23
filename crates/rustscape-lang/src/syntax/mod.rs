@@ -32,7 +32,7 @@ mod tree;
 use std::path::Path;
 use std::sync::Arc;
 
-use rustscape_ir::{Diagnostic, Origin, Severity};
+use rustscape_ir::{Diagnostic, Origin};
 
 pub use error::{ErrorCode, SyntaxError};
 pub use format::{FormatError, format};
@@ -52,6 +52,9 @@ pub const MAX_HEIGHT: usize = 500;
 
 /// The greatest number of operators in a chain such as `a + b + c`.
 pub const MAX_CHAIN: usize = 200;
+
+/// Longest source line shown in a message.
+const LINE_LENGTH: usize = 200;
 
 /// Which language a file is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -105,7 +108,7 @@ pub fn decode<'b>(file: &str, bytes: &'b [u8]) -> Result<&'b str, Diagnostic> {
         let (line, column) = LineIndex::new(valid).position(valid.len());
         let origin = Origin::Source { file: file.into(), line, column };
         let byte = bytes.get(error.valid_up_to()).copied().unwrap_or_default();
-        Diagnostic::new(Severity::Error, "the file is not UTF-8 text")
+        Diagnostic::error("invalid-encoding", "the file is not UTF-8 text")
             .at(&origin, format!("byte 0x{byte:02X}"))
             .help("save the file with the encoding UTF-8")
     })
@@ -156,6 +159,18 @@ impl Parse {
         self.tree.source().get(span.start..span.end).unwrap_or_default()
     }
 
+    /// The whole line in which a span begins, for use in messages. Only its
+    /// beginning if it is very long.
+    #[must_use]
+    pub fn line(&self, span: Span) -> &str {
+        let source = self.tree.source();
+        let start = self.lines.line_start(span.start.min(source.len()));
+        let line = source.get(start..).unwrap_or_default();
+        let line = line.split(['\n', '\r']).next().unwrap_or_default();
+        let line = line.trim_start_matches('\u{feff}').trim_end();
+        line.char_indices().nth(LINE_LENGTH).map_or(line, |(end, _)| &line[..end])
+    }
+
     /// The errors as messages with file, line, column and offending text.
     #[must_use]
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
@@ -167,8 +182,9 @@ impl Parse {
     pub fn diagnostic(&self, error: &SyntaxError) -> Diagnostic {
         let text = parser::shorten(self.text(error.span));
         let label = if text.trim().is_empty() { "here".to_owned() } else { format!("`{text}`") };
-        let mut diagnostic = Diagnostic::new(Severity::Error, error.message.clone())
-            .at(&self.origin(error.span), label);
+        let mut diagnostic = Diagnostic::error(error.code.as_str(), error.message.clone())
+            .at(&self.origin(error.span), label)
+            .with_excerpt(self.line(error.span));
         for (span, text) in &error.related {
             diagnostic = diagnostic.at(&self.origin(*span), text.clone());
         }

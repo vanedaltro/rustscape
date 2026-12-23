@@ -220,7 +220,9 @@ impl<'a> Evaluator<'a> {
         temperature: Temperature,
     ) -> Result<Value, Problem> {
         let mut quantity = value.to_quantity().ok_or_else(|| {
-            Problem::new("expected a number").on(0, format!("is {}", value.describe()))
+            Problem::new("expected a number")
+                .code("type-mismatch")
+                .on(0, format!("is {}", value.describe()))
         })?;
         let unit = self.units.parse(unit).map_err(|error| unit_problem(&error))?;
         // An interval stays one, whatever is asked for.
@@ -240,10 +242,11 @@ impl<'a> Evaluator<'a> {
 /// Two sizes that cannot be combined element by element.
 pub(crate) fn mismatch(left: &[usize], right: &[usize]) -> Problem {
     Problem::new(format!("sizes {} and {} do not match", Sizes(left), Sizes(right)))
+        .code("size-mismatch")
         .on(0, format!("is {}", Sizes(left)))
         .on(1, format!("is {}", Sizes(right)))
 }
 
 fn unit_problem(error: &UnitError) -> Problem {
-    Problem::new(error.to_string()).on(1, "is not a valid unit")
+    Problem::new(error.to_string()).code("invalid-unit").on(1, "is not a valid unit")
 }

@@ -57,6 +57,7 @@ impl Call<'_> {
             index + 1,
             self.name
         ))
+        .code("unit-mismatch")
         .on(index, format!("has unit {}", quantity.measure))
         .help("divide it by a quantity with the same unit, or use `value`"))
     }

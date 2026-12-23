@@ -1,6 +1,6 @@
 //! The table of functions. Everything else about them follows from it.
 
-use rustscape_ir::{BinaryOp, UnaryOp};
+use rustscape_ir::{BinaryOp, UnaryOp, erf, erfc};
 
 use super::Run::{Binary, Many, Map, One, Test, Total, Unary};
 use super::{
@@ -8,7 +8,6 @@ use super::{
     reduce, shape, text,
 };
 use crate::value::operators::{BinaryOperator, UnaryOperator};
-use crate::value::special::{erf, erfc};
 
 /// Any number of arguments or results.
 const ANY: usize = usize::MAX;
@@ -114,7 +113,7 @@ pub(super) const FUNCTIONS: &[Function] = &[
     entry(Group::Arithmetic, "uminus", "uminus(a)", "The negative number, as -a", (1, 1), UnitRule::Same, Unary(UnaryOperator::Minus)).varying_as(Lowering::Unary(UnaryOp::Negate)),
     entry(Group::Arithmetic, "abs", "abs(x)", "Absolute value", (1, 1), UnitRule::Same, One(matrices::abs)).varying_as(Lowering::Unary(UnaryOp::Abs)).jumps(),
     entry(Group::Arithmetic, "sign", "sign(x)", "-1, 0 or 1", (1, 1), UnitRule::Ignored, One(matrices::sign)).varying_as(Lowering::Unary(UnaryOp::Sign)).jumps(),
-    entry(Group::Arithmetic, "mod", "mod(a, b)", "Remainder with the sign of b; a if b is 0; 0 if a is a multiple of a fraction b apart from rounding", (2, 2), UnitRule::Common, One(matrices::modulus)).varying_as(Lowering::Binary(BinaryOp::Modulo)).jumps().restricted("b must not be 0"),
+    entry(Group::Arithmetic, "mod", "mod(a, b)", "Remainder with the sign of b; a if b is 0; 0 if a is a multiple of a fraction b apart from rounding", (2, 2), UnitRule::Common, One(matrices::modulus)).varying_as(Lowering::Binary(BinaryOp::Modulo)).jumps(),
     entry(Group::Arithmetic, "rem", "rem(a, b)", "Remainder with the sign of a; NaN if b is 0; 0 if a is a multiple of a fraction b apart from rounding", (2, 2), UnitRule::Common, One(matrices::rem)),
     entry(Group::Arithmetic, "hypot", "hypot(a, b)", "Square root of a^2 + b^2 without overflow", (2, 2), UnitRule::Common, One(matrices::hypot)),
     entry(Group::Rounding, "floor", "floor(x)", "Next whole number towards minus infinity", (1, 1), UnitRule::Dimensionless, Map(f64::floor, always)).varying_as(Lowering::Unary(UnaryOp::Floor)).jumps(),
@@ -126,8 +125,8 @@ pub(super) const FUNCTIONS: &[Function] = &[
     entry(Group::Exponential, "log", "log(x)", "Natural logarithm", (1, 1), UnitRule::Dimensionless, Map(f64::ln, not_negative)).varying_as(Lowering::Unary(UnaryOp::Ln)),
     entry(Group::Exponential, "log10", "log10(x)", "Logarithm to base 10", (1, 1), UnitRule::Dimensionless, Map(f64::log10, not_negative)).varying_as(Lowering::Unary(UnaryOp::Log10)),
     entry(Group::Exponential, "log2", "log2(x)", "Logarithm to base 2", (1, 1), UnitRule::Dimensionless, Map(f64::log2, not_negative)),
-    entry(Group::Exponential, "erf", "erf(x)", "Error function", (1, 1), UnitRule::Dimensionless, Map(erf, always)).varying_as(Lowering::Missing),
-    entry(Group::Exponential, "erfc", "erfc(x)", "1 - erf(x), accurate also where it is tiny", (1, 1), UnitRule::Dimensionless, Map(erfc, always)).varying_as(Lowering::Missing),
+    entry(Group::Exponential, "erf", "erf(x)", "Error function", (1, 1), UnitRule::Dimensionless, Map(erf, always)).varying_as(Lowering::Unary(UnaryOp::Erf)),
+    entry(Group::Exponential, "erfc", "erfc(x)", "1 - erf(x), accurate also where it is tiny", (1, 1), UnitRule::Dimensionless, Map(erfc, always)).varying_as(Lowering::Unary(UnaryOp::Erfc)),
     entry(Group::Trigonometric, "sin", "sin(x)", "Sine of an angle", (1, 1), UnitRule::Dimensionless, Map(f64::sin, always)).varying_as(Lowering::Unary(UnaryOp::Sin)),
     entry(Group::Trigonometric, "cos", "cos(x)", "Cosine of an angle", (1, 1), UnitRule::Dimensionless, Map(f64::cos, always)).varying_as(Lowering::Unary(UnaryOp::Cos)),
     entry(Group::Trigonometric, "tan", "tan(x)", "Tangent of an angle", (1, 1), UnitRule::Dimensionless, Map(f64::tan, always)).varying_as(Lowering::Unary(UnaryOp::Tan)),

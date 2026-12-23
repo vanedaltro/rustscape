@@ -102,7 +102,8 @@ fn edition(node: SyntaxNode<'_>) -> Option<Edition> {
 
 fn import(node: SyntaxNode<'_>) -> Import {
     let wildcard = has_token(node, SyntaxKind::DotStar);
-    Import { path: path_in(node), wildcard, span: node.span() }
+    let alias = node.child(SyntaxKind::Name).map(name);
+    Import { path: path_in(node), wildcard, alias, span: node.span() }
 }
 
 fn component(node: SyntaxNode<'_>) -> Component {

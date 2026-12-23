@@ -1,29 +1,51 @@
 [unexpected] error: expected `when`, found `x`
   events.ssc:3:5: `x`
+    |     x = 1;
+    |     ^
   help: `events` holds only `when` blocks
 [unsupported] error: `if` cannot group changes of values
   events.ssc:6:7: `if`
+    |       if b
+    |       ^
   help: write `x = if condition, a else b end`
 [misplaced] error: `else` without `if`
   events.ssc:11:5: `else`
+    |     else
+    |     ^
   help: write `elsewhen` and the event that it waits for
 [wrong-equals] error: `==` does not define a value
   events.ssc:12:9: `==`
+    |       x == 4;
+    |         ^
   help: write `=`
 [unexpected] error: expected `mode`, found `A`
   events.ssc:18:9: `A`
+    |         A
+    |         ^
   help: `modes` holds only `mode` blocks
 [misplaced] error: `parameters` is not allowed in a mode
   events.ssc:20:11: `parameters`
+    |           parameters
+    |           ^
   help: use `entry` or `equations`
 [unexpected] error: expected `:` and a condition, found `;`
   events.ssc:26:15: `;`
+    |         A -> B;
+    |               ^
 [unexpected] error: expected `->` and the next mode, found `:`
   events.ssc:27:11: `:`
+    |         A : true;
+    |           ^
 [unsupported] error: a transition passes through at most one other mode
   events.ssc:28:9: `A`
+    |         A -> B -> C -> D : true;
+    |         ^
   help: split it into several transitions
 [unexpected] error: expected `:` and a condition, found `true`
   events.ssc:31:11: `true`
+    |         B true;
+    |           ^
 [unexpected] error: expected `= modechart`, found `3`
   events.ssc:34:9: `3`
+    |     d = 3;
+    |         ^

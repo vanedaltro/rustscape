@@ -111,7 +111,9 @@ fn real(values: Array<f64>, measure: Measure) -> Value {
 /// The numbers of an operand.
 pub(crate) fn numeric(value: &Value, operand: usize) -> Result<Quantity, Problem> {
     value.to_quantity().ok_or_else(|| {
-        Problem::new("expected a number").on(operand, format!("is {}", value.describe()))
+        Problem::new("expected a number")
+            .code("type-mismatch")
+            .on(operand, format!("is {}", value.describe()))
     })
 }
 
@@ -287,6 +289,7 @@ impl Evaluator<'_> {
                 Sizes(a.dims()),
                 Sizes(b.dims())
             ))
+            .code("size-mismatch")
             .on(0, format!("has {} columns", a.size(1)))
             .on(1, format!("has {} rows", b.size(0)))
             .help("use `.*` to multiply element by element"));
@@ -326,6 +329,7 @@ impl Evaluator<'_> {
         matrices(a, b)?;
         if a.size(0) != b.size(0) {
             return Err(Problem::new(format!("matrix division needs equal numbers of {lines}"))
+                .code("size-mismatch")
                 .on(sides.0, format!("has {} {lines}", a.size(0)))
                 .on(sides.1, format!("has {} {lines}", b.size(0)))
                 .help("use `./` or `.\\` to divide element by element"));
@@ -521,6 +525,7 @@ fn exponent(value: &Value) -> Result<Array<f64>, Problem> {
         return Ok(quantity.to_si());
     }
     Err(Problem::new("an exponent must be dimensionless")
+        .code("unit-mismatch")
         .on(1, format!("has unit {}", quantity.measure)))
 }
 

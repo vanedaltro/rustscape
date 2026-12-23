@@ -1,5 +1,6 @@
 //! Elementwise functions with units, and linear algebra.
 
+use rustscape_ir::{modulo, remainder};
 use rustscape_units::{Ratio, Unit};
 
 use super::arguments::Call;
@@ -33,32 +34,10 @@ pub(super) fn sqrt(_: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
     let half = Ratio::new(1, 2).and_then(|half| unit.dimension().power(half));
     let half = half.ok_or_else(|| {
         Problem::new("the unit of this square root has an exponent that is too large")
+            .code("unit-too-large")
             .on(0, format!("has unit {unit}"))
     })?;
     Ok(linear(rescale(values.map(|x| x.sqrt()), unit.scale().sqrt()), Unit::si(half)))
-}
-
-/// The remainder with the sign of the first number.
-///
-/// It is exact, except that a multiple of a fraction such as 0.1, which is
-/// itself rounded, has no remainder.
-fn remainder(a: f64, b: f64) -> f64 {
-    let quotient = a / b;
-    let whole = quotient.round();
-    let multiple = b.fract() != 0.0
-        && whole != 0.0
-        && (quotient - whole).abs() <= f64::EPSILON * quotient.abs();
-    if multiple { 0.0 } else { a % b }
-}
-
-/// The remainder with the sign of the divisor; the first number if the divisor
-/// is zero.
-fn modulo(a: f64, b: f64) -> f64 {
-    if b == 0.0 {
-        return a;
-    }
-    let remainder = remainder(a, b);
-    if remainder != 0.0 && (remainder < 0.0) != (b < 0.0) { remainder + b } else { remainder }
 }
 
 pub(super) fn modulus(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {

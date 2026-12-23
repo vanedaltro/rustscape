@@ -7,17 +7,19 @@ use rustscape_ir::{Diagnostic, Origin, Severity};
 /// An error or warning about one operation, not yet tied to source text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
-    diagnostic: Diagnostic,
+    diagnostic: Box<Diagnostic>,
     operands: Vec<(usize, String)>,
 }
 
 impl Problem {
     pub(crate) fn new(message: impl Into<String>) -> Self {
-        Self { diagnostic: Diagnostic::new(Severity::Error, message), operands: Vec::new() }
+        let diagnostic = Diagnostic::error("invalid-value", message);
+        Self { diagnostic: Box::new(diagnostic), operands: Vec::new() }
     }
 
     pub(crate) fn warning(message: impl Into<String>) -> Self {
-        Self { diagnostic: Diagnostic::new(Severity::Warning, message), operands: Vec::new() }
+        let diagnostic = Diagnostic::new(Severity::Warning, message).with_code("suspicious-value");
+        Self { diagnostic: Box::new(diagnostic), operands: Vec::new() }
     }
 
     /// Adds what is special about an operand, counted from zero.
@@ -27,7 +29,13 @@ impl Problem {
     }
 
     pub(crate) fn help(mut self, text: impl Into<String>) -> Self {
-        self.diagnostic = self.diagnostic.help(text);
+        self.diagnostic.help = Some(text.into());
+        self
+    }
+
+    /// Names the kind of problem; see [`Diagnostic::code`].
+    pub(crate) fn code(mut self, code: &'static str) -> Self {
+        self.diagnostic.code = Some(code.into());
         self
     }
 
@@ -59,7 +67,7 @@ impl Problem {
     /// to blame or its place is not given.
     #[must_use]
     pub fn locate(self, whole: &Origin, operands: &[Origin]) -> Diagnostic {
-        let mut diagnostic = self.diagnostic;
+        let mut diagnostic = *self.diagnostic;
         for (operand, text) in self.operands {
             diagnostic = diagnostic.at(operands.get(operand).unwrap_or(whole), text);
         }
@@ -70,7 +78,7 @@ impl Problem {
 /// A message without locations.
 impl From<Problem> for Diagnostic {
     fn from(problem: Problem) -> Self {
-        problem.diagnostic
+        *problem.diagnostic
     }
 }
 

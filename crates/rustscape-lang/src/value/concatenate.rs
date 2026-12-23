@@ -124,6 +124,7 @@ impl Evaluator<'_> {
                     _ => format!("sizes outside dimension {}", dimension + 1),
                 };
                 return Err(Problem::new(format!("parts of this array have different {what}"))
+                    .code("size-mismatch")
                     .on(operand(first), format!("is {}", Sizes(parts[first].dims())))
                     .on(operand(i), format!("is {}", Sizes(part.dims()))));
             }
