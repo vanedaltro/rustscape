@@ -1,0 +1,90 @@
+# Shortcuts for everyday work. Run `just` to list them.
+
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+# Binary used by install, run and debug. The `rustscape` command line will
+# replace it as the default once it exists.
+default_bin := "rustscape-conformance"
+
+# List the recipes
+default:
+    @just --list --unsorted
+
+# Install the tools the checks need
+[group('setup')]
+setup:
+    rustup component add clippy rustfmt
+    cargo install --locked cargo-deny
+    npm install -g @fission-ai/openspec@2.0.0
+
+# Compile everything in debug mode
+[group('build')]
+build:
+    cargo build --workspace --locked
+
+# Compile everything with optimisations
+[group('build')]
+release:
+    cargo build --workspace --locked --release
+
+# Install an optimised binary into Cargo's bin directory
+[group('build')]
+install bin=default_bin:
+    cargo install --locked --path crates/{{ bin }}
+
+# Install an unoptimised binary with debug information
+[group('build')]
+install-debug bin=default_bin:
+    cargo install --locked --debug --path crates/{{ bin }}
+
+# Remove an installed binary
+[group('build')]
+uninstall bin=default_bin:
+    cargo uninstall {{ bin }}
+
+# Delete build output
+[group('build')]
+clean:
+    cargo clean
+
+# Run a binary in debug mode, for example `just run rustscape-conformance conformance`
+[group('run')]
+run bin=default_bin *args:
+    cargo run --locked --package {{ bin }} -- {{ args }}
+
+# Open a binary in the debugger
+[group('run')]
+[unix]
+debug bin=default_bin *args:
+    cargo build --locked --package {{ bin }}
+    {{ if os() == "macos" { "rust-lldb --" } else { "rust-gdb --args" } }} target/debug/{{ bin }} {{ args }}
+
+# Run every check that CI runs
+[group('check')]
+check:
+    cargo xtask check
+
+# Run tests, optionally only those matching a name
+[group('check')]
+test *filter:
+    cargo test --workspace --locked {{ filter }}
+
+# Format the source
+[group('check')]
+fmt:
+    cargo fmt --all
+
+# Run the lints
+[group('check')]
+lint:
+    cargo xtask clippy
+
+# Run the reference cases and write the compatibility report
+[group('check')]
+conformance:
+    cargo xtask conformance
+
+# Build the documentation and open it
+[group('check')]
+doc:
+    cargo doc --workspace --no-deps --open

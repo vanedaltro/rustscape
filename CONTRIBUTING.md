@@ -12,6 +12,8 @@ cargo xtask check
 
 `cargo xtask check` runs every check that CI runs. Use `cargo xtask <name>` for one of them; `cargo xtask` lists the names.
 
+With [just](https://just.systems) installed, `just setup` installs those tools and `just` lists shortcuts for building, installing, debugging and testing. It is optional.
+
 Work follows the changes in `openspec/changes/`, in the order given by `ROADMAP.md`. If a requirement needs to change, change the specification first.
 
 ## Independence rules
