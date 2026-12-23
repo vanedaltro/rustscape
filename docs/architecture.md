@@ -48,13 +48,31 @@ Front ends never depend on the solver, and the solver never depends on a languag
 | Canonical form | Fully implicit residual `F(t, y, y', z, p) = 0` | Both languages allow derivatives anywhere. |
 | High-index systems | Pantelides with dummy derivatives and run-time state selection | Keeps the original constraints, so there is no drift. |
 | Solver | Own BDF, trapezoidal and backward Euler; `diffsol` and SUNDIALS as test oracles | Needs control over restarts, initialisation and fixed-cost steps. |
-| Linear algebra | `faer` behind a trait, confirmed by a benchmark | Pure Rust and permissive; suitability for circuit matrices is not yet measured. |
+| Linear algebra | Own sparse LU behind a trait; `amd` crate for ordering | Measured against `faer` and KLU, see below. |
 | Execution | Bytecode first, Cranelift JIT later | Works everywhere, and gives the JIT a reference. |
 | Foreign interfaces | C ABI for C and C++; PyO3 for Python; `mlua` for Lua | Stable where needed, idiomatic elsewhere. |
 | Library | Written in Scape | Users can read, copy and change it. |
 | OpenVAF | Optional external program only | Its GPL-3.0 licence conflicts with permissive linking. |
 
 Detailed reasoning and alternatives are in each change's `design.md`.
+
+### Choice of sparse solver
+
+A simulation factorises matrices with one pattern thousands of times, so the time to repeat a factorisation with new values matters most. Measured on 20 circuit and power-network matrices from the SuiteSparse collection (430 to 105,676 unknowns), one thread, Apple silicon, December 2026:
+
+| Matrix | Unknowns | `faer` 0.24 | KLU repeat | Own repeat |
+|---|---|---|---|---|
+| `add32` | 4,960 | 0.60 ms | 0.15 ms | 0.14 ms |
+| `circuit_3` | 12,127 | 590 ms | 0.43 ms | 0.42 ms |
+| `memplus` | 17,758 | 2,563 ms | 1.09 ms | 1.05 ms |
+| `mult_dcop_03` | 25,187 | 124,545 ms | 1.19 ms | 1.14 ms |
+| `bcircuit` | 68,902 | 79 ms | 7.78 ms | 8.90 ms |
+| `circuit_4` | 80,209 | over 60 s | 4.20 ms | 5.07 ms |
+| `ASIC_100ks` | 99,190 | not finished | 689 ms | 666 ms |
+
+Over all 20 the own solver repeats as fast as KLU (geometric mean within 1 percent). Its backward errors stay below 1e-12, because it corrects inaccurate solutions; KLU without such a correction reaches 4e-6 on `rajat27`. In return a solve takes about twice as long, and a first factorisation up to five times on matrices that fill in much.
+
+`faer` has no cheaper repeat and fills in heavily on these patterns. The own solver uses the approach published for KLU (block triangular form, minimum-degree ordering of each block, left-looking factorisation, reuse of pivots), written from the literature. KLU itself is LGPL and stays out of the repository.
 
 ## Rules that hold everywhere
 

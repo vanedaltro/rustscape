@@ -24,4 +24,4 @@ None.
 
 ## Impact
 
-New crate `rustscape-solve`. First numerical dependency (`faer`). Establishes the simulation API that bindings wrap.
+New crate `rustscape-solve`. First numerical dependency (`amd`, for matrix ordering). Establishes the simulation API that bindings wrap.

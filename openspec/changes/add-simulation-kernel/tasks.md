@@ -2,9 +2,9 @@
 
 ## 1. Numerical base
 
-- [ ] 1.1 Benchmark `faer` sparse LU against KLU on 20 circuit and network matrices and verify the choice is recorded in `docs/architecture.md`
-- [ ] 1.2 Implement the linear-solver trait with sparse and dense backends and verify residuals on random and near-singular matrices
-- [ ] 1.3 Implement the bytecode evaluator for residuals and Jacobians and verify against direct expression evaluation
+- [x] 1.1 Benchmark `faer` sparse LU against KLU on 20 circuit and network matrices and verify the choice is recorded in `docs/architecture.md`
+- [x] 1.2 Implement the linear-solver trait with sparse and dense backends and verify residuals on random and near-singular matrices
+- [x] 1.3 Implement the bytecode evaluator for residuals and Jacobians and verify against direct expression evaluation
 
 ## 2. Initialisation
 

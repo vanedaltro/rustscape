@@ -19,7 +19,7 @@ Depends on `add-dae-compiler`. `diffsol` is a capable MIT-licensed Rust solver, 
 
 - **Own a fixed-leading-coefficient BDF solver of orders 1 to 5 on residual form.** The alternative, wrapping `diffsol`, would mean adding an algebraic variable for each derivative and losing control over restarts. `diffsol` and IDA are used as test oracles.
 - **Trapezoidal and backward Euler too:** users need non-dissipative oscillation, and both are reused for real-time work. Each restart takes a backward Euler step first to avoid ringing.
-- **Sparse LU behind a trait, `faer` first.** Symbolic analysis is reused while structure is unchanged. Circuit matrices suit KLU-style methods, so task 1.1 benchmarks before committing.
+- **Own sparse LU behind a trait.** The benchmark of task 1.1 rejected `faer`: it fills in heavily on circuit matrices and cannot reuse pivots. A left-looking block factorisation repeats as fast as KLU. Results are in `docs/architecture.md`.
 - **Register-based bytecode evaluator first, JIT later.** It works on every platform and becomes the oracle for the JIT.
 - **Initialisation as constrained least squares:** equations are hard constraints, high-priority targets come next, low-priority targets last. Failure falls back to homotopy, then pseudo-transient continuation.
 - **Event location by safeguarded root finding on the solver's interpolant.**
