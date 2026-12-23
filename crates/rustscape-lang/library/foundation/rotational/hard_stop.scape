@@ -58,7 +58,8 @@ component hard_stop < foundation.rotational.branch
       leaving = {0, 'rad/s'};   % Speed after an impact
     end
     equations (Initial = true)
-      assert(theta_rel >= lower_bnd && theta_rel <= upper_bnd, ...
+      % Rounding must not matter for something that rests on the stop.
+      assert(theta_rel >= lower_bnd - {1e-9, 'rad'} && theta_rel <= upper_bnd + {1e-9, 'rad'}, ...
         'the run must start between lower_bnd and upper_bnd');
     end
     modecharts (ExternalAccess = observe)
@@ -99,8 +100,8 @@ component hard_stop < foundation.rotational.branch
         transitions
           FREE -> UPPER_IMPACT -> FREE : theta_rel >= upper_bnd && w > contact_vel;
           FREE -> LOWER_IMPACT -> FREE : theta_rel <= lower_bnd && w < -contact_vel;
-          FREE -> AT_UPPER : theta_rel >= upper_bnd && w > {0, 'rad/s'};
-          FREE -> AT_LOWER : theta_rel <= lower_bnd && w < {0, 'rad/s'};
+          FREE -> AT_UPPER : theta_rel >= upper_bnd && w > 1e-9*contact_vel;
+          FREE -> AT_LOWER : theta_rel <= lower_bnd && w < -1e-9*contact_vel;
           AT_UPPER -> FREE : -t < -rel_trq;
           AT_LOWER -> FREE : -t > rel_trq;
         end

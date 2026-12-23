@@ -13,7 +13,8 @@ component friction
 %              creeps; smaller values of brkwy_vel make this slower.
 %   modechart  The surfaces stick together, without any motion, until the
 %              torque between them exceeds brkwy_trq. They stick again as
-%              soon as the motion would change its direction.
+%              soon as the motion would change its direction, unless an
+%              impact turned it.
 % Energy: dissipates torque times relative angular velocity.
 
   nodes
@@ -55,6 +56,8 @@ component friction
     end
   else
     intermediates (Access = private)
+      % Speeds below this are only rounding errors.
+      still = 1e-9*brkwy_vel;
       sliding = foundation.mechanical.sliding_friction(w, brkwy_trq, Col_trq, brkwy_vel);
     end
     modecharts (ExternalAccess = observe)
@@ -82,13 +85,13 @@ component friction
           end
         end
         transitions
-          START -> FORWARD : w > {0, 'rad/s'};
-          START -> BACKWARD : w < {0, 'rad/s'};
-          START -> STUCK : w >= {0, 'rad/s'};
+          START -> FORWARD : w > still;
+          START -> BACKWARD : w < -still;
+          START -> STUCK : w >= -still;
           STUCK -> FORWARD : -t > brkwy_trq;
           STUCK -> BACKWARD : -t < -brkwy_trq;
-          FORWARD -> STUCK : w < {0, 'rad/s'};
-          BACKWARD -> STUCK : w > {0, 'rad/s'};
+          FORWARD -> STUCK : w < -still;
+          BACKWARD -> STUCK : w > still;
         end
       end
     end

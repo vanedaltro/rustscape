@@ -219,3 +219,29 @@ fn stick_and_slip_repeat() {
     assert!((7..=9).contains(&slips), "{slips}");
     bench.audit(&["belt"]);
 }
+
+/// The friction is overcome from the beginning. Rounding errors of the speed at
+/// the start once made the surfaces stick and slip without end.
+#[test]
+fn a_heavy_block_slides_down_at_once() {
+    for (mass, angle) in [(5.0, 90.0), (5.0, -90.0), (5.1, 89.0), (0.02, 90.0), (1000.0, 20.0)] {
+        let sections = format!(
+            "components
+                block = weighted_mass(mass = {{{mass}, 'kg'}}, incline = {{{angle}, 'deg'}});
+                surface = friction(brkwy_frc = {{0.05, 'N'}}, Col_frc = {{0.05, 'N'}},
+                  visc_coef = {{1, 'N*s/m'}}, model = foundation.enum.friction_model.modechart);
+                frame = reference;
+              end
+              connections
+                connect(block.M, surface.R);
+                connect(surface.C, frame.V);
+              end"
+        );
+        let mut bench = Bench::new(&["foundation.mechanical.translational.*"], &sections);
+        // m v' = m g sin(angle) - 0.05 N - 1 N s/m * v, downwards.
+        let pull = mass * 9.81 * f64::to_radians(angle).sin();
+        let end = pull - 0.05 * pull.signum();
+        bench.to(0.5).is("block.v", -end * (1.0 - f64::exp(-0.5 / mass)), 1e-6);
+        bench.audit(&[]);
+    }
+}

@@ -81,6 +81,21 @@ fn every_component_is_built_with_its_default_values() {
     }
 }
 
+/// Library files use nothing that is closed to users.
+#[test]
+fn a_copy_of_every_component_works_in_a_project() {
+    for (name, text) in components() {
+        let short = name.rsplit('.').next().unwrap();
+        let project = Project::new().source(format!("own/{short}.scape"), text);
+        if let Err(errors) = project.model(&format!("own.{short}"), &[]) {
+            for error in errors {
+                let text = error.to_string();
+                assert!(text.contains("no reference"), "copy of `{name}`: {text}");
+            }
+        }
+    }
+}
+
 #[test]
 fn every_component_has_a_test() {
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mechanical");

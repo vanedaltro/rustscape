@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::bench::Bench;
+use crate::bench::{Bench, text};
 
 const USED: &[&str] = &["foundation.thermal.elements.*", "foundation.thermal.sources.*"];
 
@@ -214,4 +214,29 @@ fn heat_is_conserved_along_a_rod() {
     close(heat[0] + heat[1], stored, 1e-5);
     // In the end the temperature falls evenly, and 20 W pass.
     bench.to(500.0).is("piece(3).T", 370.0, 1e-6).is("cold.Q", -20.0, 1e-6);
+}
+
+#[test]
+fn nothing_is_colder_than_absolute_zero() {
+    let sections = |start: &str, path: &str| {
+        format!(
+            "components
+                body = mass(mass = {{1, 'kg'}}, sp_heat = {{1, 'J/(kg*K)'}}, T.value = {{{start}, 'K'}});
+                path = {path};
+                zero = reference;
+              end
+              connections
+                connect(path.B, body.M);
+                connect(path.A, zero.H);
+              end"
+        )
+    };
+    let cooler = "constant_heat_flow(Q0 = {-100, 'W'})";
+    let mut bench = Bench::new(USED, &sections("300", cooler));
+    bench.to(2.0).is("body.T", 100.0, 1e-9);
+    let message = text(&bench.run.advance(4.0).unwrap_err());
+    assert!(message.contains("T must be 0 K or greater"), "{message}");
+    let mut bench = Bench::new(USED, &sections("-5", "radiation"));
+    let message = text(&bench.run.advance(1.0).unwrap_err());
+    assert!(message.contains("at A and B must be 0 K or greater"), "{message}");
 }

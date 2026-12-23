@@ -1,8 +1,10 @@
 //! Hard stops: impacts, rest, release and penetration.
 
-use rustscape::solver::Settings;
+use std::sync::Arc;
 
-use crate::bench::{Bench, account, tight};
+use rustscape::solver::{Settings, Simulator};
+
+use crate::bench::{Bench, account, text, tight, try_compile};
 
 const G: f64 = 9.81;
 
@@ -223,5 +225,226 @@ fn without_restitution_contact_begins_at_once() {
         let speed: f64 = speed.parse().unwrap();
         let report = bench.audit(&["push"]);
         account(&report, "stop", 0.0, speed * speed / 2.0 + 1e-4);
+    }
+}
+
+/// Something that rubs on a surface and hits a stop after 0.1 m or rad, in all
+/// domains, with the name of its speed and the direction it starts in.
+const RUBBING: [(&str, &str, f64); 4] = [
+    (
+        "components
+            body = foundation.mechanical.translational.mass(mass = {2, 'kg'}, v.value = {2, 'm/s'});
+            stop = foundation.mechanical.translational.hard_stop(rest_up = 0.5,
+              model = simscape.enum.hardstop.modechart);
+            surface = foundation.mechanical.translational.friction(brkwy_frc = {1, 'N'}, Col_frc = {1, 'N'},
+              visc_coef = {0, 'N*s/m'}, model = foundation.enum.friction_model.modechart);
+            frame = foundation.mechanical.translational.reference;
+          end
+          connections
+            connect(body.M, stop.R, surface.R);
+            connect(stop.C, surface.C, frame.V);
+          end",
+        "body.v",
+        1.0,
+    ),
+    (
+        "components
+            body = foundation.mechanical.rotational.inertia(inertia = {2, 'kg*m^2'}, w.value = {2, 'rad/s'});
+            stop = foundation.mechanical.rotational.hard_stop(rest_up = 0.5,
+              model = simscape.enum.hardstop.modechart);
+            surface = foundation.mechanical.rotational.friction(brkwy_trq = {1, 'N*m'}, Col_trq = {1, 'N*m'},
+              visc_coef = {0, 'N*m*s/rad'}, model = foundation.enum.friction_model.modechart);
+            frame = foundation.mechanical.rotational.reference;
+          end
+          connections
+            connect(body.I, stop.R, surface.R);
+            connect(stop.C, surface.C, frame.W);
+          end",
+        "body.w",
+        1.0,
+    ),
+    (
+        "components
+            body = foundation.translational.mass(mass = {2, 'kg'}, v.value = {-2, 'm/s'});
+            stop = foundation.translational.hard_stop(rest = 0.5, length = {value = {0.1, 'm'},
+              priority = priority.high}, model = simscape.enum.hardstop.modechart);
+            surface = foundation.translational.friction(brkwy_frc = {1, 'N'}, Col_frc = {1, 'N'},
+              visc_coef = {0, 'N*s/m'}, model = foundation.enum.friction_model.modechart);
+            frame = foundation.translational.world;
+          end
+          connections
+            connect(body.R, stop.F, surface.F);
+            connect(stop.B, surface.B, frame.R);
+          end",
+        "body.v",
+        -1.0,
+    ),
+    (
+        "components
+            body = foundation.rotational.inertia(inertia = {2, 'kg*m^2'}, w.value = {-2, 'rad/s'});
+            stop = foundation.rotational.hard_stop(rest_low = 0.5,
+              model = simscape.enum.hardstop.modechart);
+            surface = foundation.rotational.friction(brkwy_trq = {1, 'N*m'}, Col_trq = {1, 'N*m'},
+              visc_coef = {0, 'N*m*s/rad'}, model = foundation.enum.friction_model.modechart);
+            frame = foundation.rotational.world;
+          end
+          connections
+            connect(body.F, stop.F, surface.F);
+            connect(stop.B, surface.B, frame.R);
+          end",
+        "body.w",
+        -1.0,
+    ),
+];
+
+/// Dry friction is far too weak to catch what a stop throws back.
+#[test]
+fn friction_does_not_swallow_a_rebound() {
+    for (sections, speed, sign) in RUBBING {
+        for conserve_impulses in [false, true] {
+            let settings = Settings { conserve_impulses, ..tight() };
+            let mut bench = Bench::with_settings(&[], sections, settings);
+            // It slows down by 0.5 m/s in each second, and half of the speed is
+            // left after the impact.
+            let hit = f64::sqrt(4.0 - 2.0 * 0.5 * 0.1);
+            let since = 0.15 - (2.0 - hit) / 0.5;
+            let after = 0.5 * hit - 0.5 * since;
+            bench.to(0.15).is(speed, -sign * after, 1e-7);
+            let report = bench.audit(&[]);
+            account(&report, "stop", 0.0, 0.75 * hit * hit);
+            account(&report, "body", after * after - 4.0, 0.0);
+        }
+    }
+}
+
+/// A body hits one that rests on a surface.
+const PUSHED: &str = "components
+        a = mass(v.value = {2, 'm/s'});
+        b = mass;
+        gap = hard_stop(model = simscape.enum.hardstop.modechart, rest_up = 0.5);
+        surface = friction(brkwy_frc = {1, 'N'}, Col_frc = {1, 'N'}, visc_coef = {0, 'N*s/m'},
+          model = foundation.enum.friction_model.modechart);
+        frame = reference;
+      end
+      connections
+        connect(a.M, gap.R);
+        connect(gap.C, b.M, surface.R);
+        connect(surface.C, frame.V);
+      end";
+
+#[test]
+fn an_impact_breaks_a_body_loose() {
+    let used = ["foundation.mechanical.translational.*"];
+    let settings = Settings { conserve_impulses: true, ..tight() };
+    let mut bench = Bench::with_settings(&used, PUSHED, settings);
+    // The sum of the speeds stays 2 m/s and the difference becomes 1 m/s. The
+    // surface then takes 1 m/s in each second from the second body.
+    bench.to(0.1).is("a.v", 0.5, 1e-9).is("b.v", 1.5 - 0.05, 1e-9);
+    let report = bench.audit(&[]);
+    account(&report, "gap", 0.0, 2.0 - 0.125 - 1.125);
+    bench.to(3.0).is("b.v", 0.0, 0.0);
+}
+
+/// The same with positions, where the rebound is seen from the other side.
+#[test]
+fn an_impact_breaks_a_body_loose_in_the_domain_with_positions() {
+    let sections = "components
+        a = mass(v.value = {2, 'm/s'}, x = {value = {-0.1, 'm'}, priority = priority.high});
+        b = mass(x = {value = {0, 'm'}, priority = priority.high});
+        gap = hard_stop(model = simscape.enum.hardstop.modechart, rest = 0.5);
+        surface = friction(brkwy_frc = {1, 'N'}, Col_frc = {1, 'N'}, visc_coef = {0, 'N*s/m'},
+          model = foundation.enum.friction_model.modechart);
+        frame = world;
+      end
+      connections
+        connect(a.R, gap.B);
+        connect(gap.F, b.R, surface.F);
+        connect(surface.B, frame.R);
+      end";
+    let settings = Settings { conserve_impulses: true, ..tight() };
+    let mut bench = Bench::with_settings(&["foundation.translational.*"], sections, settings);
+    bench.to(0.1).is("a.v", 0.5, 1e-9).is("b.v", 1.5 - 0.05, 1e-9);
+    let report = bench.audit(&[]);
+    account(&report, "gap", 0.0, 0.75);
+}
+
+/// A body that is held in contact is torn off by a rope.
+#[test]
+fn an_impact_ends_a_contact() {
+    let sections = "components
+            a = mass(v.value = {-2, 'm/s'});
+            b = mass;
+            wall = hard_stop(model = simscape.enum.hardstop.modechart, x.value = {0.1, 'm'});
+            rope = hard_stop(model = simscape.enum.hardstop.modechart, rest_low = 0.5);
+            push = foundation.mechanical.sources.constant_force(f0 = {1, 'mN'});
+            frame = reference;
+          end
+          connections
+            connect(a.M, rope.R);
+            connect(rope.C, b.M, wall.R, push.R);
+            connect(wall.C, push.C, frame.V);
+          end";
+    let used = ["foundation.mechanical.translational.*"];
+    let settings = Settings { conserve_impulses: true, ..tight() };
+    let mut bench = Bench::with_settings(&used, sections, settings);
+    bench.to(0.04).is("wall.contact", 3.0, 0.0);
+    bench.to(0.06).is("wall.contact", 0.0, 0.0);
+    bench.is("a.v", -0.5, 1e-9).is("b.v", -1.5 + 1e-5, 1e-9);
+    bench.audit(&["push"]);
+}
+
+/// Without the setting for impulses the speeds are a guess. This must not go
+/// unnoticed, whether energy is measured or not.
+#[test]
+fn guessed_speeds_after_an_impact_give_a_warning() {
+    let model = try_compile(&["foundation.mechanical.translational.*"], PUSHED).unwrap();
+    let mut run = Simulator::new(Arc::new(model), tight()).unwrap();
+    run.advance(0.1).unwrap();
+    let message = text(run.warnings());
+    assert!(message.contains("impulses are not balanced in the jump at 0.05"), "{message}");
+    assert!(message.contains("`conserve_impulses`"), "{message}");
+}
+
+#[test]
+fn an_impact_at_the_start_counts() {
+    let sections = "components
+            body = mass(v.value = {1, 'm/s'});
+            stop = hard_stop(model = simscape.enum.hardstop.modechart, rest_up = 0.5, x.value = {0.1, 'm'});
+            frame = reference;
+          end
+          connections
+            connect(body.M, stop.R);
+            connect(stop.C, frame.V);
+          end";
+    let mut bench = Bench::new(&["foundation.mechanical.translational.*"], sections);
+    bench.to(0.1).is("body.v", -0.5, 1e-12).is("stop.x", 0.05, 1e-9);
+    let report = bench.audit(&[]);
+    account(&report, "body", 0.125 - 0.5, 0.0);
+    account(&report, "stop", 0.0, 0.375);
+}
+
+/// The heights are given such that the gap is zero apart from rounding.
+#[test]
+fn a_ball_can_start_at_rest_on_the_stop() {
+    for height in ["0", "0.1", "0.3", "0.7", "123.4"] {
+        let sections = format!(
+            "components
+                ball = mass(mass = {{0.5, 'kg'}});
+                radius = spacer(length.value = {{0.1, 'm'}});
+                table = spacer(length.value = {{{height}, 'm'}});
+                place = initial_length(length.value = {{{height} + 0.1, 'm'}});
+                ground = hard_stop(model = simscape.enum.hardstop.modechart);
+                slope = properties(beta = {{90, 'deg'}});
+                frame = world;
+              end
+              connections
+                connect(frame.R, table.B, place.B);
+                connect(table.F, ground.B);
+                connect(ground.F, radius.B);
+                connect(radius.F, ball.R, slope.R, place.F);
+              end"
+        );
+        let mut bench = Bench::new(&["foundation.translational.*"], &sections);
+        bench.to(1.0).is("ball.v", 0.0, 0.0).is("ground.f", 0.5 * G, 1e-9);
     }
 }

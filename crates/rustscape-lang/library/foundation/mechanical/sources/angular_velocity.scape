@@ -1,6 +1,6 @@
 component angular_velocity
 % Angular velocity source
-% Applies a angular velocity that follows a signal.
+% Applies an angular velocity that follows a signal.
 %
 % Assumptions: the source is strong enough for any load.
 % Equations: w = S at any torque, where w is the angular velocity of R relative

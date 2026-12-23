@@ -13,7 +13,8 @@ component friction < foundation.mechanical.translational.branch
 %              creeps; smaller values of brkwy_vel make this slower.
 %   modechart  The surfaces stick together, without any motion, until the
 %              force between them exceeds brkwy_frc. They stick again as
-%              soon as the motion would change its direction.
+%              soon as the motion would change its direction, unless an
+%              impact turned it.
 % Energy: dissipates force times relative velocity.
 
   parameters
@@ -37,6 +38,8 @@ component friction < foundation.mechanical.translational.branch
     end
   else
     intermediates (Access = private)
+      % Speeds below this are only rounding errors.
+      still = 1e-9*brkwy_vel;
       sliding = foundation.mechanical.sliding_friction(v, brkwy_frc, Col_frc, brkwy_vel);
     end
     modecharts (ExternalAccess = observe)
@@ -64,13 +67,13 @@ component friction < foundation.mechanical.translational.branch
           end
         end
         transitions
-          START -> FORWARD : v > {0, 'm/s'};
-          START -> BACKWARD : v < {0, 'm/s'};
-          START -> STUCK : v >= {0, 'm/s'};
+          START -> FORWARD : v > still;
+          START -> BACKWARD : v < -still;
+          START -> STUCK : v >= -still;
           STUCK -> FORWARD : f > brkwy_frc;
           STUCK -> BACKWARD : f < -brkwy_frc;
-          FORWARD -> STUCK : v < {0, 'm/s'};
-          BACKWARD -> STUCK : v > {0, 'm/s'};
+          FORWARD -> STUCK : v < -still;
+          BACKWARD -> STUCK : v > still;
         end
       end
     end

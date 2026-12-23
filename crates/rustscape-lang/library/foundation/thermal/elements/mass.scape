@@ -28,6 +28,8 @@ component mass
   equations
     assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
     assert(sp_heat > {0, 'J/(kg*K)'}, 'sp_heat must be greater than 0 J/(kg*K)');
+    % A tiny undershoot can come from the solver.
+    assert(T >= {-1e-3, 'K'}, 'T must be 0 K or greater');
     T == M.T;
     Q == mass*sp_heat*der(T);
   end

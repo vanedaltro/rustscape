@@ -13,9 +13,9 @@ use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Severity, Trigger};
 use crate::count::Counted;
 use crate::delay::REPEATS;
 use crate::diagnose::error;
-use crate::impulse::{Balance, Landing, Passage};
+use crate::impulse::{Balance, Landing, Passage, reach};
 use crate::integrate::as_float;
-use crate::simulator::{Outcome, ROUNDS, Simulator};
+use crate::simulator::{Outcome, ROUNDS, Simulator, State};
 use crate::start::{Rules, Saved, Wish};
 use crate::trace::ModeChange;
 
@@ -28,6 +28,9 @@ const REMEMBERED: usize = 64;
 
 /// How many causes a message lists.
 const LISTED: usize = 8;
+
+/// How the warning about a jump without a balance begins.
+const GUESSED: &str = "impulses are not balanced in the jump at";
 
 /// Why something happened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -109,24 +112,17 @@ impl Simulator {
                 due.causes.push(Cause::Event(k));
             }
         }
-        for (k, (chart, first)) in runtime.charts.iter().zip(&self.signals.charts).enumerate() {
-            let taken = if let Some(passing) = self.state.passing[k].take() {
-                Some((passing.to, passing.transition))
-            } else {
-                let active = self.active(k);
-                let enabled = chart.transitions.iter().enumerate();
-                let first =
-                    enabled.zip(&now[*first..]).find(|((_, t), now)| t.from == active && **now);
-                first.map(|((transition, t), _)| {
-                    let to = t.to;
-                    self.state.passing[k] = t.through.map(|_| Passing { to, transition });
-                    (t.through.unwrap_or(to), transition)
-                })
-            };
-            let Some((mode, transition)) = taken else { continue };
-            due.updates.extend(chart.entry[mode.index()].iter().copied());
-            due.modes.push((k, mode));
-            due.causes.push(Cause::Transition(k, transition));
+        for (k, chart) in runtime.charts.iter().enumerate() {
+            if let Some(passing) = self.state.passing[k].take() {
+                self.enter(k, passing.to, passing.transition, &mut due);
+                continue;
+            }
+            let active = self.active(k);
+            let enabled = chart.transitions.iter().zip(&now[self.signals.charts[k]..]);
+            let taken = enabled.enumerate().find(|(_, (t, now))| t.from == active && **now);
+            if let Some((transition, _)) = taken {
+                self.take(k, transition, &mut due);
+            }
         }
         for (position, k) in &self.signals.resets {
             if rising[*position] {
@@ -268,7 +264,7 @@ impl Simulator {
             if again {
                 self.find_start(targets, saved, rules)?;
             } else {
-                self.reconcile(false)?;
+                self.follow_event()?;
             }
         }
         Err(vec![self.endless()])
@@ -333,17 +329,93 @@ impl Simulator {
 
     /// Finds the values after an event and adds what a jump of the states
     /// contributes to the tally. Returns whether the mode changed.
+    ///
+    /// A jump needs forces without limit. If a chart leaves its mode when a
+    /// force becomes too large, as dry friction does, it cannot bear them. It
+    /// changes its mode first, and the jump is computed again from the start.
     fn follow_event(&mut self) -> Outcome<bool> {
-        let before = self.tally.is_some().then(|| {
-            let mut before = self.state.values.clone();
-            self.fill_known(&mut before);
-            before
-        });
-        let changed = self.reconcile(self.settings.conserve_impulses)?;
-        if let Some(before) = before {
-            self.tally_jump(&before);
+        let count = self.model.symbol_count();
+        let mut before = self.state.values.clone();
+        self.fill_known(&mut before);
+        before.truncate(count);
+        let mut changed = false;
+        for _ in 0..=self.settings.micro_step_limit {
+            let State { system, mode, values, held, slopes, .. } = &self.state;
+            let old = (system.clone(), mode.clone(), values.clone(), held.clone(), slopes.clone());
+            changed |= self.reconcile(self.settings.conserve_impulses)?;
+            let states = self.moved_states(&before);
+            if states.is_empty() {
+                return Ok(changed);
+            }
+            let passage = self.passage(&before);
+            let due = passage.as_ref().map(|passage| self.overloaded(&before, passage));
+            if let Some(due) = due.filter(|due| !due.causes.is_empty()) {
+                // Everything returns, also variables that only the system has.
+                let state = &mut self.state;
+                (state.system, state.mode, state.values, state.held, state.slopes) = old;
+                self.commit(&due)?;
+                before.copy_from_slice(&self.state.values[..count]);
+                continue;
+            }
+            match passage.filter(|passage| self.explains(&before, passage)) {
+                Some(passage) => self.tally_jump(&before, passage),
+                None => self.warn_guessed(&before, &states),
+            }
+            return Ok(changed);
         }
-        Ok(changed)
+        Err(vec![self.endless()])
+    }
+
+    /// The transitions that forces acting during a jump cause, although the
+    /// values after it do not.
+    fn overloaded(&mut self, before: &[f64], passage: &Passage) -> Due {
+        let model = Arc::clone(&self.model);
+        let mut due = Due::default();
+        if model.runtime().charts.is_empty() {
+            return due;
+        }
+        // The impulse, spread over a time that is longer than the error with
+        // which events are found. Parts that merely passed the point where they
+        // meet by this error do not count as an impact.
+        let share = passage.length / (10.0 * self.settings.event_tolerance);
+        let mut finite = vec![false; before.len()];
+        passage.landings.iter().for_each(|new| finite[new.symbol] = true);
+        let mut during = self.state.values.clone();
+        for (k, before) in before.iter().enumerate().filter(|(k, _)| !finite[*k]) {
+            let sudden = passage.values[k] - before;
+            if sudden != 0.0 {
+                during[k] = before + sudden * share;
+            }
+        }
+        let then = self.read_signals(self.state.time, &during);
+        let after = self.read_signals(self.state.time, &self.state.values);
+        for (k, chart) in model.runtime().charts.iter().enumerate() {
+            let first = self.signals.charts[k];
+            if self.state.passing[k].is_some() {
+                continue;
+            }
+            let active = self.active(k);
+            let mut own = chart.transitions.iter().enumerate();
+            let taken = own.find(|(n, t)| t.from == active && then[first + n]);
+            if let Some((transition, _)) = taken.filter(|(n, _)| !after[first + n]) {
+                self.take(k, transition, &mut due);
+            }
+        }
+        due
+    }
+
+    /// Adds a transition of a chart to what is due.
+    fn take(&mut self, chart: usize, transition: usize, due: &mut Due) {
+        let taken = self.model.runtime().charts[chart].transitions[transition];
+        let to = taken.to;
+        self.state.passing[chart] = taken.through.map(|_| Passing { to, transition });
+        self.enter(chart, taken.through.unwrap_or(to), transition, due);
+    }
+
+    fn enter(&self, chart: usize, mode: ModeId, transition: usize, due: &mut Due) {
+        due.updates.extend(self.model.runtime().charts[chart].entry[mode.index()].iter().copied());
+        due.modes.push((chart, mode));
+        due.causes.push(Cause::Transition(chart, transition));
     }
 
     /// Alternates between choosing the mode and solving until both agree.
@@ -460,30 +532,43 @@ impl Simulator {
                 found.iter().map(|new| self.model.symbol_at(new.symbol)).collect();
             match landed {
                 Some(landed) => self.assign_slopes(&targets, &landed),
-                None => self.warn(Diagnostic::new(
-                    Severity::Warning,
-                    format!(
-                        "sensitivities do not follow the jump at {} s correctly",
-                        self.state.time
-                    ),
-                )),
+                None => self.warn_insensitive(),
             }
             for new in &found {
                 self.state.values[new.symbol] = new.value;
             }
             self.settle(index)?;
-            // The solver may integrate other variables than the model does.
-            let kept = |new: &Landing| {
-                !moved.contains(&new.symbol)
-                    || (self.state.values[new.symbol] - new.value).abs() <= new.tolerance
-            };
-            if found.iter().all(kept) {
+            if self.landed(&found, &moved) {
                 return Ok(());
+            }
+            // The solver may integrate other variables than the model does.
+            let states: Vec<Landing> =
+                found.iter().filter(|new| self.is_state(new.symbol)).copied().collect();
+            let hosts = &self.model.model().hosts;
+            let (plan, context) = (self.plan(index), self.context());
+            if let Some(values) = reach(plan, hosts, &context, &self.state.values, (&states, count))
+            {
+                self.state.values = values;
+                self.settle(index)?;
+                if self.landed(&found, &moved) {
+                    if !self.state.slopes.is_empty() {
+                        self.warn_insensitive();
+                    }
+                    return Ok(());
+                }
             }
             (self.state.values, self.state.slopes) = fallback;
         }
         self.warn_unbalanced(mode, &moved);
         Ok(())
+    }
+
+    /// Whether the states that moved are where the balance wants them.
+    fn landed(&self, found: &[Landing], moved: &[usize]) -> bool {
+        found.iter().all(|new| {
+            !moved.contains(&new.symbol)
+                || (self.state.values[new.symbol] - new.value).abs() <= new.tolerance
+        })
     }
 
     /// The position of the balance of impulses for a mode.
@@ -497,50 +582,81 @@ impl Simulator {
         })
     }
 
-    /// What acted during the jump from the given values to the current ones.
-    /// `None` if no state jumped, or if the impulses do not explain where the
-    /// states are now; there is a warning then.
-    pub(crate) fn passage(&mut self, before: &[f64]) -> Option<Passage> {
-        let model = Arc::clone(&self.model);
-        let count = model.symbol_count();
-        let jumped = |k: usize, now: f64, tolerance: f64| {
-            let size = model.scaling(model.symbol_at(k)).0;
-            (now - before[k]).abs() > tolerance.max(1e-12 * (before[k].abs() + size))
+    /// Whether a symbol is integrated.
+    fn is_state(&self, symbol: usize) -> bool {
+        self.rate_of(symbol).is_some()
+    }
+
+    fn rate_of(&self, symbol: usize) -> Option<usize> {
+        let system = &self.plan(self.current()).system;
+        system.derivative(system.symbol_at(symbol)).map(SymbolId::index)
+    }
+
+    /// The integrated symbols that differ from the values before an event.
+    fn moved_states(&self, before: &[f64]) -> Vec<usize> {
+        let jumped = |k: &usize| {
+            let size = self.model.scaling(self.model.symbol_at(*k)).0;
+            (self.state.values[*k] - before[*k]).abs() > 1e-12 * (before[*k].abs() + size)
         };
+        let system = &self.plan(self.current()).system;
+        let state = |k: &usize| system.derivative(system.symbol_at(*k)).is_some();
+        (0..before.len()).filter(|k| state(k) && jumped(k)).collect()
+    }
+
+    /// What acts during a jump from the given values in the current mode, or
+    /// `None` if the equations do not determine it.
+    fn passage(&mut self, before: &[f64]) -> Option<Passage> {
         let mode = self.state.mode.clone()?;
-        let rated = |k: &usize| model.symbol_info(model.symbol_at(*k)).order > 0;
-        // Without any derivative there is nothing that could jump.
-        if !(0..count).any(|k| rated(&k))
-            || !(0..count).any(|k| jumped(k, self.state.values[k], 0.0))
-        {
-            return None;
-        }
         let position = self.balance(&mode);
         let mut balance = self.balances[position].1.take()?;
-        let states: Vec<usize> = balance.states().collect();
-        let moved = states.iter().any(|k| jumped(*k, self.state.values[*k], 0.0)).then(|| {
-            let context = crate::plan::Context { fixed: &[], ..self.context() };
-            balance.pass(&context, &before[..count], 2.0 * self.settings.event_tolerance)
-        });
+        let context = crate::plan::Context { fixed: &[], ..self.context() };
+        let passage = balance.pass(&context, before, 2.0 * self.settings.event_tolerance);
         self.balances[position].1 = Some(balance);
-        let passage = moved?;
-        let explained = passage.filter(|passage| {
-            passage.landings.iter().filter(|new| states.contains(&new.symbol)).all(|new| {
-                let size = 1e-9 * (new.value - before[new.symbol]).abs();
-                (self.state.values[new.symbol] - new.value).abs() <= new.tolerance.max(size)
-            })
-        });
-        if explained.is_none() {
-            let time = self.state.time;
-            self.warn(
-                Diagnostic::new(
-                    Severity::Warning,
-                    format!("the energy exchanged in the jump at {time} s is not known"),
-                )
-                .help("switch on `conserve_impulses` in the settings"),
-            );
+        passage
+    }
+
+    /// Whether impulses explain where the states are now.
+    fn explains(&self, before: &[f64], passage: &Passage) -> bool {
+        passage.landings.iter().filter(|new| self.is_state(new.symbol)).all(|new| {
+            let size = 1e-9 * (new.value - before[new.symbol]).abs();
+            (self.state.values[new.symbol] - new.value).abs() <= new.tolerance.max(size)
+        })
+    }
+
+    /// States jumped to values that no impulse explains.
+    fn warn_guessed(&mut self, before: &[f64], states: &[usize]) {
+        // Small changes only correct the error with which the event was found.
+        let late = 10.0 * self.settings.event_tolerance;
+        let sudden = |k: &usize| {
+            let rate = self.rate_of(*k).and_then(|rate| before.get(rate)).copied();
+            (self.state.values[*k] - before[*k]).abs() > late * rate.unwrap_or(0.0).abs()
+        };
+        if !states.iter().any(sudden) {
+            return;
         }
-        explained
+        // Once is enough for a run with many jumps.
+        if self.warnings().iter().any(|warning| warning.message.starts_with(GUESSED)) {
+            return;
+        }
+        let message = format!(
+            "{GUESSED} {} s, so the values after it can be wrong, and the energy exchanged is not \
+             known",
+            self.state.time
+        );
+        let message = Diagnostic::new(Severity::Warning, message);
+        self.warn(if self.settings.conserve_impulses {
+            message
+        } else {
+            message.help("switch on `conserve_impulses` in the settings")
+        });
+    }
+
+    fn warn_insensitive(&mut self) {
+        let time = self.state.time;
+        self.warn(Diagnostic::new(
+            Severity::Warning,
+            format!("sensitivities do not follow the jump at {time} s correctly"),
+        ));
     }
 
     fn warn_unbalanced(&mut self, mode: &Mode, moved: &[usize]) {

@@ -61,8 +61,8 @@ impl Simulator {
     }
 
     /// Adds what happened in a jump from the given values to the current ones.
-    pub(crate) fn tally_jump(&mut self, before: &[f64]) {
-        let Some(Passage { length, values, landings }) = self.passage(before) else { return };
+    pub(crate) fn tally_jump(&mut self, before: &[f64], passage: Passage) {
+        let Passage { length, values, landings } = passage;
         let Some(tally) = self.tally.clone() else { return };
         let count = self.model.symbol_count();
         // What the equations do not contain keeps its value.
