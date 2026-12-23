@@ -1,0 +1,40 @@
+component wheel_axle
+% Wheel and axle with positions
+% A wheel that rolls without slipping, or that winds up a rope.
+%
+% Assumptions: the wheel is rigid and has no inertia or losses.
+% Equations: v = radius * w and t = -radius * f, or with the opposite signs if
+% reversed is true. Torque and force are positive if they act on the wheel. The
+% angle and the position have independent starts.
+% Energy: passes on all of it.
+
+  nodes
+    A = foundation.rotational.rotational;         % A:left
+    P = foundation.translational.translational;   % P:right
+  end
+
+  parameters
+    radius = {0.05, 'm'};   % Radius of the wheel
+    reversed = false;       % Moves backwards if the shaft turns forwards?
+  end
+
+  variables
+    t = {0, 'N*m'};   % Torque at the shaft
+    f = {0, 'N'};     % Force at the rim
+  end
+
+  branches
+    t : A.t -> *;
+    f : P.f -> *;
+  end
+
+  equations
+    assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
+    let
+      arm = if reversed, -radius else radius end;
+    in
+      P.v == arm*A.w;
+      t == -arm*f;
+    end
+  end
+end

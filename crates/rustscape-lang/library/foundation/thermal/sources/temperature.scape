@@ -1,0 +1,17 @@
+component temperature < foundation.thermal.branch
+% Temperature source
+% Keeps B warmer than A by the value of a signal.
+%
+% Assumptions: the source supplies any heat flow.
+% Equations: T_B - T_A = S. If A is at a thermal reference, this is the absolute
+% temperature of B.
+% Heat: passes on all of it; what comes from the reference is new to the model.
+
+  inputs
+    S = {293.15, 'K'};   % S:left
+  end
+
+  equations
+    -T == S;
+  end
+end

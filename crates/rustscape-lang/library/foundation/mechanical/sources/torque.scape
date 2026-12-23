@@ -1,0 +1,33 @@
+component torque
+% Torque source
+% Applies a torque that follows a signal.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: t = S at any speed. The torque acts from C on R: if it is
+% positive, it pushes R in the positive direction. w is the angular velocity of C
+% relative to R.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;   % R:right
+    C = foundation.mechanical.rotational.rotational;   % C:left
+  end
+
+  inputs
+    S = {0, 'N*m'};   % S:left
+  end
+
+  variables
+    w = {0, 'rad/s'};   % Angular velocity of C relative to R
+    t = {0, 'N*m'};   % Torque from C to R
+  end
+
+  branches
+    t : C.t -> R.t;
+  end
+
+  equations
+    w == C.w - R.w;
+    t == S;
+  end
+end

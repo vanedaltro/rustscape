@@ -1,0 +1,9 @@
+function f = sliding_friction(v, breakaway, coulomb, slow)
+% Dry friction of parts that slide, without its direction
+% Falls from the breakaway friction at rest to the Coulomb friction. The drop
+% follows a bell curve with the same width as that of smooth_friction.
+  definitions
+    x = v/(sqrt(2)*slow);
+    f = coulomb + (breakaway - coulomb)*exp(-x^2);
+  end
+end

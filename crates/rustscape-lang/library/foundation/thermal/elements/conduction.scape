@@ -1,0 +1,21 @@
+component conduction < foundation.thermal.branch
+% Conduction
+% Heat flow through a layer of a solid.
+%
+% Assumptions: the layer is flat and even, and stores no heat.
+% Equations: Fourier's law, Q = th_cond * area / thickness * T.
+% Heat: passes on all of it.
+
+  parameters
+    area = {1e-4, 'm^2'};          % Area
+    thickness = {0.1, 'm'};        % Thickness of the layer
+    th_cond = {401, 'W/(m*K)'};    % Thermal conductivity
+  end
+
+  equations
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(thickness > {0, 'm'}, 'thickness must be greater than 0 m');
+    assert(th_cond >= {0, 'W/(m*K)'}, 'th_cond must be 0 W/(m*K) or greater');
+    Q == th_cond*area/thickness*T;
+  end
+end

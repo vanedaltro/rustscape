@@ -1,0 +1,17 @@
+component force < foundation.translational.branch
+% Force sensor with positions
+% Shows the force with which B acts on F.
+%
+% Assumptions: the sensor is rigid and has no mass or length.
+% Equations: S = f, and both ports are at the same position.
+% Energy: exchanges none, because B and F do not move apart.
+
+  outputs
+    S = {0, 'N'};   % S:top
+  end
+
+  equations
+    length == {0, 'm'};
+    S == f;
+  end
+end

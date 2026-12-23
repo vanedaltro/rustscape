@@ -1,0 +1,11 @@
+function f = contact_force(depth, rate, stiffness, damping, soft)
+% Force of an elastic stop that something enters
+% A spring and a damper, blended in by the polynomial 3*s^2 - 2*s^3 while the
+% depth grows from zero to `soft`. Its slope is zero at both ends, so the force
+% has no jump and no kink.
+  definitions
+    s = depth/soft;
+    share = if s < 1, s^2*(3 - 2*s) else 1 end;
+    f = if depth > 0*soft, share*(stiffness*depth + damping*rate) else 0*stiffness*soft end;
+  end
+end

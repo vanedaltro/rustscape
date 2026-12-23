@@ -1,0 +1,12 @@
+component spacer < foundation.translational.branch(length.priority = priority.high)
+% Translational spacer
+% A rigid part that keeps two points at a fixed distance.
+%
+% Assumptions: the part is rigid and has no mass.
+% Equations: length keeps its value from the start, so both ends move together.
+% Energy: exchanges none, because the ends do not move apart.
+
+  equations
+    v == {0, 'm/s'};
+  end
+end

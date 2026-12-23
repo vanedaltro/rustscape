@@ -1,0 +1,23 @@
+component spring < foundation.mechanical.translational.branch
+% Translational spring
+% An elastic element between two rods.
+%
+% Assumptions: the spring has no mass and no losses and does not touch itself.
+% Equations: force = spr_rate * x, where x is the deformation, positive if
+% R moved ahead of C, and der(x) is the relative velocity.
+% Energy: stores spr_rate * x^2 / 2.
+
+  parameters
+    spr_rate = {1000, 'N/m'};   % Spring rate
+  end
+
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};   % Deformation
+  end
+
+  equations
+    assert(spr_rate > {0, 'N/m'}, 'spr_rate must be greater than 0 N/m');
+    der(x) == v;
+    f == spr_rate*x;
+  end
+end

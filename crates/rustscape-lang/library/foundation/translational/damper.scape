@@ -1,0 +1,17 @@
+component damper < foundation.translational.branch
+% Translational damper with positions
+% Resists relative motion in proportion to its speed.
+%
+% Assumptions: the flow of the damping fluid is laminar, and nothing has mass.
+% Equations: f = -D * v, where v is the velocity of F relative to B.
+% Energy: dissipates D * v^2.
+
+  parameters
+    D = {100, 'N*s/m'};   % Damping coefficient
+  end
+
+  equations
+    assert(D >= {0, 'N*s/m'}, 'D must be 0 N*s/m or greater');
+    f == -D*v;
+  end
+end

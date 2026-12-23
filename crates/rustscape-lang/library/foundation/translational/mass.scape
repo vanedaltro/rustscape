@@ -1,0 +1,38 @@
+component mass
+% Mass with a position
+% A small body on a rail that may be inclined.
+%
+% Assumptions: the body is rigid and has no length; use spacers for its size.
+% Gravity acts only along the rail.
+% Equations: f_acc = mass * acceleration = f - mass * gravity * sin(beta). f is
+% the force that the parts at the port exert on the body. gravity and beta belong
+% to the network and are set by a properties component.
+% Energy: stores mass * v^2 / 2 + mass * gravity * sin(beta) * x.
+
+  nodes
+    R = foundation.translational.translational;   % R:left
+  end
+
+  parameters
+    mass = {1, 'kg'};   % Mass
+  end
+
+  variables
+    v = {value = {0, 'm/s'}, priority = priority.high};   % Velocity
+    x = {0, 'm'};       % Position
+    f = {0, 'N'};       % Force at the port
+    f_acc = {0, 'N'};   % Force that accelerates the body
+  end
+
+  branches
+    f : R.f -> *;
+  end
+
+  equations
+    assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
+    v == R.v;
+    x == R.x;
+    f_acc == mass*der(v);
+    f_acc == f - mass*R.gravity*sin(R.beta);
+  end
+end

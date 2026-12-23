@@ -1,0 +1,39 @@
+component mass
+% Mass
+% A body that moves along a line. The two ports are the same rigid point, so
+% that a chain can be drawn through the mass.
+%
+% Assumptions: the body is rigid, moves in one direction only and has no
+% weight; use weighted_mass if gravity matters.
+% Equations: force = mass * acceleration. The force is positive if it speeds
+% the body up, and the velocity is absolute.
+% Energy: stores mass * v^2 / 2.
+
+  nodes
+    M = foundation.mechanical.translational.translational;   % M:left
+    N = foundation.mechanical.translational.translational;   % N:right
+  end
+
+  parameters
+    mass = {1, 'kg'};   % Mass
+  end
+
+  variables
+    v = {value = {0, 'm/s'}, priority = priority.high};   % Velocity
+    f = {0, 'N'};                                         % Force on the body
+  end
+
+  branches
+    f : M.f -> *;
+  end
+
+  connections
+    connect(M, N);
+  end
+
+  equations
+    assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
+    v == M.v;
+    f == mass*der(v);
+  end
+end

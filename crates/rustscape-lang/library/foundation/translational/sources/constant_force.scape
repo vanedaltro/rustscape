@@ -1,0 +1,29 @@
+component constant_force
+% Constant external force source
+% Applies a fixed force, relative to the world.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: the force on what is connected to R is f0.
+% f is positive if it pushes R in the positive direction.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.translational.translational;   % R:right
+  end
+
+  parameters
+    f0 = {1, 'N'};   % Force
+  end
+
+  variables
+    f = {0, 'N'};   % Force on what is connected to R
+  end
+
+  branches
+    f : * -> R.f;
+  end
+
+  equations
+    f == f0;
+  end
+end

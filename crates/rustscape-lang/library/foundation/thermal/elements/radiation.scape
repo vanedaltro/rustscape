@@ -1,0 +1,21 @@
+component radiation < foundation.thermal.branch
+% Radiation
+% Heat exchange between two surfaces by radiation.
+%
+% Assumptions: the surfaces are grey, and their emissivities and the view between
+% them are contained in one coefficient. For black surfaces that see only each
+% other it is the constant of Stefan and Boltzmann, 5.67e-8 W/(m^2*K^4).
+% Equations: Q = rad_tr_coeff * area * (T_A^4 - T_B^4) with absolute temperatures.
+% Heat: passes on all of it.
+
+  parameters
+    area = {1e-4, 'm^2'};                       % Area
+    rad_tr_coeff = {4e-8, 'W/(m^2*K^4)'};       % Radiation coefficient
+  end
+
+  equations
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(rad_tr_coeff >= {0, 'W/(m^2*K^4)'}, 'rad_tr_coeff must be 0 W/(m^2*K^4) or greater');
+    Q == rad_tr_coeff*area*(A.T^4 - B.T^4);
+  end
+end

@@ -1,0 +1,14 @@
+domain thermal
+% Thermal
+% Connected surfaces have one temperature, and the heat flows into a junction
+% add up to zero. A heat flow is itself a power, so temperature times heat flow
+% is not one.
+
+  variables
+    T = {293.15, 'K'};
+  end
+
+  variables (Balancing = true)
+    Q = {0, 'J/s'};
+  end
+end

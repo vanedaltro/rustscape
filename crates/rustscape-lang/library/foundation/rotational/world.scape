@@ -1,0 +1,16 @@
+component world
+% Rotational world
+% The fixed frame and the origin of all angles.
+%
+% Assumptions: the frame is rigid and infinitely heavy.
+% Equations: the angle and the angular velocity of the port are zero.
+% Energy: exchanges none, because nothing moves.
+
+  nodes
+    R = foundation.rotational.rotational;   % R:right
+  end
+
+  connections
+    connect(R, *);
+  end
+end

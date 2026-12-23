@@ -1,0 +1,12 @@
+function f = smooth_friction(v, breakaway, coulomb, slow)
+% Dry friction as a smooth function of speed
+% The sum of two parts. One is the constant Coulomb friction, which tanh leads
+% smoothly through zero. The other is the additional friction at low speed
+% found by Stribeck, described by a curve x*exp(-x^2). It has its largest value,
+% 1/sqrt(2*e), at x = 1/sqrt(2); it is scaled so that this happens at the speed
+% `slow` and the sum there is the breakaway friction.
+  definitions
+    x = v/(sqrt(2)*slow);
+    f = sqrt(2*exp(1))*(breakaway - coulomb)*x*exp(-x^2) + coulomb*tanh(10*v/slow);
+  end
+end

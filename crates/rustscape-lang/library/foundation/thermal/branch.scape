@@ -1,0 +1,25 @@
+component (Hidden = true) branch
+% Thermal two-port element
+% Base for elements that pass on heat without storing it. The heat flow is
+% positive from A to B, and the temperature is that of A above B.
+
+  nodes
+    A = foundation.thermal.thermal;   % A:left
+    B = foundation.thermal.thermal;   % B:right
+  end
+
+  variables
+    Q = {0, 'J/s'};   % Heat flow from A to B
+  end
+  variables (Conversion = relative)
+    T = {0, 'K'};     % Temperature of A above B
+  end
+
+  branches
+    Q : A.Q -> B.Q;
+  end
+
+  equations
+    T == A.T - B.T;
+  end
+end

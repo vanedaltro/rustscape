@@ -1,0 +1,25 @@
+component translational_motion < foundation.mechanical.translational.branch
+% Translational motion sensor
+% Shows how R moves relative to C.
+%
+% Assumptions: the sensor has no mass and no friction.
+% Equations: V is the relative velocity and P the relative position, its
+% integral. The start of x sets the position at the start.
+% Energy: exchanges none, because the force is zero.
+
+  outputs
+    V = {0, 'm/s'};   % V:right
+    P = {0, 'm'};   % P:right
+  end
+
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};   % Position of R relative to C
+  end
+
+  equations
+    f == {0, 'N'};
+    der(x) == v;
+    V == v;
+    P == x;
+  end
+end

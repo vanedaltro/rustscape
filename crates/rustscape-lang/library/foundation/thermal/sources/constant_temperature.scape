@@ -1,0 +1,17 @@
+component constant_temperature < foundation.thermal.branch
+% Constant temperature source
+% Keeps B warmer than A by a fixed value.
+%
+% Assumptions: the source supplies any heat flow.
+% Equations: T_B - T_A = T0. If A is at a thermal reference, this is the absolute
+% temperature of B.
+% Heat: passes on all of it; what comes from the reference is new to the model.
+
+  parameters
+    T0 = {293.15, 'K'};   % Temperature of B above A
+  end
+
+  equations
+    -T == T0;
+  end
+end

@@ -1,0 +1,33 @@
+component force
+% Force source
+% Applies a force that follows a signal.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: f = S at any speed. The force acts from C on R: if it is
+% positive, it pushes R in the positive direction. v is the velocity of C
+% relative to R.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.mechanical.translational.translational;   % R:right
+    C = foundation.mechanical.translational.translational;   % C:left
+  end
+
+  inputs
+    S = {0, 'N'};   % S:left
+  end
+
+  variables
+    v = {0, 'm/s'};   % Velocity of C relative to R
+    f = {0, 'N'};   % Force from C to R
+  end
+
+  branches
+    f : C.f -> R.f;
+  end
+
+  equations
+    v == C.v - R.v;
+    f == S;
+  end
+end

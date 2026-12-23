@@ -1,0 +1,27 @@
+component contact < foundation.thermal.branch
+% Thermal contact
+% Heat flow between two surfaces that are pressed together. The better they fit,
+% the more heat passes.
+%
+% Assumptions: the conductance depends only on the pressure. Outside the table it
+% has the value at the nearest end.
+% Equations: Q = h * area * T, where h is read from the table at the pressure P,
+% with straight lines between the points.
+% Heat: passes on all of it.
+
+  inputs
+    P = {0, 'Pa'};   % P:left
+  end
+
+  parameters
+    area = {1e-4, 'm^2'};                                         % Area of contact
+    pressure = {[0, 0.1, 1, 10], 'MPa'};                          % Pressures of the table
+    conductance = {[100, 1000, 5000, 20000], 'W/(m^2*K)'};        % Conductance at these pressures
+  end
+
+  equations
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(all(conductance >= {0, 'W/(m^2*K)'}), 'conductance must be 0 W/(m^2*K) or greater');
+    Q == tablelookup(pressure, conductance, P, extrapolation = nearest)*area*T;
+  end
+end

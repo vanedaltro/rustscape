@@ -1,0 +1,17 @@
+component torque < foundation.mechanical.rotational.branch
+% Torque sensor
+% Shows the torque that passes from R to C.
+%
+% Assumptions: the sensor is rigid and has no mass.
+% Equations: T = t, and R and C move together.
+% Energy: exchanges none, because R and C do not move apart.
+
+  outputs
+    T = {0, 'N*m'};   % T:right
+  end
+
+  equations
+    w == {0, 'rad/s'};
+    T == t;
+  end
+end

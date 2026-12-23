@@ -33,7 +33,15 @@ Directories are namespaces. With the root `models`, the file `models/pumps/gear.
 | `.scape` | The whole language |
 | `.ssc` | Only what Simscape files may contain; native additions are an error |
 
-Names below `foundation` belong to the built-in library. It is this project's own work and contains only a few items so far: the electrical domain with a resistor, capacitor, inductor, constant voltage source and reference, and the translational and rotational mechanical domains, each with a base component for elements with two ports. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
+Names below `foundation` belong to the built-in library, which is this project's own work. Each file starts with a description, the assumptions and the equations of its component. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
+
+| Below `foundation` | Contents |
+|---|---|
+| `electrical` | Resistor, capacitor, inductor, constant voltage source, reference |
+| `mechanical.translational`, `mechanical.rotational` | Domains with a velocity; mass or inertia, spring, damper, friction, hard stop, free end, reference |
+| `mechanical.mechanisms`, `.sources`, `.sensors` | Gear box, lever, wheel and axle, rack and pinion; sources of force, torque and speed, constant or driven by a signal; sensors of force, torque and motion |
+| `translational`, `rotational` | Domains with a position or angle as well, and matching elements, sources and sensors. `interface` connects them to the domains above |
+| `thermal` | Domain with temperature and heat flow; `elements`, `sources` and `sensors` |
 
 A file refers to other definitions by their full names, or imports them:
 
@@ -315,7 +323,7 @@ Functions marked in [functions.md](functions.md) work on values that change; the
 
 ### Checks
 
-`assert(condition, 'message')` stands between equations and must hold during the whole run. If it fails, the run stops, and the message has the time, the component and the place in the file.
+`assert(condition, 'message')` stands between equations and must hold during the whole run. If it fails, the run stops, and the message has the time, the component and the place in the file. If it cannot hold at all, for example because a fixed parameter is outside its range, the model does not compile.
 
 ```scape
 import simscape.enum.assert.action;

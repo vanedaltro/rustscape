@@ -1,0 +1,5 @@
+enumeration friction_model
+% How dry friction behaves at rest
+  smooth = 1      % Creeps very slowly instead of resting
+  modechart = 2   % Rests until the breakaway friction is exceeded
+end

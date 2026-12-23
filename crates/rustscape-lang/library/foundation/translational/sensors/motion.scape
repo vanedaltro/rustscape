@@ -1,0 +1,19 @@
+component motion < foundation.translational.branch
+% Translational motion sensor with positions
+% Shows how F moves relative to B.
+%
+% Assumptions: the sensor has no mass and no friction.
+% Equations: V is the velocity and P the position of F relative to B.
+% Energy: exchanges none, because the force is zero.
+
+  outputs
+    V = {0, 'm/s'};   % V:top
+    P = {0, 'm'};     % P:top
+  end
+
+  equations
+    f == {0, 'N'};
+    V == v;
+    P == length;
+  end
+end

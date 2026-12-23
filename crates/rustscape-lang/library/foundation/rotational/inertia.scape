@@ -1,0 +1,38 @@
+component inertia
+% Inertia with an angle
+% A body that turns about a fixed axis. Both ports are the same rigid shaft.
+%
+% Assumptions: the body is rigid and balanced, and its axis does not move.
+% Equations: torque = inertia * angular acceleration.
+% Energy: stores inertia * w^2 / 2.
+
+  nodes
+    B = foundation.rotational.rotational;   % B:left
+    F = foundation.rotational.rotational;   % F:right
+  end
+
+  parameters
+    inertia = {0.01, 'kg*m^2'};   % Moment of inertia
+  end
+
+  variables
+    w = {value = {0, 'rad/s'}, priority = priority.high};   % Angular velocity
+    theta = {0, 'rad'};   % Angle
+    t = {0, 'N*m'};       % Torque on the body
+  end
+
+  branches
+    t : B.t -> *;
+  end
+
+  connections
+    connect(B, F);
+  end
+
+  equations
+    assert(inertia > {0, 'kg*m^2'}, 'inertia must be greater than 0 kg*m^2');
+    w == B.w;
+    theta == B.theta;
+    t == inertia*der(w);
+  end
+end

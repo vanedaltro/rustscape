@@ -1,0 +1,24 @@
+component perfect_insulator
+% Perfect insulator
+% Closes a port through which no heat flows.
+%
+% Assumptions: none.
+% Equations: the heat flow is zero at any temperature.
+% Heat: exchanges none.
+
+  nodes
+    H = foundation.thermal.thermal;   % H:left
+  end
+
+  variables
+    Q = {0, 'J/s'};   % Heat flow
+  end
+
+  branches
+    Q : H.Q -> *;
+  end
+
+  equations
+    Q == {0, 'J/s'};
+  end
+end

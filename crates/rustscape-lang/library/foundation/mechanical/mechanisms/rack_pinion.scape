@@ -1,0 +1,42 @@
+component rack_pinion
+% Rack and pinion
+% Converts rotation into translation and back, with a housing for each.
+%
+% Assumptions: the teeth are rigid and have no play or losses; use the ports for
+% inertia, mass and friction.
+% Equations: v = radius * w and t = -radius * f, where w is the speed of the
+% pinion R relative to its bearing C, and v that of the rack P relative to its
+% guide G. Torque and force are positive if they act on R and P.
+% Energy: passes on all of it.
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;         % R:left
+    C = foundation.mechanical.rotational.rotational;         % C:left
+    P = foundation.mechanical.translational.translational;   % P:right
+    G = foundation.mechanical.translational.translational;   % G:right
+  end
+
+  parameters
+    radius = {0.05, 'm'};   % Pitch radius of the pinion
+  end
+
+  variables
+    w = {0, 'rad/s'};   % Speed of R relative to C
+    t = {0, 'N*m'};     % Torque from R to C
+    v = {0, 'm/s'};     % Velocity of P relative to G
+    f = {0, 'N'};       % Force from P to G
+  end
+
+  branches
+    t : R.t -> C.t;
+    f : P.f -> G.f;
+  end
+
+  equations
+    assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
+    w == R.w - C.w;
+    v == P.v - G.v;
+    v == radius*w;
+    t == -radius*f;
+  end
+end

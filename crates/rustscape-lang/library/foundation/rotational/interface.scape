@@ -1,0 +1,29 @@
+component interface
+% Interface between rotational domains
+% Connects a network that knows angles with one that knows only speeds.
+%
+% Assumptions: the joint is rigid and has no mass.
+% Equations: both ports have the same angular velocity, and the torque passes from
+% one to the other. The angle at P follows from its start and the speed.
+% Energy: passes on all of it.
+
+  nodes
+    P = foundation.rotational.rotational;   % P:left
+    R = foundation.mechanical.rotational.rotational;   % R:right
+  end
+
+  variables
+    t = {0, 'N*m'};     % Torque from P to R
+    t_R = {0, 'N*m'};   % Torque into R
+  end
+
+  branches
+    t : P.t -> *;
+    t_R : * -> R.t;
+  end
+
+  equations
+    P.w == R.w;
+    t == t_R;
+  end
+end

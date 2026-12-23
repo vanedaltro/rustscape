@@ -1,0 +1,18 @@
+component temperature < foundation.thermal.branch(T.value = {293.15, 'K'})
+% Temperature sensor
+% Shows how much warmer A is than B.
+%
+% Assumptions: the sensor takes no heat.
+% Equations: S = T_A - T_B. If B is at a thermal reference, this is the absolute
+% temperature of A.
+% Heat: exchanges none.
+
+  outputs
+    S = {293.15, 'K'};   % S:right
+  end
+
+  equations
+    Q == {0, 'J/s'};
+    S == T;
+  end
+end

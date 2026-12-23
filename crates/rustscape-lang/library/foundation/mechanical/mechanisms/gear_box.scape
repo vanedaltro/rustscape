@@ -1,0 +1,35 @@
+component gear_box
+% Gear box
+% Two shafts whose speeds have a fixed ratio.
+%
+% Assumptions: the gears are rigid and have no inertia, play or losses. The case
+% is fixed, so the ports take different torques.
+% Equations: w_S = ratio * w_O and t_O = -ratio * t_S. A negative ratio turns
+% the output the other way. Both torques are positive if they act on the gears.
+% Energy: passes on all of it.
+
+  nodes
+    S = foundation.mechanical.rotational.rotational;   % S:left
+    O = foundation.mechanical.rotational.rotational;   % O:right
+  end
+
+  parameters
+    ratio = 5;   % Turns of S for one turn of O
+  end
+
+  variables
+    t_S = {0, 'N*m'};   % Torque at the input shaft
+    t_O = {0, 'N*m'};   % Torque at the output shaft
+  end
+
+  branches
+    t_S : S.t -> *;
+    t_O : O.t -> *;
+  end
+
+  equations
+    assert(ratio < 0 || ratio > 0, 'ratio must not be 0');
+    S.w == ratio*O.w;
+    t_O == -ratio*t_S;
+  end
+end

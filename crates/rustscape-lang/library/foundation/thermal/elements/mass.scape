@@ -1,0 +1,34 @@
+component mass
+% Thermal mass
+% A body that becomes warmer as heat flows into it.
+%
+% Assumptions: the whole body has one temperature, and its specific heat does not
+% depend on it.
+% Equations: heat flow = mass * sp_heat * rate of the temperature.
+% Heat: stores mass * sp_heat * change of the temperature.
+
+  nodes
+    M = foundation.thermal.thermal;   % M:left
+  end
+
+  parameters
+    mass = {1, 'kg'};                 % Mass
+    sp_heat = {447, 'J/(kg*K)'};      % Specific heat
+  end
+
+  variables
+    T = {value = {300, 'K'}, priority = priority.high};   % Temperature
+    Q = {0, 'J/s'};                                       % Heat flow into the body
+  end
+
+  branches
+    Q : M.Q -> *;
+  end
+
+  equations
+    assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
+    assert(sp_heat > {0, 'J/(kg*K)'}, 'sp_heat must be greater than 0 J/(kg*K)');
+    T == M.T;
+    Q == mass*sp_heat*der(T);
+  end
+end

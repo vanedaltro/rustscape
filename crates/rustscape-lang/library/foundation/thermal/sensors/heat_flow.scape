@@ -1,0 +1,17 @@
+component heat_flow < foundation.thermal.branch
+% Heat flow sensor
+% Shows the heat flow from A to B.
+%
+% Assumptions: the sensor stores no heat and has no resistance.
+% Equations: H = Q, and both ports have the same temperature.
+% Heat: passes on all of it.
+
+  outputs
+    H = {0, 'W'};   % H:right
+  end
+
+  equations
+    T == {0, 'K'};
+    H == Q;
+  end
+end

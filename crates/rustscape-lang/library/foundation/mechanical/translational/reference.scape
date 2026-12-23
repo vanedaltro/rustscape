@@ -1,0 +1,16 @@
+component reference
+% Translational reference
+% The fixed frame. It does not move and takes any force.
+%
+% Assumptions: the frame is rigid and infinitely heavy.
+% Equations: the velocity of the port is zero.
+% Energy: exchanges none, because nothing moves.
+
+  nodes
+    V = foundation.mechanical.translational.translational;   % V:top
+  end
+
+  connections
+    connect(V, *);
+  end
+end
