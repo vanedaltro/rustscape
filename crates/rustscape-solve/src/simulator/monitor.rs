@@ -73,7 +73,8 @@ impl Simulator {
                 if let Some(condition) = model.expression_text(assertion.condition) {
                     place = format!("`{}` requires {condition}", owner(&assertion.owner));
                 }
-                Diagnostic::new(severity, text).at(&assertion.origin, place)
+                let violated = Diagnostic::error("assertion", text).at(&assertion.origin, place);
+                Diagnostic { severity, ..violated }
             }
             Subject::Query { index, table, point } => {
                 let query = &model.queries[*index];
@@ -82,8 +83,8 @@ impl Simulator {
                     Moment::At(time) => time,
                 };
                 let point = self.evaluate_at(point, time, values);
-                Diagnostic::new(
-                    Severity::Error,
+                Diagnostic::error(
+                    "outside-table",
                     format!("a table was used outside its data {moment}"),
                 )
                 .at(&query.origin, format!("`{}`: {}", owner(&query.owner), table.describe(&point)))

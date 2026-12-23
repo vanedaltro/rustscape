@@ -100,7 +100,9 @@ impl Recording {
         let names: Vec<&str> = symbols.iter().map(|(name, _)| name.as_str()).collect();
         let chosen = self.selection.choose(&names)?;
         if chosen.is_empty() {
-            return Err(vec![error("the selection leaves nothing to record")]);
+            return Err(vec![
+                error("the selection leaves nothing to record").with_code("nothing-to-record"),
+            ]);
         }
         let columns: Vec<Column> = symbols
             .iter()
@@ -530,9 +532,9 @@ impl Results {
         column: usize,
         rows: std::ops::Range<usize>,
     ) -> Result<Vec<f64>, Diagnostic> {
-        self.store
-            .read(column, rows)
-            .map_err(|problem| error(format!("recorded results cannot be read: {problem}")))
+        self.store.read(column, rows).map_err(|problem| {
+            error(format!("recorded results cannot be read: {problem}")).with_code("unreadable")
+        })
     }
 }
 
@@ -545,6 +547,7 @@ fn went_back(time: f64) -> Vec<Diagnostic> {
 
 fn unwritten(problem: &std::io::Error) -> Diagnostic {
     error(format!("recorded results cannot be written to a temporary file: {problem}"))
+        .with_code("unwritable")
         .help("record less, raise the memory limit, or choose another directory for the file")
 }
 

@@ -14,7 +14,8 @@ use rustscape_ir::{Diagnostic, Severity};
 /// | `motor.**` | everything inside `motor` |
 /// | `**.i` | every variable `i` |
 ///
-/// The name of an array stands for all its elements. Derivatives, such as
+/// The name of an array stands for all its elements: `r.i` chooses `r(1).i`,
+/// and `x` chooses both `x(1)` and `x[0]`. Derivatives, such as
 /// `der(motor.w)`, are chosen only by patterns that begin with `der(`; that in
 /// `der(motor.**)` applies to the name in the parentheses.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,13 +89,7 @@ fn matches(pattern: &str, name: &str) -> bool {
         }
     }
     let pattern: Vec<&str> = pattern.split('.').collect();
-    let whole: Vec<&str> = name.split('.').collect();
-    if parts_match(&pattern, &whole) {
-        return true;
-    }
-    // An element of an array also goes by the name of the array.
-    let Some((array, _)) = name.split_once('[') else { return false };
-    parts_match(&pattern, &array.split('.').collect::<Vec<_>>())
+    parts_match(&pattern, &name.split('.').collect::<Vec<_>>())
 }
 
 /// Matches parts of names; takes time proportional to the product of lengths.
@@ -104,9 +99,13 @@ fn parts_match(pattern: &[&str], name: &[&str]) -> bool {
         name,
         |part| *part == "**",
         |part, text| {
-            let (part, text): (Vec<char>, Vec<char>) =
-                (part.chars().collect(), text.chars().collect());
-            glob(&part, &text, |c| *c == '*', |a, b| *a == '?' || a == b)
+            let part: Vec<char> = part.chars().collect();
+            let same = |text: &str| {
+                let text: Vec<char> = text.chars().collect();
+                glob(&part, &text, |c| *c == '*', |a, b| *a == '?' || a == b)
+            };
+            // An element of an array also goes by the name of the array.
+            same(text) || text.split_once(['[', '(']).is_some_and(|(array, _)| same(array))
         },
     )
 }
@@ -147,7 +146,7 @@ pub(crate) fn unknown<'a>(
     name: &str,
     known: impl Iterator<Item = &'a str>,
 ) -> Diagnostic {
-    let message = error(format!("{what} `{name}`"));
+    let message = error(format!("{what} `{name}`")).with_code("unknown-name");
     match closest(name, known) {
         Some(other) => message.help(format!("did you mean `{other}`?")),
         None => message,
@@ -213,6 +212,12 @@ mod tests {
             ("m.x", "m.x[2, 0]", true),
             ("m.x[2*", "m.x[2, 0]", true),
             ("m.x[1*", "m.x[2, 0]", false),
+            ("x", "x(2,1)", true),
+            ("x(2,*", "x(2,1)", true),
+            ("r.i", "r(2).i", true),
+            ("r.*", "r(2).x(1)", true),
+            ("r(1).i", "r(2).i", false),
+            ("der(r.i)", "der(r(2).i(1))", true),
             ("", "a", false),
         ] {
             assert_eq!(matches(pattern, name), expected, "{pattern} and {name}");

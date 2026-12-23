@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use rustscape_ir::{Diagnostic, Graph, Model, Severity};
+use rustscape_ir::{Diagnostic, Graph, Model};
 
 use crate::scalar::{Scalar, SymbolId, SymbolKind, Symbols};
 use crate::structure::Incidence;
@@ -109,7 +109,7 @@ impl Problem<'_> {
                     listed(&names)
                 )
             };
-            let message = Diagnostic::new(Severity::Error, message)
+            let message = Diagnostic::error("too-many-equations", message)
                 .help("remove one of these equations or components, or add one that gives way");
             messages.push(self.label(message, &rows));
         }
@@ -138,7 +138,7 @@ impl Problem<'_> {
                     listed(&names)
                 )
             };
-            let mut message = Diagnostic::new(Severity::Error, message)
+            let mut message = Diagnostic::error("too-few-equations", message)
                 .help("add an equation or component that determines one of them");
             for (column, name) in columns.iter().zip(&names).take(MANY) {
                 let symbol = self.symbols.get(bases[*column]);
@@ -153,11 +153,14 @@ impl Problem<'_> {
     /// Reports an equation that contradicts or repeats others although the
     /// structure looks sound.
     pub fn dependent(&self, rows: &[usize], contradiction: bool) -> Diagnostic {
+        let owners = self.owners(rows);
         let message = if contradiction {
-            format!("an equation of {} contradicts the others", self.owners(rows))
+            let text = format!("an equation of {owners} contradicts the others");
+            Diagnostic::error("contradiction", text)
         } else {
-            format!("an equation of {} only repeats others", self.owners(rows))
+            let text = format!("an equation of {owners} only repeats others");
+            Diagnostic::error("redundant-equation", text)
         };
-        self.label(Diagnostic::new(Severity::Error, message), rows)
+        self.label(message, rows)
     }
 }

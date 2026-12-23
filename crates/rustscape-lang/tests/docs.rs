@@ -59,13 +59,14 @@ fn examples_in_the_documentation_parse() {
 
 #[test]
 fn every_error_code_in_the_corpus_is_documented() {
-    let grammar = pages().into_iter().find(|(path, _)| path.ends_with("grammar.md")).unwrap().1;
+    let list = page("diagnostics.md");
+    let list = list.split("## Meaning").next().unwrap();
     let mut codes: Vec<ErrorCode> = Vec::new();
     for (path, text) in corpus("invalid") {
         codes.extend(parse_file(&path, &text).errors().iter().map(|error| error.code));
     }
     for code in codes {
-        assert!(grammar.contains(&format!("| `{code}` |")), "`{code}` is not documented");
+        assert!(list.contains(&format!("| `{code}` |")), "`{code}` is not documented");
     }
 }
 
@@ -182,8 +183,8 @@ fn the_circuits_of_the_reference_run() {
 }
 
 #[test]
-fn codes_of_the_reference_exist() {
-    let reference = page("reference.md");
+fn codes_about_the_meaning_of_models_exist() {
+    let list = page("diagnostics.md");
     let mut sources = String::new();
     for directory in ["src/model", "src/value", "src/value/functions", "../rustscape-ir/src"] {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(directory);
@@ -194,7 +195,7 @@ fn codes_of_the_reference_exist() {
             }
         }
     }
-    let table = reference.split("## Messages").nth(1).unwrap();
+    let table = list.split("## Meaning").nth(1).unwrap().split("## Solving").next().unwrap();
     let codes = table.lines().filter_map(|line| line.strip_prefix("| `")?.split('`').next());
     let codes: Vec<&str> = codes.collect();
     assert!(codes.len() > 40);

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rustscape_ir::{Diagnostic, Equation, ExprId, Graph, Origin, Priority, Severity};
+use rustscape_ir::{Diagnostic, Equation, ExprId, Graph, Origin, Priority};
 
 use crate::alias;
 use crate::diagnose::{Problem, incidence};
@@ -367,8 +367,8 @@ impl Analysis {
         let structure = Incidence { rows, columns: unknowns.len() };
         let pairs = structure.matching();
         if pairs.size() < used.len() || used.len() != unknowns.len() {
-            return Err(vec![Diagnostic::new(
-                Severity::Error,
+            return Err(vec![Diagnostic::error(
+                "unsolvable",
                 "no set of states determines all other quantities of this model",
             )]);
         }

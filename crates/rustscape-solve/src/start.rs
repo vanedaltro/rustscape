@@ -3,10 +3,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use rustscape_compile::{IntegralPlan, Runtime, SymbolId, SymbolKind, System};
-use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority, Severity};
+use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority};
 
 use crate::constrained::{Constrained, Goal, Stuck, symbols_in, variable};
-use crate::diagnose::error;
 use crate::plan::Plan;
 use crate::simulator::{Simulator, StartSolution};
 use crate::trim::Trimmed;
@@ -136,9 +135,12 @@ fn check_known(
             let id = system.symbol_at(symbol);
             if system.symbol(id).kind == SymbolKind::Unknown && !solved(id) {
                 return Err(vec![
-                    error(format!("`{}` is not known at the start", system.name(id)))
-                        .at(origin, format!("`{owner}` uses it here"))
-                        .help("only derivatives that the model itself determines can be used"),
+                    Diagnostic::error(
+                        "unknown-at-start",
+                        format!("`{}` is not known at the start", system.name(id)),
+                    )
+                    .at(origin, format!("`{owner}` uses it here"))
+                    .help("only derivatives that the model itself determines can be used"),
                 ]);
             }
         }
@@ -414,8 +416,8 @@ impl Simulator {
         if unmet.is_empty() {
             return;
         }
-        let mut message = Diagnostic::new(
-            Severity::Warning,
+        let mut message = Diagnostic::warning(
+            "approximate-start",
             "not all initial values can be met together; they were approximated",
         );
         let names: Vec<(SymbolId, f64, f64)> = problem
@@ -472,8 +474,9 @@ fn perturbed(values: &[f64], problem: &Problem) -> Vec<f64> {
 }
 
 fn start_failure(problem: &Problem, stuck: &Stuck) -> Diagnostic {
-    let mut message = error("no consistent values were found to start from")
-        .help("give initial values close to the expected ones, or bounds that exclude others");
+    let mut message =
+        Diagnostic::error("no-start", "no consistent values were found to start from")
+            .help("give initial values close to the expected ones, or bounds that exclude others");
     for (owner, origin) in stuck.0.iter().filter_map(|row| problem.labels.get(*row)) {
         message = message.at(origin, format!("`{owner}` is not satisfied"));
     }

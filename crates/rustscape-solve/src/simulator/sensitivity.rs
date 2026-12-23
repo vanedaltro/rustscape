@@ -14,11 +14,10 @@
 use std::collections::HashMap;
 
 use rustscape_compile::{SymbolId, SymbolKind};
-use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Op, Severity, UnaryOp};
+use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Op, UnaryOp};
 
 use super::{Outcome, Simulator, context};
 use crate::constrained::{Constrained, Goal};
-use crate::diagnose::error;
 use crate::impulse::{Balance, Landing};
 use crate::integrate::{Errors, Formula, History, Measure, Past};
 use crate::plan::{Context, Diverged, Plan};
@@ -124,7 +123,10 @@ impl Simulator {
     /// memory of the past is not differentiated.
     pub fn follow_sensitivities(&mut self, names: &[&str]) -> Outcome<()> {
         if self.state.started {
-            return Err(vec![error("choose sensitivities before the run starts")]);
+            return Err(vec![Diagnostic::error(
+                "invalid-request",
+                "choose sensitivities before the run starts",
+            )]);
         }
         if !names.is_empty() && (self.has_delays() || self.has_shapes()) {
             return Err(vec![self.remembers()]);
@@ -162,7 +164,10 @@ impl Simulator {
             .map(|plan| &plan.origin)
             .chain(runtime.ramps.iter().map(|plan| &plan.origin))
             .chain(runtime.slews.iter().map(|plan| &plan.origin));
-        let message = error("sensitivities cannot be followed through signals that look back");
+        let message = Diagnostic::error(
+            "not-supported",
+            "sensitivities cannot be followed through signals that look back",
+        );
         origins.take(3).fold(message, |message, origin| message.at(origin, "defined here"))
     }
 
@@ -180,8 +185,11 @@ impl Simulator {
             let source = Source::Input(symbol.index());
             return Ok(Variation { name: name.to_owned(), source, size });
         }
-        Err(error(format!("`{name}` is neither an adjustable parameter nor an input"))
-            .help("list parameters in the compiler options to make them adjustable"))
+        Err(Diagnostic::error(
+            "unknown-name",
+            format!("`{name}` is neither an adjustable parameter nor an input"),
+        )
+        .help("list parameters in the compiler options to make them adjustable"))
     }
 
     /// How much a variable changes at the current time for each unit of a
@@ -265,7 +273,7 @@ impl Simulator {
         }
         solved.map_err(|diverged| {
             let text = format!("sensitivities cannot be computed at {} s", self.state.time);
-            vec![self.blame(error(text), &diverged)]
+            vec![self.blame(Diagnostic::error("no-sensitivity", text), &diverged)]
         })
     }
 
@@ -369,7 +377,7 @@ impl Simulator {
                 if equations.solve(&own, &mut trial, &goals, bounds, &shift).is_err() {
                     let name = &self.variations[k].name;
                     let text = format!("the start does not change smoothly with `{name}`");
-                    return Err(vec![error(text)]);
+                    return Err(vec![Diagnostic::error("no-sensitivity", text)]);
                 }
                 ends.push(trial);
             }
@@ -525,8 +533,8 @@ impl Simulator {
         let rates = rates.remove(0);
         let shifts = self.event_shifts(&own, &held, &rates);
         if self.disagree(&shifts) {
-            self.warn(Diagnostic::new(
-                Severity::Warning,
+            self.warn(Diagnostic::warning(
+                "uncertain-sensitivity",
                 format!(
                     "several conditions change together at {time} s, but depend differently on \
                      parameters; sensitivities follow only one of them from there on"
@@ -540,8 +548,8 @@ impl Simulator {
             }
             self.state.shift = shift;
         } else if !(own.is_empty() && held.is_empty()) {
-            self.warn(Diagnostic::new(
-                Severity::Warning,
+            self.warn(Diagnostic::warning(
+                "uncertain-sensitivity",
                 format!(
                     "it is not clear how the time of the event at {time} s depends on \
                      parameters; sensitivities take it as fixed"

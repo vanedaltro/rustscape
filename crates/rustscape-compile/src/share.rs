@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_ir::{
-    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Model, Origin, Severity,
+    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Model, Origin,
 };
 
 use crate::fold::{binary, scale};
@@ -93,14 +93,14 @@ impl Open<'_> {
         let names: Vec<String> = shared.iter().map(|id| symbols.name(self.model, *id)).collect();
         let list = names.join(", ");
         let mut message = if allowed {
-            Diagnostic::new(
-                Severity::Note,
+            Diagnostic::note(
+                "open-flows",
                 format!("parallel paths without resistance leave these flows open: {list}"),
             )
             .help("the smallest flows were chosen, which splits them evenly between equal paths")
         } else {
-            Diagnostic::new(
-                Severity::Error,
+            Diagnostic::error(
+                "open-flows",
                 format!("parallel paths without resistance leave these flows undetermined: {list}"),
             )
             .help("add resistance to one path, or allow flows to be shared")
