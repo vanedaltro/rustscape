@@ -404,11 +404,15 @@ impl Simulator {
 
     /// Warns about strong wishes that were not met.
     fn report_unmet(&mut self, problem: &Problem, values: &[f64]) {
-        let mut unmet = Vec::new();
+        let (mut unmet, mut too_small) = (Vec::new(), true);
         for (wish, &(symbol, size)) in problem.wishes.iter().zip(&problem.columns) {
             let Some((value, Priority::High)) = wish else { continue };
-            if (values[symbol] - value).abs() > 1e-6 * (value.abs() + size) {
+            let miss = (values[symbol] - value).abs();
+            let clear = miss > 1e-6 * (value.abs() + size);
+            // A value far below the typical size can be lost altogether.
+            if clear || *value != 0.0 && miss > 0.01 * value.abs() {
                 unmet.push((symbol, *value));
+                too_small &= !clear;
             }
         }
         if unmet.is_empty() {
@@ -432,6 +436,9 @@ impl Simulator {
             let variable = self.model().symbol_info(id).variable.index();
             let text = format!("`{}` is {reached} instead of {wanted}", self.model().name(id));
             message = message.at(&self.model().model().variables[variable].origin, text);
+        }
+        if too_small {
+            message = message.help("the value is far below the typical size; give a nominal value");
         }
         self.warn(message);
     }

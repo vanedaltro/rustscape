@@ -162,6 +162,29 @@ fn strong_targets_win_over_weak_ones() {
     assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
 }
 
+/// Charge on a gate that leaks away with a current in a small unit.
+#[test]
+fn a_tiny_strong_target_is_met_or_missed_with_a_warning() {
+    let model = |typical: Option<f64>| {
+        single(|c| {
+            let (q, i) = (c.variable("q", "C")?, c.variable("i", "pA")?);
+            c.initial(&q, Expr::quantity(6e-12, "C"), Priority::High)?;
+            if let Some(size) = typical {
+                c.nominal(&q, size)?;
+            }
+            c.equation(q.der(), -&i)?;
+            c.equation(i, q / (Expr::quantity(5e11, "Ohm") * Expr::quantity(2.0, "pF")))
+        })
+    };
+    let run = started(&model(None));
+    let missed = (run.value("q").unwrap() - 6e-12).abs() > 6e-14;
+    let message = text(run.warnings());
+    assert_eq!(missed, message.contains("`q` is") && message.contains("nominal"), "{message}");
+    let run = started(&model(Some(1e-12)));
+    close(run.value("q").unwrap(), 6e-12, 1e-18);
+    assert_eq!(run.warnings(), []);
+}
+
 #[test]
 fn conflicting_strong_targets_are_approximated_with_a_warning() {
     let run = started(&pair(true, 4.0, 1.0, false));
