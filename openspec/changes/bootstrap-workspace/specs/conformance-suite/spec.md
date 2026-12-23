@@ -18,6 +18,9 @@ The conformance suite SHALL compare simulated trajectories with a reference usin
 - **THEN** the case fails and reports the signal, time, expected value and actual value
 
 ### Requirement: Traceable references
+No normative word here.
+
+### Requirement: Empty
 Every conformance case SHALL record how its reference was obtained, including the tool and version when it was computed by software.
 
 #### Scenario: Missing origin
