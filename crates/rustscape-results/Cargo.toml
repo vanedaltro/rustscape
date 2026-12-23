@@ -1,0 +1,30 @@
+[package]
+name = "rustscape-results"
+description = "Recorded results, export and energy accounting for rustscape"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["arrow"]
+# Reading and writing Parquet and Arrow files.
+arrow = ["dep:arrow-array", "dep:arrow-ipc", "dep:arrow-schema", "dep:parquet"]
+
+[dependencies]
+arrow-array = { workspace = true, optional = true }
+arrow-ipc = { workspace = true, optional = true }
+arrow-schema = { workspace = true, optional = true }
+parquet = { workspace = true, optional = true }
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+rustscape-solve.workspace = true
+rustscape-units.workspace = true
+
+[[example]]
+name = "export"
+required-features = ["arrow"]
+
+[lints]
+workspace = true

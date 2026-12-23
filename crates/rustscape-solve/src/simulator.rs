@@ -5,6 +5,7 @@ mod monitor;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use rustscape_compile::{
     CompiledModel, Host, Mode, Point, Selection, SymbolId, SymbolKind, System,
@@ -13,6 +14,7 @@ use rustscape_ir::{Diagnostic, ExprId, HostId, Priority, Severity};
 
 use crate::buffer::{Buffer, Mark};
 use crate::constrained::{Constrained, Goal};
+use crate::count::Counts;
 use crate::delay::{Cursor, Delays, Overshoot, REPEATS};
 use crate::diagnose::{blame_equations, blame_symbols, error, largest};
 use crate::event::{Cause, Passing};
@@ -22,6 +24,7 @@ use crate::plan::{Context, Diverged, Factors, Plan};
 use crate::shape::{Ramp, Shapes, Slew};
 use crate::signals::{Role, Signals};
 use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
+use crate::tally::Tally;
 use crate::tape::Tape;
 use crate::trace::{Sampling, Trace};
 
@@ -29,6 +32,9 @@ use monitor::Monitor;
 
 /// Evaluates the host functions of a model.
 pub type HostFunctions = Arc<dyn Fn(HostId, &[f64]) -> f64 + Send + Sync>;
+
+/// Receives the recorded results during a run.
+pub type Receive<'a> = dyn FnMut(&mut Trace) -> Result<(), Vec<Diagnostic>> + 'a;
 
 pub(crate) type Outcome<T> = Result<T, Vec<Diagnostic>>;
 
@@ -163,6 +169,8 @@ pub(crate) struct State {
     pub cursors: Vec<Cursor>,
     /// The first value of each delayed signal.
     pub held_back: Vec<f64>,
+    /// Totals of the tally.
+    pub totals: Vec<f64>,
 }
 
 /// The complete state of a run at one moment.
@@ -199,6 +207,8 @@ pub struct Simulator {
     columns: Vec<usize>,
     pub(crate) sampling: Sampling,
     pub(crate) trace: Trace,
+    pub(crate) tally: Option<Tally>,
+    pub(crate) counts: Counts,
     /// Differs between results that have nothing in common.
     recording: Arc<()>,
 }
@@ -265,6 +275,7 @@ impl Simulator {
             slews: Vec::new(),
             cursors: Vec::new(),
             held_back: Vec::new(),
+            totals: Vec::new(),
         };
         let (graph, runtime) = (model.graph(), model.runtime());
         let sizes = (count, state.parameters.len());
@@ -285,6 +296,8 @@ impl Simulator {
             columns,
             sampling: Sampling::Steps,
             trace: Trace::new(titles),
+            tally: None,
+            counts: Counts::default(),
             recording: Arc::new(()),
             model,
         };
@@ -376,7 +389,7 @@ impl Simulator {
     /// Fails if there is no such variable or the interval is not positive.
     pub fn record(&mut self, names: &[&str], sampling: Sampling) -> Outcome<()> {
         let mut errors = Vec::new();
-        if let Sampling::Every(interval) = sampling
+        if let Some(interval) = sampling.interval()
             && !(interval.is_finite() && interval > 0.0)
         {
             errors.push(error("the sampling interval must be positive"));
@@ -398,7 +411,7 @@ impl Simulator {
         self.trace = Trace::new(titles.collect());
         self.recording = Arc::new(());
         self.sampling = sampling;
-        if let Sampling::Every(interval) = sampling {
+        if let Some(interval) = sampling.interval() {
             // The next multiple of the interval from here on.
             let mut samples = 0;
             while self.state.begin + f64::from(samples) * interval < self.state.time {
@@ -449,6 +462,7 @@ impl Simulator {
         if let Some(system) = &snapshot.state.system {
             self.prepare(system)?;
         }
+        let totals = self.state.totals.len();
         self.state = snapshot.state.clone();
         self.delays.buffers.clone_from(&snapshot.past);
         self.recent.clear();
@@ -461,7 +475,8 @@ impl Simulator {
             (rows, changes) = (rows.min(*own_rows), changes.min(*own_changes));
         }
         self.trace.truncate(rows, changes);
-        if let Sampling::Every(_) = self.sampling {
+        self.state.totals.resize(totals, 0.0);
+        if self.sampling.interval().is_some() {
             let sampling = self.sampling;
             let recording = Arc::clone(&self.recording);
             let trace = std::mem::replace(&mut self.trace, Trace::new(Vec::new()));
@@ -667,6 +682,7 @@ impl Simulator {
     ///
     /// Fails if no consistent values can be found.
     pub fn start(&mut self, start: &Start) -> Outcome<()> {
+        let clock = Instant::now();
         let model = Arc::clone(&self.model);
         if !model.model().hosts.is_empty() && self.host.is_none() {
             let names: Vec<&str> = model.model().hosts.iter().map(|h| h.name.as_str()).collect();
@@ -674,6 +690,9 @@ impl Simulator {
             return Err(vec![error(text)]);
         }
         self.state.started = false;
+        self.state.totals.fill(0.0);
+        self.counts = Counts::default();
+        self.plans.iter_mut().for_each(|(_, factors)| factors.work = (0, 0));
         self.state.system = None;
         self.state.mode = None;
         self.state.held.clear();
@@ -722,8 +741,9 @@ impl Simulator {
         self.record_first_modes();
         match self.sampling {
             Sampling::Steps => self.record_row(),
-            Sampling::Every(_) => self.record_samples(),
+            _ => self.record_samples(),
         }
+        self.counts.elapsed = clock.elapsed();
         Ok(())
     }
 
@@ -850,9 +870,19 @@ impl Simulator {
         self.trace.push(self.state.time, self.columns.iter().map(|k| values[*k]));
     }
 
+    /// Records the values just before an event at the current time, unless they
+    /// were recorded as a sample.
+    fn record_before_event(&mut self) {
+        let sampled = self.sampling != Sampling::Steps
+            && self.trace.times.last().is_some_and(|time| *time >= self.state.time);
+        if self.sampling.has_events() && !sampled {
+            self.record_row();
+        }
+    }
+
     /// Records the samples due up to the current time.
     fn record_samples(&mut self) {
-        let Sampling::Every(interval) = self.sampling else { return };
+        let Some(interval) = self.sampling.interval() else { return };
         loop {
             let time = self.state.begin + f64::from(self.state.samples) * interval;
             if time > self.state.time {
@@ -903,6 +933,17 @@ impl Simulator {
     /// Fails if the equations cannot be solved. The simulator then stays at the
     /// last good time, and results up to there can be read.
     pub fn advance(&mut self, to: f64) -> Outcome<Progress> {
+        self.advance_with(to, &mut |_| Ok(()))
+    }
+
+    /// Like [`Simulator::advance`], and hands over the results recorded so far
+    /// after the start and after each step. `receive` can take rows and changes
+    /// out of the trace, so that it does not grow.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Simulator::advance`], or with the errors of `receive`.
+    pub fn advance_with(&mut self, to: f64, receive: &mut Receive) -> Outcome<Progress> {
         if !to.is_finite() || to < self.state.time {
             let text = format!("cannot advance from {} s to {to} s", self.state.time);
             return Err(vec![error(text)]);
@@ -910,11 +951,13 @@ impl Simulator {
         if !self.state.started {
             self.start(&Start::Targets)?;
         }
+        self.hand_over(receive)?;
         while self.state.time < to {
             if self.cancel.0.swap(false, Ordering::Relaxed) {
                 return Ok(Progress::Cancelled);
             }
             self.step(to)?;
+            self.hand_over(receive)?;
         }
         // An event exactly at the end can violate an assertion.
         self.can_go_on()?;
@@ -930,8 +973,10 @@ impl Simulator {
         if !self.state.started {
             self.start(&Start::Targets)?;
         }
+        let clock = Instant::now();
         self.tidy_past();
         let saved = self.state.clone();
+        let steps = self.counts.steps;
         let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
         let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
         let result = self.advance_once(limit);
@@ -941,6 +986,19 @@ impl Simulator {
                 buffer.rewind(mark);
             }
             self.trace.truncate(rows, changes);
+            self.counts.steps = steps;
+        }
+        self.counts.elapsed += clock.elapsed();
+        result
+    }
+
+    /// Lets someone take recorded results.
+    fn hand_over(&mut self, receive: &mut Receive) -> Outcome<()> {
+        let before = (self.trace.times.len(), self.trace.changes.len());
+        let result = receive(&mut self.trace);
+        if (self.trace.times.len(), self.trace.changes.len()) != before {
+            // Numbers of rows in earlier snapshots mean nothing any more.
+            self.recording = Arc::new(());
         }
         result
     }
@@ -949,6 +1007,9 @@ impl Simulator {
         if self.state.disturbed {
             self.check_parameters()?;
             self.state.disturbed = false;
+            if self.sampling != Sampling::Steps {
+                self.record_before_event();
+            }
             self.handle_event(None)?;
             self.check_now();
         }
@@ -1038,6 +1099,7 @@ impl Simulator {
                 start + length
             };
             length = end - start;
+            self.counts.attempts += 1;
             let problem = match self.attempt(end) {
                 Ok((values, errors)) if fixed || errors.made <= 1.0 => {
                     match self.overshoot(end, &values) {
@@ -1065,6 +1127,7 @@ impl Simulator {
                         continue;
                     }
                     self.plan_next(length, wished, errors, fixed);
+                    self.counts.steps += 1;
                     return self.finish_step(start);
                 }
                 Ok((values, errors)) => {
@@ -1364,22 +1427,26 @@ impl Simulator {
             self.record_past(start, time)?;
             self.state.time = time;
             self.state.values = values;
+            self.tally_step(start);
             self.record_samples();
-            if self.sampling == Sampling::Steps {
-                self.record_row();
-            }
+            self.record_before_event();
+            self.count_conditions();
             self.handle_event(None)?;
             self.check_now();
             return Ok(self.state.time);
         }
         self.record_past(start, end)?;
         self.state.crowded = 0;
+        self.tally_step(start);
         self.record_samples();
         if self.sampling == Sampling::Steps {
             self.record_row();
         }
         let level = self.delay_break();
         if self.ramp_is_due(start) || level.is_some() {
+            if self.sampling != Sampling::Steps {
+                self.record_before_event();
+            }
             self.handle_event(level)?;
             self.check_now();
             return Ok(end);

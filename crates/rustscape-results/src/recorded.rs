@@ -1,0 +1,557 @@
+//! Recording a run and reading what was recorded.
+
+use std::path::{Path, PathBuf};
+
+use rustscape_compile::CompiledModel;
+use rustscape_ir::Diagnostic;
+use rustscape_solve::{
+    EventSource, ModeChange, Progress, RunStatistics, Sampling, Simulator, Trace,
+};
+use rustscape_units::{Registry, Temperature, Unit};
+
+use crate::names::{Selection, error, unknown};
+use crate::store::Store;
+use crate::summary::Summary;
+
+type Outcome<T> = Result<T, Vec<Diagnostic>>;
+
+/// What to record, when, and where to keep it.
+#[derive(Debug, Clone)]
+pub struct Recording {
+    selection: Selection,
+    sampling: Sampling,
+    keep_every: usize,
+    memory_limit: usize,
+    directory: PathBuf,
+    units: Registry,
+}
+
+/// Records everything after each step.
+impl Default for Recording {
+    fn default() -> Self {
+        Self::new(Selection::all())
+    }
+}
+
+impl Recording {
+    /// Records the chosen variables after each step.
+    #[must_use]
+    pub fn new(selection: Selection) -> Self {
+        Self {
+            selection,
+            sampling: Sampling::Steps,
+            keep_every: 1,
+            memory_limit: 256 << 20,
+            directory: std::env::temp_dir(),
+            units: Registry::standard(),
+        }
+    }
+
+    /// Chooses when to record. With [`Sampling::Every`], the values around
+    /// events are not recorded; [`Sampling::EveryAndEvents`] adds them.
+    #[must_use]
+    pub fn sampling(mut self, sampling: Sampling) -> Self {
+        self.sampling = sampling;
+        self
+    }
+
+    /// Keeps only one of so many rows, beginning with the first. Rows around
+    /// events are always kept. Zero counts as one.
+    #[must_use]
+    pub fn keep_every(mut self, rows: usize) -> Self {
+        self.keep_every = rows.max(1);
+        self
+    }
+
+    /// How many bytes of memory the recorded values may use before older ones
+    /// move to a temporary file. The default is 256 MiB. Changes of modes always
+    /// stay in memory.
+    #[must_use]
+    pub fn memory_limit(mut self, bytes: usize) -> Self {
+        self.memory_limit = bytes;
+        self
+    }
+
+    /// Where to put the temporary file, instead of the directory that the
+    /// system has for them.
+    #[must_use]
+    pub fn spill_into(mut self, directory: impl Into<PathBuf>) -> Self {
+        self.directory = directory.into();
+        self
+    }
+
+    /// The units that results can be converted to, if they are not only the
+    /// standard ones.
+    #[must_use]
+    pub fn units(mut self, units: Registry) -> Self {
+        self.units = units;
+        self
+    }
+
+    /// Prepares a simulator for recording from now on. Results that it recorded
+    /// before are dropped.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a pattern matches nothing or the interval is not positive.
+    pub fn attach(&self, simulator: &mut Simulator) -> Outcome<Results> {
+        let model = simulator.model();
+        let symbols: Vec<(String, Column)> = describe(model);
+        let names: Vec<&str> = symbols.iter().map(|(name, _)| name.as_str()).collect();
+        let chosen = self.selection.choose(&names)?;
+        if chosen.is_empty() {
+            return Err(vec![error("the selection leaves nothing to record")]);
+        }
+        let columns: Vec<Column> = symbols
+            .iter()
+            .filter(|(name, _)| self.selection.contains(name))
+            .map(|(_, column)| column.clone())
+            .collect();
+        let model = model.model().name.clone();
+        simulator.record(&chosen, self.sampling)?;
+        Ok(Results {
+            model,
+            // One more column for the time.
+            store: Store::new(columns.len() + 1, self.memory_limit, self.directory.clone()),
+            columns,
+            changes: Vec::new(),
+            events: Vec::new(),
+            keep_every: self.keep_every,
+            seen: 0,
+            last: f64::NEG_INFINITY,
+            reached: f64::NEG_INFINITY,
+            skipped: Vec::new(),
+            units: self.units.clone(),
+        })
+    }
+}
+
+/// Everything that can be recorded. Names with `#` are internal.
+fn describe(model: &CompiledModel) -> Vec<(String, Column)> {
+    let source = model.model();
+    (0..model.symbol_count())
+        .filter_map(|k| {
+            let id = model.symbol_at(k);
+            let name = model.name(id);
+            if name.contains('#') {
+                return None;
+            }
+            let symbol = model.symbol_info(id);
+            let own = &source.variables[symbol.variable.index()].unit;
+            let unit = if symbol.order == 0 { own.clone() } else { rate_unit(own, symbol.order) };
+            let chart = source.charts.iter().find(|chart| chart.active == symbol.variable);
+            let names = chart.map(|c| c.modes.iter().map(|mode| mode.name.clone()).collect());
+            Some((name.clone(), Column { name, unit, modes: names }))
+        })
+        .collect()
+}
+
+/// The SI unit of a time derivative.
+fn rate_unit(unit: &Unit, order: u32) -> Unit {
+    let second = rustscape_units::Dimension::base(rustscape_units::Base::Second);
+    let per_second = second.power(rustscape_units::Ratio::MINUS_ONE);
+    let rate =
+        (0..order).try_fold(unit.dimension(), |dimension, _| dimension.multiply(&per_second?));
+    rate.map_or_else(Unit::one, Unit::si)
+}
+
+/// A recorded variable.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Column {
+    /// Full hierarchical name.
+    pub name: String,
+    /// The unit it was declared with. That of a derivative is an SI unit.
+    pub unit: Unit,
+    /// The names of the modes, if this is the active mode of a chart.
+    pub modes: Option<Vec<String>>,
+}
+
+impl Column {
+    /// The name of the mode that a recorded value stands for.
+    pub(crate) fn mode(&self, value: f64) -> Option<&str> {
+        let numbers = (0..).map(f64::from);
+        let mut modes = numbers.zip(self.modes.as_ref()?);
+        modes.find(|(number, _)| *number == value).map(|(_, name)| name.as_str())
+    }
+}
+
+/// The recorded values of one variable with its name and unit.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Series {
+    name: String,
+    unit: Unit,
+    /// In SI units.
+    values: Vec<f64>,
+}
+
+impl Series {
+    /// Full hierarchical name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The unit the variable was declared with.
+    #[must_use]
+    pub fn unit(&self) -> &Unit {
+        &self.unit
+    }
+
+    /// The values in SI units, exactly as they were computed.
+    #[must_use]
+    pub fn si(&self) -> &[f64] {
+        &self.values
+    }
+
+    /// The values in the declared unit.
+    #[must_use]
+    pub fn values(&self) -> Vec<f64> {
+        let kind = temperature(&self.unit, &self.unit);
+        self.values.iter().map(|value| self.unit.from_si(*value, kind)).collect()
+    }
+
+    /// The values in another unit.
+    ///
+    /// A temperature is converted as a point on the scale, unless one of the
+    /// units is a temperature difference such as `deltaK`. As everywhere,
+    /// `Hz` and `rad/s` are both 1/s: no factor of 2 pi is applied.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the unit has another dimension.
+    pub fn convert(&self, unit: &Unit) -> Result<Vec<f64>, Diagnostic> {
+        self.convert_as(unit, temperature(&self.unit, unit))
+    }
+
+    /// Like [`Series::convert`], but says whether temperatures are points on
+    /// the scale or differences.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the unit has another dimension.
+    pub fn convert_as(&self, unit: &Unit, kind: Temperature) -> Result<Vec<f64>, Diagnostic> {
+        if !self.unit.is_commensurate(unit) {
+            let message = format!(
+                "`{}` is in `{}` and cannot be converted to `{unit}`",
+                self.name, self.unit
+            );
+            return Err(error(message).help("choose a unit of the same dimension"));
+        }
+        Ok(self.values.iter().map(|value| unit.from_si(*value, kind)).collect())
+    }
+}
+
+/// Whether a conversion between two units is about differences.
+fn temperature(from: &Unit, to: &Unit) -> Temperature {
+    if [from, to].iter().any(|unit| unit.to_string().starts_with("delta")) {
+        Temperature::Difference
+    } else {
+        Temperature::Absolute
+    }
+}
+
+/// A change of a chart in a compact form.
+#[derive(Debug, Clone, Copy)]
+struct Change {
+    time: f64,
+    column: usize,
+    from: Option<usize>,
+    to: usize,
+}
+
+/// Recorded results of a run, organised in columns.
+///
+/// Older values move to a temporary file if they need too much memory. The file
+/// is removed when the results are dropped.
+#[derive(Debug)]
+pub struct Results {
+    model: String,
+    columns: Vec<Column>,
+    /// Time, then the columns.
+    store: Store,
+    changes: Vec<Change>,
+    /// Rows that have the same time as the row before them.
+    events: Vec<usize>,
+    keep_every: usize,
+    /// Rows received so far.
+    seen: usize,
+    /// The time of the last one.
+    last: f64,
+    /// The time to which these results advanced the simulator.
+    reached: f64,
+    /// The last row, if it was not kept.
+    skipped: Vec<f64>,
+    units: Registry,
+}
+
+impl Results {
+    /// Advances the simulator to a time and records on the way. Memory use does
+    /// not grow with the length of the run beyond the limit.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Simulator::advance`], if the simulator went back in time, or
+    /// if the temporary file cannot be written. Results up to the last good
+    /// step can still be read, and the run can go on once there is room.
+    pub fn advance(&mut self, simulator: &mut Simulator, to: f64) -> Outcome<Progress> {
+        self.check_names(simulator.trace())?;
+        if simulator.time() < self.reached {
+            return Err(went_back(simulator.time()));
+        }
+        let result = simulator.advance_with(to, &mut |trace| self.receive(trace));
+        self.reached = simulator.time();
+        result
+    }
+
+    /// Takes over what a simulator recorded while it was advanced without these
+    /// results.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the simulator records something else or went back in time, or
+    /// if the temporary file cannot be written.
+    pub fn receive(&mut self, trace: &mut Trace) -> Outcome<()> {
+        self.check_names(trace)?;
+        if trace.times.first().is_some_and(|time| *time < self.last) {
+            return Err(went_back(trace.times[0]));
+        }
+        for row in 0..trace.times.len() {
+            if let Err(problem) = self.keep(trace, row) {
+                // What is left can be taken later.
+                trace.times.drain(..row);
+                trace.values.iter_mut().for_each(|column| drop(column.drain(..row)));
+                return Err(vec![unwritten(&problem)]);
+            }
+        }
+        trace.times.clear();
+        trace.values.iter_mut().for_each(Vec::clear);
+        for change in trace.changes.drain(..) {
+            let Some(column) = self.columns.iter().position(|c| c.name == change.chart) else {
+                continue;
+            };
+            let modes = self.columns[column].modes.as_deref().unwrap_or_default();
+            let number = |name: &String| modes.iter().position(|mode| mode == name);
+            let Some(to) = number(&change.to) else { continue };
+            let from = change.from.as_ref().and_then(number);
+            self.changes.push(Change { time: change.time, column, from, to });
+        }
+        Ok(())
+    }
+
+    /// Checks that a trace has the columns of these results.
+    fn check_names(&self, trace: &Trace) -> Outcome<()> {
+        let same = trace.names.len() == self.columns.len()
+            && trace.names.iter().zip(&self.columns).all(|(name, column)| *name == column.name);
+        if !same {
+            return Err(vec![
+                error("the simulator does not record what these results expect")
+                    .help("attach a recording to the simulator again"),
+            ]);
+        }
+        Ok(())
+    }
+
+    /// Stores a row of a trace, unless it is left out. Changes nothing that
+    /// matters if this fails.
+    fn keep(&mut self, trace: &Trace, row: usize) -> std::io::Result<()> {
+        let time = trace.times[row];
+        let after = self.last == time;
+        let event = after || trace.times.get(row + 1) == Some(&time);
+        let due = self.seen.is_multiple_of(self.keep_every);
+        let values = std::iter::once(time).chain(trace.values.iter().map(|c| c[row]));
+        if event || due {
+            if after && !self.skipped.is_empty() {
+                // Nobody could know that an event would follow.
+                self.store.push(self.skipped.iter().copied())?;
+            }
+            self.skipped.clear();
+            self.store.push(values)?;
+            if after && self.store.rows() > 1 {
+                self.events.push(self.store.rows() - 1);
+            }
+        } else {
+            self.skipped.clear();
+            self.skipped.extend(values);
+        }
+        self.seen += 1;
+        self.last = time;
+        Ok(())
+    }
+
+    /// The name of the model.
+    #[must_use]
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// The recorded variables.
+    #[must_use]
+    pub fn columns(&self) -> &[Column] {
+        &self.columns
+    }
+
+    /// The recorded variables that match a selection.
+    #[must_use]
+    pub fn find(&self, selection: &Selection) -> Vec<&Column> {
+        self.columns.iter().filter(|column| selection.contains(&column.name)).collect()
+    }
+
+    /// Number of recorded moments.
+    #[must_use]
+    pub fn rows(&self) -> usize {
+        self.store.rows()
+    }
+
+    /// Bytes of memory that the recorded values use.
+    #[must_use]
+    pub fn memory(&self) -> usize {
+        self.store.memory()
+    }
+
+    /// The temporary file with older values, if one was needed.
+    #[must_use]
+    pub fn spill_file(&self) -> Option<&Path> {
+        self.store.file()
+    }
+
+    /// The recorded times in seconds. At an event, the same time occurs twice
+    /// or more: the first row holds the values just before the event and the
+    /// last those just after it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the temporary file cannot be read.
+    pub fn times(&self) -> Result<Vec<f64>, Diagnostic> {
+        self.read(0, 0..self.rows())
+    }
+
+    /// The rows just before and just after each recorded event.
+    #[must_use]
+    pub fn events(&self) -> Vec<(usize, usize)> {
+        let mut pairs: Vec<(usize, usize)> = Vec::new();
+        for row in &self.events {
+            match pairs.last_mut() {
+                Some((_, after)) if *after + 1 == *row => *after = *row,
+                _ => pairs.push((row - 1, *row)),
+            }
+        }
+        pairs
+    }
+
+    /// The recorded values of a variable, such as `drive.motor.i`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it was not recorded, or the temporary file cannot be read.
+    pub fn series(&self, name: &str) -> Result<Series, Diagnostic> {
+        let position = self.position(name)?;
+        let Column { name, unit, .. } = self.columns[position].clone();
+        Ok(Series { name, unit, values: self.read(position + 1, 0..self.rows())? })
+    }
+
+    /// The recorded values of a variable in a unit, such as `rpm`; see
+    /// [`Series::convert`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if the variable was not recorded, or the unit does not exist or
+    /// has another dimension.
+    pub fn values(&self, name: &str, unit: &str) -> Result<Vec<f64>, Diagnostic> {
+        let unit = self.units.parse(unit).map_err(|problem| error(problem.to_string()))?;
+        self.series(name)?.convert(&unit)
+    }
+
+    /// The name of the active mode of a chart at each recorded time.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the chart was not recorded, or the temporary file cannot be
+    /// read.
+    pub fn modes(&self, chart: &str) -> Result<Vec<&str>, Diagnostic> {
+        let position = self.chart(chart)?;
+        let values = self.read(position + 1, 0..self.rows())?;
+        let column = &self.columns[position];
+        Ok(values.into_iter().map(|value| column.mode(value).unwrap_or_default()).collect())
+    }
+
+    /// The active mode of a chart just after a time, or `None` before the
+    /// first recorded one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the chart was not recorded.
+    pub fn mode_at(&self, chart: &str, time: f64) -> Result<Option<&str>, Diagnostic> {
+        let position = self.chart(chart)?;
+        let past = self.changes[..self.changes.partition_point(|c| c.time <= time)].iter();
+        let last = past.rev().find(|change| change.column == position);
+        Ok(last.and_then(|change| Some(self.columns[position].modes.as_ref()?[change.to].as_str())))
+    }
+
+    /// Every change of the mode of a recorded chart, beginning with the modes
+    /// at the start.
+    #[must_use]
+    pub fn mode_changes(&self) -> Vec<ModeChange> {
+        let describe = |change: &Change| {
+            let column = &self.columns[change.column];
+            let modes = column.modes.as_ref()?;
+            Some(ModeChange {
+                time: change.time,
+                chart: column.name.clone(),
+                from: change.from.map(|mode| modes[mode].clone()),
+                to: modes[change.to].clone(),
+            })
+        };
+        self.changes.iter().filter_map(describe).collect()
+    }
+
+    /// Finds a recorded variable.
+    fn position(&self, name: &str) -> Result<usize, Diagnostic> {
+        self.columns.iter().position(|column| column.name == name).ok_or_else(|| {
+            let known = self.columns.iter().map(|column| column.name.as_str());
+            let message = unknown("nothing was recorded for", name, known);
+            if message.help.is_some() {
+                return message;
+            }
+            message.help("check the name, or select the variable for recording")
+        })
+    }
+
+    fn chart(&self, name: &str) -> Result<usize, Diagnostic> {
+        let position = self.position(name)?;
+        if self.columns[position].modes.is_none() {
+            return Err(error(format!("`{name}` is not a mode chart")));
+        }
+        Ok(position)
+    }
+
+    /// Some rows of a column of the store.
+    pub(crate) fn read(
+        &self,
+        column: usize,
+        rows: std::ops::Range<usize>,
+    ) -> Result<Vec<f64>, Diagnostic> {
+        self.store
+            .read(column, rows)
+            .map_err(|problem| error(format!("recorded results cannot be read: {problem}")))
+    }
+}
+
+fn went_back(time: f64) -> Vec<Diagnostic> {
+    vec![
+        error(format!("the simulator went back in time to {time} s"))
+            .help("attach a new recording after restoring or starting again"),
+    ]
+}
+
+fn unwritten(problem: &std::io::Error) -> Diagnostic {
+    error(format!("recorded results cannot be written to a temporary file: {problem}"))
+        .help("record less, raise the memory limit, or choose another directory for the file")
+}
+
+/// Describes a run; see [`Summary`].
+#[must_use]
+pub fn summary(simulator: &Simulator) -> Summary {
+    let (work, sources): (RunStatistics, Vec<EventSource>) =
+        (simulator.statistics(), simulator.event_sources());
+    Summary { model: simulator.model().model().name.clone(), time: simulator.time(), work, sources }
+}

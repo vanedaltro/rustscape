@@ -8,7 +8,7 @@
 use rustscape_compile::{Check, CompiledModel, Stage, Subject};
 use rustscape_ir::{Action, Diagnostic, ExprId, Severity};
 
-use super::{Outcome, PROBES, Sampling, Simulator};
+use super::{Outcome, PROBES, Simulator};
 use crate::tape::Tape;
 
 /// The checks that are watched all the time.
@@ -259,10 +259,9 @@ impl Simulator {
         let first = self.signals.structural;
         let now = self.read_signals(time, &self.state.values);
         self.state.truth[first..].copy_from_slice(&now[first..]);
+        self.tally_step(start);
         self.record_samples();
-        if self.sampling == Sampling::Steps {
-            self.record_row();
-        }
+        self.record_before_event();
         self.restart();
         Ok(())
     }
