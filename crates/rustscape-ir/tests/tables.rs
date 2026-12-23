@@ -648,6 +648,8 @@ fn the_graph_differentiates_through_tables() {
 #[test]
 fn a_wrong_number_of_coordinates_is_not_a_number() {
     let table = power_table(&Library::new(), Linear);
+    // Nothing changes with a coordinate that a table does not have.
+    assert_eq!(table.evaluate(partial(&[0, 1]), &[1.0]), 0.0);
     assert!(value(&table, &[]).is_nan() && value(&table, &[f64::NAN]).is_nan());
     assert!(!table.contains(&[0.0, 0.0]) && !table.contains(&[f64::NAN]));
     let cloud = cloud(&random_points(&mut Random(10), 10, 2), |x| x[0], Linear);

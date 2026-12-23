@@ -352,6 +352,9 @@ impl Table {
         if point.len() != self.axes().len() {
             return T::from_f64(f64::NAN);
         }
+        if partial.0[point.len()..].iter().any(|order| *order > 0) {
+            return T::from_f64(0.0);
+        }
         match &self.0.method {
             Method::Grid(grid) => grid.evaluate(partial, point),
             Method::Mesh(mesh) => mesh.evaluate(partial, point),
