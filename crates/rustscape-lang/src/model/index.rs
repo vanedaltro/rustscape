@@ -163,8 +163,8 @@ impl Index {
             } else if is_foreign(&path) {
                 let stem = path.file_stem().unwrap_or_default().to_string_lossy();
                 let parts = namespace.iter().map(String::as_str).chain([&*stem]);
-                let name = parts.collect::<Vec<_>>().join(".");
-                self.foreign.insert(name, path.display().to_string());
+                let name = parts.collect::<Vec<_>>();
+                self.foreign(&name, path.display().to_string());
             }
         }
         open.pop();
@@ -209,16 +209,28 @@ impl Index {
         let path_of = Path::new(path);
         let function = path_of.extension().is_some_and(|ending| ending == "m") && !is_class(text);
         if function || is_foreign(path_of) {
-            self.foreign.insert(qualified, path.to_owned());
+            self.foreign(name, path.to_owned());
             return;
         }
-        for end in 1..name.len() {
-            self.namespaces.insert(name[..end].join("."));
-        }
+        self.namespaces_of(name);
         let parse = parse(path, text, profile);
         let ast = parse.ast();
         self.names.entry(qualified.clone()).or_default().push(self.files.len());
         self.files.push(SourceFile { parse, ast, name: qualified, path: path.to_owned(), builtin });
+    }
+
+    /// Remembers a file that cannot be used. Its directories count as
+    /// namespaces, so that a message can name the file.
+    fn foreign(&mut self, name: &[impl AsRef<str>], path: String) {
+        let name: Vec<String> = name.iter().map(|part| part.as_ref().to_owned()).collect();
+        self.namespaces_of(&name);
+        self.foreign.insert(name.join("."), path);
+    }
+
+    fn namespaces_of(&mut self, name: &[String]) {
+        for end in 1..name.len() {
+            self.namespaces.insert(name[..end].join("."));
+        }
     }
 
     /// All qualified names with their files.

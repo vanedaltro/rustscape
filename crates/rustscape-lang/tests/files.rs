@@ -274,3 +274,24 @@ fn setup_is_obsolete_with_advice() {
     let message = error_of("obsolete", &[("m.ssc", text)], "m", &[]);
     assert!(message.contains("m.ssc:5:"), "{message}");
 }
+
+#[test]
+fn files_of_other_tools_are_named_also_in_namespaces() {
+    let function = "function y = pump(x)\ny = x;\nend";
+    for (file, content) in
+        [("drives/pump.slx", ""), ("drives/motors/pump.sscp", ""), ("drives/pump.m", function)]
+    {
+        let (name, _) = file.rsplit_once('.').unwrap();
+        let text = user("", &name.replace('/', "."));
+        let message =
+            error_of("unknown-name", &[("user.ssc", &text), (file, content)], "user", &[]);
+        assert!(message.contains(file) && message.contains("docs/compatibility.md"), "{message}");
+    }
+    // The same holds for files on a disk.
+    let root = directory("foreign");
+    std::fs::create_dir_all(root.join("+drives")).unwrap();
+    std::fs::write(root.join("+drives/pump.slx"), "").unwrap();
+    std::fs::write(root.join("user.ssc"), user("", "drives.pump")).unwrap();
+    let message = text(&Project::new().root(root).model("user", &[]).unwrap_err());
+    assert!(message.contains("pump.slx") && message.contains("docs/compatibility.md"), "{message}");
+}
