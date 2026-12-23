@@ -99,7 +99,7 @@ pub(super) fn repmat(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed
     let old: Vec<usize> = (0..rank).map(|d| value.size(d)).collect();
     let dims: Vec<usize> =
         (0..rank).map(|d| old[d].saturating_mul(copies.get(d).copied().unwrap_or(1))).collect();
-    evaluator.reserve(&dims)?;
+    evaluator.reserve_copies(value, &dims)?;
     Ok(value.gather(dims.clone(), &select(&old, &dims, |d, i| i % old[d])))
 }
 

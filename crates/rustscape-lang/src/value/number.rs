@@ -9,6 +9,14 @@ pub(crate) fn from_size(size: usize) -> f64 {
     size as f64
 }
 
+/// The largest power of two that is not above the size of any number given,
+/// or one. Dividing by it keeps squares in range and does not round.
+pub(crate) fn magnitude(numbers: &[f64]) -> f64 {
+    let largest = numbers.iter().fold(0.0_f64, |largest, x| largest.max(x.abs()));
+    let power = largest.log2().floor().exp2();
+    if power.is_normal() { power } else { 1.0 }
+}
+
 /// A whole number as a size: negative numbers become zero, and sizes that
 /// cannot exist become the largest one. `None` unless it is a whole number.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

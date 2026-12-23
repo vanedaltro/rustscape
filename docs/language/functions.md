@@ -72,7 +72,7 @@ These names depend on time. They are allowed in equations, but not in constant e
 | `zeros` | `zeros(n), zeros(sizes...)` | Array of zeros | none | yes |
 | `ones` | `ones(n), ones(sizes...)` | Array of ones | none | yes |
 | `eye` | `eye(n), eye(rows, columns)` | Matrix with ones on the diagonal | none | yes |
-| `linspace` | `linspace(a, b), linspace(a, b, n)` | Row of n evenly spaced numbers, 100 unless given; the last is exactly b | common | no |
+| `linspace` | `linspace(a, b), linspace(a, b, n)` | Row of n evenly spaced numbers, 100 unless given; the last is exactly b; empty if n is less than 1 | common | no |
 | `logspace` | `logspace(a, b), logspace(a, b, n)` | Row of n powers of ten with evenly spaced exponents, 50 unless given; if b is pi, the last number is pi | none | no |
 | `meshgrid` | `[X, Y, Z] = meshgrid(x, y, z)` | Coordinates of a grid; x varies along rows and y along columns | same | no |
 | `ndgrid` | `[X1, X2, ...] = ndgrid(x1, x2, ...)` | Coordinates of a grid; the first varies along the first dimension | same | no |
@@ -115,8 +115,8 @@ These names depend on time. They are allowed in equations, but not in constant e
 | `uminus` | `uminus(a)` | The negative number, as -a | same | yes |
 | `abs` | `abs(x)` | Absolute value | same | yes, jumps |
 | `sign` | `sign(x)` | -1, 0 or 1 | any | yes, jumps |
-| `mod` | `mod(a, b)` | Remainder with the sign of b; a if b is 0 | common | yes, jumps; b must not be 0 |
-| `rem` | `rem(a, b)` | Remainder with the sign of a; NaN if b is 0 | common | no |
+| `mod` | `mod(a, b)` | Remainder with the sign of b; a if b is 0; 0 if a is a multiple of a fraction b apart from rounding | common | yes, jumps; b must not be 0 |
+| `rem` | `rem(a, b)` | Remainder with the sign of a; NaN if b is 0; 0 if a is a multiple of a fraction b apart from rounding | common | no |
 | `hypot` | `hypot(a, b)` | Square root of a^2 + b^2 without overflow | common | no |
 
 ## Rounding

@@ -13,7 +13,7 @@ impl Evaluator<'_> {
     ///
     /// The number of elements allows for rounding, so `0:0.1:0.3` has four
     /// elements and ends exactly at the last value. The step is one unless
-    /// given. Problems count the operands in source order.
+    /// given; units such as `m` and `deg` need one. Problems count the operands in source order.
     ///
     /// # Errors
     ///
@@ -30,7 +30,9 @@ impl Evaluator<'_> {
         self.comparable("make a range between", (0, end), &from.measure, &to.measure)?;
         let by = match step {
             Some(step) => bound(step, 1)?,
-            None if from.measure.is_dimensionless() => numeric(&1.0.into(), 1)?,
+            None if from.measure.is_dimensionless() && from.measure.unit().scale() == 1.0 => {
+                numeric(&1.0.into(), 1)?
+            }
             None => {
                 return Err(Problem::new("a range of quantities needs a step with a unit")
                     .on(0, format!("has unit {}", from.measure))

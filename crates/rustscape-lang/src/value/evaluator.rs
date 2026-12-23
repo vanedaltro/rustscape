@@ -77,6 +77,32 @@ impl<'a> Evaluator<'a> {
         Ok(dims.iter().product())
     }
 
+    /// Like [`Evaluator::reserve`], for copies of elements of `value`. Strings
+    /// need memory for each character.
+    pub(crate) fn reserve_copies(&self, value: &Value, dims: &[usize]) -> Result<usize, Problem> {
+        let count = self.reserve(dims)?;
+        if let Value::Strings(strings) = value {
+            let longest = strings.items().iter().map(String::len).max().unwrap_or(0);
+            if count.saturating_mul(longest) > self.limit {
+                return Err(Problem::new(format!(
+                    "an array of size {} of text with up to {longest} characters is above the \
+                     limit of {} characters",
+                    Sizes(dims),
+                    self.limit
+                )));
+            }
+        }
+        Ok(count)
+    }
+
+    /// Checks that a dimension, counted from zero, can exist.
+    pub(crate) fn check_dimension(dimension: usize) -> Result<(), Problem> {
+        if dimension < DIMENSION_LIMIT {
+            return Ok(());
+        }
+        Err(Problem::new(format!("an array has at most {DIMENSION_LIMIT} dimensions")))
+    }
+
     /// Checks the effort of an operation given as factors of a product.
     pub(crate) fn work(&self, factors: &[usize]) -> Result<(), Problem> {
         let steps = factors.iter().fold(1_u128, |steps, f| steps.saturating_mul(*f as u128));

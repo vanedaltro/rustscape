@@ -332,11 +332,32 @@ impl Evaluator<'_> {
         }
         self.reserve(&[a.size(1), b.size(1)])?;
         let (rows, columns) = (a.size(0), a.size(1));
-        self.work(&[rows, columns, rows.max(columns).saturating_add(b.size(1))])?;
+        self.work(&[rows, columns, rows.min(columns).saturating_add(b.size(1))])?;
         if rows == columns {
             return self.solve_square(a, b, sides.0);
         }
-        Ok(linear::least_squares(a, b))
+        Ok(self.least_squares(a, b, sides.0))
+    }
+
+    /// Solves a system that is not square, and warns if that leaves a choice
+    /// that its size does not explain.
+    pub(crate) fn least_squares(
+        &mut self,
+        a: &Array<f64>,
+        b: &Array<f64>,
+        operand: usize,
+    ) -> Array<f64> {
+        let (solution, rank) = linear::least_squares(a, b);
+        if rank < a.size(0).min(a.size(1)) {
+            self.warn(
+                Problem::warning(
+                    "the equations of this system depend on each other; one of many solutions is \
+                     used",
+                )
+                .on(operand, format!("has rank {rank}")),
+            );
+        }
+        solution
     }
 
     /// Solves a square system and warns if it is nearly singular.
@@ -349,7 +370,12 @@ impl Evaluator<'_> {
         let singular = || Problem::new("this matrix is singular").on(operand, "has no inverse");
         let factors = linear::Factors::new(a);
         let reciprocal = factors.reciprocal_condition(a).ok_or_else(singular)?;
-        if reciprocal < f64::EPSILON {
+        if a.items().iter().any(|value| !value.is_finite()) {
+            self.warn(
+                Problem::warning("this matrix contains numbers that are not finite")
+                    .on(operand, "contains infinity or NaN"),
+            );
+        } else if reciprocal.is_nan() || reciprocal < f64::EPSILON {
             self.warn(
                 Problem::warning("this matrix is nearly singular; the result may be inaccurate")
                     .on(operand, format!("has a reciprocal condition number of {reciprocal:.1e}")),
@@ -422,16 +448,21 @@ impl Evaluator<'_> {
         } else {
             base
         };
-        let mut result = linear::identity(size, size);
+        let mut result = None;
         while remaining > 0 {
             if remaining & 1 == 1 {
-                result = linear::multiply(&result, &square);
+                // Not starting from the identity keeps infinity times 0 away.
+                result = Some(match result {
+                    Some(result) => linear::multiply(&result, &square),
+                    None => square.clone(),
+                });
             }
             remaining >>= 1;
             if remaining > 0 {
                 square = linear::multiply(&square, &square);
             }
         }
+        let result = result.unwrap_or_else(|| linear::identity(size, size));
         Ok(real(rescale(result, factor), Measure::linear(unit)))
     }
 

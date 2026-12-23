@@ -13,12 +13,15 @@ pub struct Array<T> {
 
 impl<T> Array<T> {
     /// Creates an array, or `None` if the number of items is not the product
-    /// of the sizes or a size is above `u32::MAX`.
+    /// of the sizes, a size is above `u32::MAX`, or the sizes other than zero
+    /// have a product that cannot be represented.
     #[must_use]
     pub fn new(dims: Vec<usize>, items: Vec<T>) -> Option<Self> {
         let possible = dims.iter().all(|size| u32::try_from(*size).is_ok());
-        let count = dims.iter().try_fold(1_usize, |count, size| count.checked_mul(*size));
-        (possible && count == Some(items.len())).then(|| Self::build(dims, items))
+        // Parts of the product are needed even if there are no items.
+        let fits = dims.iter().try_fold(1_usize, |count, size| count.checked_mul((*size).max(1)));
+        (possible && fits.is_some() && dims.iter().product::<usize>() == items.len())
+            .then(|| Self::build(dims, items))
     }
 
     /// Creates an array whose sizes are known to fit.

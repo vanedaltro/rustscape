@@ -5,8 +5,8 @@ use super::linear;
 use crate::value::array::Array;
 use crate::value::data::Value;
 use crate::value::evaluator::Evaluator;
-use crate::value::linear::least_squares;
 use crate::value::measure::Quantity;
+use crate::value::number::magnitude;
 use crate::value::problem::Problem;
 
 type Computed = Result<Value, Problem>;
@@ -20,7 +20,9 @@ pub(super) fn polyval(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Compute
     }
     let points = call.pure(1)?;
     evaluator.work(&[coefficients.len(), points.len()])?;
-    let evaluate = |x: &f64| coefficients.items().iter().fold(0.0, |sum, c| sum * x + c);
+    // Starting from zero would multiply it by an infinite position.
+    let (first, rest) = coefficients.items().split_first().unwrap_or((&0.0, &[]));
+    let evaluate = |x: &f64| rest.iter().fold(*first, |sum, c| sum * x + c);
     Ok(linear(points.map(evaluate), unit))
 }
 
@@ -44,16 +46,24 @@ pub(super) fn polyfit(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Compute
     }
     evaluator.reserve(&[x.len(), count])?;
     evaluator.work(&[x.len(), count, count])?;
-    // One column for each power, the highest first.
+    // One column for each power, the highest first. Positions around one keep
+    // the columns similar in size.
+    let scale = magnitude(x.items());
     let mut columns = vec![vec![1.0; x.len()]];
     for _ in 0..degree {
         let last = &columns[columns.len() - 1];
-        columns.push(last.iter().zip(x.items()).map(|(power, x)| power * x).collect());
+        columns.push(last.iter().zip(x.items()).map(|(power, x)| power * (x / scale)).collect());
     }
     let items = columns.into_iter().rev().flatten().collect();
     let powers = Array::build(vec![x.len(), count], items);
-    let coefficients = least_squares(&powers, &Array::column(y.into_items()));
-    Ok(linear(Array::row(coefficients.into_items()), unit))
+    let solution = evaluator.least_squares(&powers, &Array::column(y.into_items()), 0);
+    let mut coefficients = solution.into_items();
+    let mut divisor = 1.0;
+    for coefficient in coefficients.iter_mut().rev() {
+        *coefficient /= divisor;
+        divisor *= scale;
+    }
+    Ok(linear(Array::row(coefficients), unit))
 }
 
 /// Straight lines between points in one dimension.

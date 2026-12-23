@@ -26,7 +26,7 @@ pub fn end(value: &Value, position: usize, count: usize) -> Value {
 
 /// How many positions a subscript can choose from.
 fn extent(dims: &[usize], position: usize, count: usize) -> usize {
-    if position + 1 < count {
+    if position < count.saturating_sub(1) {
         dims.get(position).copied().unwrap_or(1)
     } else {
         dims.iter().skip(position).product()
@@ -53,11 +53,11 @@ impl Evaluator<'_> {
         }
         if let ([subscript], [order]) = (subscripts, chosen.as_slice()) {
             let dims = linear_shape(value, subscript, order.len());
-            self.reserve(&dims)?;
+            self.reserve_copies(value, &dims)?;
             return Ok(value.gather(dims, order));
         }
         let dims: Vec<usize> = chosen.iter().map(Vec::len).collect();
-        let total = self.reserve(&dims)?;
+        let total = self.reserve_copies(value, &dims)?;
         let mut order = vec![0];
         let mut stride = 1;
         for (position, along) in chosen.iter().enumerate() {

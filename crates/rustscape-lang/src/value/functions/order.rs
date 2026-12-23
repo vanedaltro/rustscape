@@ -24,7 +24,7 @@ pub(super) fn max(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Several {
 /// The element that beats all others. NaN loses against every number.
 fn extreme(evaluator: &mut Evaluator<'_>, call: &Call<'_>, beats: fn(f64, f64) -> bool) -> Several {
     let wins = |a: f64, b: f64| beats(a, b) || (b.is_nan() && !a.is_nan());
-    if call.has(1) {
+    if call.len() == 2 || call.has(1) {
         if call.len() > 2 || call.outputs > 1 {
             return Err(Problem::new(format!(
                 "`{}` of two arrays has one result and no dimension",
@@ -46,7 +46,10 @@ fn extreme(evaluator: &mut Evaluator<'_>, call: &Call<'_>, beats: fn(f64, f64) -
         (line[best], from_size(best + 1))
     };
     let pairs = match call.along(2, values.working_dimension())? {
-        _ if values.is_empty() => Array::build(values.dims().to_vec(), Vec::new()),
+        Along::All if values.is_empty() => Array::build(vec![0, 0], Vec::new()),
+        Along::Dimension(dimension) if values.size(dimension) == 0 => {
+            Array::build(values.dims().to_vec(), Vec::new())
+        }
         Along::All => Array::scalar(best(values.items())),
         Along::Dimension(dimension) => {
             evaluator.along(&values, dimension, 1, |line, out| out.push(best(line)))?
@@ -105,7 +108,7 @@ pub(super) fn unique(_: &mut Evaluator<'_>, call: &Call<'_>) -> Several {
         }
         which[position] = from_size(different.len());
     }
-    let row = values.dims()[0] == 1 && values.is_matrix() && values.len() > 1;
+    let row = values.dims()[0] == 1 && values.is_matrix() && values.len() != 1;
     let different = if row {
         Array::row(different)
     } else if values.dims() == [0, 0] {

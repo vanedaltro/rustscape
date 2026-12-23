@@ -5,7 +5,7 @@
 //! with column pivoting, and one-sided Jacobi rotations.
 
 use super::array::Array;
-use super::number::from_size;
+use super::number::{from_size, magnitude};
 
 type Matrix = Array<f64>;
 
@@ -141,10 +141,12 @@ impl Factors {
 /// Minimises the residual of `a * x = b` for a matrix that is not square.
 ///
 /// If columns depend on each other, the solution has a zero for each column
-/// that is not needed.
-pub(crate) fn least_squares(a: &Matrix, b: &Matrix) -> Matrix {
+/// that is not needed. Also returns the number of columns that are.
+pub(crate) fn least_squares(a: &Matrix, b: &Matrix) -> (Matrix, usize) {
+    let unit = magnitude(a.items());
     let (rows, columns, sides) = (a.size(0), a.size(1), b.size(1));
-    let mut a: Vec<Vec<f64>> = (0..columns).map(|c| column(a, c).to_vec()).collect();
+    let mut a: Vec<Vec<f64>> =
+        (0..columns).map(|c| column(a, c).iter().map(|v| v / unit).collect()).collect();
     let mut b: Vec<Vec<f64>> = (0..sides).map(|c| column(b, c).to_vec()).collect();
     let mut order: Vec<usize> = (0..columns).collect();
     let mut rank = 0;
@@ -184,13 +186,13 @@ pub(crate) fn least_squares(a: &Matrix, b: &Matrix) -> Matrix {
     for (side, right) in b.iter_mut().enumerate() {
         for k in (0..rank).rev() {
             let value = right[k] / a[k][k];
-            items[order[k] + side * columns] = value;
+            items[order[k] + side * columns] = value / unit;
             for row in 0..k {
                 right[row] -= a[k][row] * value;
             }
         }
     }
-    Array::build(vec![columns, sides], items)
+    (Array::build(vec![columns, sides], items), rank)
 }
 
 /// Rounds of rotations after which the columns are orthogonal in practice.

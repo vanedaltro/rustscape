@@ -38,7 +38,8 @@ fn same(a: &Value, b: &Value) -> bool {
             } else if let (Ok(a), Ok(b)) = (strings(a, 0), strings(b, 1)) {
                 a == b
             } else {
-                false
+                // Nothing is nothing, whatever it might have contained.
+                a.is_empty() && a.dims() == b.dims()
             }
         }
     }

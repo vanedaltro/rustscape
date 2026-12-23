@@ -38,13 +38,26 @@ pub(super) fn sqrt(_: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
     Ok(linear(rescale(values.map(|x| x.sqrt()), unit.scale().sqrt()), Unit::si(half)))
 }
 
+/// The remainder with the sign of the first number.
+///
+/// It is exact, except that a multiple of a fraction such as 0.1, which is
+/// itself rounded, has no remainder.
+fn remainder(a: f64, b: f64) -> f64 {
+    let quotient = a / b;
+    let whole = quotient.round();
+    let multiple = b.fract() != 0.0
+        && whole != 0.0
+        && (quotient - whole).abs() <= f64::EPSILON * quotient.abs();
+    if multiple { 0.0 } else { a % b }
+}
+
 /// The remainder with the sign of the divisor; the first number if the divisor
-/// is zero. The remainder itself is exact.
+/// is zero.
 fn modulo(a: f64, b: f64) -> f64 {
     if b == 0.0 {
         return a;
     }
-    let remainder = a % b;
+    let remainder = remainder(a, b);
     if remainder != 0.0 && (remainder < 0.0) != (b < 0.0) { remainder + b } else { remainder }
 }
 
@@ -53,10 +66,9 @@ pub(super) fn modulus(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Compute
     Ok(linear(evaluator.zip(&a, &b, |a, b| modulo(*a, *b))?, unit))
 }
 
-/// The remainder with the sign of the first number.
 pub(super) fn rem(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
     let (a, b, unit) = call.linear_pair(evaluator)?;
-    Ok(linear(evaluator.zip(&a, &b, |a, b| a % b)?, unit))
+    Ok(linear(evaluator.zip(&a, &b, |a, b| remainder(*a, *b))?, unit))
 }
 
 pub(super) fn hypot(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {

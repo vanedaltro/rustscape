@@ -42,6 +42,7 @@ impl Evaluator<'_> {
     ///
     /// Fails if sizes, units or kinds do not fit.
     pub fn concatenate(&mut self, dimension: usize, parts: &[Value]) -> Result<Value, Problem> {
+        Self::check_dimension(dimension)?;
         let parts = self.harmonise(parts)?;
         self.join(dimension, &parts, |i| i)
     }
@@ -49,7 +50,11 @@ impl Evaluator<'_> {
     /// Converts all parts to one kind and unit: those of the first part that
     /// is not empty.
     fn harmonise(&mut self, parts: &[Value]) -> Result<Vec<Value>, Problem> {
-        let nothing = |value: &Value| value.dims() == [0, 0];
+        // Next to strings, empty text is an empty string and not nothing.
+        let strung = parts.iter().any(|part| matches!(part, Value::Strings(_)));
+        let nothing = |value: &Value| {
+            value.dims() == [0, 0] && !(strung && matches!(value, Value::Characters(_)))
+        };
         let kind = |value: &Value| match value {
             Value::Real(_) | Value::Logical(_) => 0,
             Value::Characters(_) | Value::Strings(_) => 1,

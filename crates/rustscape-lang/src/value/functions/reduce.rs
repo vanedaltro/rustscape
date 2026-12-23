@@ -1,5 +1,7 @@
 //! Functions that combine the elements along a dimension.
 
+use rustscape_units::Unit;
+
 use super::arguments::{Along, Call};
 use super::linear;
 use crate::value::array::Array;
@@ -34,12 +36,17 @@ fn total(line: &[f64]) -> f64 {
     line.iter().fold(0.0, |sum, value| sum + value)
 }
 
-pub(super) fn sum(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
+/// Numbers to add up. The sum of temperatures is hardly ever what was meant.
+fn terms(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Result<(Array<f64>, Unit), Problem> {
     let quantity = call.quantity(0)?;
     if quantity.measure.is_point() {
         evaluator.warn_kelvin(&quantity.measure, 0);
     }
-    let (values, unit) = quantity.linear();
+    Ok(quantity.linear())
+}
+
+pub(super) fn sum(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
+    let (values, unit) = terms(evaluator, call)?;
     Ok(linear(reduce(evaluator, call, &values, total)?, unit))
 }
 
@@ -101,7 +108,7 @@ fn running(
 }
 
 pub(super) fn cumsum(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
-    let (values, unit) = call.linear(0)?;
+    let (values, unit) = terms(evaluator, call)?;
     Ok(linear(running(evaluator, call, &values, 0.0, |a, b| a + b)?, unit))
 }
 
@@ -112,7 +119,7 @@ pub(super) fn cumprod(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Compute
 
 /// Sums over a window that moves along a dimension and is cut off at the ends.
 pub(super) fn movsum(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
-    let (values, unit) = call.linear(0)?;
+    let (values, unit) = terms(evaluator, call)?;
     let window = call.pure(1)?;
     let expected = || call.wrong(1, "a positive whole number, or two that are not negative");
     let whole: Vec<usize> = window
@@ -150,11 +157,10 @@ pub(super) fn diff(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
     let longest = values.dims().iter().sum::<usize>();
     evaluator.work(&[values.len(), usize::try_from(times).unwrap_or(usize::MAX).min(longest)])?;
     for _ in 0..times {
-        if values.is_empty() {
-            break;
-        }
         let dimension = given.unwrap_or_else(|| values.working_dimension());
-        let length = values.size(dimension) - 1;
+        let Some(length) = values.size(dimension).checked_sub(1) else {
+            break;
+        };
         values = evaluator.along(&values, dimension, length, |line, out| {
             out.extend(line.windows(2).map(|pair| pair[1] - pair[0]));
         })?;

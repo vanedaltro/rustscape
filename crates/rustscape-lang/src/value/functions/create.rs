@@ -60,7 +60,13 @@ pub(super) fn eps(_: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
     }
     Ok(Value::number(call.pure(0)?.map(|x| {
         let size = x.abs();
-        if size.is_finite() { size.next_up() - size } else { f64::NAN }
+        if size == f64::MAX {
+            size - size.next_down()
+        } else if size.is_finite() {
+            size.next_up() - size
+        } else {
+            f64::NAN
+        }
     })))
 }
 
@@ -73,29 +79,32 @@ pub(super) fn eye(evaluator: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
     Ok(Value::number(identity(rows, columns)))
 }
 
-/// Number of points; at least one, because the last value is always there.
+/// Number of points; a negative number counts as zero.
 fn points(call: &Call<'_>, default: usize) -> Result<usize, Problem> {
     if call.len() < 3 {
         return Ok(default);
     }
     let count = call.number(2)?;
     to_size(count.floor())
-        .map(|count| count.max(1))
         .ok_or_else(|| call.wrong(2, "a finite number").on(2, format!("is {count}")))
 }
 
 /// Evenly spaced numbers that end exactly at the last one.
 fn spaced(first: f64, last: f64, count: usize) -> Vec<f64> {
     let gaps = from_size(count.saturating_sub(1));
+    let width = last - first;
+    // Whole numbers stay whole if the division comes last.
+    let direct = (width * gaps).is_finite();
     (0..count)
         .map(|i| {
             let i = from_size(i);
             if i == gaps {
                 last
-            } else if first == last {
+            } else if i == 0.0 || first == last {
                 first
+            } else if direct {
+                first + i * width / gaps
             } else {
-                // Scaled first, so that a wide interval cannot overflow.
                 first * ((gaps - i) / gaps) + last * (i / gaps)
             }
         })
@@ -147,10 +156,10 @@ fn grid(
     for i in 0..rank {
         dims[place(i)] = axis(i).len();
     }
-    evaluator.reserve(&dims)?;
-    let count: usize = dims.iter().product();
+    let count = evaluator.reserve(&dims)?;
     let mut results = Vec::with_capacity(call.outputs);
     for output in 0..call.outputs {
+        evaluator.reserve_copies(axis(output), &dims)?;
         let dimension = place(output);
         let stride: usize = dims[..dimension].iter().product();
         let order: Vec<usize> = (0..count).map(|i| i / stride % dims[dimension]).collect();

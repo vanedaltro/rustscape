@@ -113,6 +113,11 @@ impl Quantity {
         if self.measure.same_scale(target) {
             return self.values.clone();
         }
+        if !self.measure.is_point() && !target.is_point() {
+            return self
+                .values
+                .map(change_of_scale(self.measure.unit.scale(), target.unit.scale()));
+        }
         self.values.map(|value| {
             let si = self.measure.unit.to_si(*value, self.measure.temperature);
             target.unit.from_si(si, target.temperature)
@@ -126,6 +131,23 @@ impl Quantity {
         } else {
             (self.values, self.measure.unit)
         }
+    }
+}
+
+/// Converts numbers between units that differ by a factor.
+///
+/// Scales such as 0.01 are not exact, but most ratios are meant to be whole.
+/// Using the whole ratio makes 7 `cm` exactly 70 `mm` and 0.07 `m`.
+fn change_of_scale(from: f64, to: f64) -> impl Fn(&f64) -> f64 {
+    let whole = |ratio: f64| {
+        let near = ratio.round();
+        (near >= 1.0 && (ratio - near).abs() <= 4.0 * f64::EPSILON * near).then_some(near)
+    };
+    let (up, down) = (whole(from / to), whole(to / from));
+    move |value| match (up, down) {
+        (Some(factor), _) => value * factor,
+        (_, Some(divisor)) => value / divisor,
+        _ => value * from / to,
     }
 }
 
@@ -313,6 +335,9 @@ impl Evaluator<'_> {
             _ => {
                 if a.is_point() {
                     self.warn_kelvin(&a, 0);
+                } else if a.is_interval() {
+                    // A difference minus a temperature has no meaning.
+                    self.warn_kelvin(&b, 1);
                 }
                 (
                     left.to_si(),
