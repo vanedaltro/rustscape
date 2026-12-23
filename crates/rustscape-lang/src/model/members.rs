@@ -4,8 +4,9 @@
 //! so on, because each can have another initial value and another equation.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
-use rustscape_ir::{Diagnostic, Expr, ExprKind, Origin, Priority};
+use rustscape_ir::{BinaryOp, Diagnostic, Expr, ExprKind, Origin, Priority};
 use rustscape_units::{Temperature, Unit};
 
 use super::changes::same_kind;
@@ -14,7 +15,7 @@ use super::plan::{Parameter, Variable, VariableClass};
 use super::report::Outcome;
 use super::scope::{Binding, element_names};
 use super::session::GivenValue;
-use super::term::{Needs, Run, Term, Varies, sizes};
+use super::term::{Needs, Run, Term, Varies, quantity, sizes};
 use crate::spelling::closest;
 use crate::syntax::Span;
 use crate::syntax::ast::{self, MemberClass};
@@ -83,7 +84,10 @@ impl<'p> Elaborator<'_, 'p> {
         let relative = self.entries[id].attributes.relative;
         let declared = self.declared_value(declaration)?;
         let (mut default, span) = self.changed_value(id, declared)?;
-        let Some(value) = default.known.as_mut().filter(|_| default.varies == Varies::Never) else {
+        if relative {
+            default = self.difference(default, span);
+        }
+        let Some(value) = default.known.clone().filter(|_| default.varies == Varies::Never) else {
             let message = "a parameter may depend only on other parameters of its component";
             return Err(self.fail(
                 "not-fixed",
@@ -92,10 +96,6 @@ impl<'p> Elaborator<'_, 'p> {
                 format!("is {}", default.describe()),
             ));
         };
-        if relative {
-            make_relative(value);
-        }
-        let value = value.clone();
         if default.is_constant() {
             default.run = None;
         }
@@ -229,14 +229,30 @@ impl<'p> Elaborator<'_, 'p> {
         );
         let _ = self.evaluator.commensurate("set", (0, 1), points.0, points.1);
         self.warnings(*span, &[at.clone(), given.origin.clone()]);
-        let mut known = given.known.clone();
-        if relative && let Some(known) = &mut known {
-            make_relative(known);
-        }
+        let known = given.known.clone();
+        let known = if relative { known.map(as_difference) } else { known };
         Ok(known.map(|known| match known.to_quantity() {
             Some(quantity) => Value::Real(quantity),
             None => known,
         }))
+    }
+
+    /// Reads temperatures as differences, for `Conversion = relative`.
+    pub fn difference(&mut self, term: Term, span: Span) -> Term {
+        match (&term.known, &term.run) {
+            (Some(Value::Real(found)), _) if found.measure.unit().offset() != 0.0 => {
+                // Branches of a conditional may have other units, so that the
+                // parameters behind the value cannot stay adjustable.
+                self.settle(&term.needs);
+                let known = term.known.map(as_difference);
+                Term { known, run: None, ..term }
+            }
+            (None, Some(run)) => {
+                let run = on_linear_scale(Run::clone(run), &self.origin(span));
+                Term { run: Some(Rc::new(run)), ..term }
+            }
+            _ => term,
+        }
     }
 
     fn intermediate(&mut self, id: usize, declaration: &Declaration<'p>) -> Outcome<Term> {
@@ -258,10 +274,13 @@ impl<'p> Elaborator<'_, 'p> {
             Some(term) => term,
             None => self.inferred(id, declaration)?,
         };
+        let relative = self.entries[id].attributes.relative;
+        let term = if relative { self.difference(term, span) } else { term };
         if term.varies != Varies::Never {
             let message = "an initial value may depend only on parameters";
             return Err(self.fail("not-fixed", span, message, format!("is {}", term.describe())));
         }
+        let enumeration = self.enumeration_of(&term);
         let run = self.run(&term, span)?;
         let (mut values, unit) = Run::clone(&run).into_numbers(&self.origin(span));
         let mut priority = wanted.priority.unwrap_or(Priority::None);
@@ -280,7 +299,11 @@ impl<'p> Elaborator<'_, 'p> {
                         );
                     return Err(self.report(error));
                 }
-                values = Array::build(dims, items);
+                let mut given = Run { items: Array::build(dims, items), unit: Some(found) };
+                if relative {
+                    given = on_linear_scale(given, &target.origin);
+                }
+                values = given.items;
                 start = true;
             }
             priority = target.priority.unwrap_or(priority);
@@ -290,7 +313,11 @@ impl<'p> Elaborator<'_, 'p> {
             _ if self.entries[id].attributes.event => VariableClass::Discrete,
             _ => VariableClass::Continuous,
         };
-        let limit = |limit: Option<(f64, Unit)>, open: f64| limit.map_or(open, |(value, _)| value);
+        // Limits and typical sizes are differences too.
+        let shift = |unit: &Unit| if relative { unit.offset() } else { 0.0 };
+        let limit = |limit: Option<(f64, Unit)>, open: f64| {
+            limit.map_or(open, |(value, unit)| value - shift(&unit))
+        };
         let bounds = (wanted.lower.is_some() || wanted.upper.is_some()).then(|| {
             (
                 limit(wanted.lower.clone(), f64::NEG_INFINITY),
@@ -314,13 +341,20 @@ impl<'p> Elaborator<'_, 'p> {
                 class: kind,
                 initial:
                     (start || kind != VariableClass::Continuous).then(|| (value.clone(), priority)),
-                nominal: wanted.nominal.as_ref().map(|(value, _)| *value),
+                nominal: wanted.nominal.as_ref().map(|(value, unit)| value - shift(unit)),
                 bounds,
                 origin: origin.clone(),
             }));
         }
         let run = Run { items: Array::build(values.dims().to_vec(), items), unit: Some(unit) };
         let discrete = kind == VariableClass::Discrete;
+        if let Some(enumeration) = enumeration.filter(|_| discrete) {
+            for item in run.items.items() {
+                if let ExprKind::Variable(id) = item.kind() {
+                    self.enumerated.insert(id.index(), Arc::clone(&enumeration));
+                }
+            }
+        }
         Ok(Term::running(run, if discrete { Varies::AtEvents } else { Varies::Always }))
     }
 
@@ -395,7 +429,12 @@ impl<'p> Elaborator<'_, 'p> {
         let term = self.expr(expr)?;
         let value = self.known(&term, expr.span)?;
         let number = value.to_quantity().filter(|_| value.is_scalar());
-        number.map(|q| (q.to_si().items()[0], q.measure.unit().clone())).ok_or_else(|| {
+        // A difference has no offset any more.
+        let unit = |q: &Quantity| match q.measure.unit() {
+            unit if q.measure.is_point() || unit.offset() == 0.0 => unit.clone(),
+            unit => Unit::si(unit.dimension()),
+        };
+        number.map(|q| (q.to_si().items()[0], unit(&q))).ok_or_else(|| {
             let label = format!("is {}", value.describe());
             self.fail("type-mismatch", expr.span, "expected a single number", label)
         })
@@ -433,9 +472,28 @@ impl<'p> Elaborator<'_, 'p> {
     }
 }
 
-/// Reads a temperature as a difference: 10 `degC` is 10 `K`.
-pub(super) fn make_relative(value: &mut Value) {
-    if let Value::Real(Quantity { measure, .. }) = value {
-        *measure = Measure::linear(measure.unit().clone());
+/// Reads temperatures as differences: 10 `degC` is 10 `K`.
+fn as_difference(value: Value) -> Value {
+    let Value::Real(quantity) = &value else { return value };
+    let unit = quantity.measure.unit();
+    if unit.offset() == 0.0 {
+        return value;
     }
+    let values = quantity.values.map(|value| value * unit.scale());
+    Value::quantity(values, Unit::si(unit.dimension()))
+}
+
+/// The same for values that are not known yet.
+pub(super) fn on_linear_scale(run: Run, origin: &Origin) -> Run {
+    let Some(unit) = run.unit.as_ref().filter(|unit| unit.offset() != 0.0) else { return run };
+    let base = Unit::si(unit.dimension());
+    let items = run.items.map(|item| {
+        if let ExprKind::Quantity(value, _) = item.kind() {
+            return quantity(value - unit.offset(), &base, origin);
+        }
+        let zero = quantity(unit.offset(), &base, origin);
+        let kind = ExprKind::Binary(BinaryOp::Subtract, item.clone(), zero);
+        Expr::new(kind, origin.clone())
+    });
+    Run { items, unit: Some(base) }
 }

@@ -302,6 +302,9 @@ impl<'p> Elaborator<'_, 'p> {
             matches!(operator, value::BinaryOperator::ShortAnd | value::BinaryOperator::ShortOr);
         if !short {
             let operands = self.operands([left, right])?;
+            if matches!(name, "eq" | "ne" | "lt" | "le" | "gt" | "ge") {
+                self.check_members(&operands)?;
+            }
             return self.apply(name, &operands, span, |evaluator, values| {
                 evaluator.binary(operator, &values[0], &values[1])
             });

@@ -101,6 +101,8 @@ pub(super) struct Compiled {
 pub(super) struct Member {
     pub class: MemberClass,
     pub access: Access,
+    /// Whether it reads temperatures as differences.
+    pub relative: bool,
     /// Where it is declared.
     pub origin: Origin,
     /// Its value in terms of its own component.

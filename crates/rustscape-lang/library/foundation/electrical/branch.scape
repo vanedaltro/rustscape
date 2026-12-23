@@ -9,8 +9,8 @@ component (Hidden = true) branch
   end
 
   variables
-    i = {0, 'A'};   % Current
-    v = {0, 'V'};   % Voltage
+    v = {0, 'V'};   % Voltage of p above n
+    i = {0, 'A'};   % Current from p to n
   end
 
   branches

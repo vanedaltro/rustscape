@@ -90,7 +90,7 @@ Members may be used before they are declared, in any order.
 
 A value may be an array, as in `{[1, 2, 3], 'm'}`. In results the elements have names of their own: `x(1)`, or `x(2,1)` in a matrix.
 
-Temperatures in `degC` and `degF` are absolute, so `{20, 'degC'}` is 293.15 K. A parameter section with `Conversion = relative` reads them as differences.
+Temperatures in `degC` and `degF` are absolute, so `{20, 'degC'}` is 293.15 K. A section of parameters, variables or signals with `Conversion = relative` reads them as differences, so `{20, 'degC'}` is 20 K. This holds for values, limits and typical sizes, whether they come from the declaration, a parent or the user.
 
 ### Parameters
 
@@ -442,7 +442,7 @@ enumeration position
 end
 ```
 
-A member is written `position.half`. It equals only itself, and members of different enumerations cannot be mixed. Each has a whole number, which `double` gives and `position(5)` turns back. Without `=`, it is one more than that of the member before, starting at zero. Members with the same number are the same.
+A member is written `position.half`. It equals only itself, and members of different enumerations cannot be mixed. Each has a whole number, which `double` gives and `position(5)` turns back. Without `=`, it is one more than that of the member before, starting at zero. Members with the same number are the same. An event variable that starts with a member can only be given members of the same enumeration.
 
 In Simscape files an enumeration is a class `position < int32` in a file `position.m`. Both forms mean the same. A wrong name gives an error with the nearest right one.
 

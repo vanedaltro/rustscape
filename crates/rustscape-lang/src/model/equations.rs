@@ -205,8 +205,12 @@ fn placed(expr: &Expr, origin: &Origin) -> Expr {
 /// One equation that holds the first if the condition is true, else the second.
 fn choose(condition: &Expr, yes: Scalar, no: &Scalar) -> Scalar {
     let node = |kind| Expr::new(kind, yes.origin.clone());
-    let select =
-        |yes: &Expr, no: &Expr| node(ExprKind::Select(condition.clone(), yes.clone(), no.clone()));
+    let select = |yes: &Expr, no: &Expr| match (yes.kind(), no.kind()) {
+        // A variable on one side of all branches stays one that can be seen,
+        // which initial equations for event variables need.
+        (ExprKind::Variable(a), ExprKind::Variable(b)) if a == b => yes.clone(),
+        _ => node(ExprKind::Select(condition.clone(), yes.clone(), no.clone())),
+    };
     if yes.unit.is_commensurate(&no.unit) {
         let (left, right) = (select(&yes.left, &no.left), select(&yes.right, &no.right));
         return Scalar { left, right, unit: yes.unit, origin: yes.origin };

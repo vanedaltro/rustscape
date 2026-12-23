@@ -9,8 +9,8 @@ component (Hidden = true) branch
   end
 
   variables
-    t = {0, 'N*m'};     % Torque
-    w = {0, 'rad/s'};   % Angular velocity
+    w = {0, 'rad/s'};   % Speed of R relative to C
+    t = {0, 'N*m'};     % Torque from R to C
   end
 
   branches

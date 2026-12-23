@@ -308,6 +308,41 @@ impl<'p> Elaborator<'_, 'p> {
         Err(self.report(error.help(help)))
     }
 
+    /// The enumeration whose members a term holds, as far as that is known:
+    /// expressions contain only their numbers.
+    pub fn enumeration_of(&self, term: &Term) -> Option<Arc<str>> {
+        if let Some(known) = &term.known {
+            let Value::Members(members) = known else { return None };
+            return members.items().first().map(|member| Arc::clone(&member.enumeration));
+        }
+        let of = |item: &Expr| match item.kind() {
+            ExprKind::Variable(id) => self.enumerated.get(&id.index()),
+            _ => None,
+        };
+        let items = term.run.as_ref()?.items.items();
+        let first = of(items.first()?)?;
+        items.iter().all(|item| of(item) == Some(first)).then(|| Arc::clone(first))
+    }
+
+    /// Refuses to compare members of different enumerations if one of them is
+    /// in an event variable. The evaluator does so for known values.
+    pub fn check_members(&mut self, operands: &[Operand]) -> Outcome {
+        let [left, right] = operands else { return Ok(()) };
+        if left.term.known.is_some() && right.term.known.is_some() {
+            return Ok(());
+        }
+        let kinds = (self.enumeration_of(&left.term), self.enumeration_of(&right.term));
+        let (Some(a), Some(b)) = kinds else { return Ok(()) };
+        if a == b {
+            return Ok(());
+        }
+        let message = "cannot compare members of different enumerations";
+        let error = Diagnostic::error("invalid-value", message)
+            .at(&left.origin, format!("is a member of `{a}`"))
+            .at(&right.origin, format!("is a member of `{b}`"));
+        Err(self.report(error))
+    }
+
     /// `kind(number)`
     pub fn enumeration_value(
         &mut self,

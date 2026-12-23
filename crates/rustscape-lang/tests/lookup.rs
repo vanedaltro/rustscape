@@ -188,9 +188,11 @@ fn scattered_data_use_a_triangulation() {
          equations
            y == scatteredlookup([0, 2, 0, 0, 1], [0, 0, 2, 0, 1], [0, 0, 0, 2, 1], [1, 3, 5, 7, 9], 0.25, 0.5, 0.75);
          end";
-    // 1 + x + 2y + 3z at all five points but the last, which has 9 instead of 7.
-    let value = value_at(space, 0.0);
-    assert!(value > 1.0 && value < 9.0, "{value}");
+    // The last point lies inside of the sphere through the others, so every
+    // tetrahedron has it as a corner. The one around the query leaves out the
+    // second point. Its corners have the weights 0.375, 0.125, 0.25 and 0.25.
+    let expected = 0.375 * 1.0 + 0.125 * 5.0 + 0.25 * 7.0 + 0.25 * 9.0;
+    close(value_at(space, 0.0), expected, 1e-9);
 }
 
 #[test]
@@ -213,7 +215,11 @@ fn a_query_outside_of_the_data_stops_the_run() {
            y == scatteredlookup(xs, ys, data, {{1, 'm/s'}}*time, {{1, 'm'}}, extrapolation = error);
          end"
     );
-    failure(&model(&sections), 9.0);
+    let message = failure(&model(&sections), 9.0);
+    // At y = 1, the edge from (4, 0) to (5, 5) lies at x = 4.2.
+    for part in ["m.scape:11:", "coordinate 1 is 4.2", "coordinate 2 is 1 ", "covers 0 to 5"] {
+        assert!(message.contains(part), "no `{part}` in {message}");
+    }
 }
 
 #[test]

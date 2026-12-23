@@ -35,7 +35,7 @@ component sampler
 end
 ```
 
-The declared value is the value at the start. It may depend on parameters. An event variable can be a number with or without a unit, a truth value, a member of an enumeration, or an array of one of these. Of a member, the variable keeps only the number.
+The declared value is the value at the start. It may depend on parameters. An event variable can be a number with or without a unit, a truth value, a member of an enumeration, or an array of one of these. A variable for members of an enumeration accepts only members of that enumeration; in results and in arithmetic it is their number.
 
 An initial equation `n == value` also sets an event variable at the start. There, `value` can use other variables, as in `tripped == (i > limit)`. If the event variable is on the right and another variable on the left, the equation gives a value to that other variable.
 

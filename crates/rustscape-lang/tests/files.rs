@@ -153,6 +153,14 @@ fn missing_library_items_are_named() {
     let import = import.replace("components", "nodes");
     let message = error_of("not-available", &[("user.ssc", &import)], "user", &[]);
     assert!(message.contains("`foundation.thermal` is not available yet"), "{message}");
+
+    let user = self::user("import foundation.electrical.elements.*;", "memristor");
+    let message = error_of("unknown-name", &[("user.ssc", &user)], "user", &[]);
+    assert!(
+        message.contains("`foundation.electrical.elements.memristor`")
+            && message.contains("not available yet"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -260,4 +268,9 @@ fn setup_is_obsolete_with_advice() {
     assert!(with("if R < 0, error('no'); end").contains("assert"));
     assert!(with("x = 3;").contains("initial targets"));
     assert!(with("R = 2;").contains("function"));
+
+    // At the start of a line, a function usually begins a new definition.
+    let text = "component m\nparameters\n R = 1;\nend\nfunction setup\n R = 2;\nend\nend\n";
+    let message = error_of("obsolete", &[("m.ssc", text)], "m", &[]);
+    assert!(message.contains("m.ssc:5:"), "{message}");
 }

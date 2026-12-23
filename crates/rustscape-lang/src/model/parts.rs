@@ -11,7 +11,7 @@ use super::elaborate::{Declaration, Elaborator};
 use super::index;
 use super::plan;
 use super::report::{Outcome, Reported};
-use super::scope::{Binding, Compiled, Part, Parts, element_names};
+use super::scope::{Binding, Compiled, Member, Part, Parts, element_names};
 use super::session::{Given, GivenValue};
 use super::term::{Run, Term, Varies, sizes};
 use crate::spelling::closest;
@@ -417,18 +417,26 @@ impl<'p> Elaborator<'_, 'p> {
                     let label = format!("is {}", value.describe());
                     return Err(self.fail("not-fixed", *span, message, label));
                 }
-                let run = self.run(value, *span)?;
+                let mut value = value.clone();
+                if member.relative {
+                    value = self.difference(value, *span);
+                }
+                let run = self.run(&value, *span)?;
                 let (items, _) = Run::clone(&run).into_numbers(&self.origin(*span));
                 let names = element_names(name, items.dims());
                 child.values.extend(names.into_iter().zip(items.into_items()));
                 Ok(())
             }
             MemberClass::Variables => {
-                self.set_ranges(child, name, setting, term)?;
+                self.set_ranges(child, name, setting, member)?;
                 let dims = term.dims().to_vec();
                 let mut values = vec![None; dims.iter().product()];
                 if let Some((value, span)) = &setting.value {
-                    let (items, dims) = self.initial_values(value, *span, term)?;
+                    let mut value = value.clone();
+                    if member.relative && value.varies == Varies::Never {
+                        value = self.difference(value, *span);
+                    }
+                    let (items, dims) = self.initial_values(&value, *span, term)?;
                     debug_assert_eq!(dims, term.dims());
                     values = items.into_iter().map(Some).collect();
                 }
@@ -456,8 +464,9 @@ impl<'p> Elaborator<'_, 'p> {
         child: &mut plan::Child,
         name: &str,
         setting: &Setting,
-        declared: &Term,
+        member: &Member,
     ) -> Outcome {
+        let Binding::Value(declared) = &member.binding else { return Err(Reported) };
         let wanted = declared.run.as_ref().and_then(|run| run.unit.clone());
         let wanted = wanted.unwrap_or_else(Unit::one);
         for (_, unit, span) in setting.ranges.iter().flatten() {
@@ -468,7 +477,9 @@ impl<'p> Elaborator<'_, 'p> {
             }
         }
         if setting.ranges.iter().any(Option::is_some) {
-            let range = setting.ranges.each_ref().map(|r| r.as_ref().map(|(value, ..)| *value));
+            let shift = |unit: &Unit| if member.relative { unit.offset() } else { 0.0 };
+            let range = setting.ranges.each_ref();
+            let range = range.map(|r| r.as_ref().map(|(value, unit, _)| value - shift(unit)));
             let names = element_names(name, declared.dims());
             child.ranges.extend(names.into_iter().map(|name| (name, range)));
         }

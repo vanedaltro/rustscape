@@ -370,8 +370,18 @@ impl Index {
         let imported = source.ast.imports.iter().filter(|import| !import.wildcard);
         let imported = imported.filter_map(|i| i.alias.as_ref().or(i.path.names.last()));
         let candidates = imported.map(|name| name.text.as_str()).chain(self.children(""));
-        match closest(text, candidates) {
-            Some(near) => error.help(format!("did you mean `{near}`?")),
+        if let Some(near) = closest(text, candidates) {
+            return error.help(format!("did you mean `{near}`?"));
+        }
+        // It may be something that the library should supply.
+        let library = source.ast.imports.iter().filter(|import| import.wildcard).find(|import| {
+            import.path.names.first().is_some_and(|name| name.text == foundation::ROOT)
+        });
+        match library {
+            Some(import) => {
+                let path = import.path.text();
+                error.help(format!("if it is `{path}.{text}`, that is not available yet"))
+            }
             None => error,
         }
     }

@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use rustscape_ir::{Diagnostic, Expr, Origin, Severity};
 
@@ -132,6 +133,8 @@ pub(super) struct Elaborator<'s, 'p> {
     pub generated: usize,
     /// Which clause or chart assigns each event variable.
     pub writers: Writers,
+    /// Event variables that hold members of an enumeration, with its name.
+    pub enumerated: HashMap<usize, Arc<str>>,
     /// What components of the chain say about members of their bases.
     pub changes: Vec<Change<'p>>,
     rounds: usize,
@@ -213,6 +216,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             inlined: 0,
             generated: 0,
             writers: Writers::new(),
+            enumerated: HashMap::new(),
             changes: Vec::new(),
             rounds: 0,
         }
@@ -804,6 +808,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             let member = Member {
                 class: entry.class,
                 access: entry.attributes.access,
+                relative: entry.attributes.relative,
                 origin: source.parse.origin(entry.declarations[0].span),
                 binding: exposed(binding),
             };
@@ -817,6 +822,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             members.entry((*name).to_owned()).or_insert(Member {
                 class: MemberClass::Intermediates,
                 access: Access::Public,
+                relative: false,
                 origin: origin.clone(),
                 binding: Binding::Value(term),
             });

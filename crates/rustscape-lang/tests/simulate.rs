@@ -8,7 +8,7 @@ use std::time::Instant;
 use rustscape_compile::{Options, compile};
 use rustscape_ir::{ComponentBuilder, Expr, Model};
 use rustscape_solve::Simulator;
-use support::models::{close, model_of, project, text, values};
+use support::models::{close, model, model_of, project, text, values};
 
 #[path = "../../rustscape-ir/tests/common/mod.rs"]
 mod parts;
@@ -316,4 +316,19 @@ fn time_to_build_a_ladder_grows_about_linearly() {
     }
     assert!(times[1].0 < 40.0 * times[0].0.max(1e-3), "{times:?}");
     assert!(times[1].1 < 40.0 * times[0].1.max(1e-3), "{times:?}");
+}
+
+#[test]
+fn values_that_are_used_twice_do_not_double_the_work() {
+    // Each link uses the one before twice. Following every use would take
+    // 2^100 steps.
+    let links: Vec<String> =
+        (1..=100).map(|k| format!("p{k} = (p{} + p{0})/2;\n", k - 1)).collect();
+    let links = links.concat();
+    let model = model(&format!(
+        "variables\n x = 0;\n y = 0;\n end
+         intermediates\n p0 = x;\n {links} end
+         equations\n x == time/{{1, 's'}};\n y == p100;\n end"
+    ));
+    close(values(&model, 2.0, &["y"])[0], 2.0, 1e-9);
 }

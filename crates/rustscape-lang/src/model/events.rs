@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use rustscape_ir::{BinaryOp, Expr, ExprKind, Origin, Trigger, UnaryOp};
+use rustscape_ir::{BinaryOp, Diagnostic, Expr, ExprKind, Origin, Trigger, UnaryOp};
 
 use super::elaborate::Elaborator;
 use super::lowering::{Call, Operand};
@@ -154,16 +154,19 @@ impl<'p> Elaborator<'_, 'p> {
             }
         }
         plan.initial_equations = others;
+        // The clause that changes each event variable; there is only one.
+        let mut changing: HashMap<usize, usize> = HashMap::new();
+        for (position, clause) in plan.events.iter().enumerate() {
+            for (target, _) in clause.cases.iter().flat_map(|(_, updates)| updates) {
+                changing.extend(held_by(target).map(|id| (id, position)));
+            }
+        }
         let mut free = Updates::new();
         let mut place = None;
         let mut first: HashMap<usize, Origin> = HashMap::new();
         for (id, update, origin) in starts {
-            let changes =
-                |updates: &Updates| updates.iter().any(|(target, _)| held_by(target) == Some(id));
-            let clauses = &mut self.plan.events;
-            let clause = clauses
-                .iter_mut()
-                .find(|clause| clause.cases.iter().any(|(_, updates)| changes(updates)));
+            let position = changing.get(&id);
+            let clause = position.and_then(|position| self.plan.events.get_mut(*position));
             let other = match &clause {
                 Some(clause) if clause.cases.iter().any(|(trigger, _)| at_start(trigger)) => {
                     let own = matches!(&clause.cases[0], (Trigger::Start, _)) && clause.led;
@@ -395,6 +398,7 @@ impl<'p> Elaborator<'_, 'p> {
         updates: &mut Updates,
     ) -> Outcome {
         let places = [self.origin(at), self.origin(span)];
+        self.check_kept_members(target, value, &places)?;
         let variables = self.run(target, at)?;
         let run = self.run(value, span)?;
         let (values, unit) = super::term::Run::clone(&run).into_numbers(&places[1]);
@@ -419,6 +423,24 @@ impl<'p> Elaborator<'_, 'p> {
             updates.push((variable.clone(), value.clone()));
         }
         Ok(())
+    }
+
+    /// Checks that a variable for members of an enumeration gets one of them,
+    /// as far as that is known.
+    fn check_kept_members(&mut self, target: &Term, value: &Term, places: &[Origin; 2]) -> Outcome {
+        let Some(wanted) = self.enumeration_of(target) else { return Ok(()) };
+        let found = self.enumeration_of(value);
+        if found.as_ref() == Some(&wanted) || found.is_none() && value.known.is_none() {
+            return Ok(());
+        }
+        let label = match found {
+            Some(found) => format!("is a member of `{found}`"),
+            None => format!("is {}", value.describe()),
+        };
+        let error = Diagnostic::error("type-mismatch", "an event variable keeps its enumeration")
+            .at(&places[1], label)
+            .at(&places[0], format!("holds a member of `{wanted}`"));
+        Err(self.report(error))
     }
 
     /// Notes who assigns a variable. Two assignments at one moment, or two

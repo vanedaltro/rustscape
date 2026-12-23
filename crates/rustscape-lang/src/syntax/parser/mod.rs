@@ -412,9 +412,10 @@ impl<'s> Parser<'s> {
         if self.at(SyntaxKind::FunctionKeyword) {
             return match (contents, self.container) {
                 (Contents::Sections, Container::File | Container::Class) => false,
-                // An indented function was put into the component on purpose.
+                // An indented function was put into the component on purpose,
+                // and `setup` can stand nowhere else.
                 (Contents::Sections, Container::Component | Container::Domain) => {
-                    self.indentation(self.here().start) == 0
+                    self.indentation(self.here().start) == 0 && self.nth_text(1) != "setup"
                 }
                 _ => true,
             };

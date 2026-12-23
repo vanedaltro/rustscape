@@ -200,7 +200,6 @@ fn endless_events_stop_with_both_conditions() {
     ));
     let message = failure(&endless, 2.0);
     assert!(message.contains("m.scape:10:") && message.contains("m.scape:15:"), "{message}");
-    println!("{message}");
     assert!(message.contains("1 s") || message.contains("1.0"), "{message}");
 }
 
@@ -533,4 +532,110 @@ fn initial_equations_can_set_a_held_value() {
     let twice = fuse("elsewhen initialevent\n blown = 0;");
     let message = error("conflicting-events", &twice);
     assert!(message.contains("m.scape:14:") && message.contains("m.scape:25:"), "{message}");
+}
+
+/// A component with event variables that hold members of enumerations.
+fn with_members(sections: &str) -> String {
+    format!(
+        "component m
+         parameters
+           first = valve.shut;
+         end
+         variables (Event = true)
+           state = first;
+         end
+         variables
+           y = 0;
+         end
+         {sections}
+         end
+         enumeration valve
+           shut
+           open
+         end
+         enumeration pump
+           idle
+           busy
+         end"
+    )
+}
+
+#[test]
+fn event_variables_keep_their_enumeration() {
+    let compare = with_members("equations\n y == if state == pump.idle, 1 else 2 end;\n end");
+    let message = error_of("invalid-value", &[("m.scape", &compare)], "m", &[]);
+    assert!(message.contains("m.valve") && message.contains("m.pump"), "{message}");
+    for (value, found) in [("1", "a number"), ("pump.busy", "m.pump")] {
+        let assign = with_members(&format!(
+            "events\n when edge(time > {{1, 's'}})\n state = {value};\n end\n end
+             equations\n y == 1;\n end"
+        ));
+        let message = error_of("type-mismatch", &[("m.scape", &assign)], "m", &[]);
+        assert!(message.contains(found) && message.contains("m.valve"), "{message}");
+    }
+    // Members of its own enumeration, and arithmetic with their numbers.
+    let right = with_members(
+        "events\n when edge(time > {1, 's'})\n state = valve.open;\n end\n end
+         equations\n y == if state == valve.open, 10 + state else 20 + state end;\n end",
+    );
+    let model = model_of(&[("m.scape", &right)], "m", &[]);
+    for (time, expected) in [(0.0, 20.0), (2.0, 11.0)] {
+        close(values(&model, time, &["y"])[0], expected, 1e-9);
+    }
+}
+
+#[test]
+fn a_conditional_initial_equation_sets_an_event_variable() {
+    let text = component(
+        "parameters
+           p = 1;
+         end
+         variables (Event = true)
+           n = 0;
+         end
+         variables
+           y = 0;
+         end
+         equations
+           y == n;
+         end
+         equations (Initial = true)
+           if p > 0
+             n == 3;
+           else
+             n == 4;
+           end
+         end",
+    );
+    let mut model = model_of(&[("m.scape", &text)], "m", &[]);
+    close(values(&model, 0.0, &["y"])[0], 3.0, 1e-9);
+    model = model_of(&[("m.scape", &text)], "m", &[("p", "-1")]);
+    close(values(&model, 0.0, &["y"])[0], 4.0, 1e-9);
+}
+
+#[test]
+fn time_to_build_many_start_values_grows_about_linearly() {
+    let build = |count: usize| {
+        let files = component(&format!(
+            "variables (Event = true)
+               n = zeros({count}, 1);
+             end
+             events
+               when edge(time > {{1, 's'}})
+                 n = n + 1;
+               end
+             end
+             equations (Initial = true)
+               n == (1:{count})';
+             end"
+        ));
+        let start = std::time::Instant::now();
+        let model = model_of(&[("m.scape", &files)], "m", &[]);
+        assert_eq!(model.variables.len(), count);
+        start.elapsed().as_secs_f64()
+    };
+    let fastest = |count| (0..3).map(|_| build(count)).fold(f64::INFINITY, f64::min);
+    let (few, many) = (fastest(1000), fastest(8000));
+    println!("{few:.4} s and {many:.4} s");
+    assert!(many < 20.0 * few.max(1e-3), "{few} s and {many} s");
 }

@@ -341,3 +341,80 @@ fn what_can_be_modified_may_depend_on_a_parameter() {
     let message = error_of("unknown-name", &[("m.ssc", &wrong)], "m", &[]);
     assert!(message.contains("did you mean `width`?"), "{message}");
 }
+
+/// A part whose parameter and variable read temperatures as differences.
+const RISE: &str = "component rise
+    parameters (Conversion = relative)
+      step = {5, 'K'};
+    end
+    variables (Conversion = relative)
+      T = {value = {5, 'K'}, priority = priority.high};
+    end
+    variables
+      y = {0, 'K'};
+    end
+    equations
+      der(T) == {0, 'K/s'};
+      y == step;
+    end
+  end";
+
+#[test]
+fn relative_temperatures_have_no_offset_wherever_they_come_from() {
+    let parent = |step: &str, start: &str| {
+        format!(
+            "component m
+             parameters
+               number = 10;
+             end
+             components
+               part = rise(step = {step}, T = {{value = {start}, priority = priority.high}});
+             end
+             end"
+        )
+    };
+    let own = RISE.replace("{5, 'K'}", "{number, 'degC'}").replace(
+        "parameters (",
+        "parameters
+           number = 10;
+         end
+         parameters (",
+    );
+    let both = |files: &[(&str, &str)], name: &str, overrides: &[(&str, &str)], at: [&str; 2]| {
+        for value in values(&model_of(files, name, overrides), 0.0, &at) {
+            close(value, 10.0, 1e-9);
+        }
+    };
+    let given = [("step", "10 degC"), ("T", "10 degC")];
+    both(&[("rise.scape", RISE)], "rise", &given, ["y", "T"]);
+    both(&[("rise.scape", &own)], "rise", &[], ["y", "T"]);
+    for value in ["{10, 'degC'}", "{number, 'degC'}", "{18, 'degF'}"] {
+        let parent = parent(value, value);
+        both(&[("m.scape", &parent), ("rise.scape", RISE)], "m", &[], ["part.y", "part.T"]);
+    }
+    // Without the attribute, they are points on the scale.
+    let absolute = RISE.replace("(Conversion = relative)", "");
+    let model = model_of(&[("rise.scape", &absolute)], "rise", &given);
+    for value in values(&model, 0.0, &["y", "T"]) {
+        close(value, 283.15, 1e-9);
+    }
+}
+
+#[test]
+fn limits_of_relative_variables_are_differences_too() {
+    let start = "{value = {300, 'degC'}, nominal = {18, 'degF'}, imin = {5, 'degC'}, \
+                 imax = {20, 'degC'}}";
+    // Of the roots 15 and -15, only the first lies within the limits.
+    let part = |start: &str| {
+        format!(
+            "component part\n variables (Conversion = relative)\n T = {start};\n end
+             equations\n T^2 == {{225, 'K^2'}};\n end\n end"
+        )
+    };
+    let own = part(start);
+    let model = model_of(&[("part.scape", &own)], "part", &[]);
+    close(values(&model, 0.0, &["T"])[0], 15.0, 1e-6);
+    let parent = format!("component m\n components\n c = part(T = {start});\n end\n end");
+    let files = [("m.scape", parent.as_str()), ("part.scape", &part("{0, 'K'}"))];
+    close(values(&model_of(&files, "m", &[]), 0.0, &["c.T"])[0], 15.0, 1e-6);
+}
