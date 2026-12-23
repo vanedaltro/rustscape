@@ -26,11 +26,12 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-ir` | Equation model, networks, builder | units |
 | `rustscape-compile` | Structural analysis and simplification | ir |
 | `rustscape-solve` | Initialisation, integration, events | compile |
-| `rustscape-lang` | Scape and `.ssc` | ir, units |
+| `rustscape-lang` | Scape and `.ssc`; `model::Project` turns files into models | ir, units |
 | `rustscape-vams` | Verilog-A and Verilog-AMS | ir |
 | `rustscape-digital` | Digital event engine | ir, solve |
 | `rustscape-jit`, `rustscape-codegen-c` | Native and C output | compile |
-| `rustscape-analysis` | Sweeps, linearisation, sensitivities | solve |
+| `rustscape-results` | Recorded results, export, run summary, energy accounts | units, ir, compile, solve |
+| `rustscape-analysis` | Operating points, sweeps, linearisation, sensitivities, fitting | units, ir, compile, solve |
 | `rustscape-media`, `rustscape-multibody` | Fluid properties, 3-D mechanics | ir |
 | `rustscape-spice`, `rustscape-osdi`, `rustscape-fmi` | Exchange formats | ir, solve |
 | `rustscape` | Public facade | all engine crates |

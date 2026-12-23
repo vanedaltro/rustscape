@@ -84,7 +84,8 @@ fn terms(model: &Model, id: ExprId, outward: bool, list: &mut Vec<(VariableId, b
     }
 }
 
-/// The conservation equations, by connection point.
+/// The conservation equations and the flows into references, by connection
+/// point.
 fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
     let mut points: BTreeMap<&str, Vec<Balance>> = BTreeMap::new();
     for equation in &model.equations {
@@ -94,6 +95,14 @@ fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
         terms(model, equation.residual, false, &mut list);
         let point = equation.owner.as_str();
         points.entry(point).or_default().push(Balance { point, through, terms: list });
+    }
+    for flow in &model.reference_flows {
+        let (point, through) = (flow.point.as_str(), flow.through.as_str());
+        points.entry(point).or_default().push(Balance {
+            point,
+            through,
+            terms: flow.terms.clone(),
+        });
     }
     points
 }

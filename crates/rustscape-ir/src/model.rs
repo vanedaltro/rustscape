@@ -769,6 +769,20 @@ impl Library {
     }
 }
 
+/// The flows that components send into a reference.
+///
+/// A reference takes any flow, so there is no conservation equation. The flows
+/// are kept because they still pass the ports of components.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReferenceFlow {
+    /// Hierarchical name of the connection point.
+    pub point: String,
+    /// The through variable of its domain.
+    pub through: String,
+    /// Flow variables, and whether they count the flow out of a component.
+    pub terms: Vec<(VariableId, bool)>,
+}
+
 /// A complete system of equations without hierarchy.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[allow(missing_docs)]
@@ -790,6 +804,8 @@ pub struct Model {
     pub queries: Vec<Query>,
     pub operators: Vec<OperatorInstance>,
     pub hosts: Vec<HostFunction>,
+    #[serde(default)]
+    pub reference_flows: Vec<ReferenceFlow>,
     pub warnings: Vec<Diagnostic>,
 }
 

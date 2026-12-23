@@ -13,6 +13,10 @@ The language SHALL support component, domain, function and enumeration definitio
 - **WHEN** a file in a nested namespace defines a component
 - **THEN** other files can refer to it by qualified name or import
 
+#### Scenario: Renamed import
+- **WHEN** a `.scape` file contains `import a.b.motor as drive`
+- **THEN** `drive` refers to that item in this file, and the same line in a `.ssc` file is an error
+
 #### Scenario: Ambiguous import
 - **WHEN** two imports supply the same name
 - **THEN** an error occurs only if that name is used, and lists both sources

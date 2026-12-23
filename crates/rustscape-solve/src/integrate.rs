@@ -143,6 +143,12 @@ pub(crate) struct Errors {
 }
 
 impl Errors {
+    /// The larger of two errors in everything.
+    pub fn or(&self, other: &Self) -> Self {
+        let larger = |k: usize| self.terms[k].max(other.terms[k]);
+        Self { made: self.made.max(other.made), terms: [0, 1, 2, 3].map(larger) }
+    }
+
     /// Whether a lower order is clearly better. Little evidence is not enough,
     /// because the terms are disturbed by changes of the step.
     pub fn favour_lower(&self, order: usize) -> bool {

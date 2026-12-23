@@ -99,7 +99,7 @@ pub(super) fn linear(call: &mut Call<'_>) -> Lowered {
         }
         arguments[0] = Value::number(Array::build(items.dims().to_vec(), one));
         let result = call.evaluator.call(call.name, &arguments)?;
-        let factors = result.to_quantity().map(|q| q.values.into_items()).unwrap_or_default();
+        let factors = result.to_quantity().map_or_default(|q| q.values.into_items());
         dims = result.dims().to_vec();
         sums.resize(factors.len(), Vec::new());
         for (sum, factor) in sums.iter_mut().zip(factors) {

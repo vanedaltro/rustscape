@@ -317,19 +317,29 @@ impl CompiledModel {
         })
     }
 
+    /// For each of the [equations](Self::equations) in a mode, the position of
+    /// the model equation it comes from. Equations that belong to an operator
+    /// have none.
+    #[must_use]
+    pub fn sources(&self, mode: &Mode) -> Vec<Option<usize>> {
+        let base = &self.base;
+        let active = self.active_modes(mode);
+        let source = |(index, equation): (usize, &Scalar)| {
+            let own = base.alternatives.get(&index).map(|a| a.sources[active[a.chart]]);
+            own.or(equation.source)
+        };
+        base.equations.iter().enumerate().map(source).collect()
+    }
+
     fn analyse(&self, mode: &Mode) -> Outcome {
         let base = &self.base;
         let (graph, roots) = self.equations(mode);
         let active = self.active_modes(mode);
-        let equations: Vec<Scalar> = base
-            .equations
-            .iter()
-            .zip(roots)
-            .enumerate()
-            .map(|(index, (equation, residual))| {
-                let own = base.alternatives.get(&index).map(|a| a.sources[active[a.chart]]);
-                Scalar { residual, source: own.or(equation.source) }
-            })
+        let sources = self.sources(mode);
+        let equations: Vec<Scalar> = roots
+            .into_iter()
+            .zip(sources)
+            .map(|(residual, source)| Scalar { residual, source })
             .collect();
         analyse(base, graph, &equations, self.settings)
             .map_err(|messages| base.describe_modes(&active, messages))

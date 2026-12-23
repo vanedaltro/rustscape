@@ -8,7 +8,7 @@ use crate::graph::{
 };
 use crate::model::{
     Assertion, Component, Domain, Equation, Event, Initial, Library, Model, OperatorInstance,
-    Parameter, Port, Priority, Query, Variable, VariableKind,
+    Parameter, Port, Priority, Query, ReferenceFlow, Variable, VariableKind,
 };
 
 /// Groups of connected items.
@@ -116,6 +116,7 @@ impl<'a> Flattener<'a> {
                 queries: Vec::new(),
                 operators: Vec::new(),
                 hosts: library.hosts().to_vec(),
+                reference_flows: Vec::new(),
                 warnings: Vec::new(),
             },
         };
@@ -559,6 +560,7 @@ impl<'a> Flattener<'a> {
         let grounded = self.grounded_points();
         // For each point and through variable: port names and inward flows.
         let mut flows: BTreeMap<(usize, u32), (BTreeSet<usize>, Vec<ExprId>)> = BTreeMap::new();
+        let mut returned: BTreeMap<(usize, u32), Vec<(VariableId, bool)>> = BTreeMap::new();
         for index in 0..self.instances.len() {
             let instance = &self.instances[index];
             for branch in &instance.component.branches {
@@ -566,12 +568,15 @@ impl<'a> Flattener<'a> {
                 let graph = &mut self.model.graph;
                 let inward = graph.variable(id, self.model.variables[id.index()].shape);
                 let outward = graph.unary(UnaryOp::Negate, inward);
-                for (end, flow) in [(branch.from, inward), (branch.to, outward)] {
+                for (end, flow, leaves) in
+                    [(branch.from, inward, false), (branch.to, outward, true)]
+                {
                     let Some(at) = end else { continue };
                     let slot = self.slot(index, at.node);
                     let point = self.points.find(slot);
                     // Any flow may leave through a reference.
                     if grounded.contains_key(&point) {
+                        returned.entry((point, at.through)).or_default().push((id, leaves));
                         continue;
                     }
                     let (ports, terms) = flows.entry((point, at.through)).or_default();
@@ -588,6 +593,14 @@ impl<'a> Flattener<'a> {
             let origin = Origin::Generated { reason, from };
             self.model.equations.push(Equation { owner: name.clone(), residual, origin });
         }
+        self.model.reference_flows = returned
+            .into_iter()
+            .map(|((point, through), terms)| {
+                let Slot { name, domain, .. } = &self.slots[point];
+                let through = domain.through[through as usize].name.clone();
+                ReferenceFlow { point: name.clone(), through, terms }
+            })
+            .collect();
         self.reference_equations(&grounded, &first.across);
         for point in 0..self.slots.len() {
             let Slot { name, domain, .. } = &self.slots[point];

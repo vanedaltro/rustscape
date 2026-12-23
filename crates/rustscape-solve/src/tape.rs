@@ -1,11 +1,15 @@
 //! Expressions as a list of simple instructions.
 
+mod slope;
+
 use std::collections::{HashMap, HashSet};
 
 use rustscape_compile::Host;
 use rustscape_ir::{
     BinaryOp, ExprId, Graph, HostId, MAX_AXES, Number, Op, Partial, Table, TableId, UnaryOp,
 };
+
+pub(crate) use slope::Direction;
 
 /// An operation on numbered registers.
 #[derive(Debug, Clone, PartialEq)]
@@ -220,14 +224,8 @@ impl Tape {
                     call(inputs, *host, &arguments)
                 }
                 Instruction::CallDifference(host, index, list) => {
-                    let mut arguments: Vec<f64> = list.iter().map(|a| get(*a)).collect();
-                    let center = arguments[*index];
-                    let step = f64::EPSILON.cbrt() * center.abs().max(1.0);
-                    let (above, below) = (center + step, center - step);
-                    arguments[*index] = above;
-                    let high = call(inputs, *host, &arguments);
-                    arguments[*index] = below;
-                    (high - call(inputs, *host, &arguments)) / (above - below)
+                    let arguments = list.iter().map(|a| get(*a)).collect();
+                    slope::difference(inputs, *host, *index, arguments)
                 }
             };
             work.push(value);

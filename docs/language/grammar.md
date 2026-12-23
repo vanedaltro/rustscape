@@ -11,14 +11,14 @@ component leaky_capacitor
 % Leaky capacitor
 % A capacitor in parallel with a resistor.
 
-  nodes
-    p = foundation.electrical.electrical; % +:left
-    n = foundation.electrical.electrical; % -:right
-  end
-
   parameters
     C = {1, 'uF'};      % Capacitance
     R = {10, 'MOhm'};   % Leakage resistance
+  end
+
+  nodes
+    n = foundation.electrical.electrical; % Minus:right
+    p = foundation.electrical.electrical; % Plus:left
   end
 
   variables

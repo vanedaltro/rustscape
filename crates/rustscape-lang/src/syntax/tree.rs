@@ -265,8 +265,7 @@ impl TreeBuilder {
         let children = self
             .open
             .last_mut()
-            .map(|node| node.children.split_off(checkpoint.0.min(node.children.len())))
-            .unwrap_or_default();
+            .map_or_default(|node| node.children.split_off(checkpoint.0.min(node.children.len())));
         let start = match children.first() {
             Some(Child::Token(index)) => *index,
             Some(Child::Node(index)) => self.nodes[*index].tokens.start,

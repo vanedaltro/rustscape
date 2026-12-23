@@ -59,7 +59,7 @@ impl Uses {
                         ExprKind::Call(callee, _) => callee,
                         _ => expr,
                     };
-                    let name = callee.as_path().map(|path| path.text()).unwrap_or_default();
+                    let name = callee.as_path().map_or_default(|path| path.text());
                     match name.as_str() {
                         "through" | "across" => self.flows = true,
                         "error" | "warning" | "pm_error" | "pm_warning" => self.checks = true,

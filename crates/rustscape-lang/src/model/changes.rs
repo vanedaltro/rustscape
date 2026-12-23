@@ -44,7 +44,7 @@ impl<'p> Elaborator<'_, 'p> {
                 ([member], ExprKind::Fields(fields)) => {
                     let mut result = Ok(());
                     for field in fields {
-                        let name = field.name.as_ref().map(Path::text).unwrap_or_default();
+                        let name = field.name.as_ref().map_or_default(Path::text);
                         let added = self.add_change(member, &name, &field.value, field.span);
                         result = added.and(result);
                     }

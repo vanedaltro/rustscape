@@ -4,13 +4,15 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::{Host, Runtime, SymbolId, SymbolKind, System, simplify};
-use rustscape_ir::{DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, Model, Op, UnaryOp};
+use rustscape_ir::{
+    DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Model, Op, UnaryOp,
+};
 
 use crate::constrained::{Constrained, symbols_in, variable};
 use crate::diagnose::{error, largest};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
-use crate::tape::{Inputs, Tape};
+use crate::tape::{Direction, Inputs, Tape};
 
 /// Everything expressions depend on except the symbols.
 #[derive(Clone, Copy)]
@@ -382,7 +384,7 @@ impl Plan {
         }
     }
 
-    fn factor(
+    pub fn factor(
         &self,
         context: &Context,
         values: &[f64],
@@ -407,6 +409,55 @@ impl Plan {
         factors.coefficient = Some(coefficient);
         factors.uses = 0;
         Ok(())
+    }
+
+    /// Solves for the slopes of the unknowns at a solution. Those of states are
+    /// their offset plus the coefficient times that of their derivative; those
+    /// of time, parameters and all other symbols are given. The matrix must
+    /// have been factored for the solution and the coefficient.
+    #[allow(clippy::too_many_arguments)]
+    pub fn solve_slopes(
+        &self,
+        context: &Context,
+        values: &[f64],
+        slopes: &mut [f64],
+        outside: (f64, &[f64]),
+        (coefficient, offsets): (f64, &[f64]),
+        hosts: &[HostFunction],
+        factors: &mut Factors,
+    ) -> Result<(), Diverged> {
+        self.unknowns.iter().for_each(|id| slopes[id.index()] = 0.0);
+        self.follow(slopes, coefficient, offsets);
+        let (time, parameters) = outside;
+        let direction = Direction { time, symbols: slopes, parameters };
+        let mut change = context.slopes(&self.residual, values, &direction, hosts);
+        factors.solver.solve(&mut change);
+        if !change.iter().all(|slope| slope.is_finite()) {
+            let unknowns = largest(change).into_iter().map(|k| self.unknowns[k]).collect();
+            return Err(Diverged { unknowns, equations: Vec::new() });
+        }
+        for (id, change) in self.unknowns.iter().zip(&change) {
+            slopes[id.index()] = -change;
+        }
+        self.follow(slopes, coefficient, offsets);
+        self.complete_slopes(context, values, slopes, outside, hosts);
+        Ok(())
+    }
+
+    /// Computes the slopes of the unknowns that were replaced by expressions.
+    pub fn complete_slopes(
+        &self,
+        context: &Context,
+        values: &[f64],
+        slopes: &mut [f64],
+        (time, parameters): (f64, &[f64]),
+        hosts: &[HostFunction],
+    ) {
+        let direction = Direction { time, symbols: slopes, parameters };
+        let results = context.slopes(&self.eliminated, values, &direction, hosts);
+        for (symbol, slope) in self.eliminated_symbols.iter().zip(results) {
+            slopes[*symbol] = slope;
+        }
     }
 
     /// Computes the states from their derivatives.

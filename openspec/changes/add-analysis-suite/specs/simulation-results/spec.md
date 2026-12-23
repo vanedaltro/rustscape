@@ -17,8 +17,8 @@ Results SHALL be addressable by the model's component hierarchy and include unit
 Users SHALL be able to select what is recorded by name pattern and interval.
 
 #### Scenario: Pattern
-- **WHEN** logging is limited to one subsystem
-- **THEN** only that subsystem's variables are stored
+- **WHEN** logging is limited to one subsystem with the pattern `motor.**`
+- **THEN** only the variables of that subsystem and of the parts inside it are stored
 
 ### Requirement: Unit conversion
 Results SHALL be convertible to any commensurate unit on request.
@@ -28,7 +28,7 @@ Results SHALL be convertible to any commensurate unit on request.
 - **THEN** converted values are returned
 
 ### Requirement: Events in results
-Results SHALL preserve values immediately before and after each event.
+Results SHALL preserve values immediately before and after each event. A recording at fixed intervals SHALL do so only if it asks for events.
 
 #### Scenario: Discontinuous current
 - **WHEN** a switch opens at 1 ms

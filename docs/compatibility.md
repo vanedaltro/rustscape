@@ -1,6 +1,6 @@
 # Compatibility plan
 
-Everything here is **planned**; nothing is implemented. Status comes from the conformance suite, which tracks these rows in `conformance/features.toml`; every one is unverified until a case passes.
+The Simscape language rows are implemented, except where a note says otherwise, and have tests of their own. Verilog-AMS is planned. Of the foundation library, only a few electrical and mechanical items exist; `docs/language/reference.md` lists them. The official status comes from the conformance suite, which tracks these rows in `conformance/features.toml`; every one is unverified until a case passes.
 
 "Unverified" means the documentation we read does not settle the behaviour. We will document our own rule and will not claim it matches. Everything else below is based on the R2026b guides.
 
@@ -8,17 +8,17 @@ Everything here is **planned**; nothing is implemented. Status comes from the co
 
 | Feature | Change | Notes |
 |---|---|---|
-| Component and domain files, namespaces, imports | `add-scape-language` | |
+| Component and domain files, namespaces, imports | `add-scape-language` | `import a.b as c` is an addition for `.scape` files |
 | Bundled (composite) domains | `add-equation-model` | |
 | Domain parameters set by a source component | `add-equation-model` | |
-| Parameters, variables, inputs, outputs, nodes | `add-scape-language` | |
+| Parameters, variables, inputs, outputs, nodes | `add-scape-language` | A signal with a unit cannot yet be connected to an input without one |
 | Member attributes and access control | `add-scape-language` | Compile-reuse and evaluation hints accepted without effect, with a note |
 | Units on values, automatic conversion | `add-equation-model` | Angles are dimensionless; temperature conversion defaults to absolute; offset units not allowed in compound units |
 | Branches and connections | `add-scape-language` | |
-| Equations, `let`, intermediates, conditionals | `add-scape-language` | |
+| Equations, `let`, intermediates, conditionals | `add-scape-language` | Intermediates are not yet recorded as results |
 | Initial equations | `add-simulation-kernel` | |
 | Priorities, nominal values, initial bounds | `add-simulation-kernel` | Default nominal table will be our own |
-| Element-wise conditionals | `add-scape-language` | |
+| Element-wise conditionals | `add-scape-language` | Only values in the branches, no equations |
 | Run-time assertions | `add-scape-language` | Error, warning or ignore |
 | Table lookup, 1-D to 4-D | `add-scape-language` | Smooth method may differ slightly between data points; ours never overshoots monotonic 1-D data |
 | Scattered lookup, 2-D and 3-D | `add-scape-language` | Triangulation may differ where points are ambiguous or nearly so. "Nearest" outside the data gives the value at the closest point of the hull; unverified |

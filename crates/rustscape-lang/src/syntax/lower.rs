@@ -133,7 +133,7 @@ fn domain(node: SyntaxNode<'_>) -> Domain {
 }
 
 fn function(node: SyntaxNode<'_>) -> Function {
-    let list = |kind| node.child(kind).map(names).unwrap_or_default();
+    let list = |kind| node.child(kind).map_or_default(names);
     let mut body = Vec::new();
     for item in items(node) {
         if item.kind() == SyntaxKind::Definitions {
@@ -245,7 +245,7 @@ fn comment_after(node: SyntaxNode<'_>) -> Option<Comment> {
 // Sections.
 
 fn attributes(node: SyntaxNode<'_>) -> Vec<Attribute> {
-    node.child(SyntaxKind::Attributes).map(named).unwrap_or_default()
+    node.child(SyntaxKind::Attributes).map_or_default(named)
 }
 
 /// The nodes of the form `name = value` directly below a node.
@@ -454,7 +454,7 @@ fn statement(node: SyntaxNode<'_>) -> Option<Statement> {
             Statement::Equation(Equation { left, right, span: node.span() })
         }
         SyntaxKind::Assert => {
-            let arguments = node.child(SyntaxKind::Call).map(arguments_in).unwrap_or_default();
+            let arguments = node.child(SyntaxKind::Call).map_or_default(arguments_in);
             Statement::Assert(Assert { arguments, span: node.span() })
         }
         SyntaxKind::IfStatement => Statement::If(conditional(node, statement)),

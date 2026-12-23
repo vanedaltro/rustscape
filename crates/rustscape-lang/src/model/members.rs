@@ -385,7 +385,7 @@ impl<'p> Elaborator<'_, 'p> {
         };
         let mut result = Ok(());
         for field in fields {
-            let name = field.name.as_ref().map(ast::Path::text).unwrap_or_default();
+            let name = field.name.as_ref().map_or_default(ast::Path::text);
             result =
                 result.and(self.variable_setting(&mut wanted, &name, &field.value, field.span));
         }

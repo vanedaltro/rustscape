@@ -32,8 +32,8 @@ pub use graph::{
 pub use model::{
     Action, Assertion, Branch, Child, Component, Connection, Direction, Domain, DomainParameter,
     DomainVariable, Equation, Event, FlowEnd, HostFunction, Initial, Library, Model, Node,
-    Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, Target, Trigger,
-    Variable, VariableKind,
+    Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, ReferenceFlow,
+    Target, Trigger, Variable, VariableKind,
 };
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{

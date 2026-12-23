@@ -9,18 +9,18 @@
 
 ## 2. Meaning
 
-- [ ] 2.1 Implement namespaces, imports and file layout and verify resolution and conflict cases
-- [ ] 2.2 Implement members, attributes, access rules and branches and verify accepted and rejected declarations
+- [x] 2.1 Implement namespaces, imports and file layout and verify resolution and conflict cases
+- [x] 2.2 Implement members, attributes, access rules and branches and verify accepted and rejected declarations
 - [x] 2.3 Implement the constant evaluator and verify each allowed function against hand-computed results
-- [ ] 2.4 Implement equations, `let`, intermediates and conditionals and verify the equation-count rule on mismatched branches
-- [ ] 2.5 Implement inheritance, composites, arrays, loops and conditional sections and verify a parameterised 100-section ladder
-- [ ] 2.6 Implement inherited-member overrides, port arrays and element-wise conditionals and verify each accepted and rejected case
-- [ ] 2.7 Implement functions, enumerations and assertions and verify that time-dependent functions are rejected
-- [ ] 2.8 Implement gridded lookup in one to four dimensions and scattered lookup in two and three and verify values at and beyond the edges
+- [x] 2.4 Implement equations, `let`, intermediates and conditionals and verify the equation-count rule on mismatched branches
+- [x] 2.5 Implement inheritance, composites, arrays, loops and conditional sections and verify a parameterised 100-section ladder
+- [x] 2.6 Implement inherited-member overrides, port arrays and element-wise conditionals and verify each accepted and rejected case
+- [x] 2.7 Implement functions, enumerations and assertions and verify that time-dependent functions are rejected
+- [x] 2.8 Implement gridded lookup in one to four dimensions and scattered lookup in two and three and verify values at and beyond the edges
 
 ## 3. Compatibility
 
-- [ ] 3.1 Implement the `.ssc` profile and verify Scape-only syntax is rejected with a migration hint
+- [x] 3.1 Implement the `.ssc` profile and verify Scape-only syntax is rejected with a migration hint
 - [ ] 3.2 Write 60 original `.ssc` cases covering the matrix in `docs/compatibility.md` and verify the report marks each feature
 
 ## 4. Command line

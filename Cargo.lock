@@ -570,9 +570,21 @@ dependencies = [
 name = "rustscape"
 version = "0.0.0"
 dependencies = [
+ "rustscape-analysis",
  "rustscape-compile",
  "rustscape-ir",
+ "rustscape-lang",
  "rustscape-results",
+ "rustscape-solve",
+ "rustscape-units",
+]
+
+[[package]]
+name = "rustscape-analysis"
+version = "0.0.0"
+dependencies = [
+ "rustscape-compile",
+ "rustscape-ir",
  "rustscape-solve",
  "rustscape-units",
 ]

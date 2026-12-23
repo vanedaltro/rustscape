@@ -5,12 +5,15 @@
 //! share one compiled model, also on different threads.
 
 mod buffer;
+mod complex;
 mod constrained;
 mod count;
 mod delay;
 mod diagnose;
+mod dual;
 mod event;
 mod impulse;
+mod inspect;
 mod integrate;
 pub mod linear;
 mod plan;
@@ -21,11 +24,15 @@ mod start;
 mod tally;
 pub mod tape;
 mod trace;
+mod trim;
 
+pub use complex::Complex;
 pub use count::{EventSource, RunStatistics};
+pub use inspect::Moment;
 pub use simulator::{
     Cancel, HostFunctions, Method, Progress, Receive, Settings, Simulator, Snapshot,
 };
 pub use start::{OperatingPoint, Start};
 pub use tally::{Sample, Tally};
 pub use trace::{ModeChange, Sampling, Trace};
+pub use trim::{Free, Trim};

@@ -7,7 +7,7 @@ Sections 1 to 3 were built and verified in the engine through the Rust API. Sect
 - [x] 1.1 Implement event variables, edge detection, the start event, branch priority and simultaneous updates and verify a two-variable swap
 - [x] 1.2 Implement the micro-step loop and its limit and verify a deliberate cycle is reported with its conditions
 - [x] 1.3 Verify declaration-order independence with property tests that shuffle event clauses
-- [ ] 1.4 Document event semantics in `docs/language/events.md` and verify its examples run in CI
+- [x] 1.4 Document event semantics in `docs/language/events.md` and verify its examples run in CI
 
 ## 2. Mode charts
 
@@ -24,4 +24,4 @@ Sections 1 to 3 were built and verified in the engine through the Rust API. Sect
 
 ## 4. Language
 
-- [ ] 4.1 Lower event clauses, mode charts, delays and running integrals from Scape and verify each scenario of both specs from source text
+- [x] 4.1 Lower event clauses, mode charts, delays and running integrals from Scape and verify each scenario of both specs from source text

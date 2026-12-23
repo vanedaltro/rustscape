@@ -1,0 +1,17 @@
+[package]
+name = "rustscape-analysis"
+description = "Operating points, parameter studies, linear analyses, sensitivities and fitting for rustscape"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+rustscape-solve.workspace = true
+rustscape-units.workspace = true
+
+[lints]
+workspace = true

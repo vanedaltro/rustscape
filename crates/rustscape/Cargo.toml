@@ -13,8 +13,10 @@ default = ["arrow"]
 arrow = ["rustscape-results/arrow"]
 
 [dependencies]
+rustscape-analysis.workspace = true
 rustscape-compile.workspace = true
 rustscape-ir.workspace = true
+rustscape-lang.workspace = true
 rustscape-results.workspace = true
 rustscape-solve.workspace = true
 rustscape-units.workspace = true
