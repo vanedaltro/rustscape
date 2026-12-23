@@ -317,7 +317,9 @@ impl Index {
             }
         }
         match self.names.get(&name).map(Vec::as_slice) {
-            None => Ok(Found { target: Target::Namespace, used }),
+            None if self.exists(&name) => Ok(Found { target: Target::Namespace, used }),
+            // An import that leads nowhere.
+            None => Err(self.unknown(source, &path.names[0])),
             Some([one]) => Ok(Found { target: Target::File(*one), used }),
             Some(several) => {
                 let message = format!("`{name}` is defined in several files");
@@ -376,7 +378,17 @@ impl Index {
         {
             return error.help(format!("write `{near}`, or import it"));
         }
-        if let Some(help) = self.about_foreign(text) {
+        let places = source.ast.imports.iter().filter_map(|import| {
+            let last = import.alias.as_ref().or(import.path.names.last());
+            if import.wildcard {
+                Some(format!("{}.{text}", import.path.text()))
+            } else {
+                last.is_some_and(|last| last.text == *text).then(|| import.path.text())
+            }
+        });
+        let near = source.namespace().map(|namespace| format!("{namespace}.{text}"));
+        let mut places = places.chain([text.clone()]).chain(near);
+        if let Some(help) = places.find_map(|name| self.about_foreign(&name)) {
             return error.help(help);
         }
         let imported = source.ast.imports.iter().filter(|import| !import.wildcard);

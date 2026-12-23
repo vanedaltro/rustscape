@@ -287,6 +287,16 @@ fn files_of_other_tools_are_named_also_in_namespaces() {
             error_of("unknown-name", &[("user.ssc", &text), (file, content)], "user", &[]);
         assert!(message.contains(file) && message.contains("docs/compatibility.md"), "{message}");
     }
+    // Imports of such files say so too, and say nothing misleading.
+    for import in ["drives.*", "drives.pump"] {
+        let user = format!("import {import};\n{}", user("", "pump"));
+        let files = [("user.ssc", &*user), ("drives/pump.sscp", "")];
+        let project =
+            files.iter().fold(Project::new(), |all, (path, text)| all.source(*path, *text));
+        let message = text(&project.model("user", &[]).unwrap_err());
+        assert!(message.contains("drives/pump.sscp"), "{message}");
+        assert!(!message.contains("is a namespace"), "{message}");
+    }
     // The same holds for files on a disk.
     let root = directory("foreign");
     std::fs::create_dir_all(root.join("+drives")).unwrap();
