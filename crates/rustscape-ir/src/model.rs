@@ -8,6 +8,7 @@ use crate::graph::{
     ChildId, ComponentId, DomainId, ExprId, Graph, HostId, NodeId, NodeRef, ParameterId, Shape,
     VariableId,
 };
+use crate::table::{Extrapolation, Interpolation, Table};
 
 /// An across or through variable of a domain.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -47,6 +48,12 @@ pub struct Domain {
     pub graph: Graph,
     /// Relations that hold at every connection point.
     pub equations: Vec<Equation>,
+    /// Conditions that must hold at every connection point.
+    #[serde(default)]
+    pub assertions: Vec<Assertion>,
+    /// Queries in the expressions that must stay within their table.
+    #[serde(default)]
+    pub queries: Vec<Query>,
     /// If a network needs a path to a reference, advice on how to provide one.
     pub reference: Option<String>,
     /// Named domains that one connection joins together. A bundle has no
@@ -169,6 +176,48 @@ pub struct Equation {
     /// The expression that must be zero.
     pub residual: ExprId,
     /// Where it was written, or what it was generated from.
+    pub origin: Origin,
+}
+
+/// What happens when an assertion is violated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Action {
+    /// The simulation stops.
+    Error,
+    /// The simulation continues and reports a warning, once for each time the
+    /// condition becomes false.
+    Warn,
+    /// Nothing. The condition is checked for units but never evaluated.
+    Ignore,
+}
+
+/// A condition that must hold while a model runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Assertion {
+    /// Hierarchical name of the component or connection point it belongs to.
+    /// Empty inside a component definition.
+    pub owner: String,
+    /// What must be true.
+    pub condition: ExprId,
+    /// What to tell the user if it is not. May be empty.
+    pub message: String,
+    /// What happens then.
+    pub action: Action,
+    /// Whether it is checked only at the start.
+    pub only_at_start: bool,
+    /// Where it was written.
+    pub origin: Origin,
+}
+
+/// A query of a table with [`Extrapolation::Error`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Query {
+    /// Hierarchical name of the component or connection point it belongs to.
+    /// Empty inside a component definition.
+    pub owner: String,
+    /// The [`Lookup`](crate::Op::Lookup) entry.
+    pub lookup: ExprId,
+    /// Where it was written.
     pub origin: Origin,
 }
 
@@ -397,6 +446,11 @@ pub struct Component {
     /// Equations that hold only at the start.
     pub initial_equations: Vec<Equation>,
     pub events: Vec<Event>,
+    #[serde(default)]
+    pub assertions: Vec<Assertion>,
+    /// Queries that must stay within their table.
+    #[serde(default)]
+    pub queries: Vec<Query>,
     pub operators: Vec<OperatorInstance>,
     pub children: Vec<Child>,
     pub connections: Vec<Connection>,
@@ -419,6 +473,8 @@ impl Component {
             equations: Vec::new(),
             initial_equations: Vec::new(),
             events: Vec::new(),
+            assertions: Vec::new(),
+            queries: Vec::new(),
             operators: Vec::new(),
             children: Vec::new(),
             connections: Vec::new(),
@@ -494,6 +550,38 @@ impl Library {
         Ok(HostId::new(self.hosts.len() - 1))
     }
 
+    /// Checks and prepares data on a grid; see [`Table::gridded`].
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Table::gridded`].
+    #[track_caller]
+    pub fn gridded_table(
+        &self,
+        axes: &[(&[f64], &str)],
+        values: (&[f64], &str),
+        interpolation: Interpolation,
+        extrapolation: Extrapolation,
+    ) -> Result<Table, Diagnostic> {
+        let origin = Origin::caller();
+        Table::gridded(&self.units, axes, values, interpolation, extrapolation, &origin)
+    }
+
+    /// Checks and prepares data at irregular points; see [`Table::scattered`].
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Table::scattered`].
+    #[track_caller]
+    pub fn scattered_table(
+        &self,
+        coordinates: &[(&[f64], &str)],
+        values: (&[f64], &str),
+        extrapolation: Extrapolation,
+    ) -> Result<Table, Diagnostic> {
+        Table::scattered(&self.units, coordinates, values, extrapolation, &Origin::caller())
+    }
+
     /// Looks up a domain.
     #[must_use]
     pub fn domain(&self, id: DomainId) -> &Domain {
@@ -542,6 +630,11 @@ pub struct Model {
     /// Equations that hold only at the start.
     pub initial_equations: Vec<Equation>,
     pub events: Vec<Event>,
+    #[serde(default)]
+    pub assertions: Vec<Assertion>,
+    /// Queries that must stay within their table.
+    #[serde(default)]
+    pub queries: Vec<Query>,
     pub operators: Vec<OperatorInstance>,
     pub hosts: Vec<HostFunction>,
     pub warnings: Vec<Diagnostic>,

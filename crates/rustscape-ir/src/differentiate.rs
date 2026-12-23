@@ -111,6 +111,17 @@ impl Graph {
                 }
                 if terms.is_empty() { None } else { Some(self.sum(&terms)) }
             }
+            Op::Lookup(table, partial, point) => {
+                let mut terms = Vec::new();
+                for (axis, coordinate) in point.iter().enumerate() {
+                    let Some(inner) = of(coordinate) else { continue };
+                    let raised = self.table(*table).raise(*partial, axis);
+                    let Some(raised) = raised else { continue };
+                    let outer = self.lookup(*table, raised, point.clone());
+                    terms.push(self.product(outer, inner));
+                }
+                if terms.is_empty() { None } else { Some(self.sum(&terms)) }
+            }
             Op::Array(..) | Op::MatrixProduct(..) | Op::Transpose(_) => {
                 panic!("array operation {op:?} in a scalar expression")
             }

@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::{self, Write as _};
 
 use crate::diagnostic::Origin;
-use crate::graph::{BinaryOp, ExprId, Op, Shape, UnaryOp};
+use crate::graph::{BinaryOp, ExprId, Op, Shape, TableId, UnaryOp};
 use crate::model::{
-    Direction, Equation, Model, Operator, Priority, Trigger, Variable, VariableKind,
+    Action, Direction, Equation, Model, Operator, Priority, Trigger, Variable, VariableKind,
 };
+use crate::table::{Extrapolation, Interpolation, Layout, Partial, Samples, Table};
 
 /// Nesting after which a part is written on its own line.
 const MAX_DEPTH: usize = 40;
@@ -20,7 +21,8 @@ impl Model {
     /// when the model does.
     #[must_use]
     pub fn dump(&self) -> String {
-        let mut printer = Printer { model: self, names: HashMap::new() };
+        let mut printer = Printer { model: self, names: HashMap::new(), tables: Vec::new() };
+        printer.number_tables();
         printer.name_shared();
         let mut out = String::new();
         // Writing to a string cannot fail.
@@ -35,10 +37,19 @@ impl Model {
         if self.graph.reachable(&[equation.residual]).len() > 40 {
             return None;
         }
-        let printer = Printer { model: self, names: HashMap::new() };
+        let printer = Printer { model: self, names: HashMap::new(), tables: Vec::new() };
         let (left, right) = self.sides(equation);
         let right = right.map_or_else(|| "0".to_owned(), |right| printer.text(right));
         Some(format!("{} = {right}", printer.text(left)))
+    }
+
+    /// Writes an expression as text, or `None` if it is too long to be useful
+    /// in a message.
+    #[must_use]
+    pub fn expression_text(&self, id: ExprId) -> Option<String> {
+        let short = self.graph.reachable(&[id]).len() <= 40;
+        let printer = Printer { model: self, names: HashMap::new(), tables: Vec::new() };
+        short.then(|| printer.text(id))
     }
 
     /// Every expression the model uses directly, in a fixed order.
@@ -56,6 +67,7 @@ impl Model {
             }
             roots.extend(event.updates.iter().map(|(_, value)| *value));
         }
+        roots.extend(self.assertions.iter().map(|assertion| assertion.condition));
         roots.extend(self.operators.iter().flat_map(|o| o.operator.operands()));
         roots
     }
@@ -64,6 +76,8 @@ impl Model {
 struct Printer<'a> {
     model: &'a Model,
     names: HashMap<ExprId, usize>,
+    /// The tables in order of first use, which gives them their numbers.
+    tables: Vec<TableId>,
 }
 
 fn number(value: f64) -> String {
@@ -87,6 +101,56 @@ impl Printer<'_> {
                 }
                 _ => false,
             }
+    }
+
+    fn number_tables(&mut self) {
+        for id in self.model.graph.reachable(&self.model.roots()) {
+            if let Op::Lookup(table, ..) | Op::Inside(table, _) = self.model.graph.op(id)
+                && !self.tables.contains(table)
+            {
+                self.tables.push(*table);
+            }
+        }
+    }
+
+    fn write_table(out: &mut String, table: &Table) -> fmt::Result {
+        let method = match table.layout() {
+            Layout::Gridded(Interpolation::Linear) => "linear",
+            Layout::Gridded(Interpolation::Smooth) => "smooth",
+            Layout::Scattered => "scattered",
+        };
+        let outside = match table.extrapolation() {
+            Extrapolation::Linear => "linear",
+            Extrapolation::Nearest => "nearest",
+            Extrapolation::Error => "error",
+        };
+        writeln!(out, " {method}, outside {outside}")?;
+        let long = table.values().data.len() > 64;
+        let list = |samples: &Samples| {
+            let numbers: Vec<String> = samples.data.iter().map(|x| number(*x)).collect();
+            let numbers =
+                if long { format!("{} numbers", numbers.len()) } else { numbers.join(", ") };
+            format!("[{}] {numbers}", samples.unit.dimension())
+        };
+        for axis in table.axes() {
+            writeln!(out, "    from {}", list(axis))?;
+        }
+        writeln!(out, "    to {}", list(table.values()))?;
+        if long {
+            writeln!(out, "    fingerprint {:016x}", table.fingerprint())?;
+        }
+        Ok(())
+    }
+
+    fn table_name(&self, id: TableId, partial: Partial) -> String {
+        let position = self.tables.iter().position(|table| *table == id);
+        let mut name = position.map_or_else(|| "table".to_owned(), |p| format!("table{}", p + 1));
+        for (axis, order) in partial.0.iter().enumerate() {
+            for _ in 0..*order {
+                let _ = write!(name, "'{}", axis + 1);
+            }
+        }
+        name
     }
 
     fn name_shared(&mut self) {
@@ -127,6 +191,13 @@ impl Printer<'_> {
         }
         for variable in &model.variables {
             self.write_variable(out, variable)?;
+        }
+        if !self.tables.is_empty() {
+            writeln!(out, "\ntables")?;
+        }
+        for (index, id) in self.tables.iter().enumerate() {
+            write!(out, "  table{}", index + 1)?;
+            Self::write_table(out, model.graph.table(*id))?;
         }
         if !self.names.is_empty() {
             writeln!(out, "\nshared")?;
@@ -174,6 +245,20 @@ impl Printer<'_> {
                 let name = &model.variables[variable.index()].name;
                 writeln!(out, "    {name} := {}", self.text(*value))?;
             }
+        }
+        if !model.assertions.is_empty() {
+            writeln!(out, "\nassertions")?;
+        }
+        for assertion in &model.assertions {
+            let owner = if assertion.owner.is_empty() { &model.name } else { &assertion.owner };
+            let action = match assertion.action {
+                Action::Error => "error",
+                Action::Warn => "warning",
+                Action::Ignore => "ignored",
+            };
+            let start = if assertion.only_at_start { " at start" } else { "" };
+            let condition = self.text(assertion.condition);
+            writeln!(out, "  {owner}: {condition} else {action}{start} {:?}", assertion.message)?;
         }
         Ok(())
     }
@@ -322,6 +407,10 @@ impl Printer<'_> {
             Op::MatrixProduct(a, b) => call("matmul", &[*a, *b]),
             Op::Transpose(a) => call("transpose", &[*a]),
             Op::Call(host, items) => call(&self.model.hosts[host.index()].name, items),
+            Op::Lookup(table, partial, items) => call(&self.table_name(*table, *partial), items),
+            Op::Inside(table, items) => {
+                call(&format!("inside_{}", self.table_name(*table, Partial::VALUE)), items)
+            }
             Op::CallDifference(host, index, items) => {
                 call(&format!("{}'{}", self.model.hosts[host.index()].name, index + 1), items)
             }

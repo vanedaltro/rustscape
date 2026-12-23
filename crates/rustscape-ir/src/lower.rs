@@ -7,7 +7,8 @@ use rustscape_units::{Base, Dimension, Ratio, Temperature, Unit};
 use crate::diagnostic::{Diagnostic, Origin, Severity};
 use crate::expr::{Expr, ExprKind};
 use crate::graph::{BinaryOp, ExprId, NodeRef, Op, Shape, UnaryOp, VariableId, compact};
-use crate::model::{Component, Equation, Library, Variable, VariableKind};
+use crate::model::{Component, Equation, Library, Query, Variable, VariableKind};
+use crate::table::{Extrapolation, Partial, Table};
 
 /// A checked expression.
 #[derive(Debug, Clone)]
@@ -344,7 +345,39 @@ impl Component {
                 let arguments = terms.iter().map(|argument| argument.id).collect();
                 term(self.graph.call(*host, arguments), function.result.clone())
             }
+            ExprKind::Lookup(table, _) => self.check_lookup(table, terms, origin)?,
         })
+    }
+
+    fn check_lookup(&mut self, table: &Table, point: &[Term], origin: &Origin) -> Checked {
+        let axes = table.axes();
+        if axes.len() != point.len() {
+            return Err(Diagnostic::error(format!(
+                "this table has {} coordinates, not {}",
+                axes.len(),
+                point.len()
+            ))
+            .at(origin, "used here"));
+        }
+        for (axis, coordinate) in axes.iter().zip(point) {
+            self.expect_unit("look up between", &axis.unit, origin, coordinate)?;
+        }
+        for (index, a) in point.iter().enumerate() {
+            for b in &point[index + 1..] {
+                self.same_shape(a, b)?;
+            }
+        }
+        let id = self.graph.add_table(table);
+        let coordinates = point.iter().map(|coordinate| coordinate.id).collect();
+        let lookup = self.graph.lookup(id, Partial::VALUE, coordinates);
+        if table.extrapolation() == Extrapolation::Error {
+            let query = Query { owner: String::new(), lookup, origin: origin.clone() };
+            if !self.queries.contains(&query) {
+                self.queries.push(query);
+            }
+        }
+        let unit = table.values().unit.clone();
+        Ok(Term { id: lookup, unit, boolean: false, origin: origin.clone() })
     }
 
     fn check_unary(&mut self, op: UnaryOp, a: &Term, origin: &Origin) -> Checked {

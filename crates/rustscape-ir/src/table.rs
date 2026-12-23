@@ -1,0 +1,444 @@
+//! Lookup tables: data that is interpolated.
+//!
+//! Between data points a table is a smooth function. At breakpoints, where one
+//! piece meets the next, some derivative jumps: the first with linear
+//! interpolation, the second with smooth interpolation. A derivative asked for
+//! exactly at a breakpoint is that of the piece above it, and at the last
+//! breakpoint that of the piece below it. Between the simplices of scattered
+//! data it is that of one of the adjacent pieces, always the same one.
+
+mod delaunay;
+mod gridded;
+mod scattered;
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use rustscape_units::{Registry, Temperature, Unit};
+use serde::{Deserialize, Serialize};
+
+use crate::diagnostic::{Diagnostic, Origin};
+use crate::evaluate::Number;
+
+use gridded::Grid;
+use scattered::Mesh;
+
+/// Most coordinates a table can have.
+pub const MAX_AXES: usize = 4;
+
+/// A query this far outside the data, relative to the extent of the data, still
+/// counts as inside. Otherwise round-off at an edge could stop a simulation.
+pub const RANGE_SLACK: f64 = 1e-9;
+
+/// How gridded data is interpolated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Interpolation {
+    /// By a function that is linear in each coordinate. It has kinks at the
+    /// breakpoints.
+    Linear,
+    /// By cubic polynomials with a continuous first derivative.
+    ///
+    /// Slopes at the data points follow H. Akima, "A new method of
+    /// interpolation and smooth curve fitting based on local procedures",
+    /// J. ACM 17(4), 1970, with weights modified so that flat data stays flat.
+    /// They are then limited as in J. M. Hyman, "Accurate monotonicity
+    /// preserving cubic interpolation", SIAM J. Sci. Stat. Comput. 4(4), 1983,
+    /// so that data that only rises or only falls gives a curve that does too.
+    /// Several coordinates are combined by a tensor product.
+    Smooth,
+}
+
+/// What a table does outside its data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Extrapolation {
+    /// Continues with the slope at the edge.
+    Linear,
+    /// Keeps the value at the closest point of the edge.
+    Nearest,
+    /// Stops the simulation. While a step is being solved the table continues
+    /// linearly, so that the moment at which the edge is crossed can be found.
+    Error,
+}
+
+/// How the data points are arranged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Layout {
+    /// A value for each combination of breakpoints.
+    Gridded(Interpolation),
+    /// Points anywhere, joined to triangles or tetrahedra by a Delaunay
+    /// triangulation and interpolated linearly in each.
+    ///
+    /// The triangulation is made after scaling the extent of each coordinate
+    /// to one, so it does not depend on units.
+    Scattered,
+}
+
+/// Which partial derivative of a table is meant: how many times it is
+/// differentiated by each coordinate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct Partial(pub [u8; MAX_AXES]);
+
+impl Partial {
+    /// The table itself.
+    pub const VALUE: Self = Self([0; MAX_AXES]);
+
+    /// How many times it is differentiated in total.
+    #[must_use]
+    pub fn total(self) -> u32 {
+        self.0.iter().map(|order| u32::from(*order)).sum()
+    }
+}
+
+/// Numbers with their unit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Samples {
+    /// The numbers in SI units.
+    pub data: Vec<f64>,
+    /// The unit they were given in.
+    pub unit: Unit,
+}
+
+/// What a table is made from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Source {
+    layout: Layout,
+    extrapolation: Extrapolation,
+    axes: Vec<Samples>,
+    values: Samples,
+}
+
+#[derive(Debug)]
+enum Method {
+    Grid(Grid),
+    Mesh(Mesh),
+}
+
+#[derive(Debug)]
+struct Inner {
+    source: Source,
+    method: Method,
+    /// Differs for almost all different sources.
+    fingerprint: u64,
+}
+
+/// Checked data ready for interpolation. Cloning is cheap.
+///
+/// Tables are equal if they are made from the same data.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(try_from = "Source", into = "Source")]
+pub struct Table(Arc<Inner>);
+
+impl PartialEq for Table {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+            || self.0.fingerprint == other.0.fingerprint && self.0.source == other.0.source
+    }
+}
+
+impl From<Table> for Source {
+    fn from(table: Table) -> Self {
+        table.0.source.clone()
+    }
+}
+
+/// Repeats all checks, so that stored data cannot break the evaluation.
+impl TryFrom<Source> for Table {
+    type Error = String;
+
+    fn try_from(source: Source) -> Result<Self, String> {
+        Self::build(source).map_err(|problem| problem.message)
+    }
+}
+
+/// Why data cannot be used, with advice.
+struct Problem {
+    message: String,
+    help: Option<&'static str>,
+}
+
+fn problem(message: impl Into<String>) -> Problem {
+    Problem { message: message.into(), help: None }
+}
+
+/// A hash that is the same on every platform and in every run.
+fn fingerprint(source: &Source) -> u64 {
+    // FNV-1a over whole numbers.
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    let mut mix = |word: u64| hash = (hash ^ word).wrapping_mul(0x0100_0000_01b3).rotate_left(29);
+    for samples in source.axes.iter().chain([&source.values]) {
+        mix(samples.data.len() as u64);
+        samples.data.iter().for_each(|value| mix(value.to_bits()));
+    }
+    hash
+}
+
+impl Table {
+    /// Checks and prepares data on a grid.
+    ///
+    /// `axes` holds the breakpoints of one to four coordinates, each with a
+    /// unit; they must rise or fall strictly. `values` has one entry for each
+    /// combination of breakpoints, the last coordinate changing fastest.
+    /// Temperatures are points on the scale. `origin` is where the data was
+    /// written.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a unit is invalid, a number is not finite, there are fewer than
+    /// two breakpoints (three for smooth interpolation), breakpoints are not in
+    /// order, or the number of values does not match.
+    pub fn gridded(
+        units: &Registry,
+        axes: &[(&[f64], &str)],
+        values: (&[f64], &str),
+        interpolation: Interpolation,
+        extrapolation: Extrapolation,
+        origin: &Origin,
+    ) -> Result<Self, Diagnostic> {
+        Self::new(units, axes, values, Layout::Gridded(interpolation), extrapolation, origin)
+    }
+
+    /// Checks and prepares data at irregular points.
+    ///
+    /// `coordinates` holds the first, second and possibly third coordinate of
+    /// every point, and `values` the value at each. `origin` is where the data
+    /// was written.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a unit is invalid, a number is not finite, the lists have
+    /// different lengths, two points coincide, or all points lie on one line or
+    /// plane.
+    pub fn scattered(
+        units: &Registry,
+        coordinates: &[(&[f64], &str)],
+        values: (&[f64], &str),
+        extrapolation: Extrapolation,
+        origin: &Origin,
+    ) -> Result<Self, Diagnostic> {
+        Self::new(units, coordinates, values, Layout::Scattered, extrapolation, origin)
+    }
+
+    fn new(
+        units: &Registry,
+        axes: &[(&[f64], &str)],
+        values: (&[f64], &str),
+        layout: Layout,
+        extrapolation: Extrapolation,
+        origin: &Origin,
+    ) -> Result<Self, Diagnostic> {
+        let samples = |(data, unit): &(&[f64], &str)| {
+            let unit = units
+                .parse(unit)
+                .map_err(|e| Diagnostic::error(e.to_string()).at(origin, (*unit).to_owned()))?;
+            let data = data.iter().map(|v| unit.to_si(*v, Temperature::Absolute)).collect();
+            Ok(Samples { data, unit })
+        };
+        let axes = axes.iter().map(samples).collect::<Result<_, Diagnostic>>()?;
+        let source = Source { layout, extrapolation, axes, values: samples(&values)? };
+        Self::build(source).map_err(|Problem { message, help }| {
+            let error = Diagnostic::error(message).at(origin, "this table");
+            if let Some(help) = help { error.help(help) } else { error }
+        })
+    }
+
+    fn build(mut source: Source) -> Result<Self, Problem> {
+        let allowed: Range<usize> = match source.layout {
+            Layout::Gridded(_) => 1..MAX_AXES + 1,
+            Layout::Scattered => 2..4,
+        };
+        if !allowed.contains(&source.axes.len()) {
+            return Err(problem(format!(
+                "this kind of table has {} to {} coordinates, not {}",
+                allowed.start,
+                allowed.end - 1,
+                source.axes.len()
+            )));
+        }
+        for (index, axis) in source.axes.iter().enumerate() {
+            check_finite(&format!("coordinate {}", index + 1), &axis.data)?;
+        }
+        check_finite("the values", &source.values.data)?;
+        // Negative zero would make equal tables look different.
+        for samples in source.axes.iter_mut().chain([&mut source.values]) {
+            samples.data.iter_mut().for_each(|value| *value += 0.0);
+        }
+        let method = match source.layout {
+            Layout::Gridded(interpolation) => {
+                gridded::normalise(&mut source.axes, &mut source.values.data, interpolation)?;
+                let axes = source.axes.iter().map(|axis| axis.data.clone()).collect();
+                let smooth = interpolation == Interpolation::Smooth;
+                let hold = source.extrapolation == Extrapolation::Nearest;
+                Method::Grid(Grid::new(axes, &source.values.data, smooth, hold)?)
+            }
+            Layout::Scattered => {
+                let axes: Vec<&[f64]> = source.axes.iter().map(|a| a.data.as_slice()).collect();
+                let hold = source.extrapolation == Extrapolation::Nearest;
+                Method::Mesh(Mesh::new(&axes, &source.values.data, hold)?)
+            }
+        };
+        let fingerprint = fingerprint(&source);
+        Ok(Self(Arc::new(Inner { source, method, fingerprint })))
+    }
+
+    /// How the data is arranged.
+    #[must_use]
+    pub fn layout(&self) -> Layout {
+        self.0.source.layout
+    }
+
+    /// What happens outside the data.
+    #[must_use]
+    pub fn extrapolation(&self) -> Extrapolation {
+        self.0.source.extrapolation
+    }
+
+    /// The breakpoints of each coordinate, rising, or the coordinates of
+    /// scattered points.
+    #[must_use]
+    pub fn axes(&self) -> &[Samples] {
+        &self.0.source.axes
+    }
+
+    /// The values, with the last coordinate changing fastest.
+    #[must_use]
+    pub fn values(&self) -> &Samples {
+        &self.0.source.values
+    }
+
+    /// The smallest and largest value of a coordinate in the data.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such coordinate.
+    #[must_use]
+    pub fn range(&self, axis: usize) -> (f64, f64) {
+        extent(&self.0.source.axes[axis].data)
+    }
+
+    pub(crate) fn fingerprint(&self) -> u64 {
+        self.0.fingerprint
+    }
+
+    /// The next derivative by one coordinate, or `None` if it is zero
+    /// everywhere.
+    pub(crate) fn raise(&self, mut partial: Partial, axis: usize) -> Option<Partial> {
+        partial.0[axis] += 1;
+        let exists = match (self.layout(), self.extrapolation()) {
+            (Layout::Gridded(Interpolation::Linear), _) => partial.0[axis] <= 1,
+            (Layout::Gridded(Interpolation::Smooth), _) => partial.0[axis] <= 3,
+            (Layout::Scattered, Extrapolation::Nearest) => partial.total() <= 1,
+            // Outside the data the slope itself changes along the edge.
+            (Layout::Scattered, _) => partial.total() <= 2,
+        };
+        exists.then_some(partial)
+    }
+
+    /// The value or a partial derivative at a point in SI units, one number
+    /// for each coordinate. `NaN` if the number of coordinates is wrong.
+    #[must_use]
+    pub fn evaluate(&self, partial: Partial, point: &[f64]) -> f64 {
+        self.evaluate_with(partial, point)
+    }
+
+    /// Like [`Table::evaluate`], with another kind of number. The real parts
+    /// decide which piece of the table is used.
+    pub fn evaluate_with<T: Number>(&self, partial: Partial, point: &[T]) -> T {
+        if point.len() != self.axes().len() {
+            return T::from_f64(f64::NAN);
+        }
+        match &self.0.method {
+            Method::Grid(grid) => grid.evaluate(partial, point),
+            Method::Mesh(mesh) => mesh.evaluate(partial, point),
+        }
+    }
+
+    /// Whether a point lies within the data, apart from [`RANGE_SLACK`].
+    #[must_use]
+    pub fn contains(&self, point: &[f64]) -> bool {
+        point.len() == self.axes().len()
+            && match &self.0.method {
+                Method::Grid(grid) => grid.contains(point),
+                Method::Mesh(mesh) => mesh.contains(point),
+            }
+    }
+
+    /// The size a derivative typically has, for an analysis that must not
+    /// depend on where the table is evaluated. Zero only if all values are
+    /// equal.
+    #[must_use]
+    pub fn typical(&self, partial: Partial) -> f64 {
+        let (low, high) = extent(&self.values().data);
+        let spans = (0..self.axes().len()).map(|axis| {
+            let (low, high) = self.range(axis);
+            (high - low).powi(i32::from(partial.0[axis]))
+        });
+        if partial == Partial::VALUE {
+            f64::midpoint(low, high)
+        } else {
+            spans.fold(high - low, |size, span| size / span)
+        }
+    }
+
+    /// Describes a point and the data next to each other, in the units of the
+    /// data.
+    #[must_use]
+    pub fn describe(&self, point: &[f64]) -> String {
+        let show = |unit: &Unit, value: f64| {
+            // Conversion must not make a limit look like 4.999999999999999.
+            let value = unit.from_si(value, Temperature::Absolute);
+            format!("{value:.12e}").parse::<f64>().unwrap_or(value)
+        };
+        let parts: Vec<String> = self
+            .axes()
+            .iter()
+            .zip(point)
+            .enumerate()
+            .map(|(index, (axis, value))| {
+                let ((low, high), unit) = (self.range(index), &axis.unit);
+                format!(
+                    "coordinate {} is {} [{unit}] and the table covers {} to {} [{unit}]",
+                    index + 1,
+                    show(unit, *value),
+                    show(unit, low),
+                    show(unit, high)
+                )
+            })
+            .collect();
+        let mut text = parts.join("; ");
+        if self.layout() == Layout::Scattered {
+            text.push_str("; only the region between the data points counts as covered");
+        }
+        text
+    }
+}
+
+fn extent(data: &[f64]) -> (f64, f64) {
+    data.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), value| {
+        (low.min(*value), high.max(*value))
+    })
+}
+
+fn check_finite(what: &str, data: &[f64]) -> Result<(), Problem> {
+    if let Some(position) = data.iter().position(|value| !value.is_finite()) {
+        return Err(problem(format!(
+            "{what} must be finite numbers, but number {} is {}",
+            position + 1,
+            data[position]
+        )));
+    }
+    let (low, high) = extent(data);
+    if !data.is_empty() && !(high - low).is_finite() {
+        return Err(problem(format!("{what} are too far apart")));
+    }
+    Ok(())
+}
+
+/// `sum of a * b` for generic numbers.
+fn dot<T: Number>(pairs: impl IntoIterator<Item = (T, T)>) -> T {
+    use crate::graph::BinaryOp::{Add, Multiply};
+    pairs
+        .into_iter()
+        .map(|(a, b)| a.binary(Multiply, b))
+        .reduce(|sum, term| sum.binary(Add, term))
+        .unwrap_or_else(|| T::from_f64(0.0))
+}
