@@ -1,8 +1,8 @@
 //! Finding values to start from.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use rustscape_compile::{Runtime, SymbolId, SymbolKind, System};
+use rustscape_compile::{IntegralPlan, Runtime, SymbolId, SymbolKind, System};
 use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority, Severity};
 
 use crate::constrained::{Constrained, Goal, Stuck, symbols_in, variable};
@@ -13,6 +13,9 @@ use crate::simulator::Simulator;
 /// Saved values of variables, by name. Arrays have one value for each element
 /// in row order; all are in SI units.
 pub type OperatingPoint = BTreeMap<String, Vec<f64>>;
+
+/// Values that a run starts from, by symbol.
+pub(crate) type Saved = HashMap<SymbolId, f64>;
 
 /// How a run starts.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -99,6 +102,14 @@ fn check_known(
         }
     }
     Ok(())
+}
+
+/// Signals that begin with their own input: those delayed without a history, and
+/// those made of ramps.
+fn copies(runtime: &Runtime) -> Vec<(SymbolId, ExprId, &Origin)> {
+    let delays = runtime.delays.iter().filter(|delay| delay.history.is_none());
+    let delays = delays.map(|delay| (delay.output, delay.input, &delay.origin));
+    delays.chain(runtime.ramps.iter().map(|ramp| (ramp.output, ramp.input, &ramp.origin))).collect()
 }
 
 fn whole() -> (f64, f64) {
@@ -233,9 +244,13 @@ impl Simulator {
         // Rest and saved values both take the place of the model's own start.
         let own = rules == Rules::Model;
         let equations = if own { &runtime.initial_equations[..] } else { &[] };
-        let integrals = if own { &runtime.integrals[..] } else { &[] };
+        // Nothing happened before the start as far as a moving window sees it.
+        let integrals: Vec<&IntegralPlan> =
+            runtime.integrals.iter().filter(|integral| own || integral.moving).collect();
+        let same = copies(runtime);
         let mut roots: Vec<ExprId> = equations.iter().map(|(residual, _)| *residual).collect();
         roots.extend(integrals.iter().map(|integral| integral.initial));
+        roots.extend(same.iter().map(|(_, input, _)| *input));
         let (mut graph, roots) = system.express(&roots);
         let eliminated: BTreeMap<SymbolId, ExprId> = system.eliminated().iter().copied().collect();
         let value_of = |graph: &mut Graph, id: SymbolId| {
@@ -264,13 +279,20 @@ impl Simulator {
             labels.push((place(&equation.owner), equation.origin.clone()));
         }
         let initials = roots.iter().skip(equations.len());
-        for (initial, integral) in initials.zip(integrals) {
+        for (initial, integral) in initials.zip(&integrals) {
             let output = value_of(&mut graph, integral.output);
             rows.push(graph.binary(BinaryOp::Subtract, output, *initial));
             labels.push((system.name(integral.output), integral.origin.clone()));
         }
+        let inputs = roots.iter().skip(equations.len() + integrals.len());
+        for (input, (output, _, origin)) in inputs.zip(&same) {
+            let output_value = variable(&mut graph, output.index());
+            rows.push(graph.binary(BinaryOp::Subtract, output_value, *input));
+            labels.push((system.name(*output), (*origin).clone()));
+        }
         if steady {
-            for state in system.states() {
+            let moving = |id| integrals.iter().any(|integral| integral.output == id);
+            for state in system.states().iter().filter(|state| !moving(state.symbol)) {
                 rows.push(variable(&mut graph, state.derivative.index()));
                 let at = system.symbol(state.symbol).variable.index();
                 labels.push((system.name(state.symbol), model.variables[at].origin.clone()));
@@ -281,7 +303,7 @@ impl Simulator {
         let mut bounds = Vec::new();
         let mut position = BTreeMap::new();
         let states = system.states().iter().map(|state| state.symbol);
-        for id in states.chain(system.unknowns().iter().copied()) {
+        for id in states.chain(system.unknowns().iter().copied()).chain(same.iter().map(|s| s.0)) {
             let symbol = system.symbol(id);
             let limits = model.variables[symbol.variable.index()].bounds;
             position.insert(id, columns.len());

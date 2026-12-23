@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use rustscape_ir::{ExprId, Origin, Priority, Table};
+use rustscape_ir::{ExprId, ModeId, Origin, Priority, Table, Trigger};
 
 use crate::scalar::SymbolId;
 
@@ -31,9 +31,10 @@ pub struct Target {
 /// Assignments made together at one moment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EventPlan {
-    /// The assignments are made when this becomes true, or at the start if
-    /// there is no condition.
-    pub condition: Option<ExprId>,
+    /// What causes it.
+    pub trigger: Trigger,
+    /// Whether it happens only if no earlier event of the same clause does.
+    pub otherwise: bool,
     /// Discrete symbols and their new values.
     pub updates: Vec<(SymbolId, ExprId)>,
     /// Where the event was written.
@@ -49,6 +50,9 @@ pub struct IntegralPlan {
     pub initial: ExprId,
     /// It starts again when this becomes true.
     pub reset: Option<ExprId>,
+    /// Whether it belongs to an integral over a moving window, which starts
+    /// from zero however the simulation starts.
+    pub moving: bool,
     /// Where the integral was written.
     pub origin: Origin,
 }
@@ -62,6 +66,8 @@ pub enum Stage {
     Start,
     /// When the event at this position makes its assignments.
     Event(usize),
+    /// When the chart at the first position enters the mode with this number.
+    Entry(usize, usize),
     /// When the integral at this position starts again.
     Reset(usize),
 }
@@ -95,12 +101,110 @@ pub struct Check {
     pub subject: Subject,
 }
 
+/// How a mode chart runs. It has the same position as the chart in the model.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartPlan {
+    /// Holds the number of the active mode.
+    pub active: SymbolId,
+    /// The first of these modes whose condition holds is active at the start,
+    /// or else the first mode.
+    pub initial: Vec<(ModeId, ExprId)>,
+    /// For each mode, what is assigned when it is entered.
+    pub entry: Vec<Vec<(SymbolId, ExprId)>>,
+    /// The first of those enabled is taken.
+    pub transitions: Vec<TransitionPlan>,
+}
+
+/// A change of the mode of a chart.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransitionPlan {
+    /// The mode it leaves.
+    pub from: ModeId,
+    /// A mode that is active for one micro-step on the way.
+    pub through: Option<ModeId>,
+    /// The mode it leads to.
+    pub to: ModeId,
+    /// Enables the transition while `from` is active.
+    pub condition: ExprId,
+}
+
+/// The value of an expression some time ago.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DelayPlan {
+    /// The delayed value.
+    pub output: SymbolId,
+    /// The value to delay.
+    pub input: ExprId,
+    /// How long ago.
+    pub delay: ExprId,
+    /// The longest delay allowed.
+    pub maximum: ExprId,
+    /// The value before the start, or `None` for the value at the start.
+    pub history: Option<ExprId>,
+    /// The integral that `input` is, if this delay belongs to an integral over
+    /// a moving window. Only differences between the two matter, so both may be
+    /// shifted together.
+    pub integral: Option<SymbolId>,
+    /// The variable that messages name.
+    pub of: SymbolId,
+    /// Where the delay was written.
+    pub origin: Origin,
+}
+
+/// A value that follows steps of another in ramps.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RampPlan {
+    /// The value with ramps.
+    pub output: SymbolId,
+    /// The value with steps.
+    pub input: ExprId,
+    /// Time before a ramp starts.
+    pub delay: ExprId,
+    /// Duration of a rising ramp.
+    pub rise: ExprId,
+    /// Duration of a falling ramp.
+    pub fall: ExprId,
+    /// Where the operator was written.
+    pub origin: Origin,
+}
+
+/// A value that follows another with a limited rate. The equations make
+/// `output` equal to `input` while `limited` is zero, and to `level` otherwise.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SlewPlan {
+    /// The limited value.
+    pub output: SymbolId,
+    /// Zero, or the sign of the direction in which the limit applies.
+    pub limited: SymbolId,
+    /// The value while the limit applies.
+    pub level: SymbolId,
+    /// The value to follow.
+    pub input: ExprId,
+    /// Largest rate of increase.
+    pub rise: ExprId,
+    /// Largest rate of decrease, as a positive number.
+    pub fall: ExprId,
+    /// Where the operator was written.
+    pub origin: Origin,
+}
+
 impl Runtime {
     /// Every expression.
     pub(crate) fn expressions(&self) -> Vec<ExprId> {
         let events = self.events.iter().flat_map(|event| {
-            event.condition.into_iter().chain(event.updates.iter().map(|(_, value)| *value))
+            let trigger = event.trigger.operands().into_iter().copied();
+            trigger.chain(event.updates.iter().map(|(_, value)| *value))
         });
+        let charts = self.charts.iter().flat_map(|chart| {
+            let entry = chart.entry.iter().flatten().map(|(_, value)| *value);
+            chart.transitions.iter().map(|t| t.condition).chain(entry)
+        });
+        let past = self
+            .delays
+            .iter()
+            .flat_map(|d| vec![d.input, d.delay, d.maximum])
+            .chain(self.ramps.iter().flat_map(|r| vec![r.input, r.delay, r.rise, r.fall]))
+            .chain(self.slews.iter().flat_map(|s| vec![s.input, s.rise, s.fall]));
         let integrals = self.integrals.iter().flat_map(|i| i.reset.into_iter().chain([i.initial]));
         let start = self.initial_equations.iter().map(|(residual, _)| *residual);
         let checks = self.checks.iter().flat_map(|check| {
@@ -110,7 +214,7 @@ impl Runtime {
             };
             point.iter().copied().chain([check.condition])
         });
-        events.chain(integrals).chain(start).chain(checks).collect()
+        events.chain(charts).chain(integrals).chain(past).chain(start).chain(checks).collect()
     }
 }
 
@@ -129,8 +233,14 @@ pub struct Runtime {
     pub integrals: Vec<IntegralPlan>,
     /// Conditions that must hold. Ignored assertions are left out.
     pub checks: Vec<Check>,
-    /// Results of operators that look at the past.
-    pub past: Vec<(SymbolId, Origin)>,
+    /// Mode charts in the order of the model.
+    pub charts: Vec<ChartPlan>,
+    /// Delayed values.
+    pub delays: Vec<DelayPlan>,
+    /// Values with ramps instead of steps.
+    pub ramps: Vec<RampPlan>,
+    /// Values with a limited rate of change.
+    pub slews: Vec<SlewPlan>,
     /// The symbol that receives the value of each input.
     pub inputs: BTreeMap<String, SymbolId>,
     /// Where the typical size of each model variable comes from.

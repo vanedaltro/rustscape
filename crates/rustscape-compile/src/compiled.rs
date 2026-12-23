@@ -7,6 +7,7 @@ use rustscape_ir::{Diagnostic, ExprId, Graph, Model, Op};
 use rustscape_units::Unit;
 
 use crate::fold::simplify;
+use crate::hybrid::is_chart_condition;
 use crate::runtime::{NominalSource, Runtime};
 use crate::scalar::{Base, InputDerivative, Scalar, Symbol, SymbolId, SymbolKind};
 use crate::statistics::Entry;
@@ -107,6 +108,12 @@ fn structural_conditions(base: &Base) -> Vec<ExprId> {
             }
         }
     }
+    // Every mode of a chart gets a system of its own.
+    for &condition in base.chart_conditions.iter().flatten() {
+        if !conditions.contains(&condition) {
+            conditions.push(condition);
+        }
+    }
     conditions
 }
 
@@ -121,6 +128,7 @@ impl Base {
             };
             for id in self.graph.reachable(&[equation.residual]) {
                 if let Op::Select(condition, ..) = self.graph.op(id)
+                    && !is_chart_condition(self, *condition)
                     && seen.insert(*condition)
                 {
                     entries.push(Entry {
@@ -273,7 +281,10 @@ impl CompiledModel {
         self.modes.lock().unwrap_or_else(PoisonError::into_inner).len()
     }
 
-    fn analyse(&self, mode: &Mode) -> Outcome {
+    /// The residuals of the equations that hold in a mode, before any of them
+    /// was replaced or differentiated. The symbols are those of the model.
+    #[must_use]
+    pub fn equations(&self, mode: &Mode) -> (Graph, Vec<ExprId>) {
         let source = &self.base.graph;
         let roots: Vec<ExprId> = self.base.equations.iter().map(|e| e.residual).collect();
         let mut graph = Graph::default();
@@ -285,13 +296,33 @@ impl CompiledModel {
             }
             simplify(graph, op)
         });
-        let equations: Vec<Scalar> = self
-            .base
+        (graph, roots)
+    }
+
+    /// The number of the active mode of each chart, in the order of the model.
+    #[must_use]
+    pub fn active_modes(&self, mode: &Mode) -> Vec<usize> {
+        self.base.active_modes(|id| {
+            let index = self.conditions.iter().position(|condition| *condition == id)?;
+            mode.0.get(index).copied().flatten()
+        })
+    }
+
+    fn analyse(&self, mode: &Mode) -> Outcome {
+        let base = &self.base;
+        let (graph, roots) = self.equations(mode);
+        let active = self.active_modes(mode);
+        let equations: Vec<Scalar> = base
             .equations
             .iter()
             .zip(roots)
-            .map(|(equation, residual)| Scalar { residual, ..*equation })
+            .enumerate()
+            .map(|(index, (equation, residual))| {
+                let own = base.alternatives.get(&index).map(|a| a.sources[active[a.chart]]);
+                Scalar { residual, source: own.or(equation.source) }
+            })
             .collect();
-        analyse(&self.base, graph, &equations, self.settings)
+        analyse(base, graph, &equations, self.settings)
+            .map_err(|messages| base.describe_modes(&active, messages))
     }
 }

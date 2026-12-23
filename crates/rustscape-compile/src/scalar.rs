@@ -3,15 +3,16 @@
 use std::collections::BTreeMap;
 
 use rustscape_ir::{
-    BinaryOp, Diagnostic, Environment, Equation, ExprId, Graph, HostId, Model, Op, Operator,
-    Origin, ParameterId, Severity, Shape, Trigger, Variable, VariableId, VariableKind,
+    BinaryOp, Diagnostic, Environment, Equation, ExprId, Graph, HostId, Model, Op, Origin,
+    ParameterId, Severity, Shape, Variable, VariableId, VariableKind,
 };
 
 use rustscape_units::Temperature;
 
 use crate::compiled::Options;
 use crate::fold::simplify;
-use crate::runtime::{EventPlan, IntegralPlan, NominalSource, Runtime, Target};
+use crate::hybrid::{AlternativeMap, Expanded, expand_operators};
+use crate::runtime::{NominalSource, Runtime, Target};
 
 /// A scalar quantity: one element of a variable, or a time derivative of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -248,6 +249,11 @@ pub(crate) struct Base {
     pub graph: Graph,
     pub symbols: Symbols,
     pub equations: Vec<Scalar>,
+    /// Model equations behind those scalar equations that depend on the mode of
+    /// a chart.
+    pub alternatives: AlternativeMap,
+    /// For each chart, the conditions that each mode but the last is active.
+    pub chart_conditions: Vec<Vec<ExprId>>,
     pub runtime: Runtime,
     /// Names and default values of adjustable parameters.
     pub adjustable: Vec<(String, f64)>,
@@ -255,11 +261,15 @@ pub(crate) struct Base {
 
 impl Base {
     pub fn new(model: &Model, options: &Options) -> Result<Self, Vec<Diagnostic>> {
+        let conflicts = model.conflicting_updates();
+        if !conflicts.is_empty() {
+            return Err(conflicts);
+        }
         let mut model = model.clone();
         let sources = resolve_nominals(&mut model, options);
         let inputs = declare_inputs(&mut model, options)?;
-        let external = expand_operators(&mut model);
-        let mut symbols = symbols(&model, &external);
+        let expanded = expand_operators(&mut model);
+        let mut symbols = symbols(&model, &expanded.external);
         symbols.inputs = inputs.list;
         let mut graph = Graph::default();
         let (parameters, adjustable) = parameters(&model, &mut graph, &options.adjustable)?;
@@ -268,6 +278,8 @@ impl Base {
             graph,
             symbols,
             equations: Vec::new(),
+            alternatives: AlternativeMap::new(),
+            chart_conditions: Vec::new(),
             runtime: Runtime { nominal_sources: sources, ..Runtime::default() },
             adjustable,
         };
@@ -288,12 +300,13 @@ impl Base {
             .zip(roots)
             .map(|(residual, (_, index))| Scalar { residual, source: Some(index) })
             .collect();
-        base.plan(&parameters)?;
+        base.add_charts(&parameters)?;
+        base.plan(&expanded, &parameters)?;
         Ok(base)
     }
 
     /// Prepares everything outside the equations.
-    fn plan(&mut self, parameters: &[ExprId]) -> Result<(), Vec<Diagnostic>> {
+    fn plan(&mut self, expanded: &Expanded, parameters: &[ExprId]) -> Result<(), Vec<Diagnostic>> {
         for index in 0..self.model.initial_equations.len() {
             let residual = self.model.initial_equations[index].residual;
             for residual in self.model.graph.elements(residual) {
@@ -309,33 +322,7 @@ impl Base {
                 self.runtime.targets.push(Target { symbol, value, priority: initial.priority });
             }
         }
-        for event in self.model.events.clone() {
-            let condition = match event.trigger {
-                Trigger::Start => None,
-                Trigger::BecomesTrue(condition) => Some(self.import(&[condition], parameters)?[0]),
-            };
-            let values: Vec<ExprId> = event.updates.iter().map(|(_, value)| *value).collect();
-            let values = self.import(&values, parameters)?;
-            let targets = event.updates.iter().map(|(id, _)| self.symbols.find(*id, 0));
-            let updates = targets.zip(values).collect();
-            self.runtime.events.push(EventPlan { condition, updates, origin: event.origin });
-        }
-        for instance in self.model.operators.clone() {
-            let output = self.symbols.find(instance.output, 0);
-            match instance.operator {
-                Operator::Integral { initial, reset, .. } => {
-                    let initial = self.import(&[initial], parameters)?[0];
-                    let reset = match reset {
-                        Some(reset) => Some(self.import(&[reset], parameters)?[0]),
-                        None => None,
-                    };
-                    let origin = instance.origin;
-                    self.runtime.integrals.push(IntegralPlan { output, initial, reset, origin });
-                }
-                Operator::Laplace { .. } => {}
-                _ => self.runtime.past.push((output, instance.origin)),
-            }
-        }
+        self.plan_hybrid(expanded, parameters)?;
         self.plan_checks(parameters)
     }
 
@@ -553,59 +540,4 @@ fn symbols(model: &Model, external: &[VariableId]) -> Symbols {
         }
     }
     symbols
-}
-
-/// Writes integrals and transfer functions as differential equations. Returns
-/// the results of the other operators, which are computed outside the
-/// equations.
-fn expand_operators(model: &mut Model) -> Vec<VariableId> {
-    let mut external = Vec::new();
-    for instance in model.operators.clone() {
-        let origin = &instance.origin;
-        let output = model.graph.variable(instance.output, Shape::SCALAR);
-        match instance.operator {
-            Operator::Integral { input, .. } => {
-                let rate = model.graph.derivative(output);
-                equate(model, rate, input, instance.output, origin);
-            }
-            Operator::Laplace { input, numerator, denominator } => {
-                // N(s)/D(s) u: let D z = u and y = N z, with the derivatives
-                // of z as variables.
-                let count = numerator.len().max(denominator.len());
-                let chain: Vec<ExprId> =
-                    (0..count).map(|k| chain_variable(model, instance.output, k)).collect();
-                for pair in chain.windows(2) {
-                    let rate = model.graph.derivative(pair[0]);
-                    equate(model, rate, pair[1], instance.output, origin);
-                }
-                for (coefficients, result) in [(denominator, input), (numerator, output)] {
-                    let terms: Vec<ExprId> = coefficients
-                        .iter()
-                        .zip(&chain)
-                        .map(|(c, z)| model.graph.binary(BinaryOp::Multiply, *c, *z))
-                        .collect();
-                    let sum = model.graph.sum(&terms);
-                    equate(model, sum, result, instance.output, origin);
-                }
-            }
-            _ => external.push(instance.output),
-        }
-    }
-    external
-}
-
-fn equate(model: &mut Model, a: ExprId, b: ExprId, of: VariableId, origin: &Origin) {
-    let residual = model.graph.binary(BinaryOp::Subtract, a, b);
-    let owner = model.variables[of.index()].name.clone();
-    model.equations.push(Equation { owner, residual, origin: origin.clone() });
-}
-
-/// Adds the variable for one derivative inside a transfer function. `#` keeps
-/// its name apart from user names.
-fn chain_variable(model: &mut Model, output: VariableId, order: usize) -> ExprId {
-    let variable = model.variables[output.index()].clone();
-    let name = format!("{}#{order}", variable.name);
-    let index = u32::try_from(model.variables.len()).expect("fewer than 2^32 variables");
-    model.variables.push(Variable { name, initial: None, ..variable });
-    model.graph.variable(VariableId::from_index(index), Shape::SCALAR)
 }

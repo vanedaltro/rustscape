@@ -3,6 +3,7 @@
 use rustscape_units::{Registry, Unit};
 use serde::{Deserialize, Serialize};
 
+use crate::chart::ModeChart;
 use crate::diagnostic::{Diagnostic, Origin};
 use crate::graph::{
     ChildId, ComponentId, DomainId, ExprId, Graph, HostId, NodeId, NodeRef, ParameterId, Shape,
@@ -222,20 +223,88 @@ pub struct Query {
 }
 
 /// What causes an event.
+///
+/// `E` is [`Expr`](crate::Expr) while a component is being built and
+/// [`ExprId`] afterwards.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Trigger {
-    /// The start of the simulation.
+pub enum Trigger<E = ExprId> {
+    /// The start of the simulation, once all variables have their initial
+    /// values.
     Start,
-    /// The moment a condition becomes true.
-    BecomesTrue(ExprId),
+    /// The moment a condition changes from false to true. The moment is
+    /// searched for even if the condition is marked quiet.
+    BecomesTrue(E),
+    /// At least one of several triggers.
+    Any(Vec<Self>),
+    /// All of several triggers at the same moment.
+    All(Vec<Self>),
+    /// A trigger, provided that a condition holds just before the event.
+    While(Box<Self>, E),
+    /// The first trigger without the second at the same moment.
+    Unless(Box<Self>, Box<Self>),
+}
+
+impl<E> Trigger<E> {
+    /// Every expression in the trigger, in order.
+    pub fn operands(&self) -> Vec<&E> {
+        match self {
+            Self::Start => Vec::new(),
+            Self::BecomesTrue(condition) => vec![condition],
+            Self::Any(list) | Self::All(list) => list.iter().flat_map(Self::operands).collect(),
+            Self::While(trigger, condition) => {
+                trigger.operands().into_iter().chain([condition]).collect()
+            }
+            Self::Unless(yes, no) => yes.operands().into_iter().chain(no.operands()).collect(),
+        }
+    }
+
+    /// Replaces every expression, in the order of [`Trigger::operands`].
+    ///
+    /// # Errors
+    ///
+    /// Fails with the first error of `map`.
+    pub fn try_map<T, F>(&self, map: &mut impl FnMut(&E) -> Result<T, F>) -> Result<Trigger<T>, F> {
+        let list = |items: &[Self], map: &mut _| -> Result<Vec<Trigger<T>>, F> {
+            items.iter().map(|item| item.try_map(map)).collect()
+        };
+        Ok(match self {
+            Self::Start => Trigger::Start,
+            Self::BecomesTrue(condition) => Trigger::BecomesTrue(map(condition)?),
+            Self::Any(items) => Trigger::Any(list(items, map)?),
+            Self::All(items) => Trigger::All(list(items, map)?),
+            Self::While(trigger, condition) => {
+                Trigger::While(Box::new(trigger.try_map(map)?), map(condition)?)
+            }
+            Self::Unless(yes, no) => {
+                Trigger::Unless(Box::new(yes.try_map(map)?), Box::new(no.try_map(map)?))
+            }
+        })
+    }
+
+    /// Whether it can happen at the start of a simulation.
+    #[must_use]
+    pub fn includes_start(&self) -> bool {
+        match self {
+            Self::Start => true,
+            Self::BecomesTrue(_) => false,
+            Self::Any(items) | Self::All(items) => items.iter().any(Self::includes_start),
+            Self::While(trigger, _) | Self::Unless(trigger, _) => trigger.includes_start(),
+        }
+    }
 }
 
 /// Assignments made at one moment. All new values are computed from the
 /// values before the event.
+///
+/// Events of different clauses are independent and may not assign the same
+/// variable. Events of one clause exclude each other: of those that are
+/// triggered together, only the first happens.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Event {
     /// What causes it.
     pub trigger: Trigger,
+    /// Whether it belongs to the same clause as the event before it.
+    pub otherwise: bool,
     /// Discrete variables and their new values.
     pub updates: Vec<(VariableId, ExprId)>,
     /// Where it was written.
@@ -273,8 +342,20 @@ pub enum Operator<E> {
         input: E,
         /// How long ago.
         delay: E,
-        /// Upper limit on `delay`; needed if it varies.
+        /// Upper limit on `delay`, in terms of parameters; needed if it
+        /// varies.
         maximum: Option<E>,
+        /// The value of `input` before the start, in terms of parameters and
+        /// time. Without it, `input` has always had its value at the start.
+        history: Option<E>,
+    },
+    /// The integral of `input` over the last `window` seconds. Before the
+    /// start, `input` counts as zero.
+    MovingIntegral {
+        /// The integrand.
+        input: E,
+        /// How far back the integral reaches, in terms of parameters.
+        window: E,
     },
     /// Turns steps of `input` into ramps.
     Transition {
@@ -296,7 +377,8 @@ pub enum Operator<E> {
         /// Largest rate of decrease, as a positive number.
         fall: E,
     },
-    /// The time at which `input` last passed through zero.
+    /// The time at which `input` last passed through zero, or -1 s if it has
+    /// not done so yet.
     LastCrossing {
         /// The watched value.
         input: E,
@@ -321,9 +403,11 @@ impl<E> Operator<E> {
             Self::Integral { input, initial, reset } => {
                 [Some(input), Some(initial), reset.as_ref()].into_iter().flatten().collect()
             }
-            Self::Delay { input, delay, maximum } => {
-                [Some(input), Some(delay), maximum.as_ref()].into_iter().flatten().collect()
+            Self::Delay { input, delay, maximum, history } => {
+                let optional = [maximum.as_ref(), history.as_ref()];
+                [input, delay].into_iter().chain(optional.into_iter().flatten()).collect()
             }
+            Self::MovingIntegral { input, window } => vec![input, window],
             Self::Transition { input, delay, rise, fall } => vec![input, delay, rise, fall],
             Self::Slew { input, rise, fall } => vec![input, rise, fall],
             Self::LastCrossing { input, .. } => vec![input],
@@ -344,11 +428,15 @@ impl<E> Operator<E> {
                 initial: map(initial)?,
                 reset: reset.as_ref().map(map).transpose()?,
             },
-            Self::Delay { input, delay, maximum } => Operator::Delay {
+            Self::Delay { input, delay, maximum, history } => Operator::Delay {
                 input: map(input)?,
                 delay: map(delay)?,
-                maximum: maximum.as_ref().map(map).transpose()?,
+                maximum: maximum.as_ref().map(&mut map).transpose()?,
+                history: history.as_ref().map(map).transpose()?,
             },
+            Self::MovingIntegral { input, window } => {
+                Operator::MovingIntegral { input: map(input)?, window: map(window)? }
+            }
             Self::Transition { input, delay, rise, fall } => Operator::Transition {
                 input: map(input)?,
                 delay: map(delay)?,
@@ -445,6 +533,7 @@ pub struct Component {
     pub equations: Vec<Equation>,
     /// Equations that hold only at the start.
     pub initial_equations: Vec<Equation>,
+    pub charts: Vec<ModeChart>,
     pub events: Vec<Event>,
     #[serde(default)]
     pub assertions: Vec<Assertion>,
@@ -472,6 +561,7 @@ impl Component {
             branches: Vec::new(),
             equations: Vec::new(),
             initial_equations: Vec::new(),
+            charts: Vec::new(),
             events: Vec::new(),
             assertions: Vec::new(),
             queries: Vec::new(),
@@ -629,6 +719,8 @@ pub struct Model {
     pub equations: Vec<Equation>,
     /// Equations that hold only at the start.
     pub initial_equations: Vec<Equation>,
+    /// Mode charts, whose equations depend on the active mode.
+    pub charts: Vec<ModeChart>,
     pub events: Vec<Event>,
     #[serde(default)]
     pub assertions: Vec<Assertion>,

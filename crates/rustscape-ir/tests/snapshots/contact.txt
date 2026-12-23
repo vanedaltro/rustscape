@@ -1,0 +1,42 @@
+model Contact
+
+parameters
+  held [1] = 0
+
+variables
+  x [m]
+  v [m*s^-1]
+  leaving [m*s^-1] discrete initial 0 (high)
+  contact [1] discrete initial 0 (high)
+  count [1] discrete initial 0 (high)
+  late [m]
+  recent [m*s]
+
+shared
+  $1 = x < 0
+  $2 = time > 9
+
+equations
+  Contact: der(x) = v
+
+chart contact
+  mode free
+    der(v) = -9.81
+  mode rest
+    v = 0
+  mode bounce
+    leaving := -0.6 * v
+    v = leaving
+  start in rest if held > 0.5
+  free -> bounce -> free if $1
+  free -> rest if $2
+
+operators
+  late = delay(x, 0.1, history = 1)
+  recent = integral(x, window = 2)
+
+events
+  when any(start, $2) unless(all($2, $1))
+    count := 0
+  else when $1 while contact == 0
+    count := previous(count) + 1

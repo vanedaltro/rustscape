@@ -8,7 +8,7 @@ use crate::graph::{
 };
 use crate::model::{
     Assertion, Component, Domain, Equation, Event, Initial, Library, Model, OperatorInstance,
-    Parameter, Port, Query, Trigger, Variable, VariableKind,
+    Parameter, Port, Query, Variable, VariableKind,
 };
 
 /// Groups of connected items.
@@ -98,6 +98,7 @@ impl<'a> Flattener<'a> {
                 variables: Vec::new(),
                 equations: Vec::new(),
                 initial_equations: Vec::new(),
+                charts: Vec::new(),
                 events: Vec::new(),
                 assertions: Vec::new(),
                 queries: Vec::new(),
@@ -416,13 +417,15 @@ impl<'a> Flattener<'a> {
         }
         self.model.equations.extend(component.equations.iter().map(equation));
         self.model.initial_equations.extend(component.initial_equations.iter().map(equation));
-        self.model.events.extend(component.events.iter().map(|event| Event {
-            trigger: match event.trigger {
-                Trigger::Start => Trigger::Start,
-                Trigger::BecomesTrue(condition) => Trigger::BecomesTrue(expr(condition)),
-            },
-            updates: event.updates.iter().map(|(v, e)| (variable(*v), expr(*e))).collect(),
-            origin: event.origin.clone(),
+        self.model.events.extend(component.events.iter().map(|event| {
+            let Ok(trigger) =
+                event.trigger.try_map(&mut |id| Ok::<_, std::convert::Infallible>(expr(*id)));
+            Event {
+                trigger,
+                otherwise: event.otherwise,
+                updates: event.updates.iter().map(|(v, e)| (variable(*v), expr(*e))).collect(),
+                origin: event.origin.clone(),
+            }
         }));
         copy_checks(
             &mut self.model,
@@ -431,6 +434,8 @@ impl<'a> Flattener<'a> {
             &instance.path,
             map,
         );
+        let charts = component.charts.iter();
+        self.model.charts.extend(charts.map(|chart| chart.map(&instance.path, &expr, &variable)));
         self.model.operators.extend(component.operators.iter().map(|instance| {
             let Ok(operator) =
                 instance.operator.try_map(|id| Ok::<_, std::convert::Infallible>(expr(*id)));
@@ -525,7 +530,14 @@ impl Model {
             self.equations.iter().map(|e| self.graph.shape(e.residual).count()).sum();
         let known = |v: &&Variable| v.kind == VariableKind::Continuous;
         let unknowns: usize = self.variables.iter().filter(known).map(|v| v.shape.count()).sum();
-        (equations + self.operators.len()).wrapping_sub(unknowns).cast_signed()
+        let charts: usize = self
+            .charts
+            .iter()
+            .filter_map(|chart| chart.modes.first())
+            .flat_map(|mode| &mode.equations)
+            .map(|e| self.graph.shape(e.residual).count())
+            .sum();
+        (equations + charts + self.operators.len()).wrapping_sub(unknowns).cast_signed()
     }
 
     /// Finds a variable by its hierarchical name.

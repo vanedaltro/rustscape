@@ -16,14 +16,14 @@ use crate::model::{
     ParameterSource, Port, Priority, Trigger, Variable, VariableKind,
 };
 
-type Built<T> = Result<T, Diagnostic>;
+pub(crate) type Built<T> = Result<T, Diagnostic>;
 
 fn parse_unit(library: &Library, text: &str, origin: &Origin) -> Built<Unit> {
     library.units.parse(text).map_err(|e| Diagnostic::error(e.to_string()).at(origin, text))
 }
 
 /// Checks a name and that it is new, so hierarchical names stay unambiguous.
-fn check_name<'a>(
+pub(crate) fn check_name<'a>(
     name: &str,
     origin: &Origin,
     mut existing: impl Iterator<Item = (&'a str, &'a Origin)>,
@@ -234,14 +234,27 @@ impl<'a> DomainBuilder<'a> {
     }
 }
 
+/// One case of an event clause: what triggers it, and discrete variables with
+/// their new values.
+pub type Case<'a> = (Trigger<Expr>, &'a [(&'a Expr, Expr)]);
+
 /// Builds a [`Component`].
 ///
 /// Expressions returned by one builder are valid only in that builder.
 #[derive(Debug)]
 pub struct ComponentBuilder<'a> {
-    library: &'a Library,
-    component: Component,
+    pub(crate) library: &'a Library,
+    pub(crate) component: Component,
     names: HashMap<String, Origin>,
+    /// Which clause or chart assigns a variable.
+    writers: HashMap<VariableId, Writer>,
+}
+
+/// The position of the first event of a clause, or of a chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Writer {
+    Clause(usize),
+    Chart(usize),
 }
 
 fn names(component: &Component) -> impl Iterator<Item = (&str, &Origin)> {
@@ -333,7 +346,7 @@ impl<'a> ComponentBuilder<'a> {
     #[track_caller]
     pub fn new(library: &'a Library, name: &str) -> Self {
         let component = Component::new(name, Origin::caller());
-        Self { library, component, names: HashMap::new() }
+        Self { library, component, names: HashMap::new(), writers: HashMap::new() }
     }
 
     /// Checks a new name and reserves it.
@@ -463,7 +476,16 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails if the name or unit is invalid, or the initial value does not fit.
     #[track_caller]
     pub fn discrete(&mut self, name: &str, unit: &str, initial: impl Into<Expr>) -> Built<Expr> {
-        let origin = Origin::caller();
+        self.discrete_at(name, unit, &initial.into(), Origin::caller())
+    }
+
+    pub(crate) fn discrete_at(
+        &mut self,
+        name: &str,
+        unit: &str,
+        initial: &Expr,
+        origin: Origin,
+    ) -> Built<Expr> {
         self.check_new(name, &origin)?;
         let unit = parse_unit(self.library, unit, &origin)?;
         let kind = VariableKind::Discrete;
@@ -472,7 +494,7 @@ impl<'a> ComponentBuilder<'a> {
         Ok(variable)
     }
 
-    fn variable_id(&self, expr: &Expr) -> Built<VariableId> {
+    pub(crate) fn variable_id(&self, expr: &Expr) -> Built<VariableId> {
         match expr.kind() {
             ExprKind::Variable(id) if id.index() < self.component.variables.len() => Ok(*id),
             _ => Err(Diagnostic::error("expected a variable of this component")
@@ -751,27 +773,92 @@ impl<'a> ComponentBuilder<'a> {
     ///
     /// # Errors
     ///
-    /// Fails if a value does not fit or a target is not discrete.
+    /// Fails if a value does not fit, or a target is not discrete or is
+    /// assigned by another clause.
     #[track_caller]
     pub fn when(&mut self, condition: impl Into<Expr>, updates: &[(&Expr, Expr)]) -> Built<()> {
-        let origin = Origin::caller();
-        let condition = self.component.lower(self.library, &condition.into())?;
-        self.component.condition(&condition)?;
-        self.component.reject_previous(&condition)?;
-        self.event(Trigger::BecomesTrue(condition.id), updates, origin)
+        let trigger = Trigger::BecomesTrue(condition.into());
+        self.whole_clause(&[(trigger, updates)], &Origin::caller(), false)
     }
 
-    /// Assigns discrete variables at the start of the simulation.
+    /// Assigns discrete variables at the start of the simulation, once all
+    /// variables have their initial values.
     ///
     /// # Errors
     ///
-    /// Fails if a value does not fit or a target is not discrete.
+    /// Fails like [`ComponentBuilder::when`].
     #[track_caller]
     pub fn when_started(&mut self, updates: &[(&Expr, Expr)]) -> Built<()> {
-        self.event(Trigger::Start, updates, Origin::caller())
+        self.whole_clause(&[(Trigger::Start, updates)], &Origin::caller(), false)
     }
 
-    fn event(&mut self, trigger: Trigger, list: &[(&Expr, Expr)], origin: Origin) -> Built<()> {
+    /// Adds an event clause with several cases. Of the cases that are
+    /// triggered at the same moment, only the first makes its assignments.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`ComponentBuilder::when`].
+    #[track_caller]
+    pub fn clause(&mut self, cases: &[Case]) -> Built<()> {
+        self.whole_clause(cases, &Origin::caller(), true)
+    }
+
+    /// Adds all cases of a clause or, if one of them is wrong, none.
+    /// `separate` tells that each case has the place of its condition.
+    fn whole_clause(&mut self, cases: &[Case], caller: &Origin, separate: bool) -> Built<()> {
+        let first = self.component.events.len();
+        let mut add = || {
+            for (position, (trigger, updates)) in cases.iter().enumerate() {
+                let operands = trigger.operands();
+                let own = operands.first().filter(|_| separate).map(|c| c.origin().clone());
+                let origin = own.unwrap_or_else(|| caller.clone());
+                self.event(trigger, updates, position > 0, origin)?;
+            }
+            let events = self.component.events[first..].iter();
+            let targets = events.flat_map(|event| event.updates.iter().map(|(id, _)| *id));
+            self.claim(targets.collect(), Writer::Clause(first))
+        };
+        let added = add();
+        if added.is_err() {
+            self.component.events.truncate(first);
+        }
+        added
+    }
+
+    /// Notes who assigns variables. Fails if an independent part of the
+    /// component assigns one of them.
+    pub(crate) fn claim(&mut self, targets: Vec<VariableId>, writer: Writer) -> Built<()> {
+        if targets.iter().any(|id| self.writers.get(id).is_some_and(|other| *other != writer)) {
+            self.check_writers()?;
+        }
+        self.writers.extend(targets.into_iter().map(|id| (id, writer)));
+        Ok(())
+    }
+
+    fn event(
+        &mut self,
+        trigger: &Trigger<Expr>,
+        updates: &[(&Expr, Expr)],
+        otherwise: bool,
+        origin: Origin,
+    ) -> Built<()> {
+        let trigger = trigger.try_map(&mut |condition| {
+            let condition = self.component.lower(self.library, condition)?;
+            self.component.condition(&condition)?;
+            self.component.reject_previous(&condition)?;
+            Ok(condition.id)
+        })?;
+        let updates = self.updates(updates.iter().map(|(t, v)| (*t, v)), &origin)?;
+        self.component.events.push(Event { trigger, otherwise, updates, origin });
+        Ok(())
+    }
+
+    /// Checks assignments made at one moment.
+    pub(crate) fn updates<'e>(
+        &mut self,
+        list: impl Iterator<Item = (&'e Expr, &'e Expr)>,
+        origin: &Origin,
+    ) -> Built<Vec<(VariableId, ExprId)>> {
         let mut updates = Vec::new();
         for (target, value) in list {
             let id = self.variable_id(target)?;
@@ -783,9 +870,16 @@ impl<'a> ComponentBuilder<'a> {
                 ))
                 .at(&variable.origin, "declared here"));
             }
+            if self.component.charts.iter().any(|chart| chart.active == id) {
+                return Err(Diagnostic::error(format!(
+                    "`{}` cannot be assigned because it is the active mode of a chart",
+                    variable.name
+                ))
+                .at(&variable.origin, "declared here"));
+            }
             if updates.iter().any(|(other, _)| *other == id) {
                 return Err(Diagnostic::error(format!("`{}` is assigned twice", variable.name))
-                    .at(&origin, "in this event"));
+                    .at(origin, "in this event"));
             }
             let value = self.component.lower(self.library, value)?;
             let (unit, at) = (&variable.unit, &variable.origin);
@@ -793,8 +887,7 @@ impl<'a> ComponentBuilder<'a> {
             self.scalar(&value)?;
             updates.push((id, value.id));
         }
-        self.component.events.push(Event { trigger, updates, origin });
-        Ok(())
+        Ok(updates)
     }
 
     /// Adds an operator that remembers the past and a variable for its result.
@@ -813,12 +906,34 @@ impl<'a> ComponentBuilder<'a> {
             Ok(term)
         })?;
         let unit = self.operator_unit(&checked, &origin)?;
+        self.fixed_operands(&checked)?;
         let kind = VariableKind::Continuous;
         let output = declare(&mut self.component, name, unit, Shape::SCALAR, kind, origin.clone());
         let operator = checked.try_map(|term| Ok::<_, Diagnostic>(term.id))?;
         let id = self.variable_id(&output)?;
         self.component.operators.push(OperatorInstance { operator, output: id, origin });
         Ok(output)
+    }
+
+    /// Checks that limits on the past are known beforehand.
+    fn fixed_operands(&self, operator: &Operator<Term>) -> Built<()> {
+        match operator {
+            Operator::Delay { delay, maximum, history, .. } => {
+                if let Some(maximum) = maximum {
+                    self.parametric("the maximum of a delay", maximum, false)?;
+                } else {
+                    self.parametric("a delay without a maximum", delay, false)
+                        .map_err(|error| error.help("declare the longest delay as its maximum"))?;
+                }
+                history.as_ref().map_or(Ok(()), |history| {
+                    self.parametric("the history of a delay", history, true)
+                })
+            }
+            Operator::MovingIntegral { window, .. } => {
+                self.parametric("the window of an integral", window, false)
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Checks the operands of an operator and returns the unit of its result.
@@ -844,12 +959,19 @@ impl<'a> ComponentBuilder<'a> {
                 }
                 unit
             }
-            Operator::Delay { input, delay, maximum } => {
-                expect(&input.unit, input)?;
+            Operator::Delay { input, delay, maximum, history } => {
+                for value in std::iter::once(input).chain(history) {
+                    expect(&input.unit, value)?;
+                }
                 for time in std::iter::once(delay).chain(maximum) {
                     expect(&second(), time)?;
                 }
                 input.unit.clone()
+            }
+            Operator::MovingIntegral { input, window } => {
+                expect(&input.unit, input)?;
+                expect(&second(), window)?;
+                scaled(&input.unit, 1)?
             }
             Operator::Transition { input, delay, rise, fall } => {
                 expect(&input.unit, input)?;

@@ -1,0 +1,373 @@
+//! Delayed signals.
+//!
+//! The inputs of delays are kept as the polynomials that the solver itself uses
+//! between its steps. A step never needs a value that is not known yet, and
+//! ends where a delayed signal has a jump or kink.
+
+use rustscape_compile::{DelayPlan, Runtime, SymbolId};
+use rustscape_ir::Graph;
+
+use crate::buffer::{Buffer, Kept, NODES};
+use crate::diagnose::error;
+use crate::plan::Influence;
+use crate::simulator::{Outcome, Simulator};
+use crate::tape::Tape;
+
+/// Jumps in derivatives higher than this do not disturb the solver, whose
+/// formulas have at most this order.
+pub(crate) const SMOOTH: u8 = 5;
+
+/// How often delays that depend on the solution are computed again.
+pub(crate) const REPEATS: usize = 25;
+
+/// Computes what delays need, and holds the past of their inputs.
+pub(crate) struct Delays {
+    /// Input, delay and maximum of each.
+    tape: Tape,
+    histories: Vec<Option<Tape>>,
+    /// Empty until a run starts.
+    pub buffers: Vec<Buffer>,
+}
+
+/// Where a delay reads its buffer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Cursor {
+    piece: usize,
+    /// How fast the time that is read advances, relative to time.
+    rate: f64,
+}
+
+/// A step that goes too far for a delay.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Overshoot {
+    /// Only this part of the step is possible.
+    Part(f64),
+    /// The time that is read is at a jump and moves the other way than before.
+    Turn { delay: usize, rate: f64 },
+}
+
+/// Input, delay and maximum at one time.
+#[derive(Debug, Clone, Copy)]
+struct Reading {
+    input: f64,
+    delay: f64,
+    maximum: f64,
+}
+
+impl Delays {
+    pub fn new(graph: &Graph, runtime: &Runtime, symbols: usize, parameters: usize) -> Self {
+        let roots: Vec<_> =
+            runtime.delays.iter().flat_map(|d| [d.input, d.delay, d.maximum]).collect();
+        let tape = |roots: &[_]| Tape::new(graph, roots, symbols, parameters, &[]);
+        let histories = runtime.delays.iter().map(|d| d.history.map(|h| tape(&[h]))).collect();
+        Self { tape: tape(&roots), histories, buffers: Vec::new() }
+    }
+}
+
+impl Simulator {
+    fn plans_of_delays(&self) -> &[DelayPlan] {
+        &self.model.runtime().delays
+    }
+
+    pub(crate) fn has_delays(&self) -> bool {
+        !self.delays.tape.is_empty()
+    }
+
+    fn read_delays(&self, time: f64, values: &[f64]) -> Vec<Reading> {
+        // During a step, conditions keep their value until an event changes it.
+        let list = if self.state.system.is_some() {
+            self.context_at(time).run(&self.plan(self.current()).delays, values)
+        } else {
+            self.run_base(&self.delays.tape, time, values)
+        };
+        let reading = |[input, delay, maximum]: &[f64; 3]| Reading {
+            input: *input,
+            delay: *delay,
+            maximum: *maximum,
+        };
+        list.as_chunks().0.iter().map(reading).collect()
+    }
+
+    /// How precisely the time of a jump in a delayed signal matters.
+    fn slack(&self, time: f64, delay: f64) -> f64 {
+        let rounding = 8.0 * f64::EPSILON * time.abs().max(delay.abs());
+        self.settings.event_tolerance.min(1e-6 * delay.abs()).max(rounding)
+    }
+
+    /// Computes delayed signals from the other values. Returns whether any of
+    /// them changed noticeably.
+    pub(crate) fn fill_delays(&self, time: f64, values: &mut [f64]) -> bool {
+        if !self.has_delays() {
+            return false;
+        }
+        let mut changed = false;
+        let readings = self.read_delays(time, values);
+        for (k, (plan, reading)) in self.plans_of_delays().iter().zip(readings).enumerate() {
+            let at = time - reading.delay;
+            let kept = match (self.delays.buffers.get(k), self.state.cursors.get(k)) {
+                (Some(buffer), Some(cursor)) => buffer.read(cursor.piece, at),
+                _ => Kept::Before(at.min(time)),
+            };
+            let index = plan.output.index();
+            let value = match (kept, &self.delays.histories[k]) {
+                (Kept::Value(value), _) => value,
+                (Kept::Before(at), Some(tape)) => self.run_base(tape, at, values)[0],
+                // Without a history, the value at the start counts, which is
+                // found together with all others at the start.
+                (Kept::Before(_), None) => {
+                    self.state.held_back.get(k).map_or(values[index], |v| *v)
+                }
+            };
+            let size = self.model.scaling(plan.output).0;
+            let allowed = 1e-3
+                * (self.settings.relative_tolerance * value.abs()
+                    + self.settings.absolute_tolerance * size);
+            changed |= (values[index] - value).abs() > allowed || value.is_nan();
+            values[index] = value;
+        }
+        changed
+    }
+
+    /// Checks delays at one time.
+    fn check_delays(&self, time: f64, readings: &[Reading]) -> Outcome<()> {
+        let mut errors = Vec::new();
+        for (plan, reading) in self.plans_of_delays().iter().zip(readings) {
+            let name = self.model.name(plan.of);
+            let Reading { delay, maximum, .. } = *reading;
+            let text = if plan.integral.is_some() {
+                if delay > 0.0 && delay.is_finite() {
+                    continue;
+                }
+                format!("the window of the integral `{name}` is {delay} s but must be positive")
+            } else if !(delay > 0.0 && delay.is_finite()) {
+                format!("the delay of `{name}` is {delay} s at {time} s but must be positive")
+            } else if delay > maximum * (1.0 + 1e-9) || maximum.is_nan() {
+                format!(
+                    "the delay of `{name}` is {delay} s at {time} s, longer than its maximum of \
+                     {maximum} s"
+                )
+            } else {
+                continue;
+            };
+            errors.push(error(text).at(&plan.origin, "defined here"));
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
+    }
+
+    /// Begins to keep the inputs of delays at the start of a run.
+    pub(crate) fn start_delays(&mut self) -> Outcome<()> {
+        let time = self.state.time;
+        let readings = self.read_delays(time, &self.state.values);
+        self.check_delays(time, &readings)?;
+        let plans = self.plans_of_delays();
+        let held: Vec<f64> = plans.iter().map(|p| self.state.values[p.output.index()]).collect();
+        let buffer = |(plan, reading): (&DelayPlan, &Reading)| {
+            Buffer::new(time, reading.input, u8::from(plan.history.is_none()))
+        };
+        self.delays.buffers = plans.iter().zip(&readings).map(buffer).collect();
+        self.state.held_back = held;
+        self.state.cursors = vec![Cursor { piece: 0, rate: 1.0 }; readings.len()];
+        Ok(())
+    }
+
+    /// The first time after now at which a step must end, because a delay
+    /// would need later values, or has a jump there.
+    pub(crate) fn delay_horizon(&self) -> f64 {
+        let time = self.state.time;
+        let mut horizon = f64::INFINITY;
+        if !self.has_delays() {
+            return horizon;
+        }
+        let readings = self.read_delays(time, &self.state.values);
+        for ((reading, cursor), buffer) in
+            readings.iter().zip(&self.state.cursors).zip(&self.delays.buffers)
+        {
+            let rest = buffer.span(cursor.piece).1 - (time - reading.delay);
+            if cursor.rate > 1e-3 && rest > 0.0 {
+                // Exact for constant delays.
+                let end = if cursor.rate.to_bits() == 1.0_f64.to_bits() {
+                    buffer.span(cursor.piece).1 + reading.delay
+                } else {
+                    time + rest / cursor.rate
+                };
+                horizon = horizon.min(end);
+            }
+        }
+        horizon
+    }
+
+    /// Checks whether a step to a time with the given values passes the end of
+    /// what a delay may read.
+    pub(crate) fn overshoot(&self, end: f64, values: &[f64]) -> Option<Overshoot> {
+        if !self.has_delays() {
+            return None;
+        }
+        let start = self.state.time;
+        let before = self.read_delays(start, &self.state.values);
+        let after = self.read_delays(end, values);
+        let mut part: Option<f64> = None;
+        for (k, (old, new)) in before.iter().zip(&after).enumerate() {
+            let (from, to) = (start - old.delay, end - new.delay);
+            let (buffer, piece) = (&self.delays.buffers[k], self.state.cursors[k].piece);
+            let (first, last) = buffer.span(piece);
+            let slack = self.slack(end, new.delay);
+            let (limit, open, rate) = if to > last + slack {
+                (last, !buffer.is_complete(piece), 1.0)
+            } else if to < first - slack {
+                (first, false, -1.0)
+            } else {
+                continue;
+            };
+            if !open && (limit - from).abs() <= slack {
+                return Some(Overshoot::Turn { delay: k, rate });
+            }
+            let own = ((limit - from) / (to - from)).clamp(0.0, 1.0);
+            part = Some(part.map_or(own, |part| part.min(own)));
+        }
+        part.map(Overshoot::Part)
+    }
+
+    /// Makes a delay read from the piece on the other side of a jump.
+    pub(crate) fn turn(&mut self, delay: usize, rate: f64) -> Outcome<()> {
+        self.state.cursors[delay].rate = rate;
+        self.handle_event(self.delay_break())
+    }
+
+    /// Keeps the inputs of delays during the part of the last step up to a
+    /// time.
+    pub(crate) fn record_past(&mut self, start: f64, end: f64) -> Outcome<()> {
+        if !self.has_delays() || end <= start {
+            return Ok(());
+        }
+        let mut nodes = Vec::new();
+        for node in NODES {
+            let time = if node < 1.0 { start + node * (end - start) } else { end };
+            let readings = self.read_delays(time, &self.interpolate(time));
+            self.check_delays(time, &readings)?;
+            nodes.push(readings);
+        }
+        for (k, buffer) in self.delays.buffers.iter_mut().enumerate() {
+            let values = std::array::from_fn(|node| nodes[node][k].input);
+            buffer.push(start, end, values);
+            let change = (nodes[4][k].delay - nodes[3][k].delay) / (0.25 * (end - start));
+            let steady = nodes[4][k].delay.to_bits() == nodes[0][k].delay.to_bits();
+            self.state.cursors[k].rate = if steady { 1.0 } else { 1.0 - change };
+        }
+        Ok(())
+    }
+
+    /// Whether a delayed signal has a jump or kink now, and which derivative
+    /// jumps.
+    pub(crate) fn delay_break(&self) -> Option<u8> {
+        if !self.has_delays() {
+            return None;
+        }
+        let time = self.state.time;
+        let readings = self.read_delays(time, &self.state.values);
+        let mut level = None;
+        for ((reading, cursor), buffer) in
+            readings.iter().zip(&self.state.cursors).zip(&self.delays.buffers)
+        {
+            let (at, slack) = (time - reading.delay, self.slack(time, reading.delay));
+            let (first, last) = buffer.span(cursor.piece);
+            let next = if buffer.is_complete(cursor.piece) && at >= last - slack {
+                buffer.level(cursor.piece + 1)
+            } else if cursor.rate < 0.0 && at <= first + slack {
+                buffer.level(cursor.piece)
+            } else {
+                continue;
+            };
+            level = Some(level.map_or(next, |level: u8| level.min(next)));
+        }
+        level
+    }
+
+    /// Lets delays read what follows the current time. Returns whether any of
+    /// them reads another piece than before.
+    pub(crate) fn move_cursors(&mut self) -> Outcome<bool> {
+        if !self.has_delays() {
+            return Ok(false);
+        }
+        let mut moved = false;
+        let time = self.state.time;
+        let readings = self.read_delays(time, &self.state.values);
+        for (k, reading) in readings.iter().enumerate() {
+            let (at, slack) = (time - reading.delay, self.slack(time, reading.delay));
+            let (buffer, cursor) = (&self.delays.buffers[k], &mut self.state.cursors[k]);
+            if at < buffer.oldest() - slack {
+                let plan = &self.model.runtime().delays[k];
+                let name = self.model.name(plan.of);
+                let (what, help) = if plan.integral.is_some() {
+                    ("window of the integral", "start with the longest window")
+                } else {
+                    ("delay of", "start with the longest delay as its maximum")
+                };
+                let text = format!(
+                    "the {what} `{name}` grew to {} s, but earlier values are not known",
+                    reading.delay
+                );
+                return Err(vec![error(text).at(&plan.origin, "defined here").help(help)]);
+            }
+            let piece = buffer.find(at, slack, cursor.rate < 0.0);
+            moved |= piece != cursor.piece;
+            cursor.piece = piece;
+        }
+        Ok(moved)
+    }
+
+    /// Begins new pieces of the past after an event. If it was only a jump in a
+    /// derivative of delayed signals, `level` tells in which.
+    pub(crate) fn split_past(&mut self, level: Option<u8>) -> Outcome<()> {
+        if !self.has_delays() {
+            return Ok(());
+        }
+        let time = self.state.time;
+        let readings = self.read_delays(time, &self.state.values);
+        self.check_delays(time, &readings)?;
+        let plan = std::sync::Arc::clone(&self.plans[self.current()].0);
+        for (k, buffer) in self.delays.buffers.iter_mut().enumerate() {
+            let own = match (level, plan.influences[k]) {
+                (None, _) => 0,
+                (Some(level), Influence::Direct) => level,
+                (Some(level), Influence::Integrated) => level + 1,
+                (Some(_), Influence::Nothing) => continue,
+            };
+            if own <= SMOOTH {
+                buffer.split(time, readings[k].input, own);
+            }
+        }
+        Ok(())
+    }
+
+    /// Forgets what no delay can reach any more, and keeps running integrals
+    /// small, so that they do not lose digits in long runs.
+    pub(crate) fn tidy_past(&mut self) {
+        if !self.has_delays() {
+            return;
+        }
+        let time = self.state.time;
+        let readings = self.read_delays(time, &self.state.values);
+        let model = std::sync::Arc::clone(&self.model);
+        for (k, plan) in model.runtime().delays.iter().enumerate() {
+            let reading = readings[k];
+            let longest = reading.maximum.max(reading.delay);
+            let slack = self.slack(time, longest);
+            let piece = self.state.cursors[k].piece;
+            self.delays.buffers[k].forget(time - longest - slack, piece);
+            let Some(sum) = plan.integral.map(SymbolId::index) else { continue };
+            let (output, size) = (plan.output.index(), self.model.scaling(plan.of).0);
+            let left = self.state.values[output];
+            let within = (self.state.values[sum] - left).abs();
+            if left.abs() > within.max(size) {
+                self.delays.buffers[k].shift(-left);
+                self.state.held_back[k] -= left;
+                for symbol in [sum, output] {
+                    self.state.values[symbol] -= left;
+                    for past in &mut self.state.history.points {
+                        past.values[symbol] -= left;
+                    }
+                }
+            }
+        }
+    }
+}

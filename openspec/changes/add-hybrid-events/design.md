@@ -25,6 +25,11 @@ Depends on `add-scape-language`. The Simscape Language Guide (R2026b) documents 
 - **Hysteresis is the author's responsibility,** though diagnostics recommend it; adding it silently would alter models.
 - **Delay buffers store solver interpolants,** giving solver-order accuracy where sampling would not. Steps are limited so variable delays never read the future.
 
+- **Resets of integrals read discrete values after the updates of the same micro-step.** Everything else reads values from before the event.
+- **Conditions made true by the start event count as having become true,** so they can cause further events.
+- **Impulses are balanced only for mode changes during a run,** and not when a position itself has to jump. Both give a warning or the documented start values.
+- **Delays and windows of zero are refused,** and a table that ends at its data cannot supply the history of a delay.
+
 ## Risks / Trade-offs
 
 - [A reset whose trigger stays true repeats forever] → the micro-step limit applies, and the diagnostic suggests adding a direction condition.

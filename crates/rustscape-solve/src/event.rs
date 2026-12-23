@@ -1,0 +1,552 @@
+//! What happens at an instant.
+//!
+//! Events at one instant happen in micro-steps. In each of them, everything
+//! that is due computes its new values from those before, and all of them take
+//! effect together. Then the equations are solved again. This repeats until
+//! nothing is due any more.
+
+use std::sync::Arc;
+
+use rustscape_compile::{Mode, Stage, SymbolId, System};
+use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Severity, Trigger};
+
+use crate::delay::REPEATS;
+use crate::diagnose::error;
+use crate::impulse::{Balance, Landing};
+use crate::integrate::as_float;
+use crate::simulator::{Outcome, ROUNDS, Simulator};
+use crate::start::{Rules, Saved, Wish};
+use crate::trace::{ModeChange, Sampling};
+
+fn mode_at(index: usize) -> ModeId {
+    ModeId::from_index(u32::try_from(index).unwrap_or(0))
+}
+
+/// How many micro-steps are remembered for messages.
+const REMEMBERED: usize = 64;
+
+/// How many causes a message lists.
+const LISTED: usize = 8;
+
+/// Why something happened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Cause {
+    /// An event of the model.
+    Event(usize),
+    /// A transition of a chart.
+    Transition(usize, usize),
+    /// The reset of an integral.
+    Reset(usize),
+}
+
+/// A chart on its way through a mode that is active for one micro-step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Passing {
+    to: ModeId,
+    transition: usize,
+}
+
+/// Everything due in one micro-step.
+#[derive(Debug, Default)]
+struct Due {
+    updates: Vec<(SymbolId, ExprId)>,
+    /// New modes of charts.
+    modes: Vec<(usize, ModeId)>,
+    /// Integrals and their values, computed after the updates.
+    resets: Vec<(SymbolId, ExprId)>,
+    causes: Vec<Cause>,
+}
+
+/// Whether a trigger is caused. `rising` and `now` tell which conditions became
+/// true and which are true, from the position of the first one on.
+fn caused(
+    trigger: &Trigger,
+    position: &mut usize,
+    (rising, now): (&[bool], &[bool]),
+    starting: bool,
+) -> bool {
+    let mut next = |trigger| caused(trigger, position, (rising, now), starting);
+    match trigger {
+        Trigger::Start => starting,
+        Trigger::BecomesTrue(_) => {
+            *position += 1;
+            rising[*position - 1]
+        }
+        // Every part is visited, because each uses up its conditions.
+        Trigger::Any(items) => items.iter().map(next).fold(false, |a, b| a | b),
+        Trigger::All(items) => items.iter().map(next).fold(!items.is_empty(), |a, b| a & b),
+        Trigger::While(trigger, _) => {
+            let happens = next(trigger);
+            *position += 1;
+            happens && now[*position - 1]
+        }
+        Trigger::Unless(yes, no) => {
+            let (yes, no) = (next(yes), next(no));
+            yes && !no
+        }
+    }
+}
+
+impl Simulator {
+    /// Finds what is due with the current values. Conditions that became true
+    /// are used up by this.
+    fn due(&mut self, starting: bool) -> Due {
+        let model = Arc::clone(&self.model);
+        let runtime = model.runtime();
+        let now = self.read_signals(self.state.time, &self.state.values);
+        let rising: Vec<bool> =
+            now.iter().zip(&self.state.truth).map(|(now, before)| *now && !before).collect();
+        let mut due = Due::default();
+        let mut done = false;
+        for (k, (event, first)) in runtime.events.iter().zip(&self.signals.events).enumerate() {
+            let mut position = *first;
+            let happens = caused(&event.trigger, &mut position, (&rising, &now), starting);
+            done &= event.otherwise;
+            if happens && !done {
+                done = true;
+                due.updates.extend(event.updates.iter().copied());
+                due.causes.push(Cause::Event(k));
+            }
+        }
+        for (k, (chart, first)) in runtime.charts.iter().zip(&self.signals.charts).enumerate() {
+            let taken = if let Some(passing) = self.state.passing[k].take() {
+                Some((passing.to, passing.transition))
+            } else {
+                let active = self.active(k);
+                let enabled = chart.transitions.iter().enumerate();
+                let first =
+                    enabled.zip(&now[*first..]).find(|((_, t), now)| t.from == active && **now);
+                first.map(|((transition, t), _)| {
+                    let to = t.to;
+                    self.state.passing[k] = t.through.map(|_| Passing { to, transition });
+                    (t.through.unwrap_or(to), transition)
+                })
+            };
+            let Some((mode, transition)) = taken else { continue };
+            due.updates.extend(chart.entry[mode.index()].iter().copied());
+            due.modes.push((k, mode));
+            due.causes.push(Cause::Transition(k, transition));
+        }
+        for (position, k) in &self.signals.resets {
+            if rising[*position] {
+                let integral = &runtime.integrals[*k];
+                due.resets.push((integral.output, integral.initial));
+                due.causes.push(Cause::Reset(*k));
+            }
+        }
+        self.state.truth = now;
+        due
+    }
+
+    /// The active mode of a chart.
+    fn active(&self, chart: usize) -> ModeId {
+        let symbol = self.model.runtime().charts[chart].active.index();
+        let value = self.state.values[symbol];
+        let count = self.model.model().charts[chart].modes.len();
+        let known = (0..count).find(|mode| as_float(*mode).to_bits() == value.to_bits());
+        mode_at(known.unwrap_or(0))
+    }
+
+    /// The name of the active mode of a mode chart.
+    #[must_use]
+    pub fn active_mode(&self, chart: &str) -> Option<&str> {
+        let model = self.model.model();
+        let mut charts = model.charts.iter();
+        let k = charts.position(|c| model.variables[c.active.index()].name == chart)?;
+        Some(&model.charts[k].modes[self.active(k).index()].name)
+    }
+
+    /// Makes all changes of a micro-step.
+    fn commit(&mut self, due: &Due) -> Outcome<()> {
+        let events = due.causes.iter().filter_map(|cause| match cause {
+            Cause::Event(k) => Some(Stage::Event(*k)),
+            _ => None,
+        });
+        let entries = due.modes.iter().map(|(chart, mode)| Stage::Entry(*chart, mode.index()));
+        let stages: Vec<Stage> = events.chain(entries).collect();
+        self.check_updates(&stages)?;
+        self.assign(&due.updates);
+        for (chart, mode) in &due.modes {
+            let from = self.active(*chart);
+            self.set_mode(*chart, *mode);
+            if from != *mode {
+                self.record_change(*chart, Some(from), *mode);
+            }
+        }
+        // Integrals start again from the new values of discrete variables.
+        let resets = due.causes.iter().filter_map(|cause| match cause {
+            Cause::Reset(k) => Some(Stage::Reset(*k)),
+            _ => None,
+        });
+        let stages: Vec<Stage> = resets.collect();
+        self.check_updates(&stages)?;
+        self.assign(&due.resets);
+        self.recent.extend(due.causes.iter().copied());
+        while self.recent.len() > REMEMBERED {
+            self.recent.pop_front();
+        }
+        Ok(())
+    }
+
+    fn set_mode(&mut self, chart: usize, mode: ModeId) {
+        let symbol = self.model.runtime().charts[chart].active.index();
+        self.state.values[symbol] = as_float(mode.index());
+    }
+
+    fn record_change(&mut self, chart: usize, from: Option<ModeId>, to: ModeId) {
+        let model = self.model.model();
+        let chart = &model.charts[chart];
+        let name = |mode: ModeId| chart.modes[mode.index()].name.clone();
+        self.trace.changes.push(ModeChange {
+            time: self.state.time,
+            chart: model.variables[chart.active.index()].name.clone(),
+            from: from.map(name),
+            to: name(to),
+        });
+    }
+
+    /// Makes assignments computed from the values before any of them.
+    fn assign(&mut self, updates: &[(SymbolId, ExprId)]) {
+        if updates.is_empty() {
+            return;
+        }
+        let roots: Vec<ExprId> = updates.iter().map(|(_, value)| *value).collect();
+        for ((id, _), value) in updates.iter().zip(self.evaluate_base(&roots)) {
+            self.state.values[id.index()] = value;
+        }
+    }
+
+    // --- Start
+
+    /// Chooses the modes that charts start in.
+    pub(crate) fn start_charts(&mut self, saved: &Saved) {
+        let model = Arc::clone(&self.model);
+        self.state.passing = vec![None; model.runtime().charts.len()];
+        for (k, chart) in model.runtime().charts.iter().enumerate() {
+            let conditions: Vec<ExprId> = chart.initial.iter().map(|(_, id)| *id).collect();
+            let truth = self.evaluate_base(&conditions);
+            let first = chart.initial.iter().zip(truth).find(|(_, truth)| *truth != 0.0);
+            let mut mode = first.map_or(mode_at(0), |((mode, _), _)| *mode);
+            if let Some(value) = saved.get(&chart.active) {
+                let known = (0..chart.entry.len()).find(|k| (as_float(*k) - value).abs() < 0.5);
+                mode = known.map_or(mode, mode_at);
+            }
+            self.set_mode(k, mode);
+        }
+    }
+
+    /// Handles what happens at the start, after the first consistent values
+    /// were found: the start event, transitions, and what follows from them.
+    pub(crate) fn start_events(
+        &mut self,
+        targets: &[Wish],
+        saved: &Saved,
+        rules: Rules,
+    ) -> Outcome<()> {
+        // What is true from the beginning did not become true.
+        self.state.truth = self.read_signals(self.state.time, &self.state.values);
+        self.recent.clear();
+        let mut again = true;
+        let mut starting = rules != Rules::Saved;
+        for _ in 0..=self.settings.micro_step_limit {
+            let due = self.due(starting);
+            starting = false;
+            if due.causes.is_empty() {
+                return Ok(());
+            }
+            self.commit(&due)?;
+            // A mode that lasts for one micro-step gives states new values,
+            // which must not be replaced by the initial ones.
+            again &= self.state.passing.iter().all(Option::is_none);
+            if again {
+                self.find_start(targets, saved, rules)?;
+            } else {
+                self.reconcile(false)?;
+            }
+        }
+        Err(vec![self.endless()])
+    }
+
+    /// Notes the modes in which the run starts.
+    pub(crate) fn record_first_modes(&mut self) {
+        for chart in 0..self.model.model().charts.len() {
+            self.record_change(chart, None, self.active(chart));
+        }
+    }
+
+    // --- During the run
+
+    /// Handles an event at the current time and restarts from consistent
+    /// values. `level` tells which derivative of a delayed signal jumps, if
+    /// nothing else is known to have happened.
+    pub(crate) fn handle_event(&mut self, level: Option<u8>) -> Outcome<()> {
+        let mut slopes = self.slopes(self.state.time, &self.state.values);
+        let mut level = level;
+        let mut first = true;
+        // Whether the active modes are not in the results yet.
+        let mut unseen = false;
+        // Shaped signals follow events; they do not count as events themselves.
+        let (mut events, mut shaped) = (0, 0);
+        while events.max(shaped) <= self.settings.micro_step_limit {
+            let due = self.due(false);
+            if !due.causes.is_empty() || first {
+                if unseen && self.sampling == Sampling::Steps {
+                    self.record_row();
+                }
+                unseen = !due.modes.is_empty();
+                self.hold_slews();
+                if first {
+                    self.move_cursors()?;
+                }
+                events += usize::from(!due.causes.is_empty());
+                self.commit(&due)?;
+                let changed = self.reconcile(self.settings.conserve_impulses)?;
+                if changed || !due.causes.is_empty() {
+                    level = None;
+                }
+                first = false;
+            } else if self.shape(&slopes)? {
+                shaped += 1;
+                level = None;
+                slopes.clear();
+                self.reconcile(self.settings.conserve_impulses)?;
+            } else {
+                self.split_past(level)?;
+                self.restart();
+                if self.sampling == Sampling::Steps {
+                    self.record_row();
+                }
+                return Ok(());
+            }
+        }
+        Err(vec![self.endless()])
+    }
+
+    /// Alternates between choosing the mode and solving until both agree.
+    /// Returns whether the mode changed.
+    fn reconcile(&mut self, conserve: bool) -> Outcome<bool> {
+        let mut seen: Vec<(Mode, Vec<f64>, Vec<f64>)> = Vec::new();
+        let mut before = self.state.values.clone();
+        self.fill_known(&mut before);
+        self.state.values.clone_from(&before);
+        let mut moved = false;
+        for round in 0..ROUNDS {
+            let changed = self.choose_mode()?;
+            if round > 0 && !changed {
+                return Ok(moved);
+            }
+            moved |= changed;
+            let index = self.current();
+            let mode = self.state.mode.clone().expect("the mode was just chosen");
+            if conserve && changed {
+                self.jump(index, &mode, &before)?;
+            } else {
+                self.settle(index)?;
+            }
+            self.settle_delays(index)?;
+            let values = &self.state.values;
+            let plan = self.plan(index);
+            // Exactly at a threshold, rounding can make a condition alternate
+            // although nothing else changes. Either choice is right then.
+            let same = |(other, held, old): &(Mode, Vec<f64>, Vec<f64>)| {
+                *other == mode
+                    && *held == self.state.held
+                    && plan
+                        .known()
+                        .all(|k| (values[k] - old[k]).abs() <= self.tolerance(plan, k, values[k]))
+            };
+            if seen.iter().any(same) {
+                let first = seen.first().is_some_and(|(_, _, old)| {
+                    let base = 0..self.model.symbol_count();
+                    base.into_iter().all(|k| {
+                        let size = self.model.scaling(self.model.symbol_at(k)).0;
+                        let allowed = self.settings.relative_tolerance * values[k].abs()
+                            + self.settings.absolute_tolerance * size;
+                        (values[k] - old[k]).abs() <= allowed
+                    })
+                });
+                return if first { Ok(moved) } else { Err(vec![self.undecided()]) };
+            }
+            seen.push((mode, self.state.held.clone(), self.state.values.clone()));
+        }
+        Err(vec![self.undecided()])
+    }
+
+    /// Solves again as long as a delay that jumped reads another part of the
+    /// past than before.
+    fn settle_delays(&mut self, index: usize) -> Outcome<()> {
+        for _ in 0..REPEATS {
+            if !self.move_cursors()? {
+                return Ok(());
+            }
+            let mut values = std::mem::take(&mut self.state.values);
+            self.fill_known(&mut values);
+            self.state.values = values;
+            self.settle(index)?;
+        }
+        Err(vec![self.undecided()])
+    }
+
+    /// Solves in a new mode. If states have to jump, they do so in a way that
+    /// balances impulses.
+    fn jump(&mut self, index: usize, mode: &Mode, before: &[f64]) -> Outcome<()> {
+        // Another mode may have moved the states already on the way here.
+        let system: Arc<System> = Arc::clone(&self.plan(index).system);
+        let count = self.model.symbol_count();
+        self.state.values[..count].copy_from_slice(&before[..count]);
+        self.settle(index)?;
+        let known = self.balances.iter().position(|(other, _)| other == mode);
+        let position = known.unwrap_or_else(|| {
+            let parameters = self.state.parameters.len();
+            let balance = Balance::new(&self.model, mode, parameters);
+            self.balances.push((mode.clone(), balance));
+            self.balances.len() - 1
+        });
+        let jumped = |k: usize| {
+            let size = self.model.scaling(self.model.symbol_at(k)).0;
+            let allowed = 1e-12 * (before[k].abs() + size);
+            (self.state.values[k] - before[k]).abs() > allowed
+        };
+        let states: Vec<usize> = match &self.balances[position].1 {
+            Some(balance) => balance.states().collect(),
+            None => {
+                (0..count).filter(|k| system.derivative(system.symbol_at(*k)).is_some()).collect()
+            }
+        };
+        let moved: Vec<usize> = states.into_iter().filter(|k| jumped(*k)).collect();
+        if moved.is_empty() {
+            return Ok(());
+        }
+        let mut balance = self.balances[position].1.take();
+        let found = balance.as_mut().and_then(|balance| {
+            let context = crate::plan::Context { fixed: &[], ..self.context() };
+            balance.solve(&context, &before[..count], 2.0 * self.settings.event_tolerance)
+        });
+        self.balances[position].1 = balance;
+        if let Some(found) = found {
+            let fallback = self.state.values.clone();
+            for new in &found {
+                self.state.values[new.symbol] = new.value;
+            }
+            self.settle(index)?;
+            // The solver may integrate other variables than the model does.
+            let kept = |new: &Landing| {
+                !moved.contains(&new.symbol)
+                    || (self.state.values[new.symbol] - new.value).abs() <= new.tolerance
+            };
+            if found.iter().all(kept) {
+                return Ok(());
+            }
+            self.state.values = fallback;
+        }
+        self.warn_unbalanced(mode, &moved);
+        Ok(())
+    }
+
+    fn warn_unbalanced(&mut self, mode: &Mode, moved: &[usize]) {
+        let time = self.state.time;
+        let name = |k: &usize| format!("`{}`", self.model.name(self.model.symbol_at(*k)));
+        let names: Vec<String> = moved.iter().take(LISTED).map(name).collect();
+        let mut message = Diagnostic::new(
+            Severity::Warning,
+            format!(
+                "impulses could not be balanced at {time} s, so {} jumped to values that only \
+                 satisfy the equations",
+                names.join(", ")
+            ),
+        );
+        for (label, origin) in self.mode_origins(mode) {
+            message = message.at(&origin, label);
+        }
+        self.warn(message);
+    }
+
+    /// The active modes of all charts and where they were declared.
+    fn mode_origins(&self, mode: &Mode) -> Vec<(String, Origin)> {
+        let model = self.model.model();
+        let active = self.model.active_modes(mode);
+        let describe = |(chart, mode): (&rustscape_ir::ModeChart, usize)| {
+            let name = &model.variables[chart.active.index()].name;
+            let mode = &chart.modes[mode];
+            (format!("`{name}` is in mode `{}`", mode.name), mode.origin.clone())
+        };
+        model.charts.iter().zip(active).map(describe).take(LISTED).collect()
+    }
+
+    // --- Messages
+
+    /// What was involved in the last `count` things that happened, each once
+    /// and in the order of the model.
+    fn causes(&self, count: usize) -> Vec<(String, Origin)> {
+        let model = self.model.model();
+        let mut causes: Vec<Cause> = self.recent.iter().rev().take(count).copied().collect();
+        causes.sort_unstable();
+        causes.dedup();
+        let text = |id: ExprId| model.expression_text(id).unwrap_or_else(|| "...".to_owned());
+        let describe = |cause: Cause| match cause {
+            Cause::Event(k) => {
+                let event = &model.events[k];
+                let conditions: Vec<String> =
+                    event.trigger.operands().into_iter().map(|id| text(*id)).collect();
+                let label = if conditions.is_empty() {
+                    "the start event".to_owned()
+                } else {
+                    format!("the event on `{}`", conditions.join("`, `"))
+                };
+                (label, event.origin.clone())
+            }
+            Cause::Transition(k, transition) => {
+                let chart = &model.charts[k];
+                let transition = &chart.transitions[transition];
+                let name = &model.variables[chart.active.index()].name;
+                let path = chart.transition_text(transition);
+                let condition = text(transition.condition);
+                (format!("`{path}` of `{name}` on `{condition}`"), transition.origin.clone())
+            }
+            Cause::Reset(k) => {
+                let integral = &self.model.runtime().integrals[k];
+                let name = self.model.name(integral.output);
+                (format!("the reset of `{name}`"), integral.origin.clone())
+            }
+        };
+        causes.into_iter().map(describe).take(LISTED).collect()
+    }
+
+    /// The limit of micro-steps was reached.
+    fn endless(&self) -> Diagnostic {
+        let (time, limit) = (self.state.time, self.settings.micro_step_limit);
+        let mut message = error(format!(
+            "the events of this model never settle at {time} s; more than {limit} followed each \
+             other without any time passing"
+        ))
+        .help(
+            "an event must make its own condition false; also ask for the direction of movement, \
+             or add hysteresis",
+        );
+        // Each micro-step has a cause, so older ones belong to earlier moments.
+        for (label, origin) in self.causes(limit) {
+            message = message.at(&origin, label);
+        }
+        message
+    }
+
+    pub(crate) fn undecided(&self) -> Diagnostic {
+        let time = self.state.time;
+        let mut message = error(format!("the conditions of this model never settle at {time} s"))
+            .help("a condition may depend on the result of its own choice; add hysteresis");
+        for (label, origin) in self.causes(REMEMBERED) {
+            message = message.at(&origin, label);
+        }
+        let plan = self.plan(self.current());
+        let system = &plan.system;
+        for (k, equation) in system.equations().iter().enumerate().take(200) {
+            let uses = system.graph().reachable(&[*equation]);
+            if uses.iter().any(|id| plan.conditions.contains(id))
+                && let Some(source) = system.source(k)
+            {
+                message = message.at(&source.origin, format!("`{}` has a condition", source.owner));
+            }
+        }
+        message
+    }
+}

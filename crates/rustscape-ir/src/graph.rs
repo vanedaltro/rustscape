@@ -51,6 +51,8 @@ ids! {
     HostId,
     /// A lookup table in a [`Graph`].
     TableId,
+    /// A mode of a mode chart.
+    ModeId,
 }
 
 /// Converts a position or size to the compact form used in expressions.

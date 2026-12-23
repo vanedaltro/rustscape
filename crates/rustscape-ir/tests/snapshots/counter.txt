@@ -10,5 +10,5 @@ operators
 events
   at start
     level := 1
-  when time >= 1
+  else when time >= 1
     level := 1 - previous(level)

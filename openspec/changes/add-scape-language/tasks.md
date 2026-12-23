@@ -2,16 +2,16 @@
 
 ## 1. Syntax
 
-- [ ] 1.1 Implement the lexer with MATLAB-style continuation, comments and transpose rules and verify a token corpus
-- [ ] 1.2 Implement the lossless parser with recovery and verify every corpus file reprints byte for byte
+- [x] 1.1 Implement the lexer with MATLAB-style continuation, comments and transpose rules and verify a token corpus
+- [x] 1.2 Implement the lossless parser with recovery and verify every corpus file reprints byte for byte
 - [ ] 1.3 Fuzz the parser for one CPU-hour in scheduled CI and verify it never panics
-- [ ] 1.4 Write the grammar reference in `docs/language/` and verify every example in it parses in CI
+- [x] 1.4 Write the grammar reference in `docs/language/` and verify every example in it parses in CI
 
 ## 2. Meaning
 
 - [ ] 2.1 Implement namespaces, imports and file layout and verify resolution and conflict cases
 - [ ] 2.2 Implement members, attributes, access rules and branches and verify accepted and rejected declarations
-- [ ] 2.3 Implement the constant evaluator and verify each allowed function against hand-computed results
+- [x] 2.3 Implement the constant evaluator and verify each allowed function against hand-computed results
 - [ ] 2.4 Implement equations, `let`, intermediates and conditionals and verify the equation-count rule on mismatched branches
 - [ ] 2.5 Implement inheritance, composites, arrays, loops and conditional sections and verify a parameterised 100-section ladder
 - [ ] 2.6 Implement inherited-member overrides, port arrays and element-wise conditionals and verify each accepted and rejected case

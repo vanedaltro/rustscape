@@ -13,6 +13,7 @@ mod checks;
 mod compiled;
 mod diagnose;
 mod fold;
+mod hybrid;
 mod reduce;
 mod runtime;
 mod scalar;
@@ -25,7 +26,10 @@ mod tear;
 pub use compiled::{CompiledModel, Mode, Options, compile};
 pub use fold::simplify;
 pub use reduce::Selection;
-pub use runtime::{Check, EventPlan, IntegralPlan, NominalSource, Runtime, Stage, Subject, Target};
+pub use runtime::{
+    ChartPlan, Check, DelayPlan, EventPlan, IntegralPlan, NominalSource, RampPlan, Runtime,
+    SlewPlan, Stage, Subject, Target, TransitionPlan,
+};
 pub use scalar::{Host, InputDerivative, Point, Symbol, SymbolId, SymbolKind};
 pub use statistics::{Entry, Statistics};
 pub use system::{State, System};

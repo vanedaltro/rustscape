@@ -20,8 +20,8 @@ Everything here is **planned**; nothing is implemented. Status comes from the co
 | Priorities, nominal values, initial bounds | `add-simulation-kernel` | Default nominal table will be our own |
 | Element-wise conditionals | `add-scape-language` | |
 | Run-time assertions | `add-scape-language` | Error, warning or ignore |
-| Table lookup, 1-D to 4-D | `add-scape-language` | Smooth method may differ slightly between data points |
-| Scattered lookup, 2-D and 3-D | `add-scape-language` | Triangulation may differ where points are ambiguous |
+| Table lookup, 1-D to 4-D | `add-scape-language` | Smooth method may differ slightly between data points; ours never overshoots monotonic 1-D data |
+| Scattered lookup, 2-D and 3-D | `add-scape-language` | Triangulation may differ where points are ambiguous or nearly so. "Nearest" outside the data gives the value at the closest point of the hull; unverified |
 | Composite components, arrays, loops, conditional sections | `add-scape-language` | |
 | Inheritance with overrides, enumerations | `add-scape-language` | |
 | Main and local functions | `add-scape-language` | No time-dependent operators inside |
@@ -32,12 +32,12 @@ Everything here is **planned**; nothing is implemented. Status comes from the co
 | State resets through a pass-through mode | `add-hybrid-events` | |
 | Impulse propagation | `add-hybrid-events` | Results for redundant topologies unverified |
 | Event iteration limit | `add-hybrid-events` | Our limit and its default are unverified |
-| Delays | `add-hybrid-events` | |
+| Delays | `add-hybrid-events` | A delay of zero is refused |
 | Running integrals | `add-hybrid-events` | Optional fixed trailing window |
 | Zero-crossing suppression | `add-simulation-kernel` | Has no effect in event conditions |
 | Block annotations | `add-scape-language` | Preserved, no effect on simulation |
 | Fault annotations | `add-scape-language` | Component equations run; fault interface is backlog and produces a notice |
-| MATLAB declaration functions | none | Not planned; only an allow-list of functions is evaluated |
+| MATLAB declaration functions | none | Not planned; only an allow-list of functions is evaluated, see `docs/language/functions.md`. Complex results and singular matrices are errors. Adding or scaling temperatures in degrees converts to kelvin with a warning |
 | `setup` section | none | Obsolete; error suggests a replacement |
 | `.slx` models and protected files | none | Not planned |
 

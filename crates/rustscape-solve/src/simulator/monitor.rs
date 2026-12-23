@@ -163,16 +163,8 @@ impl Simulator {
             self.check(moment, |check| !check.fixed && check.stage == Stage::Always);
     }
 
-    /// Checks what the events at the start are about to evaluate.
-    pub(super) fn check_start_events(&mut self) -> Outcome<()> {
-        let model = std::sync::Arc::clone(&self.model);
-        let starts = |event: usize| model.runtime().events[event].condition.is_none();
-        let moment = Moment::At(self.state.time);
-        stop(self.check(moment, |check| matches!(check.stage, Stage::Event(e) if starts(e))))
-    }
-
     /// Checks what assignments are about to evaluate.
-    pub(super) fn check_updates(&mut self, due: &[Stage]) -> Outcome<()> {
+    pub(crate) fn check_updates(&mut self, due: &[Stage]) -> Outcome<()> {
         stop(self.check(Moment::At(self.state.time), |check| due.contains(&check.stage)))
     }
 
@@ -187,9 +179,9 @@ impl Simulator {
     /// At the event itself the values after it count.
     ///
     /// Returns whether the step was cut short because the run must stop.
-    pub(super) fn check_step(&mut self, start: f64, event: Option<f64>) -> bool {
+    pub(super) fn check_step(&mut self, start: f64, event: Option<f64>) -> Outcome<bool> {
         if self.monitor.ongoing.is_empty() {
-            return false;
+            return Ok(false);
         }
         let length = self.state.time - start;
         let tolerance = self.settings.event_tolerance.min(1e-3 * length);
@@ -226,15 +218,15 @@ impl Simulator {
                         self.state.failed.push(message);
                     }
                 }
-                self.end_step_at(*before);
-                return true;
+                self.end_step_at(start, *before)?;
+                return Ok(true);
             }
             for (k, holds) in holding.into_iter().enumerate() {
                 self.state.violated[self.monitor.ongoing[k]] = !holds;
             }
             left = time;
         }
-        false
+        Ok(false)
     }
 
     /// Times just before and just after a check becomes violated, between two
@@ -260,7 +252,8 @@ impl Simulator {
     }
 
     /// Shortens the last step.
-    fn end_step_at(&mut self, time: f64) {
+    fn end_step_at(&mut self, start: f64, time: f64) -> Outcome<()> {
+        self.record_past(start, time)?;
         self.state.values = self.interpolate(time);
         self.state.time = time;
         let first = self.signals.structural;
@@ -271,6 +264,7 @@ impl Simulator {
             self.record_row();
         }
         self.restart();
+        Ok(())
     }
 }
 

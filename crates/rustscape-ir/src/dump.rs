@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::{self, Write as _};
 
+use crate::chart::ModeChart;
 use crate::diagnostic::Origin;
-use crate::graph::{BinaryOp, ExprId, Op, Shape, TableId, UnaryOp};
+use crate::graph::{BinaryOp, ExprId, Op, Shape, TableId, UnaryOp, VariableId};
 use crate::model::{
-    Action, Direction, Equation, Model, Operator, Priority, Trigger, Variable, VariableKind,
+    Action, Direction, Equation, Event, Model, Operator, Priority, Trigger, Variable, VariableKind,
 };
 use crate::table::{Extrapolation, Interpolation, Layout, Partial, Samples, Table};
 
@@ -61,10 +62,14 @@ impl Model {
             roots.push(left);
             roots.extend(right);
         }
+        roots.extend(self.charts.iter().flat_map(|chart| {
+            chart.expressions().into_iter().flat_map(|id| match self.graph.op(id) {
+                Op::Binary(BinaryOp::Subtract, left, right) => vec![*left, *right],
+                _ => vec![id],
+            })
+        }));
         for event in &self.events {
-            if let Trigger::BecomesTrue(condition) = event.trigger {
-                roots.push(condition);
-            }
+            roots.extend(event.trigger.operands());
             roots.extend(event.updates.iter().map(|(_, value)| *value));
         }
         roots.extend(self.assertions.iter().map(|assertion| assertion.condition));
@@ -224,6 +229,9 @@ impl Printer<'_> {
                 }
             }
         }
+        for chart in &model.charts {
+            self.write_chart(out, chart)?;
+        }
         if !model.operators.is_empty() {
             writeln!(out, "\noperators")?;
         }
@@ -235,16 +243,8 @@ impl Printer<'_> {
             writeln!(out, "\nevents")?;
         }
         for event in &model.events {
-            match event.trigger {
-                Trigger::Start => writeln!(out, "  at start")?,
-                Trigger::BecomesTrue(condition) => {
-                    writeln!(out, "  when {}", self.text(condition))?;
-                }
-            }
-            for (variable, value) in &event.updates {
-                let name = &model.variables[variable.index()].name;
-                writeln!(out, "    {name} := {}", self.text(*value))?;
-            }
+            writeln!(out, "  {}", self.event(event))?;
+            self.write_updates(out, &event.updates)?;
         }
         if !model.assertions.is_empty() {
             writeln!(out, "\nassertions")?;
@@ -261,6 +261,63 @@ impl Printer<'_> {
             writeln!(out, "  {owner}: {condition} else {action}{start} {:?}", assertion.message)?;
         }
         Ok(())
+    }
+
+    fn write_updates(&self, out: &mut String, updates: &[(VariableId, ExprId)]) -> fmt::Result {
+        for (variable, value) in updates {
+            let name = &self.model.variables[variable.index()].name;
+            writeln!(out, "    {name} := {}", self.text(*value))?;
+        }
+        Ok(())
+    }
+
+    fn write_chart(&self, out: &mut String, chart: &ModeChart) -> fmt::Result {
+        writeln!(out, "\nchart {}", self.model.variables[chart.active.index()].name)?;
+        for mode in &chart.modes {
+            writeln!(out, "  mode {}", mode.name)?;
+            self.write_updates(out, &mode.entry)?;
+            for equation in &mode.equations {
+                let (left, right) = self.model.sides(equation);
+                let right = right.map_or_else(|| "0".to_owned(), |right| self.text(right));
+                writeln!(out, "    {} = {right}", self.text(left))?;
+            }
+        }
+        for (mode, condition) in &chart.initial {
+            let mode = &chart.modes[mode.index()].name;
+            writeln!(out, "  start in {mode} if {}", self.text(*condition))?;
+        }
+        for transition in &chart.transitions {
+            let path = chart.transition_text(transition);
+            writeln!(out, "  {path} if {}", self.text(transition.condition))?;
+        }
+        Ok(())
+    }
+
+    /// The first line of an event.
+    fn event(&self, event: &Event) -> String {
+        let trigger = match &event.trigger {
+            Trigger::Start => "at start".to_owned(),
+            trigger => format!("when {}", self.trigger(trigger)),
+        };
+        if event.otherwise { format!("else {trigger}") } else { trigger }
+    }
+
+    fn trigger(&self, trigger: &Trigger) -> String {
+        let list = |items: &[Trigger]| {
+            items.iter().map(|item| self.trigger(item)).collect::<Vec<_>>().join(", ")
+        };
+        match trigger {
+            Trigger::Start => "start".to_owned(),
+            Trigger::BecomesTrue(condition) => self.text(*condition),
+            Trigger::Any(items) => format!("any({})", list(items)),
+            Trigger::All(items) => format!("all({})", list(items)),
+            Trigger::While(trigger, condition) => {
+                format!("{} while {}", self.trigger(trigger), self.text(*condition))
+            }
+            Trigger::Unless(yes, no) => {
+                format!("{} unless({})", self.trigger(yes), self.trigger(no))
+            }
+        }
     }
 
     fn write_variable(&self, out: &mut String, variable: &Variable) -> fmt::Result {
@@ -301,8 +358,13 @@ impl Printer<'_> {
             Operator::Integral { input, initial, reset } => {
                 format!("integral({}{})", list(&[*input, *initial]), optional("reset", reset))
             }
-            Operator::Delay { input, delay, maximum } => {
-                format!("delay({}{})", list(&[*input, *delay]), optional("maximum", maximum))
+            Operator::Delay { input, delay, maximum, history } => {
+                let (maximum, history) =
+                    (optional("maximum", maximum), optional("history", history));
+                format!("delay({}{maximum}{history})", list(&[*input, *delay]))
+            }
+            Operator::MovingIntegral { input, window } => {
+                format!("integral({}, window = {})", self.text(*input), self.text(*window))
             }
             Operator::Transition { input, delay, rise, fall } => {
                 format!("transition({})", list(&[*input, *delay, *rise, *fall]))

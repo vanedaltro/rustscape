@@ -1,8 +1,10 @@
 //! Collects the conditions that are watched while a model runs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use rustscape_ir::{Action, BinaryOp, Diagnostic, ExprId, Graph, Op, Operator, Trigger, UnaryOp};
+use rustscape_ir::{
+    Action, BinaryOp, Diagnostic, ExprId, Graph, Op, Operator, Severity, Shape, UnaryOp,
+};
 
 use crate::runtime::{Check, Stage, Subject};
 use crate::scalar::{Base, SymbolId};
@@ -50,9 +52,15 @@ fn demands(graph: &mut Graph, roots: &[ExprId]) -> HashMap<ExprId, Demand> {
 
 impl Base {
     /// The expressions that are evaluated in each stage of a run.
-    fn evaluated(&self) -> Vec<(Stage, Vec<ExprId>)> {
+    fn evaluated(&mut self) -> Vec<(Stage, Vec<ExprId>)> {
+        let charts = self.in_active_modes();
         let model = &self.model;
-        let mut always: Vec<ExprId> = model.equations.iter().map(|e| e.residual).collect();
+        // The equations of charts are listed too, but hold only in their mode.
+        let own: HashSet<usize> =
+            self.alternatives.values().flat_map(|a| a.sources.iter().copied()).collect();
+        let equations = model.equations.iter().enumerate().filter(|(k, _)| !own.contains(k));
+        let mut always: Vec<ExprId> = equations.map(|(_, e)| e.residual).collect();
+        always.extend(charts);
         always.extend(model.parameters.iter().filter_map(|parameter| parameter.value));
         let mut start: Vec<ExprId> = model.initial_equations.iter().map(|e| e.residual).collect();
         start.extend(model.variables.iter().filter_map(|v| v.initial).map(|i| i.value));
@@ -61,24 +69,40 @@ impl Base {
             list.push(assertion.condition);
         }
         for instance in &model.operators {
-            // The others have become equations.
-            if !matches!(instance.operator, Operator::Integral { .. } | Operator::Laplace { .. }) {
-                always.extend(instance.operator.operands());
+            match &instance.operator {
+                // These have become equations.
+                Operator::Integral { .. } | Operator::Laplace { .. } => {}
+                // The history matters only for times before the start.
+                Operator::Delay { input, delay, maximum, .. } => {
+                    always.extend([*input, *delay]);
+                    always.extend(maximum);
+                }
+                operator => always.extend(operator.operands()),
             }
         }
         let mut stages = Vec::new();
         for (index, event) in model.events.iter().enumerate() {
-            if let Trigger::BecomesTrue(condition) = event.trigger {
-                always.push(condition);
-            }
+            always.extend(event.trigger.operands());
             let values = event.updates.iter().map(|(_, value)| *value).collect();
             stages.push((Stage::Event(index), values));
         }
+        for (chart, modes) in model.charts.iter().map(|chart| &chart.modes).enumerate() {
+            for (mode, entry) in modes.iter().map(|mode| &mode.entry).enumerate() {
+                let values = entry.iter().map(|(_, value)| *value).collect();
+                stages.push((Stage::Entry(chart, mode), values));
+            }
+        }
+        for chart in &model.charts {
+            start.extend(chart.initial.iter().map(|(_, condition)| *condition));
+        }
+        // Integrals over a moving window count, but have no reset.
         let integrals = model.operators.iter().filter_map(|instance| match instance.operator {
-            Operator::Integral { initial, reset, .. } => Some((initial, reset)),
+            Operator::Integral { initial, reset, .. } => Some(Some((initial, reset))),
+            Operator::MovingIntegral { .. } => Some(None),
             _ => None,
         });
-        for (index, (initial, reset)) in integrals.enumerate() {
+        for (index, integral) in integrals.enumerate() {
+            let Some((initial, reset)) = integral else { continue };
             start.push(initial);
             always.extend(reset);
             stages.push((Stage::Reset(index), vec![initial]));
@@ -86,6 +110,56 @@ impl Base {
         stages.insert(0, (Stage::Always, always));
         stages.insert(1, (Stage::Start, start));
         stages
+    }
+
+    /// The equations and transitions of all charts, each with the condition
+    /// that its mode is active.
+    fn in_active_modes(&mut self) -> Vec<ExprId> {
+        let mut roots = Vec::new();
+        for chart in &self.model.charts {
+            let graph = &mut self.model.graph;
+            let active = graph.variable(chart.active, Shape::SCALAR);
+            let zero = graph.constant(0.0);
+            let mut only = |mode: usize, expression: ExprId| {
+                let number = graph.constant(f64::from(u32::try_from(mode).unwrap_or(u32::MAX)));
+                let here = graph.binary(BinaryOp::Equal, active, number);
+                for element in graph.elements(expression) {
+                    roots.push(graph.select(here, element, zero));
+                }
+            };
+            for (number, mode) in chart.modes.iter().enumerate() {
+                for equation in &mode.equations {
+                    only(number, equation.residual);
+                }
+            }
+            for transition in &chart.transitions {
+                only(transition.from.index(), transition.condition);
+            }
+        }
+        roots
+    }
+
+    /// The past before the start is read at times that no check covers, so a
+    /// table there must have values everywhere.
+    fn check_histories(&self) -> Result<(), Vec<Diagnostic>> {
+        for instance in &self.model.operators {
+            let Operator::Delay { history: Some(history), .. } = &instance.operator else {
+                continue;
+            };
+            let reachable = self.model.graph.reachable(&[*history]);
+            if let Some(query) = self.model.queries.iter().find(|q| reachable.contains(&q.lookup)) {
+                return Err(vec![
+                    Diagnostic::new(
+                        Severity::Error,
+                        "the history of a delay cannot use a table that ends at its data",
+                    )
+                    .at(&query.origin, "this table is looked up")
+                    .at(&instance.origin, "for the history of this delay")
+                    .help("choose linear or nearest extrapolation for this table"),
+                ]);
+            }
+        }
+        Ok(())
     }
 
     /// Prepares assertions and the limits of tables.
@@ -101,6 +175,7 @@ impl Base {
         if self.model.queries.is_empty() {
             return Ok(());
         }
+        self.check_histories()?;
         let mut stages = Vec::new();
         for (stage, roots) in self.evaluated() {
             stages.push((stage, demands(&mut self.model.graph, &roots)));

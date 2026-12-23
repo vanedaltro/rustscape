@@ -4,11 +4,17 @@
 //! [`Simulator`] is the entry point. It owns the state of one run; many can
 //! share one compiled model, also on different threads.
 
+mod buffer;
 mod constrained;
+mod delay;
 mod diagnose;
+mod event;
+mod impulse;
 mod integrate;
 pub mod linear;
 mod plan;
+mod shape;
+mod signals;
 mod simulator;
 mod start;
 pub mod tape;
@@ -16,4 +22,4 @@ mod trace;
 
 pub use simulator::{Cancel, HostFunctions, Method, Progress, Settings, Simulator, Snapshot};
 pub use start::{OperatingPoint, Start};
-pub use trace::{Sampling, Trace};
+pub use trace::{ModeChange, Sampling, Trace};

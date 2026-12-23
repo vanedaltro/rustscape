@@ -407,20 +407,12 @@ fn failures_name_what_went_wrong() {
 }
 
 #[test]
-fn unsupported_and_senseless_requests_are_refused() {
-    let delayed = single(|c| {
-        let x = c.variable("x", "1")?;
-        c.equation(&x, Expr::time() / second())?;
-        let delay = Expr::quantity(1.0, "s");
-        c.operator("late", &Operator::Delay { input: x, delay, maximum: None })?;
-        Ok(())
-    });
-    let message = text(&Simulator::new(compiled(&delayed), Settings::default()).err().unwrap());
-    assert!(message.contains("late"), "{message}");
+fn senseless_settings_are_refused() {
     for settings in [
         Settings { relative_tolerance: 0.0, ..Settings::default() },
         Settings { fixed_step: Some(-1.0), ..Settings::default() },
         Settings { max_step: Some(f64::NAN), ..Settings::default() },
+        Settings { micro_step_limit: 0, ..Settings::default() },
     ] {
         assert!(Simulator::new(compiled(&driven()), settings).is_err());
     }
