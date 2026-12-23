@@ -1,0 +1,413 @@
+//! Tells stored from dissipated energy by reversing time.
+//!
+//! Imagine that a component goes through the same states in the opposite
+//! order. What it stored it then gives back, so this part of the power changes
+//! its sign. What it dissipates it dissipates again. Hence, if `P` is the power
+//! into a component and `Q` the one with time reversed, it stores `(P - Q) / 2`
+//! and dissipates `(P + Q) / 2`.
+//!
+//! In the reversed motion, quantities that are integrated keep their values and
+//! their derivatives change sign. If one integrated quantity is the rate of
+//! another, as speed is the rate of position, the reverse holds for it. All
+//! others follow from the equations of the component. Conditions stay as they
+//! are, so that a component does not change its mode.
+//!
+//! This does not always work. The equations may contradict the reversed motion,
+//! for example if heat flows between two stores inside a component, or they may
+//! leave open how a flow divides. Both are detected, and the split is then
+//! unknown.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use rustscape_compile::{CompiledModel, SymbolKind};
+use rustscape_ir::{DEFAULT_SIZE_LIMIT, ExprId, Graph, Op, Shape, VariableId};
+use rustscape_solve::Sample;
+use rustscape_solve::tape::{Inputs, Tape};
+
+use super::ports::Flow;
+
+/// Iterations before the reversed motion counts as impossible.
+const LIMIT: usize = 20;
+
+/// Relative error up to which an equation counts as satisfied.
+const EXACT: f64 = 1e-6;
+
+/// Pivots smaller than this, relative to the largest, count as zero.
+const SINGULAR: f64 = 1e-10;
+
+/// Computes the power into a component with time reversed.
+pub(super) struct Reversal {
+    /// The symbols of the model that the component uses.
+    symbols: Vec<usize>,
+    /// Typical sizes of the symbols.
+    sizes: Vec<f64>,
+    /// Whether each symbol changes its sign.
+    negated: Vec<bool>,
+    /// Symbols that follow from the equations.
+    free: Vec<usize>,
+    /// Number of equations.
+    rows: usize,
+    conditions: Tape,
+    residuals: Tape,
+    /// Derivatives of the equations by the symbols, with their places.
+    slopes: Tape,
+    places: Vec<(usize, usize)>,
+    /// Flows with positions among the symbols of the component.
+    flows: Vec<Flow>,
+}
+
+/// What is known about the way a component handles energy.
+pub(super) enum Split {
+    /// Without memory it stores nothing.
+    Memoryless,
+    Reversible(Box<Reversal>),
+    Unknown,
+}
+
+fn symbols_in(graph: &Graph, roots: &[ExprId]) -> BTreeSet<usize> {
+    let all = graph.reachable(roots).into_iter();
+    all.filter_map(|id| match graph.op(id) {
+        Op::Variable(id) => Some(id.index()),
+        _ => None,
+    })
+    .collect()
+}
+
+fn atom(graph: &mut Graph, symbol: usize) -> ExprId {
+    let index = u32::try_from(symbol).expect("fewer than 2^32 symbols");
+    graph.variable(VariableId::from_index(index), Shape::SCALAR)
+}
+
+/// The undifferentiated symbol behind each derivative in the model.
+pub(super) fn rates(model: &CompiledModel) -> BTreeMap<usize, usize> {
+    let info = |k: usize| model.symbol_info(model.symbol_at(k));
+    let plain: BTreeMap<(VariableId, u32), usize> = (0..model.symbol_count())
+        .filter(|k| info(*k).order == 0)
+        .map(|k| ((info(k).variable, info(k).element), k))
+        .collect();
+    (0..model.symbol_count())
+        .filter(|k| info(*k).order == 1)
+        .filter_map(|k| Some((k, *plain.get(&(info(k).variable, info(k).element))?)))
+        .collect()
+}
+
+/// Which integrated quantities are negated: those that are the rate of one
+/// that keeps its value. `rows` holds the symbols of each equation.
+fn parities(
+    rows: &[BTreeSet<usize>],
+    rates: &BTreeMap<usize, usize>,
+    integrated: &BTreeSet<usize>,
+) -> BTreeMap<usize, bool> {
+    // An equation between just two quantities makes them behave alike.
+    let mut links: BTreeMap<usize, Vec<(usize, bool)>> = BTreeMap::new();
+    for row in rows.iter().filter(|row| row.len() == 2) {
+        let ends: Vec<(usize, bool)> =
+            row.iter().map(|k| rates.get(k).map_or((*k, false), |base| (*base, true))).collect();
+        let opposite = ends[0].1 != ends[1].1;
+        links.entry(ends[0].0).or_default().push((ends[1].0, opposite));
+        links.entry(ends[1].0).or_default().push((ends[0].0, opposite));
+    }
+    let mut negated: BTreeMap<usize, bool> = BTreeMap::new();
+    for start in integrated {
+        if negated.contains_key(start) {
+            continue;
+        }
+        negated.insert(*start, false);
+        let mut pending = VecDeque::from([*start]);
+        while let Some(symbol) = pending.pop_front() {
+            for (other, opposite) in links.get(&symbol).into_iter().flatten() {
+                if !negated.contains_key(other) {
+                    negated.insert(*other, negated[&symbol] != *opposite);
+                    pending.push_back(*other);
+                }
+            }
+        }
+    }
+    negated.retain(|symbol, _| integrated.contains(symbol));
+    negated
+}
+
+impl Split {
+    /// Examines the equations of a component with some ports.
+    pub fn new(
+        model: &CompiledModel,
+        rates: &BTreeMap<usize, usize>,
+        equations: &[ExprId],
+        flows: &[Flow],
+    ) -> Self {
+        let source = model.graph();
+        let own = symbols_in(source, equations);
+        let delays = &model.runtime().delays;
+        if delays.iter().any(|delay| own.contains(&delay.output.index())) {
+            return Self::Unknown;
+        }
+        let integrated: BTreeSet<usize> =
+            own.iter().filter_map(|symbol| rates.get(symbol).copied()).collect();
+        if integrated.is_empty() {
+            return Self::Memoryless;
+        }
+        Reversal::new(model, rates, equations, flows, &integrated)
+            .map_or(Self::Unknown, |reversal| Self::Reversible(Box::new(reversal)))
+    }
+}
+
+impl Reversal {
+    /// `None` if the equations cannot be differentiated.
+    fn new(
+        model: &CompiledModel,
+        rates: &BTreeMap<usize, usize>,
+        equations: &[ExprId],
+        flows: &[Flow],
+        integrated: &BTreeSet<usize>,
+    ) -> Option<Self> {
+        let source = model.graph();
+        let rows: Vec<BTreeSet<usize>> =
+            equations.iter().map(|row| symbols_in(source, &[*row])).collect();
+        let parities = parities(&rows, rates, integrated);
+        let mut symbols: BTreeSet<usize> = rows.into_iter().flatten().collect();
+        symbols.extend(flows.iter().flat_map(|flow| [flow.through, flow.across]));
+        let symbols: Vec<usize> = symbols.into_iter().collect();
+        let local = |symbol: usize| symbols.binary_search(&symbol).unwrap_or_default();
+
+        let mut graph = Graph::default();
+        let residuals = graph.rewrite_from(source, equations, |graph, op, _| match op {
+            Op::Variable(id) => Some(atom(graph, local(id.index()))),
+            _ => None,
+        });
+        let conditions: BTreeSet<ExprId> = graph
+            .reachable(&residuals)
+            .into_iter()
+            .filter_map(|id| match graph.op(id) {
+                Op::Select(condition, ..) => Some(*condition),
+                _ => None,
+            })
+            .collect();
+        let conditions: Vec<ExprId> = conditions.into_iter().collect();
+        let hosts = &model.model().hosts;
+        let (mut slopes, mut places) = (Vec::new(), Vec::new());
+        for (row, residual) in residuals.iter().enumerate() {
+            for symbol in symbols_in(&graph, &[*residual]) {
+                let atom = atom(&mut graph, symbol);
+                let slope = graph.differentiate(*residual, atom, hosts, DEFAULT_SIZE_LIMIT);
+                if let Some(slope) = slope.ok()?.expression {
+                    slopes.push(slope);
+                    places.push((row, symbol));
+                }
+            }
+        }
+
+        let negated = |symbol: &usize| match rates.get(symbol) {
+            // The rate of what is negated keeps its value.
+            Some(base) => !parities.get(base).copied().unwrap_or(false),
+            None => parities.get(symbol).copied().unwrap_or(false),
+        };
+        let unknown = |symbol: usize| {
+            let info = model.symbol_info(model.symbol_at(symbol));
+            info.kind == SymbolKind::Unknown && info.order == 0
+        };
+        let (count, parameters) = (symbols.len(), model.adjustable().len());
+        let tape =
+            |roots: &[ExprId], fixed: &[ExprId]| Tape::new(&graph, roots, count, parameters, fixed);
+        Some(Self {
+            sizes: symbols.iter().map(|k| model.scaling(model.symbol_at(*k)).0).collect(),
+            negated: symbols.iter().map(negated).collect(),
+            free: (0..count)
+                .filter(|k| unknown(symbols[*k]) && !integrated.contains(&symbols[*k]))
+                .collect(),
+            rows: residuals.len(),
+            conditions: tape(&conditions, &[]),
+            residuals: tape(&residuals, &conditions),
+            slopes: tape(&slopes, &conditions),
+            places,
+            flows: flows
+                .iter()
+                .map(|flow| Flow {
+                    through: local(flow.through),
+                    across: local(flow.across),
+                    ..*flow
+                })
+                .collect(),
+            symbols,
+        })
+    }
+
+    /// The power into the component if it went through the same states in the
+    /// opposite order, or `None` if that is impossible or ambiguous.
+    pub fn power(&self, sample: &Sample) -> Option<f64> {
+        let mut values: Vec<f64> = self.symbols.iter().map(|k| sample.values[*k]).collect();
+        let run = |tape: &Tape, values: &[f64], fixed: &[f64]| {
+            let inputs = Inputs {
+                time: sample.time,
+                symbols: values,
+                parameters: sample.parameters,
+                fixed,
+                host: sample.host,
+            };
+            let (mut work, mut results) = (Vec::new(), Vec::new());
+            tape.run(&inputs, &mut work, &mut results);
+            results
+        };
+        let held = run(&self.conditions, &values, &[]);
+        for (value, negated) in values.iter_mut().zip(&self.negated) {
+            if *negated {
+                *value = -*value;
+            }
+        }
+        let mut before = f64::INFINITY;
+        for _ in 0..LIMIT {
+            let errors = run(&self.residuals, &values, &held);
+            let slopes = run(&self.slopes, &values, &held);
+            let mut system = self.system(&values, &errors, &slopes)?;
+            system.eliminate();
+            let change = system.solution();
+            let size = change.iter().fold(0.0_f64, |size, x| size.max(x.abs()));
+            for (symbol, change) in self.free.iter().zip(&change) {
+                values[*symbol] -= change * self.scale(*symbol, &values);
+            }
+            // Converged, or only rounding errors are left.
+            if size <= 1e-13 || (size <= 1e-9 && size >= 0.5 * before) {
+                let errors = run(&self.residuals, &values, &held);
+                let solved = self.is_solved(&values, &errors, &slopes);
+                return (solved && self.is_unique(&system, &values)).then(|| self.sum(&values));
+            }
+            before = size;
+        }
+        None
+    }
+
+    fn scale(&self, symbol: usize, values: &[f64]) -> f64 {
+        // Must not depend on the iteration in a way that hides convergence.
+        self.sizes[symbol].max(values[symbol].abs())
+    }
+
+    fn sum(&self, values: &[f64]) -> f64 {
+        self.flows.iter().map(|flow| flow.power(values)).sum()
+    }
+
+    /// The linearised equations with scaled rows and columns. `None` if
+    /// something is not finite.
+    fn system(&self, values: &[f64], errors: &[f64], slopes: &[f64]) -> Option<Linear> {
+        let width = self.free.len();
+        let mut rows = vec![vec![0.0; width + 1]; self.rows];
+        for ((row, symbol), slope) in self.places.iter().zip(slopes) {
+            if let Ok(column) = self.free.binary_search(symbol) {
+                rows[*row][column] = slope * self.scale(*symbol, values);
+            }
+        }
+        for (row, error) in rows.iter_mut().zip(errors) {
+            let largest = row.iter().fold(0.0_f64, |most, x| most.max(x.abs()));
+            row[width] = *error;
+            if largest > 0.0 {
+                for x in row {
+                    *x /= largest;
+                }
+            }
+        }
+        let finite = rows.iter().flatten().all(|x| x.is_finite());
+        finite.then_some(Linear { rows, width, pivots: Vec::new() })
+    }
+
+    /// Whether every equation holds, compared with the size of its terms.
+    fn is_solved(&self, values: &[f64], errors: &[f64], slopes: &[f64]) -> bool {
+        let mut sizes = vec![0.0; self.rows];
+        for ((row, symbol), slope) in self.places.iter().zip(slopes) {
+            sizes[*row] += slope.abs() * (values[*symbol].abs() + 1e-3 * self.sizes[*symbol]);
+        }
+        errors.iter().zip(sizes).all(|(error, size)| error.abs() <= EXACT * size)
+    }
+
+    /// Whether what the equations leave open makes no difference to the power.
+    fn is_unique(&self, system: &Linear, values: &[f64]) -> bool {
+        let mut slopes = vec![(0.0, 0.0); self.symbols.len()];
+        for flow in &self.flows {
+            for (symbol, other) in [(flow.through, flow.across), (flow.across, flow.through)] {
+                let slope = flow.sign() * values[other];
+                slopes[symbol].0 += slope;
+                slopes[symbol].1 += slope.abs();
+            }
+        }
+        system.directions().iter().all(|direction| {
+            let (mut change, mut size) = (0.0, 0.0);
+            for (symbol, part) in self.free.iter().zip(direction) {
+                let part = part * self.scale(*symbol, values);
+                change += slopes[*symbol].0 * part;
+                size += slopes[*symbol].1 * part.abs();
+            }
+            f64::abs(change) <= EXACT * size
+        })
+    }
+}
+
+impl Flow {
+    pub fn sign(&self) -> f64 {
+        if self.outward { -1.0 } else { 1.0 }
+    }
+
+    /// The power that enters the component here.
+    pub fn power(&self, values: &[f64]) -> f64 {
+        self.sign() * values[self.through] * values[self.across]
+    }
+}
+
+/// Linear equations, of which there may be too few or too many. Each row ends
+/// with its right-hand side.
+struct Linear {
+    rows: Vec<Vec<f64>>,
+    width: usize,
+    /// The column that each of the first rows determines.
+    pivots: Vec<usize>,
+}
+
+impl Linear {
+    /// Removes each determined unknown from all rows but one.
+    fn eliminate(&mut self) {
+        let mut largest = 0.0_f64;
+        for step in 0..self.rows.len().min(self.width) {
+            let entries = (step..self.rows.len())
+                .flat_map(|row| (0..self.width).map(move |column| (row, column)));
+            let size = |(row, column): &(usize, usize)| self.rows[*row][*column].abs();
+            let Some(best) = entries.max_by(|a, b| size(a).total_cmp(&size(b))) else { return };
+            largest = largest.max(size(&best));
+            if size(&best) <= SINGULAR * largest {
+                return;
+            }
+            let (row, column) = best;
+            self.rows.swap(step, row);
+            let pivot = self.rows[step][column];
+            self.rows[step].iter_mut().for_each(|x| *x /= pivot);
+            let own = self.rows[step].clone();
+            for (other, row) in self.rows.iter_mut().enumerate() {
+                let factor = row[column];
+                if other != step && factor != 0.0 {
+                    row.iter_mut().zip(&own).for_each(|(x, y)| *x -= factor * y);
+                    row[column] = 0.0;
+                }
+            }
+            self.pivots.push(column);
+        }
+    }
+
+    /// The solution in which everything left open is zero.
+    fn solution(&self) -> Vec<f64> {
+        let mut solution = vec![0.0; self.width];
+        for (row, column) in self.rows.iter().zip(&self.pivots) {
+            solution[*column] = row[self.width];
+        }
+        solution
+    }
+
+    /// Directions in which the unknowns can move without changing the
+    /// equations.
+    fn directions(&self) -> Vec<Vec<f64>> {
+        let open = (0..self.width).filter(|column| !self.pivots.contains(column));
+        open.map(|column| {
+            let mut direction = vec![0.0; self.width];
+            direction[column] = 1.0;
+            for (row, pivot) in self.rows.iter().zip(&self.pivots) {
+                direction[*pivot] = -row[column];
+            }
+            direction
+        })
+        .collect()
+    }
+}

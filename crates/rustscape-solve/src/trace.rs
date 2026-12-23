@@ -7,12 +7,30 @@ pub enum Sampling {
     Steps,
     /// At multiples of an interval in seconds.
     Every(f64),
+    /// At multiples of an interval in seconds, and just before and just after
+    /// each event.
+    EveryAndEvents(f64),
+}
+
+impl Sampling {
+    /// The time between samples in seconds, if it is fixed.
+    pub(crate) fn interval(self) -> Option<f64> {
+        match self {
+            Self::Steps => None,
+            Self::Every(interval) | Self::EveryAndEvents(interval) => Some(interval),
+        }
+    }
+
+    /// Whether the values on both sides of an event are recorded.
+    pub(crate) fn has_events(self) -> bool {
+        !matches!(self, Self::Every(_))
+    }
 }
 
 /// Recorded values of some variables.
 ///
-/// When recording after each step, two rows have the same time at an event: the
-/// values just before it and those just after it. If the mode of a chart changes
+/// Unless only an interval is recorded, two rows have the same time at an event:
+/// the values just before it and those just after it. If the mode of a chart changes
 /// several times at one moment, there is a row for each mode.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trace {

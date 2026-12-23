@@ -91,6 +91,8 @@ pub(crate) struct Factors {
     /// Step coefficient for which they were computed.
     pub coefficient: Option<f64>,
     uses: usize,
+    /// Iterations and factorisations made so far.
+    pub work: (u64, u64),
     /// Moves states onto the constraints, where states are not independent.
     pub projection: Option<Constrained>,
 }
@@ -363,7 +365,7 @@ impl Plan {
             influences: influences(system, &inputs),
             conditions: held,
         };
-        Ok((plan, Factors { solver, coefficient: None, uses: 0, projection }))
+        Ok((plan, Factors { solver, coefficient: None, uses: 0, work: (0, 0), projection }))
     }
 
     /// Every symbol that is solved for or integrated.
@@ -397,6 +399,7 @@ impl Plan {
             }
         }
         factors.coefficient = None;
+        factors.work.1 += 1;
         factors.solver.factor(&matrix).map_err(|singular| Diverged {
             unknowns: vec![self.unknowns[singular.column]],
             equations: Vec::new(),
@@ -435,6 +438,7 @@ impl Plan {
         let mut before = f64::INFINITY;
         let mut change = Vec::new();
         for iteration in 0..limit {
+            factors.work.0 += 1;
             change = context.run(&self.residual, values);
             if !change.iter().all(|error| error.is_finite()) {
                 break;

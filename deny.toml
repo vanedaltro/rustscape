@@ -14,6 +14,9 @@ allow = [
     "Zlib",
 ]
 unused-allowed-license = "allow"
+# A public domain dedication. The crate comes with arrow-array and parquet, is
+# compiled only for WebAssembly, and makes a random seed at compile time.
+exceptions = [{ crate = "tiny-keccak", allow = ["CC0-1.0"] }]
 
 [bans]
 multiple-versions = "warn"

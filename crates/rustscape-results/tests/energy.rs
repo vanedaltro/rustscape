@@ -1,0 +1,569 @@
+//! Energy accounts compared with closed forms.
+#![allow(clippy::unwrap_used, clippy::many_single_char_names)]
+
+mod common;
+
+use common::{Kit, Outcome, close, domain, q, switched, text};
+use rustscape_ir::{BinaryOp, ComponentBuilder, ComponentId, Expr, Priority, UnaryOp};
+use rustscape_results::{Audit, EnergyMeter, EnergyReport};
+use rustscape_solve::{Method, Settings, Simulator};
+
+fn measure(run: &mut Simulator, until: f64) -> EnergyReport {
+    let meter = EnergyMeter::new(run.model());
+    meter.attach(run).unwrap();
+    run.advance(until).unwrap();
+    meter.report(run).unwrap()
+}
+
+/// Checks supplied, stored and dissipated energy.
+#[track_caller]
+fn account(report: &EnergyReport, name: &str, expected: [f64; 3], tolerance: f64) {
+    let account = report.account(name).unwrap();
+    assert!(account.resolved, "`{name}` is not resolved");
+    close(account.supplied, expected[0], tolerance);
+    close(account.stored, expected[1], tolerance);
+    close(account.dissipated, expected[2], tolerance);
+}
+
+/// Parts in series between a battery and the ground.
+fn series(kit: &mut Kit, volts: f64, parts: &[(&str, ComponentId)]) -> ComponentId {
+    let (battery, ground) = (kit.battery(volts), kit.ground(kit.electrical));
+    let mut all = vec![("battery", battery), ("ground", ground)];
+    all.extend(parts);
+    let mut points = vec![format!("battery.p {}.p", parts[0].0)];
+    points.extend(parts.windows(2).map(|pair| format!("{}.n {}.p", pair[0].0, pair[1].0)));
+    points.push(format!("{}.n battery.n ground.p", parts[parts.len() - 1].0));
+    let points: Vec<&str> = points.iter().map(String::as_str).collect();
+    kit.assemble("Loop", &all, &points)
+}
+
+#[test]
+fn a_capacitor_charged_through_a_resistor() {
+    let (volts, ohms, farads, until) = (10.0, 50.0, 2e-3, 0.15);
+    let mut kit = Kit::new();
+    let (r, c) = (kit.resistor(ohms), kit.capacitor(farads, 0.0));
+    let circuit = series(&mut kit, volts, &[("r", r), ("c", c)]);
+    let report = measure(&mut kit.simulator(circuit, 1e-9), until);
+    let decay = f64::exp(-until / (ohms * farads));
+    let whole = farads * volts * volts;
+    account(&report, "battery", [whole * (1.0 - decay), 0.0, 0.0], 1e-7);
+    account(&report, "c", [0.0, whole / 2.0 * (1.0 - decay).powi(2), 0.0], 1e-7);
+    account(&report, "r", [0.0, 0.0, whole / 2.0 * (1.0 - decay * decay)], 1e-7);
+    close(report.imbalance(), 0.0, 1e-12);
+    assert_eq!(report.left_out.len(), 0);
+    let text = report.to_string();
+    assert!(text.contains("dissipated/J") && text.contains("battery"), "{text}");
+}
+
+#[test]
+fn an_oscillation_moves_energy_back_and_forth() {
+    // x'' + 2 d x' + w^2 x = 0 with x = 0.3 at the start and at rest.
+    let (mass, stiffness, damping, until) = (2.0, 50.0, 1.0, 3.0);
+    let mut kit = Kit::new();
+    let moving = kit.translational;
+    let body = kit.add("Mass", |c| {
+        let p = c.node("p", moving)?;
+        let f = c.branch("f", "f", p, None)?;
+        let v = c.variable("v", "m/s")?;
+        c.initial(&v, q(0.0, "m/s"), Priority::High)?;
+        c.equation(&v, c.across(p, "v")?)?;
+        c.equation(f, q(mass, "kg") * v.der())
+    });
+    let spring = kit.dipole(moving, |c, v, f| {
+        let x = c.variable("x", "m")?;
+        c.initial(&x, q(0.3, "m"), Priority::High)?;
+        c.equation(x.der(), v)?;
+        c.equation(f, q(stiffness, "N/m") * x)
+    });
+    let damper = kit.dipole(moving, |c, v, f| c.equation(f, q(damping, "N*s/m") * v));
+    let wall = kit.ground(moving);
+    let id = kit.assemble(
+        "Oscillator",
+        &[("mass", body), ("spring", spring), ("damper", damper), ("wall", wall)],
+        &["mass.p spring.p damper.p", "spring.n damper.n wall.p"],
+    );
+    let report = measure(&mut kit.simulator(id, 1e-9), until);
+    let decay = damping / (2.0 * mass);
+    let frequency = (stiffness / mass - decay * decay).sqrt();
+    let (sin, cos) = (frequency * until).sin_cos();
+    let size = 0.3 * f64::exp(-decay * until);
+    let x = size * (cos + decay / frequency * sin);
+    let v = -size * (stiffness / mass) / frequency * sin;
+    let (kinetic, elastic) = (mass / 2.0 * v * v, stiffness / 2.0 * x * x);
+    let start = stiffness / 2.0 * 0.09;
+    account(&report, "mass", [0.0, kinetic, 0.0], 1e-6);
+    account(&report, "spring", [0.0, elastic - start, 0.0], 1e-6);
+    account(&report, "damper", [0.0, 0.0, start - kinetic - elastic], 1e-6);
+    close(report.imbalance(), 0.0, 1e-10);
+    // Much more passed through the ports than remained.
+    assert!(report.account("spring").unwrap().exchanged > 2.0 * start);
+}
+
+/// Resistance, inductance, constant, inertia and friction of a motor.
+const MOTOR: [f64; 5] = [0.8, 0.02, 0.15, 3e-3, 2e-3];
+
+/// Adds the ports of a motor: `p` and `n` electrical and `shaft` rotational.
+/// Returns the voltage, the current into `p`, the speed of the shaft and the
+/// torque into it.
+fn motor_ports(c: &mut ComponentBuilder, kit: [rustscape_ir::DomainId; 2]) -> Outcome<[Expr; 4]> {
+    let (p, n) = (c.node("p", kit[0])?, c.node("n", kit[0])?);
+    let shaft = c.node("shaft", kit[1])?;
+    let i = c.branch("i", "i", p, Some(n))?;
+    let t = c.branch("t", "t", shaft, None)?;
+    let v = c.across(p, "v")? - c.across(n, "v")?;
+    Ok([v, i, c.across(shaft, "w")?, t])
+}
+
+/// A motor in one component. `sign` is that of the torque of the current.
+fn whole_motor(kit: &mut Kit, sign: f64) -> ComponentId {
+    let [r, l, k, j, b] = MOTOR;
+    let domains = [kit.electrical, kit.rotational];
+    kit.add("Motor", |c| {
+        let [v, i, across, t] = motor_ports(c, domains)?;
+        let w = c.variable("w", "rad/s")?;
+        c.initial(&w, q(0.0, "rad/s"), Priority::High)?;
+        c.initial(&i, q(0.0, "A"), Priority::High)?;
+        c.equation(&w, across)?;
+        let back = q(k, "V*s/rad") * &w;
+        c.equation(v, q(r, "Ohm") * &i + q(l, "H") * i.der() + back)?;
+        let push = q(sign * k, "N*m/A") * &i;
+        c.equation(t, q(j, "kg*m^2") * w.der() + q(b, "N*m*s/rad") * &w - push)
+    })
+}
+
+/// The same motor made of one component for each effect.
+fn motor_parts(kit: &mut Kit) -> ComponentId {
+    let [r, l, k, j, b] = MOTOR;
+    let (r, l) = (kit.resistor(r), kit.inductor(l));
+    let domains = [kit.electrical, kit.rotational];
+    let converter = kit.add("Converter", |c| {
+        let [v, i, w, t] = motor_ports(c, domains)?;
+        c.equation(v, q(k, "V*s/rad") * w)?;
+        c.equation(t, -(q(k, "N*m/A") * i))
+    });
+    let rotor = kit.add("Rotor", |c| {
+        let p = c.node("p", domains[1])?;
+        let t = c.branch("t", "t", p, None)?;
+        let w = c.variable("w", "rad/s")?;
+        c.initial(&w, q(0.0, "rad/s"), Priority::High)?;
+        c.equation(&w, c.across(p, "w")?)?;
+        c.equation(t, q(j, "kg*m^2") * w.der())
+    });
+    let bearing = kit.add("Bearing", |c| {
+        let p = c.node("p", domains[1])?;
+        let t = c.branch("t", "t", p, None)?;
+        c.equation(t, q(b, "N*m*s/rad") * c.across(p, "w")?)
+    });
+    kit.add("Motor", |c| {
+        let (p, n) = (c.node("p", domains[0])?, c.node("n", domains[0])?);
+        let shaft = c.node("shaft", domains[1])?;
+        let (r, l) = (c.child("winding", r)?, c.child("coil", l)?);
+        let converter = c.child("converter", converter)?;
+        let (rotor, bearing) = (c.child("rotor", rotor)?, c.child("bearing", bearing)?);
+        c.connect(p, c.port(r, "p")?)?;
+        c.connect(c.port(r, "n")?, c.port(l, "p")?)?;
+        c.connect(c.port(l, "n")?, c.port(converter, "p")?)?;
+        c.connect(c.port(converter, "n")?, n)?;
+        for part in [rotor, bearing] {
+            c.connect(c.port(converter, "shaft")?, c.port(part, "p")?)?;
+        }
+        c.connect(c.port(converter, "shaft")?, shaft)
+    })
+}
+
+/// A motor at a battery, driving a load with friction.
+fn drive(kit: &mut Kit, motor: ComponentId) -> ComponentId {
+    let (battery, ground) = (kit.battery(12.0), kit.ground(kit.electrical));
+    let rotational = kit.rotational;
+    let load = kit.add("Load", |c| {
+        let p = c.node("p", rotational)?;
+        let t = c.branch("t", "t", p, None)?;
+        c.equation(t, q(1e-3, "N*m*s/rad") * c.across(p, "w")?)
+    });
+    kit.assemble(
+        "Drive",
+        &[("battery", battery), ("motor", motor), ("load", load), ("ground", ground)],
+        &["battery.p motor.p", "motor.n battery.n ground.p", "motor.shaft load.p"],
+    )
+}
+
+/// Current and speed of the drive at a time, and the integrals of their
+/// squares, from the eigenvalues of `x' = A x + g`.
+fn drive_solution(until: f64) -> [f64; 5] {
+    let [r, l, k, j, b] = MOTOR;
+    let b = b + 1e-3;
+    let volts = 12.0;
+    // i' = (V - R i - K w) / L and w' = (K i - b w) / J
+    let end = [volts * b / (r * b + k * k), volts * k / (r * b + k * k)];
+    let (trace, determinant) = (-r / l - b / j, (r * b + k * k) / (l * j));
+    let root = (trace * trace / 4.0 - determinant).sqrt();
+    let (p, s) = (trace / 2.0 + root, trace / 2.0 - root);
+    // x = end + a e^pt + c e^st with x(0) = 0 and i'(0) = V / L, w'(0) = 0
+    let slopes = [volts / l, 0.0];
+    let parts = [0, 1].map(|n| {
+        let a = (slopes[n] + s * end[n]) / (p - s);
+        (end[n], a, -end[n] - a)
+    });
+    let value = |(e, a, c): (f64, f64, f64)| e + a * (p * until).exp() + c * (s * until).exp();
+    let grow = |rate: f64| ((rate * until).exp() - 1.0) / rate;
+    let square = |(e, a, c): (f64, f64, f64)| {
+        e * e * until
+            + a * a * grow(2.0 * p)
+            + c * c * grow(2.0 * s)
+            + 2.0 * (e * a * grow(p) + e * c * grow(s) + a * c * grow(p + s))
+    };
+    let charge = parts[0].0 * until + parts[0].1 * grow(p) + parts[0].2 * grow(s);
+    [value(parts[0]), value(parts[1]), square(parts[0]), square(parts[1]), charge]
+}
+
+#[test]
+fn the_accounts_of_a_motor_drive_close() {
+    let [r, l, _, j, b] = MOTOR;
+    let until = 0.4;
+    let [i, w, heat, turn, charge] = drive_solution(until);
+    let (coil, rotor) = (l / 2.0 * i * i, j / 2.0 * w * w);
+    let supplied = 12.0 * charge;
+
+    let mut kit = Kit::new();
+    let motor = motor_parts(&mut kit);
+    let id = drive(&mut kit, motor);
+    let report = measure(&mut kit.simulator(id, 1e-9), until);
+    let allowed = 1e-6 * supplied;
+    account(&report, "battery", [supplied, 0.0, 0.0], allowed);
+    account(&report, "motor.winding", [0.0, 0.0, r * heat], allowed);
+    account(&report, "motor.coil", [0.0, coil, 0.0], allowed);
+    account(&report, "motor.converter", [0.0, 0.0, 0.0], allowed);
+    account(&report, "motor.rotor", [0.0, rotor, 0.0], allowed);
+    account(&report, "motor.bearing", [0.0, 0.0, b * turn], allowed);
+    account(&report, "load", [0.0, 0.0, 1e-3 * turn], allowed);
+    close(report.imbalance(), 0.0, 1e-9);
+    let motor = report.within("motor");
+    close(motor.stored, coil + rotor, allowed);
+    close(motor.dissipated, r * heat + b * turn, allowed);
+
+    // The split is found for the motor in one component as well.
+    let motor = whole_motor(&mut kit, 1.0);
+    let id = drive(&mut kit, motor);
+    let report = measure(&mut kit.simulator(id, 1e-9), until);
+    account(&report, "motor", [0.0, coil + rotor, r * heat + b * turn], allowed);
+}
+
+#[test]
+fn a_reversed_sign_is_found() {
+    let [r, l, _, j, b] = MOTOR;
+    let mut kit = Kit::new();
+    let audit = |kit: &Kit, id: ComponentId| {
+        Audit::new(&kit.library, id)
+            .source("battery")
+            .stores("motor", &["motor.i", "motor.w"], move |x| {
+                l / 2.0 * x[0] * x[0] + j / 2.0 * x[1] * x[1]
+            })
+            .dissipates("motor", &["motor.i", "motor.w"], move |x| {
+                r * x[0] * x[0] + b * x[1] * x[1]
+            })
+            .run(0.05)
+    };
+    let motor = whole_motor(&mut kit, 1.0);
+    let right = drive(&mut kit, motor);
+    let report = audit(&kit, right).unwrap();
+    assert!(report.account("motor").unwrap().mismatch.unwrap() < 1e-6);
+    let motor = whole_motor(&mut kit, -1.0);
+    let wrong = drive(&mut kit, motor);
+    let message = text(&audit(&kit, wrong).unwrap_err());
+    assert!(message.contains("`motor`") && message.contains("differs from the declared loss"));
+    assert!(message.contains("energy.rs:"), "{message}");
+    // Without any declaration, its losses hide the created energy at first.
+    let plain = |id| Audit::new(&kit.library, id).source("battery");
+    assert!(plain(wrong).run(0.05).is_ok());
+    let message = text(&plain(wrong).run(0.4).unwrap_err());
+    assert!(message.contains("`motor` created"), "{message}");
+    plain(right).run(0.4).unwrap();
+}
+
+#[test]
+fn a_store_with_a_reversed_sign_gives_away_energy_it_never_had() {
+    let mut kit = Kit::new();
+    let electrical = kit.electrical;
+    let wrong = kit.dipole(electrical, |c, drop, i| {
+        let v = c.variable("v", "V")?;
+        c.initial(&v, q(0.0, "V"), Priority::High)?;
+        c.equation(&v, drop)?;
+        c.equation(i, -(q(1e-3, "F") * v.der()))
+    });
+    let r = kit.resistor(100.0);
+    let circuit = series(&mut kit, 5.0, &[("r", r), ("c", wrong)]);
+    let message = text(&Audit::new(&kit.library, circuit).source("battery").run(0.1).unwrap_err());
+    assert!(message.contains("`c` gave away"), "{message}");
+
+    // A capacitor that is charged at the start may do so.
+    let (r, c) = (kit.resistor(100.0), kit.capacitor(1e-3, 5.0));
+    let circuit = series(&mut kit, 0.0, &[("r", r), ("c", c)]);
+    let audit = || Audit::new(&kit.library, circuit);
+    assert!(text(&audit().run(0.1).unwrap_err()).contains("`c` gave away"));
+    audit().charged("c", 0.5e-3 * 25.0).run(0.1).unwrap();
+    let message = text(&audit().lossless("r").charged("c", 1.0).run(0.1).unwrap_err());
+    assert!(message.contains("`r` lost"), "{message}");
+    let message = text(&audit().source("batery").run(0.1).unwrap_err());
+    assert!(message.contains("did you mean `battery`?"), "{message}");
+}
+
+#[test]
+fn stored_energy_is_found_inside_mixed_components() {
+    let mut kit = Kit::new();
+    let electrical = kit.electrical;
+    // A resistance, an inductance and a capacitor in one component.
+    let mixed = kit.dipole(electrical, |c, drop, i| {
+        let u = c.variable("u", "V")?;
+        c.initial(&u, q(0.0, "V"), Priority::High)?;
+        c.initial(&i, q(0.0, "A"), Priority::High)?;
+        c.equation(q(1e-3, "F") * u.der(), &i)?;
+        c.equation(drop, q(3.0, "Ohm") * &i + q(0.01, "H") * i.der() + u)
+    });
+    let source = kit.dipole(electrical, |c, v, i| {
+        let wave = (Expr::time() * q(300.0, "1/s")).apply(UnaryOp::Sin);
+        c.equation(v, q(20.0, "V") * wave - q(0.5, "Ohm") * i)
+    });
+    let ground = kit.ground(electrical);
+    let id = kit.assemble(
+        "Mixed",
+        &[("source", source), ("load", mixed), ("ground", ground)],
+        &["source.p load.p", "source.n load.n ground.p"],
+    );
+    let mut run = kit.simulator(id, 1e-9);
+    let report = measure(&mut run, 0.05);
+    let (u, i) = (run.value("load.u").unwrap(), run.value("load.flow").unwrap());
+    let load = report.account("load").unwrap();
+    close(load.stored, 0.5e-3 * u * u + 5e-3 * i * i, 1e-6);
+    assert!(load.dissipated > 0.1 && load.gained < 1e-7);
+}
+
+#[test]
+fn a_pendulum_stores_energy_of_position_and_motion() {
+    let mut kit = Kit::new();
+    let rotational = kit.rotational;
+    let pendulum = kit.add("Pendulum", |c| {
+        let p = c.node("p", rotational)?;
+        let t = c.branch("t", "t", p, None)?;
+        let (angle, w) = (c.variable("angle", "rad")?, c.variable("w", "rad/s")?);
+        c.initial(&angle, q(1.0, "rad"), Priority::High)?;
+        c.initial(&w, q(0.0, "rad/s"), Priority::High)?;
+        c.equation(&w, c.across(p, "w")?)?;
+        c.equation(angle.der(), &w)?;
+        let weight = q(4.0, "N*m") * angle.apply(UnaryOp::Sin);
+        c.equation(t, q(0.5, "kg*m^2") * w.der() + weight + q(0.1, "N*m*s/rad") * &w)
+    });
+    // Dry friction, smooth around zero.
+    let brake = kit.add("Brake", |c| {
+        let p = c.node("p", rotational)?;
+        let t = c.branch("t", "t", p, None)?;
+        let slip = (c.across(p, "w")? / q(0.01, "rad/s")).apply(UnaryOp::Tanh);
+        c.equation(t, q(0.05, "N*m") * slip)
+    });
+    let id = kit.assemble("Swing", &[("body", pendulum), ("brake", brake)], &["body.p brake.p"]);
+    let mut run = kit.simulator(id, 1e-9);
+    let report = measure(&mut run, 2.0);
+    let (angle, w) = (run.value("body.angle").unwrap(), run.value("body.w").unwrap());
+    let stored = 0.25 * w * w + 4.0 * (1.0_f64.cos() - angle.cos());
+    let body = report.account("body").unwrap();
+    close(body.stored, stored, 1e-6);
+    close(body.dissipated + report.account("brake").unwrap().dissipated, -stored, 1e-6);
+}
+
+#[test]
+fn a_stop_that_damps_only_one_way_keeps_its_condition() {
+    let mut kit = Kit::new();
+    let moving = kit.translational;
+    let body = kit.add("Mass", |c| {
+        let p = c.node("p", moving)?;
+        let f = c.branch("f", "f", p, None)?;
+        let v = c.variable("v", "m/s")?;
+        c.initial(&v, q(1.0, "m/s"), Priority::High)?;
+        c.equation(&v, c.across(p, "v")?)?;
+        c.equation(f, q(1.0, "kg") * v.der())
+    });
+    let stop = kit.add("Stop", |c| {
+        let p = c.node("p", moving)?;
+        let f = c.branch("f", "f", p, None)?;
+        let v = c.across(p, "v")?;
+        let x = c.variable("x", "m")?;
+        c.initial(&x, q(0.0, "m"), Priority::High)?;
+        c.equation(x.der(), &v)?;
+        let inward = v.combine(BinaryOp::Greater, q(0.0, "m/s"));
+        let damping = inward.select(q(2.0, "N*s/m") * &v, q(0.0, "N"));
+        c.equation(f, q(100.0, "N/m") * x + damping)
+    });
+    let id = kit.assemble("Impact", &[("mass", body), ("stop", stop)], &["mass.p stop.p"]);
+    let mut run = kit.simulator(id, 1e-9);
+    let report = measure(&mut run, 0.25);
+    let (x, v) = (run.value("stop.x").unwrap(), run.value("mass.v").unwrap());
+    assert!(v < 0.0);
+    account(&report, "stop", [0.0, 50.0 * x * x, 0.5 - 0.5 * v * v - 50.0 * x * x], 1e-6);
+}
+
+/// Two capacitors with a resistor between them inside one component.
+fn hidden_loss(kit: &mut Kit) -> ComponentId {
+    kit.dipole(kit.electrical, |c, drop, i| {
+        let (a, b) = (c.variable("a", "V")?, c.variable("b", "V")?);
+        c.initial(&a, q(0.0, "V"), Priority::High)?;
+        c.initial(&b, q(0.0, "V"), Priority::High)?;
+        let between = (&a - &b) / q(10.0, "Ohm");
+        c.equation(&a, drop)?;
+        c.equation(i, q(1e-3, "F") * a.der() + &between)?;
+        c.equation(q(1e-3, "F") * b.der(), between)
+    })
+}
+
+#[test]
+fn what_cannot_be_split_is_said_so_and_can_be_declared() {
+    let mut kit = Kit::new();
+    let (r, c) = (kit.resistor(20.0), hidden_loss(&mut kit));
+    let circuit = series(&mut kit, 5.0, &[("r", r), ("c", c)]);
+    let mut run = kit.simulator(circuit, 1e-9);
+    let report = measure(&mut run, 0.02);
+    let own = report.account("c").unwrap();
+    assert!(!own.resolved && own.unresolved > 1e-3 && own.stored == 0.0);
+    close(own.unresolved, own.absorbed, 0.0);
+    close(report.imbalance(), 0.0, 1e-12);
+
+    let mut meter = EnergyMeter::new(run.model());
+    meter.stores("c", &["c.a", "c.b"], |x| 0.5e-3 * (x[0] * x[0] + x[1] * x[1])).unwrap();
+    meter.dissipates("c", &["c.a", "c.b"], |x| (x[0] - x[1]).powi(2) / 10.0).unwrap();
+    let mut run = kit.simulator(circuit, 1e-9);
+    meter.attach(&mut run).unwrap();
+    run.advance(0.02).unwrap();
+    let report = meter.report(&run).unwrap();
+    let own = report.account("c").unwrap();
+    assert!(own.resolved && own.dissipated > 1e-4 && own.mismatch.unwrap() < 1e-8);
+
+    let error = meter.stores("c", &["c.aa"], |x| x[0]).unwrap_err().to_string();
+    assert!(error.contains("did you mean `c.a`?"), "{error}");
+    let error = meter.stores("d", &[], |_| 0.0).unwrap_err().to_string();
+    assert!(error.contains("no port carries power into `d`"), "{error}");
+}
+
+#[test]
+fn an_open_division_of_a_flow_is_detected() {
+    // Two resistors that meet at an inner capacitor: how the reversed current
+    // divides is not determined.
+    let mut kit = Kit::new();
+    let electrical = kit.electrical;
+    let tee = kit.add("Tee", |c| {
+        let (p, n) = (c.node("p", electrical)?, c.node("n", electrical)?);
+        let (a, b) = (c.branch("a", "i", p, None)?, c.branch("b", "i", n, None)?);
+        let u = c.variable("u", "V")?;
+        c.initial(&u, q(0.0, "V"), Priority::High)?;
+        c.equation(c.across(p, "v")? - &u, q(5.0, "Ohm") * &a)?;
+        c.equation(c.across(n, "v")? - &u, q(7.0, "Ohm") * &b)?;
+        c.equation(q(1e-3, "F") * u.der(), a + b)
+    });
+    let circuit = series(&mut kit, 5.0, &[("tee", tee)]);
+    let report = measure(&mut kit.simulator(circuit, 1e-8), 0.01);
+    assert!(!report.account("tee").unwrap().resolved);
+}
+
+#[test]
+fn flows_that_are_no_power_are_left_out() {
+    let mut kit = Kit::new();
+    let gas = domain(&mut kit.library, "gas", ["p", "Pa"], ["mdot", "kg/s"]);
+    let heat = domain(&mut kit.library, "heat", ["T", "K"], ["Q", "W"]);
+    let oil = domain(&mut kit.library, "oil", ["p", "Pa"], ["q", "m^3/s"]);
+    let source = |kit: &mut Kit, domain, across: &str, through: &str, value: Expr| {
+        kit.add("Source", |c| {
+            let p = c.node("p", domain)?;
+            c.branch("flow", through, p, None)?;
+            c.equation(c.across(p, across)?, value)
+        })
+    };
+    let leak = |kit: &mut Kit, domain, across: &str, through: &str, value: Expr| {
+        kit.add("Leak", |c| {
+            let p = c.node("p", domain)?;
+            let flow = c.branch("flow", through, p, None)?;
+            c.equation(value * flow, c.across(p, across)?)
+        })
+    };
+    let parts = [
+        ("compressor", source(&mut kit, gas, "p", "mdot", q(2e5, "Pa"))),
+        ("pipe", leak(&mut kit, gas, "p", "mdot", q(1e6, "Pa*s/kg"))),
+        ("heater", source(&mut kit, heat, "T", "Q", q(300.0, "K"))),
+        ("window", leak(&mut kit, heat, "T", "Q", q(3.0, "K/W"))),
+        ("pump", source(&mut kit, oil, "p", "q", q(1e5, "Pa"))),
+        ("orifice", leak(&mut kit, oil, "p", "q", q(1e7, "Pa*s/m^3"))),
+    ];
+    let points = ["compressor.p pipe.p", "heater.p window.p", "pump.p orifice.p"];
+    let id = kit.assemble("Plant", &parts, &points);
+    let mut run = kit.simulator(id, 1e-8);
+    let meter = EnergyMeter::new(run.model()).name_domains(&kit.library, id);
+    meter.attach(&mut run).unwrap();
+    run.advance(1.0).unwrap();
+    let report = meter.report(&run).unwrap();
+    account(&report, "pump", [1e3, 0.0, 0.0], 1e-6);
+    account(&report, "orifice", [0.0, 0.0, 1e3], 1e-6);
+    assert_eq!(report.accounts.len(), 2);
+    let names: Vec<&str> = report.left_out.iter().map(|l| l.domain.as_deref().unwrap()).collect();
+    assert_eq!(names, ["gas", "heat"]);
+    let text = report.to_string();
+    let line = "domain `gas`: `mdot` in kg/s is not a power times `p` in Pa (at compressor.p)";
+    assert!(text.contains(line), "{text}");
+}
+
+#[test]
+fn accounts_go_through_events_and_snapshots() {
+    let mut kit = Kit::new();
+    let circuit = switched(&mut kit);
+    let mut run = kit.simulator(circuit, 1e-8);
+    let meter = EnergyMeter::new(run.model());
+    meter.attach(&mut run).unwrap();
+    run.advance(0.5e-3).unwrap();
+    let snapshot = run.snapshot();
+    for _ in 0..2 {
+        run.advance(2e-3).unwrap();
+        // 10 W for 1 ms, then nothing.
+        let report = meter.report(&run).unwrap();
+        account(&report, "battery", [10e-3, 0.0, 0.0], 1e-8);
+        close(report.within("load").dissipated, 10e-3, 1e-8);
+        run.restore(&snapshot).unwrap();
+    }
+    let mut other = kit.simulator(circuit, 1e-8);
+    assert!(meter.report(&other).is_err());
+    let resistor = kit.resistor(1.0);
+    let loop_ = series(&mut kit, 1.0, &[("r", resistor)]);
+    let error = EnergyMeter::new(kit.simulator(loop_, 1e-8).model()).attach(&mut other);
+    assert!(error.unwrap_err().to_string().contains("another model"));
+}
+
+#[test]
+fn measuring_does_not_change_the_run() {
+    let mut kit = Kit::new();
+    let motor = whole_motor(&mut kit, 1.0);
+    let id = drive(&mut kit, motor);
+    let mut plain = kit.simulator(id, 1e-6);
+    plain.advance(0.3).unwrap();
+    let mut measured = kit.simulator(id, 1e-6);
+    measure(&mut measured, 0.3);
+    assert_eq!(plain.trace(), measured.trace());
+}
+
+#[test]
+fn the_energy_is_as_accurate_as_the_steps() {
+    let until = 0.1;
+    let decay = f64::exp(-until / 0.1);
+    let exact = 1e-3 * 100.0 / 2.0 * (1.0 - decay * decay);
+    let mut kit = Kit::new();
+    let (r, c) = (kit.resistor(100.0), kit.capacitor(1e-3, 0.0));
+    let circuit = series(&mut kit, 10.0, &[("r", r), ("c", c)]);
+    let error = |method, steps: f64| {
+        let fixed_step = Some(until / steps);
+        let settings = Settings { method, fixed_step, ..Settings::default() };
+        let report = measure(&mut kit.simulator_with(circuit, settings), until);
+        (report.account("r").unwrap().dissipated - exact).abs()
+    };
+    let methods = [
+        (Method::BackwardEuler, 1.0),
+        (Method::Trapezoidal, 2.0),
+        (Method::Bdf { max_order: 2 }, 2.0),
+    ];
+    for (method, order) in methods {
+        let observed = (error(method, 50.0) / error(method, 200.0)).log2() / 2.0;
+        assert!(observed > order - 0.3, "{method:?}: order {observed}");
+    }
+}

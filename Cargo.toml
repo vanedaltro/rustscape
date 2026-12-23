@@ -12,12 +12,17 @@ repository = "https://github.com/vanedaltro/rustscape"
 
 [workspace.dependencies]
 amd = "0.2.2"
+arrow-array = { version = "60", default-features = false }
+arrow-ipc = { version = "60", default-features = false }
+arrow-schema = { version = "60", default-features = false }
 csv = "1.4"
+parquet = { version = "60", default-features = false, features = ["arrow"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
-rustscape = { version = "0.0.0", path = "crates/rustscape" }
+rustscape = { version = "0.0.0", path = "crates/rustscape", default-features = false }
 rustscape-compile = { version = "0.0.0", path = "crates/rustscape-compile" }
 rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-lang = { version = "0.0.0", path = "crates/rustscape-lang" }
+rustscape-results = { version = "0.0.0", path = "crates/rustscape-results", default-features = false }
 rustscape-solve = { version = "0.0.0", path = "crates/rustscape-solve" }
 rustscape-units = { version = "0.0.0", path = "crates/rustscape-units" }
 serde = { version = "1.0", features = ["derive", "rc"] }

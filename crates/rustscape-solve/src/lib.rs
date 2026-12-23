@@ -6,6 +6,7 @@
 
 mod buffer;
 mod constrained;
+mod count;
 mod delay;
 mod diagnose;
 mod event;
@@ -17,9 +18,14 @@ mod shape;
 mod signals;
 mod simulator;
 mod start;
+mod tally;
 pub mod tape;
 mod trace;
 
-pub use simulator::{Cancel, HostFunctions, Method, Progress, Settings, Simulator, Snapshot};
+pub use count::{EventSource, RunStatistics};
+pub use simulator::{
+    Cancel, HostFunctions, Method, Progress, Receive, Settings, Simulator, Snapshot,
+};
 pub use start::{OperatingPoint, Start};
+pub use tally::{Sample, Tally};
 pub use trace::{ModeChange, Sampling, Trace};

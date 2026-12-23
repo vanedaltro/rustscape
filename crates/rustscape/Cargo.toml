@@ -7,9 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["arrow"]
+# Reading and writing results as Parquet and Arrow files.
+arrow = ["rustscape-results/arrow"]
+
 [dependencies]
 rustscape-compile.workspace = true
 rustscape-ir.workspace = true
+rustscape-results.workspace = true
 rustscape-solve.workspace = true
 rustscape-units.workspace = true
 

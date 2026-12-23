@@ -1,0 +1,315 @@
+//! Energy accounting: where the energy of a run comes from and where it goes.
+//!
+//! The power into a component is the sum, over its ports, of each flow times
+//! the across variable there. It is integrated during the run from the solver's
+//! own interpolation between steps, which is at least as accurate as the steps.
+//!
+//! Only flows that give a power in watts take part, for example current times
+//! voltage. Mass flow times pressure is not a power, nor is heat flow times
+//! temperature. [`EnergyReport::left_out`] lists such flows. Energy that a
+//! component turns into heat therefore counts as dissipated, even if a thermal
+//! port carries it on.
+
+mod audit;
+mod ports;
+mod report;
+mod split;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use rustscape_compile::CompiledModel;
+use rustscape_ir::{ComponentId, Diagnostic, ExprId, Library, Origin};
+use rustscape_solve::{Sample, Simulator};
+
+pub use audit::Audit;
+pub use ports::LeftOut;
+pub use report::{EnergyAccount, EnergyReport};
+
+use crate::names::{error, unknown};
+use ports::{Flow, Ports, owner};
+use split::{Split, rates};
+
+/// What is added up for each component, by position.
+#[derive(Debug, Clone, Copy)]
+enum Slot {
+    /// Energy received through the ports.
+    Absorbed,
+    /// Size of all energy that passed the ports in either direction.
+    Exchanged,
+    /// Increase of the stored energy.
+    Stored,
+    /// Energy lost in steps with a loss.
+    Lost,
+    /// Energy that came from nowhere in steps with a gain.
+    Gained,
+    /// The least energy received up to any moment.
+    Lowest,
+    /// Moments at which the split was not possible.
+    Unknown,
+    /// Difference to the loss that was declared, step by step.
+    Mismatch,
+}
+
+/// Number of slots.
+const SLOTS: usize = 8;
+
+type Function = Arc<dyn Fn(&[f64]) -> f64 + Send + Sync>;
+
+/// A function of some variables that a user declared.
+#[derive(Clone)]
+struct Rule {
+    symbols: Vec<usize>,
+    function: Function,
+}
+
+impl Rule {
+    fn evaluate(&self, sample: &Sample) -> f64 {
+        let values: Vec<f64> = self.symbols.iter().map(|k| sample.values[*k]).collect();
+        (self.function)(&values)
+    }
+}
+
+/// A component with ports.
+#[derive(Clone)]
+struct Part {
+    path: String,
+    origin: Origin,
+    flows: Vec<Flow>,
+    split: Arc<Split>,
+    stored: Option<Rule>,
+    lost: Option<Rule>,
+}
+
+/// Measures the energy that each component exchanges during a run.
+///
+/// The accounts tell three things apart: energy a component *supplied*, energy
+/// it *stored*, and energy it *dissipated*. What a component stores is found
+/// from its equations by asking what it would give back if time ran backwards.
+/// If that has no answer, [`EnergyMeter::stores`] can supply it; otherwise its
+/// energy is reported as unresolved.
+#[derive(Clone)]
+pub struct EnergyMeter {
+    /// The name of the model, which stands for the outermost component.
+    model: String,
+    names: Arc<BTreeMap<String, usize>>,
+    parts: Vec<Part>,
+    left_out: Vec<LeftOut>,
+}
+
+impl EnergyMeter {
+    /// Finds the ports of all components of a model.
+    #[must_use]
+    pub fn new(model: &CompiledModel) -> Self {
+        let Ports { flows, origins, left_out } = Ports::find(model);
+        let source = model.model();
+        let variables: std::collections::HashSet<&str> =
+            source.variables.iter().map(|variable| variable.name.as_str()).collect();
+        let mut equations: BTreeMap<&str, Vec<ExprId>> = BTreeMap::new();
+        for (row, residual) in model.residuals().into_iter().enumerate() {
+            let Some(equation) = model.equation_behind(row) else { continue };
+            // Equations of an operator are named after its result.
+            let name = equation.owner.as_str();
+            let path = if variables.contains(name) { owner(name) } else { name };
+            equations.entry(path).or_default().push(residual);
+        }
+        let rates = rates(model);
+        let parts = flows.into_iter().map(|(path, flows)| {
+            let own = equations.get(path.as_str()).map_or(&[][..], Vec::as_slice);
+            let split = Arc::new(Split::new(model, &rates, own, &flows));
+            let origin = origins[&path].clone();
+            Part { path, origin, flows, split, stored: None, lost: None }
+        });
+        let names = (0..model.symbol_count()).map(|k| (model.name(model.symbol_at(k)), k));
+        Self {
+            model: source.name.clone(),
+            names: Arc::new(names.collect()),
+            parts: parts.collect(),
+            left_out,
+        }
+    }
+
+    /// Adds the names of domains to the list of flows that were left out. The
+    /// model must have been made from this component.
+    #[must_use]
+    pub fn name_domains(mut self, library: &Library, root: ComponentId) -> Self {
+        let mut ports = Ports { left_out: self.left_out, ..Ports::default() };
+        ports.name_domains(library, root);
+        self.left_out = ports.left_out;
+        self
+    }
+
+    /// Declares the energy in joules that a component stores, as a function of
+    /// some variables in SI units. It is used instead of what the equations
+    /// say. Sudden changes at events are not counted as stored energy, because
+    /// no power can explain them.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such component with a port that carries power, or
+    /// no such variable.
+    pub fn stores(
+        &mut self,
+        component: &str,
+        variables: &[&str],
+        energy: impl Fn(&[f64]) -> f64 + Send + Sync + 'static,
+    ) -> Result<(), Diagnostic> {
+        let rule = self.rule(variables, Arc::new(energy))?;
+        self.part(component)?.stored = Some(rule);
+        Ok(())
+    }
+
+    /// Declares the power in watts that a component dissipates, as a function
+    /// of some variables in SI units. Reports then compare it with what is
+    /// missing from the energy that the component received.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`EnergyMeter::stores`].
+    pub fn dissipates(
+        &mut self,
+        component: &str,
+        variables: &[&str],
+        power: impl Fn(&[f64]) -> f64 + Send + Sync + 'static,
+    ) -> Result<(), Diagnostic> {
+        let rule = self.rule(variables, Arc::new(power))?;
+        self.part(component)?.lost = Some(rule);
+        Ok(())
+    }
+
+    fn rule(&self, variables: &[&str], function: Function) -> Result<Rule, Diagnostic> {
+        let find = |name: &&str| {
+            let known = self.names.keys().map(String::as_str);
+            self.names
+                .get(*name)
+                .copied()
+                .ok_or_else(|| unknown("there is no variable", name, known))
+        };
+        let symbols = variables.iter().map(find).collect::<Result<_, _>>()?;
+        Ok(Rule { symbols, function })
+    }
+
+    /// Finds a component; the outermost goes by the name of the model.
+    fn part(&mut self, component: &str) -> Result<&mut Part, Diagnostic> {
+        let path = if component == self.model { "" } else { component };
+        let Some(position) = self.parts.iter().position(|part| part.path == path) else {
+            let known = self.parts.iter().map(|part| part.path.as_str());
+            return Err(unknown("no port carries power into", component, known));
+        };
+        Ok(&mut self.parts[position])
+    }
+
+    /// Starts measuring in a simulator of the model. The accounts begin at zero
+    /// now, and again when the run is started. This replaces any other tally of
+    /// the simulator and does not affect its steps.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the simulator runs another model.
+    pub fn attach(&self, simulator: &mut Simulator) -> Result<(), Diagnostic> {
+        let model = simulator.model();
+        let same = model.model().name == self.model && model.symbol_count() == self.names.len();
+        if !same {
+            return Err(error("the energy meter was made for another model"));
+        }
+        let parts = self.parts.clone();
+        let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
+            for (part, totals) in parts.iter().zip(totals.as_chunks_mut::<SLOTS>().0) {
+                part.add(samples, totals);
+            }
+        };
+        simulator.set_tally(SLOTS * self.parts.len(), Arc::new(tally));
+        Ok(())
+    }
+
+    /// The accounts of a run so far.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this meter is not attached to the simulator.
+    pub fn report(&self, simulator: &Simulator) -> Result<EnergyReport, Diagnostic> {
+        let totals = simulator.totals();
+        if totals.len() != SLOTS * self.parts.len() {
+            return Err(error("this energy meter is not attached to the simulator"));
+        }
+        let accounts = self.parts.iter().zip(totals.as_chunks::<SLOTS>().0);
+        let accounts = accounts.map(|(part, totals)| part.account(&self.model, totals)).collect();
+        Ok(EnergyReport { accounts, left_out: self.left_out.clone() })
+    }
+}
+
+impl std::fmt::Debug for EnergyMeter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let paths: Vec<&str> = self.parts.iter().map(|part| part.path.as_str()).collect();
+        f.debug_struct("EnergyMeter")
+            .field("components", &paths)
+            .field("left_out", &self.left_out)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Part {
+    /// Adds one step to the totals of this component.
+    fn add(&self, samples: &[Sample], totals: &mut [f64; SLOTS]) {
+        let (mut absorbed, mut exchanged, mut stored, mut declared) = (0.0, 0.0, 0.0, 0.0);
+        for sample in samples.iter().filter(|sample| sample.weight > 0.0) {
+            let powers = self.flows.iter().map(|flow| flow.power(sample.values));
+            let (power, size) = powers.fold((0.0, 0.0), |(sum, size), p| (sum + p, size + p.abs()));
+            absorbed += sample.weight * power;
+            exchanged += sample.weight * size;
+            if let Some(rule) = &self.lost {
+                declared += sample.weight * rule.evaluate(sample);
+            }
+            if self.stored.is_some() {
+                continue;
+            }
+            match &*self.split {
+                Split::Memoryless => {}
+                Split::Reversible(reversal) => match reversal.power(sample) {
+                    Some(reversed) => stored += sample.weight * f64::midpoint(power, -reversed),
+                    None => totals[Slot::Unknown as usize] += 1.0,
+                },
+                Split::Unknown => totals[Slot::Unknown as usize] += 1.0,
+            }
+        }
+        if let (Some(rule), [first, .., last]) = (&self.stored, samples) {
+            stored = rule.evaluate(last) - rule.evaluate(first);
+        }
+        let rest = absorbed - stored;
+        totals[Slot::Absorbed as usize] += absorbed;
+        totals[Slot::Exchanged as usize] += exchanged;
+        totals[Slot::Stored as usize] += stored;
+        totals[Slot::Lost as usize] += rest.max(0.0);
+        totals[Slot::Gained as usize] += (-rest).max(0.0);
+        totals[Slot::Lowest as usize] =
+            totals[Slot::Lowest as usize].min(totals[Slot::Absorbed as usize]);
+        if self.lost.is_some() {
+            totals[Slot::Mismatch as usize] += (rest - declared).abs();
+        }
+    }
+
+    fn account(&self, model: &str, totals: &[f64; SLOTS]) -> EnergyAccount {
+        let total = |slot: Slot| totals[slot as usize];
+        let absorbed = total(Slot::Absorbed);
+        let resolved = total(Slot::Unknown) == 0.0;
+        let (stored, rest) = if resolved {
+            (total(Slot::Stored), absorbed - total(Slot::Stored))
+        } else {
+            (0.0, 0.0)
+        };
+        EnergyAccount {
+            component: if self.path.is_empty() { model } else { &self.path }.to_owned(),
+            absorbed,
+            supplied: (-rest).max(0.0),
+            stored,
+            dissipated: rest.max(0.0),
+            unresolved: if resolved { 0.0 } else { absorbed },
+            exchanged: total(Slot::Exchanged),
+            lost: if resolved { total(Slot::Lost) } else { 0.0 },
+            gained: if resolved { total(Slot::Gained) } else { 0.0 },
+            lowest: total(Slot::Lowest),
+            mismatch: (resolved && self.lost.is_some()).then(|| total(Slot::Mismatch)),
+            resolved,
+        }
+    }
+}

@@ -1,0 +1,144 @@
+//! The accounts of a run.
+
+use std::fmt;
+
+use rustscape_ir::Diagnostic;
+
+use super::ports::LeftOut;
+use crate::names::unknown;
+
+/// The energy that a component exchanged during a run, in joules.
+///
+/// `absorbed = stored + dissipated - supplied + unresolved` always holds.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct EnergyAccount {
+    /// Hierarchical name; that of the model for the outermost component.
+    pub component: String,
+    /// Energy received through the ports minus energy given away there.
+    pub absorbed: f64,
+    /// Energy that the component brought into the model, as a source does.
+    pub supplied: f64,
+    /// Increase of the energy stored in the component; negative if it gave
+    /// some of it away.
+    pub stored: f64,
+    /// Energy that was lost, usually as heat.
+    pub dissipated: f64,
+    /// Energy received by a component for which it is not known how much of it
+    /// is stored.
+    pub unresolved: f64,
+    /// The size of all energy that passed the ports in either direction. It
+    /// tells which of the other numbers are only rounding errors.
+    pub exchanged: f64,
+    /// Energy that was lost, added up over the steps with a loss.
+    pub lost: f64,
+    /// Energy that came from nowhere, added up over the steps with a gain. Zero,
+    /// apart from errors of the solver, for everything but a source.
+    pub gained: f64,
+    /// The least value that `absorbed` had at any moment. Below zero, the
+    /// component gave away energy that it had from the start, or is a source.
+    pub lowest: f64,
+    /// If the losses were declared, the difference between them and
+    /// `absorbed - stored`, added up over all steps.
+    pub mismatch: Option<f64>,
+    /// Whether it is known how much of the energy is stored.
+    pub resolved: bool,
+}
+
+impl EnergyAccount {
+    fn add(&mut self, other: &Self) {
+        self.absorbed += other.absorbed;
+        self.supplied += other.supplied;
+        self.stored += other.stored;
+        self.dissipated += other.dissipated;
+        self.unresolved += other.unresolved;
+        self.exchanged += other.exchanged;
+        self.lost += other.lost;
+        self.gained += other.gained;
+        self.lowest += other.lowest;
+        if let Some(more) = other.mismatch {
+            *self.mismatch.get_or_insert(0.0) += more;
+        }
+        self.resolved &= other.resolved;
+    }
+}
+
+/// The energy accounts of all components with ports.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnergyReport {
+    /// One account for each component that has a port of its own which carries
+    /// power, sorted by name.
+    pub accounts: Vec<EnergyAccount>,
+    /// Flows that take no part, because they give no power.
+    pub left_out: Vec<LeftOut>,
+}
+
+impl EnergyReport {
+    /// The account of a component.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it has no port that carries power.
+    pub fn account(&self, component: &str) -> Result<&EnergyAccount, Diagnostic> {
+        self.accounts.iter().find(|account| account.component == component).ok_or_else(|| {
+            let known = self.accounts.iter().map(|account| account.component.as_str());
+            unknown("no port carries power into", component, known)
+        })
+    }
+
+    /// The sum of the accounts of a component and everything inside it.
+    #[must_use]
+    pub fn within(&self, component: &str) -> EnergyAccount {
+        self.sum(component, |name| {
+            name.strip_prefix(component)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        })
+    }
+
+    /// The sum of all accounts. Energy is conserved, so `absorbed` is zero and
+    /// `supplied = stored + dissipated + unresolved`, apart from rounding.
+    #[must_use]
+    pub fn total(&self) -> EnergyAccount {
+        self.sum("total", |_| true)
+    }
+
+    fn sum(&self, title: &str, chosen: impl Fn(&str) -> bool) -> EnergyAccount {
+        let component = title.to_owned();
+        let mut sum = EnergyAccount { component, resolved: true, ..EnergyAccount::default() };
+        self.accounts.iter().filter(|a| chosen(&a.component)).for_each(|a| sum.add(a));
+        sum
+    }
+
+    /// The energy that is missing from the totals: `supplied` minus the sum of
+    /// `stored`, `dissipated` and `unresolved`.
+    #[must_use]
+    pub fn imbalance(&self) -> f64 {
+        let total = self.total();
+        total.supplied - total.stored - total.dissipated - total.unresolved
+    }
+}
+
+/// Writes a table in joules, followed by what was left out.
+impl fmt::Display for EnergyReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let total = self.total();
+        let names = self.accounts.iter().map(|account| account.component.chars().count());
+        let width = names.max().unwrap_or(0).max("component".len());
+        writeln!(
+            f,
+            "{:<width$} {:>13} {:>13} {:>13} {:>13}",
+            "component", "supplied/J", "stored/J", "dissipated/J", "unresolved/J"
+        )?;
+        for account in self.accounts.iter().chain([&total]) {
+            let EnergyAccount { component, supplied, stored, dissipated, unresolved, .. } = account;
+            writeln!(
+                f,
+                "{component:<width$} {supplied:>13.5e} {stored:>13.5e} {dissipated:>13.5e} \
+                 {unresolved:>13.5e}"
+            )?;
+        }
+        for entry in &self.left_out {
+            writeln!(f, "left out: {entry}")?;
+        }
+        Ok(())
+    }
+}

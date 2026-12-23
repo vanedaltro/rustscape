@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rustscape_ir::{Diagnostic, ExprId, Graph, Model, Op};
+use rustscape_ir::{Diagnostic, Equation, ExprId, Graph, Model, Op};
 use rustscape_units::Unit;
 
 use crate::fold::simplify;
@@ -159,6 +159,15 @@ impl CompiledModel {
     #[must_use]
     pub fn residuals(&self) -> Vec<ExprId> {
         self.base.equations.iter().map(|equation| equation.residual).collect()
+    }
+
+    /// The equation of the model behind one of [`CompiledModel::residuals`]. If
+    /// it depends on the mode of a chart, this is the equation of its first
+    /// mode. `None` if the compiler added it.
+    #[must_use]
+    pub fn equation_behind(&self, residual: usize) -> Option<&Equation> {
+        let source = self.base.equations.get(residual)?.source?;
+        self.base.model.equations.get(source)
     }
 
     /// The symbol at a position in [`Point::symbols`](crate::Point::symbols).

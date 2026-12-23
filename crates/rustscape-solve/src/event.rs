@@ -10,13 +10,14 @@ use std::sync::Arc;
 use rustscape_compile::{Mode, Stage, SymbolId, System};
 use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Severity, Trigger};
 
+use crate::count::Counted;
 use crate::delay::REPEATS;
 use crate::diagnose::error;
 use crate::impulse::{Balance, Landing};
 use crate::integrate::as_float;
 use crate::simulator::{Outcome, ROUNDS, Simulator};
 use crate::start::{Rules, Saved, Wish};
-use crate::trace::{ModeChange, Sampling};
+use crate::trace::ModeChange;
 
 fn mode_at(index: usize) -> ModeId {
     ModeId::from_index(u32::try_from(index).unwrap_or(0))
@@ -181,6 +182,9 @@ impl Simulator {
         let stages: Vec<Stage> = resets.collect();
         self.check_updates(&stages)?;
         self.assign(&due.resets);
+        for cause in &due.causes {
+            self.counts.add(Counted::Cause(*cause));
+        }
         self.recent.extend(due.causes.iter().copied());
         while self.recent.len() > REMEMBERED {
             self.recent.pop_front();
@@ -280,6 +284,7 @@ impl Simulator {
     /// values. `level` tells which derivative of a delayed signal jumps, if
     /// nothing else is known to have happened.
     pub(crate) fn handle_event(&mut self, level: Option<u8>) -> Outcome<()> {
+        self.counts.events += 1;
         let mut slopes = self.slopes(self.state.time, &self.state.values);
         let mut level = level;
         let mut first = true;
@@ -290,7 +295,7 @@ impl Simulator {
         while events.max(shaped) <= self.settings.micro_step_limit {
             let due = self.due(false);
             if !due.causes.is_empty() || first {
-                if unseen && self.sampling == Sampling::Steps {
+                if unseen && self.sampling.has_events() {
                     self.record_row();
                 }
                 unseen = !due.modes.is_empty();
@@ -313,7 +318,7 @@ impl Simulator {
             } else {
                 self.split_past(level)?;
                 self.restart();
-                if self.sampling == Sampling::Steps {
+                if self.sampling.has_events() {
                     self.record_row();
                 }
                 return Ok(());
@@ -478,12 +483,28 @@ impl Simulator {
     /// What was involved in the last `count` things that happened, each once
     /// and in the order of the model.
     fn causes(&self, count: usize) -> Vec<(String, Origin)> {
-        let model = self.model.model();
         let mut causes: Vec<Cause> = self.recent.iter().rev().take(count).copied().collect();
         causes.sort_unstable();
         causes.dedup();
+        causes.into_iter().map(|cause| self.describe_cause(cause)).take(LISTED).collect()
+    }
+
+    /// The name of a variable that something changes.
+    pub(crate) fn name_of_cause(&self, cause: Cause) -> String {
+        let runtime = self.model.runtime();
+        let symbol = match cause {
+            Cause::Event(k) => runtime.events[k].updates.first().map(|(symbol, _)| *symbol),
+            Cause::Transition(k, _) => Some(runtime.charts[k].active),
+            Cause::Reset(k) => Some(runtime.integrals[k].output),
+        };
+        symbol.map_or_else(String::new, |symbol| self.model.name(symbol))
+    }
+
+    /// Describes a cause and says where it was written.
+    pub(crate) fn describe_cause(&self, cause: Cause) -> (String, Origin) {
+        let model = self.model.model();
         let text = |id: ExprId| model.expression_text(id).unwrap_or_else(|| "...".to_owned());
-        let describe = |cause: Cause| match cause {
+        match cause {
             Cause::Event(k) => {
                 let event = &model.events[k];
                 let conditions: Vec<String> =
@@ -508,8 +529,7 @@ impl Simulator {
                 let name = self.model.name(integral.output);
                 (format!("the reset of `{name}`"), integral.origin.clone())
             }
-        };
-        causes.into_iter().map(describe).take(LISTED).collect()
+        }
     }
 
     /// The limit of micro-steps was reached.

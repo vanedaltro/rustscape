@@ -28,6 +28,8 @@ pub(crate) enum Role {
 /// Conditions of the whole model: those that decide the structure, then those
 /// of events, transitions and resets, then others.
 pub(crate) struct Signals {
+    /// The conditions in the graph of the compiled model.
+    pub roots: Vec<ExprId>,
     pub tape: Tape,
     /// Whether changes matter only at the end of a step.
     pub quiet: Vec<bool>,
@@ -110,7 +112,7 @@ impl Signals {
         quiet.resize(roots.len(), false);
         let (symbols, parameters) = (model.symbol_count(), model.adjustable().len());
         let tape = Tape::new(graph, &roots, symbols, parameters, &[]);
-        Self { tape, quiet, roles, structural, events, charts, resets }
+        Self { roots, tape, quiet, roles, structural, events, charts, resets }
     }
 
     /// Whether a condition differs from before in a way that must be handled.
