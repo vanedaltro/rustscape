@@ -1,0 +1,12 @@
+component cup
+    % Tea that cools down in a room
+    components
+        tea = body;
+        china = wall;
+        kitchen = room;
+    end
+    connections
+        connect(tea.surface, china.a);
+        connect(china.b, kitchen.air);
+    end
+end

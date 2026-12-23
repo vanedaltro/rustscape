@@ -1,0 +1,21 @@
+[package]
+name = "rustscape-cli"
+description = "Command line for checking, running and formatting rustscape models"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "rustscape"
+path = "src/main.rs"
+# Its pages would replace those of the library with the same name.
+doc = false
+
+[dependencies]
+rustscape = { workspace = true, features = ["arrow"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

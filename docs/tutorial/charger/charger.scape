@@ -1,0 +1,19 @@
+import foundation.electrical.elements.*;
+
+component charger
+    % Fills a capacitor from an alternating voltage and lights a lamp
+    components
+        source = wave;
+        valve = diode;
+        limit = resistor(R = {10, 'Ohm'});
+        store = capacitor(c = {470, 'uF'});
+        light = lamp;
+        ground = reference;
+    end
+    connections
+        connect(source.p, valve.p);
+        connect(valve.n, limit.p);
+        connect(limit.n, store.p, light.p);
+        connect(source.n, store.n, light.n, ground.V);
+    end
+end

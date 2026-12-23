@@ -1,0 +1,10 @@
+component wave < foundation.electrical.branch
+    % A voltage that swings around zero
+    parameters
+        height = {12, 'V'};      % Highest voltage
+        frequency = {50, 'Hz'};  % Swings per second
+    end
+    equations
+        v == height * sin(2 * pi * frequency * time);
+    end
+end

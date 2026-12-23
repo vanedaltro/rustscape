@@ -1,0 +1,114 @@
+//! Helpers for tests that run the command.
+#![allow(dead_code)]
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+pub const RC: &str = "component rc
+  parameters
+    R = {1, 'kOhm'};
+  end
+  variables
+    v = {value = {1, 'V'}, priority = priority.high};
+    i = {0, 'mA'};
+  end
+  equations
+    v == R*i;
+    {1, 'uF'}*der(v) == -i;
+  end
+end
+";
+
+/// The repository.
+pub fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
+}
+
+/// A directory that is removed at the end of a test.
+pub struct Directory(pub PathBuf);
+
+impl Directory {
+    pub fn new() -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("cli-{}-{number}", std::process::id());
+        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    /// With some files.
+    pub fn with(files: &[(&str, &str)]) -> Self {
+        let directory = Self::new();
+        for (name, text) in files {
+            directory.write(name, text);
+        }
+        directory
+    }
+
+    pub fn write(&self, name: &str, contents: impl AsRef<[u8]>) {
+        let path = self.0.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, contents).unwrap();
+    }
+
+    pub fn read(&self, name: &str) -> String {
+        std::fs::read_to_string(self.0.join(name)).unwrap()
+    }
+
+    pub fn command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rustscape"));
+        command.current_dir(&self.0);
+        command
+    }
+
+    /// Runs the command here.
+    pub fn run<S: AsRef<OsStr>>(&self, arguments: &[S]) -> Done {
+        Done::from(self.command().args(arguments).output().unwrap())
+    }
+}
+
+impl Drop for Directory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// How the command ended and what it wrote.
+#[derive(Debug)]
+pub struct Done {
+    pub code: Option<i32>,
+    pub output: String,
+    pub errors: String,
+}
+
+impl From<Output> for Done {
+    fn from(output: Output) -> Self {
+        Self {
+            code: output.status.code(),
+            output: String::from_utf8(output.stdout).unwrap(),
+            errors: String::from_utf8(output.stderr).unwrap(),
+        }
+    }
+}
+
+impl Done {
+    /// Checks the exit code.
+    #[track_caller]
+    pub fn with(self, code: i32) -> Self {
+        assert_eq!(self.code, Some(code), "{self:?}");
+        self
+    }
+
+    /// The last value of a column of CSV on standard output.
+    #[track_caller]
+    pub fn last(&self, title: &str) -> f64 {
+        let mut lines = self.output.lines();
+        let titles: Vec<&str> = lines.next().unwrap().split(',').collect();
+        let place = titles.iter().position(|other| *other == title);
+        let place = place.unwrap_or_else(|| panic!("no `{title}` in {titles:?}"));
+        lines.next_back().unwrap().split(',').nth(place).unwrap().parse().unwrap()
+    }
+}

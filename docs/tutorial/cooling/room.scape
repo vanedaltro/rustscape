@@ -1,0 +1,18 @@
+component room
+    % Air that keeps its temperature, however much heat arrives
+    parameters
+        T = {20, 'degC'};
+    end
+    nodes
+        air = heat;
+    end
+    variables
+        q = {0, 'W'};  % Heat that flows in
+    end
+    branches
+        q : air.q -> *;
+    end
+    equations
+        air.T == T;
+    end
+end

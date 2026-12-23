@@ -2,9 +2,9 @@
 
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
-# Binary used by install, run and debug. The `rustscape` command line will
-# replace it as the default once it exists.
-default_bin := "rustscape-conformance"
+# Crate used by install, uninstall, run and debug. It provides the command
+# `rustscape`; the names of the other crates and their binaries are the same.
+default_bin := "rustscape-cli"
 
 # List the recipes
 default:
@@ -27,7 +27,7 @@ build:
 release:
     cargo build --workspace --locked --release
 
-# Install an optimised binary into Cargo's bin directory
+# Install an optimised binary into Cargo's bin directory; by default `rustscape`
 [group('build')]
 install bin=default_bin:
     cargo install --locked --path crates/{{ bin }}
@@ -47,7 +47,7 @@ uninstall bin=default_bin:
 clean:
     cargo clean
 
-# Run a binary in debug mode, for example `just run rustscape-conformance conformance`
+# Run a binary in debug mode, for example `just run rustscape-cli check docs/tutorial/circuit`
 [group('run')]
 run bin=default_bin *args:
     cargo run --locked --package {{ bin }} -- {{ args }}
@@ -62,7 +62,7 @@ bench:
 [unix]
 debug bin=default_bin *args:
     cargo build --locked --package {{ bin }}
-    {{ if os() == "macos" { "rust-lldb --" } else { "rust-gdb --args" } }} target/debug/{{ bin }} {{ args }}
+    {{ if os() == "macos" { "rust-lldb --" } else { "rust-gdb --args" } }} target/debug/{{ if bin == "rustscape-cli" { "rustscape" } else { bin } }} {{ args }}
 
 # Run every check that CI runs
 [group('check')]

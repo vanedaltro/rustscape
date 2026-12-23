@@ -1,0 +1,22 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+
+component rc
+    % A capacitor that is charged through a resistor
+    parameters
+        R = {2, 'kOhm'};    % Resistance in series
+        C = {1, 'uF'};      % Capacitance
+        supply = {9, 'V'};  % Voltage of the source
+    end
+    components
+        battery = dc_voltage(v0 = supply);
+        series = resistor(R = R);
+        store = capacitor(c = C);
+        ground = reference;
+    end
+    connections
+        connect(battery.p, series.p);
+        connect(series.n, store.p);
+        connect(store.n, battery.n, ground.V);
+    end
+end
