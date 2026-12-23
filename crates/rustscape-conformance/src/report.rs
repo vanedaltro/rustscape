@@ -129,7 +129,12 @@ impl Report {
 
 fn note(feature: &FeatureStatus) -> String {
     if feature.refused {
-        return "refused with an error, as planned".to_owned();
+        return match (feature.cases, feature.passed) {
+            (0, _) => "to be refused with an error",
+            (all, passed) if all == passed => "refused with an error, as planned",
+            _ => "not always refused with an error, as planned",
+        }
+        .to_owned();
     }
     match feature.own_rules {
         0 => String::new(),
@@ -179,12 +184,17 @@ fn feature_status(feature: &Feature, cases: &[CaseResult]) -> FeatureStatus {
     let passed = covering.iter().filter(|c| matches!(c.outcome, Outcome::Passed { .. })).count();
     let ran = covering.iter().filter(|c| c.outcome != Outcome::NotRun).count();
     let own_rules = covering.iter().filter(|case| case.own_rule.is_some()).count();
+    // Rules of our own neither prove nor disprove compatibility.
+    let evidence = || covering.iter().filter(|case| case.own_rule.is_none());
+    let proven = evidence().any(|case| matches!(case.outcome, Outcome::Passed { .. }));
+    let tried = evidence().any(|case| case.outcome != Outcome::NotRun);
     let status = match (passed, ran) {
         (_, 0) => Status::Unverified,
         (0, _) => Status::Unsupported,
         _ if feature.refused => Status::Unsupported,
+        _ if !tried => Status::Unverified,
+        _ if !proven => Status::Unsupported,
         _ if passed < covering.len() => Status::Partial,
-        _ if own_rules == covering.len() => Status::Unverified,
         _ => Status::Supported,
     };
     FeatureStatus {
@@ -228,14 +238,22 @@ mod tests {
         let mixed = status(false, &[(passed.clone(), Some("ours")), (passed.clone(), None)]);
         assert_eq!(mixed.status, Status::Supported);
         assert_eq!(note(&mixed), "1 case only shows our own rule");
-        let partial = status(false, &[(failed, Some("ours")), (passed, None)]);
+        let partial = status(false, &[(failed.clone(), Some("ours")), (passed.clone(), None)]);
         assert_eq!(partial.status, Status::Partial);
+        let disproven = status(false, &[(failed, None), (passed.clone(), Some("ours"))]);
+        assert_eq!(disproven.status, Status::Unsupported);
+        let untried = status(false, &[(Outcome::NotRun, None), (passed, Some("ours"))]);
+        assert_eq!(untried.status, Status::Unverified);
     }
 
     #[test]
     fn a_refused_feature_is_never_supported() {
         let refused = status(true, &[(Outcome::Passed { largest_error: None }, None)]);
         assert_eq!((refused.status, refused.passed), (Status::Unsupported, 1));
-        assert!(note(&refused).contains("refused"));
+        assert_eq!(note(&refused), "refused with an error, as planned");
+        let accepted = status(true, &[(Outcome::Different { problems: Vec::new() }, None)]);
+        assert_eq!(accepted.status, Status::Unsupported);
+        assert!(note(&accepted).starts_with("not always"));
+        assert!(note(&status(true, &[])).starts_with("to be"));
     }
 }

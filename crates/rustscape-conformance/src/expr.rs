@@ -67,6 +67,12 @@ impl Node {
     }
 }
 
+/// A result that stays undefined if an argument is, so that a mistake in a
+/// formula is noticed.
+fn defined(a: f64, b: f64, result: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { f64::NAN } else { result }
+}
+
 struct Parser<'a> {
     source: &'a str,
     position: usize,
@@ -188,8 +194,8 @@ impl Parser<'_> {
         let name = self.take_while(|c| c.is_ascii_alphanumeric() || c == '_');
         if self.peek() == Some('(') {
             let pair: Option<fn(f64, f64) -> f64> = match name.as_str() {
-                "min" => Some(f64::min),
-                "max" => Some(f64::max),
+                "min" => Some(|a, b| defined(a, b, a.min(b))),
+                "max" => Some(|a, b| defined(a, b, a.max(b))),
                 _ => None,
             };
             if let Some(function) = pair {
@@ -209,7 +215,7 @@ impl Parser<'_> {
                 "abs" => f64::abs,
                 "atan" => f64::atan,
                 "floor" => f64::floor,
-                "step" => |x| if x < 0.0 { 0.0 } else { 1.0 },
+                "step" => |x| defined(x, x, if x < 0.0 { 0.0 } else { 1.0 }),
                 _ => return Err(self.error(&format!("unknown function `{name}`"))),
             };
             return Ok(Node::Call(function, Box::new(self.group()?)));
@@ -249,6 +255,13 @@ mod tests {
         assert_eq!(value("1.5e-3 + 2E2", 0.0), 200.0015);
         assert_eq!(value("max(t, 1) - min(t, tau*2) + floor(t/2)", 5.0), 3.0);
         assert_eq!(value("step(t - 1) + 2*step(1 - t) + 4*step(t - 1.5)", 1.0), 3.0);
+    }
+
+    #[test]
+    fn an_undefined_part_is_not_hidden() {
+        for source in ["max(0, sqrt(t - 1))", "min(ln(-1), 2)", "max(0/0, 1)", "step(sqrt(-1))"] {
+            assert!(value(source, 0.0).is_nan(), "{source}");
+        }
     }
 
     #[test]

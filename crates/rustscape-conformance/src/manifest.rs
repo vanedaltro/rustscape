@@ -302,6 +302,11 @@ impl Manifest {
         if let Some(rule) = &self.own_rule {
             require_text("own_rule", rule)?;
         }
+        for name in ["t", "pi"] {
+            if self.stimulus.parameters.contains_key(name) {
+                return Err(format!("`{name}` has a meaning in formulas; rename the parameter"));
+            }
+        }
         for message in &self.messages {
             if message.code.is_none() && message.contains.is_empty() {
                 return Err("a message needs a `code` or a text that it `contains`".to_owned());
@@ -486,6 +491,8 @@ origin = { method = "closed-form", derivation = "Separation of variables" }
         assert!(error("model =", "component = \"m\"\nmodel =").contains("either"));
         assert!(error("model = \"model.scape\"", "").contains("either"));
         assert!(error("features", "own_rule = \" \"\nfeatures").contains("own_rule"));
+        assert!(error("{ k = 2.0 }", "{ k = 2.0, t = 1.0 }").contains("rename"));
+        assert!(error("{ k = 2.0 }", "{ k = 2.0, pi = 3.0 }").contains("rename"));
         let documented = error("closed-form\", derivation", "documented\", rule");
         assert!(documented.contains("derivation"), "{documented}");
     }

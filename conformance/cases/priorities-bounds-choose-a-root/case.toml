@@ -1,4 +1,4 @@
-description = "Limits at the start choose between two solutions"
+description = "Limits at the start choose between two solutions, although the first guess is near the other one"
 features = ["priorities-nominal-values-initial-bounds"]
 component = "m"
 

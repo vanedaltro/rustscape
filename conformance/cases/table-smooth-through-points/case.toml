@@ -1,4 +1,4 @@
-description = "Smooth curves pass through the data, and a straight row of points stays straight"
+description = "Smooth curves pass through the data without a kink, and a straight row of points stays straight"
 features = ["table-lookup-1-d-to-4-d"]
 component = "m"
 
@@ -12,4 +12,4 @@ relative = 1e-05
 [reference]
 kind = "csv"
 file = "reference.csv"
-origin = { method = "manufactured", derivation = "Compared at the points of the table, which every interpolation meets, whatever it does between them" }
+origin = { method = "manufactured", derivation = "Compared at the points of the table, which every interpolation meets, whatever it does between them. The slope does not jump at a point; straight lines would change it by 5" }

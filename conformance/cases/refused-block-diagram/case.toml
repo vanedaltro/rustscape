@@ -7,7 +7,7 @@ stand_ins = ["drives/pump.slx"]
 severity = "error"
 code = "unknown-name"
 place = "m.ssc:3"
-contains = ["docs/compatibility.md"]
+contains = ["pump.slx", "docs/compatibility.md"]
 
 [reference]
 kind = "error"

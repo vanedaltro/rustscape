@@ -13,8 +13,10 @@ relative = 1e-05
 [reference]
 kind = "closed-form"
 samples = 101
-origin = { method = "closed-form", derivation = "A curve that keeps to rising data stays between 0 and 7, so the larger of it and 7 is 7, and it is never below 0" }
+origin = { method = "closed-form", derivation = "A curve that keeps to rising data stays between 0 and 7, so the larger of it and 7 is 7, and it is never below 0. It is never less than a moment before, and between equal points it keeps their value" }
 
 [reference.signals]
 "top" = "7"
+"level" = "0"
+"back" = "0"
 "fallen" = "0"

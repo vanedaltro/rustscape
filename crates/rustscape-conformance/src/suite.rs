@@ -302,7 +302,15 @@ fn differences(expected: &[Expected], actual: &[Message]) -> Vec<String> {
         let code = m.code.as_ref().map_or_default(|code| format!(" `{code}`"));
         format!("unexpected{code} {}", m.text)
     });
-    missing.chain(surplus).collect()
+    let mut problems: Vec<String> = missing.chain(surplus).collect();
+    // One entry could hide a second message that looks like the first.
+    if problems.is_empty() && expected.len() != actual.len() {
+        let texts: Vec<&str> = actual.iter().map(|m| m.text.as_str()).collect();
+        let (listed, given) = (expected.len(), actual.len());
+        problems
+            .push(format!("{listed} messages are listed, but {given} given: {}", texts.join("; ")));
+    }
+    problems
 }
 
 fn label(severity: Severity) -> &'static str {
@@ -342,6 +350,8 @@ mod tests {
         }
         let missing = &differences(&wanted, &[])[0];
         assert_eq!(missing, "missing warning `odd` at m.ssc:3 with `message`");
+        let twice = [odd.clone(), odd.clone()];
+        assert!(differences(&wanted, &twice)[0].starts_with("1 messages are listed, but 2 given"));
         assert!(differences(&[], &[odd])[0].starts_with("unexpected `odd`"));
     }
 }

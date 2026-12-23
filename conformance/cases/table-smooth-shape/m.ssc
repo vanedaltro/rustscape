@@ -2,11 +2,15 @@ component m
   variables
     y = 0;
     top = 0;
+    level = 0;
+    back = 0;
     fallen = {value = 0, priority = priority.high};
   end
   equations
     y == tablelookup([0, 1, 2, 3, 5], [0, 0, 1, 7, 7], time/{1, 's'}, interpolation = smooth, extrapolation = nearest);
     top == max(y, 7);
+    level == if time < {1, 's'}, y elseif time < {3, 's'}, 0 else y - 7 end;
+    back == max(delay(y, {0.05, 's'}) - y, 0);
     der(fallen) == {1, '1/s'}*(if y < 0, 1 else 0 end);
   end
 end

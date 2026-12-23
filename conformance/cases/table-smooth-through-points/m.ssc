@@ -5,9 +5,17 @@ component m
   variables
     line = 0;
     curve = 0;
+    kink = 1;
   end
   equations
     line == tablelookup(xd, 2 + 3*xd, time/{1, 's'}, interpolation = smooth, extrapolation = linear);
     curve == tablelookup(xd, [0, 1, 1, 4, 2], time/{1, 's'}, interpolation = smooth, extrapolation = nearest);
+    let
+      h = 1e-8;
+      near = [3 - h, 3, 3 + h];
+      f = tablelookup(xd, [0, 1, 1, 4, 2], near + 0*time/{1, 's'}, interpolation = smooth);
+    in
+      kink == (f(1) - 2*f(2) + f(3))/h;   % Change of slope at a point
+    end
   end
 end

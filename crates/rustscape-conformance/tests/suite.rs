@@ -125,6 +125,21 @@ fn text_models_are_judged_by_values_messages_and_end() {
     }
 }
 
+/// Continuous integration and releases rely on this.
+#[test]
+fn the_command_fails_if_a_case_fails() {
+    let output = Path::new(env!("CARGO_TARGET_TMPDIR")).join("failing");
+    let command = std::process::Command::new(env!("CARGO_BIN_EXE_rustscape-conformance"))
+        .args([fixtures().join("text"), output.clone()])
+        .output()
+        .unwrap();
+    assert_eq!(command.status.code(), Some(1));
+    let text = String::from_utf8(command.stdout).unwrap();
+    assert!(text.contains("stops-early: error") && text.contains("9 cases, 7 failing"), "{text}");
+    let report = std::fs::read_to_string(output.join("report.md")).unwrap();
+    assert!(report.contains("| partial | 2/9 |"), "{report}");
+}
+
 /// Set `UPDATE_SNAPSHOTS=1` to rewrite the stored files after a wanted change.
 fn check_snapshot(name: &str, actual: &str) {
     let path = fixtures().join("expected").join(name);

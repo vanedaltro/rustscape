@@ -1,10 +1,15 @@
 component m
   variables
     x = {value = 0, priority = priority.high};
-    y = 0;
+    exact = 0;
+    inexact = 0;
+  end
+  intermediates
+    turn = {0.70337, 's'};
   end
   equations
-    y == if nozc(time) > {0.7, 's'}, 3 else 1 end;
-    {1, 's'}*der(x) == y;
+    {1, 's'}*der(x) == nozc(if time > turn, 3 else 1 end);
+    exact == (time + 2*nozc(max(time - turn, {0, 's'})))/{1, 's'};
+    inexact == nozc(if abs(x - exact) > 1e-6, 1 else 0 end);
   end
 end

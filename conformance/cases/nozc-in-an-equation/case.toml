@@ -7,6 +7,8 @@ stop_time = 2.0
 
 [solver]
 max_step = 0.01
+relative_tolerance = 0.1
+absolute_tolerance = 0.1
 
 [tolerance]
 absolute = 0.02
@@ -15,7 +17,8 @@ relative = 0.0
 [reference]
 kind = "closed-form"
 samples = 41
-origin = { method = "closed-form", derivation = "t up to 0.7 and three times as steep after it. The allowed error of x is one step of 0.01 s times the change of slope" }
+origin = { method = "closed-form", derivation = "t up to 0.70337 and three times as steep after it. The solver is told to accept rough steps, so nothing makes it look for the bend: x is wrong by up to one step of 0.01 s times the change of slope, and it is right only if a step happens to end at the bend. A search would find the bend, and straight lines are then exact" }
 
 [reference.signals]
-"x" = "t + 2*max(t - 0.7, 0)"
+"x" = "t + 2*max(t - 0.70337, 0)"
+"inexact" = "step(t - 0.72)"

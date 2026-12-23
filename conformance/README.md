@@ -60,7 +60,7 @@ steady_start = true        # start from rest
 
 ## Messages
 
-A case fails if the compiler or the run gives a message that it does not list. Each entry needs a code or a text:
+A case fails if the compiler or the run gives a message that it does not list, or one more often than it is listed. Each entry needs a code or a text:
 
 ```toml
 [[messages]]
@@ -122,7 +122,7 @@ tools = [
 |---|---|
 | supported | every case passes |
 | partial | some cases pass |
-| unsupported | cases ran and none pass, or the feature is refused on purpose |
+| unsupported | cases ran and none pass that count as evidence, or the feature is refused on purpose |
 | unverified | no case has run, or the cases only show rules of our own |
 
 Features are listed in `features.toml`. With `refused = true`, a feature is not planned, and its passing cases prove that an error says so.

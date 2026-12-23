@@ -1,7 +1,7 @@
 import foundation.electrical.elements.resistor;
 
 component ladder
-% Chain of equal resistors, with the voltage at each joint
+% Chain of resistors, each larger than the one before
 
   parameters
     n = 3;
