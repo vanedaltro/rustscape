@@ -1,0 +1,21 @@
+model Pendulum
+
+parameters
+  L [m] = 1
+
+variables
+  x [m]
+  y [m]
+  vx [m*s^-1]
+  vy [m*s^-1]
+  tension [s^-2]
+
+equations
+  Pendulum: der(x) = vx
+  Pendulum: der(y) = vy
+  Pendulum: der(vx) = -tension * x
+  Pendulum: der(vy) = -tension * y - 9.81
+  Pendulum: x ^ 2 + y ^ 2 = L ^ 2
+
+initial equations
+  Pendulum: x = L

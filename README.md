@@ -2,7 +2,7 @@
 
 An open, multi-domain physical simulation engine in Rust. Describe systems as connected components and equations, then simulate them from Rust, C, C++, Python, Lua or the command line.
 
-**Status: early. The project scaffolding and conformance harness exist; there is no simulation engine yet.**
+**Status: early. Models can be built from Rust and expanded into equations with checked units; there is no solver yet, so nothing can be simulated.**
 
 - [Roadmap](ROADMAP.md): releases, order of work and exit criteria
 - [Architecture](docs/architecture.md): how the pieces fit and the main decisions

@@ -7,5 +7,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[dependencies]
+rustscape-ir.workspace = true
+rustscape-units.workspace = true
+
 [lints]
 workspace = true

@@ -1,0 +1,542 @@
+//! Expressions stored as a graph in which equal parts exist once.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+macro_rules! ids {
+    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        pub struct $name(pub(crate) u32);
+
+        impl $name {
+            pub(crate) fn new(index: usize) -> Self {
+                Self(compact(index))
+            }
+
+            /// Position in the list this identifies an item of.
+            #[must_use]
+            pub fn index(self) -> usize {
+                self.0 as usize
+            }
+        }
+    )*};
+}
+
+ids! {
+    /// An expression in a [`Graph`].
+    ExprId,
+    /// A variable of a component or model.
+    VariableId,
+    /// A parameter of a component or model.
+    ParameterId,
+    /// A node of a component.
+    NodeId,
+    /// A domain in a library.
+    DomainId,
+    /// A component in a library.
+    ComponentId,
+    /// A child of a composite component.
+    ChildId,
+    /// A host function in a library.
+    HostId,
+}
+
+/// Converts a position or size to the compact form used in expressions.
+pub(crate) fn compact(index: usize) -> u32 {
+    u32::try_from(index).expect("fewer than 2^32 items")
+}
+
+/// Number of rows and columns. A scalar is one by one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Shape {
+    /// Number of rows.
+    pub rows: u32,
+    /// Number of columns.
+    pub columns: u32,
+}
+
+impl Shape {
+    /// One value.
+    pub const SCALAR: Self = Self { rows: 1, columns: 1 };
+
+    /// A column of `rows` values.
+    #[must_use]
+    pub fn vector(rows: u32) -> Self {
+        Self { rows, columns: 1 }
+    }
+
+    /// Whether this is a single value.
+    #[must_use]
+    pub fn is_scalar(self) -> bool {
+        self == Self::SCALAR
+    }
+
+    /// Number of values.
+    #[must_use]
+    pub fn count(self) -> usize {
+        self.rows as usize * self.columns as usize
+    }
+}
+
+impl std::fmt::Display for Shape {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}x{}", self.rows, self.columns)
+    }
+}
+
+/// A node of a component, or one member of a node with a bundled domain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct NodeRef {
+    /// The node.
+    pub node: NodeId,
+    /// Index of the member if the domain is a bundle.
+    pub member: Option<u32>,
+}
+
+/// Operations on one value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub enum UnaryOp {
+    Negate,
+    Not,
+    Abs,
+    Sign,
+    Floor,
+    Ceil,
+    Sqrt,
+    Exp,
+    Ln,
+    Log10,
+    Sin,
+    Cos,
+    Tan,
+    Asin,
+    Acos,
+    Atan,
+    Sinh,
+    Cosh,
+    Tanh,
+    Asinh,
+    Acosh,
+    Atanh,
+}
+
+/// Operations on two values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub enum BinaryOp {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Power,
+    Atan2,
+    Minimum,
+    Maximum,
+    /// `a - b * floor(a / b)`.
+    Modulo,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+    /// Evaluates the second operand only if the first is true.
+    And,
+    /// Evaluates the second operand only if the first is false.
+    Or,
+}
+
+/// One entry of a [`Graph`]. Operands always have smaller ids.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Op {
+    /// A number, stored as its bit pattern so that equality is exact.
+    Constant(u64),
+    /// Simulation time.
+    Time,
+    /// The value of a variable.
+    Variable(VariableId),
+    /// The value of a parameter.
+    Parameter(ParameterId),
+    /// An across variable at a node.
+    Across(NodeRef, u32),
+    /// A parameter of the domain network a node belongs to.
+    DomainParameter(NodeRef, u32),
+    /// The time derivative of a `Variable` or `Across` entry.
+    Derivative(ExprId),
+    /// The value of a `Variable` entry just before the current event.
+    Previous(ExprId),
+    /// An operation on one value, applied to each element.
+    Unary(UnaryOp, ExprId),
+    /// An operation on two values, applied to each pair of elements.
+    Binary(BinaryOp, ExprId, ExprId),
+    /// The second operand if the first is true, otherwise the third. Only the
+    /// chosen side is evaluated.
+    Select(ExprId, ExprId, ExprId),
+    /// An array built from scalars in row order.
+    Array(Shape, Vec<ExprId>),
+    /// One element of an array, counted from zero in row order.
+    Element(ExprId, u32),
+    /// A matrix product.
+    MatrixProduct(ExprId, ExprId),
+    /// A transposed matrix.
+    Transpose(ExprId),
+    /// A call to a function supplied by the host program.
+    Call(HostId, Vec<ExprId>),
+    /// The partial derivative of a host function with respect to one argument,
+    /// found by numerical differencing.
+    CallDifference(HostId, u32, Vec<ExprId>),
+}
+
+impl Op {
+    /// The entries this one refers to, in evaluation order.
+    #[must_use]
+    pub fn operands(&self) -> Vec<ExprId> {
+        match self {
+            Self::Constant(_)
+            | Self::Time
+            | Self::Variable(_)
+            | Self::Parameter(_)
+            | Self::Across(..)
+            | Self::DomainParameter(..) => Vec::new(),
+            Self::Derivative(a)
+            | Self::Previous(a)
+            | Self::Unary(_, a)
+            | Self::Element(a, _)
+            | Self::Transpose(a) => vec![*a],
+            Self::Binary(_, a, b) | Self::MatrixProduct(a, b) => vec![*a, *b],
+            Self::Select(c, a, b) => vec![*c, *a, *b],
+            Self::Array(_, items) | Self::Call(_, items) | Self::CallDifference(_, _, items) => {
+                items.clone()
+            }
+        }
+    }
+
+    fn map_operands(&self, mut map: impl FnMut(ExprId) -> ExprId) -> Self {
+        let mut result = self.clone();
+        match &mut result {
+            Self::Constant(_)
+            | Self::Time
+            | Self::Variable(_)
+            | Self::Parameter(_)
+            | Self::Across(..)
+            | Self::DomainParameter(..) => {}
+            Self::Derivative(a)
+            | Self::Previous(a)
+            | Self::Unary(_, a)
+            | Self::Element(a, _)
+            | Self::Transpose(a) => *a = map(*a),
+            Self::Binary(_, a, b) | Self::MatrixProduct(a, b) => {
+                *a = map(*a);
+                *b = map(*b);
+            }
+            Self::Select(c, a, b) => {
+                *c = map(*c);
+                *a = map(*a);
+                *b = map(*b);
+            }
+            Self::Array(_, items) | Self::Call(_, items) | Self::CallDifference(_, _, items) => {
+                for item in items {
+                    *item = map(*item);
+                }
+            }
+        }
+        result
+    }
+
+    /// Whether this names a quantity instead of computing one.
+    #[must_use]
+    pub fn is_atom(&self) -> bool {
+        matches!(
+            self,
+            Self::Time
+                | Self::Variable(_)
+                | Self::Parameter(_)
+                | Self::Across(..)
+                | Self::DomainParameter(..)
+                | Self::Derivative(_)
+                | Self::Previous(_)
+        )
+    }
+}
+
+/// Expressions in which equal parts are stored once.
+///
+/// Numbers are in SI units. Units are checked while expressions are built, so
+/// they are not kept here.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(try_from = "Vec<(Op, Shape)>", into = "Vec<(Op, Shape)>")]
+pub struct Graph {
+    entries: Vec<(Op, Shape)>,
+    known: HashMap<Op, ExprId>,
+}
+
+impl PartialEq for Graph {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries == other.entries
+    }
+}
+
+impl From<Graph> for Vec<(Op, Shape)> {
+    fn from(graph: Graph) -> Self {
+        graph.entries
+    }
+}
+
+impl TryFrom<Vec<(Op, Shape)>> for Graph {
+    type Error = String;
+
+    fn try_from(entries: Vec<(Op, Shape)>) -> Result<Self, String> {
+        let mut graph = Self::default();
+        for (index, (op, shape)) in entries.into_iter().enumerate() {
+            if op.operands().iter().any(|operand| operand.index() >= index) {
+                return Err(format!("expression {index} refers to a later expression"));
+            }
+            if graph.insert(op, shape).index() != index {
+                return Err(format!("expression {index} is repeated"));
+            }
+        }
+        Ok(graph)
+    }
+}
+
+impl Graph {
+    /// Number of distinct expressions.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether there are no expressions.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// The operation an expression performs.
+    #[must_use]
+    pub fn op(&self, id: ExprId) -> &Op {
+        &self.entries[id.index()].0
+    }
+
+    /// The shape of an expression's value.
+    #[must_use]
+    pub fn shape(&self, id: ExprId) -> Shape {
+        self.entries[id.index()].1
+    }
+
+    /// Adds an atom whose shape is known from its declaration.
+    pub(crate) fn insert(&mut self, op: Op, shape: Shape) -> ExprId {
+        if let Some(&id) = self.known.get(&op) {
+            return id;
+        }
+        let id = ExprId::new(self.entries.len());
+        self.known.insert(op.clone(), id);
+        self.entries.push((op, shape));
+        id
+    }
+
+    /// Adds an operation whose shape follows from its operands.
+    fn compute(&mut self, op: Op) -> ExprId {
+        let wider = |a: Shape, b: Shape| if a.is_scalar() { b } else { a };
+        let shape = match &op {
+            Op::Derivative(a) | Op::Previous(a) | Op::Unary(_, a) => self.shape(*a),
+            Op::Binary(_, a, b) | Op::Select(_, a, b) => wider(self.shape(*a), self.shape(*b)),
+            Op::Array(shape, _) => *shape,
+            Op::MatrixProduct(a, b) => {
+                Shape { rows: self.shape(*a).rows, columns: self.shape(*b).columns }
+            }
+            Op::Transpose(a) => {
+                let Shape { rows, columns } = self.shape(*a);
+                Shape { rows: columns, columns: rows }
+            }
+            _ => Shape::SCALAR,
+        };
+        self.insert(op, shape)
+    }
+
+    /// Adds a number.
+    pub fn constant(&mut self, value: f64) -> ExprId {
+        self.insert(Op::Constant(value.to_bits()), Shape::SCALAR)
+    }
+
+    /// Adds simulation time.
+    pub fn time(&mut self) -> ExprId {
+        self.insert(Op::Time, Shape::SCALAR)
+    }
+
+    /// Adds the value of a variable.
+    pub fn variable(&mut self, id: VariableId, shape: Shape) -> ExprId {
+        self.insert(Op::Variable(id), shape)
+    }
+
+    /// Adds the time derivative of a variable or across variable.
+    pub(crate) fn derivative(&mut self, atom: ExprId) -> ExprId {
+        self.compute(Op::Derivative(atom))
+    }
+
+    /// Adds the value of a variable before the current event.
+    pub(crate) fn previous(&mut self, atom: ExprId) -> ExprId {
+        self.compute(Op::Previous(atom))
+    }
+
+    /// Adds an operation on one value.
+    pub fn unary(&mut self, op: UnaryOp, a: ExprId) -> ExprId {
+        self.compute(Op::Unary(op, a))
+    }
+
+    /// Adds an operation on two values. Shapes must be equal, or one scalar.
+    pub fn binary(&mut self, op: BinaryOp, a: ExprId, b: ExprId) -> ExprId {
+        self.compute(Op::Binary(op, a, b))
+    }
+
+    /// Adds a conditional.
+    pub fn select(&mut self, condition: ExprId, yes: ExprId, no: ExprId) -> ExprId {
+        self.compute(Op::Select(condition, yes, no))
+    }
+
+    pub(crate) fn array(&mut self, shape: Shape, items: Vec<ExprId>) -> ExprId {
+        debug_assert_eq!(shape.count(), items.len());
+        self.compute(Op::Array(shape, items))
+    }
+
+    pub(crate) fn matrix_product(&mut self, a: ExprId, b: ExprId) -> ExprId {
+        self.compute(Op::MatrixProduct(a, b))
+    }
+
+    pub(crate) fn transpose(&mut self, a: ExprId) -> ExprId {
+        self.compute(Op::Transpose(a))
+    }
+
+    pub(crate) fn call(&mut self, host: HostId, arguments: Vec<ExprId>) -> ExprId {
+        self.compute(Op::Call(host, arguments))
+    }
+
+    pub(crate) fn call_difference(
+        &mut self,
+        host: HostId,
+        argument: u32,
+        arguments: Vec<ExprId>,
+    ) -> ExprId {
+        self.compute(Op::CallDifference(host, argument, arguments))
+    }
+
+    /// One element of an array, looking through array constructors.
+    pub fn element(&mut self, a: ExprId, index: u32) -> ExprId {
+        if let Op::Array(_, items) = self.op(a) {
+            return items[index as usize];
+        }
+        if self.shape(a).is_scalar() {
+            return a;
+        }
+        self.compute(Op::Element(a, index))
+    }
+
+    /// The value, if the expression is a plain number.
+    #[must_use]
+    pub fn as_constant(&self, id: ExprId) -> Option<f64> {
+        match self.op(id) {
+            Op::Constant(bits) => Some(f64::from_bits(*bits)),
+            _ => None,
+        }
+    }
+
+    /// Every expression needed to compute `roots`, operands first.
+    #[must_use]
+    pub fn reachable(&self, roots: &[ExprId]) -> Vec<ExprId> {
+        let mut seen = vec![false; self.entries.len()];
+        let mut pending = roots.to_vec();
+        while let Some(id) = pending.pop() {
+            if !std::mem::replace(&mut seen[id.index()], true) {
+                pending.extend(self.op(id).operands());
+            }
+        }
+        seen.iter().enumerate().filter(|(_, seen)| **seen).map(|(i, _)| ExprId::new(i)).collect()
+    }
+
+    /// Splits an expression into one scalar expression for each element, in
+    /// row order. The results contain no array operations.
+    pub fn elements(&mut self, id: ExprId) -> Vec<ExprId> {
+        let mut done: HashMap<ExprId, Vec<ExprId>> = HashMap::new();
+        for id in self.reachable(&[id]) {
+            let (op, shape) = self.entries[id.index()].clone();
+            // The element of a broadcast scalar is the scalar itself.
+            let pick = |done: &HashMap<ExprId, Vec<ExprId>>, a: ExprId, i: usize| {
+                let items = &done[&a];
+                if items.len() == 1 { items[0] } else { items[i] }
+            };
+            let items = match &op {
+                Op::Array(_, items) => items.iter().map(|item| done[item][0]).collect(),
+                Op::Element(a, index) => vec![done[a][*index as usize]],
+                Op::Transpose(a) => {
+                    let (rows, columns) = (shape.rows as usize, shape.columns as usize);
+                    let source = &done[a];
+                    (0..rows * columns).map(|i| source[i % columns * rows + i / columns]).collect()
+                }
+                Op::MatrixProduct(a, b) => {
+                    let (inner, columns) =
+                        (self.shape(*a).columns as usize, self.shape(*b).columns as usize);
+                    let (a, b) = (done[a].clone(), done[b].clone());
+                    (0..shape.count())
+                        .map(|i| {
+                            let terms: Vec<ExprId> = (0..inner)
+                                .map(|k| {
+                                    let left = a[i / columns * inner + k];
+                                    let right = b[k * columns + i % columns];
+                                    self.binary(BinaryOp::Multiply, left, right)
+                                })
+                                .collect();
+                            self.sum(&terms)
+                        })
+                        .collect()
+                }
+                op if op.is_atom() => {
+                    (0..shape.count()).map(|i| self.element(id, compact(i))).collect()
+                }
+                op => (0..shape.count())
+                    .map(|i| {
+                        let scalar = op.map_operands(|a| pick(&done, a, i));
+                        self.compute(scalar)
+                    })
+                    .collect(),
+            };
+            done.insert(id, items);
+        }
+        done.remove(&id).unwrap_or_default()
+    }
+
+    /// Adds many terms as a balanced tree, so long sums do not nest deeply.
+    /// The sum of nothing is zero.
+    pub fn sum(&mut self, terms: &[ExprId]) -> ExprId {
+        match terms {
+            [] => self.constant(0.0),
+            [only] => *only,
+            _ => {
+                let (left, right) = terms.split_at(terms.len().div_ceil(2));
+                let (left, right) = (self.sum(left), self.sum(right));
+                self.binary(BinaryOp::Add, left, right)
+            }
+        }
+    }
+
+    /// Copies all of `source` into this graph. `replace` may substitute atoms;
+    /// it receives this graph so that it can add entries. Returns the new id
+    /// of each source entry.
+    pub(crate) fn import(
+        &mut self,
+        source: &Self,
+        mut replace: impl FnMut(&mut Self, &Op) -> Option<ExprId>,
+    ) -> Vec<ExprId> {
+        let mut map: Vec<ExprId> = Vec::with_capacity(source.len());
+        for (op, shape) in &source.entries {
+            let id = replace(self, op).unwrap_or_else(|| {
+                let copy = op.map_operands(|operand| map[operand.index()]);
+                self.insert(copy, *shape)
+            });
+            map.push(id);
+        }
+        map
+    }
+}

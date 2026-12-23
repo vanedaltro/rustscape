@@ -1,0 +1,7 @@
+model Matrix
+
+variables
+  x [m] 2x1 nominal 0.001
+
+equations
+  Matrix: der(x) = matmul([-1, 0.5; 0, -2], x)

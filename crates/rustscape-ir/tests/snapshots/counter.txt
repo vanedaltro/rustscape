@@ -1,0 +1,14 @@
+model Counter
+
+variables
+  level [1] discrete initial 0 (high)
+  out [1]
+
+operators
+  out = transition(level, 0, 1e-6, 2e-6)
+
+events
+  at start
+    level := 1
+  when time >= 1
+    level := 1 - previous(level)

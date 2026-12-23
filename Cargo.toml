@@ -13,8 +13,9 @@ repository = "https://github.com/vanedaltro/rustscape"
 [workspace.dependencies]
 csv = "1.4"
 proptest = { version = "1", default-features = false, features = ["std"] }
+rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-units = { version = "0.0.0", path = "crates/rustscape-units" }
-serde = { version = "1.0", features = ["derive"] }
+serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
 toml = "1.1"
 

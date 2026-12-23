@@ -1,5 +1,82 @@
 //! Open multi-domain physical simulation engine.
 //!
-//! This crate is the public entry point. It has no API yet: the equation
-//! model, compiler and solver arrive in later changes described in
-//! `ROADMAP.md`.
+//! Models can be described and expanded into equations. Solving them arrives
+//! in later changes described in `ROADMAP.md`.
+//!
+//! # An RC circuit
+//!
+//! A domain says what connected nodes share: here one voltage, and currents
+//! that sum to zero.
+//!
+//! ```
+//! use rustscape::{ComponentBuilder, DomainBuilder, Expr, Library, Priority, Shape};
+//!
+//! let mut library = Library::new();
+//! let mut domain = DomainBuilder::new(&library, "electrical");
+//! domain.across("v", "V", Shape::SCALAR)?;
+//! domain.through("i", "A", Shape::SCALAR)?;
+//! domain.require_reference("connect a ground");
+//! let domain = domain.finish()?;
+//! let electrical = library.add_domain(domain);
+//!
+//! let mut c = ComponentBuilder::new(&library, "Resistor");
+//! let resistance = c.parameter("R", 1.0, "kOhm")?;
+//! let (p, n) = (c.node("p", electrical)?, c.node("n", electrical)?);
+//! let i = c.branch("i", "i", p, Some(n))?;
+//! c.equation(c.across(p, "v")? - c.across(n, "v")?, resistance * i)?;
+//! let resistor = c.finish()?;
+//! let resistor = library.add(resistor);
+//!
+//! let mut c = ComponentBuilder::new(&library, "Capacitor");
+//! let capacitance = c.parameter("C", 1.0, "uF")?;
+//! let (p, n) = (c.node("p", electrical)?, c.node("n", electrical)?);
+//! let i = c.branch("i", "i", p, Some(n))?;
+//! let v = c.variable("v", "V")?;
+//! c.initial(&v, Expr::quantity(0.0, "V"), Priority::High)?;
+//! c.equation(&v, c.across(p, "v")? - c.across(n, "v")?)?;
+//! c.equation(i, capacitance * v.der())?;
+//! let capacitor = c.finish()?;
+//! let capacitor = library.add(capacitor);
+//!
+//! // A supply with one side grounded: its current returns to the reference.
+//! let mut c = ComponentBuilder::new(&library, "Supply");
+//! let voltage = c.parameter("V", 5.0, "V")?;
+//! let (p, n) = (c.node("p", electrical)?, c.node("n", electrical)?);
+//! c.branch("i", "i", p, None)?;
+//! c.branch("i_ground", "i", n, None)?;
+//! c.equation(c.across(p, "v")?, voltage)?;
+//! c.equation(c.across(n, "v")?, Expr::quantity(0.0, "V"))?;
+//! let supply = c.finish()?;
+//! let supply = library.add(supply);
+//!
+//! let mut c = ComponentBuilder::new(&library, "RC");
+//! let (s, r, k) = (c.child("s", supply)?, c.child("r", resistor)?, c.child("c", capacitor)?);
+//! c.set(r, "R", Expr::quantity(2.2, "kOhm"))?;
+//! c.connect(c.port(s, "p")?, c.port(r, "p")?)?;
+//! c.connect(c.port(r, "n")?, c.port(k, "p")?)?;
+//! c.connect(c.port(k, "n")?, c.port(s, "n")?)?;
+//! let circuit = c.finish()?;
+//! let circuit = library.add(circuit);
+//!
+//! let model = library.flatten(circuit).map_err(|mut errors| errors.remove(0))?;
+//! assert_eq!(model.balance(), 0);
+//! assert!(model.dump().contains("c: c.i = c.C * der(c.v)"));
+//! # Ok::<(), rustscape::Diagnostic>(())
+//! ```
+//!
+//! Units are checked as the model is built, and errors point at the lines
+//! involved:
+//!
+//! ```
+//! use rustscape::{ComponentBuilder, Expr, Library};
+//!
+//! let library = Library::new();
+//! let mut c = ComponentBuilder::new(&library, "Wrong");
+//! let v = c.variable("v", "V")?;
+//! let error = c.equation(v, Expr::quantity(1.0, "A")).unwrap_err();
+//! assert!(error.to_string().contains("cannot equate `V` and `A`"));
+//! # Ok::<(), rustscape::Diagnostic>(())
+//! ```
+
+pub use rustscape_ir::*;
+pub use rustscape_units as units;

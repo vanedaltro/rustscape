@@ -8,19 +8,19 @@
 
 ## 2. Expressions
 
-- [ ] 2.1 Implement the expression arena with sharing and lazy conditionals and verify identical expressions share one node
-- [ ] 2.2 Implement symbolic differentiation and verify derivatives match complex-step results for every supported function
-- [ ] 2.3 Implement shape and dimension checking and verify error tests show both operand units and their locations
+- [x] 2.1 Implement the expression arena with sharing and lazy conditionals and verify identical expressions share one node
+- [x] 2.2 Implement symbolic differentiation and verify derivatives match complex-step results for every supported function
+- [x] 2.3 Implement shape and dimension checking and verify error tests show both operand units and their locations
 
 ## 3. Components and networks
 
-- [ ] 3.1 Implement domains, components, branches, parameters and hierarchy and verify a two-level composite flattens to the expected equations
-- [ ] 3.2 Implement bundled domains and domain-specific reference rules and verify a mixed bundle and a fluid circuit without volume
-- [ ] 3.3 Implement connection sets and conservation equations and verify sums for 2, 3 and 50 connected nodes
-- [ ] 3.4 Implement discrete variables, event conditions and hidden-state operators as data and verify serialisation round-trips
-- [ ] 3.5 Prototype a charge-storing diode and a switch branch by hand and verify both are expressible without format changes
+- [x] 3.1 Implement domains, components, branches, parameters and hierarchy and verify a two-level composite flattens to the expected equations
+- [x] 3.2 Implement bundled domains and domain-specific reference rules and verify a mixed bundle and a fluid circuit without volume
+- [x] 3.3 Implement connection sets and conservation equations and verify sums for 2, 3 and 50 connected nodes
+- [x] 3.4 Implement discrete variables, event conditions and hidden-state operators as data and verify serialisation round-trips
+- [x] 3.5 Prototype a charge-storing diode and a switch branch by hand and verify both are expressible without format changes
 
 ## 4. Public builder
 
-- [ ] 4.1 Implement the Rust builder API and verify a documentation test builds an RC circuit
-- [ ] 4.2 Add a stable text dump of the equation model and verify snapshots for five small models
+- [x] 4.1 Implement the Rust builder API and verify a documentation test builds an RC circuit
+- [x] 4.2 Add a stable text dump of the equation model and verify snapshots for five small models

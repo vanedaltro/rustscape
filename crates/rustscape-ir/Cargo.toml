@@ -1,0 +1,19 @@
+[package]
+name = "rustscape-ir"
+description = "Language-neutral equation model for rustscape"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustscape-units.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+# Unit factors must survive the round trip exactly.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

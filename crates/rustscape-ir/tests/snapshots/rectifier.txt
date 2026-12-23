@@ -1,0 +1,33 @@
+model Rectifier
+
+parameters
+  d.Is [A] = 1e-14
+  d.Vt [kg*m^2*s^-3*A^-1] = 0.02585
+  d.tt [s] = 5e-9
+  d.Cj [kg^-1*m^-2*s^4*A^2] = 2e-12
+  r.R [kg*m^2*s^-3*A^-2] = 1000
+  s.V [kg*m^2*s^-3*A^-1] = 5
+
+variables
+  d.i [A]
+  d.der#1 [s*A]
+  r.i [A]
+  s.i [A]
+  g.i [A]
+  d.p.v [kg*m^2*s^-3*A^-1]
+  d.n.v [kg*m^2*s^-3*A^-1]
+  r.n.v [kg*m^2*s^-3*A^-1]
+
+shared
+  $1 = d.p.v - d.n.v
+  $2 = d.Is * (exp($1 / d.Vt) - 1)
+
+equations
+  d: d.der#1 = d.tt * $2 + d.Cj * $1
+  d: d.i = $2 + der(d.der#1)
+  r: d.n.v - r.n.v = r.R * r.i
+  s: d.p.v - r.n.v = s.V
+  g: r.n.v = 0
+  d.p: d.i + s.i = 0  # conservation of i at d.p, s.p
+  d.n: -d.i + r.i = 0  # conservation of i at d.n, r.p
+  r.n: -r.i + -s.i + g.i = 0  # conservation of i at r.n, s.n, g.p

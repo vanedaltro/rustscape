@@ -1,0 +1,310 @@
+//! A readable, stable text form of a model.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::{self, Write as _};
+
+use crate::diagnostic::Origin;
+use crate::graph::{BinaryOp, ExprId, Op, Shape, UnaryOp};
+use crate::model::{Direction, Model, Operator, Priority, Trigger, Variable, VariableKind};
+
+/// Nesting after which a part is written on its own line.
+const MAX_DEPTH: usize = 40;
+
+impl Model {
+    /// Writes the model as text, in SI units.
+    ///
+    /// Parts that are used more than once are written once and named `$1`,
+    /// `$2` and so on. File positions are left out, so the text changes only
+    /// when the model does.
+    #[must_use]
+    pub fn dump(&self) -> String {
+        let mut printer = Printer { model: self, names: HashMap::new() };
+        printer.name_shared();
+        let mut out = String::new();
+        // Writing to a string cannot fail.
+        let _ = printer.write(&mut out);
+        out
+    }
+
+    /// Every expression the model uses directly, in a fixed order.
+    fn roots(&self) -> Vec<ExprId> {
+        let mut roots: Vec<ExprId> = self.parameters.iter().filter_map(|p| p.value).collect();
+        roots.extend(self.variables.iter().filter_map(|v| v.initial).map(|i| i.value));
+        for equation in self.equations.iter().chain(&self.initial_equations) {
+            let (left, right) = self.sides(equation);
+            roots.push(left);
+            roots.extend(right);
+        }
+        for event in &self.events {
+            if let Trigger::BecomesTrue(condition) = event.trigger {
+                roots.push(condition);
+            }
+            roots.extend(event.updates.iter().map(|(_, value)| *value));
+        }
+        roots.extend(self.operators.iter().flat_map(|o| o.operator.operands()));
+        roots
+    }
+}
+
+struct Printer<'a> {
+    model: &'a Model,
+    names: HashMap<ExprId, usize>,
+}
+
+fn number(value: f64) -> String {
+    let size = value.abs();
+    if value == 0.0 || (1e-4..1e7).contains(&size) || !value.is_finite() {
+        value.to_string()
+    } else {
+        format!("{value:e}")
+    }
+}
+
+impl Printer<'_> {
+    /// Whether an expression is short enough to repeat.
+    fn is_simple(&self, id: ExprId) -> bool {
+        let op = self.model.graph.op(id);
+        op.is_atom()
+            || match op {
+                Op::Constant(_) => true,
+                Op::Element(a, _) | Op::Unary(UnaryOp::Negate, a) => {
+                    self.model.graph.op(*a).is_atom()
+                }
+                _ => false,
+            }
+    }
+
+    fn name_shared(&mut self) {
+        let graph = &self.model.graph;
+        let roots = self.model.roots();
+        let reachable = graph.reachable(&roots);
+        let mut uses: HashMap<ExprId, usize> = HashMap::new();
+        for id in reachable.iter().flat_map(|id| graph.op(*id).operands()).chain(roots) {
+            *uses.entry(id).or_default() += 1;
+        }
+        let mut depths: HashMap<ExprId, usize> = HashMap::new();
+        for id in reachable {
+            let operands = graph.op(id).operands();
+            let depth = 1 + operands.iter().map(|a| depths[a]).max().unwrap_or(0);
+            let shared = uses[&id] > 1 && !self.is_simple(id);
+            if shared || depth > MAX_DEPTH {
+                self.names.insert(id, self.names.len() + 1);
+            }
+            depths.insert(id, if shared || depth > MAX_DEPTH { 1 } else { depth });
+        }
+    }
+
+    fn write(&self, out: &mut String) -> fmt::Result {
+        let model = self.model;
+        writeln!(out, "model {}", model.name)?;
+        if !model.parameters.is_empty() {
+            writeln!(out, "\nparameters")?;
+        }
+        for parameter in &model.parameters {
+            write!(out, "  {} [{}]", parameter.name, parameter.unit.dimension())?;
+            match parameter.value {
+                Some(value) => writeln!(out, " = {}", self.text(value))?,
+                None => writeln!(out)?,
+            }
+        }
+        if !model.variables.is_empty() {
+            writeln!(out, "\nvariables")?;
+        }
+        for variable in &model.variables {
+            self.write_variable(out, variable)?;
+        }
+        if !self.names.is_empty() {
+            writeln!(out, "\nshared")?;
+            let ordered: BTreeMap<usize, ExprId> =
+                self.names.iter().map(|(id, name)| (*name, *id)).collect();
+            for (name, id) in ordered {
+                writeln!(out, "  ${name} = {}", self.definition(id))?;
+            }
+        }
+        for (title, equations) in
+            [("equations", &model.equations), ("initial equations", &model.initial_equations)]
+        {
+            if !equations.is_empty() {
+                writeln!(out, "\n{title}")?;
+            }
+            for equation in equations {
+                let (left, right) = model.sides(equation);
+                let right = right.map_or_else(|| "0".to_owned(), |right| self.text(right));
+                let owner = if equation.owner.is_empty() { &model.name } else { &equation.owner };
+                write!(out, "  {owner}: {} = {right}", self.text(left))?;
+                match &equation.origin {
+                    origin @ Origin::Generated { .. } => writeln!(out, "  # {origin}")?,
+                    Origin::Source { .. } => writeln!(out)?,
+                }
+            }
+        }
+        if !model.operators.is_empty() {
+            writeln!(out, "\noperators")?;
+        }
+        for instance in &model.operators {
+            let output = &model.variables[instance.output.index()].name;
+            writeln!(out, "  {output} = {}", self.operator(&instance.operator))?;
+        }
+        if !model.events.is_empty() {
+            writeln!(out, "\nevents")?;
+        }
+        for event in &model.events {
+            match event.trigger {
+                Trigger::Start => writeln!(out, "  at start")?,
+                Trigger::BecomesTrue(condition) => {
+                    writeln!(out, "  when {}", self.text(condition))?;
+                }
+            }
+            for (variable, value) in &event.updates {
+                let name = &model.variables[variable.index()].name;
+                writeln!(out, "    {name} := {}", self.text(*value))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn write_variable(&self, out: &mut String, variable: &Variable) -> fmt::Result {
+        write!(out, "  {} [{}]", variable.name, variable.unit.dimension())?;
+        if variable.shape != Shape::SCALAR {
+            write!(out, " {}", variable.shape)?;
+        }
+        if variable.kind == VariableKind::Discrete {
+            write!(out, " discrete")?;
+        }
+        if variable.nominal != 1.0 {
+            write!(out, " nominal {}", number(variable.nominal))?;
+        }
+        if let Some(initial) = variable.initial {
+            let priority = match initial.priority {
+                Priority::High => "high",
+                Priority::Low => "low",
+            };
+            write!(out, " initial {} ({priority})", self.text(initial.value))?;
+        }
+        writeln!(out)
+    }
+
+    fn operator(&self, operator: &Operator<ExprId>) -> String {
+        let list = |items: &[ExprId]| {
+            let items: Vec<String> = items.iter().map(|id| self.text(*id)).collect();
+            items.join(", ")
+        };
+        let optional = |name: &str, id: &Option<ExprId>| {
+            id.map_or_else(String::new, |id| format!(", {name} = {}", self.text(id)))
+        };
+        match operator {
+            Operator::Integral { input, initial, reset } => {
+                format!("integral({}{})", list(&[*input, *initial]), optional("reset", reset))
+            }
+            Operator::Delay { input, delay, maximum } => {
+                format!("delay({}{})", list(&[*input, *delay]), optional("maximum", maximum))
+            }
+            Operator::Transition { input, delay, rise, fall } => {
+                format!("transition({})", list(&[*input, *delay, *rise, *fall]))
+            }
+            Operator::Slew { input, rise, fall } => {
+                format!("slew({})", list(&[*input, *rise, *fall]))
+            }
+            Operator::LastCrossing { input, direction } => {
+                let direction = match direction {
+                    Direction::Rising => "rising",
+                    Direction::Falling => "falling",
+                    Direction::Either => "either",
+                };
+                format!("last_crossing({}, {direction})", self.text(*input))
+            }
+            Operator::Laplace { input, numerator, denominator } => {
+                let (n, d) = (list(numerator), list(denominator));
+                format!("laplace({}, [{n}], [{d}])", self.text(*input))
+            }
+        }
+    }
+
+    fn text(&self, id: ExprId) -> String {
+        self.print(id).0
+    }
+
+    fn definition(&self, id: ExprId) -> String {
+        self.print_op(id).0
+    }
+
+    /// The text and how tightly it binds; see [`Printer::print_op`].
+    fn print(&self, id: ExprId) -> (String, u8) {
+        self.names.get(&id).map_or_else(|| self.print_op(id), |name| (format!("${name}"), 9))
+    }
+
+    /// Text that needs parentheses unless it binds at least this tightly.
+    fn within(&self, id: ExprId, level: u8) -> String {
+        let (text, binds) = self.print(id);
+        if binds < level { format!("({text})") } else { text }
+    }
+
+    /// Levels: 1 or, 2 and, 3 comparison, 4 sum, 5 product, 6 sign, 7 power,
+    /// 9 everything that needs no parentheses.
+    fn print_op(&self, id: ExprId) -> (String, u8) {
+        let call = |name: &str, items: &[ExprId]| {
+            let items: Vec<String> = items.iter().map(|id| self.text(*id)).collect();
+            (format!("{name}({})", items.join(", ")), 9)
+        };
+        match self.model.graph.op(id) {
+            Op::Constant(bits) => {
+                let value = f64::from_bits(*bits);
+                (number(value), if value.is_sign_negative() { 6 } else { 9 })
+            }
+            Op::Time => ("time".to_owned(), 9),
+            Op::Variable(id) => (self.model.variables[id.index()].name.clone(), 9),
+            Op::Parameter(id) => (self.model.parameters[id.index()].name.clone(), 9),
+            Op::Across(at, i) => (format!("across({}, {i})", at.node.index()), 9),
+            Op::DomainParameter(at, i) => (format!("shared({}, {i})", at.node.index()), 9),
+            Op::Derivative(a) => call("der", &[*a]),
+            Op::Previous(a) => call("previous", &[*a]),
+            Op::Unary(UnaryOp::Negate, a) => (format!("-{}", self.within(*a, 6)), 6),
+            Op::Unary(op, a) => call(&format!("{op:?}").to_lowercase(), &[*a]),
+            Op::Binary(op, a, b) => {
+                let (symbol, level) = match op {
+                    BinaryOp::Or => ("or", 1),
+                    BinaryOp::And => ("and", 2),
+                    BinaryOp::Less => ("<", 3),
+                    BinaryOp::LessEqual => ("<=", 3),
+                    BinaryOp::Greater => (">", 3),
+                    BinaryOp::GreaterEqual => (">=", 3),
+                    BinaryOp::Equal => ("==", 3),
+                    BinaryOp::NotEqual => ("!=", 3),
+                    BinaryOp::Add => ("+", 4),
+                    BinaryOp::Subtract => ("-", 4),
+                    BinaryOp::Multiply => ("*", 5),
+                    BinaryOp::Divide => ("/", 5),
+                    BinaryOp::Power => ("^", 7),
+                    BinaryOp::Atan2 => return call("atan2", &[*a, *b]),
+                    BinaryOp::Minimum => return call("min", &[*a, *b]),
+                    BinaryOp::Maximum => return call("max", &[*a, *b]),
+                    BinaryOp::Modulo => return call("mod", &[*a, *b]),
+                };
+                // Only sums and products read naturally from left to right.
+                let left_level = if matches!(level, 4 | 5) { level } else { level + 1 };
+                let (left, right) = (self.within(*a, left_level), self.within(*b, level + 1));
+                (format!("{left} {symbol} {right}"), level)
+            }
+            Op::Select(c, a, b) => call("if", &[*c, *a, *b]),
+            Op::Array(shape, items) => {
+                let rows: Vec<String> = items
+                    .chunks(shape.columns as usize)
+                    .map(|row| row.iter().map(|id| self.text(*id)).collect::<Vec<_>>().join(", "))
+                    .collect();
+                (format!("[{}]", rows.join("; ")), 9)
+            }
+            Op::Element(a, index) => {
+                let columns = self.model.graph.shape(*a).columns;
+                let mut text = self.within(*a, 9);
+                let _ = write!(text, "[{}, {}]", index / columns, index % columns);
+                (text, 9)
+            }
+            Op::MatrixProduct(a, b) => call("matmul", &[*a, *b]),
+            Op::Transpose(a) => call("transpose", &[*a]),
+            Op::Call(host, items) => call(&self.model.hosts[host.index()].name, items),
+            Op::CallDifference(host, index, items) => {
+                call(&format!("{}'{}", self.model.hosts[host.index()].name, index + 1), items)
+            }
+        }
+    }
+}

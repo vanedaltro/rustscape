@@ -1,0 +1,547 @@
+//! Domains, components and the flat model made from them.
+
+use rustscape_units::{Registry, Unit};
+use serde::{Deserialize, Serialize};
+
+use crate::diagnostic::{Diagnostic, Origin};
+use crate::graph::{
+    ChildId, ComponentId, DomainId, ExprId, Graph, HostId, NodeId, NodeRef, ParameterId, Shape,
+    VariableId,
+};
+
+/// An across or through variable of a domain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DomainVariable {
+    /// Name.
+    pub name: String,
+    /// Declared unit.
+    pub unit: Unit,
+    /// Shape of the value.
+    pub shape: Shape,
+}
+
+/// A value shared by everything on one network.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DomainParameter {
+    /// Name.
+    pub name: String,
+    /// Declared unit.
+    pub unit: Unit,
+    /// Value in SI units if no component sets it.
+    pub default: f64,
+}
+
+/// A kind of physical connection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Domain {
+    /// Name.
+    pub name: String,
+    /// Variables that are equal at connected nodes.
+    pub across: Vec<DomainVariable>,
+    /// Variables that sum to zero at connected nodes.
+    pub through: Vec<DomainVariable>,
+    /// Shared parameters.
+    pub parameters: Vec<DomainParameter>,
+    /// Expressions of the domain equations. `Variable` and `Parameter` entries
+    /// index `across` and `parameters`.
+    pub graph: Graph,
+    /// Relations that hold at every connection point.
+    pub equations: Vec<Equation>,
+    /// If a network needs a path to a reference, advice on how to provide one.
+    pub reference: Option<String>,
+    /// Named domains that one connection joins together. A bundle has no
+    /// variables of its own.
+    pub members: Vec<(String, DomainId)>,
+    /// Where it was declared.
+    pub origin: Origin,
+}
+
+/// A function implemented by the host program.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HostFunction {
+    /// Name.
+    pub name: String,
+    /// Unit of each argument. Values are passed in SI.
+    pub arguments: Vec<Unit>,
+    /// Unit of the result, which is returned in SI.
+    pub result: Unit,
+    /// Host functions giving the derivative by each argument, if supplied.
+    pub partials: Vec<Option<HostId>>,
+}
+
+/// How a variable changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VariableKind {
+    /// Determined by equations at every moment.
+    Continuous,
+    /// Changes only at events.
+    Discrete,
+}
+
+/// How strongly an initial value is wanted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub enum Priority {
+    High,
+    Low,
+}
+
+/// A wanted initial value.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Initial {
+    /// The value; depends only on parameters.
+    pub value: ExprId,
+    /// How strongly it is wanted.
+    pub priority: Priority,
+}
+
+/// An unknown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Variable {
+    /// Name; in a [`Model`], the full hierarchical name.
+    pub name: String,
+    /// Declared unit. Values are in SI.
+    pub unit: Unit,
+    /// Shape of the value.
+    pub shape: Shape,
+    /// How it changes.
+    pub kind: VariableKind,
+    /// Typical size in SI units, used for scaling.
+    pub nominal: f64,
+    /// Wanted initial value.
+    pub initial: Option<Initial>,
+    /// Where it was declared.
+    pub origin: Origin,
+}
+
+/// A value fixed during a simulation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Parameter {
+    /// Name; in a [`Model`], the full hierarchical name.
+    pub name: String,
+    /// Declared unit. Values are in SI.
+    pub unit: Unit,
+    /// Value in terms of other parameters, or `None` if one must be given.
+    pub value: Option<ExprId>,
+    /// Where it was declared.
+    pub origin: Origin,
+}
+
+/// A connection point of a component.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Node {
+    /// Name.
+    pub name: String,
+    /// Kind of connection.
+    pub domain: DomainId,
+    /// Where it was declared.
+    pub origin: Origin,
+}
+
+/// A flow through a component between two nodes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Branch {
+    /// The component variable holding the flow.
+    pub variable: VariableId,
+    /// Which through variable of the domain it is.
+    pub through: u32,
+    /// Where the flow enters the component, or `None` for the reference.
+    pub from: Option<NodeRef>,
+    /// Where the flow leaves the component, or `None` for the reference.
+    pub to: Option<NodeRef>,
+    /// Where it was declared.
+    pub origin: Origin,
+}
+
+/// An equation `residual = 0`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Equation {
+    /// Hierarchical name of the component or connection point it belongs to.
+    /// Empty inside a component definition.
+    pub owner: String,
+    /// The expression that must be zero.
+    pub residual: ExprId,
+    /// Where it was written, or what it was generated from.
+    pub origin: Origin,
+}
+
+/// What causes an event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Trigger {
+    /// The start of the simulation.
+    Start,
+    /// The moment a condition becomes true.
+    BecomesTrue(ExprId),
+}
+
+/// Assignments made at one moment. All new values are computed from the
+/// values before the event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Event {
+    /// What causes it.
+    pub trigger: Trigger,
+    /// Discrete variables and their new values.
+    pub updates: Vec<(VariableId, ExprId)>,
+    /// Where it was written.
+    pub origin: Origin,
+}
+
+/// Which way a value passes through zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub enum Direction {
+    Rising,
+    Falling,
+    Either,
+}
+
+/// An operation that remembers something about the past.
+///
+/// `E` is [`Expr`](crate::Expr) while a component is being built and
+/// [`ExprId`] afterwards.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Operator<E> {
+    /// The time integral of `input`, set to `initial` at the start and
+    /// whenever `reset` becomes true.
+    Integral {
+        /// The integrand.
+        input: E,
+        /// Value at the start and after a reset.
+        initial: E,
+        /// Condition that restarts the integral.
+        reset: Option<E>,
+    },
+    /// The value of `input` a time `delay` ago.
+    Delay {
+        /// The value to delay.
+        input: E,
+        /// How long ago.
+        delay: E,
+        /// Upper limit on `delay`; needed if it varies.
+        maximum: Option<E>,
+    },
+    /// Turns steps of `input` into ramps.
+    Transition {
+        /// A value that changes in steps.
+        input: E,
+        /// Time before a ramp starts.
+        delay: E,
+        /// Duration of a rising ramp.
+        rise: E,
+        /// Duration of a falling ramp.
+        fall: E,
+    },
+    /// Follows `input` with a limited rate of change.
+    Slew {
+        /// The value to follow.
+        input: E,
+        /// Largest rate of increase.
+        rise: E,
+        /// Largest rate of decrease, as a positive number.
+        fall: E,
+    },
+    /// The time at which `input` last passed through zero.
+    LastCrossing {
+        /// The watched value.
+        input: E,
+        /// Which crossings count.
+        direction: Direction,
+    },
+    /// A transfer function with polynomial coefficients in ascending powers.
+    Laplace {
+        /// The filtered value.
+        input: E,
+        /// Numerator coefficients.
+        numerator: Vec<E>,
+        /// Denominator coefficients.
+        denominator: Vec<E>,
+    },
+}
+
+impl<E> Operator<E> {
+    /// Every expression in the operator, in declaration order.
+    pub fn operands(&self) -> Vec<&E> {
+        match self {
+            Self::Integral { input, initial, reset } => {
+                [Some(input), Some(initial), reset.as_ref()].into_iter().flatten().collect()
+            }
+            Self::Delay { input, delay, maximum } => {
+                [Some(input), Some(delay), maximum.as_ref()].into_iter().flatten().collect()
+            }
+            Self::Transition { input, delay, rise, fall } => vec![input, delay, rise, fall],
+            Self::Slew { input, rise, fall } => vec![input, rise, fall],
+            Self::LastCrossing { input, .. } => vec![input],
+            Self::Laplace { input, numerator, denominator } => {
+                std::iter::once(input).chain(numerator).chain(denominator).collect()
+            }
+        }
+    }
+
+    /// Replaces every expression, in the order of [`Operator::operands`].
+    pub(crate) fn try_map<T, F>(
+        &self,
+        mut map: impl FnMut(&E) -> Result<T, F>,
+    ) -> Result<Operator<T>, F> {
+        Ok(match self {
+            Self::Integral { input, initial, reset } => Operator::Integral {
+                input: map(input)?,
+                initial: map(initial)?,
+                reset: reset.as_ref().map(map).transpose()?,
+            },
+            Self::Delay { input, delay, maximum } => Operator::Delay {
+                input: map(input)?,
+                delay: map(delay)?,
+                maximum: maximum.as_ref().map(map).transpose()?,
+            },
+            Self::Transition { input, delay, rise, fall } => Operator::Transition {
+                input: map(input)?,
+                delay: map(delay)?,
+                rise: map(rise)?,
+                fall: map(fall)?,
+            },
+            Self::Slew { input, rise, fall } => {
+                Operator::Slew { input: map(input)?, rise: map(rise)?, fall: map(fall)? }
+            }
+            Self::LastCrossing { input, direction } => {
+                Operator::LastCrossing { input: map(input)?, direction: *direction }
+            }
+            Self::Laplace { input, numerator, denominator } => Operator::Laplace {
+                input: map(input)?,
+                numerator: numerator.iter().map(&mut map).collect::<Result<_, _>>()?,
+                denominator: denominator.iter().map(&mut map).collect::<Result<_, _>>()?,
+            },
+        })
+    }
+}
+
+/// An operator and the variable holding its result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OperatorInstance {
+    /// What it does.
+    pub operator: Operator<ExprId>,
+    /// The variable it determines.
+    pub output: VariableId,
+    /// Where it was written.
+    pub origin: Origin,
+}
+
+/// A component used inside another.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Child {
+    /// Name.
+    pub name: String,
+    /// Its definition.
+    pub component: ComponentId,
+    /// Values for its parameters, in terms of the parent's parameters.
+    pub bindings: Vec<(ParameterId, ExprId)>,
+    /// Where it was declared.
+    pub origin: Origin,
+}
+
+/// A node of a component or of one of its children.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Port {
+    /// The child, or `None` for the component itself.
+    pub child: Option<ChildId>,
+    /// The node.
+    pub node: NodeRef,
+}
+
+/// A node of the component itself.
+impl From<NodeRef> for Port {
+    fn from(node: NodeRef) -> Self {
+        Self { child: None, node }
+    }
+}
+
+/// Two connected ports.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Connection {
+    /// The connected ports.
+    pub ports: [Port; 2],
+    /// Where it was written.
+    pub origin: Origin,
+}
+
+/// A component setting a parameter of the networks it is connected to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ParameterSource {
+    /// Node on the network.
+    pub node: NodeRef,
+    /// Which parameter of the domain.
+    pub parameter: u32,
+    /// The value, in terms of the component's parameters.
+    pub value: ExprId,
+    /// Where it was written.
+    pub origin: Origin,
+}
+
+/// The definition of a component.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub struct Component {
+    pub name: String,
+    pub graph: Graph,
+    pub parameters: Vec<Parameter>,
+    pub variables: Vec<Variable>,
+    pub nodes: Vec<Node>,
+    pub branches: Vec<Branch>,
+    pub equations: Vec<Equation>,
+    /// Equations that hold only at the start.
+    pub initial_equations: Vec<Equation>,
+    pub events: Vec<Event>,
+    pub operators: Vec<OperatorInstance>,
+    pub children: Vec<Child>,
+    pub connections: Vec<Connection>,
+    pub parameter_sources: Vec<ParameterSource>,
+    /// Whether networks on its nodes keep separate domain parameters.
+    pub blocks_domain_parameters: bool,
+    pub warnings: Vec<Diagnostic>,
+    pub origin: Origin,
+}
+
+impl Component {
+    pub(crate) fn new(name: &str, origin: Origin) -> Self {
+        Self {
+            name: name.to_owned(),
+            graph: Graph::default(),
+            parameters: Vec::new(),
+            variables: Vec::new(),
+            nodes: Vec::new(),
+            branches: Vec::new(),
+            equations: Vec::new(),
+            initial_equations: Vec::new(),
+            events: Vec::new(),
+            operators: Vec::new(),
+            children: Vec::new(),
+            connections: Vec::new(),
+            parameter_sources: Vec::new(),
+            blocks_domain_parameters: false,
+            warnings: Vec::new(),
+            origin,
+        }
+    }
+}
+
+/// Everything a model can refer to.
+#[derive(Debug, Clone, Default)]
+pub struct Library {
+    /// Known units.
+    pub units: Registry,
+    domains: Vec<Domain>,
+    components: Vec<Component>,
+    hosts: Vec<HostFunction>,
+}
+
+impl Library {
+    /// An empty library with the standard units.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a domain.
+    pub fn add_domain(&mut self, domain: Domain) -> DomainId {
+        self.domains.push(domain);
+        DomainId::new(self.domains.len() - 1)
+    }
+
+    /// Adds a component.
+    pub fn add(&mut self, component: Component) -> ComponentId {
+        self.components.push(component);
+        ComponentId::new(self.components.len() - 1)
+    }
+
+    /// Declares a function that the host program will supply. `partials` gives
+    /// the already declared derivative by each argument, where there is one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a unit is invalid or `partials` has the wrong length.
+    pub fn add_host_function(
+        &mut self,
+        name: &str,
+        arguments: &[&str],
+        result: &str,
+        partials: &[Option<HostId>],
+    ) -> Result<HostId, Diagnostic> {
+        let parse = |unit: &&str| {
+            self.units
+                .parse(unit)
+                .map_err(|e| Diagnostic::error(format!("host function `{name}`: {e}")))
+        };
+        if partials.len() != arguments.len() {
+            return Err(Diagnostic::error(format!(
+                "host function `{name}` has {} arguments but {} derivatives",
+                arguments.len(),
+                partials.len()
+            )));
+        }
+        let function = HostFunction {
+            name: name.to_owned(),
+            arguments: arguments.iter().map(parse).collect::<Result<_, _>>()?,
+            result: parse(&result)?,
+            partials: partials.to_vec(),
+        };
+        self.hosts.push(function);
+        Ok(HostId::new(self.hosts.len() - 1))
+    }
+
+    /// Looks up a domain.
+    #[must_use]
+    pub fn domain(&self, id: DomainId) -> &Domain {
+        &self.domains[id.index()]
+    }
+
+    /// Looks up a component.
+    #[must_use]
+    pub fn component(&self, id: ComponentId) -> &Component {
+        &self.components[id.index()]
+    }
+
+    /// All host functions.
+    #[must_use]
+    pub fn hosts(&self) -> &[HostFunction] {
+        &self.hosts
+    }
+
+    /// The domain at a node, or of the member it names.
+    pub(crate) fn domain_at(&self, nodes: &[Node], at: NodeRef) -> DomainId {
+        let domain = nodes[at.node.index()].domain;
+        at.member.map_or(domain, |member| self.domain(domain).members[member as usize].1)
+    }
+
+    /// The name of a node, or of the member it names.
+    pub(crate) fn node_name(&self, nodes: &[Node], at: NodeRef) -> String {
+        let node = &nodes[at.node.index()];
+        at.member.map_or_else(
+            || node.name.clone(),
+            |member| {
+                format!("{}.{}", node.name, self.domain(node.domain).members[member as usize].0)
+            },
+        )
+    }
+}
+
+/// A complete system of equations without hierarchy.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub struct Model {
+    pub name: String,
+    pub graph: Graph,
+    pub parameters: Vec<Parameter>,
+    pub variables: Vec<Variable>,
+    pub equations: Vec<Equation>,
+    /// Equations that hold only at the start.
+    pub initial_equations: Vec<Equation>,
+    pub events: Vec<Event>,
+    pub operators: Vec<OperatorInstance>,
+    pub hosts: Vec<HostFunction>,
+    pub warnings: Vec<Diagnostic>,
+}
+
+impl Component {
+    pub(crate) fn node(&self, name: &str) -> Option<NodeId> {
+        self.nodes.iter().position(|node| node.name == name).map(NodeId::new)
+    }
+}

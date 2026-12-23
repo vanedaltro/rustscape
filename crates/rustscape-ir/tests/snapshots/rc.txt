@@ -1,0 +1,26 @@
+model RC
+
+parameters
+  source.V [kg*m^2*s^-3*A^-1] = 5
+  r.R [kg*m^2*s^-3*A^-2] = 1000
+  c.C [kg^-1*m^-2*s^4*A^2] = 1e-6
+
+variables
+  source.i [A]
+  r.i [A]
+  c.i [A]
+  c.v [kg*m^2*s^-3*A^-1] initial 0 (high)
+  ground.i [A]
+  source.p.v [kg*m^2*s^-3*A^-1]
+  source.n.v [kg*m^2*s^-3*A^-1]
+  r.n.v [kg*m^2*s^-3*A^-1]
+
+equations
+  source: source.p.v - source.n.v = source.V
+  r: source.p.v - r.n.v = r.R * r.i
+  c: c.v = r.n.v - source.n.v
+  c: c.i = c.C * der(c.v)
+  ground: source.n.v = 0
+  source.p: source.i + r.i = 0  # conservation of i at source.p, r.p
+  source.n: -source.i + -c.i + ground.i = 0  # conservation of i at source.n, c.n, ground.p
+  r.n: -r.i + c.i = 0  # conservation of i at r.n, c.p

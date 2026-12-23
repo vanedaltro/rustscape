@@ -1,0 +1,32 @@
+//! The language-neutral equation model.
+//!
+//! Every front end produces the same thing: a [`Library`] of domains and
+//! components. [`Library::flatten`] turns one component into a [`Model`], a
+//! list of variables and equations in the residual form `F(t, y, y', p) = 0`,
+//! together with events and operators that carry their own state.
+
+mod builder;
+mod diagnostic;
+mod differentiate;
+mod dump;
+mod evaluate;
+mod expr;
+mod flatten;
+mod graph;
+mod lower;
+mod model;
+
+pub use builder::{ComponentBuilder, DomainBuilder};
+pub use diagnostic::{Diagnostic, Origin, Severity};
+pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};
+pub use evaluate::{Environment, Number, compare};
+pub use expr::{Expr, ExprKind};
+pub use graph::{
+    BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, NodeId, NodeRef, Op,
+    ParameterId, Shape, UnaryOp, VariableId,
+};
+pub use model::{
+    Branch, Child, Component, Connection, Direction, Domain, DomainParameter, DomainVariable,
+    Equation, Event, HostFunction, Initial, Library, Model, Node, Operator, OperatorInstance,
+    Parameter, ParameterSource, Port, Priority, Trigger, Variable, VariableKind,
+};
