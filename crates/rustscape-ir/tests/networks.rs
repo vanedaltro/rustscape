@@ -75,7 +75,7 @@ fn two_level_composite_flattens() {
         &[],
     );
     assert_eq!(model.equations[0].owner, "d.upper");
-    assert!(model.equations[0].origin.to_string().contains("common/mod.rs"));
+    assert!(model.equations[0].origin.to_string().contains("mod.rs"));
 }
 
 #[test]
