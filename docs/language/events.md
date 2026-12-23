@@ -35,7 +35,7 @@ component sampler
 end
 ```
 
-The declared value is the value at the start. It may depend on parameters. An event variable can be a number with or without a unit, a truth value, a member of an enumeration, or an array of one of these.
+The declared value is the value at the start. It may depend on parameters. An event variable can be a number with or without a unit, a truth value, a member of an enumeration, or an array of one of these. Of a member, the variable keeps only the number.
 
 An initial equation `n == value` also sets an event variable at the start. There, `value` can use other variables, as in `tripped == (i > limit)`. If the event variable is on the right and another variable on the left, the equation gives a value to that other variable.
 
@@ -157,7 +157,7 @@ end
 
 **The start.** `initial` lists modes with conditions, and the first whose condition holds is the one at the start. If none holds or there is no list, it is the first mode of the chart. These conditions can use only parameters. A transition that is possible at once is taken before time runs. For the mode in which a run starts, no entry action is made.
 
-**Results.** The name of a chart is a variable with the number of the active mode: 0 for the first mode, 1 for the next. It is recorded at every change, as `friction` here or `brake.friction` for a chart in a part. Equations can read it too.
+**Results.** The name of a chart is a variable with the number of the active mode: 0 for the first mode, 1 for the next. It is recorded at every change, as `friction` here or `brake.friction` for a chart in a part. Equations and the parent of the component can read it, but not set it.
 
 ### Sudden changes
 

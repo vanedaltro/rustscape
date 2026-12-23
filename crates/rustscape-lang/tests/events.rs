@@ -395,6 +395,19 @@ fn a_delayed_signal_has_no_derivative() {
     assert!(message.contains("delay(der(x), time)"), "{message}");
     let good = model(&sections("delay(der(x), {1, 's'})*{1, 's'}"));
     close(values(&good, 3.0, &["y"])[0], f64::cos(2.0), 1e-5);
+    // Behind another variable, only the finished model shows it.
+    let hidden = model(
+        "variables
+           x = 0;
+           y = 0;
+         end
+         equations
+           x == delay(time/{1, 's'}, {1, 's'});
+           y == der(x)*{1, 's'};
+         end",
+    );
+    let message = failure(&hidden, 1.0);
+    assert!(message.contains("delayed") && message.contains("m.scape:7:"), "{message}");
 }
 
 // --- Integrals

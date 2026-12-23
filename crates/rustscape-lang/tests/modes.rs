@@ -387,4 +387,21 @@ fn a_part_with_a_chart_reports_its_mode() {
     let main = "component whole\ncomponents\n one = m;\n two = m(start_high = true);\nend\nend";
     let model = model_of(&[("m.scape", &part), ("whole.scape", main)], "whole", &[]);
     assert_eq!(values(&model, 2.0, &["one.level", "two.y"]), [1.0, 2.0]);
+    // The parent can use the mode but not set it.
+    let main = "component whole
+      components
+        one = m;
+      end
+      variables
+        z = 0;
+      end
+      equations
+        z == if one.level == 1, 5 else 6 end;
+      end
+    end";
+    let files = [("m.scape", part.as_str()), ("whole.scape", main)];
+    assert_eq!(values(&model_of(&files, "whole", &[]), 0.5, &["z"]), [6.0]);
+    assert_eq!(values(&model_of(&files, "whole", &[]), 2.0, &["z"]), [5.0]);
+    let set = main.replace("one = m;", "one = m(level = 1);");
+    error_of("access", &[("m.scape", &part), ("whole.scape", &set)], "whole", &[]);
 }

@@ -115,12 +115,16 @@ impl<'p> Elaborator<'_, 'p> {
             }
             scope = frame.outer.clone();
         }
-        let id = self.visible(name)?;
-        Some(self.entry(id).map(Thing::from))
+        if let Some(id) = self.visible(name) {
+            return Some(self.entry(id).map(Thing::from));
+        }
+        self.active_mode(name).filter(|_| self.calls.is_empty()).map(|term| Ok(Thing::Value(term)))
     }
 
     pub fn is_local(&self, name: &str) -> bool {
-        self.is_defined_inside(name) || self.visible(name).is_some()
+        self.is_defined_inside(name)
+            || self.visible(name).is_some()
+            || self.calls.is_empty() && self.modes.contains_key(name)
     }
 
     /// Whether `let`, a loop or a function gives a name a meaning here.

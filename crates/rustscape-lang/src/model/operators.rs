@@ -273,7 +273,9 @@ impl<'p> Elaborator<'_, 'p> {
         loop {
             self.generated += 1;
             let candidate = format!("{name}_{}", self.generated);
-            if !self.names.contains_key(candidate.as_str()) {
+            if !self.names.contains_key(candidate.as_str())
+                && !self.modes.contains_key(candidate.as_str())
+            {
                 return candidate;
             }
         }

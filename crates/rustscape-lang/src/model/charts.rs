@@ -4,31 +4,36 @@ use rustscape_ir::{ExprKind, Priority};
 use rustscape_units::Unit;
 
 use super::attributes::Place;
-use super::elaborate::Elaborator;
+use super::elaborate::{Elaborator, Placed};
 use super::equations::guarded;
 use super::plan::{self, Variable, VariableClass};
 use super::report::{Outcome, Reported};
-use super::term::number;
+use super::term::{Run, Term, Varies, number};
 use crate::spelling::closest;
 use crate::syntax::ast::{Mode, ModeChart, Name};
+use crate::value::Array;
 
 impl<'p> Elaborator<'_, 'p> {
-    /// Translates one chart. Its name becomes a variable with the number of
-    /// the active mode.
-    pub fn chart(&mut self, chart: &'p ModeChart) -> Outcome {
+    /// Declares a variable for each chart, with the number of its active mode,
+    /// so that equations can use it.
+    pub fn declare_charts(&mut self) {
+        for Placed { item, layer, scope } in self.charts.clone() {
+            self.within(layer, scope, |this| this.declare_chart(item));
+        }
+    }
+
+    fn declare_chart(&mut self, chart: &'p ModeChart) {
         let origin = self.origin(chart.name.span);
-        if let Some(id) = self.visible(&chart.name.text) {
-            let declared = self.declared_at(id);
+        let member = self.visible(&chart.name.text).map(|id| self.declared_at(id));
+        let other = self.modes.get(chart.name.text.as_str()).map(|(_, origin)| origin.clone());
+        if let Some(first) = member.or(other) {
             let message = format!("`{}` is declared twice", chart.name.text);
             let error =
                 self.error("duplicate-name", chart.name.span, message, "declared again here");
-            return Err(self.report(error.at(&declared, "first declared here")));
+            self.report(error.at(&first, "first declared here"));
+            self.failed = true;
+            return;
         }
-        if chart.modes.is_empty() {
-            let message = format!("mode chart `{}` has no modes", chart.name.text);
-            return Err(self.fail("empty-chart", chart.span, message, "here"));
-        }
-        let writer = self.next_writer();
         let active = self.plan.variable(Variable {
             name: chart.name.text.clone(),
             unit: Unit::one(),
@@ -38,6 +43,28 @@ impl<'p> Elaborator<'_, 'p> {
             bounds: None,
             origin: origin.clone(),
         });
+        self.modes.insert(&chart.name.text, (active, origin));
+    }
+
+    /// The number of the active mode of a chart.
+    pub fn active_mode(&self, name: &str) -> Option<Term> {
+        let (active, _) = self.modes.get(name)?;
+        let run = Run { items: Array::scalar(active.clone()), unit: Some(Unit::one()) };
+        Some(Term::running(run, Varies::AtEvents))
+    }
+
+    /// Translates one chart.
+    pub fn chart(&mut self, chart: &'p ModeChart) -> Outcome {
+        let origin = self.origin(chart.name.span);
+        let active = match self.modes.get(chart.name.text.as_str()) {
+            Some((active, place)) if *place == origin => active.clone(),
+            _ => return Err(Reported),
+        };
+        if chart.modes.is_empty() {
+            let message = format!("mode chart `{}` has no modes", chart.name.text);
+            return Err(self.fail("empty-chart", chart.span, message, "here"));
+        }
+        let writer = self.next_writer();
         // The number is reserved, so that a mistake in one chart does not
         // change who writes what in the next.
         let place = self.plan.charts.len();

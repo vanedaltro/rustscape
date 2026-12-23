@@ -204,7 +204,7 @@ fn a_query_outside_of_the_data_stops_the_run() {
          end",
     );
     let message = failure(&grid, 2.0);
-    for part in ["m.scape:6:", "1"] {
+    for part in ["m.scape:6:", "coordinate 1 is 1.0", "covers 0 to 1"] {
         assert!(message.contains(part), "{message}");
     }
     let sections = format!(

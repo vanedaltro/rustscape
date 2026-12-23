@@ -28,9 +28,9 @@
 //! ```
 //!
 //! The work is divided as follows. `index` finds files and names, `elaborate`
-//! goes through the sections of a definition, `members`, `parts` and `domains`
-//! evaluate what they declare, `equations` and `connect` what relates it, and
-//! `plan` hands the result to the builder of `rustscape_ir`. `expression`,
+//! goes through the sections of a definition, `members`, `parts`, `nodes` and
+//! `domains` evaluate what they declare, `objects` arranges nodes and parts,
+//! `equations` and `connect` evaluate what relates them, and `plan` hands the result to the builder of `rustscape_ir`. `expression`,
 //! `access`, `branching`, `elementwise` and `definitions` evaluate expressions,
 //! `functions` those of users with their enumerations; `lowering` and
 //! `reduction` contain what the functions of [`crate::value`] mean for values

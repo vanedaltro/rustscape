@@ -6,10 +6,10 @@
 //! needed. Last come branches, equations and connections, which use members
 //! but declare none.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-use rustscape_ir::{Diagnostic, Origin, Severity};
+use rustscape_ir::{Diagnostic, Expr, Origin, Severity};
 
 use super::attributes::{self, Access, Attributes, External, Place};
 use super::changes::Change;
@@ -111,6 +111,8 @@ pub(super) struct Elaborator<'s, 'p> {
     pub connections: Vec<Placed<'p, Connect>>,
     pub clauses: Vec<Placed<'p, When>>,
     pub charts: Vec<Placed<'p, ModeChart>>,
+    /// The variables with the active modes of charts, and where these are.
+    pub modes: BTreeMap<&'p str, (Expr, Origin)>,
     pub annotations: Vec<Placed<'p, ast::Annotation>>,
     /// Whether a domain is being compiled.
     pub in_domain: bool,
@@ -200,6 +202,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             connections: Vec::new(),
             clauses: Vec::new(),
             charts: Vec::new(),
+            modes: BTreeMap::new(),
             annotations: Vec::new(),
             in_domain,
             idle: false,
@@ -400,6 +403,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             let result = self.within(layer, scope, |this| this.annotation(item));
             self.note(result);
         }
+        self.declare_charts();
         self.check_changes();
         self.check_given();
         for id in 0..self.entries.len() {
@@ -806,6 +810,16 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             if !hidden || !members.contains_key(entry.name) {
                 members.insert(entry.name.to_owned(), member);
             }
+        }
+        for (name, (_, origin)) in &self.modes {
+            // Nobody else can set it, like an intermediate.
+            let Some(term) = self.active_mode(name) else { continue };
+            members.entry((*name).to_owned()).or_insert(Member {
+                class: MemberClass::Intermediates,
+                access: Access::Public,
+                origin: origin.clone(),
+                binding: Binding::Value(term),
+            });
         }
         let consulted = self.settled.iter().map(|id| self.entries[*id].name.to_owned()).collect();
         Ok(Rc::new(Compiled { id, file, members, consulted }))
