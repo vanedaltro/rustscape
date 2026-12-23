@@ -3,7 +3,9 @@
 use std::collections::{HashMap, HashSet};
 
 use rustscape_compile::Host;
-use rustscape_ir::{BinaryOp, ExprId, Graph, HostId, Number, Op, UnaryOp};
+use rustscape_ir::{
+    BinaryOp, ExprId, Graph, HostId, MAX_AXES, Number, Op, Partial, Table, TableId, UnaryOp,
+};
 
 /// An operation on numbered registers.
 #[derive(Debug, Clone, PartialEq)]
@@ -13,6 +15,9 @@ enum Instruction {
     Select(u32, u32, u32),
     Call(HostId, Box<[u32]>),
     CallDifference(HostId, usize, Box<[u32]>),
+    /// A table with the registers of its coordinates.
+    Lookup(u32, Partial, [u32; MAX_AXES]),
+    Inside(u32, [u32; MAX_AXES]),
 }
 
 /// Scalar expressions translated for fast repeated evaluation.
@@ -27,6 +32,7 @@ pub struct Tape {
     /// Number of values supplied from outside.
     fixed: usize,
     constants: Vec<f64>,
+    tables: Vec<Table>,
     /// Each writes the register after that of the one before.
     instructions: Vec<Instruction>,
     outputs: Vec<u32>,
@@ -45,6 +51,30 @@ pub struct Inputs<'a> {
     pub fixed: &'a [f64],
     /// The host functions, if the model uses any.
     pub host: Option<Host<'a>>,
+}
+
+/// The tables that a tape uses.
+#[derive(Default)]
+struct Tables {
+    list: Vec<Table>,
+    known: HashMap<TableId, u32>,
+}
+
+impl Tables {
+    fn position(&mut self, graph: &Graph, id: TableId) -> u32 {
+        *self.known.entry(id).or_insert_with(|| {
+            self.list.push(graph.table(id).clone());
+            number(self.list.len() - 1)
+        })
+    }
+}
+
+/// The registers of the coordinates of a query. Unused places name the time,
+/// which always exists.
+fn coordinates(registers: &HashMap<ExprId, u32>, list: &[ExprId]) -> [u32; MAX_AXES] {
+    let mut result = [0; MAX_AXES];
+    result.iter_mut().zip(list).for_each(|(target, id)| *target = registers[id]);
+    result
 }
 
 fn number(index: usize) -> u32 {
@@ -98,6 +128,7 @@ impl Tape {
         }
         let first = first + constants.len();
         let mut instructions = Vec::new();
+        let mut tables = Tables::default();
         for id in needed {
             if registers.contains_key(&id) {
                 continue;
@@ -113,6 +144,14 @@ impl Tape {
                 Op::CallDifference(host, index, list) => {
                     Instruction::CallDifference(*host, *index as usize, all(list))
                 }
+                Op::Lookup(table, partial, list) => {
+                    let table = tables.position(graph, *table);
+                    Instruction::Lookup(table, *partial, coordinates(&registers, list))
+                }
+                Op::Inside(table, list) => {
+                    let table = tables.position(graph, *table);
+                    Instruction::Inside(table, coordinates(&registers, list))
+                }
                 op => panic!("{op:?} in a scalar expression"),
             };
             registers.insert(id, number(first + instructions.len()));
@@ -123,6 +162,7 @@ impl Tape {
             parameters,
             fixed: fixed.len(),
             constants,
+            tables: tables.list,
             instructions,
             outputs: roots.iter().map(|root| registers[root]).collect(),
         }
@@ -158,10 +198,23 @@ impl Tape {
         work.extend_from_slice(&self.constants);
         for instruction in &self.instructions {
             let get = |register: u32| work[register as usize];
+            // Never more coordinates than the table has.
+            let look = |table: u32, list: &[u32; MAX_AXES]| {
+                let table = &self.tables[table as usize];
+                (table, list.map(get), table.axes().len())
+            };
             let value = match instruction {
                 Instruction::Unary(op, a) => get(*a).unary(*op),
                 Instruction::Binary(op, a, b) => get(*a).binary(*op, get(*b)),
                 Instruction::Select(c, a, b) => get(if get(*c) == 0.0 { *b } else { *a }),
+                Instruction::Lookup(table, partial, list) => {
+                    let (table, point, count) = look(*table, list);
+                    table.evaluate(*partial, &point[..count])
+                }
+                Instruction::Inside(table, list) => {
+                    let (table, point, count) = look(*table, list);
+                    f64::from(table.contains(&point[..count]))
+                }
                 Instruction::Call(host, list) => {
                     let arguments: Vec<f64> = list.iter().map(|a| get(*a)).collect();
                     call(inputs, *host, &arguments)

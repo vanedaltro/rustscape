@@ -1,11 +1,13 @@
 //! One run of a model.
 
+mod monitor;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustscape_compile::{
-    CompiledModel, Host, Mode, Point, Selection, SymbolId, SymbolKind, System,
+    CompiledModel, Host, Mode, Point, Selection, Stage, SymbolId, SymbolKind, System,
 };
 use rustscape_ir::{Diagnostic, ExprId, HostId, Priority, Severity};
 
@@ -16,6 +18,8 @@ use crate::plan::{Context, Diverged, Factors, Plan, conditions, is_quiet};
 use crate::start::{OperatingPoint, Rules, Start, Wish};
 use crate::tape::Tape;
 use crate::trace::{Sampling, Trace};
+
+use monitor::Monitor;
 
 /// Evaluates the host functions of a model.
 pub type HostFunctions = Arc<dyn Fn(HostId, &[f64]) -> f64 + Send + Sync>;
@@ -133,6 +137,10 @@ struct State {
     samples: u32,
     /// Events in immediate succession.
     crowded: usize,
+    /// Which checks of the model are violated.
+    violated: Vec<bool>,
+    /// Why the run cannot go on.
+    failed: Vec<Diagnostic>,
 }
 
 /// The complete state of a run at one moment.
@@ -165,6 +173,7 @@ pub struct Simulator {
     host: Option<HostFunctions>,
     names: HashMap<String, SymbolId>,
     signals: Signals,
+    monitor: Monitor,
     plans: Vec<(Plan, Factors)>,
     state: State,
     cancel: Cancel,
@@ -239,9 +248,12 @@ impl Simulator {
             step: None,
             samples: 0,
             crowded: 0,
+            violated: Vec::new(),
+            failed: Vec::new(),
         };
         let mut simulator = Self {
             signals: Signals::new(&model),
+            monitor: Monitor::new(&model),
             settings,
             host: None,
             names,
@@ -620,6 +632,7 @@ impl Simulator {
         for warning in &model.model().warnings {
             self.warn(warning.clone());
         }
+        self.begin_checks()?;
         let targets = self.targets();
         for wish in &targets {
             self.state.values[wish.symbol.index()] = wish.value;
@@ -637,9 +650,13 @@ impl Simulator {
             Start::From(_) => (Rules::Saved, false),
         };
         self.find_start(&targets, &saved, rules)?;
-        if events && self.start_events() {
-            self.find_start(&targets, &saved, rules)?;
+        if events {
+            self.check_start_events()?;
+            if self.start_events() {
+                self.find_start(&targets, &saved, rules)?;
+            }
         }
+        self.check_start()?;
         self.state.truth = self.read_signals(self.state.time, &self.state.values);
         let time = self.state.time;
         self.state.begin = time;
@@ -869,6 +886,8 @@ impl Simulator {
             }
             self.step(to)?;
         }
+        // An event exactly at the end can violate an assertion.
+        self.can_go_on()?;
         Ok(Progress::Reached)
     }
 
@@ -882,9 +901,17 @@ impl Simulator {
             self.start(&Start::Targets)?;
         }
         if self.state.disturbed {
+            self.check_parameters()?;
+            let saved = self.state.clone();
             self.state.disturbed = false;
-            self.handle_event()?;
+            if let Err(errors) = self.handle_event() {
+                // Nothing may be skipped by trying again.
+                self.state = saved;
+                return Err(errors);
+            }
+            self.check_now();
         }
+        self.can_go_on()?;
         if !(limit.is_finite() && limit > self.state.time) {
             return Ok(self.state.time);
         }
@@ -1239,6 +1266,9 @@ impl Simulator {
             }
         }
         self.state.truth = truth;
+        if self.check_step(start, found.as_ref().map(|(time, _)| *time)) {
+            return Ok(self.state.time);
+        }
         if let Some((time, values)) = found {
             let near = 10.0 * self.settings.event_tolerance.min(1e-3 * (end - start));
             let close = time - start <= near.max(16.0 * f64::EPSILON * time.abs());
@@ -1253,6 +1283,7 @@ impl Simulator {
                 self.record_row();
             }
             self.handle_event()?;
+            self.check_now();
             return Ok(self.state.time);
         }
         self.state.crowded = 0;
@@ -1339,7 +1370,7 @@ impl Simulator {
         self.state.values = values;
         let mut seen: Vec<(Mode, Vec<f64>, Vec<f64>)> = Vec::new();
         for round in 0..ROUNDS {
-            let fired = self.fire();
+            let fired = self.fire()?;
             let changed = self.choose_mode()?;
             if round > 0 && !fired && !changed {
                 self.restart();
@@ -1390,32 +1421,36 @@ impl Simulator {
 
     /// Makes the assignments of triggers that just became true. Returns whether
     /// there were any.
-    fn fire(&mut self) -> bool {
+    fn fire(&mut self) -> Outcome<bool> {
         let model = Arc::clone(&self.model);
         let now = self.read_signals(self.state.time, &self.state.values);
         let first = self.signals.structural;
         let rising: Vec<bool> =
             now.iter().zip(&self.state.truth).map(|(now, before)| *now && !before).collect();
         let runtime = model.runtime();
-        let mut updates = Vec::new();
+        let (mut updates, mut due) = (Vec::new(), Vec::new());
         for (event, k) in self.signals.events.iter().zip(first..) {
             if rising[k] {
+                due.push(Stage::Event(*event));
                 updates.extend(runtime.events[*event].updates.iter().copied());
             }
         }
         let first = first + self.signals.events.len();
-        let mut resets = Vec::new();
+        let (mut resets, mut restarted) = (Vec::new(), Vec::new());
         for (integral, k) in self.signals.integrals.iter().zip(first..) {
             if rising[k] {
+                restarted.push(Stage::Reset(*integral));
                 let integral = &runtime.integrals[*integral];
                 resets.push((integral.output, integral.initial));
             }
         }
         self.state.truth = now;
-        // Integrals start again from the new values of discrete variables.
+        self.check_updates(&due)?;
         self.assign(&updates);
+        // Integrals start again from the new values of discrete variables.
+        self.check_updates(&restarted)?;
         self.assign(&resets);
-        !updates.is_empty() || !resets.is_empty()
+        Ok(!updates.is_empty() || !resets.is_empty())
     }
 }
 

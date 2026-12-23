@@ -9,7 +9,7 @@ use rustscape_ir::{Diagnostic, Equation, ExprId, Graph, Origin, Priority, Severi
 use crate::alias;
 use crate::diagnose::{Problem, incidence};
 use crate::fold::simplify;
-use crate::reduce::{Index, Selection, generic_point};
+use crate::reduce::{Index, Selection, Typical, generic_point};
 use crate::scalar::{Base, Point, Scalar, Symbol, SymbolId, SymbolKind, Symbols};
 use crate::share::{Open, flows};
 use crate::statistics::{Entry, Statistics};
@@ -316,7 +316,7 @@ fn first_system(
         _ => size(id),
     };
     let values = generic_point(&analysis.symbols, &size);
-    let point = Point { time: 0.1, symbols: &values, parameters, host: None };
+    let point = Typical(Point { time: 0.1, symbols: &values, parameters, host: None });
     let choice = analysis.index.choose(&analysis.graph, &analysis.symbols, &point, &weight, 1e-12);
     choice.map(|(dummies, _)| analysis.system(Selection::Dummies(dummies)))
 }

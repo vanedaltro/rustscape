@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::diagnostic::Origin;
 use crate::graph::{BinaryOp, HostId, NodeRef, ParameterId, UnaryOp, VariableId};
+use crate::table::Table;
 
 /// An expression with the place each part was written.
 ///
@@ -55,6 +56,8 @@ pub enum ExprKind {
     Transpose(Expr),
     /// A host function call.
     Call(HostId, Vec<Expr>),
+    /// The value of a table at a point, for each element of the coordinates.
+    Lookup(Table, Vec<Expr>),
 }
 
 impl Expr {
@@ -102,7 +105,9 @@ impl Expr {
             ExprKind::Binary(_, a, b) | ExprKind::Product(a, b) => vec![a, b],
             ExprKind::Select(c, a, b) => vec![c, a, b],
             ExprKind::Array(rows) => rows.iter().flatten().collect(),
-            ExprKind::Call(_, arguments) => arguments.iter().collect(),
+            ExprKind::Call(_, arguments) | ExprKind::Lookup(_, arguments) => {
+                arguments.iter().collect()
+            }
         }
     }
 
@@ -205,6 +210,13 @@ impl Expr {
     pub fn call(host: HostId, arguments: Vec<Self>) -> Self {
         Self::here(ExprKind::Call(host, arguments))
     }
+
+    /// Looks up a point in a table, with one expression for each coordinate.
+    #[must_use]
+    #[track_caller]
+    pub fn lookup(table: &Table, point: Vec<Self>) -> Self {
+        Self::here(ExprKind::Lookup(table.clone(), point))
+    }
 }
 
 /// A dimensionless number.
@@ -303,7 +315,9 @@ impl Drop for Expr {
                     ExprKind::Binary(_, a, b) | ExprKind::Product(a, b) => pending.extend([a, b]),
                     ExprKind::Select(c, a, b) => pending.extend([c, a, b]),
                     ExprKind::Array(rows) => pending.extend(rows.into_iter().flatten()),
-                    ExprKind::Call(_, arguments) => pending.extend(arguments),
+                    ExprKind::Call(_, arguments) | ExprKind::Lookup(_, arguments) => {
+                        pending.extend(arguments);
+                    }
                     _ => {}
                 }
             }

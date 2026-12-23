@@ -4,6 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::table::{Partial, Table};
+
 macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
         $(#[$doc])*
@@ -47,6 +49,8 @@ ids! {
     ChildId,
     /// A host function in a library.
     HostId,
+    /// A lookup table in a [`Graph`].
+    TableId,
 }
 
 /// Converts a position or size to the compact form used in expressions.
@@ -196,6 +200,11 @@ pub enum Op {
     /// The partial derivative of a host function with respect to one argument,
     /// found by numerical differencing.
     CallDifference(HostId, u32, Vec<ExprId>),
+    /// The value or a partial derivative of a table, for each element of the
+    /// coordinates.
+    Lookup(TableId, Partial, Vec<ExprId>),
+    /// Whether the coordinates lie within the data of a table.
+    Inside(TableId, Vec<ExprId>),
 }
 
 impl Op {
@@ -216,9 +225,11 @@ impl Op {
             | Self::Transpose(a) => vec![*a],
             Self::Binary(_, a, b) | Self::MatrixProduct(a, b) => vec![*a, *b],
             Self::Select(c, a, b) => vec![*c, *a, *b],
-            Self::Array(_, items) | Self::Call(_, items) | Self::CallDifference(_, _, items) => {
-                items.clone()
-            }
+            Self::Array(_, items)
+            | Self::Call(_, items)
+            | Self::CallDifference(_, _, items)
+            | Self::Lookup(_, _, items)
+            | Self::Inside(_, items) => items.clone(),
         }
     }
 
@@ -245,7 +256,11 @@ impl Op {
                 *a = map(*a);
                 *b = map(*b);
             }
-            Self::Array(_, items) | Self::Call(_, items) | Self::CallDifference(_, _, items) => {
+            Self::Array(_, items)
+            | Self::Call(_, items)
+            | Self::CallDifference(_, _, items)
+            | Self::Lookup(_, _, items)
+            | Self::Inside(_, items) => {
                 for item in items {
                     *item = map(*item);
                 }
@@ -275,32 +290,48 @@ impl Op {
 /// Numbers are in SI units. Units are checked while expressions are built, so
 /// they are not kept here.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(try_from = "Vec<(Op, Shape)>", into = "Vec<(Op, Shape)>")]
+#[serde(try_from = "Stored", into = "Stored")]
 pub struct Graph {
     entries: Vec<(Op, Shape)>,
+    /// Tables that entries refer to, each once.
+    tables: Vec<Table>,
     known: HashMap<Op, ExprId>,
+}
+
+/// The serialised form of a [`Graph`].
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    entries: Vec<(Op, Shape)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tables: Vec<Table>,
 }
 
 impl PartialEq for Graph {
     fn eq(&self, other: &Self) -> bool {
-        self.entries == other.entries
+        self.entries == other.entries && self.tables == other.tables
     }
 }
 
-impl From<Graph> for Vec<(Op, Shape)> {
+impl From<Graph> for Stored {
     fn from(graph: Graph) -> Self {
-        graph.entries
+        Self { entries: graph.entries, tables: graph.tables }
     }
 }
 
-impl TryFrom<Vec<(Op, Shape)>> for Graph {
+impl TryFrom<Stored> for Graph {
     type Error = String;
 
-    fn try_from(entries: Vec<(Op, Shape)>) -> Result<Self, String> {
-        let mut graph = Self::default();
+    fn try_from(Stored { entries, tables }: Stored) -> Result<Self, String> {
+        let mut graph = Self { tables, ..Self::default() };
         for (index, (op, shape)) in entries.into_iter().enumerate() {
             if op.operands().iter().any(|operand| operand.index() >= index) {
                 return Err(format!("expression {index} refers to a later expression"));
+            }
+            if let Op::Lookup(table, _, point) | Op::Inside(table, point) = &op {
+                let table = graph.tables.get(table.index());
+                if table.is_none_or(|table| table.axes().len() != point.len()) {
+                    return Err(format!("expression {index} does not fit its table"));
+                }
             }
             if graph.insert(op, shape).index() != index {
                 return Err(format!("expression {index} is repeated"));
@@ -359,6 +390,9 @@ impl Graph {
             Op::Transpose(a) => {
                 let Shape { rows, columns } = self.shape(*a);
                 Shape { rows: columns, columns: rows }
+            }
+            Op::Lookup(_, _, items) | Op::Inside(_, items) => {
+                items.iter().fold(Shape::SCALAR, |shape, item| wider(shape, self.shape(*item)))
             }
             _ => Shape::SCALAR,
         };
@@ -434,6 +468,45 @@ impl Graph {
         arguments: Vec<ExprId>,
     ) -> ExprId {
         self.compute(Op::CallDifference(host, argument, arguments))
+    }
+
+    /// Adds a table, or finds an equal one.
+    pub fn add_table(&mut self, table: &Table) -> TableId {
+        let known = self.tables.iter().position(|other| other == table);
+        TableId::new(known.unwrap_or_else(|| {
+            self.tables.push(table.clone());
+            self.tables.len() - 1
+        }))
+    }
+
+    /// Looks up a table.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such table.
+    #[must_use]
+    pub fn table(&self, id: TableId) -> &Table {
+        &self.tables[id.index()]
+    }
+
+    /// Adds the value or a derivative of a table at a point with one expression
+    /// for each coordinate. Shapes must be equal, or scalar.
+    pub fn lookup(&mut self, table: TableId, partial: Partial, point: Vec<ExprId>) -> ExprId {
+        self.compute(Op::Lookup(table, partial, point))
+    }
+
+    /// Adds the condition that a point lies within the data of a table.
+    pub fn inside(&mut self, table: TableId, point: Vec<ExprId>) -> ExprId {
+        self.compute(Op::Inside(table, point))
+    }
+
+    /// An operation of another graph, referring to the tables of this one.
+    fn adopt(&mut self, source: &Self, op: &Op) -> Op {
+        let mut op = op.clone();
+        if let Op::Lookup(table, ..) | Op::Inside(table, _) = &mut op {
+            *table = self.add_table(source.table(*table));
+        }
+        op
     }
 
     /// One element of an array, looking through array constructors.
@@ -549,7 +622,10 @@ impl Graph {
         let entries = source
             .reachable(roots)
             .into_iter()
-            .map(|id| (id, source.entries[id.index()].clone()))
+            .map(|id| {
+                let (op, shape) = &source.entries[id.index()];
+                (id, (self.adopt(source, op), *shape))
+            })
             .collect();
         self.rewrite_entries(entries, roots, change)
     }
@@ -593,10 +669,12 @@ impl Graph {
     ) -> Vec<ExprId> {
         let mut map: Vec<ExprId> = Vec::with_capacity(source.len());
         for (op, shape) in &source.entries {
-            let id = replace(self, op).unwrap_or_else(|| {
-                let copy = op.map_operands(|operand| map[operand.index()]);
+            let id = if let Some(id) = replace(self, op) {
+                id
+            } else {
+                let copy = self.adopt(source, op).map_operands(|operand| map[operand.index()]);
                 self.insert(copy, *shape)
-            });
+            };
             map.push(id);
         }
         map

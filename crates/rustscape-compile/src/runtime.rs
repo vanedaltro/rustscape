@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use rustscape_ir::{ExprId, Origin, Priority};
+use rustscape_ir::{ExprId, Origin, Priority, Table};
 
 use crate::scalar::SymbolId;
 
@@ -53,6 +53,48 @@ pub struct IntegralPlan {
     pub origin: Origin,
 }
 
+/// When a condition must hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// At the start and during the whole run.
+    Always,
+    /// Only for the values a run starts from.
+    Start,
+    /// When the event at this position makes its assignments.
+    Event(usize),
+    /// When the integral at this position starts again.
+    Reset(usize),
+}
+
+/// What a condition is about.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Subject {
+    /// The assertion at this position in the model.
+    Assertion(usize),
+    /// A query must stay within its table.
+    Query {
+        /// Position in the queries of the model.
+        index: usize,
+        /// The table.
+        table: Table,
+        /// The coordinates that are looked up.
+        point: Vec<ExprId>,
+    },
+}
+
+/// A condition that must hold.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Check {
+    /// What must be true.
+    pub condition: ExprId,
+    /// When it must be true.
+    pub stage: Stage,
+    /// Whether it depends only on parameters.
+    pub fixed: bool,
+    /// What it is about.
+    pub subject: Subject,
+}
+
 impl Runtime {
     /// Every expression.
     pub(crate) fn expressions(&self) -> Vec<ExprId> {
@@ -61,7 +103,14 @@ impl Runtime {
         });
         let integrals = self.integrals.iter().flat_map(|i| i.reset.into_iter().chain([i.initial]));
         let start = self.initial_equations.iter().map(|(residual, _)| *residual);
-        events.chain(integrals).chain(start).collect()
+        let checks = self.checks.iter().flat_map(|check| {
+            let point = match &check.subject {
+                Subject::Query { point, .. } => point.as_slice(),
+                Subject::Assertion(_) => &[],
+            };
+            point.iter().copied().chain([check.condition])
+        });
+        events.chain(integrals).chain(start).chain(checks).collect()
     }
 }
 
@@ -78,6 +127,8 @@ pub struct Runtime {
     pub events: Vec<EventPlan>,
     /// Integrals in the order of the model.
     pub integrals: Vec<IntegralPlan>,
+    /// Conditions that must hold. Ignored assertions are left out.
+    pub checks: Vec<Check>,
     /// Results of operators that look at the past.
     pub past: Vec<(SymbolId, Origin)>,
     /// The symbol that receives the value of each input.

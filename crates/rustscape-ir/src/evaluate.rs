@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use crate::graph::{BinaryOp, ExprId, Graph, HostId, Op, UnaryOp};
+use crate::table::{Partial, Table};
 
 /// A number type expressions can be evaluated with.
 ///
@@ -112,6 +113,15 @@ pub trait Environment<T> {
 
     /// Calls a host function.
     fn call(&self, host: HostId, arguments: &[T]) -> T;
+
+    /// Evaluates a table. Only an analysis that is not interested in actual
+    /// values needs its own way.
+    fn lookup(&self, table: &Table, partial: Partial, point: &[T]) -> T
+    where
+        T: Number,
+    {
+        table.evaluate_with(partial, point)
+    }
 }
 
 /// Values computed so far.
@@ -233,6 +243,15 @@ impl Graph {
                 Ok(high
                     .binary(BinaryOp::Subtract, low)
                     .binary(BinaryOp::Divide, above.binary(BinaryOp::Subtract, below)))
+            }
+            Op::Lookup(table, partial, point) => {
+                let point: Vec<T> = point.iter().map(|a| get(*a)).collect::<Result<_, _>>()?;
+                Ok(environment.lookup(self.table(*table), *partial, &point))
+            }
+            Op::Inside(table, point) => {
+                let point = point.iter().map(|a| get(*a).map(Number::real));
+                let point: Vec<f64> = point.collect::<Result<_, _>>()?;
+                Ok(T::from_f64(f64::from(self.table(*table).contains(&point))))
             }
             Op::Element(a, index) if self.op(*a).is_atom() => {
                 Ok(environment.atom(self, self.op(*a), *index))

@@ -7,8 +7,8 @@ use crate::graph::{
     BinaryOp, ComponentId, ExprId, Graph, NodeRef, Op, ParameterId, Shape, UnaryOp, VariableId,
 };
 use crate::model::{
-    Component, Domain, Equation, Event, Initial, Library, Model, OperatorInstance, Parameter, Port,
-    Trigger, Variable, VariableKind,
+    Assertion, Component, Domain, Equation, Event, Initial, Library, Model, OperatorInstance,
+    Parameter, Port, Query, Trigger, Variable, VariableKind,
 };
 
 /// Groups of connected items.
@@ -99,6 +99,8 @@ impl<'a> Flattener<'a> {
                 equations: Vec::new(),
                 initial_equations: Vec::new(),
                 events: Vec::new(),
+                assertions: Vec::new(),
+                queries: Vec::new(),
                 operators: Vec::new(),
                 hosts: library.hosts().to_vec(),
                 warnings: Vec::new(),
@@ -422,6 +424,13 @@ impl<'a> Flattener<'a> {
             updates: event.updates.iter().map(|(v, e)| (variable(*v), expr(*e))).collect(),
             origin: event.origin.clone(),
         }));
+        copy_checks(
+            &mut self.model,
+            &component.assertions,
+            &component.queries,
+            &instance.path,
+            map,
+        );
         self.model.operators.extend(component.operators.iter().map(|instance| {
             let Ok(operator) =
                 instance.operator.try_map(|id| Ok::<_, std::convert::Infallible>(expr(*id)));
@@ -461,7 +470,8 @@ impl<'a> Flattener<'a> {
         }
         for point in 0..self.slots.len() {
             let Slot { name, domain, .. } = &self.slots[point];
-            if self.points.find(point) != point || domain.equations.is_empty() {
+            let empty = domain.equations.is_empty() && domain.assertions.is_empty();
+            if self.points.find(point) != point || empty {
                 continue;
             }
             let variables = &self.model.variables;
@@ -481,8 +491,29 @@ impl<'a> Flattener<'a> {
                 let origin = equation.origin.clone();
                 self.model.equations.push(Equation { owner: name.clone(), residual, origin });
             }
+            copy_checks(&mut self.model, &domain.assertions, &domain.queries, name, &map);
         }
     }
+}
+
+/// Copies assertions and queries of a component or connection point.
+fn copy_checks(
+    model: &mut Model,
+    assertions: &[Assertion],
+    queries: &[Query],
+    owner: &str,
+    map: &[ExprId],
+) {
+    model.assertions.extend(assertions.iter().map(|assertion| Assertion {
+        owner: owner.to_owned(),
+        condition: map[assertion.condition.index()],
+        ..assertion.clone()
+    }));
+    model.queries.extend(queries.iter().map(|query| Query {
+        owner: owner.to_owned(),
+        lookup: map[query.lookup.index()],
+        ..query.clone()
+    }));
 }
 
 impl Model {

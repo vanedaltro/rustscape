@@ -336,12 +336,12 @@ impl Base {
                 _ => self.runtime.past.push((output, instance.origin)),
             }
         }
-        Ok(())
+        self.plan_checks(parameters)
     }
 
     /// Copies expressions from the model, replacing elements and derivatives
     /// by symbols and parameters by their values.
-    fn import(
+    pub(crate) fn import(
         &mut self,
         roots: &[ExprId],
         parameters: &[ExprId],

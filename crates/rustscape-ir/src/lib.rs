@@ -15,6 +15,7 @@ mod flatten;
 mod graph;
 mod lower;
 mod model;
+mod table;
 
 pub use builder::{ComponentBuilder, DomainBuilder};
 pub use diagnostic::{Diagnostic, Origin, Severity};
@@ -23,10 +24,14 @@ pub use evaluate::{Environment, Number, compare};
 pub use expr::{Expr, ExprKind};
 pub use graph::{
     BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, NodeId, NodeRef, Op,
-    ParameterId, Shape, UnaryOp, VariableId,
+    ParameterId, Shape, TableId, UnaryOp, VariableId,
 };
 pub use model::{
-    Branch, Child, Component, Connection, Direction, Domain, DomainParameter, DomainVariable,
-    Equation, Event, HostFunction, Initial, Library, Model, Node, Operator, OperatorInstance,
-    Parameter, ParameterSource, Port, Priority, Trigger, Variable, VariableKind,
+    Action, Assertion, Branch, Child, Component, Connection, Direction, Domain, DomainParameter,
+    DomainVariable, Equation, Event, HostFunction, Initial, Library, Model, Node, Operator,
+    OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, Trigger, Variable,
+    VariableKind,
+};
+pub use table::{
+    Extrapolation, Interpolation, Layout, MAX_AXES, Partial, RANGE_SLACK, Samples, Table,
 };

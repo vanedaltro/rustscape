@@ -11,9 +11,9 @@ use crate::graph::{
 };
 use crate::lower::{Term, second};
 use crate::model::{
-    Branch, Child, Component, Connection, Domain, DomainParameter, DomainVariable, Equation, Event,
-    Initial, Library, Node, Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority,
-    Trigger, Variable, VariableKind,
+    Action, Assertion, Branch, Child, Component, Connection, Domain, DomainParameter,
+    DomainVariable, Equation, Event, Initial, Library, Node, Operator, OperatorInstance, Parameter,
+    ParameterSource, Port, Priority, Trigger, Variable, VariableKind,
 };
 
 type Built<T> = Result<T, Diagnostic>;
@@ -125,6 +125,21 @@ impl<'a> DomainBuilder<'a> {
         add_equation(&mut self.scope, self.library, &left.into(), &right.into())
     }
 
+    /// Adds a condition that must hold at every connection point; see
+    /// [`ComponentBuilder::assert`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if the condition is not a single true or false value.
+    pub fn assert(
+        &mut self,
+        condition: impl Into<Expr>,
+        message: &str,
+        action: Action,
+    ) -> Built<()> {
+        add_assertion(&mut self.scope, self.library, &condition.into(), message, action, false)
+    }
+
     /// Requires each network to have a path to a reference. `advice` tells
     /// the user how to provide one.
     pub fn require_reference(&mut self, advice: &str) {
@@ -156,7 +171,17 @@ impl<'a> DomainBuilder<'a> {
     /// Fails if the equations do not make up exactly for the difference
     /// between across and through variables, or a bundle has variables.
     pub fn finish(self) -> Built<Domain> {
-        let Component { name, graph, parameters, variables, equations, origin, .. } = self.scope;
+        let Component {
+            name,
+            graph,
+            parameters,
+            variables,
+            equations,
+            assertions,
+            queries,
+            origin,
+            ..
+        } = self.scope;
         let across: usize = variables.iter().map(|v| v.shape.count()).sum();
         let through: usize = self.through.iter().map(|v| v.shape.count()).sum();
         let relations: usize = equations.iter().map(|e| graph.shape(e.residual).count()).sum();
@@ -200,6 +225,8 @@ impl<'a> DomainBuilder<'a> {
             parameters,
             graph,
             equations,
+            assertions,
+            queries,
             reference: self.reference,
             members: self.members,
             origin,
@@ -275,6 +302,28 @@ fn add_equation(
     let residual = component.residual(library, left, right)?;
     let origin = left.origin().clone();
     component.equations.push(Equation { owner: String::new(), residual, origin });
+    Ok(())
+}
+
+fn add_assertion(
+    component: &mut Component,
+    library: &Library,
+    condition: &Expr,
+    message: &str,
+    action: Action,
+    only_at_start: bool,
+) -> Built<()> {
+    let term = component.lower(library, condition)?;
+    component.condition(&term)?;
+    component.reject_previous(&term)?;
+    component.assertions.push(Assertion {
+        owner: String::new(),
+        condition: term.id,
+        message: message.to_owned(),
+        action,
+        only_at_start,
+        origin: condition.origin().clone(),
+    });
     Ok(())
 }
 
@@ -663,6 +712,39 @@ impl<'a> ComponentBuilder<'a> {
         let origin = left.origin().clone();
         self.component.initial_equations.push(Equation { owner: String::new(), residual, origin });
         Ok(())
+    }
+
+    /// Requires a condition to hold at the start and during the whole run.
+    /// `message` tells the user what is wrong if it does not.
+    ///
+    /// A condition that depends only on parameters is checked before anything
+    /// is computed. Otherwise the moment of a violation is located like that of
+    /// an event.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the condition is not a single true or false value.
+    pub fn assert(
+        &mut self,
+        condition: impl Into<Expr>,
+        message: &str,
+        action: Action,
+    ) -> Built<()> {
+        add_assertion(&mut self.component, self.library, &condition.into(), message, action, false)
+    }
+
+    /// Requires a condition to hold for the values a run starts from.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the condition is not a single true or false value.
+    pub fn assert_at_start(
+        &mut self,
+        condition: impl Into<Expr>,
+        message: &str,
+        action: Action,
+    ) -> Built<()> {
+        add_assertion(&mut self.component, self.library, &condition.into(), message, action, true)
     }
 
     /// Assigns discrete variables when `condition` becomes true.
