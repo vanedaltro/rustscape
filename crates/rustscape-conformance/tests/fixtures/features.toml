@@ -1,0 +1,25 @@
+[[feature]]
+id = "alpha"
+area = "First area"
+title = "Alpha"
+
+[[feature]]
+id = "beta"
+area = "First area"
+title = "Beta"
+
+[[feature]]
+id = "gamma"
+area = "Second area"
+title = "Gamma"
+
+[[feature]]
+id = "delta"
+area = "Second area"
+title = "Delta"
+
+[[feature]]
+id = "epsilon"
+area = "Second area"
+title = "Epsilon"
+

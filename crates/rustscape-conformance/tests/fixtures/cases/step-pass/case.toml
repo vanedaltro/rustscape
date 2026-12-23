@@ -1,0 +1,16 @@
+description = "A step compared with sampled data"
+features = ["alpha"]
+model = "trace.csv"
+
+[stimulus]
+stop_time = 2.0
+parameters = { rate = 1.0 }
+
+[tolerance]
+absolute = 1e-3
+relative = 1e-3
+
+[reference]
+kind = "csv"
+file = "reference.csv"
+origin = { method = "manufactured", derivation = "Unit step at one second" }

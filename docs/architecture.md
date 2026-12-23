@@ -34,6 +34,8 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-media`, `rustscape-multibody` | Fluid properties, 3-D mechanics | ir |
 | `rustscape-spice`, `rustscape-osdi`, `rustscape-fmi` | Exchange formats | ir, solve |
 | `rustscape` | Public facade | all engine crates |
+| `rustscape-conformance` | Reference cases and compatibility report (not published) | facade |
+| `xtask` | Development checks (not published) | none |
 | `rustscape-capi`, `-python`, `-lua`, `-cli`, `-lsp`, `-pkg` | Interfaces and tools | facade |
 
 Front ends never depend on the solver, and the solver never depends on a language.

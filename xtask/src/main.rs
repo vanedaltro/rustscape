@@ -1,0 +1,130 @@
+//! Development checks. Run `cargo xtask check` before opening a pull request.
+
+mod declaration;
+mod provenance;
+
+use std::path::Path;
+use std::process::{Command, ExitCode};
+
+/// A named check. Continuous integration runs the same ones.
+struct Gate {
+    name: &'static str,
+    summary: &'static str,
+    run: fn() -> Result<(), String>,
+}
+
+const GATES: [Gate; 8] = [
+    Gate { name: "fmt", summary: "formatting", run: || cargo(&["fmt", "--all", "--check"]) },
+    Gate { name: "clippy", summary: "lints, with warnings as errors", run: clippy },
+    Gate { name: "doc", summary: "documentation, with warnings as errors", run: doc },
+    Gate { name: "test", summary: "unit and integration tests", run: test },
+    Gate { name: "conformance", summary: "reference cases", run: conformance },
+    Gate { name: "provenance", summary: "files that may not be included", run: provenance::check },
+    Gate { name: "deny", summary: "dependency licences and advisories", run: deny },
+    Gate { name: "openspec", summary: "specification files", run: openspec },
+];
+
+fn main() -> ExitCode {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    if let Err(error) = std::env::set_current_dir(&root) {
+        eprintln!("error: {}: {error}", root.display());
+        return ExitCode::FAILURE;
+    }
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let names: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match names.as_slice() {
+        ["check"] => run(&GATES.iter().collect::<Vec<_>>()),
+        ["declaration"] => finish("declaration", declaration::check()),
+        [name] if GATES.iter().any(|gate| gate.name == *name) => {
+            run(&GATES.iter().filter(|gate| gate.name == *name).collect::<Vec<_>>())
+        }
+        _ => {
+            eprintln!("usage: cargo xtask <command>\n\n  check         run every gate below");
+            for gate in &GATES {
+                eprintln!("  {:<13} {}", gate.name, gate.summary);
+            }
+            eprintln!("  declaration   pull request text in PR_BODY (used by CI)");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// Runs every gate even after a failure, so one run shows all problems.
+fn run(gates: &[&Gate]) -> ExitCode {
+    let mut failed = Vec::new();
+    for gate in gates {
+        eprintln!("==> {}", gate.name);
+        if let Err(message) = (gate.run)() {
+            eprintln!("{}: {message}", gate.name);
+            failed.push(gate.name);
+        }
+    }
+    if failed.is_empty() {
+        eprintln!("all checks passed");
+        ExitCode::SUCCESS
+    } else {
+        eprintln!("failed: {}", failed.join(", "));
+        ExitCode::FAILURE
+    }
+}
+
+fn finish(name: &str, result: Result<(), String>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{name}: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn clippy() -> Result<(), String> {
+    cargo(&["clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"])
+}
+
+fn doc() -> Result<(), String> {
+    let mut command = Command::new(env!("CARGO"));
+    command
+        .args(["doc", "--workspace", "--no-deps", "--document-private-items", "--locked"])
+        .env("RUSTDOCFLAGS", "-D warnings");
+    execute(&mut command, "")
+}
+
+fn test() -> Result<(), String> {
+    cargo(&["test", "--workspace", "--locked"])
+}
+
+fn conformance() -> Result<(), String> {
+    cargo(&["run", "--quiet", "--locked", "--package", "rustscape-conformance"])
+}
+
+fn deny() -> Result<(), String> {
+    execute(
+        Command::new("cargo-deny").args(["--locked", "check"]),
+        "install it with `cargo install --locked cargo-deny`",
+    )
+}
+
+fn openspec() -> Result<(), String> {
+    let program = if cfg!(windows) { "openspec.cmd" } else { "openspec" };
+    execute(
+        Command::new(program)
+            .args(["validate", "--all", "--strict"])
+            .env("OPENSPEC_TELEMETRY", "0"),
+        "install it with `npm install -g @fission-ai/openspec@2.0.0`",
+    )
+}
+
+fn cargo(arguments: &[&str]) -> Result<(), String> {
+    execute(Command::new(env!("CARGO")).args(arguments), "")
+}
+
+fn execute(command: &mut Command, hint: &str) -> Result<(), String> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    match command.status() {
+        Ok(status) if status.success() => Ok(()),
+        Ok(status) => Err(format!("`{program}` failed ({status})")),
+        Err(error) if hint.is_empty() => Err(format!("cannot run `{program}`: {error}")),
+        Err(error) => Err(format!("cannot run `{program}`: {error}; {hint}")),
+    }
+}

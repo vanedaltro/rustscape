@@ -1,6 +1,6 @@
 # Compatibility plan
 
-Everything here is **planned**; nothing is implemented. Once the conformance suite exists, status will come from its results.
+Everything here is **planned**; nothing is implemented. Status comes from the conformance suite, which tracks these rows in `conformance/features.toml`; every one is unverified until a case passes.
 
 "Unverified" means the documentation we read does not settle the behaviour. We will document our own rule and will not claim it matches. Everything else below is based on the R2026b guides.
 

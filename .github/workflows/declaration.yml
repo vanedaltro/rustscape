@@ -1,0 +1,18 @@
+name: Declaration
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  declaration:
+    name: contributor declaration
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo xtask declaration
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
