@@ -119,6 +119,7 @@ impl Recording {
             keep_every: self.keep_every,
             seen: 0,
             last: f64::NEG_INFINITY,
+            reached: f64::NEG_INFINITY,
             skipped: Vec::new(),
             units: self.units.clone(),
         })
@@ -276,6 +277,8 @@ pub struct Results {
     seen: usize,
     /// The time of the last one.
     last: f64,
+    /// The time to which these results advanced the simulator.
+    reached: f64,
     /// The last row, if it was not kept.
     skipped: Vec<f64>,
     units: Registry,
@@ -287,10 +290,17 @@ impl Results {
     ///
     /// # Errors
     ///
-    /// Fails like [`Simulator::advance`], or if the temporary file cannot be
-    /// written. Results up to the last good step can still be read.
+    /// Fails like [`Simulator::advance`], if the simulator went back in time, or
+    /// if the temporary file cannot be written. Results up to the last good
+    /// step can still be read, and the run can go on once there is room.
     pub fn advance(&mut self, simulator: &mut Simulator, to: f64) -> Outcome<Progress> {
-        simulator.advance_with(to, &mut |trace| self.receive(trace))
+        self.check_names(simulator.trace())?;
+        if simulator.time() < self.reached {
+            return Err(went_back(simulator.time()));
+        }
+        let result = simulator.advance_with(to, &mut |trace| self.receive(trace));
+        self.reached = simulator.time();
+        result
     }
 
     /// Takes over what a simulator recorded while it was advanced without these
@@ -301,46 +311,16 @@ impl Results {
     /// Fails if the simulator records something else or went back in time, or
     /// if the temporary file cannot be written.
     pub fn receive(&mut self, trace: &mut Trace) -> Outcome<()> {
-        let same = trace.names.len() == self.columns.len()
-            && trace.names.iter().zip(&self.columns).all(|(name, column)| *name == column.name);
-        if !same {
-            return Err(vec![
-                error("the simulator does not record what these results expect")
-                    .help("attach a recording to the simulator again"),
-            ]);
-        }
+        self.check_names(trace)?;
         if trace.times.first().is_some_and(|time| *time < self.last) {
-            return Err(vec![
-                error(format!("the simulator went back in time to {} s", trace.times[0]))
-                    .help("attach a new recording after restoring or starting again"),
-            ]);
+            return Err(went_back(trace.times[0]));
         }
         for row in 0..trace.times.len() {
-            let time = trace.times[row];
-            let twin = |other: Option<&f64>| other == Some(&time);
-            let after = self.last == time;
-            let event = after || twin(trace.times.get(row + 1));
-            let due = self.seen.is_multiple_of(self.keep_every);
-            self.seen += 1;
-            self.last = time;
-            let values = std::iter::once(time).chain(trace.values.iter().map(|c| c[row]));
-            if !(event || due) {
-                self.skipped.clear();
-                self.skipped.extend(values);
-                continue;
-            }
-            let skipped = std::mem::take(&mut self.skipped);
-            let store = &mut self.store;
-            let mut push = |row: &mut dyn Iterator<Item = f64>| {
-                store.push(row).map_err(|problem| vec![unwritten(&problem)])
-            };
-            if after && !skipped.is_empty() {
-                // Nobody could know that an event would follow.
-                push(&mut skipped.into_iter())?;
-            }
-            push(&mut values.into_iter())?;
-            if after && self.store.rows() > 1 {
-                self.events.push(self.store.rows() - 1);
+            if let Err(problem) = self.keep(trace, row) {
+                // What is left can be taken later.
+                trace.times.drain(..row);
+                trace.values.iter_mut().for_each(|column| drop(column.drain(..row)));
+                return Err(vec![unwritten(&problem)]);
             }
         }
         trace.times.clear();
@@ -355,6 +335,46 @@ impl Results {
             let from = change.from.as_ref().and_then(number);
             self.changes.push(Change { time: change.time, column, from, to });
         }
+        Ok(())
+    }
+
+    /// Checks that a trace has the columns of these results.
+    fn check_names(&self, trace: &Trace) -> Outcome<()> {
+        let same = trace.names.len() == self.columns.len()
+            && trace.names.iter().zip(&self.columns).all(|(name, column)| *name == column.name);
+        if !same {
+            return Err(vec![
+                error("the simulator does not record what these results expect")
+                    .help("attach a recording to the simulator again"),
+            ]);
+        }
+        Ok(())
+    }
+
+    /// Stores a row of a trace, unless it is left out. Changes nothing that
+    /// matters if this fails.
+    fn keep(&mut self, trace: &Trace, row: usize) -> std::io::Result<()> {
+        let time = trace.times[row];
+        let after = self.last == time;
+        let event = after || trace.times.get(row + 1) == Some(&time);
+        let due = self.seen.is_multiple_of(self.keep_every);
+        let values = std::iter::once(time).chain(trace.values.iter().map(|c| c[row]));
+        if event || due {
+            if after && !self.skipped.is_empty() {
+                // Nobody could know that an event would follow.
+                self.store.push(self.skipped.iter().copied())?;
+            }
+            self.skipped.clear();
+            self.store.push(values)?;
+            if after && self.store.rows() > 1 {
+                self.events.push(self.store.rows() - 1);
+            }
+        } else {
+            self.skipped.clear();
+            self.skipped.extend(values);
+        }
+        self.seen += 1;
+        self.last = time;
         Ok(())
     }
 
@@ -514,6 +534,13 @@ impl Results {
             .read(column, rows)
             .map_err(|problem| error(format!("recorded results cannot be read: {problem}")))
     }
+}
+
+fn went_back(time: f64) -> Vec<Diagnostic> {
+    vec![
+        error(format!("the simulator went back in time to {time} s"))
+            .help("attach a new recording after restoring or starting again"),
+    ]
 }
 
 fn unwritten(problem: &std::io::Error) -> Diagnostic {

@@ -32,6 +32,9 @@ struct Claim {
 /// [`Audit::dissipates`] and, if it stores energy, [`Audit::stores`]. Any wrong
 /// sign that matters in the test circuit is then found.
 ///
+/// If the report says that a component is not `resolved`, only the first of the
+/// two rules above was checked for it.
+///
 /// ```
 /// use rustscape_ir::{ComponentBuilder, DomainBuilder, Expr, Library, Shape};
 /// use rustscape_results::Audit;
@@ -77,6 +80,11 @@ pub struct Audit<'a> {
     lossless: BTreeSet<String>,
     charged: Vec<(String, f64)>,
     claims: Vec<Claim>,
+}
+
+/// Whether a value is above a limit. What is not a number always is.
+fn exceeds(value: f64, limit: f64) -> bool {
+    !value.partial_cmp(&limit).is_some_and(std::cmp::Ordering::is_le)
 }
 
 impl<'a> Audit<'a> {
@@ -201,15 +209,18 @@ impl<'a> Audit<'a> {
 
     fn check(&self, meter: &EnergyMeter, report: &EnergyReport) -> Vec<Diagnostic> {
         let mut errors = Vec::new();
+        if report.accounts.is_empty() {
+            let left_out: Vec<String> = report.left_out.iter().map(ToString::to_string).collect();
+            let text = "no port in the circuit carries power, so nothing was checked";
+            errors.push(error(text).help(left_out.join("; ")));
+        }
         for (part, account) in meter.parts.iter().zip(&report.accounts) {
             let problems = self.problems(account, part.stored.is_some());
             let place = format!("`{}` has a port here", account.component);
             errors.extend(problems.into_iter().map(|p| p.at(&part.origin, place.clone())));
         }
         let total = report.total();
-        // A comparison with something that is not a number must fail.
-        let closed = total.absorbed.abs() <= self.tolerance * total.exchanged;
-        if !closed {
+        if exceeds(total.absorbed.abs(), self.tolerance * total.exchanged) {
             errors.push(error(format!(
                 "the components together received {:.4e} J from nowhere",
                 total.absorbed
@@ -222,11 +233,11 @@ impl<'a> Audit<'a> {
         let name = &account.component;
         let allowed = self.tolerance * account.exchanged;
         let mut errors = Vec::new();
-        if !account.exchanged.is_finite() {
+        if !(account.exchanged.is_finite() && account.stored.is_finite()) {
             return vec![error(format!("the energy of `{name}` is not finite"))];
         }
         if let Some(mismatch) = account.mismatch
-            && mismatch > allowed
+            && exceeds(mismatch, allowed)
         {
             let rest = account.absorbed - account.stored;
             let text = format!(
@@ -238,13 +249,13 @@ impl<'a> Audit<'a> {
             let text = format!("it is not known how much energy `{name}` stores");
             errors.push(error(text).help("declare its stored energy"));
         }
-        if self.lossless.contains(name) && account.lost > allowed {
+        if self.lossless.contains(name) && exceeds(account.lost, allowed) {
             errors.push(error(format!("`{name}` lost {:.4e} J", account.lost)));
         }
         if self.sources.contains(name) {
             return errors;
         }
-        if account.gained > allowed {
+        if exceeds(account.gained, allowed) {
             errors.push(
                 error(format!("`{name}` created {:.4e} J", account.gained))
                     .help("check the signs in its equations, or mark it as a source"),
@@ -254,7 +265,7 @@ impl<'a> Audit<'a> {
         let own: f64 = own.map(|(_, energy)| energy).sum();
         let given = -account.lowest;
         // Declared energy already explains what a component gives away.
-        if !declared && given > own + allowed + self.tolerance * own.abs() {
+        if !declared && exceeds(given, own + allowed + self.tolerance * own.abs()) {
             let text =
                 format!("`{name}` gave away {given:.4e} J although it held only {own:.4e} J");
             errors.push(error(text).help(

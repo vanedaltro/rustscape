@@ -15,7 +15,8 @@ use rustscape_ir::{Diagnostic, Severity};
 /// | `**.i` | every variable `i` |
 ///
 /// The name of an array stands for all its elements. Derivatives, such as
-/// `der(motor.w)`, are chosen only by patterns that begin with `der(`.
+/// `der(motor.w)`, are chosen only by patterns that begin with `der(`; that in
+/// `der(motor.**)` applies to the name in the parentheses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Selection {
     wanted: Vec<String>,
@@ -77,8 +78,14 @@ impl Selection {
 
 /// Whether a name matches a pattern.
 fn matches(pattern: &str, name: &str) -> bool {
-    if name.starts_with("der(") && !pattern.starts_with("der(") {
-        return false;
+    let inner = |text: &str| Some(text.strip_prefix("der(")?.strip_suffix(')')?.to_owned());
+    if let Some(name) = inner(name) {
+        if let Some(pattern) = inner(pattern) {
+            return matches(&pattern, &name);
+        }
+        if !pattern.starts_with("der(") {
+            return false;
+        }
     }
     let pattern: Vec<&str> = pattern.split('.').collect();
     let whole: Vec<&str> = name.split('.').collect();
@@ -196,6 +203,13 @@ mod tests {
             ("**", "der(x)", false),
             ("der(**", "der(a.x)", false),
             ("der(a.*", "der(a.x)", true),
+            ("der(a.**)", "der(a.b.x)", true),
+            ("der(**)", "der(a.x)", true),
+            ("der(**.w)", "der(a.x)", false),
+            ("der(m.x)", "der(m.x[2, 0])", true),
+            ("der(**)", "der(der(x))", false),
+            ("der(der(**))", "der(der(a.x))", true),
+            ("der(**)", "x", false),
             ("m.x", "m.x[2, 0]", true),
             ("m.x[2*", "m.x[2, 0]", true),
             ("m.x[1*", "m.x[2, 0]", false),

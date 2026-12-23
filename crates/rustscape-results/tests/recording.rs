@@ -302,3 +302,46 @@ fn a_pressure_domain_can_be_recorded_too() {
     close(results.values("tank.port.p", "Pa").unwrap()[0], 3e5, 1e-6);
     close(results.series("tank.port.p").unwrap().values()[0], 3.0, 1e-12);
 }
+
+#[test]
+fn a_run_goes_on_when_the_file_can_be_written_again() {
+    let mut kit = Kit::new();
+    let circuit = switched(&mut kit);
+    let settings = Settings { fixed_step: Some(1e-5), ..Settings::default() };
+    let directory = std::env::temp_dir().join(format!("rustscape-late-{}", std::process::id()));
+    // With decimation, a row that was left out can come back at the event.
+    for (keep_every, until) in [(1, 0.5e-3), (1000, 1.5e-3)] {
+        let recording = Recording::default().keep_every(keep_every).memory_limit(0);
+        let mut run = kit.simulator_with(circuit, settings.clone());
+        let mut expected = recording.attach(&mut run).unwrap();
+        expected.advance(&mut run, until).unwrap();
+
+        let mut run = kit.simulator_with(circuit, settings.clone());
+        let mut results = recording.spill_into(&directory).attach(&mut run).unwrap();
+        let failed = results.advance(&mut run, until).is_err();
+        assert_eq!(failed, keep_every == 1);
+        std::fs::create_dir(&directory).unwrap();
+        results.advance(&mut run, until).unwrap();
+        assert_eq!(results.times().unwrap(), expected.times().unwrap());
+        assert_eq!(results.events(), expected.events());
+        assert_eq!(results.series("load.a.flow"), expected.series("load.a.flow"));
+        drop(results);
+        std::fs::remove_dir(&directory).unwrap();
+    }
+}
+
+#[test]
+fn rows_of_an_abandoned_branch_do_not_mix_with_new_ones() {
+    let mut kit = Kit::new();
+    let circuit = switched(&mut kit);
+    let mut run = kit.simulator(circuit, 1e-6);
+    let recording = Recording::default().sampling(Sampling::Every(0.4e-3));
+    let mut results = recording.attach(&mut run).unwrap();
+    results.advance(&mut run, 0.5e-3).unwrap();
+    let snapshot = run.snapshot();
+    results.advance(&mut run, 0.7e-3).unwrap();
+    // The next sample would come after the last recorded one.
+    run.restore(&snapshot).unwrap();
+    let message = text(&results.advance(&mut run, 1e-3).unwrap_err());
+    assert!(message.contains("went back in time to 0.0005 s"), "{message}");
+}

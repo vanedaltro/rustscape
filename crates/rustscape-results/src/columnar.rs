@@ -2,13 +2,15 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{Read, Seek, Write};
+use std::io::{BufReader, Read, Seek, SeekFrom, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use arrow_array::cast::AsArray;
 use arrow_array::types::Float64Type;
 use arrow_array::{ArrayRef, Float64Array, RecordBatch, StringArray};
-use arrow_ipc::reader::FileReader;
+use arrow_ipc::reader::{FileReader, read_footer_length};
+use arrow_ipc::root_as_footer;
 use arrow_ipc::writer::FileWriter;
 use arrow_schema::{DataType, Field, Schema};
 use parquet::arrow::ArrowWriter;
@@ -84,12 +86,13 @@ impl Results {
     ///
     /// # Errors
     ///
-    /// Fails if writing fails.
+    /// Fails if writing fails or a variable is called `time`.
     pub fn write_parquet(
         &self,
         writer: impl Write + Send,
         units: ExportUnits,
     ) -> Result<(), Diagnostic> {
+        self.check_titles()?;
         let schema = Arc::new(schema(self, units));
         // Computed numbers rarely repeat, names of modes always do.
         let mut properties = WriterProperties::builder().set_dictionary_enabled(false);
@@ -115,8 +118,9 @@ impl Results {
     ///
     /// # Errors
     ///
-    /// Fails if writing fails.
+    /// Fails if writing fails or a variable is called `time`.
     pub fn write_arrow(&self, writer: impl Write, units: ExportUnits) -> Result<(), Diagnostic> {
+        self.check_titles()?;
         let schema = Arc::new(schema(self, units));
         let failed = |problem| unwritten(&problem);
         let mut file = FileWriter::try_new_buffered(writer, &schema).map_err(failed)?;
@@ -149,6 +153,43 @@ fn unreadable(problem: &dyn std::fmt::Display) -> Diagnostic {
     error(format!("the file cannot be read: {problem}"))
 }
 
+/// Reads a file. The libraries for the formats panic on some damaged files; that
+/// becomes an error.
+fn guarded(read: impl FnOnce() -> Result<Frame, Diagnostic>) -> Result<Frame, Diagnostic> {
+    // Nothing that the closure used is seen again after a panic.
+    catch_unwind(AssertUnwindSafe(read)).unwrap_or_else(|_| Err(unreadable(&"it is damaged")))
+}
+
+/// Checks that the blocks of an Arrow file lie within it, because the reader
+/// reserves as much memory as the file claims to need.
+fn check_blocks(reader: &mut (impl Read + Seek)) -> Result<(), Diagnostic> {
+    let failed = |problem: std::io::Error| unreadable(&problem);
+    let length = reader.seek(SeekFrom::End(0)).map_err(failed)?;
+    let mut end = [0; 10];
+    if length < end.len() as u64 {
+        return Err(unreadable(&"it is too short"));
+    }
+    reader.seek(SeekFrom::End(-10)).map_err(failed)?;
+    reader.read_exact(&mut end).map_err(failed)?;
+    let size = read_footer_length(end).map_err(|problem| unreadable(&problem))?;
+    let Some(start) = length.checked_sub(10 + size as u64) else {
+        return Err(unreadable(&"it is incomplete"));
+    };
+    let mut footer = vec![0; size];
+    reader.seek(SeekFrom::Start(start)).map_err(failed)?;
+    reader.read_exact(&mut footer).map_err(failed)?;
+    let footer = root_as_footer(&footer).map_err(|problem| unreadable(&problem))?;
+    let blocks = [footer.dictionaries(), footer.recordBatches()];
+    let inside = blocks.into_iter().flatten().flatten().all(|block| {
+        let parts = [block.offset(), i64::from(block.metaDataLength()), block.bodyLength()];
+        let end = parts.into_iter().try_fold(0_u64, |sum, part| {
+            u64::try_from(part).ok().and_then(|part| sum.checked_add(part))
+        });
+        end.is_some_and(|end| end <= length)
+    });
+    if inside { Ok(()) } else { Err(unreadable(&"it is damaged")) }
+}
+
 impl Frame {
     /// Reads a Parquet file whose columns are numbers of type `double` or text.
     ///
@@ -156,13 +197,15 @@ impl Frame {
     ///
     /// Fails if the file is damaged or has other columns or missing values.
     pub fn read_parquet(file: File) -> Result<Self, Diagnostic> {
-        let builder = ParquetRecordBatchReaderBuilder::try_new(file)
-            .map_err(|problem| unreadable(&problem))?;
-        let mut frame = Self::empty(builder.schema())?;
-        for batch in builder.build().map_err(|problem| unreadable(&problem))? {
-            frame.append(&batch.map_err(|problem| unreadable(&problem))?)?;
-        }
-        Ok(frame)
+        guarded(|| {
+            let builder = ParquetRecordBatchReaderBuilder::try_new(file)
+                .map_err(|problem| unreadable(&problem))?;
+            let mut frame = Self::empty(builder.schema())?;
+            for batch in builder.build().map_err(|problem| unreadable(&problem))? {
+                frame.append(&batch.map_err(|problem| unreadable(&problem))?)?;
+            }
+            Ok(frame)
+        })
     }
 
     /// Reads an Arrow file with the same kinds of columns as
@@ -172,13 +215,17 @@ impl Frame {
     ///
     /// Fails if the file is damaged or has other columns or missing values.
     pub fn read_arrow(reader: impl Read + Seek) -> Result<Self, Diagnostic> {
-        let reader =
-            FileReader::try_new_buffered(reader, None).map_err(|problem| unreadable(&problem))?;
-        let mut frame = Self::empty(&reader.schema())?;
-        for batch in reader {
-            frame.append(&batch.map_err(|problem| unreadable(&problem))?)?;
-        }
-        Ok(frame)
+        guarded(|| {
+            let mut reader = BufReader::new(reader);
+            check_blocks(&mut reader)?;
+            let reader =
+                FileReader::try_new(reader, None).map_err(|problem| unreadable(&problem))?;
+            let mut frame = Self::empty(&reader.schema())?;
+            for batch in reader {
+                frame.append(&batch.map_err(|problem| unreadable(&problem))?)?;
+            }
+            Ok(frame)
+        })
     }
 
     /// The column with a name.

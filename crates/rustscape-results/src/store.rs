@@ -55,9 +55,9 @@ pub(crate) struct Store {
     most: usize,
     directory: PathBuf,
     spill: Option<Spill>,
-    /// Number of rows in each block of the file. A block holds one column
-    /// after another.
-    blocks: Vec<usize>,
+    /// Rows in the file. They form blocks of `most` rows, and a block holds one
+    /// column after another.
+    spilled: usize,
 }
 
 impl Store {
@@ -65,11 +65,11 @@ impl Store {
     /// that a few rows always stay there.
     pub fn new(count: usize, limit: usize, directory: PathBuf) -> Self {
         let most = (limit / SIZE / count.max(1)).max(FEWEST);
-        Self { columns: vec![Vec::new(); count], most, directory, spill: None, blocks: Vec::new() }
+        Self { columns: vec![Vec::new(); count], most, directory, spill: None, spilled: 0 }
     }
 
     pub fn rows(&self) -> usize {
-        self.blocks.iter().sum::<usize>() + self.columns.first().map_or(0, Vec::len)
+        self.spilled + self.columns.first().map_or(0, Vec::len)
     }
 
     /// Bytes of memory in use.
@@ -105,7 +105,7 @@ impl Store {
         let Some(spill) = &self.spill else { return Ok(()) };
         let file = spill.file.lock().unwrap_or_else(PoisonError::into_inner);
         // Not simply the end: an earlier attempt may have failed half-way.
-        (&*file).seek(SeekFrom::Start(self.start(self.blocks.len())))?;
+        (&*file).seek(SeekFrom::Start(self.start(self.spilled)))?;
         let mut writer = BufWriter::with_capacity(1 << 16, &*file);
         for value in self.columns.iter().flatten() {
             writer.write_all(&value.to_le_bytes())?;
@@ -113,38 +113,36 @@ impl Store {
         writer.flush()?;
         drop(writer);
         drop(file);
-        self.blocks.push(self.columns[0].len());
+        self.spilled += self.columns[0].len();
         self.columns.iter_mut().for_each(Vec::clear);
         Ok(())
     }
 
-    /// Where a block begins in the file.
-    fn start(&self, block: usize) -> u64 {
-        let rows: usize = self.blocks[..block].iter().sum();
-        rows as u64 * (self.columns.len() * SIZE) as u64
+    /// Where the block that begins with a row is in the file.
+    fn start(&self, row: usize) -> u64 {
+        row as u64 * (self.columns.len() * SIZE) as u64
     }
 
     /// Some rows of a column.
     pub fn read(&self, column: usize, rows: Range<usize>) -> io::Result<Vec<f64>> {
         let mut values = Vec::with_capacity(rows.len());
-        let mut first = 0;
-        for (block, count) in self.blocks.iter().enumerate() {
-            let (from, to) = (rows.start.max(first), rows.end.min(first + count));
-            if from < to
-                && let Some(spill) = &self.spill
-            {
-                let place = column * count + (from - first);
+        if let Some(spill) = &self.spill {
+            let mut file = spill.file.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut from = rows.start;
+            while from < rows.end.min(self.spilled) {
+                let first = from - from % self.most;
+                let to = rows.end.min(first + self.most);
+                let place = column * self.most + (from - first);
                 let mut bytes = vec![0; (to - from) * SIZE];
-                let mut file = spill.file.lock().unwrap_or_else(PoisonError::into_inner);
-                file.seek(SeekFrom::Start(self.start(block) + (place * SIZE) as u64))?;
+                file.seek(SeekFrom::Start(self.start(first) + (place * SIZE) as u64))?;
                 file.read_exact(&mut bytes)?;
                 let numbers = bytes.as_chunks::<SIZE>().0;
                 values.extend(numbers.iter().map(|number| f64::from_le_bytes(*number)));
+                from = to;
             }
-            first += count;
         }
         let recent = &self.columns[column];
-        let place = |row: usize| row.saturating_sub(first).min(recent.len());
+        let place = |row: usize| row.saturating_sub(self.spilled).min(recent.len());
         values.extend_from_slice(&recent[place(rows.start)..place(rows.end)]);
         Ok(values)
     }

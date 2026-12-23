@@ -39,6 +39,15 @@ pub(crate) enum Part<'a> {
 const PART: usize = 8 << 20;
 
 impl Results {
+    /// Checks that every column of a table has a name of its own.
+    pub(crate) fn check_titles(&self) -> Result<(), Diagnostic> {
+        if self.columns().iter().any(|column| column.name == "time") {
+            let text = "the variable `time` has the same name as the column of times";
+            return Err(error(text).help("leave it out of the recording, or rename it"));
+        }
+        Ok(())
+    }
+
     /// The row ranges in which a table is written, so that it need not be in
     /// memory as a whole.
     pub(crate) fn parts(&self) -> impl Iterator<Item = Range<usize>> + use<> {
@@ -81,8 +90,9 @@ impl Results {
     ///
     /// # Errors
     ///
-    /// Fails if writing fails.
+    /// Fails if writing fails or a variable is called `time`.
     pub fn write_csv(&self, writer: impl Write, units: ExportUnits) -> Result<(), Diagnostic> {
+        self.check_titles()?;
         let mut writer = std::io::BufWriter::new(writer);
         let failed = |problem: std::io::Error| unwritten(&problem);
         write!(writer, "time [s]").map_err(failed)?;

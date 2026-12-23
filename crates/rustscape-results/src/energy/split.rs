@@ -16,6 +16,14 @@
 //! for example if heat flows between two stores inside a component, or they may
 //! leave open how a flow divides. Both are detected, and the split is then
 //! unknown.
+//!
+//! A loss can also be mistaken for storage: a drag that grows with the square of
+//! the speed and is written without regard to direction gives back in the
+//! reversed motion what it took. But storage has another property. Moving
+//! through the same positions at half the speed stores energy at half the rate,
+//! while such a loss becomes much smaller. This is checked with constant speeds,
+//! because the energy of motion may depend on speed in any way. It also rejects
+//! an inertia that depends on position, which must be declared.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -43,6 +51,8 @@ pub(super) struct Reversal {
     sizes: Vec<f64>,
     /// Whether each symbol changes its sign.
     negated: Vec<bool>,
+    /// Derivatives of integrated quantities that change their sign.
+    accelerations: Vec<usize>,
     /// Symbols that follow from the equations.
     free: Vec<usize>,
     /// Number of equations.
@@ -100,15 +110,34 @@ fn parities(
 ) -> BTreeMap<usize, bool> {
     // An equation between just two quantities makes them behave alike.
     let mut links: BTreeMap<usize, Vec<(usize, bool)>> = BTreeMap::new();
+    let mut speeds: BTreeSet<usize> = BTreeSet::new();
     for row in rows.iter().filter(|row| row.len() == 2) {
         let ends: Vec<(usize, bool)> =
             row.iter().map(|k| rates.get(k).map_or((*k, false), |base| (*base, true))).collect();
         let opposite = ends[0].1 != ends[1].1;
+        if opposite {
+            speeds.extend(ends.iter().filter(|(_, rate)| !rate).map(|(symbol, _)| *symbol));
+        }
         links.entry(ends[0].0).or_default().push((ends[1].0, opposite));
         links.entry(ends[1].0).or_default().push((ends[0].0, opposite));
     }
+    // Those that are the rate of another one come last, so that a position keeps
+    // its value and the speed is negated, whatever is declared first.
+    let alike = |start: usize| {
+        let (mut group, mut pending) = (BTreeSet::from([start]), vec![start]);
+        while let Some(symbol) = pending.pop() {
+            for (other, opposite) in links.get(&symbol).into_iter().flatten() {
+                if !opposite && group.insert(*other) {
+                    pending.push(*other);
+                }
+            }
+        }
+        group
+    };
+    let (last, first): (Vec<usize>, Vec<usize>) =
+        integrated.iter().partition(|symbol| !speeds.is_disjoint(&alike(**symbol)));
     let mut negated: BTreeMap<usize, bool> = BTreeMap::new();
-    for start in integrated {
+    for start in first.iter().chain(&last) {
         if negated.contains_key(start) {
             continue;
         }
@@ -211,6 +240,11 @@ impl Reversal {
         Some(Self {
             sizes: symbols.iter().map(|k| model.scaling(model.symbol_at(*k)).0).collect(),
             negated: symbols.iter().map(negated).collect(),
+            accelerations: (0..count)
+                .filter(|k| {
+                    rates.get(&symbols[*k]).is_some_and(|base| parities.get(base) == Some(&true))
+                })
+                .collect(),
             free: (0..count)
                 .filter(|k| unknown(symbols[*k]) && !integrated.contains(&symbols[*k]))
                 .collect(),
@@ -231,9 +265,30 @@ impl Reversal {
         })
     }
 
-    /// The power into the component if it went through the same states in the
-    /// opposite order, or `None` if that is impossible or ambiguous.
-    pub fn power(&self, sample: &Sample) -> Option<f64> {
+    /// How much of the power into the component is stored, or `None` if this
+    /// cannot be told. `check` looks for losses that are mistaken for storage.
+    pub fn stored(&self, sample: &Sample, power: f64, check: bool) -> Option<f64> {
+        let half_difference = |pace: f64, steady: bool| {
+            let [(ahead, one), (back, other)] =
+                [self.power(sample, pace, steady)?, self.power(sample, -pace, steady)?];
+            Some((f64::midpoint(ahead, -back), one.max(other)))
+        };
+        let (reversed, _) = self.power(sample, -1.0, false)?;
+        if check {
+            let (whole, size) = half_difference(1.0, true)?;
+            let (half, _) = half_difference(0.5, true)?;
+            if (half - whole / 2.0).abs() > EXACT * size {
+                return None;
+            }
+        }
+        Some(f64::midpoint(power, -reversed))
+    }
+
+    /// The power into the component and the size of its parts, if it went
+    /// through the same states at another pace: -1 is the opposite direction.
+    /// `None` if that is impossible or ambiguous. If `steady`, speeds are
+    /// constant.
+    fn power(&self, sample: &Sample, pace: f64, steady: bool) -> Option<(f64, f64)> {
         let mut values: Vec<f64> = self.symbols.iter().map(|k| sample.values[*k]).collect();
         let run = |tape: &Tape, values: &[f64], fixed: &[f64]| {
             let inputs = Inputs {
@@ -250,8 +305,11 @@ impl Reversal {
         let held = run(&self.conditions, &values, &[]);
         for (value, negated) in values.iter_mut().zip(&self.negated) {
             if *negated {
-                *value = -*value;
+                *value *= pace;
             }
+        }
+        if steady {
+            self.accelerations.iter().for_each(|symbol| values[*symbol] = 0.0);
         }
         let mut before = f64::INFINITY;
         for _ in 0..LIMIT {
@@ -280,8 +338,9 @@ impl Reversal {
         self.sizes[symbol].max(values[symbol].abs())
     }
 
-    fn sum(&self, values: &[f64]) -> f64 {
-        self.flows.iter().map(|flow| flow.power(values)).sum()
+    fn sum(&self, values: &[f64]) -> (f64, f64) {
+        let powers = self.flows.iter().map(|flow| flow.power(values));
+        powers.fold((0.0, 0.0), |(sum, size), power| (sum + power, size + power.abs()))
     }
 
     /// The linearised equations with scaled rows and columns. `None` if

@@ -146,11 +146,56 @@ mod columnar {
 
     #[test]
     fn damaged_files_are_errors() {
-        let mut bytes = Vec::new();
-        recorded().write_arrow(&mut bytes, ExportUnits::Si).unwrap();
-        // Every outcome is fine except a panic.
-        for k in (0..bytes.len()).step_by(131) {
-            let _ = Frame::read_arrow(Cursor::new(bytes[..k].to_vec()));
+        let results = recorded();
+        let mut arrow = Vec::new();
+        results.write_arrow(&mut arrow, ExportUnits::Si).unwrap();
+        let mut parquet = Vec::new();
+        results.write_parquet(&mut parquet, ExportUnits::Si).unwrap();
+        let path = Temporary::new("damaged.parquet");
+        let read_parquet = |bytes: &[u8]| {
+            std::fs::write(&path.0, bytes).unwrap();
+            Frame::read_parquet(File::open(&path.0).unwrap())
+        };
+        let read_arrow = |bytes: &[u8]| Frame::read_arrow(Cursor::new(bytes.to_vec()));
+        for k in (0..arrow.len()).step_by(131) {
+            assert!(read_arrow(&arrow[..k]).is_err());
+        }
+        for k in (0..parquet.len()).step_by(131) {
+            assert!(read_parquet(&parquet[..k]).is_err());
+        }
+        // A changed byte may only change a value. There must be no panic, and
+        // no attempt to reserve as much memory as a wrong length asks for.
+        let changed = |bytes: &[u8], k: usize, mask: u8| {
+            let mut bytes = bytes.to_vec();
+            bytes[k] ^= mask;
+            bytes
+        };
+        for mask in [0x01, 0x80, 0xff] {
+            for k in (0..arrow.len()).rev().step_by(3).take(3000) {
+                let _ = read_arrow(&changed(&arrow, k, mask));
+            }
+            for k in (0..parquet.len()).rev().step_by(7).take(800) {
+                let _ = read_parquet(&changed(&parquet, k, mask));
+            }
         }
     }
+}
+
+#[test]
+fn a_variable_called_time_cannot_be_mixed_up_with_the_times() {
+    let mut kit = Kit::new();
+    let id = kit.add("Clock", |c| {
+        let (time, y) = (c.variable("time", "1")?, c.variable("y", "1")?);
+        c.equation(time, 3.0)?;
+        c.equation(y, 4.0)
+    });
+    let mut run = kit.simulator_with(id, Settings::default());
+    let mut results = Recording::default().attach(&mut run).unwrap();
+    results.advance(&mut run, 1.0).unwrap();
+    let error = results.write_csv(Vec::new(), ExportUnits::Si).unwrap_err().to_string();
+    assert!(error.contains("the variable `time` has the same name"), "{error}");
+    let others = Recording::new(Selection::all().without(&["time"]));
+    let mut results = others.attach(&mut run).unwrap();
+    results.advance(&mut run, 2.0).unwrap();
+    results.write_csv(Vec::new(), ExportUnits::Si).unwrap();
 }

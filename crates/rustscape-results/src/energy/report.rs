@@ -65,6 +65,8 @@ impl EnergyAccount {
 /// The energy accounts of all components with ports.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnergyReport {
+    /// The name of the model.
+    pub model: String,
     /// One account for each component that has a port of its own which carries
     /// power, sorted by name.
     pub accounts: Vec<EnergyAccount>,
@@ -85,13 +87,30 @@ impl EnergyReport {
         })
     }
 
-    /// The sum of the accounts of a component and everything inside it.
-    #[must_use]
-    pub fn within(&self, component: &str) -> EnergyAccount {
-        self.sum(component, |name| {
+    /// The sum of the accounts of a component and everything inside it. The
+    /// name of the model stands for all components.
+    ///
+    /// # Errors
+    ///
+    /// Fails if neither it nor anything inside it has a port that carries power.
+    pub fn within(&self, component: &str) -> Result<EnergyAccount, Diagnostic> {
+        if component == self.model {
+            return Ok(self.sum(component, |_| true));
+        }
+        let inside = |name: &str| {
             name.strip_prefix(component)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-        })
+        };
+        if !self.accounts.iter().any(|account| inside(&account.component)) {
+            let names = self.accounts.iter().map(|account| account.component.as_str());
+            // Each name also contains those of all components around it.
+            let known = names.flat_map(|name| {
+                let ends = name.match_indices('.').map(|(end, _)| end).chain([name.len()]);
+                ends.map(move |end| &name[..end])
+            });
+            return Err(unknown("no port carries power into", component, known));
+        }
+        Ok(self.sum(component, inside))
     }
 
     /// The sum of all accounts. Energy is conserved, so `absorbed` is zero and

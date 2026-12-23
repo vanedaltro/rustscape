@@ -17,6 +17,7 @@ mod split;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use rustscape_compile::CompiledModel;
 use rustscape_ir::{ComponentId, Diagnostic, ExprId, Library, Origin};
@@ -51,7 +52,7 @@ enum Slot {
     Mismatch,
 }
 
-/// Number of slots.
+/// Number of slots. After those of all components follows the mark of the meter.
 const SLOTS: usize = 8;
 
 type Function = Arc<dyn Fn(&[f64]) -> f64 + Send + Sync>;
@@ -90,11 +91,19 @@ struct Part {
 /// energy is reported as unresolved.
 #[derive(Clone)]
 pub struct EnergyMeter {
+    /// Tells the totals of this meter from those of others.
+    mark: f64,
     /// The name of the model, which stands for the outermost component.
     model: String,
     names: Arc<BTreeMap<String, usize>>,
     parts: Vec<Part>,
     left_out: Vec<LeftOut>,
+}
+
+/// A number that no other meter has.
+fn new_mark() -> f64 {
+    static COUNT: AtomicU32 = AtomicU32::new(1);
+    f64::from(COUNT.fetch_add(1, Ordering::Relaxed))
 }
 
 impl EnergyMeter {
@@ -122,6 +131,7 @@ impl EnergyMeter {
         });
         let names = (0..model.symbol_count()).map(|k| (model.name(model.symbol_at(k)), k));
         Self {
+            mark: new_mark(),
             model: source.name.clone(),
             names: Arc::new(names.collect()),
             parts: parts.collect(),
@@ -142,7 +152,7 @@ impl EnergyMeter {
     /// Declares the energy in joules that a component stores, as a function of
     /// some variables in SI units. It is used instead of what the equations
     /// say. Sudden changes at events are not counted as stored energy, because
-    /// no power can explain them.
+    /// no power can explain them. The meter must be attached after this.
     ///
     /// # Errors
     ///
@@ -156,12 +166,14 @@ impl EnergyMeter {
     ) -> Result<(), Diagnostic> {
         let rule = self.rule(variables, Arc::new(energy))?;
         self.part(component)?.stored = Some(rule);
+        self.mark = new_mark();
         Ok(())
     }
 
     /// Declares the power in watts that a component dissipates, as a function
     /// of some variables in SI units. Reports then compare it with what is
-    /// missing from the energy that the component received.
+    /// missing from the energy that the component received. The meter must be
+    /// attached after this.
     ///
     /// # Errors
     ///
@@ -174,6 +186,7 @@ impl EnergyMeter {
     ) -> Result<(), Diagnostic> {
         let rule = self.rule(variables, Arc::new(power))?;
         self.part(component)?.lost = Some(rule);
+        self.mark = new_mark();
         Ok(())
     }
 
@@ -212,13 +225,17 @@ impl EnergyMeter {
         if !same {
             return Err(error("the energy meter was made for another model"));
         }
-        let parts = self.parts.clone();
+        let (parts, own) = (self.parts.clone(), self.mark);
         let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
             for (part, totals) in parts.iter().zip(totals.as_chunks_mut::<SLOTS>().0) {
                 part.add(samples, totals);
             }
+            if let Some(mark) = totals.last_mut() {
+                // Totals of another meter can come from a snapshot.
+                *mark = if *mark == 0.0 || *mark == own { own } else { f64::NAN };
+            }
         };
-        simulator.set_tally(SLOTS * self.parts.len(), Arc::new(tally));
+        simulator.set_tally(SLOTS * self.parts.len() + 1, Arc::new(tally));
         Ok(())
     }
 
@@ -226,15 +243,18 @@ impl EnergyMeter {
     ///
     /// # Errors
     ///
-    /// Fails if this meter is not attached to the simulator.
+    /// Fails if this meter is not attached to the simulator, or got another
+    /// declaration since then.
     pub fn report(&self, simulator: &Simulator) -> Result<EnergyReport, Diagnostic> {
         let totals = simulator.totals();
-        if totals.len() != SLOTS * self.parts.len() {
-            return Err(error("this energy meter is not attached to the simulator"));
+        let own = |mark: &f64| *mark == 0.0 || *mark == self.mark;
+        if totals.len() != SLOTS * self.parts.len() + 1 || !totals.last().is_some_and(own) {
+            return Err(error("this energy meter is not attached to the simulator")
+                .help("attach it before the run, after all declarations"));
         }
         let accounts = self.parts.iter().zip(totals.as_chunks::<SLOTS>().0);
         let accounts = accounts.map(|(part, totals)| part.account(&self.model, totals)).collect();
-        Ok(EnergyReport { accounts, left_out: self.left_out.clone() })
+        Ok(EnergyReport { model: self.model.clone(), accounts, left_out: self.left_out.clone() })
     }
 }
 
@@ -252,7 +272,8 @@ impl Part {
     /// Adds one step to the totals of this component.
     fn add(&self, samples: &[Sample], totals: &mut [f64; SLOTS]) {
         let (mut absorbed, mut exchanged, mut stored, mut declared) = (0.0, 0.0, 0.0, 0.0);
-        for sample in samples.iter().filter(|sample| sample.weight > 0.0) {
+        let inner = samples.iter().filter(|sample| sample.weight > 0.0);
+        for (position, sample) in inner.enumerate() {
             let powers = self.flows.iter().map(|flow| flow.power(sample.values));
             let (power, size) = powers.fold((0.0, 0.0), |(sum, size), p| (sum + p, size + p.abs()));
             absorbed += sample.weight * power;
@@ -265,10 +286,13 @@ impl Part {
             }
             match &*self.split {
                 Split::Memoryless => {}
-                Split::Reversible(reversal) => match reversal.power(sample) {
-                    Some(reversed) => stored += sample.weight * f64::midpoint(power, -reversed),
-                    None => totals[Slot::Unknown as usize] += 1.0,
-                },
+                // Once in each step is often enough for the costly check.
+                Split::Reversible(reversal) => {
+                    match reversal.stored(sample, power, position == 0) {
+                        Some(power) => stored += sample.weight * power,
+                        None => totals[Slot::Unknown as usize] += 1.0,
+                    }
+                }
                 Split::Unknown => totals[Slot::Unknown as usize] += 1.0,
             }
         }

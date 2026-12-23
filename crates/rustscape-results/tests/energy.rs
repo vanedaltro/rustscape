@@ -237,7 +237,7 @@ fn the_accounts_of_a_motor_drive_close() {
     account(&report, "motor.bearing", [0.0, 0.0, b * turn], allowed);
     account(&report, "load", [0.0, 0.0, 1e-3 * turn], allowed);
     close(report.imbalance(), 0.0, 1e-9);
-    let motor = report.within("motor");
+    let motor = report.within("motor").unwrap();
     close(motor.stored, coil + rotor, allowed);
     close(motor.dissipated, r * heat + b * turn, allowed);
 
@@ -520,7 +520,7 @@ fn accounts_go_through_events_and_snapshots() {
         // 10 W for 1 ms, then nothing.
         let report = meter.report(&run).unwrap();
         account(&report, "battery", [10e-3, 0.0, 0.0], 1e-8);
-        close(report.within("load").dissipated, 10e-3, 1e-8);
+        close(report.within("load").unwrap().dissipated, 10e-3, 1e-8);
         run.restore(&snapshot).unwrap();
     }
     let mut other = kit.simulator(circuit, 1e-8);
@@ -566,4 +566,179 @@ fn the_energy_is_as_accurate_as_the_steps() {
         let observed = (error(method, 50.0) / error(method, 200.0)).log2() / 2.0;
         assert!(observed > order - 0.3, "{method:?}: order {observed}");
     }
+}
+
+/// A mass of 2 kg that moves freely with a small friction outside. `force`
+/// gets position and speed; the position is 0.3 m at the start, the speed
+/// 1 m/s. Returns its account after 0.2 s with position and speed then.
+fn moving_body(
+    position_first: bool,
+    force: impl Fn(&Expr, &Expr) -> Expr,
+) -> (rustscape_results::EnergyAccount, f64, f64) {
+    let mut kit = Kit::new();
+    let moving = kit.translational;
+    let body = kit.add("Body", |c| {
+        let p = c.node("p", moving)?;
+        let f = c.branch("f", "f", p, None)?;
+        let early = if position_first { Some(c.variable("x", "m")?) } else { None };
+        let v = c.variable("v", "m/s")?;
+        let x = early.map_or_else(|| c.variable("x", "m"), Ok)?;
+        c.initial(&x, q(0.3, "m"), Priority::High)?;
+        c.initial(&v, q(1.0, "m/s"), Priority::High)?;
+        c.equation(&v, c.across(p, "v")?)?;
+        c.equation(x.der(), &v)?;
+        c.equation(f, q(2.0, "kg") * v.der() + force(&x, &v))
+    });
+    let friction = kit.add("Friction", |c| {
+        let p = c.node("p", moving)?;
+        let f = c.branch("f", "f", p, None)?;
+        c.equation(f, q(0.1, "N*s/m") * c.across(p, "v")?)
+    });
+    let parts = [("body", body), ("friction", friction)];
+    let id = kit.assemble("Ride", &parts, &["body.p friction.p"]);
+    let mut run = kit.simulator(id, 1e-9);
+    let report = measure(&mut run, 0.2);
+    let account = report.account("body").unwrap().clone();
+    (account, run.value("body.x").unwrap(), run.value("body.v").unwrap())
+}
+
+#[test]
+fn gravity_is_stored_whatever_is_declared_first() {
+    for position_first in [true, false] {
+        let (body, x, v) = moving_body(position_first, |_, _| q(9.0, "N"));
+        assert!(body.resolved);
+        close(body.stored, v * v - 1.0 + 9.0 * (x - 0.3), 1e-7);
+        close(body.lost + body.gained, 0.0, 1e-7);
+        // A force that is an even function of the position.
+        let cosine = |x: &Expr, _: &Expr| q(9.0, "N") * (x * q(1.0, "1/m")).apply(UnaryOp::Cos);
+        let (body, x, v) = moving_body(position_first, cosine);
+        assert!(body.resolved);
+        close(body.stored, v * v - 1.0 + 9.0 * (x.sin() - 0.3_f64.sin()), 1e-7);
+    }
+}
+
+#[test]
+fn a_loss_that_ignores_the_direction_is_not_taken_for_storage() {
+    for position_first in [true, false] {
+        let drag = |_: &Expr, v: &Expr| q(3.0, "N*s^2/m^2") * (v * v);
+        let (body, ..) = moving_body(position_first, drag);
+        assert!(!body.resolved && body.stored == 0.0, "{body:?}");
+        close(body.unresolved, body.absorbed, 0.0);
+        // Written with the direction, it is a loss.
+        let drag = |_: &Expr, v: &Expr| q(3.0, "N*s^2/m^2") * (v * v.clone().apply(UnaryOp::Abs));
+        let (body, _, v) = moving_body(position_first, drag);
+        assert!(body.resolved && body.dissipated > 0.1);
+        close(body.stored, v * v - 1.0, 1e-7);
+    }
+}
+
+#[test]
+fn a_magnet_whose_inductance_depends_on_position_is_resolved() {
+    // Flux (20 mH - 1 H/m x) i, pulled by a spring and a damper outside.
+    let mut kit = Kit::new();
+    let (electrical, moving) = (kit.electrical, kit.translational);
+    let magnet = kit.add("Magnet", |c| {
+        let (p, rod) = (c.node("p", electrical)?, c.node("rod", moving)?);
+        let i = c.branch("i", "i", p, None)?;
+        let f = c.branch("f", "f", rod, None)?;
+        let x = c.variable("x", "m")?;
+        c.initial(&x, q(0.0, "m"), Priority::High)?;
+        c.initial(&i, q(0.0, "A"), Priority::High)?;
+        let v = c.across(rod, "v")?;
+        c.equation(x.der(), &v)?;
+        let inductance = q(0.02, "H") - q(1.0, "H/m") * &x;
+        let motion = q(1.0, "H/m") * &v * &i;
+        c.equation(c.across(p, "v")?, inductance * i.der() - motion + q(2.0, "Ohm") * &i)?;
+        c.equation(f, q(0.5, "H/m") * &i * &i + q(100.0, "N/m") * x + q(5.0, "N*s/m") * v)
+    });
+    let source = kit.add("Source", |c| {
+        let p = c.node("p", electrical)?;
+        c.branch("i", "i", p, None)?;
+        c.equation(c.across(p, "v")?, q(1.0, "V"))
+    });
+    let body = kit.add("Mass", |c| {
+        let p = c.node("p", moving)?;
+        let f = c.branch("f", "f", p, None)?;
+        let v = c.variable("v", "m/s")?;
+        c.initial(&v, q(0.0, "m/s"), Priority::High)?;
+        c.equation(&v, c.across(p, "v")?)?;
+        c.equation(f, q(0.1, "kg") * v.der())
+    });
+    let parts = [("magnet", magnet), ("source", source), ("mass", body)];
+    let id = kit.assemble("Valve", &parts, &["magnet.p source.p", "magnet.rod mass.p"]);
+    let mut run = kit.simulator(id, 1e-9);
+    let report = measure(&mut run, 0.05);
+    let (x, i) = (run.value("magnet.x").unwrap(), run.value("magnet.i").unwrap());
+    let magnet = report.account("magnet").unwrap();
+    assert!(magnet.resolved && x < 0.0);
+    close(magnet.stored, 0.5 * (0.02 - x) * i * i + 50.0 * x * x, 1e-8);
+    assert!(magnet.gained < 1e-9 && magnet.dissipated > 1e-3);
+}
+
+#[test]
+fn a_declaration_that_is_not_a_number_fails_the_audit() {
+    let mut kit = Kit::new();
+    let r = kit.resistor(100.0);
+    let circuit = series(&mut kit, 5.0, &[("r", r)]);
+    let audit = || Audit::new(&kit.library, circuit).source("battery");
+    let message = text(&audit().stores("r", &[], |_| f64::NAN).run(0.1).unwrap_err());
+    assert!(message.contains("`r` is not finite"), "{message}");
+    let message = text(&audit().dissipates("r", &[], |_| f64::NAN).run(0.1).unwrap_err());
+    assert!(message.contains("differs from the declared loss"), "{message}");
+}
+
+#[test]
+fn an_audit_without_any_power_is_an_error() {
+    let mut kit = Kit::new();
+    let heat = domain(&mut kit.library, "heat", ["T", "K"], ["Q", "W"]);
+    let source = kit.add("Source", |c| {
+        let p = c.node("p", heat)?;
+        c.branch("flow", "Q", p, None)?;
+        c.equation(c.across(p, "T")?, q(300.0, "K"))
+    });
+    let id = kit.assemble("Oven", &[("source", source)], &[]);
+    let message = text(&Audit::new(&kit.library, id).run(1.0).unwrap_err());
+    assert!(message.contains("nothing was checked"), "{message}");
+    assert!(message.contains("domain `heat`"), "{message}");
+}
+
+#[test]
+fn a_report_needs_the_meter_that_measured() {
+    let mut kit = Kit::new();
+    let r = kit.resistor(1.0);
+    let circuit = series(&mut kit, 1.0, &[("r", r)]);
+    let mut run = kit.simulator(circuit, 1e-8);
+    let mut meter = EnergyMeter::new(run.model());
+    let other = meter.clone();
+    meter.attach(&mut run).unwrap();
+    meter.dissipates("r", &["r.flow"], |x| 5.0 * x[0]).unwrap();
+    run.advance(1.0).unwrap();
+    // The declaration came too late to be compared with anything.
+    let error = meter.report(&run).unwrap_err();
+    assert!(error.to_string().contains("not attached"), "{error}");
+    assert!(other.report(&run).is_ok());
+
+    // Totals of another meter do not come back with a snapshot.
+    let snapshot = run.snapshot();
+    meter.attach(&mut run).unwrap();
+    run.restore(&snapshot).unwrap();
+    assert!(meter.report(&run).is_err());
+    run.advance(2.0).unwrap();
+    assert!(meter.report(&run).is_err());
+}
+
+#[test]
+fn a_subsystem_must_exist() {
+    let mut kit = Kit::new();
+    let circuit = switched(&mut kit);
+    let report = measure(&mut kit.simulator(circuit, 1e-8), 0.5e-3);
+    close(report.within("load").unwrap().dissipated, 5e-3, 1e-8);
+    assert_eq!(report.within("load.a").unwrap().dissipated, report.accounts[2].dissipated);
+    let error = report.within("laod.a").unwrap_err().to_string();
+    assert!(error.contains("no port carries power into `laod.a`"), "{error}");
+    let error = report.within("lod").unwrap_err().to_string();
+    assert!(error.contains("did you mean `load`?"), "{error}");
+    // The name of the model stands for everything.
+    let whole = report.within("Switched").unwrap();
+    assert_eq!(whole.exchanged.to_bits(), report.total().exchanged.to_bits());
 }
