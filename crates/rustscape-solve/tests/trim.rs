@@ -125,3 +125,27 @@ fn a_mode_that_depends_on_a_free_parameter_is_found() {
     close(run.parameter("u").unwrap(), 2.0, 1e-12);
     close(run.value("y").unwrap(), 11.0, 1e-9);
 }
+
+#[test]
+fn a_poor_first_value_of_a_parameter_does_not_spoil_the_result() {
+    let model = |first: f64| {
+        single(move |c| {
+            let p = c.parameter("p", first, "1")?;
+            let (x, y) = (c.variable("x", "1")?, c.variable("y", "1")?);
+            c.equation(&x, p.clone().apply(rustscape_ir::UnaryOp::Exp) + 0.01 * &y)?;
+            c.equation(y, 3.0 * p + x.pow(2.0))
+        })
+    };
+    // The values that belong to p = 2, by iterating y = 6 + (e^2 + y / 100)^2.
+    let mut y: f64 = 6.0;
+    for _ in 0..200 {
+        y = 6.0 + (2.0_f64.exp() + 0.01 * y).powi(2);
+    }
+    let x = 2.0_f64.exp() + 0.01 * y;
+    for first in [1e-12, 1e-9, 1e-6, 1.0, 5.0] {
+        let mut run = run(&model(first), &["p"]);
+        run.trim(&Trim::default().fix("x", x).free("p")).unwrap();
+        close(run.parameter("p").unwrap(), 2.0, 1e-8);
+        close(run.value("y").unwrap(), y, 1e-6);
+    }
+}

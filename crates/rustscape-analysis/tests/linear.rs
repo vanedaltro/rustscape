@@ -385,3 +385,71 @@ fn unknown_names_and_constant_outputs_are_reported() {
     assert!(message.contains("`held` does not depend on `u`"), "{message}");
     assert!(linear.zeros(7, 0).is_err());
 }
+
+#[test]
+fn paths_that_cancel_leave_nothing() {
+    // Both sides of a balanced bridge, with and without capacitors.
+    for (above, below) in [(3.3, 7.7), (1.1e3, 0.7e3), (0.1, 0.3)] {
+        let model = single(|c| {
+            let u = c.input("u", "V", q(0.0, "V"))?;
+            let mut nodes = Vec::new();
+            for (k, size) in [1.0, 3.0].into_iter().enumerate() {
+                let plain = c.variable(&format!("plain{k}"), "V")?;
+                let slow = c.variable(&format!("slow{k}"), "V")?;
+                let part =
+                    |v: &Expr| (&u - v) / q(size * above, "Ohm") - v / q(size * below, "Ohm");
+                c.equation(part(&plain), q(0.0, "A"))?;
+                c.equation(part(&slow), q(1e-6 / size, "F") * slow.der())?;
+                nodes.push(plain + slow);
+            }
+            let across = c.variable("across", "V")?;
+            c.equation(across, &nodes[0] - &nodes[1])
+        });
+        let point = operating_point(&experiment(&model, &[])).unwrap();
+        let linear = linearise(&point.run, &["u"], &["across"]).unwrap();
+        let space = linear.state_space().unwrap_or_else(|errors| panic!("{}", text(&errors)));
+        assert_eq!((space.states.len(), space.d[(0, 0)]), (2, 0.0));
+        let pole = -(1.0 / above + 1.0 / below) * 1e6;
+        linear.poles().unwrap().iter().for_each(|own| near(own.re, pole, 1e-12));
+        let message = text(&linear.zeros(0, 0).unwrap_err());
+        assert!(message.contains("`across` does not depend on `u`"), "{message}");
+    }
+}
+
+#[test]
+fn a_kink_that_matters_in_one_equation_only_is_reported() {
+    let model = single(|c| {
+        let (u, w) = (c.input("u", "1", 0.0)?, c.input("w", "1", 0.0)?);
+        let (first, second) = (c.variable("first", "1")?, c.variable("second", "1")?);
+        let size = u.apply(UnaryOp::Abs);
+        c.equation(first, w * &size)?;
+        c.equation(second, size)
+    });
+    let point = operating_point(&experiment(&model, &[])).unwrap();
+    let linear = linearise(&point.run, &["u"], &["second"]).unwrap();
+    assert!(text(&linear.warnings).contains("`abs(u)`"), "{}", text(&linear.warnings));
+}
+
+#[test]
+fn points_without_a_linear_model_are_refused() {
+    let model = single(|c| {
+        let u = c.input("u", "1", 0.0)?;
+        let p = c.parameter("p", 1.0, "1")?;
+        let y = c.variable("y", "1")?;
+        c.equation(y, p * u.apply(UnaryOp::Sqrt))
+    });
+    let base = experiment(&model, &["p"]);
+    let point = operating_point(&base).unwrap();
+    let message = text(&linearise(&point.run, &["u"], &["y"]).unwrap_err());
+    assert!(message.contains("no finite slope") && message.contains("sqrt(u)"), "{message}");
+    // Another input is not concerned.
+    let linear = linearise(&point.run, &["p"], &["y"]).unwrap();
+    assert_eq!(linear.state_space().unwrap().d[(0, 0)], 0.0);
+    // Values that do not belong to the parameters would be mixed up.
+    let mut run = operating_point(&base.with("u", 4.0)).unwrap().run;
+    run.set_parameter("p", 3.0).unwrap();
+    let message = text(&linearise(&run, &["u"], &["y"]).unwrap_err());
+    assert!(message.contains("has not gone on since"), "{message}");
+    run.advance(1e-3).unwrap();
+    near(linearise(&run, &["u"], &["y"]).unwrap().state_space().unwrap().d[(0, 0)], 0.75, 1e-12);
+}

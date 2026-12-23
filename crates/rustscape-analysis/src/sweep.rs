@@ -58,10 +58,14 @@ impl Stop {
 /// Is told how many samples are finished, and how many there are.
 pub type Progress = Arc<dyn Fn(usize, usize) + Send + Sync>;
 
+/// The most threads of one study. Systems refuse to start very many.
+pub const MOST_THREADS: usize = 256;
+
 /// How a study is computed. None of this changes its results.
 #[derive(Clone, Default)]
 pub struct SweepOptions {
-    /// Number of threads, or zero for one on each processor.
+    /// Number of threads, or zero for one on each processor. No more than
+    /// [`MOST_THREADS`] are used.
     pub threads: usize,
     /// Called after each sample, by one thread at a time.
     pub progress: Option<Progress>,
@@ -164,7 +168,7 @@ pub fn sweep_with<T: Send>(
     let count = design.len();
     let available = || thread::available_parallelism().map_or(1, usize::from);
     let threads = if options.threads == 0 { available() } else { options.threads };
-    let threads = threads.clamp(1, count.max(1));
+    let threads = threads.clamp(1, count.clamp(1, MOST_THREADS));
     let (next, finished) = (AtomicUsize::new(0), Mutex::new(0));
     let work = |thread: usize| {
         let mut own = Vec::new();

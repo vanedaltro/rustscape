@@ -201,6 +201,8 @@ pub struct Snapshot {
     past: Vec<Buffer>,
     /// The results this belongs to, with their numbers of rows and changes.
     recording: (Arc<()>, usize, usize),
+    /// What sensitivities were followed.
+    followed: Vec<String>,
 }
 
 /// Runs a compiled model.
@@ -473,7 +475,13 @@ impl Simulator {
         let past = self.delays.buffers.clone();
         let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
         let recording = (Arc::clone(&self.recording), rows, changes);
-        Snapshot { model: Arc::clone(&self.model), state: self.state.clone(), past, recording }
+        Snapshot {
+            model: Arc::clone(&self.model),
+            state: self.state.clone(),
+            past,
+            recording,
+            followed: self.followed(),
+        }
     }
 
     /// Returns to a saved state, also one of another simulator of the same
@@ -486,7 +494,7 @@ impl Simulator {
         if !Arc::ptr_eq(&self.model, &snapshot.model) {
             return Err(vec![error("this snapshot belongs to another model")]);
         }
-        if snapshot.state.started && snapshot.state.slopes.len() != self.variations.len() {
+        if snapshot.state.started && snapshot.followed != self.followed() {
             return Err(vec![error("this snapshot belongs to a run with other sensitivities")]);
         }
         if let Some(system) = &snapshot.state.system {

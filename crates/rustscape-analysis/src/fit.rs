@@ -192,11 +192,13 @@ impl fmt::Display for Fit {
 }
 
 /// The differences at one point of the search, with their derivatives by the
-/// parameters, each in units of its typical size.
+/// parameters.
 struct Evaluation {
     errors: Vec<f64>,
     columns: Vec<Vec<f64>>,
     residuals: Vec<Residual>,
+    /// What to know about the runs.
+    warnings: Vec<Diagnostic>,
     /// The size of the computed values, on the scale of the differences.
     extent: f64,
 }
@@ -212,8 +214,12 @@ struct Search<'a> {
     names: Vec<&'a str>,
     channels: Vec<Channel>,
     bounds: Vec<(f64, f64)>,
-    /// Typical size of each parameter.
+    /// Typical size of each parameter, from its first guess.
     sizes: Vec<f64>,
+    /// How strongly the differences react to each parameter: the largest length
+    /// of its column so far (Moré 1978). Steps are measured in its reciprocal,
+    /// so they do not depend on how good the first guesses are.
+    strengths: Vec<f64>,
     evaluations: usize,
 }
 
@@ -240,7 +246,8 @@ pub fn fit(trials: &[Trial], unknowns: &[Unknown], options: &FitOptions) -> Outc
     let mut damping: Option<f64> = None;
     let mut growth = 2.0;
     let mut converged = false;
-    // Whether the last step led to parameters with which a trial fails.
+    // Whether steps are short because longer ones led to parameters with which
+    // a trial fails.
     let mut blocked = false;
     while search.evaluations < options.evaluations {
         // Differences as small as the errors of the simulation say nothing.
@@ -248,24 +255,25 @@ pub fn fit(trials: &[Trial], unknowns: &[Unknown], options: &FitOptions) -> Outc
             converged = true;
             break;
         }
+        search.strengthen(&now);
         let moving = search.moving(&values, &now);
-        let parts = decompose(moving.iter().map(|k| now.columns[*k].clone()).collect());
-        let largest = parts.sizes.first().copied().unwrap_or(0.0).powi(2);
+        let largest = search.parts(&now, &moving).sizes.first().map_or(0.0, |size| size.powi(2));
         if largest == 0.0 {
             converged = true;
             break;
         }
         let own = *damping.get_or_insert(1e-3 * largest);
-        let next = search.step(&values, &now, (&moving, &parts), own);
-        let expected = now.sum() - search.predicted(&values, &next, &now);
+        let next = search.step(&values, &now, moving, own);
+        let expected = now.sum() - predicted(&values, &next, &now);
         if expected <= options.tolerance * now.sum() && own <= 1e-2 * largest
-            || search.distance(&values, &next) <= options.tolerance
+            || distance(&values, &next) <= options.tolerance
+            || own > MOST_DAMPING * largest
         {
             converged = !blocked;
             break;
         }
         let trial = search.evaluate(&next);
-        blocked = trial.is_err();
+        blocked = trial.is_err() || blocked && own > 1e-2 * largest;
         let gain = trial.as_ref().map_or(-1.0, |trial| (now.sum() - trial.sum()) / expected);
         match trial {
             Ok(trial) if gain > 1e-4 => {
@@ -280,6 +288,28 @@ pub fn fit(trials: &[Trial], unknowns: &[Unknown], options: &FitOptions) -> Outc
         }
     }
     Ok(search.finish(&values, now, converged, precision, options))
+}
+
+/// With more damping than this, relative to the size of the equations, steps
+/// change nothing that could be measured.
+const MOST_DAMPING: f64 = 1e16;
+
+/// The largest change of a parameter relative to its value.
+fn distance(values: &[f64], next: &[f64]) -> f64 {
+    let relative = |(a, b): (&f64, &f64)| {
+        if a.to_bits() == b.to_bits() { 0.0 } else { (b - a).abs() / a.abs().max(b.abs()) }
+    };
+    values.iter().zip(next).map(relative).fold(0.0, f64::max)
+}
+
+/// The sum of squares that a linear model expects.
+fn predicted(values: &[f64], next: &[f64], now: &Evaluation) -> f64 {
+    let mut errors = now.errors.clone();
+    for (k, column) in now.columns.iter().enumerate() {
+        let change = next[k] - values[k];
+        errors.iter_mut().zip(column).for_each(|(error, slope)| *error += slope * change);
+    }
+    dot(&errors, &errors)
 }
 
 /// Checks everything and finds where to begin.
@@ -343,6 +373,7 @@ fn prepare<'a>(
         channels,
         bounds: unknowns.iter().map(|own| own.bounds).collect(),
         sizes,
+        strengths: vec![0.0; unknowns.len()],
         evaluations: 0,
     };
     Ok((search, values))
@@ -356,6 +387,7 @@ impl Search<'_> {
             errors: Vec::new(),
             columns: vec![Vec::new(); self.names.len()],
             residuals: Vec::new(),
+            warnings: Vec::new(),
             extent: 0.0,
         };
         for (position, Trial { experiment, measurements }) in self.trials.iter().enumerate() {
@@ -368,6 +400,11 @@ impl Search<'_> {
             times.dedup();
             let outputs: Vec<&str> = measurements.iter().map(|own| own.output.as_str()).collect();
             let found = sensitivities(&experiment, &outputs, &self.names, &times)?;
+            for warning in found.warnings {
+                if !result.warnings.contains(&warning) {
+                    result.warnings.push(warning);
+                }
+            }
             for (row, measurement) in measurements.iter().enumerate() {
                 let scale = measurement.scale();
                 for &(time, measured) in &measurement.points {
@@ -376,7 +413,7 @@ impl Search<'_> {
                     result.errors.push((computed - measured) / scale);
                     result.extent = result.extent.hypot(computed / scale);
                     for (k, column) in result.columns.iter_mut().enumerate() {
-                        column.push(found.slopes[at][(row, k)] * self.sizes[k] / scale);
+                        column.push(found.slopes[at][(row, k)] / scale);
                     }
                     let own =
                         Residual { trial: position, measurement: row, time, measured, computed };
@@ -402,56 +439,88 @@ impl Search<'_> {
         (0..values.len()).filter(is_free).collect()
     }
 
+    /// Notes how strongly the differences react to each parameter.
+    fn strengthen(&mut self, now: &Evaluation) {
+        for (strength, column) in self.strengths.iter_mut().zip(&now.columns) {
+            *strength = strength.max(dot(column, column).sqrt());
+        }
+    }
+
+    /// What one unit of a step means for a parameter.
+    fn unit(&self, k: usize) -> f64 {
+        if self.strengths[k] > 0.0 { self.strengths[k].recip() } else { self.sizes[k] }
+    }
+
+    /// The columns of some parameters, each in its unit, as a product.
+    fn parts(&self, now: &Evaluation, moving: &[usize]) -> Decomposition {
+        let column = |k: &usize| now.columns[*k].iter().map(|v| v * self.unit(*k)).collect();
+        decompose(moving.iter().map(column).collect())
+    }
+
     /// The next values for a damping. Without damping, the step leads to the
     /// minimum of a linear model; with much, it is short and downhill.
+    ///
+    /// A parameter that meets a bound on the way stays there, and the others
+    /// look for their minimum again. The linear model improves in each part of
+    /// the way.
     fn step(
         &self,
         values: &[f64],
         now: &Evaluation,
-        (moving, parts): (&[usize], &Decomposition),
+        mut moving: Vec<usize>,
         damping: f64,
     ) -> Vec<f64> {
         let mut next = values.to_vec();
-        for ((size, left), right) in parts.sizes.iter().zip(&parts.left).zip(&parts.right) {
-            if *size == 0.0 {
-                continue;
+        while !moving.is_empty() {
+            // What is left when only the parameters that met a bound change.
+            let mut errors = now.errors.clone();
+            for k in (0..values.len()).filter(|k| !moving.contains(k)) {
+                let change = next[k] - values[k];
+                errors.iter_mut().zip(&now.columns[k]).for_each(|(e, slope)| *e += slope * change);
             }
-            let length = -dot(left, &now.errors) * size / (size * size + damping);
-            for (k, part) in moving.iter().zip(right) {
-                next[*k] += length * part * self.sizes[*k];
+            let parts = self.parts(now, &moving);
+            let mut goal: Vec<f64> = moving.iter().map(|k| values[*k]).collect();
+            for ((size, left), right) in parts.sizes.iter().zip(&parts.left).zip(&parts.right) {
+                if *size == 0.0 {
+                    continue;
+                }
+                let length = -dot(left, &errors) * size / (size * size + damping);
+                for ((goal, k), part) in goal.iter_mut().zip(&moving).zip(right) {
+                    *goal += length * part * self.unit(*k);
+                }
             }
-        }
-        for (value, (low, high)) in next.iter_mut().zip(&self.bounds) {
-            *value = value.max(*low).min(*high);
+            // The part of the way to the first bound.
+            let mut first: Option<(f64, usize, f64)> = None;
+            for (at, (k, goal)) in moving.iter().zip(&goal).enumerate() {
+                let bound = goal.max(self.bounds[*k].0).min(self.bounds[*k].1);
+                if bound.to_bits() != goal.to_bits() {
+                    let part = ((bound - next[*k]) / (goal - next[*k])).clamp(0.0, 1.0);
+                    if first.is_none_or(|(least, ..)| part < least) {
+                        first = Some((part, at, bound));
+                    }
+                }
+            }
+            let part = first.map_or(1.0, |(part, ..)| part);
+            for (k, goal) in moving.iter().zip(&goal) {
+                let (low, high) = self.bounds[*k];
+                let there = if part < 1.0 { next[*k] + part * (goal - next[*k]) } else { *goal };
+                next[*k] = there.max(low).min(high);
+            }
+            let Some((_, at, bound)) = first else { break };
+            next[moving.remove(at)] = bound;
         }
         next
-    }
-
-    /// The sum of squares that a linear model expects.
-    fn predicted(&self, values: &[f64], next: &[f64], now: &Evaluation) -> f64 {
-        let mut errors = now.errors.clone();
-        for (k, column) in now.columns.iter().enumerate() {
-            let change = (next[k] - values[k]) / self.sizes[k];
-            errors.iter_mut().zip(column).for_each(|(error, slope)| *error += slope * change);
-        }
-        dot(&errors, &errors)
-    }
-
-    /// The largest change of a parameter relative to its size.
-    fn distance(&self, values: &[f64], next: &[f64]) -> f64 {
-        let own = values.iter().zip(next).zip(&self.sizes);
-        own.fold(0.0, |most, ((a, b), size)| most.max((b - a).abs() / size))
     }
 
     fn finish(
         &self,
         values: &[f64],
-        now: Evaluation,
+        mut now: Evaluation,
         converged: bool,
         precision: f64,
         options: &FitOptions,
     ) -> Fit {
-        let mut warnings = Vec::new();
+        let mut warnings = std::mem::take(&mut now.warnings);
         if !converged {
             let text = format!("the search was stopped after {} evaluations", self.evaluations);
             warnings.push(warning(text).help(
@@ -465,7 +534,7 @@ impl Search<'_> {
             let text = format!("`{}` ended at its bound {}", self.names[k], values[k]);
             warnings.push(warning(text).help("the measurements may ask for a value beyond it"));
         }
-        let (determined, mut others) = self.determined(&now, &moving, precision);
+        let (determined, mut others) = self.determined(values, &now, &moving, precision);
         warnings.append(&mut others);
 
         // Each singular value tells how well one combination is known.
@@ -476,9 +545,9 @@ impl Search<'_> {
         if freedom > 0 {
             #[allow(clippy::cast_precision_loss)]
             let variance = sum_of_squares / freedom as f64;
-            let parts = decompose(determined.iter().map(|k| now.columns[*k].clone()).collect());
+            let parts = self.parts(&now, &determined);
             for (size, right) in parts.sizes.iter().zip(&parts.right) {
-                let part = |(k, part): (&usize, &f64)| (*k, part * self.sizes[*k] / size);
+                let part = |(k, part): (&usize, &f64)| (*k, part * self.unit(*k) / size);
                 let own: Vec<(usize, f64)> = determined.iter().zip(right).map(part).collect();
                 for (row, a) in &own {
                     for (column, b) in &own {
@@ -518,6 +587,7 @@ impl Search<'_> {
     /// others.
     fn determined(
         &self,
+        values: &[f64],
         now: &Evaluation,
         moving: &[usize],
         precision: f64,
@@ -529,7 +599,9 @@ impl Search<'_> {
         let mut open = vec![false; self.names.len()];
         let size = |k: usize| dot(&now.columns[k], &now.columns[k]).sqrt();
         for &k in moving {
-            if size(k) <= limit * now.extent || size(k) == 0.0 {
+            // The influence of a change by the whole value or the first guess.
+            let influence = size(k) * self.sizes[k].max(values[k].abs());
+            if influence <= limit * now.extent || influence == 0.0 {
                 open[k] = true;
                 let text = format!("{} has no influence on the measured values", name(k));
                 warnings.push(warning(text).help("its value is only the first guess"));

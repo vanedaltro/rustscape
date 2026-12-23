@@ -17,6 +17,9 @@ use crate::start::{Problem, Start};
 /// parameters that were solved for.
 const ROUNDS: usize = 20;
 
+/// How close fixed values must be met, relative to their size.
+const HELD: f64 = 1e-6;
+
 /// An input or adjustable parameter to solve for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Free {
@@ -139,8 +142,9 @@ impl Simulator {
             let value = free.guess.unwrap_or_else(|| self.free_value(*target));
             self.set_free(*target, value.max(free.bounds.0).min(free.bounds.1));
         }
+        let fixed = trimming.fixed.clone();
         self.trimming = Some(trimming);
-        let result = self.start_trimmed();
+        let result = self.start_trimmed().and_then(|()| self.check_held(&fixed));
         self.trimming = None;
         if result.is_err() {
             (self.state.inputs, self.state.parameters) = before;
@@ -159,6 +163,36 @@ impl Simulator {
             }
         }
         Err(vec![error("the initial values of discrete variables never settle")])
+    }
+
+    /// Values are solved for within a small part of the typical size of their
+    /// variable. That is not enough for a much smaller one.
+    fn check_held(&mut self, fixed: &[(SymbolId, f64)]) -> Outcome<()> {
+        let (mut errors, mut warnings) = (Vec::new(), Vec::new());
+        for &(id, wanted) in fixed {
+            let found = self.values()[id.index()];
+            let (name, size) = (self.model().name(id), self.model().scaling(id).0);
+            let variable = self.model().symbol_info(id).variable.index();
+            let explain = |severity: Severity, text: String| {
+                Diagnostic::new(severity, text)
+                    .at(&self.model().model().variables[variable].origin, "declared here")
+                    .help(format!("its typical size is {size}; declare one near {wanted}"))
+            };
+            if (found - wanted).abs() > HELD * wanted.abs() && wanted != 0.0 {
+                let text = format!("`{name}` ended at {found} instead of {wanted}");
+                errors.push(explain(Severity::Error, text));
+            } else if wanted != 0.0 && wanted.abs() < HELD * size {
+                let text = format!(
+                    "`{name}` is held at {wanted}, which is so small that other equations may \
+                     not be satisfied precisely"
+                );
+                warnings.push(explain(Severity::Warning, text));
+            }
+        }
+        for warning in warnings {
+            self.warn(warning);
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
     fn free_value(&self, target: Target) -> f64 {
@@ -281,6 +315,12 @@ impl Simulator {
         };
         let mut counted = Vec::new();
         for &(id, value) in &trimming.fixed {
+            // A small value must be met as precisely as a large one.
+            for (symbol, size) in &mut problem.columns {
+                if *symbol == id.index() && value != 0.0 {
+                    *size = size.min(value.abs());
+                }
+            }
             let row = insist(id, value);
             problem.trimmed.fixed.push((row, id));
             // It says where a moving state is.

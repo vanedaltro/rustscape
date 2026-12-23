@@ -299,3 +299,93 @@ fn a_search_that_ends_early_says_so() {
     let found = fit(&[trial], &[Unknown::new("R").from(500.0)], &options).unwrap();
     assert!(!found.converged && found.evaluations == 2);
 }
+
+/// `y = a + b t`.
+fn line(a: f64, scale: f64) -> Model {
+    single(|c| {
+        let (a, b) = (c.parameter("a", a, "1")?, c.parameter("b", 1.0, "1")?);
+        let y = c.variable("y", "1")?;
+        c.equation(y, scale * a + b * Expr::time() / q(1.0, "s"))
+    })
+}
+
+fn fit_line(
+    model: &Model,
+    points: Vec<(f64, f64)>,
+    unknowns: &[Unknown],
+) -> rustscape_analysis::Fit {
+    let trial = Trial {
+        experiment: experiment(model, &["a", "b"]),
+        measurements: vec![Measurement::new("y", points)],
+    };
+    fit(&[trial], unknowns, &FitOptions::default()).unwrap()
+}
+
+#[test]
+fn a_bound_does_not_hide_the_best_values_of_the_others() {
+    // Both parameters do nearly the same, and one of them cannot go where the
+    // data want it.
+    let points: Vec<(f64, f64)> =
+        regular(20, 0.05).into_iter().map(|t| (5.0 + t, 15.0 + t)).collect();
+    let (sum, square) = points
+        .iter()
+        .fold((0.0, 0.0), |(sum, square), (t, y)| (sum + t * (y - 4.0), square + t * t));
+    for (a, b) in [(1.0, 1.0), (3.9, 2.0), (3.9, -20.0), (4.0, 3.0)] {
+        let unknowns = [Unknown::new("a").from(a).within(-100.0, 4.0), Unknown::new("b").from(b)];
+        let found = fit_line(&line(1.0, 1.0), points.clone(), &unknowns);
+        assert!(found.converged && found.parameters[0].is_at_bound, "{found}");
+        assert_eq!(found.value("a"), Some(4.0));
+        near(found.value("b").unwrap(), sum / square, 1e-6);
+    }
+}
+
+#[test]
+fn bad_first_guesses_do_not_end_the_search_early() {
+    let wave = |t: f64| 1e-3 * (77.0 * t).sin();
+    let points: Vec<(f64, f64)> =
+        regular(10, 0.1).into_iter().map(|t| (t, 1.0 + t + wave(t))).collect();
+    let mut last = None;
+    for guess in [1e-7, 1.0, 1e12] {
+        let unknowns = [Unknown::new("a").from(guess), Unknown::new("b")];
+        let found = fit_line(&line(1.0, 1.0), points.clone(), &unknowns);
+        assert!(found.converged && found.warnings.is_empty(), "{found}{}", text(&found.warnings));
+        near(found.value("a").unwrap(), 1.0, 1e-3);
+        let own = found.parameters[0].deviation.unwrap();
+        near(own, last.unwrap_or(own), 1e-3);
+        last = Some(own);
+    }
+    // From nothing to a value that is tiny in its unit.
+    let points = regular(10, 0.1).into_iter().map(|t| (t, 1e-3 + t)).collect();
+    let found = fit_line(&line(0.0, 1e9), points, &[Unknown::new("a")]);
+    near(found.value("a").unwrap(), 1e-12, 1e-4);
+
+    let truth = experiment(&charging(), &["R"]);
+    let data = measured(&truth, "v", &regular(20, 0.03), 1e-3, 3);
+    let trial = Trial { experiment: truth, measurements: vec![data] };
+    for guess in [1e2, 1e6, 1e12] {
+        let own = [Unknown::new("R").from(guess)];
+        let found = fit(std::slice::from_ref(&trial), &own, &FitOptions::default()).unwrap();
+        assert!(found.converged, "{found}");
+        near(found.value("R").unwrap(), 2000.0, 1e-3);
+    }
+}
+
+#[test]
+fn warnings_about_the_runs_are_passed_on() {
+    let model = single(|c| {
+        let k = c.parameter("k", 1.0, "1")?;
+        let y = c.variable("y", "1")?;
+        c.equation(&y, k * Expr::time() / q(1.0, "s"))?;
+        let rate = || q(2.0, "1/s");
+        let slew = Operator::Slew { input: y, rise: rate(), fall: rate() };
+        c.operator("z", &slew).map(|_| ())
+    });
+    let points = regular(5, 0.2).into_iter().map(|t| (t, 1.5 * t)).collect();
+    let trial = Trial {
+        experiment: experiment(&model, &["k"]),
+        measurements: vec![Measurement::new("z", points)],
+    };
+    let found = fit(&[trial], &[Unknown::new("k")], &FitOptions::default()).unwrap();
+    near(found.value("k").unwrap(), 1.5, 1e-4);
+    assert!(text(&found.warnings).contains("pairs of slightly different runs"));
+}

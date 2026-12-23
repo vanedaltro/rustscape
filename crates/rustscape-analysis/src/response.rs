@@ -4,6 +4,7 @@ use rustscape_solve::Complex;
 
 use crate::linear::Linear;
 use crate::names::Channel;
+use crate::random::Draws;
 use crate::sparse::Factored;
 use crate::{Outcome, error};
 
@@ -154,6 +155,28 @@ impl Linear {
     /// Fails if the response is unbounded there, as at a pole.
     pub fn transfer(&self, s: Complex) -> Outcome<Vec<Complex>> {
         Pencil::new(self)?.solve(s).map_err(|column| vec![self.unbounded(s, column)])
+    }
+
+    /// How uncertain a response is because the entries of the matrices are
+    /// rounded, with a wide margin. It is found from what small changes of the
+    /// entries do.
+    pub(crate) fn rounding(&self, s: Complex, at: usize) -> f64 {
+        const CHANGE: f64 = 1e-9;
+        const MARGIN: f64 = 1e-12;
+        let Ok(exact) = self.transfer(s) else { return f64::INFINITY };
+        let mut largest = 0.0_f64;
+        for run in 0..3 {
+            let mut draws = Draws::new(0, run);
+            let mut moved = self.clone();
+            for matrix in [&mut moved.e, &mut moved.a, &mut moved.b, &mut moved.c, &mut moved.d] {
+                for (_, _, value) in &mut matrix.entries {
+                    *value *= 1.0 + CHANGE * (2.0 * draws.number() - 1.0);
+                }
+            }
+            let Ok(moved) = moved.transfer(s) else { return f64::INFINITY };
+            largest = largest.max((moved[at] - exact[at]).abs());
+        }
+        largest / CHANGE * MARGIN
     }
 
     fn unbounded(&self, s: Complex, column: usize) -> rustscape_ir::Diagnostic {

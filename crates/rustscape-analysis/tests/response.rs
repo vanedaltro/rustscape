@@ -224,3 +224,55 @@ fn unbounded_and_impossible_frequencies_are_explained() {
     assert_eq!(logarithmic(0.0, 1.0, 10), Vec::<f64>::new());
     assert_eq!(logarithmic(5.0, 1.0, 10), Vec::<f64>::new());
 }
+
+#[test]
+fn a_chain_has_no_zeros_however_weak_it_is() {
+    // Time constants of very different size, in an order that mixes them.
+    let times: Vec<f64> = (0..30).map(|k| 10.0_f64.powi(k % 5 - 2)).collect();
+    assert_eq!(linear(&chain(&times), &["u"], &["v30"]).zeros(0, 0).unwrap(), []);
+    // A weak influence is not rounding.
+    let model = single(|b| {
+        let u = b.input("u", "V", q(0.0, "V"))?;
+        let (fast, slow) = (b.variable("fast", "V")?, b.variable("slow", "V")?);
+        b.equation(q(1e-12, "s") * fast.der(), 1e-15 * &slow - &fast)?;
+        b.equation(q(1.0, "s") * slow.der(), u - &slow)
+    });
+    assert_eq!(linear(&model, &["u"], &["fast"]).zeros(0, 0).unwrap(), []);
+}
+
+#[test]
+fn poles_of_long_ladders_with_mixed_values_are_right() {
+    for count in [90, 130] {
+        let ohms = |k: i32| 10.0_f64.powi(k * 7 % 10 - 3);
+        let farads = |k: i32| 10.0_f64.powi(-(k * 3 % 10) - 3);
+        let model = single(|b| {
+            let mut before = b.input("u", "V", q(0.0, "V"))?;
+            let mut last: Option<(Expr, Expr, i32)> = None;
+            for k in 0..count {
+                let v = b.variable(&format!("v{k}"), "V")?;
+                let i = b.variable(&format!("i{k}"), "A")?;
+                b.equation(q(ohms(k), "Ohm") * &i, before - &v)?;
+                if let Some((v, own, k)) = last {
+                    b.equation(q(farads(k), "F") * v.der(), own - &i)?;
+                }
+                before = v.clone();
+                last = Some((v, i, k));
+            }
+            let (v, i, k) = last.unwrap();
+            b.equation(q(farads(k), "F") * v.der(), i)
+        });
+        let poles = linear(&model, &["u"], &["v0"]).poles().unwrap();
+        assert_eq!(poles.len(), usize::try_from(count).unwrap());
+        assert!(poles.iter().all(|pole| pole.im == 0.0 && pole.re < 0.0), "{poles:?}");
+        // The time constants add up to those of each capacitor with all the
+        // resistors before it, and their product is that of all R C.
+        let (mut sum, mut before, mut logarithms) = (0.0, 0.0, 0.0);
+        for k in 0..count {
+            before += ohms(k);
+            sum += before * farads(k);
+            logarithms -= (ohms(k) * farads(k)).ln();
+        }
+        near(poles.iter().map(|pole| -1.0 / pole.re).sum(), sum, 1e-10);
+        near(poles.iter().map(|pole| pole.abs().ln()).sum(), logarithms, 1e-12);
+    }
+}

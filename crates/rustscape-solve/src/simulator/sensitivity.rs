@@ -149,6 +149,11 @@ impl Simulator {
         !self.variations.is_empty()
     }
 
+    /// The names of the parameters and inputs that are followed.
+    pub(super) fn followed(&self) -> Vec<String> {
+        self.variations.iter().map(|variation| variation.name.clone()).collect()
+    }
+
     fn remembers(&self) -> Diagnostic {
         let runtime = self.model.runtime();
         let origins = runtime
@@ -518,7 +523,18 @@ impl Simulator {
         let still = vec![vec![0.0; self.state.parameters.len()]];
         self.solve_slopes(index, &mut rates, &[1.0], &still)?;
         let rates = rates.remove(0);
-        if let Some(shift) = self.event_shift(&own, &held, &rates) {
+        let shifts = self.event_shifts(&own, &held, &rates);
+        if self.disagree(&shifts) {
+            self.warn(Diagnostic::new(
+                Severity::Warning,
+                format!(
+                    "several conditions change together at {time} s, but depend differently on \
+                     parameters; sensitivities follow only one of them from there on"
+                ),
+            ));
+        }
+        let closest = shifts.into_iter().min_by(|(a, _), (b, _)| a.total_cmp(b));
+        if let Some((_, shift)) = closest {
             for (slopes, shift) in self.state.slopes.iter_mut().zip(&shift) {
                 slopes.iter_mut().zip(&rates).for_each(|(slope, rate)| *slope += rate * shift);
             }
@@ -556,20 +572,31 @@ impl Simulator {
         (own, changed.collect())
     }
 
-    /// How the time of an event moves with each variation. Of everything that
-    /// changes suddenly in the given conditions, what is closest to its edge
-    /// caused the event.
-    fn event_shift(&self, own: &[ExprId], held: &[ExprId], rates: &[f64]) -> Option<Vec<f64>> {
+    /// Whether conditions that change together would change at different times
+    /// if a parameter were a little different.
+    fn disagree(&self, shifts: &[(f64, Vec<f64>)]) -> bool {
+        let Some(((_, first), others)) = shifts.split_first() else { return false };
+        let rounding = 10.0 * self.settings.relative_tolerance * self.state.time.abs();
+        let differs = |((a, b), variation): ((&f64, &f64), &Variation)| {
+            (a - b).abs() > 1e-3 * a.abs().max(b.abs()) + rounding / variation.size
+        };
+        others.iter().any(|(_, other)| first.iter().zip(other).zip(&self.variations).any(differs))
+    }
+
+    /// For each condition that changed, how far away its edge is and how the
+    /// time at which it is met moves with each variation. Of everything that
+    /// changes suddenly in a condition, what is closest to its edge caused the
+    /// change.
+    fn event_shifts(&self, own: &[ExprId], held: &[ExprId], rates: &[f64]) -> Vec<(f64, Vec<f64>)> {
         let plan: &Plan = self.plan(self.current());
-        let sources = [
-            (self.model.graph(), own, self.model.symbol_count()),
-            (plan.system.graph(), held, self.state.values.len()),
-        ];
+        let own = own.iter().map(|id| (self.model.graph(), *id, self.model.symbol_count()));
+        let held = held.iter().map(|id| (plan.system.graph(), *id, self.state.values.len()));
         let none = vec![0.0; self.state.parameters.len()];
         let hosts = &self.model.model().hosts;
-        let mut best: Option<(f64, Vec<f64>)> = None;
-        for (graph, roots, count) in sources {
-            let edges = edges(graph, roots);
+        let mut all = Vec::new();
+        for (graph, root, count) in own.chain(held) {
+            let mut best: Option<(f64, Vec<f64>)> = None;
+            let edges = edges(graph, &[root]);
             let operands: Vec<ExprId> = edges.iter().flat_map(|(_, a, b)| [*a, *b]).collect();
             let tape = Tape::new(graph, &operands, count, none.len(), &[]);
             let live = Context { fixed: &[], ..self.context() };
@@ -595,8 +622,9 @@ impl Simulator {
                     best = Some((distance, shift.collect()));
                 }
             }
+            all.extend(best.filter(|(_, shift)| shift.iter().all(|shift| shift.is_finite())));
         }
-        best.map(|(_, shift)| shift).filter(|shift| shift.iter().all(|shift| shift.is_finite()))
+        all
     }
 
     /// Returns to the slopes at a fixed time after an event.

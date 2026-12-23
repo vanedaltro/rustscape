@@ -10,7 +10,8 @@ use rustscape_solve::Complex;
 
 use crate::precise::{Double, Real};
 
-/// Blocks up to this size are solved with twice the usual precision.
+/// Blocks up to this size are solved with twice the usual precision at once.
+/// Larger ones only if the usual precision is not enough for them.
 pub(crate) const PRECISE: usize = 100;
 
 /// Rows of a square matrix.
@@ -28,17 +29,27 @@ pub(crate) fn eigenvalues(a: &Rows<Double>) -> Option<Vec<Complex>> {
     for block in blocks(a) {
         let part: Rows<Double> =
             block.iter().map(|row| block.iter().map(|column| a[*row][*column]).collect()).collect();
-        if block.len() <= PRECISE {
-            found.extend(solve(part)?);
-        } else {
-            found.extend(solve(rounded(&part))?);
-        }
+        let quick = if block.len() > PRECISE { quickly(&part) } else { None };
+        found.extend(match quick {
+            Some(own) => own,
+            None => solve(part)?,
+        });
     }
     found.sort_by(|a, b| {
         let size = a.abs().total_cmp(&b.abs());
         size.then(a.re.total_cmp(&b.re)).then(a.im.total_cmp(&b.im))
     });
     Some(found)
+}
+
+/// The eigenvalues with the usual precision, or `None` if some are so small
+/// next to the entries of the matrix that they would not be right.
+fn quickly(a: &Rows<Double>) -> Option<Vec<Complex>> {
+    let mut a = rounded(a);
+    balance(&mut a);
+    let largest = a.iter().flatten().fold(0.0_f64, |most, value| most.max(value.abs()));
+    let found = solve(a)?;
+    found.iter().all(|value| value.abs() >= 1e-8 * largest).then_some(found)
 }
 
 /// Groups of rows that depend on each other. The eigenvalues of the matrix are
@@ -158,7 +169,10 @@ fn solve<R: Real>(mut a: Rows<R>) -> Option<Vec<Complex>> {
     let mut rounds = 0;
     let norm = a.iter().flatten().fold(0.0_f64, |most, value| most.max(value.to_f64().abs()));
     while end > 0 {
-        let start = split(&mut a, end, norm);
+        // Entries that are as small as the rounding of the largest ones may
+        // never become small next to their neighbours.
+        let least = if rounds >= PATIENCE { R::EPSILON * norm } else { 0.0 };
+        let start = split(&mut a, end, norm, least);
         match end - start {
             1 => found.push(Complex::from(a[start][start].to_f64())),
             2 => found.extend(pair(&a, start)),
@@ -175,12 +189,17 @@ fn solve<R: Real>(mut a: Rows<R>) -> Option<Vec<Complex>> {
     Some(found)
 }
 
-/// Finds where the last block that cannot be split further begins.
-fn split<R: Real>(a: &mut Rows<R>, end: usize, norm: f64) -> usize {
+/// After this many steps for one eigenvalue, what is not larger than the
+/// rounding of the whole matrix counts as zero.
+const PATIENCE: usize = 20;
+
+/// Finds where the last block that cannot be split further begins. Entries up
+/// to `least` count as zero.
+fn split<R: Real>(a: &mut Rows<R>, end: usize, norm: f64, least: f64) -> usize {
     for k in (1..end).rev() {
         let near = a[k][k].to_f64().abs() + a[k - 1][k - 1].to_f64().abs();
         let near = if near == 0.0 { norm } else { near };
-        if a[k][k - 1].to_f64().abs() <= R::EPSILON * near {
+        if a[k][k - 1].to_f64().abs() <= (R::EPSILON * near).max(least) {
             a[k][k - 1] = R::from(0.0);
             return k;
         }

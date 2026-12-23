@@ -190,3 +190,15 @@ fn designs_that_make_no_sense_are_refused() {
     let axis = |name| (name, &huge[..]);
     assert_eq!(Design::grid(&[axis("a"), axis("b"), axis("c"), axis("d")]).len(), usize::MAX);
 }
+
+#[test]
+fn very_many_threads_are_not_started() {
+    let base = experiment(&lag(), &["T"]).until(0.5);
+    let running = Arc::new(Mutex::new(std::collections::HashSet::new()));
+    let times: Vec<f64> = (1..=2000).map(f64::from).collect();
+    let samples = sweep(&base, &Design::grid(&[("T", &times)]), &threads(usize::MAX), |_| {
+        running.lock().unwrap().insert(std::thread::current().id());
+    });
+    assert!(samples.unwrap().iter().all(|sample| sample.done().is_some()));
+    assert!(running.lock().unwrap().len() <= rustscape_analysis::MOST_THREADS);
+}

@@ -146,7 +146,9 @@ pub use reduce::{MOST_STATES, StateSpace};
 pub use response::{FrequencyResponse, logarithmic};
 pub use rustscape_solve::{Complex, Free, Trim};
 pub use sensitivity::{Sensitivities, sensitivities};
-pub use sweep::{Completion, Progress, Sample, Stop, SweepOptions, sweep, sweep_with};
+pub use sweep::{
+    Completion, MOST_THREADS, Progress, Sample, Stop, SweepOptions, sweep, sweep_with,
+};
 
 /// A result, or messages that explain why there is none.
 pub type Outcome<T> = Result<T, Vec<Diagnostic>>;

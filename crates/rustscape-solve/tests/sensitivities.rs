@@ -428,3 +428,44 @@ fn tables_and_host_functions_pass_sensitivities_on() {
     near(run.value("x").unwrap(), root, 1e-6);
     near(run.sensitivity("x", "p").unwrap(), 4.0 / (2.0 * root), 1e-5);
 }
+
+#[test]
+fn events_that_only_happen_to_coincide_are_reported() {
+    // Two equal timers whose levels are parameters of their own.
+    let model = |levels: [f64; 2]| {
+        single(move |c| {
+            for (k, level) in levels.into_iter().enumerate() {
+                let level = c.parameter(&format!("level{k}"), level, "1")?;
+                let x = c.variable(&format!("x{k}"), "1")?;
+                c.initial(&x, 0.0, Priority::High)?;
+                let on = c.discrete(&format!("on{k}"), "1", 1.0)?;
+                c.equation(seconds() * x.der(), &on - &x)?;
+                c.when(above(&x, level), &[(&on, Expr::from(0.0))])?;
+            }
+            Ok(())
+        })
+    };
+    let warnings = |levels: [f64; 2], names: &[&str]| {
+        let mut run = followed(&adjustable(&model(levels), names), tight(1e-7), names);
+        run.advance(1.5).unwrap();
+        // x1 = level1^2 / (1 - level1) e^-t does not depend on the other level.
+        let own = run.sensitivity("x1", "level0").unwrap();
+        (own.abs() < 1e-6, text(run.warnings()))
+    };
+    let (is_right, message) = warnings([0.5, 0.5], &["level0"]);
+    assert!(is_right || message.contains("several conditions change together"), "{message}");
+    assert_eq!(warnings([0.5, 0.6], &["level0", "level1"]), (true, String::new()));
+}
+
+#[test]
+fn a_snapshot_with_other_sensitivities_is_refused() {
+    let model = adjustable(&charging(), &["T", "V"]);
+    let mut first = followed(&model, Settings::default(), &["T"]);
+    first.advance(0.1).unwrap();
+    let mut second = followed(&model, Settings::default(), &["V"]);
+    let message = text(&second.restore(&first.snapshot()).unwrap_err());
+    assert!(message.contains("other sensitivities"), "{message}");
+    let mut third = followed(&model, Settings::default(), &["T"]);
+    third.restore(&first.snapshot()).unwrap();
+    assert_eq!(third.sensitivity("x", "T"), first.sensitivity("x", "T"));
+}

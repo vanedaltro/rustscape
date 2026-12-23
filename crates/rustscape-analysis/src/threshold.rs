@@ -100,8 +100,10 @@ fn distance(graph: &mut Graph, id: ExprId) -> Option<(ExprId, bool)> {
 /// Collects what can change suddenly in the branches that are active.
 fn edges(graph: &mut Graph, roots: &[Root], values: &HashMap<ExprId, f64>) -> Vec<Edge> {
     let mut found = Vec::new();
-    let mut seen = HashSet::new();
     for root in roots {
+        // Several equations can share an expression, and a kink that does not
+        // matter in one of them may matter in another.
+        let mut seen = HashSet::new();
         let mut pending = vec![root.id];
         while let Some(id) = pending.pop() {
             if !seen.insert(id) {

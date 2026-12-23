@@ -150,7 +150,8 @@ impl Distribution {
     /// The value that a part of all values is below.
     fn quantile(&self, part: f64) -> f64 {
         let value = match self.shape {
-            Shape::Uniform => self.lower + part * (self.upper - self.lower),
+            // The difference of both could be too large.
+            Shape::Uniform => self.lower * (1.0 - part) + self.upper * part,
             Shape::Normal(mean, deviation) => mean + deviation * self.standard(part),
             Shape::LogNormal(mean, deviation) => (mean + deviation * self.standard(part)).exp(),
         };

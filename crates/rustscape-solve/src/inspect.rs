@@ -34,6 +34,13 @@ impl Simulator {
         Some(Moment { run: self, system, mode })
     }
 
+    /// Whether the values fit the inputs and parameters. They do not between a
+    /// change of one of those and the next step.
+    #[must_use]
+    pub fn is_current(&self) -> bool {
+        !self.state.disturbed
+    }
+
     /// The settings of the run.
     #[must_use]
     pub fn settings(&self) -> &Settings {

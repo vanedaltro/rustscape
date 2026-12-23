@@ -112,3 +112,72 @@ fn a_model_without_rest_is_explained() {
     let message = text(&operating_point(&experiment(&model, &[])).err().unwrap());
     assert!(message.contains("no consistent values were found"), "{message}");
 }
+
+#[test]
+fn equations_that_do_not_hold_are_marked() {
+    let base = experiment(&common::motor(), &["load"]).with("u", 6.0);
+    let mut point = operating_point(&base).unwrap();
+    // The values are still those of the motor without a load.
+    point.run.set_parameter("load", 0.02).unwrap();
+    let report = report(&point.run).unwrap();
+    assert!(!report.is_satisfied(), "{report}");
+    let wrong: Vec<_> = report.equations.iter().filter(|e| !e.satisfied).collect();
+    assert_eq!(wrong.len(), 1, "{report}");
+    close(wrong[0].error.abs(), 0.02, 1e-9);
+    assert_eq!(report.worst(), Some(wrong[0]));
+    assert!(wrong[0].text.contains("load") && report.to_string().contains("NOT satisfied"));
+}
+
+#[test]
+fn values_far_below_their_typical_size_are_not_missed_quietly() {
+    // v = u^2 / 1 nA, to be held at 1 pA while its typical size is 1 A.
+    let model = |typical: Option<f64>| {
+        single(|c| {
+            let u = c.input("u", "A", q(0.0, "A"))?;
+            let (v, double) = (c.variable("v", "A")?, c.variable("double", "A")?);
+            if let Some(size) = typical {
+                c.nominal(&v, size)?;
+                c.nominal(&u, 1e-10)?;
+            }
+            c.equation(double, 2.0 * &v)?;
+            c.equation(q(1.0, "s") * v.der(), u.pow(2.0) / q(1.0, "nA") - &v)
+        })
+    };
+    let held = |typical, name: &str, value| {
+        trim(&experiment(&model(typical), &[]), &Trim::default().fix(name, value).free("u"))
+    };
+    let point = held(None, "v", 1e-12).unwrap();
+    assert_eq!(point.value("v"), Some(1e-12));
+    let message = text(point.run.warnings());
+    assert!(message.contains("`v` is held at") && message.contains("typical size is 1"));
+    // The variable was replaced by an expression, which cannot be held better.
+    let message = text(&held(None, "double", 1e-12).err().unwrap());
+    assert!(message.contains("`double` ended at") && message.contains("typical size"));
+    let point = held(Some(1e-12), "v", 1e-12).unwrap();
+    close(point.value("u").unwrap().abs(), 1e-21_f64.sqrt(), 1e-15);
+    assert_eq!(point.run.warnings(), []);
+}
+
+#[test]
+fn a_node_with_many_branches_is_analysed_quickly() {
+    // Each branch adds a term to one balance.
+    let model = single(|c| {
+        let u = c.input("u", "V", q(1.0, "V"))?;
+        let v = c.variable("v", "V")?;
+        let mut sum = q(1.0, "uF") * v.der();
+        for k in 0..1500 {
+            let i = c.variable(&format!("i{k}"), "A")?;
+            c.equation(q(1000.0, "Ohm") * &i, &v - &u)?;
+            sum = sum + i;
+        }
+        c.equation(sum, q(0.0, "A"))
+    });
+    let mut run = experiment(&model, &[]).simulator().unwrap();
+    run.start(&rustscape_solve::Start::Targets).unwrap();
+    let begin = std::time::Instant::now();
+    let linear = rustscape_analysis::linearise(&run, &["u"], &["v"]).unwrap();
+    assert!(report(&run).unwrap().is_satisfied());
+    // It took seconds while the balance was differentiated as a whole.
+    assert!(begin.elapsed().as_secs_f64() < 1.0, "{:?}", begin.elapsed());
+    common::near(linear.state_space().unwrap().a[(0, 0)], -1.5e6, 1e-9);
+}

@@ -1,6 +1,6 @@
 //! Linear models of small changes around a point.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_compile::{CompiledModel, Symbol, SymbolKind};
 use rustscape_ir::{Diagnostic, ExprId, VariableId};
@@ -10,7 +10,7 @@ use crate::experiment::check_name;
 use crate::gradient::{Atom, gradients};
 use crate::matrix::SparseMatrix;
 use crate::names::{Channel, si_unit};
-use crate::point::moment;
+use crate::point::{describe, moment};
 use crate::reduce::Reduced;
 use crate::threshold::boundaries;
 use crate::{Outcome, error, warning};
@@ -87,6 +87,8 @@ struct Assembly<'a> {
     columns: BTreeMap<usize, usize>,
     variables: Vec<Channel>,
     rows: usize,
+    /// The row of the first equation of the model.
+    first: usize,
     e: Vec<(usize, usize, f64)>,
     a: Vec<(usize, usize, f64)>,
     b: Vec<(usize, usize, f64)>,
@@ -111,6 +113,7 @@ impl<'a> Assembly<'a> {
             columns: BTreeMap::new(),
             variables: Vec::new(),
             rows: 0,
+            first: 0,
             e: Vec::new(),
             a: Vec::new(),
             b: Vec::new(),
@@ -217,6 +220,22 @@ impl<'a> Assembly<'a> {
         self.rows += 1;
     }
 
+    /// Names the equations that have no finite slope at this point.
+    fn undefined(&self, run: &Simulator, moment: &Moment) -> Vec<Diagnostic> {
+        let sources = self.model.sources(moment.mode());
+        let entries = self.e.iter().chain(&self.a).chain(&self.b);
+        let rows: BTreeSet<usize> =
+            entries.filter(|(_, _, value)| !value.is_finite()).map(|(row, ..)| *row).collect();
+        let explain = |row: usize| {
+            let source = row.checked_sub(self.first).and_then(|k| *sources.get(k)?);
+            let (owner, text, origin) = describe(run, source, &[]);
+            error(format!("an equation of `{owner}` has no finite slope at this point"))
+                .at(&origin, text)
+                .help("linearise a point nearby, where small changes have small effects")
+        };
+        rows.into_iter().take(3).map(explain).collect()
+    }
+
     fn add_delays(&mut self, moment: &Moment) -> Outcome<Vec<DelayedTerms>> {
         let plans = &self.model.runtime().delays;
         let roots: Vec<ExprId> = plans.iter().map(|plan| plan.input).collect();
@@ -306,9 +325,15 @@ fn held_signals(run: &Simulator, moment: &Moment) -> Vec<Diagnostic> {
 ///
 /// # Errors
 ///
-/// Fails if the run has not started or a name is unknown.
+/// Fails if the run has not started or not gone on since an input or parameter
+/// was changed, a name is unknown, or an equation has no
+/// finite slope at this point, such as a square root at zero.
 pub fn linearise(run: &Simulator, inputs: &[&str], outputs: &[&str]) -> Outcome<Linear> {
     let moment = moment(run)?;
+    if !run.is_current() {
+        let text = "an input or parameter was changed, but the run has not gone on since";
+        return Err(vec![error(text).help("advance it a little, or start again with the change")]);
+    }
     let model = run.model();
     let (drives, inputs) = find_drives(model, inputs)?;
     let mut observed = Vec::new();
@@ -330,8 +355,13 @@ pub fn linearise(run: &Simulator, inputs: &[&str], outputs: &[&str]) -> Outcome<
     assembly.add_variables(&observed);
     let (graph, roots) = model.equations(moment.mode());
     let found = gradients(&moment, &graph, &roots, &model.model().hosts, |_| true)?;
+    assembly.first = assembly.rows;
     found.slopes.iter().for_each(|slopes| assembly.add_equation(slopes));
     let delays = assembly.add_delays(&moment)?;
+    let errors = assembly.undefined(run, &moment);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
 
     let mut warnings = boundaries(run, &moment)?;
     warnings.extend(held_signals(run, &moment));

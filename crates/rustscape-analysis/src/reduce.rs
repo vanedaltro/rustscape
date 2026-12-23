@@ -12,6 +12,7 @@ use crate::linear::Linear;
 use crate::matrix::Matrix;
 use crate::names::{Channel, channel};
 use crate::precise::{Double, Real};
+use crate::random::Draws;
 use crate::sparse::Factored;
 use crate::{Outcome, error};
 
@@ -214,6 +215,7 @@ impl Reduced {
         let places = self.matrix.iter().map(|(row, column, _)| (*row, *column));
         let mut factored = Factored::<f64>::new(self.unknowns, places).map_err(|_| singular())?;
         factored.load(self.matrix.iter().map(|entry| entry.2)).map_err(|_| singular())?;
+        let mut moved: Vec<Moved> = (0..2).filter_map(|run| Moved::new(self, run)).collect();
 
         let width = states + self.orders * self.inputs;
         let mut right: Vec<Vec<(usize, f64)>> = vec![Vec::new(); width];
@@ -224,7 +226,10 @@ impl Reduced {
         let rows = |count: usize| vec![vec![zero; width]; count];
         let (mut rates, mut outputs) = (rows(states), rows(self.outputs.len()));
         for (column, right) in right.iter().enumerate() {
-            let solution = solve_precisely(&mut factored, self.unknowns, right);
+            let mut solution = solve_precisely(&mut factored, self.unknowns, right);
+            for moved in &mut moved {
+                moved.remove_rounding(&mut solution, right);
+            }
             if solution.iter().any(|value| !value.to_f64().is_finite()) {
                 return Err(singular());
             }
@@ -272,7 +277,9 @@ impl Reduced {
                 for (input, drive) in linear.inputs.iter().enumerate() {
                     let at = output * self.inputs + input;
                     let largest = whole[at].abs().max(own[at].abs());
-                    if (whole[at] - own[at]).abs() <= 1e-5 * largest {
+                    let difference = (whole[at] - own[at]).abs();
+                    // Paths that cancel leave only rounding.
+                    if difference <= 1e-5 * largest || difference <= linear.rounding(s, at) {
                         continue;
                     }
                     let text = format!(
@@ -344,6 +351,51 @@ impl Reduced {
             }
         }
         Some(result)
+    }
+}
+
+/// The equations with slightly different entries. How much their solution
+/// differs tells which unknowns are nothing but rounding, as the voltage across
+/// a balanced bridge.
+struct Moved {
+    factored: Factored<f64>,
+    draws: Draws,
+}
+
+/// How much entries are moved, relative to their size.
+const MOVE: f64 = 1e-9;
+
+/// About how much rounding changes the entries, with some margin.
+const ROUNDING: f64 = 1e-14;
+
+fn move_a_little(draws: &mut Draws, value: f64) -> f64 {
+    value * (1.0 + MOVE * (2.0 * draws.number() - 1.0))
+}
+
+impl Moved {
+    fn new(reduced: &Reduced, run: u64) -> Option<Self> {
+        let mut draws = Draws::new(0, run);
+        let places = reduced.matrix.iter().map(|(row, column, _)| (*row, *column));
+        let mut factored = Factored::new(reduced.unknowns, places).ok()?;
+        let values = reduced.matrix.iter().map(|entry| move_a_little(&mut draws, entry.2));
+        factored.load(values).ok()?;
+        Some(Self { factored, draws })
+    }
+
+    /// Clears what is not larger than its rounding in the solution of
+    /// `matrix * x = -right`.
+    fn remove_rounding(&mut self, solution: &mut [Double], right: &[(usize, f64)]) {
+        let mut other = vec![0.0; solution.len()];
+        for (row, value) in right {
+            other[*row] -= move_a_little(&mut self.draws, *value);
+        }
+        self.factored.solve_once(&mut other);
+        for (value, other) in solution.iter_mut().zip(other) {
+            let own = value.to_f64();
+            if own.abs() <= ROUNDING / MOVE * (own - other).abs() {
+                *value = Double::default();
+            }
+        }
     }
 }
 
