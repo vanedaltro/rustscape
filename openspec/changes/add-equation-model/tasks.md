@@ -2,9 +2,9 @@
 
 ## 1. Units
 
-- [ ] 1.1 Implement dimension vectors and a unit-expression parser and verify property tests for associativity and round-trip printing
-- [ ] 1.2 Implement the unit registry, including user-defined units, and verify conversion tests against published SI factors
-- [ ] 1.3 Implement affine and difference temperature conversion and verify tests cover degC and degF absolute and relative cases
+- [x] 1.1 Implement dimension vectors and a unit-expression parser and verify property tests for associativity and round-trip printing
+- [x] 1.2 Implement the unit registry, including user-defined units, and verify conversion tests against published SI factors
+- [x] 1.3 Implement affine and difference temperature conversion and verify tests cover degC and degF absolute and relative cases
 
 ## 2. Expressions
 
