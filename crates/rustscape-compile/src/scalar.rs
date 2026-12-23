@@ -109,6 +109,8 @@ pub(crate) struct Symbols {
     pub list: Vec<Symbol>,
     /// Inputs by their model variable.
     pub inputs: BTreeMap<VariableId, Input>,
+    /// Where the operators on the past are that give a variable its value.
+    past: BTreeMap<VariableId, Origin>,
     next: Vec<Option<SymbolId>>,
     base: Vec<SymbolId>,
     /// The first symbol of each model variable.
@@ -151,11 +153,15 @@ impl Symbols {
         match symbol.kind {
             SymbolKind::Unknown => Ok(true),
             SymbolKind::Discrete => Ok(false),
-            SymbolKind::External => Err(Diagnostic::new(
-                Severity::Error,
-                "this model needs the time derivative of a delayed or shaped signal",
-            )
-            .help("avoid using the signal directly in a constraint between states")),
+            SymbolKind::External => {
+                let message = "this model needs the time derivative of a delayed or shaped signal";
+                let mut error = Diagnostic::new(Severity::Error, message)
+                    .help("avoid using the signal directly in a constraint between states");
+                if let Some(origin) = self.past.get(&symbol.variable) {
+                    error = error.at(origin, "the signal is made here");
+                }
+                Err(error)
+            }
             SymbolKind::Input => {
                 let input = &self.inputs[&symbol.variable];
                 match input.derivative {
@@ -520,6 +526,7 @@ fn symbols(model: &Model, external: &[VariableId]) -> Symbols {
     let mut symbols = Symbols {
         list: Vec::new(),
         inputs: BTreeMap::new(),
+        past: BTreeMap::new(),
         next: Vec::new(),
         base: Vec::new(),
         first: Vec::new(),
@@ -533,6 +540,9 @@ fn symbols(model: &Model, external: &[VariableId]) -> Symbols {
             VariableKind::Continuous if external.contains(&id) => SymbolKind::External,
             VariableKind::Continuous => SymbolKind::Unknown,
         };
+        if kind == SymbolKind::External {
+            symbols.past.insert(id, variable.origin.clone());
+        }
         for element in (0..).take(variable.shape.count()) {
             symbols.base.push(SymbolId::new(symbols.list.len()));
             symbols.next.push(None);

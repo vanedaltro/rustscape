@@ -283,6 +283,7 @@ fn the_derivative_of_a_delayed_signal_is_refused() {
     });
     let message = text(&compile(&model, &Options::default()).err().unwrap());
     assert!(message.contains("derivative of a delayed"), "{message}");
+    assert!(message.contains("delays.rs:"), "{message}");
 }
 
 #[test]
