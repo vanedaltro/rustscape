@@ -52,7 +52,7 @@ Front ends never depend on the solver, and the solver never depends on a languag
 | High-index systems | Pantelides with dummy derivatives and run-time state selection | Keeps the original constraints, so there is no drift. |
 | Solver | Own BDF, trapezoidal and backward Euler, tested against closed forms and published reference solutions | Needs control over restarts, initialisation and fixed-cost steps. |
 | Linear algebra | Own sparse LU behind a trait; `amd` crate for ordering | Measured against `faer` and KLU, see below. |
-| Execution | Bytecode first, Cranelift JIT later | Works everywhere, and gives the JIT a reference. |
+| Execution | Bytecode always, Cranelift JIT as an option of a run | Bytecode works everywhere, and gives the JIT a reference. |
 | Foreign interfaces | C ABI for C and C++; PyO3 for Python; `mlua` for Lua | Stable where needed, idiomatic elsewhere. |
 | Library | Written in Scape | Users can read, copy and change it. |
 | OpenVAF | Optional external program only | Its GPL-3.0 licence conflicts with permissive linking. |

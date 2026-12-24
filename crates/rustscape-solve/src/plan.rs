@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
+use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_compile::{Host, Runtime, SymbolId, SymbolKind, System, simplify};
 use rustscape_ir::{
     DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Model, Op, UnaryOp,
@@ -393,6 +394,21 @@ impl Plan {
             conditions: held,
         };
         Ok((plan, Factors { solver, coefficient: None, uses: 0, work: (0, 0), projection }))
+    }
+
+    /// Runs the equations, their derivatives and all other expressions as native
+    /// code where possible.
+    pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
+        let tapes = [
+            &mut self.watch,
+            &mut self.residual,
+            &mut self.slopes,
+            &mut self.eliminated,
+            &mut self.delays,
+        ];
+        for tape in tapes {
+            tape.accelerate(accelerator, account);
+        }
     }
 
     /// Every symbol that is solved for or integrated.

@@ -14,6 +14,7 @@ mod compiled;
 mod diagnose;
 mod fold;
 mod hybrid;
+pub mod native;
 mod reduce;
 mod runtime;
 mod scalar;

@@ -1,0 +1,35 @@
+[package]
+name = "rustscape-jit"
+description = "Native code at run time for rustscape models"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+cranelift-codegen = { version = "0.139", default-features = false, features = ["std", "host-arch"] }
+cranelift-native = { version = "0.139", default-features = false }
+region = "4.0"
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+wasmtime-internal-jit-icache-coherence = "52"
+
+# Apple systems need a flag for memory that becomes executable.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+libc = { version = "0.2", default-features = false }
+
+[dev-dependencies]
+proptest.workspace = true
+rustscape-lang.workspace = true
+rustscape-realtime.workspace = true
+rustscape-solve.workspace = true
+# Counts allocations, to show that steps make none.
+stats_alloc = "0.1"
+
+[[bench]]
+name = "evaluation"
+harness = false
+
+[lints]
+workspace = true

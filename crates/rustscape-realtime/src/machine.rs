@@ -3,8 +3,11 @@
 //! All numbers live in one list, and every operand becomes a position in it. So
 //! an operation is a few memory accesses, and nothing is copied or allocated.
 
+mod native;
+
 use std::collections::HashMap;
 
+use rustscape_compile::native::Fast;
 use rustscape_ir::{BinaryOp, MAX_AXES, Number, Partial, Table, UnaryOp};
 
 use crate::plan::StepPlan;
@@ -28,6 +31,8 @@ enum Step {
 pub(crate) struct Code {
     steps: Vec<Step>,
     results: Vec<u32>,
+    /// Used instead of the steps.
+    fast: Fast,
 }
 
 impl Code {
@@ -96,7 +101,8 @@ impl Linker {
             Operation::Inside { table, point } => Step::Inside(*table, self.point(point)),
         });
         let steps = steps.collect();
-        Code { steps, results: program.results.iter().map(|result| self.place(*result)).collect() }
+        let results = program.results.iter().map(|result| self.place(*result)).collect();
+        Code { steps, results, fast: Fast::default() }
     }
 }
 
@@ -221,6 +227,11 @@ impl Machine {
 
     /// Computes the results of a program.
     pub fn run(&mut self, code: &Code) {
+        if let Some(native) = &code.fast.0 {
+            native.run(&[], &mut self.memory, None);
+            self.operations += code.steps.len() as u64;
+            return;
+        }
         let memory = &mut self.memory;
         let tables = &self.tables;
         for (target, step) in (self.layout.work..).zip(&code.steps) {

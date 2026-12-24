@@ -22,6 +22,7 @@ rustscape = { version = "0.0.0", path = "crates/rustscape", default-features = f
 rustscape-analysis = { version = "0.0.0", path = "crates/rustscape-analysis" }
 rustscape-compile = { version = "0.0.0", path = "crates/rustscape-compile" }
 rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
+rustscape-jit = { version = "0.0.0", path = "crates/rustscape-jit" }
 rustscape-lang = { version = "0.0.0", path = "crates/rustscape-lang" }
 rustscape-realtime = { version = "0.0.0", path = "crates/rustscape-realtime" }
 rustscape-results = { version = "0.0.0", path = "crates/rustscape-results", default-features = false }

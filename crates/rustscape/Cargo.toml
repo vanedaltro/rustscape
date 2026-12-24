@@ -11,11 +11,14 @@ repository.workspace = true
 default = ["arrow"]
 # Reading and writing results as Parquet and Arrow files.
 arrow = ["rustscape-results/arrow"]
+# Native code at run time.
+jit = ["dep:rustscape-jit"]
 
 [dependencies]
 rustscape-analysis.workspace = true
 rustscape-compile.workspace = true
 rustscape-ir.workspace = true
+rustscape-jit = { workspace = true, optional = true }
 rustscape-lang.workspace = true
 rustscape-realtime.workspace = true
 rustscape-results.workspace = true

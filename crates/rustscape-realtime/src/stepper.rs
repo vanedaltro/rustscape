@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_ir::Diagnostic;
 
 use crate::machine::{Codes, Machine};
@@ -293,6 +294,22 @@ impl Stepper {
         let mut run = Self::new(Arc::clone(&split.plan));
         run.parts = Some(Box::new(Parts::new(split, &mut run.machine)));
         run
+    }
+
+    /// Runs the programs of the plan as native code from now on, and says how much
+    /// of it. What the accelerator cannot translate still runs as bytecode, and
+    /// [`Acceleration::notes`] says why.
+    ///
+    /// Do this before the first step that has to meet a deadline, because
+    /// translating takes time and memory. Steps then still allocate nothing and
+    /// count the same number of operations.
+    pub fn accelerate(&mut self, accelerator: &dyn Accelerator) -> Acceleration {
+        let mut account = Acceleration::default();
+        self.machine.accelerate_all(&mut self.codes, accelerator, &mut account);
+        if let Some(parts) = &mut self.parts {
+            parts.accelerate(&self.machine, accelerator, &mut account);
+        }
+        account
     }
 
     /// What is kept of matrices that return, if the plan has parts.

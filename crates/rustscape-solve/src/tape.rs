@@ -1,10 +1,12 @@
 //! Expressions as a list of simple instructions.
 
+mod native;
 mod slope;
 
 use std::collections::{HashMap, HashSet};
 
 use rustscape_compile::Host;
+use rustscape_compile::native::Fast;
 use rustscape_ir::{
     BinaryOp, ExprId, Graph, HostId, MAX_AXES, Number, Op, Partial, Table, TableId, UnaryOp,
 };
@@ -40,6 +42,8 @@ pub struct Tape {
     /// Each writes the register after that of the one before.
     instructions: Vec<Instruction>,
     outputs: Vec<u32>,
+    /// Used instead of the instructions.
+    fast: Fast,
 }
 
 /// Values on which expressions depend.
@@ -169,6 +173,7 @@ impl Tape {
             tables: tables.list,
             instructions,
             outputs: roots.iter().map(|root| registers[root]).collect(),
+            fast: Fast::default(),
         }
     }
 
@@ -194,6 +199,10 @@ impl Tape {
         assert_eq!(inputs.symbols.len(), self.symbols, "number of symbols");
         assert_eq!(inputs.parameters.len(), self.parameters, "number of parameters");
         assert_eq!(inputs.fixed.len(), self.fixed, "number of fixed values");
+        if let Some(native) = &self.fast.0 {
+            self.run_native(&**native, inputs, results);
+            return;
+        }
         work.clear();
         work.push(inputs.time);
         work.extend_from_slice(inputs.symbols);

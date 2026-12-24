@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use rustscape_compile::native::{Acceleration, Accelerator};
+
 use super::{Aim, Attempt, Errors, Formula, Stepper};
 use crate::cache::{Cache, Place};
 use crate::machine::{Code, Machine};
@@ -58,6 +60,21 @@ impl Parts {
         let mut parts = Self { split, own, conditions, assumed, found: 0, computed: 0 };
         parts.fill(machine);
         parts
+    }
+
+    /// Runs all programs as native code where possible.
+    pub fn accelerate(
+        &mut self,
+        machine: &Machine,
+        accelerator: &dyn Accelerator,
+        account: &mut Acceleration,
+    ) {
+        machine.accelerate(&mut self.conditions, accelerator, account);
+        for own in &mut self.own {
+            for code in [&mut own.conditions, &mut own.residuals, &mut own.linearised] {
+                machine.accelerate(code, accelerator, account);
+            }
+        }
     }
 
     /// The memory for factors in bytes.
