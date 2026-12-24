@@ -1,0 +1,83 @@
+// A bipolar transistor after the equations of Gummel and Poon as the manual of
+// SPICE gives them, without a substrate and for one temperature.
+`include "disciplines.vams"
+`include "constants.vams"
+
+module bipolar(c, b, e);
+    inout c, b, e;
+    electrical c, b, e, ci, bi, ei;
+    parameter real is = 1e-16 from (0:inf);
+    parameter real bf = 100 from (0:inf);
+    parameter real br = 1 from (0:inf);
+    parameter real nf = 1 from (0:inf);
+    parameter real nr = 1 from (0:inf);
+    parameter real vaf = 100 from (0:inf);
+    parameter real var = 100 from (0:inf);
+    parameter real ikf = 0.1 from (0:inf);
+    parameter real ikr = 0.1 from (0:inf);
+    parameter real ise = 0 from [0:inf);
+    parameter real ne = 1.5 from (0:inf);
+    parameter real isc = 0 from [0:inf);
+    parameter real nc = 2 from (0:inf);
+    parameter real rb = 1 from (0:inf);
+    parameter real rc = 1 from (0:inf);
+    parameter real re = 1 from (0:inf);
+    parameter real cje = 0 from [0:inf);
+    parameter real vje = 0.75 from (0:inf);
+    parameter real mje = 0.33 from (0:1);
+    parameter real cjc = 0 from [0:inf);
+    parameter real vjc = 0.75 from (0:inf);
+    parameter real mjc = 0.33 from (0:1);
+    parameter real fc = 0.5 from [0:0.95];
+    parameter real tf = 0 from [0:inf);
+    parameter real tr = 0 from [0:inf);
+    real vbe, vbc, gmin, ife, irc, ile, ilc, q1, q2, qb, qe, qc;
+
+    // The current of a junction with its cubic law for reverse voltages.
+    // `grown` is the exponential of v / vt.
+    analog function real junction;
+        input v, vt, is, grown;
+        real v, vt, is, grown;
+        if (v >= -3 * vt)
+            junction = is * (grown - 1);
+        else
+            junction = -is * (1 + pow(3 * vt / (v * `M_E), 3));
+    endfunction
+
+    // The charge of a depletion layer, a parabola from fc * vj on.
+    analog function real depletion;
+        input v, cj, vj, m, fc;
+        real v, cj, vj, m, fc;
+        real knee;
+        begin
+            knee = fc * vj;
+            if (v < knee)
+                depletion = cj * vj / (1 - m) * (1 - pow(1 - v / vj, 1 - m));
+            else
+                depletion = cj * vj / (1 - m) * (1 - pow(1 - fc, 1 - m))
+                    + cj / pow(1 - fc, 1 + m) * ((1 - fc * (1 + m)) * (v - knee)
+                    + m / (2 * vj) * (v * v - knee * knee));
+        end
+    endfunction
+
+    analog begin
+        vbe = V(bi, ei);
+        vbc = V(bi, ci);
+        gmin = $simparam("gmin", 1e-12);
+        ife = junction(vbe, nf * $vt, is, limexp(vbe / (nf * $vt)));
+        irc = junction(vbc, nr * $vt, is, limexp(vbc / (nr * $vt)));
+        ile = junction(vbe, ne * $vt, ise, limexp(vbe / (ne * $vt)));
+        ilc = junction(vbc, nc * $vt, isc, limexp(vbc / (nc * $vt)));
+        q1 = 1 / (1 - vbc / vaf - vbe / var);
+        q2 = ife / ikf + irc / ikr;
+        qb = q1 / 2 * (1 + sqrt(1 + 4 * q2));
+        qe = depletion(vbe, cje, vje, mje, fc) + tf * (vbe > 0 ? ife / qb : ife);
+        qc = depletion(vbc, cjc, vjc, mjc, fc) + tr * irc;
+        I(c, ci) <+ V(c, ci) / rc;
+        I(b, bi) <+ V(b, bi) / rb;
+        I(e, ei) <+ V(e, ei) / re;
+        I(ci, ei) <+ (ife - irc) / qb;
+        I(bi, ei) <+ ife / bf + ile + gmin * vbe + ddt(qe);
+        I(bi, ci) <+ irc / br + ilc + gmin * vbc + ddt(qc);
+    end
+endmodule

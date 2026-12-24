@@ -1,0 +1,42 @@
+// A junction diode after the equations that the manual of SPICE gives: the
+// exponential law, the depletion charge, the charge of the transit time and a
+// resistance in series. It is meant for one temperature.
+`include "disciplines.vams"
+`include "constants.vams"
+
+module junction(a, c);
+    inout a, c;
+    electrical a, c, inner;
+    parameter real is = 1e-14 from (0:inf);
+    parameter real n = 1 from [0.1:10];
+    parameter real rs = 1 from (0:inf);
+    parameter real cj0 = 0 from [0:inf);
+    parameter real vj = 1 from (0:inf);
+    parameter real m = 0.5 from (0:1);
+    parameter real fc = 0.5 from [0:0.95];
+    parameter real tt = 0 from [0:inf);
+    real v, vt, grown, id, q, knee, slope;
+
+    analog begin
+        v = V(inner, c);
+        vt = n * $vt;
+        grown = limexp(v / vt);
+        // Below three times the thermal voltage, a cubic law follows.
+        if (v >= -3 * vt)
+            id = is * (grown - 1);
+        else
+            id = -is * (1 + pow(3 * vt / (v * `M_E), 3));
+        // The charge goes on as a parabola where its law would end.
+        knee = fc * vj;
+        if (v < knee)
+            q = cj0 * vj / (1 - m) * (1 - pow(1 - v / vj, 1 - m));
+        else begin
+            slope = cj0 / pow(1 - fc, 1 + m);
+            q = cj0 * vj / (1 - m) * (1 - pow(1 - fc, 1 - m))
+                + slope * ((1 - fc * (1 + m)) * (v - knee) + m / (2 * vj) * (v * v - knee * knee));
+        end
+        I(a, inner) <+ V(a, inner) / rs;
+        I(inner, c) <+ id + $simparam("gmin", 1e-12) * v;
+        I(inner, c) <+ ddt(q + tt * id);
+    end
+endmodule

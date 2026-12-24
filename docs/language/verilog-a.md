@@ -102,11 +102,11 @@ One run reports the mistakes of all modules. Mistakes in the grammar come first:
 | Parameters | `parameter`, `localparam`, `aliasparam`, ranges and exclusions, arrays, `$mfactor` and the other system parameters |
 | Natures and disciplines | Declarations, derived natures, changed attributes, compatibility |
 | Nets | Buses, `ground`, start potentials, implicit nets, nets of other modules, named branches and branches of ports |
-| Expressions | All operators for numbers and texts, mathematical functions, functions of the module |
+| Expressions | The operators for numbers and texts that analog blocks may use, mathematical functions, functions of the module |
 | Analog operators | `ddt`, `ddx`, `idt`, `idtmod`, `absdelay`, `transition`, `slew`, `last_crossing`, `limexp`, `laplace_*`, `zi_*` |
 | Small signals | `ac_stim`, `white_noise`, `flicker_noise`, `noise_table`, `noise_table_log`, `analysis` |
 | Statements | Assignments, contributions, indirect contributions, `if`, `case`, all loops, `break`, `continue`, `return`, `disable`, events |
-| Events | `initial_step`, `final_step`, `cross`, `above`, `timer`, named events |
+| Events | `initial_step`, `final_step` at the end of a run (`Simulator::finish` for callers of the library), `cross`, `above`, `timer`, named events |
 | Hierarchy | Ordered and named connections, arrays of instances, `defparam`, `generate`, paramsets, names of other instances |
 | Simulator | Tasks for output, files and control, random numbers, `$table_model`, `$limit`, `$simparam` and more |
 
@@ -362,6 +362,21 @@ The statements run once with symbols for what only the simulation knows. Both si
 - An index outside its array, a division of whole numbers by zero and a number that does not fit into 32 bits end the run with an error, which names the line.
 - Random numbers are the same in each run. A call without a variable for the seed has a sequence of its own.
 - `$limit` has `pnjlim`, `fetlim` and functions of the program. Limits change how a solution is found, not the solution.
+
+## Comparison with ngspice
+
+Four devices were compared with ngspice 47 in December 2026: between sources whose voltages were swept, and in an amplifier for small signals from 1 kHz to 10 GHz (1 MHz to 1 THz for the field-effect transistors) and for a pulse. Each error must be at most 0.1 percent: of the value itself for currents, those below 1 pA counting as 1 pA, and for complex voltages, and of the range of each voltage for the pulse.
+
+| Model | Compared with | Largest error: DC | AC | Transient |
+|---|---|---|---|---|
+| Diode, our own Verilog-A | The diode in ngspice | 5.7e-5 | 1.8e-8 | 6.5e-6 |
+| Bipolar transistor after Gummel and Poon, our own Verilog-A | The one in ngspice | 9.1e-4 | 1.9e-6 | 1.5e-5 |
+| PSP 104.0, the text of its authors | The same text in ngspice, translated by OpenVAF 23.5 | 1.2e-4 | 3.7e-15 | 3.2e-5 |
+| BSIM4, a translation into Verilog-A by others | The C code of Berkeley in ngspice | 5.6e-4 | 2.0e-5 | 1.6e-4 |
+
+This says something about these parameters and circuits, all at 27 degrees Celsius, and not about others. The Verilog-A of BSIM4 has other defaults than the C code for `tnom` and `cvchargemod`, so the comparison gives both. Its licence forbids commercial use, and Berkeley published no Verilog-A.
+
+`just validate DIRECTORY` repeats the comparison and checks that the large models stay small. It fetches ngspice, OpenVAF and the models into a directory outside the repository.
 
 ## Details worth knowing
 
