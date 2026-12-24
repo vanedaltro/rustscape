@@ -30,7 +30,7 @@ module nets(a, b, c, a, d, m); //~ duplicate-name no-direction
     analog begin
         I(f) <+ V(bus); //~ index-range
         I(f) <+ V(bus[3]); //~ index-range
-        I(f) <+ V(f, f); //~ wrong-access
+        I(f) <+ V(f, f); //~ same-ends
         I(f) <+ Temp(f); //~ wrong-access
         I(f) <+ V(<a>); //~ wrong-access
         I(f) <+ V(a, b); //~ incompatible-disciplines

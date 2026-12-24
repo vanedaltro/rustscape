@@ -227,10 +227,12 @@ fn reads_files_from_disk() {
     std::fs::create_dir_all(directory.join("inc")).unwrap();
     std::fs::write(directory.join("a.va"), "`include \"near.vams\"\n`include \"far.vams\"\n")
         .unwrap();
-    std::fs::write(directory.join("near.vams"), "near").unwrap();
     std::fs::write(directory.join("inc/far.vams"), b"far // \xe9\n".as_slice()).unwrap();
+    // A file that an included file includes is searched beside that one.
+    std::fs::write(directory.join("near.vams"), "`include \"nearer.vams\"").unwrap();
+    std::fs::write(directory.join("nearer.vams"), "near").unwrap();
     let input = Input {
-        files: vec![directory.join("a.va"), directory.join("none.va")],
+        files: vec![directory.join("./inc/../a.va"), directory.join("none.va")],
         directories: vec![directory.join("inc")],
         ..Input::default()
     };

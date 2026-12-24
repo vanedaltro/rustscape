@@ -606,3 +606,29 @@ fn the_result_is_always_the_same() {
         assert!(build() == build(), "{}", path.display());
     }
 }
+
+#[test]
+fn simulator_parameters_are_known_in_constants() {
+    let text = "module m; parameter real r = 2 * $simparam(\"minr\", 1m); endmodule";
+    let value = |project: Project| {
+        let design = project.source("m.va", text).parse().design(&["m"], &[]).unwrap();
+        let value = design.instances[0].module.parameters[0].values[0].clone();
+        let Value::Real(value) = value else { panic!("{value:?}") };
+        value
+    };
+    assert!((value(Project::new()) - 2e-3).abs() < 1e-15);
+    assert!((value(Project::new().simulator_value("minr", 5.0)) - 10.0).abs() < 1e-12);
+    let text = "module m; parameter real r = $simparam(\"minr\"); endmodule";
+    let errors = Project::new().source("m.va", text).parse().check();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].code.as_deref(), Some("not-constant"));
+}
+
+#[test]
+fn texts_can_go_on_in_the_next_line() {
+    let text = "`define T \"ab\\\nc\"\nmodule m; parameter string s = `T; endmodule";
+    let design = Project::new().source("m.va", text).parse().design(&["m"], &[]).unwrap();
+    let codes: Vec<_> = design.warnings.iter().filter_map(|w| w.code.as_deref()).collect();
+    assert_eq!(codes, ["continued-text"]);
+    assert_eq!(design.instances[0].module.parameters[0].values[0], Value::String("abc".into()));
+}

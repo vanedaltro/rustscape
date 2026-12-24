@@ -28,6 +28,7 @@ mod system;
 mod unit;
 mod value;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -70,6 +71,7 @@ pub struct Project {
 pub struct Program {
     tree: Arc<SyntaxTree>,
     settings: Vec<(usize, Settings)>,
+    simulator: BTreeMap<String, f64>,
     reports: Reports,
 }
 
@@ -118,6 +120,16 @@ impl Project {
         self
     }
 
+    /// Gives a parameter of the simulator, such as `gmin`, a value, which
+    /// `$simparam` returns. A name without a value here is unknown to the
+    /// simulator, and `$simparam` gives its second argument. Whoever runs the
+    /// design has to use the same values: see [`Program::simulator_values`].
+    #[must_use]
+    pub fn simulator_value(mut self, name: impl Into<String>, value: f64) -> Self {
+        self.input.simulator.insert(name.into(), value);
+        self
+    }
+
     /// Reads all texts. This always succeeds; [`Program::check`] has the
     /// mistakes.
     #[must_use]
@@ -126,7 +138,8 @@ impl Project {
             let mut preprocessed = preprocess(&self.input);
             let settings = std::mem::take(&mut preprocessed.settings);
             let (tree, reports) = parse(preprocessed);
-            Program { tree: Arc::new(tree), settings, reports }
+            let simulator = self.input.simulator.clone();
+            Program { tree: Arc::new(tree), settings, simulator, reports }
         })
     }
 }
@@ -137,6 +150,13 @@ impl Program {
     #[must_use]
     pub const fn syntax(&self) -> &Arc<SyntaxTree> {
         &self.tree
+    }
+
+    /// The values from [`Project::simulator_value`]. Constant expressions
+    /// already contain them.
+    #[must_use]
+    pub const fn simulator_values(&self) -> &BTreeMap<String, f64> {
+        &self.simulator
     }
 
     /// The names of all modules in the order of the program.
@@ -162,7 +182,7 @@ impl Program {
             return self.reports.clone().into_list();
         }
         with_stack(|| {
-            let session = Session::new(&self.tree, &self.settings);
+            let session = Session::new(&self.tree, &self.settings, &self.simulator);
             check(&session);
             let mut reports = self.reports.clone();
             reports.extend(session.into_reports().into_list());
@@ -186,7 +206,7 @@ impl Program {
             return Err(self.reports.clone().into_list());
         }
         with_stack(|| {
-            let session = Session::new(&self.tree, &self.settings);
+            let session = Session::new(&self.tree, &self.settings, &self.simulator);
             let design =
                 tops_of(&session, tops, overrides).and_then(|tops| elaborate(&session, &tops));
             let failed = session.has_errors();

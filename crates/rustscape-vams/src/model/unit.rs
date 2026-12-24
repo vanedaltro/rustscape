@@ -353,8 +353,13 @@ impl<'s, 't> Unit<'s, 't> {
             _ => None,
         };
         let steps = self.session.budget.get();
-        let mut evaluator =
-            Evaluator::new(&self.module.parameters, &functions, &self.system, steps);
+        let mut evaluator = Evaluator {
+            parameters: &self.module.parameters,
+            functions: &functions,
+            system: &self.system,
+            simulator: self.session.simulator,
+            steps,
+        };
         let value = evaluator.value(&self.module.body, id);
         self.session.budget.set(evaluator.steps);
         value.map_err(|failure| self.error(failure.place, failure.code, failure.message))

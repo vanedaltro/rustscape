@@ -403,7 +403,8 @@ impl<'t> Unit<'_, 't> {
                 let (first, second) = (self.one_node(*first)?, self.one_node(*second)?);
                 if first == second {
                     let message = "both ends of the branch are the same net";
-                    return Err(self.error(place, "wrong-access", message));
+                    let help = "its potential is always zero";
+                    self.session.warning(place, "same-ends", message, help);
                 }
                 self.unnamed_branch(first, Some(second), place)?
             }
@@ -784,7 +785,7 @@ impl<'t> Unit<'_, 't> {
             || text.starts_with("$dist_")
             || text.starts_with("$rdist_");
         match function {
-            F::Clog2 | F::Rtoi | F::Itor => Ok(()),
+            F::Clog2 | F::Rtoi | F::Itor | F::Simparam => Ok(()),
             _ if before && random => {
                 let message = format!("`{text}` is not available before the simulation yet");
                 let help = "a later part of `add-verilog-a` will bring random parameters";

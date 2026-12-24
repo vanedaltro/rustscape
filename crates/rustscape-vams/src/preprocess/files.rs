@@ -100,9 +100,7 @@ impl Preprocessor<'_> {
             }
         }
         // A text that came from no file has no directory.
-        let on_disk = input.files.iter().any(|path| own.starts_with(path.parent().unwrap_or(path)))
-            || input.directories.iter().any(|directory| own.starts_with(directory));
-        let beside = on_disk.then_some(beside);
+        let beside = self.known.contains_key(&own).then_some(beside);
         let elsewhere = input.directories.iter().map(|directory| directory.join(name));
         if let Some(path) = beside.into_iter().chain(elsewhere).find(|path| path.is_file()) {
             return self.load(&path, Some(at));

@@ -222,11 +222,23 @@ impl<'t> Lexer<'t> {
 
     fn string(&mut self) -> Lexed {
         self.position += 1;
+        let mut continued = None;
         loop {
             self.skip_while(|c| !matches!(c, '"' | '\\' | '\n'));
             match (self.at(0), self.at(1)) {
-                ('"', _) => return self.take(1, TokenKind::String),
-                ('\\', '\n' | '\0') | ('\n' | '\0', _) => {
+                ('"', _) => {
+                    self.position += 1;
+                    return (TokenKind::String, continued);
+                }
+                ('\\', '\n' | '\r')
+                    if self.rest()[1..].trim_start_matches('\r').starts_with('\n') =>
+                {
+                    self.skip_while(|c| c != '\n');
+                    self.position += 1;
+                    let message = "a text that goes on in the next line is not standard";
+                    continued = Some(("continued-text", message.to_owned()));
+                }
+                ('\\', '\0') | ('\n' | '\0', _) => {
                     let message = "the text has no closing quote on its line".to_owned();
                     return (TokenKind::String, Some(("unterminated", message)));
                 }
@@ -377,6 +389,11 @@ mod tests {
         assert_eq!(words(r#""a\"b" // c"#), [r#""a\"b""#, "// c"]);
         assert_eq!(words("/* a\nb */ c"), ["/* a\nb */", "c"]);
         assert_eq!(split("\"abc\nd").1, ["unterminated"]);
+        for text in ["\"ab\\\nc\" d", "\"ab\\\r\nc\" d"] {
+            assert_eq!(split(text).1, ["continued-text"], "{text}");
+            assert_eq!(split(text).0.len(), 2, "{text}");
+        }
+        assert_eq!(split("\"ab\\\nc\nd").1, ["unterminated"]);
         assert_eq!(split("/* abc").1, ["unterminated"]);
     }
 }

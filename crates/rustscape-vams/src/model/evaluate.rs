@@ -4,7 +4,7 @@
 //! recursion, so a sum may have any number of terms. Only the chosen operand
 //! of a conditional expression is calculated.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::expression::{
     BinaryOperator as B, Body, CallArgument, Expression, ExpressionId, ExpressionKind,
@@ -31,6 +31,8 @@ pub(crate) struct Evaluator<'e> {
     pub parameters: &'e [Parameter],
     pub functions: &'e dyn Fn(FunctionId) -> Option<&'e Function>,
     pub system: &'e SystemValues,
+    /// What `$simparam` gives, by name.
+    pub simulator: &'e BTreeMap<String, f64>,
     /// Steps that are left, against loops that never end.
     pub steps: u32,
 }
@@ -69,16 +71,7 @@ pub(crate) fn position(dimensions: &[Range], indices: &[i32]) -> Option<usize> {
         .try_fold(0_usize, |sum, (range, index)| Some(sum * range.len() + range.position(*index)?))
 }
 
-impl<'e> Evaluator<'e> {
-    pub fn new(
-        parameters: &'e [Parameter],
-        functions: &'e dyn Fn(FunctionId) -> Option<&'e Function>,
-        system: &'e SystemValues,
-        steps: u32,
-    ) -> Self {
-        Self { parameters, functions, system, steps }
-    }
-
+impl Evaluator<'_> {
     /// The value of an expression that refers to no variable.
     pub fn value(&mut self, body: &Body, id: ExpressionId) -> Calculated<Value> {
         self.calculate(body, id, &mut Vec::new())
@@ -194,6 +187,19 @@ impl<'e> Evaluator<'e> {
             K::System(SystemFunction::Itor, arguments) => {
                 let operand = arguments.first().and_then(|a| a.values().first().copied());
                 Value::Real(operand.map_or(0.0, |id| real(&id)))
+            }
+            K::System(SystemFunction::Simparam, arguments) => {
+                let mut operands =
+                    arguments.iter().filter_map(|a| a.values().first().map(|id| known[id].clone()));
+                let Some(Value::String(name)) = operands.next() else {
+                    return failure(place, "not-constant", "the name is not known");
+                };
+                let found = self.simulator.get(&*name).map(|value| Value::Real(*value));
+                let Some(value) = found.or_else(|| operands.next()) else {
+                    let message = format!("the simulator has no parameter `{name}`");
+                    return failure(place, "not-constant", message);
+                };
+                value
             }
             K::Concat(operands) => Value::String(texts(operands, known).into()),
             K::Replicate(count, operands) => {

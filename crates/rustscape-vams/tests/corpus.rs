@@ -1,8 +1,7 @@
 //! Checks the programs in `tests/corpus`.
 //!
 //! Programs in `valid` have no mistakes. Those in `invalid` name the code of
-//! every mistake in a comment `//~ code` on its line, so the expected result
-//! was written before the front end saw the program.
+//! every message in a comment `//~ code` on its line.
 
 mod support;
 

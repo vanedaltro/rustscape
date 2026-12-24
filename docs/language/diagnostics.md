@@ -173,6 +173,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 |---|---|
 | `ambiguous-paramset` | Several paramsets with one name fit an instance equally well |
 | `conflicting-contributions` | A branch has a direct and an indirect contribution |
+| `continued-text` | A text goes on in the next line after a backslash, which is not standard; a warning |
 | `double-scaling` | A flow is multiplied by `$mfactor`, which happens by itself; a warning |
 | `duplicate-name` | A name is declared twice |
 | `duplicate-value` | A parameter or port is given twice, or `case` has two `default`s |
@@ -204,6 +205,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `recursive-macro` | A macro uses itself |
 | `recursive-module` | A module or paramset contains itself without end |
 | `reserved-name` | A name belongs to the language |
+| `same-ends` | A branch between a net and itself, whose potential is always zero; a warning |
 | `too-deep` | Blocks, brackets, included files or macros are nested too deep |
 | `too-large` | A limit for sizes is exceeded |
 | `type-mismatch` | A thing of another kind is needed |

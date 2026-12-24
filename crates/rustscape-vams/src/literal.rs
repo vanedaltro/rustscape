@@ -33,6 +33,9 @@ pub(crate) fn string(text: &str) -> String {
             continue;
         }
         match characters.next() {
+            Some('\r') if characters.peek() == Some(&'\n') => {
+                characters.next();
+            }
             Some('n') => result.push('\n'),
             Some('t') => result.push('\t'),
             Some(first @ '0'..='7') => {
@@ -44,8 +47,9 @@ pub(crate) fn string(text: &str) -> String {
                 }
                 result.push(char::from_u32(code & 0xff).unwrap_or_default());
             }
+            // After a line end the text goes on in the next line.
+            Some('\n') | None => {}
             Some(other) => result.push(other),
-            None => {}
         }
     }
     result

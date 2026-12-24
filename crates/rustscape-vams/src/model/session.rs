@@ -1,7 +1,7 @@
 //! What all steps of the check share.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use rustscape_ir::Diagnostic;
@@ -23,6 +23,8 @@ pub(crate) struct Session<'t> {
     pub tree: &'t SyntaxTree,
     /// Settings of directives from a token on.
     settings: &'t [(usize, Settings)],
+    /// What `$simparam` gives, by name.
+    pub simulator: &'t BTreeMap<String, f64>,
     pub library: Library<'t>,
     natures: OnceCell<Natures>,
     reports: RefCell<Reports>,
@@ -54,10 +56,15 @@ pub(crate) struct Library<'t> {
 
 impl<'t> Session<'t> {
     /// Finds the parts of the program, and calculates natures and disciplines.
-    pub fn new(tree: &'t SyntaxTree, settings: &'t [(usize, Settings)]) -> Self {
+    pub fn new(
+        tree: &'t SyntaxTree,
+        settings: &'t [(usize, Settings)],
+        simulator: &'t BTreeMap<String, f64>,
+    ) -> Self {
         let mut session = Self {
             tree,
             settings,
+            simulator,
             library: Library::default(),
             natures: OnceCell::new(),
             reports: RefCell::default(),

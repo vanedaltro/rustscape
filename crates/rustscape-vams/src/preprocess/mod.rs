@@ -16,7 +16,7 @@ mod standard;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -55,6 +55,8 @@ pub(crate) struct Input {
     pub directories: Vec<PathBuf>,
     /// Macros defined at the start.
     pub defines: Vec<(String, String)>,
+    /// What `$simparam` gives, by name.
+    pub simulator: BTreeMap<String, f64>,
 }
 
 /// What directives say about the text after them.
@@ -296,7 +298,11 @@ impl Preprocessor<'_> {
     fn emit(&mut self, token: Token) {
         if let Some((code, message)) = self.problems.get(&token.span) {
             let (code, message) = (*code, message.clone());
-            self.error(code, token, message);
+            if code == "continued-text" {
+                self.report(Diagnostic::warning("continued-text", message), token, "");
+            } else {
+                self.error(code, token, message);
+            }
         }
         let kind = match token.kind {
             TokenKind::LineEnd => TokenKind::Space,
