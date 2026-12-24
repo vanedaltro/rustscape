@@ -235,7 +235,7 @@ impl Runner {
     }
 
     /// A message that names the unit, its place in the model and its file.
-    fn message(&self, code: &'static str, time: f64, text: &str) -> Diagnostic {
+    fn fail(&self, code: &'static str, time: f64, text: &str) -> Diagnostic {
         let place = if self.name.is_empty() { String::new() } else { format!(" `{}`", self.name) };
         let file = self.unit.path.display();
         Diagnostic::error(code, format!("the unit{place} of `{file}` failed at {time} s: {text}"))
@@ -243,7 +243,7 @@ impl Runner {
 
     fn trouble(&self, time: f64, trouble: &Trouble) -> Diagnostic {
         let (Trouble::Discard(text) | Trouble::Broken(text)) = trouble;
-        self.message("unit-failed", time, text)
+        self.fail("unit-failed", time, text)
     }
 
     // --- Going back
@@ -286,7 +286,7 @@ impl Runner {
         } else {
             "it cannot return to an earlier time, because it cannot save its state"
         };
-        self.message("unit-cannot-return", time, text)
+        self.fail("unit-cannot-return", time, text)
     }
 
     /// Brings the instance to a condition. Returns the one that it leaves, which
@@ -641,7 +641,7 @@ impl Runner {
             if port.change != Change::Tunable && changed.contains(&k) {
                 let name = &port.name;
                 let text = format!("its parameter `{name}` cannot change during a run");
-                return Err(self.message("unit-failed", given.time, &text));
+                return Err(self.fail("unit-failed", given.time, &text));
             }
         }
         Ok(changed)
@@ -671,7 +671,7 @@ impl Runner {
             "its inputs at the start depend on its outputs, and {MOST_STARTS} attempts to find \
              values that fit together did not succeed"
         );
-        Err(self.message("unit-failed", given.time, &text))
+        Err(self.fail("unit-failed", given.time, &text))
     }
 
     /// The time of a communication point.

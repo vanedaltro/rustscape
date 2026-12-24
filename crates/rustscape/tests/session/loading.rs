@@ -160,6 +160,11 @@ end
     let options = ExportOptions { runtimes: vec![here.0.join("fmu.so")], ..Default::default() };
     let unit = model.export_unit(&options).unwrap();
     assert!(unit.co_simulation && unit.model_exchange && unit.states.is_empty());
-    // Without a name, only an installed library would do.
-    fails(model.export_unit(&ExportOptions::default()), "no-runtime", "is not installed");
+    // Without a name, only an installed library would do. The tests of
+    // `rustscape-fmu` leave one beside this program.
+    let (before, after) = (std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
+    let library = format!("{before}rustscape_fmu{after}");
+    if !std::env::current_exe().unwrap().with_file_name(library).exists() {
+        fails(model.export_unit(&ExportOptions::default()), "no-runtime", "is not installed");
+    }
 }

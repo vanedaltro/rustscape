@@ -87,7 +87,8 @@ pub const COMMAND: Command = Command {
     ],
     notes: "\
 PATH is a model file, a directory or a simulation unit (`.fmu`). A file with one
-component needs no name; in a directory, COMPONENT is the name with its namespace, such as `pumps.gear`.
+component needs no name; in a directory, COMPONENT is the name with its namespace,
+such as `pumps.gear`.
 Times without a unit are in seconds.
 
 Results go to the file or to standard output, messages to standard error. The

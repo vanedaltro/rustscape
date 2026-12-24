@@ -148,7 +148,7 @@ fn a_model_uses_units_under_the_name_of_a_component() {
     assert!((done.last("second.y [1]") - 6.0).abs() < 1e-12, "{done:?}");
     // Without the unit there is no such component.
     let done = here.run(&["check", "line.scape"]).with(1);
-    assert!(done.errors.contains("part"), "{done:?}");
+    assert!(done.output.contains("nothing is called `part` here"), "{done:?}");
 }
 
 #[test]
