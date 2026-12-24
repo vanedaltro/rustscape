@@ -488,7 +488,7 @@ fn held_by(target: &Expr) -> Option<usize> {
 /// Whether an event can happen at the start.
 fn at_start(trigger: &Trigger<Expr>) -> bool {
     match trigger {
-        Trigger::Start | Trigger::Timer(..) | Trigger::End => true,
+        Trigger::Start | Trigger::Timer(..) | Trigger::End | Trigger::Point => true,
         Trigger::BecomesTrue(_) => false,
         Trigger::Crosses(crossing) => !crossing.from_zero,
         Trigger::Any(list) | Trigger::All(list) => list.iter().any(at_start),

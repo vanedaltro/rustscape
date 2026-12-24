@@ -126,7 +126,7 @@ impl<E> Trigger<E> {
     /// What each of the operands must be.
     pub(crate) fn operand_kinds(&self) -> Vec<Operand> {
         match self {
-            Self::Start | Self::End => Vec::new(),
+            Self::Start | Self::End | Self::Point => Vec::new(),
             Self::BecomesTrue(_) => vec![Operand::Condition],
             Self::Any(list) | Self::All(list) => {
                 list.iter().flat_map(Self::operand_kinds).collect()

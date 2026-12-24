@@ -3,7 +3,7 @@
 mod monitor;
 mod sensitivity;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -23,7 +23,8 @@ use crate::event::{Cause, Passing};
 use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
 use crate::limit::Limits;
-use crate::plan::{Context, Diverged, Factors, Plan, same_held};
+use crate::plan::{Context, Diverged, Factors, Plan, quiet_conditions, same_held};
+use crate::point::{ModelMessage, Points};
 use crate::shape::{Ramp, Shapes, Slew};
 use crate::signals::{Role, Signals};
 use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
@@ -211,6 +212,12 @@ pub(crate) struct State {
     /// How the model asked to stop.
     pub stop: Option<Stop>,
     pub end: End,
+    /// The time for which the events of each solution have happened.
+    pub point: Option<u64>,
+    /// What messages that appear only when they change said last.
+    pub said: BTreeMap<(usize, usize), Arc<str>>,
+    /// The error with which the model ended the run.
+    pub fatal: Option<Diagnostic>,
 }
 
 /// The complete state of a run at one moment.
@@ -238,6 +245,11 @@ pub struct Simulator {
     monitor: Monitor,
     pub(crate) clocks: Clocks,
     pub(crate) analysis: Analysis,
+    pub(crate) points: Points,
+    /// Conditions that cause no events of their own but may cause jumps.
+    quiet: Option<Arc<Tape>>,
+    /// What the model wrote.
+    pub(crate) written: Vec<ModelMessage>,
     pub(crate) shapes: Shapes,
     pub(crate) delays: Delays,
     pub(crate) plans: Vec<(Arc<Plan>, Factors)>,
@@ -332,6 +344,9 @@ impl Simulator {
             timers: Vec::new(),
             stop: None,
             end: End::Ahead,
+            point: None,
+            said: BTreeMap::new(),
+            fatal: None,
         };
         let (graph, runtime) = (model.graph(), model.runtime());
         let sizes = (count, state.parameters.len());
@@ -340,6 +355,9 @@ impl Simulator {
             monitor: Monitor::new(&model),
             clocks: Clocks::new(&model),
             analysis: Analysis::default(),
+            points: Points::new(&model),
+            quiet: quiet_conditions(&model).map(Arc::new),
+            written: Vec::new(),
             shapes: Shapes::new(graph, runtime, sizes.0, sizes.1),
             delays: Delays::new(graph, runtime, sizes.0, sizes.1),
             balances: Vec::new(),
@@ -814,6 +832,10 @@ impl Simulator {
         self.state.timers.clear();
         self.state.stop = None;
         self.state.end = End::Ahead;
+        self.state.point = None;
+        self.state.said.clear();
+        self.state.fatal = None;
+        self.written.clear();
         self.delays.buffers.clear();
         self.state.values = vec![0.0; model.symbol_count()];
         self.warnings.clear();
@@ -862,6 +884,7 @@ impl Simulator {
             Sampling::Steps => self.record_row(),
             _ => self.record_samples(),
         }
+        self.finish_point();
         self.end_start_phase();
         self.counts.elapsed = clock.elapsed();
         Ok(())
@@ -1119,6 +1142,7 @@ impl Simulator {
 
     /// Whether the model stopped the run. A pause counts only once.
     fn stopped(&mut self, receive: &mut Receive) -> Outcome<Option<Progress>> {
+        self.check_fatal()?;
         if self.state.stop == Some(Stop::Pause) {
             self.state.stop = None;
             return Ok(Some(Progress::Paused));
@@ -1129,6 +1153,11 @@ impl Simulator {
             self.hand_over(receive)?;
         }
         Ok((self.state.end == End::Over).then_some(Progress::Finished))
+    }
+
+    /// Fails for good if the model ended the run with an error.
+    fn check_fatal(&self) -> Outcome<()> {
+        self.state.fatal.as_ref().map_or(Ok(()), |error| Err(vec![error.clone()]))
     }
 
     /// Makes one step that ends at `limit` or before. Returns the new time,
@@ -1149,16 +1178,19 @@ impl Simulator {
         let steps = self.counts.steps;
         let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
         let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
-        let result = self
-            .finish_if_asked()
-            .and_then(|()| self.advance_once(limit))
-            .and_then(|time| self.finish_if_asked().map(|()| time));
+        let written = self.written.len();
+        let result =
+            self.finish_if_asked().and_then(|()| self.advance_once(limit)).and_then(|time| {
+                self.finish_point();
+                self.finish_if_asked().map(|()| time)
+            });
         if result.is_err() {
             self.state = saved;
             for (buffer, mark) in self.delays.buffers.iter_mut().zip(&marks) {
                 buffer.rewind(mark);
             }
             self.trace.truncate(rows, changes);
+            self.written.truncate(written);
             self.counts.steps = steps;
         }
         self.counts.elapsed += clock.elapsed();
@@ -1187,6 +1219,7 @@ impl Simulator {
             self.check_now();
         }
         self.can_go_on()?;
+        self.check_fatal()?;
         if self.state.end == End::Over {
             return Ok(self.state.time);
         }
@@ -1264,6 +1297,7 @@ impl Simulator {
         let stop = stop.min(self.timer_horizon()?);
         let bound = self.step_bound()?.max(2.0 * smallest);
         let (mut failures, mut cuts) = (0, 0);
+        let near = self.settings.event_tolerance.min(1e-6 * (limit - self.state.begin));
         loop {
             if !fixed {
                 length = length.min(self.longest(limit));
@@ -1339,6 +1373,9 @@ impl Simulator {
                     diverged
                 }
             };
+            if !fixed && end - start <= near.max(smallest) && self.pass_jump(end)? {
+                return Ok(self.state.time);
+            }
             if fixed || length < smallest {
                 let text = if fixed {
                     format!("the equations could not be solved with this step at {start} s")
@@ -1350,6 +1387,41 @@ impl Simulator {
                 return Err(vec![self.blame(Diagnostic::error("step-too-small", text), &problem)]);
             }
         }
+    }
+
+    /// Goes on after a time that no step can reach, if the reason is a jump
+    /// that a quiet condition causes. Returns whether it was one.
+    fn pass_jump(&mut self, end: f64) -> Outcome<bool> {
+        let Some(quiet) = self.quiet.clone() else { return Ok(false) };
+        let start = self.state.time;
+        let before = self.run_base(&quiet, start, &self.state.values);
+        let old = self.state.clone();
+        let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
+        let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
+        self.record_past(start, end)?;
+        for state in &self.plans[self.current()].0.states {
+            let rate = old.values[state.derivative];
+            self.state.values[state.symbol] += rate * (end - start);
+        }
+        self.state.time = end;
+        self.state.crowded += 1;
+        self.record_samples();
+        self.record_before_event();
+        let settled = self.handle_event(None).is_ok();
+        let after = self.run_base(&quiet, end, &self.state.values);
+        if !settled || same_held(&before, &after) {
+            self.state = old;
+            for (buffer, mark) in self.delays.buffers.iter_mut().zip(&marks) {
+                buffer.rewind(mark);
+            }
+            self.trace.truncate(rows, changes);
+            return Ok(false);
+        }
+        if self.state.crowded > ROUNDS {
+            return Err(vec![self.undecided()]);
+        }
+        self.check_now();
+        Ok(true)
     }
 
     /// Solves the equations at a new time and estimates the error.

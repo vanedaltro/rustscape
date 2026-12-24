@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
-use rustscape_compile::{Host, Runtime, SymbolId, SymbolKind, System, simplify};
+use rustscape_compile::{CompiledModel, Host, Runtime, SymbolId, SymbolKind, System, simplify};
 use rustscape_ir::{
     DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Model, Op, UnaryOp,
 };
@@ -140,6 +140,35 @@ pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
         pending.extend(graph.op(id).operands());
     }
     found
+}
+
+/// Whatever jumps within quiet parts of the equations.
+pub(crate) fn quiet_conditions(model: &CompiledModel) -> Option<Tape> {
+    let graph = model.graph();
+    let all = graph.reachable(&model.residuals());
+    let quiet: Vec<ExprId> = all.iter().copied().filter(|id| is_quiet(graph, *id)).collect();
+    let mut found: BTreeSet<ExprId> = BTreeSet::new();
+    for id in all {
+        if let Op::Select(condition, ..) = graph.op(id)
+            && is_quiet(graph, *condition)
+        {
+            found.insert(*condition);
+        }
+    }
+    for id in graph.reachable(&quiet) {
+        match graph.op(id) {
+            Op::Select(condition, ..) => {
+                found.insert(*condition);
+            }
+            Op::Unary(UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil, _) => {
+                found.insert(id);
+            }
+            _ => {}
+        }
+    }
+    let roots: Vec<ExprId> = found.into_iter().collect();
+    let (symbols, parameters) = (model.symbol_count(), model.adjustable().len());
+    (!roots.is_empty()).then(|| Tape::new(graph, &roots, symbols, parameters, &[]))
 }
 
 /// Whether held values are still the same. One that is not a number stays so.

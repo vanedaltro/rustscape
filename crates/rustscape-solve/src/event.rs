@@ -74,18 +74,30 @@ struct Due {
     causes: Vec<Cause>,
 }
 
+/// What is special about a moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Moment {
+    Start,
+    End,
+    /// All that happens at this time is over.
+    Point,
+    /// Anything else.
+    Event,
+}
+
 /// Whether a trigger is caused. `rising` and `now` tell which conditions became
 /// true and which are true, from the position of the first one on.
-fn caused(
+pub(crate) fn caused(
     trigger: &Trigger,
     position: &mut usize,
     (rising, now): (&[bool], &[bool]),
-    (starting, ending): (bool, bool),
+    moment: Moment,
 ) -> bool {
-    let mut next = |trigger| caused(trigger, position, (rising, now), (starting, ending));
+    let mut next = |trigger| caused(trigger, position, (rising, now), moment);
     match trigger {
-        Trigger::Start => starting,
-        Trigger::End => ending,
+        Trigger::Start => moment == Moment::Start,
+        Trigger::End => moment == Moment::End,
+        Trigger::Point => moment == Moment::Point,
         Trigger::Timer(..) => {
             // Noted under the first operand.
             let first = *position;
@@ -129,17 +141,17 @@ impl Simulator {
         for (position, fired) in self.signals.timers.iter().zip(timers) {
             rising[*position] = fired;
         }
-        let ending = self.state.end == End::Now;
-        if ending {
+        let mut moment = if starting { Moment::Start } else { Moment::Event };
+        if self.state.end == End::Now {
             self.state.end = End::Over;
+            moment = Moment::End;
         }
         // Whatever is not in a sequence belongs to the first batch.
         let mut due = Due { batches: vec![Batch::default()], ..Due::default() };
         let mut done = false;
         for (k, (event, first)) in runtime.events.iter().zip(&self.signals.events).enumerate() {
             let mut position = *first;
-            let happens =
-                caused(&event.trigger, &mut position, (&rising, &now), (starting, ending));
+            let happens = caused(&event.trigger, &mut position, (&rising, &now), moment);
             done &= event.otherwise;
             if happens && !done {
                 done = true;
@@ -203,10 +215,15 @@ impl Simulator {
     fn commit(&mut self, due: &Due) -> Outcome<()> {
         for batch in &due.batches {
             self.check_updates(&batch.stages)?;
+            for stage in &batch.stages {
+                if let Stage::Event(k) = stage {
+                    self.write_messages(*k);
+                }
+            }
             self.assign(&batch.updates);
         }
-        if due.stop.is_some() && self.state.stop != Some(Stop::Finish) {
-            self.state.stop = due.stop;
+        if let Some(stop) = due.stop {
+            self.ask_to_stop(stop);
         }
         for (chart, mode) in &due.modes {
             let from = self.active(*chart);
@@ -251,7 +268,7 @@ impl Simulator {
     }
 
     /// Makes assignments computed from the values before any of them.
-    fn assign(&mut self, updates: &[(SymbolId, ExprId)]) {
+    pub(crate) fn assign(&mut self, updates: &[(SymbolId, ExprId)]) {
         if updates.is_empty() {
             return;
         }

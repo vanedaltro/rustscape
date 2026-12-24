@@ -10,6 +10,7 @@ use crate::graph::{
     ChildId, ComponentId, DomainId, ExprId, Graph, HostId, NodeId, NodeRef, ParameterId, Shape,
     VariableId,
 };
+use crate::message::Message;
 use crate::table::{Extrapolation, Interpolation, Table};
 
 /// An across or through variable of a domain.
@@ -269,6 +270,10 @@ pub enum Trigger<E = ExprId> {
     Timer(E, Option<E>),
     /// The end of the simulation, or of the analysis that the values are for.
     End,
+    /// Every point in time for which the simulation finds a solution: the
+    /// start, the end of each step, and events, but only once at each moment.
+    /// How many points there are depends on the settings of the simulation.
+    Point,
 }
 
 /// How a value passes through zero.
@@ -324,7 +329,7 @@ impl<E> Trigger<E> {
     /// Every expression in the trigger, in order.
     pub fn operands(&self) -> Vec<&E> {
         match self {
-            Self::Start | Self::End => Vec::new(),
+            Self::Start | Self::End | Self::Point => Vec::new(),
             Self::Crosses(crossing) => crossing.operands(),
             Self::Timer(first, period) => std::iter::once(first).chain(period).collect(),
             Self::BecomesTrue(condition) => vec![condition],
@@ -348,6 +353,7 @@ impl<E> Trigger<E> {
         Ok(match self {
             Self::Start => Trigger::Start,
             Self::End => Trigger::End,
+            Self::Point => Trigger::Point,
             Self::Crosses(crossing) => Trigger::Crosses(Box::new(crossing.try_map(map)?)),
             Self::Timer(first, period) => {
                 Trigger::Timer(map(first)?, period.as_ref().map(map).transpose()?)
@@ -368,7 +374,7 @@ impl<E> Trigger<E> {
     #[must_use]
     pub fn includes_start(&self) -> bool {
         match self {
-            Self::Start => true,
+            Self::Start | Self::Point => true,
             Self::BecomesTrue(_) | Self::Crosses(_) | Self::Timer(..) | Self::End => false,
             Self::Any(items) | Self::All(items) => items.iter().any(Self::includes_start),
             Self::While(trigger, _) | Self::Unless(trigger, _) => trigger.includes_start(),
@@ -398,6 +404,9 @@ pub struct Event {
     pub stop: Option<Stop>,
     /// Discrete variables and their new values.
     pub updates: Vec<(VariableId, ExprId)>,
+    /// What the model writes at the event.
+    #[serde(default)]
+    pub messages: Vec<Message>,
     /// Where it was written.
     pub origin: Origin,
 }

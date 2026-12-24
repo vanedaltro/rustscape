@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use rustscape_ir::{ExprId, ModeId, NoiseKind, Origin, Priority, Stop, Table, Trigger};
+use rustscape_ir::{ExprId, Message, ModeId, NoiseKind, Origin, Priority, Stop, Table, Trigger};
 
 use crate::scalar::SymbolId;
 
@@ -41,6 +41,8 @@ pub struct EventPlan {
     pub stop: Option<Stop>,
     /// Discrete symbols and their new values.
     pub updates: Vec<(SymbolId, ExprId)>,
+    /// What the model writes, computed before the updates.
+    pub messages: Vec<Message>,
     /// Where the event was written.
     pub origin: Origin,
 }
@@ -272,10 +274,12 @@ impl Runtime {
     }
 
     /// Every expression.
-    pub(crate) fn expressions(&self) -> Vec<ExprId> {
+    #[must_use]
+    pub fn expressions(&self) -> Vec<ExprId> {
         let events = self.events.iter().flat_map(|event| {
             let trigger = event.trigger.operands().into_iter().copied();
-            trigger.chain(event.updates.iter().map(|(_, value)| *value))
+            let messages = event.messages.iter().flat_map(Message::operands).copied();
+            trigger.chain(event.updates.iter().map(|(_, value)| *value)).chain(messages)
         });
         let charts = self.charts.iter().flat_map(|chart| {
             let entry = chart.entry.iter().flatten().map(|(_, value)| *value);

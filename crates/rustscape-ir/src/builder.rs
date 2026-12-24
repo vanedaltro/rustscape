@@ -341,6 +341,10 @@ pub struct ComponentBuilder<'a> {
     names: HashMap<String, Origin>,
     /// Which clause or chart assigns a variable.
     writers: HashMap<VariableId, Writer>,
+    /// The first event of the clause that was added last.
+    pub(crate) latest: usize,
+    /// Whether names may have other characters than those of Rust programs.
+    any_names: bool,
     /// The place given by a front end.
     place: Option<Origin>,
 }
@@ -485,7 +489,15 @@ impl<'a> ComponentBuilder<'a> {
     #[track_caller]
     pub fn new(library: &'a Library, name: &str) -> Self {
         let component = Component::new(name, Origin::caller());
-        Self { library, component, names: HashMap::new(), writers: HashMap::new(), place: None }
+        Self {
+            library,
+            component,
+            names: HashMap::new(),
+            writers: HashMap::new(),
+            latest: 0,
+            any_names: false,
+            place: None,
+        }
     }
 
     /// Says where in a model file the parts added from now on were written.
@@ -496,6 +508,14 @@ impl<'a> ComponentBuilder<'a> {
             self.component.origin = origin.clone();
         }
         self.place = Some(origin.clone());
+    }
+
+    /// Permits names with any characters but space from now on, for front ends
+    /// whose names look different, such as `x.I(p,n)`. Such a name must not look
+    /// like that of something inside a child. Results leave out names with a
+    /// `#`.
+    pub fn permit_any_names(&mut self) {
+        self.any_names = true;
     }
 
     #[track_caller]
@@ -510,7 +530,13 @@ impl<'a> ComponentBuilder<'a> {
     /// Checks a new name and reserves it.
     pub(crate) fn check_new(&mut self, name: &str, origin: &Origin) -> Built<()> {
         let existing = self.names.get_key_value(name);
-        check_name(name, origin, existing.map(|(name, at)| (name.as_str(), at)).into_iter())?;
+        let existing = existing.map(|(name, at)| (name.as_str(), at)).into_iter();
+        let strange = |c: char| c.is_whitespace() || c.is_control();
+        if self.any_names && !name.is_empty() && !name.contains(strange) {
+            check_unused(name, origin, existing)?;
+        } else {
+            check_name(name, origin, existing)?;
+        }
         self.names.insert(name.to_owned(), origin.clone());
         Ok(())
     }
@@ -1017,6 +1043,7 @@ impl<'a> ComponentBuilder<'a> {
         joint: Joint,
     ) -> Built<()> {
         let first = self.component.events.len();
+        self.latest = first;
         let mut add = || {
             for (position, (trigger, updates)) in cases.iter().enumerate() {
                 let operands = trigger.operands();
@@ -1078,7 +1105,8 @@ impl<'a> ComponentBuilder<'a> {
         })?;
         let updates = self.updates(updates.iter().map(|(t, v)| (*t, v)), &origin)?;
         let (otherwise, then) = (joint == Joint::Cases, joint == Joint::Sequence);
-        let event = Event { trigger, otherwise, then, stop: None, updates, origin };
+        let messages = Vec::new();
+        let event = Event { trigger, otherwise, then, stop: None, updates, messages, origin };
         self.component.events.push(event);
         Ok(())
     }
@@ -1508,6 +1536,17 @@ impl<'a> ComponentBuilder<'a> {
         (name, self.library.domain_at(nodes, port.node))
     }
 
+    /// Adds an expression that is used many times, so that it is checked only
+    /// once. The result stands for it in this component.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the expression is not valid.
+    pub fn keep(&mut self, expr: &Expr) -> Built<Expr> {
+        let Term { id, unit, boolean, origin } = self.component.lower(self.library, expr)?;
+        Ok(Expr::new(ExprKind::Kept(id, unit, boolean), origin))
+    }
+
     /// Completes the component.
     ///
     /// # Errors
@@ -1534,6 +1573,12 @@ impl<'a> ComponentBuilder<'a> {
     #[must_use]
     pub fn graph(&self) -> &Graph {
         &self.component.graph
+    }
+
+    /// The expressions, for a front end that adds its own without the checks of
+    /// units and kinds. [`ExprKind::Kept`] makes them usable everywhere else.
+    pub fn graph_mut(&mut self) -> &mut Graph {
+        &mut self.component.graph
     }
 }
 

@@ -19,6 +19,7 @@ mod integrate;
 mod limit;
 pub mod linear;
 mod plan;
+mod point;
 mod shape;
 mod signals;
 mod simulator;
@@ -32,6 +33,7 @@ pub use analog::Analysis;
 pub use complex::Complex;
 pub use count::{EventSource, RunStatistics};
 pub use inspect::Moment;
+pub use point::ModelMessage;
 pub use simulator::{
     Cancel, HostFunctions, Method, Progress, Receive, Settings, Simulator, Snapshot,
 };

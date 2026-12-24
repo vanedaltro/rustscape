@@ -7,6 +7,7 @@ use crate::analog::NoiseKind;
 use crate::chart::ModeChart;
 use crate::diagnostic::Origin;
 use crate::graph::{BinaryOp, ExprId, Op, Shape, TableId, UnaryOp, VariableId};
+use crate::message::{Message, Part};
 use crate::model::{
     Action, Direction, Equation, Event, Model, Operator, Priority, Stop, Trigger, Variable,
     VariableKind,
@@ -73,6 +74,7 @@ impl Model {
         for event in &self.events {
             roots.extend(event.trigger.operands());
             roots.extend(event.updates.iter().map(|(_, value)| *value));
+            roots.extend(event.messages.iter().flat_map(Message::operands));
         }
         roots.extend(self.assertions.iter().map(|assertion| assertion.condition));
         roots.extend(self.operators.iter().flat_map(|o| o.operator.operands()));
@@ -267,6 +269,9 @@ impl Printer<'_> {
         for event in &model.events {
             writeln!(out, "  {}", self.event(event))?;
             self.write_updates(out, &event.updates)?;
+            for message in &event.messages {
+                writeln!(out, "    {}", self.message(message))?;
+            }
         }
         self.write_analog(out)?;
         if !model.assertions.is_empty() {
@@ -384,6 +389,21 @@ impl Printer<'_> {
         format!("{before}{trigger}{stop}")
     }
 
+    fn message(&self, message: &Message) -> String {
+        let part = |part: &Part| match part {
+            Part::Text(text) => format!("{text:?}"),
+            Part::Number(value, _) => self.text(*value),
+            Part::Choice(value, texts) => format!("choose({}, {texts:?})", self.text(*value)),
+        };
+        let parts: Vec<String> = message.parts.iter().map(part).collect();
+        let stop = message.stop.map_or("", |stop| match stop {
+            Stop::Finish => " finish",
+            Stop::Pause => " pause",
+        });
+        let level = format!("{:?}", message.level).to_lowercase();
+        format!("{level}({}) if {}{stop}", parts.join(", "), self.text(message.when))
+    }
+
     fn trigger(&self, trigger: &Trigger) -> String {
         let list = |items: &[Trigger]| {
             items.iter().map(|item| self.trigger(item)).collect::<Vec<_>>().join(", ")
@@ -391,6 +411,7 @@ impl Printer<'_> {
         match trigger {
             Trigger::Start => "start".to_owned(),
             Trigger::End => "end".to_owned(),
+            Trigger::Point => "each point".to_owned(),
             Trigger::Timer(first, period) => {
                 let period = period.map_or_else(String::new, |p| format!(", {}", self.text(p)));
                 format!("timer({}{period})", self.text(*first))

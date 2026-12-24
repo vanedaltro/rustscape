@@ -19,6 +19,7 @@ mod flatten;
 mod graph;
 mod limit;
 mod lower;
+mod message;
 mod model;
 mod moment;
 mod noise;
@@ -38,6 +39,7 @@ pub use graph::{
     BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, ModeId, NodeId, NodeRef, Op,
     ParameterId, Shape, TableId, UnaryOp, VariableId,
 };
+pub use message::{Fill, Format, Level, Message, Notation, Part};
 pub use model::{
     Action, Assertion, Branch, Child, Component, Connection, Crossing, Direction, Domain,
     DomainParameter, DomainVariable, Equation, Event, FlowEnd, HostFunction, Initial, Library,

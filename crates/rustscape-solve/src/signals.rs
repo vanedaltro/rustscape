@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use rustscape_compile::{CompiledModel, Runtime};
-use rustscape_ir::{Crossing, ExprId, Graph, Trigger};
+use rustscape_ir::{Crossing, ExprId, Graph, Message, Trigger};
 
 use crate::constrained::symbols_in;
 use crate::integrate::as_float;
@@ -87,7 +87,7 @@ fn trigger_roles(
     let mut trigger_roles =
         |trigger, roles: &mut _| trigger_roles(trigger, roles, timers, crossings);
     match trigger {
-        Trigger::Start | Trigger::End => {}
+        Trigger::Start | Trigger::End | Trigger::Point => {}
         Trigger::Timer(_, period) => {
             timers.push(roles.len());
             roles.extend(vec![Role::Plain; 1 + usize::from(period.is_some())]);
@@ -125,16 +125,20 @@ pub(crate) fn operands(runtime: &Runtime) -> Vec<ExprId> {
     operands
 }
 
-/// The symbols that triggers and assignments read.
+/// The symbols that triggers, assignments and messages read before a change.
+/// What happens at each solution reads the values of the solution itself.
 fn read_by_events(graph: &Graph, runtime: &Runtime) -> BTreeSet<usize> {
     let triggers = runtime.events.iter().flat_map(|event| event.trigger.operands()).copied();
     let transitions = runtime.charts.iter().flat_map(|chart| &chart.transitions);
     let entries = runtime.charts.iter().flat_map(|chart| chart.entry.iter().flatten());
-    let updates = runtime.events.iter().flat_map(|event| &event.updates).chain(entries);
+    let events = || runtime.events.iter().filter(|event| event.trigger != Trigger::Point);
+    let updates = events().flat_map(|event| &event.updates).chain(entries);
+    let messages = events().flat_map(|event| &event.messages).flat_map(Message::operands).copied();
     let resets = runtime.integrals.iter().filter_map(|i| Some([i.reset?, i.initial])).flatten();
     let roots = triggers
         .chain(transitions.map(|transition| transition.condition))
         .chain(updates.map(|(_, value)| *value))
+        .chain(messages)
         .chain(resets);
     roots.flat_map(|root| symbols_in(graph, root)).collect()
 }

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use rustscape_units::{Base, Dimension, Ratio, Temperature, Unit};
 
 use crate::diagnostic::{Diagnostic, Origin, Severity};
+use crate::differentiate::DEFAULT_SIZE_LIMIT;
 use crate::expr::{Expr, ExprKind};
 use crate::graph::{BinaryOp, ExprId, NodeRef, Op, Shape, UnaryOp, VariableId, compact};
 use crate::model::{Component, Equation, Library, Query, Variable, VariableKind};
@@ -363,6 +364,13 @@ impl Component {
                 let arguments = terms.iter().map(|argument| argument.id).collect();
                 term(self.graph.call(*host, arguments), function.result.clone())
             }
+            ExprKind::Partial(..) => self.partial(library, &terms[0], &terms[1], origin)?,
+            ExprKind::Kept(id, unit, boolean) => {
+                if id.index() >= self.graph.len() {
+                    return Err(foreign());
+                }
+                Term { boolean: *boolean, ..term(*id, unit.clone()) }
+            }
             ExprKind::Lookup(table, _) => self.check_lookup(table, terms, origin)?,
             ExprKind::Draw(draw, _) => {
                 let count = draw.law.arguments() + 1;
@@ -381,6 +389,27 @@ impl Component {
                 term(self.graph.draw(*draw, operands), Unit::one())
             }
         })
+    }
+
+    fn partial(&mut self, library: &Library, of: &Term, by: &Term, origin: &Origin) -> Checked {
+        Self::real(of)?;
+        let scalar = |id| self.graph.shape(id).is_scalar();
+        if !(self.graph.op(by.id).is_atom() && scalar(by.id) && scalar(of.id)) {
+            let text = "a partial derivative needs a single value and a single variable";
+            return Err(Diagnostic::error("not-a-variable", text).at(&by.origin, "is no variable"));
+        }
+        let whole =
+            |op: &Op| matches!(op, Op::Array(..) | Op::MatrixProduct(..) | Op::Transpose(_));
+        if self.graph.reachable(&[of.id]).iter().any(|id| whole(self.graph.op(*id))) {
+            let text = "a partial derivative cannot be taken of something made from arrays";
+            return Err(Diagnostic::error("size-mismatch", text).at(&of.origin, "uses an array"));
+        }
+        let per = by.unit.power(Ratio::MINUS_ONE);
+        let unit = per.and_then(|per| of.unit.multiply(&per)).ok_or_else(|| too_large(origin))?;
+        let made = self.graph.differentiate(of.id, by.id, library.hosts(), DEFAULT_SIZE_LIMIT);
+        let made = made.map_err(|error| error.at(origin, "taken here"))?;
+        let id = made.expression.unwrap_or_else(|| self.graph.constant(0.0));
+        Ok(Term { id, unit, boolean: false, origin: origin.clone() })
     }
 
     fn check_lookup(&mut self, table: &Table, point: &[Term], origin: &Origin) -> Checked {

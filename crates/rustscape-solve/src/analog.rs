@@ -94,7 +94,11 @@ fn timers_in(trigger: &Trigger, zero: ExprId, list: &mut Vec<ExprId>) {
             timers_in(yes, zero, list);
             timers_in(no, zero, list);
         }
-        Trigger::Start | Trigger::BecomesTrue(_) | Trigger::Crosses(_) | Trigger::End => {}
+        Trigger::Start
+        | Trigger::BecomesTrue(_)
+        | Trigger::Crosses(_)
+        | Trigger::End
+        | Trigger::Point => {}
     }
 }
 
@@ -296,9 +300,11 @@ fn has_end(trigger: &Trigger) -> bool {
         Trigger::Any(items) | Trigger::All(items) => items.iter().any(has_end),
         Trigger::While(trigger, _) => has_end(trigger),
         Trigger::Unless(yes, no) => has_end(yes) || has_end(no),
-        Trigger::Start | Trigger::BecomesTrue(_) | Trigger::Crosses(_) | Trigger::Timer(..) => {
-            false
-        }
+        Trigger::Start
+        | Trigger::BecomesTrue(_)
+        | Trigger::Crosses(_)
+        | Trigger::Timer(..)
+        | Trigger::Point => false,
     }
 }
 
