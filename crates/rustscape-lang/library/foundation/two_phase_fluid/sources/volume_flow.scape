@@ -1,0 +1,19 @@
+component volume_flow < foundation.two_phase_fluid.branch
+% Volume flow source
+% Moves a volume flow that follows a signal from A to B, measured where the fluid enters.
+%
+% Assumptions: the source leaves the enthalpy of the fluid as it is, so it adds no work;
+% use `elements.pump` or `elements.compressor` where the work counts.
+% Equations: mdot = S / v with the specific volume v at the inlet; the energy flow is
+% the mass flow times the enthalpy upstream, and diffusion near zero flow.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+
+  inputs
+    S = {0, 'm^3/s'};   % S:top
+  end
+
+  equations
+    mdot == S/(if nozc(S >= {0, 'm^3/s'}), v_A else v_B end);
+  end
+end

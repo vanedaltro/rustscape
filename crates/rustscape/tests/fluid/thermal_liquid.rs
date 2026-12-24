@@ -675,15 +675,15 @@ fn heat_never_flows_from_cold_to_warm() {
     c = {1, 'W/(m^2*K)'};
   end
   equations
-    c == foundation.fluid.wall_heat_transfer({6e-4, 'kg/s'}, {1000, 'kg/m^3'}, {1e-7, 'm^2/s'}, ...
+    c == foundation.fluid.wall_heat_transfer({6e-4, 'kg/s'}, {1e-4, 'Pa*s'}, ...
         {0.1, 'W/(m*K)'}, {4000, 'J/(kg*K)'}, {1, 'cm^2'}, {1, 'cm'}, {0, 'm'}, 3.66, 100, 500);
   end";
     let mut run = run(&[], sections);
     advance(&mut run, 0.0);
-    // Re = 6e-4*0.01/(1000*1e-7*1e-4) = 600
-    assert!(value(&run, "c") >= 0.0, "{}", value(&run, "c"));
+    // Re = 6e-4*0.01/(1e-4*1e-4) = 600, where no less than the laminar 3.66*k/d counts
+    close(value(&run, "c"), 36.6, 1e-12);
     for (wrong, message) in [
-        ("Re_laminar = 100, Re_turbulent = 500", "Re_turbulent must be 2300 or greater"),
+        ("Re_laminar = 500, Re_turbulent = 100", "below Re_turbulent"),
         ("roughness = {37, 'mm'}", "below half the diameter"),
     ] {
         let parts = format!("    a = E.reservoir;\n    x = E.pipe({wrong});");

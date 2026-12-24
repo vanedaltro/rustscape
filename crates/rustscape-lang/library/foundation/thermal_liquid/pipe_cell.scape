@@ -22,7 +22,7 @@ component (Hidden = true) pipe_cell < foundation.thermal_liquid.volume(space = v
     nu = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.nu_TLU, T, p);
     k = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.k_TLU, T, p);
     cp = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.cp_TLU, T, p);
-    coefficient = foundation.fluid.wall_heat_transfer((MA + MB)/2, rho, nu, k, cp, area, diameter, ...
+    coefficient = foundation.fluid.wall_heat_transfer((MA + MB)/2, rho*nu, k, cp, area, diameter, ...
         roughness, Nu_laminar, Re_laminar, Re_turbulent);
   end
 

@@ -8,16 +8,16 @@ component flashing_liquid
 % Run: 1 s
 % Expect: state.X = 0.2382 1
 % Expect: state.T = 273.82 K
-% Expect: difference.P = 700000 Pa
+% Expect: difference.S = 700000 Pa
   components
-    supply = elements.reservoir(reservoir_pressure = {10, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {-5, 'K'});
+    supply = elements.reservoir(p0 = {10, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {-5, 'K'});
     refrigerant = utilities.r134a;
     drop = sources.constant_pressure(p0 = {-7, 'bar'});
     state = sensors.state;
     difference = sensors.pressure;
     flow = sources.constant_mass_flow(mdot0 = {10, 'g/s'});
-    drain = elements.reservoir(reservoir_pressure = {3, 'bar'}, ...
+    drain = elements.reservoir(p0 = {3, 'bar'}, ...
         given = foundation.enum.start_of_fluid.quality);
   end
   connections

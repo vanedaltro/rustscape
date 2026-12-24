@@ -11,7 +11,7 @@ component boiling_water
 % Expect: cylinder.x = 0.3705 m
 % Expect: cylinder.T = 373.12 K
   components
-    cylinder = elements.translational_converter(start = foundation.enum.start_of_fluid.quality, ...
+    cylinder = elements.translational_mechanical_converter(start = foundation.enum.start_of_fluid.quality, ...
         quality_start = 0.1);
     water = utilities.water;
     rod = foundation.mechanical.translational.free_end;

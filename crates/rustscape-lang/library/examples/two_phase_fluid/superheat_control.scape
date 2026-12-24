@@ -9,14 +9,14 @@ component superheat_control
 % Expect: valve.superheat = 6 K
 % Expect: valve.mdot = 0.02593 kg/s
   components
-    condenser = elements.reservoir(reservoir_pressure = {10, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {-5, 'K'});
+    condenser = elements.reservoir(p0 = {10, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {-5, 'K'});
     refrigerant = utilities.r134a;
     valve = elements.thermostatic_expansion_valve;
-    evaporator = elements.reservoir(reservoir_pressure = {3, 'bar'}, ...
+    evaporator = elements.reservoir(p0 = {3, 'bar'}, ...
         given = foundation.enum.start_of_fluid.quality);
-    suction = elements.reservoir(reservoir_pressure = {3, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {6, 'K'});
+    suction = elements.reservoir(p0 = {3, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {6, 'K'});
   end
   connections
     connect(condenser.A, refrigerant.A, valve.A);

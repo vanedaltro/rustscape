@@ -22,7 +22,8 @@ component variable_local_restriction < foundation.thermal_liquid.branch
   end
 
   intermediates
-    area = if S <= area_min, area_min elseif S >= area_max, area_max else S end;
+    % Without events, because a signal that rests at a limit would cause many.
+    area = nozc(min(max(S, area_min), area_max));
   end
 
   equations

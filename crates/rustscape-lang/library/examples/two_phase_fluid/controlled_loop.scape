@@ -19,8 +19,8 @@ component controlled_loop
     flow = foundation.signal.sources.constant(c = {4, 'g/s'});
   end
   connections
-    connect(pressure.y, lift.P);
-    connect(flow.y, branch.M);
+    connect(pressure.y, lift.S);
+    connect(flow.y, branch.S);
     connect(tank.A, lift.A);
     connect(lift.B, resistance.A);
     connect(resistance.B, left.A, branch.A);

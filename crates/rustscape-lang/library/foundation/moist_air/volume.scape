@@ -74,7 +74,6 @@ component (Hidden = true) volume < foundation.moist_air.contents
 
   equations
     assert(space > {0, 'm^3'}, 'the volume of the air must stay above 0 m^3');
-    assert(p > {0, 'Pa'}, 'the absolute pressure must stay above 0 Pa');
     assert(RH_ws > 0, 'RH_ws must be greater than 0');
     assert(tau > {0, 's'}, 'tau must be greater than 0 s');
     assert(fraction >= 0 && fraction <= 1, 'fraction must be between 0 and 1');

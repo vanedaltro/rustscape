@@ -22,9 +22,8 @@ component pressure_relief_valve < foundation.isothermal_liquid.branch
   intermediates
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p)/2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    s = (dp - dp_set)/(dp_range);
-    area = if s <= 0, area_leak elseif s >= 1, area_max ...
-        else area_leak + (area_max - area_leak)*s^2*(3 - 2*s) end;
+    s = nozc(min(max((dp - dp_set)/dp_range, 0), 1));
+    area = area_leak + (area_max - area_leak)*s^2*(3 - 2*s);
   end
 
   equations

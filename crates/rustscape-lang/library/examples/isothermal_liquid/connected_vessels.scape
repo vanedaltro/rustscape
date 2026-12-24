@@ -14,10 +14,11 @@ component connected_vessels
     high = constant_volume_chamber(p.value = {3, 'bar'});
     low = constant_volume_chamber(p.value = {1, 'bar'});
     pipe = flow_resistance;
+    plug = cap;
     water = foundation.isothermal_liquid.utilities.properties;
   end
   connections
     connect(high.A, pipe.A, water.A);
-    connect(pipe.B, low.A);
+    connect(pipe.B, low.A, plug.A);
   end
 end

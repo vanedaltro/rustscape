@@ -1,10 +1,10 @@
 component pressure
 % Pressure sensor
-% Shows how much higher the pressure of A is than that of B. Use `sensors.state` for an
-% absolute pressure.
+% Shows how much higher the pressure of A is than that of B. With B at
+% `elements.reference`, or from `sensors.state`, it is the absolute pressure of A.
 %
 % Assumptions: the sensor takes no fluid.
-% Equations: P = p_A - p_B.
+% Equations: S = p_A - p_B.
 % Mass: exchanges none.
 % Energy: exchanges none.
 
@@ -14,10 +14,10 @@ component pressure
   end
 
   outputs
-    P = {0, 'Pa'};   % P:top
+    S = {0, 'Pa'};   % S:right
   end
 
   equations
-    P == A.p - B.p;
+    S == A.p - B.p;
   end
 end

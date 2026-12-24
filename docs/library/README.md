@@ -59,6 +59,7 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`elements.cap`](gas.md#elementscap) | Cap |
 | [`elements.constant_volume_chamber`](gas.md#elementsconstant_volume_chamber) | Constant volume chamber |
 | [`elements.controlled_reservoir`](gas.md#elementscontrolled_reservoir) | Controlled reservoir |
+| [`elements.double_acting_cylinder`](gas.md#elementsdouble_acting_cylinder) | Double-acting cylinder |
 | [`elements.flow_resistance`](gas.md#elementsflow_resistance) | Flow resistance |
 | [`elements.local_restriction`](gas.md#elementslocal_restriction) | Local restriction |
 | [`elements.pipe`](gas.md#elementspipe) | Pipe |
@@ -84,6 +85,7 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 
 | Name | Part |
 |---|---|
+| [`elements.cap`](isothermal_liquid.md#elementscap) | Cap |
 | [`elements.check_valve`](isothermal_liquid.md#elementscheck_valve) | Check valve |
 | [`elements.constant_volume_chamber`](isothermal_liquid.md#elementsconstant_volume_chamber) | Constant volume chamber |
 | [`elements.controlled_reservoir`](isothermal_liquid.md#elementscontrolled_reservoir) | Controlled reservoir |
@@ -175,6 +177,7 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`elements.cap`](moist_air.md#elementscap) | Cap |
 | [`elements.constant_volume_chamber`](moist_air.md#elementsconstant_volume_chamber) | Constant volume chamber |
 | [`elements.controlled_reservoir`](moist_air.md#elementscontrolled_reservoir) | Controlled reservoir |
+| [`elements.flow_resistance`](moist_air.md#elementsflow_resistance) | Flow resistance |
 | [`elements.local_restriction`](moist_air.md#elementslocal_restriction) | Local restriction |
 | [`elements.pipe`](moist_air.md#elementspipe) | Pipe |
 | [`elements.reference`](moist_air.md#elementsreference) | Absolute zero of pressure and temperature |
@@ -315,6 +318,7 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 
 | Name | Part |
 |---|---|
+| [`elements.cap`](thermal_liquid.md#elementscap) | Cap |
 | [`elements.check_valve`](thermal_liquid.md#elementscheck_valve) | Check valve |
 | [`elements.constant_volume_chamber`](thermal_liquid.md#elementsconstant_volume_chamber) | Constant volume chamber |
 | [`elements.controlled_reservoir`](thermal_liquid.md#elementscontrolled_reservoir) | Controlled reservoir |
@@ -371,6 +375,7 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 
 | Name | Part |
 |---|---|
+| [`elements.cap`](two_phase_fluid.md#elementscap) | Cap |
 | [`elements.compressor`](two_phase_fluid.md#elementscompressor) | Compressor |
 | [`elements.condenser`](two_phase_fluid.md#elementscondenser) | Condenser |
 | [`elements.constant_volume_chamber`](two_phase_fluid.md#elementsconstant_volume_chamber) | Constant volume chamber |
@@ -382,17 +387,19 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`elements.pump`](two_phase_fluid.md#elementspump) | Pump |
 | [`elements.reference`](two_phase_fluid.md#elementsreference) | Absolute zero of pressure |
 | [`elements.reservoir`](two_phase_fluid.md#elementsreservoir) | Reservoir |
-| [`elements.rotational_converter`](two_phase_fluid.md#elementsrotational_converter) | Rotational converter |
+| [`elements.rotational_mechanical_converter`](two_phase_fluid.md#elementsrotational_mechanical_converter) | Rotational mechanical converter |
 | [`elements.thermostatic_expansion_valve`](two_phase_fluid.md#elementsthermostatic_expansion_valve) | Thermostatic expansion valve |
-| [`elements.translational_converter`](two_phase_fluid.md#elementstranslational_converter) | Translational converter |
+| [`elements.translational_mechanical_converter`](two_phase_fluid.md#elementstranslational_mechanical_converter) | Translational mechanical converter |
 | [`elements.variable_local_restriction`](two_phase_fluid.md#elementsvariable_local_restriction) | Variable local restriction |
 | [`sensors.flow`](two_phase_fluid.md#sensorsflow) | Flow sensor |
 | [`sensors.pressure`](two_phase_fluid.md#sensorspressure) | Pressure sensor |
 | [`sensors.state`](two_phase_fluid.md#sensorsstate) | State sensor |
 | [`sources.constant_mass_flow`](two_phase_fluid.md#sourcesconstant_mass_flow) | Constant mass flow source |
 | [`sources.constant_pressure`](two_phase_fluid.md#sourcesconstant_pressure) | Constant pressure source |
+| [`sources.constant_volume_flow`](two_phase_fluid.md#sourcesconstant_volume_flow) | Constant volume flow source |
 | [`sources.mass_flow`](two_phase_fluid.md#sourcesmass_flow) | Mass flow source |
 | [`sources.pressure`](two_phase_fluid.md#sourcespressure) | Pressure source |
+| [`sources.volume_flow`](two_phase_fluid.md#sourcesvolume_flow) | Volume flow source |
 | [`two_phase_fluid`](two_phase_fluid.md#two_phase_fluid) | Two-phase fluid |
 | [`utilities.properties`](two_phase_fluid.md#utilitiesproperties) | Two-phase fluid properties |
 | [`utilities.r134a`](two_phase_fluid.md#utilitiesr134a) | R134a properties |

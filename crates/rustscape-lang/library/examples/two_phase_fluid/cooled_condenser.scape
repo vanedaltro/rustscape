@@ -10,13 +10,13 @@ component cooled_condenser
 % Expect: condenser.subcooling = 12 K
 % Expect: condenser.tube.Q = -1.02 kW
   components
-    supply = elements.reservoir(reservoir_pressure = {10, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {20, 'K'});
+    supply = elements.reservoir(p0 = {10, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {20, 'K'});
     refrigerant = utilities.r134a;
     flow = sources.constant_mass_flow(mdot0 = {5, 'g/s'});
     condenser = elements.condenser(segments = 3, length = {20, 'm'}, p_start = {10, 'bar'}, ...
         T_start = {300, 'K'}, T_wall_start = {300, 'K'}, outside_conductance = {1e4, 'W/K'});
-    drain = elements.reservoir(reservoir_pressure = {10, 'bar'}, reservoir_temperature = {300, 'K'});
+    drain = elements.reservoir(p0 = {10, 'bar'}, T0 = {300, 'K'});
     outside = foundation.thermal.sources.constant_temperature(T0 = {300, 'K'});
     zero = foundation.thermal.elements.reference;
   end

@@ -25,12 +25,12 @@ component (Hidden = true) pipe_friction < foundation.isothermal_liquid.branch
     end
     equations
       moving == mdot;
-      dp == foundation.fluid.wall_friction(mdot, rho, A.nu_atm, length, area, diameter, ...
+      dp == foundation.fluid.wall_friction(mdot, rho, rho*A.nu_atm, length, area, diameter, ...
           roughness, shape_factor, Re_laminar, Re_turbulent) + length/area*der(moving);
     end
   else
     equations
-      dp == foundation.fluid.wall_friction(mdot, rho, A.nu_atm, length, area, diameter, ...
+      dp == foundation.fluid.wall_friction(mdot, rho, rho*A.nu_atm, length, area, diameter, ...
           roughness, shape_factor, Re_laminar, Re_turbulent);
     end
   end

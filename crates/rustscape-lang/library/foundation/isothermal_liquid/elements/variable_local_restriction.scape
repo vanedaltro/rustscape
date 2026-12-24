@@ -24,7 +24,8 @@ component variable_local_restriction < foundation.isothermal_liquid.branch
   intermediates
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p)/2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    area = if S <= area_min, area_min elseif S >= area_max, area_max else S end;
+    % Without events, because a signal that rests at a limit would cause many.
+    area = nozc(min(max(S, area_min), area_max));
   end
 
   equations

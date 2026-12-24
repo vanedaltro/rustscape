@@ -5,11 +5,11 @@ component absolute_pressure
 % The pressure of a reservoir above that of another one, and above zero.
 %
 % Run: 1 s
-% Expect: difference.P = 2 bar
+% Expect: difference.S = 2 bar
 % Expect: absolute.P = 3 bar
   components
-    high = elements.reservoir(reservoir_pressure = {3, 'bar'});
-    low = elements.reservoir(reservoir_pressure = {1, 'bar'});
+    high = elements.reservoir(p0 = {3, 'bar'});
+    low = elements.reservoir(p0 = {1, 'bar'});
     orifice = elements.local_restriction;
     difference = sensors.pressure;
     absolute = sensors.pressure;

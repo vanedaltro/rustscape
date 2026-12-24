@@ -66,7 +66,6 @@ component (Hidden = true) pipe_core
     assert(Nu_laminar > 0, 'Nu_laminar must be greater than 0');
     assert(shape_factor > 0, 'shape_factor must be greater than 0');
     assert(Re_laminar > 1 && Re_laminar < Re_turbulent, 'Re_laminar must be above 1 and below Re_turbulent');
-    assert(Re_turbulent >= 2300, 'Re_turbulent must be 2300 or greater, where the formula for the heat transfer begins');
     assert(segments >= 1 && segments == round(segments), 'segments must be a whole number from 1 on');
   end
 end

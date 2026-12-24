@@ -4,7 +4,7 @@ component controlled_reservoir < foundation.two_phase_fluid.supply
 % signals.
 %
 % Assumptions: the reservoir is so large that flows do not change its state.
-% Equations: p = P; the energy follows from the signal T, X, S or U, whichever `given`
+% Equations: p = P; the energy follows from the signal S, X, SH or U, whichever `given`
 % selects.
 % Mass: gives and takes any amount.
 % Energy: gives and takes any amount.
@@ -23,10 +23,10 @@ component controlled_reservoir < foundation.two_phase_fluid.supply
 
   if given == foundation.enum.start_of_fluid.temperature
     inputs
-      T0 = {293.15, 'K'};    % T0:top
+      S = {293.15, 'K'};    % S:top
     end
     equations
-      T0 == if T0 < T_s, T_l else T_v end;
+      S == if nozc(S < T_s), T_l else T_v end;
     end
   elseif given == foundation.enum.start_of_fluid.quality
     inputs
@@ -38,10 +38,10 @@ component controlled_reservoir < foundation.two_phase_fluid.supply
     end
   elseif given == foundation.enum.start_of_fluid.superheat
     inputs
-      S = {5, 'K'};          % S:top
+      SH = {5, 'K'};          % SH:top
     end
     equations
-      S == if S < {0, 'K'}, T_l - T_s else T_v - T_s end;
+      SH == if nozc(SH < {0, 'K'}), T_l - T_s else T_v - T_s end;
     end
   else
     inputs

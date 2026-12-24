@@ -90,6 +90,39 @@ Example: [Two bottles that share their gas](#two-bottles-that-share-their-gas)
 
 Example: [Sources of gas that follow signals](#sources-of-gas-that-follow-signals)
 
+### `elements.double_acting_cylinder`
+
+**Double-acting cylinder.** A cylinder with gas on both sides of its piston. Pressure at A pushes the rod R out against the case C, and pressure at B pulls it in.
+
+**Assumptions:** no friction and no leak; add them outside. The piston has no mass.
+
+**Equations:** two \`translational\_mechanical\_converter\` and a smooth hard stop at both ends of the stroke. Mass: stores what is in both chambers. Energy: stores that of both chambers; heat enters them at HA and HB.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.gas.gas` |
+| `B` | node | `foundation.gas.gas` |
+| `R` | node | `foundation.mechanical.translational.translational` |
+| `C` | node | `foundation.mechanical.translational.translational` |
+| `HA` | node | `foundation.thermal.thermal` |
+| `HB` | node | `foundation.thermal.thermal` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `area_A` | `1e-3` | `m^2` | Area of the piston on the side of A |
+| `area_B` | `7e-4` | `m^2` | Area on the side of B, less that of the rod |
+| `stroke` | `0.2` | `m` | Distance between the ends |
+| `dead_volume` | `1e-5` | `m^3` | Volume left on each side at its end |
+| `p_environment` | `101325` | `Pa` | Pressure around the rod |
+| `stiffness` | `1e8` | `N/m` | Stiffness of the ends |
+| `damping` | `1e4` | `N*s/m` | Damping of the ends |
+| `p_A_start` | `101325` | `Pa` | Pressure on the side of A at the start |
+| `p_B_start` | `101325` | `Pa` | Pressure on the side of B at the start |
+| `T_start` | `293.15` | `K` | Temperature at the start |
+| `x_start` | `0` | `m` | Position at the start, 0 with A empty |
+
+Example: [A cylinder with air on both sides that moves a load out and back](#a-cylinder-with-air-on-both-sides-that-moves-a-load-out-and-back)
+
 ### `elements.flow_resistance`
 
 **Flow resistance.** A pressure loss given by one measured point. It grows with the square of the flow, and in proportion to it near zero.
@@ -142,7 +175,7 @@ Example: [An ideal compressor that feeds a nozzle](#an-ideal-compressor-that-fee
 
 **Assumptions:** horizontal pipe, developed flow, rigid walls, one temperature of the wall. The gas is slow: its inertia and kinetic energy are left out, and the flow does not choke. Above 0.3 times the speed of sound there is a warning; put a \`foundation.gas.elements.local\_restriction\` where a flow may choke. More segments resolve temperatures and pressures better.
 
-**Equations:** each segment has a volume in its middle, and the flow between two middles follows from the loss of \`foundation.fluid.gas\_friction\`: Darcy and Weisbach with the mean density, shape\_factor / Re in laminar and Haaland's factor in turbulent flow. The heat flow of a segment is Nu \* k / diameter \* its share of wall\_area \* (T\_H - T), where Nu is Nu\_laminar or follows from Gnielinski; see \`foundation.fluid.gas\_heat\_transfer\`. Mass: stores area \* length \* density. Energy: stores mass \* h - p \* volume.
+**Equations:** each segment has a volume in its middle, and the flow between two middles follows from the loss of \`foundation.fluid.wall\_friction\`: Darcy and Weisbach with the mean density, shape\_factor / Re in laminar and Haaland's factor in turbulent flow. The heat flow of a segment is Nu \* k / diameter \* its share of wall\_area \* (T\_H - T), where Nu is Nu\_laminar or follows from Gnielinski; see \`foundation.fluid.wall\_heat\_transfer\`. Mass: stores area \* length \* density. Energy: stores mass \* h - p \* volume.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -672,6 +705,56 @@ end
 ```
 
 After 1 s, `outlet.S` is 475.19 K and `compressor.work` is 208.8 W and `fan.mdot` is 0.0023219 kg/s.
+
+### A cylinder with air on both sides that moves a load out and back
+
+```scape
+import foundation.gas.elements.*;
+
+component pneumatic_cylinder
+% A cylinder with air on both sides that moves a load out and back
+% Four openings of a directional valve connect a supply of 7 bar and the room to a
+% cylinder of 32 mm that moves 5 kg against 100 N and a brake. The valve pushes the rod
+% out at first and pulls it back from 0.5 s on. The walls keep the air at 20 degC, so
+% p * V = m * R * T gives the pressures. The results, on the way back, come from another
+% program that integrates the flows through the openings and the motion.
+  components
+    supply = reservoir(p0 = {7, 'bar'});
+    room = reservoir;
+    out = foundation.signal.sources.time_table(t_table = {[0, 0.01, 0.5, 0.51, 9], 's'}, ...
+        y_table = {[0, 5, 5, 0, 0], 'mm^2'});
+    back = foundation.signal.sources.time_table(t_table = {[0, 0.5, 0.51, 9], 's'}, ...
+        y_table = {[0, 0, 5, 5], 'mm^2'});
+    supply_to_a = variable_local_restriction;
+    b_to_room = variable_local_restriction;
+    supply_to_b = variable_local_restriction;
+    a_to_room = variable_local_restriction;
+    cylinder = double_acting_cylinder(area_A = {8.04, 'cm^2'}, area_B = {6.91, 'cm^2'}, ...
+        stroke = {0.1, 'm'});
+    walls = foundation.thermal.sources.constant_temperature(T0 = {20, 'degC'});
+    zero = foundation.thermal.elements.reference;
+    load = foundation.mechanical.translational.mass(mass = {5, 'kg'});
+    weight = foundation.mechanical.sources.constant_force(f0 = {-100, 'N'});
+    brake = foundation.mechanical.translational.damper(D = {200, 'N*s/m'});
+    rod = foundation.mechanical.sensors.translational_motion;
+    frame = foundation.mechanical.translational.reference;
+  end
+  connections
+    connect(supply.A, supply_to_a.A, supply_to_b.A);
+    connect(room.A, a_to_room.B, b_to_room.B);
+    connect(supply_to_a.B, cylinder.A, a_to_room.A);
+    connect(supply_to_b.B, cylinder.B, b_to_room.A);
+    connect(out.y, supply_to_a.S, b_to_room.S);
+    connect(back.y, supply_to_b.S, a_to_room.S);
+    connect(zero.H, walls.A);
+    connect(walls.B, cylinder.HA, cylinder.HB);
+    connect(cylinder.R, load.M, weight.R, brake.R, rod.R);
+    connect(cylinder.C, weight.C, brake.C, rod.C, frame.V);
+  end
+end
+```
+
+After 0.6 s, `rod.x` is 0.0629 m and `rod.v` is -0.691 m/s.
 
 ### A pneumatic cylinder and a vane that press against springs
 

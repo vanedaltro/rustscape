@@ -4,23 +4,24 @@ component variable_local_restriction < foundation.two_phase_fluid.throttle
 %
 % Assumptions: those of `elements.local_restriction`; outside its limits the signal has
 % no effect.
-% Equations: those of `elements.local_restriction`, with the area AR between min_area
-% and max_area.
+% Equations: those of `elements.local_restriction`, with the area S between area_min
+% and area_max.
 % Mass: passes on all of it.
 % Energy: passes on all of it.
 
   inputs
-    AR = {1e-6, 'm^2'};              % AR:left
+    S = {1e-6, 'm^2'};              % S:top
   end
 
   parameters
-    min_area = {1e-10, 'm^2'};       % Area if the valve is closed, which is its leakage
-    max_area = {1e-5, 'm^2'};        % Area if the valve is open
+    area_min = {1e-10, 'm^2'};       % Area if the valve is closed, which is its leakage
+    area_max = {1e-5, 'm^2'};        % Area if the valve is open
   end
 
   equations
-    assert(min_area > {0, 'm^2'}, 'min_area must be greater than 0 m^2');
-    assert(max_area > min_area && max_area < area, 'max_area must be above min_area and below area');
-    opening == min(max(AR, min_area), max_area);
+    assert(area_min > {0, 'm^2'}, 'area_min must be greater than 0 m^2');
+    assert(area_max > area_min && area_max < port_area, 'area_max must be above area_min and below port_area');
+    % Without events, because a signal that rests at a limit would cause many.
+    opening == nozc(min(max(S, area_min), area_max));
   end
 end

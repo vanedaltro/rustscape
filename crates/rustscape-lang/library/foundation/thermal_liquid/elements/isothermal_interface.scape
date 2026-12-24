@@ -55,7 +55,8 @@ component isothermal_interface
       k = foundation.thermal_liquid.property(B.T_TLU, B.p_TLU, B.k_TLU, B.T, B.p);
       cp = foundation.thermal_liquid.property(B.T_TLU, B.p_TLU, B.cp_TLU, B.T, B.p);
     in
-      Phi == foundation.fluid.upwind(mdot, h_A, h_B, k*port_area/(cp*port_distance));
+      Phi == foundation.fluid.stream(mdot, h_A, h_B, k*port_area/(cp*port_distance), ...
+          k*port_area/port_distance*(T0 - B.T));
     end
   end
 end

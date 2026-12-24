@@ -4,7 +4,7 @@ component state
 %
 % Assumptions: the sensor takes no fluid and no heat.
 % Equations: P = p; T = T(p, u); X = (u - u_liquid)/(u_vapour - u_liquid), from 0 to 1;
-% S = T - T_sat(p), which is negative in the liquid; U = u.
+% SH = T - T_sat(p), which is negative in the liquid; U = u.
 % Mass: exchanges none.
 % Energy: exchanges none.
 
@@ -16,7 +16,7 @@ component state
     P = {101325, 'Pa'};   % P:right
     T = {300, 'K'};       % T:right
     X = 0;                % X:right
-    S = {0, 'K'};         % S:right
+    SH = {0, 'K'};        % SH:right
     U = {5e5, 'J/kg'};    % U:right
   end
 
@@ -32,7 +32,7 @@ component state
     P == A.p;
     T == T_state;
     X == quality;
-    S == T - T_saturated;
+    SH == T - T_saturated;
     U == A.u;
   end
 end

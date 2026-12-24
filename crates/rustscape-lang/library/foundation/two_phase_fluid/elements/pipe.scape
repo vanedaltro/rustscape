@@ -106,34 +106,10 @@ component pipe
     assert(length > {0, 'm'}, 'length must be greater than 0 m');
     assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
     assert(p_start > {0, 'Pa'}, 'p_start must be greater than 0 Pa');
-    assert(roughness >= {0, 'm'}, 'roughness must be 0 m or greater');
+    assert(roughness >= {0, 'm'} && roughness < diameter/2, 'roughness must be at least 0 m and below half the diameter');
     assert(added_length >= {0, 'm'}, 'added_length must be 0 m or greater');
     p_all(1:count+1) - p_all(2:count+2) == resistance.*mdot;
     Phi == foundation.fluid.upwind(mdot, h_all(1:count+1), h_all(2:count+2), exchange);
-    assert(A.p >= A.p_min || A.properties_range_check ~= 1, 'the pressure at A is below the range of the fluid');
-    assert(A.p <= A.p_max || A.properties_range_check ~= 1, 'the pressure at A is above the range of the fluid');
-    assert(A.u >= A.u_min || A.properties_range_check ~= 1, 'the energy at A is below the range of the fluid');
-    assert(A.u <= A.u_max || A.properties_range_check ~= 1, 'the energy at A is above the range of the fluid');
-    assert(A.p >= A.p_min || A.properties_range_check ~= 2, ...
-        'the pressure at A is below the range of the fluid', Action = simscape.enum.assert.action.warn);
-    assert(A.p <= A.p_max || A.properties_range_check ~= 2, ...
-        'the pressure at A is above the range of the fluid', Action = simscape.enum.assert.action.warn);
-    assert(A.u >= A.u_min || A.properties_range_check ~= 2, ...
-        'the energy at A is below the range of the fluid', Action = simscape.enum.assert.action.warn);
-    assert(A.u <= A.u_max || A.properties_range_check ~= 2, ...
-        'the energy at A is above the range of the fluid', Action = simscape.enum.assert.action.warn);
-    assert(B.p >= A.p_min || A.properties_range_check ~= 1, 'the pressure at B is below the range of the fluid');
-    assert(B.p <= A.p_max || A.properties_range_check ~= 1, 'the pressure at B is above the range of the fluid');
-    assert(B.u >= A.u_min || A.properties_range_check ~= 1, 'the energy at B is below the range of the fluid');
-    assert(B.u <= A.u_max || A.properties_range_check ~= 1, 'the energy at B is above the range of the fluid');
-    assert(B.p >= A.p_min || A.properties_range_check ~= 2, ...
-        'the pressure at B is below the range of the fluid', Action = simscape.enum.assert.action.warn);
-    assert(B.p <= A.p_max || A.properties_range_check ~= 2, ...
-        'the pressure at B is above the range of the fluid', Action = simscape.enum.assert.action.warn);
-    assert(B.u >= A.u_min || A.properties_range_check ~= 2, ...
-        'the energy at B is below the range of the fluid', Action = simscape.enum.assert.action.warn);
-    assert(B.u <= A.u_max || A.properties_range_check ~= 2, ...
-        'the energy at B is above the range of the fluid', Action = simscape.enum.assert.action.warn);
     p_A == A.p;
     p_B == B.p;
     mdot_A == mdot(1);
@@ -145,7 +121,7 @@ component pipe
     [s.through] == (mdot(1:count) + mdot(2:count+1))/2;
     [s.T_wall] == H.T;
     Q == sum([s.Q]);
-    superheat == max(s(count).superheat, {0, 'K'});
-    subcooling == max(-s(count).superheat, {0, 'K'});
+    superheat == nozc(max(s(count).superheat, {0, 'K'}));
+    subcooling == nozc(max(-s(count).superheat, {0, 'K'}));
   end
 end

@@ -36,6 +36,20 @@ Liquids that carry heat, as in cooling and heating circuits.
 
 ## `foundation.thermal_liquid.elements`
 
+### `elements.cap`
+
+**Cap.** Closes a port. Nothing flows through it.
+
+**Assumptions:** tight, and a perfect insulator.
+
+**Equations:** mass flow and energy flow are zero, as at every port without connection. Mass: none passes through it. Energy: none passes through it.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.thermal_liquid.thermal_liquid` |
+
+Example: [Water that becomes warmer as it loses pressure](#water-that-becomes-warmer-as-it-loses-pressure)
+
 ### `elements.check_valve`
 
 **Check valve.** Lets liquid pass from A to B and holds back what would return.
@@ -245,8 +259,8 @@ Example: [Warm and cold water that mix](#warm-and-cold-water-that-mix)
 | `segments` | `5` |  | Number of segments |
 | `opposite` | `true` |  | Whether the liquids flow in opposite directions |
 | `wall_mass` | `1` | `kg` | Mass of the wall |
-| `wall_cp` | `385` | `J/(kg*K)` | Specific heat of the wall |
-| `wall_T_start` | `(T_start_1 + T_start_2)/2` | `K` | Temperature of the wall at the start |
+| `wall_sp_heat` | `385` | `J/(kg*K)` | Specific heat of the wall |
+| `T_wall_start` | `(T_start_1 + T_start_2)/2` | `K` | Temperature of the wall at the start |
 
 Example: [A heat exchanger with opposite flows](#a-heat-exchanger-with-opposite-flows)
 
@@ -740,6 +754,61 @@ end
 
 After 3600 s, `fins.Q` is 1.01 kW and `radiator.H.T` is 30.1 degC.
 
+### A cylinder that pushes a load out and pulls it back
+
+```scape
+import foundation.thermal_liquid.elements.*;
+
+component hydraulic_actuator
+% A cylinder that pushes a load out and pulls it back
+% A pump feeds four openings of a directional valve. For the first second two of them
+% push the rod out against 1 kN and a brake. Then all are closed, the rod stays, and the
+% oil returns through the relief valve. From 2 s on the other two pull the rod back. The
+% results belong to the steady motion back, and follow from the balances of volume, force and
+% energy with the equations of the openings and the pump.
+  components
+    oil = foundation.thermal_liquid.utilities.constant_properties(rho_ref = {870, 'kg/m^3'}, ...
+        beta_ref = {1.4e9, 'Pa'}, alpha_ref = {7e-4, '1/K'}, nu_ref = {46, 'mm^2/s'}, ...
+        cp_ref = {1900, 'J/(kg*K)'}, k_ref = {0.13, 'W/(m*K)'}, T_ref = {40, 'degC'});
+    tank = reservoir(T0 = {40, 'degC'});
+    pump = fixed_displacement_pump(displacement = {10, 'cm^3/rev'});
+    engine = foundation.mechanical.sources.constant_angular_velocity(w0 = {1500, 'rpm'});
+    ground = foundation.mechanical.rotational.reference;
+    line = constant_volume_chamber(volume = {50, 'ml'}, T.value = {40, 'degC'});
+    relief = pressure_relief_valve(dp_set = {100, 'bar'}, dp_range = {10, 'bar'});
+    out = foundation.signal.sources.time_table(t_table = {[0, 0.1, 1, 1.1, 5], 's'}, ...
+        y_table = {[0, 15, 15, 0, 0], 'mm^2'});
+    back = foundation.signal.sources.time_table(t_table = {[0, 2, 2.1, 5], 's'}, ...
+        y_table = {[0, 0, 15, 15], 'mm^2'});
+    line_to_a = variable_local_restriction(area_max = {15, 'mm^2'});
+    b_to_tank = variable_local_restriction(area_max = {15, 'mm^2'});
+    line_to_b = variable_local_restriction(area_max = {15, 'mm^2'});
+    a_to_tank = variable_local_restriction(area_max = {15, 'mm^2'});
+    cylinder = double_acting_cylinder(area_A = {12.5, 'cm^2'}, area_B = {8.7, 'cm^2'}, ...
+        stroke = {0.3, 'm'}, T_start = {40, 'degC'}, p_A_start = {9, 'bar'});
+    load = foundation.mechanical.translational.mass(mass = {100, 'kg'});
+    weight = foundation.mechanical.sources.constant_force(f0 = {-1, 'kN'});
+    brake = foundation.mechanical.translational.damper(D = {5000, 'N*s/m'});
+    rod = foundation.mechanical.sensors.translational_motion;
+    frame = foundation.mechanical.translational.reference;
+  end
+  connections
+    connect(engine.R, pump.R);
+    connect(engine.C, pump.C, ground.W);
+    connect(oil.A, tank.A, pump.A, relief.B, b_to_tank.B, a_to_tank.B);
+    connect(pump.B, line.A, relief.A, line_to_a.A, line_to_b.A);
+    connect(line_to_a.B, cylinder.A, a_to_tank.A);
+    connect(line_to_b.B, cylinder.B, b_to_tank.A);
+    connect(out.y, line_to_a.S, b_to_tank.S);
+    connect(back.y, line_to_b.S, a_to_tank.S);
+    connect(cylinder.R, load.M, weight.R, brake.R, rod.R);
+    connect(cylinder.C, weight.C, brake.C, rod.C, frame.V);
+  end
+end
+```
+
+After 2.6 s, `rod.v` is -0.285 m/s and `line.p` is 17.40 bar and `cylinder.a.p` is 7.00 bar.
+
 ### Warm and cold water that mix
 
 ```scape
@@ -890,6 +959,7 @@ component water_through_valves_warms
     check = check_valve(area_max = {5, 'mm^2'});
     relief = pressure_relief_valve(area_max = {5, 'mm^2'});
     low = constant_volume_chamber;
+    plug = cap;
     drain = local_restriction(area = {9, 'cm^2'});
   end
   connections
@@ -897,7 +967,7 @@ component water_through_valves_warms
     connect(opening.y, throttle.S);
     connect(tank.A, lift.A, drain.B);
     connect(lift.B, high.A, throttle.A, check.A, relief.A);
-    connect(low.A, throttle.B, check.B, relief.B, drain.A);
+    connect(low.A, throttle.B, check.B, relief.B, drain.A, plug.A);
   end
 end
 ```

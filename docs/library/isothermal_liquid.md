@@ -37,6 +37,20 @@ Liquids whose temperature does not matter, as in hydraulics.
 
 ## `foundation.isothermal_liquid.elements`
 
+### `elements.cap`
+
+**Cap.** Closes a port. Nothing flows through it.
+
+**Assumptions:** tight.
+
+**Equations:** the mass flow is zero, as at every port without connection. Mass: none passes through it.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.isothermal_liquid.isothermal_liquid` |
+
+Example: [Two vessels that share their pressure](#two-vessels-that-share-their-pressure)
+
 ### `elements.check_valve`
 
 **Check valve.** Lets liquid pass from A to B and holds back what would return.
@@ -564,11 +578,12 @@ component connected_vessels
     high = constant_volume_chamber(p.value = {3, 'bar'});
     low = constant_volume_chamber(p.value = {1, 'bar'});
     pipe = flow_resistance;
+    plug = cap;
     water = foundation.isothermal_liquid.utilities.properties;
   end
   connections
     connect(high.A, pipe.A, water.A);
-    connect(pipe.B, low.A);
+    connect(pipe.B, low.A, plug.A);
   end
 end
 ```

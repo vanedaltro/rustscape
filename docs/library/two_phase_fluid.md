@@ -35,6 +35,20 @@ The properties are tables over \`log\_p\`, the natural logarithm of the pressure
 
 ## `foundation.two_phase_fluid.elements`
 
+### `elements.cap`
+
+**Cap.** Closes a port. Nothing flows through it.
+
+**Assumptions:** tight, and a perfect insulator.
+
+**Equations:** mass flow and energy flow are zero, as at every port without connection. Mass: none passes through it. Energy: none passes through it.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
+
+Example: [Feed pump](#feed-pump)
+
 ### `elements.compressor`
 
 **Compressor.** A reciprocating compressor with valves, which moves vapour from A to B in whichever direction it turns.
@@ -52,8 +66,8 @@ The properties are tables over \`log\_p\`, the natural logarithm of the pressure
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 | `w_slow` | `0.1` | `rad/s` | Speed below which the flow passes smoothly through zero |
 | `displacement` | `5e-6` | `m^3/rad` | Volume swept for each radian |
 | `clearance` | `0.04` |  | Volume left at the end of a stroke over the swept volume |
@@ -128,7 +142,7 @@ Example: [Heated vessel](#heated-vessel)
 
 **Assumptions:** the reservoir is so large that flows do not change its state.
 
-**Equations:** p = P; the energy follows from the signal T, X, S or U, whichever \`given\` selects. Mass: gives and takes any amount. Energy: gives and takes any amount.
+**Equations:** p = P; the energy follows from the signal S, X, SH or U, whichever \`given\` selects. Mass: gives and takes any amount. Energy: gives and takes any amount.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -191,8 +205,8 @@ Example: [Heated evaporator](#heated-evaporator)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 | `mdot_nominal` | `1e-2` | `kg/s` | Mass flow of the known point |
 | `delta_p_nominal` | `1e4` | `Pa` | Pressure loss of the known point |
 | `laminar_fraction` | `0.01` |  | Share of mdot\_nominal below which the loss is linear |
@@ -205,7 +219,7 @@ Example: [Controlled sources](#controlled-sources)
 
 **Assumptions:** the density upstream holds for the whole restriction, and the flow never chokes, so flows with much evaporation inside are too large; pressure behind the narrowest place is not recovered; no heat enters.
 
-**Equations:** mdot = Cd \* restriction\_area \* sqrt(2 \* dp / (v \* (1 - (restriction\_area / area)^2))) with the specific volume v upstream, and in proportion to dp below dp\_laminar; the energy flow is the mass flow times the enthalpy upstream. Mass: passes on all of it. Energy: passes on all of it.
+**Equations:** mdot = Cd \* area \* sqrt(2 \* dp / (v \* (1 - (area / port\_area)^2))) with the specific volume v upstream, and in proportion to dp below dp\_laminar; the energy flow is the mass flow times the enthalpy upstream. Mass: passes on all of it. Energy: passes on all of it.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -214,11 +228,11 @@ Example: [Controlled sources](#controlled-sources)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `dp_laminar` | `100` | `Pa` | Pressure difference below which the flow is proportional to it |
-| `restriction_area` | `1e-6` | `m^2` | Area of the narrowest place |
+| `area` | `1e-6` | `m^2` | Area of the narrowest place |
 
 Example: [Absolute pressure](#absolute-pressure)
 
@@ -269,8 +283,8 @@ Example: [Steam pipe](#steam-pipe)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 | `w_slow` | `0.1` | `rad/s` | Speed below which the flow passes smoothly through zero |
 | `displacement` | `1e-6` | `m^3/rad` | Volume moved for each radian |
 
@@ -296,7 +310,7 @@ Example: [Absolute pressure](#absolute-pressure)
 
 **Assumptions:** the state is constant.
 
-**Equations:** p = reservoir\_pressure; the energy follows from the temperature, the share of vapour, the superheat or the energy itself. Mass: gives and takes any amount. Energy: gives and takes any amount.
+**Equations:** p = p0; the energy follows from the temperature, the share of vapour, the superheat or the energy itself. Mass: gives and takes any amount. Energy: gives and takes any amount.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -304,22 +318,22 @@ Example: [Absolute pressure](#absolute-pressure)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `reservoir_pressure` | `101325` | `Pa` | Pressure |
+| `p0` | `101325` | `Pa` | Pressure |
 | `given` | `foundation.enum.start_of_fluid.temperature` |  | Which of the next four values holds |
-| `reservoir_temperature` | `293.15` | `K` | Temperature |
-| `reservoir_quality` | `0.5` |  | Share of vapour in the mass |
-| `reservoir_superheat` | `5` | `K` | Temperature above saturation; liquid if negative |
-| `reservoir_energy` | `5e5` | `J/kg` | Specific internal energy |
+| `T0` | `293.15` | `K` | Temperature |
+| `quality0` | `0.5` |  | Share of vapour in the mass |
+| `superheat0` | `5` | `K` | Temperature above saturation; liquid if negative |
+| `u0` | `5e5` | `J/kg` | Specific internal energy |
 
 Example: [Absolute pressure](#absolute-pressure)
 
-### `elements.rotational_converter`
+### `elements.rotational_mechanical_converter`
 
-**Rotational converter.** A chamber whose fluid turns a shaft with a vane or gear, and is moved by it. A pressure above that of the environment pushes R in positive direction.
+**Rotational mechanical converter.** A chamber whose fluid turns a shaft with a vane or gear, and is moved by it. A pressure above that of the environment pushes R in positive direction.
 
 **Assumptions:** the fluid has one state and its phases are in equilibrium; the vane does not leak and has no friction; the heat transfer does not depend on the state.
 
-**Equations:** volume = dead\_volume + displacement \* angle; t = -(p - p\_env) \* displacement; rate of the mass = mass flow at A; rate of mass \* u = energy flow at A + Q - p \* rate of the volume; Q = conductance \* (T\_H - T). Mass: stores volume / v(p, u). Energy: stores mass \* u, and p\_env \* volume in the environment.
+**Equations:** volume = dead\_volume + displacement \* angle; t = -(p - p\_environment) \* displacement; rate of the mass = mass flow at A; rate of mass \* u = energy flow at A + Q - p \* rate of the volume; Q = conductance \* (T\_H - T). Mass: stores volume / v(p, u). Energy: stores mass \* u, and p\_environment \* volume in the environment.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -337,7 +351,7 @@ Example: [Absolute pressure](#absolute-pressure)
 | `u_start` | `5e5` | `J/kg` | Specific internal energy at the start |
 | `displacement` | `1e-5` | `m^3/rad` | Volume swept for each radian |
 | `dead_volume` | `1e-4` | `m^3` | Volume at angle = 0 |
-| `p_env` | `101325` | `Pa` | Pressure of the environment on the other side |
+| `p_environment` | `101325` | `Pa` | Pressure of the environment on the other side |
 | `conductance` | `1` | `W/K` | Heat flow into the fluid for each kelvin |
 
 Example: [Condensation at constant pressure](#condensation-at-constant-pressure)
@@ -348,7 +362,7 @@ Example: [Condensation at constant pressure](#condensation-at-constant-pressure)
 
 **Assumptions:** those of \`elements.local\_restriction\`; the bulb takes no heat and lags behind the fluid at S with one time constant; the area grows in proportion to the superheat.
 
-**Equations:** bulb\_time \* rate of T\_bulb = T\_S - T\_bulb; superheat = T\_bulb - T\_sat(p\_S); the area rises from min\_area at static\_superheat to max\_area at static\_superheat + opening\_superheat; the flow is that of \`elements.local\_restriction\`. Mass: passes on all of it from A to B, and takes none at S. Energy: passes on all of it from A to B, and takes none at S.
+**Equations:** bulb\_time \* rate of T\_bulb = T\_S - T\_bulb; superheat = T\_bulb - T\_sat(p\_S); the area rises from area\_min at static\_superheat to area\_max at static\_superheat + opening\_superheat; the flow is that of \`elements.local\_restriction\`. Mass: passes on all of it from A to B, and takes none at S. Energy: passes on all of it from A to B, and takes none at S.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -358,25 +372,25 @@ Example: [Condensation at constant pressure](#condensation-at-constant-pressure)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `dp_laminar` | `100` | `Pa` | Pressure difference below which the flow is proportional to it |
-| `min_area` | `1e-9` | `m^2` | Area of the closed valve, which is its leakage |
-| `max_area` | `2e-6` | `m^2` | Area of the open valve |
+| `area_min` | `1e-9` | `m^2` | Area of the closed valve, which is its leakage |
+| `area_max` | `2e-6` | `m^2` | Area of the open valve |
 | `static_superheat` | `3` | `K` | Superheat at which the valve starts to open |
 | `opening_superheat` | `6` | `K` | Further superheat until it is open |
 | `bulb_time` | `5` | `s` | Time constant of the bulb |
 
 Example: [Superheat control](#superheat-control)
 
-### `elements.translational_converter`
+### `elements.translational_mechanical_converter`
 
-**Translational converter.** A chamber whose fluid moves a piston, and is moved by it. A pressure above that of the environment pushes R in positive direction.
+**Translational mechanical converter.** A chamber whose fluid moves a piston, and is moved by it. A pressure above that of the environment pushes R in positive direction.
 
 **Assumptions:** the fluid has one state and its phases are in equilibrium; the piston does not leak and has no friction; the heat transfer does not depend on the state.
 
-**Equations:** volume = dead\_volume + interface\_area \* x; f = -(p - p\_env) \* interface\_area; rate of the mass = mass flow at A; rate of mass \* u = energy flow at A + Q - p \* rate of the volume; Q = conductance \* (T\_H - T). Mass: stores volume / v(p, u). Energy: stores mass \* u, and p\_env \* volume in the environment.
+**Equations:** volume = dead\_volume + area \* x; f = -(p - p\_environment) \* area; rate of the mass = mass flow at A; rate of mass \* u = energy flow at A + Q - p \* rate of the volume; Q = conductance \* (T\_H - T). Mass: stores volume / v(p, u). Energy: stores mass \* u, and p\_environment \* volume in the environment.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -392,9 +406,9 @@ Example: [Superheat control](#superheat-control)
 | `quality_start` | `0.5` |  | Share of vapour in the mass at the start |
 | `superheat_start` | `5` | `K` | Temperature above saturation at the start; liquid if negative |
 | `u_start` | `5e5` | `J/kg` | Specific internal energy at the start |
-| `interface_area` | `1e-3` | `m^2` | Area of the piston |
+| `area` | `1e-3` | `m^2` | Area of the piston |
 | `dead_volume` | `1e-4` | `m^3` | Volume at x = 0 |
-| `p_env` | `101325` | `Pa` | Pressure of the environment on the other side |
+| `p_environment` | `101325` | `Pa` | Pressure of the environment on the other side |
 | `conductance` | `1` | `W/K` | Heat flow into the fluid for each kelvin |
 
 Example: [Boiling at constant pressure](#boiling-at-constant-pressure)
@@ -405,22 +419,22 @@ Example: [Boiling at constant pressure](#boiling-at-constant-pressure)
 
 **Assumptions:** those of \`elements.local\_restriction\`; outside its limits the signal has no effect.
 
-**Equations:** those of \`elements.local\_restriction\`, with the area AR between min\_area and max\_area. Mass: passes on all of it. Energy: passes on all of it.
+**Equations:** those of \`elements.local\_restriction\`, with the area S between area\_min and area\_max. Mass: passes on all of it. Energy: passes on all of it.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
 | `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
 | `B` | node | `foundation.two_phase_fluid.two_phase_fluid` |
-| `AR` | input | `m^2` |
+| `S` | input | `m^2` |
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `dp_laminar` | `100` | `Pa` | Pressure difference below which the flow is proportional to it |
-| `min_area` | `1e-10` | `m^2` | Area if the valve is closed, which is its leakage |
-| `max_area` | `1e-5` | `m^2` | Area if the valve is open |
+| `area_min` | `1e-10` | `m^2` | Area if the valve is closed, which is its leakage |
+| `area_max` | `1e-5` | `m^2` | Area if the valve is open |
 
 Example: [Controlled supply](#controlled-supply)
 
@@ -428,34 +442,35 @@ Example: [Controlled supply](#controlled-supply)
 
 ### `sensors.flow`
 
-**Flow sensor.** Shows the mass flow and the energy flow that pass from A to B.
+**Flow sensor.** Shows the flows from A to B.
 
 **Assumptions:** the sensor stores no fluid and has no pressure loss, and A and B are one point of the network.
 
-**Equations:** p\_A = p\_B; u\_A = u\_B; M = mass flow; E = energy flow, which is the enthalpy that the fluid carries and the heat that it conducts. Mass: passes on all of it. Energy: passes on all of it.
+**Equations:** p\_A = p\_B; u\_A = u\_B; M = mass flow; V = M \* v, the volume flow; E = energy flow, which is the enthalpy that the fluid carries and the heat that it conducts. Mass: passes on all of it. Energy: passes on all of it.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
 | `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
 | `B` | node | `foundation.two_phase_fluid.two_phase_fluid` |
 | `M` | output | `kg/s` |
+| `V` | output | `m^3/s` |
 | `E` | output | `W` |
 
 Example: [Controlled sources](#controlled-sources)
 
 ### `sensors.pressure`
 
-**Pressure sensor.** Shows how much higher the pressure of A is than that of B. Use \`sensors.state\` for an absolute pressure.
+**Pressure sensor.** Shows how much higher the pressure of A is than that of B. With B at \`elements.reference\`, or from \`sensors.state\`, it is the absolute pressure of A.
 
 **Assumptions:** the sensor takes no fluid.
 
-**Equations:** P = p\_A - p\_B. Mass: exchanges none. Energy: exchanges none.
+**Equations:** S = p\_A - p\_B. Mass: exchanges none. Energy: exchanges none.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
 | `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
 | `B` | node | `foundation.two_phase_fluid.two_phase_fluid` |
-| `P` | output | `Pa` |
+| `S` | output | `Pa` |
 
 Example: [Absolute pressure](#absolute-pressure)
 
@@ -465,7 +480,7 @@ Example: [Absolute pressure](#absolute-pressure)
 
 **Assumptions:** the sensor takes no fluid and no heat.
 
-**Equations:** P = p; T = T(p, u); X = (u - u\_liquid)/(u\_vapour - u\_liquid), from 0 to 1; S = T - T\_sat(p), which is negative in the liquid; U = u. Mass: exchanges none. Energy: exchanges none.
+**Equations:** P = p; T = T(p, u); X = (u - u\_liquid)/(u\_vapour - u\_liquid), from 0 to 1; SH = T - T\_sat(p), which is negative in the liquid; U = u. Mass: exchanges none. Energy: exchanges none.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -473,7 +488,7 @@ Example: [Absolute pressure](#absolute-pressure)
 | `P` | output | `Pa` |
 | `T` | output | `K` |
 | `X` | output |  |
-| `S` | output | `K` |
+| `SH` | output | `K` |
 | `U` | output | `J/kg` |
 
 Example: [Heated vessel](#heated-vessel)
@@ -495,8 +510,8 @@ Example: [Heated vessel](#heated-vessel)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 | `mdot0` | `1e-2` | `kg/s` | Mass flow |
 
 Example: [Flashing liquid](#flashing-liquid)
@@ -516,11 +531,32 @@ Example: [Flashing liquid](#flashing-liquid)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 | `p0` | `1e5` | `Pa` | Pressure of B above A |
 
 Example: [Flashing liquid](#flashing-liquid)
+
+### `sources.constant_volume_flow`
+
+**Constant volume flow source.** Moves a fixed volume flow from A to B, measured where the fluid enters.
+
+**Assumptions:** the source leaves the enthalpy of the fluid as it is, so it adds no work; use \`elements.pump\` or \`elements.compressor\` where the work counts.
+
+**Equations:** mdot = q0 / v with the specific volume v at the inlet; the energy flow is the mass flow times the enthalpy upstream, and diffusion near zero flow. Mass: passes on all of it. Energy: passes on all of it.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
+| `B` | node | `foundation.two_phase_fluid.two_phase_fluid` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `q0` | `1e-5` | `m^3/s` | Volume flow from A to B |
+
+Example: [Feed pump](#feed-pump)
 
 ### `sources.mass_flow`
 
@@ -528,18 +564,18 @@ Example: [Flashing liquid](#flashing-liquid)
 
 **Assumptions:** the source leaves the enthalpy of the fluid as it is, so it adds no work; use \`elements.pump\` or \`elements.compressor\` where the work counts.
 
-**Equations:** mdot = M; the energy flow is the mass flow times the enthalpy upstream, and diffusion near zero flow. Mass: passes on all of it. Energy: passes on all of it.
+**Equations:** mdot = S; the energy flow is the mass flow times the enthalpy upstream, and diffusion near zero flow. Mass: passes on all of it. Energy: passes on all of it.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
 | `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
 | `B` | node | `foundation.two_phase_fluid.two_phase_fluid` |
-| `M` | input | `kg/s` |
+| `S` | input | `kg/s` |
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 
 Example: [Controlled sources](#controlled-sources)
 
@@ -549,20 +585,41 @@ Example: [Controlled sources](#controlled-sources)
 
 **Assumptions:** the source leaves the enthalpy of the fluid as it is, so it adds no work; use \`elements.pump\` or \`elements.compressor\` where the work counts.
 
-**Equations:** p\_B - p\_A = P; the energy flow is the mass flow times the enthalpy upstream, and diffusion near zero flow. Mass: passes on all of it. Energy: passes on all of it.
+**Equations:** p\_B - p\_A = S; the energy flow is the mass flow times the enthalpy upstream, and diffusion near zero flow. Mass: passes on all of it. Energy: passes on all of it.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
 | `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
 | `B` | node | `foundation.two_phase_fluid.two_phase_fluid` |
-| `P` | input | `Pa` |
+| `S` | input | `Pa` |
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `area` | `1e-4` | `m^2` | Area of the flow at the ports |
-| `length` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
 
 Example: [Controlled sources](#controlled-sources)
+
+### `sources.volume_flow`
+
+**Volume flow source.** Moves a volume flow that follows a signal from A to B, measured where the fluid enters.
+
+**Assumptions:** the source leaves the enthalpy of the fluid as it is, so it adds no work; use \`elements.pump\` or \`elements.compressor\` where the work counts.
+
+**Equations:** mdot = S / v with the specific volume v at the inlet; the energy flow is the mass flow times the enthalpy upstream, and diffusion near zero flow. Mass: passes on all of it. Energy: passes on all of it.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
+| `B` | node | `foundation.two_phase_fluid.two_phase_fluid` |
+| `S` | input | `m^3/s` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which energy diffuses between the ports |
+
+Example: [Feed pump](#feed-pump)
 
 ## `foundation.two_phase_fluid.utilities`
 
@@ -602,7 +659,7 @@ Example: [Fluid with your own tables](#fluid-with-your-own-tables)
 | `smoothing` | `1e-4` |  | Share of vapour over which properties pass smoothly into another phase |
 | `range_check` | `foundation.enum.range_check.error` |  | What happens outside the range |
 
-Example: [Flashing liquid](#flashing-liquid)
+Example: [Superheat control](#superheat-control)
 
 ### `utilities.water`
 
@@ -634,8 +691,8 @@ component absolute_pressure
 % Absolute pressure
 % The pressure of a reservoir above that of another one, and above zero.
   components
-    high = elements.reservoir(reservoir_pressure = {3, 'bar'});
-    low = elements.reservoir(reservoir_pressure = {1, 'bar'});
+    high = elements.reservoir(p0 = {3, 'bar'});
+    low = elements.reservoir(p0 = {1, 'bar'});
     orifice = elements.local_restriction;
     difference = sensors.pressure;
     absolute = sensors.pressure;
@@ -649,7 +706,7 @@ component absolute_pressure
 end
 ```
 
-After 1 s, `difference.P` is 2 bar and `absolute.P` is 3 bar.
+After 1 s, `difference.S` is 2 bar and `absolute.P` is 3 bar.
 
 ### Boiling at constant pressure
 
@@ -662,7 +719,7 @@ component boiling_water
 % share of vapour rises by the heat over the mass and the 2256.5 kJ/kg of evaporation that
 % IAPWS R6-95 gives, from 0.1 to 0.4728, and the piston moves by 0.3705 m.
   components
-    cylinder = elements.translational_converter(start = foundation.enum.start_of_fluid.quality, ...
+    cylinder = elements.translational_mechanical_converter(start = foundation.enum.start_of_fluid.quality, ...
         quality_start = 0.1);
     water = utilities.water;
     rod = foundation.mechanical.translational.free_end;
@@ -693,8 +750,8 @@ component condensing_refrigerant
 % falls by the heat over the mass and the enthalpy of evaporation, from 0.9 to 0.5011, and
 % the vane turns back by 43.36 rad.
   components
-    housing = elements.rotational_converter(displacement = {1e-5, 'm^3/rad'}, ...
-        dead_volume = {1e-3, 'm^3'}, p_env = {5, 'bar'}, p.value = {5, 'bar'}, ...
+    housing = elements.rotational_mechanical_converter(displacement = {1e-5, 'm^3/rad'}, ...
+        dead_volume = {1e-3, 'm^3'}, p_environment = {5, 'bar'}, p.value = {5, 'bar'}, ...
         start = foundation.enum.start_of_fluid.quality, quality_start = 0.9);
     refrigerant = utilities.r134a;
     shaft = foundation.mechanical.rotational.free_end;
@@ -734,8 +791,8 @@ component controlled_loop
     flow = foundation.signal.sources.constant(c = {4, 'g/s'});
   end
   connections
-    connect(pressure.y, lift.P);
-    connect(flow.y, branch.M);
+    connect(pressure.y, lift.S);
+    connect(flow.y, branch.S);
     connect(tank.A, lift.A);
     connect(lift.B, resistance.A);
     connect(resistance.B, left.A, branch.A);
@@ -759,16 +816,16 @@ component controlled_supply
   components
     supply = elements.controlled_reservoir;
     valve = elements.variable_local_restriction;
-    orifice = elements.local_restriction(restriction_area = {2, 'mm^2'});
-    drain = elements.reservoir(reservoir_pressure = {2, 'bar'});
+    orifice = elements.local_restriction(area = {2, 'mm^2'});
+    drain = elements.reservoir(p0 = {2, 'bar'});
     pressure = foundation.signal.sources.constant(c = {5, 'bar'});
     temperature = foundation.signal.sources.constant(c = {300, 'K'});
     opening = foundation.signal.sources.constant(c = {2, 'mm^2'});
   end
   connections
     connect(pressure.y, supply.P);
-    connect(temperature.y, supply.T0);
-    connect(opening.y, valve.AR);
+    connect(temperature.y, supply.S);
+    connect(opening.y, valve.S);
     connect(supply.A, valve.A, orifice.A);
     connect(valve.B, orifice.B, drain.A);
   end
@@ -788,13 +845,13 @@ component cooled_condenser
 % after 20 m almost as cold as the outside with 300 K, so with a subcooling of 12 K. Down to
 % 300 K they would give off 1.019 kW.
   components
-    supply = elements.reservoir(reservoir_pressure = {10, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {20, 'K'});
+    supply = elements.reservoir(p0 = {10, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {20, 'K'});
     refrigerant = utilities.r134a;
     flow = sources.constant_mass_flow(mdot0 = {5, 'g/s'});
     condenser = elements.condenser(segments = 3, length = {20, 'm'}, p_start = {10, 'bar'}, ...
         T_start = {300, 'K'}, T_wall_start = {300, 'K'}, outside_conductance = {1e4, 'W/K'});
-    drain = elements.reservoir(reservoir_pressure = {10, 'bar'}, reservoir_temperature = {300, 'K'});
+    drain = elements.reservoir(p0 = {10, 'bar'}, T0 = {300, 'K'});
     outside = foundation.thermal.sources.constant_temperature(T0 = {300, 'K'});
     zero = foundation.thermal.elements.reference;
   end
@@ -818,24 +875,30 @@ import foundation.two_phase_fluid.*;
 component feed_pump
 % Feed pump
 % A pump that moves 2 ml per radian turns with 100 rad/s and lifts water of 300 K and
-% 996.56 kg/m^3 from 1 to 10 bar. It moves 0.1993 kg/s and takes 180 W.
+% 996.56 kg/m^3 from 1 to 10 bar. It moves 0.1993 kg/s and takes 180 W. A dosing
+% source moves a volume of 0.2 l/s, which is as much, and another one 50 ml/s.
   components
-    supply = elements.reservoir(reservoir_pressure = {1, 'bar'}, reservoir_temperature = {300, 'K'});
+    supply = elements.reservoir(p0 = {1, 'bar'}, T0 = {300, 'K'});
     pump = elements.pump(displacement = {2e-6, 'm^3/rad'});
-    boiler = elements.reservoir(reservoir_pressure = {10, 'bar'}, reservoir_temperature = {300, 'K'});
+    boiler = elements.reservoir(p0 = {10, 'bar'}, T0 = {300, 'K'});
     motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {100, 'rad/s'});
+    dosing = sources.constant_volume_flow(q0 = {0.2, 'l/s'});
+    command = foundation.signal.sources.constant(c = {50, 'ml/s'});
+    follower = sources.volume_flow;
+    plug = elements.cap;
     frame = foundation.mechanical.rotational.reference;
   end
   connections
-    connect(supply.A, pump.A);
-    connect(pump.B, boiler.A);
+    connect(supply.A, pump.A, dosing.A, follower.A, plug.A);
+    connect(command.y, follower.S);
+    connect(pump.B, boiler.A, dosing.B, follower.B);
     connect(motor.R, pump.R);
     connect(motor.C, pump.C, frame.W);
   end
 end
 ```
 
-After 1 s, `pump.mdot` is 0.1993 kg/s and `pump.power` is 180 W.
+After 1 s, `pump.mdot` is 0.1993 kg/s and `pump.work` is 180 W and `dosing.mdot` is 0.1993 kg/s and `follower.mdot` is 0.04983 kg/s.
 
 ### Flashing liquid
 
@@ -847,14 +910,14 @@ component flashing_liquid
 % Liquid R134a, 5 K below saturation at 10 bar, drops to 3 bar without heat or work. It keeps
 % its enthalpy, so a share of 0.2382 evaporates and the rest cools down to 273.82 K.
   components
-    supply = elements.reservoir(reservoir_pressure = {10, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {-5, 'K'});
+    supply = elements.reservoir(p0 = {10, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {-5, 'K'});
     refrigerant = utilities.r134a;
     drop = sources.constant_pressure(p0 = {-7, 'bar'});
     state = sensors.state;
     difference = sensors.pressure;
     flow = sources.constant_mass_flow(mdot0 = {10, 'g/s'});
-    drain = elements.reservoir(reservoir_pressure = {3, 'bar'}, ...
+    drain = elements.reservoir(p0 = {3, 'bar'}, ...
         given = foundation.enum.start_of_fluid.quality);
   end
   connections
@@ -865,7 +928,7 @@ component flashing_liquid
 end
 ```
 
-After 1 s, `state.X` is 0.2382 1 and `state.T` is 273.82 K and `difference.P` is 700000 Pa.
+After 1 s, `state.X` is 0.2382 1 and `state.T` is 273.82 K and `difference.S` is 700000 Pa.
 
 ### Heated evaporator
 
@@ -877,14 +940,14 @@ component heated_evaporator
 % 5 g/s of R134a enter at 3.5 bar with a quality of 0.2. Evaporating the rest and heating
 % the vapour by 10 K takes 824.5 W.
   components
-    supply = elements.reservoir(reservoir_pressure = {3.5, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.quality, reservoir_quality = 0.2);
+    supply = elements.reservoir(p0 = {3.5, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.quality, quality0 = 0.2);
     refrigerant = utilities.r134a;
     flow = sources.constant_mass_flow(mdot0 = {5, 'g/s'});
     evaporator = elements.evaporator(segments = 2, length = {1.5, 'm'}, diameter = {12, 'mm'}, ...
         p_start = {3.5, 'bar'}, start = foundation.enum.start_of_fluid.quality, quality_start = 0.8, ...
         wall_mass = {0.1, 'kg'});
-    drain = elements.reservoir(reservoir_pressure = {3.5, 'bar'}, ...
+    drain = elements.reservoir(p0 = {3.5, 'bar'}, ...
         given = foundation.enum.start_of_fluid.quality);
     heater = foundation.thermal.sources.constant_heat_flow(Q0 = {824.5, 'W'});
     cold = foundation.thermal.elements.reference;
@@ -971,12 +1034,12 @@ component refrigerant_compressor
 % 10 K of superheat, a volumetric efficiency of 0.94243 and the work of a polytropic
 % compression give 9.933 g/s and 271.92 W.
   components
-    suction = elements.reservoir(reservoir_pressure = {3, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {10, 'K'});
+    suction = elements.reservoir(p0 = {3, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {10, 'K'});
     refrigerant = utilities.r134a;
     compressor = elements.compressor;
-    discharge = elements.reservoir(reservoir_pressure = {8, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {30, 'K'});
+    discharge = elements.reservoir(p0 = {8, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {30, 'K'});
     motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {150, 'rad/s'});
     frame = foundation.mechanical.rotational.reference;
   end
@@ -989,7 +1052,51 @@ component refrigerant_compressor
 end
 ```
 
-After 1 s, `compressor.volumetric_efficiency` is 0.94243 1 and `compressor.mdot` is 0.009933 kg/s and `compressor.power` is 271.9 W.
+After 1 s, `compressor.volumetric_efficiency` is 0.94243 1 and `compressor.mdot` is 0.009933 kg/s and `compressor.work` is 271.9 W.
+
+### A refrigerator with R134a
+
+```scape
+import foundation.two_phase_fluid.*;
+
+component refrigeration_cycle
+% A refrigerator with R134a
+% A compressor, a condenser, an expansion valve and an evaporator in a closed circuit. It
+% takes heat from a room at 20 degC and gives it to the outside at 30 degC. The valve keeps
+% the vapour behind the evaporator superheated. What the condenser gives off is the heat from
+% the room and the work of the compressor. The results are the steady state that another
+% program finds with the state of R134a of CoolProp and the same mass in the circuit.
+  components
+    compressor = elements.compressor(displacement = {3, 'cm^3/rad'});
+    condenser = elements.condenser(segments = 2, outside_conductance = {150, 'W/K'}, ...
+        T_wall_start = {32, 'degC'}, p_start = {8, 'bar'}, ...
+        start = foundation.enum.start_of_fluid.quality, quality_start = 0.12);
+    valve = elements.thermostatic_expansion_valve;
+    evaporator = elements.evaporator(segments = 2, outside_conductance = {150, 'W/K'}, ...
+        T_wall_start = {12, 'degC'}, p_start = {3.5, 'bar'}, ...
+        start = foundation.enum.start_of_fluid.quality, quality_start = 0.5);
+    refrigerant = utilities.r134a;
+    motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {150, 'rad/s'});
+    frame = foundation.mechanical.rotational.reference;
+    room = foundation.thermal.sources.constant_temperature(T0 = {20, 'degC'});
+    outside = foundation.thermal.sources.constant_temperature(T0 = {30, 'degC'});
+    zero = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(compressor.B, condenser.A, refrigerant.A);
+    connect(condenser.B, valve.A);
+    connect(valve.B, evaporator.A);
+    connect(evaporator.B, compressor.A, valve.S);
+    connect(motor.R, compressor.R);
+    connect(motor.C, compressor.C, frame.W);
+    connect(zero.H, room.A, outside.A);
+    connect(room.B, evaporator.H);
+    connect(outside.B, condenser.H);
+  end
+end
+```
+
+After 600 s, `evaporator.tube.Q` is 1.02 kW and `compressor.work` is 216 W and `condenser.tube.Q` is -1.234 kW and `valve.superheat` is 4.44 K.
 
 ### Steam pipe
 
@@ -1001,12 +1108,12 @@ component steam_pipe
 % 10 g/s of water at 4 bar and 400 K take up 15 kW in a pipe with 2 segments. The energy
 % flow at the outlet is that at the inlet, 5330.6 W, plus the heat.
   components
-    supply = elements.reservoir(reservoir_pressure = {4, 'bar'}, reservoir_temperature = {400, 'K'});
+    supply = elements.reservoir(p0 = {4, 'bar'}, T0 = {400, 'K'});
     pump = sources.constant_mass_flow(mdot0 = {10, 'g/s'});
     pipe = elements.pipe(segments = 2, p_start = {4, 'bar'}, ...
         start = foundation.enum.start_of_fluid.quality, quality_start = 0.3);
     flow = sensors.flow;
-    drain = elements.reservoir(reservoir_pressure = {4, 'bar'}, ...
+    drain = elements.reservoir(p0 = {4, 'bar'}, ...
         given = foundation.enum.start_of_fluid.quality);
     heater = foundation.thermal.sources.constant_heat_flow(Q0 = {15000, 'W'});
     cold = foundation.thermal.elements.reference;
@@ -1034,14 +1141,14 @@ component superheat_control
 % A valve feels a superheat of 6 K, which is half of its range from 3 to 9 K, and opens to
 % half of its area. Liquid of 1170.9 kg/m^3 flows through it with 25.93 g/s.
   components
-    condenser = elements.reservoir(reservoir_pressure = {10, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {-5, 'K'});
+    condenser = elements.reservoir(p0 = {10, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {-5, 'K'});
     refrigerant = utilities.r134a;
     valve = elements.thermostatic_expansion_valve;
-    evaporator = elements.reservoir(reservoir_pressure = {3, 'bar'}, ...
+    evaporator = elements.reservoir(p0 = {3, 'bar'}, ...
         given = foundation.enum.start_of_fluid.quality);
-    suction = elements.reservoir(reservoir_pressure = {3, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {6, 'K'});
+    suction = elements.reservoir(p0 = {3, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {6, 'K'});
   end
   connections
     connect(condenser.A, refrigerant.A, valve.A);

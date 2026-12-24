@@ -9,14 +9,14 @@ component refrigerant_compressor
 % Run: 1 s
 % Expect: compressor.volumetric_efficiency = 0.94243 1
 % Expect: compressor.mdot = 0.009933 kg/s
-% Expect: compressor.power = 271.9 W
+% Expect: compressor.work = 271.9 W
   components
-    suction = elements.reservoir(reservoir_pressure = {3, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {10, 'K'});
+    suction = elements.reservoir(p0 = {3, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {10, 'K'});
     refrigerant = utilities.r134a;
     compressor = elements.compressor;
-    discharge = elements.reservoir(reservoir_pressure = {8, 'bar'}, ...
-        given = foundation.enum.start_of_fluid.superheat, reservoir_superheat = {30, 'K'});
+    discharge = elements.reservoir(p0 = {8, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {30, 'K'});
     motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {150, 'rad/s'});
     frame = foundation.mechanical.rotational.reference;
   end

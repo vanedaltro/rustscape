@@ -28,7 +28,7 @@ component (Hidden = true) pipe_cell < foundation.moist_air.volume(space = volume
   end
 
   intermediates
-    coefficient = foundation.fluid.gas_heat_transfer((MA + MB)/2, A.mu, A.k, A.cp, area, diameter, ...
+    coefficient = foundation.fluid.wall_heat_transfer((MA + MB)/2, A.mu, A.k, A.cp, area, diameter, ...
         roughness, Nu_laminar, Re_laminar, Re_turbulent);
     % Lewis number: heat spreads this much faster than vapour
     Le = A.k/(A.rho*A.cp*A.D_w*A.spread);

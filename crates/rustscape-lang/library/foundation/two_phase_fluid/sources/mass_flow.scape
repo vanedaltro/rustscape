@@ -4,16 +4,16 @@ component mass_flow < foundation.two_phase_fluid.branch
 %
 % Assumptions: the source leaves the enthalpy of the fluid as it is, so it adds no work;
 % use `elements.pump` or `elements.compressor` where the work counts.
-% Equations: mdot = M; the energy flow is the mass flow times
+% Equations: mdot = S; the energy flow is the mass flow times
 % the enthalpy upstream, and diffusion near zero flow.
 % Mass: passes on all of it.
 % Energy: passes on all of it.
 
   inputs
-    M = {0, 'kg/s'};   % M:top
+    S = {0, 'kg/s'};   % S:top
   end
 
   equations
-    mdot == M;
+    mdot == S;
   end
 end

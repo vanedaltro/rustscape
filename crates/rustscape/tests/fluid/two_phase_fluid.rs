@@ -101,7 +101,7 @@ fn isobar(fluid: &str, pressure: f64, (cold, warm): (f64, f64), heat: f64) -> Si
         &[],
         &expand(&format!(
             "  components
-    c = @.elements.translational_converter(p_env = {{{pressure}, 'Pa'}}, dead_volume = {{1e-6, 'm^3'}}, ...
+    c = @.elements.translational_mechanical_converter(p_environment = {{{pressure}, 'Pa'}}, dead_volume = {{1e-6, 'm^3'}}, ...
         p.value = {{{pressure}, 'Pa'}}, T_start = {{{start}, 'K'}});
     f = @.utilities.{fluid};
     q = foundation.thermal.sources.constant_heat_flow(Q0 = {{{sign}1, 'W'}});
@@ -335,7 +335,7 @@ fn a_sealed_loop_keeps_its_mass_for_an_hour() {
     advance(&mut run, 3600.0);
     close(mass_of_the_loop(&run), before, 1e-6);
     // At last the cooler gives off all heat and the work of the pump.
-    let work = value(&run, "m.power");
+    let work = value(&run, "m.work");
     close(-value(&run, "cooler.Q"), 500.0 + work, 1e-4);
     let report = meter.report(&run).unwrap();
     assert!(report.open(&["motor", "q", "cold"], 1e-6).is_empty(), "{report}");
@@ -402,7 +402,7 @@ fn leaving_the_range_names_component_value_and_limit() {
     // A reservoir is checked as well.
     let sections = expand(
         "  components
-    r = @.elements.reservoir(reservoir_pressure = {30, 'MPa'});
+    r = @.elements.reservoir(p0 = {30, 'MPa'});
     v = @.elements.constant_volume_chamber;
     s = @.elements.flow_resistance;
   end
@@ -467,7 +467,7 @@ fn inconsistent_tables_are_refused() {
 fn a_piston_lifts_a_spring_with_steam() {
     let sections = expand(
         "  components
-    c = @.elements.translational_converter(p.value = {101325, 'Pa'}, start = #.quality, quality_start = 0.05);
+    c = @.elements.translational_mechanical_converter(p.value = {101325, 'Pa'}, start = #.quality, quality_start = 0.05);
     s = foundation.mechanical.translational.spring(spr_rate = {2000, 'N/m'});
     d = foundation.mechanical.translational.damper;
     wall = foundation.mechanical.translational.reference;
@@ -502,8 +502,8 @@ fn a_compressor_pumps_one_way_in_both_directions() {
     let sections = |speed: f64| {
         expand(&format!(
             "  components
-    a = @.elements.reservoir(reservoir_pressure = {{3e5, 'Pa'}}, given = #.superheat, reservoir_superheat = {{10, 'K'}});
-    b = @.elements.reservoir(reservoir_pressure = {{8e5, 'Pa'}}, given = #.superheat, reservoir_superheat = {{30, 'K'}});
+    a = @.elements.reservoir(p0 = {{3e5, 'Pa'}}, given = #.superheat, superheat0 = {{10, 'K'}});
+    b = @.elements.reservoir(p0 = {{8e5, 'Pa'}}, given = #.superheat, superheat0 = {{30, 'K'}});
     f = @.utilities.r134a;
     c = @.elements.compressor;
     motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {{{speed}, 'rad/s'}});
@@ -526,12 +526,13 @@ fn a_compressor_pumps_one_way_in_both_directions() {
         let mut run = run(&[], &sections(speed));
         advance(&mut run, 1.0);
         close(value(&run, "c.mdot"), flow, 1e-4);
-        close(value(&run, "c.power"), power, 1e-5);
-        close(value(&run, "c.Phi_B") - value(&run, "c.Phi_A"), power, 1e-5);
+        close(value(&run, "c.work"), power, 1e-5);
+        // What the outlet gives off is what the inlet took in, and the work.
+        close(value(&run, "b.Phi") + value(&run, "a.Phi"), power, 1e-5);
     }
     let mut rest = run(&[], &sections(0.0));
     advance(&mut rest, 1.0);
-    assert!(value(&rest, "c.mdot").abs() < 1e-12 && value(&rest, "c.power").abs() < 1e-12);
+    assert!(value(&rest, "c.mdot").abs() < 1e-12 && value(&rest, "c.work").abs() < 1e-12);
 }
 
 /// A complete circuit: compressor, condenser, thermostatic valve and evaporator.
@@ -573,7 +574,7 @@ fn a_refrigeration_circuit_closes_its_accounts() {
     advance(&mut run, 400.0);
     close(mass(&run), before, 1e-5);
     let (given, taken) = (-value(&run, "cond.tube.Q"), value(&run, "evap.tube.Q"));
-    let work = value(&run, "comp.power");
+    let work = value(&run, "comp.work");
     close(given, taken + work, 1e-4);
     assert!(work > 100.0 && taken > 500.0, "{taken} W with {work} W");
     // Heat flows only downwards: the refrigerant is colder than the room and warmer
@@ -595,10 +596,10 @@ fn a_pipe_loses_the_pressure_that_the_books_say() {
             &[],
             &expand(&format!(
                 "  components
-    a = @.elements.reservoir(reservoir_pressure = {{5e5, 'Pa'}});
+    a = @.elements.reservoir(p0 = {{5e5, 'Pa'}});
     m = @.sources.constant_mass_flow(mdot0 = {{{flow}, 'kg/s'}});
     r = @.elements.pipe(p_start = {{5e5, 'Pa'}}, roughness = {{0, 'm'}});
-    b = @.elements.reservoir(reservoir_pressure = {{5e5, 'Pa'}});
+    b = @.elements.reservoir(p0 = {{5e5, 'Pa'}});
     h = foundation.thermal.elements.perfect_insulator;
   end
   connections
@@ -674,8 +675,8 @@ fn heat_transfer_agrees_with_the_books() {
 fn nothing_drifts_over_many_phase_changes() {
     let sections = expand(
         "  components
-    c = @.elements.translational_converter(p_env = {3.2e6, 'Pa'}, dead_volume = {1e-5, 'm^3'}, ...
-        interface_area = {0.01, 'm^2'}, p.value = {3.2e6, 'Pa'}, start = #.superheat, superheat_start = {-8, 'K'});
+    c = @.elements.translational_mechanical_converter(p_environment = {3.2e6, 'Pa'}, dead_volume = {1e-5, 'm^3'}, ...
+        area = {0.01, 'm^2'}, p.value = {3.2e6, 'Pa'}, start = #.superheat, superheat_start = {-8, 'K'});
     f = @.utilities.r134a;
     w = foundation.signal.sources.sine(amp = {194, 'W'}, frequency = {0.05, 'Hz'});
     q = foundation.thermal.sources.heat_flow;
@@ -712,10 +713,10 @@ fn leaving_the_range_between_two_elements_is_reported() {
     let sections = |rise: f64, policy: &str| {
         expand(&format!(
             "  components
-    a = @.elements.reservoir(reservoir_pressure = {{5e5, 'Pa'}});
+    a = @.elements.reservoir(p0 = {{5e5, 'Pa'}});
     s = @.sources.constant_pressure(p0 = {{{rise}, 'Pa'}});
     r = @.elements.local_restriction;
-    b = @.elements.reservoir(reservoir_pressure = {{2e5, 'Pa'}});
+    b = @.elements.reservoir(p0 = {{2e5, 'Pa'}});
     f = @.utilities.water(range_check = foundation.enum.range_check.{policy});
   end
   connections
@@ -731,7 +732,7 @@ fn leaving_the_range_between_two_elements_is_reported() {
             Ok(mut run) => text(&run.advance(1.0).unwrap_err()),
         };
         let found = format!("{} Pa", rise + 5e5);
-        for part in ["pressure at B is above the range", "`s`", &found, "20000000 Pa"] {
+        for part in ["pressure is above the range", "`s.B` requires", &found, "20000000 Pa"] {
             assert!(message.contains(part), "`{part}` is not in {message}");
         }
         let mut warned = run(&[], &sections(rise, "warn"));
@@ -753,8 +754,8 @@ fn a_pump_moves_boiling_water_as_a_liquid() {
         &[],
         &expand(
             "  components
-    a = @.elements.reservoir(reservoir_pressure = {1e5, 'Pa'}, given = #.quality, reservoir_quality = 0);
-    b = @.elements.reservoir(reservoir_pressure = {5e5, 'Pa'});
+    a = @.elements.reservoir(p0 = {1e5, 'Pa'}, given = #.quality, quality0 = 0);
+    b = @.elements.reservoir(p0 = {5e5, 'Pa'});
     m = @.elements.pump(displacement = {1e-5, 'm^3/rad'});
     motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {100, 'rad/s'});
     frame = foundation.mechanical.rotational.reference;
@@ -788,7 +789,7 @@ fn the_viscosity_of_cold_liquids_is_right() {
   end
   components
     f = @.utilities.{fluid};
-    r = @.elements.reservoir(reservoir_pressure = {{{p}, 'Pa'}}, given = #.energy, reservoir_energy = {{{u}, 'J/kg'}});
+    r = @.elements.reservoir(p0 = {{{p}, 'Pa'}}, given = #.energy, u0 = {{{u}, 'J/kg'}});
   end
   connections
     connect(A, f.A, r.A);
@@ -837,7 +838,7 @@ fn contradictions_in_tables_show_their_row() {
 #[test]
 fn pressures_of_zero_or_less_are_refused() {
     for (part, reason) in [
-        ("reservoir(reservoir_pressure = {0, 'Pa'})", "reservoir_pressure must be greater"),
+        ("reservoir(p0 = {0, 'Pa'})", "p0 must be greater"),
         ("pipe(p_start = {-1, 'bar'})", "p_start must be greater"),
     ] {
         let sections = expand(&format!(

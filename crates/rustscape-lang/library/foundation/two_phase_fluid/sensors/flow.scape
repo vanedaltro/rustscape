@@ -1,11 +1,11 @@
 component flow
 % Flow sensor
-% Shows the mass flow and the energy flow that pass from A to B.
+% Shows the flows from A to B.
 %
 % Assumptions: the sensor stores no fluid and has no pressure loss, and A and B are one
 % point of the network.
-% Equations: p_A = p_B; u_A = u_B; M = mass flow; E = energy flow, which is the enthalpy
-% that the fluid carries and the heat that it conducts.
+% Equations: p_A = p_B; u_A = u_B; M = mass flow; V = M * v, the volume flow; E = energy
+% flow, which is the enthalpy that the fluid carries and the heat that it conducts.
 % Mass: passes on all of it.
 % Energy: passes on all of it.
 
@@ -15,8 +15,9 @@ component flow
   end
 
   outputs
-    M = {0, 'kg/s'};   % M:top
-    E = {0, 'W'};      % E:top
+    M = {0, 'kg/s'};    % M:right
+    V = {0, 'm^3/s'};   % V:right
+    E = {0, 'W'};       % E:right
   end
 
   variables
@@ -29,10 +30,17 @@ component flow
     Phi : A.Phi -> B.Phi;
   end
 
+  intermediates
+    v = foundation.two_phase_fluid.state(A.p, A.u, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, ...
+        A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, ...
+        A.T_vapour, A.u_min, A.u_max, A.smoothing);
+  end
+
   equations
     A.p == B.p;
     A.u == B.u;
     M == mdot;
+    V == mdot*v;
     E == Phi;
   end
 end

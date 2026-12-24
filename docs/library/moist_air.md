@@ -115,6 +115,29 @@ Example: [A closed vessel of humid air that cools down](#a-closed-vessel-of-humi
 
 Example: [Sources of moist air](#sources-of-moist-air)
 
+### `elements.flow_resistance`
+
+**Flow resistance.** A pressure loss given by one measured point. It grows with the square of the flow, and in proportion to it near zero.
+
+**Assumptions:** the loss does not depend on the density, the flow is far from the speed of sound, no heat enters, and the air in the element is part of the volumes next to it.
+
+**Equations:** dp = K \* mdot \* sqrt(mdot^2 + (laminar\_fraction \* mdot\_nominal)^2), with K such that delta\_p\_nominal belongs to mdot\_nominal; the energy flow is the mass flow times the enthalpy upstream. Heat conduction and diffusion take over near zero flow. Mass: passes on all of it. Energy: passes on all of it.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.moist_air.moist_air` |
+| `B` | node | `foundation.moist_air.moist_air` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `port_area` | `1e-4` | `m^2` | Area of the flow at the ports |
+| `port_distance` | `0.1` | `m` | Distance over which heat and gases spread between the ports |
+| `mdot_nominal` | `0.01` | `kg/s` | Mass flow of the known point |
+| `delta_p_nominal` | `100` | `Pa` | Pressure loss of the known point |
+| `laminar_fraction` | `0.01` |  | Share of mdot\_nominal below which the loss is linear |
+
+Example: [Sources of moist air](#sources-of-moist-air)
+
 ### `elements.local_restriction`
 
 **Local restriction.** A fixed opening, such as an orifice or a nozzle. If the pressure behind it is below about half of that in front, the flow is choked: it no longer depends on the pressure behind.
@@ -144,7 +167,7 @@ Example: [Two nozzles that blow humid compressed air into the room](#two-nozzles
 
 **Assumptions:** horizontal pipe, developed flow, rigid walls, one temperature of the wall. The air is slow: its inertia and kinetic energy are left out, and the flow does not choke. Above 0.3 times the speed of sound there is a warning; put a \`foundation.moist\_air.elements.local\_restriction\` where a flow may choke. More segments resolve temperatures and pressures better. The film of water is thin and drains at the temperature of the air; it neither evaporates again nor hinders the flow.
 
-**Equations:** each segment has a volume in its middle, and the flow between two middles follows from the loss of \`foundation.fluid.gas\_friction\`: Darcy and Weisbach with the mean density, shape\_factor / Re in laminar and Haaland's factor in turbulent flow. The heat flow of a segment is Nu \* k / diameter \* its share of wall\_area \* (T\_H - T), where Nu is Nu\_laminar or follows from Gnielinski; see \`foundation.fluid.gas\_heat\_transfer\`. Vapour goes to the wall as heat does, by the analogy of Chilton and Colburn: film = heat transfer coefficient / (cp \* Le^(2/3)) \* wall\_area \* (R / R\_w) \* (p\_w - p\_ws(T\_H)) / p if that is positive. Its heat of condensation goes to the wall. Condensation in the air follows \`foundation.moist\_air.elements.constant\_volume\_chamber\`. Mass: stores area \* length \* density, and the droplets. W takes water out. Energy: stores mass \* h + mass\_d \* h\_d - p \* volume. W takes W \* h\_d out.
+**Equations:** each segment has a volume in its middle, and the flow between two middles follows from the loss of \`foundation.fluid.wall\_friction\`: Darcy and Weisbach with the mean density, shape\_factor / Re in laminar and Haaland's factor in turbulent flow. The heat flow of a segment is Nu \* k / diameter \* its share of wall\_area \* (T\_H - T), where Nu is Nu\_laminar or follows from Gnielinski; see \`foundation.fluid.wall\_heat\_transfer\`. Vapour goes to the wall as heat does, by the analogy of Chilton and Colburn: film = heat transfer coefficient / (cp \* Le^(2/3)) \* wall\_area \* (R / R\_w) \* (p\_w - p\_ws(T\_H)) / p if that is positive. Its heat of condensation goes to the wall. Condensation in the air follows \`foundation.moist\_air.elements.constant\_volume\_chamber\`. Mass: stores area \* length \* density, and the droplets. W takes water out. Energy: stores mass \* h + mass\_d \* h\_d - p \* volume. W takes W \* h\_d out.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -677,7 +700,8 @@ import foundation.moist_air.sources.*;
 component air_supply
 % Sources of moist air
 % The supply follows signals: 2 bar, 320 K and 40 % relative humidity. A compressor
-% without losses takes air from 1 to 2 bar and heats it from 300 K to 365 K.
+% without losses takes air from 1 to 2 bar and heats it from 300 K to 365 K. A filter that
+% loses 100 Pa at 10 g/s loses 9 % of that at 3 g/s.
   components
     pressure_command = foundation.signal.sources.constant(c = {2, 'bar'});
     temperature_command = foundation.signal.sources.constant(c = {320, 'K'});
@@ -688,6 +712,7 @@ component air_supply
     by_volume = volume_flow;
     mass_command = foundation.signal.sources.constant(c = {3, 'g/s'});
     by_mass = mass_flow;
+    filter = flow_resistance;
     rise = foundation.signal.sources.constant(c = {1, 'bar'});
     booster = pressure;
     line = constant_volume_chamber(p.value = {3, 'bar'}, RH0 = 0.2);
@@ -707,13 +732,14 @@ component air_supply
     connect(rise.y, booster.S);
     connect(supply.A, air.A, by_volume.A, by_mass.A, booster.A);
     connect(booster.B, line.A, stopper.A);
-    connect(by_volume.B, by_mass.B, room.A, compressor.A, leak.B, fan.A, fan.B);
+    connect(by_mass.B, filter.A);
+    connect(by_volume.B, filter.B, room.A, compressor.A, leak.B, fan.A, fan.B);
     connect(compressor.B, outlet.A, leak.A);
   end
 end
 ```
 
-After 1 s, `by_volume.mdot` is 0.0021595 kg/s and `by_mass.mdot` is 0.003 kg/s and `air.RHO` is 2.1595 kg/m^3 and `line.p` is 300000 Pa and `outlet.S` is 365.4 K and `fan.mdot` is 0.0023126 kg/s.
+After 1 s, `by_volume.mdot` is 0.0021595 kg/s and `by_mass.mdot` is 0.003 kg/s and `filter.dp` is 9.00 Pa and `air.RHO` is 2.1595 kg/m^3 and `line.p` is 300000 Pa and `outlet.S` is 365.4 K and `fan.mdot` is 0.0023126 kg/s.
 
 ### Two nozzles that blow humid compressed air into the room
 

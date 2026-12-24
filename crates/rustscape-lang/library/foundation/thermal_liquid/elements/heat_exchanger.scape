@@ -37,8 +37,8 @@ component heat_exchanger
     segments = 5;                              % Number of segments
     opposite = true;                           % Whether the liquids flow in opposite directions
     wall_mass = {1, 'kg'};                     % Mass of the wall
-    wall_cp = {385, 'J/(kg*K)'};               % Specific heat of the wall
-    wall_T_start = (T_start_1 + T_start_2)/2;  % Temperature of the wall at the start
+    wall_sp_heat = {385, 'J/(kg*K)'};          % Specific heat of the wall
+    T_wall_start = (T_start_1 + T_start_2)/2;  % Temperature of the wall at the start
   end
 
   components (ExternalAccess = observe)
@@ -52,7 +52,7 @@ component heat_exchanger
 
   for k = 1:segments
     components (ExternalAccess = observe)
-      wall(k) = foundation.thermal.elements.mass(mass = wall_mass/segments, sp_heat = wall_cp, T.value = wall_T_start);
+      wall(k) = foundation.thermal.elements.mass(mass = wall_mass/segments, sp_heat = wall_sp_heat, T.value = T_wall_start);
     end
     connections
       connect(side1.W(k), wall(k).M);

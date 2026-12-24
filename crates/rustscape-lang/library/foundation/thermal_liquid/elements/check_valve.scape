@@ -20,9 +20,8 @@ component check_valve < foundation.thermal_liquid.branch
   end
 
   intermediates
-    s = (dp - dp_crack)/(dp_open - dp_crack);
-    area = if s <= 0, area_leak elseif s >= 1, area_max ...
-        else area_leak + (area_max - area_leak)*s^2*(3 - 2*s) end;
+    s = nozc(min(max((dp - dp_crack)/(dp_open - dp_crack), 0), 1));
+    area = area_leak + (area_max - area_leak)*s^2*(3 - 2*s);
   end
 
   equations

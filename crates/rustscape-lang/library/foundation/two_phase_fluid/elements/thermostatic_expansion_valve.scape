@@ -7,7 +7,7 @@ component thermostatic_expansion_valve < foundation.two_phase_fluid.throttle
 % behind the fluid at S with one time constant; the area grows in proportion to the
 % superheat.
 % Equations: bulb_time * rate of T_bulb = T_S - T_bulb; superheat = T_bulb - T_sat(p_S);
-% the area rises from min_area at static_superheat to max_area at static_superheat +
+% the area rises from area_min at static_superheat to area_max at static_superheat +
 % opening_superheat; the flow is that of `elements.local_restriction`.
 % Mass: passes on all of it from A to B, and takes none at S.
 % Energy: passes on all of it from A to B, and takes none at S.
@@ -17,8 +17,8 @@ component thermostatic_expansion_valve < foundation.two_phase_fluid.throttle
   end
 
   parameters
-    min_area = {1e-9, 'm^2'};             % Area of the closed valve, which is its leakage
-    max_area = {2e-6, 'm^2'};             % Area of the open valve
+    area_min = {1e-9, 'm^2'};             % Area of the closed valve, which is its leakage
+    area_max = {2e-6, 'm^2'};             % Area of the open valve
     static_superheat = {3, 'K'};          % Superheat at which the valve starts to open
     opening_superheat = {6, 'K'};         % Further superheat until it is open
     bulb_time = {5, 's'};                 % Time constant of the bulb
@@ -39,13 +39,13 @@ component thermostatic_expansion_valve < foundation.two_phase_fluid.throttle
   end
 
   equations
-    assert(min_area > {0, 'm^2'}, 'min_area must be greater than 0 m^2');
-    assert(max_area > min_area && max_area < area, 'max_area must be above min_area and below area');
+    assert(area_min > {0, 'm^2'}, 'area_min must be greater than 0 m^2');
+    assert(area_max > area_min && area_max < port_area, 'area_max must be above area_min and below port_area');
     assert(opening_superheat > {0, 'K'}, 'opening_superheat must be greater than 0 K');
     assert(bulb_time > {0, 's'}, 'bulb_time must be greater than 0 s');
     bulb_time*der(T_bulb) == T_S - T_bulb;
     superheat == T_bulb - T_saturated;
-    opening == min_area + (max_area - min_area)*(foundation.fluid.ease(lift, 0.1) ...
+    opening == area_min + (area_max - area_min)*(foundation.fluid.ease(lift, 0.1) ...
         - foundation.fluid.ease(lift - 1, 0.1));
   end
 

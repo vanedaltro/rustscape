@@ -45,6 +45,7 @@ component (Hidden = true) branch
     dp == A.p - B.p;
     work == power;
     % The power joins the gas on its way out, wherever that is.
-    Phi == foundation.fluid.upwind(mdot, A.h, B.h, exchange) - returning*power;
+    Phi == foundation.fluid.stream(mdot, A.h, B.h, exchange, ...
+        (A.k + B.k)/2*port_area/port_distance*(A.T - B.T)) - returning*power;
   end
 end

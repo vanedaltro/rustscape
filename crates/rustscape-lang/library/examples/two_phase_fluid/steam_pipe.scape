@@ -9,12 +9,12 @@ component steam_pipe
 % Expect: flow.M = 0.01 kg/s
 % Expect: flow.E = 20330.6 W
   components
-    supply = elements.reservoir(reservoir_pressure = {4, 'bar'}, reservoir_temperature = {400, 'K'});
+    supply = elements.reservoir(p0 = {4, 'bar'}, T0 = {400, 'K'});
     pump = sources.constant_mass_flow(mdot0 = {10, 'g/s'});
     pipe = elements.pipe(segments = 2, p_start = {4, 'bar'}, ...
         start = foundation.enum.start_of_fluid.quality, quality_start = 0.3);
     flow = sensors.flow;
-    drain = elements.reservoir(reservoir_pressure = {4, 'bar'}, ...
+    drain = elements.reservoir(p0 = {4, 'bar'}, ...
         given = foundation.enum.start_of_fluid.quality);
     heater = foundation.thermal.sources.constant_heat_flow(Q0 = {15000, 'W'});
     cold = foundation.thermal.elements.reference;

@@ -5,7 +5,7 @@ component (Hidden = true) branch < foundation.two_phase_fluid.ports
 % energy diffuses along the element.
 
   variables
-    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};           % Energy flow from A to B
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};           % Energy flow into A
   end
 
   branches

@@ -28,12 +28,12 @@ component (Hidden = true) pipe_friction < foundation.thermal_liquid.branch(port_
     end
     equations
       moving == mdot;
-      dp == foundation.fluid.wall_friction(mdot, rho, nu, length, area, diameter, ...
+      dp == foundation.fluid.wall_friction(mdot, rho, rho*nu, length, area, diameter, ...
           roughness, shape_factor, Re_laminar, Re_turbulent) + length/area*der(moving);
     end
   else
     equations
-      dp == foundation.fluid.wall_friction(mdot, rho, nu, length, area, diameter, ...
+      dp == foundation.fluid.wall_friction(mdot, rho, rho*nu, length, area, diameter, ...
           roughness, shape_factor, Re_laminar, Re_turbulent);
     end
   end

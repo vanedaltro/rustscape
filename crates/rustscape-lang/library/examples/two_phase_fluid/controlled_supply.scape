@@ -12,16 +12,16 @@ component controlled_supply
   components
     supply = elements.controlled_reservoir;
     valve = elements.variable_local_restriction;
-    orifice = elements.local_restriction(restriction_area = {2, 'mm^2'});
-    drain = elements.reservoir(reservoir_pressure = {2, 'bar'});
+    orifice = elements.local_restriction(area = {2, 'mm^2'});
+    drain = elements.reservoir(p0 = {2, 'bar'});
     pressure = foundation.signal.sources.constant(c = {5, 'bar'});
     temperature = foundation.signal.sources.constant(c = {300, 'K'});
     opening = foundation.signal.sources.constant(c = {2, 'mm^2'});
   end
   connections
     connect(pressure.y, supply.P);
-    connect(temperature.y, supply.T0);
-    connect(opening.y, valve.AR);
+    connect(temperature.y, supply.S);
+    connect(opening.y, valve.S);
     connect(supply.A, valve.A, orifice.A);
     connect(valve.B, orifice.B, drain.A);
   end

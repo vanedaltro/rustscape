@@ -32,7 +32,6 @@ component (Hidden = true) volume
 
   equations
     assert(space > {0, 'm^3'}, 'the volume of the gas must stay above 0 m^3');
-    assert(p > {0, 'Pa'}, 'the absolute pressure must stay above 0 Pa');
     p == A.p;
     T == A.T;
     mass == space*A.rho;

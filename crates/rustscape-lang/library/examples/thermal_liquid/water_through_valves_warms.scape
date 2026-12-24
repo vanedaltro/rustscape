@@ -19,6 +19,7 @@ component water_through_valves_warms
     check = check_valve(area_max = {5, 'mm^2'});
     relief = pressure_relief_valve(area_max = {5, 'mm^2'});
     low = constant_volume_chamber;
+    plug = cap;
     drain = local_restriction(area = {9, 'cm^2'});
   end
   connections
@@ -26,6 +27,6 @@ component water_through_valves_warms
     connect(opening.y, throttle.S);
     connect(tank.A, lift.A, drain.B);
     connect(lift.B, high.A, throttle.A, check.A, relief.A);
-    connect(low.A, throttle.B, check.B, relief.B, drain.A);
+    connect(low.A, throttle.B, check.B, relief.B, drain.A, plug.A);
   end
 end
