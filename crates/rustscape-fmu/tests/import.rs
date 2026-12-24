@@ -117,13 +117,21 @@ const CLUTCH: &str = "component clutch
   end
 end";
 
-/// The library of this crate, which `cargo test` puts beside this program.
+/// The library of this crate. `cargo test` puts it beside this program, or since
+/// Cargo 1.101 into a directory of its own among those of this package.
 fn library() -> Vec<u8> {
     let (before, after) = (std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
     let name = format!("{before}rustscape_fmu{after}");
     let own = std::env::current_exe().unwrap();
-    let mut directories = own.ancestors().skip(1).take(2);
-    let path = directories.find_map(|own| Some(own.join(&name)).filter(|path| path.is_file()));
+    let beside = own.ancestors().skip(1).take(2).map(|own| own.join(&name));
+    let path = beside.clone().find(|path| path.is_file()).or_else(|| {
+        let others = std::fs::read_dir(own.ancestors().nth(3)?).ok()?;
+        let others = others.filter_map(|entry| Some(entry.ok()?.path().join("out").join(&name)));
+        // Older builds can still be there.
+        others
+            .filter(|path| path.is_file())
+            .max_by_key(|path| path.metadata().and_then(|own| own.modified()).ok())
+    });
     std::fs::read(path.expect("the library was built")).unwrap()
 }
 
@@ -136,16 +144,23 @@ impl Drop for File {
     }
 }
 
+/// A small file that the export takes for the library of another system.
+fn stand_in(name: &str) -> File {
+    let place = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let small = File(place.join(format!("{}-{name}.so", std::process::id())));
+    let mut contents = b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x03\0\x3e\0".to_vec();
+    contents.extend(rustscape_fmi::RUNTIME_MARK.as_bytes());
+    std::fs::write(&small.0, contents).unwrap();
+    small
+}
+
 /// Exports a model. The export refuses libraries that were built like this one,
 /// because they contain the paths of the build. So the unit gets a small stand-in
 /// first, whose place the real one takes.
 fn export(name: &str, text: &str, tunable: &[&str]) -> File {
     let place = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let file = |end: &str| File(place.join(format!("{}-{name}{end}", std::process::id())));
-    let small = file(".so");
-    let mut contents = b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x03\0\x3e\0".to_vec();
-    contents.extend(rustscape_fmi::RUNTIME_MARK.as_bytes());
-    std::fs::write(&small.0, contents).unwrap();
+    let small = stand_in(name);
     let model = Project::from_text(&format!("{name}.scape"), text).model(None, &[]).unwrap();
     let options = ExportOptions {
         run: Options { rtol: 1e-9, atol: 1e-11, conserve_impulses: true, ..Options::default() },
@@ -302,7 +317,10 @@ fn units_take_part_in_studies() {
     assert_eq!(project.only_component().unwrap(), format!("v_{name}"));
     assert_eq!(project.check(), []);
     let model = project.model(None, &[]).unwrap();
-    assert_eq!(model.export_unit(&ExportOptions::default()).unwrap_err().code(), "not-exportable");
+    // With a library, so that only the unit inside can be the reason.
+    let small = stand_in("again");
+    let again = ExportOptions { runtimes: vec![small.0.clone()], ..ExportOptions::default() };
+    assert_eq!(model.export_unit(&again).unwrap_err().code(), "not-exportable");
     let adjustable = CompileOptions { adjustable: vec!["R".into()], ..CompileOptions::default() };
     let compiled = model.compile(&adjustable).unwrap();
     let mut run = compiled.simulate(&Options { stop: 1.0, ..options() }).unwrap();

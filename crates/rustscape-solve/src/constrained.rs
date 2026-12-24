@@ -142,44 +142,6 @@ impl Constrained {
         self.sharp = sharp;
     }
 
-    /// Raises the typical sizes of rates of change to what the other unknowns
-    /// need at some values. The slope of a voltage at 1 fF is 1e15 times as large
-    /// as the current that belongs to it, and would otherwise hardly move.
-    pub fn fit_rates(&mut self, context: &Context, values: &[f64], is_rate: &[bool]) {
-        let mut slopes = context.run(&self.slopes, values);
-        let mut others = vec![0.0_f64; self.rows];
-        for (slope, &(row, column)) in slopes.iter_mut().zip(&self.places) {
-            *slope = (*slope * self.sizes[column]).abs();
-            if !is_rate[column] {
-                others[row] = others[row].max(*slope);
-            }
-        }
-        let effects = |among: &[f64], known: &[f64]| {
-            let mut effects = vec![0.0_f64; is_rate.len()];
-            for (slope, &(row, column)) in slopes.iter().zip(&self.places) {
-                if is_rate[column] && known[column] == 0.0 && among[row] > 0.0 {
-                    effects[column] = effects[column].max(slope / among[row]);
-                }
-            }
-            effects
-        };
-        let mut found = effects(&others, &vec![0.0; is_rate.len()]);
-        // Equations between rates alone, as around a loop of capacitors.
-        let mut loops = vec![0.0_f64; self.rows];
-        for (slope, &(row, column)) in slopes.iter().zip(&self.places) {
-            if others[row] == 0.0 && found[column] > 0.0 {
-                loops[row] = loops[row].max(slope / found[column]);
-            }
-        }
-        let rest = effects(&loops, &found);
-        found.iter_mut().zip(rest).for_each(|(own, rest)| *own = own.max(rest));
-        for (size, effect) in self.sizes.iter_mut().zip(found) {
-            if effect > 1e-30 && effect < 1.0 {
-                *size /= effect;
-            }
-        }
-    }
-
     /// Whether a part of a step led to a place from where much less is left to go.
     /// That does not depend on how equations are weighed against each other: a
     /// voltage that only a tiny current determines can also control a large one,

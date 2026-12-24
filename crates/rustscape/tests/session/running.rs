@@ -291,3 +291,35 @@ fn short_intervals_can_begin_at_a_late_snapshot() {
     let count = other.results().len();
     assert!((10..=11).contains(&count), "{count}");
 }
+
+/// After a resistance becomes tiny, the current through it is known only as well
+/// as the difference of two equal voltages. A run must not make its steps ever
+/// shorter because of that.
+#[test]
+fn rounding_does_not_shorten_steps() {
+    let text = "component rc
+  parameters
+    R = {1, 'kOhm'};
+  end
+  variables
+    v = {value = {0, 'V'}, priority = priority.high};
+    i = {0, 'A'};
+  end
+  equations
+    R*i == {5, 'V'} - v;
+    {1, 'uF'}*der(v) == i;
+  end
+end
+";
+    let model = Project::from_text("rc.scape", text).model(None, &[]).unwrap();
+    let adjustable = CompileOptions { adjustable: vec!["R".into()], ..Default::default() };
+    let mut options = Options::until(1.0);
+    options.max_step = Some(0.02);
+    let mut run = model.compile(&adjustable).unwrap().simulate(&options).unwrap();
+    run.advance_to(4.2e-3).unwrap();
+    run.set("R", 1e-6, None).unwrap();
+    run.advance_to(87.37e-3).unwrap();
+    close(run.value("v", None).unwrap(), 5.0, 1e-6);
+    let steps = run.results().len();
+    assert!(steps < 5_000, "{steps} steps");
+}

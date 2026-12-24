@@ -250,10 +250,9 @@ impl Simulator {
         let values = problem.first_values(self.values());
         // First insist on the strong wishes, then only ask for them.
         let (mut graph, rows) = problem.with_strong_wishes(!steady);
-        let fitted = (!steady).then_some(plan);
-        let mut strict = self.start_equations(&problem, (&mut graph, &rows), &values, fitted)?;
+        let mut strict = self.start_equations(&problem, (&mut graph, &rows), values.len())?;
         let own = (&mut problem.graph.clone(), &problem.rows[..]);
-        let mut loose = self.start_equations(&problem, own, &values, fitted)?;
+        let mut loose = self.start_equations(&problem, own, values.len())?;
         let shift = vec![0.0; rows.len()];
         let context = self.context();
         let mut stuck = Stuck(Vec::new());
@@ -335,17 +334,15 @@ impl Simulator {
         Ok(())
     }
 
-    /// Prepares equations of a start for solving. With the plan `fitted`, the
-    /// typical sizes of derivatives become those that the values cause.
+    /// Prepares equations of a start for solving.
     fn start_equations(
         &self,
         problem: &Problem,
         (graph, rows): (&mut Graph, &[ExprId]),
-        values: &[f64],
-        fitted: Option<usize>,
+        symbols: usize,
     ) -> Result<Constrained, Vec<Diagnostic>> {
         let model = self.model();
-        let counts = (values.len(), self.parameters().len());
+        let counts = (symbols, self.parameters().len());
         let (columns, conditions) = (problem.columns.clone(), &problem.conditions);
         let hosts = &model.model().hosts;
         let equations = Constrained::new(graph, rows, columns, hosts, counts, conditions);
@@ -353,17 +350,7 @@ impl Simulator {
         let limits = &problem.limits;
         equations.limits = Limits::new(&problem.graph, model.runtime(), limits, counts, conditions);
         equations.rates = self.rates_among(&problem.columns);
-        if let Some(plan) = fitted {
-            equations.fit_rates(&self.context(), values, &self.are_rates(plan, problem));
-        }
         Ok(equations)
-    }
-
-    /// Which of the unknowns of a start are derivatives.
-    fn are_rates(&self, plan: usize, problem: &Problem) -> Vec<bool> {
-        let orders = &self.plan(plan).orders;
-        let is_rate = |symbol: usize| orders.get(symbol).is_some_and(|order| *order > 0);
-        problem.columns.iter().map(|own| is_rate(own.0)).collect()
     }
 
     /// The factors of the model that only help to find a start.
