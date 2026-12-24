@@ -10,7 +10,7 @@ npm install -g @fission-ai/openspec@2.0.0
 cargo xtask check
 ```
 
-`cargo xtask check` runs every check that CI runs. Use `cargo xtask <name>` for one of them; `cargo xtask` lists the names.
+`cargo xtask check` runs every check that CI runs. Use `cargo xtask <name>` for one of them; `cargo xtask` lists the names. `generated-code` needs a C compiler; `RUSTSCAPE_CC` can name one.
 
 With [just](https://just.systems) installed, `just setup` installs those tools and `just` lists shortcuts for building, installing, debugging and testing. It is optional.
 

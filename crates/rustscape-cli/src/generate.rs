@@ -141,13 +141,10 @@ fn settings(arguments: &Arguments) -> Outcome<Settings> {
         ("--impulses", &mut settings.impulse_iterations),
     ] {
         let Some(text) = arguments.text(name)? else { continue };
-        *iterations = match text.trim().parse() {
-            Ok(number @ 1..=1000) => number,
-            _ => {
-                let text = format!("`{name}` needs a whole number from 1 to 1000, not `{text}`");
-                return refuse(text);
-            }
+        let Ok(number @ 1..=1000) = text.trim().parse() else {
+            return refuse(format!("`{name}` needs a whole number from 1 to 1000, not `{text}`"));
         };
+        *iterations = number;
     }
     settings.tolerance = number(arguments, "--tolerance")?.unwrap_or(settings.tolerance);
     Ok(settings)

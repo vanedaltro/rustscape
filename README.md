@@ -11,7 +11,7 @@ rustscape run docs/tutorial/circuit/rc.scape --stop "10 ms" --interval "2 ms" --
 
 - [Tutorial](docs/tutorial/README.md): from a circuit to a domain of your own
 - [Command line](docs/command-line.md), [language](docs/language/reference.md) and [library](docs/library/README.md)
-- [Simulation against a deadline](docs/realtime.md): steps with a fixed cost
+- [Simulation against a deadline](docs/realtime.md): steps with a fixed cost, and C source for them
 - [Roadmap](ROADMAP.md): releases, order of work and exit criteria
 - [Architecture](docs/architecture.md): how the pieces fit and the main decisions
 - [Compatibility](docs/compatibility.md): planned Simscape-language and Verilog-AMS coverage

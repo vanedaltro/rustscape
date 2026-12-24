@@ -39,9 +39,10 @@ impl Grid {
             && !self.axes.iter().any(|axis| axis.windows(2).any(steep))
     }
 
-    /// How many numbers a lookup combines.
+    /// The room for the numbers that a lookup combines. GCC expects at least
+    /// four, because it cannot tell that no table is smooth.
     pub fn corners(&self) -> usize {
-        1 << (self.axes.len() * if self.smooth { 2 } else { 1 })
+        (1 << (self.axes.len() * if self.smooth { 2 } else { 1 })).max(4)
     }
 
     pub fn write(&self, to: &mut String, number: Number, position: usize) {

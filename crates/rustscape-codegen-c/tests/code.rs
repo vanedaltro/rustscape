@@ -3,8 +3,12 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::models::{self, FILTER, MIXED};
 use rustscape_codegen_c::{Options, generate, generate_model};
+use rustscape_compile::compile;
+use rustscape_ir::{ComponentBuilder, Expr, Library};
 use rustscape_realtime::{Initial, Settings, prepare};
 
 fn codes(errors: &[rustscape_ir::Diagnostic]) -> Vec<&str> {
@@ -60,6 +64,26 @@ end
     assert!(codes[1..].iter().all(|code| *code == "no-fixed-cost") && codes.len() >= 3);
     let messages = common::messages(&errors);
     assert!(messages.contains("delay") && messages.contains("integral"), "{messages}");
+}
+
+/// A function of the program around the model, such as one in Python.
+#[test]
+fn functions_of_the_host_are_named() {
+    let mut library = Library::new();
+    let host = library.add_host_function("measured_torque", &["1"], "1", &[None]).unwrap();
+    let mut c = ComponentBuilder::new(&library, "drive");
+    let y = c.variable("y", "1").unwrap();
+    let now = Expr::time() / Expr::quantity(1.0, "s");
+    c.equation(y, Expr::call(host, vec![now])).unwrap();
+    let drive = c.finish().unwrap();
+    let drive = library.add(drive);
+    let model = library.flatten(drive).unwrap();
+    let model = Arc::new(compile(&model, &rustscape_compile::Options::default()).unwrap());
+    let settings = Settings::new(0.1);
+    let errors =
+        generate_model(&model, &settings, &Initial::default(), &Options::default()).unwrap_err();
+    assert_eq!(codes(&errors), ["no-fixed-cost"]);
+    assert!(common::messages(&errors).contains("`measured_torque`"));
 }
 
 #[test]

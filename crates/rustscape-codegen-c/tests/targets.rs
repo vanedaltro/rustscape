@@ -4,6 +4,10 @@
 
 mod common;
 
+#[path = "../examples/boards.rs"]
+mod boards;
+
+use std::path::Path;
 use std::process::Command;
 
 use common::compiler::{WARNINGS, both, execute, find, store};
@@ -59,7 +63,27 @@ fn cortex_m7() {
         assert_eq!(compile(&compiler, name, &text, Number::Double, "fpv5-d16"), none);
         assert_eq!(compile(&compiler, name, &text, Number::Single, "fpv5-sp-d16"), none);
     }
+    for (number, unit) in [(Number::Double, "fpv5-d16"), (Number::Single, "fpv5-sp-d16")] {
+        measurement(&compiler, number, unit);
+    }
     // Otherwise the search for such names would prove nothing.
     let doubles = compile(&compiler, "control", MIXED, Number::Double, "fpv5-sp-d16");
     assert_ne!(doubles, [""; 0]);
+}
+
+/// Compiles the program that measures steps on a Cortex-M7.
+fn measurement(compiler: &str, number: Number, unit: &str) {
+    let place = common::directory(&format!("cortex-measurement-{number:?}"));
+    boards::write(&place, number).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let boards = root.join("../../boards");
+    for source in
+        [boards.join("cortex-m7/main.c"), boards.join("common/bench.c"), place.join("cases.c")]
+    {
+        let mut command = Command::new(compiler);
+        command.args(CORTEX_M7).arg(format!("-mfpu={unit}")).args(WARNINGS);
+        command.args(["-DCLOCK_HZ=64000000u", "-I"]).arg(root.join("tests/freestanding"));
+        command.arg("-I").arg(boards.join("common")).arg("-I").arg(&place);
+        execute(command.arg("-c").arg(source).arg("-o").arg(place.join("part.o"))).unwrap();
+    }
 }

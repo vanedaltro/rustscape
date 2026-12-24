@@ -5,10 +5,13 @@
 mod common;
 
 use std::process::Command;
+use std::sync::Arc;
 
 use common::compiler::{self, Change, WARNINGS, both, compare, execute, find, store};
 use common::models::{self, FILTER, HIT, MIXED, PLACES};
 use rustscape_codegen_c::{Number, Options, generate};
+use rustscape_compile::{InputDerivative, compile};
+use rustscape_lang::model::Project;
 use rustscape_realtime::{Initial, Method, Settings, StepPlan, prepare};
 
 fn plan(text: &str, settings: &Settings) -> StepPlan {
@@ -142,6 +145,44 @@ fn inputs_and_parameters() {
         assert_eq!((&*plan.parameters[0].0, &*plan.parameters[1].0), ("R", "C"));
         agree(&format!("filter-{method:?}"), &plan, &changes, 1000);
     }
+}
+
+/// A model that uses the rate of an input gets it with the value.
+#[test]
+fn inputs_with_rates() {
+    let Some(compiler) = find() else { return };
+    let text = "component loaded
+  inputs
+    u = {0, 'V'};
+  end
+  variables
+    v = {0, 'V'};
+    i = {0, 'A'};
+  end
+  equations
+    v == u;
+    i == {2, 'F'}*der(u);
+  end
+end
+";
+    let model = Project::new().source("loaded.scape", text).model("loaded", &[]).unwrap();
+    let options = rustscape_compile::Options {
+        input_derivatives: [("u".to_owned(), InputDerivative::Supplied)].into(),
+        ..rustscape_compile::Options::default()
+    };
+    let model = Arc::new(compile(&model, &options).unwrap());
+    let plan = prepare(&model, &Settings::new(0.1), &Initial::default()).unwrap();
+    let code = generate(&plan, &Options::default()).unwrap();
+    let changes = [(0, Change::Input(0, 1.3, 3.0)), (2, Change::Input(0, 1.0, -0.5))];
+    let place = common::directory("loaded");
+    let rows = compiler::run(&compiler, &place, &plan, &code, &changes, 4).unwrap();
+    let at = |name: &str| code.values.iter().position(|other| other == name).unwrap();
+    let found: Vec<(f64, f64)> =
+        rows.iter().map(|r| (r.values[at("loaded_v_v")], r.values[at("loaded_v_i")])).collect();
+    for ((v, i), expected) in found.iter().zip([(1.3, 6.0), (1.3, 6.0), (1.0, -1.0), (1.0, -1.0)]) {
+        assert!((v - expected.0).abs() < 1e-12 && (i - expected.1).abs() < 1e-12, "{found:?}");
+    }
+    agree("loaded", &plan, &changes, 4);
 }
 
 /// A resistance changes without new code. Backward Euler gives

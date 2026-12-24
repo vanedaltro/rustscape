@@ -58,6 +58,10 @@ fn main() -> Result<(), String> {
 }
 
 /// Writes the code of all models and the table of cases into a directory.
+///
+/// # Errors
+///
+/// Fails if a file cannot be written.
 pub fn write(directory: &Path, number: Number) -> Result<(), String> {
     std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
     let ladder = ladder();

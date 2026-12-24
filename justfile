@@ -89,6 +89,16 @@ lint:
 conformance:
     cargo xtask conformance
 
+# Compare generated C code with the engine on all cases; needs a C compiler
+[group('check')]
+generated-code:
+    cargo xtask generated-code
+
+# Write the models that boards run to measure steps; `number` is single or double
+[group('run')]
+board-cases number="single":
+    cargo run --locked --package rustscape-codegen-c --example boards -- boards/cases/{{ number }} {{ number }}
+
 # Write the reference pages of the library again
 [group('check')]
 library:
