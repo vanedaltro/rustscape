@@ -1,0 +1,34 @@
+component variable_local_restriction < foundation.moist_air.branch
+% Variable local restriction
+% An opening whose area follows a signal, such as a valve. If the pressure behind it
+% is below about half of that in front, the flow is choked: it no longer depends on
+% the pressure behind.
+%
+% Assumptions: those of `foundation.moist_air.elements.local_restriction`. The signal is held
+% between area_min and area_max.
+% Equations: those of `foundation.moist_air.elements.local_restriction`, with the area S.
+% Mass: passes on all of it, water, trace gas and droplets included.
+% Energy: passes on all of it.
+
+  inputs
+    S = {0, 'm^2'};   % S:top
+  end
+
+  parameters
+    area_min = {1e-10, 'm^2'};         % Area of the leak when closed
+    area_max = {1e-5, 'm^2'};          % Area when fully open
+    Cd = 0.64;                         % Discharge coefficient
+    laminar_ratio = 0.999;             % Ratio of the pressures above which the flow is linear
+  end
+
+  intermediates
+    area = if S <= area_min, area_min elseif S >= area_max, area_max else S end;
+  end
+
+  equations
+    assert(area_min > {0, 'm^2'} && area_min < area_max, 'area_min must be above 0 m^2 and below area_max');
+    assert(Cd > 0, 'Cd must be greater than 0');
+    assert(laminar_ratio > 0 && laminar_ratio < 1, 'laminar_ratio must be between 0 and 1');
+    mdot == foundation.fluid.nozzle(A.p, B.p, A.rho, B.rho, A.kappa, B.kappa, Cd*area, laminar_ratio);
+  end
+end

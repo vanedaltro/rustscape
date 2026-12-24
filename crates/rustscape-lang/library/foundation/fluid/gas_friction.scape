@@ -1,0 +1,15 @@
+function dp = gas_friction(mdot, rho, mu, length, area, diameter, roughness, shape_factor, Re_laminar, Re_turbulent)
+% Pressure loss of a gas along a straight wall
+% Laminar flow has the Darcy friction factor shape_factor/Re, turbulent flow that of
+% S. E. Haaland, J. Fluids Eng. 105, 89 (1983). Between both Reynolds numbers the
+% factors times Re are blended by the polynomial 3*s^2 - 2*s^3.
+  definitions
+    % One under the root keeps the slope finite at rest.
+    Re = sqrt((mdot*diameter/(mu*area))^2 + 1);
+    root = -1.8*log10((roughness/(3.7*diameter))^1.11 + 6.9/Re);
+    s = nozc(min(max((Re - Re_laminar)/(Re_turbulent - Re_laminar), 0), 1));
+    share = s^2*(3 - 2*s);
+    factor = (1 - share)*shape_factor + share*Re/root^2;
+    dp = factor*mu*length*mdot/(2*rho*area*diameter^2);
+  end
+end

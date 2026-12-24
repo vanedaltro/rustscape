@@ -1,0 +1,93 @@
+component properties
+% Moist air properties
+% Sets the air of the network that it is connected to. Other networks keep theirs. The
+% tables describe dry air, water vapour, carbon dioxide and liquid water until others are
+% given.
+%
+% Assumptions: a mixture of ideal gases whose specific heats depend on the temperature.
+% Viscosity and conductivity are means by mass, which is close for the small shares of
+% water and trace gas in air. Vapour and other gases do not change each other's
+% saturation. The supplied tables hold from -50 to 200 degC, for liquid water also below
+% 0 degC.
+% Equations: density = p / (R * T) with R = x_a * R_a + x_w * R_w + x_g * R_g, and the
+% same mean for enthalpy and specific heat. RH = y_w * p / p_ws(T). All enthalpies of
+% water must count from one zero, because h_w - h_d is the heat of condensation. The
+% diffusivities grow with T^1.81 / p.
+% Mass: none passes through it.
+% Energy: none passes through it.
+
+  parameters
+    trace_gas_model = foundation.enum.trace_gas_model.none;   % What is followed of a trace gas
+    enable_droplets = 0;                % 1 if the air can carry droplets of water, otherwise 0
+    R_a = {287.117, 'J/(kg*K)'};        % Gas constant of dry air
+    R_w = {461.518, 'J/(kg*K)'};        % Gas constant of water vapour
+    R_g = {188.924, 'J/(kg*K)'};        % Gas constant of the trace gas
+    D_w = {2.475e-5, 'm^2/s'};          % Diffusivity of water vapour in air at 20 degC and 1 atm
+    D_g = {1.569e-5, 'm^2/s'};          % Diffusivity of the trace gas in air at 20 degC and 1 atm
+  end
+  parameters (Access = private)
+    [own_T, own_h_a, own_cp_a, own_mu_a, own_k_a, own_h_w, own_cp_w, own_mu_w, ...
+        own_k_w, own_h_g, own_cp_g, own_mu_g, own_k_g, own_p_ws, own_h_d] = foundation.moist_air.species();
+  end
+  parameters
+    T_TLU = own_T;          % Temperatures of the tables, a row
+    h_a_T = own_h_a;        % Specific enthalpy of dry air over T_TLU
+    cp_a_T = own_cp_a;      % Specific heat of dry air over T_TLU
+    mu_a_T = own_mu_a;      % Dynamic viscosity of dry air over T_TLU
+    k_a_T = own_k_a;        % Thermal conductivity of dry air over T_TLU
+    h_w_T = own_h_w;        % Specific enthalpy of water vapour over T_TLU
+    cp_w_T = own_cp_w;      % Specific heat of water vapour over T_TLU
+    mu_w_T = own_mu_w;      % Dynamic viscosity of water vapour over T_TLU
+    k_w_T = own_k_w;        % Thermal conductivity of water vapour over T_TLU
+    h_g_T = own_h_g;        % Specific enthalpy of the trace gas over T_TLU
+    cp_g_T = own_cp_g;      % Specific heat of the trace gas over T_TLU
+    mu_g_T = own_mu_g;      % Dynamic viscosity of the trace gas over T_TLU
+    k_g_T = own_k_g;        % Thermal conductivity of the trace gas over T_TLU
+    p_ws_T = own_p_ws;      % Pressure of saturated water vapour over T_TLU
+    h_d_T = own_h_d;        % Specific enthalpy of liquid water over T_TLU
+    T_min = {223.15, 'K'};              % Lowest temperature of the range
+    T_max = {473.15, 'K'};              % Highest temperature of the range
+    p_min = {1e3, 'Pa'};                % Lowest pressure of the range
+    p_max = {2e6, 'Pa'};                % Highest pressure of the range
+    range_check = foundation.enum.range_check.error;   % What happens outside the range
+  end
+
+  nodes
+    A = foundation.moist_air.moist_air(trace_gas_model = double(trace_gas_model), ...
+        enable_droplets = enable_droplets, R_a = R_a, R_w = R_w, R_g = R_g, D_w = D_w, D_g = D_g, ...
+        T_min = T_min, T_max = T_max, p_min = p_min, p_max = p_max, ...
+        properties_range_check = double(range_check), T_TLU = T_TLU, ...
+        h_a_T = h_a_T, cp_a_T = cp_a_T, mu_a_T = mu_a_T, k_a_T = k_a_T, h_w_T = h_w_T, cp_w_T = cp_w_T, ...
+        mu_w_T = mu_w_T, k_w_T = k_w_T, h_g_T = h_g_T, cp_g_T = cp_g_T, mu_g_T = mu_g_T, k_g_T = k_g_T, p_ws_T = p_ws_T, h_d_T = h_d_T, ...
+        log_ws_T = log(p_ws_T/{1, 'Pa'}), s_a_T = foundation.gas.table_entropy(T_TLU, h_a_T), ...
+        s_w_T = foundation.gas.table_entropy(T_TLU, h_w_T), ...
+        s_g_T = foundation.gas.table_entropy(T_TLU, h_g_T));   % A:left
+  end
+
+  equations
+    assert(enable_droplets == 0 || enable_droplets == 1, 'enable_droplets must be 0 or 1');
+    assert(R_a > {0, 'J/(kg*K)'} && R_w > {0, 'J/(kg*K)'} && R_g > {0, 'J/(kg*K)'}, 'the gas constants must be positive');
+    assert(D_w > {0, 'm^2/s'} && D_g > {0, 'm^2/s'}, 'the diffusivities must be positive');
+    assert(p_min > {0, 'Pa'} && p_min < p_max, 'p_min must be above 0 Pa and below p_max');
+    assert(T_min > {0, 'K'} && T_min < T_max, 'T_min must be above 0 K and below T_max');
+    assert(T_min >= T_TLU(1) && T_max <= T_TLU(numel(T_TLU)), 'T_TLU must cover T_min to T_max');
+    assert(all(cp_a_T > {0, 'J/(kg*K)'}), 'cp_a_T must be positive');
+    assert(all(mu_a_T > {0, 'Pa*s'}), 'mu_a_T must be positive');
+    assert(all(k_a_T > {0, 'W/(m*K)'}), 'k_a_T must be positive');
+    assert(all(cp_w_T > {0, 'J/(kg*K)'}), 'cp_w_T must be positive');
+    assert(all(mu_w_T > {0, 'Pa*s'}), 'mu_w_T must be positive');
+    assert(all(k_w_T > {0, 'W/(m*K)'}), 'k_w_T must be positive');
+    assert(all(cp_g_T > {0, 'J/(kg*K)'}), 'cp_g_T must be positive');
+    assert(all(mu_g_T > {0, 'Pa*s'}), 'mu_g_T must be positive');
+    assert(all(k_g_T > {0, 'W/(m*K)'}), 'k_g_T must be positive');
+    assert(all(p_ws_T > {0, 'Pa'}), 'p_ws_T must be positive');
+    assert(all(cp_a_T > R_a) && all(cp_w_T > R_w) && all(cp_g_T > R_g), 'a specific heat must be greater than the gas constant');
+    assert(all(h_w_T > h_d_T), 'h_w_T must be greater than h_d_T');
+    % A table with these numbers as its coordinate shows the entry that is out of order.
+    assert(tablelookup(h_a_T, T_TLU, h_a_T(1)) > {0, 'K'}, 'h_a_T must rise with the temperature');
+    assert(tablelookup(h_w_T, T_TLU, h_w_T(1)) > {0, 'K'}, 'h_w_T must rise with the temperature');
+    assert(tablelookup(h_g_T, T_TLU, h_g_T(1)) > {0, 'K'}, 'h_g_T must rise with the temperature');
+    assert(tablelookup(h_d_T, T_TLU, h_d_T(1)) > {0, 'K'}, 'h_d_T must rise with the temperature');
+    assert(tablelookup(p_ws_T, T_TLU, p_ws_T(1)) > {0, 'K'}, 'p_ws_T must rise with the temperature');
+  end
+end

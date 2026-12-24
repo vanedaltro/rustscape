@@ -1,0 +1,18 @@
+component constant_pressure < foundation.gas.source
+% Constant pressure source
+% Holds B above A by a fixed pressure.
+%
+% Assumptions: the source is strong enough for any load and holds no gas. With
+% work_model = isentropic it is an ideal compressor or turbine without losses.
+% Equations: p_B - p_A = p0.
+% Mass: passes on all of it.
+% Energy: adds the work of a change without heat exchange or friction, or nothing.
+
+  parameters
+    p0 = {1e4, 'Pa'};   % Pressure of B above A
+  end
+
+  equations
+    dp == -p0;
+  end
+end

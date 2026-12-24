@@ -1,60 +1,20 @@
-component constant_volume_chamber
+component constant_volume_chamber < foundation.gas.volume(space = volume)
 % Constant volume chamber
 % A rigid vessel full of gas, whose wall can take up or give off heat.
 %
-% Assumptions: perfect gas; pressure and temperature are the same everywhere in
-% the chamber; the speed of the gas in it is negligible.
-% Equations: mass = p * volume / (R_gas * T); energy = mass * (h - R_gas * T);
-% rate of the mass = mass flow at A; rate of the energy = energy flow at A + heat
-% flow at H.
-% Mass: stores p * volume / (R_gas * T).
-% Energy: stores mass * (h - R_gas * T).
-
-  nodes
-    A = foundation.gas.gas;           % A:left
-    H = foundation.thermal.thermal;   % H:top
-  end
+% Assumptions: pressure and temperature are the same everywhere in the chamber; the
+% speed of the gas in it is negligible.
+% Equations: mass = volume * density; energy = mass * h - p * volume; rate of the
+% mass = mass flow at A; rate of the energy = energy flow at A + heat flow at H.
+% Mass: stores volume * density.
+% Energy: stores mass * h - p * volume.
 
   parameters
     volume = {1e-3, 'm^3'};           % Volume
   end
 
-  variables
-    p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
-    T = {value = {293.15, 'K'}, priority = priority.high, nominal = {300, 'K'}};    % Temperature
-    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};                                       % Mass flow into the chamber
-    Phi = {value = {0, 'W'}, nominal = {300, 'W'}};                                           % Energy flow into the chamber
-    Q = {value = {0, 'W'}, nominal = {300, 'W'}};                                             % Heat flow into the gas
-    mass = {value = {1e-3, 'kg'}, nominal = {1e-3, 'kg'}};                                      % Mass of the gas
-    energy = {value = {0, 'J'}, nominal = {300, 'J'}};                                        % Internal energy of the gas
-  end
-
-  branches
-    mdot : A.mdot -> *;
-    Phi : A.Phi -> *;
-    Q : H.Q -> *;
-  end
-
   equations
     assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
-    assert(p >= A.p_min || A.properties_range_check ~= 1, 'the pressure is below the range of the gas');
-    assert(p <= A.p_max || A.properties_range_check ~= 1, 'the pressure is above the range of the gas');
-    assert(T >= A.T_min || A.properties_range_check ~= 1, 'the temperature is below the range of the gas');
-    assert(T <= A.T_max || A.properties_range_check ~= 1, 'the temperature is above the range of the gas');
-    assert(p >= A.p_min || A.properties_range_check ~= 2, ...
-        'the pressure is below the range of the gas', Action = simscape.enum.assert.action.warn);
-    assert(p <= A.p_max || A.properties_range_check ~= 2, ...
-        'the pressure is above the range of the gas', Action = simscape.enum.assert.action.warn);
-    assert(T >= A.T_min || A.properties_range_check ~= 2, ...
-        'the temperature is below the range of the gas', Action = simscape.enum.assert.action.warn);
-    assert(T <= A.T_max || A.properties_range_check ~= 2, ...
-        'the temperature is above the range of the gas', Action = simscape.enum.assert.action.warn);
-    p == A.p;
-    T == A.T;
     T == H.T;
-    mass*A.R_gas*T == p*volume;
-    energy == mass*(A.h_ref + A.cp_ref*(T - A.T_ref) - A.R_gas*T);
-    mdot == der(mass);
-    Phi + Q == der(energy);
   end
 end

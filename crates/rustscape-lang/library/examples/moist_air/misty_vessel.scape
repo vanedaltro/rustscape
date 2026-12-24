@@ -1,0 +1,22 @@
+import foundation.moist_air.elements.*;
+
+component misty_vessel
+% A closed vessel of humid air that cools down
+% At 280 K the air holds only the vapour of saturated air: its pressure of 991.8 Pa
+% times the volume over 461.518 J/(kg*K) * 280 K. The rest has become water.
+%
+% Run: 4000 s
+% Expect: vessel.mass_w = 0.0077 kg
+% Expect: vessel.T = 280.0 K
+  components
+    vessel = constant_volume_chamber(volume = {1, 'm^3'}, RH0 = 0.9);
+    wall = foundation.thermal.elements.resistance(resistance = {0.1, 'K/W'});
+    ice = foundation.thermal.sources.constant_temperature(T0 = {280, 'K'});
+    zero = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(vessel.H, wall.A);
+    connect(wall.B, ice.B);
+    connect(ice.A, zero.H);
+  end
+end

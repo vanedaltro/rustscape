@@ -1,0 +1,34 @@
+import foundation.moist_air.elements.*;
+
+component moist_drives
+% A humid pneumatic cylinder and a vane that press against springs
+% At rest the force of the cylinder is the pressure above that of the room times the
+% area of the piston, and the torque of the vane that pressure times its displacement.
+%
+% Run: 5 s
+% Expect: cylinder.x = 0.03987 m
+% Expect: vane.angle = 0.797 rad
+  components
+    line = reservoir(RH0 = 0.1, p0 = {5, 'bar'});
+    valve = local_restriction;
+    throttle = local_restriction;
+    cylinder = translational_mechanical_converter(area = {1e-3, 'm^2'});
+    load = foundation.mechanical.translational.mass(mass = {2, 'kg'});
+    press = foundation.mechanical.translational.spring(spr_rate = {1e4, 'N/m'});
+    slide = foundation.mechanical.translational.damper(D = {200, 'N*s/m'});
+    frame = foundation.mechanical.translational.reference;
+    vane = rotational_mechanical_converter(displacement = {1e-4, 'm^3/rad'});
+    twist = foundation.mechanical.rotational.spring(spr_rate = {50, 'N*m/rad'});
+    bearing = foundation.mechanical.rotational.damper(D = {5, 'N*m*s/rad'});
+    base = foundation.mechanical.rotational.reference;
+  end
+  connections
+    connect(line.A, valve.A, throttle.A);
+    connect(valve.B, cylinder.A);
+    connect(cylinder.R, load.M, press.R, slide.R);
+    connect(cylinder.C, press.C, slide.C, frame.V);
+    connect(throttle.B, vane.A);
+    connect(vane.R, twist.R, bearing.R);
+    connect(vane.C, twist.C, bearing.C, base.W);
+  end
+end

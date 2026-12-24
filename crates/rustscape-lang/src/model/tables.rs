@@ -411,6 +411,10 @@ impl<'p> Elaborator<'_, 'p> {
             name = inner;
         }
         let ExprKind::DomainData(at, index) = name.kind() else { return None };
+        // Only a domain has such arrays itself. Its intermediates use them.
+        if let Some((_, _, value, _)) = self.plan.shared.get(*index as usize) {
+            return Some(value.dims.clone());
+        }
         let node = at.node.index();
         let domain = match inside {
             None => self.plan.nodes.get(node)?.1,

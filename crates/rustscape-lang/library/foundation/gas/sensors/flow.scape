@@ -1,0 +1,39 @@
+component flow
+% Flow sensor
+% Shows the flows from A to B.
+%
+% Assumptions: the sensor causes no loss.
+% Equations: M is the mass flow, V = M / density the volume flow and E the energy
+% flow, which is the enthalpy that the gas carries plus conducted heat.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+
+  nodes
+    A = foundation.gas.gas;   % A:left
+    B = foundation.gas.gas;   % B:right
+  end
+
+  outputs
+    M = {0, 'kg/s'};    % M:right
+    V = {0, 'm^3/s'};   % V:right
+    E = {0, 'W'};       % E:right
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow from A to B
+    Phi = {value = {0, 'W'}, nominal = {300, 'W'}};           % Energy flow from A to B
+  end
+
+  branches
+    mdot : A.mdot -> B.mdot;
+    Phi : A.Phi -> B.Phi;
+  end
+
+  equations
+    A.p == B.p;
+    A.T == B.T;
+    M == mdot;
+    V == mdot/A.rho;
+    E == Phi;
+  end
+end

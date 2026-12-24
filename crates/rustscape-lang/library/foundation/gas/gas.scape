@@ -4,9 +4,12 @@ domain gas
 % energy flows into a junction add up to zero. An energy flow is the enthalpy that
 % the gas carries plus the heat it conducts; it is itself a power, and pressure
 % times mass flow is not one. The values describe dry air as a perfect gas until
-% `foundation.gas.utilities.properties` in the same network gives others.
+% `foundation.gas.utilities.properties` in the same network gives others. A node
+% also has the intermediates Z, rho, h, s, cp, kappa, mu and k, the properties of
+% the gas there.
 
   parameters
+    gas_spec = 1;                       % 1 perfect, 2 semiperfect, 3 real gas
     R_gas = {287.117, 'J/(kg*K)'};      % Specific gas constant
     T_ref = {293.15, 'K'};              % Temperature at which the values hold
     h_ref = {293.4e3, 'J/kg'};          % Specific enthalpy at T_ref
@@ -18,6 +21,10 @@ domain gas
     p_min = {1e3, 'Pa'};                % Lowest pressure of the range
     p_max = {2e6, 'Pa'};                % Highest pressure of the range
     properties_range_check = 1;         % 1 stops outside the range, 2 warns, 3 does neither
+    % Tables of dry air: a semiperfect gas over the temperature, then a real gas with
+    % pressures along the columns and temperatures along the rows
+    [T_TLU, h_T, s_T, cp_T, mu_T, k_T, p_TLU, Z_pT, h_pT, sigma_pT, cp_pT, kappa_pT, mu_pT, k_pT] = ...
+        foundation.gas.dry_air();
   end
 
   variables
@@ -28,5 +35,42 @@ domain gas
   variables (Balancing = true)
     mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};
     Phi = {value = {0, 'W'}, nominal = {300, 'W'}};
+  end
+
+  intermediates
+    Z = if gas_spec == 3, tablelookup(p_TLU, T_TLU, Z_pT, p, T, interpolation = smooth, extrapolation = nearest) else 1 end;
+    rho = p/(Z*R_gas*T);
+    h = foundation.gas.enthalpy(p, T, gas_spec, T_ref, h_ref, cp_ref, p_TLU, T_TLU, h_T, h_pT);
+    s = foundation.gas.entropy(p, T, gas_spec, R_gas, T_ref, cp_ref, p_TLU, T_TLU, s_T, sigma_pT);
+    cp = if gas_spec == 1, cp_ref ...
+        elseif gas_spec == 2, tablelookup(T_TLU, cp_T, T, interpolation = smooth, extrapolation = nearest) ...
+        else tablelookup(p_TLU, T_TLU, cp_pT, p, T, interpolation = smooth, extrapolation = nearest) end;
+    kappa = if gas_spec == 3, ...
+        tablelookup(p_TLU, T_TLU, kappa_pT, p, T, interpolation = smooth, extrapolation = nearest) ...
+        else cp/(cp - R_gas) end;
+    mu = if gas_spec == 1, mu_ref ...
+        elseif gas_spec == 2, tablelookup(T_TLU, mu_T, T, interpolation = smooth, extrapolation = nearest) ...
+        else tablelookup(p_TLU, T_TLU, mu_pT, p, T, interpolation = smooth, extrapolation = nearest) end;
+    k = if gas_spec == 1, k_ref ...
+        elseif gas_spec == 2, tablelookup(T_TLU, k_T, T, interpolation = smooth, extrapolation = nearest) ...
+        else tablelookup(p_TLU, T_TLU, k_pT, p, T, interpolation = smooth, extrapolation = nearest) end;
+  end
+
+  equations
+    % A reference for sensors is at zero, where there is no gas.
+    assert(p >= (if p > {0, 'Pa'}, p_min else {0, 'Pa'} end) || properties_range_check ~= 1, ...
+        'the pressure is below the range of the gas');
+    assert(p <= p_max || properties_range_check ~= 1, 'the pressure is above the range of the gas');
+    assert(T >= (if T > {0, 'K'}, T_min else {0, 'K'} end) || properties_range_check ~= 1, ...
+        'the temperature is below the range of the gas');
+    assert(T <= T_max || properties_range_check ~= 1, 'the temperature is above the range of the gas');
+    assert(p >= (if p > {0, 'Pa'}, p_min else {0, 'Pa'} end) || properties_range_check ~= 2, ...
+        'the pressure is below the range of the gas', Action = simscape.enum.assert.action.warn);
+    assert(p <= p_max || properties_range_check ~= 2, ...
+        'the pressure is above the range of the gas', Action = simscape.enum.assert.action.warn);
+    assert(T >= (if T > {0, 'K'}, T_min else {0, 'K'} end) || properties_range_check ~= 2, ...
+        'the temperature is below the range of the gas', Action = simscape.enum.assert.action.warn);
+    assert(T <= T_max || properties_range_check ~= 2, ...
+        'the temperature is above the range of the gas', Action = simscape.enum.assert.action.warn);
   end
 end

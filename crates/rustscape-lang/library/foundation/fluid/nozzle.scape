@@ -1,0 +1,26 @@
+function mdot = nozzle(p_A, p_B, rho_A, rho_B, kappa_A, kappa_B, area, laminar_ratio)
+% Mass flow of a gas through a nozzle, positive from A to B
+% The gas starts from rest and expands without friction or heat exchange, with
+% p*v^kappa constant, to the pressure behind the nozzle, or to the critical one if
+% that is higher. Then the flow has the speed of sound and does not grow any more.
+% (A. H. Shapiro, The Dynamics and Thermodynamics of Compressible Fluid Flow, vol.
+% 1, 1953, chapter 4.) Where the ratio of the pressures is above laminar_ratio the
+% flow turns proportional to their difference. The gas in front comes from A or B
+% without a condition for the direction, which would flip again and again at rest.
+  definitions
+    fall = log(p_A/p_B);
+    % Its size, a tiny bit above zero at rest
+    size = sqrt(fall^2 + 1e-12);
+    soft = 1 - laminar_ratio;
+    from_A = (1 + tanh(fall/soft))/2;
+    p_in = sqrt(p_A*p_B)*exp(size/2);
+    rho = from_A*rho_A + (1 - from_A)*rho_B;
+    kappa = from_A*kappa_A + (1 - from_A)*kappa_B;
+    critical = (2/(kappa + 1))^(kappa/(kappa - 1));
+    % At the critical ratio the slope is zero, so this makes no kink.
+    ratio = if nozc(exp(-size) > critical), exp(-size) else critical end;
+    % The square of mdot/(area*sqrt(p_in*rho))
+    square = 2*kappa/(kappa - 1)*(ratio^(2/kappa) - ratio^((kappa + 1)/kappa));
+    mdot = area*sqrt(p_in*rho)*fall/size*square/(square^2 + 4*soft^2)^(1/4);
+  end
+end

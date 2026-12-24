@@ -1,0 +1,41 @@
+component constant_trace_gas
+% Constant trace gas source
+% Adds a fixed flow of trace gas to the air at A.
+%
+% Assumptions: it mixes at once. Connect it to a volume. A negative flow takes it out of
+% the air at the temperature there.
+% Equations: mdot = mdot0, and what enters has the enthalpy of the trace gas at T0.
+% Mass: adds mdot0.
+% Energy: adds mdot0 times the enthalpy.
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:right
+  end
+
+  parameters
+    mdot0 = {1e-5, 'kg/s'};             % Mass flow into the air
+    T0 = {293.15, 'K'};                 % Temperature of what enters
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};     % Mass flow into the air
+    share = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};    % The same in the balance of the trace gas
+    Phi = {value = {0, 'W'}, nominal = {3000, 'W'}};             % Energy flow into the air
+  end
+
+  branches
+    mdot : * -> A.mdot;
+    share : * -> A.mdot_g;
+    Phi : * -> A.Phi;
+  end
+
+  equations
+    assert(T0 > {0, 'K'}, 'T0 must be greater than 0 K');
+    assert(A.trace_gas_model > 0, ...
+        'the network has no trace gas; choose one with trace_gas_model in moist_air.utilities.properties');
+    mdot == mdot0;
+    share == mdot0;
+    Phi == mdot0*(if mdot0 >= {0, 'kg/s'}, (if A.trace_gas_model == 2, tablelookup(A.T_TLU, A.h_g_T, T0, interpolation = smooth, extrapolation = linear) ...
+        else tablelookup(A.T_TLU, A.h_a_T, T0, interpolation = smooth, extrapolation = linear) end) else A.h_g end);
+  end
+end

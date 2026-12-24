@@ -1,0 +1,69 @@
+component (Hidden = true) branch
+% Moist air two-port element
+% Base for elements that pass on air without storing it. Flows are positive from
+% A to B. Each gas and the droplets carry their own enthalpy. The intermediate
+% `power` is what an element gives to the air. Near zero flow, conduction and
+% diffusion along the element take over. Droplets spread as water vapour does.
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:left
+    B = foundation.moist_air.moist_air;   % B:right
+  end
+
+  parameters
+    port_area = {1e-4, 'm^2'};       % Area of the flow at the ports
+    port_distance = {0.1, 'm'};      % Distance over which heat and gases spread between the ports
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {0.01, 'kg/s'}};     % Mass flow from A to B
+    Phi = {value = {0, 'W'}, nominal = {3000, 'W'}};             % Energy flow into A
+    mdot_w = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of water vapour
+    mdot_g = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of the trace gas
+    mdot_d = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of droplets
+    work = {value = {0, 'W'}, nominal = {3000, 'W'}};            % Power given to the air
+    dp = {value = {0, 'Pa'}, nominal = {1e5, 'Pa'}};            % Pressure of A above B
+  end
+
+  branches
+    mdot : A.mdot -> B.mdot;
+    Phi : A.Phi -> B.Phi;
+    mdot_w : A.mdot_w -> B.mdot_w;
+    mdot_g : A.mdot_g -> B.mdot_g;
+    mdot_d : A.mdot_d -> B.mdot_d;
+    work : * -> B.Phi;
+  end
+
+  intermediates
+    power = {0, 'W'};
+    rho = (A.rho + B.rho)/2;
+    mu = (A.mu + B.mu)/2;
+    slim = port_area/port_distance;
+    % Mass flows that would exchange as much as conduction and diffusion do
+    exchange = (A.k/A.cp + B.k/B.cp)/2*slim;
+    spread = rho*(A.spread + B.spread)/2*slim;
+    % Share of the air that enters at B: 0 or 1 for a large flow
+    returning = (1 - mdot/sqrt(mdot^2 + 4*exchange^2))/2;
+    % Half the flow of heat that belongs to a composition near that of the inlet
+    stirred = sqrt(mdot^2 + 4*exchange^2)/2;
+    in_w = (1 - returning)*A.x_w + returning*B.x_w;
+    in_g = (1 - returning)*A.x_g + returning*B.x_g;
+    in_d = (1 - returning)*A.r_d + returning*B.r_d;
+  end
+
+  equations
+    assert(port_area > {0, 'm^2'}, 'port_area must be greater than 0 m^2');
+    assert(port_distance > {0, 'm'}, 'port_distance must be greater than 0 m');
+    dp == A.p - B.p;
+    work == power;
+    mdot_w == foundation.fluid.upwind(mdot, A.x_w, B.x_w, A.D_w*spread);
+    mdot_g == foundation.fluid.upwind(mdot, A.x_g, B.x_g, A.D_g*spread);
+    mdot_d == foundation.fluid.upwind(mdot, A.r_d, B.r_d, A.D_w*spread);
+    % Every flow carries the mean enthalpy of both sides, plus half of the difference
+    % where the air comes from. The power joins the air on its way out.
+    Phi == (mdot - mdot_w - mdot_g)*(A.h_a + B.h_a)/2 + mdot_w*(A.h_w + B.h_w)/2 ...
+        + mdot_g*(A.h_g + B.h_g)/2 + mdot_d*(A.h_d + B.h_d)/2 ...
+        + stirred*((1 - in_w - in_g)*(A.h_a - B.h_a) + in_w*(A.h_w - B.h_w) ...
+        + in_g*(A.h_g - B.h_g) + in_d*(A.h_d - B.h_d)) - returning*power;
+  end
+end

@@ -56,9 +56,28 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 
 | Name | Part |
 |---|---|
+| [`elements.cap`](gas.md#elementscap) | Cap |
 | [`elements.constant_volume_chamber`](gas.md#elementsconstant_volume_chamber) | Constant volume chamber |
+| [`elements.controlled_reservoir`](gas.md#elementscontrolled_reservoir) | Controlled reservoir |
 | [`elements.flow_resistance`](gas.md#elementsflow_resistance) | Flow resistance |
+| [`elements.local_restriction`](gas.md#elementslocal_restriction) | Local restriction |
+| [`elements.pipe`](gas.md#elementspipe) | Pipe |
+| [`elements.reference`](gas.md#elementsreference) | Absolute zero of pressure and temperature |
+| [`elements.reservoir`](gas.md#elementsreservoir) | Reservoir |
+| [`elements.rotational_mechanical_converter`](gas.md#elementsrotational_mechanical_converter) | Rotational mechanical converter |
+| [`elements.translational_mechanical_converter`](gas.md#elementstranslational_mechanical_converter) | Translational mechanical converter |
+| [`elements.variable_local_restriction`](gas.md#elementsvariable_local_restriction) | Variable local restriction |
 | [`gas`](gas.md#gas) | Gas |
+| [`sensors.flow`](gas.md#sensorsflow) | Flow sensor |
+| [`sensors.pressure`](gas.md#sensorspressure) | Pressure sensor |
+| [`sensors.properties`](gas.md#sensorsproperties) | Gas properties sensor |
+| [`sensors.temperature`](gas.md#sensorstemperature) | Temperature sensor |
+| [`sources.constant_mass_flow`](gas.md#sourcesconstant_mass_flow) | Constant mass flow source |
+| [`sources.constant_pressure`](gas.md#sourcesconstant_pressure) | Constant pressure source |
+| [`sources.constant_volume_flow`](gas.md#sourcesconstant_volume_flow) | Constant volume flow source |
+| [`sources.mass_flow`](gas.md#sourcesmass_flow) | Mass flow source |
+| [`sources.pressure`](gas.md#sourcespressure) | Pressure source |
+| [`sources.volume_flow`](gas.md#sourcesvolume_flow) | Volume flow source |
 | [`utilities.properties`](gas.md#utilitiesproperties) | Gas properties |
 
 ## [Isothermal liquid parts](isothermal_liquid.md)
@@ -148,6 +167,38 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`translational.spring`](mechanical.md#translationalspring) | Translational spring |
 | [`translational.translational`](mechanical.md#translationaltranslational) | Mechanical translation |
 | [`translational.weighted_mass`](mechanical.md#translationalweighted_mass) | Mass with weight |
+
+## [Moist air parts](moist_air.md)
+
+| Name | Part |
+|---|---|
+| [`elements.cap`](moist_air.md#elementscap) | Cap |
+| [`elements.constant_volume_chamber`](moist_air.md#elementsconstant_volume_chamber) | Constant volume chamber |
+| [`elements.controlled_reservoir`](moist_air.md#elementscontrolled_reservoir) | Controlled reservoir |
+| [`elements.local_restriction`](moist_air.md#elementslocal_restriction) | Local restriction |
+| [`elements.pipe`](moist_air.md#elementspipe) | Pipe |
+| [`elements.reference`](moist_air.md#elementsreference) | Absolute zero of pressure and temperature |
+| [`elements.reservoir`](moist_air.md#elementsreservoir) | Reservoir |
+| [`elements.rotational_mechanical_converter`](moist_air.md#elementsrotational_mechanical_converter) | Rotational mechanical converter |
+| [`elements.translational_mechanical_converter`](moist_air.md#elementstranslational_mechanical_converter) | Translational mechanical converter |
+| [`elements.variable_local_restriction`](moist_air.md#elementsvariable_local_restriction) | Variable local restriction |
+| [`moist_air`](moist_air.md#moist_air) | Moist air |
+| [`sensors.flow`](moist_air.md#sensorsflow) | Flow sensor |
+| [`sensors.moisture`](moist_air.md#sensorsmoisture) | Moisture and trace gas sensor |
+| [`sensors.pressure`](moist_air.md#sensorspressure) | Pressure sensor |
+| [`sensors.properties`](moist_air.md#sensorsproperties) | Moist air properties sensor |
+| [`sensors.temperature`](moist_air.md#sensorstemperature) | Temperature sensor |
+| [`sources.constant_mass_flow`](moist_air.md#sourcesconstant_mass_flow) | Constant mass flow source |
+| [`sources.constant_moisture`](moist_air.md#sourcesconstant_moisture) | Constant moisture source |
+| [`sources.constant_pressure`](moist_air.md#sourcesconstant_pressure) | Constant pressure source |
+| [`sources.constant_trace_gas`](moist_air.md#sourcesconstant_trace_gas) | Constant trace gas source |
+| [`sources.constant_volume_flow`](moist_air.md#sourcesconstant_volume_flow) | Constant volume flow source |
+| [`sources.mass_flow`](moist_air.md#sourcesmass_flow) | Mass flow source |
+| [`sources.moisture`](moist_air.md#sourcesmoisture) | Moisture source |
+| [`sources.pressure`](moist_air.md#sourcespressure) | Pressure source |
+| [`sources.trace_gas`](moist_air.md#sourcestrace_gas) | Trace gas source |
+| [`sources.volume_flow`](moist_air.md#sourcesvolume_flow) | Volume flow source |
+| [`utilities.properties`](moist_air.md#utilitiesproperties) | Moist air properties |
 
 ## [Rotational parts with angles](rotational.md)
 

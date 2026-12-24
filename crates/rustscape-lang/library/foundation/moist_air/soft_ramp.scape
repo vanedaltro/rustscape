@@ -1,0 +1,9 @@
+function y = soft_ramp(x, width)
+% Zero for negative x and x for positive x, with a soft bend at zero
+% y = width*log(1 + exp(x/width)), written so that no power gets too large. A
+% condition would switch again and again where x stays at zero.
+  definitions
+    distance = sqrt((x/width)^2 + 1e-20);
+    y = (width*distance + x)/2 + width*log(1 + exp(-distance));
+  end
+end

@@ -1,0 +1,6 @@
+enumeration trace_gas_model
+% How moist air treats a trace gas, such as carbon dioxide
+  none = 0               % There is none
+  track_fraction = 1     % Its share is followed, but its properties count as those of dry air
+  track_properties = 2   % It also changes the properties of the mixture
+end

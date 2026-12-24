@@ -1,0 +1,7 @@
+enumeration humidity_spec
+% How the amount of water vapour is given
+  relative_humidity = 1   % Partial pressure of the vapour over that of saturated vapour
+  specific_humidity = 2   % Mass of water vapour over mass of moist air
+  mole_fraction = 3       % Moles of water vapour over moles of moist air
+  humidity_ratio = 4      % Mass of water vapour over mass of the other gases
+end

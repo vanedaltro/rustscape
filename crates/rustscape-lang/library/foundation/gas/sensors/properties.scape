@@ -1,0 +1,32 @@
+component properties
+% Gas properties sensor
+% Shows the properties of the gas at a port.
+%
+% Assumptions: nothing flows into the sensor.
+% Equations: those of the gas in the network; see `foundation.gas.utilities.properties`.
+% Mass and energy: exchanges none.
+
+  nodes
+    A = foundation.gas.gas;   % A:left
+  end
+
+  outputs
+    RHO = {1, 'kg/m^3'};        % RHO:right
+    H = {0, 'J/kg'};            % H:right
+    S = {0, 'J/(kg*K)'};        % S:right
+    CP = {1000, 'J/(kg*K)'};    % CP:right
+    C = {340, 'm/s'};           % C:right
+    MU = {1.8e-5, 'Pa*s'};      % MU:right
+    K = {0.026, 'W/(m*K)'};     % K:right
+  end
+
+  equations
+    RHO == A.rho;
+    H == A.h;
+    S == A.s;
+    CP == A.cp;
+    C == sqrt(A.kappa*A.p/A.rho);
+    MU == A.mu;
+    K == A.k;
+  end
+end

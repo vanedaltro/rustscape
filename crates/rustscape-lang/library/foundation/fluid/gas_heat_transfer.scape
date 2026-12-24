@@ -1,0 +1,17 @@
+function coefficient = gas_heat_transfer(mdot, mu, k, cp, area, diameter, roughness, Nu_laminar, Re_laminar, Re_turbulent)
+% Heat transfer coefficient between a gas and a straight wall
+% Laminar flow has a fixed Nusselt number, turbulent flow that of V. Gnielinski,
+% Int. Chem. Eng. 16, 359 (1976), with the friction factor of Haaland. Between
+% both Reynolds numbers they are blended like the losses in `gas_friction`. The Nusselt
+% number of turbulent flow is not taken to be less than Nu_laminar.
+  definitions
+    Re = sqrt((mdot*diameter/(mu*area))^2 + 1);
+    Pr = mu*cp/k;
+    f = 1/(1.8*log10((roughness/(3.7*diameter))^1.11 + 6.9/Re))^2;
+    % Gnielinski's formula turns negative below Re = 1000, where a laminar flow still exchanges heat.
+    turbulent = nozc(max(f/8*(Re - 1000)*Pr/(1 + 12.7*sqrt(f/8)*(Pr^(2/3) - 1)), Nu_laminar));
+    s = nozc(min(max((Re - Re_laminar)/(Re_turbulent - Re_laminar), 0), 1));
+    share = s^2*(3 - 2*s);
+    coefficient = ((1 - share)*Nu_laminar + share*turbulent)*k/diameter;
+  end
+end

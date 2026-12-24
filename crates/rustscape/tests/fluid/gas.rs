@@ -12,7 +12,7 @@ end";
 const PAIR: &str = "  components
     a = foundation.gas.elements.constant_volume_chamber(p.value = {3e5, 'Pa'}, T.value = {350, 'K'});
     b = foundation.gas.elements.constant_volume_chamber(volume = {2e-3, 'm^3'});
-    r = foundation.gas.elements.flow_resistance(area = {1e-9, 'm^2'});
+    r = foundation.gas.elements.flow_resistance(port_area = {1e-9, 'm^2'});
   end
   connections
     connect(a.A, r.A);

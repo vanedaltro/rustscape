@@ -1,0 +1,43 @@
+component (Hidden = true) volume
+% Gas volume
+% Base for elements that store gas. An element that extends this one gives the
+% intermediates `space`, the volume, and `growth`, its rate, and an equation for the
+% heat flow.
+
+  nodes
+    A = foundation.gas.gas;           % A:left
+    H = foundation.thermal.thermal;   % H:top
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
+    T = {value = {293.15, 'K'}, priority = priority.high, nominal = {300, 'K'}};     % Temperature
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow into the volume
+    Phi = {value = {0, 'W'}, nominal = {300, 'W'}};           % Energy flow into the volume
+    Q = {value = {0, 'W'}, nominal = {300, 'W'}};             % Heat flow into the gas
+    mass = {value = {1e-3, 'kg'}, nominal = {1e-3, 'kg'}};    % Mass of the gas
+    energy = {value = {0, 'J'}, nominal = {300, 'J'}};        % Internal energy of the gas
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+    Q : H.Q -> *;
+  end
+
+  intermediates
+    space = {1e-3, 'm^3'};
+    growth = {0, 'm^3/s'};
+  end
+
+  equations
+    assert(space > {0, 'm^3'}, 'the volume of the gas must stay above 0 m^3');
+    assert(p > {0, 'Pa'}, 'the absolute pressure must stay above 0 Pa');
+    p == A.p;
+    T == A.T;
+    mass == space*A.rho;
+    energy == mass*A.h - p*space;
+    mdot == der(mass);
+    Phi + Q - p*growth == der(energy);
+  end
+end

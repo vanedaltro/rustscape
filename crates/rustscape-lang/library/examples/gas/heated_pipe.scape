@@ -1,0 +1,25 @@
+import foundation.gas.elements.*;
+
+component heated_pipe
+% A slow flow of air through a hot pipe
+% The flow is laminar, so each of the four segments brings the air closer to the wall
+% by the factor 1/(1 + Nu*k*wall_area/(4*diameter*mdot*cp)).
+%
+% Run: 200 s
+% Expect: hot.cell(4).T = 388.2 K
+% Expect: wall.Q = 1.91 J/s
+  components
+    room = reservoir;
+    pump = foundation.gas.sources.constant_mass_flow(mdot0 = {2e-5, 'kg/s'}, ...
+        work_model = foundation.enum.source_work.none);
+    hot = pipe(length = {0.2, 'm'}, segments = 4);
+    wall = foundation.thermal.sources.constant_temperature(T0 = {400, 'K'});
+    zero = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(room.A, pump.A, hot.B);
+    connect(pump.B, hot.A);
+    connect(wall.B, hot.H);
+    connect(wall.A, zero.H);
+  end
+end

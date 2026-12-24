@@ -1,0 +1,18 @@
+component pressure < foundation.gas.source
+% Pressure source
+% Holds B above A by a pressure that follows a signal.
+%
+% Assumptions: the source is strong enough for any load and holds no gas. With
+% work_model = isentropic it is an ideal compressor or turbine without losses.
+% Equations: p_B - p_A = S.
+% Mass: passes on all of it.
+% Energy: adds the work of a change without heat exchange or friction, or nothing.
+
+  inputs
+    S = {0, 'Pa'};   % S:top
+  end
+
+  equations
+    dp == -S;
+  end
+end

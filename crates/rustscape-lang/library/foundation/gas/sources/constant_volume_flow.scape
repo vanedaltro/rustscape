@@ -1,0 +1,18 @@
+component constant_volume_flow < foundation.gas.source
+% Constant volume flow source
+% Moves a fixed volume flow from A to B, measured where the gas enters.
+%
+% Assumptions: the source is strong enough for any load and holds no gas. With
+% work_model = isentropic it is an ideal compressor or turbine without losses.
+% Equations: mdot = density * q0, with the density at the inlet.
+% Mass: passes on all of it.
+% Energy: adds the work of a change without heat exchange or friction, or nothing.
+
+  parameters
+    q0 = {1e-3, 'm^3/s'};   % Volume flow from A to B
+  end
+
+  equations
+    mdot == q0*(if q0 >= {0, 'm^3/s'}, A.rho else B.rho end);
+  end
+end

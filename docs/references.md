@@ -57,3 +57,20 @@ Correlations for liquids in pipes and openings:
 - Friction factor: S. E. Haaland, J. Fluids Eng. 105, 89 (1983), for turbulent flow; Hagen and Poiseuille's law for laminar flow.
 - Heat transfer: V. Gnielinski, Int. Chem. Eng. 16, 359 (1976), for turbulent flow.
 - Openings: H. E. Merritt, *Hydraulic Control Systems*, Wiley (1967).
+- The enthalpy of the default gas is set to 293.4 kJ/kg at 293.15 K. This is a choice of its zero, close to that of the equation of state above. Only differences have a meaning.
+
+Tables of gases, written by `cargo xtask gases update`:
+
+- Dry air as a real gas and an ideal gas: Lemmon et al. (2000) and Kadoya et al. (1985), as above.
+- Water vapour as an ideal gas: IAPWS R6-95(2018); its viscosity from IAPWS R12-08 and its conductivity from IAPWS R15-11.
+- Saturated liquid water: W. Wagner and A. Pruss, J. Phys. Chem. Ref. Data 22, 783 (1993). Vapour pressure over supercooled water: D. M. Murphy and T. Koop, Q. J. R. Meteorol. Soc. 131, 1539 (2005), equation 10.
+- Carbon dioxide: R. Span and W. Wagner, J. Phys. Chem. Ref. Data 25, 1509 (1996); A. Fenghour et al., J. Phys. Chem. Ref. Data 27, 31 (1998); M. L. Huber et al., J. Phys. Chem. Ref. Data 45, 013102 (2016).
+- Diffusion of water vapour and carbon dioxide in air: W. J. Massman, Atmos. Environ. 32, 1111 (1998).
+
+Flow and heat transfer of gases:
+
+- Nozzles and choking: A. H. Shapiro, The Dynamics and Thermodynamics of Compressible Fluid Flow, vol. 1 (1953), chapter 4
+- Condensation on walls: T. H. Chilton and A. P. Colburn, Ind. Eng. Chem. 26, 1183 (1934)
+- Friction: S. E. Haaland, J. Fluids Eng. 105, 89 (1983). Heat transfer: V. Gnielinski, Int. Chem. Eng. 16, 359 (1976)
+
+The tests compare these with CoolProp 8.1.0, which is not part of the product. Its model of humid air is that of ASHRAE research project 1485: S. Herrmann et al., HVAC&R Research 15, 961 (2009).

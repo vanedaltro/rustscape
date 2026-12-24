@@ -1,0 +1,55 @@
+component flow
+% Flow sensor
+% Shows the flows from A to B.
+%
+% Assumptions: the sensor causes no loss.
+% Equations: M is the mass flow of all gases, V = M / density their volume flow and E
+% the energy flow. MW, MG and MD are the mass flows of water vapour, trace gas and
+% droplets.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:left
+    B = foundation.moist_air.moist_air;   % B:right
+  end
+
+  outputs
+    M = {0, 'kg/s'};    % M:right
+    V = {0, 'm^3/s'};   % V:right
+    E = {0, 'W'};       % E:right
+    MW = {0, 'kg/s'};   % MW:right
+    MG = {0, 'kg/s'};   % MG:right
+    MD = {0, 'kg/s'};   % MD:right
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {0.01, 'kg/s'}};   % Mass flow from A to B
+    Phi = {value = {0, 'W'}, nominal = {3000, 'W'}};           % Energy flow from A to B
+    mdot_w = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of water vapour
+    mdot_g = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of the trace gas
+    mdot_d = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of droplets
+  end
+
+  branches
+    mdot : A.mdot -> B.mdot;
+    Phi : A.Phi -> B.Phi;
+    mdot_w : A.mdot_w -> B.mdot_w;
+    mdot_g : A.mdot_g -> B.mdot_g;
+    mdot_d : A.mdot_d -> B.mdot_d;
+  end
+
+  equations
+    A.p == B.p;
+    A.T == B.T;
+    A.x_w == B.x_w;
+    A.x_g == B.x_g;
+    A.r_d == B.r_d;
+    M == mdot;
+    V == mdot/A.rho;
+    E == Phi;
+    MW == mdot_w;
+    MG == mdot_g;
+    MD == mdot_d;
+  end
+end
