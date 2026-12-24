@@ -39,6 +39,9 @@ impl Simulator {
     /// [`warnings`](Self::warnings) contains a note that says why. Results agree
     /// within the tolerances of the solver.
     pub fn set_accelerator(&mut self, accelerator: Arc<dyn Accelerator>) {
+        // What was said about another accelerator is no longer true.
+        let old = std::mem::take(&mut self.boost.account.notes);
+        self.warnings.retain(|note| !old.contains(note));
         let mut account = Acceleration::default();
         self.signals.tape.accelerate(&*accelerator, &mut account);
         self.monitor.accelerate(&*accelerator, &mut account);

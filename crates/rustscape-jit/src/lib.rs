@@ -89,6 +89,8 @@
 //!   [`Jit::with_limit`].
 //! - `no-native-program`: this program cannot be translated.
 //!
+//! This crate cannot be compiled for WebAssembly, which has no such memory.
+//!
 //! Memory for code is written first and executed afterwards. No page is ever
 //! writable and executable at the same time.
 

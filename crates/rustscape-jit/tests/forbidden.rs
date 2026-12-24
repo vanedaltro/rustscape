@@ -49,7 +49,9 @@ fn child() {
 
 #[test]
 fn a_program_that_may_not_execute_new_code_uses_bytecode() {
-    let copy = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("forbidden");
+    // Another run of this test can be going on at the same time.
+    let name = format!("forbidden-{}", std::process::id());
+    let copy = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     // The system remembers what it knows about an old file.
     let _ = std::fs::remove_file(&copy);
     std::fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();

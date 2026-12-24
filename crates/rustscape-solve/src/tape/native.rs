@@ -9,6 +9,8 @@ impl Tape {
     /// Runs this tape as native code from now on, if the accelerator can
     /// translate it. The account says whether it could.
     pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
+        // First give back the memory of older native code, which counts for limits.
+        self.fast.0 = None;
         self.fast.0 = account.translate(accelerator, &self.listing());
     }
 

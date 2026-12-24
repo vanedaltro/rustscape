@@ -179,6 +179,40 @@ fn invalid_programs_are_refused() {
     assert!(Jit::new().compile(&program).is_err());
 }
 
+/// Otherwise the result would depend on the order of the steps.
+#[test]
+fn places_with_two_purposes_are_refused() {
+    let place = Operand::Place;
+    let step = |k| Operand::Step(k);
+    let steps = vec![
+        Step::Unary(UnaryOp::Negate, place(0)),
+        Step::Lookup(0, Partial::VALUE, vec![step(0)]),
+        Step::Binary(BinaryOp::Add, step(1), place(0)),
+    ];
+    let program = |results: &[(Operand, u32)], scratch| Listing {
+        tables: vec![line()],
+        steps: steps.clone(),
+        results: results.to_vec(),
+        scratch,
+    };
+    assert!(Jit::new().compile(&program(&[(step(2), 1), (step(1), 2)], 3)).is_ok());
+    for wrong in [
+        // Two results at one place.
+        program(&[(step(2), 1), (step(1), 1)], 3),
+        // A result where a step reads.
+        program(&[(step(1), 0), (step(2), 1)], 3),
+        // A result that takes the place of another one as its value.
+        program(&[(step(2), 1), (place(1), 2)], 3),
+        // Results and values that are read among the intermediate ones.
+        program(&[(step(2), 1)], 1),
+        program(&[], 0),
+    ] {
+        let error = Jit::new().compile(&wrong).unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("no-native-program"), "{wrong:?}");
+        assert!(error.message.contains("for two purposes"), "{}", error.message);
+    }
+}
+
 /// A program that reads the wrong table still only gives no number.
 #[test]
 fn a_wrong_number_of_coordinates_gives_no_number() {

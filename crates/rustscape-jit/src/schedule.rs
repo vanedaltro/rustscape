@@ -5,7 +5,7 @@
 //! need only these, then native steps that need those tables, and so on. Values
 //! that are needed after the function that computes them go through the memory.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rustscape_compile::native::{Listing, Operand, Step};
 use rustscape_ir::MAX_AXES;
@@ -84,6 +84,27 @@ pub(crate) fn is_native(step: &Step) -> bool {
     matches!(step, Step::Unary(..) | Step::Binary(..) | Step::Select(..))
 }
 
+/// A place that is read or written although something else is written there.
+fn conflict(listing: &Listing) -> Option<u32> {
+    let mut written = HashSet::new();
+    for (_, place) in &listing.results {
+        if *place >= listing.scratch || !written.insert(*place) {
+            return Some(*place);
+        }
+    }
+    let mut found = None;
+    let mut read = |operand| {
+        if let Operand::Place(place) = operand
+            && (place >= listing.scratch || written.contains(&place))
+        {
+            found = Some(place);
+        }
+    };
+    listing.steps.iter().for_each(|step| operands(step, &mut read));
+    listing.results.iter().for_each(|(operand, _)| read(*operand));
+    found
+}
+
 /// What is wrong with a listing.
 fn problem(listing: &Listing) -> Option<String> {
     let known = |operand: Operand, before: usize| match operand {
@@ -112,6 +133,9 @@ fn problem(listing: &Listing) -> Option<String> {
     let fine = results.clone().all(|(a, place)| known(*a, listing.steps.len()) && *place < PLACES);
     if !fine {
         return Some("a result of the program refers to something that is missing".to_owned());
+    }
+    if let Some(place) = conflict(listing) {
+        return Some(format!("the program uses place {place} for two purposes"));
     }
     let last = listing.scratch as usize + listing.steps.len();
     (last > PLACES as usize).then(|| "the program is too large".to_owned())

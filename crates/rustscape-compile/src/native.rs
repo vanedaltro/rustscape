@@ -50,7 +50,7 @@ pub enum Step {
 /// A program without branches or loops. It reads lists of given numbers, and
 /// works on another list, the memory.
 ///
-/// Steps read only places that the program does not write.
+/// Steps and results read only places that the program does not write.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Listing {
     /// The tables that steps use.

@@ -298,7 +298,8 @@ impl Stepper {
 
     /// Runs the programs of the plan as native code from now on, and says how much
     /// of it. What the accelerator cannot translate still runs as bytecode, and
-    /// [`Acceleration::notes`] says why.
+    /// [`Acceleration::notes`] says why. Programs that are native already stay so
+    /// and are not counted again.
     ///
     /// Do this before the first step that has to meet a deadline, because
     /// translating takes time and memory. Steps then still allocate nothing and
