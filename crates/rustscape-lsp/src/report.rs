@@ -131,7 +131,10 @@ impl<'s> Reporter<'s> {
 /// `part.x(2)`. At least one character, unless the line ends.
 fn end_of(text: &str, offset: usize) -> usize {
     let rest = &text[offset..];
-    let line = rest.find(['\n', '\r']).unwrap_or(rest.len()).min(LONGEST);
+    let mut line = rest.find(['\n', '\r']).unwrap_or(rest.len()).min(LONGEST);
+    while !rest.is_char_boundary(line) {
+        line -= 1;
+    }
     let bytes = &rest.as_bytes()[..line];
     let is_word = |byte: u8| byte.is_ascii_alphanumeric() || b"_$`".contains(&byte);
     let mut end = 0;
@@ -158,8 +161,7 @@ fn end_of(text: &str, offset: usize) -> usize {
         }
     }
     if end == 0 {
-        end = rest[..line.max(rest.len().min(1))].chars().next().map_or(0, char::len_utf8);
-        end = end.min(line);
+        end = rest[..line].chars().next().map_or(0, char::len_utf8);
     }
     while !rest.is_char_boundary(end) {
         end += 1;
@@ -214,6 +216,16 @@ mod tests {
             ("", ""),
         ] {
             assert_eq!(&text[..end_of(text, 0)], expected);
+        }
+    }
+
+    #[test]
+    fn ends_long_places_between_characters() {
+        // The longest place would end within a character of three bytes.
+        for start in ["", "'", "(", "\\", "a", "+"] {
+            let text = start.to_owned() + &"\u{20ac}".repeat(LONGEST);
+            let end = end_of(&text, 0);
+            assert!(text.is_char_boundary(end) && (1..=LONGEST + 2).contains(&end), "{start}{end}");
         }
     }
 }
