@@ -565,6 +565,43 @@ impl Plan {
         (part < 1.0).then_some(part)
     }
 
+    /// Whether a step is no larger than the one that the last digits of the
+    /// values cause. No iteration comes closer then. A current near zero through
+    /// a small resistance between large voltages is an example.
+    fn is_rounding(
+        &self,
+        context: &Context,
+        values: &[f64],
+        change: &[f64],
+        weights: &impl Fn(usize, f64) -> f64,
+        factors: &mut Factors,
+    ) -> bool {
+        let exact = context.run(&self.residual, values);
+        let mut reach = vec![0.0_f64; change.len()];
+        for pattern in 0..4_usize {
+            // Signs without a relation between neighbours.
+            let up = |k: usize| (k.wrapping_mul(0x9e37_79b9) >> (8 + pattern)) & 1 == 0;
+            let moved = values.iter().enumerate();
+            let moved = moved.map(|(k, value)| {
+                value * (1.0 + if up(k) { 4.0 * f64::EPSILON } else { -4.0 * f64::EPSILON })
+            });
+            let moved: Vec<f64> = moved.collect();
+            let mut error = context.run(&self.residual, &moved);
+            error.iter_mut().zip(&exact).for_each(|(error, exact)| *error -= exact);
+            if !error.iter().all(|error| error.is_finite()) {
+                return false;
+            }
+            factors.solver.solve(&mut error);
+            for (reach, error) in reach.iter_mut().zip(&error) {
+                *reach = reach.max(error.abs());
+            }
+        }
+        let steps = self.unknowns.iter().zip(change).zip(&reach);
+        steps.into_iter().all(|((id, change), reach)| {
+            change.abs() <= weights(id.index(), values[id.index()]) + reach
+        })
+    }
+
     /// Solves for the unknowns by Newton's method. Each state is its offset
     /// plus the coefficient times its derivative. `weights` gives the size of
     /// change that is still acceptable for each unknown.
@@ -629,6 +666,10 @@ impl Plan {
                 size * (rate / (1.0 - rate.min(0.99))).min(1.0)
             };
             if expected <= tolerance || size <= 1e-3 * tolerance {
+                return Ok(());
+            }
+            let stuck = iteration >= 2 && fresh && rate > 0.5;
+            if stuck && self.is_rounding(context, values, &change, &weights, factors) {
                 return Ok(());
             }
             before = size;

@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use super::{errors, project, started};
+use super::{close, errors, project, started};
 
 fn codes(text: &str) -> Vec<String> {
     errors(text).into_iter().map(|one| one.code.expect("a code").into_owned()).collect()
@@ -111,4 +111,38 @@ fn odd_requests_are_errors() {
     let cold = rustscape_vams::Conditions { temperature: -5.0 };
     let result = project(&text).model_at("top", &[], &cold);
     assert!(result.is_err());
+}
+
+/// Variables of a model that only say something about its state, such as a gain,
+/// jump and grow without bounds near rest. They must not hinder the search for
+/// the operating point, which the cubic equation gives.
+#[test]
+fn outputs_do_not_hinder_the_search_for_the_start() {
+    for supply in [0.0, 1e-3, 1.2, 40.0] {
+        let text = format!(
+            "module top; electrical a, b, gnd; ground gnd;
+               (* desc = \"direction\" *) real direction; (* desc = \"slope\" *) real slope;
+               (* desc = \"gain\" *) real gain; (* desc = \"both\" *) real both; real v;
+               analog begin
+                 v = V(b, gnd);
+                 V(a, gnd) <+ {supply};
+                 I(a, b) <+ V(a, b) / 2k;
+                 I(b, gnd) <+ 1m * v * v * v + 1n * v + 1p * ddt(v);
+                 direction = v > {supply} / 1.0001 ? -1e6 : 1e6;
+                 slope = 3m * v * v + 1n;
+                 gain = direction / slope;
+                 both = gain * direction;
+               end endmodule"
+        );
+        let run = started(&text);
+        // b + 2 b^3 + 2u b = supply
+        let v = run.value("b.V").unwrap();
+        let error = v * (1.0 + 2e-6) + 2.0 * v.powi(3) - supply;
+        assert!(error.abs() <= 1e-9 * (1.0 + supply), "{supply}: {v}");
+        let direction = if v > supply / 1.0001 { -1e6 } else { 1e6 };
+        close(&run, "direction", direction, 0.0);
+        let gain = direction / (3e-3 * v * v + 1e-9);
+        close(&run, "gain", gain, 1e-6 * gain.abs());
+        close(&run, "both", gain * direction, 1e-6 * (gain * direction).abs());
+    }
 }

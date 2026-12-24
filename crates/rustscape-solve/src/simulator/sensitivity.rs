@@ -312,6 +312,11 @@ impl Simulator {
 
     // --- Start
 
+    /// Whether slopes are calculated together with the values.
+    pub(crate) fn has_slopes(&self) -> bool {
+        !self.state.slopes.is_empty()
+    }
+
     /// Slopes of the initial values that the model wishes for.
     pub(super) fn begin_slopes(&mut self, targets: &[Wish]) {
         let count = self.model.symbol_count();

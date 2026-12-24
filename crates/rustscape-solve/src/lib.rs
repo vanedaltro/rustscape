@@ -18,6 +18,7 @@ mod inspect;
 mod integrate;
 mod limit;
 pub mod linear;
+mod outcome;
 mod plan;
 mod point;
 mod shape;

@@ -7,6 +7,7 @@ use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority};
 
 use crate::constrained::{Constrained, Goal, Stuck, symbols_in, variable};
 use crate::limit::Limits;
+use crate::outcome::Outcomes;
 use crate::plan::Plan;
 use crate::simulator::{Simulator, StartSolution};
 use crate::trim::{Trimmed, states_behind};
@@ -217,8 +218,11 @@ impl Simulator {
         rules: Rules,
     ) -> Result<(), Vec<Diagnostic>> {
         let steady = rules == Rules::Steady;
-        let problem = self.start_problem(plan, wishes, rules)?;
+        let mut problem = self.start_problem(plan, wishes, rules)?;
         let count = self.values().len();
+        // Trimming and slopes speak about all unknowns.
+        let outcomes = (!self.is_trimming() && !self.has_slopes())
+            .then(|| Outcomes::take(&mut problem, &self.model().model().hosts, count));
         let values = problem.first_values(self.values());
 
         let hosts = self.model().model().hosts.clone();
@@ -315,6 +319,9 @@ impl Simulator {
             bounds: &problem.bounds,
             found: &found,
         })?;
+        if let Some(outcomes) = outcomes {
+            outcomes.calculate(&problem, &self.context(), &mut found);
+        }
         self.take_free(&problem.trimmed, &found);
         found.truncate(count);
         self.values_mut().copy_from_slice(&found);
