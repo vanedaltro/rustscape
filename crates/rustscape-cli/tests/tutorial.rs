@@ -1,5 +1,5 @@
-//! Follows `docs/tutorial/README.md`: runs every command in it and compares
-//! what it shows.
+//! Follows `docs/tutorial/README.md` and the front page: runs every command in
+//! them and compares what they show.
 
 mod common;
 
@@ -93,12 +93,10 @@ fn page() -> String {
     std::fs::read_to_string(repository().join("docs/tutorial/README.md")).unwrap()
 }
 
-#[test]
-fn every_command_does_what_is_shown() {
-    let here = Directory::new();
-    copy(&repository().join("docs/tutorial"), &here.0);
+/// Runs the commands of a page and returns how many there are.
+fn follow(page: &str, here: &Directory) -> usize {
     let mut count = 0;
-    for (line, block) in blocks(&page(), "console") {
+    for (line, block) in blocks(page, "console") {
         assert!(block.starts_with("$ "), "line {line}: a command is missing");
         for step in block.split("$ ").skip(1) {
             let mut lines = step.trim_end().lines();
@@ -116,7 +114,36 @@ fn every_command_does_what_is_shown() {
             count += 1;
         }
     }
+    count
+}
+
+#[test]
+fn every_command_does_what_is_shown() {
+    let here = Directory::new();
+    copy(&repository().join("docs/tutorial"), &here.0);
+    let count = follow(&page(), &here);
     assert!(count >= 14, "only {count} commands were found");
+}
+
+#[test]
+fn the_front_page_shows_what_happens() {
+    let page = std::fs::read_to_string(repository().join("README.md")).unwrap();
+    let page = page.replace("\r\n", "\n");
+    let here = Directory::new();
+    copy(&repository().join("docs/examples"), &here.0.join("docs/examples"));
+    assert_eq!(follow(&page, &here), 1);
+    let model = std::fs::read_to_string(here.0.join("docs/examples/motor.scape")).unwrap();
+    assert_eq!(blocks(&page, "scape")[0].1, model.replace("\r\n", "\n"));
+    // The commands whose output is not shown.
+    let mut count = 0;
+    for (line, block) in blocks(&page, "sh") {
+        for command in block.lines().filter(|command| command.starts_with("rustscape ")) {
+            let done = here.run(&words(command)[1..]);
+            assert_eq!(done.code, Some(0), "line {line}: {done:?}");
+            count += 1;
+        }
+    }
+    assert_eq!(count, 2);
 }
 
 #[test]

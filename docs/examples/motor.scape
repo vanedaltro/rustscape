@@ -1,0 +1,33 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.mechanical.rotational.*;
+
+component motor
+    % A DC motor on a battery that drives a fan
+    parameters
+        supply = {12, 'V'};           % Voltage of the battery
+        R = {0.5, 'Ohm'};             % Resistance of the winding
+        K = {0.05, 'V*s/rad'};        % Voltage by speed, and torque by current
+        J = {2e-4, 'kg*m^2'};         % Inertia of the rotor and the fan
+        drag = {1e-4, 'N*m*s/rad'};   % Torque of the fan by speed
+    end
+    components
+        battery = dc_voltage(v0 = supply);
+        winding = resistor(R = R);
+        coil = inductor(l = {1, 'mH'});
+        machine = rotational_converter(K = K);
+        rotor = inertia(inertia = J);
+        fan = damper(D = drag);
+        ground = foundation.electrical.elements.reference;
+        frame = foundation.mechanical.rotational.reference;
+    end
+    connections
+        connect(battery.p, winding.p);
+        connect(winding.n, coil.p);
+        connect(coil.n, machine.p);
+        connect(machine.n, battery.n, ground.V);
+        connect(machine.R, rotor.I);
+        connect(rotor.J, fan.R);
+        connect(machine.C, fan.C, frame.W);
+    end
+end

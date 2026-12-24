@@ -215,9 +215,11 @@ impl World {
     /// Runs a program of the documentation and compares what it writes.
     fn example(&self, name: &str, expected: &str) -> Outcome<()> {
         let program = self.output.join("build").join(format!("{name}{EXE_SUFFIX}"));
+        // Those of the front page say that they run at the root.
+        let directory = if name.starts_with("docs_readme") { "." } else { "docs" };
         let output = self
             .command(&program)
-            .current_dir("docs")
+            .current_dir(directory)
             .output()
             .map_err(|error| format!("{}: {error}", program.display()))?;
         let found = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
@@ -274,10 +276,16 @@ impl World {
 /// their names with the output that the page shows after each.
 fn examples(directory: &Path) -> Outcome<Vec<(String, String)>> {
     let mut found = Vec::new();
-    for language in ["c", "cpp"] {
-        let page = read(&Path::new("docs/bindings").join(format!("{language}.md")))?;
-        for (index, (program, expected)) in programs(&page, language)?.into_iter().enumerate() {
-            let name = format!("docs_{language}_{index}");
+    for (page, prefix, language) in [
+        ("docs/bindings/c.md", "docs", "c"),
+        ("docs/bindings/cpp.md", "docs", "cpp"),
+        ("README.md", "docs_readme", "c"),
+        ("README.md", "docs_readme", "cpp"),
+    ] {
+        let text = read(Path::new(page))?;
+        let programs = programs(&text, language).map_err(|error| format!("{page}: {error}"))?;
+        for (index, (program, expected)) in programs.into_iter().enumerate() {
+            let name = format!("{prefix}_{language}_{index}");
             write(&directory.join(format!("{name}.{language}")), &program)?;
             found.push((name, expected));
         }
@@ -299,10 +307,10 @@ fn programs(page: &str, language: &str) -> Outcome<Vec<(String, String)>> {
         }
         match blocks.next() {
             Some((kind, output)) if kind == "text" => found.push((text, output)),
-            _ => return Err(format!("a program of `{language}.md` is not followed by its output")),
+            _ => return Err(format!("a program in {language} is not followed by its output")),
         }
     }
-    if found.is_empty() { Err(format!("`{language}.md` has no program")) } else { Ok(found) }
+    if found.is_empty() { Err(format!("there is no program in {language}")) } else { Ok(found) }
 }
 
 /// A path as `CMake` writes it.

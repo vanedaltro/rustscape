@@ -2,12 +2,12 @@
 
 ## 1. Rust facade
 
-- [ ] 1.1 Define the public API and semver policy and verify an API-diff job fails on an undeclared breaking change
+- [x] 1.1 Define the public API and semver policy and verify an API-diff job fails on an undeclared breaking change
 - [x] 1.2 Add documentation examples for build, compile, run and sweep and verify they pass as tests
 
 ## 2. C and C++
 
-- [ ] 2.1 Implement the C ABI and generated header and verify a C11 example compiles with warnings as errors on GCC, Clang and MSVC
+- [x] 2.1 Implement the C ABI and generated header and verify a C11 example compiles with warnings as errors on GCC, Clang and MSVC
 - [x] 2.2 Verify the C ABI under address and undefined-behaviour sanitizers, including misuse such as null and repeated free
 - [x] 2.3 Implement the C++ wrapper and verify exceptions, moves and iteration in a C++17 test suite
 - [x] 2.4 Add CMake and pkg-config files and verify an external sample project finds and links the library

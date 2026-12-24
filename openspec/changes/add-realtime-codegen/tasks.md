@@ -18,7 +18,7 @@
 
 ## 4. C generation
 
-- [ ] 4.1 Implement C99 output with static memory and verify it compiles cleanly with GCC, Clang and an Arm cross-compiler
+- [x] 4.1 Implement C99 output with static memory and verify it compiles cleanly with GCC, Clang and an Arm cross-compiler
 - [x] 4.2 Implement tunable parameters and traceability comments and verify a parameter change without regeneration
 - [x] 4.3 Verify generated code matches the desktop fixed-step solver on every eligible conformance case
 - [ ] 4.4 Measure step time on a Cortex-M7 or equivalent board and verify results are published with the method

@@ -87,6 +87,15 @@ def test_the_examples_of_the_documentation(page: Path, tmp_path: Path) -> None:
     assert run(str(file), cwd=tmp_path) == expected
 
 
+def test_the_example_of_the_front_page(tmp_path: Path) -> None:
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    found = re.findall(r"```python\n(.*?)```\s*```text\n(.*?)```", text, re.DOTALL)
+    assert len(found) == 1
+    file = tmp_path / "example.py"
+    file.write_text(found[0][0], encoding="utf-8")
+    assert run(str(file), cwd=ROOT) == found[0][1]
+
+
 def test_the_model_of_the_tutorial() -> None:
     model = rustscape.Project(ROOT / "docs/tutorial/circuit").model("rc")
     simulation = model.compile().simulate(stop=10e-3, interval=2e-3, record=["store.vc"])
