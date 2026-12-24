@@ -485,7 +485,7 @@ fn field_effect() -> Bench {
         direct: &["d", "g", "z", "b"],
         sweeps: [("d", 0.0, 1.2, 0.1), ("g", 0.0, 1.2, 0.1)],
         fixed: &[("b", -0.2)],
-        currents: &["d"],
+        currents: &["d", "g", "b"],
         amplifier: &["y", "x", "z", "z"],
         supply: 1.2,
         input: [0.6, 1.2],

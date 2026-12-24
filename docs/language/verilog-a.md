@@ -80,6 +80,7 @@ These are missing:
 |---|---|
 | Domains with bundles, enumerations and signals as inputs of a component in a module | An error |
 | `$mfactor` on a component, and the flow of a port that leads into one | An error |
+| A paramset as a component | Write a module that has an instance of it |
 | `aliasparam` names and parameters of generate blocks in Scape | Use the name itself, or `--set` with its path |
 | Lists for a component with another size than its default | An error |
 | Nodes of a component that exist only with certain values | Not visible in a module |
@@ -360,6 +361,7 @@ The statements run once with symbols for what only the simulation knows. Both si
 - A capacitor directly at a source of potential needs its derivative in time, which `transition`, `absdelay` and `slew` do not have. The run then ends with an error. Put a small resistance in series.
 - `V(a, b) <+ 0` that always holds joins both nets, so a series resistance of zero costs nothing.
 - An index outside its array, a division of whole numbers by zero and a number that does not fit into 32 bits end the run with an error, which names the line.
+- `$stop` pauses the run. A caller of the library can go on; the command line ends there.
 - Random numbers are the same in each run. A call without a variable for the seed has a sequence of its own.
 - `$limit` has `pnjlim`, `fetlim` and functions of the program. Limits change how a solution is found, not the solution.
 
