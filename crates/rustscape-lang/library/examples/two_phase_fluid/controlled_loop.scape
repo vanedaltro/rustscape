@@ -1,0 +1,29 @@
+import foundation.two_phase_fluid.*;
+
+component controlled_loop
+% Controlled sources
+% A signal lifts the pressure by 10 kPa. The resistance behind loses that at 10 g/s,
+% of which another source takes 4 g/s, so 6 g/s are left.
+%
+% Run: 1 s
+% Expect: resistance.mdot = 0.01 kg/s
+% Expect: left.M = 0.006 kg/s
+  components
+    tank = elements.reservoir;
+    lift = sources.pressure;
+    resistance = elements.flow_resistance;
+    left = sensors.flow;
+    branch = sources.mass_flow;
+    drain = elements.reservoir;
+    pressure = foundation.signal.sources.constant(c = {10, 'kPa'});
+    flow = foundation.signal.sources.constant(c = {4, 'g/s'});
+  end
+  connections
+    connect(pressure.y, lift.P);
+    connect(flow.y, branch.M);
+    connect(tank.A, lift.A);
+    connect(lift.B, resistance.A);
+    connect(resistance.B, left.A, branch.A);
+    connect(left.B, branch.B, drain.A);
+  end
+end

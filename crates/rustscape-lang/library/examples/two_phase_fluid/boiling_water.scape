@@ -1,0 +1,29 @@
+import foundation.two_phase_fluid.*;
+
+component boiling_water
+% Boiling at constant pressure
+% Water in a cylinder with a free piston takes up 500 J at the pressure of the air. The
+% share of vapour rises by the heat over the mass and the 2256.5 kJ/kg of evaporation that
+% IAPWS R6-95 gives, from 0.1 to 0.4728, and the piston moves by 0.3705 m.
+%
+% Run: 100 s
+% Expect: cylinder.quality = 0.4728 1
+% Expect: cylinder.x = 0.3705 m
+% Expect: cylinder.T = 373.12 K
+  components
+    cylinder = elements.translational_converter(start = foundation.enum.start_of_fluid.quality, ...
+        quality_start = 0.1);
+    water = utilities.water;
+    rod = foundation.mechanical.translational.free_end;
+    wall = foundation.mechanical.translational.reference;
+    heater = foundation.thermal.sources.constant_heat_flow(Q0 = {5, 'W'});
+    cold = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(cylinder.A, water.A);
+    connect(cylinder.R, rod.V);
+    connect(cylinder.C, wall.V);
+    connect(cold.H, heater.A);
+    connect(heater.B, cylinder.H);
+  end
+end

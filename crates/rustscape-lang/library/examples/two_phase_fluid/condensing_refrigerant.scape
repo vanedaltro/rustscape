@@ -1,0 +1,29 @@
+import foundation.two_phase_fluid.*;
+
+component condensing_refrigerant
+% Condensation at constant pressure
+% R134a behind a vane that turns freely against 5 bar loses 2000 J. The share of vapour
+% falls by the heat over the mass and the enthalpy of evaporation, from 0.9 to 0.5011, and
+% the vane turns back by 43.36 rad.
+%
+% Run: 100 s
+% Expect: housing.quality = 0.5011 1
+% Expect: housing.angle = -43.36 rad
+  components
+    housing = elements.rotational_converter(displacement = {1e-5, 'm^3/rad'}, ...
+        dead_volume = {1e-3, 'm^3'}, p_env = {5, 'bar'}, p.value = {5, 'bar'}, ...
+        start = foundation.enum.start_of_fluid.quality, quality_start = 0.9);
+    refrigerant = utilities.r134a;
+    shaft = foundation.mechanical.rotational.free_end;
+    frame = foundation.mechanical.rotational.reference;
+    heater = foundation.thermal.sources.constant_heat_flow(Q0 = {-20, 'W'});
+    cold = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(housing.A, refrigerant.A);
+    connect(housing.R, shaft.W);
+    connect(housing.C, frame.W);
+    connect(cold.H, heater.A);
+    connect(heater.B, housing.H);
+  end
+end

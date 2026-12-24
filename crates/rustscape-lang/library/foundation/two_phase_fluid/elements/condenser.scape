@@ -45,8 +45,9 @@ component condenser
         p_start = p_start, start = start, T_start = T_start, quality_start = quality_start, ...
         superheat_start = superheat_start, u_start = u_start);
     wall = foundation.thermal.elements.mass(mass = wall_mass, sp_heat = wall_sp_heat, ...
-        T.value = T_wall_start);
-    outside = foundation.thermal.elements.resistance(resistance = 1/outside_conductance);
+        T.value = T_wall_start, Q.nominal = {1e3, 'W'});
+    outside = foundation.thermal.elements.resistance(resistance = 1/outside_conductance, ...
+        Q.nominal = {1e3, 'W'});
   end
 
   connections

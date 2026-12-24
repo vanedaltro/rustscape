@@ -38,6 +38,15 @@ component pipe
     area = pi*diameter^2/4;
   end
 
+  components (ExternalAccess = none)
+    fluid = foundation.two_phase_fluid.same_fluid;
+  end
+
+  connections
+    connect(fluid.A, A);
+    connect(fluid.B, B);
+  end
+
   for k = 1:segments
     components (ExternalAccess = observe)
       s(k) = foundation.two_phase_fluid.pipe_cell(length = length/segments, ...
@@ -61,6 +70,8 @@ component pipe
   end
 
   variables
+    p_A = {value = p_start, nominal = {1e5, 'Pa'}};         % Pressure at A
+    p_B = {value = p_start, nominal = {1e5, 'Pa'}};         % Pressure at B
     superheat = {value = {0, 'K'}, nominal = {10, 'K'}};    % Temperature of the last segment above saturation
     subcooling = {value = {0, 'K'}, nominal = {10, 'K'}};   % Temperature of the last segment below saturation
   end
@@ -79,7 +90,7 @@ component pipe
     v_B = foundation.two_phase_fluid.state(B.p, B.u, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, ...
         A.u_vapour, A.v_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
     exchange = A.mu_vapour(1, 1)/A.Pr_vapour(1, 1)*area*segments/length;
-    p_all = [A.p, [s.p], B.p];
+    p_all = [p_A, [s.p], p_B];
     h_all = [A.u + A.p*v_A, [s.h], B.u + B.p*v_B];
     % Friction on both sides of each place between two segments
     Re_left = sqrt((mdot(2:segments+1)*diameter./(area*[s.mu])).^2 + 1);
@@ -97,6 +108,8 @@ component pipe
     assert(added_length >= {0, 'm'}, 'added_length must be 0 m or greater');
     p_all(1:segments+1) - p_all(2:segments+2) == resistance.*mdot;
     Phi == foundation.fluid.upwind(mdot, h_all(1:segments+1), h_all(2:segments+2), exchange);
+    p_A == A.p;
+    p_B == B.p;
     mdot_A == mdot(1);
     mdot_B == -mdot(segments+1);
     Phi_A == Phi(1);

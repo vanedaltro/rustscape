@@ -1,0 +1,30 @@
+import foundation.two_phase_fluid.*;
+
+component heated_evaporator
+% Heated evaporator
+% 5 g/s of R134a enter at 3.5 bar with a quality of 0.2. Evaporating the rest and heating
+% the vapour by 10 K takes 824.5 W.
+%
+% Run: 100 s
+% Expect: evaporator.superheat = 10.0 K
+  components
+    supply = elements.reservoir(reservoir_pressure = {3.5, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.quality, reservoir_quality = 0.2);
+    refrigerant = utilities.r134a;
+    flow = sources.constant_mass_flow(mdot0 = {5, 'g/s'});
+    evaporator = elements.evaporator(segments = 2, length = {1.5, 'm'}, diameter = {12, 'mm'}, ...
+        p_start = {3.5, 'bar'}, start = foundation.enum.start_of_fluid.quality, quality_start = 0.8, ...
+        wall_mass = {0.1, 'kg'});
+    drain = elements.reservoir(reservoir_pressure = {3.5, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.quality);
+    heater = foundation.thermal.sources.constant_heat_flow(Q0 = {824.5, 'W'});
+    cold = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(supply.A, refrigerant.A, flow.A);
+    connect(flow.B, evaporator.A);
+    connect(evaporator.B, drain.A);
+    connect(cold.H, heater.A);
+    connect(heater.B, evaporator.H);
+  end
+end

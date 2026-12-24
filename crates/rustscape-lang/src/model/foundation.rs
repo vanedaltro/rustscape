@@ -273,6 +273,7 @@ pub(super) const FILES: &[(&str, &str)] = files![
     "foundation/two_phase_fluid/media/water.scape",
     "foundation/two_phase_fluid/pipe_cell.scape",
     "foundation/two_phase_fluid/ports.scape",
+    "foundation/two_phase_fluid/same_fluid.scape",
     "foundation/two_phase_fluid/sensors/flow.scape",
     "foundation/two_phase_fluid/sensors/pressure.scape",
     "foundation/two_phase_fluid/sensors/state.scape",
