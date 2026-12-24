@@ -57,6 +57,8 @@ fn a_tank_below_its_minimum_stops_the_run() {
     {
         assert!(message.contains(part), "{part} is not in {message}");
     }
+    let reached = "`tank.gauge` reached 0.3 m, and the limit is 0.3 m";
+    assert!(message.contains(reached), "{message}");
     // The results reach up to the violation.
     close(run.time(), 7.0, 1e-6);
     close(run.value("tank.level").unwrap(), 0.3, 1e-6);
