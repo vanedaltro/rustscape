@@ -224,8 +224,8 @@ impl Checked {
     }
 
     /// The number of equations minus the number of unknowns when each node of
-    /// the component is held at zero, if it has nodes and no mistakes. Then a
-    /// component that does its part has zero.
+    /// the component is held at zero, if it has nodes and no mistakes and is not
+    /// very large. Then a component that does its part has zero.
     #[must_use]
     pub fn balance(&self) -> Option<isize> {
         self.balance
@@ -517,18 +517,21 @@ impl Workspace {
     ///
     /// Returns all errors, and the warnings, in the order of files and lines.
     pub fn model(&self, file: &str) -> Result<Model, Vec<Diagnostic>> {
-        self.modeller(file)()
+        self.modeller(file, usize::MAX)()
     }
 
-    /// Like [`Workspace::model`], for later or for another thread.
+    /// Like [`Workspace::model`], for later or for another thread. A component
+    /// that is larger than `largest`, as [`rustscape_ir::Library::size`] counts,
+    /// is refused with the code `too-large` before it takes time and memory.
     pub fn modeller(
         &self,
         file: &str,
+        largest: usize,
     ) -> impl Fn() -> Result<Model, Vec<Diagnostic>> + Send + 'static {
         let index = Arc::clone(self.index());
         let name = index.position(file).map(|position| index.files[position].name.clone());
         let name = name.unwrap_or_default();
-        move || project::model(&index, &name, &[])
+        move || project::model(&index, &name, &[], largest)
     }
 
     /// What is known about the values in a file. Nothing is known while the
@@ -773,10 +776,14 @@ fn is_hidden(component: &ast::Component) -> bool {
     })
 }
 
+/// The largest component whose equations are counted.
+const COUNTED: usize = 1_000_000;
+
 /// Counts equations and unknowns of a component whose nodes are all connected
-/// to the reference.
+/// to the reference, unless it is too large.
 fn balance(index: &Index, file: usize) -> Option<isize> {
     let mut session = Session::new(index);
+    session.largest = COUNTED;
     let compiled = session.component(file, &Given::default()).ok()?;
     let mut component = session.library.component(compiled.id).clone();
     let grounded = compiled.members.values().flat_map(|member| match &member.binding {

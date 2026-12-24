@@ -159,6 +159,8 @@ pub(super) struct Session<'p> {
     pub called: HashSet<Item>,
     /// Files that the results depend on.
     pub touched: BTreeSet<usize>,
+    /// The largest component that is expanded, as [`Library::size`] counts.
+    pub largest: usize,
     /// The values of names from `let`, for an editor that asks for them.
     pub noted: Option<Vec<(usize, Span, Term)>>,
     used: HashMap<usize, Outcome>,
@@ -185,6 +187,7 @@ impl<'p> Session<'p> {
             enumerations: HashMap::new(),
             called: HashSet::new(),
             touched: BTreeSet::new(),
+            largest: usize::MAX,
             noted: None,
             used: HashMap::new(),
             outlines: HashMap::new(),

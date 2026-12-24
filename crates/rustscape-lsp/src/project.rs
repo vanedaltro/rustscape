@@ -9,7 +9,7 @@ use rustscape::language::syntax::decode;
 use rustscape::{Diagnostic, Origin, Severity};
 use serde_json::Value;
 
-use crate::jobs::{Done, Job, Read, Reading, WHOLE};
+use crate::jobs::{Done, Job, LARGEST, Read, Reading, WHOLE};
 use crate::report::Reporter;
 use crate::snapshot::{JOINED, Snapshot, is_file, is_program, is_scape, path_in};
 use crate::text::Text;
@@ -296,7 +296,7 @@ impl Project {
             .chain(files)
             .filter_map(|path| Some((path, waits(path)?)))
             .find(|(path, _)| !self.files.files.is_extended(path))?;
-        let build = self.files.files.modeller(path);
+        let build = self.files.files.modeller(path, LARGEST);
         Some(Job::Whole(path.to_owned(), result.revision(), Box::new(build)))
     }
 

@@ -15,6 +15,10 @@ use crate::verilog::Verilog;
 /// somebody writes.
 pub const MOST_UNKNOWNS: usize = 5_000;
 
+/// Components that contain more than this, as the engine counts parts and
+/// operations, are not even built. They need seconds and much memory.
+pub const LARGEST: usize = 1_000_000;
+
 /// What the name of a failed job of [`Job::Whole`] begins with.
 pub const WHOLE: &str = "model ";
 
@@ -117,6 +121,9 @@ fn whole(build: &dyn Fn() -> Result<rustscape::Model, Vec<Diagnostic>>) -> Vec<D
     let is_error = |message: &Diagnostic| message.severity == Severity::Error;
     let model = match build() {
         Ok(model) => model,
+        Err(messages) if messages.iter().any(|m| m.code.as_deref() == Some("too-large")) => {
+            return Vec::new();
+        }
         Err(messages) => return messages.into_iter().filter(is_error).collect(),
     };
     if model.variables.len() > MOST_UNKNOWNS {

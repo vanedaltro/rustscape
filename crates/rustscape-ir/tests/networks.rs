@@ -709,3 +709,26 @@ fn dumps_match_snapshots() {
         assert_eq!(actual, std::fs::read_to_string(&path).unwrap(), "{name} changed");
     }
 }
+
+/// Parts of parts of parts multiply, so few lines can ask for any number.
+#[test]
+fn models_that_would_fill_the_memory_are_refused() {
+    let mut e = electrical().unwrap();
+    let one = e.library.size(e.resistor);
+    let mut inner = e.resistor;
+    let mut expected = one;
+    for level in 0..30 {
+        inner = add(&mut e.library, &format!("Level{level}"), |c| {
+            (0..100).try_for_each(|k| c.child(&format!("part{k}"), inner).map(drop))
+        })
+        .unwrap();
+        // What the level itself contains besides its parts.
+        let own = e.library.component(inner).graph.len() + 1;
+        expected = expected.saturating_mul(100).saturating_add(own);
+        assert_eq!(e.library.size(inner), expected);
+    }
+    assert_eq!(expected, usize::MAX);
+    let errors = e.library.flatten(inner).unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].code.as_deref(), Some("too-large"));
+}

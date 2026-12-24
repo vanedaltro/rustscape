@@ -161,18 +161,21 @@ impl Project {
     ///
     /// Returns all errors, and the warnings, in the order of files and lines.
     pub fn model(&self, name: &str, overrides: &[(&str, &str)]) -> Result<Model, Vec<Diagnostic>> {
-        model(self.index(), name, overrides)
+        model(self.index(), name, overrides, usize::MAX)
     }
 }
 
-/// Builds the model of a component; see [`Project::model`].
+/// Builds the model of a component; see [`Project::model`]. Refuses one that is
+/// larger than `largest`, as [`Library::size`](rustscape_ir::Library::size) counts.
 pub(super) fn model(
     index: &Index,
     name: &str,
     overrides: &[(&str, &str)],
+    largest: usize,
 ) -> Result<Model, Vec<Diagnostic>> {
     with_stack(|| {
         let mut session = Session::new(index);
+        session.largest = largest;
         let built = build(&mut session, name, overrides);
         let mut unread = index.problems.clone();
         match built {
@@ -238,6 +241,13 @@ fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> O
 }
 
 pub(super) fn flat(session: &mut Session<'_>, component: ComponentId) -> Outcome<Model> {
+    let size = session.library.size(component);
+    if size > session.largest {
+        let origin = &session.library.component(component).origin;
+        let text = format!("only {} parts, declarations and operations are allowed", session.largest);
+        let error = Diagnostic::error("too-large", text).at(origin, format!("contains {size}"));
+        return Err(session.report(error));
+    }
     let model = session.library.flatten(component);
     model.map_err(|errors| {
         for error in errors {
