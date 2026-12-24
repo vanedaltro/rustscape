@@ -210,6 +210,25 @@ def test_ctrl_c_stops_runs_that_a_function_began(chain: CompiledModel) -> None:
         simulation.sweep_with(rustscape.Design.list([], [[]] * 2), lambda own: own.run(), threads=2)
 
 
+@pytest.mark.usefixtures("ctrl_c")
+def test_ctrl_c_stops_analyses_in_other_threads(chain: CompiledModel) -> None:
+    simulation = chain.simulate(stop=1e6, record=["x0"])
+    design = rustscape.Design.list([], [[]] * 4)
+    # If they do not end, this does it later without an exception for a signal.
+    late = rustscape.Stop()
+    guard = threading.Timer(20, late.stop)
+    guard.start()
+    timer = threading.Timer(0.3, interrupt_soon)
+    timer.start()
+    begin = time.perf_counter()
+    with pytest.raises(KeyboardInterrupt):
+        simulation.sweep_with(
+            design, lambda own: own.sweep(design, ["x0"], threads=2, stop=late), threads=4
+        )
+    guard.cancel()
+    assert time.perf_counter() - begin < 10
+
+
 def cores() -> int:
     """Processors that compute independently. On x86, two share one core."""
     usable = getattr(os, "sched_getaffinity", None)

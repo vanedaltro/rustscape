@@ -93,6 +93,8 @@ Names, meanings and defaults are the same everywhere. Languages with keyword arg
 
 A binding refuses an option that it does not know, and names it.
 
+Requests that would fill the memory or never end are errors: more than a billion samples of results or of an input in one advance (`invalid-setting`), more than a million samples in a sweep or ten million frequencies (`invalid-argument`), and more than two million values in the variables of a model (`too-large`).
+
 ## Functions of the program
 
 | | Input function | Function in equations |
@@ -142,6 +144,7 @@ A simulation is also the pattern for analyses. They make runs of their own, from
 | `trim(request)` | The same with values that are held, and inputs or parameters that are free |
 | `linearise(inputs, outputs)` | `state_space` (matrices row by row), `poles`, `zeros`, `frequency_response` (in Hz) |
 | `sweep(design, outputs, options)` | The outputs at the end of a run for each sample of a grid, a list or random numbers. Options: `threads` (0 for all), `keep` for the whole results, `stop`, `progress` |
+| `logarithmic(lowest, highest, per_decade)` | A free function: frequencies in Hz that grow by a constant factor |
 | `sensitivities(outputs, parameters, times)` | Outputs and their derivatives |
 | `fit(measurements, unknowns, options)` | Parameters, deviations, intervals and residuals. Options: `evaluations` 100, `tolerance` 1e-8, `confidence` 0.95. A free function `fit` takes several simulations |
 

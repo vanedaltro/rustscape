@@ -17,7 +17,7 @@ use crate::count::Counts;
 use crate::delay::{Cursor, Delays, Overshoot, REPEATS};
 use crate::diagnose::{blame_equations, blame_symbols, largest};
 use crate::event::{Cause, Passing};
-use crate::host::{Caller, Faults, Given, HostFunctions};
+use crate::host::{Caller, Faults, Given, HostFunctions, next_number};
 use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
 use crate::interrupt::poll;
@@ -38,6 +38,12 @@ use sensitivity::Variation;
 pub type Receive<'a> = dyn FnMut(&mut Trace) -> Result<(), Vec<Diagnostic>> + 'a;
 
 pub(crate) type Outcome<T> = Result<T, Vec<Diagnostic>>;
+
+/// The most samples of results or of an input in one advance.
+const MOST_SAMPLES: f64 = 1e9;
+
+/// Samples that are recorded before asking whether to go on.
+const SAMPLES_AT_ONCE: usize = 4096;
 
 /// How to advance in time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -442,7 +448,7 @@ impl Simulator {
             let (begin, now) = (self.state.begin, self.state.time);
             let mut samples = ((now - begin) / interval).floor().max(0.0);
             if begin + samples * interval < now {
-                samples += 1.0;
+                samples = next_number(samples);
             }
             self.state.samples = samples;
         }
@@ -827,7 +833,7 @@ impl Simulator {
         self.record_first_modes();
         match self.sampling {
             Sampling::Steps => self.record_row(),
-            _ => self.record_samples(),
+            _ => self.record_samples()?,
         }
         self.counts.elapsed = clock.elapsed();
         Ok(())
@@ -981,18 +987,42 @@ impl Simulator {
         }
     }
 
-    /// Records the samples due up to the current time.
-    fn record_samples(&mut self) {
-        let Some(interval) = self.sampling.interval() else { return };
-        loop {
+    /// Records the samples due up to the current time. One step can have so many
+    /// that the work must be able to end in between.
+    fn record_samples(&mut self) -> Outcome<()> {
+        let Some(interval) = self.sampling.interval() else { return Ok(()) };
+        for count in 1_usize.. {
             let time = self.state.begin + self.state.samples * interval;
             if time > self.state.time {
                 break;
             }
+            if count.is_multiple_of(SAMPLES_AT_ONCE) {
+                poll(self.state.time)?;
+            }
             let values = self.interpolate(time);
             self.trace.push(time, self.columns.iter().map(|k| values[*k]));
-            self.state.samples += 1.0;
+            self.state.samples = next_number(self.state.samples);
         }
+        Ok(())
+    }
+
+    /// Refuses to advance to a time with so many samples on the way that they
+    /// would fill the memory or never end.
+    fn check_samples(&self, to: f64) -> Outcome<()> {
+        let refuse = |interval: f64, what: &str| {
+            if (to - self.state.time) / interval <= MOST_SAMPLES {
+                return Ok(());
+            }
+            let text = format!(
+                "{what} every {interval:e} s until {to:?} s would be more than {MOST_SAMPLES:e} times"
+            );
+            Err(vec![Diagnostic::error("invalid-setting", text).help("choose a longer interval")])
+        };
+        if let Some(interval) = self.sampling.interval() {
+            refuse(interval, "recording")?;
+        }
+        let mut inputs = self.input_intervals();
+        inputs.try_for_each(|(name, interval)| refuse(interval, &format!("asking for `{name}`")))
     }
 
     /// How much each of the last points counts at a time within the last step.
@@ -1055,6 +1085,7 @@ impl Simulator {
             let text = format!("cannot advance from {} s to {to} s", self.state.time);
             return Err(vec![Diagnostic::error("invalid-request", text)]);
         }
+        self.check_samples(to)?;
         if !self.state.started {
             self.start(&Start::Targets)?;
         }
@@ -1132,7 +1163,7 @@ impl Simulator {
             // An event fell on the limit except for rounding.
             self.state.time = limit;
             self.restart();
-            self.record_samples();
+            self.record_samples()?;
             if self.sampling == Sampling::Steps {
                 self.record_row();
             }
@@ -1194,6 +1225,8 @@ impl Simulator {
         let start = self.state.time;
         let fixed = self.settings.fixed_step.is_some();
         let smallest = 16.0 * f64::EPSILON * start.abs().max(1e-6 * (limit - self.state.begin));
+        // For a limit such as 1e-310 s this would be zero, which no length is below.
+        let smallest = smallest.max(f64::MIN_POSITIVE);
         // No step may pass a jump that is known beforehand.
         let jump = self.delay_horizon().min(self.shape_horizon()).min(self.sample_horizon());
         let stop = limit.min(jump);
@@ -1546,7 +1579,7 @@ impl Simulator {
             self.state.values = values;
             self.tally_step(start);
             self.begin_event()?;
-            self.record_samples();
+            self.record_samples()?;
             self.record_before_event();
             self.count_conditions();
             self.handle_event(None)?;
@@ -1556,7 +1589,7 @@ impl Simulator {
         self.record_past(start, end)?;
         self.state.crowded = 0;
         self.tally_step(start);
-        self.record_samples();
+        self.record_samples()?;
         if self.sampling == Sampling::Steps {
             self.record_row();
         }

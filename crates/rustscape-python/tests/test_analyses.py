@@ -157,3 +157,27 @@ def test_fits(lag: CompiledModel) -> None:
 
 def test_logarithmic_frequencies() -> None:
     assert np.allclose(rustscape.logarithmic(1, 100, 1), [1, 10, 100])
+
+
+@pytest.mark.parametrize("own", [(1, 1e300, 2**32 - 1), (0, 1, 10), (1, 10, 0), (math.nan, 1, 1)])
+def test_impossible_lists_of_frequencies(own: tuple[float, float, int]) -> None:
+    with pytest.raises(Error) as caught:
+        rustscape.logarithmic(*own)
+    assert caught.value.code == "invalid-argument"
+
+
+def test_requests_that_would_fill_the_memory(lag: CompiledModel) -> None:
+    many = Design.random(1, 2**32 - 1, {"tau": Distribution.uniform(1, 2)})
+    with pytest.raises(Error, match="at most 1000000 samples") as caught:
+        lag.simulate(stop=1).sweep(many, ["x"])
+    assert caught.value.code == "invalid-argument"
+    with pytest.raises(Error, match="longer interval") as caught:
+        lag.simulate(stop=1, interval=1e-300).run()
+    assert caught.value.code == "invalid-setting"
+    library = Library()
+    large = library.component("large")
+    x = large.variable("x", size=(2**31, 2**31))
+    large.equation(x, 1)
+    with pytest.raises(Error) as caught:
+        library.model(large.finish()).compile()
+    assert caught.value.code == "too-large"

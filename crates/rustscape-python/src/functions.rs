@@ -36,6 +36,9 @@ impl Holder {
 #[pymethods]
 impl Holder {
     /// A function that is being called has a second owner and counts as used.
+    ///
+    /// The garbage collector asks more than once and must get the same answer.
+    /// It does, because owners change only under the lock of the interpreter.
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
         if Arc::strong_count(&self.0) == 1 { visit.call(&self.0.0) } else { Ok(()) }
     }
@@ -49,19 +52,15 @@ pub fn failure(py: Python<'_>, error: PyErr) -> HostError {
     HostError::new(error.to_string(), error)
 }
 
-impl Callback {
-    fn call(&self, arguments: &[f64]) -> Result<f64, HostError> {
-        Python::attach(|py| {
-            let result = PyTuple::new(py, arguments).and_then(|own| self.0.call1(py, own));
-            result.and_then(|value| value.extract(py)).map_err(|error| failure(py, error))
-        })
-    }
-}
-
 /// Calls a function as long as the object that owns it exists.
 fn call(function: &Weak<Callback>, arguments: &[f64]) -> Result<f64, HostError> {
-    let function = function.upgrade();
-    function.ok_or_else(|| HostError::new("the function is gone", ()))?.call(arguments)
+    Python::attach(|py| {
+        // Owned only while the interpreter is locked; see `Holder`.
+        let function =
+            function.upgrade().ok_or_else(|| HostError::new("the function is gone", ()))?;
+        let result = PyTuple::new(py, arguments).and_then(|own| function.0.call1(py, own));
+        result.and_then(|value| value.extract(py)).map_err(|error| failure(py, error))
+    })
 }
 
 /// The functions that a simulation or snapshot owns.

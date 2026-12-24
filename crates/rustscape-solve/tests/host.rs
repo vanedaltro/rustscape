@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use common::{close, simulator, single, text, tight};
 use rustscape_compile::{InputDerivative, Options, compile};
 use rustscape_ir::{ComponentBuilder, Expr, HostError, Library, Model, Priority};
-use rustscape_solve::{InputFunction, Sampling, Settings, Simulator};
+use rustscape_solve::{InputFunction, Sampling, Settings, Simulator, interruptible};
 
 fn second() -> Expr {
     Expr::quantity(1.0, "s")
@@ -277,4 +277,55 @@ fn a_restored_state_does_not_bring_its_order() {
     let before = other.value("y").unwrap();
     other.advance(1.25).unwrap();
     close(other.value("y").unwrap(), before / 1.125 / 1.125, 1e-9);
+}
+
+#[test]
+fn too_many_samples_are_refused() {
+    let mut run = simulator(&integrator(), Settings::default());
+    let code = |errors: Vec<rustscape_ir::Diagnostic>| errors[0].code.clone();
+    run.set_input_function("u", sampled(1e-300, |_| 1.0)).unwrap();
+    let errors = run.advance(1.0).unwrap_err();
+    assert!(text(&errors).contains("asking for `u` every 1e-300 s"), "{}", text(&errors));
+    assert_eq!(code(errors).as_deref(), Some("invalid-setting"));
+    run.set_input_function("u", sampled(0.5, |_| 1.0)).unwrap();
+    run.record(&["y"], Sampling::Every(1e-300)).unwrap();
+    assert_eq!(code(run.advance(1.0).unwrap_err()).as_deref(), Some("invalid-setting"));
+    // A short interval is fine for a short time, and the run can go on.
+    run.record(&["y"], Sampling::Every(1e-10)).unwrap();
+    run.advance(1e-8).unwrap();
+    assert_eq!(run.trace().times.len(), 101);
+}
+
+#[test]
+fn recording_within_a_step_can_be_interrupted() {
+    let mut run = simulator(&integrator(), Settings::default());
+    run.record(&["y"], Sampling::Every(1e-6)).unwrap();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    // Far more often than there are steps.
+    let check = move || match count.fetch_add(1, Ordering::Relaxed) {
+        0..200 => Ok(()),
+        _ => Err(HostError::new("enough", ())),
+    };
+    let errors = interruptible(check, || run.advance(1.0)).unwrap_err();
+    assert_eq!(errors[0].code.as_deref(), Some("interrupted"));
+    assert_eq!(asked.load(Ordering::Relaxed), 201);
+    // Nothing of the step that was left remains, and the run can go on.
+    assert!(run.trace().times.last().unwrap() <= &run.time());
+    run.advance(1.0).unwrap();
+    let times = &run.trace().times;
+    assert_eq!(times.len(), 1_000_001);
+    assert!(times.is_sorted_by(|a, b| a < b));
+}
+
+#[test]
+fn samples_go_on_where_their_numbers_are_not_exact() {
+    let mut run = simulator(&integrator(), Settings::default());
+    run.advance(1e6).unwrap();
+    // The number of the first sample is 1e17, to which 1 cannot be added.
+    run.record(&["y"], Sampling::Every(1e-11)).unwrap();
+    run.advance(1e6 + 1e-6).unwrap();
+    let times = &run.trace().times;
+    assert!((1000..=100_001).contains(&times.len()), "{} samples", times.len());
+    assert!(times.is_sorted());
 }

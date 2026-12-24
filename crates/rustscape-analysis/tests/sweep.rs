@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use common::{experiment, motor, near, q, single, text};
 use rustscape_analysis::{
-    Completion, Design, Distribution, Sample, Stop, SweepOptions, linearise, sweep, sweep_with,
+    Completion, Design, Distribution, MOST_SAMPLES, Sample, Stop, SweepOptions, linearise, sweep,
+    sweep_with,
 };
 use rustscape_ir::{HostError, Model, Priority, UnaryOp};
 use rustscape_solve::{Simulator, Start, interruptible};
@@ -186,6 +187,34 @@ fn an_interrupted_study_ends_soon() {
 }
 
 #[test]
+fn stopping_a_study_ends_studies_within_it() {
+    let base = experiment(&lag(), &["T"]).until(1e9);
+    let design = Design::grid(&[("T", &[1.0, 2.0])]);
+    for count in [1, 2] {
+        let (outer, begin) = (threads(count), Instant::now());
+        let stop = outer.stop.clone();
+        let samples = std::thread::scope(|scope| {
+            scope.spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                stop.stop();
+            });
+            // These have a stop of their own.
+            sweep_with(&base, &design, &outer, |_| {
+                sweep_with(&base, &design, &threads(2), |run| {
+                    // Without the stop, this goes on for much longer.
+                    while begin.elapsed() < Duration::from_secs(20) {
+                        run.advance(run.time() + 1.0)?;
+                    }
+                    Ok(())
+                })
+            })
+        });
+        assert!(begin.elapsed() < Duration::from_secs(10), "{:?}", begin.elapsed());
+        assert!(samples.unwrap().iter().all(|own| own.result == Completion::Cancelled));
+    }
+}
+
+#[test]
 fn linear_models_can_be_studied() {
     let base = experiment(&lag(), &["T"]);
     let design = Design::grid(&[("T", &[0.5, 4.0])]);
@@ -211,6 +240,13 @@ fn designs_that_make_no_sense_are_refused() {
     assert!(message.contains("distribution of `u`"), "{message}");
     let message = refused(&Design::list(&["u", "u"], Vec::new()));
     assert!(message.contains("more than once"), "{message}");
+    let many = Design::random(1, MOST_SAMPLES + 1, &[("u", Distribution::uniform(0.0, 1.0))]);
+    // Without the limit, this would soon end with a list of cancelled samples.
+    let options = threads(1);
+    options.stop.stop();
+    let errors = sweep(&base, &many, &options, |_| ()).unwrap_err();
+    assert_eq!(errors[0].code.as_deref(), Some("invalid-argument"));
+    assert!(text(&errors).contains("at most 1000000 samples, not 1000001"));
     let base = base.until(f64::NAN);
     let none = Design::list(&[], vec![]);
     assert!(sweep(&base, &none, &threads(1), |_| ()).is_err());

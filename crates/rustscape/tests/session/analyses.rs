@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use rustscape::HostError;
 use rustscape::analysis::{Design, FitOptions, Measurement, Stop, Trim, Unknown};
-use rustscape::session::{InputFunction, SampleOutcome, SweepOptions, fit, interruptible};
+use rustscape::session::{
+    InputFunction, SampleOutcome, SweepOptions, fit, interruptible, logarithmic,
+};
 
 use crate::{bits, close, fails, precise, relax};
 
@@ -191,4 +193,23 @@ fn every_analysis_can_be_interrupted() {
     let refuse = || Err(HostError::new("enough", 7_u8));
     let error = interruptible(refuse, || run.operating_point().map(|_| ())).unwrap_err();
     assert_eq!(error.code(), "interrupted");
+}
+
+#[test]
+fn lists_of_frequencies_have_a_limit() {
+    let list = logarithmic(1.0, 100.0, 2).unwrap();
+    let expected = [1.0, 10.0_f64.sqrt(), 10.0, 1000.0_f64.sqrt(), 100.0];
+    assert_eq!(list.len(), expected.len());
+    assert!(list.iter().zip(expected).all(|(own, wanted)| (own / wanted - 1.0).abs() < 1e-14));
+    for (lowest, highest, per_decade, reason) in [
+        (1.0, 1e300, u32::MAX, "too many"),
+        (0.0, 1.0, 10, "no frequencies"),
+        (1.0, f64::INFINITY, 10, "no frequencies"),
+        (f64::NAN, 1.0, 10, "no frequencies"),
+        (1.0, 10.0, 0, "no frequencies"),
+    ] {
+        let error = logarithmic(lowest, highest, per_decade).unwrap_err();
+        assert_eq!(error.code(), "invalid-argument");
+        assert!(error.message().contains(reason), "{error}");
+    }
 }

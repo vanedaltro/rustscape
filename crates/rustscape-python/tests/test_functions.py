@@ -5,6 +5,7 @@ from __future__ import annotations
 import gc
 import math
 import threading
+import time
 import traceback
 import weakref
 
@@ -223,3 +224,45 @@ def test_functions_are_called_from_the_threads_of_a_sweep(lag: CompiledModel) ->
     samples = simulation.sweep(Design.grid({"tau": [1, 2, 4]}), ["x"], threads=3)
     values = [sample.outputs["x"] for sample in samples if sample.outputs]
     assert np.allclose(values, [1 - math.exp(-2 / tau) for tau in (1, 2, 4)], rtol=1e-5)
+
+
+GAPS = [2e-3, 4e-3, 7e-3, 1e-2, 1.5e-2, 2e-2]
+
+
+def test_functions_in_use_are_not_collected(lag: CompiledModel) -> None:
+    ended: list[str] = []
+    stop = threading.Event()
+
+    class Source:
+        """Notes calls after its end, which the garbage collector brings about
+        if it takes the object for unused."""
+
+        alive = True
+
+        def __call__(self, t: float) -> float:
+            if not self.alive:
+                ended.append("called after its end")
+            return 1.0
+
+        def __del__(self) -> None:
+            self.alive = False
+
+    def run(every: float) -> None:
+        while not stop.is_set() and not ended:
+            simulation = lag.simulate(stop=0.5, max_step=1e-5, interval=1)
+            simulation.set_input_function("u", Source(), every=every)
+            simulation.run()
+
+    # A call must begin in the middle of a collection. So there are many objects,
+    # and calls are about as far apart as a collection takes.
+    rubbish = [[k] for k in range(300_000)]
+    threads = [threading.Thread(target=run, args=[gap]) for gap in GAPS]
+    for thread in threads:
+        thread.start()
+    end = time.perf_counter() + 4
+    while time.perf_counter() < end and not ended:
+        gc.collect()
+    stop.set()
+    for thread in threads:
+        thread.join()
+    assert ended == [] and len(rubbish) == 300_000

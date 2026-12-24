@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use rustscape_ir::Diagnostic;
-use rustscape_solve::{Cancel, Simulator, is_interrupted, is_interruptible};
+use rustscape_ir::{Diagnostic, HostError};
+use rustscape_solve::{Cancel, Simulator, interruptible, is_interrupted, is_interruptible};
 
 use crate::design::Design;
 use crate::experiment::set;
@@ -31,7 +31,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Stop {
     /// Asks the study to stop. Runs that are being computed end after their
-    /// current step, and no others are begun.
+    /// current step, also those of analyses within a sample, and no others are
+    /// begun.
     pub fn stop(&self) {
         self.0.stopped.store(true, Ordering::SeqCst);
         lock(&self.0.runs).iter().for_each(|(_, run)| run.cancel());
@@ -208,6 +209,15 @@ pub fn sweep_owned<T: Send>(
                 progress(*finished, count);
             }
         }
+    };
+    // A sample can make other runs than the one that `stop` knows.
+    let work = |thread: usize| {
+        let stop = options.stop.clone();
+        let check = move || {
+            let refusal = stop.is_stopped().then(|| HostError::new("the study was stopped", ()));
+            refusal.map_or(Ok(()), Err)
+        };
+        interruptible(check, || work(thread))
     };
     let mut samples = Vec::with_capacity(count);
     thread::scope(|scope| {

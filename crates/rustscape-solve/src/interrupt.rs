@@ -14,19 +14,34 @@ use crate::simulator::Outcome;
 /// Asks whether to go on.
 type Check = Rc<dyn Fn() -> Result<(), HostError>>;
 
-#[derive(Clone)]
 struct Asked {
     check: Check,
     /// The answer that ended the work.
-    refusal: Option<HostError>,
+    refusal: RefCell<Option<HostError>>,
+    /// Who is asked about the work around this one.
+    outer: Option<Rc<Asked>>,
+}
+
+impl Asked {
+    fn refusal(&self) -> Option<HostError> {
+        // The function may begin runs of its own, so nothing stays borrowed.
+        let known = self.refusal.borrow().clone();
+        if known.is_some() {
+            return known;
+        }
+        let ask = || (self.check)().err();
+        let error = ask().or_else(|| self.outer.as_ref()?.refusal())?;
+        self.refusal.replace(Some(error.clone()));
+        Some(error)
+    }
 }
 
 thread_local! {
-    static ASKED: RefCell<Option<Asked>> = const { RefCell::new(None) };
+    static ASKED: RefCell<Option<Rc<Asked>>> = const { RefCell::new(None) };
 }
 
 /// Puts back what was there before, also after a panic.
-struct Restore(Option<Asked>);
+struct Restore(Option<Rc<Asked>>);
 
 impl Drop for Restore {
     fn drop(&mut self) {
@@ -39,6 +54,9 @@ impl Drop for Restore {
 /// of a run in it. An error stops the run with the code `interrupted` and this
 /// error as its cause, as well as everything that waits for the run.
 ///
+/// Within such work, all functions around it are asked as well, the innermost
+/// first.
+///
 /// The function is called often, so it should answer at once most of the time.
 /// After an error it is not called again. A run that was stopped is at its last
 /// good step and can go on.
@@ -46,7 +64,8 @@ pub fn interruptible<T>(
     check: impl Fn() -> Result<(), HostError> + 'static,
     work: impl FnOnce() -> T,
 ) -> T {
-    let asked = Asked { check: Rc::new(check), refusal: None };
+    let outer = ASKED.with(|asked| asked.borrow().clone());
+    let asked = Rc::new(Asked { check: Rc::new(check), refusal: RefCell::default(), outer });
     let _restore = Restore(ASKED.with(|own| own.replace(Some(asked))));
     work()
 }
@@ -65,18 +84,7 @@ pub fn is_interruptible() -> bool {
 }
 
 fn refusal() -> Option<HostError> {
-    // The function may begin runs of its own, so nothing stays borrowed.
-    let Asked { check, refusal } = ASKED.with(|asked| asked.borrow().clone())?;
-    if refusal.is_some() {
-        return refusal;
-    }
-    let error = check().err()?;
-    ASKED.with(|asked| {
-        if let Some(asked) = asked.borrow_mut().as_mut() {
-            asked.refusal = Some(error.clone());
-        }
-    });
-    Some(error)
+    ASKED.with(|asked| asked.borrow().clone())?.refusal()
 }
 
 /// Fails if the work should end.

@@ -58,7 +58,11 @@ fn signals(slot: Slot) -> impl Fn() -> Result<(), HostError> {
         if slot.borrow().is_some() {
             return refuse();
         }
-        if matters.get() == Some(false) || last.get().elapsed() < PAUSE {
+        // Work within this one asks for itself, and must get the exception.
+        let is_innermost = SLOT.with(|own| {
+            own.borrow().as_ref().is_some_and(|innermost| Rc::ptr_eq(innermost, &slot))
+        });
+        if !is_innermost || matters.get() == Some(false) || last.get().elapsed() < PAUSE {
             return Ok(());
         }
         let result = Python::attach(|py| {

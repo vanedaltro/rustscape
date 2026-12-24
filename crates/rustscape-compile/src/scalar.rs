@@ -265,12 +265,32 @@ pub(crate) struct Base {
     pub adjustable: Vec<(String, f64)>,
 }
 
+/// The most values in the variables of a model. Each needs about a kilobyte to
+/// compile.
+const MOST_VALUES: usize = 2_000_000;
+
+/// Refuses arrays that would fill the memory.
+fn check_size(model: &Model) -> Result<(), Vec<Diagnostic>> {
+    let own = model.variables.iter().map(|own| own.shape.count());
+    let count = own.fold(0, usize::saturating_add);
+    if count <= MOST_VALUES {
+        return Ok(());
+    }
+    let text = format!("a model can have at most {MOST_VALUES} values in variables, not {count}");
+    let mut message = Diagnostic::error("too-large", text);
+    if let Some(largest) = model.variables.iter().max_by_key(|own| own.shape.count()) {
+        message = message.at(&largest.origin, format!("the largest is {}", largest.shape));
+    }
+    Err(vec![message])
+}
+
 impl Base {
     pub fn new(model: &Model, options: &Options) -> Result<Self, Vec<Diagnostic>> {
         let conflicts = model.conflicting_updates();
         if !conflicts.is_empty() {
             return Err(conflicts);
         }
+        check_size(model)?;
         let mut model = model.clone();
         let sources = resolve_nominals(&mut model, options);
         let inputs = declare_inputs(&mut model, options)?;

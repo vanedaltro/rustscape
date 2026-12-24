@@ -160,7 +160,8 @@ impl Stop {
 }
 
 /// Frequencies in Hz that grow by a constant factor, with about `per_decade` of
-/// them for each factor of ten. Both ends are included.
+/// them for each factor of ten, but not more than ten million. Both ends are
+/// included.
 #[pyfunction]
 pub fn logarithmic(
     py: Python<'_>,
@@ -168,7 +169,7 @@ pub fn logarithmic(
     highest: f64,
     per_decade: u32,
 ) -> PyResult<Bound<'_, PyAny>> {
-    array(py, analysis::logarithmic(lowest, highest, per_decade))
+    array(py, done(py, session::logarithmic(lowest, highest, per_decade))?)
 }
 
 /// Fails if an object is not of a class in `_data.py`.

@@ -406,6 +406,29 @@ pub fn fit(
     })
 }
 
+/// Frequencies in Hz that grow by a constant factor, with about `per_decade` of
+/// them for each factor of ten. Both ends are included.
+///
+/// # Errors
+///
+/// Fails if the range makes no sense, or there would be more than ten million.
+pub fn logarithmic(lowest: f64, highest: f64, per_decade: u32) -> Outcome<Vec<f64>> {
+    let list = analysis::logarithmic(lowest, highest, per_decade);
+    if !list.is_empty() {
+        return Ok(list);
+    }
+    let range = format!("from {lowest:?} to {highest:?} Hz with {per_decade} per decade");
+    let makes_sense = lowest > 0.0 && highest > lowest && highest.is_finite() && per_decade > 0;
+    let (text, help) = if makes_sense {
+        let text = format!("there are too many frequencies {range}");
+        (text, "ten million are possible; choose fewer or a smaller range")
+    } else {
+        let text = format!("there are no frequencies {range}");
+        (text, "begin above zero, end above the begin, and ask for one per decade or more")
+    };
+    Err(Diagnostic::error("invalid-argument", text).help(help).into())
+}
+
 impl Simulation {
     /// Finds values at which every state of the model rests.
     ///

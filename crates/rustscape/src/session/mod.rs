@@ -147,7 +147,7 @@ mod simulation;
 
 pub use analysis::{
     EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, OperatingPoint, Quantity,
-    RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace, SweepOptions, fit,
+    RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace, SweepOptions, fit, logarithmic,
 };
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use error::{Error, Outcome, readable, severity};

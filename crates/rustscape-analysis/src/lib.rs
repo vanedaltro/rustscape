@@ -132,7 +132,7 @@ mod threshold;
 
 use rustscape_ir::{Diagnostic, Severity};
 
-pub use design::Design;
+pub use design::{Design, MOST_SAMPLES};
 pub use experiment::Experiment;
 pub use fit::{Estimate, Fit, FitOptions, Measurement, Residual, Trial, Unknown, fit};
 pub use linear::{DelayedTerms, Linear, linearise};

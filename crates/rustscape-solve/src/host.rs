@@ -214,10 +214,14 @@ impl Given {
 fn number_after(begin: f64, now: f64, interval: f64) -> f64 {
     let mut number = ((now - begin) / interval).floor().max(0.0);
     while reached(begin + number * interval, now) {
-        // Adds more than one where numbers are no longer exact.
-        number = (number + 1.0).max(number.next_up());
+        number = next_number(number);
     }
     number
+}
+
+/// The next whole number, or a higher one where numbers are no longer exact.
+pub(crate) fn next_number(number: f64) -> f64 {
+    (number + 1.0).max(number.next_up())
 }
 
 /// Whether a time has come, apart from rounding.
@@ -328,6 +332,13 @@ impl Simulator {
             }
             _ => self.given_rate(given, time),
         }
+    }
+
+    /// The inputs that are sampled, with the time between samples.
+    pub(crate) fn input_intervals(&self) -> impl Iterator<Item = (String, f64)> + '_ {
+        let interval = |given: &Given| given.function.as_ref()?.interval;
+        let inputs = self.state.inputs.iter();
+        inputs.filter_map(move |given| Some((self.input_name(given), interval(given)?)))
     }
 
     /// Asks for a sample of every input before a run starts.
