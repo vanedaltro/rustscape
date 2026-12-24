@@ -1,0 +1,45 @@
+//! Three-dimensional mechanics of rigid bodies.
+//!
+//! A [`Mechanism`] describes bodies with their [`MassProperties`], the
+//! [`Joint`]s between them, loops, contacts, and one-dimensional ports.
+//! [`Mechanism::assemble`] orders the bodies and closes the loops. The
+//! [`Assembled`] mechanism computes places, velocities, accelerations and
+//! efforts for single moments, and becomes a component of the equation model
+//! that runs together with motors, gears, hydraulics and controllers.
+
+mod assemble;
+mod assembled;
+mod contact;
+mod dynamics;
+mod equations;
+mod inverse;
+mod jet;
+mod joint;
+mod layout;
+mod loops;
+mod mass;
+mod math;
+mod mechanism;
+mod part;
+mod recording;
+mod surface;
+mod symbol;
+mod urdf;
+mod world;
+
+pub use assembled::{Assembled, Reaction, State};
+pub use contact::{Contact, Shape};
+pub use equations::Domains;
+pub use inverse::{Reach, Target};
+pub use joint::{Joint, Law, Limits};
+pub use mass::MassProperties;
+pub use math::{Frame, Matrix, Scalar, Spatial, Vector};
+pub use mechanism::{BodyId, JointId, Mechanism, Solid};
+pub use part::Mechanisms;
+pub use recording::Recording;
+pub use urdf::{Drive, Import, Robot};
+
+/// A small count as a number.
+pub(crate) fn float(count: usize) -> f64 {
+    u32::try_from(count).map_or(f64::from(u32::MAX), f64::from)
+}

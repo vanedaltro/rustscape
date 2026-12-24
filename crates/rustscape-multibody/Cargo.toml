@@ -1,0 +1,21 @@
+[package]
+name = "rustscape-multibody"
+description = "Three-dimensional mechanics of rigid bodies as equations with one-dimensional ports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+roxmltree.workspace = true
+rustscape-ir.workspace = true
+rustscape-units.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+rustscape-compile.workspace = true
+rustscape-solve.workspace = true
+
+[lints]
+workspace = true
