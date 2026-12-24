@@ -11,7 +11,9 @@ use rustscape_compile::{InputDerivative, NominalSource, Options, compile};
 use rustscape_ir::{
     BinaryOp, ComponentBuilder, Expr, HostError, Library, Model, Operator, Priority, UnaryOp,
 };
-use rustscape_solve::{Progress, Sampling, Settings, Simulator, Start, interruptible, is_interruptible};
+use rustscape_solve::{
+    Progress, Sampling, Settings, Simulator, Start, interruptible, is_interruptible,
+};
 use rustscape_units::Unit;
 
 const G: f64 = 9.81;
