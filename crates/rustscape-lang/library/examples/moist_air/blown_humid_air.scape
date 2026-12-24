@@ -1,0 +1,30 @@
+import foundation.moist_air.elements.*;
+
+component blown_humid_air
+% Two nozzles that blow humid compressed air into the room
+% The flow is choked, so it depends only on the line and the opening. The water that
+% each kilogram of air contains goes with it.
+%
+% Run: 1 s
+% Expect: meter.M = 0.0011327 kg/s
+% Expect: meter.MW = 5.497e-7 kg/s
+% Expect: valve.mdot = 0.00056637 kg/s
+% Expect: gauge.S = 600000 Pa
+  components
+    line = reservoir(p0 = {6, 'bar'}, RH0 = 0.2);
+    meter = foundation.moist_air.sensors.flow;
+    nozzle = local_restriction(area = {1, 'mm^2'}, Cd = 0.8);
+    command = foundation.signal.sources.constant(c = {0.5, 'mm^2'});
+    valve = variable_local_restriction(Cd = 0.8);
+    room = reservoir;
+    gauge = foundation.moist_air.sensors.pressure;
+    vacuum = reference;
+  end
+  connections
+    connect(line.A, meter.A, valve.A, gauge.A);
+    connect(gauge.B, vacuum.A);
+    connect(meter.B, nozzle.A);
+    connect(command.y, valve.S);
+    connect(nozzle.B, valve.B, room.A);
+  end
+end

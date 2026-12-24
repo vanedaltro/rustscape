@@ -59,6 +59,7 @@ Tables of gases, written by `cargo xtask gases update`:
 Flow and heat transfer of gases:
 
 - Nozzles and choking: A. H. Shapiro, The Dynamics and Thermodynamics of Compressible Fluid Flow, vol. 1 (1953), chapter 4
+- Condensation on walls: T. H. Chilton and A. P. Colburn, Ind. Eng. Chem. 26, 1183 (1934)
 - Friction: S. E. Haaland, J. Fluids Eng. 105, 89 (1983). Heat transfer: V. Gnielinski, Int. Chem. Eng. 16, 359 (1976)
 
-The tests compare these with CoolProp 8.1.0, which is not part of the product.
+The tests compare these with CoolProp 8.1.0, which is not part of the product. Its model of humid air is that of ASHRAE research project 1485: S. Herrmann et al., HVAC&R Research 15, 961 (2009).

@@ -1,0 +1,42 @@
+component constant_moisture
+% Constant moisture source
+% Adds a fixed flow of water to the air at A.
+%
+% Assumptions: it mixes at once. Connect it to a volume. A negative flow takes it out of
+% the air at the temperature there.
+% Equations: mdot = mdot0, and what enters has the enthalpy of water vapour or of liquid water at T0. Liquid
+% water turns into vapour at once, which cools the air.
+% Mass: adds mdot0.
+% Energy: adds mdot0 times the enthalpy.
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:right
+  end
+
+  parameters
+    mdot0 = {1e-5, 'kg/s'};             % Mass flow into the air
+    T0 = {293.15, 'K'};                 % Temperature of what enters
+    phase = foundation.enum.moisture_phase.vapour;   % Whether vapour or liquid water enters
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};     % Mass flow into the air
+    share = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};    % The same in the balance of the water
+    Phi = {value = {0, 'W'}, nominal = {3000, 'W'}};             % Energy flow into the air
+  end
+
+  branches
+    mdot : * -> A.mdot;
+    share : * -> A.mdot_w;
+    Phi : * -> A.Phi;
+  end
+
+  equations
+    assert(T0 > {0, 'K'}, 'T0 must be greater than 0 K');
+    mdot == mdot0;
+    share == mdot0;
+    Phi == mdot0*(if mdot0 >= {0, 'kg/s'}, (if phase == foundation.enum.moisture_phase.vapour, ...
+        tablelookup(A.T_TLU, A.h_w_T, T0, interpolation = smooth, extrapolation = linear) ...
+        else tablelookup(A.T_TLU, A.h_d_T, T0, interpolation = smooth, extrapolation = linear) end) else (if phase == foundation.enum.moisture_phase.vapour, A.h_w else A.h_d end) end);
+  end
+end

@@ -1,0 +1,10 @@
+function value = species_mean(T, x_w, x_g, own, T_TLU, a, w, g)
+% Mean by mass at a temperature of tables of dry air, water vapour and trace gas
+% Used for enthalpies and entropies, which go on straight outside the tables.
+  definitions
+    value = foundation.moist_air.mixture(x_w, x_g, own, ...
+        tablelookup(T_TLU, a, T, interpolation = smooth, extrapolation = linear), ...
+        tablelookup(T_TLU, w, T, interpolation = smooth, extrapolation = linear), ...
+        tablelookup(T_TLU, g, T, interpolation = smooth, extrapolation = linear));
+  end
+end

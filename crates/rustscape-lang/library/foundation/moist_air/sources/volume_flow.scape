@@ -1,0 +1,19 @@
+component volume_flow < foundation.moist_air.source
+% Volume flow source
+% Moves a volume flow that follows a signal from A to B, measured where the air enters.
+%
+% Assumptions: the source is strong enough for any load and holds no air. With
+% work_model = isentropic it is an ideal compressor or turbine without losses, in
+% which no water condenses.
+% Equations: mdot = density * S, with the density at the inlet.
+% Mass: passes on all of it.
+% Energy: adds the work of a change without heat exchange or friction, or nothing.
+
+  inputs
+    S = {0, 'm^3/s'};   % S:top
+  end
+
+  equations
+    mdot == S*(if nozc(S >= {0, 'm^3/s'}), A.rho else B.rho end);
+  end
+end

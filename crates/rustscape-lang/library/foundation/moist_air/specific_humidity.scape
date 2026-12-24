@@ -1,0 +1,11 @@
+function x_w = specific_humidity(spec, RH, x, y, W, p, p_ws, x_g, R_w, R_rest)
+% Mass of water vapour over mass of moist air
+% From the quantity that `spec` chooses: 1 relative humidity RH, 2 the result x itself,
+% 3 the mole fraction y, 4 the humidity ratio W. R_rest is the gas constant that the
+% air would have without water. A mole fraction is also a share of the pressure.
+  definitions
+    % More vapour than this would need more than the whole pressure.
+    mole = nozc(min(if spec == 1, RH*p_ws/p else y end, 1));
+    x_w = if spec == 2, x elseif spec == 4, W/(1 + W) else mole*R_rest/(R_w - mole*(R_w - R_rest)) end;
+  end
+end

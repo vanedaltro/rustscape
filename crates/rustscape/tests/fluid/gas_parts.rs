@@ -4,7 +4,7 @@
 
 use std::f64::consts::PI;
 
-use rustscape::results::FluidMeter;
+use rustscape::results::{FluidAccount, FluidMeter};
 use rustscape::solver::Simulator;
 
 use crate::bench::{advance, close, closes, run, text, try_run};
@@ -153,7 +153,7 @@ fn a_pipe_loses_what_darcy_and_weisbach_say() {
     connect(a.A, o.A);
     connect(b.A, o.B);
   end",
-            (p1 + p2) / 2.0
+            f64::midpoint(p1, p2)
         );
         after(200.0, &sections, &["o.rub(3).mdot"])[0]
     };
@@ -378,8 +378,12 @@ fn accounts_close_in_a_loop_whose_flow_reverses() {
         advance(&mut run, 10.0);
         let report = closes(&meter, &run, &["q"], 1e-6);
         // What the source created is the work that it did.
-        let created: f64 =
-            report.accounts.iter().filter(|a| a.quantity == "energy").map(|a| a.created()).sum();
+        let created: f64 = report
+            .accounts
+            .iter()
+            .filter(|a| a.quantity == "energy")
+            .map(FluidAccount::created)
+            .sum();
         let work = report.account("q", "energy").unwrap().created();
         assert!(work > 0.0 && (created / work - 1.0).abs() < 1e-3, "{report}");
         let events = run.statistics().events;

@@ -1,0 +1,105 @@
+component (Hidden = true) volume < foundation.moist_air.contents
+% Moist air volume
+% Base for elements that store air. An element that extends this one gives the
+% intermediates `space`, the volume, `growth`, its rate, and `film`, the water that
+% condenses on its wall, and an equation for the heat flow. Water above saturation
+% condenses in the volume and gives its heat to the air.
+
+  parameters
+    RH_ws = 1;                         % Relative humidity at which water condenses
+    tau = {0.1, 's'};                  % Time constant of condensation and evaporation
+    fraction = 1;                      % Share of the condensate that becomes droplets, if there are any
+  end
+  parameters (ExternalAccess = none)
+    usual_volume = {1e-3, 'm^3'};      % Volume that sets how exactly condensation is calculated
+  end
+
+  nodes
+    H = foundation.thermal.thermal;   % H:top
+  end
+
+  outputs
+    W = {value = {0, 'kg/s'}, nominal = {10, 'kg/m^3'}*usual_volume/tau};   % W:bottom
+  end
+
+  % The typical sizes of the flows are those of what passes through a volume, not of the
+  % small rest that stays in it.
+  variables
+    p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
+    T = {value = {293.15, 'K'}, priority = priority.high, nominal = {300, 'K'}};     % Temperature
+    x_w = {value = 0.007, nominal = 1};                    % Specific humidity
+    x_g = {value = 0, nominal = 1};                        % Mass fraction of the trace gas
+    r_d = {value = 0, nominal = 1};                        % Mass of droplets per mass of moist air
+    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow into the volume
+    Phi = {value = {0, 'W'}, nominal = {3e4, 'W'}};           % Energy flow into the volume
+    mdot_w = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};     % Flow of water vapour into the volume
+    mdot_g = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};     % Flow of trace gas into the volume
+    mdot_d = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};     % Flow of droplets into the volume
+    Q = {value = {0, 'W'}, nominal = {3e4, 'W'}};             % Heat flow into the air
+    condensed = {value = {0, 'kg/s'}, nominal = {10, 'kg/m^3'}*usual_volume/tau};  % Water that condenses in the air
+    mass = {value = {1e-3, 'kg'}, nominal = {1e-3, 'kg'}};    % Mass of all gases
+    mass_w = {value = {1e-5, 'kg'}, nominal = {1e-3, 'kg'}};  % Mass of water vapour
+    mass_g = {value = {0, 'kg'}, nominal = {1e-3, 'kg'}};     % Mass of the trace gas
+    mass_d = {value = {0, 'kg'}, nominal = {1e-3, 'kg'}};     % Mass of droplets
+    energy = {value = {0, 'J'}, nominal = {300, 'J'}};        % Internal energy of the contents
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+    mdot_w : A.mdot_w -> *;
+    mdot_g : A.mdot_g -> *;
+    mdot_d : A.mdot_d -> *;
+    Q : H.Q -> *;
+  end
+
+  intermediates
+    space = {1e-3, 'm^3'};
+    growth = {0, 'm^3/s'};
+    film = {0, 'kg/s'};
+    kept = if A.enable_droplets == 1, fraction else 0 end;
+    % Vapour above saturation, or below it if negative
+    saturated = space*RH_ws*A.p_ws/(A.R_w*T);
+    excess = space*A.y_w*p/(A.R_w*T) - saturated;
+    % Condensation begins softly, within 1e-5 of saturation.
+    soft = 1e-5*saturated;
+    surplus = foundation.moist_air.soft_ramp(excess, soft);
+    fog = surplus/tau;
+    % Droplets evaporate at the rate that the air lacks vapour. When few are left, less
+    % than 0.1 % of the vapour, the rate falls with their mass.
+    few = 1e-3*saturated;
+    lack = surplus - excess;
+    dried = if A.enable_droplets == 1, mass_d*lack/(sqrt(mass_d^2 + few^2) + lack)/tau else {0, 'kg/s'} end;
+  end
+
+  equations
+    assert(space > {0, 'm^3'}, 'the volume of the air must stay above 0 m^3');
+    assert(p > {0, 'Pa'}, 'the absolute pressure must stay above 0 Pa');
+    assert(RH_ws > 0, 'RH_ws must be greater than 0');
+    assert(tau > {0, 's'}, 'tau must be greater than 0 s');
+    assert(fraction >= 0 && fraction <= 1, 'fraction must be between 0 and 1');
+    p == A.p;
+    T == A.T;
+    x_w == A.x_w;
+    x_g == A.x_g;
+    r_d == A.r_d;
+    mass == space*A.rho;
+    mass_w == mass*x_w;
+    mass_g == mass*x_g;
+    mass_d == mass*r_d;
+    energy == mass*A.h + mass_d*A.h_d - p*space;
+    condensed == fog - dried;
+    W == (1 - kept)*fog + film;
+    mdot - condensed - film == der(mass);
+    mdot_w - condensed - film == der(mass_w);
+    mdot_g == der(mass_g);
+    mdot_d + kept*fog - dried == der(mass_d);
+    Phi + Q - W*A.h_d - p*growth == der(energy);
+  end
+
+  equations (Initial = true)
+    x_w == x_given;
+    x_g == x_g0;
+    r_d == r_d0;
+  end
+end

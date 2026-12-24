@@ -1,0 +1,37 @@
+component (Hidden = true) contents
+% Contents of moist air
+% Base for elements that need the shares of water, trace gas and droplets in air.
+% Exactly one of RH0, x_w0, y_w0 and W0 counts, the one that humidity_spec chooses.
+
+  parameters
+    humidity_spec = foundation.enum.humidity_spec.relative_humidity;   % Which of the next four counts
+    RH0 = 0.5;     % Relative humidity
+    x_w0 = 0.01;   % Specific humidity
+    y_w0 = 0.01;   % Mole fraction of water vapour
+    W0 = 0.01;     % Humidity ratio
+    x_g0 = 0;      % Mass fraction of the trace gas
+    r_d0 = 0;      % Mass of droplets per mass of moist air
+  end
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:left
+  end
+
+  intermediates
+    x_given = foundation.moist_air.specific_humidity(double(humidity_spec), RH0, x_w0, y_w0, W0, ...
+        A.p, A.p_ws, x_g0, A.R_w, (1 - A.own*x_g0)*A.R_a + A.own*x_g0*A.R_g);
+  end
+
+  equations
+    assert(RH0 >= 0 && x_w0 >= 0 && y_w0 >= 0 && W0 >= 0, 'an amount of water must be 0 or greater');
+    assert(x_w0 <= 1 && y_w0 <= 1, 'a share of water must be 1 or less');
+    assert(x_given < 1 || humidity_spec ~= foundation.enum.humidity_spec.relative_humidity, ...
+        'RH0 asks for more water vapour than the pressure allows at this temperature');
+    assert(x_g0 >= 0 && x_g0 <= 1, 'x_g0 must be between 0 and 1');
+    assert(r_d0 >= 0, 'r_d0 must be 0 or greater');
+    assert(x_g0 == 0 || A.trace_gas_model > 0, ...
+        'the network has no trace gas; choose one with trace_gas_model in moist_air.utilities.properties');
+    assert(r_d0 == 0 || A.enable_droplets == 1, ...
+        'the network has no droplets; set enable_droplets in moist_air.utilities.properties');
+  end
+end

@@ -1,0 +1,7 @@
+function value = mixture(x_w, x_g, own, a, w, g)
+% Mean by mass of a property of dry air (a), water vapour (w) and trace gas (g)
+% `own` is 1 if the trace gas has its own properties, and 0 if it counts as dry air.
+  definitions
+    value = (1 - x_w - own*x_g)*a + x_w*w + own*x_g*g;
+  end
+end

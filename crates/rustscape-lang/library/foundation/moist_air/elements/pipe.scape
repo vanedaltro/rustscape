@@ -1,0 +1,113 @@
+component pipe
+% Pipe
+% A rigid pipe of constant section with friction, stored moist air and heat exchange
+% with its wall at H. Water condenses on a cold wall and in air above saturation. W is
+% the water that drains out of it.
+%
+% Assumptions: horizontal pipe, developed flow, rigid walls, one temperature of the
+% wall. The air is slow: its inertia and kinetic energy are left out, and the flow does
+% not choke. Above 0.3 times the speed of sound there is a warning; put a
+% `foundation.moist_air.elements.local_restriction` where a flow may choke. More segments
+% resolve temperatures and pressures better. The film of water is thin and drains at
+% the temperature of the air; it neither evaporates again nor hinders the flow.
+% Equations: each segment has a volume in its middle, and the flow between two
+% middles follows from the loss of `foundation.fluid.gas_friction`: Darcy and
+% Weisbach with the mean density, shape_factor / Re in laminar and Haaland's factor in
+% turbulent flow. The heat flow of a segment is Nu * k / diameter * its share of
+% wall_area * (T_H - T), where Nu is Nu_laminar or follows from Gnielinski; see
+% `foundation.fluid.gas_heat_transfer`.
+% Vapour goes to the wall as heat does, by the analogy of Chilton and Colburn: film =
+% heat transfer coefficient / (cp * Le^(2/3)) * wall_area * (R / R_w) * (p_w - p_ws(T_H)) / p
+% if that is positive. Its heat of condensation goes to the wall. Condensation in the
+% air follows `foundation.moist_air.elements.constant_volume_chamber`.
+% Mass: stores area * length * density, and the droplets. W takes water out.
+% Energy: stores mass * h + mass_d * h_d - p * volume. W takes W * h_d out.
+
+  nodes
+    A = foundation.moist_air.moist_air;           % A:left
+    B = foundation.moist_air.moist_air;           % B:right
+    H = foundation.thermal.thermal;   % H:top
+  end
+
+  outputs
+    W = {0, 'kg/s'};   % W:bottom
+  end
+
+  parameters
+    length = {1, 'm'};                       % Length
+    diameter = {0.01, 'm'};                  % Hydraulic diameter
+    area = pi*diameter^2/4;                  % Area of the flow
+    roughness = {15e-6, 'm'};                % Height of the roughness of the wall
+    wall_area = 4*area/diameter*length;      % Area that exchanges heat
+    Nu_laminar = 3.66;                       % Nusselt number in laminar flow
+    shape_factor = 64;                       % Friction factor times Reynolds number in laminar flow
+    Re_laminar = 2000;                       % Largest Reynolds number of laminar flow
+    Re_turbulent = 4000;                     % Smallest Reynolds number of turbulent flow
+    segments = 1;                            % Number of segments
+    p_start = {101325, 'Pa'};                % Pressure at the start
+    T_start = {293.15, 'K'};                 % Temperature at the start
+    humidity_spec = foundation.enum.humidity_spec.relative_humidity;   % Which of the next four counts
+    RH0 = 0.5;                               % Relative humidity at the start
+    x_w0 = 0.01;                             % Specific humidity at the start
+    y_w0 = 0.01;                             % Mole fraction of water vapour at the start
+    W0 = 0.01;                               % Humidity ratio at the start
+    x_g0 = 0;                                % Mass fraction of the trace gas at the start
+    r_d0 = 0;                                % Mass of droplets per mass of moist air at the start
+    RH_ws = 1;                               % Relative humidity at which water condenses
+    tau = {0.1, 's'};                        % Time constant of condensation and evaporation
+    fraction = 1;                            % Share of the condensate that becomes droplets, if there are any
+  end
+
+  parameters (Access = private)
+    typical = area*({100, 'kg/(m^2*s)'} + {1000, 'Pa'}*diameter^2*segments/(32*length*{1.5e-5, 'm^2/s'}));
+  end
+
+  for k = 1:segments + 1
+    components (ExternalAccess = observe)
+      rub(k) = foundation.moist_air.elements.pipe_friction(...
+          length = length/segments*(if k == 1 || k == segments + 1, 0.5 else 1 end), area = area, ...
+          diameter = diameter, roughness = roughness, shape_factor = shape_factor, ...
+          Re_laminar = Re_laminar, Re_turbulent = Re_turbulent, typical = typical);
+    end
+  end
+  for k = 1:segments
+    components (ExternalAccess = observe)
+      cell(k) = foundation.moist_air.elements.pipe_cell(volume = area*length/segments, ...
+          wall_area = wall_area/segments, area = area, diameter = diameter, roughness = roughness, ...
+          Nu_laminar = Nu_laminar, Re_laminar = Re_laminar, Re_turbulent = Re_turbulent, typical = typical, ...
+          p.value = p_start, T.value = T_start, ...
+          humidity_spec = humidity_spec, RH0 = RH0, x_w0 = x_w0, y_w0 = y_w0, W0 = W0, x_g0 = x_g0, ...
+          r_d0 = r_d0, RH_ws = RH_ws, tau = tau, fraction = fraction);
+    end
+    connections
+      connect(rub(k).B, cell(k).A, rub(k+1).A);
+      connect(rub(k).M, cell(k).MA);
+      connect(rub(k+1).M, cell(k).MB);
+      connect(H, cell(k).H);
+    end
+  end
+
+  for k = 2:segments
+    connections
+      connect(cell(k-1).V, cell(k).U);
+    end
+  end
+
+  connections
+    connect(cell(segments).V, W);
+    connect(A, rub(1).A);
+    connect(rub(segments+1).B, B);
+  end
+
+  equations
+    assert(length > {0, 'm'}, 'length must be greater than 0 m');
+    assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(roughness >= {0, 'm'}, 'roughness must be 0 m or greater');
+    assert(wall_area > {0, 'm^2'}, 'wall_area must be greater than 0 m^2');
+    assert(Nu_laminar > 0, 'Nu_laminar must be greater than 0');
+    assert(shape_factor > 0, 'shape_factor must be greater than 0');
+    assert(Re_laminar > 1 && Re_laminar < Re_turbulent, 'Re_laminar must be above 1 and below Re_turbulent');
+    assert(segments >= 1 && segments == round(segments), 'segments must be a whole number from 1 on');
+  end
+end

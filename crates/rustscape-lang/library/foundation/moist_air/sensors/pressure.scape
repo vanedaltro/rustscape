@@ -1,0 +1,22 @@
+component pressure
+% Pressure sensor
+% Shows how far the pressure of A is above that of B.
+%
+% Assumptions: nothing flows through the sensor.
+% Equations: S = p_A - p_B. If B is at a `foundation.moist_air.elements.reference`, this is
+% the absolute pressure of A.
+% Mass and energy: exchanges none.
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:left
+    B = foundation.moist_air.moist_air;   % B:right
+  end
+
+  outputs
+    S = {0, 'Pa'};   % S:right
+  end
+
+  equations
+    S == A.p - B.p;
+  end
+end

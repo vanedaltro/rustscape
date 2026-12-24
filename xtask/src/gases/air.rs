@@ -39,8 +39,8 @@ const RESIDUAL: [(f64, i32, f64, i32); 19] = [
 ];
 
 /// A part of the reduced Helmholtz energy `f` with reduced density `d` and
-/// reciprocal reduced temperature `t`: f, d*f_d, d^2*f_dd, t*f_t, t^2*f_tt and
-/// d*t*f_dt.
+/// reciprocal reduced temperature `t`: f, `d*f_d`, `d^2*f_dd`, `t*f_t`, `t^2*f_tt` and
+/// `d*t*f_dt`.
 #[derive(Default)]
 struct Part {
     f: f64,

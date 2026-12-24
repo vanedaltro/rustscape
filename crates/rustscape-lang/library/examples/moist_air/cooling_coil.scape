@@ -1,0 +1,28 @@
+import foundation.moist_air.elements.*;
+
+component cooling_coil
+% A cold pipe that takes water out of humid air
+% The air enters at 40 degC with 80 % relative humidity. The balances of energy and
+% water of the one segment, with Nu = 3.66, give its temperature and the condensate.
+%
+% Run: 200 s
+% Expect: coil.cell.T = 301.29 K
+% Expect: coil.W = 2.838e-7 kg/s
+% Expect: cold.Q = -0.937 J/s
+  components
+    hot = reservoir(T0 = {313.15, 'K'}, RH0 = 0.8);
+    fan = foundation.moist_air.sources.constant_mass_flow(mdot0 = {2e-5, 'kg/s'}, ...
+        work_model = foundation.enum.source_work.none);
+    coil = pipe(length = {0.1, 'm'}, T_start = {313.15, 'K'});
+    room = reservoir;
+    cold = foundation.thermal.sources.constant_temperature(T0 = {293.15, 'K'});
+    zero = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(hot.A, fan.A);
+    connect(fan.B, coil.A);
+    connect(coil.B, room.A);
+    connect(cold.B, coil.H);
+    connect(cold.A, zero.H);
+  end
+end

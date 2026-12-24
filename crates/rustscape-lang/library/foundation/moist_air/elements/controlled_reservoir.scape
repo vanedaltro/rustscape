@@ -1,0 +1,58 @@
+component controlled_reservoir
+% Controlled reservoir
+% A supply of moist air of any size whose state follows signals.
+%
+% Assumptions: any amount of air can enter or leave. It carries no droplets.
+% Equations: p = P and T = S. U is the amount of water vapour, as the quantity that
+% humidity_spec chooses, and G the mass fraction of the trace gas.
+% Mass: supplies or takes whatever flows.
+% Energy: supplies or takes whatever flows.
+
+  parameters
+    humidity_spec = foundation.enum.humidity_spec.relative_humidity;   % What U means
+  end
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:left
+  end
+
+  inputs
+    P = {101325, 'Pa'};   % P:left
+    S = {293.15, 'K'};    % T:left
+    U = 0.5;              % U:left
+    G = 0;                % G:left
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {0.01, 'kg/s'}};     % Mass flow into the reservoir
+    Phi = {value = {0, 'W'}, nominal = {3000, 'W'}};             % Energy flow into the reservoir
+    mdot_w = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of water vapour into it
+    mdot_g = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of the trace gas into it
+    mdot_d = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of droplets into it
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+    mdot_w : A.mdot_w -> *;
+    mdot_g : A.mdot_g -> *;
+    mdot_d : A.mdot_d -> *;
+  end
+
+  equations
+    assert(P > {0, 'Pa'}, 'the signal P must stay above 0 Pa');
+    assert(S > {0, 'K'}, 'the signal S must stay above 0 K');
+    assert(U >= 0, 'the signal U must stay at 0 or above');
+    assert(A.x_w < 1 || humidity_spec ~= foundation.enum.humidity_spec.relative_humidity, ...
+        'the signal U asks for more water vapour than the pressure allows at this temperature');
+    assert(G >= 0 && G <= 1, 'the signal G must stay between 0 and 1');
+    assert(G <= 0 || A.trace_gas_model > 0, ...
+        'the network has no trace gas; choose one with trace_gas_model in moist_air.utilities.properties');
+    A.p == P;
+    A.T == S;
+    A.x_w == foundation.moist_air.specific_humidity(double(humidity_spec), U, U, U, U, ...
+        A.p, A.p_ws, G, A.R_w, (1 - A.own*G)*A.R_a + A.own*G*A.R_g);
+    A.x_g == G;
+    A.r_d == 0;
+  end
+end
