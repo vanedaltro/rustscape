@@ -31,5 +31,5 @@ pub use program::{
     Show, ShowKind, Signal, SignalId, SignalKind, Source, Term, Variable, Watched,
 };
 pub use show::{Value, formats};
-pub use strength::{Drive, NetKind, Strength};
+pub use strength::{Drive, NetKind, Resolution, Strength};
 pub use table::{Entry, Row, Table};

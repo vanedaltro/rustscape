@@ -61,7 +61,7 @@ fn kind(declared: Declared) -> FstVarType {
         Declared::Register => FstVarType::Reg,
         Declared::Integer => FstVarType::Integer,
         Declared::Time => FstVarType::Time,
-        Declared::Real => FstVarType::Real,
+        Declared::Real | Declared::RealNet => FstVarType::Real,
         Declared::RealTime => FstVarType::RealTime,
         Declared::Event => FstVarType::Event,
     }
@@ -98,7 +98,9 @@ impl Header {
             Step::Leave => self.writer.up_scope(),
             Step::Item(item, wave, new) => {
                 let size = match item.declared {
-                    Declared::Real | Declared::RealTime => FstSignalType::real(),
+                    Declared::Real | Declared::RealNet | Declared::RealTime => {
+                        FstSignalType::real()
+                    }
                     _ => FstSignalType::bit_vec(vcd::width(item)),
                 };
                 let known = if *new { None } else { self.ids.get(*wave as usize).copied() };

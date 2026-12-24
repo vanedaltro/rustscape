@@ -98,7 +98,7 @@ impl Check<'_> {
                 SignalKind::Bits(width) => (*width, 1),
                 SignalKind::Array { width, length } => (*width, *length),
                 SignalKind::RealArray(length) => (1, *length),
-                SignalKind::Real | SignalKind::Event => (1, 1),
+                SignalKind::RealNet { .. } | SignalKind::Real | SignalKind::Event => (1, 1),
             };
             self.that((1..=MAX_WIDTH).contains(&width) && length > 0, "size")?;
             elements += u64::from(length) * u64::from(width.div_ceil(64));
@@ -127,6 +127,8 @@ impl Check<'_> {
         for part in parts {
             let width = match &self.program.signals[part.signal as usize].kind {
                 SignalKind::Net { width, .. } | SignalKind::Bits(width) => *width,
+                // A driver of a net gives all bits of the number.
+                SignalKind::RealNet { .. } => 64,
                 SignalKind::Real => 1,
                 _ => 0,
             };

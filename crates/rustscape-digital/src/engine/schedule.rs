@@ -28,7 +28,7 @@ impl Stored {
         match kind {
             SignalKind::Net { width, .. } => Self::Bits(Bits::filled(*width, Bit::Z)),
             SignalKind::Bits(width) => Self::Bits(Bits::unknown(*width)),
-            SignalKind::Real => Self::Real(0.0),
+            SignalKind::Real | SignalKind::RealNet { .. } => Self::Real(0.0),
             SignalKind::Array { width, length } => {
                 Self::Array(Arc::new(vec![Bits::unknown(*width); *length as usize]))
             }

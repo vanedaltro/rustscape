@@ -8,7 +8,7 @@ use rustscape_ir::Origin;
 
 use crate::arithmetic::{Binary, Unary};
 use crate::bits::Bits;
-use crate::strength::{NetKind, Strength};
+use crate::strength::{NetKind, Resolution, Strength};
 use crate::table::Table;
 
 /// The number of a signal in [`Program::signals`].
@@ -81,6 +81,14 @@ pub enum SignalKind {
         delay: Delay,
         /// How long a charge lasts.
         decay: Option<u64>,
+    },
+    /// A net with a real number. A driver gives it all 64 bits of the number,
+    /// or `z` for each of them if it is off.
+    RealNet {
+        /// What several drivers make together.
+        resolution: Resolution,
+        /// How late changes of its drivers arrive.
+        delay: Delay,
     },
     /// A variable with bits.
     Bits(u32),
@@ -399,6 +407,8 @@ pub struct Item {
 pub enum Declared {
     /// A net of some kind.
     Net(NetKind),
+    /// `wreal`: a net with a real number.
+    RealNet,
     /// `reg`
     Register,
     /// `integer`

@@ -66,7 +66,7 @@ fn passes(edge: Edge, before: Bit, after: Bit) -> bool {
 fn size(kind: &SignalKind) -> usize {
     match kind {
         SignalKind::Net { width, .. } | SignalKind::Bits(width) => words(*width),
-        SignalKind::Real | SignalKind::Event => 1,
+        SignalKind::RealNet { .. } | SignalKind::Real | SignalKind::Event => 1,
         SignalKind::Array { width, length } => words(*width) * *length as usize,
         SignalKind::RealArray(length) => *length as usize,
     }

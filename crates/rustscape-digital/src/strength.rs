@@ -79,6 +79,42 @@ pub enum NetKind {
     Charge(Strength),
 }
 
+/// What the drivers of a net with a real number make together. Those that are
+/// off do not count. Without any driver, the net is zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Resolution {
+    /// Only one driver is permitted. If there are several, their sum counts.
+    #[default]
+    Single,
+    /// The sum, as for currents into a node.
+    Sum,
+    /// The mean value, as for equal sources with resistance.
+    Average,
+    /// The smallest value.
+    Minimum,
+    /// The largest value.
+    Maximum,
+}
+
+impl Resolution {
+    /// The value of a net with these drivers.
+    #[must_use]
+    pub fn resolve(self, drivers: impl IntoIterator<Item = f64>) -> f64 {
+        let mut drivers = drivers.into_iter();
+        let Some(first) = drivers.next() else { return 0.0 };
+        match self {
+            Self::Single | Self::Sum => drivers.fold(first, |sum, value| sum + value),
+            Self::Average => {
+                let (sum, count) =
+                    drivers.fold((first, 1.0), |(sum, count), value| (sum + value, count + 1.0));
+                sum / count
+            }
+            Self::Minimum => drivers.fold(first, f64::min),
+            Self::Maximum => drivers.fold(first, f64::max),
+        }
+    }
+}
+
 /// What a driver or net may be: all levels between two. A level is a strength,
 /// negative for zero and positive for one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
