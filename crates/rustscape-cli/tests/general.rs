@@ -128,20 +128,21 @@ fn packages() -> Vec<(String, std::path::PathBuf)> {
     .collect()
 }
 
-/// The command works offline because nothing in it can open a connection.
+/// The command works offline because nothing in it can open a connection. Only
+/// `rustscape package` starts other programs, which fetch packages.
 #[test]
 fn no_dependency_uses_the_network() {
     const SOCKETS: [&str; 6] =
         ["TcpStream", "TcpListener", "UdpSocket", "UnixStream", "UnixListener", "ToSocketAddrs"];
-    fn search(directory: &std::path::Path, found: &mut Vec<String>) {
+    fn search(directory: &std::path::Path, words: &[&str], found: &mut Vec<String>) {
         for entry in std::fs::read_dir(directory).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
-                search(&path, found);
+                search(&path, words, found);
             } else if path.extension().is_some_and(|ending| ending == "rs") {
                 let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
                 let code = text.lines().filter(|line| !line.trim_start().starts_with("//"));
-                for line in code.filter(|line| SOCKETS.iter().any(|name| line.contains(name))) {
+                for line in code.filter(|line| words.iter().any(|name| line.contains(name))) {
                     found.push(format!("{}: {line}", path.display()));
                 }
             }
@@ -155,7 +156,14 @@ fn no_dependency_uses_the_network() {
     }
     let mut found = Vec::new();
     for (_, directory) in &packages {
-        search(&directory.join("src"), &mut found);
+        search(&directory.join("src"), &SOCKETS, &mut found);
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
+    for (name, directory) in packages.iter().filter(|(name, _)| name.starts_with("rustscape")) {
+        search(&directory.join("src"), &["Command::new"], &mut found);
+        // A `git` and a `curl`, and nowhere else anything.
+        let expected = if name == "rustscape-pkg" { 2 } else { 0 };
+        assert_eq!(found.len(), expected, "{name}: {}", found.join("\n"));
+        found.clear();
+    }
 }

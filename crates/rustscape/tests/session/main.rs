@@ -6,6 +6,7 @@ mod analyses;
 mod explain;
 mod functions;
 mod loading;
+mod packages;
 mod profiling;
 mod running;
 mod verilog;

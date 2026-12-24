@@ -171,31 +171,8 @@ mod tests {
         }
     }
 
-    /// Serves one request on this computer.
-    fn serve(answer: &'static [u8]) -> String {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}/pumps.tar.gz", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
-            use std::io::Write;
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0; 4096];
-            let _ = stream.read(&mut request);
-            let _ = stream.write_all(answer);
-        });
-        address
-    }
-
     #[test]
-    fn an_address_is_fetched_and_errors_are_told() {
-        let good = serve(b"HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\nhello");
-        assert_eq!(download(&good).unwrap(), b"hello");
-        let bad = download(&serve(b"HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\n\r\n"));
-        let bad = bad.unwrap_err();
-        assert!(
-            bad.code.as_deref() == Some("cannot-fetch") && bad.message.contains("404"),
-            "{bad}"
-        );
-        // Nobody listens if the network is not allowed.
+    fn an_address_needs_permission() {
         let location = Location::Remote("https://example.org/a.tar.gz".into());
         let error = read(Path::new("."), "a", (&location, None), None, false).unwrap_err();
         assert_eq!(error.code.as_deref(), Some("needs-network"));

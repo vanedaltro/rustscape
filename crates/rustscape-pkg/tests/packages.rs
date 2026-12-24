@@ -274,6 +274,38 @@ fn a_changed_archive_is_refused() {
     assert_eq!(code(&error), "changed-content");
 }
 
+/// Answers one request on this computer and returns the address.
+fn serve(status: &str, body: Vec<u8>) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/valves.tar.gz", listener.local_addr().unwrap());
+    let head = format!("HTTP/1.0 {status}\r\nContent-Length: {}\r\n\r\n", body.len());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0; 4096]);
+        let _ = stream.write_all(&[head.into_bytes(), body].concat());
+    });
+    address
+}
+
+#[test]
+fn an_address_is_fetched_only_with_permission() {
+    let place = Place::new();
+    let need = |address: &str| {
+        place.project(&format!("valves = {{ version = \"1\", archive = \"{address}\" }}\n"))
+    };
+    let network = Install { network: true, ..Install::default() };
+    let project = need(&serve("200 OK", archive(&files("valves", "1.0.0", ""))));
+    assert_eq!(code(&project.install(&Install::default()).unwrap_err()), "needs-network");
+    assert_eq!(versions(&project.install(&network).unwrap().packages), ["valves 1.0.0"]);
+    // From now on it is here.
+    project.install(&Install::default()).unwrap();
+
+    let error = need(&serve("404 Not Found", Vec::new())).install(&network).unwrap_err();
+    assert_eq!(code(&error), "cannot-fetch");
+    assert!(error.message.contains("404"), "{error}");
+}
+
 #[test]
 fn a_changed_file_of_an_installed_package_is_refused() {
     let place = Place::new();

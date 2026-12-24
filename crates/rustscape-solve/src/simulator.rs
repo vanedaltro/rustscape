@@ -1416,12 +1416,8 @@ impl Simulator {
                             continue;
                         }
                     }
-                    let limited = length >= bound.min(self.longest(limit)) || end >= stop;
-                    let culprit = if limited || fixed {
-                        None
-                    } else {
-                        self.step_culprit(end, &values, errors.made)
-                    };
+                    let limited = fixed || end >= stop || length >= bound.min(self.longest(limit));
+                    let culprit = self.step_culprit(limited, end, &values, errors.made);
                     if let Some(shorter) = self.accept(end, values, fixed, 1e3 * smallest)? {
                         length = shorter;
                         continue;
@@ -1458,10 +1454,7 @@ impl Simulator {
                     diverged
                 }
             };
-            let culprit = self.culprit(problem.unknowns.first());
-            if let Some(shared) = &mut self.counts.shared {
-                shared.reject(culprit);
-            }
+            self.count_rejected(&problem);
             if !fixed && end - start <= near.max(smallest) && self.pass_jump(end)? {
                 return Ok(self.state.time);
             }

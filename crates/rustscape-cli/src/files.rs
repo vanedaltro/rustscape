@@ -3,7 +3,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use rustscape::session::Project;
+use rustscape::packages::Project as Packages;
+use rustscape::session::{Project, is_package};
 
 use crate::{Outcome, refuse};
 
@@ -22,6 +23,15 @@ pub fn roots(given: &[OsString]) -> Outcome<Vec<PathBuf>> {
         Project::open(path)?;
     }
     Ok(paths)
+}
+
+/// The directory of the models if a path is a package, or else the path.
+pub fn models(path: &Path) -> Outcome<PathBuf> {
+    if !is_package(path) {
+        return Ok(path.to_owned());
+    }
+    let package = Packages::open(path).map_err(rustscape::session::Error::from)?;
+    Ok(package.models())
 }
 
 /// Whether a file is a program in Verilog-A, which includes what it needs.

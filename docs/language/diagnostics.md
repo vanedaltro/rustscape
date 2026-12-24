@@ -122,7 +122,10 @@ These concern a complete model. The places are the equations and components that
 
 | Code | Meaning |
 |---|---|
+| `conflicting-equations` | The equations cannot hold together at the start, whatever the initial values are; from the [explanation of a start](../debugging.md#why-a-model-does-not-start) |
+| `conflicting-targets` | These initial values cannot all hold, because the listed equations link them; a warning of the same explanation |
 | `contradiction` | An equation contradicts others, whatever the values are |
+| `hard-start` | The equations for the start are not known to conflict, but no values were found; from the same explanation |
 | `invalid-history` | The history of a delay uses a table that ends at its data |
 | `invalid-setting` | A setting of the compiler or solver makes no sense, such as a tolerance of zero |
 | `not-adjustable` | A parameter cannot be changed without building the model again |
@@ -132,6 +135,7 @@ These concern a complete model. The places are the equations and components that
 | `too-few-equations` | Nothing determines some of the variables; often a connection or a reference is missing |
 | `too-many-equations` | Parts of the model have more equations than unknowns; often two ideal sources are in conflict |
 | `unsolvable` | The equations cannot be solved in any order, or no states determine the rest |
+| `undefined-value` | An equation has no value at the start, such as the logarithm of zero; from the same explanation |
 
 ## Runs
 
@@ -190,6 +194,28 @@ These occur while a model is simulated, and name the time.
 | `not-in-memory` | Values were asked for without a copy, but older ones have moved to a file |
 | `nothing-to-record` | The patterns leave no variable to record |
 | `unwritable` | Results cannot be written |
+
+## Packages and their pages
+
+[Packages](../packages.md) are installed by `rustscape package` and described by `rustscape doc`.
+
+| Code | Meaning |
+|---|---|
+| `broken-link` | A page or comment links to something that does not exist |
+| `cannot-fetch` | An archive or repository cannot be read or downloaded |
+| `changed-content` | A package is not what it was when its checksum was written |
+| `failed-example` | An example of a package does not run, or gives another result than it promises |
+| `invalid-lock` | `rustscape.lock` cannot be understood |
+| `invalid-manifest` | `rustscape.toml` has a mistake, or belongs to another package than expected |
+| `needs-network` | A package has to be fetched, but the network was not allowed |
+| `no-version` | No version of a package is in the range that is needed |
+| `not-drawable` | A component has no diagram, for example because it has mistakes |
+| `not-installed` | A package that the project needs is not there yet |
+| `outdated-lock` | `rustscape.lock` does not suit `rustscape.toml` any more |
+| `refused-content` | A package has something that is not allowed, such as a link, or a path that leads out of it |
+| `source-conflict` | Packages take one package from different places |
+| `undocumented` | A public component, port or parameter has no description; a warning |
+| `version-conflict` | No version of a package suits everything that needs it |
 
 ## Other languages
 

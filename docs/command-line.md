@@ -1,29 +1,35 @@
 # The command line
 
-`rustscape` checks, runs and formats models, and recommends settings for steps with a fixed cost. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
+`rustscape` checks, runs, explains and formats models, recommends settings for steps with a fixed cost, and installs and describes packages of models. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
 
 | Command | Does |
 |---|---|
 | `rustscape check [PATH ...]` | Looks for mistakes without simulating |
 | `rustscape run PATH [COMPONENT]` | Simulates a model and writes a table |
+| `rustscape explain PATH [COMPONENT]` | Says [why a model does not start](debugging.md#why-a-model-does-not-start) from the wanted values |
 | `rustscape realtime PATH [COMPONENT]` | Recommends step size and iterations for [steps with a fixed cost](realtime.md) |
 | `rustscape generate PATH [COMPONENT]` | Writes [C source](realtime.md#c-source) for steps with a fixed cost |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
+| `rustscape package install\|update\|list` | Installs and lists the [packages](packages.md) that a project uses |
+| `rustscape doc [DIRECTORY]` | Writes [reference pages](packages.md#reference-pages) for a package |
+| `rustscape diagram PATH [COMPONENT]` | Draws the parts and connections of a component [as SVG](packages.md#diagrams) |
 
 A path is a model file or a directory. A directory is the root of the names in it: with `rustscape run models pumps.gear`, the model is in `models/pumps/gear.scape`. Definitions elsewhere are found with `--library DIRECTORY`.
 
-Except for `fmt`, the commands also take files in [Verilog-A](language/verilog-a.md), which end in `.va`. Each is a program of its own. `COMPONENT` is then a module, `--library` a directory for included files, and what the program displays in `run` goes to standard error.
+If a path lies in a directory with `rustscape.toml`, the packages that this file names can be used as well, once they are installed. The directory itself stands for the models in it.
+
+Except for `fmt`, `doc` and `diagram`, the commands for models also take files in [Verilog-A](language/verilog-a.md), which end in `.va`. Each is a program of its own. `COMPONENT` is then a module, `--library` a directory for included files, and what the program displays in `run` goes to standard error.
 
 Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`, also several times. Then components can use them, and `COMPONENT` can be a module. `--discipline NAME=DOMAIN` names the domain for a discipline that has none of its own. [Both languages in one project](language/verilog-a.md#both-languages-in-one-project) has the rules.
 
-The command never uses the network. Programs can do the same with the same options from [several languages](bindings.md).
+Only `rustscape package install` and `update` use the network, and only if a package is on it; `--offline` prevents that. Programs can do the same with the same options from [several languages](bindings.md).
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
 | 2 | The command could not do its work: wrong arguments, a missing file, or an output that cannot be written |
 
 With code 2, the reason is on standard error.
@@ -33,11 +39,15 @@ With code 2, the reason is on standard error.
 | | Standard output | Standard error |
 |---|---|---|
 | `check` | What was found | The number of files and mistakes |
-| `run` | The table, as CSV | Errors and warnings; the tables of `--summary` and `--energy` |
-| `run --output FILE` | The tables of `--summary` and `--energy` | Errors and warnings |
+| `run` | The table, as CSV | Errors and warnings; the tables of `--summary`, `--energy` and [`--profile`](debugging.md#where-the-time-goes) |
+| `run --output FILE` | The same tables | Errors and warnings |
+| `explain` | The explanation | Mistakes that prevent any run |
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `generate` | The files that were written | Errors and warnings |
 | `fmt` | The files that were changed, or would be with `--check` | Errors |
+| `package` | The packages with versions and sources | Errors; packages with native code |
+| `doc` | The number of files, or with `--check` those not up to date | Errors, warnings and links to the web |
+| `diagram` | The picture, without `--output` | Errors |
 
 If a run fails, the results up to that moment are written. It is no error if the reader of standard output stops early, as with `| head`.
 

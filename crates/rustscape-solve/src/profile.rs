@@ -22,6 +22,7 @@ use std::fmt;
 use rustscape_compile::SymbolId;
 
 use crate::count::{Counted, EventSource, component};
+use crate::plan::Diverged;
 use crate::simulator::Simulator;
 
 /// Whom a count belongs to.
@@ -226,11 +227,25 @@ impl Simulator {
         symbol.map(|id| Culprit::Variable(system.symbol(*id).variable.index()))
     }
 
-    /// Whom a step belongs to that no limit has cut short. `values` are its
+    /// Notes a step that was thrown away.
+    pub(crate) fn count_rejected(&mut self, problem: &Diverged) {
+        let culprit = self.culprit(problem.unknowns.first());
+        if let Some(shared) = &mut self.counts.shared {
+            shared.reject(culprit);
+        }
+    }
+
+    /// Whom a step belongs to unless a limit has cut it short. `values` are its
     /// result, which is not part of the history yet, and `error` is the part
     /// of the allowed error that it made.
-    pub(crate) fn step_culprit(&self, end: f64, values: &[f64], error: f64) -> Option<Culprit> {
-        let shared = self.counts.shared.as_ref()?;
+    pub(crate) fn step_culprit(
+        &self,
+        limited: bool,
+        end: f64,
+        values: &[f64],
+        error: f64,
+    ) -> Option<Culprit> {
+        let shared = self.counts.shared.as_ref().filter(|_| !limited)?;
         // Twice the length would do as well, so the length still recovers.
         let power = i32::try_from(self.state.order + 1).unwrap_or(i32::MAX);
         let easy = self.state.hold == 0 && 2.0 * error < 0.5_f64.powi(power);

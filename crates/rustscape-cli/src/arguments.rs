@@ -183,7 +183,8 @@ pub fn overview(commands: &[&Command]) -> String {
     }
     text.push_str(
         "\noptions:\n  -h, --help     show this text\n  -V, --version  show the version\n\n\
-         `rustscape COMMAND --help` describes a command. No command uses the network.\n\n",
+         `rustscape COMMAND --help` describes a command. Only `rustscape package` uses the\n\
+         network, to fetch packages.\n\n",
     );
     text.push_str(EXIT_CODES);
     text

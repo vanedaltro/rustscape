@@ -36,6 +36,8 @@ impl CompileOptions {
 
 /// How to run a model and what to record. The names and defaults are those of
 /// `rustscape run`; all times are in seconds.
+// Each is a choice of its own, as on the command line.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {
     /// How long a complete run is.
