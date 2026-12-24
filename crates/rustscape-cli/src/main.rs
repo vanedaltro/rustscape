@@ -36,6 +36,13 @@ fn refuse<T>(reason: impl Into<String>) -> Outcome<T> {
     Err(Refusal(reason.into()))
 }
 
+/// What the engine says about a wrong path or option.
+impl From<rustscape::session::Error> for Refusal {
+    fn from(error: rustscape::session::Error) -> Self {
+        Self(error.message().to_owned())
+    }
+}
+
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 

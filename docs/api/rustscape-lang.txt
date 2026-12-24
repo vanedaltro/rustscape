@@ -1,0 +1,1493 @@
+#[non_exhaustive] pub enum rustscape_lang::syntax::ErrorCode
+#[non_exhaustive] pub enum rustscape_lang::syntax::SyntaxKind
+impl core::clone::Clone for rustscape_lang::syntax::ErrorCode
+impl core::clone::Clone for rustscape_lang::syntax::FormatError
+impl core::clone::Clone for rustscape_lang::syntax::Parse
+impl core::clone::Clone for rustscape_lang::syntax::Profile
+impl core::clone::Clone for rustscape_lang::syntax::Span
+impl core::clone::Clone for rustscape_lang::syntax::SyntaxError
+impl core::clone::Clone for rustscape_lang::syntax::SyntaxKind
+impl core::clone::Clone for rustscape_lang::syntax::SyntaxTree
+impl core::clone::Clone for rustscape_lang::syntax::Token
+impl core::clone::Clone for rustscape_lang::syntax::ast::Annotation
+impl core::clone::Clone for rustscape_lang::syntax::ast::Argument
+impl core::clone::Clone for rustscape_lang::syntax::ast::Assert
+impl core::clone::Clone for rustscape_lang::syntax::ast::Assignment
+impl core::clone::Clone for rustscape_lang::syntax::ast::Attribute
+impl core::clone::Clone for rustscape_lang::syntax::ast::Base
+impl core::clone::Clone for rustscape_lang::syntax::ast::BinaryOperator
+impl core::clone::Clone for rustscape_lang::syntax::ast::Branch
+impl core::clone::Clone for rustscape_lang::syntax::ast::Comment
+impl core::clone::Clone for rustscape_lang::syntax::ast::Component
+impl core::clone::Clone for rustscape_lang::syntax::ast::Connect
+impl core::clone::Clone for rustscape_lang::syntax::ast::Definition
+impl core::clone::Clone for rustscape_lang::syntax::ast::Domain
+impl core::clone::Clone for rustscape_lang::syntax::ast::Edition
+impl core::clone::Clone for rustscape_lang::syntax::ast::Enumeration
+impl core::clone::Clone for rustscape_lang::syntax::ast::EnumerationMember
+impl core::clone::Clone for rustscape_lang::syntax::ast::Equation
+impl core::clone::Clone for rustscape_lang::syntax::ast::Expr
+impl core::clone::Clone for rustscape_lang::syntax::ast::ExprKind
+impl core::clone::Clone for rustscape_lang::syntax::ast::File
+impl core::clone::Clone for rustscape_lang::syntax::ast::ForSection
+impl core::clone::Clone for rustscape_lang::syntax::ast::ForStatement
+impl core::clone::Clone for rustscape_lang::syntax::ast::Function
+impl core::clone::Clone for rustscape_lang::syntax::ast::Import
+impl core::clone::Clone for rustscape_lang::syntax::ast::InitialMode
+impl core::clone::Clone for rustscape_lang::syntax::ast::Member
+impl core::clone::Clone for rustscape_lang::syntax::ast::MemberClass
+impl core::clone::Clone for rustscape_lang::syntax::ast::MemberSection
+impl core::clone::Clone for rustscape_lang::syntax::ast::Mode
+impl core::clone::Clone for rustscape_lang::syntax::ast::ModeChart
+impl core::clone::Clone for rustscape_lang::syntax::ast::Name
+impl core::clone::Clone for rustscape_lang::syntax::ast::Path
+impl core::clone::Clone for rustscape_lang::syntax::ast::Section
+impl core::clone::Clone for rustscape_lang::syntax::ast::Statement
+impl core::clone::Clone for rustscape_lang::syntax::ast::Target
+impl core::clone::Clone for rustscape_lang::syntax::ast::Transition
+impl core::clone::Clone for rustscape_lang::syntax::ast::UnaryOperator
+impl core::clone::Clone for rustscape_lang::syntax::ast::When
+impl core::clone::Clone for rustscape_lang::syntax::ast::WhenClause
+impl core::clone::Clone for rustscape_lang::value::BinaryOperator
+impl core::clone::Clone for rustscape_lang::value::Function
+impl core::clone::Clone for rustscape_lang::value::Group
+impl core::clone::Clone for rustscape_lang::value::Index
+impl core::clone::Clone for rustscape_lang::value::Lowering
+impl core::clone::Clone for rustscape_lang::value::Measure
+impl core::clone::Clone for rustscape_lang::value::Member
+impl core::clone::Clone for rustscape_lang::value::Problem
+impl core::clone::Clone for rustscape_lang::value::Quantity
+impl core::clone::Clone for rustscape_lang::value::TimeOperator
+impl core::clone::Clone for rustscape_lang::value::UnaryOperator
+impl core::clone::Clone for rustscape_lang::value::UnitRule
+impl core::clone::Clone for rustscape_lang::value::Value
+impl core::clone::Clone for rustscape_lang::value::Varying
+impl core::cmp::Eq for rustscape_lang::syntax::ErrorCode
+impl core::cmp::Eq for rustscape_lang::syntax::FormatError
+impl core::cmp::Eq for rustscape_lang::syntax::Profile
+impl core::cmp::Eq for rustscape_lang::syntax::Span
+impl core::cmp::Eq for rustscape_lang::syntax::SyntaxError
+impl core::cmp::Eq for rustscape_lang::syntax::SyntaxKind
+impl core::cmp::Eq for rustscape_lang::syntax::SyntaxTree
+impl core::cmp::Eq for rustscape_lang::syntax::Token
+impl core::cmp::Eq for rustscape_lang::syntax::ast::BinaryOperator
+impl core::cmp::Eq for rustscape_lang::syntax::ast::Comment
+impl core::cmp::Eq for rustscape_lang::syntax::ast::Edition
+impl core::cmp::Eq for rustscape_lang::syntax::ast::Import
+impl core::cmp::Eq for rustscape_lang::syntax::ast::MemberClass
+impl core::cmp::Eq for rustscape_lang::syntax::ast::Name
+impl core::cmp::Eq for rustscape_lang::syntax::ast::Path
+impl core::cmp::Eq for rustscape_lang::syntax::ast::UnaryOperator
+impl core::cmp::Eq for rustscape_lang::value::BinaryOperator
+impl core::cmp::Eq for rustscape_lang::value::Group
+impl core::cmp::Eq for rustscape_lang::value::Lowering
+impl core::cmp::Eq for rustscape_lang::value::Member
+impl core::cmp::Eq for rustscape_lang::value::Problem
+impl core::cmp::Eq for rustscape_lang::value::TimeOperator
+impl core::cmp::Eq for rustscape_lang::value::UnaryOperator
+impl core::cmp::Eq for rustscape_lang::value::UnitRule
+impl core::cmp::Eq for rustscape_lang::value::Varying
+impl core::cmp::PartialEq for rustscape_lang::syntax::ErrorCode
+impl core::cmp::PartialEq for rustscape_lang::syntax::FormatError
+impl core::cmp::PartialEq for rustscape_lang::syntax::Profile
+impl core::cmp::PartialEq for rustscape_lang::syntax::Span
+impl core::cmp::PartialEq for rustscape_lang::syntax::SyntaxError
+impl core::cmp::PartialEq for rustscape_lang::syntax::SyntaxKind
+impl core::cmp::PartialEq for rustscape_lang::syntax::SyntaxTree
+impl core::cmp::PartialEq for rustscape_lang::syntax::Token
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Annotation
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Argument
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Assert
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Assignment
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Attribute
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Base
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::BinaryOperator
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Branch
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Comment
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Component
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Connect
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Definition
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Domain
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Edition
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Enumeration
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::EnumerationMember
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Equation
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Expr
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::ExprKind
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::File
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::ForSection
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::ForStatement
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Function
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Import
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::InitialMode
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Member
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::MemberClass
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::MemberSection
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Mode
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::ModeChart
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Name
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Path
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Section
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Statement
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Target
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Transition
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::UnaryOperator
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::When
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::WhenClause
+impl core::cmp::PartialEq for rustscape_lang::value::BinaryOperator
+impl core::cmp::PartialEq for rustscape_lang::value::Group
+impl core::cmp::PartialEq for rustscape_lang::value::Index
+impl core::cmp::PartialEq for rustscape_lang::value::Lowering
+impl core::cmp::PartialEq for rustscape_lang::value::Measure
+impl core::cmp::PartialEq for rustscape_lang::value::Member
+impl core::cmp::PartialEq for rustscape_lang::value::Problem
+impl core::cmp::PartialEq for rustscape_lang::value::Quantity
+impl core::cmp::PartialEq for rustscape_lang::value::TimeOperator
+impl core::cmp::PartialEq for rustscape_lang::value::UnaryOperator
+impl core::cmp::PartialEq for rustscape_lang::value::UnitRule
+impl core::cmp::PartialEq for rustscape_lang::value::Value
+impl core::cmp::PartialEq for rustscape_lang::value::Varying
+impl core::convert::From<bool> for rustscape_lang::value::Value
+impl core::convert::From<f64> for rustscape_lang::value::Value
+impl core::convert::From<rustscape_lang::value::Member> for rustscape_lang::value::Value
+impl core::convert::From<rustscape_lang::value::Problem> for rustscape_ir::diagnostic::Diagnostic
+impl core::default::Default for rustscape_lang::model::Project
+impl core::default::Default for rustscape_lang::syntax::Span
+impl core::error::Error for rustscape_lang::syntax::FormatError
+impl core::error::Error for rustscape_lang::value::Problem
+impl core::fmt::Debug for rustscape_lang::model::Project
+impl core::fmt::Debug for rustscape_lang::syntax::ErrorCode
+impl core::fmt::Debug for rustscape_lang::syntax::FormatError
+impl core::fmt::Debug for rustscape_lang::syntax::Parse
+impl core::fmt::Debug for rustscape_lang::syntax::Profile
+impl core::fmt::Debug for rustscape_lang::syntax::Span
+impl core::fmt::Debug for rustscape_lang::syntax::SyntaxError
+impl core::fmt::Debug for rustscape_lang::syntax::SyntaxKind
+impl core::fmt::Debug for rustscape_lang::syntax::SyntaxNode<'_>
+impl core::fmt::Debug for rustscape_lang::syntax::SyntaxToken<'_>
+impl core::fmt::Debug for rustscape_lang::syntax::SyntaxTree
+impl core::fmt::Debug for rustscape_lang::syntax::Token
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Annotation
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Argument
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Assert
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Assignment
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Attribute
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Base
+impl core::fmt::Debug for rustscape_lang::syntax::ast::BinaryOperator
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Branch
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Comment
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Component
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Connect
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Definition
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Domain
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Edition
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Enumeration
+impl core::fmt::Debug for rustscape_lang::syntax::ast::EnumerationMember
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Equation
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Expr
+impl core::fmt::Debug for rustscape_lang::syntax::ast::ExprKind
+impl core::fmt::Debug for rustscape_lang::syntax::ast::File
+impl core::fmt::Debug for rustscape_lang::syntax::ast::ForSection
+impl core::fmt::Debug for rustscape_lang::syntax::ast::ForStatement
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Function
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Import
+impl core::fmt::Debug for rustscape_lang::syntax::ast::InitialMode
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Member
+impl core::fmt::Debug for rustscape_lang::syntax::ast::MemberClass
+impl core::fmt::Debug for rustscape_lang::syntax::ast::MemberSection
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Mode
+impl core::fmt::Debug for rustscape_lang::syntax::ast::ModeChart
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Name
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Path
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Section
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Statement
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Target
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Transition
+impl core::fmt::Debug for rustscape_lang::syntax::ast::UnaryOperator
+impl core::fmt::Debug for rustscape_lang::syntax::ast::When
+impl core::fmt::Debug for rustscape_lang::syntax::ast::WhenClause
+impl core::fmt::Debug for rustscape_lang::value::BinaryOperator
+impl core::fmt::Debug for rustscape_lang::value::Function
+impl core::fmt::Debug for rustscape_lang::value::Group
+impl core::fmt::Debug for rustscape_lang::value::Index
+impl core::fmt::Debug for rustscape_lang::value::Lowering
+impl core::fmt::Debug for rustscape_lang::value::Measure
+impl core::fmt::Debug for rustscape_lang::value::Member
+impl core::fmt::Debug for rustscape_lang::value::Problem
+impl core::fmt::Debug for rustscape_lang::value::Quantity
+impl core::fmt::Debug for rustscape_lang::value::TimeOperator
+impl core::fmt::Debug for rustscape_lang::value::UnaryOperator
+impl core::fmt::Debug for rustscape_lang::value::UnitRule
+impl core::fmt::Debug for rustscape_lang::value::Value
+impl core::fmt::Debug for rustscape_lang::value::Varying
+impl core::fmt::Display for rustscape_lang::syntax::ErrorCode
+impl core::fmt::Display for rustscape_lang::syntax::FormatError
+impl core::fmt::Display for rustscape_lang::syntax::SyntaxNode<'_>
+impl core::fmt::Display for rustscape_lang::syntax::SyntaxTree
+impl core::fmt::Display for rustscape_lang::value::Measure
+impl core::fmt::Display for rustscape_lang::value::Problem
+impl core::hash::Hash for rustscape_lang::syntax::ErrorCode
+impl core::hash::Hash for rustscape_lang::syntax::Profile
+impl core::hash::Hash for rustscape_lang::syntax::Span
+impl core::hash::Hash for rustscape_lang::syntax::SyntaxKind
+impl core::hash::Hash for rustscape_lang::syntax::ast::BinaryOperator
+impl core::hash::Hash for rustscape_lang::syntax::ast::MemberClass
+impl core::hash::Hash for rustscape_lang::syntax::ast::UnaryOperator
+impl core::marker::Copy for rustscape_lang::syntax::ErrorCode
+impl core::marker::Copy for rustscape_lang::syntax::Profile
+impl core::marker::Copy for rustscape_lang::syntax::Span
+impl core::marker::Copy for rustscape_lang::syntax::SyntaxKind
+impl core::marker::Copy for rustscape_lang::syntax::Token
+impl core::marker::Copy for rustscape_lang::syntax::ast::BinaryOperator
+impl core::marker::Copy for rustscape_lang::syntax::ast::MemberClass
+impl core::marker::Copy for rustscape_lang::syntax::ast::UnaryOperator
+impl core::marker::Copy for rustscape_lang::value::BinaryOperator
+impl core::marker::Copy for rustscape_lang::value::Function
+impl core::marker::Copy for rustscape_lang::value::Group
+impl core::marker::Copy for rustscape_lang::value::Lowering
+impl core::marker::Copy for rustscape_lang::value::TimeOperator
+impl core::marker::Copy for rustscape_lang::value::UnaryOperator
+impl core::marker::Copy for rustscape_lang::value::UnitRule
+impl core::marker::Copy for rustscape_lang::value::Varying
+impl core::marker::Send for rustscape_lang::model::Project
+impl core::marker::Send for rustscape_lang::syntax::ErrorCode
+impl core::marker::Send for rustscape_lang::syntax::FormatError
+impl core::marker::Send for rustscape_lang::syntax::Parse
+impl core::marker::Send for rustscape_lang::syntax::Profile
+impl core::marker::Send for rustscape_lang::syntax::Span
+impl core::marker::Send for rustscape_lang::syntax::SyntaxError
+impl core::marker::Send for rustscape_lang::syntax::SyntaxKind
+impl core::marker::Send for rustscape_lang::syntax::SyntaxTree
+impl core::marker::Send for rustscape_lang::syntax::Token
+impl core::marker::Send for rustscape_lang::syntax::ast::Annotation
+impl core::marker::Send for rustscape_lang::syntax::ast::Argument
+impl core::marker::Send for rustscape_lang::syntax::ast::Assert
+impl core::marker::Send for rustscape_lang::syntax::ast::Assignment
+impl core::marker::Send for rustscape_lang::syntax::ast::Attribute
+impl core::marker::Send for rustscape_lang::syntax::ast::Base
+impl core::marker::Send for rustscape_lang::syntax::ast::BinaryOperator
+impl core::marker::Send for rustscape_lang::syntax::ast::Branch
+impl core::marker::Send for rustscape_lang::syntax::ast::Comment
+impl core::marker::Send for rustscape_lang::syntax::ast::Component
+impl core::marker::Send for rustscape_lang::syntax::ast::Connect
+impl core::marker::Send for rustscape_lang::syntax::ast::Definition
+impl core::marker::Send for rustscape_lang::syntax::ast::Domain
+impl core::marker::Send for rustscape_lang::syntax::ast::Edition
+impl core::marker::Send for rustscape_lang::syntax::ast::Enumeration
+impl core::marker::Send for rustscape_lang::syntax::ast::EnumerationMember
+impl core::marker::Send for rustscape_lang::syntax::ast::Equation
+impl core::marker::Send for rustscape_lang::syntax::ast::Expr
+impl core::marker::Send for rustscape_lang::syntax::ast::ExprKind
+impl core::marker::Send for rustscape_lang::syntax::ast::File
+impl core::marker::Send for rustscape_lang::syntax::ast::ForSection
+impl core::marker::Send for rustscape_lang::syntax::ast::ForStatement
+impl core::marker::Send for rustscape_lang::syntax::ast::Function
+impl core::marker::Send for rustscape_lang::syntax::ast::Import
+impl core::marker::Send for rustscape_lang::syntax::ast::InitialMode
+impl core::marker::Send for rustscape_lang::syntax::ast::Member
+impl core::marker::Send for rustscape_lang::syntax::ast::MemberClass
+impl core::marker::Send for rustscape_lang::syntax::ast::MemberSection
+impl core::marker::Send for rustscape_lang::syntax::ast::Mode
+impl core::marker::Send for rustscape_lang::syntax::ast::ModeChart
+impl core::marker::Send for rustscape_lang::syntax::ast::Name
+impl core::marker::Send for rustscape_lang::syntax::ast::Path
+impl core::marker::Send for rustscape_lang::syntax::ast::Section
+impl core::marker::Send for rustscape_lang::syntax::ast::Statement
+impl core::marker::Send for rustscape_lang::syntax::ast::Target
+impl core::marker::Send for rustscape_lang::syntax::ast::Transition
+impl core::marker::Send for rustscape_lang::syntax::ast::UnaryOperator
+impl core::marker::Send for rustscape_lang::syntax::ast::When
+impl core::marker::Send for rustscape_lang::syntax::ast::WhenClause
+impl core::marker::Send for rustscape_lang::value::BinaryOperator
+impl core::marker::Send for rustscape_lang::value::Function
+impl core::marker::Send for rustscape_lang::value::Group
+impl core::marker::Send for rustscape_lang::value::Index
+impl core::marker::Send for rustscape_lang::value::Lowering
+impl core::marker::Send for rustscape_lang::value::Measure
+impl core::marker::Send for rustscape_lang::value::Member
+impl core::marker::Send for rustscape_lang::value::Problem
+impl core::marker::Send for rustscape_lang::value::Quantity
+impl core::marker::Send for rustscape_lang::value::TimeOperator
+impl core::marker::Send for rustscape_lang::value::UnaryOperator
+impl core::marker::Send for rustscape_lang::value::UnitRule
+impl core::marker::Send for rustscape_lang::value::Value
+impl core::marker::Send for rustscape_lang::value::Varying
+impl core::marker::Sync for rustscape_lang::model::Project
+impl core::marker::Sync for rustscape_lang::syntax::ErrorCode
+impl core::marker::Sync for rustscape_lang::syntax::FormatError
+impl core::marker::Sync for rustscape_lang::syntax::Parse
+impl core::marker::Sync for rustscape_lang::syntax::Profile
+impl core::marker::Sync for rustscape_lang::syntax::Span
+impl core::marker::Sync for rustscape_lang::syntax::SyntaxError
+impl core::marker::Sync for rustscape_lang::syntax::SyntaxKind
+impl core::marker::Sync for rustscape_lang::syntax::SyntaxTree
+impl core::marker::Sync for rustscape_lang::syntax::Token
+impl core::marker::Sync for rustscape_lang::syntax::ast::Annotation
+impl core::marker::Sync for rustscape_lang::syntax::ast::Argument
+impl core::marker::Sync for rustscape_lang::syntax::ast::Assert
+impl core::marker::Sync for rustscape_lang::syntax::ast::Assignment
+impl core::marker::Sync for rustscape_lang::syntax::ast::Attribute
+impl core::marker::Sync for rustscape_lang::syntax::ast::Base
+impl core::marker::Sync for rustscape_lang::syntax::ast::BinaryOperator
+impl core::marker::Sync for rustscape_lang::syntax::ast::Branch
+impl core::marker::Sync for rustscape_lang::syntax::ast::Comment
+impl core::marker::Sync for rustscape_lang::syntax::ast::Component
+impl core::marker::Sync for rustscape_lang::syntax::ast::Connect
+impl core::marker::Sync for rustscape_lang::syntax::ast::Definition
+impl core::marker::Sync for rustscape_lang::syntax::ast::Domain
+impl core::marker::Sync for rustscape_lang::syntax::ast::Edition
+impl core::marker::Sync for rustscape_lang::syntax::ast::Enumeration
+impl core::marker::Sync for rustscape_lang::syntax::ast::EnumerationMember
+impl core::marker::Sync for rustscape_lang::syntax::ast::Equation
+impl core::marker::Sync for rustscape_lang::syntax::ast::Expr
+impl core::marker::Sync for rustscape_lang::syntax::ast::ExprKind
+impl core::marker::Sync for rustscape_lang::syntax::ast::File
+impl core::marker::Sync for rustscape_lang::syntax::ast::ForSection
+impl core::marker::Sync for rustscape_lang::syntax::ast::ForStatement
+impl core::marker::Sync for rustscape_lang::syntax::ast::Function
+impl core::marker::Sync for rustscape_lang::syntax::ast::Import
+impl core::marker::Sync for rustscape_lang::syntax::ast::InitialMode
+impl core::marker::Sync for rustscape_lang::syntax::ast::Member
+impl core::marker::Sync for rustscape_lang::syntax::ast::MemberClass
+impl core::marker::Sync for rustscape_lang::syntax::ast::MemberSection
+impl core::marker::Sync for rustscape_lang::syntax::ast::Mode
+impl core::marker::Sync for rustscape_lang::syntax::ast::ModeChart
+impl core::marker::Sync for rustscape_lang::syntax::ast::Name
+impl core::marker::Sync for rustscape_lang::syntax::ast::Path
+impl core::marker::Sync for rustscape_lang::syntax::ast::Section
+impl core::marker::Sync for rustscape_lang::syntax::ast::Statement
+impl core::marker::Sync for rustscape_lang::syntax::ast::Target
+impl core::marker::Sync for rustscape_lang::syntax::ast::Transition
+impl core::marker::Sync for rustscape_lang::syntax::ast::UnaryOperator
+impl core::marker::Sync for rustscape_lang::syntax::ast::When
+impl core::marker::Sync for rustscape_lang::syntax::ast::WhenClause
+impl core::marker::Sync for rustscape_lang::value::BinaryOperator
+impl core::marker::Sync for rustscape_lang::value::Function
+impl core::marker::Sync for rustscape_lang::value::Group
+impl core::marker::Sync for rustscape_lang::value::Index
+impl core::marker::Sync for rustscape_lang::value::Lowering
+impl core::marker::Sync for rustscape_lang::value::Measure
+impl core::marker::Sync for rustscape_lang::value::Member
+impl core::marker::Sync for rustscape_lang::value::Problem
+impl core::marker::Sync for rustscape_lang::value::Quantity
+impl core::marker::Sync for rustscape_lang::value::TimeOperator
+impl core::marker::Sync for rustscape_lang::value::UnaryOperator
+impl core::marker::Sync for rustscape_lang::value::UnitRule
+impl core::marker::Sync for rustscape_lang::value::Value
+impl core::marker::Sync for rustscape_lang::value::Varying
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Project
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ErrorCode
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::FormatError
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::Parse
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::Profile
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::Span
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::SyntaxError
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::SyntaxKind
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::SyntaxTree
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::Token
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Annotation
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Argument
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Assert
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Assignment
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Attribute
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Base
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::BinaryOperator
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Branch
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Comment
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Component
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Connect
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Definition
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Domain
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Edition
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Enumeration
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::EnumerationMember
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Equation
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Expr
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::ExprKind
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::File
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::ForSection
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::ForStatement
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Function
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Import
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::InitialMode
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Member
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::MemberClass
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::MemberSection
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Mode
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::ModeChart
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Name
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Path
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Section
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Statement
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Target
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Transition
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::UnaryOperator
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::When
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::WhenClause
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::BinaryOperator
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Function
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Group
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Index
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Lowering
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Measure
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Member
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Problem
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Quantity
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::TimeOperator
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::UnaryOperator
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::UnitRule
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Value
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Varying
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Project
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ErrorCode
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::FormatError
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::Parse
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::Profile
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::Span
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::SyntaxError
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::SyntaxKind
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::SyntaxTree
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::Token
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Annotation
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Argument
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Assert
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Assignment
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Attribute
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Base
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::BinaryOperator
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Branch
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Comment
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Component
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Connect
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Definition
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Domain
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Edition
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Enumeration
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::EnumerationMember
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Equation
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Expr
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::ExprKind
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::File
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::ForSection
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::ForStatement
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Function
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Import
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::InitialMode
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Member
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::MemberClass
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::MemberSection
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Mode
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::ModeChart
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Name
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Path
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Section
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Statement
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Target
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Transition
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::UnaryOperator
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::When
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::WhenClause
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::BinaryOperator
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Function
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Group
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Index
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Lowering
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Measure
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Member
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Problem
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Quantity
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::TimeOperator
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::UnaryOperator
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::UnitRule
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Value
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Varying
+impl rustscape_lang::model::Project
+impl rustscape_lang::syntax::ErrorCode
+impl rustscape_lang::syntax::Parse
+impl rustscape_lang::syntax::Profile
+impl rustscape_lang::syntax::Span
+impl rustscape_lang::syntax::SyntaxKind
+impl rustscape_lang::syntax::SyntaxTree
+impl rustscape_lang::syntax::ast::Assert
+impl rustscape_lang::syntax::ast::BinaryOperator
+impl rustscape_lang::syntax::ast::Definition
+impl rustscape_lang::syntax::ast::Expr
+impl rustscape_lang::syntax::ast::Path
+impl rustscape_lang::value::BinaryOperator
+impl rustscape_lang::value::Evaluator<'_>
+impl rustscape_lang::value::Function
+impl rustscape_lang::value::Measure
+impl rustscape_lang::value::Problem
+impl rustscape_lang::value::Quantity
+impl rustscape_lang::value::Value
+impl<'a> core::fmt::Debug for rustscape_lang::value::Evaluator<'a>
+impl<'a> core::marker::Forget for rustscape_lang::value::Evaluator<'a>
+impl<'a> core::marker::Freeze for rustscape_lang::value::Evaluator<'a>
+impl<'a> core::marker::Move for rustscape_lang::value::Evaluator<'a>
+impl<'a> core::marker::Send for rustscape_lang::value::Evaluator<'a>
+impl<'a> core::marker::Sync for rustscape_lang::value::Evaluator<'a>
+impl<'a> core::marker::Unpin for rustscape_lang::value::Evaluator<'a>
+impl<'a> core::marker::UnsafeUnpin for rustscape_lang::value::Evaluator<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Evaluator<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Evaluator<'a>
+impl<'a> rustscape_lang::value::Evaluator<'a>
+impl<'t> core::clone::Clone for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::clone::Clone for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::clone::Clone for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::fmt::Debug for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::marker::Copy for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::marker::Copy for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::marker::Copy for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::marker::Forget for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::marker::Forget for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::marker::Forget for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::marker::Freeze for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::marker::Freeze for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::marker::Freeze for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::marker::Move for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::marker::Move for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::marker::Move for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::marker::Send for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::marker::Send for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::marker::Send for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::marker::Sync for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::marker::Sync for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::marker::Sync for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::marker::Unpin for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::marker::Unpin for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::marker::Unpin for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::marker::UnsafeUnpin for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::marker::UnsafeUnpin for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::marker::UnsafeUnpin for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::SyntaxToken<'t>
+impl<'t> rustscape_lang::syntax::SyntaxElement<'t>
+impl<'t> rustscape_lang::syntax::SyntaxNode<'t>
+impl<'t> rustscape_lang::syntax::SyntaxToken<'t>
+impl<T: core::clone::Clone> core::clone::Clone for rustscape_lang::syntax::ast::Block<T>
+impl<T: core::clone::Clone> core::clone::Clone for rustscape_lang::syntax::ast::Clause<T>
+impl<T: core::clone::Clone> core::clone::Clone for rustscape_lang::syntax::ast::Conditional<T>
+impl<T: core::clone::Clone> core::clone::Clone for rustscape_lang::syntax::ast::Let<T>
+impl<T: core::clone::Clone> core::clone::Clone for rustscape_lang::value::Array<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for rustscape_lang::syntax::ast::Block<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for rustscape_lang::syntax::ast::Clause<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for rustscape_lang::syntax::ast::Conditional<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for rustscape_lang::syntax::ast::Let<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for rustscape_lang::value::Array<T>
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for rustscape_lang::syntax::ast::Block<T>
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for rustscape_lang::syntax::ast::Clause<T>
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for rustscape_lang::syntax::ast::Conditional<T>
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for rustscape_lang::syntax::ast::Let<T>
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for rustscape_lang::value::Array<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for rustscape_lang::syntax::ast::Block<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for rustscape_lang::syntax::ast::Clause<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for rustscape_lang::syntax::ast::Conditional<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for rustscape_lang::syntax::ast::Let<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for rustscape_lang::value::Array<T>
+impl<T> core::marker::Forget for rustscape_lang::syntax::ast::Block<T>
+impl<T> core::marker::Forget for rustscape_lang::syntax::ast::Clause<T>
+impl<T> core::marker::Forget for rustscape_lang::syntax::ast::Conditional<T>
+impl<T> core::marker::Forget for rustscape_lang::syntax::ast::Let<T>
+impl<T> core::marker::Forget for rustscape_lang::value::Array<T>
+impl<T> core::marker::Freeze for rustscape_lang::syntax::ast::Block<T>
+impl<T> core::marker::Freeze for rustscape_lang::syntax::ast::Clause<T>
+impl<T> core::marker::Freeze for rustscape_lang::syntax::ast::Conditional<T>
+impl<T> core::marker::Freeze for rustscape_lang::syntax::ast::Let<T>
+impl<T> core::marker::Freeze for rustscape_lang::value::Array<T>
+impl<T> core::marker::Move for rustscape_lang::syntax::ast::Block<T>
+impl<T> core::marker::Move for rustscape_lang::syntax::ast::Clause<T>
+impl<T> core::marker::Move for rustscape_lang::syntax::ast::Conditional<T>
+impl<T> core::marker::Move for rustscape_lang::syntax::ast::Let<T>
+impl<T> core::marker::Move for rustscape_lang::value::Array<T>
+impl<T> core::marker::Send for rustscape_lang::syntax::ast::Block<T> where T: core::marker::Send
+impl<T> core::marker::Send for rustscape_lang::syntax::ast::Clause<T> where T: core::marker::Send
+impl<T> core::marker::Send for rustscape_lang::syntax::ast::Conditional<T> where T: core::marker::Send
+impl<T> core::marker::Send for rustscape_lang::syntax::ast::Let<T> where T: core::marker::Send
+impl<T> core::marker::Send for rustscape_lang::value::Array<T> where T: core::marker::Send
+impl<T> core::marker::Sync for rustscape_lang::syntax::ast::Block<T> where T: core::marker::Sync
+impl<T> core::marker::Sync for rustscape_lang::syntax::ast::Clause<T> where T: core::marker::Sync
+impl<T> core::marker::Sync for rustscape_lang::syntax::ast::Conditional<T> where T: core::marker::Sync
+impl<T> core::marker::Sync for rustscape_lang::syntax::ast::Let<T> where T: core::marker::Sync
+impl<T> core::marker::Sync for rustscape_lang::value::Array<T> where T: core::marker::Sync
+impl<T> core::marker::Unpin for rustscape_lang::syntax::ast::Block<T> where T: core::marker::Unpin
+impl<T> core::marker::Unpin for rustscape_lang::syntax::ast::Clause<T> where T: core::marker::Unpin
+impl<T> core::marker::Unpin for rustscape_lang::syntax::ast::Conditional<T> where T: core::marker::Unpin
+impl<T> core::marker::Unpin for rustscape_lang::syntax::ast::Let<T> where T: core::marker::Unpin
+impl<T> core::marker::Unpin for rustscape_lang::value::Array<T> where T: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for rustscape_lang::syntax::ast::Block<T>
+impl<T> core::marker::UnsafeUnpin for rustscape_lang::syntax::ast::Clause<T>
+impl<T> core::marker::UnsafeUnpin for rustscape_lang::syntax::ast::Conditional<T>
+impl<T> core::marker::UnsafeUnpin for rustscape_lang::syntax::ast::Let<T>
+impl<T> core::marker::UnsafeUnpin for rustscape_lang::value::Array<T>
+impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Block<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Clause<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Conditional<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Let<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Array<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Block<T> where T: core::panic::unwind_safe::UnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Clause<T> where T: core::panic::unwind_safe::UnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Conditional<T> where T: core::panic::unwind_safe::UnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Let<T> where T: core::panic::unwind_safe::UnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Array<T> where T: core::panic::unwind_safe::UnwindSafe
+impl<T> rustscape_lang::value::Array<T>
+pub const fn rustscape_lang::syntax::ErrorCode::as_str(self) -> &'static str
+pub const fn rustscape_lang::syntax::Span::is_empty(self) -> bool
+pub const fn rustscape_lang::syntax::Span::new(usize, usize) -> Self
+pub const fn rustscape_lang::syntax::SyntaxKind::is_comment(self) -> bool
+pub const fn rustscape_lang::syntax::SyntaxKind::is_trivia(self) -> bool
+pub const fn rustscape_lang::syntax::ast::BinaryOperator::from_token(rustscape_lang::syntax::SyntaxKind) -> core::option::Option<Self>
+pub const rustscape_lang::syntax::EDITIONS: [u32; 1]
+pub const rustscape_lang::syntax::MAX_CHAIN: usize
+pub const rustscape_lang::syntax::MAX_HEIGHT: usize
+pub const rustscape_lang::value::DEFAULT_ELEMENT_LIMIT: usize
+pub enum rustscape_lang::syntax::FormatError
+pub enum rustscape_lang::syntax::Profile
+pub enum rustscape_lang::syntax::SyntaxElement<'t>
+pub enum rustscape_lang::syntax::ast::BinaryOperator
+pub enum rustscape_lang::syntax::ast::Definition
+pub enum rustscape_lang::syntax::ast::ExprKind
+pub enum rustscape_lang::syntax::ast::MemberClass
+pub enum rustscape_lang::syntax::ast::Section
+pub enum rustscape_lang::syntax::ast::Statement
+pub enum rustscape_lang::syntax::ast::Target
+pub enum rustscape_lang::syntax::ast::UnaryOperator
+pub enum rustscape_lang::value::BinaryOperator
+pub enum rustscape_lang::value::Group
+pub enum rustscape_lang::value::Index
+pub enum rustscape_lang::value::Lowering
+pub enum rustscape_lang::value::UnaryOperator
+pub enum rustscape_lang::value::UnitRule
+pub enum rustscape_lang::value::Value
+pub enum rustscape_lang::value::Varying
+pub fn rustscape_ir::diagnostic::Diagnostic::from(rustscape_lang::value::Problem) -> Self
+pub fn rustscape_lang::model::Project::check(&self) -> alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_lang::model::Project::components(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn rustscape_lang::model::Project::default() -> Self
+pub fn rustscape_lang::model::Project::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Project::model(&self, &str, &[(&str, &str)]) -> core::result::Result<rustscape_ir::model::Model, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_lang::model::Project::new() -> Self
+pub fn rustscape_lang::model::Project::root(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn rustscape_lang::model::Project::source(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustscape_lang::model::Project::with_line(&self, rustscape_ir::diagnostic::Diagnostic) -> rustscape_ir::diagnostic::Diagnostic
+pub fn rustscape_lang::syntax::ErrorCode::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ErrorCode::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ErrorCode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ErrorCode::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_lang::syntax::FormatError::clone(&self) -> Self
+pub fn rustscape_lang::syntax::FormatError::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::FormatError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::Parse::ast(&self) -> rustscape_lang::syntax::ast::File
+pub fn rustscape_lang::syntax::Parse::clone(&self) -> Self
+pub fn rustscape_lang::syntax::Parse::diagnostic(&self, &rustscape_lang::syntax::SyntaxError) -> rustscape_ir::diagnostic::Diagnostic
+pub fn rustscape_lang::syntax::Parse::diagnostics(&self) -> alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_lang::syntax::Parse::errors(&self) -> &[rustscape_lang::syntax::SyntaxError]
+pub fn rustscape_lang::syntax::Parse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::Parse::is_valid(&self) -> bool
+pub fn rustscape_lang::syntax::Parse::line(&self, rustscape_lang::syntax::Span) -> &str
+pub fn rustscape_lang::syntax::Parse::origin(&self, rustscape_lang::syntax::Span) -> rustscape_ir::diagnostic::Origin
+pub fn rustscape_lang::syntax::Parse::profile(&self) -> rustscape_lang::syntax::Profile
+pub fn rustscape_lang::syntax::Parse::text(&self, rustscape_lang::syntax::Span) -> &str
+pub fn rustscape_lang::syntax::Parse::tree(&self) -> &rustscape_lang::syntax::SyntaxTree
+pub fn rustscape_lang::syntax::Profile::clone(&self) -> Self
+pub fn rustscape_lang::syntax::Profile::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::Profile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::Profile::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_lang::syntax::Profile::of_file(impl core::convert::AsRef<std::path::Path>) -> core::option::Option<Self>
+pub fn rustscape_lang::syntax::Span::clone(&self) -> Self
+pub fn rustscape_lang::syntax::Span::default() -> Self
+pub fn rustscape_lang::syntax::Span::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::Span::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::Span::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_lang::syntax::Span::to(self, Self) -> Self
+pub fn rustscape_lang::syntax::SyntaxElement<'t>::clone(&self) -> Self
+pub fn rustscape_lang::syntax::SyntaxElement<'t>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::SyntaxElement<'t>::kind(self) -> rustscape_lang::syntax::SyntaxKind
+pub fn rustscape_lang::syntax::SyntaxError::clone(&self) -> Self
+pub fn rustscape_lang::syntax::SyntaxError::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::SyntaxError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::SyntaxKind::clone(&self) -> Self
+pub fn rustscape_lang::syntax::SyntaxKind::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::SyntaxKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::SyntaxKind::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_lang::syntax::SyntaxNode<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::SyntaxNode<'t>::child(self, rustscape_lang::syntax::SyntaxKind) -> core::option::Option<Self>
+pub fn rustscape_lang::syntax::SyntaxNode<'t>::child_nodes(self) -> impl core::iter::traits::double_ended::DoubleEndedIterator<Item = Self> + core::clone::Clone
+pub fn rustscape_lang::syntax::SyntaxNode<'t>::child_tokens(self) -> impl core::iter::traits::double_ended::DoubleEndedIterator<Item = rustscape_lang::syntax::SyntaxToken<'t>> + core::clone::Clone
+pub fn rustscape_lang::syntax::SyntaxNode<'t>::children(self) -> impl core::iter::traits::double_ended::DoubleEndedIterator<Item = rustscape_lang::syntax::SyntaxElement<'t>> + core::clone::Clone
+pub fn rustscape_lang::syntax::SyntaxNode<'t>::clone(&self) -> Self
+pub fn rustscape_lang::syntax::SyntaxNode<'t>::kind(self) -> rustscape_lang::syntax::SyntaxKind
+pub fn rustscape_lang::syntax::SyntaxNode<'t>::span(self) -> rustscape_lang::syntax::Span
+pub fn rustscape_lang::syntax::SyntaxNode<'t>::tokens(self) -> impl core::iter::traits::double_ended::DoubleEndedIterator<Item = rustscape_lang::syntax::SyntaxToken<'t>> + core::clone::Clone
+pub fn rustscape_lang::syntax::SyntaxToken<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::SyntaxToken<'t>::clone(&self) -> Self
+pub fn rustscape_lang::syntax::SyntaxToken<'t>::kind(self) -> rustscape_lang::syntax::SyntaxKind
+pub fn rustscape_lang::syntax::SyntaxToken<'t>::next(self) -> core::option::Option<Self>
+pub fn rustscape_lang::syntax::SyntaxToken<'t>::span(self) -> rustscape_lang::syntax::Span
+pub fn rustscape_lang::syntax::SyntaxToken<'t>::text(self) -> &'t str
+pub fn rustscape_lang::syntax::SyntaxTree::clone(&self) -> Self
+pub fn rustscape_lang::syntax::SyntaxTree::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::SyntaxTree::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::SyntaxTree::root(&self) -> rustscape_lang::syntax::SyntaxNode<'_>
+pub fn rustscape_lang::syntax::SyntaxTree::source(&self) -> &str
+pub fn rustscape_lang::syntax::Token::clone(&self) -> Self
+pub fn rustscape_lang::syntax::Token::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::Token::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Annotation::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Annotation::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Annotation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Argument::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Argument::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Argument::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Assert::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Assert::condition(&self) -> core::option::Option<&rustscape_lang::syntax::ast::Expr>
+pub fn rustscape_lang::syntax::ast::Assert::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Assert::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Assert::message(&self) -> core::option::Option<&rustscape_lang::syntax::ast::Expr>
+pub fn rustscape_lang::syntax::ast::Assert::option(&self, &str) -> core::option::Option<&rustscape_lang::syntax::ast::Expr>
+pub fn rustscape_lang::syntax::ast::Assignment::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Assignment::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Assignment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Attribute::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Attribute::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Attribute::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Base::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Base::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Base::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::BinaryOperator::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::BinaryOperator::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::BinaryOperator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::BinaryOperator::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_lang::syntax::ast::Block<T>::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Block<T>::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Block<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Branch::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Branch::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Branch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Clause<T>::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Clause<T>::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Clause<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Comment::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Comment::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Comment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Component::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Component::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Component::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Conditional<T>::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Conditional<T>::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Conditional<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Connect::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Connect::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Connect::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Definition::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Definition::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Definition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Definition::name(&self) -> &rustscape_lang::syntax::ast::Name
+pub fn rustscape_lang::syntax::ast::Domain::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Domain::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Domain::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Edition::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Edition::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Edition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Enumeration::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Enumeration::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Enumeration::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::EnumerationMember::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::EnumerationMember::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::EnumerationMember::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Equation::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Equation::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Equation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Expr::as_path(&self) -> core::option::Option<rustscape_lang::syntax::ast::Path>
+pub fn rustscape_lang::syntax::ast::Expr::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Expr::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Expr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::ExprKind::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::ExprKind::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::ExprKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::File::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::File::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::File::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::ForSection::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::ForSection::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::ForSection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::ForStatement::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::ForStatement::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::ForStatement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Function::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Function::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Function::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Import::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Import::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Import::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::InitialMode::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::InitialMode::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::InitialMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Let<T>::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Let<T>::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Let<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Member::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Member::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Member::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::MemberClass::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::MemberClass::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::MemberClass::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::MemberClass::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_lang::syntax::ast::MemberSection::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::MemberSection::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::MemberSection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Mode::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Mode::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Mode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::ModeChart::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::ModeChart::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::ModeChart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Name::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Name::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Name::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Path::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Path::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Path::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Path::text(&self) -> alloc::string::String
+pub fn rustscape_lang::syntax::ast::Section::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Section::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Section::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Statement::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Statement::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Statement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Target::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Target::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Target::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Transition::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Transition::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Transition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::UnaryOperator::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::UnaryOperator::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::UnaryOperator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::UnaryOperator::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_lang::syntax::ast::When::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::When::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::When::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::WhenClause::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::WhenClause::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::WhenClause::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::decode<'b>(&str, &'b [u8]) -> core::result::Result<&'b str, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_lang::syntax::format(&rustscape_lang::syntax::Parse) -> core::result::Result<alloc::string::String, rustscape_lang::syntax::FormatError>
+pub fn rustscape_lang::syntax::parse(&str, &str, rustscape_lang::syntax::Profile) -> rustscape_lang::syntax::Parse
+pub fn rustscape_lang::syntax::tokenize(&str) -> (alloc::vec::Vec<rustscape_lang::syntax::Token>, alloc::vec::Vec<rustscape_lang::syntax::SyntaxError>)
+pub fn rustscape_lang::value::Array<T>::clone(&self) -> Self
+pub fn rustscape_lang::value::Array<T>::column(alloc::vec::Vec<T>) -> Self
+pub fn rustscape_lang::value::Array<T>::dims(&self) -> &[usize]
+pub fn rustscape_lang::value::Array<T>::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Array<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Array<T>::into_items(self) -> alloc::vec::Vec<T>
+pub fn rustscape_lang::value::Array<T>::is_empty(&self) -> bool
+pub fn rustscape_lang::value::Array<T>::is_matrix(&self) -> bool
+pub fn rustscape_lang::value::Array<T>::is_vector(&self) -> bool
+pub fn rustscape_lang::value::Array<T>::items(&self) -> &[T]
+pub fn rustscape_lang::value::Array<T>::len(&self) -> usize
+pub fn rustscape_lang::value::Array<T>::new(alloc::vec::Vec<usize>, alloc::vec::Vec<T>) -> core::option::Option<Self>
+pub fn rustscape_lang::value::Array<T>::row(alloc::vec::Vec<T>) -> Self
+pub fn rustscape_lang::value::Array<T>::scalar(T) -> Self
+pub fn rustscape_lang::value::Array<T>::single(&self) -> core::option::Option<&T>
+pub fn rustscape_lang::value::Array<T>::size(&self, usize) -> usize
+pub fn rustscape_lang::value::BinaryOperator::clone(&self) -> Self
+pub fn rustscape_lang::value::BinaryOperator::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::BinaryOperator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::BinaryOperator::symbol(self) -> &'static str
+pub fn rustscape_lang::value::Evaluator<'_>::binary(&mut self, rustscape_lang::value::BinaryOperator, &rustscape_lang::value::Value, &rustscape_lang::value::Value) -> core::result::Result<rustscape_lang::value::Value, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'_>::call(&mut self, &str, &[rustscape_lang::value::Value]) -> core::result::Result<rustscape_lang::value::Value, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'_>::call_multiple(&mut self, &str, &[rustscape_lang::value::Value], usize) -> core::result::Result<alloc::vec::Vec<rustscape_lang::value::Value>, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'_>::concatenate(&mut self, usize, &[rustscape_lang::value::Value]) -> core::result::Result<rustscape_lang::value::Value, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'_>::condition(&mut self, &rustscape_lang::value::Value) -> core::result::Result<bool, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'_>::index(&mut self, &rustscape_lang::value::Value, &[rustscape_lang::value::Index]) -> core::result::Result<rustscape_lang::value::Value, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'_>::matrix(&mut self, &[alloc::vec::Vec<rustscape_lang::value::Value>]) -> core::result::Result<rustscape_lang::value::Value, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'_>::range(&mut self, &rustscape_lang::value::Value, core::option::Option<&rustscape_lang::value::Value>, &rustscape_lang::value::Value) -> core::result::Result<rustscape_lang::value::Value, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'_>::short_circuit(&mut self, rustscape_lang::value::BinaryOperator, &rustscape_lang::value::Value) -> core::result::Result<core::option::Option<rustscape_lang::value::Value>, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'_>::unary(&mut self, rustscape_lang::value::UnaryOperator, &rustscape_lang::value::Value) -> core::result::Result<rustscape_lang::value::Value, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Evaluator<'a>::new(&'a rustscape_units::registry::Registry) -> Self
+pub fn rustscape_lang::value::Evaluator<'a>::take_warnings(&mut self) -> alloc::vec::Vec<rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'a>::value_in(&mut self, &rustscape_lang::value::Value, &str, rustscape_units::unit::Temperature) -> core::result::Result<rustscape_lang::value::Value, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Evaluator<'a>::with_element_limit(self, usize) -> Self
+pub fn rustscape_lang::value::Evaluator<'a>::with_unit(&mut self, &rustscape_lang::value::Value, &str, rustscape_units::unit::Temperature) -> core::result::Result<rustscape_lang::value::Value, rustscape_lang::value::Problem>
+pub fn rustscape_lang::value::Function::arguments(&self) -> (usize, core::option::Option<usize>)
+pub fn rustscape_lang::value::Function::clone(&self) -> Self
+pub fn rustscape_lang::value::Function::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Function::group(&self) -> rustscape_lang::value::Group
+pub fn rustscape_lang::value::Function::name(&self) -> &'static str
+pub fn rustscape_lang::value::Function::outputs(&self) -> core::option::Option<usize>
+pub fn rustscape_lang::value::Function::summary(&self) -> &'static str
+pub fn rustscape_lang::value::Function::units(&self) -> rustscape_lang::value::UnitRule
+pub fn rustscape_lang::value::Function::usage(&self) -> &'static str
+pub fn rustscape_lang::value::Function::varying(&self) -> rustscape_lang::value::Varying
+pub fn rustscape_lang::value::Group::clone(&self) -> Self
+pub fn rustscape_lang::value::Group::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Group::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Index::clone(&self) -> Self
+pub fn rustscape_lang::value::Index::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Index::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Lowering::clone(&self) -> Self
+pub fn rustscape_lang::value::Lowering::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Lowering::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Measure::clone(&self) -> Self
+pub fn rustscape_lang::value::Measure::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Measure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Measure::is_dimensionless(&self) -> bool
+pub fn rustscape_lang::value::Measure::new(rustscape_units::unit::Unit, rustscape_units::unit::Temperature) -> Self
+pub fn rustscape_lang::value::Measure::one() -> Self
+pub fn rustscape_lang::value::Measure::temperature(&self) -> rustscape_units::unit::Temperature
+pub fn rustscape_lang::value::Measure::unit(&self) -> &rustscape_units::unit::Unit
+pub fn rustscape_lang::value::Member::clone(&self) -> Self
+pub fn rustscape_lang::value::Member::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Member::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Problem::clone(&self) -> Self
+pub fn rustscape_lang::value::Problem::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Problem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Problem::locate(self, &rustscape_ir::diagnostic::Origin, &[rustscape_ir::diagnostic::Origin]) -> rustscape_ir::diagnostic::Diagnostic
+pub fn rustscape_lang::value::Problem::message(&self) -> &str
+pub fn rustscape_lang::value::Problem::operands(&self) -> &[(usize, alloc::string::String)]
+pub fn rustscape_lang::value::Quantity::clone(&self) -> Self
+pub fn rustscape_lang::value::Quantity::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Quantity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Quantity::to_si(&self) -> rustscape_lang::value::Array<f64>
+pub fn rustscape_lang::value::TimeOperator::clone(&self) -> Self
+pub fn rustscape_lang::value::TimeOperator::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::TimeOperator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::UnaryOperator::clone(&self) -> Self
+pub fn rustscape_lang::value::UnaryOperator::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::UnaryOperator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::UnitRule::clone(&self) -> Self
+pub fn rustscape_lang::value::UnitRule::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::UnitRule::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Value::as_quantity(&self) -> core::option::Option<&rustscape_lang::value::Quantity>
+pub fn rustscape_lang::value::Value::as_text(&self) -> core::option::Option<alloc::string::String>
+pub fn rustscape_lang::value::Value::characters(&str) -> Self
+pub fn rustscape_lang::value::Value::clone(&self) -> Self
+pub fn rustscape_lang::value::Value::describe(&self) -> alloc::string::String
+pub fn rustscape_lang::value::Value::dims(&self) -> &[usize]
+pub fn rustscape_lang::value::Value::empty() -> Self
+pub fn rustscape_lang::value::Value::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Value::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::Value::from(bool) -> Self
+pub fn rustscape_lang::value::Value::from(f64) -> Self
+pub fn rustscape_lang::value::Value::from(rustscape_lang::value::Member) -> Self
+pub fn rustscape_lang::value::Value::is_empty(&self) -> bool
+pub fn rustscape_lang::value::Value::is_scalar(&self) -> bool
+pub fn rustscape_lang::value::Value::len(&self) -> usize
+pub fn rustscape_lang::value::Value::number(rustscape_lang::value::Array<f64>) -> Self
+pub fn rustscape_lang::value::Value::quantity(rustscape_lang::value::Array<f64>, rustscape_units::unit::Unit) -> Self
+pub fn rustscape_lang::value::Value::string(&str) -> Self
+pub fn rustscape_lang::value::Varying::clone(&self) -> Self
+pub fn rustscape_lang::value::Varying::eq(&self, &Self) -> bool
+pub fn rustscape_lang::value::Varying::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::value::end(&rustscape_lang::value::Value, usize, usize) -> rustscape_lang::value::Value
+pub fn rustscape_lang::value::function(&str) -> core::option::Option<&'static rustscape_lang::value::Function>
+pub fn rustscape_lang::value::functions() -> &'static [rustscape_lang::value::Function]
+pub fn rustscape_lang::value::guide() -> alloc::string::String
+pub fn rustscape_lang::value::suggest(&str) -> core::option::Option<&'static str>
+pub fn rustscape_lang::value::time_operator(&str) -> core::option::Option<&'static rustscape_lang::value::TimeOperator>
+pub fn rustscape_lang::value::time_operators() -> &'static [rustscape_lang::value::TimeOperator]
+pub mod rustscape_lang
+pub mod rustscape_lang::model
+pub mod rustscape_lang::syntax
+pub mod rustscape_lang::syntax::ast
+pub mod rustscape_lang::value
+pub rustscape_lang::syntax::ErrorCode::AmbiguousEquation
+pub rustscape_lang::syntax::ErrorCode::InvalidCharacter
+pub rustscape_lang::syntax::ErrorCode::InvalidEncoding
+pub rustscape_lang::syntax::ErrorCode::InvalidName
+pub rustscape_lang::syntax::ErrorCode::InvalidNumber
+pub rustscape_lang::syntax::ErrorCode::InvalidTarget
+pub rustscape_lang::syntax::ErrorCode::Misplaced
+pub rustscape_lang::syntax::ErrorCode::MissingElse
+pub rustscape_lang::syntax::ErrorCode::MissingEnd
+pub rustscape_lang::syntax::ErrorCode::MissingExpression
+pub rustscape_lang::syntax::ErrorCode::NotAnEquation
+pub rustscape_lang::syntax::ErrorCode::ScapeOnly
+pub rustscape_lang::syntax::ErrorCode::StrayEnd
+pub rustscape_lang::syntax::ErrorCode::TooDeep
+pub rustscape_lang::syntax::ErrorCode::UnclosedBracket
+pub rustscape_lang::syntax::ErrorCode::Unexpected
+pub rustscape_lang::syntax::ErrorCode::UnknownEdition
+pub rustscape_lang::syntax::ErrorCode::UnknownSection
+pub rustscape_lang::syntax::ErrorCode::Unsupported
+pub rustscape_lang::syntax::ErrorCode::Unterminated
+pub rustscape_lang::syntax::ErrorCode::WrongEquals
+pub rustscape_lang::syntax::FormatError::Changed
+pub rustscape_lang::syntax::FormatError::Syntax(alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>)
+pub rustscape_lang::syntax::Profile::Compatible
+pub rustscape_lang::syntax::Profile::Native
+pub rustscape_lang::syntax::Span::end: usize
+pub rustscape_lang::syntax::Span::start: usize
+pub rustscape_lang::syntax::SyntaxElement::Node(rustscape_lang::syntax::SyntaxNode<'t>)
+pub rustscape_lang::syntax::SyntaxElement::Token(rustscape_lang::syntax::SyntaxToken<'t>)
+pub rustscape_lang::syntax::SyntaxError::code: rustscape_lang::syntax::ErrorCode
+pub rustscape_lang::syntax::SyntaxError::help: core::option::Option<alloc::string::String>
+pub rustscape_lang::syntax::SyntaxError::message: alloc::string::String
+pub rustscape_lang::syntax::SyntaxError::related: alloc::vec::Vec<(rustscape_lang::syntax::Span, alloc::string::String)>
+pub rustscape_lang::syntax::SyntaxError::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::SyntaxKind::All
+pub rustscape_lang::syntax::SyntaxKind::And
+pub rustscape_lang::syntax::SyntaxKind::AndAnd
+pub rustscape_lang::syntax::SyntaxKind::Annotation
+pub rustscape_lang::syntax::SyntaxKind::AnnotationSection
+pub rustscape_lang::syntax::SyntaxKind::Arguments
+pub rustscape_lang::syntax::SyntaxKind::Arrow
+pub rustscape_lang::syntax::SyntaxKind::Assert
+pub rustscape_lang::syntax::SyntaxKind::Assign
+pub rustscape_lang::syntax::SyntaxKind::Assignment
+pub rustscape_lang::syntax::SyntaxKind::At
+pub rustscape_lang::syntax::SyntaxKind::Attributes
+pub rustscape_lang::syntax::SyntaxKind::Backslash
+pub rustscape_lang::syntax::SyntaxKind::Binary
+pub rustscape_lang::syntax::SyntaxKind::BlockComment
+pub rustscape_lang::syntax::SyntaxKind::Body
+pub rustscape_lang::syntax::SyntaxKind::Braces
+pub rustscape_lang::syntax::SyntaxKind::Branch
+pub rustscape_lang::syntax::SyntaxKind::BranchSection
+pub rustscape_lang::syntax::SyntaxKind::Call
+pub rustscape_lang::syntax::SyntaxKind::Caret
+pub rustscape_lang::syntax::SyntaxKind::Clause
+pub rustscape_lang::syntax::SyntaxKind::Colon
+pub rustscape_lang::syntax::SyntaxKind::Comma
+pub rustscape_lang::syntax::SyntaxKind::Component
+pub rustscape_lang::syntax::SyntaxKind::ConnectionSection
+pub rustscape_lang::syntax::SyntaxKind::Continuation
+pub rustscape_lang::syntax::SyntaxKind::Definitions
+pub rustscape_lang::syntax::SyntaxKind::Domain
+pub rustscape_lang::syntax::SyntaxKind::Dot
+pub rustscape_lang::syntax::SyntaxKind::DotBackslash
+pub rustscape_lang::syntax::SyntaxKind::DotCaret
+pub rustscape_lang::syntax::SyntaxKind::DotElse
+pub rustscape_lang::syntax::SyntaxKind::DotElseif
+pub rustscape_lang::syntax::SyntaxKind::DotEnd
+pub rustscape_lang::syntax::SyntaxKind::DotIf
+pub rustscape_lang::syntax::SyntaxKind::DotSlash
+pub rustscape_lang::syntax::SyntaxKind::DotStar
+pub rustscape_lang::syntax::SyntaxKind::DotTranspose
+pub rustscape_lang::syntax::SyntaxKind::DoubleString
+pub rustscape_lang::syntax::SyntaxKind::Edition
+pub rustscape_lang::syntax::SyntaxKind::ElseKeyword
+pub rustscape_lang::syntax::SyntaxKind::ElseifKeyword
+pub rustscape_lang::syntax::SyntaxKind::EndKeyword
+pub rustscape_lang::syntax::SyntaxKind::EndOfFile
+pub rustscape_lang::syntax::SyntaxKind::EntrySection
+pub rustscape_lang::syntax::SyntaxKind::Enumeration
+pub rustscape_lang::syntax::SyntaxKind::EnumerationBlock
+pub rustscape_lang::syntax::SyntaxKind::EnumerationClass
+pub rustscape_lang::syntax::SyntaxKind::EnumerationMember
+pub rustscape_lang::syntax::SyntaxKind::EqualEqual
+pub rustscape_lang::syntax::SyntaxKind::Equation
+pub rustscape_lang::syntax::SyntaxKind::EquationSection
+pub rustscape_lang::syntax::SyntaxKind::Error
+pub rustscape_lang::syntax::SyntaxKind::EventSection
+pub rustscape_lang::syntax::SyntaxKind::ExpressionStatement
+pub rustscape_lang::syntax::SyntaxKind::Extends
+pub rustscape_lang::syntax::SyntaxKind::Field
+pub rustscape_lang::syntax::SyntaxKind::File
+pub rustscape_lang::syntax::SyntaxKind::ForKeyword
+pub rustscape_lang::syntax::SyntaxKind::ForSection
+pub rustscape_lang::syntax::SyntaxKind::ForStatement
+pub rustscape_lang::syntax::SyntaxKind::ForeignKeyword
+pub rustscape_lang::syntax::SyntaxKind::Function
+pub rustscape_lang::syntax::SyntaxKind::FunctionKeyword
+pub rustscape_lang::syntax::SyntaxKind::Greater
+pub rustscape_lang::syntax::SyntaxKind::GreaterEqual
+pub rustscape_lang::syntax::SyntaxKind::Ident
+pub rustscape_lang::syntax::SyntaxKind::IfExpression
+pub rustscape_lang::syntax::SyntaxKind::IfKeyword
+pub rustscape_lang::syntax::SyntaxKind::IfSection
+pub rustscape_lang::syntax::SyntaxKind::IfStatement
+pub rustscape_lang::syntax::SyntaxKind::Import
+pub rustscape_lang::syntax::SyntaxKind::InitialMode
+pub rustscape_lang::syntax::SyntaxKind::InitialSection
+pub rustscape_lang::syntax::SyntaxKind::Inputs
+pub rustscape_lang::syntax::SyntaxKind::Last
+pub rustscape_lang::syntax::SyntaxKind::LeftBrace
+pub rustscape_lang::syntax::SyntaxKind::LeftBracket
+pub rustscape_lang::syntax::SyntaxKind::LeftParen
+pub rustscape_lang::syntax::SyntaxKind::Less
+pub rustscape_lang::syntax::SyntaxKind::LessEqual
+pub rustscape_lang::syntax::SyntaxKind::LetExpression
+pub rustscape_lang::syntax::SyntaxKind::LetKeyword
+pub rustscape_lang::syntax::SyntaxKind::LetStatement
+pub rustscape_lang::syntax::SyntaxKind::LineComment
+pub rustscape_lang::syntax::SyntaxKind::Literal
+pub rustscape_lang::syntax::SyntaxKind::Matrix
+pub rustscape_lang::syntax::SyntaxKind::Member
+pub rustscape_lang::syntax::SyntaxKind::MemberSection
+pub rustscape_lang::syntax::SyntaxKind::Methods
+pub rustscape_lang::syntax::SyntaxKind::Minus
+pub rustscape_lang::syntax::SyntaxKind::Missing
+pub rustscape_lang::syntax::SyntaxKind::Mode
+pub rustscape_lang::syntax::SyntaxKind::ModeChart
+pub rustscape_lang::syntax::SyntaxKind::ModeChartSection
+pub rustscape_lang::syntax::SyntaxKind::ModeSection
+pub rustscape_lang::syntax::SyntaxKind::Name
+pub rustscape_lang::syntax::SyntaxKind::Named
+pub rustscape_lang::syntax::SyntaxKind::Newline
+pub rustscape_lang::syntax::SyntaxKind::Not
+pub rustscape_lang::syntax::SyntaxKind::NotEqual
+pub rustscape_lang::syntax::SyntaxKind::Number
+pub rustscape_lang::syntax::SyntaxKind::Or
+pub rustscape_lang::syntax::SyntaxKind::OrOr
+pub rustscape_lang::syntax::SyntaxKind::Outputs
+pub rustscape_lang::syntax::SyntaxKind::Paren
+pub rustscape_lang::syntax::SyntaxKind::Path
+pub rustscape_lang::syntax::SyntaxKind::Placeholder
+pub rustscape_lang::syntax::SyntaxKind::Plus
+pub rustscape_lang::syntax::SyntaxKind::Range
+pub rustscape_lang::syntax::SyntaxKind::Reference
+pub rustscape_lang::syntax::SyntaxKind::RightBrace
+pub rustscape_lang::syntax::SyntaxKind::RightBracket
+pub rustscape_lang::syntax::SyntaxKind::RightParen
+pub rustscape_lang::syntax::SyntaxKind::Row
+pub rustscape_lang::syntax::SyntaxKind::Semicolon
+pub rustscape_lang::syntax::SyntaxKind::SingleString
+pub rustscape_lang::syntax::SyntaxKind::Slash
+pub rustscape_lang::syntax::SyntaxKind::Star
+pub rustscape_lang::syntax::SyntaxKind::Transition
+pub rustscape_lang::syntax::SyntaxKind::TransitionSection
+pub rustscape_lang::syntax::SyntaxKind::Transpose
+pub rustscape_lang::syntax::SyntaxKind::TransposeExpression
+pub rustscape_lang::syntax::SyntaxKind::Unary
+pub rustscape_lang::syntax::SyntaxKind::Unknown
+pub rustscape_lang::syntax::SyntaxKind::When
+pub rustscape_lang::syntax::SyntaxKind::Whitespace
+pub rustscape_lang::syntax::Token::kind: rustscape_lang::syntax::SyntaxKind
+pub rustscape_lang::syntax::Token::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Annotation::members: alloc::vec::Vec<rustscape_lang::syntax::ast::Name>
+pub rustscape_lang::syntax::ast::Annotation::settings: alloc::vec::Vec<rustscape_lang::syntax::ast::Attribute>
+pub rustscape_lang::syntax::ast::Annotation::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Argument::name: core::option::Option<rustscape_lang::syntax::ast::Path>
+pub rustscape_lang::syntax::ast::Argument::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Argument::value: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Assert::arguments: alloc::vec::Vec<rustscape_lang::syntax::ast::Argument>
+pub rustscape_lang::syntax::ast::Assert::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Assignment::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Assignment::target: rustscape_lang::syntax::ast::Target
+pub rustscape_lang::syntax::ast::Assignment::value: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Attribute::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::Attribute::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Attribute::value: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Base::overrides: alloc::vec::Vec<rustscape_lang::syntax::ast::Argument>
+pub rustscape_lang::syntax::ast::Base::path: rustscape_lang::syntax::ast::Path
+pub rustscape_lang::syntax::ast::Base::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::BinaryOperator::Add
+pub rustscape_lang::syntax::ast::BinaryOperator::And
+pub rustscape_lang::syntax::ast::BinaryOperator::AndElements
+pub rustscape_lang::syntax::ast::BinaryOperator::Divide
+pub rustscape_lang::syntax::ast::BinaryOperator::DivideElements
+pub rustscape_lang::syntax::ast::BinaryOperator::Equal
+pub rustscape_lang::syntax::ast::BinaryOperator::Greater
+pub rustscape_lang::syntax::ast::BinaryOperator::GreaterEqual
+pub rustscape_lang::syntax::ast::BinaryOperator::LeftDivide
+pub rustscape_lang::syntax::ast::BinaryOperator::LeftDivideElements
+pub rustscape_lang::syntax::ast::BinaryOperator::Less
+pub rustscape_lang::syntax::ast::BinaryOperator::LessEqual
+pub rustscape_lang::syntax::ast::BinaryOperator::Multiply
+pub rustscape_lang::syntax::ast::BinaryOperator::MultiplyElements
+pub rustscape_lang::syntax::ast::BinaryOperator::NotEqual
+pub rustscape_lang::syntax::ast::BinaryOperator::Or
+pub rustscape_lang::syntax::ast::BinaryOperator::OrElements
+pub rustscape_lang::syntax::ast::BinaryOperator::Power
+pub rustscape_lang::syntax::ast::BinaryOperator::PowerElements
+pub rustscape_lang::syntax::ast::BinaryOperator::Subtract
+pub rustscape_lang::syntax::ast::Block::attributes: alloc::vec::Vec<rustscape_lang::syntax::ast::Attribute>
+pub rustscape_lang::syntax::ast::Block::items: alloc::vec::Vec<T>
+pub rustscape_lang::syntax::ast::Block::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Branch::from: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Branch::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Branch::to: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Branch::variable: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Clause::condition: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Clause::items: alloc::vec::Vec<T>
+pub rustscape_lang::syntax::ast::Clause::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Comment::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Comment::text: alloc::string::String
+pub rustscape_lang::syntax::ast::Component::attributes: alloc::vec::Vec<rustscape_lang::syntax::ast::Attribute>
+pub rustscape_lang::syntax::ast::Component::base: core::option::Option<rustscape_lang::syntax::ast::Base>
+pub rustscape_lang::syntax::ast::Component::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>
+pub rustscape_lang::syntax::ast::Component::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::Component::sections: alloc::vec::Vec<rustscape_lang::syntax::ast::Section>
+pub rustscape_lang::syntax::ast::Component::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Conditional::clauses: alloc::vec::Vec<rustscape_lang::syntax::ast::Clause<T>>
+pub rustscape_lang::syntax::ast::Conditional::elementwise: bool
+pub rustscape_lang::syntax::ast::Conditional::otherwise: core::option::Option<alloc::vec::Vec<T>>
+pub rustscape_lang::syntax::ast::Conditional::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Connect::ports: alloc::vec::Vec<rustscape_lang::syntax::ast::Argument>
+pub rustscape_lang::syntax::ast::Connect::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Definition::Component(rustscape_lang::syntax::ast::Component)
+pub rustscape_lang::syntax::ast::Definition::Domain(rustscape_lang::syntax::ast::Domain)
+pub rustscape_lang::syntax::ast::Definition::Enumeration(rustscape_lang::syntax::ast::Enumeration)
+pub rustscape_lang::syntax::ast::Definition::Function(rustscape_lang::syntax::ast::Function)
+pub rustscape_lang::syntax::ast::Domain::attributes: alloc::vec::Vec<rustscape_lang::syntax::ast::Attribute>
+pub rustscape_lang::syntax::ast::Domain::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>
+pub rustscape_lang::syntax::ast::Domain::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::Domain::sections: alloc::vec::Vec<rustscape_lang::syntax::ast::Section>
+pub rustscape_lang::syntax::ast::Domain::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Edition::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Edition::year: u32
+pub rustscape_lang::syntax::ast::Enumeration::base: core::option::Option<rustscape_lang::syntax::ast::Path>
+pub rustscape_lang::syntax::ast::Enumeration::members: alloc::vec::Vec<rustscape_lang::syntax::ast::EnumerationMember>
+pub rustscape_lang::syntax::ast::Enumeration::methods: alloc::vec::Vec<rustscape_lang::syntax::ast::Function>
+pub rustscape_lang::syntax::ast::Enumeration::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::Enumeration::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::EnumerationMember::comment: core::option::Option<rustscape_lang::syntax::ast::Comment>
+pub rustscape_lang::syntax::ast::EnumerationMember::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::EnumerationMember::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::EnumerationMember::value: core::option::Option<rustscape_lang::syntax::ast::Expr>
+pub rustscape_lang::syntax::ast::Equation::left: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Equation::right: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Equation::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Expr::kind: rustscape_lang::syntax::ast::ExprKind
+pub rustscape_lang::syntax::ast::Expr::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::ExprKind::All
+pub rustscape_lang::syntax::ast::ExprKind::Binary(rustscape_lang::syntax::ast::BinaryOperator, alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>, alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>)
+pub rustscape_lang::syntax::ast::ExprKind::Call(alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>, alloc::vec::Vec<rustscape_lang::syntax::ast::Argument>)
+pub rustscape_lang::syntax::ast::ExprKind::Cell(alloc::vec::Vec<alloc::vec::Vec<rustscape_lang::syntax::ast::Argument>>)
+pub rustscape_lang::syntax::ast::ExprKind::Field(alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>, rustscape_lang::syntax::ast::Name)
+pub rustscape_lang::syntax::ast::ExprKind::Fields(alloc::vec::Vec<rustscape_lang::syntax::ast::Argument>)
+pub rustscape_lang::syntax::ast::ExprKind::If(alloc::boxed::Box<rustscape_lang::syntax::ast::Conditional<rustscape_lang::syntax::ast::Expr>>)
+pub rustscape_lang::syntax::ast::ExprKind::Last
+pub rustscape_lang::syntax::ast::ExprKind::Let(alloc::boxed::Box<rustscape_lang::syntax::ast::Let<rustscape_lang::syntax::ast::Expr>>)
+pub rustscape_lang::syntax::ast::ExprKind::Matrix(alloc::vec::Vec<alloc::vec::Vec<rustscape_lang::syntax::ast::Expr>>)
+pub rustscape_lang::syntax::ast::ExprKind::Missing
+pub rustscape_lang::syntax::ast::ExprKind::Name(alloc::string::String)
+pub rustscape_lang::syntax::ast::ExprKind::Number(f64)
+pub rustscape_lang::syntax::ast::ExprKind::Paren(alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>)
+pub rustscape_lang::syntax::ast::ExprKind::Placeholder
+pub rustscape_lang::syntax::ast::ExprKind::Quantity(alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>, alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>)
+pub rustscape_lang::syntax::ast::ExprKind::Range
+pub rustscape_lang::syntax::ast::ExprKind::Range::start: alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>
+pub rustscape_lang::syntax::ast::ExprKind::Range::step: core::option::Option<alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>>
+pub rustscape_lang::syntax::ast::ExprKind::Range::stop: alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>
+pub rustscape_lang::syntax::ast::ExprKind::Reference
+pub rustscape_lang::syntax::ast::ExprKind::Text(alloc::string::String)
+pub rustscape_lang::syntax::ast::ExprKind::Transpose(alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>)
+pub rustscape_lang::syntax::ast::ExprKind::Unary(rustscape_lang::syntax::ast::UnaryOperator, alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>)
+pub rustscape_lang::syntax::ast::File::definition: core::option::Option<rustscape_lang::syntax::ast::Definition>
+pub rustscape_lang::syntax::ast::File::edition: core::option::Option<rustscape_lang::syntax::ast::Edition>
+pub rustscape_lang::syntax::ast::File::enumerations: alloc::vec::Vec<rustscape_lang::syntax::ast::Enumeration>
+pub rustscape_lang::syntax::ast::File::functions: alloc::vec::Vec<rustscape_lang::syntax::ast::Function>
+pub rustscape_lang::syntax::ast::File::imports: alloc::vec::Vec<rustscape_lang::syntax::ast::Import>
+pub rustscape_lang::syntax::ast::File::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::ForSection::index: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::ForSection::range: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::ForSection::sections: alloc::vec::Vec<rustscape_lang::syntax::ast::Section>
+pub rustscape_lang::syntax::ast::ForSection::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::ForStatement::index: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::ForStatement::range: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::ForStatement::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::ForStatement::statements: alloc::vec::Vec<rustscape_lang::syntax::ast::Statement>
+pub rustscape_lang::syntax::ast::Function::body: alloc::vec::Vec<rustscape_lang::syntax::ast::Statement>
+pub rustscape_lang::syntax::ast::Function::inputs: alloc::vec::Vec<rustscape_lang::syntax::ast::Name>
+pub rustscape_lang::syntax::ast::Function::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::Function::outputs: alloc::vec::Vec<rustscape_lang::syntax::ast::Name>
+pub rustscape_lang::syntax::ast::Function::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Import::alias: core::option::Option<rustscape_lang::syntax::ast::Name>
+pub rustscape_lang::syntax::ast::Import::path: rustscape_lang::syntax::ast::Path
+pub rustscape_lang::syntax::ast::Import::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Import::wildcard: bool
+pub rustscape_lang::syntax::ast::InitialMode::condition: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::InitialMode::mode: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::InitialMode::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Let::definitions: alloc::vec::Vec<rustscape_lang::syntax::ast::Statement>
+pub rustscape_lang::syntax::ast::Let::items: alloc::vec::Vec<T>
+pub rustscape_lang::syntax::ast::Let::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Member::comment: core::option::Option<rustscape_lang::syntax::ast::Comment>
+pub rustscape_lang::syntax::ast::Member::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Member::target: rustscape_lang::syntax::ast::Target
+pub rustscape_lang::syntax::ast::Member::value: core::option::Option<rustscape_lang::syntax::ast::Expr>
+pub rustscape_lang::syntax::ast::MemberClass::Components
+pub rustscape_lang::syntax::ast::MemberClass::Inputs
+pub rustscape_lang::syntax::ast::MemberClass::Intermediates
+pub rustscape_lang::syntax::ast::MemberClass::Nodes
+pub rustscape_lang::syntax::ast::MemberClass::Outputs
+pub rustscape_lang::syntax::ast::MemberClass::Parameters
+pub rustscape_lang::syntax::ast::MemberClass::Variables
+pub rustscape_lang::syntax::ast::MemberSection::attributes: alloc::vec::Vec<rustscape_lang::syntax::ast::Attribute>
+pub rustscape_lang::syntax::ast::MemberSection::class: rustscape_lang::syntax::ast::MemberClass
+pub rustscape_lang::syntax::ast::MemberSection::members: alloc::vec::Vec<rustscape_lang::syntax::ast::Member>
+pub rustscape_lang::syntax::ast::MemberSection::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Mode::entry: alloc::vec::Vec<rustscape_lang::syntax::ast::Assignment>
+pub rustscape_lang::syntax::ast::Mode::equations: alloc::vec::Vec<rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Statement>>
+pub rustscape_lang::syntax::ast::Mode::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::Mode::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::ModeChart::initial: alloc::vec::Vec<rustscape_lang::syntax::ast::InitialMode>
+pub rustscape_lang::syntax::ast::ModeChart::modes: alloc::vec::Vec<rustscape_lang::syntax::ast::Mode>
+pub rustscape_lang::syntax::ast::ModeChart::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::ModeChart::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::ModeChart::transitions: alloc::vec::Vec<rustscape_lang::syntax::ast::Transition>
+pub rustscape_lang::syntax::ast::Name::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Name::text: alloc::string::String
+pub rustscape_lang::syntax::ast::Path::names: alloc::vec::Vec<rustscape_lang::syntax::ast::Name>
+pub rustscape_lang::syntax::ast::Path::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Section::Annotations(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Annotation>)
+pub rustscape_lang::syntax::ast::Section::Branches(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Branch>)
+pub rustscape_lang::syntax::ast::Section::Connections(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Connect>)
+pub rustscape_lang::syntax::ast::Section::Equations(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Statement>)
+pub rustscape_lang::syntax::ast::Section::Events(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::When>)
+pub rustscape_lang::syntax::ast::Section::For(rustscape_lang::syntax::ast::ForSection)
+pub rustscape_lang::syntax::ast::Section::Function(rustscape_lang::syntax::ast::Function)
+pub rustscape_lang::syntax::ast::Section::If(rustscape_lang::syntax::ast::Conditional<rustscape_lang::syntax::ast::Section>)
+pub rustscape_lang::syntax::ast::Section::Members(rustscape_lang::syntax::ast::MemberSection)
+pub rustscape_lang::syntax::ast::Section::ModeCharts(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::ModeChart>)
+pub rustscape_lang::syntax::ast::Statement::Assert(rustscape_lang::syntax::ast::Assert)
+pub rustscape_lang::syntax::ast::Statement::Assignment(rustscape_lang::syntax::ast::Assignment)
+pub rustscape_lang::syntax::ast::Statement::Equation(rustscape_lang::syntax::ast::Equation)
+pub rustscape_lang::syntax::ast::Statement::Expression(rustscape_lang::syntax::ast::Expr)
+pub rustscape_lang::syntax::ast::Statement::For(rustscape_lang::syntax::ast::ForStatement)
+pub rustscape_lang::syntax::ast::Statement::If(rustscape_lang::syntax::ast::Conditional<rustscape_lang::syntax::ast::Statement>)
+pub rustscape_lang::syntax::ast::Statement::Let(rustscape_lang::syntax::ast::Let<rustscape_lang::syntax::ast::Statement>)
+pub rustscape_lang::syntax::ast::Target::Element(rustscape_lang::syntax::ast::Name, alloc::vec::Vec<rustscape_lang::syntax::ast::Argument>)
+pub rustscape_lang::syntax::ast::Target::List(alloc::vec::Vec<core::option::Option<rustscape_lang::syntax::ast::Name>>)
+pub rustscape_lang::syntax::ast::Target::Name(rustscape_lang::syntax::ast::Name)
+pub rustscape_lang::syntax::ast::Target::Other(rustscape_lang::syntax::ast::Expr)
+pub rustscape_lang::syntax::ast::Transition::condition: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::Transition::from: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::Transition::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::Transition::through: core::option::Option<rustscape_lang::syntax::ast::Name>
+pub rustscape_lang::syntax::ast::Transition::to: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::UnaryOperator::Minus
+pub rustscape_lang::syntax::ast::UnaryOperator::Not
+pub rustscape_lang::syntax::ast::UnaryOperator::Plus
+pub rustscape_lang::syntax::ast::When::clauses: alloc::vec::Vec<rustscape_lang::syntax::ast::WhenClause>
+pub rustscape_lang::syntax::ast::When::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::WhenClause::event: rustscape_lang::syntax::ast::Expr
+pub rustscape_lang::syntax::ast::WhenClause::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::WhenClause::updates: alloc::vec::Vec<rustscape_lang::syntax::ast::Assignment>
+pub rustscape_lang::value::BinaryOperator::Add
+pub rustscape_lang::value::BinaryOperator::And
+pub rustscape_lang::value::BinaryOperator::Divide
+pub rustscape_lang::value::BinaryOperator::ElementDivide
+pub rustscape_lang::value::BinaryOperator::ElementLeftDivide
+pub rustscape_lang::value::BinaryOperator::ElementMultiply
+pub rustscape_lang::value::BinaryOperator::ElementPower
+pub rustscape_lang::value::BinaryOperator::Equal
+pub rustscape_lang::value::BinaryOperator::Greater
+pub rustscape_lang::value::BinaryOperator::GreaterEqual
+pub rustscape_lang::value::BinaryOperator::LeftDivide
+pub rustscape_lang::value::BinaryOperator::Less
+pub rustscape_lang::value::BinaryOperator::LessEqual
+pub rustscape_lang::value::BinaryOperator::Multiply
+pub rustscape_lang::value::BinaryOperator::NotEqual
+pub rustscape_lang::value::BinaryOperator::Or
+pub rustscape_lang::value::BinaryOperator::Power
+pub rustscape_lang::value::BinaryOperator::ShortAnd
+pub rustscape_lang::value::BinaryOperator::ShortOr
+pub rustscape_lang::value::BinaryOperator::Subtract
+pub rustscape_lang::value::Group::Arithmetic
+pub rustscape_lang::value::Group::Constants
+pub rustscape_lang::value::Group::Conversion
+pub rustscape_lang::value::Group::Creation
+pub rustscape_lang::value::Group::Exponential
+pub rustscape_lang::value::Group::Interpolation
+pub rustscape_lang::value::Group::LinearAlgebra
+pub rustscape_lang::value::Group::Logic
+pub rustscape_lang::value::Group::Ordering
+pub rustscape_lang::value::Group::Reduction
+pub rustscape_lang::value::Group::Rounding
+pub rustscape_lang::value::Group::Shape
+pub rustscape_lang::value::Group::Trigonometric
+pub rustscape_lang::value::Index::All
+pub rustscape_lang::value::Index::At(rustscape_lang::value::Value)
+pub rustscape_lang::value::Lowering::Binary(rustscape_ir::graph::BinaryOp)
+pub rustscape_lang::value::Lowering::Constant
+pub rustscape_lang::value::Lowering::Fold(rustscape_ir::graph::BinaryOp)
+pub rustscape_lang::value::Lowering::Formula(&'static str)
+pub rustscape_lang::value::Lowering::Identity
+pub rustscape_lang::value::Lowering::MatrixProduct
+pub rustscape_lang::value::Lowering::Missing
+pub rustscape_lang::value::Lowering::Rearrange
+pub rustscape_lang::value::Lowering::Size
+pub rustscape_lang::value::Lowering::Unary(rustscape_ir::graph::UnaryOp)
+pub rustscape_lang::value::Member::enumeration: alloc::rcs::arc::Arc<str>
+pub rustscape_lang::value::Member::name: alloc::rcs::arc::Arc<str>
+pub rustscape_lang::value::Member::value: i32
+pub rustscape_lang::value::Quantity::measure: rustscape_lang::value::Measure
+pub rustscape_lang::value::Quantity::values: rustscape_lang::value::Array<f64>
+pub rustscape_lang::value::TimeOperator::name: &'static str
+pub rustscape_lang::value::TimeOperator::summary: &'static str
+pub rustscape_lang::value::UnaryOperator::Minus
+pub rustscape_lang::value::UnaryOperator::Not
+pub rustscape_lang::value::UnaryOperator::Plus
+pub rustscape_lang::value::UnaryOperator::Transpose
+pub rustscape_lang::value::UnitRule::Common
+pub rustscape_lang::value::UnitRule::CommonToNumber
+pub rustscape_lang::value::UnitRule::Dimensionless
+pub rustscape_lang::value::UnitRule::Ignored
+pub rustscape_lang::value::UnitRule::Inverse
+pub rustscape_lang::value::UnitRule::Named
+pub rustscape_lang::value::UnitRule::Power
+pub rustscape_lang::value::UnitRule::PowerOfCount
+pub rustscape_lang::value::UnitRule::Product
+pub rustscape_lang::value::UnitRule::Quotient
+pub rustscape_lang::value::UnitRule::Same
+pub rustscape_lang::value::UnitRule::SquareRoot
+pub rustscape_lang::value::UnitRule::Values
+pub rustscape_lang::value::Value::Characters(rustscape_lang::value::Array<char>)
+pub rustscape_lang::value::Value::Logical(rustscape_lang::value::Array<bool>)
+pub rustscape_lang::value::Value::Members(rustscape_lang::value::Array<rustscape_lang::value::Member>)
+pub rustscape_lang::value::Value::Real(rustscape_lang::value::Quantity)
+pub rustscape_lang::value::Value::Strings(rustscape_lang::value::Array<alloc::string::String>)
+pub rustscape_lang::value::Varying::Allowed
+pub rustscape_lang::value::Varying::Allowed::discontinuous: bool
+pub rustscape_lang::value::Varying::Allowed::lowering: rustscape_lang::value::Lowering
+pub rustscape_lang::value::Varying::Allowed::restriction: core::option::Option<&'static str>
+pub rustscape_lang::value::Varying::Never
+pub struct rustscape_lang::model::Project
+pub struct rustscape_lang::syntax::Parse
+pub struct rustscape_lang::syntax::Span
+pub struct rustscape_lang::syntax::SyntaxError
+pub struct rustscape_lang::syntax::SyntaxNode<'t>
+pub struct rustscape_lang::syntax::SyntaxToken<'t>
+pub struct rustscape_lang::syntax::SyntaxTree
+pub struct rustscape_lang::syntax::Token
+pub struct rustscape_lang::syntax::ast::Annotation
+pub struct rustscape_lang::syntax::ast::Argument
+pub struct rustscape_lang::syntax::ast::Assert
+pub struct rustscape_lang::syntax::ast::Assignment
+pub struct rustscape_lang::syntax::ast::Attribute
+pub struct rustscape_lang::syntax::ast::Base
+pub struct rustscape_lang::syntax::ast::Block<T>
+pub struct rustscape_lang::syntax::ast::Branch
+pub struct rustscape_lang::syntax::ast::Clause<T>
+pub struct rustscape_lang::syntax::ast::Comment
+pub struct rustscape_lang::syntax::ast::Component
+pub struct rustscape_lang::syntax::ast::Conditional<T>
+pub struct rustscape_lang::syntax::ast::Connect
+pub struct rustscape_lang::syntax::ast::Domain
+pub struct rustscape_lang::syntax::ast::Edition
+pub struct rustscape_lang::syntax::ast::Enumeration
+pub struct rustscape_lang::syntax::ast::EnumerationMember
+pub struct rustscape_lang::syntax::ast::Equation
+pub struct rustscape_lang::syntax::ast::Expr
+pub struct rustscape_lang::syntax::ast::File
+pub struct rustscape_lang::syntax::ast::ForSection
+pub struct rustscape_lang::syntax::ast::ForStatement
+pub struct rustscape_lang::syntax::ast::Function
+pub struct rustscape_lang::syntax::ast::Import
+pub struct rustscape_lang::syntax::ast::InitialMode
+pub struct rustscape_lang::syntax::ast::Let<T>
+pub struct rustscape_lang::syntax::ast::Member
+pub struct rustscape_lang::syntax::ast::MemberSection
+pub struct rustscape_lang::syntax::ast::Mode
+pub struct rustscape_lang::syntax::ast::ModeChart
+pub struct rustscape_lang::syntax::ast::Name
+pub struct rustscape_lang::syntax::ast::Path
+pub struct rustscape_lang::syntax::ast::Transition
+pub struct rustscape_lang::syntax::ast::When
+pub struct rustscape_lang::syntax::ast::WhenClause
+pub struct rustscape_lang::value::Array<T>
+pub struct rustscape_lang::value::Evaluator<'a>
+pub struct rustscape_lang::value::Function
+pub struct rustscape_lang::value::Measure
+pub struct rustscape_lang::value::Member
+pub struct rustscape_lang::value::Problem
+pub struct rustscape_lang::value::Quantity
+pub struct rustscape_lang::value::TimeOperator

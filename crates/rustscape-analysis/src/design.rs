@@ -1,13 +1,15 @@
 //! Which parameter values a study tries.
 
 use rustscape_compile::CompiledModel;
+use rustscape_ir::Diagnostic;
 
 use crate::experiment::check_name;
 use crate::random::{Distribution, Draws};
 use crate::{Outcome, error};
 
-/// The most samples in one study.
-const MOST: usize = 0xffff_ffff;
+/// The most samples in one study. All of them are kept until it ends, also
+/// those that are left out when it is stopped.
+pub const MOST_SAMPLES: usize = 1_000_000;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Kind {
@@ -132,8 +134,11 @@ impl Design {
                 errors.extend(own.filter_map(|(name, own)| own.check(name).err()));
             }
         }
-        if self.len() > MOST {
-            errors.push(error("a study can have at most 2^32 - 1 samples"));
+        if self.len() > MOST_SAMPLES {
+            let (own, most) = (self.len(), MOST_SAMPLES);
+            let text = format!("a study can have at most {most} samples, not {own}");
+            let help = "divide it into several, such as random ones with different seeds";
+            errors.push(Diagnostic::error("invalid-argument", text).help(help));
         }
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }

@@ -1,0 +1,145 @@
+//! Numbers with units.
+
+use std::sync::LazyLock;
+
+use super::Outcome;
+use crate::Diagnostic;
+use crate::units::{Base, Dimension, Registry, Temperature, Unit};
+
+fn registry() -> &'static Registry {
+    static UNITS: LazyLock<Registry> = LazyLock::new(Registry::standard);
+    &UNITS
+}
+
+pub(super) fn parse(unit: &str) -> Result<Unit, Diagnostic> {
+    registry().parse(unit).map_err(|problem| {
+        Diagnostic::error("invalid-unit", format!("`{unit}` is not a unit: {problem}"))
+    })
+}
+
+/// Whether a conversion between two units is about differences.
+fn kind(from: &Unit, to: &Unit) -> Temperature {
+    if [from, to].iter().any(|unit| unit.to_string().starts_with("delta")) {
+        Temperature::Difference
+    } else {
+        Temperature::Absolute
+    }
+}
+
+/// A unit in which something can be given or asked for.
+fn fitting(name: &str, own: &Unit, unit: &str) -> Result<(Unit, Temperature), Diagnostic> {
+    let unit = parse(unit)?;
+    if !unit.is_commensurate(own) {
+        let text = format!("`{name}` is in `{own}`, which cannot be converted to `{unit}`");
+        return Err(
+            Diagnostic::error("unit-mismatch", text).help("choose a unit of the same dimension")
+        );
+    }
+    let kind = kind(own, &unit);
+    Ok((unit, kind))
+}
+
+/// Converts a value of something with a unit of its own to SI units. Without a
+/// unit it is in SI units already.
+pub(super) fn to_si(
+    name: &str,
+    own: &Unit,
+    value: f64,
+    unit: Option<&str>,
+) -> Result<f64, Diagnostic> {
+    let Some(unit) = unit else { return Ok(value) };
+    let (unit, kind) = fitting(name, own, unit)?;
+    Ok(unit.to_si(value, kind))
+}
+
+/// Like [`to_si`], for a rate of change, to which no offset applies.
+pub(super) fn rate_to_si(
+    name: &str,
+    own: &Unit,
+    rate: f64,
+    unit: Option<&str>,
+) -> Result<f64, Diagnostic> {
+    let Some(unit) = unit else { return Ok(rate) };
+    let (unit, _) = fitting(name, own, unit)?;
+    Ok(unit.to_si(rate, Temperature::Difference))
+}
+
+/// The opposite of [`to_si`].
+pub(super) fn from_si(
+    name: &str,
+    own: &Unit,
+    value: f64,
+    unit: Option<&str>,
+) -> Result<f64, Diagnostic> {
+    let Some(unit) = unit else { return Ok(value) };
+    let (unit, kind) = fitting(name, own, unit)?;
+    Ok(unit.from_si(value, kind))
+}
+
+/// A time such as `2 ms`, or in seconds such as `0.002`, as on the command line.
+///
+/// # Errors
+///
+/// Fails if the text is not a number with a unit of time.
+pub fn seconds(text: &str) -> Outcome<f64> {
+    let wrong = || {
+        let message = format!("`{text}` is not a time such as `2 ms` or `3 hr`");
+        Diagnostic::error("invalid-value", message)
+    };
+    Ok(read_seconds(text).ok_or_else(wrong)?)
+}
+
+fn read_seconds(text: &str) -> Option<f64> {
+    let text = text.trim();
+    // The longest number wins: the `e` of `1e3 s` belongs to it.
+    let ends = (1..=text.len()).rev().filter(|end| text.is_char_boundary(*end));
+    let mut numbers = ends.filter_map(|end| Some((end, text[..end].trim().parse::<f64>().ok()?)));
+    let (end, number) = numbers.next()?;
+    let unit = text[end..].trim();
+    if unit.is_empty() {
+        return Some(number);
+    }
+    let unit = registry().parse(unit).ok()?;
+    let time = unit.dimension() == Dimension::base(Base::Second);
+    time.then(|| unit.to_si(number, Temperature::Difference))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse, read_seconds, to_si};
+
+    #[test]
+    fn times_have_units() {
+        for (text, expected) in [
+            ("2 ms", Some(0.002)),
+            ("2ms", Some(0.002)),
+            ("0.5", Some(0.5)),
+            (" 1e-3 s ", Some(0.001)),
+            ("1e3us", Some(0.001)),
+            ("3 min", Some(180.0)),
+            ("2 V", None),
+            ("ms", None),
+            ("", None),
+            ("2 2 s", None),
+            ("\u{e9}", None),
+        ] {
+            let found = read_seconds(text);
+            let close = match (found, expected) {
+                (Some(found), Some(expected)) => (found - expected).abs() < 1e-12 * expected,
+                (found, expected) => found == expected,
+            };
+            assert!(close, "`{text}` is {found:?}");
+        }
+    }
+
+    #[test]
+    fn temperatures_are_points_unless_a_unit_says_otherwise() {
+        let kelvin = parse("K").unwrap();
+        assert_eq!(to_si("t", &kelvin, 20.0, Some("degC")), Ok(293.15));
+        assert_eq!(to_si("t", &kelvin, 20.0, Some("deltadegC")), Ok(20.0));
+        assert_eq!(to_si("t", &kelvin, 20.0, None), Ok(20.0));
+        let problem = |unit| to_si("t", &kelvin, 20.0, Some(unit)).unwrap_err().code;
+        assert_eq!(problem("V").as_deref(), Some("unit-mismatch"));
+        assert_eq!(problem("grad").as_deref(), Some("invalid-unit"));
+    }
+}

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rustscape_compile::CompiledModel;
 use rustscape_ir::Diagnostic;
-use rustscape_solve::{HostFunctions, Settings, Simulator, Start};
+use rustscape_solve::{HostFunctions, InputFunction, Settings, Simulator, Start};
 
 use crate::{Outcome, error};
 
@@ -23,6 +23,8 @@ pub struct Experiment {
     pub stop: f64,
     /// The host functions of the model, if it has any.
     pub hosts: Option<HostFunctions>,
+    /// Inputs that are functions of time.
+    pub inputs: Vec<(String, InputFunction)>,
     /// Values of adjustable parameters and inputs that differ from those in the
     /// model.
     pub values: Vec<(String, f64)>,
@@ -63,6 +65,7 @@ impl Experiment {
             start: Start::Targets,
             stop: 0.0,
             hosts: None,
+            inputs: Vec::new(),
             values: Vec::new(),
         }
     }
@@ -102,6 +105,13 @@ impl Experiment {
         self
     }
 
+    /// Lets a function of time supply an input.
+    #[must_use]
+    pub fn with_input(mut self, name: &str, function: InputFunction) -> Self {
+        self.inputs.push((name.to_owned(), function));
+        self
+    }
+
     /// Prepares a run that has not started yet.
     ///
     /// # Errors
@@ -112,6 +122,9 @@ impl Experiment {
         let mut run = Simulator::new(Arc::clone(&self.model), self.settings.clone())?;
         if let Some(hosts) = &self.hosts {
             run.set_host_functions(Arc::clone(hosts));
+        }
+        for (name, function) in &self.inputs {
+            run.set_input_function(name, function.clone()).map_err(|error| vec![error])?;
         }
         for (name, value) in &self.values {
             set(&mut run, name, *value).map_err(|error| vec![error])?;

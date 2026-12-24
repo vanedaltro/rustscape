@@ -66,7 +66,8 @@ impl FrequencyResponse {
 
 /// Frequencies from `from` to `to` in Hz that grow by a constant factor, with
 /// about `per_decade` of them for each factor of ten. Both ends are included.
-/// The list is empty if the range makes no sense.
+/// The list is empty if the range makes no sense, or if it would have more than
+/// ten million entries.
 #[must_use]
 pub fn logarithmic(from: f64, to: f64, per_decade: u32) -> Vec<f64> {
     if !(from > 0.0 && to > from && to.is_finite() && per_decade > 0) {
@@ -74,6 +75,10 @@ pub fn logarithmic(from: f64, to: f64, per_decade: u32) -> Vec<f64> {
     }
     let decades = (to / from).log10();
     let steps = (decades * f64::from(per_decade)).ceil().max(1.0);
+    // The ratio of both ends can also be infinite.
+    if steps >= 1e7 {
+        return Vec::new();
+    }
     let mut frequencies = vec![from];
     let mut k = 1.0;
     while k < steps {

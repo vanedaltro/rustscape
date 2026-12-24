@@ -1,0 +1,31 @@
+[package]
+name = "rustscape-python"
+description = "Python package for the rustscape simulation engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+# It is distributed as a wheel, which `maturin` makes from pyproject.toml.
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+# Python loads the library, so its tests are written in Python.
+test = false
+doctest = false
+# Python has no use for the pages, but they are checked.
+bench = false
+
+[dependencies]
+# One library works with Python 3.11 and every later version. It is never linked
+# with Python, so that the workspace compiles on a machine without it.
+pyo3 = { version = "0.30.1", features = ["abi3-py311", "extension-module"] }
+rustscape = { workspace = true, features = ["arrow"] }
+
+[build-dependencies]
+pyo3-build-config = "0.30.1"
+
+[lints]
+workspace = true

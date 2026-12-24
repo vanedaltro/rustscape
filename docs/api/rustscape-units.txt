@@ -1,0 +1,212 @@
+impl core::clone::Clone for rustscape_units::Base
+impl core::clone::Clone for rustscape_units::Dimension
+impl core::clone::Clone for rustscape_units::Ratio
+impl core::clone::Clone for rustscape_units::Registry
+impl core::clone::Clone for rustscape_units::Symbol
+impl core::clone::Clone for rustscape_units::Temperature
+impl core::clone::Clone for rustscape_units::Unit
+impl core::clone::Clone for rustscape_units::UnitError
+impl core::clone::Clone for rustscape_units::UnitExpr
+impl core::cmp::Eq for rustscape_units::Base
+impl core::cmp::Eq for rustscape_units::Dimension
+impl core::cmp::Eq for rustscape_units::Ratio
+impl core::cmp::Eq for rustscape_units::Symbol
+impl core::cmp::Eq for rustscape_units::Temperature
+impl core::cmp::Eq for rustscape_units::UnitError
+impl core::cmp::Eq for rustscape_units::UnitExpr
+impl core::cmp::PartialEq for rustscape_units::Base
+impl core::cmp::PartialEq for rustscape_units::Dimension
+impl core::cmp::PartialEq for rustscape_units::Ratio
+impl core::cmp::PartialEq for rustscape_units::Symbol
+impl core::cmp::PartialEq for rustscape_units::Temperature
+impl core::cmp::PartialEq for rustscape_units::Unit
+impl core::cmp::PartialEq for rustscape_units::UnitError
+impl core::cmp::PartialEq for rustscape_units::UnitExpr
+impl core::convert::From<rustscape_units::Ratio> for (i32, i32)
+impl core::convert::TryFrom<(i32, i32)> for rustscape_units::Ratio
+impl core::default::Default for rustscape_units::Registry
+impl core::error::Error for rustscape_units::UnitError
+impl core::fmt::Debug for rustscape_units::Base
+impl core::fmt::Debug for rustscape_units::Dimension
+impl core::fmt::Debug for rustscape_units::Ratio
+impl core::fmt::Debug for rustscape_units::Registry
+impl core::fmt::Debug for rustscape_units::Symbol
+impl core::fmt::Debug for rustscape_units::Temperature
+impl core::fmt::Debug for rustscape_units::Unit
+impl core::fmt::Debug for rustscape_units::UnitError
+impl core::fmt::Debug for rustscape_units::UnitExpr
+impl core::fmt::Display for rustscape_units::Dimension
+impl core::fmt::Display for rustscape_units::Ratio
+impl core::fmt::Display for rustscape_units::Unit
+impl core::fmt::Display for rustscape_units::UnitError
+impl core::fmt::Display for rustscape_units::UnitExpr
+impl core::hash::Hash for rustscape_units::Dimension
+impl core::hash::Hash for rustscape_units::Ratio
+impl core::marker::Copy for rustscape_units::Base
+impl core::marker::Copy for rustscape_units::Dimension
+impl core::marker::Copy for rustscape_units::Ratio
+impl core::marker::Copy for rustscape_units::Temperature
+impl core::marker::Send for rustscape_units::Base
+impl core::marker::Send for rustscape_units::Dimension
+impl core::marker::Send for rustscape_units::Ratio
+impl core::marker::Send for rustscape_units::Registry
+impl core::marker::Send for rustscape_units::Symbol
+impl core::marker::Send for rustscape_units::Temperature
+impl core::marker::Send for rustscape_units::Unit
+impl core::marker::Send for rustscape_units::UnitError
+impl core::marker::Send for rustscape_units::UnitExpr
+impl core::marker::Sync for rustscape_units::Base
+impl core::marker::Sync for rustscape_units::Dimension
+impl core::marker::Sync for rustscape_units::Ratio
+impl core::marker::Sync for rustscape_units::Registry
+impl core::marker::Sync for rustscape_units::Symbol
+impl core::marker::Sync for rustscape_units::Temperature
+impl core::marker::Sync for rustscape_units::Unit
+impl core::marker::Sync for rustscape_units::UnitError
+impl core::marker::Sync for rustscape_units::UnitExpr
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_units::Base
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_units::Dimension
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_units::Ratio
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_units::Registry
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_units::Symbol
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_units::Temperature
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_units::Unit
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_units::UnitError
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_units::UnitExpr
+impl core::panic::unwind_safe::UnwindSafe for rustscape_units::Base
+impl core::panic::unwind_safe::UnwindSafe for rustscape_units::Dimension
+impl core::panic::unwind_safe::UnwindSafe for rustscape_units::Ratio
+impl core::panic::unwind_safe::UnwindSafe for rustscape_units::Registry
+impl core::panic::unwind_safe::UnwindSafe for rustscape_units::Symbol
+impl core::panic::unwind_safe::UnwindSafe for rustscape_units::Temperature
+impl core::panic::unwind_safe::UnwindSafe for rustscape_units::Unit
+impl core::panic::unwind_safe::UnwindSafe for rustscape_units::UnitError
+impl core::panic::unwind_safe::UnwindSafe for rustscape_units::UnitExpr
+impl rustscape_units::Dimension
+impl rustscape_units::Ratio
+impl rustscape_units::Registry
+impl rustscape_units::Unit
+impl rustscape_units::UnitError
+impl rustscape_units::UnitExpr
+impl serde_core::ser::Serialize for rustscape_units::Dimension
+impl serde_core::ser::Serialize for rustscape_units::Ratio
+impl serde_core::ser::Serialize for rustscape_units::Unit
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_units::Dimension
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_units::Ratio
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_units::Unit
+pub const rustscape_units::Dimension::NONE: Self
+pub const rustscape_units::Ratio::MINUS_ONE: Self
+pub const rustscape_units::Ratio::ONE: Self
+pub const rustscape_units::Ratio::ZERO: Self
+pub enum rustscape_units::Base
+pub enum rustscape_units::Temperature
+pub enum rustscape_units::UnitError
+pub enum rustscape_units::UnitExpr
+pub fn (i32, i32)::from(rustscape_units::Ratio) -> Self
+pub fn rustscape_units::Base::clone(&self) -> Self
+pub fn rustscape_units::Base::eq(&self, &Self) -> bool
+pub fn rustscape_units::Base::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_units::Dimension::base(rustscape_units::Base) -> Self
+pub fn rustscape_units::Dimension::clone(&self) -> Self
+pub fn rustscape_units::Dimension::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_units::Dimension::eq(&self, &Self) -> bool
+pub fn rustscape_units::Dimension::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_units::Dimension::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_units::Dimension::is_none(&self) -> bool
+pub fn rustscape_units::Dimension::multiply(&self, &Self) -> core::option::Option<Self>
+pub fn rustscape_units::Dimension::power(&self, rustscape_units::Ratio) -> core::option::Option<Self>
+pub fn rustscape_units::Dimension::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_units::Ratio::clone(&self) -> Self
+pub fn rustscape_units::Ratio::denominator(self) -> i32
+pub fn rustscape_units::Ratio::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_units::Ratio::eq(&self, &Self) -> bool
+pub fn rustscape_units::Ratio::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_units::Ratio::from_f64(f64) -> core::option::Option<Self>
+pub fn rustscape_units::Ratio::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_units::Ratio::is_zero(self) -> bool
+pub fn rustscape_units::Ratio::new(i64, i64) -> core::option::Option<Self>
+pub fn rustscape_units::Ratio::numerator(self) -> i32
+pub fn rustscape_units::Ratio::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_units::Ratio::to_f64(self) -> f64
+pub fn rustscape_units::Ratio::try_from((i32, i32)) -> core::result::Result<Self, alloc::string::String>
+pub fn rustscape_units::Registry::clone(&self) -> Self
+pub fn rustscape_units::Registry::default() -> Self
+pub fn rustscape_units::Registry::define(&mut self, &str, f64, &str) -> core::result::Result<(), rustscape_units::UnitError>
+pub fn rustscape_units::Registry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_units::Registry::parse(&self, &str) -> core::result::Result<rustscape_units::Unit, rustscape_units::UnitError>
+pub fn rustscape_units::Registry::standard() -> Self
+pub fn rustscape_units::Symbol::clone(&self) -> Self
+pub fn rustscape_units::Symbol::eq(&self, &Self) -> bool
+pub fn rustscape_units::Symbol::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_units::Temperature::clone(&self) -> Self
+pub fn rustscape_units::Temperature::eq(&self, &Self) -> bool
+pub fn rustscape_units::Temperature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_units::Unit::clone(&self) -> Self
+pub fn rustscape_units::Unit::convert(&self, f64, &Self, rustscape_units::Temperature) -> core::result::Result<f64, rustscape_units::UnitError>
+pub fn rustscape_units::Unit::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_units::Unit::dimension(&self) -> rustscape_units::Dimension
+pub fn rustscape_units::Unit::eq(&self, &Self) -> bool
+pub fn rustscape_units::Unit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_units::Unit::from_si(&self, f64, rustscape_units::Temperature) -> f64
+pub fn rustscape_units::Unit::is_commensurate(&self, &Self) -> bool
+pub fn rustscape_units::Unit::mixes_cycles_and_angle(&self, &Self) -> bool
+pub fn rustscape_units::Unit::multiply(&self, &Self) -> core::option::Option<Self>
+pub fn rustscape_units::Unit::offset(&self) -> f64
+pub fn rustscape_units::Unit::one() -> Self
+pub fn rustscape_units::Unit::power(&self, rustscape_units::Ratio) -> core::option::Option<Self>
+pub fn rustscape_units::Unit::scale(&self) -> f64
+pub fn rustscape_units::Unit::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_units::Unit::si(rustscape_units::Dimension) -> Self
+pub fn rustscape_units::Unit::to_si(&self, f64, rustscape_units::Temperature) -> f64
+pub fn rustscape_units::UnitError::clone(&self) -> Self
+pub fn rustscape_units::UnitError::eq(&self, &Self) -> bool
+pub fn rustscape_units::UnitError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_units::UnitError::position(&self) -> core::option::Option<usize>
+pub fn rustscape_units::UnitExpr::clone(&self) -> Self
+pub fn rustscape_units::UnitExpr::eq(&self, &Self) -> bool
+pub fn rustscape_units::UnitExpr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_units::UnitExpr::parse(&str) -> core::result::Result<Self, rustscape_units::UnitError>
+pub mod rustscape_units
+pub rustscape_units::Base::Ampere
+pub rustscape_units::Base::Candela
+pub rustscape_units::Base::Kelvin
+pub rustscape_units::Base::Kilogram
+pub rustscape_units::Base::Metre
+pub rustscape_units::Base::Mole
+pub rustscape_units::Base::Second
+pub rustscape_units::Symbol::name: alloc::string::String
+pub rustscape_units::Symbol::position: usize
+pub rustscape_units::Temperature::Absolute
+pub rustscape_units::Temperature::Difference
+pub rustscape_units::UnitError::Conflict
+pub rustscape_units::UnitError::Conflict::existing: alloc::string::String
+pub rustscape_units::UnitError::Conflict::symbol: alloc::string::String
+pub rustscape_units::UnitError::Definition
+pub rustscape_units::UnitError::Definition::message: alloc::string::String
+pub rustscape_units::UnitError::Definition::symbol: alloc::string::String
+pub rustscape_units::UnitError::Exponent
+pub rustscape_units::UnitError::Exponent::position: usize
+pub rustscape_units::UnitError::Incommensurate
+pub rustscape_units::UnitError::Incommensurate::left: alloc::string::String
+pub rustscape_units::UnitError::Incommensurate::right: alloc::string::String
+pub rustscape_units::UnitError::Offset
+pub rustscape_units::UnitError::Offset::position: usize
+pub rustscape_units::UnitError::Offset::suggestion: alloc::string::String
+pub rustscape_units::UnitError::Offset::symbol: alloc::string::String
+pub rustscape_units::UnitError::Syntax
+pub rustscape_units::UnitError::Syntax::message: alloc::string::String
+pub rustscape_units::UnitError::Syntax::position: usize
+pub rustscape_units::UnitError::Unknown
+pub rustscape_units::UnitError::Unknown::position: usize
+pub rustscape_units::UnitError::Unknown::symbol: alloc::string::String
+pub rustscape_units::UnitExpr::Divide(alloc::boxed::Box<Self>, alloc::boxed::Box<Self>)
+pub rustscape_units::UnitExpr::Multiply(alloc::boxed::Box<Self>, alloc::boxed::Box<Self>)
+pub rustscape_units::UnitExpr::One
+pub rustscape_units::UnitExpr::Power(alloc::boxed::Box<Self>, rustscape_units::Ratio)
+pub rustscape_units::UnitExpr::Symbol(rustscape_units::Symbol)
+pub struct rustscape_units::Dimension(_)
+pub struct rustscape_units::Ratio
+pub struct rustscape_units::Registry
+pub struct rustscape_units::Symbol
+pub struct rustscape_units::Unit
+pub type rustscape_units::Ratio::Error = alloc::string::String

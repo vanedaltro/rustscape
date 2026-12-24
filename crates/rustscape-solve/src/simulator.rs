@@ -8,10 +8,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use rustscape_compile::{
-    CompiledModel, Host, Mode, Point, Selection, SymbolId, SymbolKind, System,
-};
-use rustscape_ir::{Diagnostic, ExprId, HostId, Priority};
+use rustscape_compile::{CompiledModel, Mode, Point, Selection, SymbolId, SymbolKind, System};
+use rustscape_ir::{Diagnostic, ExprId, Priority};
 
 use crate::buffer::{Buffer, Mark};
 use crate::constrained::{Constrained, Goal};
@@ -19,8 +17,10 @@ use crate::count::Counts;
 use crate::delay::{Cursor, Delays, Overshoot, REPEATS};
 use crate::diagnose::{blame_equations, blame_symbols, largest};
 use crate::event::{Cause, Passing};
+use crate::host::{Caller, Faults, Given, HostFunctions, next_number};
 use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
+use crate::interrupt::poll;
 use crate::plan::{Context, Diverged, Factors, Plan, same_held};
 use crate::shape::{Ramp, Shapes, Slew};
 use crate::signals::{Role, Signals};
@@ -34,13 +34,16 @@ use monitor::Monitor;
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
 
-/// Evaluates the host functions of a model.
-pub type HostFunctions = Arc<dyn Fn(HostId, &[f64]) -> f64 + Send + Sync>;
-
 /// Receives the recorded results during a run.
 pub type Receive<'a> = dyn FnMut(&mut Trace) -> Result<(), Vec<Diagnostic>> + 'a;
 
 pub(crate) type Outcome<T> = Result<T, Vec<Diagnostic>>;
+
+/// The most samples of results or of an input in one advance.
+const MOST_SAMPLES: f64 = 1e9;
+
+/// Samples that are recorded before asking whether to go on.
+const SAMPLES_AT_ONCE: usize = 4096;
 
 /// How to advance in time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,34 +122,6 @@ impl Cancel {
     }
 }
 
-/// The value of an input as a function of time.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Given {
-    symbol: usize,
-    value: f64,
-    rate: f64,
-    since: f64,
-}
-
-impl Given {
-    pub fn is(&self, symbol: usize) -> bool {
-        self.symbol == symbol
-    }
-
-    pub fn symbol(&self) -> usize {
-        self.symbol
-    }
-
-    pub fn at(&self, time: f64) -> f64 {
-        self.value + self.rate * (time - self.since)
-    }
-
-    /// Changes it to a constant value.
-    pub fn hold(&mut self, value: f64, time: f64) {
-        (self.value, self.rate, self.since) = (value, 0.0, time);
-    }
-}
-
 /// Everything that changes during a run.
 #[derive(Debug, Clone)]
 pub(crate) struct State {
@@ -176,8 +151,8 @@ pub(crate) struct State {
     pub growing: bool,
     /// Length of the next step, if known.
     pub step: Option<f64>,
-    /// Number of samples recorded at regular intervals.
-    pub samples: u32,
+    /// Number of samples recorded at regular intervals, a whole number.
+    pub samples: f64,
     /// Events in immediate succession.
     pub crowded: usize,
     /// Which checks of the model are violated.
@@ -209,6 +184,8 @@ pub struct Snapshot {
     past: Vec<Buffer>,
     /// The results this belongs to, with their numbers of rows and changes.
     recording: (Arc<()>, usize, usize),
+    /// The series of regular samples this belongs to.
+    series: Arc<()>,
     /// What sensitivities were followed.
     followed: Vec<String>,
 }
@@ -220,7 +197,9 @@ pub struct Snapshot {
 pub struct Simulator {
     pub(crate) model: Arc<CompiledModel>,
     pub(crate) settings: Settings,
-    host: Option<HostFunctions>,
+    host: Option<Caller>,
+    /// What went wrong in the host program.
+    pub(crate) faults: Arc<Faults>,
     names: HashMap<String, SymbolId>,
     pub(crate) signals: Signals,
     monitor: Monitor,
@@ -247,6 +226,9 @@ pub struct Simulator {
     trial_slopes: Vec<Vec<f64>>,
     /// Differs between results that have nothing in common.
     recording: Arc<()>,
+    /// Differs between series of regular samples. Unlike `recording`, it stays
+    /// when somebody takes the results away.
+    series: Arc<()>,
 }
 
 /// Times that differ by less than this, relative to their size, are the same.
@@ -258,12 +240,12 @@ pub(crate) const ROUNDS: usize = 100;
 /// Relative positions at which a step is searched for events.
 const PROBES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
 
-fn context<'a>(state: &'a State, host: Option<&'a HostFunctions>, time: f64) -> Context<'a> {
+fn context<'a>(state: &'a State, host: Option<&'a Caller>, time: f64) -> Context<'a> {
     Context {
         time,
         parameters: &state.parameters,
         fixed: &state.held,
-        host: host.map(|host| -> Host<'a> { &**host }),
+        host: host.map(|host| host.at(time)),
     }
 }
 
@@ -302,7 +284,7 @@ impl Simulator {
             hold: 0,
             growing: true,
             step: None,
-            samples: 0,
+            samples: 0.0,
             crowded: 0,
             violated: Vec::new(),
             failed: Vec::new(),
@@ -327,6 +309,7 @@ impl Simulator {
             recent: VecDeque::new(),
             settings,
             host: None,
+            faults: Arc::default(),
             names,
             plans: Vec::new(),
             state,
@@ -341,13 +324,13 @@ impl Simulator {
             variations: Vec::new(),
             trial_slopes: Vec::new(),
             recording: Arc::new(()),
+            series: Arc::new(()),
             model,
         };
         let targets = simulator.targets();
         for symbol in simulator.model.runtime().inputs.values() {
             let value = targets.iter().find(|wish| wish.symbol == *symbol).map_or(0.0, |w| w.value);
-            let symbol = symbol.index();
-            simulator.state.inputs.push(Given { symbol, value, rate: 0.0, since: 0.0 });
+            simulator.state.inputs.push(Given::new(symbol.index(), value));
         }
         Ok(simulator)
     }
@@ -360,9 +343,13 @@ impl Simulator {
         &self.model
     }
 
-    /// Supplies the host functions of the model.
+    /// Supplies the host functions of the model. During a run, others apply from
+    /// the current time on. Snapshots do not contain them.
     pub fn set_host_functions(&mut self, host: HostFunctions) {
-        self.host = Some(host);
+        let names = self.model.model().hosts.iter().map(|host| host.name.clone()).collect();
+        self.host = Some(Caller::new(host, names, Arc::clone(&self.faults)));
+        // Whatever depends on them can jump.
+        self.state.disturbed |= self.state.started;
     }
 
     /// Changes an adjustable parameter, in SI units.
@@ -400,15 +387,9 @@ impl Simulator {
     pub fn set_input_ramp(&mut self, name: &str, value: f64, rate: f64) -> Result<(), Diagnostic> {
         finite(name, value)?;
         finite(name, rate)?;
-        let symbol = self.model.runtime().inputs.get(name).map(|symbol| symbol.index());
-        let since = self.state.time;
-        let given = self.state.inputs.iter_mut().find(|given| Some(given.symbol) == symbol);
-        let given = given.ok_or_else(|| {
-            Diagnostic::error("unknown-name", format!("there is no input `{name}`"))
-        })?;
-        let new = Given { value, rate, since, ..*given };
-        self.state.disturbed |= *given != new;
-        *given = new;
+        let time = self.state.time;
+        let changed = self.given_mut(name)?.grow(value, rate, time);
+        self.state.disturbed |= changed;
         Ok(())
     }
 
@@ -460,12 +441,14 @@ impl Simulator {
         let titles = self.columns.iter().map(|k| self.model.name(self.model.symbol_at(*k)));
         self.trace = Trace::new(titles.collect());
         self.recording = Arc::new(());
+        self.series = Arc::new(());
         self.sampling = sampling;
         if let Some(interval) = sampling.interval() {
             // The next multiple of the interval from here on.
-            let mut samples = 0;
-            while self.state.begin + f64::from(samples) * interval < self.state.time {
-                samples += 1;
+            let (begin, now) = (self.state.begin, self.state.time);
+            let mut samples = ((now - begin) / interval).floor().max(0.0);
+            if begin + samples * interval < now {
+                samples = next_number(samples);
             }
             self.state.samples = samples;
         }
@@ -501,6 +484,7 @@ impl Simulator {
             state: self.state.clone(),
             past,
             recording,
+            series: Arc::clone(&self.series),
             followed: self.followed(),
         }
     }
@@ -531,6 +515,11 @@ impl Simulator {
         self.state = snapshot.state.clone();
         self.delays.buffers.clone_from(&snapshot.past);
         self.recent.clear();
+        if self.state.order > self.max_order() {
+            // The other run used a method of higher order.
+            self.state.order = self.max_order();
+            self.state.at_order = 0;
+        }
         let now = self.state.time;
         let mut rows = self.trace.times.iter().take_while(|time| **time <= now).count();
         let mut changes = self.trace.changes.iter().take_while(|c| c.time <= now).count();
@@ -541,14 +530,15 @@ impl Simulator {
         }
         self.trace.truncate(rows, changes);
         self.state.totals.resize(totals, 0.0);
-        if self.sampling.interval().is_some() {
+        // In its own series, the snapshot knows which samples were taken.
+        if self.sampling.interval().is_some() && !Arc::ptr_eq(&self.series, &snapshot.series) {
             let sampling = self.sampling;
             let recording = Arc::clone(&self.recording);
             let trace = std::mem::replace(&mut self.trace, Trace::new(Vec::new()));
             self.record(&[], sampling)?;
             // The sample at the current time may have been taken already.
             if trace.times.last() == Some(&self.state.time) {
-                self.state.samples += 1;
+                self.state.samples += 1.0;
             }
             self.trace = trace;
             self.recording = recording;
@@ -732,10 +722,10 @@ impl Simulator {
     fn fill_inputs(&self, time: f64, values: &mut [f64]) {
         let system = self.state.system.as_ref();
         for given in &self.state.inputs {
-            values[given.symbol] = given.at(time);
-            let id = self.model.symbol_at(given.symbol);
+            values[given.symbol()] = self.given_at(given, time);
+            let id = self.model.symbol_at(given.symbol());
             if let Some(rate) = system.and_then(|system| system.derivative(id)) {
-                values[rate.index()] = given.rate;
+                values[rate.index()] = self.given_rate(given, time);
             }
         }
         self.fill_shapes(time, values);
@@ -770,6 +760,15 @@ impl Simulator {
     ///
     /// Fails if no consistent values can be found.
     pub fn start(&mut self, start: &Start) -> Outcome<()> {
+        poll(self.state.time)?;
+        self.faults.clear();
+        let result = self.start_from(start);
+        // This explains everything that went wrong afterwards.
+        self.faults.check().inspect_err(|_| self.state.started = false)?;
+        result
+    }
+
+    fn start_from(&mut self, start: &Start) -> Outcome<()> {
         let clock = Instant::now();
         let model = Arc::clone(&self.model);
         if !model.model().hosts.is_empty() && self.host.is_none() {
@@ -794,6 +793,8 @@ impl Simulator {
         for warning in &model.model().warnings {
             self.warn(warning.clone());
         }
+        self.state.begin = self.state.time;
+        self.restart_samples();
         self.begin_checks()?;
         let targets = self.targets();
         for wish in &targets {
@@ -821,19 +822,18 @@ impl Simulator {
         self.start_shapes()?;
         self.start_delays()?;
         self.check_start()?;
-        let time = self.state.time;
-        self.state.begin = time;
         self.state.started = true;
         self.state.disturbed = false;
-        self.state.samples = 0;
+        self.state.samples = 0.0;
         self.state.crowded = 0;
         self.restart();
         self.trace = Trace::new(std::mem::take(&mut self.trace.names));
         self.recording = Arc::new(());
+        self.series = Arc::new(());
         self.record_first_modes();
         match self.sampling {
             Sampling::Steps => self.record_row(),
-            _ => self.record_samples(),
+            _ => self.record_samples()?,
         }
         self.counts.elapsed = clock.elapsed();
         Ok(())
@@ -987,18 +987,42 @@ impl Simulator {
         }
     }
 
-    /// Records the samples due up to the current time.
-    fn record_samples(&mut self) {
-        let Some(interval) = self.sampling.interval() else { return };
-        loop {
-            let time = self.state.begin + f64::from(self.state.samples) * interval;
+    /// Records the samples due up to the current time. One step can have so many
+    /// that the work must be able to end in between.
+    fn record_samples(&mut self) -> Outcome<()> {
+        let Some(interval) = self.sampling.interval() else { return Ok(()) };
+        for count in 1_usize.. {
+            let time = self.state.begin + self.state.samples * interval;
             if time > self.state.time {
                 break;
             }
+            if count.is_multiple_of(SAMPLES_AT_ONCE) {
+                poll(self.state.time)?;
+            }
             let values = self.interpolate(time);
             self.trace.push(time, self.columns.iter().map(|k| values[*k]));
-            self.state.samples += 1;
+            self.state.samples = next_number(self.state.samples);
         }
+        Ok(())
+    }
+
+    /// Refuses to advance to a time with so many samples on the way that they
+    /// would fill the memory or never end.
+    fn check_samples(&self, to: f64) -> Outcome<()> {
+        let refuse = |interval: f64, what: &str| {
+            if (to - self.state.time) / interval <= MOST_SAMPLES {
+                return Ok(());
+            }
+            let text = format!(
+                "{what} every {interval:e} s until {to:?} s would be more than {MOST_SAMPLES:e} times"
+            );
+            Err(vec![Diagnostic::error("invalid-setting", text).help("choose a longer interval")])
+        };
+        if let Some(interval) = self.sampling.interval() {
+            refuse(interval, "recording")?;
+        }
+        let mut inputs = self.input_intervals();
+        inputs.try_for_each(|(name, interval)| refuse(interval, &format!("asking for `{name}`")))
     }
 
     /// How much each of the last points counts at a time within the last step.
@@ -1061,6 +1085,7 @@ impl Simulator {
             let text = format!("cannot advance from {} s to {to} s", self.state.time);
             return Err(vec![Diagnostic::error("invalid-request", text)]);
         }
+        self.check_samples(to)?;
         if !self.state.started {
             self.start(&Start::Targets)?;
         }
@@ -1086,13 +1111,16 @@ impl Simulator {
         if !self.state.started {
             self.start(&Start::Targets)?;
         }
+        poll(self.state.time)?;
         let clock = Instant::now();
         self.tidy_past();
         let saved = self.state.clone();
         let steps = self.counts.steps;
         let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
         let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
+        self.faults.clear();
         let result = self.advance_once(limit);
+        let result = self.faults.check().and(result);
         if result.is_err() {
             self.state = saved;
             for (buffer, mark) in self.delays.buffers.iter_mut().zip(&marks) {
@@ -1117,6 +1145,7 @@ impl Simulator {
     }
 
     fn advance_once(&mut self, limit: f64) -> Outcome<f64> {
+        self.take_samples();
         if self.state.disturbed {
             self.check_parameters()?;
             self.state.disturbed = false;
@@ -1134,7 +1163,7 @@ impl Simulator {
             // An event fell on the limit except for rounding.
             self.state.time = limit;
             self.restart();
-            self.record_samples();
+            self.record_samples()?;
             if self.sampling == Sampling::Steps {
                 self.record_row();
             }
@@ -1196,8 +1225,11 @@ impl Simulator {
         let start = self.state.time;
         let fixed = self.settings.fixed_step.is_some();
         let smallest = 16.0 * f64::EPSILON * start.abs().max(1e-6 * (limit - self.state.begin));
+        // For a limit such as 1e-310 s this would be zero, which no length is below.
+        let smallest = smallest.max(f64::MIN_POSITIVE);
         // No step may pass a jump that is known beforehand.
-        let stop = limit.min(self.delay_horizon()).min(self.shape_horizon());
+        let jump = self.delay_horizon().min(self.shape_horizon()).min(self.sample_horizon());
+        let stop = limit.min(jump);
         let (mut failures, mut cuts) = (0, 0);
         loop {
             if !fixed {
@@ -1214,7 +1246,9 @@ impl Simulator {
             };
             length = end - start;
             self.counts.attempts += 1;
-            let problem = match self.attempt(end) {
+            let attempt = self.attempt(end);
+            self.faults.check()?;
+            let problem = match attempt {
                 Ok((values, errors)) if fixed || errors.made <= 1.0 => {
                     match self.overshoot(end, &values) {
                         None => {}
@@ -1545,7 +1579,7 @@ impl Simulator {
             self.state.values = values;
             self.tally_step(start);
             self.begin_event()?;
-            self.record_samples();
+            self.record_samples()?;
             self.record_before_event();
             self.count_conditions();
             self.handle_event(None)?;
@@ -1555,7 +1589,7 @@ impl Simulator {
         self.record_past(start, end)?;
         self.state.crowded = 0;
         self.tally_step(start);
-        self.record_samples();
+        self.record_samples()?;
         if self.sampling == Sampling::Steps {
             self.record_row();
         }

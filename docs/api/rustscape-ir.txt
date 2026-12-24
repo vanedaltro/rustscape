@@ -1,0 +1,1697 @@
+impl core::clone::Clone for rustscape_ir::Action
+impl core::clone::Clone for rustscape_ir::Assertion
+impl core::clone::Clone for rustscape_ir::BinaryOp
+impl core::clone::Clone for rustscape_ir::Branch
+impl core::clone::Clone for rustscape_ir::ChartBuilder
+impl core::clone::Clone for rustscape_ir::ChartMode
+impl core::clone::Clone for rustscape_ir::ChartTransition
+impl core::clone::Clone for rustscape_ir::Child
+impl core::clone::Clone for rustscape_ir::ChildId
+impl core::clone::Clone for rustscape_ir::Component
+impl core::clone::Clone for rustscape_ir::ComponentId
+impl core::clone::Clone for rustscape_ir::Connection
+impl core::clone::Clone for rustscape_ir::Derivative
+impl core::clone::Clone for rustscape_ir::Diagnostic
+impl core::clone::Clone for rustscape_ir::Direction
+impl core::clone::Clone for rustscape_ir::Domain
+impl core::clone::Clone for rustscape_ir::DomainId
+impl core::clone::Clone for rustscape_ir::DomainParameter
+impl core::clone::Clone for rustscape_ir::DomainVariable
+impl core::clone::Clone for rustscape_ir::Equation
+impl core::clone::Clone for rustscape_ir::Event
+impl core::clone::Clone for rustscape_ir::Expr
+impl core::clone::Clone for rustscape_ir::ExprId
+impl core::clone::Clone for rustscape_ir::ExprKind
+impl core::clone::Clone for rustscape_ir::Extrapolation
+impl core::clone::Clone for rustscape_ir::FlowEnd
+impl core::clone::Clone for rustscape_ir::Graph
+impl core::clone::Clone for rustscape_ir::HostError
+impl core::clone::Clone for rustscape_ir::HostFailure
+impl core::clone::Clone for rustscape_ir::HostFunction
+impl core::clone::Clone for rustscape_ir::HostId
+impl core::clone::Clone for rustscape_ir::Initial
+impl core::clone::Clone for rustscape_ir::Interpolation
+impl core::clone::Clone for rustscape_ir::Layout
+impl core::clone::Clone for rustscape_ir::Library
+impl core::clone::Clone for rustscape_ir::ModeChart
+impl core::clone::Clone for rustscape_ir::ModeId
+impl core::clone::Clone for rustscape_ir::Model
+impl core::clone::Clone for rustscape_ir::Node
+impl core::clone::Clone for rustscape_ir::NodeId
+impl core::clone::Clone for rustscape_ir::NodeRef
+impl core::clone::Clone for rustscape_ir::Op
+impl core::clone::Clone for rustscape_ir::OperatorInstance
+impl core::clone::Clone for rustscape_ir::Origin
+impl core::clone::Clone for rustscape_ir::Parameter
+impl core::clone::Clone for rustscape_ir::ParameterId
+impl core::clone::Clone for rustscape_ir::ParameterSource
+impl core::clone::Clone for rustscape_ir::Partial
+impl core::clone::Clone for rustscape_ir::Port
+impl core::clone::Clone for rustscape_ir::Priority
+impl core::clone::Clone for rustscape_ir::Query
+impl core::clone::Clone for rustscape_ir::ReferenceFlow
+impl core::clone::Clone for rustscape_ir::Samples
+impl core::clone::Clone for rustscape_ir::Severity
+impl core::clone::Clone for rustscape_ir::Shape
+impl core::clone::Clone for rustscape_ir::Table
+impl core::clone::Clone for rustscape_ir::TableId
+impl core::clone::Clone for rustscape_ir::Target
+impl core::clone::Clone for rustscape_ir::UnaryOp
+impl core::clone::Clone for rustscape_ir::Variable
+impl core::clone::Clone for rustscape_ir::VariableId
+impl core::clone::Clone for rustscape_ir::VariableKind
+impl core::cmp::Eq for rustscape_ir::Action
+impl core::cmp::Eq for rustscape_ir::BinaryOp
+impl core::cmp::Eq for rustscape_ir::ChildId
+impl core::cmp::Eq for rustscape_ir::ComponentId
+impl core::cmp::Eq for rustscape_ir::Diagnostic
+impl core::cmp::Eq for rustscape_ir::Direction
+impl core::cmp::Eq for rustscape_ir::DomainId
+impl core::cmp::Eq for rustscape_ir::ExprId
+impl core::cmp::Eq for rustscape_ir::Extrapolation
+impl core::cmp::Eq for rustscape_ir::FlowEnd
+impl core::cmp::Eq for rustscape_ir::HostFailure
+impl core::cmp::Eq for rustscape_ir::HostId
+impl core::cmp::Eq for rustscape_ir::Interpolation
+impl core::cmp::Eq for rustscape_ir::Layout
+impl core::cmp::Eq for rustscape_ir::ModeId
+impl core::cmp::Eq for rustscape_ir::NodeId
+impl core::cmp::Eq for rustscape_ir::NodeRef
+impl core::cmp::Eq for rustscape_ir::Op
+impl core::cmp::Eq for rustscape_ir::Origin
+impl core::cmp::Eq for rustscape_ir::ParameterId
+impl core::cmp::Eq for rustscape_ir::Partial
+impl core::cmp::Eq for rustscape_ir::Port
+impl core::cmp::Eq for rustscape_ir::Priority
+impl core::cmp::Eq for rustscape_ir::Severity
+impl core::cmp::Eq for rustscape_ir::Shape
+impl core::cmp::Eq for rustscape_ir::TableId
+impl core::cmp::Eq for rustscape_ir::UnaryOp
+impl core::cmp::Eq for rustscape_ir::VariableId
+impl core::cmp::Eq for rustscape_ir::VariableKind
+impl core::cmp::Ord for rustscape_ir::ChildId
+impl core::cmp::Ord for rustscape_ir::ComponentId
+impl core::cmp::Ord for rustscape_ir::DomainId
+impl core::cmp::Ord for rustscape_ir::ExprId
+impl core::cmp::Ord for rustscape_ir::HostId
+impl core::cmp::Ord for rustscape_ir::ModeId
+impl core::cmp::Ord for rustscape_ir::NodeId
+impl core::cmp::Ord for rustscape_ir::NodeRef
+impl core::cmp::Ord for rustscape_ir::ParameterId
+impl core::cmp::Ord for rustscape_ir::TableId
+impl core::cmp::Ord for rustscape_ir::VariableId
+impl core::cmp::PartialEq for rustscape_ir::Action
+impl core::cmp::PartialEq for rustscape_ir::Assertion
+impl core::cmp::PartialEq for rustscape_ir::BinaryOp
+impl core::cmp::PartialEq for rustscape_ir::Branch
+impl core::cmp::PartialEq for rustscape_ir::ChartMode
+impl core::cmp::PartialEq for rustscape_ir::ChartTransition
+impl core::cmp::PartialEq for rustscape_ir::Child
+impl core::cmp::PartialEq for rustscape_ir::ChildId
+impl core::cmp::PartialEq for rustscape_ir::Component
+impl core::cmp::PartialEq for rustscape_ir::ComponentId
+impl core::cmp::PartialEq for rustscape_ir::Connection
+impl core::cmp::PartialEq for rustscape_ir::Derivative
+impl core::cmp::PartialEq for rustscape_ir::Diagnostic
+impl core::cmp::PartialEq for rustscape_ir::Direction
+impl core::cmp::PartialEq for rustscape_ir::Domain
+impl core::cmp::PartialEq for rustscape_ir::DomainId
+impl core::cmp::PartialEq for rustscape_ir::DomainParameter
+impl core::cmp::PartialEq for rustscape_ir::DomainVariable
+impl core::cmp::PartialEq for rustscape_ir::Equation
+impl core::cmp::PartialEq for rustscape_ir::Event
+impl core::cmp::PartialEq for rustscape_ir::ExprId
+impl core::cmp::PartialEq for rustscape_ir::Extrapolation
+impl core::cmp::PartialEq for rustscape_ir::FlowEnd
+impl core::cmp::PartialEq for rustscape_ir::Graph
+impl core::cmp::PartialEq for rustscape_ir::HostFailure
+impl core::cmp::PartialEq for rustscape_ir::HostFunction
+impl core::cmp::PartialEq for rustscape_ir::HostId
+impl core::cmp::PartialEq for rustscape_ir::Initial
+impl core::cmp::PartialEq for rustscape_ir::Interpolation
+impl core::cmp::PartialEq for rustscape_ir::Layout
+impl core::cmp::PartialEq for rustscape_ir::ModeChart
+impl core::cmp::PartialEq for rustscape_ir::ModeId
+impl core::cmp::PartialEq for rustscape_ir::Model
+impl core::cmp::PartialEq for rustscape_ir::Node
+impl core::cmp::PartialEq for rustscape_ir::NodeId
+impl core::cmp::PartialEq for rustscape_ir::NodeRef
+impl core::cmp::PartialEq for rustscape_ir::Op
+impl core::cmp::PartialEq for rustscape_ir::OperatorInstance
+impl core::cmp::PartialEq for rustscape_ir::Origin
+impl core::cmp::PartialEq for rustscape_ir::Parameter
+impl core::cmp::PartialEq for rustscape_ir::ParameterId
+impl core::cmp::PartialEq for rustscape_ir::ParameterSource
+impl core::cmp::PartialEq for rustscape_ir::Partial
+impl core::cmp::PartialEq for rustscape_ir::Port
+impl core::cmp::PartialEq for rustscape_ir::Priority
+impl core::cmp::PartialEq for rustscape_ir::Query
+impl core::cmp::PartialEq for rustscape_ir::ReferenceFlow
+impl core::cmp::PartialEq for rustscape_ir::Samples
+impl core::cmp::PartialEq for rustscape_ir::Severity
+impl core::cmp::PartialEq for rustscape_ir::Shape
+impl core::cmp::PartialEq for rustscape_ir::Table
+impl core::cmp::PartialEq for rustscape_ir::TableId
+impl core::cmp::PartialEq for rustscape_ir::Target
+impl core::cmp::PartialEq for rustscape_ir::UnaryOp
+impl core::cmp::PartialEq for rustscape_ir::Variable
+impl core::cmp::PartialEq for rustscape_ir::VariableId
+impl core::cmp::PartialEq for rustscape_ir::VariableKind
+impl core::cmp::PartialOrd for rustscape_ir::ChildId
+impl core::cmp::PartialOrd for rustscape_ir::ComponentId
+impl core::cmp::PartialOrd for rustscape_ir::DomainId
+impl core::cmp::PartialOrd for rustscape_ir::ExprId
+impl core::cmp::PartialOrd for rustscape_ir::HostId
+impl core::cmp::PartialOrd for rustscape_ir::ModeId
+impl core::cmp::PartialOrd for rustscape_ir::NodeId
+impl core::cmp::PartialOrd for rustscape_ir::NodeRef
+impl core::cmp::PartialOrd for rustscape_ir::ParameterId
+impl core::cmp::PartialOrd for rustscape_ir::TableId
+impl core::cmp::PartialOrd for rustscape_ir::VariableId
+impl core::convert::From<&rustscape_ir::Expr> for rustscape_ir::Expr
+impl core::convert::From<f64> for rustscape_ir::Expr
+impl core::convert::From<rustscape_ir::NodeRef> for rustscape_ir::Port
+impl core::default::Default for rustscape_ir::ChartBuilder
+impl core::default::Default for rustscape_ir::Graph
+impl core::default::Default for rustscape_ir::Library
+impl core::default::Default for rustscape_ir::Partial
+impl core::error::Error for rustscape_ir::Diagnostic
+impl core::fmt::Debug for rustscape_ir::Action
+impl core::fmt::Debug for rustscape_ir::Assertion
+impl core::fmt::Debug for rustscape_ir::BinaryOp
+impl core::fmt::Debug for rustscape_ir::Branch
+impl core::fmt::Debug for rustscape_ir::ChartBuilder
+impl core::fmt::Debug for rustscape_ir::ChartMode
+impl core::fmt::Debug for rustscape_ir::ChartTransition
+impl core::fmt::Debug for rustscape_ir::Child
+impl core::fmt::Debug for rustscape_ir::ChildId
+impl core::fmt::Debug for rustscape_ir::Component
+impl core::fmt::Debug for rustscape_ir::ComponentId
+impl core::fmt::Debug for rustscape_ir::Connection
+impl core::fmt::Debug for rustscape_ir::Derivative
+impl core::fmt::Debug for rustscape_ir::Diagnostic
+impl core::fmt::Debug for rustscape_ir::Direction
+impl core::fmt::Debug for rustscape_ir::Domain
+impl core::fmt::Debug for rustscape_ir::DomainId
+impl core::fmt::Debug for rustscape_ir::DomainParameter
+impl core::fmt::Debug for rustscape_ir::DomainVariable
+impl core::fmt::Debug for rustscape_ir::Equation
+impl core::fmt::Debug for rustscape_ir::Event
+impl core::fmt::Debug for rustscape_ir::Expr
+impl core::fmt::Debug for rustscape_ir::ExprId
+impl core::fmt::Debug for rustscape_ir::ExprKind
+impl core::fmt::Debug for rustscape_ir::Extrapolation
+impl core::fmt::Debug for rustscape_ir::FlowEnd
+impl core::fmt::Debug for rustscape_ir::Graph
+impl core::fmt::Debug for rustscape_ir::HostError
+impl core::fmt::Debug for rustscape_ir::HostFailure
+impl core::fmt::Debug for rustscape_ir::HostFunction
+impl core::fmt::Debug for rustscape_ir::HostId
+impl core::fmt::Debug for rustscape_ir::Initial
+impl core::fmt::Debug for rustscape_ir::Interpolation
+impl core::fmt::Debug for rustscape_ir::Layout
+impl core::fmt::Debug for rustscape_ir::Library
+impl core::fmt::Debug for rustscape_ir::ModeChart
+impl core::fmt::Debug for rustscape_ir::ModeId
+impl core::fmt::Debug for rustscape_ir::Model
+impl core::fmt::Debug for rustscape_ir::Node
+impl core::fmt::Debug for rustscape_ir::NodeId
+impl core::fmt::Debug for rustscape_ir::NodeRef
+impl core::fmt::Debug for rustscape_ir::Op
+impl core::fmt::Debug for rustscape_ir::OperatorInstance
+impl core::fmt::Debug for rustscape_ir::Origin
+impl core::fmt::Debug for rustscape_ir::Parameter
+impl core::fmt::Debug for rustscape_ir::ParameterId
+impl core::fmt::Debug for rustscape_ir::ParameterSource
+impl core::fmt::Debug for rustscape_ir::Partial
+impl core::fmt::Debug for rustscape_ir::Port
+impl core::fmt::Debug for rustscape_ir::Priority
+impl core::fmt::Debug for rustscape_ir::Query
+impl core::fmt::Debug for rustscape_ir::ReferenceFlow
+impl core::fmt::Debug for rustscape_ir::Samples
+impl core::fmt::Debug for rustscape_ir::Severity
+impl core::fmt::Debug for rustscape_ir::Shape
+impl core::fmt::Debug for rustscape_ir::Table
+impl core::fmt::Debug for rustscape_ir::TableId
+impl core::fmt::Debug for rustscape_ir::Target
+impl core::fmt::Debug for rustscape_ir::UnaryOp
+impl core::fmt::Debug for rustscape_ir::Variable
+impl core::fmt::Debug for rustscape_ir::VariableId
+impl core::fmt::Debug for rustscape_ir::VariableKind
+impl core::fmt::Display for rustscape_ir::Diagnostic
+impl core::fmt::Display for rustscape_ir::Origin
+impl core::fmt::Display for rustscape_ir::Shape
+impl core::hash::Hash for rustscape_ir::BinaryOp
+impl core::hash::Hash for rustscape_ir::ChildId
+impl core::hash::Hash for rustscape_ir::ComponentId
+impl core::hash::Hash for rustscape_ir::DomainId
+impl core::hash::Hash for rustscape_ir::ExprId
+impl core::hash::Hash for rustscape_ir::Extrapolation
+impl core::hash::Hash for rustscape_ir::HostId
+impl core::hash::Hash for rustscape_ir::Interpolation
+impl core::hash::Hash for rustscape_ir::Layout
+impl core::hash::Hash for rustscape_ir::ModeId
+impl core::hash::Hash for rustscape_ir::NodeId
+impl core::hash::Hash for rustscape_ir::NodeRef
+impl core::hash::Hash for rustscape_ir::Op
+impl core::hash::Hash for rustscape_ir::ParameterId
+impl core::hash::Hash for rustscape_ir::Partial
+impl core::hash::Hash for rustscape_ir::Shape
+impl core::hash::Hash for rustscape_ir::TableId
+impl core::hash::Hash for rustscape_ir::UnaryOp
+impl core::hash::Hash for rustscape_ir::VariableId
+impl core::marker::Copy for rustscape_ir::Action
+impl core::marker::Copy for rustscape_ir::BinaryOp
+impl core::marker::Copy for rustscape_ir::ChildId
+impl core::marker::Copy for rustscape_ir::ComponentId
+impl core::marker::Copy for rustscape_ir::Direction
+impl core::marker::Copy for rustscape_ir::DomainId
+impl core::marker::Copy for rustscape_ir::ExprId
+impl core::marker::Copy for rustscape_ir::Extrapolation
+impl core::marker::Copy for rustscape_ir::FlowEnd
+impl core::marker::Copy for rustscape_ir::HostId
+impl core::marker::Copy for rustscape_ir::Initial
+impl core::marker::Copy for rustscape_ir::Interpolation
+impl core::marker::Copy for rustscape_ir::Layout
+impl core::marker::Copy for rustscape_ir::ModeId
+impl core::marker::Copy for rustscape_ir::NodeId
+impl core::marker::Copy for rustscape_ir::NodeRef
+impl core::marker::Copy for rustscape_ir::ParameterId
+impl core::marker::Copy for rustscape_ir::Partial
+impl core::marker::Copy for rustscape_ir::Port
+impl core::marker::Copy for rustscape_ir::Priority
+impl core::marker::Copy for rustscape_ir::Severity
+impl core::marker::Copy for rustscape_ir::Shape
+impl core::marker::Copy for rustscape_ir::TableId
+impl core::marker::Copy for rustscape_ir::Target
+impl core::marker::Copy for rustscape_ir::UnaryOp
+impl core::marker::Copy for rustscape_ir::VariableId
+impl core::marker::Copy for rustscape_ir::VariableKind
+impl core::marker::Send for rustscape_ir::Action
+impl core::marker::Send for rustscape_ir::Assertion
+impl core::marker::Send for rustscape_ir::BinaryOp
+impl core::marker::Send for rustscape_ir::Branch
+impl core::marker::Send for rustscape_ir::ChartBuilder
+impl core::marker::Send for rustscape_ir::ChartMode
+impl core::marker::Send for rustscape_ir::ChartTransition
+impl core::marker::Send for rustscape_ir::Child
+impl core::marker::Send for rustscape_ir::ChildId
+impl core::marker::Send for rustscape_ir::Component
+impl core::marker::Send for rustscape_ir::ComponentId
+impl core::marker::Send for rustscape_ir::Connection
+impl core::marker::Send for rustscape_ir::Derivative
+impl core::marker::Send for rustscape_ir::Diagnostic
+impl core::marker::Send for rustscape_ir::Direction
+impl core::marker::Send for rustscape_ir::Domain
+impl core::marker::Send for rustscape_ir::DomainId
+impl core::marker::Send for rustscape_ir::DomainParameter
+impl core::marker::Send for rustscape_ir::DomainVariable
+impl core::marker::Send for rustscape_ir::Equation
+impl core::marker::Send for rustscape_ir::Event
+impl core::marker::Send for rustscape_ir::Expr
+impl core::marker::Send for rustscape_ir::ExprId
+impl core::marker::Send for rustscape_ir::ExprKind
+impl core::marker::Send for rustscape_ir::Extrapolation
+impl core::marker::Send for rustscape_ir::FlowEnd
+impl core::marker::Send for rustscape_ir::Graph
+impl core::marker::Send for rustscape_ir::HostError
+impl core::marker::Send for rustscape_ir::HostFailure
+impl core::marker::Send for rustscape_ir::HostFunction
+impl core::marker::Send for rustscape_ir::HostId
+impl core::marker::Send for rustscape_ir::Initial
+impl core::marker::Send for rustscape_ir::Interpolation
+impl core::marker::Send for rustscape_ir::Layout
+impl core::marker::Send for rustscape_ir::Library
+impl core::marker::Send for rustscape_ir::ModeChart
+impl core::marker::Send for rustscape_ir::ModeId
+impl core::marker::Send for rustscape_ir::Model
+impl core::marker::Send for rustscape_ir::Node
+impl core::marker::Send for rustscape_ir::NodeId
+impl core::marker::Send for rustscape_ir::NodeRef
+impl core::marker::Send for rustscape_ir::Op
+impl core::marker::Send for rustscape_ir::OperatorInstance
+impl core::marker::Send for rustscape_ir::Origin
+impl core::marker::Send for rustscape_ir::Parameter
+impl core::marker::Send for rustscape_ir::ParameterId
+impl core::marker::Send for rustscape_ir::ParameterSource
+impl core::marker::Send for rustscape_ir::Partial
+impl core::marker::Send for rustscape_ir::Port
+impl core::marker::Send for rustscape_ir::Priority
+impl core::marker::Send for rustscape_ir::Query
+impl core::marker::Send for rustscape_ir::ReferenceFlow
+impl core::marker::Send for rustscape_ir::Samples
+impl core::marker::Send for rustscape_ir::Severity
+impl core::marker::Send for rustscape_ir::Shape
+impl core::marker::Send for rustscape_ir::Table
+impl core::marker::Send for rustscape_ir::TableId
+impl core::marker::Send for rustscape_ir::Target
+impl core::marker::Send for rustscape_ir::UnaryOp
+impl core::marker::Send for rustscape_ir::Variable
+impl core::marker::Send for rustscape_ir::VariableId
+impl core::marker::Send for rustscape_ir::VariableKind
+impl core::marker::Sync for rustscape_ir::Action
+impl core::marker::Sync for rustscape_ir::Assertion
+impl core::marker::Sync for rustscape_ir::BinaryOp
+impl core::marker::Sync for rustscape_ir::Branch
+impl core::marker::Sync for rustscape_ir::ChartBuilder
+impl core::marker::Sync for rustscape_ir::ChartMode
+impl core::marker::Sync for rustscape_ir::ChartTransition
+impl core::marker::Sync for rustscape_ir::Child
+impl core::marker::Sync for rustscape_ir::ChildId
+impl core::marker::Sync for rustscape_ir::Component
+impl core::marker::Sync for rustscape_ir::ComponentId
+impl core::marker::Sync for rustscape_ir::Connection
+impl core::marker::Sync for rustscape_ir::Derivative
+impl core::marker::Sync for rustscape_ir::Diagnostic
+impl core::marker::Sync for rustscape_ir::Direction
+impl core::marker::Sync for rustscape_ir::Domain
+impl core::marker::Sync for rustscape_ir::DomainId
+impl core::marker::Sync for rustscape_ir::DomainParameter
+impl core::marker::Sync for rustscape_ir::DomainVariable
+impl core::marker::Sync for rustscape_ir::Equation
+impl core::marker::Sync for rustscape_ir::Event
+impl core::marker::Sync for rustscape_ir::Expr
+impl core::marker::Sync for rustscape_ir::ExprId
+impl core::marker::Sync for rustscape_ir::ExprKind
+impl core::marker::Sync for rustscape_ir::Extrapolation
+impl core::marker::Sync for rustscape_ir::FlowEnd
+impl core::marker::Sync for rustscape_ir::Graph
+impl core::marker::Sync for rustscape_ir::HostError
+impl core::marker::Sync for rustscape_ir::HostFailure
+impl core::marker::Sync for rustscape_ir::HostFunction
+impl core::marker::Sync for rustscape_ir::HostId
+impl core::marker::Sync for rustscape_ir::Initial
+impl core::marker::Sync for rustscape_ir::Interpolation
+impl core::marker::Sync for rustscape_ir::Layout
+impl core::marker::Sync for rustscape_ir::Library
+impl core::marker::Sync for rustscape_ir::ModeChart
+impl core::marker::Sync for rustscape_ir::ModeId
+impl core::marker::Sync for rustscape_ir::Model
+impl core::marker::Sync for rustscape_ir::Node
+impl core::marker::Sync for rustscape_ir::NodeId
+impl core::marker::Sync for rustscape_ir::NodeRef
+impl core::marker::Sync for rustscape_ir::Op
+impl core::marker::Sync for rustscape_ir::OperatorInstance
+impl core::marker::Sync for rustscape_ir::Origin
+impl core::marker::Sync for rustscape_ir::Parameter
+impl core::marker::Sync for rustscape_ir::ParameterId
+impl core::marker::Sync for rustscape_ir::ParameterSource
+impl core::marker::Sync for rustscape_ir::Partial
+impl core::marker::Sync for rustscape_ir::Port
+impl core::marker::Sync for rustscape_ir::Priority
+impl core::marker::Sync for rustscape_ir::Query
+impl core::marker::Sync for rustscape_ir::ReferenceFlow
+impl core::marker::Sync for rustscape_ir::Samples
+impl core::marker::Sync for rustscape_ir::Severity
+impl core::marker::Sync for rustscape_ir::Shape
+impl core::marker::Sync for rustscape_ir::Table
+impl core::marker::Sync for rustscape_ir::TableId
+impl core::marker::Sync for rustscape_ir::Target
+impl core::marker::Sync for rustscape_ir::UnaryOp
+impl core::marker::Sync for rustscape_ir::Variable
+impl core::marker::Sync for rustscape_ir::VariableId
+impl core::marker::Sync for rustscape_ir::VariableKind
+impl core::ops::arith::Add<&rustscape_ir::Expr> for f64
+impl core::ops::arith::Add<rustscape_ir::Expr> for f64
+impl core::ops::arith::Div<&rustscape_ir::Expr> for f64
+impl core::ops::arith::Div<rustscape_ir::Expr> for f64
+impl core::ops::arith::Mul<&rustscape_ir::Expr> for f64
+impl core::ops::arith::Mul<rustscape_ir::Expr> for f64
+impl core::ops::arith::Neg for &rustscape_ir::Expr
+impl core::ops::arith::Neg for rustscape_ir::Expr
+impl core::ops::arith::Sub<&rustscape_ir::Expr> for f64
+impl core::ops::arith::Sub<rustscape_ir::Expr> for f64
+impl core::ops::drop::Drop for rustscape_ir::Expr
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Action
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Assertion
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::BinaryOp
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Branch
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ChartBuilder
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ChartMode
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ChartTransition
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Child
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ChildId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Component
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ComponentId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Connection
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Derivative
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Diagnostic
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Direction
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Domain
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::DomainId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::DomainParameter
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::DomainVariable
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Equation
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Event
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Expr
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ExprId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ExprKind
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Extrapolation
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::FlowEnd
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Graph
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::HostError
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::HostFailure
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::HostFunction
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::HostId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Initial
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Interpolation
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Layout
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Library
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ModeChart
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ModeId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Model
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Node
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::NodeId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::NodeRef
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Op
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::OperatorInstance
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Origin
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Parameter
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ParameterId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ParameterSource
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Partial
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Port
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Priority
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Query
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ReferenceFlow
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Samples
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Severity
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Shape
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Table
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::TableId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Target
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::UnaryOp
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Variable
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::VariableId
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::VariableKind
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Action
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Assertion
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::BinaryOp
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Branch
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ChartBuilder
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ChartMode
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ChartTransition
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Child
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ChildId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Component
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ComponentId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Connection
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Derivative
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Diagnostic
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Direction
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Domain
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::DomainId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::DomainParameter
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::DomainVariable
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Equation
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Event
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Expr
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ExprId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ExprKind
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Extrapolation
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::FlowEnd
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Graph
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::HostError
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::HostFailure
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::HostFunction
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::HostId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Initial
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Interpolation
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Layout
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Library
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ModeChart
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ModeId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Model
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Node
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::NodeId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::NodeRef
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Op
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::OperatorInstance
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Origin
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Parameter
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ParameterId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ParameterSource
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Partial
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Port
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Priority
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Query
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::ReferenceFlow
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Samples
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Severity
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Shape
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Table
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::TableId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Target
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::UnaryOp
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::Variable
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::VariableId
+impl core::panic::unwind_safe::UnwindSafe for rustscape_ir::VariableKind
+impl rustscape_ir::ChartBuilder
+impl rustscape_ir::ChildId
+impl rustscape_ir::ComponentBuilder<'_>
+impl rustscape_ir::ComponentId
+impl rustscape_ir::Diagnostic
+impl rustscape_ir::DomainId
+impl rustscape_ir::Expr
+impl rustscape_ir::ExprId
+impl rustscape_ir::Graph
+impl rustscape_ir::HostError
+impl rustscape_ir::HostId
+impl rustscape_ir::Library
+impl rustscape_ir::ModeChart
+impl rustscape_ir::ModeId
+impl rustscape_ir::Model
+impl rustscape_ir::NodeId
+impl rustscape_ir::Number for f64
+impl rustscape_ir::Op
+impl rustscape_ir::Origin
+impl rustscape_ir::ParameterId
+impl rustscape_ir::Partial
+impl rustscape_ir::Shape
+impl rustscape_ir::Table
+impl rustscape_ir::TableId
+impl rustscape_ir::VariableId
+impl serde_core::ser::Serialize for rustscape_ir::Action
+impl serde_core::ser::Serialize for rustscape_ir::Assertion
+impl serde_core::ser::Serialize for rustscape_ir::BinaryOp
+impl serde_core::ser::Serialize for rustscape_ir::Branch
+impl serde_core::ser::Serialize for rustscape_ir::ChartMode
+impl serde_core::ser::Serialize for rustscape_ir::ChartTransition
+impl serde_core::ser::Serialize for rustscape_ir::Child
+impl serde_core::ser::Serialize for rustscape_ir::ChildId
+impl serde_core::ser::Serialize for rustscape_ir::Component
+impl serde_core::ser::Serialize for rustscape_ir::ComponentId
+impl serde_core::ser::Serialize for rustscape_ir::Connection
+impl serde_core::ser::Serialize for rustscape_ir::Diagnostic
+impl serde_core::ser::Serialize for rustscape_ir::Direction
+impl serde_core::ser::Serialize for rustscape_ir::Domain
+impl serde_core::ser::Serialize for rustscape_ir::DomainId
+impl serde_core::ser::Serialize for rustscape_ir::DomainParameter
+impl serde_core::ser::Serialize for rustscape_ir::DomainVariable
+impl serde_core::ser::Serialize for rustscape_ir::Equation
+impl serde_core::ser::Serialize for rustscape_ir::Event
+impl serde_core::ser::Serialize for rustscape_ir::ExprId
+impl serde_core::ser::Serialize for rustscape_ir::Extrapolation
+impl serde_core::ser::Serialize for rustscape_ir::FlowEnd
+impl serde_core::ser::Serialize for rustscape_ir::Graph
+impl serde_core::ser::Serialize for rustscape_ir::HostFunction
+impl serde_core::ser::Serialize for rustscape_ir::HostId
+impl serde_core::ser::Serialize for rustscape_ir::Initial
+impl serde_core::ser::Serialize for rustscape_ir::Interpolation
+impl serde_core::ser::Serialize for rustscape_ir::Layout
+impl serde_core::ser::Serialize for rustscape_ir::ModeChart
+impl serde_core::ser::Serialize for rustscape_ir::ModeId
+impl serde_core::ser::Serialize for rustscape_ir::Model
+impl serde_core::ser::Serialize for rustscape_ir::Node
+impl serde_core::ser::Serialize for rustscape_ir::NodeId
+impl serde_core::ser::Serialize for rustscape_ir::NodeRef
+impl serde_core::ser::Serialize for rustscape_ir::Op
+impl serde_core::ser::Serialize for rustscape_ir::OperatorInstance
+impl serde_core::ser::Serialize for rustscape_ir::Origin
+impl serde_core::ser::Serialize for rustscape_ir::Parameter
+impl serde_core::ser::Serialize for rustscape_ir::ParameterId
+impl serde_core::ser::Serialize for rustscape_ir::ParameterSource
+impl serde_core::ser::Serialize for rustscape_ir::Partial
+impl serde_core::ser::Serialize for rustscape_ir::Port
+impl serde_core::ser::Serialize for rustscape_ir::Priority
+impl serde_core::ser::Serialize for rustscape_ir::Query
+impl serde_core::ser::Serialize for rustscape_ir::ReferenceFlow
+impl serde_core::ser::Serialize for rustscape_ir::Samples
+impl serde_core::ser::Serialize for rustscape_ir::Severity
+impl serde_core::ser::Serialize for rustscape_ir::Shape
+impl serde_core::ser::Serialize for rustscape_ir::Table
+impl serde_core::ser::Serialize for rustscape_ir::TableId
+impl serde_core::ser::Serialize for rustscape_ir::Target
+impl serde_core::ser::Serialize for rustscape_ir::UnaryOp
+impl serde_core::ser::Serialize for rustscape_ir::Variable
+impl serde_core::ser::Serialize for rustscape_ir::VariableId
+impl serde_core::ser::Serialize for rustscape_ir::VariableKind
+impl<'a> core::fmt::Debug for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::fmt::Debug for rustscape_ir::DomainBuilder<'a>
+impl<'a> core::marker::Forget for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::marker::Forget for rustscape_ir::DomainBuilder<'a>
+impl<'a> core::marker::Freeze for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::marker::Freeze for rustscape_ir::DomainBuilder<'a>
+impl<'a> core::marker::Move for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::marker::Move for rustscape_ir::DomainBuilder<'a>
+impl<'a> core::marker::Send for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::marker::Send for rustscape_ir::DomainBuilder<'a>
+impl<'a> core::marker::Sync for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::marker::Sync for rustscape_ir::DomainBuilder<'a>
+impl<'a> core::marker::Unpin for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::marker::Unpin for rustscape_ir::DomainBuilder<'a>
+impl<'a> core::marker::UnsafeUnpin for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::marker::UnsafeUnpin for rustscape_ir::DomainBuilder<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::DomainBuilder<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for rustscape_ir::ComponentBuilder<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for rustscape_ir::DomainBuilder<'a>
+impl<'a> rustscape_ir::ComponentBuilder<'a>
+impl<'a> rustscape_ir::DomainBuilder<'a>
+impl<'de, E> serde_core::de::Deserialize<'de> for rustscape_ir::Operator<E> where E: serde_core::de::Deserialize<'de>
+impl<'de, E> serde_core::de::Deserialize<'de> for rustscape_ir::Trigger<E> where E: serde_core::de::Deserialize<'de>
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Action
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Assertion
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::BinaryOp
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Branch
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ChartMode
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ChartTransition
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Child
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ChildId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Component
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ComponentId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Connection
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Diagnostic
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Direction
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Domain
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::DomainId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::DomainParameter
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::DomainVariable
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Equation
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Event
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ExprId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Extrapolation
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::FlowEnd
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Graph
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::HostFunction
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::HostId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Initial
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Interpolation
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Layout
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ModeChart
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ModeId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Model
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Node
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::NodeId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::NodeRef
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Op
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::OperatorInstance
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Origin
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Parameter
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ParameterId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ParameterSource
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Partial
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Port
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Priority
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Query
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::ReferenceFlow
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Samples
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Severity
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Shape
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Table
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::TableId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Target
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::UnaryOp
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::Variable
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::VariableId
+impl<'de> serde_core::de::Deserialize<'de> for rustscape_ir::VariableKind
+impl<E: core::clone::Clone> core::clone::Clone for rustscape_ir::Operator<E>
+impl<E: core::clone::Clone> core::clone::Clone for rustscape_ir::Trigger<E>
+impl<E: core::cmp::PartialEq> core::cmp::PartialEq for rustscape_ir::Operator<E>
+impl<E: core::cmp::PartialEq> core::cmp::PartialEq for rustscape_ir::Trigger<E>
+impl<E: core::cmp::PartialEq> core::marker::StructuralPartialEq for rustscape_ir::Operator<E>
+impl<E: core::cmp::PartialEq> core::marker::StructuralPartialEq for rustscape_ir::Trigger<E>
+impl<E: core::error::Error + core::marker::Send + core::marker::Sync + 'static> core::convert::From<E> for rustscape_ir::HostError
+impl<E: core::fmt::Debug> core::fmt::Debug for rustscape_ir::Operator<E>
+impl<E: core::fmt::Debug> core::fmt::Debug for rustscape_ir::Trigger<E>
+impl<E> core::marker::Forget for rustscape_ir::Operator<E>
+impl<E> core::marker::Forget for rustscape_ir::Trigger<E>
+impl<E> core::marker::Freeze for rustscape_ir::Operator<E> where E: core::marker::Freeze
+impl<E> core::marker::Freeze for rustscape_ir::Trigger<E> where E: core::marker::Freeze
+impl<E> core::marker::Move for rustscape_ir::Operator<E>
+impl<E> core::marker::Move for rustscape_ir::Trigger<E>
+impl<E> core::marker::Send for rustscape_ir::Operator<E> where E: core::marker::Send
+impl<E> core::marker::Send for rustscape_ir::Trigger<E> where E: core::marker::Send
+impl<E> core::marker::Sync for rustscape_ir::Operator<E> where E: core::marker::Sync
+impl<E> core::marker::Sync for rustscape_ir::Trigger<E> where E: core::marker::Sync
+impl<E> core::marker::Unpin for rustscape_ir::Operator<E> where E: core::marker::Unpin
+impl<E> core::marker::Unpin for rustscape_ir::Trigger<E> where E: core::marker::Unpin
+impl<E> core::marker::UnsafeUnpin for rustscape_ir::Operator<E> where E: core::marker::UnsafeUnpin
+impl<E> core::marker::UnsafeUnpin for rustscape_ir::Trigger<E> where E: core::marker::UnsafeUnpin
+impl<E> core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Operator<E> where E: core::panic::unwind_safe::RefUnwindSafe
+impl<E> core::panic::unwind_safe::RefUnwindSafe for rustscape_ir::Trigger<E> where E: core::panic::unwind_safe::RefUnwindSafe
+impl<E> core::panic::unwind_safe::UnwindSafe for rustscape_ir::Operator<E> where E: core::panic::unwind_safe::UnwindSafe
+impl<E> core::panic::unwind_safe::UnwindSafe for rustscape_ir::Trigger<E> where E: core::panic::unwind_safe::UnwindSafe
+impl<E> rustscape_ir::Operator<E>
+impl<E> rustscape_ir::Trigger<E>
+impl<E> serde_core::ser::Serialize for rustscape_ir::Operator<E> where E: serde_core::ser::Serialize
+impl<E> serde_core::ser::Serialize for rustscape_ir::Trigger<E> where E: serde_core::ser::Serialize
+impl<T: core::convert::Into<rustscape_ir::Expr>> core::ops::arith::Add<T> for &rustscape_ir::Expr
+impl<T: core::convert::Into<rustscape_ir::Expr>> core::ops::arith::Add<T> for rustscape_ir::Expr
+impl<T: core::convert::Into<rustscape_ir::Expr>> core::ops::arith::Div<T> for &rustscape_ir::Expr
+impl<T: core::convert::Into<rustscape_ir::Expr>> core::ops::arith::Div<T> for rustscape_ir::Expr
+impl<T: core::convert::Into<rustscape_ir::Expr>> core::ops::arith::Mul<T> for &rustscape_ir::Expr
+impl<T: core::convert::Into<rustscape_ir::Expr>> core::ops::arith::Mul<T> for rustscape_ir::Expr
+impl<T: core::convert::Into<rustscape_ir::Expr>> core::ops::arith::Sub<T> for &rustscape_ir::Expr
+impl<T: core::convert::Into<rustscape_ir::Expr>> core::ops::arith::Sub<T> for rustscape_ir::Expr
+pub const rustscape_ir::DEFAULT_SIZE_LIMIT: usize
+pub const rustscape_ir::MAX_AXES: usize
+pub const rustscape_ir::Partial::VALUE: Self
+pub const rustscape_ir::RANGE_SLACK: f64
+pub const rustscape_ir::Shape::SCALAR: Self
+pub enum rustscape_ir::Action
+pub enum rustscape_ir::BinaryOp
+pub enum rustscape_ir::Direction
+pub enum rustscape_ir::ExprKind
+pub enum rustscape_ir::Extrapolation
+pub enum rustscape_ir::Interpolation
+pub enum rustscape_ir::Layout
+pub enum rustscape_ir::Op
+pub enum rustscape_ir::Operator<E>
+pub enum rustscape_ir::Origin
+pub enum rustscape_ir::Priority
+pub enum rustscape_ir::Severity
+pub enum rustscape_ir::Trigger<E>
+pub enum rustscape_ir::UnaryOp
+pub enum rustscape_ir::VariableKind
+pub fn &rustscape_ir::Expr::add(self, T) -> rustscape_ir::Expr
+pub fn &rustscape_ir::Expr::div(self, T) -> rustscape_ir::Expr
+pub fn &rustscape_ir::Expr::mul(self, T) -> rustscape_ir::Expr
+pub fn &rustscape_ir::Expr::neg(self) -> rustscape_ir::Expr
+pub fn &rustscape_ir::Expr::sub(self, T) -> rustscape_ir::Expr
+pub fn f64::add(self, &rustscape_ir::Expr) -> rustscape_ir::Expr
+pub fn f64::add(self, rustscape_ir::Expr) -> rustscape_ir::Expr
+pub fn f64::binary(self, rustscape_ir::BinaryOp, Self) -> Self
+pub fn f64::div(self, &rustscape_ir::Expr) -> rustscape_ir::Expr
+pub fn f64::div(self, rustscape_ir::Expr) -> rustscape_ir::Expr
+pub fn f64::from_f64(f64) -> Self
+pub fn f64::mul(self, &rustscape_ir::Expr) -> rustscape_ir::Expr
+pub fn f64::mul(self, rustscape_ir::Expr) -> rustscape_ir::Expr
+pub fn f64::real(self) -> f64
+pub fn f64::sub(self, &rustscape_ir::Expr) -> rustscape_ir::Expr
+pub fn f64::sub(self, rustscape_ir::Expr) -> rustscape_ir::Expr
+pub fn f64::unary(self, rustscape_ir::UnaryOp) -> Self
+pub fn rustscape_ir::Action::clone(&self) -> Self
+pub fn rustscape_ir::Action::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Action::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Action::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Action::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Assertion::clone(&self) -> Self
+pub fn rustscape_ir::Assertion::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Assertion::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Assertion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Assertion::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::BinaryOp::clone(&self) -> Self
+pub fn rustscape_ir::BinaryOp::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::BinaryOp::eq(&self, &Self) -> bool
+pub fn rustscape_ir::BinaryOp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::BinaryOp::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::BinaryOp::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Branch::clone(&self) -> Self
+pub fn rustscape_ir::Branch::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Branch::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Branch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Branch::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::ChartBuilder::clone(&self) -> Self
+pub fn rustscape_ir::ChartBuilder::default() -> Self
+pub fn rustscape_ir::ChartBuilder::equation(&mut self, rustscape_ir::ModeId, impl core::convert::Into<rustscape_ir::Expr>, impl core::convert::Into<rustscape_ir::Expr>)
+pub fn rustscape_ir::ChartBuilder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ChartBuilder::initial(&mut self, rustscape_ir::ModeId, impl core::convert::Into<rustscape_ir::Expr>)
+pub fn rustscape_ir::ChartBuilder::locate(&mut self, &rustscape_ir::Origin)
+pub fn rustscape_ir::ChartBuilder::mode(&mut self, &str) -> rustscape_ir::ModeId
+pub fn rustscape_ir::ChartBuilder::new() -> Self
+pub fn rustscape_ir::ChartBuilder::on_entry(&mut self, rustscape_ir::ModeId, &rustscape_ir::Expr, impl core::convert::Into<rustscape_ir::Expr>)
+pub fn rustscape_ir::ChartBuilder::transition(&mut self, rustscape_ir::ModeId, rustscape_ir::ModeId, impl core::convert::Into<rustscape_ir::Expr>)
+pub fn rustscape_ir::ChartBuilder::transition_through(&mut self, rustscape_ir::ModeId, rustscape_ir::ModeId, rustscape_ir::ModeId, impl core::convert::Into<rustscape_ir::Expr>)
+pub fn rustscape_ir::ChartMode::clone(&self) -> Self
+pub fn rustscape_ir::ChartMode::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ChartMode::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ChartMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ChartMode::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::ChartTransition::clone(&self) -> Self
+pub fn rustscape_ir::ChartTransition::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ChartTransition::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ChartTransition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ChartTransition::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Child::clone(&self) -> Self
+pub fn rustscape_ir::Child::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Child::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Child::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Child::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::ChildId::clone(&self) -> Self
+pub fn rustscape_ir::ChildId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::ChildId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ChildId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ChildId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ChildId::from_index(u32) -> Self
+pub fn rustscape_ir::ChildId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::ChildId::index(self) -> usize
+pub fn rustscape_ir::ChildId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::ChildId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Component::clone(&self) -> Self
+pub fn rustscape_ir::Component::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Component::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Component::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Component::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::ComponentBuilder<'_>::chart(&mut self, &str, &rustscape_ir::ChartBuilder) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'_>::chart_for(&mut self, &rustscape_ir::Expr, &rustscape_ir::ChartBuilder) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::across(&self, rustscape_ir::NodeRef, &str) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::array_variable(&mut self, &str, &str, rustscape_ir::Shape) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::assert(&mut self, impl core::convert::Into<rustscape_ir::Expr>, &str, rustscape_ir::Action) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::assert_at_start(&mut self, impl core::convert::Into<rustscape_ir::Expr>, &str, rustscape_ir::Action) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::block_domain_parameters(&mut self)
+pub fn rustscape_ir::ComponentBuilder<'a>::bounds(&mut self, &rustscape_ir::Expr, f64, f64) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::branch(&mut self, &str, &str, rustscape_ir::NodeRef, core::option::Option<rustscape_ir::NodeRef>) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::child(&mut self, &str, rustscape_ir::ComponentId) -> core::result::Result<rustscape_ir::ChildId, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::clause(&mut self, &[rustscape_ir::Case<'_>]) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::connect(&mut self, impl core::convert::Into<rustscape_ir::Port>, impl core::convert::Into<rustscape_ir::Port>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::connect_reference(&mut self, impl core::convert::Into<rustscape_ir::Port>)
+pub fn rustscape_ir::ComponentBuilder<'a>::derived_parameter(&mut self, &str, &str, impl core::convert::Into<rustscape_ir::Expr>) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::discrete(&mut self, &str, &str, impl core::convert::Into<rustscape_ir::Expr>) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::domain_parameter(&self, rustscape_ir::NodeRef, &str) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::equation(&mut self, impl core::convert::Into<rustscape_ir::Expr>, impl core::convert::Into<rustscape_ir::Expr>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::finish(self) -> core::result::Result<rustscape_ir::Component, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::flow(&mut self, &rustscape_ir::Expr, core::option::Option<rustscape_ir::FlowEnd>, core::option::Option<rustscape_ir::FlowEnd>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::flow_end(&self, rustscape_ir::NodeRef, &str) -> core::result::Result<rustscape_ir::FlowEnd, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ComponentBuilder<'a>::graph(&self) -> &rustscape_ir::Graph
+pub fn rustscape_ir::ComponentBuilder<'a>::initial(&mut self, &rustscape_ir::Expr, impl core::convert::Into<rustscape_ir::Expr>, rustscape_ir::Priority) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::initial_equation(&mut self, impl core::convert::Into<rustscape_ir::Expr>, impl core::convert::Into<rustscape_ir::Expr>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::input(&mut self, &str, &str, impl core::convert::Into<rustscape_ir::Expr>) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::locate(&mut self, &rustscape_ir::Origin)
+pub fn rustscape_ir::ComponentBuilder<'a>::member(&self, rustscape_ir::NodeRef, &str) -> core::result::Result<rustscape_ir::NodeRef, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::new(&'a rustscape_ir::Library, &str) -> Self
+pub fn rustscape_ir::ComponentBuilder<'a>::node(&mut self, &str, rustscape_ir::DomainId) -> core::result::Result<rustscape_ir::NodeRef, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::nominal(&mut self, &rustscape_ir::Expr, f64) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::operator(&mut self, &str, &rustscape_ir::Operator<rustscape_ir::Expr>) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::operator_for(&mut self, &rustscape_ir::Expr, &rustscape_ir::Operator<rustscape_ir::Expr>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::parameter(&mut self, &str, f64, &str) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::port(&self, rustscape_ir::ChildId, &str) -> core::result::Result<rustscape_ir::Port, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::required_parameter(&mut self, &str, &str) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::set(&mut self, rustscape_ir::ChildId, &str, impl core::convert::Into<rustscape_ir::Expr>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::set_domain_parameter(&mut self, rustscape_ir::NodeRef, &str, impl core::convert::Into<rustscape_ir::Expr>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::structural_parameter(&mut self, &str, f64, &str) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::supply(&mut self, &rustscape_ir::Expr, impl core::convert::Into<rustscape_ir::Expr>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::target(&mut self, rustscape_ir::ChildId, &str, core::option::Option<rustscape_ir::Expr>, core::option::Option<rustscape_ir::Priority>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::target_range(&mut self, rustscape_ir::ChildId, &str, core::option::Option<f64>, core::option::Option<f64>, core::option::Option<f64>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::variable(&mut self, &str, &str) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::when(&mut self, impl core::convert::Into<rustscape_ir::Expr>, &[(&rustscape_ir::Expr, rustscape_ir::Expr)]) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentBuilder<'a>::when_started(&mut self, &[(&rustscape_ir::Expr, rustscape_ir::Expr)]) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ComponentId::clone(&self) -> Self
+pub fn rustscape_ir::ComponentId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::ComponentId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ComponentId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ComponentId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ComponentId::from_index(u32) -> Self
+pub fn rustscape_ir::ComponentId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::ComponentId::index(self) -> usize
+pub fn rustscape_ir::ComponentId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::ComponentId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Connection::clone(&self) -> Self
+pub fn rustscape_ir::Connection::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Connection::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Connection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Connection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Derivative::clone(&self) -> Self
+pub fn rustscape_ir::Derivative::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Derivative::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Diagnostic::at(self, &rustscape_ir::Origin, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustscape_ir::Diagnostic::caused_by(self, rustscape_ir::HostError, f64) -> Self
+pub fn rustscape_ir::Diagnostic::clone(&self) -> Self
+pub fn rustscape_ir::Diagnostic::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Diagnostic::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Diagnostic::error(&'static str, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustscape_ir::Diagnostic::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Diagnostic::help(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustscape_ir::Diagnostic::new(rustscape_ir::Severity, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustscape_ir::Diagnostic::note(&'static str, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustscape_ir::Diagnostic::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Diagnostic::warning(&'static str, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustscape_ir::Diagnostic::with_code(self, &'static str) -> Self
+pub fn rustscape_ir::Diagnostic::with_excerpt(self, impl core::convert::Into<alloc::boxed::Box<str>>) -> Self
+pub fn rustscape_ir::Direction::clone(&self) -> Self
+pub fn rustscape_ir::Direction::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Direction::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Direction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Direction::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Domain::clone(&self) -> Self
+pub fn rustscape_ir::Domain::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Domain::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Domain::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Domain::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::DomainBuilder<'a>::across(&mut self, &str, &str, rustscape_ir::Shape) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::DomainBuilder<'a>::assert(&mut self, impl core::convert::Into<rustscape_ir::Expr>, &str, rustscape_ir::Action) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::DomainBuilder<'a>::equation(&mut self, impl core::convert::Into<rustscape_ir::Expr>, impl core::convert::Into<rustscape_ir::Expr>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::DomainBuilder<'a>::finish(self) -> core::result::Result<rustscape_ir::Domain, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::DomainBuilder<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::DomainBuilder<'a>::locate(&mut self, &rustscape_ir::Origin)
+pub fn rustscape_ir::DomainBuilder<'a>::member(&mut self, &str, rustscape_ir::DomainId) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::DomainBuilder<'a>::new(&'a rustscape_ir::Library, &str) -> Self
+pub fn rustscape_ir::DomainBuilder<'a>::parameter(&mut self, &str, f64, &str) -> core::result::Result<rustscape_ir::Expr, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::DomainBuilder<'a>::require_reference(&mut self, &str)
+pub fn rustscape_ir::DomainBuilder<'a>::through(&mut self, &str, &str, rustscape_ir::Shape) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::DomainBuilder<'a>::typical(&mut self, &rustscape_ir::Expr, f64, core::option::Option<f64>, core::option::Option<(f64, f64)>) -> core::result::Result<(), rustscape_ir::Diagnostic>
+pub fn rustscape_ir::DomainId::clone(&self) -> Self
+pub fn rustscape_ir::DomainId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::DomainId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::DomainId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::DomainId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::DomainId::from_index(u32) -> Self
+pub fn rustscape_ir::DomainId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::DomainId::index(self) -> usize
+pub fn rustscape_ir::DomainId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::DomainId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::DomainParameter::clone(&self) -> Self
+pub fn rustscape_ir::DomainParameter::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::DomainParameter::eq(&self, &Self) -> bool
+pub fn rustscape_ir::DomainParameter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::DomainParameter::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::DomainVariable::clone(&self) -> Self
+pub fn rustscape_ir::DomainVariable::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::DomainVariable::eq(&self, &Self) -> bool
+pub fn rustscape_ir::DomainVariable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::DomainVariable::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Environment::atom(&self, &rustscape_ir::Graph, &rustscape_ir::Op, u32) -> T
+pub fn rustscape_ir::Environment::call(&self, rustscape_ir::HostId, &[T]) -> T
+pub fn rustscape_ir::Environment::lookup(&self, &rustscape_ir::Table, rustscape_ir::Partial, &[T]) -> T where T: rustscape_ir::Number
+pub fn rustscape_ir::Equation::clone(&self) -> Self
+pub fn rustscape_ir::Equation::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Equation::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Equation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Equation::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Event::clone(&self) -> Self
+pub fn rustscape_ir::Event::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Event::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Event::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Event::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Expr::add(self, T) -> rustscape_ir::Expr
+pub fn rustscape_ir::Expr::apply(&self, rustscape_ir::UnaryOp) -> Self
+pub fn rustscape_ir::Expr::array(alloc::vec::Vec<alloc::vec::Vec<Self>>) -> Self
+pub fn rustscape_ir::Expr::at(&self, u32, u32) -> Self
+pub fn rustscape_ir::Expr::call(rustscape_ir::HostId, alloc::vec::Vec<Self>) -> Self
+pub fn rustscape_ir::Expr::clone(&self) -> Self
+pub fn rustscape_ir::Expr::combine(&self, rustscape_ir::BinaryOp, impl core::convert::Into<Self>) -> Self
+pub fn rustscape_ir::Expr::der(&self) -> Self
+pub fn rustscape_ir::Expr::difference(f64, &str) -> Self
+pub fn rustscape_ir::Expr::div(self, T) -> rustscape_ir::Expr
+pub fn rustscape_ir::Expr::drop(&mut self)
+pub fn rustscape_ir::Expr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Expr::from(&Self) -> Self
+pub fn rustscape_ir::Expr::from(f64) -> Self
+pub fn rustscape_ir::Expr::kind(&self) -> &rustscape_ir::ExprKind
+pub fn rustscape_ir::Expr::lookup(&rustscape_ir::Table, alloc::vec::Vec<Self>) -> Self
+pub fn rustscape_ir::Expr::mul(self, T) -> rustscape_ir::Expr
+pub fn rustscape_ir::Expr::neg(self) -> Self
+pub fn rustscape_ir::Expr::new(rustscape_ir::ExprKind, rustscape_ir::Origin) -> Self
+pub fn rustscape_ir::Expr::origin(&self) -> &rustscape_ir::Origin
+pub fn rustscape_ir::Expr::pow(&self, impl core::convert::Into<Self>) -> Self
+pub fn rustscape_ir::Expr::previous(&self) -> Self
+pub fn rustscape_ir::Expr::quantity(f64, &str) -> Self
+pub fn rustscape_ir::Expr::quiet(&self) -> Self
+pub fn rustscape_ir::Expr::rename(&[Self], impl core::ops::function::Fn(&Self) -> Self) -> alloc::vec::Vec<Self>
+pub fn rustscape_ir::Expr::select(&self, impl core::convert::Into<Self>, impl core::convert::Into<Self>) -> Self
+pub fn rustscape_ir::Expr::sub(self, T) -> rustscape_ir::Expr
+pub fn rustscape_ir::Expr::time() -> Self
+pub fn rustscape_ir::Expr::transpose(&self) -> Self
+pub fn rustscape_ir::Expr::within(&[Self], rustscape_ir::ChildId) -> alloc::vec::Vec<Self>
+pub fn rustscape_ir::ExprId::clone(&self) -> Self
+pub fn rustscape_ir::ExprId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::ExprId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ExprId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ExprId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ExprId::from_index(u32) -> Self
+pub fn rustscape_ir::ExprId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::ExprId::index(self) -> usize
+pub fn rustscape_ir::ExprId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::ExprId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::ExprKind::clone(&self) -> Self
+pub fn rustscape_ir::ExprKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Extrapolation::clone(&self) -> Self
+pub fn rustscape_ir::Extrapolation::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Extrapolation::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Extrapolation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Extrapolation::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::Extrapolation::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::FlowEnd::clone(&self) -> Self
+pub fn rustscape_ir::FlowEnd::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::FlowEnd::eq(&self, &Self) -> bool
+pub fn rustscape_ir::FlowEnd::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::FlowEnd::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Graph::add_table(&mut self, &rustscape_ir::Table) -> rustscape_ir::TableId
+pub fn rustscape_ir::Graph::as_constant(&self, rustscape_ir::ExprId) -> core::option::Option<f64>
+pub fn rustscape_ir::Graph::binary(&mut self, rustscape_ir::BinaryOp, rustscape_ir::ExprId, rustscape_ir::ExprId) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::clone(&self) -> Self
+pub fn rustscape_ir::Graph::constant(&mut self, f64) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::default() -> Self
+pub fn rustscape_ir::Graph::derivative(&mut self, rustscape_ir::ExprId) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Graph::differentiate(&mut self, rustscape_ir::ExprId, rustscape_ir::ExprId, &[rustscape_ir::HostFunction], usize) -> core::result::Result<rustscape_ir::Derivative, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::Graph::element(&mut self, rustscape_ir::ExprId, u32) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::elements(&mut self, rustscape_ir::ExprId) -> alloc::vec::Vec<rustscape_ir::ExprId>
+pub fn rustscape_ir::Graph::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Graph::evaluate<T: rustscape_ir::Number>(&self, rustscape_ir::ExprId, &impl rustscape_ir::Environment<T>) -> T
+pub fn rustscape_ir::Graph::evaluate_all<T: rustscape_ir::Number>(&self, &[rustscape_ir::ExprId], &impl rustscape_ir::Environment<T>) -> alloc::vec::Vec<T>
+pub fn rustscape_ir::Graph::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Graph::inside(&mut self, rustscape_ir::TableId, alloc::vec::Vec<rustscape_ir::ExprId>) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::is_empty(&self) -> bool
+pub fn rustscape_ir::Graph::len(&self) -> usize
+pub fn rustscape_ir::Graph::lookup(&mut self, rustscape_ir::TableId, rustscape_ir::Partial, alloc::vec::Vec<rustscape_ir::ExprId>) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::op(&self, rustscape_ir::ExprId) -> &rustscape_ir::Op
+pub fn rustscape_ir::Graph::parameter(&mut self, rustscape_ir::ParameterId) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::reachable(&self, &[rustscape_ir::ExprId]) -> alloc::vec::Vec<rustscape_ir::ExprId>
+pub fn rustscape_ir::Graph::rewrite(&mut self, &[rustscape_ir::ExprId], impl core::ops::function::FnMut(&mut Self, &rustscape_ir::Op, rustscape_ir::ExprId) -> core::option::Option<rustscape_ir::ExprId>) -> alloc::vec::Vec<rustscape_ir::ExprId>
+pub fn rustscape_ir::Graph::rewrite_from(&mut self, &Self, &[rustscape_ir::ExprId], impl core::ops::function::FnMut(&mut Self, &rustscape_ir::Op, rustscape_ir::ExprId) -> core::option::Option<rustscape_ir::ExprId>) -> alloc::vec::Vec<rustscape_ir::ExprId>
+pub fn rustscape_ir::Graph::select(&mut self, rustscape_ir::ExprId, rustscape_ir::ExprId, rustscape_ir::ExprId) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Graph::shape(&self, rustscape_ir::ExprId) -> rustscape_ir::Shape
+pub fn rustscape_ir::Graph::sum(&mut self, &[rustscape_ir::ExprId]) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::table(&self, rustscape_ir::TableId) -> &rustscape_ir::Table
+pub fn rustscape_ir::Graph::time(&mut self) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::unary(&mut self, rustscape_ir::UnaryOp, rustscape_ir::ExprId) -> rustscape_ir::ExprId
+pub fn rustscape_ir::Graph::variable(&mut self, rustscape_ir::VariableId, rustscape_ir::Shape) -> rustscape_ir::ExprId
+pub fn rustscape_ir::HostError::clone(&self) -> Self
+pub fn rustscape_ir::HostError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::HostError::from(E) -> Self
+pub fn rustscape_ir::HostError::message(&self) -> &str
+pub fn rustscape_ir::HostError::new(impl core::convert::Into<alloc::string::String>, impl core::any::Any + core::marker::Send + core::marker::Sync) -> Self
+pub fn rustscape_ir::HostError::shared<T: core::any::Any + core::marker::Send + core::marker::Sync>(&self) -> core::option::Option<alloc::rcs::arc::Arc<T>>
+pub fn rustscape_ir::HostError::value<T: core::any::Any>(&self) -> core::option::Option<&T>
+pub fn rustscape_ir::HostFailure::clone(&self) -> Self
+pub fn rustscape_ir::HostFailure::eq(&self, &Self) -> bool
+pub fn rustscape_ir::HostFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::HostFunction::clone(&self) -> Self
+pub fn rustscape_ir::HostFunction::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::HostFunction::eq(&self, &Self) -> bool
+pub fn rustscape_ir::HostFunction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::HostFunction::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::HostId::clone(&self) -> Self
+pub fn rustscape_ir::HostId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::HostId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::HostId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::HostId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::HostId::from_index(u32) -> Self
+pub fn rustscape_ir::HostId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::HostId::index(self) -> usize
+pub fn rustscape_ir::HostId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::HostId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Initial::clone(&self) -> Self
+pub fn rustscape_ir::Initial::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Initial::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Initial::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Initial::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Interpolation::clone(&self) -> Self
+pub fn rustscape_ir::Interpolation::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Interpolation::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Interpolation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Interpolation::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::Interpolation::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Layout::clone(&self) -> Self
+pub fn rustscape_ir::Layout::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Layout::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Layout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Layout::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::Layout::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Library::add(&mut self, rustscape_ir::Component) -> rustscape_ir::ComponentId
+pub fn rustscape_ir::Library::add_domain(&mut self, rustscape_ir::Domain) -> rustscape_ir::DomainId
+pub fn rustscape_ir::Library::add_host_function(&mut self, &str, &[&str], &str, &[core::option::Option<rustscape_ir::HostId>]) -> core::result::Result<rustscape_ir::HostId, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::Library::clone(&self) -> Self
+pub fn rustscape_ir::Library::component(&self, rustscape_ir::ComponentId) -> &rustscape_ir::Component
+pub fn rustscape_ir::Library::default() -> Self
+pub fn rustscape_ir::Library::domain(&self, rustscape_ir::DomainId) -> &rustscape_ir::Domain
+pub fn rustscape_ir::Library::flatten(&self, rustscape_ir::ComponentId) -> core::result::Result<rustscape_ir::Model, alloc::vec::Vec<rustscape_ir::Diagnostic>>
+pub fn rustscape_ir::Library::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Library::gridded_table(&self, &[(&[f64], &str)], (&[f64], &str), rustscape_ir::Interpolation, rustscape_ir::Extrapolation) -> core::result::Result<rustscape_ir::Table, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::Library::hosts(&self) -> &[rustscape_ir::HostFunction]
+pub fn rustscape_ir::Library::new() -> Self
+pub fn rustscape_ir::Library::scattered_table(&self, &[(&[f64], &str)], (&[f64], &str), rustscape_ir::Extrapolation) -> core::result::Result<rustscape_ir::Table, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::ModeChart::clone(&self) -> Self
+pub fn rustscape_ir::ModeChart::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ModeChart::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ModeChart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ModeChart::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::ModeChart::transition_text(&self, &rustscape_ir::ChartTransition) -> alloc::string::String
+pub fn rustscape_ir::ModeId::clone(&self) -> Self
+pub fn rustscape_ir::ModeId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::ModeId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ModeId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ModeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ModeId::from_index(u32) -> Self
+pub fn rustscape_ir::ModeId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::ModeId::index(self) -> usize
+pub fn rustscape_ir::ModeId::is_active(self, &rustscape_ir::Expr) -> rustscape_ir::Expr
+pub fn rustscape_ir::ModeId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::ModeId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Model::balance(&self) -> isize
+pub fn rustscape_ir::Model::clone(&self) -> Self
+pub fn rustscape_ir::Model::conflicting_updates(&self) -> alloc::vec::Vec<rustscape_ir::Diagnostic>
+pub fn rustscape_ir::Model::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Model::dump(&self) -> alloc::string::String
+pub fn rustscape_ir::Model::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Model::equation_text(&self, &rustscape_ir::Equation) -> core::option::Option<alloc::string::String>
+pub fn rustscape_ir::Model::expression_text(&self, rustscape_ir::ExprId) -> core::option::Option<alloc::string::String>
+pub fn rustscape_ir::Model::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Model::parameter(&self, &str) -> core::option::Option<rustscape_ir::ParameterId>
+pub fn rustscape_ir::Model::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Model::variable(&self, &str) -> core::option::Option<rustscape_ir::VariableId>
+pub fn rustscape_ir::Node::clone(&self) -> Self
+pub fn rustscape_ir::Node::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Node::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Node::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Node::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::NodeId::clone(&self) -> Self
+pub fn rustscape_ir::NodeId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::NodeId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::NodeId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::NodeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::NodeId::from_index(u32) -> Self
+pub fn rustscape_ir::NodeId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::NodeId::index(self) -> usize
+pub fn rustscape_ir::NodeId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::NodeId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::NodeRef::clone(&self) -> Self
+pub fn rustscape_ir::NodeRef::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::NodeRef::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::NodeRef::eq(&self, &Self) -> bool
+pub fn rustscape_ir::NodeRef::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::NodeRef::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::NodeRef::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::NodeRef::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Number::binary(self, rustscape_ir::BinaryOp, Self) -> Self
+pub fn rustscape_ir::Number::from_f64(f64) -> Self
+pub fn rustscape_ir::Number::real(self) -> f64
+pub fn rustscape_ir::Number::unary(self, rustscape_ir::UnaryOp) -> Self
+pub fn rustscape_ir::Op::clone(&self) -> Self
+pub fn rustscape_ir::Op::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Op::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Op::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Op::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::Op::is_atom(&self) -> bool
+pub fn rustscape_ir::Op::operands(&self) -> alloc::vec::Vec<rustscape_ir::ExprId>
+pub fn rustscape_ir::Op::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Operator<E>::clone(&self) -> Self
+pub fn rustscape_ir::Operator<E>::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Operator<E>::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Operator<E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Operator<E>::operands(&self) -> alloc::vec::Vec<&E>
+pub fn rustscape_ir::Operator<E>::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::OperatorInstance::clone(&self) -> Self
+pub fn rustscape_ir::OperatorInstance::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::OperatorInstance::eq(&self, &Self) -> bool
+pub fn rustscape_ir::OperatorInstance::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::OperatorInstance::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Origin::caller() -> Self
+pub fn rustscape_ir::Origin::clone(&self) -> Self
+pub fn rustscape_ir::Origin::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Origin::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Origin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Origin::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Parameter::clone(&self) -> Self
+pub fn rustscape_ir::Parameter::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Parameter::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Parameter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Parameter::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::ParameterId::clone(&self) -> Self
+pub fn rustscape_ir::ParameterId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::ParameterId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ParameterId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ParameterId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ParameterId::from_index(u32) -> Self
+pub fn rustscape_ir::ParameterId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::ParameterId::index(self) -> usize
+pub fn rustscape_ir::ParameterId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::ParameterId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::ParameterSource::clone(&self) -> Self
+pub fn rustscape_ir::ParameterSource::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ParameterSource::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ParameterSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ParameterSource::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Partial::clone(&self) -> Self
+pub fn rustscape_ir::Partial::default() -> Self
+pub fn rustscape_ir::Partial::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Partial::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Partial::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Partial::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::Partial::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Partial::total(self) -> u32
+pub fn rustscape_ir::Port::clone(&self) -> Self
+pub fn rustscape_ir::Port::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Port::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Port::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Port::from(rustscape_ir::NodeRef) -> Self
+pub fn rustscape_ir::Port::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Priority::clone(&self) -> Self
+pub fn rustscape_ir::Priority::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Priority::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Priority::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Priority::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Query::clone(&self) -> Self
+pub fn rustscape_ir::Query::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Query::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Query::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Query::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::ReferenceFlow::clone(&self) -> Self
+pub fn rustscape_ir::ReferenceFlow::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::ReferenceFlow::eq(&self, &Self) -> bool
+pub fn rustscape_ir::ReferenceFlow::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::ReferenceFlow::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Samples::clone(&self) -> Self
+pub fn rustscape_ir::Samples::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Samples::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Samples::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Samples::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Severity::clone(&self) -> Self
+pub fn rustscape_ir::Severity::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Severity::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Severity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Severity::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Shape::clone(&self) -> Self
+pub fn rustscape_ir::Shape::count(self) -> usize
+pub fn rustscape_ir::Shape::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Shape::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Shape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Shape::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::Shape::is_scalar(self) -> bool
+pub fn rustscape_ir::Shape::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Shape::vector(u32) -> Self
+pub fn rustscape_ir::Table::axes(&self) -> &[rustscape_ir::Samples]
+pub fn rustscape_ir::Table::clone(&self) -> Self
+pub fn rustscape_ir::Table::contains(&self, &[f64]) -> bool
+pub fn rustscape_ir::Table::describe(&self, &[f64]) -> alloc::string::String
+pub fn rustscape_ir::Table::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Table::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Table::evaluate(&self, rustscape_ir::Partial, &[f64]) -> f64
+pub fn rustscape_ir::Table::evaluate_with<T: rustscape_ir::Number>(&self, rustscape_ir::Partial, &[T]) -> T
+pub fn rustscape_ir::Table::extrapolation(&self) -> rustscape_ir::Extrapolation
+pub fn rustscape_ir::Table::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Table::gridded(&rustscape_units::registry::Registry, &[(&[f64], &str)], (&[f64], &str), rustscape_ir::Interpolation, rustscape_ir::Extrapolation, &rustscape_ir::Origin) -> core::result::Result<Self, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::Table::layout(&self) -> rustscape_ir::Layout
+pub fn rustscape_ir::Table::range(&self, usize) -> (f64, f64)
+pub fn rustscape_ir::Table::scattered(&rustscape_units::registry::Registry, &[(&[f64], &str)], (&[f64], &str), rustscape_ir::Extrapolation, &rustscape_ir::Origin) -> core::result::Result<Self, rustscape_ir::Diagnostic>
+pub fn rustscape_ir::Table::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Table::typical(&self, rustscape_ir::Partial, &[f64]) -> f64
+pub fn rustscape_ir::Table::values(&self) -> &rustscape_ir::Samples
+pub fn rustscape_ir::TableId::clone(&self) -> Self
+pub fn rustscape_ir::TableId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::TableId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::TableId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::TableId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::TableId::from_index(u32) -> Self
+pub fn rustscape_ir::TableId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::TableId::index(self) -> usize
+pub fn rustscape_ir::TableId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::TableId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Target::clone(&self) -> Self
+pub fn rustscape_ir::Target::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Target::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Target::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Target::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Trigger<E>::clone(&self) -> Self
+pub fn rustscape_ir::Trigger<E>::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Trigger<E>::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Trigger<E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Trigger<E>::includes_start(&self) -> bool
+pub fn rustscape_ir::Trigger<E>::operands(&self) -> alloc::vec::Vec<&E>
+pub fn rustscape_ir::Trigger<E>::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Trigger<E>::try_map<T, F>(&self, &mut impl core::ops::function::FnMut(&E) -> core::result::Result<T, F>) -> core::result::Result<rustscape_ir::Trigger<T>, F>
+pub fn rustscape_ir::UnaryOp::clone(&self) -> Self
+pub fn rustscape_ir::UnaryOp::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::UnaryOp::eq(&self, &Self) -> bool
+pub fn rustscape_ir::UnaryOp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::UnaryOp::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::UnaryOp::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::Variable::clone(&self) -> Self
+pub fn rustscape_ir::Variable::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::Variable::eq(&self, &Self) -> bool
+pub fn rustscape_ir::Variable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::Variable::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::VariableId::clone(&self) -> Self
+pub fn rustscape_ir::VariableId::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_ir::VariableId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::VariableId::eq(&self, &Self) -> bool
+pub fn rustscape_ir::VariableId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::VariableId::from_index(u32) -> Self
+pub fn rustscape_ir::VariableId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+pub fn rustscape_ir::VariableId::index(self) -> usize
+pub fn rustscape_ir::VariableId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_ir::VariableId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::VariableKind::clone(&self) -> Self
+pub fn rustscape_ir::VariableKind::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn rustscape_ir::VariableKind::eq(&self, &Self) -> bool
+pub fn rustscape_ir::VariableKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_ir::VariableKind::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn rustscape_ir::compare(rustscape_ir::BinaryOp, f64, f64) -> bool
+pub fn rustscape_ir::erf(f64) -> f64
+pub fn rustscape_ir::erfc(f64) -> f64
+pub fn rustscape_ir::modulo(f64, f64) -> f64
+pub fn rustscape_ir::remainder(f64, f64) -> f64
+pub mod rustscape_ir
+pub rustscape_ir::Action::Error
+pub rustscape_ir::Action::Ignore
+pub rustscape_ir::Action::Warn
+pub rustscape_ir::Assertion::action: rustscape_ir::Action
+pub rustscape_ir::Assertion::condition: rustscape_ir::ExprId
+pub rustscape_ir::Assertion::message: alloc::string::String
+pub rustscape_ir::Assertion::only_at_start: bool
+pub rustscape_ir::Assertion::origin: rustscape_ir::Origin
+pub rustscape_ir::Assertion::owner: alloc::string::String
+pub rustscape_ir::BinaryOp::Add
+pub rustscape_ir::BinaryOp::And
+pub rustscape_ir::BinaryOp::Atan2
+pub rustscape_ir::BinaryOp::Divide
+pub rustscape_ir::BinaryOp::Equal
+pub rustscape_ir::BinaryOp::Greater
+pub rustscape_ir::BinaryOp::GreaterEqual
+pub rustscape_ir::BinaryOp::Less
+pub rustscape_ir::BinaryOp::LessEqual
+pub rustscape_ir::BinaryOp::Maximum
+pub rustscape_ir::BinaryOp::Minimum
+pub rustscape_ir::BinaryOp::Modulo
+pub rustscape_ir::BinaryOp::Multiply
+pub rustscape_ir::BinaryOp::NotEqual
+pub rustscape_ir::BinaryOp::Or
+pub rustscape_ir::BinaryOp::Power
+pub rustscape_ir::BinaryOp::Subtract
+pub rustscape_ir::Branch::from: core::option::Option<rustscape_ir::FlowEnd>
+pub rustscape_ir::Branch::origin: rustscape_ir::Origin
+pub rustscape_ir::Branch::to: core::option::Option<rustscape_ir::FlowEnd>
+pub rustscape_ir::Branch::variable: rustscape_ir::VariableId
+pub rustscape_ir::ChartMode::entry: alloc::vec::Vec<(rustscape_ir::VariableId, rustscape_ir::ExprId)>
+pub rustscape_ir::ChartMode::equations: alloc::vec::Vec<rustscape_ir::Equation>
+pub rustscape_ir::ChartMode::name: alloc::string::String
+pub rustscape_ir::ChartMode::origin: rustscape_ir::Origin
+pub rustscape_ir::ChartTransition::condition: rustscape_ir::ExprId
+pub rustscape_ir::ChartTransition::from: rustscape_ir::ModeId
+pub rustscape_ir::ChartTransition::origin: rustscape_ir::Origin
+pub rustscape_ir::ChartTransition::through: core::option::Option<rustscape_ir::ModeId>
+pub rustscape_ir::ChartTransition::to: rustscape_ir::ModeId
+pub rustscape_ir::Child::bindings: alloc::vec::Vec<(rustscape_ir::ParameterId, rustscape_ir::ExprId)>
+pub rustscape_ir::Child::component: rustscape_ir::ComponentId
+pub rustscape_ir::Child::name: alloc::string::String
+pub rustscape_ir::Child::origin: rustscape_ir::Origin
+pub rustscape_ir::Child::targets: alloc::vec::Vec<rustscape_ir::Target>
+pub rustscape_ir::Component::assertions: alloc::vec::Vec<rustscape_ir::Assertion>
+pub rustscape_ir::Component::blocks_domain_parameters: bool
+pub rustscape_ir::Component::branches: alloc::vec::Vec<rustscape_ir::Branch>
+pub rustscape_ir::Component::charts: alloc::vec::Vec<rustscape_ir::ModeChart>
+pub rustscape_ir::Component::children: alloc::vec::Vec<rustscape_ir::Child>
+pub rustscape_ir::Component::connections: alloc::vec::Vec<rustscape_ir::Connection>
+pub rustscape_ir::Component::equations: alloc::vec::Vec<rustscape_ir::Equation>
+pub rustscape_ir::Component::events: alloc::vec::Vec<rustscape_ir::Event>
+pub rustscape_ir::Component::graph: rustscape_ir::Graph
+pub rustscape_ir::Component::grounds: alloc::vec::Vec<(rustscape_ir::Port, rustscape_ir::Origin)>
+pub rustscape_ir::Component::initial_equations: alloc::vec::Vec<rustscape_ir::Equation>
+pub rustscape_ir::Component::name: alloc::string::String
+pub rustscape_ir::Component::nodes: alloc::vec::Vec<rustscape_ir::Node>
+pub rustscape_ir::Component::operators: alloc::vec::Vec<rustscape_ir::OperatorInstance>
+pub rustscape_ir::Component::origin: rustscape_ir::Origin
+pub rustscape_ir::Component::parameter_sources: alloc::vec::Vec<rustscape_ir::ParameterSource>
+pub rustscape_ir::Component::parameters: alloc::vec::Vec<rustscape_ir::Parameter>
+pub rustscape_ir::Component::queries: alloc::vec::Vec<rustscape_ir::Query>
+pub rustscape_ir::Component::supplied: alloc::vec::Vec<(rustscape_ir::ExprId, rustscape_ir::Origin)>
+pub rustscape_ir::Component::variables: alloc::vec::Vec<rustscape_ir::Variable>
+pub rustscape_ir::Component::warnings: alloc::vec::Vec<rustscape_ir::Diagnostic>
+pub rustscape_ir::Connection::origin: rustscape_ir::Origin
+pub rustscape_ir::Connection::ports: [rustscape_ir::Port; 2]
+pub rustscape_ir::Derivative::expression: core::option::Option<rustscape_ir::ExprId>
+pub rustscape_ir::Derivative::notes: alloc::vec::Vec<rustscape_ir::Diagnostic>
+pub rustscape_ir::Diagnostic::cause: core::option::Option<alloc::rcs::arc::Arc<rustscape_ir::HostFailure>>
+pub rustscape_ir::Diagnostic::code: core::option::Option<alloc::borrow::Cow<'static, str>>
+pub rustscape_ir::Diagnostic::excerpt: core::option::Option<alloc::boxed::Box<str>>
+pub rustscape_ir::Diagnostic::help: core::option::Option<alloc::string::String>
+pub rustscape_ir::Diagnostic::labels: alloc::vec::Vec<(rustscape_ir::Origin, alloc::string::String)>
+pub rustscape_ir::Diagnostic::message: alloc::string::String
+pub rustscape_ir::Diagnostic::severity: rustscape_ir::Severity
+pub rustscape_ir::Direction::Either
+pub rustscape_ir::Direction::Falling
+pub rustscape_ir::Direction::Rising
+pub rustscape_ir::Domain::across: alloc::vec::Vec<rustscape_ir::DomainVariable>
+pub rustscape_ir::Domain::assertions: alloc::vec::Vec<rustscape_ir::Assertion>
+pub rustscape_ir::Domain::equations: alloc::vec::Vec<rustscape_ir::Equation>
+pub rustscape_ir::Domain::graph: rustscape_ir::Graph
+pub rustscape_ir::Domain::members: alloc::vec::Vec<(alloc::string::String, rustscape_ir::DomainId)>
+pub rustscape_ir::Domain::name: alloc::string::String
+pub rustscape_ir::Domain::origin: rustscape_ir::Origin
+pub rustscape_ir::Domain::parameters: alloc::vec::Vec<rustscape_ir::DomainParameter>
+pub rustscape_ir::Domain::queries: alloc::vec::Vec<rustscape_ir::Query>
+pub rustscape_ir::Domain::reference: core::option::Option<alloc::string::String>
+pub rustscape_ir::Domain::through: alloc::vec::Vec<rustscape_ir::DomainVariable>
+pub rustscape_ir::DomainParameter::default: f64
+pub rustscape_ir::DomainParameter::name: alloc::string::String
+pub rustscape_ir::DomainParameter::unit: rustscape_units::unit::Unit
+pub rustscape_ir::DomainVariable::bounds: core::option::Option<(f64, f64)>
+pub rustscape_ir::DomainVariable::name: alloc::string::String
+pub rustscape_ir::DomainVariable::nominal: core::option::Option<f64>
+pub rustscape_ir::DomainVariable::shape: rustscape_ir::Shape
+pub rustscape_ir::DomainVariable::start: core::option::Option<f64>
+pub rustscape_ir::DomainVariable::unit: rustscape_units::unit::Unit
+pub rustscape_ir::Equation::origin: rustscape_ir::Origin
+pub rustscape_ir::Equation::owner: alloc::string::String
+pub rustscape_ir::Equation::residual: rustscape_ir::ExprId
+pub rustscape_ir::Event::origin: rustscape_ir::Origin
+pub rustscape_ir::Event::otherwise: bool
+pub rustscape_ir::Event::trigger: rustscape_ir::Trigger
+pub rustscape_ir::Event::updates: alloc::vec::Vec<(rustscape_ir::VariableId, rustscape_ir::ExprId)>
+pub rustscape_ir::ExprKind::Across(rustscape_ir::NodeRef, u32)
+pub rustscape_ir::ExprKind::Array(alloc::vec::Vec<alloc::vec::Vec<rustscape_ir::Expr>>)
+pub rustscape_ir::ExprKind::Binary(rustscape_ir::BinaryOp, rustscape_ir::Expr, rustscape_ir::Expr)
+pub rustscape_ir::ExprKind::Call(rustscape_ir::HostId, alloc::vec::Vec<rustscape_ir::Expr>)
+pub rustscape_ir::ExprKind::Derivative(rustscape_ir::Expr)
+pub rustscape_ir::ExprKind::DomainParameter(rustscape_ir::NodeRef, u32)
+pub rustscape_ir::ExprKind::Element(rustscape_ir::Expr, u32, u32)
+pub rustscape_ir::ExprKind::Lookup(rustscape_ir::Table, alloc::vec::Vec<rustscape_ir::Expr>)
+pub rustscape_ir::ExprKind::Member(rustscape_ir::ChildId, rustscape_ir::Expr)
+pub rustscape_ir::ExprKind::Number
+pub rustscape_ir::ExprKind::Number::difference: bool
+pub rustscape_ir::ExprKind::Number::unit: core::option::Option<alloc::string::String>
+pub rustscape_ir::ExprKind::Number::value: f64
+pub rustscape_ir::ExprKind::Parameter(rustscape_ir::ParameterId)
+pub rustscape_ir::ExprKind::Previous(rustscape_ir::Expr)
+pub rustscape_ir::ExprKind::Product(rustscape_ir::Expr, rustscape_ir::Expr)
+pub rustscape_ir::ExprKind::Quantity(f64, rustscape_units::unit::Unit)
+pub rustscape_ir::ExprKind::Select(rustscape_ir::Expr, rustscape_ir::Expr, rustscape_ir::Expr)
+pub rustscape_ir::ExprKind::Time
+pub rustscape_ir::ExprKind::Transpose(rustscape_ir::Expr)
+pub rustscape_ir::ExprKind::Unary(rustscape_ir::UnaryOp, rustscape_ir::Expr)
+pub rustscape_ir::ExprKind::Variable(rustscape_ir::VariableId)
+pub rustscape_ir::Extrapolation::Error
+pub rustscape_ir::Extrapolation::Linear
+pub rustscape_ir::Extrapolation::Nearest
+pub rustscape_ir::FlowEnd::node: rustscape_ir::NodeRef
+pub rustscape_ir::FlowEnd::through: u32
+pub rustscape_ir::HostFailure::error: rustscape_ir::HostError
+pub rustscape_ir::HostFailure::time: f64
+pub rustscape_ir::HostFunction::arguments: alloc::vec::Vec<rustscape_units::unit::Unit>
+pub rustscape_ir::HostFunction::name: alloc::string::String
+pub rustscape_ir::HostFunction::partials: alloc::vec::Vec<core::option::Option<rustscape_ir::HostId>>
+pub rustscape_ir::HostFunction::result: rustscape_units::unit::Unit
+pub rustscape_ir::Initial::priority: rustscape_ir::Priority
+pub rustscape_ir::Initial::value: rustscape_ir::ExprId
+pub rustscape_ir::Interpolation::Linear
+pub rustscape_ir::Interpolation::Smooth
+pub rustscape_ir::Layout::Gridded(rustscape_ir::Interpolation)
+pub rustscape_ir::Layout::Scattered
+pub rustscape_ir::Library::units: rustscape_units::registry::Registry
+pub rustscape_ir::ModeChart::active: rustscape_ir::VariableId
+pub rustscape_ir::ModeChart::initial: alloc::vec::Vec<(rustscape_ir::ModeId, rustscape_ir::ExprId)>
+pub rustscape_ir::ModeChart::modes: alloc::vec::Vec<rustscape_ir::ChartMode>
+pub rustscape_ir::ModeChart::origin: rustscape_ir::Origin
+pub rustscape_ir::ModeChart::transitions: alloc::vec::Vec<rustscape_ir::ChartTransition>
+pub rustscape_ir::Model::assertions: alloc::vec::Vec<rustscape_ir::Assertion>
+pub rustscape_ir::Model::charts: alloc::vec::Vec<rustscape_ir::ModeChart>
+pub rustscape_ir::Model::equations: alloc::vec::Vec<rustscape_ir::Equation>
+pub rustscape_ir::Model::events: alloc::vec::Vec<rustscape_ir::Event>
+pub rustscape_ir::Model::graph: rustscape_ir::Graph
+pub rustscape_ir::Model::hosts: alloc::vec::Vec<rustscape_ir::HostFunction>
+pub rustscape_ir::Model::initial_equations: alloc::vec::Vec<rustscape_ir::Equation>
+pub rustscape_ir::Model::name: alloc::string::String
+pub rustscape_ir::Model::operators: alloc::vec::Vec<rustscape_ir::OperatorInstance>
+pub rustscape_ir::Model::parameters: alloc::vec::Vec<rustscape_ir::Parameter>
+pub rustscape_ir::Model::queries: alloc::vec::Vec<rustscape_ir::Query>
+pub rustscape_ir::Model::reference_flows: alloc::vec::Vec<rustscape_ir::ReferenceFlow>
+pub rustscape_ir::Model::variables: alloc::vec::Vec<rustscape_ir::Variable>
+pub rustscape_ir::Model::warnings: alloc::vec::Vec<rustscape_ir::Diagnostic>
+pub rustscape_ir::Node::domain: rustscape_ir::DomainId
+pub rustscape_ir::Node::name: alloc::string::String
+pub rustscape_ir::Node::origin: rustscape_ir::Origin
+pub rustscape_ir::NodeRef::member: core::option::Option<u32>
+pub rustscape_ir::NodeRef::node: rustscape_ir::NodeId
+pub rustscape_ir::Op::Across(rustscape_ir::NodeRef, u32)
+pub rustscape_ir::Op::Array(rustscape_ir::Shape, alloc::vec::Vec<rustscape_ir::ExprId>)
+pub rustscape_ir::Op::Binary(rustscape_ir::BinaryOp, rustscape_ir::ExprId, rustscape_ir::ExprId)
+pub rustscape_ir::Op::Call(rustscape_ir::HostId, alloc::vec::Vec<rustscape_ir::ExprId>)
+pub rustscape_ir::Op::CallDifference(rustscape_ir::HostId, u32, alloc::vec::Vec<rustscape_ir::ExprId>)
+pub rustscape_ir::Op::Constant(u64)
+pub rustscape_ir::Op::Derivative(rustscape_ir::ExprId)
+pub rustscape_ir::Op::DomainParameter(rustscape_ir::NodeRef, u32)
+pub rustscape_ir::Op::Element(rustscape_ir::ExprId, u32)
+pub rustscape_ir::Op::Inside(rustscape_ir::TableId, alloc::vec::Vec<rustscape_ir::ExprId>)
+pub rustscape_ir::Op::Lookup(rustscape_ir::TableId, rustscape_ir::Partial, alloc::vec::Vec<rustscape_ir::ExprId>)
+pub rustscape_ir::Op::MatrixProduct(rustscape_ir::ExprId, rustscape_ir::ExprId)
+pub rustscape_ir::Op::Member(rustscape_ir::ChildId, alloc::boxed::Box<Self>)
+pub rustscape_ir::Op::Parameter(rustscape_ir::ParameterId)
+pub rustscape_ir::Op::Previous(rustscape_ir::ExprId)
+pub rustscape_ir::Op::Select(rustscape_ir::ExprId, rustscape_ir::ExprId, rustscape_ir::ExprId)
+pub rustscape_ir::Op::Time
+pub rustscape_ir::Op::Transpose(rustscape_ir::ExprId)
+pub rustscape_ir::Op::Unary(rustscape_ir::UnaryOp, rustscape_ir::ExprId)
+pub rustscape_ir::Op::Variable(rustscape_ir::VariableId)
+pub rustscape_ir::Operator::Delay
+pub rustscape_ir::Operator::Delay::delay: E
+pub rustscape_ir::Operator::Delay::history: core::option::Option<E>
+pub rustscape_ir::Operator::Delay::input: E
+pub rustscape_ir::Operator::Delay::maximum: core::option::Option<E>
+pub rustscape_ir::Operator::Integral
+pub rustscape_ir::Operator::Integral::initial: E
+pub rustscape_ir::Operator::Integral::input: E
+pub rustscape_ir::Operator::Integral::reset: core::option::Option<E>
+pub rustscape_ir::Operator::Laplace
+pub rustscape_ir::Operator::Laplace::denominator: alloc::vec::Vec<E>
+pub rustscape_ir::Operator::Laplace::input: E
+pub rustscape_ir::Operator::Laplace::numerator: alloc::vec::Vec<E>
+pub rustscape_ir::Operator::LastCrossing
+pub rustscape_ir::Operator::LastCrossing::direction: rustscape_ir::Direction
+pub rustscape_ir::Operator::LastCrossing::input: E
+pub rustscape_ir::Operator::MovingIntegral
+pub rustscape_ir::Operator::MovingIntegral::input: E
+pub rustscape_ir::Operator::MovingIntegral::window: E
+pub rustscape_ir::Operator::Slew
+pub rustscape_ir::Operator::Slew::fall: E
+pub rustscape_ir::Operator::Slew::input: E
+pub rustscape_ir::Operator::Slew::rise: E
+pub rustscape_ir::Operator::Transition
+pub rustscape_ir::Operator::Transition::delay: E
+pub rustscape_ir::Operator::Transition::fall: E
+pub rustscape_ir::Operator::Transition::input: E
+pub rustscape_ir::Operator::Transition::rise: E
+pub rustscape_ir::OperatorInstance::operator: rustscape_ir::Operator<rustscape_ir::ExprId>
+pub rustscape_ir::OperatorInstance::origin: rustscape_ir::Origin
+pub rustscape_ir::OperatorInstance::output: rustscape_ir::VariableId
+pub rustscape_ir::Origin::Generated
+pub rustscape_ir::Origin::Generated::from: alloc::vec::Vec<alloc::string::String>
+pub rustscape_ir::Origin::Generated::reason: alloc::string::String
+pub rustscape_ir::Origin::Source
+pub rustscape_ir::Origin::Source::column: u32
+pub rustscape_ir::Origin::Source::file: alloc::rcs::arc::Arc<str>
+pub rustscape_ir::Origin::Source::line: u32
+pub rustscape_ir::Parameter::name: alloc::string::String
+pub rustscape_ir::Parameter::origin: rustscape_ir::Origin
+pub rustscape_ir::Parameter::structural: bool
+pub rustscape_ir::Parameter::unit: rustscape_units::unit::Unit
+pub rustscape_ir::Parameter::value: core::option::Option<rustscape_ir::ExprId>
+pub rustscape_ir::ParameterSource::node: rustscape_ir::NodeRef
+pub rustscape_ir::ParameterSource::origin: rustscape_ir::Origin
+pub rustscape_ir::ParameterSource::parameter: u32
+pub rustscape_ir::ParameterSource::value: rustscape_ir::ExprId
+pub rustscape_ir::Port::child: core::option::Option<rustscape_ir::ChildId>
+pub rustscape_ir::Port::node: rustscape_ir::NodeRef
+pub rustscape_ir::Priority::High
+pub rustscape_ir::Priority::Low
+pub rustscape_ir::Priority::None
+pub rustscape_ir::Query::lookup: rustscape_ir::ExprId
+pub rustscape_ir::Query::origin: rustscape_ir::Origin
+pub rustscape_ir::Query::owner: alloc::string::String
+pub rustscape_ir::ReferenceFlow::point: alloc::string::String
+pub rustscape_ir::ReferenceFlow::terms: alloc::vec::Vec<(rustscape_ir::VariableId, bool)>
+pub rustscape_ir::ReferenceFlow::through: alloc::string::String
+pub rustscape_ir::Samples::data: alloc::vec::Vec<f64>
+pub rustscape_ir::Samples::unit: rustscape_units::unit::Unit
+pub rustscape_ir::Severity::Error
+pub rustscape_ir::Severity::Note
+pub rustscape_ir::Severity::Warning
+pub rustscape_ir::Shape::columns: u32
+pub rustscape_ir::Shape::rows: u32
+pub rustscape_ir::Target::lower: core::option::Option<f64>
+pub rustscape_ir::Target::nominal: core::option::Option<f64>
+pub rustscape_ir::Target::priority: core::option::Option<rustscape_ir::Priority>
+pub rustscape_ir::Target::upper: core::option::Option<f64>
+pub rustscape_ir::Target::value: core::option::Option<rustscape_ir::ExprId>
+pub rustscape_ir::Target::variable: rustscape_ir::VariableId
+pub rustscape_ir::Trigger::All(alloc::vec::Vec<Self>)
+pub rustscape_ir::Trigger::Any(alloc::vec::Vec<Self>)
+pub rustscape_ir::Trigger::BecomesTrue(E)
+pub rustscape_ir::Trigger::Start
+pub rustscape_ir::Trigger::Unless(alloc::boxed::Box<Self>, alloc::boxed::Box<Self>)
+pub rustscape_ir::Trigger::While(alloc::boxed::Box<Self>, E)
+pub rustscape_ir::UnaryOp::Abs
+pub rustscape_ir::UnaryOp::Acos
+pub rustscape_ir::UnaryOp::Acosh
+pub rustscape_ir::UnaryOp::Asin
+pub rustscape_ir::UnaryOp::Asinh
+pub rustscape_ir::UnaryOp::Atan
+pub rustscape_ir::UnaryOp::Atanh
+pub rustscape_ir::UnaryOp::Ceil
+pub rustscape_ir::UnaryOp::Cos
+pub rustscape_ir::UnaryOp::Cosh
+pub rustscape_ir::UnaryOp::Erf
+pub rustscape_ir::UnaryOp::Erfc
+pub rustscape_ir::UnaryOp::Exp
+pub rustscape_ir::UnaryOp::Floor
+pub rustscape_ir::UnaryOp::Ln
+pub rustscape_ir::UnaryOp::Log10
+pub rustscape_ir::UnaryOp::Negate
+pub rustscape_ir::UnaryOp::Not
+pub rustscape_ir::UnaryOp::Quiet
+pub rustscape_ir::UnaryOp::Sign
+pub rustscape_ir::UnaryOp::Sin
+pub rustscape_ir::UnaryOp::Sinh
+pub rustscape_ir::UnaryOp::Sqrt
+pub rustscape_ir::UnaryOp::Tan
+pub rustscape_ir::UnaryOp::Tanh
+pub rustscape_ir::Variable::bounds: core::option::Option<(f64, f64)>
+pub rustscape_ir::Variable::initial: core::option::Option<rustscape_ir::Initial>
+pub rustscape_ir::Variable::kind: rustscape_ir::VariableKind
+pub rustscape_ir::Variable::name: alloc::string::String
+pub rustscape_ir::Variable::nominal: core::option::Option<f64>
+pub rustscape_ir::Variable::origin: rustscape_ir::Origin
+pub rustscape_ir::Variable::shape: rustscape_ir::Shape
+pub rustscape_ir::Variable::unit: rustscape_units::unit::Unit
+pub rustscape_ir::VariableKind::Continuous
+pub rustscape_ir::VariableKind::Discrete
+pub rustscape_ir::VariableKind::Input
+pub struct rustscape_ir::Assertion
+pub struct rustscape_ir::Branch
+pub struct rustscape_ir::ChartBuilder
+pub struct rustscape_ir::ChartMode
+pub struct rustscape_ir::ChartTransition
+pub struct rustscape_ir::Child
+pub struct rustscape_ir::ChildId(_)
+pub struct rustscape_ir::Component
+pub struct rustscape_ir::ComponentBuilder<'a>
+pub struct rustscape_ir::ComponentId(_)
+pub struct rustscape_ir::Connection
+pub struct rustscape_ir::Derivative
+pub struct rustscape_ir::Diagnostic
+pub struct rustscape_ir::Domain
+pub struct rustscape_ir::DomainBuilder<'a>
+pub struct rustscape_ir::DomainId(_)
+pub struct rustscape_ir::DomainParameter
+pub struct rustscape_ir::DomainVariable
+pub struct rustscape_ir::Equation
+pub struct rustscape_ir::Event
+pub struct rustscape_ir::Expr(_)
+pub struct rustscape_ir::ExprId(_)
+pub struct rustscape_ir::FlowEnd
+pub struct rustscape_ir::Graph
+pub struct rustscape_ir::HostError
+pub struct rustscape_ir::HostFailure
+pub struct rustscape_ir::HostFunction
+pub struct rustscape_ir::HostId(_)
+pub struct rustscape_ir::Initial
+pub struct rustscape_ir::Library
+pub struct rustscape_ir::ModeChart
+pub struct rustscape_ir::ModeId(_)
+pub struct rustscape_ir::Model
+pub struct rustscape_ir::Node
+pub struct rustscape_ir::NodeId(_)
+pub struct rustscape_ir::NodeRef
+pub struct rustscape_ir::OperatorInstance
+pub struct rustscape_ir::Parameter
+pub struct rustscape_ir::ParameterId(_)
+pub struct rustscape_ir::ParameterSource
+pub struct rustscape_ir::Partial(pub [u8; 4])
+pub struct rustscape_ir::Port
+pub struct rustscape_ir::Query
+pub struct rustscape_ir::ReferenceFlow
+pub struct rustscape_ir::Samples
+pub struct rustscape_ir::Shape
+pub struct rustscape_ir::Table(_)
+pub struct rustscape_ir::TableId(_)
+pub struct rustscape_ir::Target
+pub struct rustscape_ir::Variable
+pub struct rustscape_ir::VariableId(_)
+pub trait rustscape_ir::Environment<T>
+pub trait rustscape_ir::Number: core::marker::Copy
+pub type &rustscape_ir::Expr::Output = rustscape_ir::Expr
+pub type f64::Output = rustscape_ir::Expr
+pub type rustscape_ir::Case<'a> = (rustscape_ir::Trigger<rustscape_ir::Expr>, &'a [(&'a rustscape_ir::Expr, rustscape_ir::Expr)])
+pub type rustscape_ir::Expr::Output = rustscape_ir::Expr

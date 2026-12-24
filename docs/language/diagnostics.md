@@ -124,6 +124,7 @@ These concern a complete model. The places are the equations and components that
 | `not-adjustable` | A parameter cannot be changed without building the model again |
 | `open-flows` | Parallel paths without resistance leave open how a flow divides. A note if it was divided evenly, otherwise an error |
 | `redundant-equation` | An equation only repeats others, so something else is not determined |
+| `too-large` | The variables have more values than can be compiled |
 | `too-few-equations` | Nothing determines some of the variables; often a connection or a reference is missing |
 | `too-many-equations` | Parts of the model have more equations than unknowns; often two ideal sources are in conflict |
 | `unsolvable` | The equations cannot be solved in any order, or no states determine the rest |
@@ -138,9 +139,12 @@ These occur while a model is simulated, and name the time.
 | `assertion` | An `assert` of the model does not hold; a warning if it says so |
 | `endless-events` | Events follow each other without end at one moment |
 | `gradual-ramp` | A signal that should jump changes gradually; a warning |
+| `host-function-failed` | A function that the program supplied returned an error, which comes with the message |
 | `impossible-point` | Values that were fixed for an operating point cannot be held |
 | `imprecise-value` | A value was met only roughly, because the typical size of its variable is far off |
+| `interrupted` | The program asked for the end of the work, for example because of Ctrl-C |
 | `invalid-delay` | A delay or window is not positive, longer than its maximum, or changes too fast |
+| `invalid-argument` | A program in another language gave something of the wrong kind, such as the name of a choice that does not exist |
 | `invalid-request` | A function of the solver was called with arguments that do not fit together |
 | `invalid-shape` | The delay, rise time or rate of a shaped signal is negative or not finite |
 | `missing-host-function` | The model needs a function that the program did not supply |
@@ -149,6 +153,7 @@ These occur while a model is simulated, and name the time.
 | `no-sensitivity` | The influence of a parameter cannot be computed here |
 | `no-solution` | The equations have no solution that the solver can find at this time |
 | `no-start` | No consistent values were found to start from |
+| `not-started` | A variable was asked for before the run started |
 | `not-supported` | Sensitivities cannot be followed in this model or from this start |
 | `outside-table` | A table that ends at its data was used beyond them |
 | `step-too-small` | The solver cannot go on, however small its steps are |
@@ -162,5 +167,6 @@ These occur while a model is simulated, and name the time.
 
 | Code | Meaning |
 |---|---|
+| `not-in-memory` | Values were asked for without a copy, but older ones have moved to a file |
 | `nothing-to-record` | The patterns leave no variable to record |
 | `unwritable` | Results cannot be written |

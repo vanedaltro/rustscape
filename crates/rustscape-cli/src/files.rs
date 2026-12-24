@@ -3,29 +3,21 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use rustscape::language::syntax::Profile;
+use rustscape::session::Project;
 
 use crate::{Outcome, refuse};
 
-/// The paths of a command, or the current directory. Each must exist, and a
-/// file must be a model file.
+/// The paths of a command, or the current directory. Each must be something that
+/// a project can have.
 pub fn roots(given: &[OsString]) -> Outcome<Vec<PathBuf>> {
-    if given.is_empty() {
-        return Ok(vec![PathBuf::from(".")]);
+    let paths: Vec<PathBuf> = match given {
+        [] => vec![PathBuf::from(".")],
+        _ => given.iter().map(PathBuf::from).collect(),
+    };
+    for path in &paths {
+        Project::open(path)?;
     }
-    given.iter().map(root).collect()
-}
-
-pub fn root(path: impl Into<PathBuf>) -> Outcome<PathBuf> {
-    let path = path.into();
-    let shown = path.display();
-    match std::fs::metadata(&path) {
-        Err(problem) => refuse(format!("cannot open `{shown}`: {problem}")),
-        Ok(about) if !about.is_dir() && Profile::of_file(&path).is_none() => {
-            refuse(format!("`{shown}` is not a model file; they end in `.scape` or `.ssc`"))
-        }
-        Ok(_) => Ok(path),
-    }
+    Ok(paths)
 }
 
 /// The model files among some paths, in the order of their names. Files in

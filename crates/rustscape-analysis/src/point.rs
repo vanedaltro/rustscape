@@ -147,7 +147,9 @@ pub fn report(run: &Simulator) -> Outcome<PointReport> {
     let (graph, roots) = compiled.equations(moment.mode());
     let sources = compiled.sources(moment.mode());
     let is_symbol = |atom| matches!(atom, Atom::Symbol(_));
-    let found = gradients(&moment, &graph, &roots, &model.hosts, is_symbol)?;
+    let found = gradients(&moment, &graph, &roots, &model.hosts, is_symbol);
+    run.check_host()?;
+    let found = found?;
     let tolerance = run.settings().relative_tolerance.max(1e-12);
 
     let mut equations: Vec<EquationReport> = Vec::new();

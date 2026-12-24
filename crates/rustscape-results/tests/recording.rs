@@ -345,3 +345,29 @@ fn rows_of_an_abandoned_branch_do_not_mix_with_new_ones() {
     let message = text(&results.advance(&mut run, 1e-3).unwrap_err());
     assert!(message.contains("went back in time to 0.0005 s"), "{message}");
 }
+
+/// A branch can be taken back with a mark instead.
+#[test]
+fn results_return_to_a_mark() {
+    let mut kit = Kit::new();
+    let circuit = switched(&mut kit);
+    let mut run = kit.simulator(circuit, 1e-6);
+    let mut results = Recording::default().attach(&mut run).unwrap();
+    results.advance(&mut run, 0.5e-3).unwrap();
+    let (snapshot, mark) = (run.snapshot(), results.mark());
+    let early = results.duplicate().unwrap();
+    results.advance(&mut run, 2e-3).unwrap();
+    assert!(mark.is_within(&results.mark()) && !results.mark().is_within(&mark));
+    let expected = results.duplicate().unwrap();
+
+    run.restore(&snapshot).unwrap();
+    results.rewind(&mark).unwrap();
+    assert_eq!(results.times().unwrap(), early.times().unwrap());
+    assert_eq!(results.events(), early.events());
+    results.advance(&mut run, 2e-3).unwrap();
+    assert!(results.events().len() > early.events().len());
+    assert_eq!(results.events(), expected.events());
+    let column = results.index("load.a.flow").unwrap();
+    assert_eq!(results.in_memory(column).unwrap(), expected.in_memory(column).unwrap());
+    assert_eq!(results.times_in_memory().unwrap(), expected.times().unwrap());
+}

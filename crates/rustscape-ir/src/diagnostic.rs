@@ -1,8 +1,10 @@
 //! Source locations and messages.
 
+use std::any::Any;
 use std::borrow::Cow;
 use std::fmt;
 use std::panic::Location;
+use std::panic::{RefUnwindSafe, UnwindSafe};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -62,6 +64,75 @@ pub enum Severity {
     Note,
 }
 
+/// An error of the program that uses the engine, as one of its functions
+/// returned it.
+#[derive(Clone)]
+pub struct HostError {
+    message: String,
+    value: Arc<dyn Any + Send + Sync>,
+}
+
+impl HostError {
+    /// Wraps any value, with a text for messages.
+    pub fn new(message: impl Into<String>, value: impl Any + Send + Sync) -> Self {
+        Self { message: message.into(), value: Arc::new(value) }
+    }
+
+    /// The text for messages.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// The original value, if it has this type.
+    #[must_use]
+    pub fn value<T: Any>(&self) -> Option<&T> {
+        self.value.downcast_ref()
+    }
+
+    /// Shares the original value, if it has this type.
+    #[must_use]
+    pub fn shared<T: Any + Send + Sync>(&self) -> Option<Arc<T>> {
+        Arc::clone(&self.value).downcast().ok()
+    }
+}
+
+/// The value is only passed on, never looked into, so a panic elsewhere cannot
+/// be seen through it.
+impl UnwindSafe for HostError {}
+impl RefUnwindSafe for HostError {}
+
+/// Every error type can be returned as it is.
+impl<E: std::error::Error + Send + Sync + 'static> From<E> for HostError {
+    fn from(error: E) -> Self {
+        Self::new(error.to_string(), error)
+    }
+}
+
+impl fmt::Debug for HostError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostError").field("message", &self.message).finish_non_exhaustive()
+    }
+}
+
+/// An error of the host program and when it happened.
+#[derive(Debug, Clone)]
+pub struct HostFailure {
+    /// The time that was being computed, in seconds.
+    pub time: f64,
+    /// The error.
+    pub error: HostError,
+}
+
+/// Failures are equal if they are about the same value in memory.
+impl PartialEq for HostFailure {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.error.value, &other.error.value)
+    }
+}
+
+impl Eq for HostFailure {}
+
 /// A message about a model, pointing at the places involved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
@@ -81,6 +152,9 @@ pub struct Diagnostic {
     pub excerpt: Option<Box<str>>,
     /// How to fix it.
     pub help: Option<String>,
+    /// The error of the host program that this is about.
+    #[serde(skip)]
+    pub cause: Option<Arc<HostFailure>>,
 }
 
 impl Diagnostic {
@@ -94,6 +168,7 @@ impl Diagnostic {
             labels: Vec::new(),
             excerpt: None,
             help: None,
+            cause: None,
         }
     }
 
@@ -133,6 +208,13 @@ impl Diagnostic {
     #[must_use]
     pub fn at(mut self, origin: &Origin, text: impl Into<String>) -> Self {
         self.labels.push((origin.clone(), text.into()));
+        self
+    }
+
+    /// Adds the error of the host program that this is about.
+    #[must_use]
+    pub fn caused_by(mut self, error: HostError, time: f64) -> Self {
+        self.cause = Some(Arc::new(HostFailure { time, error }));
         self
     }
 

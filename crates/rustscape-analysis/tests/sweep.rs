@@ -3,14 +3,16 @@
 
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
+use std::time::{Duration, Instant};
 
 use common::{experiment, motor, near, q, single, text};
 use rustscape_analysis::{
-    Completion, Design, Distribution, Sample, Stop, SweepOptions, linearise, sweep, sweep_with,
+    Completion, Design, Distribution, MOST_SAMPLES, Sample, Stop, SweepOptions, linearise, sweep,
+    sweep_with,
 };
-use rustscape_ir::{Model, Priority, UnaryOp};
-use rustscape_solve::{Simulator, Start};
+use rustscape_ir::{HostError, Model, Priority, UnaryOp};
+use rustscape_solve::{Simulator, Start, interruptible};
 
 fn threads(threads: usize) -> SweepOptions {
     SweepOptions { threads, ..SweepOptions::default() }
@@ -155,6 +157,63 @@ fn a_long_run_ends_soon_after_a_stop() {
     assert!(samples.iter().all(|sample| sample.result == Completion::Cancelled));
 }
 
+/// The thread of the caller has a short sample and then waits for a long one.
+#[test]
+fn an_interrupted_study_ends_soon() {
+    let mut base = experiment(&lag(), &["T"]).until(1e9);
+    base.settings.max_step = Some(1e-3);
+    for count in [1, 2] {
+        let (caller, barrier) = (std::thread::current().id(), Barrier::new(count));
+        let begin = Instant::now();
+        let check = move || {
+            let late = begin.elapsed() > Duration::from_millis(50);
+            if late { Err(HostError::new("enough", ())) } else { Ok(()) }
+        };
+        let design = Design::grid(&[("T", &[1.0, 2.0, 3.0, 4.0][..2 * count])]);
+        let samples = interruptible(check, || {
+            sweep_with(&base, &design, &threads(count), |run| {
+                if run.parameter("T").is_some_and(|time| time <= 2.0) {
+                    barrier.wait();
+                }
+                let is_short = count == 2 && std::thread::current().id() == caller;
+                run.advance(if is_short { 1.0 } else { 1e9 })
+            })
+        });
+        let samples = samples.unwrap();
+        assert!(begin.elapsed() < Duration::from_secs(20), "{:?}", begin.elapsed());
+        // With one thread the second sample was not begun, with two the long one ended.
+        assert!(samples.iter().any(|sample| sample.result == Completion::Cancelled));
+    }
+}
+
+#[test]
+fn stopping_a_study_ends_studies_within_it() {
+    let base = experiment(&lag(), &["T"]).until(1e9);
+    let design = Design::grid(&[("T", &[1.0, 2.0])]);
+    for count in [1, 2] {
+        let (outer, begin) = (threads(count), Instant::now());
+        let stop = outer.stop.clone();
+        let samples = std::thread::scope(|scope| {
+            scope.spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                stop.stop();
+            });
+            // These have a stop of their own.
+            sweep_with(&base, &design, &outer, |_| {
+                sweep_with(&base, &design, &threads(2), |run| {
+                    // Without the stop, this goes on for much longer.
+                    while begin.elapsed() < Duration::from_secs(20) {
+                        run.advance(run.time() + 1.0)?;
+                    }
+                    Ok(())
+                })
+            })
+        });
+        assert!(begin.elapsed() < Duration::from_secs(10), "{:?}", begin.elapsed());
+        assert!(samples.unwrap().iter().all(|own| own.result == Completion::Cancelled));
+    }
+}
+
 #[test]
 fn linear_models_can_be_studied() {
     let base = experiment(&lag(), &["T"]);
@@ -181,6 +240,13 @@ fn designs_that_make_no_sense_are_refused() {
     assert!(message.contains("distribution of `u`"), "{message}");
     let message = refused(&Design::list(&["u", "u"], Vec::new()));
     assert!(message.contains("more than once"), "{message}");
+    let many = Design::random(1, MOST_SAMPLES + 1, &[("u", Distribution::uniform(0.0, 1.0))]);
+    // Without the limit, this would soon end with a list of cancelled samples.
+    let options = threads(1);
+    options.stop.stop();
+    let errors = sweep(&base, &many, &options, |_| ()).unwrap_err();
+    assert_eq!(errors[0].code.as_deref(), Some("invalid-argument"));
+    assert!(text(&errors).contains("at most 1000000 samples, not 1000001"));
     let base = base.until(f64::NAN);
     let none = Design::list(&[], vec![]);
     assert!(sweep(&base, &none, &threads(1), |_| ()).is_err());

@@ -273,6 +273,12 @@ pub fn fit(trials: &[Trial], unknowns: &[Unknown], options: &FitOptions) -> Outc
             break;
         }
         let trial = search.evaluate(&next);
+        // Other parameters would not help the host program.
+        if let Err(errors) = &trial
+            && errors.iter().any(|error| error.cause.is_some())
+        {
+            return Err(errors.clone());
+        }
         blocked = trial.is_err() || blocked && own > 1e-2 * largest;
         let gain = trial.as_ref().map_or(-1.0, |trial| (now.sum() - trial.sum()) / expected);
         match trial {

@@ -6,6 +6,9 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 # `rustscape`; the names of the other crates and their binaries are the same.
 default_bin := "rustscape-cli"
 
+# The Python that tests the Python package: 3.11 or later
+python_command := env("PYTHON", if os() == "windows" { "python" } else { "python3" })
+
 # List the recipes
 default:
     @just --list --unsorted
@@ -15,6 +18,8 @@ default:
 setup:
     rustup component add clippy rustfmt
     cargo install --locked cargo-deny
+    rustup toolchain install nightly-2026-12-06 --profile minimal
+    cargo install --locked cargo-public-api@0.53.0
     npm install -g @fission-ai/openspec@2.0.0
 
 # Compile everything in debug mode
@@ -93,6 +98,26 @@ conformance:
 [group('check')]
 library:
     cargo xtask library update
+
+# Compare the public interface with that of the last release
+[group('check')]
+api:
+    cargo xtask api
+
+# Compute the scenario that all languages share, into target/scenario
+[group('check')]
+scenario:
+    cargo run --quiet --locked --package rustscape --example scenario -- target/scenario/rust.txt
+
+# Compare the scenario files of all languages bit for bit
+[group('check')]
+scenario-compare *files:
+    cargo xtask scenario {{ files }}
+
+# Build the Python package and test it in an environment of its own
+[group('bindings')]
+python *options: scenario
+    {{ python_command }} crates/rustscape-python/check.py {{ options }}
 
 # Build the documentation and open it
 [group('check')]

@@ -301,9 +301,18 @@ impl TreeBuilder {
     }
 
     /// Turns the node closed last into an error without inner nodes.
+    ///
+    /// Long chains are flattened again and again, so the lists of children that
+    /// nobody needs any more must go. They are the last ones: a node is closed
+    /// after everything below it, beginning with the first.
     pub(crate) fn flatten_last(&mut self) {
+        let Some(mut first) = self.nodes.len().checked_sub(1) else { return };
+        while let Some(below) = self.nodes_below(first).next() {
+            first = below;
+        }
+        let start = self.nodes[first].children.start;
+        self.children.truncate(start);
         if let Some(node) = self.nodes.last_mut() {
-            let start = self.children.len();
             self.children.extend(node.tokens.clone().map(Child::Token));
             node.kind = SyntaxKind::Error;
             node.children = start..self.children.len();
@@ -351,5 +360,25 @@ impl TreeBuilder {
         }
         let root = self.nodes.len().saturating_sub(1);
         SyntaxTree { source, tokens, nodes: self.nodes, children: self.children, root }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Profile, parse};
+
+    #[test]
+    fn long_chains_need_little_memory() {
+        for link in [" + 1", ".b", "'", "^-1"] {
+            let chain = link.repeat(20_000);
+            let text = format!("component c\nequations\nx == a{chain}\nend\nend\n");
+            let file = parse("long.ssc", &text, Profile::Compatible);
+            let tree = file.tree();
+            assert_eq!(tree.to_string(), text);
+            // Each token and node is the child of one node, apart from what
+            // was given up last.
+            let most = 2 * (tree.tokens.len() + tree.nodes.len());
+            assert!(tree.children.len() < most, "{} of {most}", tree.children.len());
+        }
     }
 }

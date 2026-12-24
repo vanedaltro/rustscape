@@ -5,9 +5,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
-use rustscape_ir::Diagnostic;
-use rustscape_solve::{Cancel, Simulator};
+use rustscape_ir::{Diagnostic, HostError};
+use rustscape_solve::{Cancel, Simulator, interruptible, is_interrupted, is_interruptible};
 
 use crate::design::Design;
 use crate::experiment::set;
@@ -30,7 +31,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Stop {
     /// Asks the study to stop. Runs that are being computed end after their
-    /// current step, and no others are begun.
+    /// current step, also those of analyses within a sample, and no others are
+    /// begun.
     pub fn stop(&self) {
         self.0.stopped.store(true, Ordering::SeqCst);
         lock(&self.0.runs).iter().for_each(|(_, run)| run.cancel());
@@ -163,6 +165,22 @@ pub fn sweep_with<T: Send>(
     options: &SweepOptions,
     compute: impl Fn(&mut Simulator) -> Outcome<T> + Sync,
 ) -> Outcome<Vec<Sample<T>>> {
+    sweep_owned(experiment, design, options, |mut run| compute(&mut run))
+}
+
+/// Like [`sweep_with`], but gives the run of each sample away, so that it can
+/// be part of the result.
+///
+/// # Errors
+///
+/// Fails before anything is computed if the experiment or the design is not
+/// valid.
+pub fn sweep_owned<T: Send>(
+    experiment: &Experiment,
+    design: &Design,
+    options: &SweepOptions,
+    compute: impl Fn(Simulator) -> Outcome<T> + Sync,
+) -> Outcome<Vec<Sample<T>>> {
     design.check(&experiment.model)?;
     experiment.simulator()?;
     let count = design.len();
@@ -182,6 +200,9 @@ pub fn sweep_with<T: Send>(
                 attempt(experiment, &values, options, thread, &compute)
             };
             own.push(Sample { index, values, result });
+            if is_interrupted() {
+                options.stop.stop();
+            }
             let mut finished = lock(&finished);
             *finished += 1;
             if let Some(progress) = &options.progress {
@@ -189,11 +210,27 @@ pub fn sweep_with<T: Send>(
             }
         }
     };
+    // A sample can make other runs than the one that `stop` knows.
+    let work = |thread: usize| {
+        let stop = options.stop.clone();
+        let check = move || {
+            let refusal = stop.is_stopped().then(|| HostError::new("the study was stopped", ()));
+            refusal.map_or(Ok(()), Err)
+        };
+        interruptible(check, || work(thread))
+    };
     let mut samples = Vec::with_capacity(count);
     thread::scope(|scope| {
         let work = &work;
         let others: Vec<_> = (1..threads).map(|k| scope.spawn(move || work(k))).collect();
         samples.extend(work(0));
+        // Only this thread can be interrupted, so it must not simply wait.
+        while is_interruptible() && others.iter().any(|other| !other.is_finished()) {
+            if is_interrupted() {
+                options.stop.stop();
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
         for other in others {
             match other.join() {
                 Ok(own) => samples.extend(own),
@@ -212,7 +249,7 @@ fn attempt<T>(
     values: &[(String, f64)],
     options: &SweepOptions,
     thread: usize,
-    compute: &(impl Fn(&mut Simulator) -> Outcome<T> + Sync),
+    compute: &(impl Fn(Simulator) -> Outcome<T> + Sync),
 ) -> Completion<T> {
     let run = || {
         let mut run = experiment.simulator()?;
@@ -220,7 +257,7 @@ fn attempt<T>(
             set(&mut run, name, *value).map_err(|error| vec![error])?;
         }
         options.stop.enter(thread, run.canceller());
-        compute(&mut run)
+        compute(run)
     };
     let result = catch_unwind(AssertUnwindSafe(run));
     options.stop.leave(thread);
@@ -229,6 +266,6 @@ fn attempt<T>(
         _ if options.stop.is_stopped() => Completion::Cancelled,
         Ok(Ok(result)) => Completion::Done(result),
         Ok(Err(reasons)) => Completion::Failed(reasons),
-        Err(_) => Completion::Failed(vec![error("the measurement of this sample panicked")]),
+        Err(_) => Completion::Failed(vec![error("a function of the program panicked")]),
     }
 }

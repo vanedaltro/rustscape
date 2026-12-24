@@ -339,6 +339,23 @@ fn a_derivative_used_only_in_a_result_is_computed() {
 }
 
 #[test]
+fn a_run_that_is_too_short_for_a_step_ends() {
+    let model = single(|c| {
+        let x = c.variable("x", "1")?;
+        c.initial(&x, 1.0, Priority::High)?;
+        c.equation(x.der() * second(), -&x)
+    });
+    for end in [f64::from_bits(1), 1e-310, 1e-305] {
+        let mut run = simulator(&model, Settings::default());
+        let errors = run.advance(end).unwrap_err();
+        assert_eq!(errors[0].code.as_deref(), Some("step-too-small"), "{end:e}");
+        // It can go on with a sensible time.
+        run.advance(1.0).unwrap();
+        close(run.value("x").unwrap(), (-1.0_f64).exp(), 1e-5);
+    }
+}
+
+#[test]
 fn eight_threads_match_one() {
     let model = single(|c| {
         let (x, v) = (c.variable("x", "1")?, c.variable("v", "1")?);

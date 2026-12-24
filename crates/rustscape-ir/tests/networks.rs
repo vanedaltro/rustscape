@@ -78,6 +78,27 @@ fn two_level_composite_flattens() {
     assert!(model.equations[0].origin.to_string().contains("mod.rs"));
 }
 
+/// Between two calls, the library can grow and the builder can wait.
+#[test]
+fn a_builder_can_let_go_of_its_library() {
+    let mut library = Library::new();
+    let place = |line| Origin::Source { file: "a.py".into(), line, column: 1 };
+    let mut c = ComponentBuilder::new(&library, "Late");
+    c.locate(&place(3));
+    let x = c.variable("x", "V").unwrap();
+    let waiting = c.suspend();
+    let domain = electrical_domain(&mut library).unwrap();
+    let mut c = waiting.resume(&library);
+    c.node("p", domain).unwrap();
+    // It still knows its names and the last place.
+    let error = c.variable("x", "V").unwrap_err();
+    assert_eq!(error.labels[0].0, place(3));
+    c.equation(&x, Expr::quantity(1.0, "V")).unwrap();
+    let component = c.finish().unwrap();
+    let count = (component.variables.len(), component.nodes.len(), component.equations.len());
+    assert_eq!((count, component.origin), ((1, 1, 1), place(3)));
+}
+
 #[test]
 fn conservation_holds_for_any_number_of_nodes() {
     for count in [2_usize, 3, 50] {

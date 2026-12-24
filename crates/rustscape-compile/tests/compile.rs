@@ -21,6 +21,19 @@ fn close(actual: f64, expected: f64, relative: f64) {
     );
 }
 
+#[test]
+fn arrays_that_would_fill_the_memory_are_refused() {
+    for shape in [Shape::vector(2_000_001), Shape { rows: u32::MAX, columns: u32::MAX }] {
+        let model = single(|c| {
+            let x = c.array_variable("x", "1", shape)?;
+            c.equation(&x, 1.0)
+        });
+        let errors = compile(&model, &Options::default()).unwrap_err();
+        assert_eq!(errors[0].code.as_deref(), Some("too-large"));
+        assert!(errors[0].to_string().contains(&format!("the largest is {shape}")));
+    }
+}
+
 /// Connects children `(name, component, from, to)` between numbered points.
 /// Point 0 is grounded.
 fn circuit(e: &mut Electrical, parts: &[(&str, ComponentId, usize, usize)]) -> Model {

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["maturin>=1.9.4,<2"]
+build-backend = "maturin"
+
+[project]
+name = "rustscape"
+description = "Open multi-domain physical simulation engine"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dynamic = ["version"]
+dependencies = ["numpy>=1.23.2"]
+keywords = ["simulation", "modelling", "physics", "differential-algebraic equations"]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+pandas = ["pandas>=2.0"]
+
+[project.urls]
+Source = "https://github.com/vanedaltro/rustscape"
+
+[tool.maturin]
+module-name = "rustscape._native"
+python-source = "python"
+locked = true
+strip = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# The tests are for the installed wheel, not for the files next to them.
+addopts = "--import-mode=importlib"

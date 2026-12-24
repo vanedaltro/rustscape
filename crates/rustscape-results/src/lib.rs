@@ -107,5 +107,5 @@ pub use columnar::{Frame, FrameColumn, FrameValues};
 pub use energy::{Audit, EnergyAccount, EnergyMeter, EnergyReport, LeftOut};
 pub use export::ExportUnits;
 pub use names::Selection;
-pub use recorded::{Column, Recording, Results, Series, summary};
+pub use recorded::{Column, Mark, Recording, Results, Series, summary};
 pub use summary::Summary;

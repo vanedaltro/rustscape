@@ -34,7 +34,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-analysis` | Operating points, sweeps, linearisation, sensitivities, fitting | units, ir, compile, solve |
 | `rustscape-media`, `rustscape-multibody` | Fluid properties, 3-D mechanics | ir |
 | `rustscape-spice`, `rustscape-osdi`, `rustscape-fmi` | Exchange formats | ir, solve |
-| `rustscape` | Public facade | all engine crates |
+| `rustscape` | Public facade; `session` is the interface with few types that the command line and all bindings use | all engine crates |
 | `rustscape-conformance` | Reference cases and compatibility report (not published) | facade |
 | `rustscape-reference` | Reference pages and examples of the library (not published) | facade |
 | `xtask` | Development checks (not published) | none |

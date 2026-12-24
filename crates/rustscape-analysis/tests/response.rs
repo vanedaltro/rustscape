@@ -223,6 +223,9 @@ fn unbounded_and_impossible_frequencies_are_explained() {
     assert_eq!(linear.poles().unwrap(), [Complex::from(0.0)]);
     assert_eq!(logarithmic(0.0, 1.0, 10), Vec::<f64>::new());
     assert_eq!(logarithmic(5.0, 1.0, 10), Vec::<f64>::new());
+    // The ratio is infinite, or the list would fill the memory.
+    assert_eq!(logarithmic(1e-300, 1e300, 10), Vec::<f64>::new());
+    assert_eq!(logarithmic(1.0, 1e100, u32::MAX), Vec::<f64>::new());
 }
 
 #[test]

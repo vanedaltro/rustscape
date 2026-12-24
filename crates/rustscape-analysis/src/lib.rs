@@ -132,12 +132,12 @@ mod threshold;
 
 use rustscape_ir::{Diagnostic, Severity};
 
-pub use design::Design;
+pub use design::{Design, MOST_SAMPLES};
 pub use experiment::Experiment;
 pub use fit::{Estimate, Fit, FitOptions, Measurement, Residual, Trial, Unknown, fit};
 pub use linear::{DelayedTerms, Linear, linearise};
 pub use matrix::{Matrix, SparseMatrix};
-pub use names::Channel;
+pub use names::{Channel, si_unit};
 pub use point::{
     EquationReport, OperatingPoint, PointReport, RateReport, operating_point, report, trim,
 };
@@ -147,7 +147,7 @@ pub use response::{FrequencyResponse, logarithmic};
 pub use rustscape_solve::{Complex, Free, Trim};
 pub use sensitivity::{Sensitivities, sensitivities};
 pub use sweep::{
-    Completion, MOST_THREADS, Progress, Sample, Stop, SweepOptions, sweep, sweep_with,
+    Completion, MOST_THREADS, Progress, Sample, Stop, SweepOptions, sweep, sweep_owned, sweep_with,
 };
 
 /// A result, or messages that explain why there is none.

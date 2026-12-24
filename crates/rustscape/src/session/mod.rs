@@ -1,0 +1,161 @@
+//! Loading, compiling, running and analysing models with few types.
+//!
+//! This is the interface that the command line and the bindings for other
+//! languages are made of. There are four concepts:
+//!
+//! - a [`Model`] is a component with everything it contains, from the files or
+//!   texts of a [`Project`] or built in Rust,
+//! - a [`CompiledModel`] is prepared for running, and shared by threads,
+//! - a [`Simulation`] is one run, which can pause, change its inputs, go back
+//!   and be analysed,
+//! - [`Results`] are the recorded values, in a list for each variable.
+//!
+//! Options have the names of the command line. Numbers without a unit are in SI
+//! units. `docs/bindings.md` describes what is the same in all languages.
+//!
+//! # Build, compile and run
+//!
+//! ```
+//! use rustscape::session::{CompileOptions, Options, Project};
+//!
+//! let text = "
+//! component tank
+//!   inputs
+//!     inflow = {0, 'm^3/s'};
+//!   end
+//!   parameters
+//!     area = {2, 'm^2'};
+//!     drain = {100, 's/m^2'};
+//!   end
+//!   variables
+//!     level = {value = {0, 'm'}, priority = priority.high};
+//!   end
+//!   equations
+//!     area*der(level) == inflow - level/drain;
+//!   end
+//! end";
+//!
+//! // Build it, with a parameter changed as by `--set`.
+//! let project = Project::from_text("tank.scape", text);
+//! let model = project.model(None, &[("area", "5000 cm^2")])?;
+//!
+//! // Compile it. The drain can still be changed later.
+//! let compiled = model.compile(&CompileOptions::adjustable(&["drain"]))?;
+//! assert_eq!(compiled.inputs()[0].name, "inflow");
+//!
+//! // Run it for a minute, then close the drain half and go on.
+//! let mut run = compiled.simulate(&Options::until(120.0))?;
+//! run.set("inflow", 1.0, Some("l/s"))?;
+//! run.advance_to(60.0)?;
+//! run.set("drain", 200.0, None)?;
+//! run.run()?;
+//!
+//! // At rest, the level is the inflow times the resistance of the drain. The
+//! // time constants are 50 s and then 100 s.
+//! let half = 0.1 * (1.0 - (-60.0_f64 / 50.0).exp());
+//! let level = 0.2 + (half - 0.2) * (-60.0_f64 / 100.0).exp();
+//! assert!((run.value("level", Some("cm"))? - 100.0 * level).abs() < 1e-3);
+//!
+//! // The recorded values, without copying them.
+//! let results = run.results();
+//! let (times, levels) = (results.times()?, results.column("level")?);
+//! assert_eq!((times.len(), times.last()), (levels.len(), Some(&120.0)));
+//! # Ok::<(), rustscape::session::Error>(())
+//! ```
+//!
+//! # Sweep
+//!
+//! A simulation is the pattern for the runs of an analysis:
+//!
+//! ```
+//! use rustscape::analysis::Design;
+//! use rustscape::session::{CompileOptions, Options, Project, SweepOptions};
+//!
+//! let text = "
+//! component cooling
+//!   parameters
+//!     tau = {10, 's'};
+//!   end
+//!   variables
+//!     T = {value = {80, 'K'}, priority = priority.high};
+//!   end
+//!   equations
+//!     tau*der(T) == -T;
+//!   end
+//! end";
+//! let model = Project::from_text("cooling.scape", text).model(None, &[])?;
+//! let compiled = model.compile(&CompileOptions::adjustable(&["tau"]))?;
+//! let run = compiled.simulate(&Options::until(10.0))?;
+//!
+//! let design = Design::grid(&[("tau", &[5.0, 10.0, 20.0])]);
+//! let samples = run.sweep(&design, &["T"], &SweepOptions::default())?;
+//! for (sample, tau) in samples.iter().zip([5.0, 10.0, 20.0_f64]) {
+//!     let end = sample.done().unwrap().outputs[0];
+//!     assert!((end - 80.0 * (-10.0 / tau).exp()).abs() < 1e-3);
+//! }
+//! # Ok::<(), rustscape::session::Error>(())
+//! ```
+//!
+//! # Functions of the program
+//!
+//! An input can follow a function. If it fails, the run stops and the error
+//! comes back as it was, with the time. See [`InputFunction`] and
+//! [`HostFunction`].
+//!
+//! ```
+//! # use rustscape::session::{CompileOptions, InputFunction, Options, Project};
+//! #[derive(Debug, PartialEq)]
+//! struct Unplugged(u32);
+//!
+//! # let text = "
+//! # component follow
+//! #   inputs
+//! #     u = 0;
+//! #   end
+//! #   outputs
+//! #     y = 0;
+//! #   end
+//! #   equations
+//! #     y == 2*u;
+//! #   end
+//! # end";
+//! # let model = Project::from_text("follow.scape", text).model(None, &[])?;
+//! # let compiled = model.compile(&CompileOptions::default())?;
+//! use rustscape::HostError;
+//!
+//! let sensor = |time: f64| {
+//!     if time < 0.5 { Ok(time) } else { Err(HostError::new("no sensor", Unplugged(3))) }
+//! };
+//! let mut run = compiled.simulate(&Options::until(1.0))?;
+//! run.set_input_function("u", InputFunction::new(sensor).every(0.25))?;
+//! let error = run.run().unwrap_err();
+//! assert_eq!(error.code(), "host-function-failed");
+//! assert_eq!(error.time(), Some(0.5));
+//! assert_eq!(*error.original::<Unplugged>().unwrap(), Unplugged(3));
+//! # Ok::<(), rustscape::session::Error>(())
+//! ```
+
+mod analysis;
+mod compiled;
+mod error;
+mod functions;
+mod options;
+mod project;
+mod quantity;
+mod results;
+mod simulation;
+
+pub use analysis::{
+    EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, OperatingPoint, Quantity,
+    RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace, SweepOptions, fit, logarithmic,
+};
+pub use compiled::{Channel, CompiledModel, Signature};
+pub use error::{Error, Outcome, readable, severity};
+pub use functions::{HostFunction, InputFunction};
+pub use options::{CompileOptions, Options, input_derivative, method};
+pub use project::{Model, Project};
+pub use quantity::seconds;
+pub use results::{Format, Results};
+pub use simulation::{Simulation, Snapshot};
+
+pub use crate::solver::interruptible;

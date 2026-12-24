@@ -1,0 +1,294 @@
+impl core::clone::Clone for rustscape_results::Column
+impl core::clone::Clone for rustscape_results::EnergyAccount
+impl core::clone::Clone for rustscape_results::EnergyMeter
+impl core::clone::Clone for rustscape_results::EnergyReport
+impl core::clone::Clone for rustscape_results::ExportUnits
+impl core::clone::Clone for rustscape_results::Frame
+impl core::clone::Clone for rustscape_results::FrameColumn
+impl core::clone::Clone for rustscape_results::FrameValues
+impl core::clone::Clone for rustscape_results::LeftOut
+impl core::clone::Clone for rustscape_results::Mark
+impl core::clone::Clone for rustscape_results::Recording
+impl core::clone::Clone for rustscape_results::Selection
+impl core::clone::Clone for rustscape_results::Series
+impl core::clone::Clone for rustscape_results::Summary
+impl core::cmp::Eq for rustscape_results::ExportUnits
+impl core::cmp::Eq for rustscape_results::LeftOut
+impl core::cmp::Eq for rustscape_results::Selection
+impl core::cmp::PartialEq for rustscape_results::Column
+impl core::cmp::PartialEq for rustscape_results::EnergyAccount
+impl core::cmp::PartialEq for rustscape_results::EnergyReport
+impl core::cmp::PartialEq for rustscape_results::ExportUnits
+impl core::cmp::PartialEq for rustscape_results::Frame
+impl core::cmp::PartialEq for rustscape_results::FrameColumn
+impl core::cmp::PartialEq for rustscape_results::FrameValues
+impl core::cmp::PartialEq for rustscape_results::LeftOut
+impl core::cmp::PartialEq for rustscape_results::Mark
+impl core::cmp::PartialEq for rustscape_results::Selection
+impl core::cmp::PartialEq for rustscape_results::Series
+impl core::cmp::PartialEq for rustscape_results::Summary
+impl core::default::Default for rustscape_results::EnergyAccount
+impl core::default::Default for rustscape_results::ExportUnits
+impl core::default::Default for rustscape_results::Recording
+impl core::default::Default for rustscape_results::Selection
+impl core::fmt::Debug for rustscape_results::Column
+impl core::fmt::Debug for rustscape_results::EnergyAccount
+impl core::fmt::Debug for rustscape_results::EnergyMeter
+impl core::fmt::Debug for rustscape_results::EnergyReport
+impl core::fmt::Debug for rustscape_results::ExportUnits
+impl core::fmt::Debug for rustscape_results::Frame
+impl core::fmt::Debug for rustscape_results::FrameColumn
+impl core::fmt::Debug for rustscape_results::FrameValues
+impl core::fmt::Debug for rustscape_results::LeftOut
+impl core::fmt::Debug for rustscape_results::Mark
+impl core::fmt::Debug for rustscape_results::Recording
+impl core::fmt::Debug for rustscape_results::Results
+impl core::fmt::Debug for rustscape_results::Selection
+impl core::fmt::Debug for rustscape_results::Series
+impl core::fmt::Debug for rustscape_results::Summary
+impl core::fmt::Display for rustscape_results::EnergyReport
+impl core::fmt::Display for rustscape_results::LeftOut
+impl core::fmt::Display for rustscape_results::Summary
+impl core::marker::Copy for rustscape_results::ExportUnits
+impl core::marker::Send for rustscape_results::Column
+impl core::marker::Send for rustscape_results::EnergyAccount
+impl core::marker::Send for rustscape_results::EnergyMeter
+impl core::marker::Send for rustscape_results::EnergyReport
+impl core::marker::Send for rustscape_results::ExportUnits
+impl core::marker::Send for rustscape_results::Frame
+impl core::marker::Send for rustscape_results::FrameColumn
+impl core::marker::Send for rustscape_results::FrameValues
+impl core::marker::Send for rustscape_results::LeftOut
+impl core::marker::Send for rustscape_results::Mark
+impl core::marker::Send for rustscape_results::Recording
+impl core::marker::Send for rustscape_results::Results
+impl core::marker::Send for rustscape_results::Selection
+impl core::marker::Send for rustscape_results::Series
+impl core::marker::Send for rustscape_results::Summary
+impl core::marker::Sync for rustscape_results::Column
+impl core::marker::Sync for rustscape_results::EnergyAccount
+impl core::marker::Sync for rustscape_results::EnergyMeter
+impl core::marker::Sync for rustscape_results::EnergyReport
+impl core::marker::Sync for rustscape_results::ExportUnits
+impl core::marker::Sync for rustscape_results::Frame
+impl core::marker::Sync for rustscape_results::FrameColumn
+impl core::marker::Sync for rustscape_results::FrameValues
+impl core::marker::Sync for rustscape_results::LeftOut
+impl core::marker::Sync for rustscape_results::Mark
+impl core::marker::Sync for rustscape_results::Recording
+impl core::marker::Sync for rustscape_results::Results
+impl core::marker::Sync for rustscape_results::Selection
+impl core::marker::Sync for rustscape_results::Series
+impl core::marker::Sync for rustscape_results::Summary
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::Column
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::EnergyAccount
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::EnergyReport
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::ExportUnits
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::Frame
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::FrameColumn
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::FrameValues
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::LeftOut
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::Mark
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::Recording
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::Results
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::Selection
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::Series
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_results::Summary
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::Column
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::EnergyAccount
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::EnergyReport
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::ExportUnits
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::Frame
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::FrameColumn
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::FrameValues
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::LeftOut
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::Mark
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::Recording
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::Results
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::Selection
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::Series
+impl core::panic::unwind_safe::UnwindSafe for rustscape_results::Summary
+impl rustscape_results::EnergyMeter
+impl rustscape_results::EnergyReport
+impl rustscape_results::Frame
+impl rustscape_results::Mark
+impl rustscape_results::Recording
+impl rustscape_results::Results
+impl rustscape_results::Selection
+impl rustscape_results::Series
+impl<'a> !core::panic::unwind_safe::RefUnwindSafe for rustscape_results::Audit<'a>
+impl<'a> !core::panic::unwind_safe::UnwindSafe for rustscape_results::Audit<'a>
+impl<'a> core::marker::Forget for rustscape_results::Audit<'a>
+impl<'a> core::marker::Freeze for rustscape_results::Audit<'a>
+impl<'a> core::marker::Move for rustscape_results::Audit<'a>
+impl<'a> core::marker::Send for rustscape_results::Audit<'a>
+impl<'a> core::marker::Sync for rustscape_results::Audit<'a>
+impl<'a> core::marker::Unpin for rustscape_results::Audit<'a>
+impl<'a> core::marker::UnsafeUnpin for rustscape_results::Audit<'a>
+impl<'a> rustscape_results::Audit<'a>
+pub enum rustscape_results::ExportUnits
+pub enum rustscape_results::FrameValues
+pub fn rustscape_results::Audit<'a>::charged(self, &str, f64) -> Self
+pub fn rustscape_results::Audit<'a>::dissipates(self, &str, &[&str], impl core::ops::function::Fn(&[f64]) -> f64 + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustscape_results::Audit<'a>::lossless(self, &str) -> Self
+pub fn rustscape_results::Audit<'a>::new(&'a rustscape_ir::model::Library, rustscape_ir::graph::ComponentId) -> Self
+pub fn rustscape_results::Audit<'a>::of_model(&'a rustscape_ir::model::Model) -> Self
+pub fn rustscape_results::Audit<'a>::run(&self, f64) -> core::result::Result<rustscape_results::EnergyReport, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_results::Audit<'a>::settings(self, rustscape_solve::simulator::Settings) -> Self
+pub fn rustscape_results::Audit<'a>::source(self, &str) -> Self
+pub fn rustscape_results::Audit<'a>::stores(self, &str, &[&str], impl core::ops::function::Fn(&[f64]) -> f64 + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustscape_results::Audit<'a>::tolerance(self, f64) -> Self
+pub fn rustscape_results::Column::clone(&self) -> Self
+pub fn rustscape_results::Column::eq(&self, &Self) -> bool
+pub fn rustscape_results::Column::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::EnergyAccount::clone(&self) -> Self
+pub fn rustscape_results::EnergyAccount::default() -> Self
+pub fn rustscape_results::EnergyAccount::eq(&self, &Self) -> bool
+pub fn rustscape_results::EnergyAccount::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::EnergyMeter::attach(&self, &mut rustscape_solve::simulator::Simulator) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::EnergyMeter::clone(&self) -> Self
+pub fn rustscape_results::EnergyMeter::dissipates(&mut self, &str, &[&str], impl core::ops::function::Fn(&[f64]) -> f64 + core::marker::Send + core::marker::Sync + 'static) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::EnergyMeter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::EnergyMeter::name_domains(self, &rustscape_ir::model::Library, rustscape_ir::graph::ComponentId) -> Self
+pub fn rustscape_results::EnergyMeter::new(&rustscape_compile::compiled::CompiledModel) -> Self
+pub fn rustscape_results::EnergyMeter::report(&self, &rustscape_solve::simulator::Simulator) -> core::result::Result<rustscape_results::EnergyReport, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::EnergyMeter::stores(&mut self, &str, &[&str], impl core::ops::function::Fn(&[f64]) -> f64 + core::marker::Send + core::marker::Sync + 'static) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::EnergyReport::account(&self, &str) -> core::result::Result<&rustscape_results::EnergyAccount, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::EnergyReport::clone(&self) -> Self
+pub fn rustscape_results::EnergyReport::eq(&self, &Self) -> bool
+pub fn rustscape_results::EnergyReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::EnergyReport::imbalance(&self) -> f64
+pub fn rustscape_results::EnergyReport::total(&self) -> rustscape_results::EnergyAccount
+pub fn rustscape_results::EnergyReport::within(&self, &str) -> core::result::Result<rustscape_results::EnergyAccount, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::ExportUnits::clone(&self) -> Self
+pub fn rustscape_results::ExportUnits::default() -> Self
+pub fn rustscape_results::ExportUnits::eq(&self, &Self) -> bool
+pub fn rustscape_results::ExportUnits::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::Frame::clone(&self) -> Self
+pub fn rustscape_results::Frame::column(&self, &str) -> core::result::Result<&rustscape_results::FrameColumn, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Frame::eq(&self, &Self) -> bool
+pub fn rustscape_results::Frame::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::Frame::read_arrow(impl alloc::io::read::Read + core::io::seek::Seek) -> core::result::Result<Self, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Frame::read_parquet(std::fs::File) -> core::result::Result<Self, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::FrameColumn::clone(&self) -> Self
+pub fn rustscape_results::FrameColumn::eq(&self, &Self) -> bool
+pub fn rustscape_results::FrameColumn::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::FrameValues::clone(&self) -> Self
+pub fn rustscape_results::FrameValues::eq(&self, &Self) -> bool
+pub fn rustscape_results::FrameValues::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::LeftOut::clone(&self) -> Self
+pub fn rustscape_results::LeftOut::eq(&self, &Self) -> bool
+pub fn rustscape_results::LeftOut::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::Mark::clone(&self) -> Self
+pub fn rustscape_results::Mark::eq(&self, &Self) -> bool
+pub fn rustscape_results::Mark::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::Mark::is_within(&self, &Self) -> bool
+pub fn rustscape_results::Mark::rows(&self) -> usize
+pub fn rustscape_results::Recording::attach(&self, &mut rustscape_solve::simulator::Simulator) -> core::result::Result<rustscape_results::Results, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_results::Recording::clone(&self) -> Self
+pub fn rustscape_results::Recording::default() -> Self
+pub fn rustscape_results::Recording::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::Recording::keep_every(self, usize) -> Self
+pub fn rustscape_results::Recording::memory_limit(self, usize) -> Self
+pub fn rustscape_results::Recording::new(rustscape_results::Selection) -> Self
+pub fn rustscape_results::Recording::sampling(self, rustscape_solve::trace::Sampling) -> Self
+pub fn rustscape_results::Recording::spill_into(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn rustscape_results::Recording::units(self, rustscape_units::registry::Registry) -> Self
+pub fn rustscape_results::Results::advance(&mut self, &mut rustscape_solve::simulator::Simulator, f64) -> core::result::Result<rustscape_solve::simulator::Progress, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_results::Results::columns(&self) -> &[rustscape_results::Column]
+pub fn rustscape_results::Results::duplicate(&self) -> core::result::Result<Self, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::events(&self) -> alloc::vec::Vec<(usize, usize)>
+pub fn rustscape_results::Results::find(&self, &rustscape_results::Selection) -> alloc::vec::Vec<&rustscape_results::Column>
+pub fn rustscape_results::Results::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::Results::in_memory(&self, usize) -> core::option::Option<&[f64]>
+pub fn rustscape_results::Results::index(&self, &str) -> core::result::Result<usize, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::mark(&self) -> rustscape_results::Mark
+pub fn rustscape_results::Results::memory(&self) -> usize
+pub fn rustscape_results::Results::mode_at(&self, &str, f64) -> core::result::Result<core::option::Option<&str>, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::mode_changes(&self) -> alloc::vec::Vec<rustscape_solve::trace::ModeChange>
+pub fn rustscape_results::Results::model(&self) -> &str
+pub fn rustscape_results::Results::modes(&self, &str) -> core::result::Result<alloc::vec::Vec<&str>, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::receive(&mut self, &mut rustscape_solve::trace::Trace) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_results::Results::rewind(&mut self, &rustscape_results::Mark) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::rows(&self) -> usize
+pub fn rustscape_results::Results::series(&self, &str) -> core::result::Result<rustscape_results::Series, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::spill_file(&self) -> core::option::Option<&std::path::Path>
+pub fn rustscape_results::Results::times(&self) -> core::result::Result<alloc::vec::Vec<f64>, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::times_in_memory(&self) -> core::option::Option<&[f64]>
+pub fn rustscape_results::Results::values(&self, &str, &str) -> core::result::Result<alloc::vec::Vec<f64>, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::write_arrow(&self, impl core::io::write::Write, rustscape_results::ExportUnits) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::write_csv(&self, impl core::io::write::Write, rustscape_results::ExportUnits) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Results::write_parquet(&self, impl core::io::write::Write + core::marker::Send, rustscape_results::ExportUnits) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Selection::all() -> Self
+pub fn rustscape_results::Selection::choose<'a>(&self, &[&'a str]) -> core::result::Result<alloc::vec::Vec<&'a str>, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_results::Selection::clone(&self) -> Self
+pub fn rustscape_results::Selection::contains(&self, &str) -> bool
+pub fn rustscape_results::Selection::default() -> Self
+pub fn rustscape_results::Selection::eq(&self, &Self) -> bool
+pub fn rustscape_results::Selection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::Selection::new(&[&str]) -> Self
+pub fn rustscape_results::Selection::without(self, &[&str]) -> Self
+pub fn rustscape_results::Series::clone(&self) -> Self
+pub fn rustscape_results::Series::convert(&self, &rustscape_units::unit::Unit) -> core::result::Result<alloc::vec::Vec<f64>, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Series::convert_as(&self, &rustscape_units::unit::Unit, rustscape_units::unit::Temperature) -> core::result::Result<alloc::vec::Vec<f64>, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_results::Series::eq(&self, &Self) -> bool
+pub fn rustscape_results::Series::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::Series::name(&self) -> &str
+pub fn rustscape_results::Series::si(&self) -> &[f64]
+pub fn rustscape_results::Series::unit(&self) -> &rustscape_units::unit::Unit
+pub fn rustscape_results::Series::values(&self) -> alloc::vec::Vec<f64>
+pub fn rustscape_results::Summary::clone(&self) -> Self
+pub fn rustscape_results::Summary::eq(&self, &Self) -> bool
+pub fn rustscape_results::Summary::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_results::summary(&rustscape_solve::simulator::Simulator) -> rustscape_results::Summary
+pub mod rustscape_results
+pub rustscape_results::Column::modes: core::option::Option<alloc::vec::Vec<alloc::string::String>>
+pub rustscape_results::Column::name: alloc::string::String
+pub rustscape_results::Column::unit: rustscape_units::unit::Unit
+pub rustscape_results::EnergyAccount::absorbed: f64
+pub rustscape_results::EnergyAccount::component: alloc::string::String
+pub rustscape_results::EnergyAccount::dissipated: f64
+pub rustscape_results::EnergyAccount::exchanged: f64
+pub rustscape_results::EnergyAccount::gained: f64
+pub rustscape_results::EnergyAccount::lost: f64
+pub rustscape_results::EnergyAccount::lowest: f64
+pub rustscape_results::EnergyAccount::mismatch: core::option::Option<f64>
+pub rustscape_results::EnergyAccount::resolved: bool
+pub rustscape_results::EnergyAccount::stored: f64
+pub rustscape_results::EnergyAccount::supplied: f64
+pub rustscape_results::EnergyAccount::unresolved: f64
+pub rustscape_results::EnergyReport::accounts: alloc::vec::Vec<rustscape_results::EnergyAccount>
+pub rustscape_results::EnergyReport::left_out: alloc::vec::Vec<rustscape_results::LeftOut>
+pub rustscape_results::EnergyReport::model: alloc::string::String
+pub rustscape_results::ExportUnits::Declared
+pub rustscape_results::ExportUnits::Si
+pub rustscape_results::Frame::columns: alloc::vec::Vec<rustscape_results::FrameColumn>
+pub rustscape_results::Frame::model: core::option::Option<alloc::string::String>
+pub rustscape_results::FrameColumn::name: alloc::string::String
+pub rustscape_results::FrameColumn::unit: core::option::Option<alloc::string::String>
+pub rustscape_results::FrameColumn::values: rustscape_results::FrameValues
+pub rustscape_results::FrameValues::Numbers(alloc::vec::Vec<f64>)
+pub rustscape_results::FrameValues::Text(alloc::vec::Vec<alloc::string::String>)
+pub rustscape_results::LeftOut::across: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
+pub rustscape_results::LeftOut::domain: core::option::Option<alloc::string::String>
+pub rustscape_results::LeftOut::points: alloc::vec::Vec<alloc::string::String>
+pub rustscape_results::LeftOut::through: alloc::string::String
+pub rustscape_results::LeftOut::unit: alloc::string::String
+pub rustscape_results::Summary::model: alloc::string::String
+pub rustscape_results::Summary::sources: alloc::vec::Vec<rustscape_solve::count::EventSource>
+pub rustscape_results::Summary::time: f64
+pub rustscape_results::Summary::work: rustscape_solve::count::RunStatistics
+pub struct rustscape_results::Audit<'a>
+pub struct rustscape_results::Column
+pub struct rustscape_results::EnergyAccount
+pub struct rustscape_results::EnergyMeter
+pub struct rustscape_results::EnergyReport
+pub struct rustscape_results::Frame
+pub struct rustscape_results::FrameColumn
+pub struct rustscape_results::LeftOut
+pub struct rustscape_results::Mark
+pub struct rustscape_results::Recording
+pub struct rustscape_results::Results
+pub struct rustscape_results::Selection
+pub struct rustscape_results::Series
+pub struct rustscape_results::Summary

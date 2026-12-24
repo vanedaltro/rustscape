@@ -1,0 +1,343 @@
+"""Plain values that the package returns or takes."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    import numpy as np
+    from numpy.typing import ArrayLike, NDArray
+
+    from ._native import Results, Simulation
+
+    _Floats = NDArray[np.float64]
+
+
+@dataclass(frozen=True)
+class Channel:
+    """The name of a value with its declared unit and its SI unit."""
+
+    name: str
+    unit: str
+    si_unit: str
+
+
+@dataclass(frozen=True)
+class Signature:
+    """A function that the program must supply, with the units of its arguments
+    and its result."""
+
+    name: str
+    arguments: tuple[str, ...]
+    result: str
+
+
+@dataclass(frozen=True)
+class Place:
+    """A place that a message is about, and what is there."""
+
+    text: str
+    file: str | None
+    line: int | None
+    column: int | None
+
+
+@dataclass(frozen=True)
+class Message:
+    """An error, a warning or a note about a model."""
+
+    severity: Literal["error", "warning", "note"]
+    code: str | None
+    message: str
+    places: tuple[Place, ...]
+    excerpt: str | None
+    help: str | None
+    text: str
+
+    def __str__(self) -> str:
+        """The message with its source line."""
+        return self.text
+
+
+@dataclass(frozen=True)
+class ModeChange:
+    """A change of the active mode of a chart. `before` is `None` at the start."""
+
+    time: float
+    chart: str
+    before: str | None
+    after: str
+
+
+@dataclass(frozen=True)
+class EventSource:
+    """How often a condition of a component caused an event."""
+
+    description: str
+    component: str
+    place: str | None
+    count: int
+
+
+@dataclass(frozen=True)
+class Summary:
+    """What a run did so far. `elapsed` is the computing time in seconds."""
+
+    model: str
+    time: float
+    steps: int
+    rejected_steps: int
+    newton_iterations: int
+    factorisations: int
+    events: int
+    elapsed: float
+    sources: list[EventSource]
+    text: str
+
+    def __str__(self) -> str:
+        """The summary for people."""
+        return self.text
+
+
+@dataclass(frozen=True)
+class EnergyAccount:
+    """The energy of a component in joules, since the start of the run.
+
+    Attributes:
+        component: Its name; that of the model for the outermost component.
+        absorbed: What it received through its nodes minus what it gave away.
+        supplied: What it brought into the model, as a source does.
+        stored: The increase of what is stored in it.
+        dissipated: What was lost, usually as heat.
+        unresolved: What it received if it is not known how much is stored.
+        exchanged: The size of all energy that passed its nodes in either
+            direction. It tells which other numbers are only rounding errors.
+        lost: What was lost, added up over the steps with a loss.
+        gained: What came from nowhere, added up over the steps with a gain.
+        lowest: The least value that `absorbed` had at any moment.
+        mismatch: If losses were declared, how much they differ from
+            `absorbed - stored`.
+        resolved: Whether it is known how much is stored.
+    """
+
+    component: str
+    absorbed: float
+    supplied: float
+    stored: float
+    dissipated: float
+    unresolved: float
+    exchanged: float
+    lost: float
+    gained: float
+    lowest: float
+    mismatch: float | None
+    resolved: bool
+
+
+@dataclass(frozen=True)
+class EnergyReport:
+    """The energy accounts of all components, and what has none."""
+
+    model: str
+    accounts: list[EnergyAccount]
+    left_out: list[str]
+
+
+@dataclass(frozen=True)
+class Quantity:
+    """The value of a variable in SI units."""
+
+    name: str
+    unit: str
+    value: float
+
+
+@dataclass(frozen=True)
+class EquationCheck:
+    """How well an equation holds at an operating point."""
+
+    component: str
+    text: str
+    error: float
+    relative_error: float
+    satisfied: bool
+
+
+@dataclass(frozen=True)
+class OperatingPoint:
+    """A point at which a model rests.
+
+    `simulation` stands there and can be analysed or run. `rates` are the
+    rates of change of all states, which should be nearly zero.
+    """
+
+    simulation: Simulation
+    satisfied: bool
+    equations: list[EquationCheck]
+    rates: list[Quantity]
+
+
+@dataclass(frozen=True)
+class Unknown:
+    """An input or adjustable parameter to solve for.
+
+    Args:
+        name: Its name.
+        guess: Where the search begins; the present value if it is not given.
+        bounds: Its lowest and highest value.
+    """
+
+    name: str
+    guess: float | None = None
+    bounds: tuple[float, float] = (float("-inf"), float("inf"))
+
+
+@dataclass(frozen=True, eq=False)
+class Measurement:
+    """Measured values of a variable in SI units.
+
+    Args:
+        output: The name of the variable.
+        times: When it was measured, in seconds.
+        values: What was measured at each time.
+        deviation: The standard deviation of the noise. It is needed to weigh
+            variables with different units against each other.
+    """
+
+    output: str
+    times: ArrayLike
+    values: ArrayLike
+    deviation: float | None = None
+
+
+@dataclass(frozen=True, eq=False)
+class StateSpace:
+    """A linear model `der(x) = a x + b u`, `y = c x + d u`."""
+
+    states: list[Channel]
+    inputs: list[Channel]
+    outputs: list[Channel]
+    a: _Floats
+    b: _Floats
+    c: _Floats
+    d: _Floats
+
+
+@dataclass(frozen=True, eq=False)
+class FrequencyResponse:
+    """The response of an output at frequencies in Hz.
+
+    `gain_db` is in decibels and `phase` in degrees without jumps.
+    """
+
+    frequencies: _Floats
+    real: _Floats
+    imaginary: _Floats
+    gain_db: _Floats
+    phase: _Floats
+
+    @property
+    def values(self) -> NDArray[np.complex128]:
+        """The response as complex numbers."""
+        result: NDArray[np.complex128] = self.real + 1j * self.imaginary
+        return result
+
+
+@dataclass(frozen=True, eq=False)
+class Sample:
+    """What a sweep found for one combination of values.
+
+    `outputs` are the values at the end of the run, `results` the whole run if it
+    was to be kept, and `value` what the function of `sweep_with` returned. A
+    sample that failed has its `error`.
+    """
+
+    index: int
+    values: dict[str, float]
+    status: Literal["done", "failed", "cancelled"]
+    outputs: dict[str, float] | None
+    results: Results | None
+    value: Any
+    error: BaseException | None
+
+
+@dataclass(frozen=True, eq=False)
+class Sensitivities:
+    """Outputs at some times, and their derivatives.
+
+    `values` has a row for each time and a column for each output. `slopes` has
+    the derivatives with the parameter as third index.
+    """
+
+    times: _Floats
+    outputs: list[Channel]
+    parameters: list[Channel]
+    values: _Floats
+    slopes: _Floats
+    warnings: list[Message]
+
+    def of(self, output: str, parameter: str) -> _Floats:
+        """The derivatives of an output by a parameter at each time."""
+        column = _index(self.outputs, output)
+        result: _Floats = self.slopes[:, column, _index(self.parameters, parameter)]
+        return result
+
+
+def _index(channels: Sequence[Channel], name: str) -> int:
+    names = [channel.name for channel in channels]
+    if name not in names:
+        raise KeyError(f"there is no {name!r}; there are {', '.join(names)}")
+    return names.index(name)
+
+
+@dataclass(frozen=True)
+class Estimate:
+    """A parameter that was found.
+
+    `deviation` is its standard deviation, and `interval` contains the true value
+    with the wanted confidence, if the measurements tell.
+    """
+
+    name: str
+    unit: str
+    value: float
+    deviation: float | None
+    interval: tuple[float, float] | None
+    is_at_bound: bool
+
+
+@dataclass(frozen=True)
+class Residual:
+    """A measured value and the computed one.
+
+    `trial` and `measurement` count from zero.
+    """
+
+    trial: int
+    measurement: int
+    time: float
+    measured: float
+    computed: float
+
+
+@dataclass(frozen=True, eq=False)
+class Fit:
+    """The parameters that agree best with measurements."""
+
+    parameters: list[Estimate]
+    covariance: _Floats
+    residuals: list[Residual]
+    sum_of_squares: float
+    evaluations: int
+    converged: bool
+    warnings: list[Message]
+
+    def __getitem__(self, name: str) -> float:
+        """The value that was found for a parameter."""
+        for own in self.parameters:
+            if own.name == name:
+                return own.value
+        raise KeyError(name)

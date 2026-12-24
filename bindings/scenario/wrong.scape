@@ -1,0 +1,11 @@
+component wrong
+  parameters
+    R = {1, 'kOhm'};
+  end
+  variables
+    v = {0, 'V'};
+  end
+  equations
+    v == R;
+  end
+end

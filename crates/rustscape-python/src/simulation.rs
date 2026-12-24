@@ -1,0 +1,548 @@
+//! Runs.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use pyo3::PyTraverseError;
+use pyo3::gc::PyVisit;
+use pyo3::prelude::*;
+use pyo3::types::PyDict;
+use rustscape::analysis::{Free, Trim};
+use rustscape::session;
+use rustscape::session::{Outcome, RunEnd, SampleOutcome};
+use rustscape::solver::{Cancel, Progress};
+
+use crate::analysis::{
+    Design, Linear, Measurement, Stop, Study, Wanted, borrowed, fit, items, point, sample,
+};
+use crate::compiled::CompiledModel;
+use crate::data::{Floats, array, channels, make, matrix};
+use crate::error::{check_callable, messages, raise, refuse, unusable};
+use crate::exclusive::Exclusive;
+use crate::functions::{Input, Manner, Owned, equation, failure};
+use crate::report::{energy, method_name, summary};
+use crate::results::Results;
+use crate::running::detached;
+
+/// One run of a compiled model, which can pause, change its inputs, go back and
+/// be analysed.
+///
+/// Numbers are in SI units unless a unit is named, and times are in seconds.
+/// Only one thread at a time can use a simulation; a second one gets an error.
+/// Analyses make runs of their own and leave the simulation as it is.
+#[pyclass(module = "rustscape", frozen)]
+pub struct Simulation {
+    run: Exclusive<session::Simulation>,
+    /// The functions of the program, which the garbage collector must see.
+    owned: Mutex<Owned>,
+    model: session::CompiledModel,
+    options: session::Options,
+    cancel: Cancel,
+}
+
+impl Simulation {
+    pub fn new(run: session::Simulation, owned: Owned) -> Self {
+        Self {
+            model: run.model().clone(),
+            options: run.options().clone(),
+            cancel: run.canceller(),
+            run: Exclusive::new(run),
+            owned: Mutex::new(owned),
+        }
+    }
+
+    /// The functions that it owns, to be changed by who uses the run.
+    fn owned(&self) -> MutexGuard<'_, Owned> {
+        self.owned.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The functions for a copy of the simulation.
+    pub fn functions(&self, py: Python<'_>) -> Owned {
+        self.owned().clone_ref(py)
+    }
+
+    /// Does something short with the run.
+    fn with<T>(
+        &self,
+        py: Python<'_>,
+        work: impl FnOnce(&mut session::Simulation) -> Outcome<T>,
+    ) -> PyResult<T> {
+        let done = self.run.with(work).map_err(|refusal| unusable(py, "simulation", refusal))?;
+        done.map_err(|error| raise(py, &error))
+    }
+
+    /// Does something with the run that takes time or calls functions, without
+    /// the lock of the interpreter.
+    pub fn work<T: Send>(
+        &self,
+        py: Python<'_>,
+        work: impl FnOnce(&mut session::Simulation) -> Outcome<T> + Send,
+    ) -> PyResult<T> {
+        let done = self.run.with(|run| detached(py, || work(run)));
+        let done = done.map_err(|refusal| unusable(py, "simulation", refusal))??;
+        done.map_err(|error| raise(py, &error))
+    }
+
+    /// Uses the run without the lock of the interpreter, together with others.
+    pub fn exclusive(&self) -> &Exclusive<session::Simulation> {
+        &self.run
+    }
+
+    fn advance(
+        &self,
+        py: Python<'_>,
+        work: impl FnOnce(&mut session::Simulation) -> Outcome<Progress> + Send,
+    ) -> PyResult<&'static str> {
+        self.work(py, work).map(|progress| match progress {
+            Progress::Reached => "reached",
+            Progress::Cancelled => "cancelled",
+        })
+    }
+}
+
+#[pymethods]
+impl Simulation {
+    /// The model.
+    #[getter]
+    fn model(&self) -> CompiledModel {
+        CompiledModel(self.model.clone())
+    }
+
+    /// The options that the simulation was made with.
+    #[getter]
+    fn options<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let (own, options) = (&self.options, PyDict::new(py));
+        options.set_item("stop", own.stop)?;
+        options.set_item("rtol", own.rtol)?;
+        options.set_item("atol", own.atol)?;
+        options.set_item("method", method_name(own.method))?;
+        options.set_item("max_step", own.max_step)?;
+        options.set_item("record", &own.record)?;
+        options.set_item("without", &own.without)?;
+        options.set_item("interval", own.interval)?;
+        options.set_item("events", own.events)?;
+        options.set_item("conserve_impulses", own.conserve_impulses)?;
+        options.set_item("energy", own.energy)?;
+        options.set_item("memory_limit", own.memory_limit)?;
+        Ok(options)
+    }
+
+    /// Sets an input or an adjustable parameter from now on, in a unit or in SI
+    /// units. It takes the place of an input function.
+    #[pyo3(signature = (name, value, unit=None))]
+    fn set(&self, py: Python<'_>, name: &str, value: f64, unit: Option<&str>) -> PyResult<()> {
+        self.with(py, |run| {
+            run.set(name, value, unit)?;
+            let before = self.owned().release_input(name);
+            drop(before);
+            Ok(())
+        })
+    }
+
+    /// Lets an input grow from a value at a constant rate for each second.
+    #[pyo3(signature = (name, value, rate, unit=None))]
+    fn set_ramp(
+        &self,
+        py: Python<'_>,
+        name: &str,
+        value: f64,
+        rate: f64,
+        unit: Option<&str>,
+    ) -> PyResult<()> {
+        self.with(py, |run| {
+            run.set_ramp(name, value, rate, unit)?;
+            let before = self.owned().release_input(name);
+            drop(before);
+            Ok(())
+        })
+    }
+
+    /// Lets a function of the time in seconds supply an input from now on.
+    ///
+    /// The function must depend on nothing but the time. If it raises an
+    /// exception, the run stops at its last good step with an `Error` that has
+    /// the exception as `original` and `__cause__`.
+    ///
+    /// Args:
+    ///     name: The input.
+    ///     function: Takes the time and returns the value.
+    ///     every: Seconds between samples, `stop`/100 if not given. The input
+    ///         keeps each value until the next.
+    ///     continuous: Declares that the function is smooth, so that the solver
+    ///         asks for its value at any time.
+    ///     rate: A function for the rate of change for each second, where the
+    ///         model needs it.
+    ///     unit: The unit of the values, if not the SI unit.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (name, function, *, every=None, continuous=false, rate=None, unit=None))]
+    fn set_input_function(
+        &self,
+        py: Python<'_>,
+        name: &str,
+        function: Bound<'_, PyAny>,
+        every: Option<f64>,
+        continuous: bool,
+        rate: Option<Bound<'_, PyAny>>,
+        unit: Option<String>,
+    ) -> PyResult<()> {
+        check_callable("function", &function)?;
+        rate.iter().try_for_each(|rate| check_callable("rate", rate))?;
+        if continuous && every.is_some() {
+            let text = "a continuous function has no time between samples, so `every` has no use";
+            return Err(refuse(py, "invalid-argument", text));
+        }
+        let manner = Manner { every, continuous, unit };
+        let input = Input::new(py, function.unbind(), rate.map(Bound::unbind), manner)?;
+        self.with(py, |run| {
+            run.set_input_function(name, input.function.clone())?;
+            let before = self.owned().set_input(name, input);
+            drop(before);
+            Ok(())
+        })
+    }
+
+    /// Supplies a function that the equations of the model call. Arguments and
+    /// result are in SI units, and the result must depend on nothing else.
+    fn set_function(&self, py: Python<'_>, name: &str, function: Bound<'_, PyAny>) -> PyResult<()> {
+        check_callable("function", &function)?;
+        let (function, owned) = equation(py, function.unbind())?;
+        self.with(py, |run| {
+            run.set_function(name, function)?;
+            let before = self.owned().set_function(name, owned);
+            drop(before);
+            Ok(())
+        })
+    }
+
+    /// Finds the values that the run starts from. Advancing does this too.
+    fn start(&self, py: Python<'_>) -> PyResult<()> {
+        self.work(py, session::Simulation::start)
+    }
+
+    /// Advances to a time in seconds. Returns `reached`, or `cancelled` if a
+    /// `Canceller` stopped the run, which can then go on.
+    fn advance_to(&self, py: Python<'_>, time: f64) -> PyResult<&'static str> {
+        self.advance(py, |run| run.advance_to(time))
+    }
+
+    /// Advances by a time in seconds, like `advance_to`.
+    fn advance_by(&self, py: Python<'_>, time: f64) -> PyResult<&'static str> {
+        self.advance(py, |run| run.advance_by(time))
+    }
+
+    /// Advances to the `stop` time of the options, like `advance_to`.
+    fn run(&self, py: Python<'_>) -> PyResult<&'static str> {
+        self.advance(py, session::Simulation::run)
+    }
+
+    /// The present time in seconds.
+    #[getter]
+    fn time(&self, py: Python<'_>) -> PyResult<f64> {
+        self.with(py, |run| Ok(run.time()))
+    }
+
+    /// Whether the start of the run has been computed.
+    #[getter]
+    fn is_started(&self, py: Python<'_>) -> PyResult<bool> {
+        self.with(py, |run| Ok(run.is_started()))
+    }
+
+    /// The present value of a variable, input or adjustable parameter, in a
+    /// unit or in SI units.
+    #[pyo3(signature = (name, unit=None))]
+    fn value(&self, py: Python<'_>, name: &str, unit: Option<&str>) -> PyResult<f64> {
+        self.work(py, |run| run.value(name, unit))
+    }
+
+    /// Saves the present state. This is cheap; results are not copied.
+    fn snapshot(&self, py: Python<'_>) -> PyResult<Snapshot> {
+        self.with(py, |run| {
+            let (state, time) = (run.snapshot(), run.time());
+            Ok(Snapshot { state, time, owned: Mutex::new(self.functions(py)) })
+        })
+    }
+
+    /// Returns to a saved state, with the inputs, parameters, input functions
+    /// and results of that time.
+    fn restore(&self, py: Python<'_>, snapshot: &Bound<'_, Snapshot>) -> PyResult<()> {
+        let snapshot = snapshot.get();
+        self.work(py, |run| run.restore(&snapshot.state))?;
+        let inputs = snapshot.owned.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = self.owned().restore(py, &inputs);
+        drop(inputs);
+        drop(before);
+        Ok(())
+    }
+
+    /// A handle that stops the run from another thread.
+    fn canceller(&self) -> Canceller {
+        Canceller(self.cancel.clone())
+    }
+
+    /// The results so far. They stay as they are if the simulation goes on.
+    #[getter]
+    fn results(&self, py: Python<'_>) -> PyResult<Results> {
+        self.with(py, |run| Ok(Results(run.results())))
+    }
+
+    /// Problems that did not prevent the run, as a list of `Message`.
+    #[getter]
+    fn warnings<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        messages(py, &self.with(py, |run| Ok(run.warnings()))?)
+    }
+
+    /// Steps, iterations, events and elapsed time so far, as a `Summary`.
+    fn summary<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        summary(py, &self.with(py, |run| Ok(run.summary()))?)
+    }
+
+    /// Which components supplied, stored and lost energy so far, as an
+    /// `EnergyReport`. This needs the option `energy`.
+    fn energy<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        energy(py, &self.with(py, |run| run.energy())?)
+    }
+
+    /// Finds values at which every state of the model rests, as an
+    /// `OperatingPoint`.
+    fn operating_point<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let found = self.work(py, |run| run.operating_point())?;
+        point(py, found, self.functions(py))
+    }
+
+    /// Finds inputs and parameters that hold the model at rest in a wanted
+    /// condition, as an `OperatingPoint`. All numbers are in SI units.
+    ///
+    /// Args:
+    ///     fixed: Variables, or derivatives such as `der(x)`, with the values
+    ///         that they must have.
+    ///     free: As many inputs and adjustable parameters to solve for, as
+    ///         names or as `Unknown`.
+    ///     moving: States that need not rest.
+    #[pyo3(signature = (fixed, free, moving=Vec::new()))]
+    #[pyo3(text_signature = "($self, fixed, free, moving=())")]
+    fn trim<'py>(
+        &self,
+        py: Python<'py>,
+        fixed: &Bound<'py, PyAny>,
+        free: Vec<Wanted>,
+        moving: Vec<String>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let free =
+            free.into_iter().map(|Wanted { name, guess, bounds }| Free { name, guess, bounds });
+        let request = Trim { fixed: items(fixed)?, free: free.collect(), moving };
+        let found = self.work(py, |run| run.trim(&request))?;
+        point(py, found, self.functions(py))
+    }
+
+    /// The linear model of small changes around the present values, from inputs
+    /// or adjustable parameters to variables.
+    fn linearise(
+        &self,
+        py: Python<'_>,
+        inputs: Vec<String>,
+        outputs: Vec<String>,
+    ) -> PyResult<Linear> {
+        let (inputs, outputs) = (borrowed(&inputs), borrowed(&outputs));
+        self.work(py, |run| run.linearise(&inputs, &outputs)).map(Linear)
+    }
+
+    /// Computes a run to the `stop` time for each sample of a design. Returns a
+    /// list of `Sample` in the order of the design, which does not depend on the
+    /// number of threads. A sample that fails has its own error.
+    ///
+    /// Args:
+    ///     design: The samples.
+    ///     outputs: Names of what to keep at the end of each run.
+    ///     threads: Number of threads, 0 for one on each processor.
+    ///     keep: Whether to keep the whole results of each run.
+    ///     stop: Stops the sweep early.
+    ///     progress: Is called with the number of finished samples and that of
+    ///         all samples, from any thread but only one at a time.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (design, outputs, *, threads=0, keep=false, stop=None, progress=None))]
+    fn sweep<'py>(
+        &self,
+        py: Python<'py>,
+        design: &Bound<'py, Design>,
+        outputs: Vec<String>,
+        threads: usize,
+        keep: bool,
+        stop: Option<&Bound<'py, Stop>>,
+        progress: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let study = Study::new(threads, keep, stop, progress)?;
+        let (design, names) = (&design.get().0, borrowed(&outputs));
+        let samples = self.work(py, |run| run.sweep(design, &names, &study.options))?;
+        study.check()?;
+        let convert = |own: session::Sample<RunEnd>| {
+            let head = (own.index, own.values);
+            match own.outcome {
+                SampleOutcome::Done(end) => {
+                    let ends = PyDict::new(py);
+                    let mut pairs = outputs.iter().zip(end.outputs);
+                    pairs.try_for_each(|(name, value)| ends.set_item(name, value))?;
+                    let end = (Some(ends), end.results.map(Results), None);
+                    sample(py, head, "done", end, None)
+                }
+                SampleOutcome::Failed(error) => {
+                    sample(py, head, "failed", (None, None, None), Some(raise(py, &error)))
+                }
+                SampleOutcome::Cancelled => sample(py, head, "cancelled", (None, None, None), None),
+            }
+        };
+        samples.into_iter().map(convert).collect()
+    }
+
+    /// Like `sweep`, but calls `compute` with a new simulation for each sample,
+    /// which has not started yet, and keeps what it returns as `value`. This is
+    /// the way to study operating points or linear models.
+    #[pyo3(signature = (design, compute, *, threads=0, stop=None, progress=None))]
+    fn sweep_with<'py>(
+        &self,
+        py: Python<'py>,
+        design: &Bound<'py, Design>,
+        compute: &Bound<'py, PyAny>,
+        threads: usize,
+        stop: Option<&Bound<'py, Stop>>,
+        progress: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        check_callable("compute", compute)?;
+        let study = Study::new(threads, false, stop, progress)?;
+        let (compute, owned) = (compute.clone().unbind(), self.functions(py));
+        let work = |run: &mut session::Simulation| {
+            // The function gets the run itself, and leaves one that is not used.
+            let other = run.model().simulate(run.options())?;
+            let run = std::mem::replace(run, other);
+            let result = Python::attach(|py| {
+                let own = Simulation::new(run, owned.clone_ref(py));
+                let result = compute.call1(py, (own,));
+                // Notes those that must end everything.
+                result.inspect_err(|error| drop(failure(py, error.clone_ref(py))))
+            });
+            Ok(result)
+        };
+        let design = &design.get().0;
+        let samples = self.work(py, |run| run.sweep_with(design, &study.options, work))?;
+        study.check()?;
+        let convert = |own: session::Sample<PyResult<Py<PyAny>>>| {
+            let (head, nothing) = ((own.index, own.values), (None, None, None));
+            match own.outcome {
+                SampleOutcome::Done(Ok(value)) => {
+                    sample(py, head, "done", (None, None, Some(value)), None)
+                }
+                SampleOutcome::Done(Err(error)) => sample(py, head, "failed", nothing, Some(error)),
+                SampleOutcome::Failed(error) => {
+                    sample(py, head, "failed", nothing, Some(raise(py, &error)))
+                }
+                SampleOutcome::Cancelled => sample(py, head, "cancelled", nothing, None),
+            }
+        };
+        samples.into_iter().map(convert).collect()
+    }
+
+    /// Outputs at times in seconds and their derivatives by inputs and
+    /// adjustable parameters, as `Sensitivities`.
+    fn sensitivities<'py>(
+        &self,
+        py: Python<'py>,
+        outputs: Vec<String>,
+        parameters: Vec<String>,
+        times: Floats,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let (names, by) = (borrowed(&outputs), borrowed(&parameters));
+        let found = self.work(py, |run| run.sensitivities(&names, &by, &times.0))?;
+        let shape = (found.times.len(), outputs.len(), parameters.len());
+        let slopes = found.slopes.iter().flat_map(|own| own.values.iter().copied()).collect();
+        let fields = (
+            array(py, found.times)?,
+            channels(py, &found.outputs)?,
+            channels(py, &found.parameters)?,
+            matrix(py, &found.values)?,
+            array(py, slopes)?.call_method1("reshape", (shape,))?,
+            messages(py, &found.warnings)?,
+        );
+        make(py, "Sensitivities", fields)
+    }
+
+    /// Finds the parameters with which this simulation agrees best with
+    /// measurements, as a `Fit`; see the function `fit`.
+    #[pyo3(signature = (
+        measurements, unknowns, *, evaluations=100, tolerance=1e-8, confidence=0.95
+    ))]
+    fn fit(
+        slf: Bound<'_, Self>,
+        measurements: Vec<Measurement>,
+        unknowns: Vec<Wanted>,
+        evaluations: usize,
+        tolerance: f64,
+        confidence: f64,
+    ) -> PyResult<Bound<'_, PyAny>> {
+        let py = slf.py();
+        fit(py, vec![(slf, measurements)], unknowns, evaluations, tolerance, confidence)
+    }
+
+    fn __repr__(&self) -> String {
+        let state = self.run.with(|run| format!("at {} s", run.time()));
+        let state = state.unwrap_or_else(|_| "in use".to_owned());
+        format!(
+            "<rustscape.Simulation of {} {state} of {} s>",
+            self.model.name(),
+            self.options.stop
+        )
+    }
+
+    /// Never waits. What it does not show counts as used.
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        self.owned.try_lock().map_or(Ok(()), |owned| owned.traverse(&visit))
+    }
+
+    fn __clear__(&self) {
+        let before = std::mem::take(&mut *self.owned());
+        drop(before);
+        // Its functions are gone.
+        drop(self.run.take());
+    }
+}
+
+/// The state of a simulation at one moment. It can be restored any number of
+/// times, also into another simulation of the same compiled model.
+#[pyclass(module = "rustscape", frozen)]
+pub struct Snapshot {
+    state: session::Snapshot,
+    time: f64,
+    owned: Mutex<Owned>,
+}
+
+#[pymethods]
+impl Snapshot {
+    /// The time of the snapshot in seconds.
+    #[getter]
+    fn time(&self) -> f64 {
+        self.time
+    }
+
+    fn __repr__(&self) -> String {
+        format!("<rustscape.Snapshot at {} s>", self.time)
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        self.owned.try_lock().map_or(Ok(()), |owned| owned.traverse(&visit))
+    }
+
+    fn __clear__(&self) {
+        let own = std::mem::take(&mut *self.owned.lock().unwrap_or_else(PoisonError::into_inner));
+        drop(own);
+    }
+}
+
+/// Stops a simulation from any thread at any time.
+#[pyclass(module = "rustscape", frozen)]
+pub struct Canceller(Cancel);
+
+#[pymethods]
+impl Canceller {
+    /// Asks the run to end after its current step. If nothing is running, the
+    /// next advance stops at once.
+    fn cancel(&self) {
+        self.0.cancel();
+    }
+}

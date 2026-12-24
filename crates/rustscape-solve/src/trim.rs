@@ -203,7 +203,7 @@ impl Simulator {
 
     fn free_value(&self, target: Target) -> f64 {
         match target {
-            Target::Input(k) => self.state.inputs[k].at(self.state.time),
+            Target::Input(k) => self.given_at(&self.state.inputs[k], self.state.time),
             Target::Parameter(k) => self.state.parameters[k],
         }
     }
@@ -211,7 +211,9 @@ impl Simulator {
     fn set_free(&mut self, target: Target, value: f64) {
         let time = self.state.time;
         match target {
-            Target::Input(k) => self.state.inputs[k].hold(value, time),
+            Target::Input(k) => {
+                self.state.inputs[k].grow(value, 0.0, time);
+            }
             Target::Parameter(k) => self.state.parameters[k] = value,
         }
     }

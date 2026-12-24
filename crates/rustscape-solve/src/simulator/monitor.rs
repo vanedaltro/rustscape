@@ -262,7 +262,7 @@ impl Simulator {
         let now = self.read_signals(time, &self.state.values);
         self.state.truth[first..].copy_from_slice(&now[first..]);
         self.tally_step(start);
-        self.record_samples();
+        self.record_samples()?;
         self.record_before_event();
         self.restart();
         Ok(())

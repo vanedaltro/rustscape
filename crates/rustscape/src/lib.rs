@@ -1,9 +1,12 @@
 //! Open multi-domain physical simulation engine.
 //!
 //! Models are written in Scape and read by [`language`], or described with
-//! builders. They are expanded into equations, prepared with [`compiler`], run with [`solver`] and examined with [`analysis`].
-//! [`results`] records runs, converts and exports them, and keeps energy
+//! builders. They are expanded into equations, prepared with [`compiler`], run with
+//! [`solver`] and examined with [`analysis`]. [`results`] records runs, converts and exports them, and keeps energy
 //! accounts. What comes next is described in `ROADMAP.md`.
+//!
+//! Most programs need only [`session`], which has all of this with few types.
+//! The example below shows the layers under it.
 //!
 //! # An RC circuit
 //!
@@ -89,6 +92,8 @@
 //! assert!(error.to_string().contains("cannot equate `V` and `A`"));
 //! # Ok::<(), rustscape::Diagnostic>(())
 //! ```
+
+pub mod session;
 
 pub use rustscape_analysis as analysis;
 pub use rustscape_compile as compiler;
