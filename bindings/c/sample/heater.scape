@@ -1,0 +1,17 @@
+component heater
+% A room of 50 kJ/K that a heater warms and that loses 40 W/K
+
+  inputs
+    power = {0, 'W'};
+  end
+  parameters
+    capacity = {50, 'kJ/K'};
+    loss = {40, 'W/K'};
+  end
+  variables
+    warmer = {value = {0, 'K'}, priority = priority.high};
+  end
+  equations
+    capacity*der(warmer) == power - loss*warmer;
+  end
+end

@@ -1,0 +1,885 @@
+/* Uses every part of the C interface in the way it is meant. The expected
+ * numbers are the closed forms in `models.h`. */
+
+#include "check.h"
+#include "models.h"
+
+static const double AREA = 2.0;
+static const double DRAIN = 100.0;
+static const double PI = 3.14159265358979323846;
+
+static double level(double inflow, double drain, double time) {
+  return inflow * drain * (1.0 - exp(-time / (AREA * drain)));
+}
+
+static rustscape_compiled *compile(const char *path, const char *text,
+                                   const char *adjustable) {
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_compile_options options;
+  OK(rustscape_project_from_text(path, text, &project));
+  OK(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  OK(rustscape_compile_options_init(&options, sizeof options));
+  if (adjustable != NULL) {
+    options.adjustable = &adjustable;
+    options.adjustable_count = 1;
+  }
+  OK(rustscape_model_compile(model, &options, &compiled));
+  /* What was compiled keeps what it needs. */
+  OK(rustscape_project_release(project));
+  OK(rustscape_model_release(model));
+  return compiled;
+}
+
+static rustscape_options precise(double stop) {
+  rustscape_options options;
+  OK(rustscape_options_init(&options, sizeof options));
+  options.stop = stop;
+  options.rtol = 1e-9;
+  options.atol = 1e-12;
+  return options;
+}
+
+static rustscape_simulation *tank(double stop) {
+  rustscape_compiled *compiled = compile("tank.scape", TANK, "drain");
+  rustscape_options options = precise(stop);
+  rustscape_simulation *run = NULL;
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  OK(rustscape_compiled_release(compiled));
+  return run;
+}
+
+static void versions(void) {
+  uint32_t major = 0, minor = 99;
+  OK(rustscape_abi_version(&major, &minor));
+  CHECK(major == RUSTSCAPE_ABI_MAJOR && minor == RUSTSCAPE_ABI_MINOR);
+  CHECK(rustscape_abi_is_compatible(RUSTSCAPE_ABI_MAJOR, RUSTSCAPE_ABI_MINOR) == 1);
+  CHECK(rustscape_abi_is_compatible(RUSTSCAPE_ABI_MAJOR + 1, 0) == 0);
+  CHECK(strchr(rustscape_version(), '.') != NULL);
+}
+
+static void projects(void) {
+  rustscape_project *project = NULL;
+  rustscape_names *names = NULL;
+  rustscape_messages *messages = NULL;
+  rustscape_model *model = NULL;
+  rustscape_channels *parameters = NULL;
+  rustscape_channel channel = {.size = sizeof channel};
+  const char *name = NULL;
+  const char *changed = "area", *value = "5000 cm^2";
+  size_t count = 0;
+  OK(rustscape_project_new(&project));
+  OK(rustscape_project_add_text(project, "tank.scape", TANK));
+  OK(rustscape_project_add_text(project, "parts/lamp.scape", LAMP));
+  OK(rustscape_project_components(project, &names));
+  OK(rustscape_names_count(names, &count));
+  CHECK(count == 2);
+  OK(rustscape_names_get(names, 0, &name));
+  CHECK(strcmp(name, "parts.lamp") == 0);
+  OK(rustscape_project_check(project, &messages));
+  OK(rustscape_messages_count(messages, &count));
+  CHECK(count == 0);
+  OK(rustscape_messages_release(messages));
+  WRONG_MODEL(rustscape_project_model(project, NULL, NULL, NULL, 0, &model),
+              "several components");
+  CHECK(model == NULL);
+
+  OK(rustscape_project_model(project, "tank", &changed, &value, 1, &model));
+  OK(rustscape_model_name(model, &name));
+  CHECK(strcmp(name, "tank") == 0);
+  OK(rustscape_model_parameters(model, &parameters));
+  OK(rustscape_channels_count(parameters, &count));
+  CHECK(count == 2);
+  OK(rustscape_channels_get(parameters, 0, &channel));
+  CHECK(strcmp(channel.name, "area") == 0 && strcmp(channel.si_unit, "m^2") == 0);
+  OK(rustscape_model_warnings(model, &messages));
+  OK(rustscape_messages_release(messages));
+  OK(rustscape_channels_release(parameters));
+  OK(rustscape_model_release(model));
+  OK(rustscape_names_release(names));
+
+  WRONG_MODEL(rustscape_project_add_path(project, "/no/such/file.scape"), "cannot open");
+  WRONG_MODEL(rustscape_project_add_library(project, "/no/such/place"), "cannot open");
+  OK(rustscape_project_release(project));
+  WRONG_MODEL(rustscape_project_open("/no/such/file.scape", &project), "cannot open");
+  CHECK(project == NULL);
+}
+
+static void compiled_models(void) {
+  rustscape_compiled *compiled = compile("tank.scape", TANK, "drain");
+  rustscape_channels *list = NULL;
+  rustscape_signatures *functions = NULL;
+  rustscape_messages *messages = NULL;
+  rustscape_channel channel = {.size = sizeof channel};
+  const char *name = NULL;
+  size_t count = 0;
+  double value = 0.0;
+  OK(rustscape_compiled_name(compiled, &name));
+  CHECK(strcmp(name, "tank") == 0);
+  OK(rustscape_compiled_inputs(compiled, &list));
+  OK(rustscape_channels_get(list, 0, &channel));
+  CHECK(strcmp(channel.name, "inflow") == 0 && strcmp(channel.unit, "m^3/s") == 0);
+  OK(rustscape_channels_release(list));
+  OK(rustscape_compiled_parameters(compiled, &list));
+  OK(rustscape_channels_count(list, &count));
+  OK(rustscape_channels_get(list, 0, &channel));
+  CHECK(count == 1 && strcmp(channel.name, "drain") == 0);
+  OK(rustscape_channels_release(list));
+  OK(rustscape_compiled_variables(compiled, &list));
+  OK(rustscape_channels_count(list, &count));
+  CHECK(count == 3); /* level, inflow and der(level) */
+  OK(rustscape_channels_release(list));
+  OK(rustscape_compiled_functions(compiled, &functions));
+  OK(rustscape_signatures_count(functions, &count));
+  CHECK(count == 0);
+  OK(rustscape_signatures_release(functions));
+  OK(rustscape_compiled_check(compiled, &messages));
+  OK(rustscape_messages_release(messages));
+  OK(rustscape_compiled_check(compiled, NULL));
+  OK(rustscape_compiled_to_si(compiled, "inflow", 1.5, "l/s", &value));
+  CLOSE(value, 0.0015, 1e-18);
+  OK(rustscape_compiled_from_si(compiled, "level", 1.5, "cm", &value));
+  CLOSE(value, 150.0, 1e-12);
+  WRONG_MODEL(rustscape_compiled_to_si(compiled, "level", 1.0, "V", &value),
+              "unit-mismatch");
+  OK(rustscape_seconds("3 min", &value));
+  CLOSE(value, 180.0, 0.0);
+  OK(rustscape_compiled_release(compiled));
+}
+
+static void running(void) {
+  rustscape_simulation *run = tank(200.0);
+  rustscape_snapshot *half = NULL;
+  double value = 0.0, first = 0.0;
+  int32_t flag = 9;
+  OK(rustscape_simulation_is_started(run, &flag));
+  CHECK(flag == 0);
+  WRONG_MODEL(rustscape_simulation_value(run, "level", NULL, &value), "not-started");
+  OK(rustscape_simulation_set(run, "inflow", 10.0, "l/s"));
+  OK(rustscape_simulation_value(run, "inflow", NULL, &value));
+  CLOSE(value, 0.01, 1e-17);
+  OK(rustscape_simulation_start(run));
+  OK(rustscape_simulation_is_started(run, &flag));
+  CHECK(flag == 1);
+  OK(rustscape_simulation_advance_to(run, 60.0, NULL));
+  OK(rustscape_simulation_advance_by(run, 40.0, &flag));
+  CHECK(flag == RUSTSCAPE_PROGRESS_REACHED);
+  OK(rustscape_simulation_time(run, &value));
+  CLOSE(value, 100.0, 0.0);
+  OK(rustscape_simulation_value(run, "level", "cm", &value));
+  CLOSE(value, 100.0 * level(0.01, DRAIN, 100.0), 1e-5);
+
+  OK(rustscape_simulation_snapshot(run, &half));
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_value(run, "level", NULL, &first));
+  CLOSE(first, level(0.01, DRAIN, 200.0), 1e-7);
+  WRONG_MODEL(rustscape_simulation_advance_to(run, 100.0, NULL), "");
+  OK(rustscape_simulation_restore(run, half));
+  OK(rustscape_simulation_time(run, &value));
+  CLOSE(value, 100.0, 0.0);
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_value(run, "level", NULL, &value));
+  CHECK(value == first);
+  OK(rustscape_snapshot_release(half));
+  OK(rustscape_simulation_release(run));
+}
+
+/* An input that needs its rate of change, first as a ramp, then as t^2 mV. */
+static int32_t square(void *user, double time, double *result) {
+  (void)user;
+  *result = 1000.0 * time * time;
+  return 0;
+}
+
+static int32_t twice(void *user, double time, double *result) {
+  (void)user;
+  *result = 2000.0 * time;
+  return 0;
+}
+
+static void rates(void) {
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_compile_options choices;
+  rustscape_input_function function;
+  rustscape_options options = precise(1.0);
+  const char *name = "u", *kind = "supplied";
+  double value = 0.0;
+  OK(rustscape_project_from_text("slope.scape", SLOPE, &project));
+  OK(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  OK(rustscape_compile_options_init(&choices, sizeof choices));
+  choices.input_derivative_names = &name;
+  choices.input_derivative_values = &kind;
+  choices.input_derivative_count = 1;
+  OK(rustscape_model_compile(model, &choices, &compiled));
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  OK(rustscape_simulation_set_ramp(run, "u", 1.0, 2000.0, "mV"));
+  OK(rustscape_simulation_advance_to(run, 0.5, NULL));
+  OK(rustscape_simulation_value(run, "y", NULL, &value));
+  CLOSE(value, 2.0, 1e-9);
+  OK(rustscape_input_function_init(&function, sizeof function));
+  function.value = square;
+  function.rate = twice;
+  function.continuous = 1;
+  function.unit = "mV";
+  OK(rustscape_simulation_set_input_function(run, "u", &function));
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_value(run, "y", NULL, &value));
+  CLOSE(value, 2.0, 1e-9);
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+  OK(rustscape_model_release(model));
+  OK(rustscape_project_release(project));
+}
+
+static void recorded_values(void) {
+  rustscape_simulation *run = tank(200.0);
+  rustscape_results *results = NULL, *later = NULL;
+  rustscape_channels *columns = NULL;
+  rustscape_channel channel = {.size = sizeof channel};
+  const double *times = NULL, *levels = NULL, *again = NULL;
+  double copy[4096];
+  size_t rows = 0, count = 0, index;
+  const char *name = NULL;
+  char line[256] = "";
+  FILE *file;
+  OK(rustscape_simulation_set(run, "inflow", 0.01, NULL));
+  OK(rustscape_simulation_advance_to(run, 100.0, NULL));
+  OK(rustscape_simulation_results(run, &results));
+  OK(rustscape_results_model(results, &name));
+  CHECK(strcmp(name, "tank") == 0);
+  OK(rustscape_results_count(results, &rows));
+  CHECK(rows > 10);
+  OK(rustscape_results_times(results, &times, &count));
+  CHECK(count == rows);
+  OK(rustscape_results_column(results, "level", &levels, &count));
+  CHECK(count == rows);
+  /* The same memory each time, so nothing is copied. */
+  OK(rustscape_results_column(results, "level", &again, &count));
+  CHECK(levels == again);
+
+  /* Results stay when the simulation goes on, and when it is gone. */
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_results(run, &later));
+  OK(rustscape_results_count(later, &count));
+  CHECK(count > rows);
+  OK(rustscape_results_release(later));
+  OK(rustscape_simulation_release(run));
+  CLOSE(times[rows - 1], 100.0, 0.0);
+  for (index = 0; index < rows; ++index) {
+    CLOSE(levels[index], level(0.01, DRAIN, times[index]), 1e-7);
+  }
+
+  OK(rustscape_results_values(results, "level", "mm", NULL, 0, &count));
+  CHECK(count == rows && rows <= 4096);
+  OK(rustscape_results_values(results, "level", "mm", copy, 4096, &count));
+  CLOSE(copy[rows - 1], 1000.0 * levels[rows - 1], 1e-9);
+  REFUSED(rustscape_results_values(results, "level", NULL, copy, rows - 1, &count),
+          "there is room for");
+  OK(rustscape_results_columns(results, &columns));
+  OK(rustscape_channels_count(columns, &count));
+  CHECK(count == 2); /* derivatives are recorded only if they are named */
+  for (index = 0; index < count; ++index) {
+    OK(rustscape_channels_get(columns, index, &channel));
+    OK(rustscape_results_column_at(results, index, &again, &rows));
+    CHECK((strcmp(channel.name, "level") == 0) == (again == levels));
+  }
+  OK(rustscape_channels_release(columns));
+
+  OK(rustscape_results_save(results, "saved.csv", RUSTSCAPE_UNITS_SI));
+  file = fopen("saved.csv", "r");
+  CHECK(file != NULL && fgets(line, sizeof line, file) != NULL);
+  CHECK(strncmp(line, "time [s],", 9) == 0 && strstr(line, "level [m]") != NULL);
+  if (file != NULL) {
+    fclose(file);
+  }
+  remove("saved.csv");
+  OK(rustscape_results_save(results, "saved.parquet", RUSTSCAPE_UNITS_DECLARED));
+  file = fopen("saved.parquet", "rb");
+  CHECK(file != NULL && fread(line, 1, 4, file) == 4 && memcmp(line, "PAR1", 4) == 0);
+  if (file != NULL) {
+    fclose(file);
+  }
+  remove("saved.parquet");
+  WRONG_MODEL(rustscape_results_save(results, "saved.txt", RUSTSCAPE_UNITS_SI), "must end in");
+  OK(rustscape_results_release(results));
+}
+
+static void recording_options(void) {
+  rustscape_compiled *compiled = compile("tank.scape", TANK, NULL);
+  rustscape_simulation *run = NULL;
+  rustscape_results *results = NULL;
+  rustscape_options options = precise(10.0);
+  const char *wanted[] = {"level", "inflow"}, *unwanted = "inflow";
+  const double *times = NULL;
+  size_t count = 0;
+  options.record = wanted;
+  options.record_count = 2;
+  options.without = &unwanted;
+  options.without_count = 1;
+  options.interval = 2.5;
+  options.method = "trapezoidal";
+  options.max_step = 0.1;
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_results(run, &results));
+  OK(rustscape_results_times(results, &times, &count));
+  CHECK(count == 5 && times[1] == 2.5 && times[4] == 10.0);
+  OK(rustscape_results_column(results, "level", &times, &count));
+  WRONG_MODEL(rustscape_results_column(results, "inflow", &times, &count), "inflow");
+  OK(rustscape_results_release(results));
+  OK(rustscape_simulation_release(run));
+
+  /* Older values are in a file, from where they can only be copied. */
+  options.interval = 0.0;
+  options.max_step = 0.01;
+  options.memory_limit = 1000;
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_results(run, &results));
+  WRONG_MODEL(rustscape_results_column(results, "level", &times, &count), "not-in-memory");
+  OK(rustscape_results_values(results, "level", NULL, NULL, 0, &count));
+  CHECK(count > 1000);
+  OK(rustscape_results_release(results));
+  OK(rustscape_simulation_release(run));
+
+  options.method = "euler";
+  WRONG_MODEL(rustscape_compiled_simulate(compiled, &options, &run), "no method `euler`");
+  CHECK(run == NULL);
+  options.method = NULL;
+  options.events = 1;
+  WRONG_MODEL(rustscape_compiled_simulate(compiled, &options, &run), "invalid-setting");
+  OK(rustscape_compiled_simulate(compiled, NULL, &run));
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+}
+
+static void modes_and_events(void) {
+  rustscape_compiled *compiled = compile("lamp.scape", LAMP, NULL);
+  rustscape_options options = precise(2.0);
+  rustscape_simulation *run = NULL;
+  rustscape_results *results = NULL;
+  rustscape_names *names = NULL;
+  rustscape_channels *columns = NULL;
+  rustscape_channel channel = {.size = sizeof channel};
+  rustscape_mode_change change = {.size = sizeof change};
+  const double *light = NULL, *times = NULL;
+  const char *name = NULL;
+  size_t count = 0, before = 0, after = 0, index;
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_results(run, &results));
+  OK(rustscape_results_mode_change_count(results, &count));
+  CHECK(count == 2);
+  OK(rustscape_results_mode_change(results, 0, &change));
+  CHECK(change.from == NULL && strcmp(change.to, "off") == 0 && change.time == 0.0);
+  OK(rustscape_results_mode_change(results, 1, &change));
+  CHECK(change.from != NULL && strcmp(change.from, "off") == 0);
+  CHECK(strcmp(change.to, "lit") == 0);
+  CLOSE(change.time, 1.0, 1e-9);
+
+  OK(rustscape_results_modes(results, change.chart, &names));
+  OK(rustscape_names_count(names, &count));
+  OK(rustscape_names_get(names, 1, &name));
+  CHECK(count == 2 && strcmp(name, "lit") == 0);
+  OK(rustscape_names_release(names));
+  OK(rustscape_results_modes(results, "light", &names));
+  CHECK(names == NULL);
+  OK(rustscape_results_columns(results, &columns));
+  OK(rustscape_channels_count(columns, &count));
+  for (index = 0; index < count; ++index) {
+    OK(rustscape_channels_get(columns, index, &channel));
+  }
+  OK(rustscape_channels_release(columns));
+
+  OK(rustscape_results_event_count(results, &count));
+  CHECK(count == 1);
+  OK(rustscape_results_event(results, 0, &before, &after));
+  OK(rustscape_results_column(results, "light", &light, &count));
+  OK(rustscape_results_times(results, &times, &count));
+  CHECK(before < after && after < count);
+  CHECK(times[before] == times[after]);
+  CHECK(light[before] == 0.0 && light[after] == 60.0);
+  OK(rustscape_results_release(results));
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+}
+
+static void errors_have_all_parts(void) {
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_error *error = NULL;
+  rustscape_error_info info = {.size = sizeof info};
+  rustscape_messages *messages = NULL;
+  rustscape_message message = {.size = sizeof message};
+  rustscape_place place = {.size = sizeof place};
+  size_t count = 0;
+  OK(rustscape_project_from_text("wrong.scape", WRONG, &project));
+  WRONG_MODEL(rustscape_project_model(project, NULL, NULL, NULL, 0, &model), "v == R;");
+  OK(rustscape_last_error(&error));
+  /* Later calls and errors do not change this one. */
+  REFUSED(rustscape_model_release((rustscape_model *)error), "another kind");
+  OK(rustscape_project_release(project));
+  OK(rustscape_error_get(error, &info));
+  CHECK(strcmp(info.code, "unit-mismatch") == 0);
+  CHECK(strstr(info.message, "V") != NULL && strstr(info.text, info.message) != NULL);
+  CHECK(info.file != NULL && strcmp(info.file, "wrong.scape") == 0);
+  CHECK(info.line == 9 && info.column >= 5 && info.column <= 11);
+  CHECK(isnan(info.time) && info.has_original == 0 && info.original == NULL);
+
+  OK(rustscape_error_messages(error, &messages));
+  OK(rustscape_messages_count(messages, &count));
+  CHECK(count >= 1);
+  OK(rustscape_messages_get(messages, 0, &message));
+  CHECK(message.severity == RUSTSCAPE_SEVERITY_ERROR);
+  CHECK(strcmp(message.code, "unit-mismatch") == 0 && message.place_count >= 1);
+  CHECK(message.excerpt != NULL && strstr(message.excerpt, "v == R;") != NULL);
+  OK(rustscape_messages_place(messages, 0, 0, &place));
+  CHECK(strcmp(place.file, "wrong.scape") == 0 && place.line == 9);
+  OK(rustscape_messages_release(messages));
+  OK(rustscape_error_release(error));
+
+  rustscape_clear_last_error();
+  CHECK(strcmp(rustscape_last_error_text(), "") == 0);
+  OK(rustscape_last_error(&error));
+  CHECK(error == NULL);
+}
+
+static void energy_and_summary(void) {
+  rustscape_compiled *compiled = compile("circuit.scape", CIRCUIT, NULL);
+  rustscape_options options = precise(0.01);
+  rustscape_simulation *run = NULL;
+  rustscape_energy *energy = NULL;
+  rustscape_summary *summary = NULL;
+  rustscape_messages *messages = NULL;
+  rustscape_energy_account account = {.size = sizeof account};
+  rustscape_work work = {.size = sizeof work};
+  rustscape_event_source source = {.size = sizeof source};
+  const char *text = NULL;
+  size_t count = 0, index, found = 0;
+  /* Ten time constants, after which the capacitor has C*V^2/2. */
+  const double stored = 0.5e-6 * 25.0 * pow(1.0 - exp(-10.0), 2.0);
+  options.energy = 1;
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_energy(run, &energy));
+  OK(rustscape_energy_count(energy, &count));
+  for (index = 0; index < count; ++index) {
+    OK(rustscape_energy_get(energy, index, &account));
+    if (strcmp(account.component, "store") == 0) {
+      ++found;
+      CLOSE(account.stored, stored, 1e-11);
+      CHECK(account.resolved == 1);
+    } else if (strcmp(account.component, "series") == 0) {
+      ++found;
+      CLOSE(account.dissipated, 12.5e-6 * (1.0 - exp(-20.0)), 1e-11);
+    }
+  }
+  CHECK(found == 2);
+  OK(rustscape_energy_total(energy, &account));
+  CLOSE(account.supplied, 25e-6 * (1.0 - exp(-10.0)), 1e-11);
+  OK(rustscape_energy_text(energy, &text));
+  CHECK(strstr(text, "dissipated") != NULL);
+  OK(rustscape_energy_release(energy));
+
+  OK(rustscape_simulation_summary(run, &summary));
+  OK(rustscape_summary_get(summary, &work));
+  CHECK(work.time == 0.01 && work.steps > 10 && work.newton_iterations > 0);
+  OK(rustscape_summary_source_count(summary, &count));
+  CHECK(count == 0);
+  REFUSED(rustscape_summary_source(summary, 0, &source), "there are 0");
+  OK(rustscape_summary_text(summary, &text));
+  CHECK(strstr(text, "steps") != NULL);
+  OK(rustscape_summary_release(summary));
+  OK(rustscape_simulation_warnings(run, &messages));
+  OK(rustscape_messages_release(messages));
+  OK(rustscape_simulation_release(run));
+
+  OK(rustscape_compiled_simulate(compiled, NULL, &run));
+  WRONG_MODEL(rustscape_simulation_energy(run, &energy), "no energy accounts");
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+}
+
+static void points(void) {
+  rustscape_simulation *run = tank(200.0), *rest = NULL;
+  rustscape_point *report = NULL;
+  rustscape_equation equation = {.size = sizeof equation};
+  rustscape_quantity rate = {.size = sizeof rate};
+  rustscape_trim_request request;
+  rustscape_unknowns unknowns;
+  const char *fixed = "level", *unknown = "inflow";
+  const double half = 0.5, lowest = 0.0, highest = 0.004;
+  double value = 0.0;
+  size_t count = 0;
+  int32_t satisfied = 0;
+  OK(rustscape_simulation_set(run, "inflow", 0.02, NULL));
+  OK(rustscape_simulation_operating_point(run, &rest, &report));
+  OK(rustscape_simulation_value(rest, "level", NULL, &value));
+  CLOSE(value, 0.02 * DRAIN, 1e-9);
+  OK(rustscape_point_is_satisfied(report, &satisfied));
+  CHECK(satisfied == 1);
+  OK(rustscape_point_equation_count(report, &count));
+  CHECK(count >= 1);
+  OK(rustscape_point_equation(report, 0, &equation));
+  CHECK(equation.satisfied == 1 && strstr(equation.text, "level") != NULL);
+  OK(rustscape_point_rate_count(report, &count));
+  CHECK(count == 1);
+  OK(rustscape_point_rate(report, 0, &rate));
+  CHECK(strcmp(rate.name, "level") == 0);
+  CLOSE(rate.value, 0.0, 1e-12);
+  OK(rustscape_point_release(report));
+  /* It stays at rest. */
+  OK(rustscape_simulation_advance_by(rest, 10.0, NULL));
+  OK(rustscape_simulation_value(rest, "level", NULL, &value));
+  CLOSE(value, 0.02 * DRAIN, 1e-9);
+  OK(rustscape_simulation_release(rest));
+
+  OK(rustscape_unknowns_init(&unknowns, sizeof unknowns));
+  unknowns.names = &unknown;
+  unknowns.count = 1;
+  OK(rustscape_trim_request_init(&request, sizeof request));
+  request.fixed_names = &fixed;
+  request.fixed_values = &half;
+  request.fixed_count = 1;
+  request.free = &unknowns;
+  OK(rustscape_simulation_trim(run, &request, &rest, NULL));
+  OK(rustscape_simulation_value(rest, "inflow", "l/s", &value));
+  CLOSE(value, 5.0, 1e-9);
+  OK(rustscape_simulation_release(rest));
+  unknowns.lower = &lowest;
+  unknowns.upper = &highest;
+  WRONG_MODEL(rustscape_simulation_trim(run, &request, &rest, &report), "");
+  CHECK(rest == NULL && report == NULL);
+  OK(rustscape_simulation_release(run));
+}
+
+static void linear_models(void) {
+  rustscape_simulation *run = tank(200.0), *rest = NULL;
+  rustscape_linear *linear = NULL;
+  rustscape_state_space *space = NULL;
+  rustscape_channels *list = NULL;
+  rustscape_channel channel = {.size = sizeof channel};
+  rustscape_matrix matrix = {.size = sizeof matrix};
+  rustscape_messages *messages = NULL;
+  const char *input = "inflow", *output = "level";
+  const double corner = 1.0 / (2.0 * PI * AREA * DRAIN);
+  const double expected[] = {-1.0 / (AREA * DRAIN), 1.0 / AREA, 1.0, 0.0};
+  double frequencies[2], real[2], imaginary[2], gain[2], phase[2], many[64];
+  size_t count = 0;
+  int32_t which;
+  OK(rustscape_simulation_operating_point(run, &rest, NULL));
+  OK(rustscape_simulation_linearise(rest, &input, 1, &output, 1, &linear));
+  OK(rustscape_simulation_release(rest));
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_linear_poles(linear, NULL, NULL, 0, &count));
+  CHECK(count == 1);
+  OK(rustscape_linear_poles(linear, real, imaginary, 2, &count));
+  CLOSE(real[0], -0.005, 1e-14);
+  CLOSE(imaginary[0], 0.0, 0.0);
+  OK(rustscape_linear_zeros(linear, output, input, real, imaginary, 2, &count));
+  CHECK(count == 0);
+  frequencies[0] = 0.0;
+  frequencies[1] = corner;
+  OK(rustscape_linear_frequency_response(linear, output, input, frequencies, 2, real, imaginary,
+                                         gain, phase));
+  CLOSE(real[0], DRAIN, 1e-9);
+  CLOSE(imaginary[0], 0.0, 1e-12);
+  CLOSE(real[1], 0.5 * DRAIN, 1e-9);
+  CLOSE(imaginary[1], -0.5 * DRAIN, 1e-9);
+  CLOSE(gain[1], 20.0 * log10(DRAIN / sqrt(2.0)), 1e-9);
+  CLOSE(phase[1], -45.0, 1e-9);
+  OK(rustscape_linear_frequency_response(linear, output, input, frequencies, 2, NULL, NULL, gain,
+                                         NULL));
+  WRONG_MODEL(rustscape_linear_zeros(linear, "area", input, real, imaginary, 2, &count),
+              "unknown-name");
+
+  OK(rustscape_linear_state_space(linear, &space));
+  for (which = RUSTSCAPE_STATE_MATRIX_A; which <= RUSTSCAPE_STATE_MATRIX_D; ++which) {
+    OK(rustscape_state_space_matrix(space, which, &matrix));
+    CHECK(matrix.rows == 1 && matrix.columns == 1);
+    CLOSE(matrix.values[0], expected[which], 1e-12);
+  }
+  OK(rustscape_state_space_states(space, &list));
+  OK(rustscape_channels_get(list, 0, &channel));
+  CHECK(strcmp(channel.name, "level") == 0);
+  OK(rustscape_channels_release(list));
+  OK(rustscape_state_space_inputs(space, &list));
+  OK(rustscape_channels_get(list, 0, &channel));
+  CHECK(strcmp(channel.name, "inflow") == 0);
+  OK(rustscape_channels_release(list));
+  OK(rustscape_state_space_outputs(space, &list));
+  OK(rustscape_channels_count(list, &count));
+  CHECK(count == 1);
+  OK(rustscape_channels_release(list));
+  OK(rustscape_state_space_release(space));
+  OK(rustscape_linear_warnings(linear, &messages));
+  OK(rustscape_messages_count(messages, &count));
+  CHECK(count == 0);
+  OK(rustscape_messages_release(messages));
+  OK(rustscape_linear_release(linear));
+
+  OK(rustscape_logarithmic(1.0, 100.0, 2, many, 64, &count));
+  CHECK(count == 5);
+  CLOSE(many[1], sqrt(10.0), 1e-12);
+  CLOSE(many[4], 100.0, 1e-12);
+  OK(rustscape_logarithmic(0.0, 100.0, 2, many, 64, &count));
+  CHECK(count == 0);
+}
+
+static int32_t count_samples(void *user, size_t finished, size_t count) {
+  size_t *calls = user;
+  ++*calls;
+  CHECK(finished == *calls && count == 4);
+  return 0;
+}
+
+static int32_t stop_soon(void *user, size_t finished, size_t count) {
+  (void)user;
+  (void)finished;
+  (void)count;
+  return 1;
+}
+
+static void studies(void) {
+  rustscape_simulation *run = tank(200.0);
+  rustscape_design *design = NULL;
+  rustscape_samples *samples = NULL;
+  rustscape_sample sample = {.size = sizeof sample};
+  rustscape_sweep_options options;
+  rustscape_results *results = NULL;
+  rustscape_error *error = NULL;
+  rustscape_error_info info = {.size = sizeof info};
+  rustscape_canceller *canceller = NULL;
+  const char *names[] = {"drain", "inflow"}, *output = "level";
+  const double drains[] = {0.0, 50.0}, inflows[] = {0.01, 0.02};
+  const double *axes[] = {drains, inflows};
+  const double *times = NULL;
+  const size_t counts[] = {2, 2};
+  double row[2];
+  size_t count = 0, calls = 0, index;
+  OK(rustscape_design_grid(names, axes, counts, 2, &design));
+  OK(rustscape_design_count(design, &count));
+  CHECK(count == 4);
+  OK(rustscape_design_sample(design, 1, row, 2, &count));
+  CHECK(row[0] == 0.0 && row[1] == 0.02);
+  REFUSED(rustscape_design_sample(design, 4, row, 2, &count), "no sample 4");
+
+  OK(rustscape_sweep_options_init(&options, sizeof options));
+  options.threads = 2;
+  options.keep = 1;
+  options.progress = count_samples;
+  options.user = &calls;
+  OK(rustscape_simulation_sweep(run, design, &output, 1, &options, &samples));
+  CHECK(calls == 4);
+  OK(rustscape_samples_count(samples, &count));
+  CHECK(count == 4);
+  for (index = 0; index < count; ++index) {
+    OK(rustscape_samples_get(samples, index, &sample));
+    CHECK(sample.value_count == 2 && sample.values[1] == inflows[index % 2]);
+    OK(rustscape_samples_error(samples, index, &error));
+    OK(rustscape_samples_results(samples, index, &results));
+    if (index < 2) {
+      /* A drain without resistance divides by zero. */
+      CHECK(sample.outcome == RUSTSCAPE_SAMPLE_OUTCOME_FAILED && sample.output_count == 0);
+      CHECK(error != NULL && results == NULL);
+      OK(rustscape_error_get(error, &info));
+      CHECK(strlen(info.code) > 0);
+      OK(rustscape_error_release(error));
+    } else {
+      CHECK(sample.outcome == RUSTSCAPE_SAMPLE_OUTCOME_DONE && error == NULL);
+      CLOSE(sample.outputs[0], level(inflows[index % 2], 50.0, 200.0), 1e-7);
+      OK(rustscape_results_times(results, &times, &calls));
+      CHECK(times[calls - 1] == 200.0);
+      OK(rustscape_results_release(results));
+    }
+  }
+  OK(rustscape_samples_release(samples));
+
+  /* A study can be stopped from its progress function and from outside. */
+  options.threads = 1;
+  options.progress = stop_soon;
+  OK(rustscape_simulation_sweep(run, design, &output, 1, &options, &samples));
+  OK(rustscape_samples_get(samples, 3, &sample));
+  CHECK(sample.outcome == RUSTSCAPE_SAMPLE_OUTCOME_CANCELLED);
+  OK(rustscape_samples_release(samples));
+  options.progress = NULL;
+  OK(rustscape_canceller_new(&canceller));
+  OK(rustscape_canceller_cancel(canceller));
+  options.canceller = canceller;
+  OK(rustscape_simulation_sweep(run, design, &output, 1, &options, &samples));
+  OK(rustscape_samples_get(samples, 0, &sample));
+  CHECK(sample.outcome == RUSTSCAPE_SAMPLE_OUTCOME_CANCELLED);
+  OK(rustscape_samples_release(samples));
+  OK(rustscape_canceller_release(canceller));
+  OK(rustscape_simulation_canceller(run, &canceller));
+  options.canceller = canceller;
+  REFUSED(rustscape_simulation_sweep(run, design, &output, 1, &options, &samples),
+          "rustscape_canceller_new");
+  OK(rustscape_canceller_release(canceller));
+  OK(rustscape_design_release(design));
+  OK(rustscape_simulation_release(run));
+}
+
+static void designs(void) {
+  rustscape_simulation *run = tank(100.0);
+  rustscape_design *design = NULL, *same = NULL;
+  rustscape_samples *samples = NULL;
+  rustscape_sample sample = {.size = sizeof sample};
+  const char *names[] = {"drain", "inflow"}, *output = "level";
+  const double rows[] = {80.0, 0.01, 40.0, 0.03};
+  const rustscape_distribution shapes[] = {
+      {RUSTSCAPE_DISTRIBUTION_KIND_UNIFORM, 0.0, 0.0, 50.0, 150.0},
+      {RUSTSCAPE_DISTRIBUTION_KIND_LOG_NORMAL, 0.01, 0.1, 0.005, INFINITY},
+  };
+  double first[2], second[2], sum = 0.0;
+  size_t count = 0, index;
+  OK(rustscape_design_list(names, 2, rows, 2, &design));
+  OK(rustscape_simulation_sweep(run, design, &output, 1, NULL, &samples));
+  for (index = 0; index < 2; ++index) {
+    OK(rustscape_samples_get(samples, index, &sample));
+    CLOSE(sample.outputs[0], level(rows[2 * index + 1], rows[2 * index], 100.0), 1e-7);
+  }
+  OK(rustscape_samples_release(samples));
+  OK(rustscape_design_release(design));
+
+  OK(rustscape_design_random(7, 1000, names, shapes, 2, &design));
+  OK(rustscape_design_random(7, 1000, names, shapes, 2, &same));
+  for (index = 0; index < 1000; ++index) {
+    OK(rustscape_design_sample(design, index, first, 2, &count));
+    OK(rustscape_design_sample(same, index, second, 2, &count));
+    CHECK(count == 2 && memcmp(first, second, sizeof first) == 0);
+    CHECK(first[0] >= 50.0 && first[0] <= 150.0 && first[1] >= 0.005);
+    sum += first[0];
+  }
+  /* The mean of 1000 values has a deviation of 100/sqrt(12*1000), about 0.9. */
+  CLOSE(sum / 1000.0, 100.0, 5.0);
+  OK(rustscape_design_release(design));
+  OK(rustscape_design_release(same));
+  OK(rustscape_simulation_release(run));
+}
+
+static void slopes(void) {
+  rustscape_simulation *run = tank(200.0);
+  rustscape_sensitivities *found = NULL;
+  rustscape_matrix matrix = {.size = sizeof matrix};
+  rustscape_channels *list = NULL;
+  rustscape_messages *messages = NULL;
+  const char *output = "level", *parameters[] = {"drain", "inflow"};
+  const double times[] = {50.0, 200.0};
+  double column[2];
+  size_t count = 0, k;
+  OK(rustscape_simulation_set(run, "inflow", 0.01, NULL));
+  OK(rustscape_simulation_sensitivities(run, &output, 1, parameters, 2, times, 2, &found));
+  OK(rustscape_sensitivities_values(found, &matrix));
+  CHECK(matrix.rows == 2 && matrix.columns == 1);
+  for (k = 0; k < 2; ++k) {
+    const double part = times[k] / (AREA * DRAIN), rest = exp(-part);
+    OK(rustscape_sensitivities_values(found, &matrix));
+    CLOSE(matrix.values[k], level(0.01, DRAIN, times[k]), 1e-7);
+    OK(rustscape_sensitivities_slopes(found, k, &matrix));
+    CHECK(matrix.rows == 1 && matrix.columns == 2);
+    CLOSE(matrix.values[0], 0.01 * (1.0 - rest - part * rest), 1e-8);
+    CLOSE(matrix.values[1], DRAIN * (1.0 - rest), 1e-5);
+    OK(rustscape_sensitivities_of(found, "level", "inflow", column, 2, &count));
+    CHECK(count == 2 && column[k] == matrix.values[1]);
+  }
+  OK(rustscape_sensitivities_outputs(found, &list));
+  OK(rustscape_channels_count(list, &count));
+  CHECK(count == 1);
+  OK(rustscape_channels_release(list));
+  OK(rustscape_sensitivities_parameters(found, &list));
+  OK(rustscape_channels_count(list, &count));
+  CHECK(count == 2);
+  OK(rustscape_channels_release(list));
+  OK(rustscape_sensitivities_warnings(found, &messages));
+  OK(rustscape_messages_release(messages));
+  OK(rustscape_sensitivities_release(found));
+  OK(rustscape_simulation_release(run));
+}
+
+static void fits(void) {
+  /* Two runs with different inflows and a drain of 80 s/m^2. */
+  rustscape_simulation *slow = tank(200.0), *fast = tank(200.0);
+  rustscape_measurement measurements[3];
+  rustscape_unknowns unknowns;
+  rustscape_fit_options options;
+  rustscape_fit *fit = NULL;
+  rustscape_estimate estimate = {.size = sizeof estimate};
+  rustscape_fit_outcome outcome = {.size = sizeof outcome};
+  rustscape_residual residual = {.size = sizeof residual};
+  rustscape_matrix matrix = {.size = sizeof matrix};
+  rustscape_messages *messages = NULL;
+  const char *unknown = "drain";
+  const double guess = 120.0, lower = 10.0, upper = 500.0;
+  const double times[] = {50.0, 100.0, 200.0};
+  double few[3], many[3];
+  size_t count = 0, k;
+  for (k = 0; k < 3; ++k) {
+    few[k] = level(0.01, 80.0, times[k]);
+    many[k] = level(0.03, 80.0, times[k]);
+  }
+  OK(rustscape_simulation_set(slow, "inflow", 0.01, NULL));
+  OK(rustscape_simulation_set(fast, "inflow", 0.03, NULL));
+  for (k = 0; k < 3; ++k) {
+    measurements[k] = (rustscape_measurement){slow, "level", times, few, 3, 0.001};
+  }
+  measurements[1] = (rustscape_measurement){fast, "level", times, many, 3, 0.001};
+  measurements[2].count = 1;
+  OK(rustscape_unknowns_init(&unknowns, sizeof unknowns));
+  unknowns.names = &unknown;
+  unknowns.guesses = &guess;
+  unknowns.lower = &lower;
+  unknowns.upper = &upper;
+  unknowns.count = 1;
+  OK(rustscape_fit_options_init(&options, sizeof options));
+  CHECK(options.evaluations == 100 && options.tolerance == 1e-8 && options.confidence == 0.95);
+  OK(rustscape_fit_run(measurements, 3, &unknowns, &options, &fit));
+  OK(rustscape_fit_parameter_count(fit, &count));
+  CHECK(count == 1);
+  OK(rustscape_fit_parameter(fit, 0, &estimate));
+  CHECK(strcmp(estimate.name, "drain") == 0 && estimate.is_at_bound == 0);
+  CLOSE(estimate.value, 80.0, 1e-4);
+  CHECK(estimate.lower <= estimate.value && estimate.value <= estimate.upper);
+  OK(rustscape_fit_get(fit, &outcome));
+  CHECK(outcome.converged == 1 && outcome.evaluations > 1);
+  CLOSE(outcome.sum_of_squares, 0.0, 1e-6);
+  OK(rustscape_fit_covariance(fit, &matrix));
+  CHECK(matrix.rows == 1 && matrix.columns == 1);
+  OK(rustscape_fit_residual_count(fit, &count));
+  CHECK(count == 7);
+  for (k = 0; k < count; ++k) {
+    /* The index is that of the list above, although one run has two of them. */
+    OK(rustscape_fit_residual(fit, k, &residual));
+    CLOSE(residual.measured,
+          level(residual.measurement == 1 ? 0.03 : 0.01, 80.0, residual.time), 1e-12);
+  }
+  OK(rustscape_fit_warnings(fit, &messages));
+  OK(rustscape_messages_release(messages));
+  OK(rustscape_fit_release(fit));
+  OK(rustscape_simulation_release(slow));
+  OK(rustscape_simulation_release(fast));
+}
+
+int main(void) {
+  versions();
+  projects();
+  compiled_models();
+  running();
+  rates();
+  recorded_values();
+  recording_options();
+  modes_and_events();
+  errors_have_all_parts();
+  energy_and_summary();
+  points();
+  linear_models();
+  studies();
+  designs();
+  slopes();
+  fits();
+  return finish();
+}

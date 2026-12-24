@@ -1,0 +1,308 @@
+# rustscape in C
+
+The C interface has the [four concepts of all bindings](../bindings.md): a model, a compiled model, a simulation and results. `rustscape.h` describes every function; this page shows how they fit together. For C++, [cpp.md](cpp.md) describes a more comfortable interface.
+
+It needs a C11 compiler. Rust is needed only to build the library.
+
+## Install
+
+```sh
+just c-install /opt/rustscape
+```
+
+This builds the library and writes headers, a shared and a static library, a CMake package and a file for `pkg-config` below the given directory, which can be moved later. With CMake:
+
+```cmake
+find_package(rustscape REQUIRED)    # with -DCMAKE_PREFIX_PATH=/opt/rustscape
+target_link_libraries(program PRIVATE rustscape::c)
+```
+
+| Target | For |
+|---|---|
+| `rustscape::c`, `rustscape::cpp` | C and C++ with the shared library |
+| `rustscape::c_static`, `rustscape::cpp_static` | The same with everything in the program |
+
+With `pkg-config`, on Linux and macOS:
+
+```sh
+export PKG_CONFIG_PATH=/opt/rustscape/lib/pkgconfig
+cc program.c $(pkg-config --cflags --libs rustscape) -Wl,-rpath,/opt/rustscape/lib
+```
+
+[bindings/c/sample](../../bindings/c/sample) is a complete project with both. On Windows, `rustscape_c.dll` in `bin` must be in the `PATH` or beside the program. The static library for MSVC needs programs that are compiled with `/MD`.
+
+## First program
+
+A tank is filled with 10 litres per second. The function `must` ends the program if something fails.
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <rustscape.h>
+
+static const char TANK[] =
+    "component tank\n"
+    "  inputs\n"
+    "    inflow = {0, 'm^3/s'};\n"
+    "  end\n"
+    "  parameters\n"
+    "    area = {2, 'm^2'};\n"
+    "    drain = {100, 's/m^2'};\n"
+    "  end\n"
+    "  variables\n"
+    "    level = {value = {0, 'm'}, priority = priority.high};\n"
+    "  end\n"
+    "  equations\n"
+    "    area*der(level) == inflow - level/drain;\n"
+    "  end\n"
+    "end\n";
+
+static void must(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
+    exit(1);
+  }
+}
+
+int main(void) {
+  const char *changed = "area", *value = "15000 cm^2";
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_results *results = NULL;
+  rustscape_options options;
+  const double *times = NULL, *levels = NULL;
+  size_t count = 0;
+
+  must(rustscape_project_from_text("tank.scape", TANK, &project));
+  must(rustscape_project_model(project, NULL, &changed, &value, 1, &model));
+  must(rustscape_model_compile(model, NULL, &compiled));
+
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 300.0;
+  options.interval = 100.0;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_simulation_set(run, "inflow", 10.0, "l/s"));
+  must(rustscape_simulation_run(run, NULL));
+
+  must(rustscape_simulation_results(run, &results));
+  must(rustscape_results_times(results, &times, &count));
+  must(rustscape_results_column(results, "level", &levels, &count));
+  for (size_t row = 0; row < count; ++row) {
+    printf("%3.0f s  %.3f m\n", times[row], levels[row]);
+  }
+
+  must(rustscape_results_release(results));
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+  return 0;
+}
+```
+
+```text
+  0 s  0.000 m
+100 s  0.487 m
+200 s  0.736 m
+300 s  0.865 m
+```
+
+`rustscape_project_open` reads a file or a directory instead of a text. `times` and `levels` point into the results without a copy, in SI units; `rustscape_results_values` copies and converts.
+
+## Objects
+
+- A function that makes an object puts it into the last pointers. If it fails, it sets them to null.
+- Each kind has one function `rustscape_..._release`. Null is allowed. The order does not matter, because an object keeps what it needs of others.
+- Texts and lists that you get belong to the object that you asked, and are valid until it is released.
+- `rustscape_object_count` says how many objects exist. A test can check that none is left at the end.
+
+Several threads can use the same object, except a simulation. If a second thread, or a function that a run calls, uses a simulation that is in use, it gets `RUSTSCAPE_STATUS_INVALID_ARGUMENT`.
+
+## Structs with a size
+
+Option structs and structs that the library fills begin with their size, so that later versions can add fields at their end. Fill options with their `_init` function and change what you need. For others, set the size:
+
+```c
+rustscape_channel channel = {.size = sizeof channel};
+```
+
+A program works with every library that has the same major number of the binary interface and at least the same minor number. A program that loads the library itself can ask `rustscape_abi_is_compatible`. This number is not the version of rustscape.
+
+## Errors
+
+Each function returns a status, and `rustscape_last_error` gives the details in the same thread. The [fields](../bindings.md#errors) are those of all languages.
+
+```c
+#include <stdio.h>
+#include <string.h>
+
+#include <rustscape.h>
+
+static const char WRONG[] =
+    "component wrong\n"
+    "  parameters\n"
+    "    R = {1, 'kOhm'};\n"
+    "  end\n"
+    "  variables\n"
+    "    v = {0, 'V'};\n"
+    "  end\n"
+    "  equations\n"
+    "    v == R;\n"
+    "  end\n"
+    "end\n";
+
+int main(void) {
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_status status = rustscape_project_from_text("wrong.scape", WRONG, &project);
+  if (status == RUSTSCAPE_STATUS_OK) {
+    status = rustscape_project_model(project, NULL, NULL, NULL, 0, &model);
+  }
+  if (status != RUSTSCAPE_STATUS_OK) {
+    rustscape_error *error = NULL;
+    rustscape_error_info info = {.size = sizeof info};
+    rustscape_last_error(&error);
+    rustscape_error_get(error, &info);
+    printf("status %d, %s in line %u of %s\n", (int)status, info.code, (unsigned)info.line,
+           info.file);
+    rustscape_error_release(error);
+  }
+  rustscape_model_release(model);
+  rustscape_project_release(project);
+  return 0;
+}
+```
+
+```text
+status 1, unit-mismatch in line 9 of wrong.scape
+```
+
+## Functions of the program
+
+A function returns 0 and writes its result, or returns another number if it fails. Before that it can call `rustscape_callback_error` with a message and an object of its own. The caller of the run gets this object back.
+
+```c
+#include <stdio.h>
+
+#include <rustscape.h>
+
+static const char TANK[] =
+    "component tank\n"
+    "  inputs\n"
+    "    inflow = {0, 'm^3/s'};\n"
+    "  end\n"
+    "  variables\n"
+    "    level = {value = {0, 'm'}, priority = priority.high};\n"
+    "  end\n"
+    "  equations\n"
+    "    {2, 'm^2'}*der(level) == inflow;\n"
+    "  end\n"
+    "end\n";
+
+/* A pump that supplies 0.1 m^3/s until it breaks. */
+struct pump {
+  double breaks_at;
+  int serial_number;
+};
+
+static int32_t flow(void *user, double time, double *result) {
+  struct pump *pump = user;
+  if (time > pump->breaks_at) {
+    rustscape_callback_error("the pump broke", pump, NULL);
+    return 1;
+  }
+  *result = 0.1;
+  return 0;
+}
+
+int main(void) {
+  struct pump pump = {.breaks_at = 6.0, .serial_number = 1234};
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_input_function function;
+  rustscape_error *error = NULL;
+  rustscape_error_info info = {.size = sizeof info};
+  double level = 0.0;
+
+  if (rustscape_project_from_text("tank.scape", TANK, &project) ||
+      rustscape_project_model(project, NULL, NULL, NULL, 0, &model) ||
+      rustscape_model_compile(model, NULL, &compiled) ||
+      rustscape_compiled_simulate(compiled, NULL, &run) ||
+      rustscape_input_function_init(&function, sizeof function)) {
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
+    return 1;
+  }
+  function.value = flow;
+  function.user = &pump;
+  function.every = 1.0;
+  if (rustscape_simulation_set_input_function(run, "inflow", &function) ||
+      rustscape_simulation_run(run, NULL)) {
+    rustscape_last_error(&error);
+    rustscape_error_get(error, &info);
+    printf("%s at %.0f s\n", info.code, info.time);
+    if (info.original != NULL) {
+      printf("pump %d\n", ((struct pump *)info.original)->serial_number);
+    }
+    rustscape_error_release(error);
+  }
+
+  /* The run stayed at the last good step and goes on with another pump. */
+  rustscape_simulation_set(run, "inflow", 0.2, NULL);
+  rustscape_simulation_run(run, NULL);
+  rustscape_simulation_value(run, "level", NULL, &level);
+  printf("%.2f m\n", level);
+
+  rustscape_simulation_release(run);
+  rustscape_compiled_release(compiled);
+  rustscape_model_release(model);
+  rustscape_project_release(project);
+  return 0;
+}
+```
+
+```text
+host-function-failed at 7 s
+pump 1234
+0.65 m
+```
+
+The library calls `release` of a function once when nothing needs the function any more, also if setting it failed. Until then the memory behind `user` must stay. A snapshot, a sweep or another simulation can keep the function longer than the run.
+
+A function must not leave with `longjmp` or an exception. The C++ interface takes care of exceptions.
+
+## Analyses
+
+`rustscape_simulation_operating_point`, `_trim`, `_linearise`, `_sweep`, `_sensitivities` and `rustscape_fit_run` do what [bindings.md](../bindings.md#analyses) says. A sweep calls functions of the program from several threads at the same time unless `threads` is 1.
+
+`rustscape_canceller_cancel` stops a run or a sweep from any thread. A run that was cancelled returns `RUSTSCAPE_STATUS_OK` with the progress `RUSTSCAPE_PROGRESS_CANCELLED`. Fits, sensitivities and operating points cannot be cancelled.
+
+## What the library notices, and what it cannot
+
+| Mistake | Effect |
+|---|---|
+| Null where something is necessary | `RUSTSCAPE_STATUS_INVALID_ARGUMENT` |
+| An object that was released, or releasing it twice | The same. Handles are never used again for another object |
+| An object of another kind | The same |
+| Text that is not UTF-8, an unknown constant, a wrong `size`, an impossible count | The same |
+| A simulation in two threads, or from its own function | The same |
+| A mistake in rustscape itself (a panic) | `RUSTSCAPE_STATUS_INTERNAL`. Its message is also written to the standard error output. Only the object that it happened in is unusable |
+| A pointer to memory that is not valid, or a text without a zero byte at its end | Undefined, as everywhere in C |
+| A list that is shorter than its count says | Undefined |
+| Texts, columns or `original` after their owner was released | Undefined |
+| A struct that was not filled with `_init` or zeros | Undefined values are used or refused |
+| No memory left, or a stack that is too small | The program ends |
+
+The library cannot be unloaded safely while a sweep runs. After `fork`, use it only in one of both processes.
+
+## Numbers
+
+On one machine, C gives the same numbers as every other language, to the last bit. For your own functions this needs a compiler that does not join a product and a sum into one operation: use `-ffp-contract=off`, or `/fp:precise` with MSVC.
+
+## Tests
+
+`just c-test` installs the interface below `target/c` and tests it with CMake and `pkg-config`, also with the address and undefined-behaviour sanitizers, and runs every program on this page.
