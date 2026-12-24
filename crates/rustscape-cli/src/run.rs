@@ -14,7 +14,7 @@ use rustscape::session::{
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
 use crate::report::{complain, print};
-use crate::{Outcome, Verdict, check, refuse};
+use crate::{Outcome, Verdict, check, digital, files, refuse};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -51,7 +51,7 @@ pub const COMMAND: Command = Command {
             value: Some("FILE"),
             many: false,
             help: "write to a file: `.csv`, `.parquet` or `.arrow`; without it, or with `-`,\n\
-                   CSV goes to standard output",
+                   CSV goes to standard output; for digital Verilog `.vcd` or `.fst`",
         },
         Flag::switch("--si", "write values in SI units, not in those of the declarations"),
         Flag::switch("--energy", "show which components supplied, stored and lost energy"),
@@ -91,6 +91,12 @@ written as in the language: `--set \"amplifier.r1.r=4.7k\"`. The run starts from
 rest, and what the program displays goes to standard error. To use its modules
 together with components, give it with `--verilog` instead.
 
+A file in digital Verilog ends in `.v`. It runs until `$finish`, until nothing
+is left to do, or until `--stop`. What it displays goes to standard output, and
+waveforms to the file of `--output` or `$dumpfile`. More files of the program are
+given with `--verilog`. COMPONENT is the uppermost module; without it, these are
+all modules that no other one uses.
+
 Results go to the file or to standard output, messages to standard error. The
 tables of `--energy` and `--summary` go to standard output if the results do not,
 otherwise to standard error. If a run fails, the results up to then are written,
@@ -98,6 +104,7 @@ and the exit code is 1.
 
 examples:
   rustscape run bench.scape --stop \"5 ms\"
+  rustscape run bench.v --verilog counter.v -o bench.fst
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
 ",
     work,
@@ -116,6 +123,9 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         [path, component] => (path, Some(component.to_string_lossy())),
         _ => return refuse("too many arguments; there is one path and one component"),
     };
+    if files::is_digital(path.as_ref()) {
+        return digital::work(arguments, path.as_ref(), component.as_deref());
+    }
     // Everything that can be wrong with the arguments comes first.
     let overrides = overrides(arguments)?;
     let options = options(arguments)?;
@@ -176,7 +186,7 @@ fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> Vec
     tables
 }
 
-fn tell<'m>(messages: impl IntoIterator<Item = &'m Diagnostic>) {
+pub fn tell<'m>(messages: impl IntoIterator<Item = &'m Diagnostic>) {
     for message in messages {
         complain(&(readable(message) + "\n"));
     }
@@ -215,7 +225,7 @@ pub fn fail(error: &Error) -> Verdict {
     Verdict::Bad
 }
 
-fn overrides(arguments: &Arguments) -> Outcome<Vec<(String, String)>> {
+pub fn overrides(arguments: &Arguments) -> Outcome<Vec<(String, String)>> {
     let read = |text: &str| match text.split_once('=') {
         Some((name, value)) if !name.trim().is_empty() && !value.trim().is_empty() => {
             Ok((name.trim().to_owned(), value.trim().to_owned()))

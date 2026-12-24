@@ -32,7 +32,8 @@ Each PATH is a model file or a directory with model files, which are checked
 together. Without a path, it is the current directory. A directory is the root
 of the names: `models/pumps/gear.scape` defines `pumps.gear` in `models`. A
 Verilog-A file, which ends in `.va`, is checked for itself; one that belongs to
-the models is given with `--verilog`.
+the models is given with `--verilog`. Files in digital Verilog, which end in
+`.v`, are checked together.
 
 What is found goes to standard output. Only errors lead to exit code 1.
 docs/command-line.md describes the JSON, docs/language/diagnostics.md the codes.
@@ -57,7 +58,8 @@ pub const VERILOG: Flag = Flag::list(
     "--verilog",
     "FILE",
     "a file in Verilog-A whose modules the models use as components, and which can\n\
-     use theirs; can be given several times",
+     use theirs, or another file of a program in digital Verilog; can be given\n\
+     several times",
 );
 
 /// Also an option of `run`, `realtime` and `generate`.
@@ -83,6 +85,7 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
         && files::is_verilog(program)
         && let Some(name) = [(&modules, "--verilog"), (&disciplines, "--discipline")]
             .iter()
+            .filter(|(_, name)| *name != "--verilog" || !files::is_digital(program))
             .find_map(|(given, name)| (!given.is_empty()).then_some(name))
     {
         return refuse(format!(
@@ -115,7 +118,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
             return refuse(format!("`--format` is `text` or `json`, not `{other}`"));
         }
     };
-    let (programs, others): (Vec<_>, Vec<_>) =
+    let (mut programs, others): (Vec<_>, Vec<_>) =
         arguments.free.iter().cloned().partition(|path| files::is_verilog(path.as_ref()));
     let scape = programs.is_empty() || !others.is_empty();
     let roots = if scape { files::roots(&others)? } else { Vec::new() };
@@ -126,8 +129,17 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let mut found = Vec::new();
     let mut names = arguments.texts("--model")?;
     let mut wanted = Vec::new();
-    for path in &programs {
+    let mut digital: Vec<_> =
+        programs.extract_if(.., |path| files::is_digital((*path).as_ref())).collect();
+    let checked = programs.len() + digital.len();
+    let first = (!digital.is_empty()).then(|| digital.remove(0));
+    for path in programs.iter().chain(&first) {
         let mut program = Project::open(path)?;
+        if program.is_digital() {
+            for more in &digital {
+                program.add_verilog(more)?;
+            }
+        }
         for library in arguments.texts("--library")? {
             program.add_library(library)?;
         }
@@ -156,7 +168,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         let text: String = found.iter().map(|message| readable(message) + "\n\n").collect();
         print(&text)?;
         let counts = [
-            count(paths.len() + programs.len() + modules.len(), "file"),
+            count(paths.len() + checked + modules.len(), "file"),
             count(errors, "error"),
             count(found.len() - errors, "warning or note"),
         ];
@@ -191,6 +203,12 @@ fn is_foreign(message: &Diagnostic, own: &BTreeSet<String>) -> bool {
 
 /// What is wrong with a component as a complete model.
 fn whole(project: &Project, name: &str) -> Vec<Diagnostic> {
+    if project.is_digital() {
+        return match project.digital(Some(name), &[]) {
+            Ok(model) => model.warnings().to_vec(),
+            Err(error) => error.messages().to_vec(),
+        };
+    }
     let model = match project.model(Some(name), &[]) {
         Ok(model) => model,
         Err(error) => return error.messages().to_vec(),

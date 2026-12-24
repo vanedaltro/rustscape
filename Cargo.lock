@@ -1003,6 +1003,7 @@ dependencies = [
  "rustscape-analysis",
  "rustscape-codegen-c",
  "rustscape-compile",
+ "rustscape-digital",
  "rustscape-ir",
  "rustscape-jit",
  "rustscape-lang",

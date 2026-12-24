@@ -17,16 +17,22 @@ pub fn roots(given: &[OsString]) -> Outcome<Vec<PathBuf>> {
     for path in &paths {
         if is_verilog(path) {
             let shown = path.display();
-            return refuse(format!("`{shown}` is not a model file in Scape, but in Verilog-A"));
+            return refuse(format!("`{shown}` is not a model file in Scape, but in Verilog"));
         }
         Project::open(path)?;
     }
     Ok(paths)
 }
 
-/// Whether a file is a program in Verilog-A, which includes what it needs.
+/// Whether a file is a program in Verilog-A or digital Verilog, which includes
+/// what it needs.
 pub fn is_verilog(path: &Path) -> bool {
-    path.extension().is_some_and(|ending| ending == "va")
+    path.extension().is_some_and(|ending| ending == "va") || is_digital(path)
+}
+
+/// Whether a file is a program in digital Verilog.
+pub fn is_digital(path: &Path) -> bool {
+    path.extension().is_some_and(|ending| ending == "v")
 }
 
 /// The model files among some paths, in the order of their names. Files in

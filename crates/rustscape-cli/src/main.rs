@@ -5,6 +5,7 @@
 
 mod arguments;
 mod check;
+mod digital;
 mod files;
 mod fmt;
 mod generate;

@@ -10,6 +10,9 @@
 //!   and be analysed,
 //! - [`Results`] are the recorded values, in a list for each variable.
 //!
+//! A project in digital Verilog gives a [`DigitalModel`] instead, which an event
+//! engine runs.
+//!
 //! Options have the names of the command line. Numbers without a unit are in SI
 //! units. `docs/bindings.md` describes what is the same in all languages.
 //!
@@ -137,6 +140,7 @@
 
 mod analysis;
 mod compiled;
+mod digital;
 mod error;
 mod functions;
 mod options;
@@ -150,6 +154,7 @@ pub use analysis::{
     RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace, SweepOptions, fit, logarithmic,
 };
 pub use compiled::{Channel, CompiledModel, Signature};
+pub use digital::DigitalModel;
 pub use error::{Error, Outcome, readable, severity};
 pub use functions::{HostFunction, InputFunction};
 pub use options::{CompileOptions, Options, input_derivative, method};
