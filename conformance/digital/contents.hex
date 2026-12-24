@@ -1,0 +1,4 @@
+01 A0 // the next address is 4
+@4 3x
+/* the
+last */ ff

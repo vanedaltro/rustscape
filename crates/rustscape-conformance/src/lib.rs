@@ -6,6 +6,7 @@
 
 pub mod clauses;
 pub mod compare;
+pub mod digital;
 pub mod engine;
 pub mod expr;
 pub mod manifest;

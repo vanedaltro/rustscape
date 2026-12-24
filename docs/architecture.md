@@ -6,6 +6,7 @@
 graph LR
   S[Scape and .ssc] --> E[Equation model]
   V[Verilog-A and AMS] --> E
+  G[Digital Verilog] --> D
   B[Rust builder] --> E
   P[SPICE] --> E
   E --> C[Compiler]
@@ -27,8 +28,8 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-compile` | Structural analysis and simplification | ir |
 | `rustscape-solve` | Initialisation, integration, events | compile |
 | `rustscape-lang` | Scape and `.ssc`; `model::Project` turns files into models | ir, units |
-| `rustscape-vams` | Verilog-A and Verilog-AMS | ir |
-| `rustscape-digital` | Digital event engine | ir, solve |
+| `rustscape-vams` | Verilog-A, Verilog-AMS and digital Verilog | units, ir, digital |
+| `rustscape-digital` | Digital event engine, waveform files | ir |
 | `rustscape-jit` | Native output | compile |
 | `rustscape-results` | Recorded results, export, run summary, energy accounts | units, ir, compile, solve |
 | `rustscape-analysis` | Operating points, sweeps, linearisation, noise, sensitivities, fitting | units, ir, compile, solve |
@@ -42,7 +43,9 @@ Every language meets at the equation model. Components from different languages 
 | `xtask` | Development checks (not published) | none |
 | `rustscape-capi`, `-python`, `-lua`, `-cli`, `-lsp`, `-pkg` | Interfaces and tools | facade |
 
-Front ends never depend on the solver, and the solver never depends on a language.
+Front ends never depend on the solver, and the solver never depends on a language. The front end for Verilog uses the digital engine to calculate constant functions, so both follow the same rules. The engine knows neither the solver nor a language; what couples it to a solver stands above both.
+
+[The digital engine](language/verilog.md#the-engine) has its interface.
 
 ## Main decisions
 
@@ -52,6 +55,7 @@ Front ends never depend on the solver, and the solver never depends on a languag
 | Canonical form | Fully implicit residual `F(t, y, y', z, p) = 0` | Both languages allow derivatives anywhere. |
 | High-index systems | Pantelides with dummy derivatives and run-time state selection | Keeps the original constraints, so there is no drift. |
 | Solver | Own BDF, trapezoidal and backward Euler, tested against closed forms and published reference solutions | Needs control over restarts, initialisation and fixed-cost steps. |
+| Digital events | Own engine with the regions of IEEE Std 1364, whole ticks as time, and a state that can be copied | Mixed-signal steps go back in time, which needs snapshots of all queues. |
 | Linear algebra | Own sparse LU behind a trait; `amd` crate for ordering | Measured against `faer` and KLU, see below. |
 | Execution | Bytecode always, Cranelift JIT as an option of a run | Bytecode works everywhere, and gives the JIT a reference. |
 | Foreign interfaces | C ABI for C and C++; PyO3 for Python; `mlua` for Lua | Stable where needed, idiomatic elsewhere. |

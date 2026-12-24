@@ -8,10 +8,12 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+rustscape-digital.workspace = true
 rustscape-ir.workspace = true
 rustscape-units.workspace = true
 
 [dev-dependencies]
+fst-reader.workspace = true
 proptest.workspace = true
 rustscape-analysis.workspace = true
 rustscape-compile.workspace = true

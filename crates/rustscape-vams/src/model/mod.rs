@@ -22,7 +22,7 @@ mod nature;
 mod net;
 mod paramset;
 mod procedure;
-mod session;
+pub(crate) mod session;
 mod statement;
 mod structure;
 mod system;
@@ -159,6 +159,16 @@ impl Program {
         (&self.tree, &self.input)
     }
 
+    /// What the steps after the parser share.
+    pub(crate) fn session(&self) -> Session<'_> {
+        Session::new(&self.tree, &self.settings, &self.input.simulator)
+    }
+
+    /// Whether the text itself has mistakes.
+    pub(crate) fn has_syntax_errors(&self) -> bool {
+        self.reports.has_errors()
+    }
+
     /// The syntax tree, which also turns a [`crate::Place`] into a file and
     /// line.
     #[must_use]
@@ -216,8 +226,12 @@ impl Program {
             return self.reports.clone().into_list();
         }
         with_stack(|| {
-            let session = Session::new(&self.tree, &self.settings, &self.input.simulator);
-            check(&session);
+            let session = self.session();
+            if self.is_digital() {
+                crate::digital::check(&session);
+            } else {
+                check(&session);
+            }
             let mut reports = self.reports.clone();
             reports.extend(session.into_reports().into_list());
             reports.into_list()

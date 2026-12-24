@@ -37,7 +37,11 @@ pub struct Project {
 }
 
 fn is_verilog(path: &Path) -> bool {
-    path.extension().is_some_and(|ending| ending == "va")
+    path.extension().is_some_and(|ending| ending == "va") || is_digital(path)
+}
+
+fn is_digital(path: &Path) -> bool {
+    path.extension().is_some_and(|ending| ending == "v")
 }
 
 fn unreadable(text: String) -> Error {
@@ -101,7 +105,7 @@ impl Project {
         let path = path.into();
         let others = !(self.paths.is_empty() && self.texts.is_empty() && self.modules.is_empty());
         if self.is_program() || is_verilog(&path) && others {
-            let text = "a program in Verilog-A is a project of its own";
+            let text = "a program in Verilog is a project of its own";
             return Err(Diagnostic::error("invalid-request", text)
                 .help("add it as Verilog-A to use its modules together with components")
                 .into());
@@ -131,19 +135,32 @@ impl Project {
 
     /// Adds a file in Verilog-A whose modules the components use, and which can
     /// use theirs. Libraries are also searched for the files that it includes.
+    /// To a program in digital Verilog, it adds another file of this language.
     ///
     /// # Errors
     ///
-    /// Fails if it cannot be opened or does not end in `.va`, or if the project
-    /// itself is a program in Verilog-A.
+    /// Fails if it cannot be opened or does not end in `.va`, or in `.v` for
+    /// digital Verilog, or if the project itself is a program in Verilog-A.
     pub fn add_verilog(&mut self, path: impl Into<PathBuf>) -> Outcome<()> {
         let path = path.into();
+        if self.is_digital() {
+            if !is_digital(&path) {
+                let shown = path.display();
+                return Err(unreadable(format!(
+                    "`{shown}` is not in digital Verilog; such files end in `.v`"
+                )));
+            }
+            open_verilog(&path)?;
+            self.modules.push(path);
+            self.forget();
+            return Ok(());
+        }
         if self.is_program() {
             let text = "a program in Verilog-A is a project of its own";
             let help = "a program includes the files that it needs";
             return Err(Diagnostic::error("invalid-request", text).help(help).into());
         }
-        if !is_verilog(&path) {
+        if !is_verilog(&path) || is_digital(&path) {
             let shown = path.display();
             return Err(unreadable(format!(
                 "`{shown}` is not in Verilog-A; such files end in `.va`"
@@ -168,19 +185,37 @@ impl Project {
         self.program = OnceLock::new();
     }
 
-    /// Whether the project is a program in Verilog-A.
+    /// Whether the project is a program in digital Verilog.
+    #[must_use]
+    pub fn is_digital(&self) -> bool {
+        self.paths.first().is_some_and(|path| is_digital(path))
+    }
+
+    /// Whether the project is a program in Verilog, digital or not.
     fn is_program(&self) -> bool {
         self.paths.first().is_some_and(|path| is_verilog(path))
     }
 
-    /// The program in Verilog-A, if the project is one.
-    fn program(&self) -> Option<&Arc<verilog::Program>> {
+    /// The program in Verilog, if the project is one.
+    pub(super) fn program(&self) -> Option<&Arc<verilog::Program>> {
         self.is_program()
             .then(|| self.program.get_or_init(|| Arc::new(self.program_files().parse())))
     }
 
+    /// Where a program finds data: here, next to its text and in the libraries.
+    pub(super) fn directories(&self) -> Vec<PathBuf> {
+        let mut result = vec![PathBuf::new()];
+        result.extend(self.paths.first().and_then(|path| path.parent()).map(Path::to_owned));
+        result.extend(self.libraries.iter().cloned());
+        result
+    }
+
     fn program_files(&self) -> verilog::Project {
-        self.with_directories(verilog::Project::new().file(&self.paths[0]))
+        let mut files = verilog::Project::new().file(&self.paths[0]);
+        if self.is_digital() {
+            files = self.modules.iter().fold(files, verilog::Project::file);
+        }
+        self.with_directories(files)
     }
 
     fn with_directories(&self, project: verilog::Project) -> verilog::Project {
@@ -247,8 +282,14 @@ impl Project {
     /// # Errors
     ///
     /// Fails if there is no such component, it has mistakes, or a value does not
-    /// fit.
+    /// fit, and for digital Verilog, which has no equations.
     pub fn model(&self, component: Option<&str>, overrides: &[(&str, &str)]) -> Outcome<Model> {
+        if self.is_digital() {
+            let text = "a program in digital Verilog has no equations";
+            return Err(Diagnostic::error("invalid-request", text)
+                .help("`rustscape run` or `Project::digital` runs it")
+                .into());
+        }
         let name = match component {
             Some(name) => name.to_owned(),
             None => self.only_component()?,

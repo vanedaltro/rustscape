@@ -229,7 +229,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `missing-end` | A block or condition has no end |
 | `missing-name` | An instance has no name |
 | `more-messages` | There are more messages than are shown; a note |
-| `needs-mixed-signal` | Only the digital part of the language has this, which release 0.7 will bring |
+| `needs-mixed-signal` | The analog and the digital part of the language cannot be used together yet; release 0.7 will bring it |
 | `no-direction` | A port has no direction |
 | `no-discipline` | A net has no discipline, so it has neither potential nor flow |
 | `no-domain` | A net that meets a component in Scape has a discipline without a domain |
@@ -259,9 +259,29 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `unknown-parameter` | A module has no parameter with this name that can be set |
 | `unknown-port` | A module has no port with this name |
 | `unreadable-file` | A file cannot be read |
-| `unsupported` | The language has this, but rustscape does not |
+| `unsupported` | The language has this, but rustscape does not; for digital Verilog, the message names the clause of the standard |
 | `unterminated` | A text or comment never ends |
 | `unused-override` | A `defparam` names no parameter |
 | `wrong-access` | A potential or flow is needed, or does not belong to these nets, or both are read of a branch without a contribution |
 | `wrong-arguments` | A call has too many, too few or unsuitable arguments |
 | `wrong-size` | Lists, arrays or buses do not have the same size |
+
+## Digital Verilog
+
+The front end for [digital Verilog](verilog.md) has the codes of Verilog-A, and these:
+
+| Code | Meaning |
+|---|---|
+| `never-runs` | A block waits for something that never changes; a warning |
+| `several-drivers` | A net of the kind `uwire` has more than one driver |
+
+Its engine can stop a run with these, some of which have the same name as one above:
+
+| Code | Meaning |
+|---|---|
+| `endless-loop` | Time does not go on: a loop has no delay, or signals change each other without an end |
+| `invalid-number` | A file for `$readmemh` or `$readmemb` has something that is no number |
+| `out-of-range` | An address in such a file, or in its task, does not belong to the memory |
+| `too-deep` | Tasks or functions call each other too deep |
+| `too-large` | A design needs more memory, events or processes than it may have |
+| `unreadable-file` | Such a file cannot be read |

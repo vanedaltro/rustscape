@@ -113,6 +113,7 @@ board-cases number="single":
 [group('check')]
 coverage:
     cargo run --locked --package rustscape-conformance -- --table conformance docs/language/verilog-a.md
+    cargo run --locked --package rustscape-conformance -- --table conformance docs/language/verilog.md
 
 # The first run fetches ngspice, OpenVAF and the models, under their own
 # licences, into a directory outside the repository, such as `~/models`.

@@ -189,7 +189,7 @@ impl Sources {
         let (file, line) = self.line(span.file, span.start);
         let start = source.lines[self.line_index(span.file, span.start)] as usize;
         let before = source.text.get(start..span.start as usize).unwrap_or_default();
-        let column = before.chars().filter(|c| *c != '\u{feff}').count() + 1;
+        let column = before.chars().count() - before.matches('\u{feff}').count() + 1;
         Origin::Source { file, line, column: to_u32(column) }
     }
 

@@ -18,6 +18,7 @@ jit = ["dep:rustscape-jit"]
 rustscape-analysis.workspace = true
 rustscape-codegen-c.workspace = true
 rustscape-compile.workspace = true
+rustscape-digital.workspace = true
 rustscape-ir.workspace = true
 rustscape-jit = { workspace = true, optional = true }
 rustscape-lang.workspace = true

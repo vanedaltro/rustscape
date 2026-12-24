@@ -72,6 +72,8 @@ pub struct Settings {
     /// The rise and fall time in seconds of transitions that give none, from
     /// `default_transition`.
     pub transition: Option<f64>,
+    /// What unconnected inputs are pulled to, from `unconnected_drive`.
+    pub unconnected: Option<bool>,
 }
 
 /// What a net without a declaration is.
@@ -80,8 +82,8 @@ pub enum ImplicitNets {
     /// An interconnection.
     #[default]
     Wire,
-    /// A net type of the digital language.
-    Digital,
+    /// A net type of the digital language, by its name.
+    Digital(&'static str),
     /// An error.
     Forbidden,
 }
@@ -141,6 +143,24 @@ struct Preprocessor<'i> {
     /// Tokens produced so far, also by replacements that leave nothing.
     work: usize,
     known: HashMap<PathBuf, Arc<str>>,
+    /// The reserved words of the present text without a directive.
+    edition: Edition,
+}
+
+/// Whether a text is a program in the digital language alone, by the ending of
+/// its name.
+pub(crate) fn is_digital(name: &str) -> bool {
+    let ending = std::path::Path::new(name).extension();
+    ending.is_some_and(|ending| ending.eq_ignore_ascii_case("v"))
+}
+
+fn edition(name: &str) -> Edition {
+    if is_digital(name) { Edition::Verilog2005 } else { Edition::Ams2023 }
+}
+
+/// Whether any edition reserves a word.
+pub(crate) fn is_reserved(word: &str) -> bool {
+    is_keyword(word, Edition::Ams2023)
 }
 
 /// Runs the preprocessor. It always succeeds; mistakes are in the reports.
@@ -158,14 +178,17 @@ pub(crate) fn preprocess(input: &Input) -> Preprocessed {
         element: false,
         work: 0,
         known: HashMap::new(),
+        edition: Edition::Ams2023,
     };
     preprocessor.predefine();
     for (name, text) in &input.texts {
+        preprocessor.edition = edition(name);
         preprocessor.open(name.as_str().into(), &text.as_str().into(), None);
         preprocessor.run();
     }
     for path in &input.files {
         if let Some((name, text)) = preprocessor.load(path, None) {
+            preprocessor.edition = edition(&name);
             preprocessor.open(name, &text, None);
             preprocessor.run();
         }
@@ -311,8 +334,7 @@ impl Preprocessor<'_> {
                 TokenKind::Space
             }
             TokenKind::Identifier => {
-                let edition =
-                    self.editions.last().map_or(Edition::Ams2023, |(_, edition)| *edition);
+                let edition = self.editions.last().map_or(self.edition, |(_, edition)| *edition);
                 let text = self.out.sources.text(token.span);
                 if is_keyword(text, edition) {
                     match text {

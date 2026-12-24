@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use rustscape_conformance::clauses;
+use rustscape_conformance::clauses::{self, Shown};
+use rustscape_conformance::digital;
 use rustscape_conformance::engine::{RustModels, TextModels, VerilogModels};
 use rustscape_conformance::manifest::{Case, Manifest};
 use rustscape_conformance::report::{Report, Status, describe};
@@ -102,19 +103,44 @@ fn published_suite_passes_and_covers_the_language() {
     assert_eq!(titles, rows);
 }
 
+/// Compares the list of clauses and the page with the cases.
+fn check_coverage(cases: &[Shown], list: &str, page: &str) {
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance");
+    let list = clauses::load(&suite.join(list)).unwrap();
+    let problems = clauses::problems(&list, cases);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let page = std::fs::read_to_string(suite.join("../docs/language").join(page)).unwrap();
+    let page = page.replace("\r\n", "\n");
+    let current = clauses::placed(&page, &clauses::table(&list, cases)).unwrap();
+    assert!(page == current, "the table is not current; run `just coverage`");
+}
+
 /// A case that fails is found by the test above, so one that exists is proof.
 #[test]
 fn the_coverage_of_the_manual_is_shown_by_cases_and_published() {
     let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance");
     let features = load_features(&suite.join("features.toml")).unwrap();
     let cases = load_cases(&suite.join("cases"), &features).unwrap();
-    let list = clauses::load(&suite.join("verilog-a.toml")).unwrap();
-    let problems = clauses::problems(&list, &cases);
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
-    let page = std::fs::read_to_string(suite.join("../docs/language/verilog-a.md")).unwrap();
-    let page = page.replace("\r\n", "\n");
-    let current = clauses::placed(&page, &clauses::table(&list, &cases)).unwrap();
-    assert!(page == current, "the table is not current; run `just coverage`");
+    let cases: Vec<Shown> = cases.iter().map(Shown::from).collect();
+    check_coverage(&cases, "verilog-a.toml", "verilog-a.md");
+}
+
+#[test]
+fn digital_programs_do_what_the_standard_says() {
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/digital");
+    let cases = digital::load(&suite).unwrap();
+    let failed: Vec<String> = cases
+        .iter()
+        .filter_map(|case| Some(format!("{}: {}", case.name, case.judge(&suite).err()?)))
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}
+
+#[test]
+fn the_coverage_of_digital_verilog_is_shown_by_cases_and_published() {
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/digital");
+    let cases: Vec<Shown> = digital::load(&suite).unwrap().iter().map(Shown::from).collect();
+    check_coverage(&cases, "verilog.toml", "verilog.md");
 }
 
 #[test]

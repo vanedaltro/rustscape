@@ -17,7 +17,7 @@ use rustscape_ir::Diagnostic;
 use super::MAX_NESTING;
 use super::kind::Kind;
 use super::tree::{Builder, Checkpoint, SyntaxTree};
-use crate::preprocess::Preprocessed;
+use crate::preprocess::{Preprocessed, is_reserved};
 use crate::report::{Reports, locate, shorten};
 use crate::source::{Sources, to_u32};
 use crate::token::{Expansions, Token, TokenKind};
@@ -97,15 +97,20 @@ impl<'t> Parser<'t> {
         self.tokens.get(self.position + distance).copied()
     }
 
-    /// The text of the next token; nothing at the end and for an escaped
-    /// name, which is never a word of the language.
+    /// The text of the next token; nothing at the end and for a name that only
+    /// looks like a word of the language: an escaped one, or a word that the
+    /// chosen edition does not reserve.
     fn text(&self) -> &'t str {
         self.text_at(0)
     }
 
     fn text_at(&self, distance: usize) -> &'t str {
         self.peek(distance)
-            .filter(|token| token.kind != TokenKind::EscapedIdentifier)
+            .filter(|token| match token.kind {
+                TokenKind::EscapedIdentifier => false,
+                TokenKind::Identifier => !is_reserved(token.text),
+                _ => true,
+            })
             .map_or("", |token| token.text)
     }
 
