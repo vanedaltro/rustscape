@@ -519,10 +519,16 @@ impl<'a> Lowering<'a> {
         Expr::new(ExprKind::Kept(id, unit, condition), self.present.clone())
     }
 
+    /// The same expression at the present place of the program. The builder
+    /// takes the place of the caller, which means nothing to the user.
+    fn placed_here(&self, expr: &Expr) -> Expr {
+        Expr::new(expr.kind().clone(), self.present.clone())
+    }
+
     fn with_unit(&mut self, value: Num, unit: &str) -> Expr {
         match self.read(value) {
-            Num::Known(value) if unit == "1" => Expr::from(value),
-            Num::Known(value) => Expr::quantity(value, unit),
+            Num::Known(value) if unit == "1" => self.placed_here(&Expr::from(value)),
+            Num::Known(value) => self.placed_here(&Expr::quantity(value, unit)),
             other => {
                 let id = self.id(other);
                 let unit = self.library.units.parse(unit).unwrap_or_else(|_| Unit::one());

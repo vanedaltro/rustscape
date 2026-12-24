@@ -202,3 +202,28 @@ fn an_event_cannot_leave_a_block_around_it() {
     run.advance(2e-3).unwrap();
     close(&run, "x", 1.0, 0.0);
 }
+
+/// What the summary of a run lists shows the program, not the source of the
+/// simulator.
+#[test]
+fn causes_of_events_show_their_line() {
+    let mut run = started(
+        "module top; electrical a, b, gnd; ground gnd; (* desc = \"\" *) integer n;
+           analog begin
+             V(a, gnd) <+ sin(2 * `M_PI * 1000 * $abstime - 0.5);
+             @(cross(V(a) - 0.1, +1)) n = n + 1;
+             @(above(V(a) - 0.2)) n = n + 1;
+             @(timer(0.1m)) n = n + 1;
+             @(cross(V(a) - 0.3) or timer(0.2m, 1m)) n = n + 1;
+             I(b, gnd) <+ V(b, gnd) - 1;
+             if (V(a) > 0.4) V(b, gnd) <+ 0;
+           end endmodule",
+    );
+    run.advance(2e-3).unwrap();
+    let sources = run.event_sources();
+    assert!(sources.len() >= 4, "{sources:?}");
+    for source in sources {
+        let rustscape_ir::Origin::Source { file, .. } = &source.origin else { continue };
+        assert_eq!(&**file, "test.va", "{}", source.description);
+    }
+}

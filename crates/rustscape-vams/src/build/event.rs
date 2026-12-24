@@ -254,6 +254,7 @@ impl<'a> Lowering<'a> {
         let crossing = Crossing::of(&self.watched_expr(value));
         // The direction replaces all conditions before it.
         let mut crossing = self.directed(crossing, direction);
+        crossing.above = self.placed_here(&crossing.above);
         if let Some(time) = self.optional(frame, arguments, time)? {
             crossing = crossing.within(&self.seconds(time));
         }

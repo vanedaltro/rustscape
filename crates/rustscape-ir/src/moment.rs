@@ -102,6 +102,7 @@ impl Crossing<Expr> {
     #[track_caller]
     pub fn or_above_at_start(self) -> Trigger<Expr> {
         let first = self.above.combine(BinaryOp::And, &self.rising);
+        let first = Expr::new(first.kind().clone(), self.above.origin().clone());
         let crossing = Self { falling: constant(false), from_zero: true, ..self };
         Trigger::Any(vec![
             Trigger::While(Box::new(Trigger::Start), first),
