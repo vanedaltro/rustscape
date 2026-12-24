@@ -167,3 +167,9 @@ These occur while a model is simulated, and name the time.
 | `not-in-memory` | Values were asked for without a copy, but older ones have moved to a file |
 | `nothing-to-record` | The patterns leave no variable to record |
 | `unwritable` | Results cannot be written |
+
+## Other languages
+
+| Code | Meaning |
+|---|---|
+| `invalid-argument` | A function of a binding was called with a wrong type, object or name of an option |
