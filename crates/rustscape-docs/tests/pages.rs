@@ -290,6 +290,20 @@ fn examples_with_other_results_are_errors() {
 }
 
 #[test]
+fn examples_with_one_title_have_links_of_their_own() {
+    let place = Place::new();
+    let kettle = FILES.iter().find(|(name, _)| *name == "examples/kettle.scape").unwrap().1;
+    place.write("examples/pot.scape", &kettle.replace("component kettle", "component pot"));
+    let pages = place.pages();
+    assert!(!pages.has_errors(), "{:?}", pages.messages);
+    let page = text(&pages, "README.md");
+    // The second heading with one text has a number, as on GitHub.
+    for link in ["(examples.md#a-plate-alone)", "(examples.md#a-plate-alone-1)"] {
+        assert_eq!(page.matches(link).count(), 1, "{page}");
+    }
+}
+
+#[test]
 fn missing_descriptions_are_warnings() {
     let place = Place::new();
     place.replace("models/heaters/plate.scape", "   % Electrical power", "");

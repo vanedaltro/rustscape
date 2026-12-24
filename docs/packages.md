@@ -26,7 +26,7 @@ pumps 1.2.0 (new) from path ../pumps
 
 From now on, all models of the project can use it, as in `valve = pumps.valve;`. `rustscape run . lab.bench` finds the models of the project and those of its packages.
 
-`install` writes `rustscape.lock` with the exact versions, their sources and checksums. Keep this file with your project: everybody who installs with it gets the same packages. The directory `.rustscape` has the installed copies. It can be deleted at any time and does not belong in a repository.
+`install` writes `rustscape.lock` with the exact versions, their sources and checksums. Keep this file with your project: everybody who installs with it gets the same packages. The directory `.rustscape` has the installed copies. It can be deleted at any time and does not belong in a repository. A store of `git` in it that rustscape did not make is deleted, because it could start programs.
 
 | Command | Does |
 |---|---|
@@ -113,7 +113,7 @@ component half
 % Expect: valve.flow = 0.0015 m^3/s
 ```
 
-Every link in the package is checked and every example is run. If a link leads nowhere or an example gives another result, `rustscape doc` fails and writes nothing. Links to the web are only listed. `rustscape doc --check` writes nothing and fails if the pages are not those of the current source, which suits automatic checks.
+Every link in the package is checked and every example is run. If a link leads nowhere or an example gives another result, `rustscape doc` fails and writes nothing. Links to the web are only listed. `rustscape doc --check` writes nothing and fails if the pages are not those of the current source, which suits automatic checks. This includes pages about something that the package does not have any more; `rustscape doc` names them, and you delete them.
 
 ## Diagrams
 
@@ -121,7 +121,7 @@ Every link in the package is checked and every example is run. If a link leads n
 rustscape diagram . lab.bench -o bench.svg
 ```
 
-This draws the parts of a component and their connections, with a colour for each domain. Parts that consist of others are closed boxes; `--levels 2` opens them once.
+This draws the parts of a component and their connections, with a colour for each domain. Parts that consist of others are closed boxes; `--levels 2` opens them once. A picture with several levels can have 20,000 parts.
 
 Parts are placed by their connections. If you know better, end the comment behind a part with its column and row:
 

@@ -37,6 +37,10 @@ const STIFF: [f64; 4] = [1e-2, 1e-4, 1e-6, 1e-8];
 /// typical sizes. One place is not enough if the errors have several minima.
 const BEGINS: [f64; 7] = [0.0, 1.0, -1.0, 10.0, -10.0, 100.0, -100.0];
 
+/// What part of an initial value is nothing: the equations give way a little, so
+/// that a closest value of zero is not exactly zero.
+const NOTHING: f64 = 1e-7;
+
 /// How many equations or values a message shows.
 const SHOWN: usize = 12;
 
@@ -144,6 +148,20 @@ struct Whole {
     symbols: usize,
     /// Initial values of high priority, by column.
     targets: Vec<(usize, SymbolId, f64)>,
+}
+
+impl Whole {
+    /// The equations, without those that were differentiated, that each symbol
+    /// is in.
+    fn users(&self) -> BTreeMap<usize, Vec<usize>> {
+        let mut users: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (k, row) in self.rows.iter().enumerate().filter(|(_, row)| row.order == 0) {
+            for symbol in symbols_in(&self.graph, row.root) {
+                users.entry(symbol).or_default().push(k);
+            }
+        }
+        users
+    }
 }
 
 fn listed(names: &[String]) -> String {
@@ -476,6 +494,7 @@ impl Simulator {
         let balance = closest.balance();
         let mut covered = BTreeSet::new();
         let mut causes = Vec::new();
+        let mut users = None;
         for k in (0..whole.targets.len()).filter(|k| is_missed(*k)) {
             if covered.contains(&(own + k)) {
                 continue;
@@ -484,15 +503,46 @@ impl Simulator {
             covered.extend(rows.iter().copied());
             let targets = rows.iter().filter_map(|row| row.checked_sub(own)).map(|k| {
                 let (_, id, wanted) = whole.targets[k];
-                let closest = closest.values[id.index()];
+                let mut closest = closest.values[id.index()];
+                if held.is_empty() && closest.abs() < NOTHING * wanted.abs() {
+                    closest = 0.0;
+                }
                 let origin = self.declared(system, id);
                 MissedTarget { name: system.name(id), wanted, closest, origin }
             });
             let targets = targets.collect();
-            let equations = self.linking(whole, rows.iter().filter(|row| **row < own), system);
+            let mut linked: Vec<usize> = rows.iter().copied().filter(|row| *row < own).collect();
+            if linked.is_empty() && held.is_empty() {
+                let users = users.get_or_insert_with(|| whole.users());
+                linked = self.edges(whole, context, &closest.values, whole.targets[k], users);
+            }
+            let equations = self.linking(whole, linked.iter(), system);
             causes.push(self.target_cause(targets, equations, limits(whole, &held, system)));
         }
         Ok(causes)
+    }
+
+    /// The equations that keep a variable from its initial value although
+    /// nothing pulls at it: they have no value beyond the closest point, such as
+    /// a square root, or are others there.
+    fn edges(
+        &self,
+        whole: &Whole,
+        context: &Context,
+        closest: &[f64],
+        (_, id, wanted): (usize, SymbolId, f64),
+        users: &BTreeMap<usize, Vec<usize>>,
+    ) -> Vec<usize> {
+        let using = users.get(&id.index()).cloned().unwrap_or_default();
+        let roots: Vec<ExprId> = using.iter().map(|k| whole.rows[*k].root).collect();
+        let parameters = self.state.parameters.len();
+        let tape = crate::tape::Tape::new(&whole.graph, &roots, whole.symbols, parameters, &[]);
+        let mut there = closest.to_vec();
+        there[id.index()] = wanted;
+        let results = context.run(&tape, &there);
+        let has_value: Vec<bool> = (0..roots.len()).map(|k| results[k].is_finite()).collect();
+        let all = has_value.iter().all(|has| *has);
+        using.into_iter().zip(has_value).filter(|(_, has)| all || !has).map(|(k, _)| k).collect()
     }
 
     /// Finds equations that contradict each other at the closest point.

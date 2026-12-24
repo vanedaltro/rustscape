@@ -209,7 +209,7 @@ These occur while a model is simulated, and name the time.
 | `invalid-manifest` | `rustscape.toml` has a mistake, or belongs to another package than expected |
 | `needs-network` | A package has to be fetched, but the network was not allowed |
 | `no-version` | No version of a package is in the range that is needed |
-| `not-drawable` | A component has no diagram, for example because it has mistakes |
+| `not-drawable` | A component has no diagram, for example because it has mistakes or the picture would have too many parts |
 | `not-installed` | A package that the project needs is not there yet |
 | `outdated-lock` | `rustscape.lock` does not suit `rustscape.toml` any more |
 | `refused-content` | A package has something that is not allowed, such as a link, or a path that leads out of it |

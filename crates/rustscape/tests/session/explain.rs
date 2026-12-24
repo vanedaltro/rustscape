@@ -158,6 +158,72 @@ end",
     near(cause.targets[0].closest, 3.0);
 }
 
+/// Nothing pulls at `x` where the root ends, but `x` has no bounds.
+#[test]
+fn a_value_for_which_an_equation_is_undefined() {
+    let text = "component broken
+  variables
+    x = {value = -4, priority = priority.high};
+    y = 1;
+  end
+  equations
+    y == sqrt(x);
+    der(x) == {1, '1/s'};
+  end
+end";
+    let cause = cause(text, StartProblem::Targets);
+    assert_eq!((targets(&cause), equations(&cause)), (vec!["x"], vec!["y = sqrt(x)"]));
+    assert_eq!(cause.limited, Vec::<String>::new());
+    let text = readable(&cause.message);
+    assert!(text.contains("because the equations ask for 0\n"), "{text}");
+}
+
+/// Above 0.5 A, `x` would have to be 4 A, which its bound does not allow.
+#[test]
+fn a_value_in_a_branch_that_cannot_hold() {
+    let cause = cause(
+        "component broken
+  variables
+    i = {value = {1, 'A'}, priority = priority.high};
+    x = {value = {2, 'A'}, imax = {3, 'A'}};
+  end
+  equations
+    if i > {0.5, 'A'}
+      x == {4, 'A'};
+    else
+      x == {1, 'A'};
+    end
+    der(i) == {0, 'A/s'};
+  end
+end",
+        StartProblem::Targets,
+    );
+    assert_eq!((targets(&cause), cause.equations.len()), (vec!["i"], 1));
+    let text = readable(&cause.message);
+    assert!(text.contains("because the equations ask for 0.5 A"), "{text}");
+}
+
+/// The closest values are exactly zero, whatever rounding makes of them.
+#[test]
+fn closest_values_of_zero_are_written_as_zero() {
+    let cause = cause(
+        "component broken
+  variables
+    a = {value = {1, 'm'}, priority = priority.high};
+    b = {value = {1, 'm'}, priority = priority.high};
+  end
+  equations
+    a + b == {0, 'm'};
+    der(a) == {0, 'm/s'};
+  end
+end",
+        StartProblem::Targets,
+    );
+    assert_eq!(targets(&cause), ["a", "b"]);
+    let text = readable(&cause.message);
+    assert!(text.contains("`a` should be 1 m; the closest is 0 m"), "{text}");
+}
+
 #[test]
 fn an_equation_that_never_holds() {
     let cause = cause(

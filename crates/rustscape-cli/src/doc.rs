@@ -71,13 +71,15 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         return Ok(Verdict::Bad);
     }
     let changed = changed(&pages, &output);
+    let left = left_over(&pages, &output);
     if arguments.has("--check") {
         let mut text = String::new();
-        for path in &changed {
+        for path in changed.iter().chain(&left) {
             let _ = writeln!(text, "{}", path.display());
         }
         print(&text)?;
-        return Ok(if changed.is_empty() { Verdict::Good } else { Verdict::Bad });
+        let current = changed.is_empty() && left.is_empty();
+        return Ok(if current { Verdict::Good } else { Verdict::Bad });
     }
     for (name, content) in &pages.files {
         write(&output.join(name), content)?;
@@ -88,6 +90,12 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         output.display(),
         changed.len()
     ))?;
+    if !left.is_empty() {
+        complain("pages about something that the package does not have any more; delete them:");
+        for path in &left {
+            complain(&format!("  {}", path.display()));
+        }
+    }
     Ok(Verdict::Good)
 }
 
@@ -97,6 +105,22 @@ fn changed(pages: &Pages, output: &Path) -> Vec<PathBuf> {
     let differs =
         |(path, content): &(PathBuf, &Vec<u8>)| std::fs::read(path).ok().as_ref() != Some(*content);
     files.filter(differs).map(|(path, _)| path).collect()
+}
+
+/// Pages of an earlier version that the package does not have any more.
+fn left_over(pages: &Pages, output: &Path) -> Vec<PathBuf> {
+    let made = |path: &Path| {
+        let name = path.file_name().and_then(|name| name.to_str());
+        path.extension().is_some_and(|ending| ending == "md")
+            && name.is_some_and(|name| !pages.files.contains_key(name))
+            && std::fs::read(path)
+                .is_ok_and(|text| text.starts_with(b"<!-- Made by `rustscape doc`"))
+    };
+    let entries = std::fs::read_dir(output).into_iter().flatten().flatten();
+    let mut found: Vec<PathBuf> =
+        entries.map(|entry| entry.path()).filter(|path| made(path)).collect();
+    found.sort();
+    found
 }
 
 fn write(path: &Path, content: &[u8]) -> Outcome<()> {

@@ -62,16 +62,54 @@ impl Pages {
     }
 }
 
-/// Keeps characters of plain text from being read as marks.
+/// Keeps characters of plain text from being read as marks. Code between
+/// backticks stays as it is, because nothing in it is a mark.
 fn plain(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
-    for letter in text.chars() {
+    let mut rest = text;
+    while let Some(letter) = rest.chars().next() {
+        let marks = rest.len() - rest.trim_start_matches('`').len();
+        if marks > 0 {
+            let end = code_end(rest, marks).unwrap_or(marks);
+            // A table ends its cells even in code.
+            result.push_str(&rest[..end].replace('|', "\\|"));
+            rest = &rest[end..];
+            continue;
+        }
         if matches!(letter, '*' | '_' | '<' | '>' | '|' | '[' | ']' | '\\' | '#') {
             result.push('\\');
         }
         result.push(letter);
+        rest = &rest[letter.len_utf8()..];
     }
     result
+}
+
+/// Where code ends that begins with a number of backticks: after as many of
+/// them.
+fn code_end(text: &str, marks: usize) -> Option<usize> {
+    let mut at = marks;
+    while let Some(next) = text[at..].find('`') {
+        let start = at + next;
+        let count = text[start..].len() - text[start..].trim_start_matches('`').len();
+        at = start + count;
+        if count == marks {
+            return Some(at);
+        }
+    }
+    None
+}
+
+/// The names of headings with these titles on one page.
+fn anchors<'t>(titles: impl Iterator<Item = &'t str>) -> Vec<String> {
+    let mut count: BTreeMap<String, usize> = BTreeMap::new();
+    let number = |title| {
+        let name = anchor(title);
+        let count = count.entry(name.clone()).or_insert(0);
+        *count += 1;
+        if *count == 1 { name } else { format!("{name}-{}", *count - 1) }
+    };
+    titles.map(number).collect()
 }
 
 /// Text as code, also within a table.
@@ -522,9 +560,9 @@ impl Package {
         }
         if !examples.is_empty() {
             page.push_str("\n## [Examples](examples.md)\n\n");
-            for example in examples {
-                let title = &example.title;
-                let _ = writeln!(page, "- [{}](examples.md#{})", plain(title), anchor(title));
+            let places = anchors(examples.iter().map(|example| &*example.title));
+            for (example, place) in examples.iter().zip(places) {
+                let _ = writeln!(page, "- [{}](examples.md#{place})", plain(&example.title));
             }
         }
         page
@@ -570,6 +608,8 @@ mod tests {
     #[test]
     fn marks_in_plain_text_are_kept() {
         assert_eq!(plain("i_s*2 < |v|"), "i\\_s\\*2 \\< \\|v\\|");
+        assert_eq!(plain("a_b `op_amp` ``c`_d`` e_f"), "a\\_b `op_amp` ``c`_d`` e\\_f");
+        assert_eq!(plain("`a|b` `open_"), "`a\\|b` `open\\_");
         assert_eq!(code("a|b"), "`a\\|b`");
         assert_eq!(code("[1, ...\n   2]"), "`[1, ... 2]`");
     }

@@ -269,6 +269,25 @@ fn a_part_is_closed_unless_more_levels_are_wanted() {
     assert!(open.svg().contains(">second<"));
 }
 
+/// Each level has twice the parts of the one below it.
+#[test]
+fn a_picture_with_too_many_parts_is_refused() {
+    let mut project = Project::new().source("l0.scape", "component l0\nend");
+    for level in 1..=40 {
+        let text = format!(
+            "component l{level}\n components\n  a = l{0};\n  b = l{0};\n end\nend",
+            level - 1
+        );
+        project = project.source(format!("l{level}.scape"), text);
+    }
+    assert_eq!(Diagram::new(&project, "l40", &[], 1).unwrap().blocks.len(), 2);
+    assert!(Diagram::new(&project, "l40", &[], 5).unwrap().svg().contains(">l35<"));
+    // 2 + 4 + ... + 2^40 parts.
+    let error = Diagram::new(&project, "l40", &[], usize::MAX).unwrap_err();
+    assert_eq!(error[0].code.as_deref(), Some("not-drawable"));
+    assert!(error[0].message.contains("2199023255550 parts"), "{}", error[0]);
+}
+
 /// Every model of the library is drawn without wires on top of each other.
 #[test]
 fn no_drawing_is_ambiguous() {

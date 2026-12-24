@@ -8,6 +8,9 @@ mod svg;
 use rustscape_ir::Diagnostic;
 use rustscape_lang::model::Project;
 
+/// The most parts in a picture with several levels.
+const MOST_PARTS: usize = 20_000;
+
 /// What a wire carries.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Carrier {
@@ -108,7 +111,7 @@ impl Diagram {
     /// # Errors
     ///
     /// Returns the mistakes in the component, or one error if there is no such
-    /// component.
+    /// component or a picture with so many levels would have too many parts.
     pub fn new(
         project: &Project,
         name: &str,
@@ -120,6 +123,17 @@ impl Diagram {
             let help = "ask for the diagram of a component that contains it";
             vec![Diagnostic::error("not-drawable", text).help(help)]
         })?;
+        if levels > 1 {
+            // A few components within each other can stand for billions of parts.
+            let count = network::count(&built.library, built.component, levels);
+            if count > MOST_PARTS {
+                let text = format!("a picture of `{name}` would show {count} parts");
+                let help = format!(
+                    "show fewer levels, or draw one of its parts; {MOST_PARTS} parts are possible"
+                );
+                return Err(vec![Diagnostic::error("not-drawable", text).help(help)]);
+            }
+        }
         Ok(network::diagram(project, &built.library, built.component, levels.max(1)))
     }
 

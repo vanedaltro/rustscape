@@ -161,6 +161,20 @@ fn pages_follow_the_source() {
         "{page}"
     );
 
+    // A page about something that is gone is not up to date.
+    place.write(
+        "pumps/models/pumps/old/ring.scape",
+        VALVE.replace("component valve", "component ring"),
+    );
+    place.run(&["doc", "pumps"]).with(0);
+    std::fs::remove_dir_all(place.0.join("pumps/models/pumps/old")).unwrap();
+    let left = place.run(&["doc", "pumps"]).with(0);
+    assert!(left.errors.contains("pumps.old.md"), "{left:?}");
+    let stale = place.run(&["doc", "pumps", "--check"]).with(1);
+    assert!(stale.output.trim_end().ends_with("pumps.old.md"), "{stale:?}");
+    std::fs::remove_file(place.0.join("pumps/reference/pumps.old.md")).unwrap();
+    place.run(&["doc", "pumps", "--check"]).with(0);
+
     // A broken link is an error, and the pages stay as they are.
     let broken = VALVE.replace("% Lets a flow", "% See [more](missing.md). Lets a flow");
     place.write("pumps/models/pumps/valve.scape", broken);

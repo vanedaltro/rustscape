@@ -104,6 +104,29 @@ fn variable(
     }
 }
 
+/// The number of parts in a picture with some levels.
+pub fn count(library: &Library, id: ComponentId, levels: usize) -> usize {
+    fn below(
+        library: &Library,
+        id: ComponentId,
+        levels: usize,
+        known: &mut BTreeMap<(usize, usize), usize>,
+    ) -> usize {
+        if let Some(count) = known.get(&(id.index(), levels)) {
+            return *count;
+        }
+        let mut count = 0_usize;
+        for child in &library.component(id).children {
+            let inside =
+                if levels > 1 { below(library, child.component, levels - 1, known) } else { 0 };
+            count = count.saturating_add(1).saturating_add(inside);
+        }
+        known.insert((id.index(), levels), count);
+        count
+    }
+    below(library, id, levels, &mut BTreeMap::new())
+}
+
 pub fn diagram(project: &Project, library: &Library, id: ComponentId, levels: usize) -> Diagram {
     let component = library.component(id);
     let hints = Hints::new(project, &component.name);
