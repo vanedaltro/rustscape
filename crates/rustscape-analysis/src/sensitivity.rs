@@ -84,9 +84,11 @@ pub fn sensitivities(
     }
     let own = Request { experiment, outputs, parameters, times };
     let runtime = model.runtime();
-    let remembers = !runtime.delays.is_empty() || !runtime.ramps.is_empty();
-    let (values, slopes, warnings) =
-        if remembers || !runtime.slews.is_empty() { own.compare_runs()? } else { own.follow()? };
+    let remembers = !runtime.delays.is_empty()
+        || !runtime.ramps.is_empty()
+        || !runtime.slews.is_empty()
+        || experiment.prepare.is_some();
+    let (values, slopes, warnings) = if remembers { own.compare_runs()? } else { own.follow()? };
     let output = |name: &&str| output_channel(experiment, name).map_err(|error| vec![error]);
     Ok(Sensitivities {
         times: times.to_vec(),
@@ -221,8 +223,10 @@ impl Request<'_> {
             }
         }
         warnings.push(
-            warning("sensitivities of this model come from pairs of slightly different runs")
-                .help("it has delays, ramps or rate limits, whose memory is not differentiated"),
+            warning("sensitivities of this model come from pairs of slightly different runs").help(
+                "it has delays, ramps, rate limits or simulation units, whose memory is not \
+                     differentiated",
+            ),
         );
         Ok((values, slopes, warnings))
     }

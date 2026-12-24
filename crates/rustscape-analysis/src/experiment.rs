@@ -28,7 +28,14 @@ pub struct Experiment {
     /// Values of adjustable parameters and inputs that differ from those in the
     /// model.
     pub values: Vec<(String, f64)>,
+    /// Is called for every new run, to supply what each needs for itself, such
+    /// as a [`Companion`](rustscape_solve::Companion). Such things have a memory
+    /// that is not in the equations, so sensitivities come from pairs of runs.
+    pub prepare: Option<Prepare>,
 }
+
+/// Completes a run that has not started yet.
+pub type Prepare = Arc<dyn Fn(&mut Simulator) -> Outcome<()> + Send + Sync>;
 
 /// Changes an adjustable parameter or an input.
 pub(crate) fn set(run: &mut Simulator, name: &str, value: f64) -> Result<(), Diagnostic> {
@@ -67,6 +74,7 @@ impl Experiment {
             hosts: None,
             inputs: Vec::new(),
             values: Vec::new(),
+            prepare: None,
         }
     }
 
@@ -128,6 +136,9 @@ impl Experiment {
         }
         for (name, value) in &self.values {
             set(&mut run, name, *value).map_err(|error| vec![error])?;
+        }
+        if let Some(prepare) = &self.prepare {
+            prepare(&mut run)?;
         }
         Ok(run)
     }

@@ -5,6 +5,7 @@
 //! share one compiled model, also on different threads.
 
 mod buffer;
+mod companion;
 mod complex;
 mod constrained;
 mod count;
@@ -28,6 +29,7 @@ pub mod tape;
 mod trace;
 mod trim;
 
+pub use companion::{Companion, Failure, Place, Read};
 pub use complex::Complex;
 pub use count::{EventSource, RunStatistics};
 pub use host::{HostFunctions, InputFunction, TimeFunction};

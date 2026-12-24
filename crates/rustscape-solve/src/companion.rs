@@ -1,0 +1,123 @@
+//! Things outside of the equations that move along with a run.
+//!
+//! Host functions must give the same results for the same arguments. A
+//! simulation unit of another tool has a state of its own, which moves with
+//! time. A [`Companion`] stands between the two: it turns such a thing into
+//! functions, and the solver tells it what cannot be seen from their arguments:
+//! which steps count, and when a run goes back.
+
+use std::any::Any;
+use std::fmt;
+use std::sync::Arc;
+
+use rustscape_ir::{Diagnostic, HostError};
+
+use crate::simulator::{Outcome, Simulator};
+
+/// Where a companion was at some moment. Only the companion knows what it is.
+pub type Place = Arc<dyn Any + Send + Sync>;
+
+/// Gives the present value of a variable by its name, or not a number if there
+/// is none.
+pub type Read<'a> = &'a dyn Fn(&str) -> f64;
+
+/// Something outside of the equations that moves along with one run.
+///
+/// Its functions are called as host functions; see [`Simulator::set_companion`].
+/// Every simulator needs a companion of its own.
+pub trait Companion: Send + Sync {
+    /// A run begins. What was known about an earlier one is not needed any more.
+    fn begin(&self);
+
+    /// The present place, to which the run may return. This is called before
+    /// every step and must be cheap.
+    fn mark(&self) -> Place;
+
+    /// Returns to a place, which may be one of another companion for the same
+    /// model.
+    ///
+    /// # Errors
+    ///
+    /// Fails if that is not possible.
+    fn rewind(&self, place: &Place) -> Result<(), Diagnostic>;
+
+    /// The time, after the present one, that no step may pass.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the run cannot go on.
+    fn horizon(&self, time: f64, read: Read<'_>) -> Result<f64, Diagnostic>;
+
+    /// A step was completed and `read` gives the values at its end. Returns
+    /// whether conditions must be looked at again, because something happens
+    /// at this time that nothing else shows.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the run cannot go on.
+    fn accept(&self, time: f64, read: Read<'_>) -> Result<bool, Diagnostic>;
+}
+
+/// A complete message from a host function. The solver reports it as it is,
+/// instead of naming the function.
+#[derive(Debug, Clone)]
+pub struct Failure(pub Diagnostic);
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::error::Error for Failure {}
+
+impl Failure {
+    /// The message inside of an error of a host function, if there is one.
+    pub(crate) fn within(error: &HostError) -> Option<Diagnostic> {
+        error.value::<Self>().map(|own| own.0.clone())
+    }
+}
+
+impl Simulator {
+    /// Lets something move along with the run. The host functions that belong
+    /// to it are set with [`Simulator::set_host_functions`].
+    ///
+    /// Snapshots contain its place. Going back to one can fail if the companion
+    /// cannot go back.
+    pub fn set_companion(&mut self, companion: Arc<dyn Companion>) {
+        self.companion = Some(companion);
+        self.state.disturbed |= self.state.started;
+    }
+
+    /// Calls the companion with a function that reads variables.
+    fn with_companion<T>(
+        &self,
+        otherwise: T,
+        ask: impl FnOnce(&dyn Companion, Read<'_>) -> Result<T, Diagnostic>,
+    ) -> Outcome<T> {
+        let Some(companion) = &self.companion else { return Ok(otherwise) };
+        let read = |name: &str| self.value(name).unwrap_or(f64::NAN);
+        ask(&**companion, &read).map_err(|error| vec![error])
+    }
+
+    pub(crate) fn companion_place(&self) -> Option<Place> {
+        self.companion.as_ref().map(|companion| companion.mark())
+    }
+
+    pub(crate) fn companion_returns(&self, place: Option<&Place>) -> Outcome<()> {
+        match (&self.companion, place) {
+            (Some(companion), Some(place)) => companion.rewind(place).map_err(|error| vec![error]),
+            _ => Ok(()),
+        }
+    }
+
+    pub(crate) fn companion_horizon(&self) -> Outcome<f64> {
+        let now = self.state.time;
+        self.with_companion(f64::INFINITY, |companion, read| companion.horizon(now, read))
+    }
+
+    pub(crate) fn companion_accepts(&self) -> Outcome<bool> {
+        let now = self.state.time;
+        self.with_companion(false, |companion, read| companion.accept(now, read))
+    }
+}

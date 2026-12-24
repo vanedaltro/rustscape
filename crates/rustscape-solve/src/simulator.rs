@@ -15,6 +15,7 @@ use rustscape_compile::{CompiledModel, Mode, Point, Selection, SymbolId, SymbolK
 use rustscape_ir::{Diagnostic, ExprId, Priority};
 
 use crate::buffer::{Buffer, Mark};
+use crate::companion::{Companion, Place};
 use crate::constrained::{Constrained, Goal};
 use crate::count::Counts;
 use crate::delay::{Cursor, Delays, Overshoot, REPEATS};
@@ -196,6 +197,7 @@ pub struct Snapshot {
     series: Arc<()>,
     /// What sensitivities were followed.
     followed: Vec<String>,
+    place: Option<Place>,
 }
 
 /// Runs a compiled model.
@@ -206,6 +208,7 @@ pub struct Simulator {
     pub(crate) model: Arc<CompiledModel>,
     pub(crate) settings: Settings,
     host: Option<Caller>,
+    pub(crate) companion: Option<Arc<dyn Companion>>,
     /// What went wrong in the host program.
     pub(crate) faults: Arc<Faults>,
     names: HashMap<String, SymbolId>,
@@ -320,6 +323,7 @@ impl Simulator {
             recent: VecDeque::new(),
             settings,
             host: None,
+            companion: None,
             faults: Arc::default(),
             names,
             given_starts: HashMap::new(),
@@ -540,6 +544,7 @@ impl Simulator {
             recording,
             series: Arc::clone(&self.series),
             followed: self.followed(),
+            place: self.companion_place(),
         }
     }
 
@@ -548,7 +553,8 @@ impl Simulator {
     ///
     /// # Errors
     ///
-    /// Fails if the snapshot belongs to another model.
+    /// Fails if the snapshot belongs to another model, or a companion cannot go
+    /// back.
     pub fn restore(&mut self, snapshot: &Snapshot) -> Outcome<()> {
         if !Arc::ptr_eq(&self.model, &snapshot.model) {
             return Err(vec![Diagnostic::error(
@@ -565,6 +571,7 @@ impl Simulator {
         if let Some(system) = &snapshot.state.system {
             self.prepare(system)?;
         }
+        self.companion_returns(snapshot.place.as_ref())?;
         let totals = self.state.totals.len();
         self.state = snapshot.state.clone();
         self.delays.buffers.clone_from(&snapshot.past);
@@ -831,6 +838,9 @@ impl Simulator {
             let names: Vec<&str> = model.model().hosts.iter().map(|h| h.name.as_str()).collect();
             let text = format!("this model needs host functions: {}", names.join(", "));
             return Err(vec![Diagnostic::error("missing-host-function", text)]);
+        }
+        if let Some(companion) = &self.companion {
+            companion.begin();
         }
         self.state.started = false;
         self.state.totals.fill(0.0);
@@ -1180,6 +1190,7 @@ impl Simulator {
         let clock = Instant::now();
         self.tidy_past();
         let saved = self.state.clone();
+        let place = self.companion_place();
         let steps = self.counts.steps;
         let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
         let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
@@ -1193,6 +1204,8 @@ impl Simulator {
             }
             self.trace.truncate(rows, changes);
             self.counts.steps = steps;
+            // If this fails, the next attempt says so. The first error matters.
+            let _ = self.companion_returns(place.as_ref());
         }
         self.counts.elapsed += clock.elapsed();
         result
@@ -1294,6 +1307,7 @@ impl Simulator {
         let smallest = smallest.max(f64::MIN_POSITIVE);
         // No step may pass a jump that is known beforehand.
         let jump = self.delay_horizon().min(self.shape_horizon()).min(self.sample_horizon());
+        let jump = jump.min(self.companion_horizon()?);
         let stop = limit.min(jump);
         let (mut failures, mut cuts) = (0, 0);
         loop {
@@ -1647,6 +1661,7 @@ impl Simulator {
             self.record_samples()?;
             self.record_before_event();
             self.count_conditions();
+            self.companion_accepts()?;
             self.handle_event(None)?;
             self.check_now();
             return Ok(self.state.time);
@@ -1659,7 +1674,8 @@ impl Simulator {
             self.record_row();
         }
         let level = self.delay_break();
-        if self.ramp_is_due(start) || level.is_some() {
+        let asked = self.companion_accepts()?;
+        if asked || self.ramp_is_due(start) || level.is_some() {
             if self.sampling != Sampling::Steps {
                 self.record_before_event();
             }
@@ -1709,6 +1725,17 @@ impl Simulator {
             return (right, values);
         }
         let tolerance = self.settings.event_tolerance.min(1e-3 * length);
+        // Companions announce most of their events, which are then exactly at
+        // the end of a step, and their functions can take long.
+        if self.companion.is_some() && right - left > tolerance {
+            let before = right - tolerance;
+            let there = self.interpolate(before);
+            if self.interrupts(before, &there, truth, false) {
+                (right, values) = (before, there);
+            } else {
+                left = before;
+            }
+        }
         while right - left > tolerance {
             let middle = f64::midpoint(left, right);
             if middle <= left || middle >= right {
