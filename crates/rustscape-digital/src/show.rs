@@ -332,9 +332,7 @@ fn formatted(shown: &Shown, directive: &Directive, context: &Context<'_>) -> Str
             pad(&decimal_text(&bits, true), directive.width.unwrap_or(0), directive.left, false)
         }
         (_, Value::Real(value)) => real(*value, Notation::General, directive),
-        (_, Value::Bits(bits)) => {
-            number(bits, *signed, radix, directive.width, directive.left)
-        }
+        (_, Value::Bits(bits)) => number(bits, *signed, radix, directive.width, directive.left),
     }
 }
 

@@ -169,6 +169,16 @@ pub enum Source {
     },
 }
 
+impl Source {
+    /// Where the code begins.
+    #[must_use]
+    pub fn entry(&self) -> Address {
+        match *self {
+            Self::Code(entry) | Self::Switch { entry, .. } | Self::Table { entry, .. } => entry,
+        }
+    }
+}
+
 /// Something that runs from the beginning.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
@@ -470,6 +480,10 @@ pub enum RealOperator {
     Less,
     /// `<=`, which gives a bit.
     LessOrEqual,
+    /// `>`, which gives a bit.
+    Greater,
+    /// `>=`, which gives a bit.
+    GreaterOrEqual,
 }
 
 /// How the present time is given.
@@ -672,13 +686,13 @@ pub enum Op {
         unit: u64,
     },
     /// Draws a random number with 32 bits. With a seed, takes it, and puts the
-    /// next seed on the stack below the number.
+    /// next seed on the stack above the number.
     Random {
         /// Whether there is a seed.
         seed: bool,
     },
-    /// Takes the arguments of a distribution and its seed below. Puts the next
-    /// seed and then the number on the stack.
+    /// Takes the arguments of a distribution and its seed below. Puts the
+    /// number and then the next seed on the stack.
     Distribution(rustscape_ir::Law),
     /// The number of bits for so many states: `$clog2`.
     CountBits,

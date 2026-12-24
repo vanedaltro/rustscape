@@ -64,7 +64,9 @@ fn numbers() -> Vec<i128> {
     let mut state = 1_u64;
     for _ in 0..40 {
         let mut next = || {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             i128::from(state >> 7)
         };
         let shift = (next() % 60).cast_unsigned();
@@ -76,11 +78,16 @@ fn numbers() -> Vec<i128> {
 fn wide(number: i128, width: u32) -> Bits {
     let raw = number.cast_unsigned();
     let sign = if number < 0 { u64::MAX } else { 0 };
-    Bits::build(width, |index| [match index {
-        0 => halves(raw).0,
-        1 => halves(raw).1,
-        _ => sign,
-    }, 0])
+    Bits::build(width, |index| {
+        [
+            match index {
+                0 => halves(raw).0,
+                1 => halves(raw).1,
+                _ => sign,
+            },
+            0,
+        ]
+    })
 }
 
 /// Compares with the arithmetic of the processor in 100 bits, and 200 to have
@@ -155,7 +162,8 @@ fn unknown_operands_and_zero_divisors_give_x() {
 
 #[test]
 fn shifts_and_raises() {
-    let apply = |operator: Binary, a: &str, b: &str| operator.apply(&bits(a), &bits(b)).to_letters();
+    let apply =
+        |operator: Binary, a: &str, b: &str| operator.apply(&bits(a), &bits(b)).to_letters();
     assert_eq!(apply(Binary::ShiftLeft, "1x01", "10"), "0100");
     assert_eq!(apply(Binary::ShiftRight, "1x01", "10"), "001x");
     assert_eq!(apply(Binary::ShiftSigned, "1001", "10"), "1110");

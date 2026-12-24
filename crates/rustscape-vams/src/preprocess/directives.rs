@@ -93,9 +93,24 @@ impl Preprocessor<'_> {
             "timescale" => self.timescale(token),
             "default_nettype" => self.default_nettype(token),
             "default_transition" => self.default_transition(token),
-            // Has no effect: it concerns digital nets alone.
-            "default_discipline" | "unconnected_drive" | "pragma" => {
+            // Have no effect here.
+            "default_discipline" | "pragma" => {
                 self.expanded_line(token);
+            }
+            "unconnected_drive" => {
+                let line = self.expanded_line(token);
+                let Some(first) = line.first() else { return };
+                match self.text(*first) {
+                    word @ ("pull0" | "pull1") => {
+                        self.current.unconnected = Some(word == "pull1");
+                        self.settle();
+                    }
+                    _ => self.error("unexpected", *first, "expected `pull0` or `pull1`"),
+                }
+            }
+            "nounconnected_drive" => {
+                self.current.unconnected = None;
+                self.settle();
             }
             "celldefine" | "endcelldefine" => {
                 self.current.cell = name == "celldefine";
@@ -105,7 +120,6 @@ impl Preprocessor<'_> {
                 self.current = Settings::default();
                 self.settle();
             }
-            // `nounconnected_drive`
             _ => {}
         }
     }
@@ -296,8 +310,12 @@ impl Preprocessor<'_> {
         self.current.implicit_nets = match self.text(*first) {
             "wire" | "tri" => ImplicitNets::Wire,
             "none" => ImplicitNets::Forbidden,
-            text if DIGITAL_NETS.contains(&text) => ImplicitNets::Digital,
             text => {
+                if let Some(kind) = DIGITAL_NETS.iter().find(|kind| **kind == text) {
+                    self.current.implicit_nets = ImplicitNets::Digital(kind);
+                    self.settle();
+                    return;
+                }
                 let message = format!("`{text}` is no type of nets");
                 self.error("unexpected", *first, message);
                 return;

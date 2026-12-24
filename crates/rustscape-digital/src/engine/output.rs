@@ -260,10 +260,13 @@ impl Run<'_> {
                 values.push((item, Value::Bits(Bits::single(Bit::One))));
             } else if let Some(value) = self.state.item(parts) {
                 let hidden = record == Record::Off;
-                values.push((item, match value {
-                    Value::Bits(bits) if hidden => Value::Bits(Bits::unknown(bits.width())),
-                    value => value,
-                }));
+                values.push((
+                    item,
+                    match value {
+                        Value::Bits(bits) if hidden => Value::Bits(Bits::unknown(bits.width())),
+                        value => value,
+                    },
+                ));
             }
         }
         let size: usize = values

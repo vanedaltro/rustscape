@@ -154,9 +154,7 @@ impl Check<'_> {
 
     fn variable(&self, variable: Variable) -> Outcome {
         match variable {
-            Variable::Signal(signal) => {
-                self.number(signal, self.program.signals.len(), "variable")
-            }
+            Variable::Signal(signal) => self.number(signal, self.program.signals.len(), "variable"),
             // Those of the activation are looked up with care.
             Variable::Local(_) => Ok(()),
         }

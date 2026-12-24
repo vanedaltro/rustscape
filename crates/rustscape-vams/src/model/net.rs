@@ -304,7 +304,7 @@ impl<'t> Unit<'_, 't> {
                             let id = self.new_net(name, &Statement::default(), true);
                             let _ = self.declare(name.text(), Symbol::Net(id), name.place());
                         }
-                        ImplicitNets::Digital => {
+                        ImplicitNets::Digital(_) => {
                             let what = "the type of nets that `` `default_nettype `` sets";
                             self.session.digital(node.place(), what);
                             self.failed(name);

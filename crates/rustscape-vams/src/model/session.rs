@@ -116,7 +116,9 @@ impl<'t> Session<'t> {
                 Kind::Module | Kind::Primitive => {}
                 Kind::Config => {
                     let message = "configurations are not supported";
-                    self.error(node.place(), "unsupported", message);
+                    let help = "clause 13 of IEEE Std 1364-2005 describes them; without one, a \
+                        module is found by its name";
+                    self.error_help(node.place(), "unsupported", message, help);
                     continue;
                 }
                 _ => continue,

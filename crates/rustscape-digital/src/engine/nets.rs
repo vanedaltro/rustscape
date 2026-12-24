@@ -3,7 +3,7 @@
 use super::machine::Slot;
 use super::{Event, Outcome, Piece, Run, Stored};
 use crate::bits::{Bit, Bits};
-use crate::program::{Delay, Part, SignalId, SignalKind, Source};
+use crate::program::{Address, Delay, Part, SignalId, SignalKind, Source};
 use crate::show::Value;
 use crate::strength::{Drive, NetKind, Strength};
 
@@ -59,9 +59,11 @@ impl Run<'_> {
             let drive = Drive::new(bit, driver.strength.0, driver.strength.1);
             if state.doubtful { drive.perhaps_off() } else { drive }
         });
-        let outside = self.state.outside.get(&signal).map(|bits| {
-            Drive::new(bits.get(bit), Strength::Strong, Strength::Strong)
-        });
+        let outside = self
+            .state
+            .outside
+            .get(&signal)
+            .map(|bits| Drive::new(bits.get(bit), Strength::Strong, Strength::Strong));
         Drive::resolve(drives.chain(outside), kind, kept)
     }
 
@@ -71,14 +73,17 @@ impl Run<'_> {
             return String::new();
         };
         let value = value.get(bit);
-        let forced = self.state.pieces.get(&signal).into_iter().flatten().any(|piece| {
-            (piece.offset..piece.offset + piece.width).contains(&bit)
-        });
+        let forced = self
+            .state
+            .pieces
+            .get(&signal)
+            .into_iter()
+            .flatten()
+            .any(|piece| (piece.offset..piece.offset + piece.width).contains(&bit));
         let drive = match &self.program.program.signals[signal as usize].kind {
             SignalKind::Net { kinds, .. } if !forced => {
-                let kind = kinds.iter().find(|(first, width, _)| {
-                    (*first..first + width).contains(&bit)
-                });
+                let kind =
+                    kinds.iter().find(|(first, width, _)| (*first..first + width).contains(&bit));
                 self.driven(signal, bit, kind.map_or(NetKind::Wire, |kind| kind.2), value)
             }
             _ => Drive::new(value, Strength::Strong, Strength::Strong),
@@ -135,13 +140,23 @@ impl Run<'_> {
     /// change of its inputs at once, so that it can tell their order.
     pub fn queue_driver(&mut self, driver: u32) -> Outcome {
         let program = self.program;
-        if let Source::Table { .. } = program.program.drivers[driver as usize].source {
-            return self.drive(driver);
+        if let Source::Table { entry, table } = program.program.drivers[driver as usize].source {
+            self.look_up(driver, entry, table)?;
         }
         if std::mem::replace(&mut self.state.drivers[driver as usize].queued, true) {
             return Ok(());
         }
         self.activate(Event::Evaluate(driver))
+    }
+
+    /// Finds the state of a primitive with the present inputs.
+    fn look_up(&mut self, driver: u32, entry: Address, table: u32) -> Outcome {
+        let Value::Bits(inputs) = self.evaluate(entry, None)? else { return Ok(()) };
+        let state = &mut self.state.drivers[driver as usize];
+        let table = &self.program.program.tables[table as usize];
+        state.state = table.output(&state.inputs, &inputs, state.state);
+        state.inputs = inputs;
+        Ok(())
     }
 
     /// Finds the value of a driver.
@@ -174,12 +189,8 @@ impl Run<'_> {
                 }
             }
             Source::Table { entry, table } => {
-                let Value::Bits(inputs) = self.evaluate(entry, None)? else { return Ok(()) };
-                let state = &mut self.state.drivers[driver as usize];
-                let table = &program.program.tables[table as usize];
-                state.state = table.output(&state.inputs, &inputs, state.state);
-                state.inputs = inputs;
-                (Bits::single(state.state), false)
+                self.look_up(driver, entry, table)?;
+                (Bits::single(self.state.drivers[driver as usize].state), false)
             }
         };
         let state = &mut self.state.drivers[driver as usize];
@@ -381,13 +392,8 @@ impl Run<'_> {
         self.free(&own.targets, own.force);
         let mut from = 0;
         for part in own.targets.iter().rev() {
-            let piece = Piece {
-                binding,
-                force: own.force,
-                offset: part.offset,
-                from,
-                width: part.width,
-            };
+            let piece =
+                Piece { binding, force: own.force, offset: part.offset, from, width: part.width };
             self.state.pieces.entry(part.signal).or_default().push(piece);
             from += part.width;
         }
@@ -414,9 +420,9 @@ impl Run<'_> {
             // `force` comes last, so it wins.
             pieces.sort_by_key(|piece| piece.force);
             let Stored::Bits(mut value) = self.state.values[part.signal as usize].clone() else {
-                let held = pieces.last().and_then(|piece| {
-                    self.state.bound[piece.binding as usize].clone()
-                });
+                let held = pieces
+                    .last()
+                    .and_then(|piece| self.state.bound[piece.binding as usize].clone());
                 if let (Some(Value::Real(held)), Stored::Real(old)) =
                     (held, &mut self.state.values[part.signal as usize])
                 {

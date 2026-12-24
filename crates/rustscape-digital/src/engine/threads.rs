@@ -55,12 +55,8 @@ fn passes(edge: Edge, before: Bit, after: Bit) -> bool {
     before != after
         && match edge {
             Edge::Any => true,
-            Edge::Rising => {
-                before == Bit::Zero || after == Bit::One && before != Bit::One
-            }
-            Edge::Falling => {
-                before == Bit::One || after == Bit::Zero && before != Bit::Zero
-            }
+            Edge::Rising => before == Bit::Zero || after == Bit::One && before != Bit::One,
+            Edge::Falling => before == Bit::One || after == Bit::Zero && before != Bit::Zero,
         }
 }
 
@@ -284,9 +280,9 @@ impl Run<'_> {
             // Others may have gone on because of another signal.
             waiters.list.retain(|own| {
                 own.thread == waiter.thread && own.generation == waiter.generation
-                    || threads.get(own.thread as usize).is_some_and(|thread| {
-                        thread.alive && thread.generation == own.generation
-                    })
+                    || threads
+                        .get(own.thread as usize)
+                        .is_some_and(|thread| thread.alive && thread.generation == own.generation)
             });
             waiters.full = waiters.list.len() * 2 + 8;
         }

@@ -100,8 +100,7 @@ impl Run<'_> {
             let message = format!("`{word}` in `{name}` is no number with the base {base},");
             self.failure("invalid-number", message)
         })?;
-        let (low, high) =
-            (memory.range.0.min(memory.range.1), memory.range.0.max(memory.range.1));
+        let (low, high) = (memory.range.0.min(memory.range.1), memory.range.0.max(memory.range.1));
         #[expect(clippy::cast_possible_truncation, reason = "far limits are outside anyway")]
         let mut limits = limits.iter().rev().map(|limit| *limit as i64);
         let first = limits.next().unwrap_or(low);

@@ -102,6 +102,8 @@ fn operator(operator: RealOperator, a: f64, b: f64) -> Slot {
         RealOperator::Unequal => return single(Some(a != b)),
         RealOperator::Less => return single(Some(a < b)),
         RealOperator::LessOrEqual => return single(Some(a <= b)),
+        RealOperator::Greater => return single(Some(a > b)),
+        RealOperator::GreaterOrEqual => return single(Some(a >= b)),
     })
 }
 
@@ -181,9 +183,9 @@ fn calculate(stack: &mut Vec<Slot>, op: Op) -> bool {
         }
         Op::Dimension(size) => {
             let (inner, outer) = (index(stack), index(stack));
-            let sum = outer.zip(inner).and_then(|(outer, inner)| {
-                outer.checked_mul(i64::from(size))?.checked_add(inner)
-            });
+            let sum = outer
+                .zip(inner)
+                .and_then(|(outer, inner)| outer.checked_mul(i64::from(size))?.checked_add(inner));
             Slot::Index(sum)
         }
         Op::Copy => stack.last().cloned().unwrap_or(Slot::Index(None)),
@@ -193,7 +195,9 @@ fn calculate(stack: &mut Vec<Slot>, op: Op) -> bool {
         }
         Op::Count(signed) => {
             let count = bits(stack);
-            let number = if signed { count.to_i64() } else {
+            let number = if signed {
+                count.to_i64()
+            } else {
                 count.to_u64().map(|count| i64::try_from(count).unwrap_or(i64::MAX))
             };
             Slot::Index(Some(number.unwrap_or(0)))
@@ -409,9 +413,8 @@ impl Run<'_> {
                 self.draw(&mut thread.stack, Law::Integer, from, &[], seed);
             }
             Op::Distribution(law) => {
-                let mut arguments: Vec<f64> = (0..law.arguments())
-                    .map(|_| to_real(&bits(&mut thread.stack), true))
-                    .collect();
+                let mut arguments: Vec<f64> =
+                    (0..law.arguments()).map(|_| to_real(&bits(&mut thread.stack), true)).collect();
                 arguments.reverse();
                 let from = real_seed(&mut thread.stack);
                 self.draw(&mut thread.stack, law, from, &arguments, true);
@@ -423,12 +426,7 @@ impl Run<'_> {
 
     /// Does an operation after which a process may have to wait, or one that
     /// writes something.
-    fn wait_or_write(
-        &mut self,
-        thread: &mut Thread,
-        number: Option<u32>,
-        op: Op,
-    ) -> Outcome<Flow> {
+    fn wait_or_write(&mut self, thread: &mut Thread, number: Option<u32>, op: Op) -> Outcome<Flow> {
         let program = &self.program.program;
         match (op, number) {
             (Op::Wait, Some(number)) => {
@@ -501,16 +499,24 @@ impl Run<'_> {
         }
     }
 
-    /// Puts the next seed on the stack, if the program has a variable for it,
-    /// and then the number.
+    /// Puts a number on the stack and then, if the program has a variable for
+    /// it, the next seed.
     fn draw(&mut self, stack: &mut Vec<Slot>, law: Law, seed: f64, rest: &[f64], own: bool) {
-        let (value, next) = law.draw(seed, rest);
+        let (value, next) = match (law, rest) {
+            // Both limits belong to the range.
+            (Law::Uniform, [first, last]) if first < last => {
+                let (value, next) = law.draw(seed, &[*first, last + 1.0]);
+                (value.floor().min(*last), next)
+            }
+            (Law::Uniform, [first, ..]) => (*first, seed),
+            _ => law.draw(seed, rest),
+        };
+        stack.push(Slot::Bits(from_real(value, 32)));
         if own {
             stack.push(Slot::Bits(from_real(next, 32)));
         } else {
             self.state.seed = next;
         }
-        stack.push(Slot::Bits(from_real(value, 32)));
     }
 }
 

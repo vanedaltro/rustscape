@@ -32,6 +32,7 @@
 //! `docs/language/verilog-a.md`.
 
 mod build;
+mod digital;
 mod lexer;
 mod literal;
 pub mod model;
@@ -42,6 +43,7 @@ pub mod syntax;
 mod token;
 
 pub use build::{Conditions, Modules};
+pub use digital::DigitalDesign;
 pub use model::{Program, Project};
 pub use preprocess::{MAX_INCLUDE_DEPTH, MAX_MACRO_DEPTH};
 pub use source::{FileId, Sources, Span};

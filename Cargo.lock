@@ -1190,6 +1190,7 @@ dependencies = [
  "proptest",
  "rustscape-analysis",
  "rustscape-compile",
+ "rustscape-digital",
  "rustscape-ir",
  "rustscape-lang",
  "rustscape-solve",

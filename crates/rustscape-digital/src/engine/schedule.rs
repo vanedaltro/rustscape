@@ -23,9 +23,7 @@ impl Stored {
             SignalKind::Array { width, length } => {
                 Self::Array(Arc::new(vec![Bits::unknown(*width); *length as usize]))
             }
-            SignalKind::RealArray(length) => {
-                Self::RealArray(Arc::new(vec![0.0; *length as usize]))
-            }
+            SignalKind::RealArray(length) => Self::RealArray(Arc::new(vec![0.0; *length as usize])),
             SignalKind::Event => Self::Event,
         }
     }
@@ -76,12 +74,7 @@ impl State {
             monitor: None,
             monitoring: true,
             seed: 0.0,
-            time_format: TimeFormat {
-                unit: own.tick,
-                digits: 0,
-                suffix: String::new(),
-                width: 20,
-            },
+            time_format: TimeFormat { unit: own.tick, digits: 0, suffix: String::new(), width: 20 },
             messages: Vec::new(),
             recording: Recording::default(),
             moments: Vec::new(),
@@ -248,7 +241,11 @@ impl Run<'_> {
     }
 
     fn happen(&mut self, event: Event) -> Outcome {
-        self.spend(1)?;
+        if let Err(error) = self.spend(1) {
+            let Event::Evaluate(driver) = event else { return Err(error) };
+            let source = &self.program.program.drivers[driver as usize].source;
+            return Err(self.program.at(error, source.entry()));
+        }
         match event {
             Event::Resume(thread, generation) => self.resume(thread, generation),
             Event::Evaluate(driver) => self.drive(driver),

@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+rustscape-digital.workspace = true
 rustscape-ir.workspace = true
 rustscape-units.workspace = true
 

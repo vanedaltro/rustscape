@@ -165,7 +165,8 @@ mod tests {
             state: None,
             rows: vec![row(1, ANY, Bit::Zero), row(ANY, 1, Bit::Zero), row(2, 2, Bit::One)],
         };
-        for (inputs, expected) in [("0z", '0'), ("x0", '0'), ("11", '1'), ("1x", 'x'), ("zz", 'x')] {
+        for (inputs, expected) in [("0z", '0'), ("x0", '0'), ("11", '1'), ("1x", 'x'), ("zz", 'x')]
+        {
             let inputs = Bits::from_letters(inputs).unwrap();
             assert_eq!(and.output(&inputs, &inputs, Bit::X).letter(), expected, "{inputs}");
         }

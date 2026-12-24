@@ -103,13 +103,13 @@ impl Header {
                 let known = if *new { None } else { self.ids.get(*wave as usize).copied() };
                 let label = vcd::label(item);
                 let direction = FstVarDirection::Implicit;
-                self.writer
-                    .var(shortened(&label), size, kind(item.declared), direction, known)
-                    .map(|id| {
+                self.writer.var(shortened(&label), size, kind(item.declared), direction, known).map(
+                    |id| {
                         if *new {
                             self.ids.push(id);
                         }
-                    })
+                    },
+                )
             }
         };
         result.map_err(failed)
