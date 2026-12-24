@@ -317,7 +317,10 @@ impl<'t> Unit<'_, 't> {
                 }
             }
             Kind::For => {
-                let _ = self.generate_loop(node, name);
+                let before = self.children.len();
+                if self.generate_loop(node, name).is_err() {
+                    self.children.truncate(before);
+                }
             }
             _ => self.generated(node, name),
         }
@@ -378,6 +381,7 @@ impl<'t> Unit<'_, 't> {
     /// The items of a block, or the only one without `begin`.
     fn block(&mut self, node: Node<'t>) {
         if self.scopes.len() > MAX_BLOCKS {
+            self.session.aborted.set(true);
             let message = format!("the module has more than {MAX_BLOCKS} generate blocks");
             self.error(node.place(), "too-large", message);
             return;
@@ -449,6 +453,7 @@ impl<'t> Unit<'_, 't> {
                 return Ok(());
             }
             if !seen.insert(value) || seen.len() > MAX_BLOCKS {
+                self.session.aborted.set(true);
                 let message = format!(
                     "the loop over `{}` does not end within {MAX_BLOCKS} passes",
                     variable.text()

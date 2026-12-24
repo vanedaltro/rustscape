@@ -1,6 +1,6 @@
 //! Collecting messages, so that one run reports every independent error.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use rustscape_ir::{Diagnostic, Origin, Severity};
 
@@ -9,6 +9,9 @@ use crate::token::{Expansions, Token, places};
 
 /// Errors kept in one run, and as many warnings and notes.
 const LIMIT: usize = 500;
+
+/// Messages of one kind at one place, of which each instance may have one.
+const REPEATED: usize = 3;
 
 /// Stands for an error that has been reported already. Whatever depends on
 /// the failed part is skipped without another message.
@@ -24,12 +27,25 @@ pub(crate) struct Reports {
     /// How many errors were found, and how many other messages.
     found: [usize; 2],
     seen: HashSet<String>,
+    /// How many messages of one kind a place has.
+    places: HashMap<String, usize>,
+    /// All errors, also those that are known already.
+    errors: usize,
 }
 
 impl Reports {
     /// Keeps a message unless the same one is there already: several
     /// instances of one module have the same mistakes.
     pub fn push(&mut self, diagnostic: Diagnostic) -> Reported {
+        self.errors += usize::from(diagnostic.severity == Severity::Error);
+        if let Some((origin, _)) = diagnostic.labels.first() {
+            let kind = diagnostic.code.as_deref().unwrap_or_default();
+            let count = self.places.entry(format!("{kind} {origin}")).or_default();
+            *count += 1;
+            if *count > REPEATED {
+                return Reported;
+            }
+        }
         let found = &mut self.found[usize::from(diagnostic.severity != Severity::Error)];
         if *found <= LIMIT {
             if self.seen.insert(diagnostic.to_string()) {
@@ -56,7 +72,7 @@ impl Reports {
 
     /// How many errors were found, those included that are not kept.
     pub fn error_count(&self) -> usize {
-        self.found[0]
+        self.errors
     }
 
     /// Whether further errors are only counted.

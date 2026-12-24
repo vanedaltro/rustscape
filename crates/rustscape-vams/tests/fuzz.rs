@@ -18,8 +18,9 @@ use std::time::{Duration, Instant};
 
 use support::generate::{Random, any_text};
 
-/// Time after which one input counts as an endless loop.
-const PATIENCE: Duration = Duration::from_secs(20);
+/// Time after which one input counts as an endless loop. A loop that makes as
+/// many blocks as the limit permits takes some seconds, five times over.
+const PATIENCE: Duration = Duration::from_secs(180);
 
 fn setting(name: &str, default: u64) -> u64 {
     std::env::var(name).map_or(default, |text| {

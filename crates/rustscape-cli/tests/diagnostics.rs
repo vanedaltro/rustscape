@@ -70,6 +70,16 @@ fn every_code_is_documented_and_every_documented_code_exists() {
             used.extend(text.match_indices("=> ").filter_map(|(at, _)| code(&text[at + 3..])));
         }
     }
+    // The front end for Verilog names the place before the code.
+    for (_, text) in &crates["rustscape-vams"] {
+        for maker in ["error(", "error_help(", "warning(", "failure("] {
+            used.extend(text.match_indices(maker).filter_map(|(at, _)| {
+                let rest = &text[at + maker.len()..];
+                let quote = rest.find('"')?;
+                code(&rest[quote..]).filter(|_| !rest[..quote].contains(';'))
+            }));
+        }
+    }
     assert!(used.contains("too-many-equations") && used.contains("unterminated"));
     let missing: Vec<_> = used.difference(&documented).collect();
     assert!(missing.is_empty(), "not in diagnostics.md: {missing:?}");

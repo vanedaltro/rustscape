@@ -164,3 +164,65 @@ These occur while a model is simulated, and name the time.
 |---|---|
 | `nothing-to-record` | The patterns leave no variable to record |
 | `unwritable` | Results cannot be written |
+
+## Verilog-A
+
+The front end for [Verilog-A](verilog-a.md) has these. Several codes have the same name as one above and mean the same kind of problem.
+
+| Code | Meaning |
+|---|---|
+| `ambiguous-paramset` | Several paramsets with one name fit an instance equally well |
+| `conflicting-contributions` | A branch has a direct and an indirect contribution |
+| `double-scaling` | A flow is multiplied by `$mfactor`, which happens by itself; a warning |
+| `duplicate-name` | A name is declared twice |
+| `duplicate-value` | A parameter or port is given twice, or `case` has two `default`s |
+| `endless-loop` | A loop whose passes must be known has too many of them |
+| `incompatible-disciplines` | Nets of different disciplines are connected |
+| `index-range` | An index is missing, not possible here or outside the range |
+| `invalid-character` | A character has no meaning in the language |
+| `invalid-discipline` | A discipline contradicts itself or cannot be used here |
+| `invalid-encoding` | A file is not UTF-8 and was read as Latin-1; a warning |
+| `invalid-nature` | A nature lacks an attribute or changes one that it must keep |
+| `invalid-number` | A number cannot be read |
+| `invalid-range` | The limits of a range make no sense or contradict an earlier declaration |
+| `invalid-target` | Something cannot be given a value here |
+| `invalid-value` | An operation or argument is not possible with this value |
+| `misplaced` | Something stands where it is not allowed |
+| `misplaced-contribution` | A contribution stands where it would not hold at all times |
+| `misplaced-operator` | An operator with a memory stands where it would not run at every point |
+| `missing-end` | A block or condition has no end |
+| `missing-name` | An instance has no name |
+| `more-messages` | There are more messages than are shown; a note |
+| `needs-mixed-signal` | Only the digital part of the language has this, which release 0.7 will bring |
+| `no-direction` | A port has no direction |
+| `no-discipline` | A net has no discipline, so it has neither potential nor flow |
+| `no-paramset` | None of the paramsets with one name fits an instance |
+| `not-available` | A later release will bring this |
+| `not-constant` | A value must be known before the simulation |
+| `parameter-range` | A parameter has a value that its declaration forbids |
+| `recursive-function` | A function calls itself |
+| `recursive-macro` | A macro uses itself |
+| `recursive-module` | A module or paramset contains itself without end |
+| `reserved-name` | A name belongs to the language |
+| `too-deep` | Blocks, brackets, included files or macros are nested too deep |
+| `too-large` | A limit for sizes is exceeded |
+| `type-mismatch` | A thing of another kind is needed |
+| `unexpected` | Something else was expected here |
+| `unknown-attribute` | A nature does not have the attribute |
+| `unknown-discipline` | A discipline does not exist |
+| `unknown-edition` | `` `begin_keywords `` names no edition of the language |
+| `unknown-file` | An included file was not found |
+| `unknown-function` | A function or task does not exist |
+| `unknown-macro` | A macro or directive does not exist |
+| `unknown-module` | A module does not exist |
+| `unknown-name` | A name means nothing here |
+| `unknown-nature` | A nature does not exist, or only later in the program |
+| `unknown-parameter` | A module has no parameter with this name that can be set |
+| `unknown-port` | A module has no port with this name |
+| `unreadable-file` | A file cannot be read |
+| `unsupported` | The language has this, but rustscape does not |
+| `unterminated` | A text or comment never ends |
+| `unused-override` | A `defparam` names no parameter |
+| `wrong-access` | A potential or flow is needed, or does not belong to these nets |
+| `wrong-arguments` | A call has too many, too few or unsuitable arguments |
+| `wrong-size` | Lists, arrays or buses do not have the same size |

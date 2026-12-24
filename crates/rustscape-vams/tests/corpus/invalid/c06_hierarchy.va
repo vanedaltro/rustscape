@@ -22,7 +22,6 @@ module top;
     electrical a, b;
     electrical [0:2] three;
     parameter integer n = 2;
-    genvar k;
     integer i;
     missing u0 (a); //~ unknown-module
     part u1 (a, b, a); //~ wrong-arguments
@@ -41,7 +40,6 @@ module top;
     part a (a, b); //~ duplicate-name
     part u14 (a, 5); //~ type-mismatch
     defparam u1x.r = 5; //~ unused-override
-    for (k = 0; k < 3; k = k) begin : never part x (a, b); end //~ endless-loop
     for (i = 0; i < 3; i = i + 1) begin : wrong part x (a, b); end //~ invalid-target
     if (V(a) > 1) part y (a, b); //~ not-constant
     analog V(a) <+ never_there.x; //~ unknown-name

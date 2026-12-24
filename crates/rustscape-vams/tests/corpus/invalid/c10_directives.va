@@ -2,6 +2,7 @@
 `include "nowhere.vams" //~ unknown-file
 `include "disciplines.vams"
 `define TWO(a, b) a + b
+`define __VAMS_OWN 1 //~ reserved-name
 `define LOOP `LOOP
 `nothing //~ unknown-macro
 `begin_keywords "1800-1999" //~ unknown-edition missing-end

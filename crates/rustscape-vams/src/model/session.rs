@@ -30,6 +30,9 @@ pub(crate) struct Session<'t> {
     pub statics: RefCell<HashMap<Place, Static<'t>>>,
     /// What may still be done, against programs that would run for ever.
     pub budget: Cell<u32>,
+    /// Whether a loop or the budget had no end, so that going on would only
+    /// take more time.
+    pub aborted: Cell<bool>,
     /// The modules that had an instance in some design.
     pub reached: RefCell<HashSet<Place>>,
 }
@@ -60,6 +63,7 @@ impl<'t> Session<'t> {
             reports: RefCell::default(),
             statics: RefCell::default(),
             budget: Cell::new(BUDGET),
+            aborted: Cell::new(false),
             reached: RefCell::default(),
         };
         session.index();
@@ -166,6 +170,7 @@ impl<'t> Session<'t> {
             return Ok(());
         }
         self.budget.set(0);
+        self.aborted.set(true);
         let message = "the constants and loops of the program take too many steps";
         Err(self.error(place, "endless-loop", message))
     }

@@ -1,0 +1,18 @@
+// Clause 6: instances of things that are not there, and multiplicity.
+`include "disciplines.vams"
+module part(a);
+    inout a;
+    electrical a;
+    parameter real seed = $random; //~ not-available
+    analog I(a) <+ $mfactor * V(a); //~ double-scaling
+endmodule
+module top;
+    electrical a;
+    electrical [0:5000000] many; //~ too-large
+    parameter integer square[1:2000][1:2000] = 0; //~ too-large
+    part (a); //~ missing-name
+    vsine source (a, a); //~ not-available
+    part #(.seed(1)) grid[0:1][0:1] (a); //~ unsupported
+    electrical [0:3] buses[0:3]; //~ unsupported
+    analog V(a) <+ (1:2:3); //~ unsupported
+endmodule

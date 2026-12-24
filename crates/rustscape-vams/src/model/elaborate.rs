@@ -151,6 +151,9 @@ pub(crate) struct Tree<'s, 't> {
 
 /// Builds a design. Mistakes are in the reports of the session.
 pub(crate) fn elaborate<'t>(session: &Session<'t>, tops: &[Top<'t>]) -> Outcome<Design> {
+    if session.aborted.get() {
+        return Err(Reported);
+    }
     let saved = session.saved();
     let mut defparams = Defparams::new();
     let mut tree = None;
@@ -159,6 +162,9 @@ pub(crate) fn elaborate<'t>(session: &Session<'t>, tops: &[Top<'t>]) -> Outcome<
         session.restore(saved.clone());
         let mut next = Tree::new(session);
         grown = next.grow(tops, &defparams);
+        if next.aborted || session.aborted.get() {
+            return Err(Reported);
+        }
         let found = next.defparams();
         if found == defparams {
             tree = Some(next);
@@ -178,9 +184,6 @@ pub(crate) fn elaborate<'t>(session: &Session<'t>, tops: &[Top<'t>]) -> Outcome<
         }
     }
     // Without some of its instances, the others can still be checked.
-    if tree.aborted {
-        return Err(Reported);
-    }
     let design = tree.finish();
     grown.and(design)
 }
