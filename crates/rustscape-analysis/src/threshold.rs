@@ -1,10 +1,11 @@
 //! Finds conditions that are about to change at the current moment.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rustscape_compile::{CompiledModel, SymbolKind};
 use rustscape_ir::{
-    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, Model, Op, Origin, UnaryOp,
+    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Model, Op, Origin,
+    UnaryOp,
 };
 use rustscape_solve::{Moment, Simulator};
 
@@ -23,6 +24,9 @@ struct Edge {
     /// The equation it is in, if it matters only where the equation changes
     /// with it.
     equation: Option<ExprId>,
+    /// The equation it is in if it is a condition that promises to change only
+    /// how the equation goes on, not its value.
+    quiet: Option<ExprId>,
     owner: String,
     origin: Origin,
 }
@@ -104,17 +108,18 @@ fn edges(graph: &mut Graph, roots: &[Root], values: &HashMap<ExprId, f64>) -> Ve
         // Several equations can share an expression, and a kink that does not
         // matter in one of them may matter in another.
         let mut seen = HashSet::new();
-        let mut pending = vec![root.id];
-        while let Some(id) = pending.pop() {
+        let mut pending = vec![(root.id, false)];
+        while let Some((id, quiet)) = pending.pop() {
             if !seen.insert(id) {
                 continue;
             }
             if let Op::Select(condition, yes, no) = *graph.op(id) {
                 let chosen = values.get(&condition).is_some_and(|value| *value != 0.0);
-                pending.extend([if chosen { yes } else { no }, condition]);
+                pending.extend([(if chosen { yes } else { no }, false), (condition, false)]);
                 continue;
             }
-            pending.extend(graph.op(id).operands().iter().copied());
+            let inside = quiet || matches!(graph.op(id), Op::Unary(UnaryOp::Quiet, _));
+            pending.extend(graph.op(id).operands().iter().map(|part| (*part, inside)));
             let Some((distance, is_jump)) = distance(graph, id) else { continue };
             if !is_jump && !root.is_equation {
                 continue;
@@ -123,6 +128,7 @@ fn edges(graph: &mut Graph, roots: &[Root], values: &HashMap<ExprId, f64>) -> Ve
                 id,
                 distance,
                 equation: (!is_jump).then_some(root.id),
+                quiet: (is_jump && quiet && root.is_equation).then_some(root.id),
                 owner: root.owner.clone(),
                 origin: root.origin.clone(),
             });
@@ -147,6 +153,29 @@ fn printable(compiled: &CompiledModel) -> Model {
     let adjustable = compiled.adjustable().iter().filter_map(|(name, _)| model.parameter(name));
     result.parameters = adjustable.map(|id| model.parameters[id.index()].clone()).collect();
     result
+}
+
+/// Whether an equation has the same slopes on both sides of a condition, so that
+/// a linear model holds on both.
+fn is_smooth(
+    moment: &Moment,
+    graph: &mut Graph,
+    (equation, condition): (ExprId, ExprId),
+    hosts: &[HostFunction],
+) -> Outcome<bool> {
+    let now = moment.evaluate(graph, &[condition])[0];
+    let other = graph.constant(if now == 0.0 { 1.0 } else { 0.0 });
+    let turned = graph.rewrite(&[equation], |_, _, id| (id == condition).then_some(other))[0];
+    let found =
+        gradients(moment, graph, &[equation, turned], hosts, |a| matches!(a, Atom::Symbol(_)))?;
+    let [own, other] = [0, 1].map(|k| found.slopes[k].iter().copied().collect::<BTreeMap<_, _>>());
+    let largest = own.values().fold(0.0_f64, |most, slope| most.max(slope.abs()));
+    let same = |atom: &Atom| {
+        let (a, b) = (own.get(atom), other.get(atom));
+        let (a, b) = (a.map_or(0.0, |a| *a), b.map_or(0.0, |b| *b));
+        (a - b).abs() <= CLOSE * largest
+    };
+    Ok(own.keys().chain(other.keys()).all(same))
 }
 
 /// Warns about each condition that lies on its threshold now.
@@ -207,6 +236,11 @@ pub(crate) fn boundaries(run: &Simulator, moment: &Moment) -> Outcome<Vec<Diagno
             if matters.is_none_or(|slope| slope == 0.0) {
                 continue;
             }
+        }
+        if let Some(equation) = edge.quiet
+            && is_smooth(moment, &mut graph, (equation, edge.id), hosts)?
+        {
+            continue;
         }
         let model = text.get_or_insert_with(|| printable(compiled));
         let name = model.expression_text(edge.id).unwrap_or_else(|| "a long condition".to_owned());

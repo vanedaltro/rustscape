@@ -36,6 +36,7 @@
 //! `reduction` contain what the functions of [`crate::value`] mean for values
 //! that change during a run, `operators` and `tables` what `delay`, `integ` and
 //! lookup tables mean. `events`, `charts` and `assertions` are about moments,
+//! `supply` about components from files in other languages,
 //! `changes` is about what a component changes in its base, `inside` about what
 //! a user changes in the parts of a model, and `propagation` about the units of
 //! signals in loops. `foreign` is
@@ -80,6 +81,7 @@ mod report;
 mod scope;
 mod session;
 mod setup;
+mod supply;
 mod tables;
 mod term;
 mod workspace;
@@ -91,6 +93,7 @@ use rustscape_units::Registry;
 pub use external::ExternalFunction;
 pub use inspect::{Built, Described, Listing, Nature};
 pub use project::Project;
+pub use supply::{Supplied, Supplier, Supply};
 pub use workspace::{Check, Checked, Fact, Facts, File, Reference, Shape, Workspace};
 
 /// The units that model files can use.

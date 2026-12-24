@@ -13,6 +13,7 @@ mod export;
 mod files;
 mod fmt;
 mod generate;
+mod netlist;
 mod package;
 mod quantity;
 mod realtime;

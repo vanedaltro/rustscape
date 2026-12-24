@@ -172,6 +172,12 @@ pub(crate) struct Measure<'a> {
     /// Symbols to consider and whether each is a state.
     pub symbols: &'a [(usize, bool)],
     pub tolerance: &'a dyn Fn(usize, f64) -> f64,
+    /// A length of time that is short for the run. In a step that is shorter
+    /// still, the error of a value that is no state may be larger: what counts
+    /// is how long it lasts. Otherwise the current of a tiny capacitance, which
+    /// is known only as well as time and voltage divided by each other, can make
+    /// steps ever shorter.
+    pub short: f64,
 }
 
 impl Measure<'_> {
@@ -187,6 +193,8 @@ impl Measure<'_> {
         times.extend(points.map(|past| past.time));
         let weights = difference(&times);
         let made_up = self.history.reaches_made_up(order);
+        let step = self.time - self.history.points[0].time;
+        let brief = if step < self.short { 100.0 * self.short / step } else { 1.0 };
         let mut most = 0.0_f64;
         for &(symbol, state) in self.symbols {
             if made_up && !state {
@@ -195,7 +203,8 @@ impl Measure<'_> {
             let value = self.values[symbol];
             let sum = weights[0] * value + self.history.combine(&weights[1..], symbol);
             let size = value.abs().max(self.history.points[0].values[symbol].abs());
-            let ratio = sum.abs() / (self.tolerance)(symbol, size);
+            let allowed = (self.tolerance)(symbol, size) * if state { 1.0 } else { brief };
+            let ratio = sum.abs() / allowed;
             // A value that is not a number must not look small.
             most = if ratio.is_nan() { f64::INFINITY } else { most.max(ratio) };
         }

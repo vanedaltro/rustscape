@@ -81,6 +81,9 @@ pub struct Settings {
     /// The integration method.
     pub method: Method,
     /// Error allowed in each step relative to the value of a variable.
+    /// In steps shorter than 1e-4 of the longest one, variables that are no
+    /// states may have an error at least 100 times larger, because it does not
+    /// last.
     pub relative_tolerance: f64,
     /// Error allowed in each step relative to the typical size of a variable.
     pub absolute_tolerance: f64,
@@ -869,15 +872,48 @@ impl Simulator {
     ///
     /// Fails if no consistent values can be found.
     pub fn start(&mut self, start: &Start) -> Outcome<()> {
+        self.start_with(start, false)
+    }
+
+    /// Like [`Simulator::start`] with [`Start::Steady`], but looks for the point of
+    /// rest near the current values first. After a small change of a parameter,
+    /// this is faster, and of several points of rest it finds the one that the
+    /// model would stay at.
+    ///
+    /// # Errors
+    ///
+    /// Fails if no consistent values can be found.
+    pub fn rest_again(&mut self) -> Outcome<()> {
+        let near = self.state.started && self.start_with(&Start::Steady, true).is_ok();
+        if near { Ok(()) } else { self.start(&Start::Steady) }
+    }
+
+    /// Like [`Simulator::rest_again`], but near given values.
+    ///
+    /// # Errors
+    ///
+    /// Fails if no consistent values can be found.
+    pub fn rest_near(&mut self, point: &OperatingPoint) -> Outcome<()> {
+        let values = self.match_point(point);
+        self.state.values = vec![0.0; self.model.symbol_count()];
+        for (id, value) in values {
+            self.state.values[id.index()] = value;
+        }
+        self.state.started = true;
+        self.rest_again()
+    }
+
+    fn start_with(&mut self, start: &Start, near: bool) -> Outcome<()> {
         poll(self.state.time)?;
         self.faults.clear();
-        let result = self.start_from(start);
+        let result = self.start_from(start, near);
         // This explains everything that went wrong afterwards.
         self.faults.check().inspect_err(|_| self.state.started = false)?;
         result
     }
 
-    fn start_from(&mut self, start: &Start) -> Outcome<()> {
+    /// With `near`, the search begins with the current values.
+    fn start_from(&mut self, start: &Start, near: bool) -> Outcome<()> {
         let clock = Instant::now();
         let model = Arc::clone(&self.model);
         if !model.model().hosts.is_empty() && self.host.is_none() {
@@ -910,7 +946,9 @@ impl Simulator {
         self.state.fatal = None;
         self.written.clear();
         self.delays.buffers.clear();
-        self.state.values = vec![0.0; model.symbol_count()];
+        if !near {
+            self.state.values = vec![0.0; model.symbol_count()];
+        }
         self.warnings.clear();
         for warning in &model.model().warnings {
             self.warn(warning.clone());
@@ -920,7 +958,7 @@ impl Simulator {
         self.warn_of_bytecode();
         self.begin_checks()?;
         let targets = self.targets();
-        for wish in &targets {
+        for wish in targets.iter().filter(|_| !near) {
             self.state.values[wish.symbol.index()] = wish.value;
         }
         let mut saved = Saved::new();
@@ -1378,8 +1416,8 @@ impl Simulator {
         (16.0 * f64::EPSILON * time).max(f64::MIN_POSITIVE)
     }
 
-    /// Prepares the first step after a restart.
-    fn first_step(&mut self, limit: f64) -> f64 {
+    /// Prepares the first step after a restart, which is not below `smallest`.
+    fn first_step(&mut self, limit: f64, smallest: f64) -> f64 {
         let plan = self.plan(self.current());
         let values = &self.state.values;
         let distance = limit - self.state.time;
@@ -1390,9 +1428,7 @@ impl Simulator {
                 fastest = fastest.max((values[rate.derivative] / size).abs());
             }
             let length = (1e-3 * distance).min(self.longest(limit));
-            let length = if fastest * length > 0.5 { 0.5 / fastest } else { length };
-            // A shorter one would hardly change the time, which has its rounding.
-            length.max(2.0 * self.smallest_step(limit))
+            if fastest * length > 0.5 { (0.5 / fastest).max(smallest).min(length) } else { length }
         });
         self.begin_with(length);
         length
@@ -1433,13 +1469,21 @@ impl Simulator {
     }
 
     fn make_step(&mut self, limit: f64) -> Outcome<f64> {
-        let mut length = match self.state.step {
-            Some(length) => length,
-            None => self.first_step(limit),
-        };
         let start = self.state.time;
         let fixed = self.settings.fixed_step.is_some();
         let smallest = self.smallest_step(limit);
+        let mut length = match self.state.step {
+            Some(length) => length,
+            None => self.first_step(limit, smallest),
+        };
+        // Right after a jump, a value can settle faster than time has digits, as
+        // at a tiny capacitance. The first step is then as short as it can be and
+        // counts as it is: an implicit step ends where the value settles.
+        let first = !fixed
+            && smallest > f64::MIN_POSITIVE
+            && self.state.history.made_up
+            && self.state.order == 1;
+        let least = smallest.min(1e-3 * (limit - start));
         let stop = limit.min(self.next_jump()?);
         let bound = self.step_bound()?.max(2.0 * smallest);
         let (mut failures, mut cuts) = (0, 0);
@@ -1450,6 +1494,8 @@ impl Simulator {
             }
             length = length.min(bound);
             let wished = length;
+            // Rounding of the times makes the step slightly longer or shorter.
+            let shortest = first && length <= least;
             let rest = stop - start;
             let end = if length >= rest * (1.0 - 1e-9) {
                 stop
@@ -1460,10 +1506,10 @@ impl Simulator {
             };
             length = end - start;
             self.counts.attempts += 1;
-            let attempt = self.attempt(end);
+            let attempt = self.attempt(end, 1e-4 * self.longest(limit));
             self.faults.check()?;
             let problem = match attempt {
-                Ok((values, errors)) if fixed || errors.made <= 1.0 => {
+                Ok((values, errors)) if fixed || errors.made <= 1.0 || shortest => {
                     match self.overshoot(end, &values) {
                         None => {}
                         Some(Overshoot::Turn { delay, rate }) => {
@@ -1496,21 +1542,10 @@ impl Simulator {
                 }
                 Ok((values, errors)) => {
                     failures += 1;
-                    self.state.growing = false;
                     let worst = self.worst(end, &values);
-                    let order = self.state.order;
-                    self.state.hold = order + 1;
-                    if failures > 2 {
-                        self.state.order = 1;
-                        self.state.at_order = 0;
-                        length *= 0.25;
-                    } else {
-                        if errors.favour_lower(order) {
-                            self.state.order -= 1;
-                            self.state.at_order = 0;
-                        }
-                        let power = -1.0 / as_float(order + 1);
-                        length *= (0.9 * (2.0 * errors.made + 1e-4).powf(power)).clamp(0.25, 0.9);
+                    length *= self.after_error(&errors, failures > 2);
+                    if first {
+                        length = length.max(least);
                     }
                     Diverged { unknowns: worst, equations: Vec::new() }
                 }
@@ -1579,8 +1614,28 @@ impl Simulator {
         Ok(true)
     }
 
-    /// Solves the equations at a new time and estimates the error.
-    fn attempt(&mut self, end: f64) -> Result<(Vec<f64>, Errors), Diverged> {
+    /// Prepares another attempt after one with too large an error. Returns how
+    /// much shorter it must be.
+    fn after_error(&mut self, errors: &Errors, again: bool) -> f64 {
+        let order = self.state.order;
+        self.state.growing = false;
+        self.state.hold = order + 1;
+        if again {
+            self.state.order = 1;
+            self.state.at_order = 0;
+            return 0.25;
+        }
+        if errors.favour_lower(order) {
+            self.state.order -= 1;
+            self.state.at_order = 0;
+        }
+        let power = -1.0 / as_float(order + 1);
+        (0.9 * (2.0 * errors.made + 1e-4).powf(power)).clamp(0.25, 0.9)
+    }
+
+    /// Solves the equations at a new time and estimates the error. `short` is a
+    /// length of time that is short for the run.
+    fn attempt(&mut self, end: f64, short: f64) -> Result<(Vec<f64>, Errors), Diverged> {
         let index = self.current();
         let history = &self.state.history;
         let trapezoidal = self.settings.method == Method::Trapezoidal && history.genuine() > 1;
@@ -1635,6 +1690,7 @@ impl Simulator {
             values: &values,
             symbols: &plan.controlled,
             tolerance: &tolerance,
+            short,
         };
         let errors =
             if trapezoidal { measure.trapezoidal() } else { measure.backward(self.state.order) };

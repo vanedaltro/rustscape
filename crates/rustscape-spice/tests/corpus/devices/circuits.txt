@@ -1,0 +1,712 @@
+= ce dc
+vcc vcc 0 12
+vin in 0 dc 0 ac 1 sin(0 10m 1k)
+c1 in b 10u
+r1 vcc b 47k
+r2 b 0 10k
+rc vcc c 4.7k
+re e 0 1k
+ce e 0 100u
+q1 c b e n
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vcc 12 12 1
+- 0.001 v(b) v(c) v(e) v(in) v(vcc)
+12 2.048451 5.802191 1.325573 0 12
+= mirror dc
+vcc vcc 0 15
+r1 vcc a 14k
+q1 a a 0 n
+q2 b a 0 n
+q3 c a 0 n
+r2 vcc b 5k
+r3 vcc c 50k
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vcc 15 15 1
+- 0.001 v(a) v(b) v(c) v(vcc)
+15 0.7127909 10.18168 0.04020267 15
+= opamp dc
+vcc vcc 0 15
+vee vee 0 -15
+vin in 0 dc .5 ac 1 pulse(-1 1 1u 10n 10n 5u 10u)
+x1 in out vcc vee out opamp
+rl out 0 2k
+.subckt opamp inp inn vcc vee out
+q1 c1 inn e n
+q2 c2 inp e n
+q3 c1 c1 vcc p
+q4 c2 c1 vcc p
+i1 e vee 100u
+q5 o1 c2 vcc p
+i2 o1x vee 1m
+d1 o1 m d
+d2 m o1x d
+q6 vcc o1 x1 n
+q7 vee o1x x2 p
+r6 x1 out 20
+r7 x2 out 20
+cc c2 o1 30p
+.ends
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vin .5 .5 1
+- 0.001 v(in) v(out) v(vcc) v(vee)
+0.5 0.5 0.4950293 15 -15
+= opamp10 dc
+vcc vcc 0 15
+vee vee 0 -15
+vin in 0 dc .5 ac 1 pulse(-1 1 1u 10n 10n 20u 40u)
+x1 in fb vcc vee out opamp
+r1 out fb 9k
+r2 fb 0 1k
+rl out 0 2k
+.subckt opamp inp inn vcc vee out
+q1 c1 inn e n
+q2 c2 inp e n
+q3 c1 c1 vcc p
+q4 c2 c1 vcc p
+i1 e vee 100u
+q5 o1 c2 vcc p
+i2 o1x vee 1m
+d1 o1 m d
+d2 m o1x d
+q6 vcc o1 x1 n
+q7 vee o1x x2 p
+r6 x1 out 20
+r7 x2 out 20
+cc c2 o1 30p
+.ends
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vin .5 .5 1
+- 0.001 v(fb) v(in) v(out) v(vcc) v(vee)
+0.5 0.4944852 0.5 4.946986 15 -15
+= sat dc
+vcc vcc 0 5
+vin in 0 dc 5 ac 1 pulse(0 5 20n 1n 1n 100n 200n)
+rb in b 10k
+q1 c b 0 n
+rc vcc c 1k
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vin 5 5 1
+- 0.001 v(b) v(c) v(in) v(vcc)
+5 0.8069307 0.09940113 5 5
+= ttl dc
+vcc vcc 0 5
+vin in 0 dc .2 ac 1 pulse(.2 3.5 20n 1n 1n 100n 200n)
+r1 vcc b1 4k
+q1 b2 b1 in n
+r2 vcc c2 1.6k
+q2 c2 b2 e2 n
+r3 e2 0 1k
+q3 out e2 0 n
+r4 vcc c4 130
+q4 c4 c2 e4 n
+d1 e4 out d
+rl out 0 10k
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vin .2 .2 1
+- 0.001 v(b1) v(b2) v(c2) v(c4) v(e2) v(e4) v(in) v(out) v(vcc)
+0.2 1.032392 0.219014 4.996781 4.952467 1.088364e-08 4.307545 0.2 3.67647 5
+= bandgap dc
+vcc vcc 0 5
+r1 vcc a 4k
+q1 a a 0 n
+q2 b a e2 n area=8
+re2 e2 0 600
+r3 vcc b 4k
+q3 vcc b o n
+r5 o 0 10k
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vcc 5 5 1
+- 0.001 v(a) v(b) v(e2) v(o) v(vcc)
+5 0.7179283 4.306194 0.1035225 3.617576 5
+= zener dc
+v1 in 0 dc 12 ac 1
+r1 in z 470
+d1 0 z dz
+q1 in z out n
+r2 out 0 100
+.model dz d(is=1e-14 bv=5.6 ibv=5m rs=3)
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc v1 12 12 1
+- 0.001 v(in) v(out) v(z)
+12 12 4.768232 5.663988
+= darl dc
+v1 vcc 0 24
+vin b 0 2
+q1 vcc b x n
+q2 vcc x o n area=10
+r1 x o 1k
+r2 o 0 8
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vin 2 2 1
+- 0.001 v(b) v(o) v(vcc) v(x)
+2 2 0.5213144 24 1.287525
+= nand dc
+vdd dd 0 5
+va a 0 5
+vb b 0 5
+m0a o0 a m0 0 nn l=2u w=10u
+m0b m0 b 0 0 nn l=2u w=10u
+m0c o0 a dd dd pp l=2u w=10u
+m0d o0 b dd dd pp l=2u w=10u
+m1a o1 o0 m1 0 nn l=2u w=10u
+m1b m1 b 0 0 nn l=2u w=10u
+m1c o1 o0 dd dd pp l=2u w=10u
+m1d o1 b dd dd pp l=2u w=10u
+m2a o2 o1 m2 0 nn l=2u w=10u
+m2b m2 b 0 0 nn l=2u w=10u
+m2c o2 o1 dd dd pp l=2u w=10u
+m2d o2 b dd dd pp l=2u w=10u
+m3a o3 o2 m3 0 nn l=2u w=10u
+m3b m3 b 0 0 nn l=2u w=10u
+m3c o3 o2 dd dd pp l=2u w=10u
+m3d o3 b dd dd pp l=2u w=10u
+m4a o4 o3 m4 0 nn l=2u w=10u
+m4b m4 b 0 0 nn l=2u w=10u
+m4c o4 o3 dd dd pp l=2u w=10u
+m4d o4 b dd dd pp l=2u w=10u
+.model nn nmos(level=1 vto=.8 kp=60u gamma=.5 lambda=.02)
+.model pp pmos(level=1 vto=-.9 kp=20u gamma=.5 lambda=.03)
+.dc va 5 5 1
+- 0.001 v(a) v(b) v(dd) v(m0) v(m1) v(m2) v(m3) v(m4) v(o0) v(o1) v(o2) v(o3) v(o4)
+5 5 5 5 7.952381e-09 -4.450945e-81 7.952381e-09 -1.7195e-63 7.952381e-09 1.590476e-08 5 1.590476e-08 5 1.590476e-08
+= ota dc
+vdd dd 0 5
+vin p 0 dc 2.5 ac 1
+ibias dd bn 20u
+m0 bn bn 0 0 nn l=2u w=20u
+m1 t bn 0 0 nn l=2u w=20u
+m2 x p t 0 nn l=2u w=40u
+m3 o o t 0 nn l=2u w=40u
+m4 x x dd dd pp l=2u w=40u
+m5 o x dd dd pp l=2u w=40u
+cl o 0 2p
+.model nn nmos(level=3 tox=2e-8 nsub=5e16 uo=500 theta=.05 vmax=1e5 xj=.2u nfs=1e11)
+.model pp pmos(level=3 tox=2e-8 nsub=5e16 uo=200 theta=.05 vmax=1e5 xj=.2u nfs=1e11)
+.dc vin 2.5 2.5 1
+- 0.001 v(bn) v(dd) v(o) v(p) v(t) v(x)
+2.5 0.6945128 5 2.500775 2.5 1.519413 4.358495
+= jamp dc
+vdd dd 0 15
+vin g 0 dc 0 ac 1
+j1 d g s jj
+rd dd d 3.3k
+rs s 0 470
+cs s 0 10u
+.model jj njf(vto=-2 beta=1m lambda=.01 rd=20 rs=20 cgs=3p cgd=2p is=1e-14)
+.dc vin 0 0 1
+- 0.001 v(d) v(dd) v(g) v(s)
+0 9.705531 15 0 0.7540607
+= sat dc
+vcc vcc 0 5
+vin in 0 dc 5 ac 1 pulse(0 5 20n 1n 1n 100n 200n)
+rb in b 10k
+q1 c b 0 n
+rc vcc c 1k
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vin 0 5 .5
+- 1e-12 v(c) v(b) i(vcc)
+0 5 5.001e-08 -1.000214e-11
+0.5 4.999741 0.49997 -2.594497e-07
+1 0.7158352 0.7590133 -0.004284165
+1.5 0.1508453 0.7683538 -0.004849155
+2 0.1326051 0.773964 -0.004867395
+2.5 0.1224145 0.7795114 -0.004877586
+3 0.1154011 0.7850285 -0.004884599
+3.5 0.1100992 0.7905252 -0.004889901
+4 0.1058677 0.7960063 -0.004894132
+4.5 0.1023684 0.8014742 -0.004897632
+5 0.09940113 0.8069307 -0.004900599
+= ttl dc
+vcc vcc 0 5
+vin in 0 dc .2 ac 1 pulse(.2 3.5 20n 1n 1n 100n 200n)
+r1 vcc b1 4k
+q1 b2 b1 in n
+r2 vcc c2 1.6k
+q2 c2 b2 e2 n
+r3 e2 0 1k
+q3 out e2 0 n
+r4 vcc c4 130
+q4 c4 c2 e4 n
+d1 e4 out d
+rl out 0 10k
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vin 0 3 .3
+- 1e-06 v(out) v(c2) i(vcc)
+0 3.67647 4.996781 -0.001408017
+0.3 3.676469 4.996781 -0.001335321
+0.6 3.653503 4.973469 -0.001274947
+0.9 3.298288 4.612635 -0.001392528
+1.2 2.861592 4.168296 -0.001554816
+1.5 1.816337 3.419326 -0.01598452
+1.8 0.02016428 1.034136 -0.003089837
+2.1 0.02057608 1.072572 -0.003041813
+2.4 0.02057629 1.072593 -0.003041788
+2.7 0.02057629 1.072593 -0.003041788
+3 0.02057629 1.072593 -0.003041788
+= opamp dc
+vcc vcc 0 15
+vee vee 0 -15
+vin in 0 dc .5 ac 1 pulse(-1 1 1u 10n 10n 5u 10u)
+x1 in out vcc vee out opamp
+rl out 0 2k
+.subckt opamp inp inn vcc vee out
+q1 c1 inn e n
+q2 c2 inp e n
+q3 c1 c1 vcc p
+q4 c2 c1 vcc p
+i1 e vee 100u
+q5 o1 c2 vcc p
+i2 o1x vee 1m
+d1 o1 m d
+d2 m o1x d
+q6 vcc o1 x1 n
+q7 vee o1x x2 p
+r6 x1 out 20
+r7 x2 out 20
+cc c2 o1 30p
+.ends
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vin -2m 2m .4m
+- 0.001 v(out)
+-0.002 -0.006912818
+-0.0016 -0.006512865
+-0.0012 -0.006112912
+-0.0008 -0.005712959
+-0.0004 -0.005313006
+-1.08420217e-19 -0.004913053
+0.0004 -0.0045131
+0.0008 -0.004113147
+0.0012 -0.003713194
+0.0016 -0.003313241
+0.002 -0.002913288
+= opamp10 dc
+vcc vcc 0 15
+vee vee 0 -15
+vin in 0 dc .5 ac 1 pulse(-1 1 1u 10n 10n 20u 40u)
+x1 in fb vcc vee out opamp
+r1 out fb 9k
+r2 fb 0 1k
+rl out 0 2k
+.subckt opamp inp inn vcc vee out
+q1 c1 inn e n
+q2 c2 inp e n
+q3 c1 c1 vcc p
+q4 c2 c1 vcc p
+i1 e vee 100u
+q5 o1 c2 vcc p
+i2 o1x vee 1m
+d1 o1 m d
+d2 m o1x d
+q6 vcc o1 x1 n
+q7 vee o1x x2 p
+r6 x1 out 20
+r7 x2 out 20
+cc c2 o1 30p
+.ends
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc vin -3 3 .75
+- 0.001 v(out)
+-3 -14.70737
+-2.25 -14.70737
+-1.5 -14.70737
+-0.75 -7.537732
+0 -0.04692703
+0.75 7.443493
+1.5 13.97165
+2.25 13.97261
+3 13.97261
+= zener dc
+v1 in 0 dc 12 ac 1
+r1 in z 470
+d1 0 z dz
+q1 in z out n
+r2 out 0 100
+.model dz d(is=1e-14 bv=5.6 ibv=5m rs=3)
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.dc v1 0 20 2
+- 1e-06 v(z) v(out)
+0 -1.51256e-37 1.150892e-38
+2 1.965571 1.168889
+4 3.885184 3.03072
+6 5.543357 4.645144
+8 5.611975 4.713849
+10 5.641256 4.744253
+12 5.663988 4.768232
+14 5.6839 4.789414
+16 5.702232 4.809009
+18 5.719553 4.82757
+20 5.736172 4.845402
+= ota dc
+vdd dd 0 5
+vin p 0 dc 2.5 ac 1
+ibias dd bn 20u
+m0 bn bn 0 0 nn l=2u w=20u
+m1 t bn 0 0 nn l=2u w=20u
+m2 x p t 0 nn l=2u w=40u
+m3 o o t 0 nn l=2u w=40u
+m4 x x dd dd pp l=2u w=40u
+m5 o x dd dd pp l=2u w=40u
+cl o 0 2p
+.model nn nmos(level=3 tox=2e-8 nsub=5e16 uo=500 theta=.05 vmax=1e5 xj=.2u nfs=1e11)
+.model pp pmos(level=3 tox=2e-8 nsub=5e16 uo=200 theta=.05 vmax=1e5 xj=.2u nfs=1e11)
+.dc vin 0 5 .5
+- 0.001 v(o) v(x)
+0 0.05435575 4.928821
+0.5 0.5003747 4.489708
+1 1.001375 4.359768
+1.5 1.501175 4.359332
+2 2.000976 4.358908
+2.5 2.500775 4.358495
+3 3.000571 4.358094
+3.5 3.500364 4.357703
+4 4.000153 4.357322
+4.5 4.499938 4.356951
+5 4.953492 4.321934
+= nand dc
+vdd dd 0 5
+va a 0 5
+vb b 0 5
+m0a o0 a m0 0 nn l=2u w=10u
+m0b m0 b 0 0 nn l=2u w=10u
+m0c o0 a dd dd pp l=2u w=10u
+m0d o0 b dd dd pp l=2u w=10u
+m1a o1 o0 m1 0 nn l=2u w=10u
+m1b m1 b 0 0 nn l=2u w=10u
+m1c o1 o0 dd dd pp l=2u w=10u
+m1d o1 b dd dd pp l=2u w=10u
+m2a o2 o1 m2 0 nn l=2u w=10u
+m2b m2 b 0 0 nn l=2u w=10u
+m2c o2 o1 dd dd pp l=2u w=10u
+m2d o2 b dd dd pp l=2u w=10u
+m3a o3 o2 m3 0 nn l=2u w=10u
+m3b m3 b 0 0 nn l=2u w=10u
+m3c o3 o2 dd dd pp l=2u w=10u
+m3d o3 b dd dd pp l=2u w=10u
+m4a o4 o3 m4 0 nn l=2u w=10u
+m4b m4 b 0 0 nn l=2u w=10u
+m4c o4 o3 dd dd pp l=2u w=10u
+m4d o4 b dd dd pp l=2u w=10u
+.model nn nmos(level=1 vto=.8 kp=60u gamma=.5 lambda=.02)
+.model pp pmos(level=1 vto=-.9 kp=20u gamma=.5 lambda=.03)
+.dc va 0 5 .5
+- 0.001 v(o0) v(o1) v(o4)
+0 5 1.590476e-08 5
+0.5 5 1.590476e-08 5
+1 4.980024 1.594277e-08 5
+1.5 4.737176 1.643562e-08 5
+2 3.96519 0.001930396 5
+2.5 0.4676073 5 1.590476e-08
+3 0.1664951 5 1.590476e-08
+3.5 0.04228291 5 1.590476e-08
+4 0.001055479 5 1.590476e-08
+4.5 1.697941e-08 5 1.590476e-08
+5 1.590475e-08 5 1.590476e-08
+= opamp10 ac
+vcc vcc 0 15
+vee vee 0 -15
+vin in 0 dc .5 ac 1 pulse(-1 1 1u 10n 10n 20u 40u)
+x1 in fb vcc vee out opamp
+r1 out fb 9k
+r2 fb 0 1k
+rl out 0 2k
+.subckt opamp inp inn vcc vee out
+q1 c1 inn e n
+q2 c2 inp e n
+q3 c1 c1 vcc p
+q4 c2 c1 vcc p
+i1 e vee 100u
+q5 o1 c2 vcc p
+i2 o1x vee 1m
+d1 o1 m d
+d2 m o1x d
+q6 vcc o1 x1 n
+q7 vee o1x x2 p
+r6 x1 out 20
+r7 x2 out 20
+cc c2 o1 30p
+.ends
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.ac dec 1 10 100meg
+- 1e-12 v(out).re v(out).im
+10 9.986754 -0.0001095627
+100 9.986754 -0.001095627
+1000 9.986743 -0.01095626
+10000 9.985672 -0.1095522
+100000 9.879616 -1.085164
+1000000 4.45121 -5.543538
+10000000 -0.5320027 -0.4733389
+100000000 -0.02711533 0.09162455
+= jamp ac
+vdd dd 0 15
+vin g 0 dc 0 ac 1
+j1 d g s jj
+rd dd d 3.3k
+rs s 0 470
+cs s 0 10u
+.model jj njf(vto=-2 beta=1m lambda=.01 rd=20 rs=20 cgs=3p cgd=2p is=1e-14)
+.ac dec 1 10 1g
+- 1e-12 v(d).re v(d).im v(s).re v(s).im
+10 -3.78888 -0.5711396 0.5184383 -0.07175561
+100 -6.472993 -1.996388 0.1812182 -0.2508189
+1000 -7.893562 -0.3021659 0.002744066 -0.03797673
+10000 -7.915182 -0.02927527 2.780793e-05 -0.003817298
+100000 -7.915386 0.008047581 5.035667e-07 -0.0003817496
+1000000 -7.914049 0.1105411 2.305051e-07 -3.817534e-05
+10000000 -7.782036 1.092308 2.27404e-07 -3.821094e-06
+100000000 -2.478274 4.450539 2.124075e-07 -3.996189e-07
+1e+09 1.100007 0.695076 1.88974e-07 -9.080947e-08
+= sat tran
+vcc vcc 0 5
+vin in 0 dc 5 ac 1 pulse(0 5 20n 1n 1n 100n 200n)
+rb in b 10k
+q1 c b 0 n
+rc vcc c 1k
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.tran .2n 400n
+- 1e-12 v(c) v(b) i(vcc)
+9.25e-09 5 5.001e-08 -1.000213e-11
+3.425e-08 4.68705 0.7440968 -0.0003129502
+5.925e-08 0.6834945 0.8012299 -0.004316505
+8.425e-08 0.1278227 0.8055529 -0.004872177
+1.0925e-07 0.112566 0.8061227 -0.004887434
+1.3425e-07 0.114937 0.7535287 -0.004885063
+1.5925e-07 0.1380258 0.7528159 -0.004861974
+1.8425e-07 0.1930236 0.7521242 -0.004806976
+2.0925e-07 0.7132547 0.7485062 -0.004286745
+2.3425e-07 0.1597234 0.8049409 -0.004840277
+2.5925e-07 0.1194379 0.80583 -0.004880562
+2.8425e-07 0.1095081 0.8062773 -0.004890492
+3.0925e-07 0.1050149 0.8065378 -0.004894985
+3.3425e-07 0.1090183 0.7538166 -0.004890982
+3.5925e-07 0.1293228 0.7530272 -0.004870677
+3.8425e-07 0.1651297 0.7523914 -0.00483487
+= ttl tran
+vcc vcc 0 5
+vin in 0 dc .2 ac 1 pulse(.2 3.5 20n 1n 1n 100n 200n)
+r1 vcc b1 4k
+q1 b2 b1 in n
+r2 vcc c2 1.6k
+q2 c2 b2 e2 n
+r3 e2 0 1k
+q3 out e2 0 n
+r4 vcc c4 130
+q4 c4 c2 e4 n
+d1 e4 out d
+rl out 0 10k
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.tran .2n 400n
+- 1e-12 v(out) v(c2) i(vcc)
+9.25e-09 3.67647 4.996781 -0.001359549
+3.425e-08 0.04761398 1.136732 -0.002992246
+5.925e-08 0.03008518 1.099207 -0.003012344
+8.425e-08 0.02502848 1.086912 -0.003024566
+1.0925e-07 0.02284905 1.080485 -0.003031616
+1.3425e-07 -0.01730304 0.005860801 -0.004053566
+1.5925e-07 0.2804946 2.171336 -0.03005281
+1.8425e-07 1.432886 3.172594 -0.02154806
+2.0925e-07 4.20249 5.551841 -0.001465196
+2.3425e-07 0.04103607 1.222444 -0.003069576
+2.5925e-07 0.02880564 1.096994 -0.003015278
+2.8425e-07 0.02453005 1.085833 -0.003025956
+3.0925e-07 0.02262136 1.079911 -0.003032312
+3.3425e-07 -0.01567126 0.04605833 -0.00396268
+3.5925e-07 0.2799013 2.170905 -0.03006071
+3.8425e-07 1.366979 3.114179 -0.02204571
+= bridge tran
+v1 a b sin(0 10 1k)
+rg b 0 1meg
+d1 a p d
+d2 b p d
+d3 m a d
+d4 m b d
+rl p m 1k
+c1 p m 1u
+.model n npn(is=1e-15 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=3p tf=300p tr=50n)
+.model p pnp(is=1e-15 bf=80 vaf=50 ikf=20m ise=1e-14 ne=1.6 rb=100 re=.5 rc=5 cje=5p cjc=4p tf=1n tr=50n)
+.model d d(is=1e-14 rs=5 cjo=2p tt=5n)
+.tran 10u 5m
+- 1e-12 v(p) v(m) i(v1)
+0.000115625 5.615987 1.02619 -0.05361646
+0.000428125 5.822046 -1.459714 5.601255e-08
+0.000740625 -0.811924 -9.17045 0.01677508
+0.001053125 4.850742 -1.575368 -6.25384e-08
+0.001365625 7.611782 -0.1396168 4.890511e-08
+0.001678125 -0.9342669 -8.06318 0.03713205
+0.001990625 3.126072 -3.714507 -5.947975e-08
+0.002303125 8.84944 0.5986189 -0.0001100401
+0.002615625 -0.3026928 -6.339428 8.372255e-08
+0.002928125 1.459907 -5.821871 -5.587126e-08
+0.003240625 9.170483 0.8119251 -0.01677509
+0.003553125 1.574916 -4.851148 6.27411e-08
+0.003865625 0.1398108 -7.611598 -4.866663e-08
+0.004178125 8.063195 0.9342694 -0.03713247
+0.004490625 3.714511 -3.126084 5.956021e-08
+0.004803125 -0.5986171 -8.849438 0.0001101019
+= inverter with resistances and hardly any capacitance
+vdd dd 0 5
+vin in 0 pulse(0 5 1n .5n .5n 4n 10n)
+r1 dd d 10k
+m1 d in 0 0 nm l=2u w=10u
+.model nm nmos(level=1 vto=.8 tox=5e-8 lambda=.02 rd=30 rs=30)
+.tran .05n 20n 0 .001n
+- 1e-12 v(d) i(vdd)
+8e-10 5 -5.010015e-12
+1.1e-09 4.955749 -4.425136e-06
+1.2e-09 3.426133 -0.0001573867
+1.3e-09 1.399684 -0.0003600316
+1.35e-09 1.07355 -0.000392645
+1.6e-09 0.5670561 -0.0004432944
+2.5e-09 0.5670559 -0.0004432944
+4.9e-09 0.5670559 -0.0004432944
+5.7e-09 0.9073932 -0.0004092607
+6.5e-09 5 -5.011413e-12
+8e-09 5 -5.011413e-12
+1.06e-08 5 -5.011413e-12
+1.12e-08 3.426134 -0.0001573866
+1.3e-08 0.5670559 -0.0004432944
+1.8e-08 5 -5.009112e-12
+= ring of five inverters that starts from .ic
+.temp -40
+vdd dd 0 5
+mn0 o1 o0 0 0 n l=1u w=4u ad=8p as=8p pd=8u ps=8u
+mp0 o1 o0 dd dd p l=1u w=10u ad=20p as=20p pd=14u ps=14u
+mn1 o2 o1 0 0 n l=1u w=4u ad=8p as=8p pd=8u ps=8u
+mp1 o2 o1 dd dd p l=1u w=10u ad=20p as=20p pd=14u ps=14u
+mn2 o3 o2 0 0 n l=1u w=4u ad=8p as=8p pd=8u ps=8u
+mp2 o3 o2 dd dd p l=1u w=10u ad=20p as=20p pd=14u ps=14u
+mn3 o4 o3 0 0 n l=1u w=4u ad=8p as=8p pd=8u ps=8u
+mp3 o4 o3 dd dd p l=1u w=10u ad=20p as=20p pd=14u ps=14u
+mn4 o0 o4 0 0 n l=1u w=4u ad=8p as=8p pd=8u ps=8u
+mp4 o0 o4 dd dd p l=1u w=10u ad=20p as=20p pd=14u ps=14u
+.model n nmos(level=1 vto=.8 tox=3e-8 uo=600 nsub=1e16 gamma=.5 phi=.7 cgso=2e-10 cgdo=2e-10 cj=3e-4 cjsw=3e-10 lambda=.02)
+.model p pmos(level=1 vto=-.8 tox=3e-8 uo=250 nsub=1e16 gamma=.5 phi=.7 cgso=2e-10 cgdo=2e-10 cj=3e-4 cjsw=3e-10 lambda=.02)
+cl0 o0 0 5f
+cl1 o1 0 5f
+cl2 o2 0 5f
+cl3 o3 0 5f
+cl4 o4 0 5f
+.ic v(o0)=0
+.tran 1p 80p 0 .02p
+- 1e-12 v(o0) v(o1) v(o4)
+1e-12 0.1082699 5.019885 0.008407233
+8e-12 0.890497 5.14574 0.05892667
+1.5e-11 1.621579 5.237625 0.1074761
+2.2e-11 2.255237 5.277552 0.157186
+2.9e-11 2.784844 5.256375 0.1924808
+3.6e-11 3.214757 5.171094 0.210184
+4.3e-11 3.555395 5.020454 0.2123759
+5e-11 3.823905 4.793298 0.2037524
+5.7e-11 4.072036 4.396874 0.1948662
+6.4e-11 4.26257 3.920353 0.1788915
+7.1e-11 4.407794 3.39158 0.1594881
+7.8e-11 4.509187 2.845023 0.1378254
+= step-up converter that starts at rest with uic
+vin in 0 5
+l1 in sw 10u
+q1 sw b 0 qn
+rb d b 47
+vd d 0 pulse(0 5 0 50n 50n 1u 2.5u)
+d1 sw out dd
+c1 out 0 10u
+rl out 0 100
+.model qn npn(is=1e-14 bf=150 vaf=80 ikf=.8 rb=2 rc=.1 re=.05 cje=60p cjc=20p tf=.5n tr=50n)
+.model dd d(is=1n n=1.4 rs=50m cjo=100p tt=10n bv=60)
+.tran 10n 2u 0 .1n uic
+- 1e-12 v(out) i(vin)
+1.1e-07 4.628882e-07 -0.05426082
+2.7e-07 6.489913e-07 -0.1333988
+4.3e-07 8.54367e-07 -0.2122213
+5.9e-07 1.050219e-06 -0.2907365
+7.5e-07 1.238808e-06 -0.3689607
+9.1e-07 1.422363e-06 -0.4469062
+1.07e-06 1.579054e-06 -0.5245851
+1.23e-06 0.004245362 -0.5972354
+1.39e-06 0.0143409 -0.6648477
+1.55e-06 0.02551427 -0.7321765
+1.71e-06 0.0377607 -0.7992107
+1.87e-06 0.05107518 -0.865938
+= p-channel inverter with small resistances and fast edges
+vdd dd 0 -5
+vin in 0 pulse(0 -5 1n .05n .05n 4n 10n)
+r1 dd d 10k
+m1 d in 0 0 pm l=1u w=2u
+.model pm pmos(level=2 vto=-.8 tox=1e-8 lambda=.02 rd=1 rs=1)
+.tran .05n 14n 0 .002n
+- 1e-12 v(d) i(vdd)
+8e-10 -5 5.010389e-12
+1.4e-09 -0.2799364 0.0004720064
+2e-09 -0.2799364 0.0004720064
+3e-09 -0.2799364 0.0004720064
+4e-09 -0.2799364 0.0004720064
+5e-09 -0.2799364 0.0004720064
+5.6e-09 -5 5.009998e-12
+6e-09 -5 5.009998e-12
+7e-09 -5 5.009998e-12
+8e-09 -5 5.009998e-12
+1e-08 -5 5.009998e-12
+1.09e-08 -5 5.009998e-12
+1.13e-08 -0.2799364 0.0004720064
+1.2e-08 -0.2799364 0.0004720064
+1.3e-08 -0.2799364 0.0004720064
+= three-phase bridge of diodes
+va a n sin(0 100 50)
+vb b n sin(0 100 50 0 0 -120)
+vc c n sin(0 100 50 0 0 120)
+rn n 0 1k
+d1 a p dm
+d2 b p dm
+d3 c p dm
+d4 m a dm
+d5 m b dm
+d6 m c dm
+r1 p m 20
+c1 p m 1000u
+rg m 0 1k
+.model dm d(is=1e-9 n=1.7 rs=.01 cjo=100p tt=1u)
+.tran 50u 6m
+- 1e-12 v(p) v(m) i(va)
+0.0003 125.4535 -44.95446 -1.024957e-06
+0.0008 118.9938 -47.76915 -1.038936e-06
+0.0012 114.3868 -49.07404 -1.062684e-06
+0.0015 111.4856 -49.54169 -1.145557e-06
+0.002 107.7151 -49.33639 -1.916122e-05
+0.0024 115.1924 -48.03167 -24.25399
+0.0028 122.0895 -46.25528 -17.89698
+0.0032 127.0467 -43.74455 -11.28294
+0.0039 130.955 -37.74754 -0.4429285
+0.005 135.0506 -24.64099 -2.362636e-07
+0.0059 130.2228 -35.45636 -21.64435

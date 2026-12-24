@@ -1,0 +1,19 @@
+Subcircuits in subcircuits with parameters
+.param top=2k scale=3 ; used inside without being passed on
+.func half(x) {x/2}
+v1 in 0 dc 1 ac 1
+xa in mid section params: r={top/2} c=1n
+xb mid out section r='top*scale'
+rl out 0 10k
+.subckt section a b r=1k c=2n
+.param part={half(r)}
+r1 a m {part}
+r2 m b {part}
+xc b 0 load v={c}
+* This one exists only in here.
+.subckt load p q v=1p
+c1 p q {v*scale}
+.ends load
+.ends section
+.ac dec 5 100 1meg
+.end

@@ -1208,6 +1208,7 @@ dependencies = [
  "rustscape-realtime",
  "rustscape-results",
  "rustscape-solve",
+ "rustscape-spice",
  "rustscape-units",
  "rustscape-vams",
 ]
@@ -1436,6 +1437,13 @@ dependencies = [
  "rustscape-compile",
  "rustscape-ir",
  "rustscape-units",
+]
+
+[[package]]
+name = "rustscape-spice"
+version = "0.0.0"
+dependencies = [
+ "rustscape-ir",
 ]
 
 [[package]]

@@ -86,6 +86,8 @@ pub struct Parse {
     tree: SyntaxTree,
     errors: Vec<SyntaxError>,
     lines: LineIndex,
+    /// The place and line that all messages are about, if nobody wrote this text.
+    place: Option<(Origin, String)>,
 }
 
 /// Parses the text of a file. The name is used only in messages.
@@ -103,7 +105,7 @@ fn parse_as(file: &str, source: &str, profile: Profile, generated: bool) -> Pars
     let source: Arc<str> = source.into();
     let lines = LineIndex::new(&source);
     let (tree, errors) = parser::parse(&source, &lines, profile, generated);
-    Parse { file: file.into(), profile, tree, errors, lines }
+    Parse { file: file.into(), profile, tree, errors, lines, place: None }
 }
 
 /// Reads the contents of a file as text.
@@ -124,6 +126,12 @@ pub fn decode<'b>(file: &str, bytes: &'b [u8]) -> Result<&'b str, Diagnostic> {
 }
 
 impl Parse {
+    /// Makes the text stand for something at another place, which messages are
+    /// then about.
+    pub(crate) fn instead_of(self, place: Origin, line: String) -> Self {
+        Self { place: Some((place, line)), ..self }
+    }
+
     /// The syntax tree, which holds the whole text.
     #[must_use]
     pub fn tree(&self) -> &SyntaxTree {
@@ -158,6 +166,9 @@ impl Parse {
     /// The file, line and column where a span begins, for use in messages.
     #[must_use]
     pub fn origin(&self, span: Span) -> Origin {
+        if let Some((place, _)) = &self.place {
+            return place.clone();
+        }
         let (line, column) = self.lines.position(span.start.min(self.tree.source().len()));
         Origin::Source { file: Arc::clone(&self.file), line, column }
     }
@@ -172,6 +183,9 @@ impl Parse {
     /// beginning if it is very long.
     #[must_use]
     pub fn line(&self, span: Span) -> &str {
+        if let Some((_, line)) = &self.place {
+            return line;
+        }
         self.line_from(self.lines.line_start(span.start.min(self.tree.source().len())))
     }
 

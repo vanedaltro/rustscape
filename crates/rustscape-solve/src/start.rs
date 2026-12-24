@@ -3,12 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_compile::{IntegralPlan, Runtime, SymbolId, SymbolKind, System};
-use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority};
+use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority, START_AID};
 
 use crate::constrained::{Constrained, Goal, Stuck, symbols_in, variable};
 use crate::limit::Limits;
 use crate::outcome::Outcomes;
-use crate::plan::Plan;
+use crate::plan::{Context, Plan};
 use crate::simulator::{Simulator, StartSolution};
 use crate::trim::{Trimmed, states_behind};
 
@@ -37,6 +37,9 @@ pub enum Start {
 const STRONG: f64 = 1.0;
 const WEAK: f64 = 1e-4;
 const HINT: f64 = 1e-9;
+
+/// Below this, the factors that help to find a start become zero.
+const LEAST_AID: f64 = 1e-10;
 
 /// What takes the place of missing starting values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,6 +211,27 @@ fn whole() -> (f64, f64) {
     (f64::NEG_INFINITY, f64::INFINITY)
 }
 
+/// The hints pull a solution a little towards the first guess. Once more from
+/// the solution itself they no longer matter. Returns the goals used at last.
+fn without_hints(
+    equations: &mut Constrained,
+    context: &Context,
+    problem: &Problem,
+    (weight, shift): (f64, &[f64]),
+    found: &mut Vec<f64>,
+) -> Vec<Goal> {
+    let mut last = Vec::new();
+    for _ in 0..2 {
+        let again = problem.goals(found, weight);
+        let mut trial = found.clone();
+        if equations.solve(context, &mut trial, &again, &problem.bounds, shift).is_ok() {
+            *found = trial;
+        }
+        last = again;
+    }
+    last
+}
+
 impl Simulator {
     /// Finds values that satisfy the equations of a plan and the conditions of
     /// the start, beginning from the current ones.
@@ -224,38 +248,23 @@ impl Simulator {
         let outcomes = (!self.is_trimming() && !self.has_slopes())
             .then(|| Outcomes::take(&mut problem, &self.model().model().hosts, count));
         let values = problem.first_values(self.values());
-
-        let hosts = self.model().model().hosts.clone();
-        let counts = (values.len(), self.parameters().len());
-
         // First insist on the strong wishes, then only ask for them.
         let (mut graph, rows) = problem.with_strong_wishes(!steady);
-        let build = |graph: &mut Graph, rows: &[ExprId]| {
-            Constrained::new(
-                graph,
-                rows,
-                problem.columns.clone(),
-                &hosts,
-                counts,
-                &problem.conditions,
-            )
-            .map_err(|error| vec![error])
-        };
-        let mut strict = build(&mut graph, &rows)?;
-        let mut loose = build(&mut problem.graph.clone(), &problem.rows)?;
-        let runtime = self.model().runtime();
-        for equations in [&mut strict, &mut loose] {
-            let (graph, conditions) = (&problem.graph, &problem.conditions);
-            equations.limits = Limits::new(graph, runtime, &problem.limits, counts, conditions);
-            equations.rates = self.rates_among(&problem.columns);
-        }
+        let fitted = (!steady).then_some(plan);
+        let mut strict = self.start_equations(&problem, (&mut graph, &rows), &values, fitted)?;
+        let own = (&mut problem.graph.clone(), &problem.rows[..]);
+        let mut loose = self.start_equations(&problem, own, &values, fitted)?;
         let shift = vec![0.0; rows.len()];
         let context = self.context();
         let mut stuck = Stuck(Vec::new());
         let (mut solution, mut last_trial) = (None, Vec::new());
         let elsewhere = perturbed(&values, &problem);
+        let aids = self.start_aids();
         // Homotopy and pseudo time are slower, so they come last.
-        'search: for method in 0..3 {
+        'search: for method in 0..4 {
+            if method == 1 && aids.is_empty() {
+                continue;
+            }
             for (insist, equations) in [(true, &mut strict), (false, &mut loose)] {
                 let goals = problem.goals(&values, if insist { HINT } else { STRONG });
                 for begin in [&values, &elsewhere] {
@@ -264,7 +273,12 @@ impl Simulator {
                     let shift = &shift[..if insist { rows.len() } else { problem.rows.len() }];
                     let result = match method {
                         0 => equations.solve(&context, &mut trial, &goals, bounds, shift),
-                        1 => equations.follow(&context, &mut trial, &goals, bounds),
+                        1 => {
+                            let goals = |trial: &[f64]| faint(problem.goals(trial, HINT));
+                            let given = (bounds.as_slice(), shift);
+                            aided(equations, &context, &mut trial, &aids, goals, given)
+                        }
+                        2 => equations.follow(&context, &mut trial, &goals, bounds),
                         _ => equations.flow(&context, &mut trial, &goals, bounds),
                     };
                     match result {
@@ -292,19 +306,12 @@ impl Simulator {
                 insisted = true;
             }
         }
-        // The hints pull the solution a little towards the first guess. Once
-        // more from the solution itself they no longer matter.
-        let mut last = Vec::new();
-        for _ in 0..2 {
-            let again = problem.goals(&found, if insisted { HINT } else { STRONG });
+        let last = {
             let equations = if insisted { &mut strict } else { &mut loose };
             let shift = &shift[..if insisted { rows.len() } else { problem.rows.len() }];
-            let mut trial = found.clone();
-            if equations.solve(&context, &mut trial, &again, &problem.bounds, shift).is_ok() {
-                found = trial;
-            }
-            last = again;
-        }
+            let weight = if insisted { HINT } else { STRONG };
+            without_hints(equations, &context, &problem, (weight, shift), &mut found)
+        };
         if !steady {
             self.report_unmet(&problem, &found);
         }
@@ -326,6 +333,45 @@ impl Simulator {
         found.truncate(count);
         self.values_mut().copy_from_slice(&found);
         Ok(())
+    }
+
+    /// Prepares equations of a start for solving. With the plan `fitted`, the
+    /// typical sizes of derivatives become those that the values cause.
+    fn start_equations(
+        &self,
+        problem: &Problem,
+        (graph, rows): (&mut Graph, &[ExprId]),
+        values: &[f64],
+        fitted: Option<usize>,
+    ) -> Result<Constrained, Vec<Diagnostic>> {
+        let model = self.model();
+        let counts = (values.len(), self.parameters().len());
+        let (columns, conditions) = (problem.columns.clone(), &problem.conditions);
+        let hosts = &model.model().hosts;
+        let equations = Constrained::new(graph, rows, columns, hosts, counts, conditions);
+        let mut equations = equations.map_err(|error| vec![error])?;
+        let limits = &problem.limits;
+        equations.limits = Limits::new(&problem.graph, model.runtime(), limits, counts, conditions);
+        equations.rates = self.rates_among(&problem.columns);
+        if let Some(plan) = fitted {
+            equations.fit_rates(&self.context(), values, &self.are_rates(plan, problem));
+        }
+        Ok(equations)
+    }
+
+    /// Which of the unknowns of a start are derivatives.
+    fn are_rates(&self, plan: usize, problem: &Problem) -> Vec<bool> {
+        let orders = &self.plan(plan).orders;
+        let is_rate = |symbol: usize| orders.get(symbol).is_some_and(|order| *order > 0);
+        problem.columns.iter().map(|own| is_rate(own.0)).collect()
+    }
+
+    /// The factors of the model that only help to find a start.
+    fn start_aids(&self) -> Vec<usize> {
+        let name = |k: &usize| self.model().name(self.model().symbol_at(*k));
+        let own =
+            |name: &str| name.rsplit('.').next().is_some_and(|own| own.starts_with(START_AID));
+        (0..self.model().symbol_count()).filter(|k| own(&name(k))).collect()
     }
 
     fn start_problem(
@@ -506,6 +552,60 @@ impl Simulator {
 fn model_origin(model: &rustscape_ir::Model) -> Origin {
     let first = model.equations.first().map(|equation| equation.origin.clone());
     first.unwrap_or_else(|| Origin::Generated { reason: model.name.clone(), from: Vec::new() })
+}
+
+/// Hints that leave even unknowns alone that hardly matter.
+fn faint(mut goals: Vec<Goal>) -> Vec<Goal> {
+    goals.iter_mut().filter(|goal| goal.weight <= HINT).for_each(|goal| goal.weight *= 1e-4);
+    goals
+}
+
+/// Solves equations with the help of factors that they have for this purpose.
+/// From one, the factors shrink to zero, and each solution is where the search
+/// for the next one begins.
+fn aided(
+    equations: &mut Constrained,
+    context: &Context,
+    values: &mut Vec<f64>,
+    aids: &[usize],
+    goals: impl Fn(&[f64]) -> Vec<Goal>,
+    given: (&[(f64, f64)], &[f64]),
+) -> Result<(), Stuck> {
+    equations.sharpen(true);
+    let result = shrink(equations, context, values, aids, goals, given);
+    equations.sharpen(false);
+    result
+}
+
+fn shrink(
+    equations: &mut Constrained,
+    context: &Context,
+    values: &mut Vec<f64>,
+    aids: &[usize],
+    goals: impl Fn(&[f64]) -> Vec<Goal>,
+    (bounds, shift): (&[(f64, f64)], &[f64]),
+) -> Result<(), Stuck> {
+    let mut solve = |from: &[f64], factor: f64| {
+        let mut trial = from.to_vec();
+        for aid in aids {
+            trial[*aid] = factor;
+        }
+        let goals = goals(&trial);
+        equations.solve(context, &mut trial, &goals, bounds, shift).map(|()| trial)
+    };
+    let (mut found, mut factor, mut ratio) = (solve(values, 1.0)?, 1.0, 0.1_f64);
+    loop {
+        let next = if factor * ratio < LEAST_AID { 0.0 } else { factor * ratio };
+        match solve(&found, next) {
+            Ok(trial) => (found, factor, ratio) = (trial, next, (ratio * ratio).max(1e-3)),
+            Err(stuck) if ratio > 0.9 => return Err(stuck),
+            Err(_) => ratio = ratio.sqrt(),
+        }
+        if factor == 0.0 {
+            *values = found;
+            return Ok(());
+        }
+    }
 }
 
 /// Other values to begin from, for equations that are singular at the first

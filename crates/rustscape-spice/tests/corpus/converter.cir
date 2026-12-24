@@ -1,0 +1,17 @@
+A step-down converter with two switches that alternate
+.param fs=100k duty=0.4 period={1/fs}
+vin in 0 24
+vg g 0 pulse(0 1 0 20n 20n {duty*period - 20n} {period})
+s1 in sw g 0 high
+s2 0 sw g 0 low
+.model high sw(vt=0.5 vh=0 ron=50m roff=100k)
+* The control is the other way round.
+b1 n 0 v=1-v(g)
+rn n 0 1k
+s3 sw 0 n 0 high
+l1 sw out 47u
+c1 out 0 22u
+rl out 0 4
+.model low sw(vt=2 ron=1 roff=100k)
+.tran 0.1u 400u 0 20n
+.end

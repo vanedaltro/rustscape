@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use rustscape::packages::Project as Packages;
-use rustscape::session::{Project, is_package};
+use rustscape::session::{Netlist, Project, is_package};
 
 use crate::{Outcome, refuse};
 
@@ -52,7 +52,7 @@ pub fn collect(roots: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
     let mut files = Vec::new();
     for root in roots {
         if root.is_dir() {
-            directory(root, &mut files)?;
+            directory(root, &is_model, &mut files)?;
         } else {
             files.push(root.clone());
         }
@@ -67,7 +67,20 @@ pub fn collect(roots: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
     Ok(files)
 }
 
-fn directory(path: &Path, files: &mut Vec<PathBuf>) -> Outcome<()> {
+fn is_model(path: &Path) -> bool {
+    path.extension().is_some_and(|ending| ending == "scape" || ending == "ssc")
+}
+
+/// The SPICE netlists in directories, whose subcircuits models can use.
+pub fn netlists(roots: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for root in roots.iter().filter(|root| root.is_dir()) {
+        directory(root, &|path| Netlist::is_netlist(path), &mut files)?;
+    }
+    Ok(files)
+}
+
+fn directory(path: &Path, wanted: &dyn Fn(&Path) -> bool, files: &mut Vec<PathBuf>) -> Outcome<()> {
     let entries = std::fs::read_dir(path).and_then(Iterator::collect::<Result<Vec<_>, _>>);
     let mut entries = match entries {
         Ok(entries) => entries,
@@ -81,8 +94,8 @@ fn directory(path: &Path, files: &mut Vec<PathBuf>) -> Outcome<()> {
         let path = entry.path();
         // Links to directories could lead in circles.
         if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            directory(&path, files)?;
-        } else if path.is_file() && path.extension().is_some_and(|e| e == "scape" || e == "ssc") {
+            directory(&path, wanted, files)?;
+        } else if path.is_file() && wanted(&path) {
             files.push(path);
         }
     }

@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use rustscape::session::{CompileOptions, Project, readable};
+use rustscape::spice::Dialect;
 use rustscape::{Diagnostic, Origin};
 use serde_json::json;
 
@@ -31,6 +32,7 @@ pub const COMMAND: Command = Command {
         unit::FLAGS[2],
         unit::FLAGS[3],
         unit::FLAGS[4],
+        DIALECT,
     ],
     notes: "\
 Each PATH is a model file or a directory with model files, which are checked
@@ -50,12 +52,30 @@ examples:
     work,
 };
 
-/// Also an option of `run`.
+/// Also an option of `run` and of those that generate code.
+pub const DIALECT: Flag = Flag::with(
+    "--dialect",
+    "NAME",
+    "for SPICE netlists: `ngspice` (default), `ltspice` or `pspice`",
+);
+
+/// The program that netlists were written for.
+pub fn dialect(arguments: &Arguments) -> Outcome<Dialect> {
+    let name = arguments.text("--dialect")?.unwrap_or("ngspice");
+    match Dialect::from_name(name) {
+        Some(dialect) => Ok(dialect),
+        None => refuse(format!(
+            "there is no dialect `{name}`; there are `ngspice`, `ltspice` and `pspice`"
+        )),
+    }
+}
+
+/// Also an option of `run` and of those that generate code.
 pub const LIBRARY: Flag = Flag::list(
     "--library",
     "DIRECTORY",
-    "a directory with further definitions that the models use; can be given\n\
-     several times",
+    "a directory with further definitions that the models use, or a SPICE netlist\n\
+     with subcircuits; can be given several times",
 );
 
 /// Also an option of `run`, `realtime` and `generate`.
@@ -78,6 +98,7 @@ pub const DISCIPLINE: Flag = Flag::list(
 /// A project with the paths, libraries and modules of a command.
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
+    project.set_dialect(dialect(arguments)?);
     for root in roots {
         if unit::is_unit(root) {
             project.add_unit(root, None, unit::options(arguments)?)?;
@@ -136,8 +157,10 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let roots: Vec<PathBuf> =
         roots.iter().map(|root| files::models(root)).collect::<Outcome<_>>()?;
     let paths = if scape { files::collect(&roots)? } else { Vec::new() };
+    let netlists = if scape { files::netlists(&roots)? } else { Vec::new() };
     let modules = arguments.texts("--verilog")?;
-    let mut own: BTreeSet<String> = paths.iter().map(|path| path.display().to_string()).collect();
+    let mut own: BTreeSet<String> =
+        paths.iter().chain(&netlists).map(|path| path.display().to_string()).collect();
     own.extend(modules.iter().map(ToString::to_string));
     let mut found = Vec::new();
     let mut names = arguments.texts("--model")?;
@@ -181,7 +204,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         let text: String = found.iter().map(|message| readable(message) + "\n\n").collect();
         print(&text)?;
         let counts = [
-            count(paths.len() + checked + modules.len(), "file"),
+            count(paths.len() + netlists.len() + checked + modules.len(), "file"),
             count(errors, "error"),
             count(found.len() - errors, "warning or note"),
         ];

@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rustscape_ir::{Diagnostic, Expr, ForeignParameter, ForeignPort, Origin, Severity};
+use rustscape_ir::{
+    ComponentId, Diagnostic, Expr, ForeignParameter, ForeignPort, Origin, Severity,
+};
 use rustscape_units::Unit;
 
 use super::attributes::{self, Access, Attributes, External, Place};
@@ -858,17 +860,11 @@ impl<'s, 'p> Elaborator<'s, 'p> {
     }
 
     /// Hands the plan to the builder.
-    fn finish(&mut self, file: usize) -> Outcome<Rc<Compiled>> {
-        if self.failed {
-            return Err(Reported);
-        }
-        let source = &self.session.index.files[file];
-        let span = source.ast.definition.as_ref().map_or(source.ast.span, |d| d.name().span);
-        let origin = source.parse.origin(span);
+    fn build(&mut self, name: &str, origin: &Origin) -> Outcome<ComponentId> {
         let settled = &self.settled;
         let fixed = |member: usize| settled.contains(&member);
         let plan = std::mem::take(&mut self.plan);
-        let built = plan.build(&self.session.library, &source.name, &origin, fixed);
+        let built = plan.build(&self.session.library, name, origin, fixed);
         let mut built = built.map_err(|errors| {
             for error in errors {
                 self.session.report(error);
@@ -878,7 +874,21 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         for warning in std::mem::take(&mut built.warnings) {
             self.report(warning);
         }
-        let id = self.session.library.add(built);
+        Ok(self.session.library.add(built))
+    }
+
+    /// Makes the component, and what others see of it.
+    fn finish(&mut self, file: usize) -> Outcome<Rc<Compiled>> {
+        if self.failed {
+            return Err(Reported);
+        }
+        let source = &self.session.index.files[file];
+        let span = source.ast.definition.as_ref().map_or(source.ast.span, |d| d.name().span);
+        let origin = source.parse.origin(span);
+        let id = match &source.supplied {
+            Some(supplied) => self.build_supplied(source, supplied)?,
+            None => self.build(&source.name, &origin)?,
+        };
         let mut members = HashMap::new();
         for entry in &self.entries {
             // Of members with one name, the last is that of the component.

@@ -93,7 +93,10 @@ impl Project {
     pub fn listings(&self) -> impl Iterator<Item = Listing<'_>> {
         let index = self.index();
         let files = index.names().flat_map(|(_, files)| files);
-        files.map(|file| &*index.files[*file]).filter(|file| file.outer.is_none()).map(listing)
+        files
+            .map(|file| &*index.files[*file])
+            .filter(|file| file.outer.is_none() && file.supplied.is_none())
+            .map(listing)
     }
 
     /// The definition with a qualified name, if there is exactly one.
@@ -102,7 +105,9 @@ impl Project {
         let index = self.index();
         let (_, files) = index.names().find(|(other, _)| *other == name)?;
         let [file] = files else { return None };
-        Some(&*index.files[*file]).filter(|file| file.outer.is_none()).map(listing)
+        Some(&*index.files[*file])
+            .filter(|file| file.outer.is_none() && file.supplied.is_none())
+            .map(listing)
     }
 
     /// The qualified name of the definition that a path means in the file of

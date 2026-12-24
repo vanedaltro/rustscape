@@ -38,7 +38,8 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-media`, `rustscape-multibody` | Fluid properties, 3-D mechanics | ir |
 | `rustscape-fmi` | FMI units: export, what the library in a unit does, and import with the feature `import` | units, ir, compile, solve, analysis, lang |
 | `rustscape-fmu` | The C functions of that library (not published) | fmi |
-| `rustscape-spice`, `rustscape-osdi` | Exchange formats | ir, solve |
+| `rustscape-spice` | [SPICE netlists](spice.md) as components; `session` runs them, and gives their subcircuits to `rustscape-lang` through its trait `Supplier` | ir |
+| `rustscape-osdi` | Exchange formats | ir, solve |
 | `rustscape-pkg` | Manifest, versions, lock file and sources of packages; the only crate that starts programs (`git`, `curl`) | ir |
 | `rustscape-docs` | Reference pages and diagrams of packages | ir, lang, compile, solve |
 | `rustscape` | Public facade; `session` is the interface with few types that the command line and all bindings use | all engine crates |

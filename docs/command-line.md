@@ -28,6 +28,10 @@ Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`
 
 `run` and `check` use simulation units of other tools with `--unit [NAME=]FILE`, as described in [fmi.md](fmi.md#import).
 
+`rustscape run` also takes a [SPICE netlist](spice.md): a file that ends in `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice` or `.cki`. It runs the analysis of the netlist, or the one that `--analysis` names, by its kind (`op`, `dc`, `ac`, `tran`) or its number. `--dialect` says which program it was written for, `--set load=4k7` changes a parameter of `.param` or the temperature `temp`, and `--library` allows including files from a directory.
+
+For all commands, the subcircuits of netlists below a directory, or of a netlist given with `--library`, are [components for models](spice.md#subcircuits-in-scape). `--dialect` counts for them too.
+
 Only `rustscape package install` and `update` use the network, and only if a package is on it; `--offline` prevents that. Programs can do the same with the same options from [several languages](bindings.md).
 
 ## Exit codes
@@ -59,6 +63,8 @@ With code 2, the reason is on standard error.
 | `diagram` | The picture, without `--output` | Errors |
 
 If a run fails, the results up to that moment are written. It is no error if the reader of standard output stops early, as with `| head`.
+
+The results of a netlist have one row for `.op`, one for each value for `.dc`, and one for each frequency for `.ac`. These three can be written only as CSV.
 
 In CSV, the first line has the names of the variables with their units, as in `time [s],motor.i [A]`. Times are in seconds. Numbers have all their digits. Without `--interval`, there is a row for each step of the solver, and at an event one just before and one just after it.
 

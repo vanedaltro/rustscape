@@ -50,8 +50,8 @@ pub use model::{
     Action, Assertion, Branch, Child, Component, Connection, Crossing, DataSource, Direction,
     Domain, DomainData, DomainParameter, DomainVariable, Equation, Event, FlowEnd, HostFunction,
     Initial, Library, Model, Node, NumberArray, Operator, OperatorInstance, Parameter,
-    ParameterSource, Port, Priority, Query, ReferenceFlow, Stop, Storage, Target, Trigger,
-    Variable, VariableKind,
+    ParameterSource, Port, Priority, Query, ReferenceFlow, START_AID, Stop, Storage, Target,
+    Trigger, Variable, VariableKind,
 };
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{

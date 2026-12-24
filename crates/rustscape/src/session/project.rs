@@ -4,11 +4,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use super::compiled::{Channel, CompiledModel};
+use super::netlist::Netlist;
+use super::parts::Netlists;
 use super::{CompileOptions, Error, Outcome};
 use crate::fmi::import::{Imported, UnitOptions, Units};
 use crate::language::model::Project as Files;
 use crate::language::syntax::Profile;
 use crate::solver::Start;
+use crate::spice::{self, Dialect};
 use crate::verilog;
 use crate::{Diagnostic, Origin};
 
@@ -23,6 +26,12 @@ use crate::{Diagnostic, Origin};
 /// are the components, and [`add_library`](Self::add_library) names directories
 /// for included files. Modules that components in Scape use are added with
 /// [`add_verilog`](Self::add_verilog) instead.
+///
+/// A netlist in the language of SPICE is a namespace with its subcircuits: the
+/// `.subckt lowpass` in `filters/active.cir` is the component
+/// `filters.active.lowpass`. Its pins are electrical nodes, and its parameters
+/// have no unit. It can include files next to it and in the directories of the
+/// project.
 #[derive(Debug, Default)]
 pub struct Project {
     /// Files and directories whose components are meant to be used.
@@ -34,6 +43,7 @@ pub struct Project {
     /// Disciplines with their domains.
     disciplines: Vec<(String, String)>,
     units: Vec<Arc<Imported>>,
+    dialect: Dialect,
     files: OnceLock<Arc<Files>>,
     program: OnceLock<Arc<verilog::Program>>,
 }
@@ -134,7 +144,9 @@ impl Project {
     /// Fails if it does not exist or is another kind of file.
     pub fn add_library(&mut self, path: impl Into<PathBuf>) -> Outcome<()> {
         let path = path.into();
-        check_path(&path)?;
+        if !(Netlist::is_netlist(&path) && path.is_file()) {
+            check_path(&path)?;
+        }
         self.libraries.push(path);
         self.forget();
         Ok(())
@@ -274,8 +286,22 @@ impl Project {
         &self.units
     }
 
+    /// Says for which program the netlists among the files were written. Without
+    /// this, it is ngspice.
+    pub fn set_dialect(&mut self, dialect: Dialect) {
+        self.dialect = dialect;
+        self.forget();
+    }
+
     fn read(&self, libraries: &[PathBuf], modules: &[PathBuf]) -> Files {
-        let files = self.paths.iter().chain(libraries).fold(Files::new(), Files::root);
+        let roots = self.paths.iter().chain(&self.libraries).filter(|path| path.is_dir());
+        let options = spice::Options {
+            dialect: self.dialect,
+            libraries: roots.cloned().collect(),
+            parameters: Vec::new(),
+        };
+        let files = Files::new().supplier(Arc::new(Netlists(options)));
+        let files = self.paths.iter().chain(libraries).fold(files, Files::root);
         let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
         let files = self.units.iter().fold(files, |files, unit| {
             // The place in messages.
@@ -362,7 +388,7 @@ impl Project {
         };
         // Programs in Verilog-A begin at their operating point.
         let start = if self.is_program() { Start::Steady } else { Start::Targets };
-        let mut source = Source { text, given, start, units: Units::default() };
+        let mut source = Source { text, given, start, units: Units::default(), netlist: None };
         match made {
             Ok(mut model) => {
                 source.units = Units::find(&mut model, &self.units);
@@ -432,6 +458,7 @@ pub(super) struct Source {
     start: Start,
     /// The simulation units in the model.
     units: Units,
+    netlist: Option<Arc<crate::spice::Netlist>>,
 }
 
 #[derive(Debug)]
@@ -442,9 +469,16 @@ enum Text {
     None,
 }
 
+impl From<Arc<crate::spice::Netlist>> for Source {
+    fn from(netlist: Arc<crate::spice::Netlist>) -> Self {
+        Self { netlist: Some(netlist), ..Self::default() }
+    }
+}
+
 impl Default for Source {
     fn default() -> Self {
-        Self { text: Text::None, given: Vec::new(), start: Start::Targets, units: Units::default() }
+        let (start, units) = (Start::Targets, Units::default());
+        Self { text: Text::None, given: Vec::new(), start, units, netlist: None }
     }
 }
 
@@ -459,6 +493,10 @@ impl Source {
 
     /// Adds the source line to a message, if it is known.
     pub fn with_line(&self, message: Diagnostic) -> Diagnostic {
+        let message = match &self.netlist {
+            Some(netlist) => netlist.explain(message),
+            None => message,
+        };
         let mut message = match &self.text {
             Text::Scape(files) => files.with_line(message),
             Text::Verilog(program) => program.with_line(message),
@@ -497,6 +535,10 @@ impl From<crate::Model> for Model {
 }
 
 impl Model {
+    pub(super) fn new(model: crate::Model, source: Source) -> Self {
+        Self { model: Arc::new(model), source: Arc::new(source) }
+    }
+
     /// The name of the component.
     #[must_use]
     pub fn name(&self) -> &str {

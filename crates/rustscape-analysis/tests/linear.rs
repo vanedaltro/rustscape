@@ -209,6 +209,25 @@ fn a_point_on_a_threshold_is_reported() {
     near(linear.state_space().unwrap().d[(0, 0)], 0.1, 1e-12);
 }
 
+/// A condition that promises not to change the value of an equation matters only
+/// where it changes the slope.
+#[test]
+fn a_smooth_change_of_the_equation_is_not_reported() {
+    for (steep, warnings) in [(1.0, 0), (1.5, 1)] {
+        let model = single(|c| {
+            let u = c.input("u", "1", 1.0)?;
+            let y = c.variable("y", "1")?;
+            let below = u.clone().combine(BinaryOp::LessEqual, 1.0).quiet();
+            // The parabola and its tangent meet at 1.
+            c.equation(y, below.select(&u * &u, 1.0 + 2.0 * steep * (&u - 1.0)))
+        });
+        let point = operating_point(&experiment(&model, &[])).unwrap();
+        let linear = linearise(&point.run, &["u"], &["y"]).unwrap();
+        assert_eq!(linear.warnings.len(), warnings, "{}", text(&linear.warnings));
+        near(linear.state_space().unwrap().d[(0, 0)], 2.0, 1e-12);
+    }
+}
+
 #[test]
 fn the_active_mode_is_linearised_and_its_transitions_are_watched() {
     // An amplifier with two gains.

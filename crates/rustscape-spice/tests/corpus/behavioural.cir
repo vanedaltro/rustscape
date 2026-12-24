@@ -1,0 +1,18 @@
+Behavioural sources
+.param gain=1.5
+v1 x 0 0
+rx x 0 1k
+b1 a 0 v=sin(v(x)) + exp(-abs(v(x)))*tanh(gain*v(x))
+ra a 0 1k
+b2 0 b i=1m*(v(x)**3 - 2*v(x) + pwr(v(x), 1.5)) tc1=10m temp=37
+rb b 0 1k
+b3 c 0 v = v(x) > 0.42 ? 1 + v(x) : (v(x) < -0.42 ? -1 : 2*v(x))
+rc c 0 1k
+b4 d 0 v=pwl(v(x), -1, 0, 0, 2, 0.55, 1) + min(v(x), 0.2) + max(v(x), -0.3)
+rd d 0 1k
+b5 e 0 v=ln(v(x) + 3) + log10(v(x) + 3) + sqrt(v(x) + 4) + floor(3*v(x)) + uramp(v(x))
+re e 0 1k
+b6 f 0 v={(v(a) + v(c))*gain + 1k*i(v1)}
+rf f 0 1k
+.dc v1 -1 1.01 0.15
+.end

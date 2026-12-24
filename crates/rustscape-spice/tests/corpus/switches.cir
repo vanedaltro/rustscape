@@ -1,0 +1,14 @@
+Switches with hysteresis
+v1 c 0 0
+v2 a 0 1
+r1 a b 1k
+s1 b 0 c 0 gate on
+i1 0 e 0.55m
+vsense e f 0
+rf f 0 1k
+r2 a d 1k
+w1 d 0 vsense relay
+.model gate sw(vt=1 vh=0.25 ron=10 roff=1meg)
+.model relay csw(it=0.5m ih=0.01m ron=2 roff=100k)
+.dc v1 2 0 -0.1
+.end

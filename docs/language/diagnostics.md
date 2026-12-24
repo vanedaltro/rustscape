@@ -241,6 +241,21 @@ These occur while a model is simulated, and name the time.
 | `undocumented` | A public component, port or parameter has no description; a warning |
 | `version-conflict` | No version of a package suits everything that needs it |
 
+## SPICE netlists
+
+[Netlists](../spice.md) also have codes from above, such as `unknown-name` for a node, model or parameter that does not exist, `unsupported` for an option, `no-effect` for one that is ignored, and `too-large` for a limit.
+
+| Code | Meaning |
+|---|---|
+| `empty-netlist` | The netlist has no elements |
+| `failed-subcircuit` | A subcircuit has mistakes, which come before; names its use |
+| `missing-value` | An element has no value, a waveform in a part of a model lacks one that `.tran` would give, or no source has a signal for `.ac` |
+| `not-allowed` | An included file is outside the directory of the netlist and the libraries |
+| `sweep-value` | At which values of a sweep something went wrong; a note |
+| `unsupported-directive` | A directive is not supported. A warning if the circuit is the same without it |
+| `unsupported-element` | An element of this kind is not supported |
+| `wrong-model` | A model has a type that does not fit the element |
+
 ## Other languages
 
 | Code | Meaning |

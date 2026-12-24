@@ -1,7 +1,7 @@
 //! One system of a model, translated for repeated solving.
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::native::{Acceleration, Accelerator};
@@ -646,6 +646,48 @@ impl Plan {
         Some(reach)
     }
 
+    /// What is left of the errors of equations without those that rounding
+    /// explains. The error of an unknown can still be large then, if it matters
+    /// little to the equations, as the slope of the voltage at a small
+    /// capacitance.
+    fn beyond_rounding(
+        &self,
+        context: &Context,
+        values: &[f64],
+        coefficient: f64,
+        errors: &[f64],
+    ) -> Vec<f64> {
+        let slopes = context.run(&self.slopes, values);
+        let mut terms = vec![0.0_f64; errors.len()];
+        // What is left of an equation without its variables, such as a constant.
+        let mut rest: Vec<f64> = errors.iter().map(|error| -error).collect();
+        let states: HashMap<usize, usize> =
+            self.states.iter().map(|state| (state.derivative, state.symbol)).collect();
+        for part in &self.parts {
+            // A state is not solved for, but its value is rounded too.
+            let (row, column) = self.pattern.place(part.entry);
+            let own = self.unknowns[column].index();
+            let (mut symbol, mut order) = (Some(own), part.power);
+            while let (Some(own), true) = (symbol, order > 0) {
+                symbol = states.get(&own).copied();
+                order -= 1;
+            }
+            let term = symbol.map_or(0.0, |own| slopes[part.slope] * values[own]);
+            terms[row] += term.abs();
+            rest[row] += term;
+            if part.power != 0 && coefficient != 0.0 {
+                let weight = coefficient.powi(part.power);
+                terms[row] += (slopes[part.slope] * weight * values[own]).abs();
+            }
+        }
+        terms.iter_mut().zip(rest).for_each(|(term, rest)| *term += rest.abs());
+        // Inside an equation, there can be larger numbers than its terms.
+        let allowed = |term: f64| 64.0 * f64::EPSILON * term;
+        let left =
+            |(error, term): (&f64, f64)| if error.abs() <= allowed(term) { 0.0 } else { *error };
+        errors.iter().zip(terms).map(left).collect()
+    }
+
     /// Solves for the unknowns by Newton's method. Each state is its offset
     /// plus the coefficient times its derivative. `weights` gives the size of
     /// change that is still acceptable for each unknown.
@@ -659,6 +701,7 @@ impl Plan {
         factors: &mut Factors,
     ) -> Result<(), Diverged> {
         let mut fresh = false;
+        let mut stalled = false;
         if factors.coefficient != Some(coefficient) || factors.uses > 20 {
             self.factor(context, values, coefficient, factors)?;
             fresh = true;
@@ -676,6 +719,18 @@ impl Plan {
             }
             if change.iter().all(|error| *error == 0.0) {
                 return Ok(());
+            }
+            if stalled {
+                // An equation between tiny values can miss them by more than
+                // their rounding, which still means nothing to the unknowns.
+                let mut left = self.beyond_rounding(context, values, coefficient, &change);
+                factors.solver.solve(&mut left);
+                let mut left = self.unknowns.iter().zip(&left);
+                if left.all(|(id, change)| {
+                    change.abs() <= tolerance * weights(id.index(), values[id.index()])
+                }) {
+                    return Ok(());
+                }
             }
             factors.solver.solve(&mut change);
             if let Some(part) = self.allowed(context, values, &change, (coefficient, offsets)) {
@@ -723,6 +778,7 @@ impl Plan {
                 return Ok(());
             }
             before = size;
+            stalled = rate > 0.2;
             if (iteration == 0 && !fresh) || rate > 0.2 {
                 self.factor(context, values, coefficient, factors)?;
                 fresh = true;

@@ -10,7 +10,7 @@ use crate::analysis::Experiment;
 use crate::fmi::import::Attached;
 use crate::results::{EnergyReport, Mark, Recording, Results as Recorded, Summary, summary};
 use crate::solver::{
-    Cancel, ModelMessage, Progress, RunProfile, Simulator, Snapshot as State, Start,
+    Cancel, ModelMessage, OperatingPoint, Progress, RunProfile, Simulator, Snapshot as State, Start,
 };
 use crate::units::Unit;
 use crate::{Diagnostic, HostError};
@@ -352,6 +352,13 @@ impl Simulation {
         }
         self.host_functions()?;
         let result = self.run.start(start).and_then(|()| self.keep_recorded());
+        result.map_err(|errors| self.explain(errors))
+    }
+
+    /// Starts from rest, which is searched near these values.
+    pub(super) fn rest_near(&mut self, point: &OperatingPoint) -> Outcome<()> {
+        self.host_functions()?;
+        let result = self.run.rest_near(point).and_then(|()| self.keep_recorded());
         result.map_err(|errors| self.explain(errors))
     }
 

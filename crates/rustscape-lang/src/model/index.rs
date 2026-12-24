@@ -11,6 +11,7 @@ use std::sync::{Arc, LazyLock, OnceLock};
 use rustscape_ir::{Diagnostic, Guest, Interface, Origin, Severity};
 
 use super::external::{External, ExternalFunction};
+use super::supply::{Supplied, Supplier};
 use super::{foreign, foundation};
 use crate::spelling::closest;
 use crate::syntax::ast::{self, Definition, Name};
@@ -34,6 +35,8 @@ pub(super) struct SourceFile {
     pub outer: Option<Outer>,
     /// The functions of an external component.
     pub functions: Arc<[ExternalFunction]>,
+    /// The definition in another language, if the text is only its outline.
+    pub supplied: Option<Supplied>,
     words: OnceLock<HashSet<Box<str>>>,
 }
 
@@ -54,7 +57,8 @@ impl SourceFile {
     fn parsed(path: &str, name: String, parse: Parse) -> Self {
         let (ast, path) = (parse.ast(), path.to_owned());
         let (functions, words) = (Arc::default(), OnceLock::new());
-        Self { parse, ast, name, path, builtin: false, outer: None, functions, words }
+        let (outer, supplied) = (None, None);
+        Self { parse, ast, name, path, builtin: false, outer, functions, supplied, words }
     }
 
     /// All names in the text, whatever they stand for.
@@ -182,6 +186,10 @@ pub(super) struct Index {
     /// The files that were read, each with its qualified name. Roots can
     /// overlap; a file that is reached twice defines its name only once.
     read: BTreeSet<(PathBuf, Vec<String>)>,
+    /// Files in other languages with mistakes, by qualified name.
+    unread: BTreeMap<String, String>,
+    /// Reads files in other languages.
+    supplier: Option<Arc<dyn Supplier>>,
     /// What went wrong while reading.
     pub problems: Vec<Diagnostic>,
 }
@@ -206,14 +214,19 @@ impl Index {
         texts: &[(String, String)],
         externals: &[External],
         guests: &[Arc<dyn Guest>],
+        supplier: Option<Arc<dyn Supplier>>,
     ) -> Self {
-        let mut index = Self::default();
+        let mut index = Self { supplier, ..Self::default() };
         for root in roots {
             index.root(root);
         }
         for (name, text) in texts {
             let (parts, profile) = place(name);
-            index.add(name, &parts, text, profile);
+            if let Some(supplier) = index.supplier_of(Path::new(name)) {
+                index.supply(name, &parts, supplier.parse(name, text));
+            } else {
+                index.add(name, &parts, text, profile);
+            }
         }
         for External { name, path, text, functions } in externals {
             let parts: Vec<String> = name.split('.').map(str::to_owned).collect();
@@ -300,7 +313,7 @@ impl Index {
                 namespace.push(name.trim_start_matches('+').to_owned());
                 self.directory(&path, namespace, open);
                 namespace.pop();
-            } else if Profile::of_file(&path).is_some() {
+            } else if Profile::of_file(&path).is_some() || self.supplier_of(&path).is_some() {
                 self.file(&path, namespace);
             } else if is_foreign(&path) {
                 let stem = path.file_stem().unwrap_or_default().to_string_lossy();
@@ -320,6 +333,10 @@ impl Index {
         name.push(stem.into_owned());
         let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
         if !self.read.insert((real, name.clone())) {
+            return;
+        }
+        if let Some(supplier) = self.supplier_of(path) {
+            self.supply(&shown, &name, supplier.open(path));
             return;
         }
         let Some(profile) = Profile::of_file(path) else {
@@ -357,6 +374,39 @@ impl Index {
         self.namespaces_of(name);
         self.names.entry(file.name.clone()).or_default().push(self.files.len());
         self.files.push(file);
+    }
+
+    fn supplier_of(&self, path: &Path) -> Option<Arc<dyn Supplier>> {
+        self.supplier.as_ref().filter(|supplier| supplier.reads(path)).cloned()
+    }
+
+    /// Adds what a file in another language defines. The file is a namespace.
+    fn supply(
+        &mut self,
+        path: &str,
+        name: &[String],
+        found: Result<Vec<Supplied>, Vec<Diagnostic>>,
+    ) {
+        let list = found.unwrap_or_else(|mut problems| {
+            self.problems.append(&mut problems);
+            // It may have been needed, so its name must not be unknown.
+            self.namespaces.insert(name.join("."));
+            self.unread.insert(name.join("."), path.to_owned());
+            Vec::new()
+        });
+        for supplied in list {
+            let mut name = name.to_vec();
+            name.push(supplied.name.clone());
+            self.namespaces_of(&name);
+            let name = name.join(".");
+            let line = Diagnostic::error("", "").at(&supplied.origin, "");
+            let line = supplied.source.explain(line).excerpt.unwrap_or_default().to_string();
+            let parse = parse(path, &supplied.outline(), Profile::Native);
+            let parse = parse.instead_of(supplied.origin.clone(), line);
+            let file = SourceFile::parsed(path, name.clone(), parse);
+            self.names.entry(name).or_default().push(self.files.len());
+            self.files.push(Arc::new(SourceFile { supplied: Some(supplied), ..file }));
+        }
     }
 
     /// Remembers a file that cannot be used. Its directories count as
@@ -430,11 +480,23 @@ impl Index {
         if diagnostic.excerpt.is_some() {
             return diagnostic;
         }
-        let source = self.files.iter().find(|source| *source.path == **file);
-        match source.map(|source| source.parse.line_number(*line).to_owned()) {
-            Some(text) => diagnostic.with_excerpt(text),
-            None => self.guests.iter().fold(diagnostic, |message, guest| guest.with_line(message)),
+        let mut own = self.files.iter().filter(|source| source.supplied.is_none());
+        if let Some(source) = own.find(|source| *source.path == **file) {
+            let text = source.parse.line_number(*line).to_owned();
+            return diagnostic.with_excerpt(text);
         }
+        let diagnostic =
+            self.guests.iter().fold(diagnostic, |message, guest| guest.with_line(message));
+        if diagnostic.excerpt.is_some() {
+            return diagnostic;
+        }
+        // Files in other languages can include others.
+        self.files.iter().filter_map(|source| source.supplied.as_ref()).fold(
+            diagnostic,
+            |message, supplied| {
+                if message.excerpt.is_some() { message } else { supplied.source.explain(message) }
+            },
+        )
     }
 
     /// Finds what a path means in a file.
@@ -629,6 +691,9 @@ impl Index {
             let message = format!("`{namespace}` has no `{}`", name.text);
             source.error("unknown-name", name.span, message, "is not known")
         };
+        if let Some(file) = self.unread.get(namespace) {
+            return error.help(format!("`{file}` has mistakes; correct them first"));
+        }
         match (self.about_foreign(&full), near) {
             (Some(help), _) => error.help(help),
             (None, Some(near)) => error.help(format!("did you mean `{near}`?")),

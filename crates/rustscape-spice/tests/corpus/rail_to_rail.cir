@@ -1,0 +1,24 @@
+Two stages of field-effect transistors that follow a voltage
+.param half=2.5
+vdd dd 0 5
+vin in 0 {half} ac 1 pulse(1.5 3.5 1u 20n 20n 3u 6u)
+ibias dd bn 20u
+.subckt mirrored out in vss
+mr in in vss vss nn l=2u w=20u
+mo out in vss vss nn l=2u w=20u m=2
+.ends
+x1 tail bn 0 mirrored
+m2 x out tail 0 nn l=2u w=40u ad=100p as=100p pd=45u ps=45u
+m3 y in tail 0 nn l=2u w=40u ad=100p as=100p pd=45u ps=45u
+m4 x x dd dd pp l=2u w=40u
+m5 y x dd dd pp l=2u w=40u
+m6 out y dd dd pp l=2u w=200u
+m7 out bn 0 0 nn l=2u w=100u
+cc y out 3p
+rl out 0 20k
+cl out 0 10p
+.model nn nmos(level=3 tox=2e-8 nsub=5e16 uo=500 theta=0.05 vmax=1e5 xj=0.2u cgso=2e-10 cgdo=2e-10 cj=3e-4)
+.model pp pmos(level=3 tox=2e-8 nsub=5e16 uo=200 theta=0.05 xj=0.2u cgso=2e-10 cgdo=2e-10 cj=3e-4)
+.dc vin 0.5 4.5 0.25
+.tran 10n 6u
+.end

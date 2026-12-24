@@ -63,6 +63,11 @@ impl Pattern {
     fn column(&self, column: usize) -> std::ops::Range<usize> {
         self.starts[column]..self.starts[column + 1]
     }
+
+    /// The row and column of an entry.
+    pub(crate) fn place(&self, entry: usize) -> (usize, usize) {
+        (self.rows[entry], self.starts.partition_point(|start| *start <= entry) - 1)
+    }
 }
 
 /// The matrix has no usable pivot.

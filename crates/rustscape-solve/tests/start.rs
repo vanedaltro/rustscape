@@ -3,8 +3,11 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::{close, compiled, simulator, single, text};
-use rustscape_ir::{BinaryOp, Expr, Model, Priority, UnaryOp};
+use rustscape_compile::{Options, compile};
+use rustscape_ir::{BinaryOp, ComponentBuilder, Expr, Library, Model, Priority, UnaryOp};
 use rustscape_solve::{Sampling, Settings, Simulator, Start};
 
 fn volts(value: f64) -> Expr {
@@ -329,4 +332,144 @@ fn outputs_do_not_hinder_the_search() {
     assert!(x > 0.0);
     close(run.value("sign").unwrap(), 1.0, 0.0);
     close(run.value("gain").unwrap() / (1e9 / (x + 1e-3)), 1.0, 1e-9);
+}
+
+/// The slope of the voltage at a small capacitance is known only as well as the
+/// current through it divided by the capacitance, which can be far worse than
+/// the tolerance. That must not prevent a start.
+#[test]
+fn small_capacitances_do_not_prevent_a_start() {
+    let mut library = Library::new();
+    let mut c = ComponentBuilder::new(&library, "divider");
+    let low = c.parameter("low", 1.0, "Ohm").unwrap();
+    let size = c.parameter("size", 1.0, "nF").unwrap();
+    let mut new = |name: &str, unit: &str| c.variable(name, unit).unwrap();
+    let (v, across) = (new("v", "V"), new("across", "V"));
+    let (i, below, through) = (new("i", "A"), new("below", "A"), new("through", "A"));
+    c.equation(&across, volts(1.0) - &v).unwrap();
+    c.equation(&across, Expr::quantity(1.0, "Ohm") * &i).unwrap();
+    c.equation(&v, &low * &below).unwrap();
+    c.equation(&through, &size * v.der()).unwrap();
+    c.equation(&i, &below + &through).unwrap();
+    let c = c.finish().unwrap();
+    let id = library.add(c);
+    let model = library.flatten(id).unwrap();
+    let adjustable = vec!["low".to_owned(), "size".to_owned()];
+    let options = Options { adjustable, ..Options::default() };
+    let mut run = Simulator::new(Arc::new(compile(&model, &options).unwrap()), Settings::default());
+    let run = run.as_mut().unwrap();
+    for size in [1e-6, 1e-9, 1e-12, 1e-15] {
+        run.set_parameter("size", size).unwrap();
+        for k in 1..200 {
+            let low = 0.1 * f64::from(k);
+            run.set_parameter("low", low).unwrap();
+            run.start(&Start::Steady)
+                .unwrap_or_else(|errors| panic!("{low} Ohm, {size} F: {}", text(&errors)));
+            close(run.value("v").unwrap(), low / (1.0 + low), 1e-9);
+        }
+    }
+}
+
+/// A chain of diodes in both directions whose nodes conduct almost nothing
+/// before a diode does, with what helps to find a start.
+fn chain() -> Model {
+    single(|c| {
+        let aid = c.start_aid();
+        let v: Vec<Expr> =
+            (0..5).map(|k| c.variable(&format!("v{k}"), "V")).collect::<Result<_, _>>()?;
+        let current = c.variable("i", "A")?;
+        let flow = |from: &Expr, to: &Expr| {
+            let across = from - to;
+            let bent = (&across / volts(0.0259)).apply(UnaryOp::Exp) - 1.0;
+            let least = Expr::quantity(1e-12, "S") + &aid * Expr::quantity(0.01, "S");
+            Expr::quantity(1e-15, "A") * bent + least * across
+        };
+        c.equation(&v[0], volts(12.0))?;
+        for pair in v.windows(2) {
+            c.equation(&current, flow(&pair[0], &pair[1]))?;
+        }
+        c.equation(&v[4], Expr::quantity(1000.0, "Ohm") * &current)
+    })
+}
+
+/// The aid is zero in the solution, and nobody sees it. That it leads to starts
+/// which are not found otherwise is tested with the transistors of netlists.
+#[test]
+fn an_aid_for_the_start_leaves_no_trace() {
+    let run = started(&chain());
+    let value = |name: &str| run.value(name).unwrap();
+    let current = value("i");
+    // 12 V are the voltages of four equal diodes and of the resistor.
+    let diode = 0.0259 * (current / 1e-15).ln_1p();
+    close(4.0 * diode + 1e3 * current, 12.0, 1e-6);
+    close(value("v1"), 12.0 - diode, 1e-6);
+    let aids: Vec<String> = run
+        .model()
+        .model()
+        .variables
+        .iter()
+        .map(|own| own.name.clone())
+        .filter(|name| name.starts_with(rustscape_ir::START_AID))
+        .collect();
+    assert_eq!(aids.len(), 1);
+    assert_eq!(run.value(&aids[0]), Some(0.0));
+    assert!(run.trace().names.iter().all(|name| !name.contains('#')));
+}
+
+/// Of two points of rest, a search near a known one finds that one, also after
+/// a change of a parameter.
+#[test]
+fn rest_is_searched_near_known_values() {
+    let model = single(|c| {
+        let push = c.parameter("push", 0.0, "1")?;
+        let x = c.variable("x", "1")?;
+        // At rest near -1, 0 and 1.
+        c.equation(x.der() * Expr::quantity(1.0, "s"), &x - x.pow(3.0) + &push)
+    });
+    let options = Options { adjustable: vec!["push".to_owned()], ..Options::default() };
+    let compiled = Arc::new(compile(&model, &options).unwrap());
+    let mut run = Simulator::new(compiled, Settings::default()).unwrap();
+    for sign in [1.0, -1.0] {
+        run.set_parameter("push", 0.0).unwrap();
+        let point = [("x".to_owned(), vec![0.9 * sign])].into_iter().collect();
+        run.rest_near(&point).unwrap();
+        close(run.value("x").unwrap(), sign, 1e-9);
+        run.set_parameter("push", -0.2 * sign).unwrap();
+        run.rest_again().unwrap();
+        let x = run.value("x").unwrap() * sign;
+        close(x - x.powi(3), 0.2, 1e-9);
+        assert!(x > 0.5, "{x}");
+    }
+}
+
+/// The voltages of a loop of three capacitors of 1 fF fall by 5 V within
+/// picoseconds. Their slopes of 1e12 V/s and more must not count more than the
+/// voltages that are given.
+#[test]
+fn small_capacitances_in_a_loop_start_where_they_are_told_to() {
+    let model = single(|c| {
+        let mut between = |name: &str, begin: Option<f64>| {
+            let v = c.variable(&format!("v{name}"), "V")?;
+            let i = c.variable(&format!("i{name}"), "A")?;
+            c.equation(&i, Expr::quantity(1e-15, "F") * v.der())?;
+            if let Some(begin) = begin {
+                c.initial(&v, volts(begin), Priority::High)?;
+            }
+            Ok((v, i))
+        };
+        let (a, ia) = between("a", Some(5.0))?;
+        let (b, ib) = between("b", Some(0.0))?;
+        let (ab, iab) = between("ab", None)?;
+        c.equation(ab, &a - &b)?;
+        let conductance = Expr::quantity(1e-3, "S");
+        c.equation(&conductance * &a + ia + &iab, 0.0 * &iab)?;
+        c.equation(&conductance * &b + ib - &iab, 0.0 * &iab)
+    });
+    let mut run = simulator(&model, Settings::default());
+    run.start(&Start::Targets).unwrap_or_else(|errors| panic!("{}", text(&errors)));
+    assert!(run.warnings().is_empty(), "{:?}", run.warnings());
+    close(run.value("va").unwrap(), 5.0, 1e-9);
+    // From `C a' + C (a' - b') = -5 mA` and `C b' = C (a' - b')`.
+    close(run.value("ia").unwrap(), -10.0 / 3.0 * 1e-3, 1e-9);
+    close(run.value("ib").unwrap(), -5.0 / 3.0 * 1e-3, 1e-9);
 }

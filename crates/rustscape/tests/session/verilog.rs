@@ -45,7 +45,8 @@ fn files(name: &str) -> Directory {
 #[test]
 fn a_program_alone_is_no_unit() {
     let here = files("program-unit");
-    let mut project = Project::open(here.0.join("library/parts.va")).unwrap();
+    let mut project = Project::open(here.0.join("rc.va")).unwrap();
+    project.add_library(here.0.join("library")).unwrap();
     let error = project.add_unit("engine.fmu", None, UnitOptions::default()).unwrap_err();
     assert_eq!(error.code(), "invalid-request");
     let model = project.model(None, &[]).unwrap();

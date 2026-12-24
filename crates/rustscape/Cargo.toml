@@ -28,6 +28,7 @@ rustscape-pkg.workspace = true
 rustscape-realtime.workspace = true
 rustscape-results.workspace = true
 rustscape-solve.workspace = true
+rustscape-spice.workspace = true
 rustscape-units.workspace = true
 rustscape-vams.workspace = true
 

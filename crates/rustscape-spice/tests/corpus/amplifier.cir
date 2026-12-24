@@ -1,0 +1,17 @@
+A filter with an amplifier made of controlled sources
+.include parts/amplifier.inc
+.lib parts/passives.lib tight
+.global vcc vee
+vp vcc 0 12
+vn vee 0 -12
+vin in 0 dc 0.1 ac 1 sin(0 1 1k)
+* Sallen and Key's low-pass filter at 1.59 kHz.
+xr1 in a part_r
+xr2 a b part_r
+xc1 a out part_c c=20n
+xc2 b 0 part_c c=5n
+xop b out out amplifier gain=200k pole=10
+rl out 0 2k
+.ac dec 6 10 100k
+.tran 5u 4m 0 2u
+.end

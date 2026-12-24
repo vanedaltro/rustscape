@@ -1,0 +1,17 @@
+Every waveform
+v1 a 0 sin(1 2 1k 0.2m 300 45)
+ra a 0 1k
+v2 b 0 exp(0 3 0.1m 0.2m 1m 0.3m)
+rb b 0 1k
+v3 c 0 sffm(1 2 5k 1.5 500 0.1m 20 30)
+rc c 0 1k
+v4 d 0 am(1 2 1.5 400 6k 0.1m 20 30)
+rd d 0 1k
+v5 e 0 pwl(0 0 0.3m 1 0.5m -1 1m 2) r=0.3m td=0.13m
+re e 0 1k
+v6 f 0 pulse(1 -2 0.1m 20u 30u 0.1m 0.4m 3)
+rf f 0 1k
+i1 0 g dc 0 pulse(0 1m 0 0.1m 0.1m 0.2m 0.7m)
+rg g 0 1k
+.tran 10u 3m 0 2u
+.end

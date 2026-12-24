@@ -452,6 +452,7 @@ impl Simulator {
                 values: &slopes,
                 symbols: &plan.controlled,
                 tolerance: &tolerance,
+                short: 0.0,
             };
             let own = if trapezoidal { measure.trapezoidal() } else { measure.backward(order) };
             errors = errors.or(&own);

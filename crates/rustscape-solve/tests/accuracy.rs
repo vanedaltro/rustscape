@@ -383,3 +383,21 @@ fn eight_threads_match_one() {
     });
     assert_eq!(alone, together);
 }
+
+/// A charge that is gone after 1e-12 of the run is still there at its start.
+#[test]
+fn a_run_begins_with_a_charge_that_is_gone_at_once() {
+    let model = single(|c| {
+        let v = c.variable("v", "V")?;
+        let i = c.variable("i", "A")?;
+        c.initial(&v, Expr::quantity(5.0, "V"), Priority::High)?;
+        c.equation(&i, Expr::quantity(1e-12, "F") * v.der())?;
+        let source = Expr::quantity(1.0, "V") * (Expr::time() / second()).apply(UnaryOp::Sin);
+        c.equation(Expr::quantity(1.0, "Ohm") * i, source - v)
+    });
+    let mut run = simulator(&model, Settings::default());
+    run.advance(1e-12).unwrap();
+    close(run.value("i").unwrap(), -5.0 * (-1.0_f64).exp(), 1e-4);
+    run.advance(1.0).unwrap();
+    close(run.value("v").unwrap(), 1.0_f64.sin(), 1e-6);
+}

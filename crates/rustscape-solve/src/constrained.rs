@@ -61,6 +61,10 @@ pub(crate) struct Constrained {
     /// Columns whose typical size is only a guess, because they are rates of
     /// change. In a stiff model they can be larger by many orders of magnitude.
     pub rates: Vec<usize>,
+    /// Weight of the multipliers in Newton steps.
+    slack: f64,
+    /// Whether the equations surely do not repeat each other.
+    sharp: bool,
 }
 
 /// How to weigh a step.
@@ -124,7 +128,66 @@ impl Constrained {
             rows,
             limits: None,
             rates: Vec::new(),
+            slack: SLACK,
+            sharp: false,
         })
+    }
+
+    /// Sets how much Newton steps may miss an equation to stay possible where
+    /// equations repeat each other. Equations that surely do not can have much
+    /// less, and then unknowns count that hardly matter to them. So may the
+    /// errors of others grow for a while, if that brings the unknowns closer.
+    pub fn sharpen(&mut self, sharp: bool) {
+        self.slack = if sharp { 1e-4 * SLACK } else { SLACK };
+        self.sharp = sharp;
+    }
+
+    /// Raises the typical sizes of rates of change to what the other unknowns
+    /// need at some values. The slope of a voltage at 1 fF is 1e15 times as large
+    /// as the current that belongs to it, and would otherwise hardly move.
+    pub fn fit_rates(&mut self, context: &Context, values: &[f64], is_rate: &[bool]) {
+        let mut slopes = context.run(&self.slopes, values);
+        let mut others = vec![0.0_f64; self.rows];
+        for (slope, &(row, column)) in slopes.iter_mut().zip(&self.places) {
+            *slope = (*slope * self.sizes[column]).abs();
+            if !is_rate[column] {
+                others[row] = others[row].max(*slope);
+            }
+        }
+        let effects = |among: &[f64], known: &[f64]| {
+            let mut effects = vec![0.0_f64; is_rate.len()];
+            for (slope, &(row, column)) in slopes.iter().zip(&self.places) {
+                if is_rate[column] && known[column] == 0.0 && among[row] > 0.0 {
+                    effects[column] = effects[column].max(slope / among[row]);
+                }
+            }
+            effects
+        };
+        let mut found = effects(&others, &vec![0.0; is_rate.len()]);
+        // Equations between rates alone, as around a loop of capacitors.
+        let mut loops = vec![0.0_f64; self.rows];
+        for (slope, &(row, column)) in slopes.iter().zip(&self.places) {
+            if others[row] == 0.0 && found[column] > 0.0 {
+                loops[row] = loops[row].max(slope / found[column]);
+            }
+        }
+        let rest = effects(&loops, &found);
+        found.iter_mut().zip(rest).for_each(|(own, rest)| *own = own.max(rest));
+        for (size, effect) in self.sizes.iter_mut().zip(found) {
+            if effect > 1e-30 && effect < 1.0 {
+                *size /= effect;
+            }
+        }
+    }
+
+    /// Whether a part of a step led to a place from where much less is left to go.
+    /// That does not depend on how equations are weighed against each other: a
+    /// voltage that only a tiny current determines can also control a large one,
+    /// whose curvature would otherwise allow nothing but tiny parts.
+    fn is_closer(&mut self, factors: &[f64], step: &[f64], part: f64, after: &[f64]) -> bool {
+        let most = |step: &[f64]| step.iter().fold(0.0_f64, |most, own| most.max(own.abs()));
+        let left = if self.sharp { self.step_for(factors, after) } else { None };
+        left.is_some_and(|left| most(&left) <= (1.0 - part / 2.0) * most(step))
     }
 
     /// Runs equations and slopes as native code where possible.
@@ -158,7 +221,7 @@ impl Constrained {
         for factor in &mut factors {
             *factor = if *factor > 0.0 { factor.recip() } else { 1.0 };
         }
-        let slack = if let Pace::Flow(slack) = pace { *slack } else { SLACK };
+        let slack = if let Pace::Flow(slack) = pace { *slack } else { self.slack };
         let matrix: Vec<f64> = self
             .entries
             .iter()
@@ -270,7 +333,9 @@ impl Constrained {
             let (moved, after) = loop {
                 let moved = self.moved(values, &step, part, bounds);
                 if let Some(after) = self.errors(context, &moved, shift)
-                    && (size(&after) <= (1.0 - 1e-4 * part) * before || size(&after) <= limit)
+                    && (size(&after) <= (1.0 - 1e-4 * part) * before
+                        || size(&after) <= limit
+                        || self.is_closer(&factors, &step, part, &after))
                 {
                     break (moved, after);
                 }

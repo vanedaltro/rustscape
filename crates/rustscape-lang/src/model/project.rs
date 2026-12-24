@@ -12,6 +12,7 @@ use super::index::{self, Index};
 use super::report::{Outcome, Reported};
 use super::scope::Compiled;
 use super::session::{Given, Session};
+use super::supply::Supplier;
 use crate::spelling::closest;
 use crate::syntax::ast::Definition;
 
@@ -32,6 +33,7 @@ pub struct Project {
     texts: Vec<(String, String)>,
     externals: Vec<External>,
     guests: Vec<Arc<dyn Guest>>,
+    supplier: Option<Arc<dyn Supplier>>,
     index: OnceLock<Index>,
 }
 
@@ -70,6 +72,15 @@ impl Project {
         self
     }
 
+    /// Also uses files in another language. Such a file is a namespace with the
+    /// name that its path gives it, and holds the components that it defines.
+    #[must_use]
+    pub fn supplier(mut self, supplier: Arc<dyn Supplier>) -> Self {
+        self.supplier = Some(supplier);
+        self.index = OnceLock::new();
+        self
+    }
+
     /// Adds a component that a program describes by a text in Scape, whose
     /// equations call its functions. `name` is its qualified name, and `path`
     /// stands for the text in messages.
@@ -91,13 +102,16 @@ impl Project {
     }
 
     pub(super) fn index(&self) -> &Index {
-        let new = || Index::new(&self.roots, &self.texts, &self.externals, &self.guests);
-        self.index.get_or_init(new)
+        self.index.get_or_init(|| {
+            let supplier = self.supplier.clone();
+            Index::new(&self.roots, &self.texts, &self.externals, &self.guests, supplier)
+        })
     }
 
     /// The qualified names of all components that can be built, in
-    /// alphabetical order, without those of the built-in library and those
-    /// with the attribute `Hidden`.
+    /// alphabetical order, without those of the built-in library, those in other
+    /// languages, which are parts for models, and those with the attribute
+    /// `Hidden`.
     #[must_use]
     pub fn components(&self) -> Vec<String> {
         let index = self.index();
@@ -109,7 +123,7 @@ impl Project {
             let hidden = component.attributes.iter().any(|attribute| {
                 attribute.name.text == "Hidden" && source.parse.text(attribute.value.span) == "true"
             });
-            !source.builtin && !hidden
+            !source.builtin && source.supplied.is_none() && !hidden
         };
         let named = index.names().filter(|(_, files)| files.iter().any(shown));
         named.map(|(name, _)| name.to_owned()).collect()
