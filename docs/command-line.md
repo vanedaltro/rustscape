@@ -1,6 +1,6 @@
 # The command line
 
-`rustscape` checks, runs, exports and formats models, and recommends settings for steps with a fixed cost. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
+`rustscape` checks, runs, exports and formats models, shows simulation units, and recommends settings for steps with a fixed cost. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
 
 | Command | Does |
 |---|---|
@@ -9,9 +9,12 @@
 | `rustscape realtime PATH [COMPONENT]` | Recommends step size and iterations for [steps with a fixed cost](realtime.md) |
 | `rustscape generate PATH [COMPONENT]` | Writes [C source](realtime.md#c-source) for steps with a fixed cost |
 | `rustscape export PATH [COMPONENT]` | Writes an [FMI 3.0 unit](fmi.md) for other simulation tools |
+| `rustscape unit FILE` | Shows the inputs, outputs and parameters of an [FMI unit](fmi.md#import) |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
 
 A path is a model file or a directory. A directory is the root of the names in it: with `rustscape run models pumps.gear`, the model is in `models/pumps/gear.scape`. Definitions elsewhere are found with `--library DIRECTORY`.
+
+`run` and `check` use simulation units of other tools with `--unit [NAME=]FILE`, as described in [fmi.md](fmi.md#import).
 
 The command never uses the network. Programs can do the same with the same options from [several languages](bindings.md).
 
@@ -35,6 +38,7 @@ With code 2, the reason is on standard error.
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `generate` | The files that were written | Errors and warnings |
 | `export` | The file that was written, what it is for, the platforms on which it runs, and the states for Model Exchange | Errors, warnings and notes |
+| `unit` | What the unit offers, or its component with `--source` | Errors and warnings |
 | `fmt` | The files that were changed, or would be with `--check` | Errors |
 
 If a run fails, the results up to that moment are written. It is no error if the reader of standard output stops early, as with `| head`.

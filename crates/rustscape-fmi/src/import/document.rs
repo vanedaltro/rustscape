@@ -184,6 +184,7 @@ type Outcome<T> = Result<T, Diagnostic>;
 #[derive(Debug, Clone, Default)]
 struct Declared {
     unit: Option<String>,
+    display: Option<String>,
     relative: bool,
     nominal: Option<f64>,
 }
@@ -196,6 +197,8 @@ struct Reader {
     places: HashMap<u32, usize>,
     version: Version,
     units: HashMap<String, Conversion>,
+    /// Units with one of their units for display.
+    displays: HashMap<(String, String), Conversion>,
     types: HashMap<String, Declared>,
     notes: Vec<Diagnostic>,
 }
@@ -273,6 +276,14 @@ impl<'a, 'input: 'a> Reader {
             }
             match Conversion::new(&name, exponents, factor, offset) {
                 Some(conversion) => {
+                    for own in children(unit, "DisplayUnit") {
+                        let display = self.needed(own, "name")?.to_owned();
+                        let factor = self.finite(own, "factor")?.unwrap_or(1.0);
+                        let offset = self.finite(own, "offset")?.unwrap_or(0.0);
+                        let inverse = self.flag(own, "inverse")?;
+                        let shown = conversion.displayed(&display, factor, offset, inverse);
+                        self.displays.insert((name.clone(), display), shown);
+                    }
                     self.units.insert(name, conversion);
                 }
                 None => return Err(self.fail(base, "the exponents are too large")),
@@ -307,6 +318,7 @@ impl<'a, 'input: 'a> Reader {
         };
         Ok(Declared {
             unit: node.attribute("unit").map(str::to_owned).or(from.unit),
+            display: node.attribute("displayUnit").map(str::to_owned).or(from.display),
             relative,
             nominal: self.finite(node, "nominal")?.or(from.nominal),
         })
@@ -317,7 +329,10 @@ impl<'a, 'input: 'a> Reader {
             return Conversion::none();
         };
         // A unit without a definition may still be a common one.
-        let known = self.units.get(name).cloned().or_else(|| Conversion::named(name));
+        let display = declared.display.clone().map(|display| (name.to_owned(), display));
+        let shown = display.and_then(|both| self.displays.get(&both));
+        let known = shown.or_else(|| self.units.get(name)).cloned();
+        let known = known.or_else(|| Conversion::named(name));
         if let Some(conversion) = known {
             return if declared.relative { conversion.relative() } else { conversion };
         }
@@ -673,6 +688,7 @@ impl Description {
             places: HashMap::new(),
             version: Version::Two,
             units: HashMap::new(),
+            displays: HashMap::new(),
             types: HashMap::new(),
             notes: Vec::new(),
         };

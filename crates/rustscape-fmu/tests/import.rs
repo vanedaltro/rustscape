@@ -3,8 +3,10 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use rustscape::analysis::Design;
 use rustscape::session::{
-    CompileOptions, ExportOptions, Isolation, Options, Project, Simulation, UnitKind, UnitOptions,
+    CompileOptions, ExportOptions, Isolation, Options, Project, Simulation, SweepOptions, UnitKind,
+    UnitOptions,
 };
 use zip::write::SimpleFileOptions;
 
@@ -284,4 +286,44 @@ fn a_missing_program_for_isolation_is_an_error() {
     let error = compiled.simulate(&options()).unwrap().run().unwrap_err();
     assert_eq!(error.code(), "unit-failed");
     assert!(error.message().contains("`absent-program`"), "{error}");
+}
+
+#[test]
+fn units_take_part_in_studies() {
+    let file = export("relax", &RC.replacen("rc", "relax", 1), &["R"]);
+    let name = file.0.file_stem().unwrap().to_str().unwrap().replace('-', "_");
+    let place = file.0.with_file_name(format!("{name}.fmu"));
+    std::fs::copy(&file.0, &place).unwrap();
+    let place = File(place);
+    let mut project = Project::new();
+    // Bindings use this way.
+    project.add_path(&place.0).unwrap();
+    // Names cannot begin with a digit.
+    assert_eq!(project.only_component().unwrap(), format!("v_{name}"));
+    assert_eq!(project.check(), []);
+    let model = project.model(None, &[]).unwrap();
+    assert_eq!(model.export_unit(&ExportOptions::default()).unwrap_err().code(), "not-exportable");
+    let adjustable = CompileOptions { adjustable: vec!["R".into()], ..CompileOptions::default() };
+    let compiled = model.compile(&adjustable).unwrap();
+    let mut run = compiled.simulate(&Options { stop: 1.0, ..options() }).unwrap();
+    // y(1) = 5 - 4 exp(-1/(R C)).
+    let sizes = [250.0, 500.0, 1000.0, 2000.0];
+    let end = |size: f64| 5.0 - 4.0 * (-1000.0 / size).exp();
+    let sweep = SweepOptions { threads: 3, ..SweepOptions::default() };
+    let samples = run.sweep(&Design::grid(&[("R", &sizes)]), &["y"], &sweep).unwrap();
+    for (sample, size) in samples.iter().zip(sizes) {
+        let found = sample.done().expect("the run succeeds").outputs[0];
+        assert!((found - end(size)).abs() < 1e-6, "{found} for {}", end(size));
+    }
+    let slopes = run.sensitivities(&["y"], &["R"], &[1.0]).unwrap();
+    let expected = -4.0 * (-1.0_f64).exp() / 1000.0;
+    let found = slopes.slopes[0].get(0, 0).unwrap();
+    assert!((found - expected).abs() < 1e-5 * expected.abs(), "{found} for {expected}");
+    // The input is one of a linear model, and the parameter cannot be.
+    run.advance_to(1.0).unwrap();
+    assert_eq!(run.linearise(&["R"], &["y"]).unwrap_err().code(), "no-linear-equivalent");
+    let linear = run.linearise(&["u"], &["y"]).unwrap();
+    assert_eq!(linear.warnings(), []);
+    let poles = linear.poles().unwrap();
+    assert!(poles.len() == 1 && (poles[0].0 + 1.0).abs() < 1e-6, "{poles:?}");
 }

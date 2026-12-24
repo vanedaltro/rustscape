@@ -278,7 +278,7 @@ impl Writer<'_> {
         self.line(3, "end");
         self.line(3, "transitions");
         let due = self.call("due#", Function::Due, &everything);
-        self.line(4, &format!("run -> reset -> run : {due} > 0;"));
+        self.line(4, &format!("run -> reset -> run : {due} > 0.5;"));
         self.line(3, "end");
         self.line(2, "end");
         self.line(1, "end");

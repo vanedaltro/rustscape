@@ -35,7 +35,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-realtime` | Steps with a fixed cost as plain data, splitting into parts, recommended settings | ir, compile, solve |
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |
 | `rustscape-media`, `rustscape-multibody` | Fluid properties, 3-D mechanics | ir |
-| `rustscape-fmi` | FMI units: export, and what the library in a unit does | units, ir, compile, solve, analysis |
+| `rustscape-fmi` | FMI units: export, what the library in a unit does, and import with the feature `import` | units, ir, compile, solve, analysis, lang |
 | `rustscape-fmu` | The C functions of that library (not published) | fmi |
 | `rustscape-spice`, `rustscape-osdi` | Exchange formats | ir, solve |
 | `rustscape` | Public facade; `session` is the interface with few types that the command line and all bindings use | all engine crates |
@@ -58,6 +58,7 @@ Front ends never depend on the solver, and the solver never depends on a languag
 | Execution | Bytecode always, Cranelift JIT as an option of a run | Bytecode works everywhere, and gives the JIT a reference. |
 | Foreign interfaces | C ABI for C and C++; PyO3 for Python; `mlua` for Lua | Stable where needed, idiomatic elsewhere. |
 | FMI export | One finished library for all models, which reads the equations from the unit | Nobody needs a compiler, and one computer can export for all platforms. Generated C has a fixed step and cannot hold every model. |
+| FMI import | A generated component that calls host functions; a companion of the run holds the state of the unit | The solver needs no special case, and units work in every study. |
 | Library | Written in Scape | Users can read, copy and change it. |
 | OpenVAF | Optional external program only | Its GPL-3.0 licence conflicts with permissive linking. |
 
