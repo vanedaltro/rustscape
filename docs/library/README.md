@@ -56,9 +56,28 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 
 | Name | Part |
 |---|---|
+| [`elements.cap`](gas.md#elementscap) | Cap |
 | [`elements.constant_volume_chamber`](gas.md#elementsconstant_volume_chamber) | Constant volume chamber |
+| [`elements.controlled_reservoir`](gas.md#elementscontrolled_reservoir) | Controlled reservoir |
 | [`elements.flow_resistance`](gas.md#elementsflow_resistance) | Flow resistance |
+| [`elements.local_restriction`](gas.md#elementslocal_restriction) | Local restriction |
+| [`elements.pipe`](gas.md#elementspipe) | Pipe |
+| [`elements.reference`](gas.md#elementsreference) | Absolute zero of pressure and temperature |
+| [`elements.reservoir`](gas.md#elementsreservoir) | Reservoir |
+| [`elements.rotational_mechanical_converter`](gas.md#elementsrotational_mechanical_converter) | Rotational mechanical converter |
+| [`elements.translational_mechanical_converter`](gas.md#elementstranslational_mechanical_converter) | Translational mechanical converter |
+| [`elements.variable_local_restriction`](gas.md#elementsvariable_local_restriction) | Variable local restriction |
 | [`gas`](gas.md#gas) | Gas |
+| [`sensors.flow`](gas.md#sensorsflow) | Flow sensor |
+| [`sensors.pressure`](gas.md#sensorspressure) | Pressure sensor |
+| [`sensors.properties`](gas.md#sensorsproperties) | Gas properties sensor |
+| [`sensors.temperature`](gas.md#sensorstemperature) | Temperature sensor |
+| [`sources.constant_mass_flow`](gas.md#sourcesconstant_mass_flow) | Constant mass flow source |
+| [`sources.constant_pressure`](gas.md#sourcesconstant_pressure) | Constant pressure source |
+| [`sources.constant_volume_flow`](gas.md#sourcesconstant_volume_flow) | Constant volume flow source |
+| [`sources.mass_flow`](gas.md#sourcesmass_flow) | Mass flow source |
+| [`sources.pressure`](gas.md#sourcespressure) | Pressure source |
+| [`sources.volume_flow`](gas.md#sourcesvolume_flow) | Volume flow source |
 | [`utilities.properties`](gas.md#utilitiesproperties) | Gas properties |
 
 ## [Isothermal liquid parts](isothermal_liquid.md)

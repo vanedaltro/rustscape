@@ -1,0 +1,30 @@
+component (Hidden = true) pipe_friction < foundation.gas.branch(port_area = area, port_distance = length, ...
+    mdot.nominal = typical, Phi.nominal = typical*{3e5, 'J/kg'})
+% Friction in a piece of pipe
+% Used by `foundation.gas.elements.pipe`. The typical flows grow with the pipe, so
+% that a wide one does not ask for a flow finer than the rounding of the pressure:
+% 100 kg/(m^2*s), and what 1 kPa would drive if the flow of air stayed laminar.
+
+  parameters
+    length = {1, 'm'};                 % Length
+    area = {1e-4, 'm^2'};              % Area of the flow
+    diameter = {0.01, 'm'};            % Hydraulic diameter
+    roughness = {15e-6, 'm'};          % Height of the roughness
+    shape_factor = 64;                 % Friction factor times Reynolds number in laminar flow
+    Re_laminar = 2000;                 % Largest Reynolds number of laminar flow
+    Re_turbulent = 4000;               % Smallest Reynolds number of turbulent flow
+    typical = {1e-3, 'kg/s'};          % Typical mass flow
+  end
+
+  outputs
+    M = {0, 'kg/s'};   % M:top
+  end
+
+  equations
+    M == mdot;
+    assert(sqrt(mdot^2) < 0.3*area*sqrt(A.kappa*A.p*A.rho) && sqrt(mdot^2) < 0.3*area*sqrt(B.kappa*B.p*B.rho), ...
+        'the gas in the pipe is faster than 0.3 times the speed of sound', Action = simscape.enum.assert.action.warn);
+    dp == foundation.fluid.gas_friction(mdot, rho, mu, length, area, diameter, ...
+        roughness, shape_factor, Re_laminar, Re_turbulent);
+  end
+end

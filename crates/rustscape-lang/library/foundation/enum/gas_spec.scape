@@ -1,0 +1,6 @@
+enumeration gas_spec
+% How the properties of a gas depend on its state
+  perfect_gas = 1       % Constant specific heat, and p = density * R_gas * T
+  semiperfect_gas = 2   % Specific heat depends on the temperature, and p = density * R_gas * T
+  real_gas = 3          % All properties depend on pressure and temperature
+end

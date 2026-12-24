@@ -1,9 +1,10 @@
 component (Hidden = true) branch
 % Gas two-port element
 % Base for elements that pass on gas without storing it. Flows are positive from
-% A to B. What enters as enthalpy leaves as enthalpy, so an element that extends
-% this one is a throttle without heat exchange. Near zero flow, heat conducted
-% along the element takes over.
+% A to B. What enters as enthalpy leaves as enthalpy, plus the intermediate `power`
+% that an element gives to the gas. Without it, an element that extends this one is
+% a throttle without heat exchange. Near zero flow, heat conducted along the
+% element takes over.
 
   nodes
     A = foundation.gas.gas;   % A:left
@@ -11,30 +12,39 @@ component (Hidden = true) branch
   end
 
   parameters
-    area = {1e-4, 'm^2'};     % Area of the flow at the ports
-    length = {0.1, 'm'};      % Distance over which heat is conducted between the ports
+    port_area = {1e-4, 'm^2'};       % Area of the flow at the ports
+    port_distance = {0.1, 'm'};      % Distance over which heat is conducted between the ports
   end
 
   variables
-    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};       % Mass flow from A to B
-    Phi = {value = {0, 'W'}, nominal = {300, 'W'}};           % Energy flow from A to B
-    dp = {value = {0, 'Pa'}, nominal = {1e5, 'Pa'}};           % Pressure of A above B
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow from A to B
+    Phi = {value = {0, 'W'}, nominal = {300, 'W'}};           % Energy flow into A
+    work = {value = {0, 'W'}, nominal = {300, 'W'}};          % Power given to the gas
+    dp = {value = {0, 'Pa'}, nominal = {1e5, 'Pa'}};          % Pressure of A above B
   end
 
   branches
     mdot : A.mdot -> B.mdot;
     Phi : A.Phi -> B.Phi;
+    work : * -> B.Phi;
+  end
+
+  intermediates
+    power = {0, 'W'};
+    rho = (A.rho + B.rho)/2;
+    mu = (A.mu + B.mu)/2;
+    % Mass flow that would exchange as much heat as conduction does
+    exchange = (A.k/A.cp + B.k/B.cp)/2*port_area/port_distance;
+    % Share of the gas that enters at B: 0 or 1 for a large flow
+    returning = (1 - mdot/sqrt(mdot^2 + 4*exchange^2))/2;
   end
 
   equations
-    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
-    assert(length > {0, 'm'}, 'length must be greater than 0 m');
+    assert(port_area > {0, 'm^2'}, 'port_area must be greater than 0 m^2');
+    assert(port_distance > {0, 'm'}, 'port_distance must be greater than 0 m');
     dp == A.p - B.p;
-    let
-      h_A = A.h_ref + A.cp_ref*(A.T - A.T_ref);
-      h_B = A.h_ref + A.cp_ref*(B.T - A.T_ref);
-    in
-      Phi == foundation.fluid.upwind(mdot, h_A, h_B, A.k_ref*area/(A.cp_ref*length));
-    end
+    work == power;
+    % The power joins the gas on its way out, wherever that is.
+    Phi == foundation.fluid.upwind(mdot, A.h, B.h, exchange) - returning*power;
   end
 end

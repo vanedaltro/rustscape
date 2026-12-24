@@ -155,6 +155,25 @@ fn a_domain_cannot_use_its_own_arrays() {
     error_of("misplaced", &files, "probe", &[]);
 }
 
+/// An intermediate of a domain is written out where it is used, so there it
+/// takes the arrays of the network of that place.
+#[test]
+fn intermediates_of_a_domain_use_its_arrays() {
+    let more = "intermediates\n speed = tablelookup(at_x, curve, p);\nend\nend";
+    let fluid = format!("{}{more}", FLUID.strip_suffix("end").unwrap_or(FLUID));
+    let probe = PROBE.replace("third == a.curve(3)", "third == a.speed");
+    let with = |settings| {
+        let mut files = files(&probe, settings);
+        files[0].1 = &fluid;
+        files
+    };
+    let model = model_of(&with(SETTINGS), "probe", &[]);
+    close(&values(&model, 0.0, &["third"]), &[3.0]);
+    // Four points of another component
+    let model = model_of(&with(SETTINGS), "pair", &[]);
+    close(&values(&model, 0.0, &["p.third"]), &[6.0]);
+}
+
 #[test]
 fn a_query_outside_the_data_of_a_network_names_the_component() {
     let probe = PROBE.replace("a.p == {150, 'cm'}", "a.p == {1, 'm/s'}*time");

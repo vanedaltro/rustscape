@@ -1,31 +1,75 @@
 component properties
 % Gas properties
-% Sets the perfect gas of the network that it is connected to. Other networks
-% keep theirs.
+% Sets the gas of the network that it is connected to. Other networks keep theirs.
+% The tables describe dry air until others are given; only those of the chosen kind
+% of gas are used.
 %
-% Assumptions: specific heat, viscosity and conductivity are constant.
-% Equations: p = density * R_gas * T; h = h_ref + cp_ref * (T - T_ref).
+% Assumptions: depend on gas_spec.
+%   perfect_gas      specific heat, viscosity and conductivity are constant
+%   semiperfect_gas  they depend on the temperature, and p = density * R_gas * T
+%   real_gas         everything depends on pressure and temperature
+% The supplied tables of dry air hold from 200 K to 1000 K and up to 10 MPa. Keep to
+% temperatures above the critical one, because no liquid forms.
+% Equations: density = p / (Z * R_gas * T). For a perfect gas Z = 1 and h = h_ref +
+% cp_ref * (T - T_ref). Between the points of a table the values are smooth. The dry
+% air of the tables is that of `foundation.gas.dry_air`.
 % Mass: none passes through it.
 % Energy: none passes through it.
 
   parameters
+    gas_spec = foundation.enum.gas_spec.perfect_gas;   % Kind of gas
     R_gas = {287.117, 'J/(kg*K)'};      % Specific gas constant
-    T_ref = {293.15, 'K'};              % Temperature at which the values hold
-    h_ref = {293.4e3, 'J/kg'};          % Specific enthalpy at T_ref
-    cp_ref = {1004.7, 'J/(kg*K)'};      % Specific heat at constant pressure
-    mu_ref = {18.24e-6, 'Pa*s'};        % Dynamic viscosity
-    k_ref = {25.72e-3, 'W/(m*K)'};      % Thermal conductivity
+    T_ref = {293.15, 'K'};              % Temperature at which the values hold (perfect gas)
+    h_ref = {293.4e3, 'J/kg'};          % Specific enthalpy at T_ref (perfect gas)
+    cp_ref = {1004.7, 'J/(kg*K)'};      % Specific heat at constant pressure (perfect gas)
+    mu_ref = {18.24e-6, 'Pa*s'};        % Dynamic viscosity (perfect gas)
+    k_ref = {25.72e-3, 'W/(m*K)'};      % Thermal conductivity (perfect gas)
+  end
+  parameters (Access = private)
+    [air_T, air_h_T, air_s_T, air_cp_T, air_mu_T, air_k_T, air_p, air_Z_pT, air_h_pT, air_sigma_pT, ...
+        air_cp_pT, air_kappa_pT, air_mu_pT, air_k_pT] = foundation.gas.dry_air();
+    air_RT = {287.1171, 'J/(kg*K)'}*ones(size(air_p))*air_T;
+    air_P = air_p*ones(size(air_T));
+  end
+  parameters
+    T_TLU = air_T;                      % Temperatures of the tables, a row
+    h_T = air_h_T;                      % Specific enthalpy over T_TLU (semiperfect gas)
+    s_T = foundation.gas.table_entropy(T_TLU, h_T);   % Specific entropy at 1 atm over T_TLU (semiperfect gas)
+    cp_T = air_cp_T;                    % Specific heat over T_TLU (semiperfect gas)
+    mu_T = air_mu_T;                    % Dynamic viscosity over T_TLU (semiperfect gas)
+    k_T = air_k_T;                      % Thermal conductivity over T_TLU (semiperfect gas)
+    p_TLU = air_p;                      % Pressures of the tables, a column (real gas)
+    rho_pT = air_P./(air_Z_pT.*air_RT);                % Density, a row for each pressure (real gas)
+    h_pT = air_h_pT;                    % Specific enthalpy (real gas)
+    s_pT = air_sigma_pT - {287.1171, 'J/(kg*K)'}*log(air_P/{101325, 'Pa'});                    % Specific entropy (real gas)
+    cp_pT = air_cp_pT;                  % Specific heat (real gas)
+    a_pT = sqrt(air_kappa_pT.*air_Z_pT.*air_RT);                    % Speed of sound (real gas)
+    mu_pT = air_mu_pT;                  % Dynamic viscosity (real gas)
+    k_pT = air_k_pT;                    % Thermal conductivity (real gas)
     T_min = {200, 'K'};                 % Lowest temperature of the range
     T_max = {1000, 'K'};                % Highest temperature of the range
     p_min = {1e3, 'Pa'};                % Lowest pressure of the range
     p_max = {2e6, 'Pa'};                % Highest pressure of the range
     range_check = foundation.enum.range_check.error;   % What happens outside the range
   end
+  parameters (Access = private)
+    [Z_pT, sigma_pT, kappa_pT] = foundation.gas.reduced_tables(p_TLU, T_TLU, R_gas, rho_pT, s_pT, a_pT);
+    last = numel(T_TLU);
+    perfect = foundation.enum.gas_spec.perfect_gas;
+    real = foundation.enum.gas_spec.real_gas;
+    % The density along all columns, each raised above the one before
+    lift = 2*max(reshape(abs(rho_pT), 1, numel(rho_pT)));
+    rising = reshape(rho_pT + lift*(ones(size(p_TLU))*(0:last-1)), 1, numel(rho_pT));
+  end
 
   nodes
-    A = foundation.gas.gas(R_gas = R_gas, T_ref = T_ref, h_ref = h_ref, cp_ref = cp_ref, ...
-        mu_ref = mu_ref, k_ref = k_ref, T_min = T_min, T_max = T_max, p_min = p_min, ...
-        p_max = p_max, properties_range_check = double(range_check));   % A:left
+    A = foundation.gas.gas(gas_spec = double(gas_spec), R_gas = R_gas, T_ref = T_ref, ...
+        h_ref = h_ref, cp_ref = cp_ref, mu_ref = mu_ref, k_ref = k_ref, T_min = T_min, ...
+        T_max = T_max, p_min = p_min, p_max = p_max, ...
+        properties_range_check = double(range_check), T_TLU = T_TLU, h_T = h_T, s_T = s_T, ...
+        cp_T = cp_T, mu_T = mu_T, k_T = k_T, p_TLU = p_TLU, ...
+        Z_pT = Z_pT, h_pT = h_pT, sigma_pT = sigma_pT, cp_pT = cp_pT, kappa_pT = kappa_pT, ...
+        mu_pT = mu_pT, k_pT = k_pT);   % A:left
   end
 
   equations
@@ -36,5 +80,17 @@ component properties
     assert(k_ref > {0, 'W/(m*K)'}, 'k_ref must be greater than 0 W/(m*K)');
     assert(T_min > {0, 'K'} && T_min < T_max, 'T_min must be above 0 K and below T_max');
     assert(p_min > {0, 'Pa'} && p_min < p_max, 'p_min must be above 0 Pa and below p_max');
+    assert(gas_spec == perfect || all(cp_T > R_gas), 'cp_T must be greater than R_gas');
+    assert(gas_spec == perfect || all(mu_T > {0, 'Pa*s'}) && all(k_T > {0, 'W/(m*K)'}), 'mu_T and k_T must be positive');
+    assert(gas_spec == perfect || T_min >= T_TLU(1) && T_max <= T_TLU(last), 'T_TLU must cover T_min to T_max');
+    assert(gas_spec ~= real || all(rho_pT > {0, 'kg/m^3'}, 'all'), 'rho_pT must be positive');
+    assert(gas_spec ~= real || all(cp_pT > {0, 'J/(kg*K)'}, 'all'), 'cp_pT must be positive');
+    assert(gas_spec ~= real || all(mu_pT > {0, 'Pa*s'}, 'all') && all(k_pT > {0, 'W/(m*K)'}, 'all'), ...
+        'mu_pT and k_pT must be positive');
+    assert(gas_spec ~= real || all(kappa_pT > 1, 'all'), 'a_pT must be greater than sqrt(p_TLU/rho_pT)');
+    assert(gas_spec ~= real || p_min >= p_TLU(1) && p_max <= p_TLU(numel(p_TLU)), 'p_TLU must cover p_min to p_max');
+    % A table with these numbers as its coordinate shows the entry that is out of order.
+    assert(tablelookup(h_T, T_TLU, h_T(1)) > {0, 'K'}, 'h_T must rise with the temperature');
+    assert(tablelookup(rising, 1:numel(rising), rising(1)) > 0, 'rho_pT must rise with the pressure');
   end
 end

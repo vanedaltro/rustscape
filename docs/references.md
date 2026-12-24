@@ -46,3 +46,19 @@ Default values of the fluid domains:
 
 - Water at 20 degC and 101325 Pa: density and bulk modulus from IAPWS R6-95(2018), viscosity from IAPWS R12-08. The three values agree with CoolProp 8.1.0.
 - Dry air: gas constant and specific heat at 293.15 K from E. W. Lemmon et al., J. Phys. Chem. Ref. Data 29, 331 (2000); viscosity and conductivity at the same temperature and 101325 Pa from the equations of K. Kadoya et al., J. Phys. Chem. Ref. Data 14, 947 (1985).
+- The enthalpy of the default gas is set to 293.4 kJ/kg at 293.15 K. This is a choice of its zero, close to that of the equation of state above. Only differences have a meaning.
+
+Tables of gases, written by `cargo xtask gases update`:
+
+- Dry air as a real gas and an ideal gas: Lemmon et al. (2000) and Kadoya et al. (1985), as above.
+- Water vapour as an ideal gas: IAPWS R6-95(2018); its viscosity from IAPWS R12-08 and its conductivity from IAPWS R15-11.
+- Saturated liquid water: W. Wagner and A. Pruss, J. Phys. Chem. Ref. Data 22, 783 (1993). Vapour pressure over supercooled water: D. M. Murphy and T. Koop, Q. J. R. Meteorol. Soc. 131, 1539 (2005), equation 10.
+- Carbon dioxide: R. Span and W. Wagner, J. Phys. Chem. Ref. Data 25, 1509 (1996); A. Fenghour et al., J. Phys. Chem. Ref. Data 27, 31 (1998); M. L. Huber et al., J. Phys. Chem. Ref. Data 45, 013102 (2016).
+- Diffusion of water vapour and carbon dioxide in air: W. J. Massman, Atmos. Environ. 32, 1111 (1998).
+
+Flow and heat transfer of gases:
+
+- Nozzles and choking: A. H. Shapiro, The Dynamics and Thermodynamics of Compressible Fluid Flow, vol. 1 (1953), chapter 4
+- Friction: S. E. Haaland, J. Fluids Eng. 105, 89 (1983). Heat transfer: V. Gnielinski, Int. Chem. Eng. 16, 359 (1976)
+
+The tests compare these with CoolProp 8.1.0, which is not part of the product.

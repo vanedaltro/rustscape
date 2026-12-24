@@ -1,0 +1,10 @@
+function s_T = table_entropy(T_TLU, h_T)
+% Specific entropy at 1 atm that belongs to a table of the enthalpy
+% The integral of dh/T with a constant specific heat between two temperatures. It is
+% zero at the first one.
+  definitions
+    n = numel(T_TLU);
+    slopes = diff(h_T)./diff(T_TLU);
+    s_T = [0*slopes(1), cumsum(slopes.*log(T_TLU(2:n)./T_TLU(1:n-1)))];
+  end
+end
