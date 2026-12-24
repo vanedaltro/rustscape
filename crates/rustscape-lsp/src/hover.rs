@@ -53,7 +53,7 @@ fn unit_at(files: &Snapshot, path: &str, offset: usize) -> Option<(Span, String)
     Some((token.span(), shown))
 }
 
-fn code(language: &str, text: &str) -> String {
+fn fenced(language: &str, text: &str) -> String {
     let text = match text.char_indices().nth(LONGEST) {
         Some((end, _)) => format!("{} ...", &text[..end]),
         None => text.to_owned(),
@@ -66,7 +66,7 @@ fn code(language: &str, text: &str) -> String {
 pub fn describe(files: &Snapshot, path: &str, target: &Target) -> Option<String> {
     match target {
         Target::Builtin(name) => builtin(name),
-        Target::Namespace(name) => Some(code("scape", &format!("namespace {name}"))),
+        Target::Namespace(name) => Some(fenced("scape", &format!("namespace {name}"))),
         Target::Declared(declared, start) => {
             if let Some(symbol) = files.symbol(target) {
                 return Some(in_verilog(files, symbol));
@@ -79,17 +79,17 @@ pub fn describe(files: &Snapshot, path: &str, target: &Target) -> Option<String>
 
 fn builtin(name: &str) -> Option<String> {
     if let Some(found) = function(name) {
-        return Some(format!("{}\n\n{}", code("scape", found.usage()), found.summary()));
+        return Some(format!("{}\n\n{}", fenced("scape", found.usage()), found.summary()));
     }
     let summary = time_operator(name).map(|found| found.summary);
     let summary = summary.or_else(|| {
         EQUATIONS.iter().find(|(other, _)| *other == name).map(|(_, summary)| *summary)
     })?;
-    Some(format!("{}\n\n{summary}", code("scape", name)))
+    Some(format!("{}\n\n{summary}", fenced("scape", name)))
 }
 
 fn in_verilog(files: &Snapshot, symbol: &Symbol) -> String {
-    let mut shown = code("verilog", &symbol.detail);
+    let mut shown = fenced("verilog", &symbol.detail);
     let module = symbol.module.as_ref().and_then(|module| files.name_of(module));
     if let (Some(module), false) = (module, symbol.sort == Sort::Module) {
         let _ = write!(shown, "\n\nin module `{module}`");
@@ -140,7 +140,7 @@ fn in_scape<'s>(files: &'s Snapshot, path: &str, file: File<'s>, start: usize) -
     }
     for function in ast.functions.iter().chain(main_function(ast)) {
         if function.name.span.start == start {
-            return Some(code("scape", &function_head(function)));
+            return Some(fenced("scape", &function_head(function)));
         }
     }
     let main = match &ast.definition {
@@ -149,11 +149,11 @@ fn in_scape<'s>(files: &'s Snapshot, path: &str, file: File<'s>, start: usize) -
     };
     for enumeration in ast.enumerations.iter().chain(main) {
         if enumeration.name.span.start == start {
-            return Some(code("scape", &format!("enumeration {}", enumeration.name.text)));
+            return Some(fenced("scape", &format!("enumeration {}", enumeration.name.text)));
         }
         if let Some(member) = enumeration.members.iter().find(|m| m.name.span.start == start) {
             let text = file.parse().text(member.span).trim();
-            let mut shown = code("scape", &format!("{}.{text}", enumeration.name.text));
+            let mut shown = fenced("scape", &format!("{}.{text}", enumeration.name.text));
             if let Some(comment) = &member.comment {
                 let _ = write!(shown, "\n\n{}", comment.text);
             }
@@ -161,11 +161,11 @@ fn in_scape<'s>(files: &'s Snapshot, path: &str, file: File<'s>, start: usize) -
         }
     }
     if let Some(mode) = mode_at(sections(file), start) {
-        return Some(code("scape", &format!("mode {mode}")));
+        return Some(fenced("scape", &format!("mode {mode}")));
     }
     let end = file.parse().tree().root().tokens().find(|token| token.span().start == start)?;
     let span = end.span();
-    let mut shown = code("scape", &local_text(file, span));
+    let mut shown = fenced("scape", &local_text(file, span));
     if let Some(fact) = files.files.facts(file.path()).name(span) {
         shown += &fact_text(fact, true);
     }
@@ -206,15 +206,15 @@ fn definition_text(file: File<'_>, definition: &Definition) -> String {
         Definition::Component(component) => {
             let base = component.base.as_ref().map(|base| format!(" < {}", base.path.text()));
             let head = format!("component {}{}", file.name(), base.unwrap_or_default());
-            code("scape", &head) + "\n\n" + &comments(&component.description)
+            fenced("scape", &head) + "\n\n" + &comments(&component.description)
         }
         Definition::Domain(domain) => {
-            code("scape", &format!("domain {}", file.name()))
+            fenced("scape", &format!("domain {}", file.name()))
                 + "\n\n"
                 + &comments(&domain.description)
         }
-        Definition::Function(function) => code("scape", &function_head(function)),
-        Definition::Enumeration(_) => code("scape", &format!("enumeration {}", file.name())),
+        Definition::Function(function) => fenced("scape", &function_head(function)),
+        Definition::Enumeration(_) => fenced("scape", &format!("enumeration {}", file.name())),
     };
     if !is_file(file.path()) {
         shown += "\n\nfrom the built-in library";
@@ -227,9 +227,9 @@ fn member_text(files: &Snapshot, path: &str, member: &Declared<'_>) -> String {
     let file = member.file;
     let mut shown = match member.member {
         Some(declaration) => {
-            code("scape", &format!("{word} {}", file.parse().text(declaration.span).trim()))
+            fenced("scape", &format!("{word} {}", file.parse().text(declaration.span).trim()))
         }
-        None => code("scape", &format!("{word} {}", member.name)),
+        None => fenced("scape", &format!("{word} {}", member.name)),
     };
     let _ = write!(shown, "\n\nin `{}`", file.name());
     if let Some(comment) = member.member.and_then(|member| member.comment.as_ref())

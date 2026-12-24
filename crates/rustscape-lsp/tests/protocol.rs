@@ -405,14 +405,14 @@ fn changes_open_and_closed_files_by_their_version() {
     let edit = client.request("textDocument/rename", place.clone());
     let changes = edit["changes"].as_object().unwrap();
     assert_eq!(changes.len(), 3);
-    let changed = edited(&new, &changes[&client.uri("bench.scape")]);
-    assert_eq!(changed, new.replace("rating", "resistance"));
+    let result = edited(&new, &changes[&client.uri("bench.scape")]);
+    assert_eq!(result, new.replace("rating", "resistance"));
     // Without saving, the stored text counts again.
     let document = json!({ "uri": client.uri("bench.scape") });
     client.notify("textDocument/didClose", json!({ "textDocument": document }));
     let edit = client.request("textDocument/rename", place);
-    let changed = edited(BENCH, &edit["changes"][client.uri("bench.scape")]);
-    assert_eq!(changed, BENCH.replace("rating", "resistance"));
+    let result = edited(BENCH, &edit["changes"][client.uri("bench.scape")]);
+    assert_eq!(result, BENCH.replace("rating", "resistance"));
 
     let mut client = Client::new("versions", &FILES, Value::Null);
     client.open("bench.scape");
