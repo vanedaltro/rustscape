@@ -250,8 +250,9 @@ fn collect_domains(
 /// several such pairs, they belong together in their order, which is known only
 /// if all of them are present.
 ///
-/// Where a flow is itself a power, as in fluids, it carries all energy already. A
-/// mass flow times a specific energy would count a part of it again.
+/// Where a fluid has a flow that is itself a power, that one carries all energy
+/// already. A mass flow times a specific energy would count a part of it again.
+/// Other pairs count: a warm wire has a flow of heat and still an electrical power.
 fn partner(
     model: &Model,
     balances: &[Balance],
@@ -262,7 +263,12 @@ fn partner(
     let flow =
         |balance: &Balance| balance.terms.first().map(|(id, _)| &model.variables[id.index()]);
     let own = flow(&balances[position])?;
-    if balances.iter().filter_map(flow).any(|other| Some(other.unit.dimension()) == watt) {
+    let moves_matter = ["kg/s", "mol/s"].iter().any(|unit| {
+        let unit = Registry::standard().parse(unit);
+        unit.is_ok_and(|unit| unit.dimension() == own.unit.dimension())
+    });
+    let power = |other: &rustscape_ir::Variable| Some(other.unit.dimension()) == watt;
+    if moves_matter && balances.iter().filter_map(flow).any(power) {
         return None;
     }
     let like_own = |other: &rustscape_ir::Variable| {
