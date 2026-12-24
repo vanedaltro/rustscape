@@ -69,7 +69,7 @@ These come from putting the definitions together.
 | `invalid-bounds` | The lower limit is above the upper one |
 | `invalid-connection` | A signal is connected against its direction |
 | `invalid-exponent` | A quantity has an exponent it cannot have |
-| `invalid-filter` | The coefficients of a filter are impossible, such as a denominator of zero |
+| `invalid-filter` | The coefficients of a filter are impossible, such as a denominator of zero, a value without limit, or a need for future samples |
 | `invalid-name` | Something else than a name is declared |
 | `invalid-noise` | A table of noise densities is empty or has impossible values |
 | `invalid-nominal` | A typical size is not positive |
@@ -144,7 +144,7 @@ These occur while a model is simulated, and name the time.
 | `impossible-point` | Values that were fixed for an operating point cannot be held |
 | `imprecise-value` | A value was met only roughly, because the typical size of its variable is far off |
 | `invalid-delay` | A delay or window is not positive, longer than its maximum, or changes too fast |
-| `invalid-noise` | The density of a noise source is negative or infinite at this point or frequency |
+| `invalid-noise` | The density of a noise source is negative or infinite at this point, at this frequency or in a band from 0 Hz |
 | `invalid-request` | A function of the solver was called with arguments that do not fit together |
 | `invalid-shape` | The delay, rise time or rate of a shaped signal is negative or not finite |
 | `invalid-step` | The bound that a model puts on the next step is negative or not a number |
