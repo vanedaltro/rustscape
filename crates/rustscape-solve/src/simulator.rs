@@ -1281,8 +1281,16 @@ impl Simulator {
             let length = (1e-3 * distance).min(self.longest(limit));
             if fastest * length > 0.5 { 0.5 / fastest } else { length }
         });
+        self.begin_with(length);
+        length
+    }
+
+    /// Prepares a step of this length after a restart.
+    fn begin_with(&mut self, length: f64) {
         // A point before the start, from the derivatives, allows an estimate of
         // the error of the first step.
+        let plan = self.plan(self.current());
+        let values = &self.state.values;
         let mut before = values.clone();
         for rate in &plan.rates {
             before[rate.symbol] -= length * values[rate.derivative];
@@ -1292,7 +1300,6 @@ impl Simulator {
         self.state.history.points.push_back(Past { time, values: before });
         self.state.history.made_up = true;
         self.first_slopes(length);
-        length
     }
 
     fn make_step(&mut self, limit: f64) -> Outcome<f64> {
@@ -1679,7 +1686,14 @@ impl Simulator {
             if self.sampling != Sampling::Steps {
                 self.record_before_event();
             }
+            let wished = self.state.step.filter(|_| asked && level.is_none());
             self.handle_event(level)?;
+            // A companion can ask for an event after every step. If each began
+            // with a small part of the rest, the run would never end.
+            if let (Some(length), None) = (wished, self.state.step) {
+                self.begin_with(length);
+                self.state.step = Some(length);
+            }
             self.check_now();
             return Ok(end);
         }

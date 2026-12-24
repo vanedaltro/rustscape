@@ -93,3 +93,43 @@ fn a_companion_can_end_a_run() {
     assert!(text(&run.advance(3.0).unwrap_err()).contains("enough"));
     assert!(run.time() <= 2.1 + 1e-9);
 }
+
+/// Asks for an event after every step.
+struct Eager(Mutex<usize>);
+
+impl Companion for Eager {
+    fn begin(&self) {}
+
+    fn horizon(&self, _time: f64, _read: Read<'_>) -> Result<f64, Diagnostic> {
+        Ok(f64::INFINITY)
+    }
+
+    fn mark(&self) -> Place {
+        Arc::new(())
+    }
+
+    fn rewind(&self, _place: &Place) -> Result<(), Diagnostic> {
+        Ok(())
+    }
+
+    fn accept(&self, _time: f64, _read: Read<'_>) -> Result<bool, Diagnostic> {
+        *self.0.lock().unwrap() += 1;
+        if *self.0.lock().unwrap() > 3000 {
+            return Err(Diagnostic::error("test", "too many steps"));
+        }
+        Ok(true)
+    }
+}
+
+/// If each step after an event began with a part of the rest, the end would
+/// never be reached.
+#[test]
+fn an_event_after_every_step_does_not_stop_a_run() {
+    let (mut run, _) = run();
+    let eager = Arc::new(Eager(Mutex::new(0)));
+    run.set_companion(Arc::clone(&eager) as Arc<dyn Companion>);
+    run.advance(1.0).unwrap();
+    close(run.time(), 1.0, 0.0);
+    close(run.value("x").unwrap(), (-1.0_f64).exp(), 1e-2);
+    assert!(*eager.0.lock().unwrap() > 10);
+}
