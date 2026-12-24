@@ -41,12 +41,18 @@ function(program name library)
   endif()
 endfunction()
 
+# Models that several languages use.
+get_filename_component(SCENARIO "${CMAKE_CURRENT_SOURCE_DIR}/../../scenario" ABSOLUTE)
+
 enable_testing()
 foreach(kind "" "_static")
   program(api${kind} rustscape::c${kind} api.c)
   program(misuse${kind} rustscape::c${kind} misuse.c)
+  program(verilog${kind} rustscape::c${kind} verilog.c)
+  target_compile_definitions(verilog${kind} PRIVATE SCENARIO="${SCENARIO}")
   program(wrapper${kind} rustscape::cpp${kind} wrapper.cpp second.cpp)
-  foreach(name api misuse wrapper)
+  target_compile_definitions(wrapper${kind} PRIVATE SCENARIO="${SCENARIO}")
+  foreach(name api misuse verilog wrapper)
     # Each writes files, so each has a directory.
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/work/${name}${kind}")
     add_test(NAME ${name}${kind} COMMAND ${name}${kind}
@@ -59,7 +65,7 @@ program(scenario_c rustscape::c scenario.c)
 program(scenario_cpp rustscape::cpp scenario.cpp)
 foreach(language c cpp)
   add_test(NAME scenario_${language}
-           COMMAND scenario_${language} "${CMAKE_CURRENT_SOURCE_DIR}/../../scenario"
+           COMMAND scenario_${language} "${SCENARIO}"
                    "${CMAKE_BINARY_DIR}/${language}.txt")
 endforeach()
 

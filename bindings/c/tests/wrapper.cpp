@@ -54,6 +54,22 @@ Error error_of(int line, const std::string &code, Function function) {
 }
 #define FAILS(code, ...) error_of(__LINE__, code, [&] { __VA_ARGS__; })
 
+// The filter of the shared scenario behind a source that can change.
+const char INPUT[] =
+    "component other\n"
+    "  inputs\n    u = {0, 'V'};\n  end\n"
+    "  components\n"
+    "    source = foundation.electrical.sources.controlled_voltage;\n"
+    "    stage = filter;\n"
+    "    ground = foundation.electrical.elements.reference;\n"
+    "  end\n"
+    "  connections\n"
+    "    connect(u, source.vT);\n"
+    "    connect(source.p, stage.a);\n"
+    "    connect(source.n, stage.g, ground.V);\n"
+    "  end\n"
+    "end\n";
+
 constexpr double area = 2.0;
 constexpr double drain = 100.0;
 
@@ -68,6 +84,8 @@ constexpr bool moves_only = std::is_nothrow_move_constructible_v<T> &&
 static_assert(moves_only<Project> && moves_only<Model> && moves_only<CompiledModel>);
 static_assert(moves_only<Simulation> && moves_only<Snapshot> && moves_only<Canceller>);
 static_assert(moves_only<Results> && moves_only<Linear> && moves_only<Design>);
+static_assert(moves_only<DigitalModel> && moves_only<DigitalSimulation>);
+static_assert(moves_only<DigitalSnapshot>);
 static_assert(std::is_nothrow_copy_constructible_v<Error>);
 
 // The name of a file is that of its component.
@@ -486,6 +504,184 @@ void slopes_and_fits() {
 }
 
 /// A zero or a moved object that the program chose is not the same as nothing.
+void descriptors() {
+  Simulation run = tank(100.0);
+  run.start();
+  const Descriptor own = run.linearise({"inflow"}, {"level"}).descriptor();
+  std::size_t row = 0;
+  std::size_t column = 0;
+  while (own.variables.at(column).name != "level") {
+    ++column;
+  }
+  while (own.b(row, 0) == 0.0) {
+    ++row;
+  }
+  // area * der(level) == inflow - level/drain, up to a factor.
+  CLOSE(own.e(row, column) / own.b(row, 0), area, 1e-12);
+  CLOSE(own.a(row, column) / own.b(row, 0), -1.0 / drain, 1e-12);
+  CLOSE(own.c(0, column), 1.0, 0.0);
+  CLOSE(own.d(0, 0), 0.0, 0.0);
+}
+
+void sweeps_with_functions() {
+  Simulation run = tank(100.0);
+  run.set("inflow", 0.01);
+  const Design design = Design::list({"drain"}, {{50.0}, {100.0}, {200.0}});
+  std::atomic<int> calls{0};
+  std::size_t told = 0;
+  SweepOptions options;
+  options.threads = 2;
+  options.progress = [&told](std::size_t finished, std::size_t) { told = finished; };
+  const auto rest = [&calls](Simulation &own) {
+    ++calls;
+    const Simulation found = own.operating_point().simulation;
+    if (own.value("drain") == 100.0) {
+      throw std::out_of_range("not this one");
+    }
+    return std::vector<double>{found.value("level"), own.value("drain")};
+  };
+  std::vector<Sample> samples = run.sweep_with(design, 2, rest, options);
+  CHECK(calls == 3 && told == 3 && samples.size() == 3);
+  CLOSE(samples[0].outputs.at(0), 0.5, 1e-9);
+  CLOSE(samples[2].outputs.at(0), 2.0, 1e-9);
+  CHECK(samples[2].outputs.at(1) == 200.0 && samples[2].values.at(0) == 200.0);
+  CHECK(samples[1].outcome == SampleOutcome::failed && samples[1].outputs.empty());
+  CHECK(samples[1].error->code() == "host-function-failed");
+  try {
+    std::rethrow_exception(samples[1].original);
+  } catch (const std::out_of_range &error) {
+    CHECK(std::string(error.what()) == "not this one");
+  }
+  // A run that is moved away is released with its new owner.
+  std::optional<Simulation> stolen;
+  options = {};
+  options.threads = 1;
+  samples = run.sweep_with(design, 0, [&stolen](Simulation &own) {
+    stolen.emplace(std::move(own));
+    return std::vector<double>();
+  }, options);
+  CHECK(samples[2].outcome == SampleOutcome::done);
+  FAILS("invalid-argument", stolen->time());
+  stolen.reset();
+  samples = run.sweep_with(design, 1, [](Simulation &) { return std::vector<double>(); });
+  CHECK(samples[0].error->code() == "host-function-failed");
+  CHECK(samples[0].error->message().find("0 numbers instead of 1") != std::string::npos);
+  FAILS("invalid-argument", run.sweep_with(design, 1, nullptr));
+  options.progress = [](std::size_t, std::size_t) { throw 7; };
+  try {
+    run.sweep_with(design, 0, [](Simulation &) { return std::vector<double>(); }, options);
+    CHECK(false);
+  } catch (int own) {
+    CHECK(own == 7);
+  }
+  clear_last_error();
+}
+
+// The comments in the files say what to expect.
+void verilog_a() {
+  Project project = Project::open(SCENARIO "/bench.scape");
+  project.add_verilog(SCENARIO "/filter.va").add_discipline("electrical", "foundation.electrical.electrical");
+  CHECK(!project.is_digital());
+  Simulation run = project.model().compile().simulate(precise(10e-3));
+  FAILS("invalid-request", run.finish());
+  CHECK(run.run() == Progress::paused);
+  CHECK(run.run() == Progress::finished);
+  run.finish();
+  const std::vector<ModelMessage> written = run.take_messages();
+  CHECK(written.size() == 4 && run.take_messages().empty());
+  CHECK(written[0].text == "starts with 2 V\n" && written[0].level == Level::output);
+  CHECK(written[1].level == Level::info);
+  CLOSE(written[3].time, 4e-3, 1e-12);
+
+  const Simulation rest = run.operating_point_for(Analysis::noise).simulation;
+  const double pi = std::acos(-1.0);
+  const NoiseSpectrum noise = rest.noise("stage.b.v", {}, {1.0, 100.0});
+  CHECK(noise.output.name == "stage.b.v" && !noise.input && !noise.input_density);
+  CHECK(noise.sources.at(0).label == "thermal" && noise.sources.at(1).component == "stage");
+  for (std::size_t index = 0; index < 2; ++index) {
+    const double frequency = noise.frequencies[index];
+    const double gain = 1e6 / (1.0 + std::pow(2e-3 * pi * frequency, 2));
+    CLOSE(noise.contributions(0, index) / (4e-24 * gain), 1.0, 1e-9);
+    CLOSE(noise.contributions(1, index) / (1e-21 / frequency * gain), 1.0, 1e-9);
+    CLOSE(noise.density[index] / ((4e-24 + 1e-21 / frequency) * gain), 1.0, 1e-9);
+  }
+  const NoiseTotal total = rest.noise_total("stage.b.v", 1.0, 1e3);
+  const double white = 4e-18 * (std::atan(2.0 * pi) - std::atan(2e-3 * pi)) / (2e-3 * pi);
+  CLOSE(total.powers.at(0) / white, 1.0, 1e-6);
+  CLOSE((total.powers.at(0) + total.powers.at(1)) / total.power, 1.0, 1e-12);
+  CLOSE(total.rms * total.rms / total.power, 1.0, 1e-12);
+  CHECK(total.band.second == 1e3 && total.output.si_unit == "V");
+
+  const Simulation small = run.operating_point_for(Analysis::frequency).simulation;
+  const FrequencyResponse found = small.stimulated("stage.b.v", "ac", {0.0, 100.0});
+  const double w = 0.2 * pi;
+  CLOSE(found.real.at(0), 1.0, 1e-9);
+  CLOSE(found.imaginary.at(1), -w / (1.0 + w * w), 1e-9);
+
+  // Noise referred to an input: a voltage behind the same resistor.
+  Project other = Project::from_text("other.scape", INPUT);
+  other.add_verilog(SCENARIO "/filter.va");
+  Simulation driven = other.model().compile().simulate();
+  const Simulation quiet = driven.operating_point_for(Analysis::noise).simulation;
+  const NoiseSpectrum referred = quiet.noise("stage.b.v", "u", {1.0, 100.0});
+  CHECK(referred.input->name == "u");
+  // A current of the resistor counts as a voltage that is 1 kOhm larger.
+  CLOSE(referred.input_density->at(1) / ((4e-24 + 1e-23) * 1e6), 1.0, 1e-9);
+}
+
+void digital() {
+  const Project project = Project::open(SCENARIO "/counter.v");
+  CHECK(project.is_digital());
+  FAILS("unknown-module", project.digital("none"));
+  const DigitalModel model = project.digital({}, {{"LAST", "6"}});
+  CHECK(model.warnings().empty());
+  DigitalOptions options;
+  options.stop = 60e-9;
+  options.record = {"counter.*"};
+  DigitalSimulation run = model.simulate(options);
+  std::size_t arrays = 0;
+  for (const DigitalSignal &own : run.signals()) {
+    if (own.elements) {
+      ++arrays;
+      CHECK(own.name == "counter.store" && own.elements->second == 3 && own.range->first == 7);
+    }
+  }
+  CHECK(arrays == 1);
+  run.set("counter.enable", 1.0);
+  CHECK(run.advance_to(10e-9) == Progress::reached);
+  const DigitalSnapshot early = run.snapshot();
+  CHECK(run.run() == Progress::paused);
+  CLOSE(run.time(), 32.5e-9, 1e-24);
+  // The assignments with `<=` of this moment are still to come.
+  CLOSE(run.next_time().value(), 32.5e-9, 1e-24);
+  CHECK(run.bits("counter.bus") == "0110");
+  run.advance_by(0.0);
+  CLOSE(run.next_time().value(), 35e-9, 1e-24);
+  CHECK(run.take_messages().at(0).text == "full at 6\n");
+  CHECK(run.bits("counter.bus") == "0111" && run.value("counter.store[2]") == 18.0);
+  CHECK(run.run() == Progress::reached);
+  const Trace trace = run.trace("counter.count");
+  CHECK(trace.times.size() == 13 && trace.values.back() == 12.0 && trace.bits.back() == "1100");
+  CHECK(run.trace("counter.share").bits.empty() && run.trace("counter.full").times.size() == 1);
+  run.save("wrapper.fst");
+  run.restore(early);
+  CHECK(run.trace("counter.count").times.size() == 3);
+  run.canceller().cancel();
+  CHECK(run.run() == Progress::cancelled);
+  run.set_bits("counter.bus", "zzz1");
+  run.advance_by(0.0);
+  CHECK(run.bits("counter.bus") == "001x");
+  run.undrive("counter.bus");
+  run.advance_by(0.0);
+  CHECK(run.bits("counter.bus") == "0010");
+  FAILS("invalid-setting", run.advance_to(std::nan("")));
+  options.stop = 0.0;
+  FAILS("invalid-setting", model.simulate(options));
+  DigitalSimulation whole = model.simulate();
+  CHECK(whole.run() == Progress::finished && !whole.next_time());
+  FAILS("unknown-value", whole.value("counter.enable"));
+}
+
 void refused_choices() {
   const CompiledModel model = compile(TANK);
   Options options;
@@ -576,7 +772,11 @@ int main() {
     points_and_linear_models();
     sweeps();
     slopes_and_fits();
-    refused_choices();
+    descriptors();
+  sweeps_with_functions();
+  verilog_a();
+  digital();
+  refused_choices();
     threads();
   } catch (const std::exception &error) {
     ++failures;
