@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::{LOCK, MANIFEST, Outcome};
 
 /// The most files in a package.
-const MOST_FILES: usize = 20_000;
+pub(crate) const MOST_FILES: usize = 20_000;
 
 /// The most bytes in the files of a package.
 pub(crate) const MOST_BYTES: u64 = 256 << 20;
@@ -24,7 +24,12 @@ pub(crate) const MOST_BYTES: u64 = 256 << 20;
 /// The deepest directory.
 const DEEPEST: usize = 32;
 
-/// Names that Windows keeps for devices.
+/// The longest path and the longest name in it, in bytes. Usual systems cannot
+/// store longer names.
+const LONGEST_PATH: usize = 1024;
+const LONGEST_NAME: usize = 255;
+
+/// Names that Windows keeps for devices, besides `COM1` to `LPT9`.
 const DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
 
 /// Endings of files with native code.
@@ -81,8 +86,21 @@ fn hexadecimal(bytes: &[u8]) -> String {
     })
 }
 
+/// Whether Windows keeps a name in small letters for a device.
+fn is_device(name: &str) -> bool {
+    let number = name.strip_prefix("com").or_else(|| name.strip_prefix("lpt"));
+    DEVICES.contains(&name) || number.is_some_and(|n| matches!(n.as_bytes(), [b'1'..=b'9']))
+}
+
 /// The parts of a path in a package, or none for one that is left out.
 fn parts(path: &str) -> Outcome<Option<Vec<&str>>> {
+    if path.len() > LONGEST_PATH || path.split('/').any(|part| part.len() > LONGEST_NAME) {
+        let start: String = path.chars().take(60).collect();
+        let text = format!("the name of a file is too long: `{}...`", start.escape_debug());
+        return Err(refuse(text).help(format!(
+            "names can have {LONGEST_NAME} bytes, and with their directories {LONGEST_PATH}"
+        )));
+    }
     let shown = path.escape_debug();
     if path.starts_with('/') || path.contains(['\\', ':']) || path.contains(char::is_control) {
         return Err(refuse(format!("a file in a package cannot have the name `{shown}`")));
@@ -92,7 +110,7 @@ fn parts(path: &str) -> Outcome<Option<Vec<&str>>> {
         let stem = part.split('.').next().unwrap_or_default().to_ascii_lowercase();
         let odd = part.contains(['*', '?', '"', '<', '>', '|'])
             || part.ends_with([' ', '.'])
-            || DEVICES.contains(&&*stem);
+            || is_device(&stem);
         if *part == ".." || odd && !part.starts_with('.') {
             return Err(refuse(format!("a file in a package cannot have the name `{shown}`")));
         }
@@ -236,6 +254,8 @@ impl Content {
                 content.add(&path, bytes)?;
             }
         }
+        // What follows the last file has the checksum of a compressed archive.
+        std::io::copy(&mut archive.into_inner(), &mut std::io::sink()).map_err(failed)?;
         content.without_wrapper().checked()
     }
 
@@ -258,6 +278,11 @@ impl Content {
 
     pub fn get(&self, path: &str) -> Option<&[u8]> {
         self.files.get(path).map(Vec::as_slice)
+    }
+
+    /// The number of bytes in all files.
+    pub fn size(&self) -> u64 {
+        self.bytes
     }
 
     pub fn paths(&self) -> impl Iterator<Item = &str> {
@@ -317,12 +342,22 @@ mod tests {
             "a\nb",
             "nul",
             "a/AUX.scape",
+            "a/COM1.txt",
+            "lpt9",
             "a?",
             "a./b",
             "a/b ",
         ] {
             let error = Content::default().add(path, Vec::new()).unwrap_err();
             assert_eq!(error.code.as_deref(), Some("refused-content"), "{path:?}");
+        }
+        for fine in ["com", "com0", "com10", "a/lpt1x"] {
+            assert!(Content::default().add(fine, Vec::new()).is_ok(), "{fine}");
+        }
+        for long in ["ä".repeat(128), "a/".repeat(20) + &"abcdefghi/".repeat(100_000)] {
+            let error = Content::default().add(&long, Vec::new()).unwrap_err();
+            assert!(error.message.contains("too long"), "{error}");
+            assert!(error.message.len() < 300, "{}", error.message.len());
         }
         let deep = "a/".repeat(40) + "b";
         assert!(Content::default().add(&deep, Vec::new()).is_err());

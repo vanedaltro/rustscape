@@ -51,7 +51,13 @@ impl Location {
                 .help("Git can ask its credential helper or use SSH"));
         }
         match scheme {
-            "file" => Ok(Self::Local(rest.to_owned())),
+            "file" => {
+                let path = rest.strip_prefix("localhost").unwrap_or(rest);
+                if path.starts_with('/') {
+                    return Ok(Self::Local(path.to_owned()));
+                }
+                wrong("must have a whole path, such as `file:///srv/valves`")
+            }
             "https" => Ok(Self::Remote(text.to_owned())),
             "ssh" if git => Ok(Self::Remote(text.to_owned())),
             "http" if is_loopback(host) => Ok(Self::Remote(text.to_owned())),
@@ -176,6 +182,16 @@ pub(crate) fn below(root: &Path, path: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_of_files_have_whole_paths() {
+        for text in ["file:///srv/a", "file://localhost/srv/a"] {
+            assert_eq!(Location::parse(text, true).unwrap(), Location::Local("/srv/a".into()));
+        }
+        for text in ["file://srv/a", "file://-a", "file://../a", "file://localhost"] {
+            assert!(Location::parse(text, true).is_err(), "{text}");
+        }
+    }
 
     #[test]
     fn paths_are_seen_from_the_project() {

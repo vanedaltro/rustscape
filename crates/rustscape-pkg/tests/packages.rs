@@ -304,6 +304,13 @@ fn an_address_is_fetched_only_with_permission() {
     let error = need(&serve("404 Not Found", Vec::new())).install(&network).unwrap_err();
     assert_eq!(code(&error), "cannot-fetch");
     assert!(error.message.contains("404"), "{error}");
+
+    // Git may ask this computer in the same way.
+    let address = serve("404 Not Found", Vec::new());
+    let project = place.project(&format!("valves = {{ version = \"1\", git = \"{address}\" }}\n"));
+    let error = project.install(&network).unwrap_err();
+    assert_eq!(code(&error), "cannot-fetch");
+    assert!(error.message.contains("not found"), "{error}");
 }
 
 #[test]
@@ -383,6 +390,113 @@ fn a_repository_cannot_run_anything_either() {
     let project = place.project("valves = { version = \"1\", git = \"../valves\" }\n");
     project.install(&Install::default()).unwrap();
     assert!(!mark.exists());
+}
+
+/// Somebody else's project can come with a store, whose settings and hooks would
+/// start programs.
+#[test]
+fn a_store_that_came_with_a_project_cannot_run_anything() {
+    let place = Place::new();
+    place.repository("valves", &[("1.0.0", "")]);
+    let project = place.project("valves = { version = \"1\", git = \"../valves\" }\n");
+    project.install(&Install::default()).unwrap();
+    let stores = place.0.join("bench/.rustscape/git");
+    let store = std::fs::read_dir(&stores).unwrap().next().unwrap().unwrap().path();
+    let mark = place.0.join("mark");
+    let run = format!("touch '{}'", mark.display());
+    let hook = store.join("hooks/reference-transaction");
+    let git = |arguments: &[&str]| {
+        let store = store.display().to_string();
+        place.git("", &[&["--git-dir", &store], arguments].concat())
+    };
+
+    for by_hook in [true, false] {
+        // There is something to fetch, and nothing is installed.
+        place.git("valves", &["tag", &format!("other-{by_hook}")]);
+        std::fs::remove_dir_all(place.0.join("bench/.rustscape/packages")).unwrap();
+        if by_hook {
+            std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+            std::fs::write(&hook, format!("#!/bin/sh\n{run}\n")).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&hook, PermissionsExt::from_mode(0o755)).unwrap();
+            }
+        } else {
+            let own = store.join("other-hooks");
+            std::fs::create_dir_all(&own).unwrap();
+            let file = own.join("reference-transaction");
+            std::fs::write(&file, format!("#!/bin/sh\n{run}\n")).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&file, PermissionsExt::from_mode(0o755)).unwrap();
+            }
+            git(&["config", "core.hooksPath", &own.display().to_string()]);
+        }
+        std::fs::remove_file(place.0.join("bench").join(LOCK)).unwrap();
+        let report = project.install(&Install::default()).unwrap();
+        assert_eq!(versions(&report.packages), ["valves 1.0.0"]);
+        assert!(!mark.exists(), "by a hook: {by_hook}");
+    }
+}
+
+/// A few objects of a repository can stand for more files than any computer can
+/// store, or for more directories without a file.
+#[test]
+fn a_repository_that_grows_without_measure_is_refused() {
+    for has_files in [true, false] {
+        let place = Place::new();
+        place.repository("valves", &[("1.0.0", "")]);
+        place.write("list", "");
+        let blob = place.git("valves", &["hash-object", "-w", "../list"]);
+        let mut tree = String::new();
+        for level in 0..9 {
+            let line = |k: usize| match (level, has_files) {
+                (0, true) => format!("100644 blob {blob}\tf{k}\n"),
+                (0, false) => String::new(),
+                _ => format!("040000 tree {tree}\td{k}\n"),
+            };
+            place.write("list", (0..10).map(line).collect::<String>());
+            let mut command = Command::new("git");
+            command.current_dir(place.0.join("valves")).arg("mktree");
+            let list = std::fs::File::open(place.0.join("list")).unwrap();
+            let done = command.stdin(list).output().unwrap();
+            tree = String::from_utf8(done.stdout).unwrap().trim().to_owned();
+        }
+        let commit = place.git("valves", &["commit-tree", &tree, "-m", "bomb"]);
+        place.git("valves", &["tag", "v1.1.0", &commit]);
+        let project = place.project("valves = { version = \"1\", git = \"../valves\" }\n");
+        let error = project.install(&Install::default()).unwrap_err();
+        assert_eq!(code(&error), "refused-content", "{error}");
+    }
+}
+
+#[test]
+fn an_archive_in_pieces_is_read_as_a_whole_and_a_damaged_one_refused() {
+    let place = Place::new();
+    let whole = archive(&files("valves", "1.0.0", ""));
+    let mut plain = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&whole[..]), &mut plain).unwrap();
+    // Some programs compress in blocks. This cut is between two files.
+    let pack = |bytes: &[u8]| {
+        let mut packed = GzEncoder::new(Vec::new(), Compression::fast());
+        std::io::Write::write_all(&mut packed, bytes).unwrap();
+        packed.finish().unwrap()
+    };
+    place.write("valves.tar.gz", [pack(&plain[..1024]), pack(&plain[1024..])].concat());
+    let project = place.project("valves = { version = \"1\", archive = \"../valves.tar.gz\" }\n");
+    let report = project.install(&Install::default()).unwrap();
+    assert!(report.packages[0].models.join("valves/part.scape").is_file());
+
+    // The checksum at the end does not fit any more.
+    let mut damaged = whole;
+    let at = damaged.len() - 8;
+    damaged[at] ^= 1;
+    place.write("valves.tar.gz", damaged);
+    std::fs::remove_dir_all(place.0.join("bench/.rustscape")).unwrap();
+    std::fs::remove_file(place.0.join("bench").join(LOCK)).unwrap();
+    assert_eq!(code(&project.install(&Install::default()).unwrap_err()), "cannot-fetch");
 }
 
 #[test]

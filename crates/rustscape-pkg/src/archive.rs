@@ -4,7 +4,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use flate2::read::GzDecoder;
+use flate2::read::MultiGzDecoder;
 use rustscape_ir::Diagnostic;
 use semver::Version;
 
@@ -151,7 +151,7 @@ pub(crate) fn read(
         }
     }
     if bytes.starts_with(&[0x1f, 0x8b]) {
-        Content::read_tar(name, GzDecoder::new(&bytes[..]))
+        Content::read_tar(name, MultiGzDecoder::new(&bytes[..]))
     } else {
         Content::read_tar(name, &bytes[..])
     }

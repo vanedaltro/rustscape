@@ -13,7 +13,7 @@ use semver::Version;
 
 use crate::Outcome;
 use crate::archive::allowed;
-use crate::content::{Content, MOST_BYTES, digest};
+use crate::content::{Content, MOST_BYTES, MOST_FILES, digest};
 use crate::source::{Location, below};
 
 /// Settings of a caller that would lead Git to another repository.
@@ -26,6 +26,19 @@ const FOREIGN: [&str; 7] = [
     "GIT_COMMON_DIR",
     "GIT_NAMESPACE",
 ];
+
+/// The settings of every store. Nothing else may be in one: a project from
+/// somebody else could come with a store whose settings start programs.
+const SETTINGS: &str = "[core]\n\trepositoryformatversion = 0\n\tbare = true\n";
+
+/// Files of a repository that lead to other settings or start programs.
+const STRANGE: [&str; 3] = ["hooks", "commondir", "config.worktree"];
+
+/// The most files and directories in a commit, also those that are left out.
+const MOST_ENTRIES: usize = 200_000;
+
+/// The most bytes in the list of them.
+const LONGEST_LIST: u64 = 256 << 20;
 
 /// A repository on this computer that holds what was fetched.
 #[derive(Debug, Clone)]
@@ -55,14 +68,38 @@ impl Repository {
         Self { store, address, remote }
     }
 
+    /// Removes a store that is not as [`fetch`](Self::fetch) made it. This must
+    /// come before anything else.
+    pub fn check(&self) -> Outcome<()> {
+        let Ok(about) = self.store.symlink_metadata() else { return Ok(()) };
+        let settings = std::fs::read(self.store.join("config"));
+        let strange = STRANGE.iter().any(|name| self.store.join(name).symlink_metadata().is_ok());
+        if about.is_dir() && !strange && settings.is_ok_and(|own| own == SETTINGS.as_bytes()) {
+            return Ok(());
+        }
+        // This does not follow links.
+        let removed = if about.is_dir() {
+            std::fs::remove_dir_all(&self.store)
+        } else {
+            std::fs::remove_file(&self.store)
+        };
+        removed.map_err(|error| failed(&self.address, error))
+    }
+
     fn command(&self, network: bool) -> Command {
         let mut command = Command::new("git");
         for name in FOREIGN {
             command.env_remove(name);
         }
+        // `Location` allows plain HTTP only from this computer.
+        let kinds = match (network, self.address.starts_with("http://")) {
+            (false, _) => "file",
+            (true, false) => "file:https:ssh",
+            (true, true) => "http",
+        };
         command
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_ALLOW_PROTOCOL", if network { "file:https:ssh" } else { "file" })
+            .env("GIT_ALLOW_PROTOCOL", kinds)
             .env("LC_ALL", "C")
             .args(["-c", "gc.auto=0", "-c", "maintenance.auto=false"])
             .args(["-c", "fetch.recurseSubmodules=false", "--git-dir"])
@@ -94,7 +131,9 @@ impl Repository {
             let made = self.store.parent().map_or(Ok(()), std::fs::create_dir_all);
             made.map_err(|error| failed(&self.address, error))?;
             // Without a template there are no hooks.
-            self.run(false, &["init", "--quiet", "--bare", "--template="])?;
+            self.run(false, &["init", "--quiet", "--bare", "--template=", "--object-format=sha1"])?;
+            std::fs::write(self.store.join("config"), SETTINGS)
+                .map_err(|error| failed(&self.address, error))?;
         }
         let own = network && self.remote;
         self.run(
@@ -162,17 +201,58 @@ impl Repository {
             || format!("{commit}^{{tree}}"),
             |directory| format!("{commit}:{directory}"),
         );
-        let list = self.run(false, &["ls-tree", "-r", "-z", "-l", "--full-tree", &place])?;
+        let mut content = Content::default();
+        for (path, bytes) in self.objects(self.list(&place)?)? {
+            content.add(&path, bytes)?;
+        }
+        content.checked()
+    }
+
+    /// The objects of the files in a directory, with their paths.
+    fn list(&self, place: &str) -> Outcome<Vec<(String, String)>> {
+        // A few objects can stand for billions of files and directories, so Git
+        // lists both and is stopped when there are too many.
+        let mut child = self
+            .command(false)
+            .args(["ls-tree", "-r", "-t", "-z", "-l", "--full-tree", place])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| failed(&self.address, error))?;
+        let output = child.stdout.take();
+        let read = output.map_or_else(
+            || Err(failed(&self.address, "`git` has no output")),
+            |output| self.entries(BufReader::new(output.take(LONGEST_LIST))),
+        );
+        if read.is_err() {
+            let _ = child.kill();
+        }
+        let done = child.wait_with_output().map_err(|error| failed(&self.address, error))?;
+        let wanted = read?;
+        if !done.status.success() {
+            let why = String::from_utf8_lossy(&done.stderr);
+            return Err(failed(&self.address, why.trim()));
+        }
+        Ok(wanted)
+    }
+
+    /// Reads the list of a directory, and refuses what no package can have.
+    fn entries(&self, list: impl BufRead) -> Outcome<Vec<(String, String)>> {
+        let refuse = |text: String| Err(Diagnostic::error("refused-content", text));
         let mut wanted: Vec<(String, String)> = Vec::new();
-        let (mut content, mut total) = (Content::default(), 0_u64);
-        for line in list.split(|byte| *byte == 0).filter(|line| !line.is_empty()) {
+        let (content, mut total) = (Content::default(), 0_u64);
+        for (count, line) in list.split(0).enumerate() {
+            let line = line.map_err(|error| failed(&self.address, error))?;
+            if count >= MOST_ENTRIES || wanted.len() > MOST_FILES {
+                return refuse(format!("a package can have at most {MOST_FILES} files"));
+            }
             let odd = || Diagnostic::error("refused-content", "a name in a repository is not text");
-            let line = std::str::from_utf8(line).map_err(|_| odd())?;
+            let line = std::str::from_utf8(&line).map_err(|_| odd())?;
             let (about, path) = line.split_once('\t').ok_or_else(odd)?;
             let about: Vec<&str> = about.split_ascii_whitespace().collect();
             let [mode, kind, object, size] = about[..] else { return Err(odd()) };
             let size = size.parse::<u64>().unwrap_or(0);
-            if !content.admits(path, size)? {
+            if !content.admits(path, size)? || kind == "tree" {
                 continue;
             }
             if kind != "blob" || !mode.starts_with("100") {
@@ -181,16 +261,13 @@ impl Repository {
                     .help("packages can have only files and directories"));
             }
             total += size;
+            if total > MOST_BYTES {
+                let most = MOST_BYTES >> 20;
+                return refuse(format!("a package can have at most {most} MiB in its files"));
+            }
             wanted.push((object.to_owned(), path.to_owned()));
         }
-        if total > MOST_BYTES {
-            let text = format!("a package can have at most {} MiB in its files", MOST_BYTES >> 20);
-            return Err(Diagnostic::error("refused-content", text));
-        }
-        for (path, bytes) in self.objects(wanted)? {
-            content.add(&path, bytes)?;
-        }
-        content.checked()
+        Ok(wanted)
     }
 
     /// Reads objects, each for a path.

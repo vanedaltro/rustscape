@@ -71,6 +71,9 @@ struct Search<'a, P> {
     chosen: BTreeMap<String, (Choice, Vec<String>)>,
     /// Why the first attempt failed, which had the newest versions.
     conflict: Option<Diagnostic>,
+    /// The first choice that something later did not suit, although another one
+    /// would. It explains a failure if nothing else does.
+    exclusion: Option<Diagnostic>,
     tried: usize,
 }
 
@@ -187,6 +190,15 @@ impl<P: Provider> Search<'_, P> {
                 let fits = |v: &Version| all.iter().all(|asked| asked.need.version.matches(v));
                 if versions.iter().any(fits) {
                     // Another choice may do, which the search will try.
+                    let others: Vec<&Asked> = all[..all.len() - 1].to_vec();
+                    let first = others.first().copied().into_iter();
+                    let shown = lines(first.chain([&self.asked[position]]));
+                    let text = format!(
+                        "`{name}` {version} does not suit all packages that need it, and its other \
+                         versions lead to conflicts too:{shown}"
+                    );
+                    let why = Diagnostic::error("version-conflict", text);
+                    self.exclusion.get_or_insert(why);
                     return Ok(false);
                 }
                 let why = disagreement(&name, &all, &versions);
@@ -215,12 +227,13 @@ pub(crate) fn resolve(
         asked,
         chosen: BTreeMap::new(),
         conflict: None,
+        exclusion: None,
         tried: 0,
     };
     if search.choose()? {
         return Ok(search.chosen.into_iter().map(|(name, (choice, _))| (name, choice)).collect());
     }
-    Err(search.conflict.unwrap_or_else(|| {
+    Err(search.conflict.or(search.exclusion).unwrap_or_else(|| {
         Diagnostic::error("version-conflict", "no versions suit all packages of this project")
     }))
 }
@@ -326,6 +339,24 @@ mod tests {
         let error = solve(&shelf, "seals ^3", &[]).unwrap_err();
         assert_eq!(error.code.as_deref(), Some("no-version"));
         assert!(error.message.contains("bench 1.0.0 needs seals ^3"), "{}", error.message);
+    }
+
+    /// Each version of `n` leads to a package that needs the other one.
+    #[test]
+    fn versions_that_exclude_each_other_in_a_circle_show_both_chains() {
+        let shelf = shelf(
+            "n 1.0.0: a ^2
+             n 2.0.0: a ^1
+             a 1.0.0: n ^1
+             a 2.0.0: n ^2",
+        );
+        let error = solve(&shelf, "n *", &[]).unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("version-conflict"));
+        for line in
+            ["bench 1.0.0 needs n *", "bench 1.0.0 -> n 2.0.0 -> a 1.0.0 needs n ^1", "`n` 2.0.0"]
+        {
+            assert!(error.message.contains(line), "{}", error.message);
+        }
     }
 
     #[test]

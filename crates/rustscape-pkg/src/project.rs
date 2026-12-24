@@ -277,7 +277,7 @@ impl Project {
                 version: choice.version,
                 source: choice.source,
                 commit: fetched.commit,
-                checksum: fetched.content.checksum(),
+                checksum: fetched.checksum,
                 needs: choice.needs,
             };
             // The same version must not change unless that was asked for.
@@ -308,21 +308,25 @@ impl Project {
         {
             return Self::describe(name, locked, directory, &content);
         }
+        if matches!(locked.source, Located::Path(_)) {
+            // The directory of somebody is never written to, even if it changed
+            // just now.
+            let found = Content::read_directory(&directory)?.checksum();
+            return Err(changed(name, locked, &found));
+        }
         let several = sources.has_several(name, &locked.source)?;
-        let fetched = sources.fetch(name, &locked.source, several.then_some(&locked.version))?;
-        let found = fetched.content.checksum();
+        let content = sources.content(name, &locked.source, several.then_some(&locked.version))?;
+        let found = content.checksum();
         if found != locked.checksum {
             let help = "the source gives other content than before; do not use it unless you know \
                         why";
-            let error = changed(name, locked, &found);
-            let is_path = matches!(locked.source, Located::Path(_));
-            return Err(if is_path { error } else { error.help(help) });
+            return Err(changed(name, locked, &found).help(help));
         }
         let failed = |problem: std::io::Error| unwritable(&directory, &problem);
         let mut new = directory.clone().into_os_string();
         new.push(format!(".{}", std::process::id()));
         let new = PathBuf::from(new);
-        let written = fetched.content.write(&new).and_then(|()| {
+        let written = content.write(&new).and_then(|()| {
             if directory.exists() {
                 std::fs::remove_dir_all(&directory)?;
             }
@@ -332,7 +336,7 @@ impl Project {
             let _ = std::fs::remove_dir_all(&new);
             failed(problem)
         })?;
-        Self::describe(name, locked, directory, &fetched.content)
+        Self::describe(name, locked, directory, &content)
     }
 
     fn describe(
@@ -390,5 +394,37 @@ impl Project {
             packages.push(Self::describe(name, locked, directory, &content)?);
         }
         Ok(packages)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A package in a directory belongs to its author. If it changes between the
+    /// choice and the last check, it is not replaced by what was read before.
+    #[test]
+    fn a_directory_that_changes_meanwhile_is_left_alone() {
+        let place = std::env::temp_dir().join(format!("pkg-meanwhile-{}", std::process::id()));
+        let own = place.join("valves");
+        std::fs::create_dir_all(own.join("models/valves")).unwrap();
+        std::fs::create_dir_all(place.join("bench")).unwrap();
+        let manifest = "[package]\nname = \"valves\"\nversion = \"1.0.0\"\n";
+        std::fs::write(own.join(MANIFEST), manifest).unwrap();
+        std::fs::write(own.join("models/valves/part.scape"), "component part\nend\n").unwrap();
+        std::fs::write(own.join(".hidden"), "x").unwrap();
+        let text = "[package]\nname = \"bench\"\nversion = \"0.1.0\"\n[dependencies]\n\
+                    valves = { version = \"1\", path = \"../valves\" }\n";
+        std::fs::write(place.join("bench").join(MANIFEST), text).unwrap();
+
+        let project = Project::open(place.join("bench")).unwrap();
+        let none = Lock::default();
+        let mut sources = Sources::new(&project.root, false, &none);
+        let lock = project.choose(project.needs().unwrap(), &mut sources, &none).unwrap();
+        std::fs::write(own.join("models/valves/new.scape"), "component new\nend\n").unwrap();
+        let error = project.provide("valves", &lock.0["valves"], &mut sources).unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("changed-content"));
+        assert!(own.join("models/valves/new.scape").is_file() && own.join(".hidden").is_file());
+        std::fs::remove_dir_all(&place).unwrap();
     }
 }
