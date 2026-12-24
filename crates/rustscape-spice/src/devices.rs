@@ -451,8 +451,9 @@ impl<'a> Maker<'a> {
 
     /// A line without losses. What enters at one end arrives at the other after
     /// a delay (Branin, "Transient analysis of lossless transmission lines",
-    /// Proc. IEEE 55(11), 1967).
-    pub fn line(&self) -> Built<Component> {
+    /// Proc. IEEE 55(11), 1967). It begins without waves if it is `at_rest`,
+    /// otherwise as if its present state had always been there.
+    pub fn line(&self, at_rest: bool) -> Built<Component> {
         let Branch { mut c, v, i, .. } = self.branch("line")?;
         let (p, n) = (c.node("p2", self.electrical)?, c.node("n2", self.electrical)?);
         let far = c.variable("v2", "V")?;
@@ -464,7 +465,8 @@ impl<'a> Maker<'a> {
         c.assert(positive, "the delay of a line must be greater than zero", Action::Error)?;
         let arriving = |c: &mut ComponentBuilder, name: &str, v: &Expr, i: &Expr| {
             let input = self.plus(v, &self.times(&z, i));
-            let (delay, maximum, history) = (delay.clone(), None, None);
+            let (delay, maximum) = (delay.clone(), None);
+            let history = at_rest.then(|| quantity(0.0, "V", self.at));
             c.operator(name, &Operator::Delay { input, delay, maximum, history })
         };
         let from_near = arriving(&mut c, "forward", &v, &i)?;

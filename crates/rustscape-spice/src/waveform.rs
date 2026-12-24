@@ -118,7 +118,7 @@ impl Wave {
         at: &Origin,
     ) -> Parsed<(Shape, Vec<Setting>)> {
         let (step, end) = match reader.mode {
-            Mode::Run { step, stop } => (step, stop),
+            Mode::Run { step, stop, .. } => (step, stop),
             Mode::Rest | Mode::Signals => (1.0, 1.0),
         };
         if self.form == Form::Lines {

@@ -23,8 +23,9 @@ pub(crate) enum Mode {
     Rest,
     /// The same, with an input for each small signal.
     Signals,
-    /// Values that follow time, with the step and the end of the run.
-    Run { step: f64, stop: f64 },
+    /// Values that follow time, with the step and the end of the run, and
+    /// whether it begins without an operating point.
+    Run { step: f64, stop: f64, given: bool },
 }
 
 /// A decision that depends on a value.
@@ -678,8 +679,9 @@ impl Reader<'_, '_> {
             }
             (None, None) => return Err(Self::missing(element, "delay `td` or frequency `f`")),
         };
+        let at_rest = matches!(self.mode, Mode::Run { given: true, .. });
         let nodes = [("p", &*p), ("n", &*n), ("p2", &*far_p), ("n2", &*far_n)];
-        let plan = Plan::new(self.maker.line()?, &nodes);
+        let plan = Plan::new(self.maker.line(at_rest)?, &nodes);
         Ok(plan.set("z0", &impedance, "Ohm").set("td", &delay, "s"))
     }
 

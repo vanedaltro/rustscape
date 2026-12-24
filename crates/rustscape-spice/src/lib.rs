@@ -381,7 +381,9 @@ impl Netlist {
     ) -> Result<Circuit, Vec<Diagnostic>> {
         let explained = |list: Vec<Diagnostic>| self.report(list);
         let mode = match analysis {
-            Analysis::Transient { step, stop, .. } => Mode::Run { step: *step, stop: *stop },
+            Analysis::Transient { step, stop, given, .. } => {
+                Mode::Run { step: *step, stop: *stop, given: *given }
+            }
             Analysis::Frequency { .. } => Mode::Signals,
             _ => Mode::Rest,
         };
@@ -457,7 +459,7 @@ impl Netlist {
             return Err(vec![Diagnostic::error("unknown-name", text)]);
         };
         let effort = Effort::default();
-        let mode = Mode::Run { step: 1.0, stop: 1.0 };
+        let mode = Mode::Run { step: 1.0, stop: 1.0, given: false };
         let wanted = Wanted { mode, hold: false, swept: BTreeMap::new() };
         let mut translator = Translator::new(&self.deck, library, electrical, wanted, &effort);
         let result = translator.alone(*scope);

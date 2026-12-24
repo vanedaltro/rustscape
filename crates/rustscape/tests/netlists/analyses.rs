@@ -202,6 +202,7 @@ fn a_line_delays() {
     let found = run("t\nv1 a 0 2\nr1 a b 50\nt1 b 0 c 0 z0=50 td=1n\nr2 c 0 50\n\
                      .tran 0.1n 3n 0 0.05n uic\n.end");
     close(at(&found, "b.v", 0.5e-9), 1.0, 1e-9);
+    close(at(&found, "t1.i", 0.5e-9), 0.02, 1e-12);
     close(at(&found, "c.v", 0.9e-9), 0.0, 1e-9);
     close(at(&found, "c.v", 1.1e-9), 1.0, 1e-9);
 }
