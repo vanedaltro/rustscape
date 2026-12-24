@@ -1,0 +1,18 @@
+Rectifier, reference diode and pass transistor
+v1 a b sin(0 15 50)
+rg b 0 1meg
+d1 a p power
+d2 b p power
+d3 0 a power
+d4 0 b power
+c1 p 0 470u ic=0
+r1 p z 1k
+d5 0 z reference
+q1 p z out pass area=20
+c2 out 0 10u
+rl out 0 47
+.model power d(is=1e-9 n=1.7 rs=0.05 bv=100 cjo=50p tt=100n)
+.model reference d(is=1e-14 bv=5.6 ibv=5m rs=3)
+.model pass npn(is=1e-14 bf=100 vaf=80 rc=2 cje=20p cjc=10p tf=1n)
+.tran 50u 40m
+.end

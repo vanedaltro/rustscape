@@ -9,7 +9,7 @@
 
 use rustscape_ir::NodeRef;
 
-use super::{Device, Parameter, any, optional, positive, size};
+use super::{AREA, Device, Parameter, any, optional, positive, size};
 use crate::deck::{Element, Parsed};
 use crate::elements::{Plan, Reader};
 use crate::expression::formula;
@@ -88,7 +88,7 @@ impl Reader<'_, '_> {
         let npn = card.kind == "npn";
         let options = ("bipolar_transistor", &["area"][..], 2);
         let (mut own, start) = Device::begin(self, element, &mut cursor, card, options)?;
-        own.option("area", "1", 1.0)?;
+        own.option(&AREA)?;
         own.parameters(&[&PARAMETERS])?;
         own.sheet.define("s", if npn { "1" } else { "-1" })?;
         let pins = [("c", &nodes[0]), ("b", &nodes[1]), ("e", &nodes[2])];

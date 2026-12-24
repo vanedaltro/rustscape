@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use rustscape::session::{Computed, Netlist};
 use rustscape::spice::Options;
 
-use super::{at, corpus};
+use super::{at, corpus, without_warnings};
 
 /// The largest difference that is allowed, relative to the size of the values.
 const LIMIT: f64 = 1e-3;
@@ -29,11 +29,8 @@ fn variable(name: &str) -> String {
 fn differences(name: &str, analysis: &str) -> Vec<(String, f64)> {
     let path = corpus().join(format!("{name}.cir"));
     let netlist = Netlist::open(path, &Options::default()).unwrap_or_else(|e| panic!("{e}"));
-    assert!(netlist.warnings().is_empty(), "{:?}", netlist.warnings());
     let analysis = netlist.analyses().iter().find(|own| own.name() == analysis).unwrap();
-    // With the tolerances that everybody gets.
-    let computed = netlist.run(analysis, &netlist.options(analysis));
-    let computed = computed.unwrap_or_else(|error| panic!("{name}: {error}"));
+    let computed = without_warnings(&netlist, analysis);
     let (names, rows) = expected(&format!("{name}.{}.csv", analysis.name()));
     assert!(rows.len() > 10);
     let column = |k: usize| rows.iter().map(move |row| row[k]);

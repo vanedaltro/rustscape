@@ -64,6 +64,9 @@ const fn optional(names: &'static [&'static str], unit: &'static str) -> Paramet
 /// nothing about the device.
 const SILENT: [&str; 2] = ["level", "tnom"];
 
+/// The size of a device, relative to that of its model.
+const AREA: Parameter = positive(&["area"], "1", 1.0);
+
 /// The name of the parameter with the smallest conductance of a junction. No name
 /// in a netlist has a blank.
 pub(crate) const LEAST: &str = "junction gmin";
@@ -221,10 +224,12 @@ impl<'d, 'r, 'a> Device<'d, 'r, 'a> {
     }
 
     /// Reads a value of the element itself.
-    fn option(&mut self, name: &'static str, unit: &'static str, default: f64) -> Parsed<()> {
+    fn option(&mut self, parameter: &Parameter) -> Parsed<()> {
+        let name = parameter.names[0];
         let own = self.options.get(name);
-        let own = own.unwrap_or_else(|| Tree::number(default, &self.at));
-        self.set(name, unit, &own)
+        let own = own.unwrap_or_else(|| Tree::number(parameter.default.unwrap_or(0.0), &self.at));
+        self.set(name, parameter.unit, &own)?;
+        self.require(name, parameter.range)
     }
 
     /// Whether the card has this parameter, by any of its names.
@@ -319,11 +324,19 @@ impl Reader<'_, '_> {
         let mut nodes = Vec::new();
         while nodes.len() < most {
             cursor.skip();
+            let place = cursor.next;
             let model = cursor.peek().and_then(|own| self.card(&own.text, kinds));
             if nodes.len() >= least && model.is_some() {
                 break;
             }
-            nodes.push(node_name(cursor.name("a node")?));
+            let node = node_name(cursor.name("a node")?);
+            cursor.skip();
+            if nodes.len() >= least && (cursor.peek().is_none() || cursor.at_assignment()) {
+                // The last name is that of the model, even if there is none.
+                cursor.next = place;
+                break;
+            }
+            nodes.push(node);
         }
         let card = self.needed_card(cursor, kinds)?;
         Ok((nodes, card))

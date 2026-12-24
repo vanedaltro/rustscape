@@ -1,0 +1,18 @@
+Common-emitter amplifier with a decoupled emitter
+* The bias divider holds the base near 2 V, so about 1.3 mA flows.
+vcc vcc 0 12
+vin in 0 dc 0 ac 1 sin(0 10m 1k)
+c1 in b 10u
+r1 vcc b 47k
+r2 b 0 10k
+rc vcc c 4.7k
+re e 0 1k
+ce e 0 100u
+q1 c b e small
+.model small npn(is=1e-14 bf=200 vaf=100 ikf=50m ise=1e-14 ne=1.6 br=3
++ rb=100 re=0.5 rc=5 cje=5p vje=0.75 mje=0.35 cjc=3p vjc=0.6 mjc=0.3 tf=300p tr=50n)
+.op
+.ac dec 5 1 100meg
+.tran 10u 3m
+.dc vcc 1 12 0.5
+.end

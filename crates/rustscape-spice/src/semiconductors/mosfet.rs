@@ -75,6 +75,18 @@ const THIRD: [Parameter; 11] = [
     any(&["xw"], "m", 0.0),
 ];
 
+/// What the element itself can have.
+const SHAPE: [Parameter; 8] = [
+    positive(&["l"], "m", 1e-4),
+    positive(&["w"], "m", 1e-4),
+    size(&["ad"], "m^2", 0.0),
+    size(&["as"], "m^2", 0.0),
+    size(&["pd"], "m", 0.0),
+    size(&["ps"], "m", 0.0),
+    size(&["nrd"], "1", 1.0),
+    size(&["nrs"], "1", 1.0),
+];
+
 /// The nodes inside of the resistances.
 struct Inner {
     d: NodeRef,
@@ -93,17 +105,8 @@ impl Reader<'_, '_> {
         let known = ["l", "w", "ad", "as", "pd", "ps", "nrd", "nrs"];
         let options = ("field_effect_transistor", &known[..], 3);
         let (mut own, start) = Device::begin(self, element, &mut cursor, card, options)?;
-        for (name, unit, default) in [
-            ("l", "m", 1e-4),
-            ("w", "m", 1e-4),
-            ("ad", "m^2", 0.0),
-            ("as", "m^2", 0.0),
-            ("pd", "m", 0.0),
-            ("ps", "m", 0.0),
-            ("nrd", "1", 1.0),
-            ("nrs", "1", 1.0),
-        ] {
-            own.option(name, unit, default)?;
+        for option in &SHAPE {
+            own.option(option)?;
         }
         let further: &[Parameter] = match level {
             1 => &FIRST,

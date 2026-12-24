@@ -3,14 +3,17 @@
 
 mod analyses;
 mod corpus;
+mod devices;
 mod dialects;
 mod mistakes;
+mod semiconductors;
 mod subcircuits;
 
 use std::path::PathBuf;
 
+use rustscape::Diagnostic;
 use rustscape::session::{Computed, Error, Netlist, Options, Results, Table};
-use rustscape::spice;
+use rustscape::spice::{self, Analysis};
 
 /// The directory with the original netlists.
 fn corpus() -> PathBuf {
@@ -28,6 +31,28 @@ fn compute(netlist: &Netlist) -> Result<Computed, Error> {
     let mut options: Options = netlist.options(analysis);
     options.rtol = options.rtol.min(1e-6);
     netlist.run(analysis, &options)
+}
+
+/// Computes an analysis with the tolerances that everybody gets. Nothing may
+/// need a warning.
+#[track_caller]
+fn without_warnings(netlist: &Netlist, analysis: &Analysis) -> Computed {
+    let options = netlist.options(analysis);
+    let run = || -> Result<(Computed, Vec<Diagnostic>), Error> {
+        if matches!(analysis, Analysis::Transient { .. }) {
+            let mut run = netlist.simulate(analysis, &options)?;
+            run.run()?;
+            return Ok((Computed::Run(run.results()), run.warnings()));
+        }
+        Ok((netlist.run(analysis, &options)?, Vec::new()))
+    };
+    let (computed, mut warnings) = run().unwrap_or_else(|e| panic!("{}: {e}", netlist.title()));
+    if let Computed::Table(table) = &computed {
+        warnings.extend(table.warnings.iter().cloned());
+    }
+    warnings.extend(netlist.warnings());
+    assert!(warnings.is_empty(), "{}: {warnings:?}", netlist.title());
+    computed
 }
 
 fn table(text: &str) -> Table {

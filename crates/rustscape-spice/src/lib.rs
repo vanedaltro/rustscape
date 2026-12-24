@@ -67,6 +67,7 @@ use evaluate::Effort;
 use expression::Tree;
 use scope::Env;
 use text::{Reader, Texts};
+pub use translate::Hold;
 use translate::{Translator, Wanted};
 
 /// The program whose rules count where programs differ.
@@ -325,6 +326,12 @@ impl Netlist {
         self.deck.conditions.iter().any(|own| own.held)
     }
 
+    /// Whether `.nodeset` gives voltages that are close to the operating point.
+    #[must_use]
+    pub fn has_guesses(&self) -> bool {
+        self.deck.conditions.iter().any(|own| !own.held)
+    }
+
     /// Adds the line of the netlist to a message about it.
     #[must_use]
     pub fn explain(&self, message: Diagnostic) -> Diagnostic {
@@ -366,11 +373,12 @@ impl Netlist {
         electrical: DomainId,
         analysis: &Analysis,
     ) -> Result<Circuit, Vec<Diagnostic>> {
-        self.build(library, electrical, analysis, false)
+        self.build(library, electrical, analysis, Hold::default())
     }
 
-    /// Makes the circuit with sources that hold the voltages of `.ic`. Its
-    /// operating point is where a run of the other circuit begins.
+    /// Makes the circuit with sources that hold voltages. With those of `.ic`,
+    /// its operating point is where a run of the other circuit begins. With
+    /// those of `.nodeset`, the search of the operating point begins there.
     ///
     /// # Errors
     ///
@@ -380,8 +388,9 @@ impl Netlist {
         library: &mut Library,
         electrical: DomainId,
         analysis: &Analysis,
+        hold: Hold,
     ) -> Result<Circuit, Vec<Diagnostic>> {
-        self.build(library, electrical, analysis, true)
+        self.build(library, electrical, analysis, hold)
     }
 
     fn build(
@@ -389,7 +398,7 @@ impl Netlist {
         library: &mut Library,
         electrical: DomainId,
         analysis: &Analysis,
-        hold: bool,
+        hold: Hold,
     ) -> Result<Circuit, Vec<Diagnostic>> {
         let explained = |list: Vec<Diagnostic>| self.report(list);
         let mode = match analysis {
@@ -472,7 +481,7 @@ impl Netlist {
         };
         let effort = Effort::default();
         let mode = Mode::Run { step: 1.0, stop: 1.0, given: false };
-        let wanted = Wanted { mode, hold: false, swept: BTreeMap::new() };
+        let wanted = Wanted { mode, hold: Hold::default(), swept: BTreeMap::new() };
         let mut translator = Translator::new(&self.deck, library, electrical, wanted, &effort);
         let result = translator.alone(*scope);
         let messages = translator.messages;

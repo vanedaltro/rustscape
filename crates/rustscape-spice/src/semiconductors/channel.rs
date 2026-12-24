@@ -60,7 +60,7 @@ impl Device<'_, '_, '_> {
             ("vx", "min(ds, vdsat)"),
             ("end", "if(ds >= vdsat, sat3, drain)"),
             ("bulk", "2/3*short*(cube(end) - cube(surface))"),
-            ("channel", "beta*slow/shrink*max((x - vbin - eta*vx/2)*vx - bulk, 0)"),
+            ("channel", "beta*slow/shrink*((x - vbin - eta*vx/2)*vx - bulk)"),
         ])?;
         let below = if weak { "exp(min((on - von)/swing, 0))" } else { "if(on > von, 1, 0)" };
         self.sheet.define("channel", &format!("channel*{below}"))

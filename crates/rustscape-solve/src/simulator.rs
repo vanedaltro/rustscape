@@ -785,6 +785,21 @@ impl Simulator {
         if near { Ok(()) } else { self.start(&Start::Steady) }
     }
 
+    /// Like [`Simulator::rest_again`], but near given values.
+    ///
+    /// # Errors
+    ///
+    /// Fails if no consistent values can be found.
+    pub fn rest_near(&mut self, point: &OperatingPoint) -> Outcome<()> {
+        let values = self.match_point(point);
+        self.state.values = vec![0.0; self.model.symbol_count()];
+        for (id, value) in values {
+            self.state.values[id.index()] = value;
+        }
+        self.state.started = true;
+        self.rest_again()
+    }
+
     fn start_with(&mut self, start: &Start, near: bool) -> Outcome<()> {
         poll(self.state.time)?;
         self.faults.clear();

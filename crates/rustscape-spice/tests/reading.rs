@@ -140,15 +140,17 @@ fn analyses_are_read() {
 
 #[test]
 fn settings_are_read_and_others_named() {
-    let netlist = read("t\nr1 a 0 1\n.options temp=50 tnom=25 reltol=1e-4 gmin=1p list\n.temp 60");
+    let netlist =
+        read("t\nr1 a 0 1\n.options temp=50 tnom=25 reltol=1e-4 gmin=2p abstol=1p\n.temp 60");
     let settings = netlist.settings();
     assert_eq!(settings.temperature, Some(60.0));
     assert_eq!(settings.nominal_temperature, Some(25.0));
     assert_eq!(settings.relative_tolerance, Some(1e-4));
+    assert_eq!(settings.least_conductance, Some(2e-12));
     let warnings = netlist.warnings();
     assert_eq!(warnings.len(), 1);
     assert!(
-        warnings[0].to_string().contains("`gmin`") && warnings[0].severity == Severity::Warning
+        warnings[0].to_string().contains("`abstol`") && warnings[0].severity == Severity::Warning
     );
 }
 
@@ -167,8 +169,8 @@ fn mistakes_have_a_code_and_a_line() {
         // Directives and elements that are not supported.
         ("r1 a 0 1\n.nonsense 5", "unsupported-directive", 3),
         ("r1 a 0 1\n.four 1k v(a)", "unsupported-directive", 3),
-        ("r1 a 0 1\nd1 a 0 m", "unsupported-element", 3),
-        ("m1 a b c d m", "unsupported-element", 2),
+        ("r1 a 0 1\nz1 a b 0 m", "unsupported-element", 3),
+        ("u1 a b c d m", "unsupported-element", 2),
         ("*\n(1 a 0 1", "unexpected", 3),
         // Statements that do not fit.
         ("r1 a 0", "missing-value", 2),
@@ -210,6 +212,17 @@ fn mistakes_have_a_code_and_a_line() {
         ("s1 a 0 c 0 m", "unknown-name", 2),
         ("s1 a 0 c 0 m\n.model m d(is=1)", "wrong-model", 2),
         (".model m sw(vt=1)\n.model m sw(vt=2)", "duplicate-name", 3),
+        ("d1 a 0 m", "unknown-name", 2),
+        ("d1 a 0 m\n.model m npn()", "wrong-model", 2),
+        ("q1 a b 0 m\n.model m d()", "wrong-model", 2),
+        ("q1 a b 0 0 0 m\n.model m npn()", "unexpected", 2),
+        ("m1 a b 0 m\n.model m nmos()", "unexpected", 2),
+        ("m1 a b 0 0 m\n.model m nmos(level=14)", "unsupported", 3),
+        ("j1 a b 0 m\n.model m njf(level=2)", "unsupported", 3),
+        ("d1 a 0 m w=1u\n.model m d()", "unsupported", 2),
+        ("m1 a b 0 0 m area=2\n.model m nmos()", "unsupported", 2),
+        ("d1 a 0 m 1 2\n.model m d()", "unexpected", 2),
+        ("r1 a 0 1\n.options gmin=-1", "invalid-value", 3),
         // Values.
         (".param a={b} b={a}\nr1 a 0 {a}", "cyclic-value", 2),
         ("l1 a 0 1\nl2 b 0 1\nk1 l1 l2 1.1", "invalid-value", 4),
@@ -353,9 +366,9 @@ fn the_published_table_is_right() {
         assert_eq!(netlist.warnings().len(), 1, "{name}");
         assert!(netlist.warnings()[0].to_string().contains(name.as_str()));
     }
-    let missing = words("`D`, `Q`");
+    let missing = words("`A`, `N`");
     let missing: Vec<&String> = missing.iter().filter(|name| name.len() == 1).collect();
-    assert_eq!(missing.len(), 11);
+    assert_eq!(missing.len(), 7);
     let table = page.split("## Elements").nth(1).unwrap().split("| Waveform").next().unwrap();
     for letter in 'A'..='Z' {
         let found = messages(&format!("t\n{letter}1 a b c"), Dialect::Ngspice);

@@ -8,8 +8,8 @@ use std::sync::Arc;
 use super::project::Source;
 use super::{CompileOptions, CompiledModel, Error, Model, Options, Outcome, Results, Simulation};
 use crate::compiler::InputDerivative;
-use crate::solver::{Simulator, Start};
-use crate::spice::{self, Analysis, Circuit};
+use crate::solver::{OperatingPoint, Simulator, Start};
+use crate::spice::{self, Analysis, Circuit, Hold};
 use crate::{Diagnostic, Initial, Library, Priority};
 
 /// A circuit that was read from a SPICE netlist.
@@ -241,21 +241,17 @@ impl Netlist {
     ///
     /// Fails with all mistakes that were found.
     pub fn model(&self, analysis: &Analysis) -> Outcome<Model> {
-        self.build(analysis, false).map(|(model, _)| model)
+        self.build(analysis, Hold::default()).map(|(model, _)| model)
     }
 
     fn explain(&self, errors: Vec<Diagnostic>) -> Error {
         errors.into_iter().map(|own| self.netlist.explain(own)).collect::<Vec<_>>().into()
     }
 
-    fn build(&self, analysis: &Analysis, held: bool) -> Outcome<(Model, Circuit)> {
+    fn build(&self, analysis: &Analysis, held: Hold) -> Outcome<(Model, Circuit)> {
         let mut library = Library::new();
         let electrical = spice::electrical(&mut library);
-        let circuit = if held {
-            self.netlist.held_circuit(&mut library, electrical, analysis)?
-        } else {
-            self.netlist.circuit(&mut library, electrical, analysis)?
-        };
+        let circuit = self.netlist.held_circuit(&mut library, electrical, analysis, held)?;
         let mut model = library.flatten(circuit.component).map_err(|e| self.explain(e))?;
         model.warnings.extend(circuit.warnings.iter().cloned());
         let mut want = |name: &str, value: f64, priority: Priority| {
@@ -278,7 +274,7 @@ impl Netlist {
         Ok((Model::new(model, source), circuit))
     }
 
-    fn prepare(&self, analysis: &Analysis, held: bool) -> Outcome<Prepared> {
+    fn prepare(&self, analysis: &Analysis, held: Hold) -> Outcome<Prepared> {
         let (model, circuit) = self.build(analysis, held)?;
         let mut adjustable = circuit.swept.clone();
         if matches!(analysis, Analysis::Sweep(_)) {
@@ -308,16 +304,20 @@ impl Netlist {
             run.run()?;
             return Ok(Computed::Run(run.results()));
         }
-        let prepared = self.prepare(analysis, false)?;
+        let prepared = self.prepare(analysis, Hold::default())?;
         let options = with_names(options, &prepared.circuit);
+        let near = self.guess(analysis, false, &options)?;
+        let near = near.as_ref();
         match analysis {
-            Analysis::Sweep(sweeps) => sweep(&prepared, sweeps, &options).map(Computed::Table),
+            Analysis::Sweep(sweeps) => {
+                sweep(&prepared, sweeps, near, &options).map(Computed::Table)
+            }
             Analysis::Frequency { .. } => {
                 let frequencies = analysis.frequencies();
-                respond(&prepared, &frequencies, &options).map(Computed::Table)
+                respond(&prepared, &frequencies, near, &options).map(Computed::Table)
             }
             _ => {
-                let run = at_rest(&prepared, &options)?;
+                let run = at_rest(&prepared, near, &options)?;
                 let results = run.results();
                 let mut table = Table { warnings: run.warnings(), ..Table::default() };
                 for (k, own) in results.columns().into_iter().enumerate() {
@@ -341,14 +341,18 @@ impl Netlist {
             let text = format!("`.{}` is not a run over time", analysis.name());
             return Err(Diagnostic::error("invalid-request", text).into());
         };
-        let prepared = self.prepare(analysis, false)?;
+        let prepared = self.prepare(analysis, Hold::default())?;
         let mut options = with_names(options, &prepared.circuit);
         options.stop = *stop;
         let mut run = prepared.model.simulate(&options)?;
         if *given {
             run.start()?;
         } else {
-            let from = self.beginning(analysis, &options)?;
+            let from = if self.netlist.has_conditions() || self.netlist.has_guesses() {
+                Start::From(self.beginning(analysis, &options)?)
+            } else {
+                Start::Steady
+            };
             run.start_from(&from)?;
         }
         if *start > 0.0 {
@@ -362,17 +366,44 @@ impl Netlist {
     }
 
     /// Where a run begins that finds its operating point first.
-    fn beginning(&self, analysis: &Analysis, options: &Options) -> Outcome<Start> {
-        if !self.netlist.has_conditions() {
-            return Ok(Start::Steady);
+    fn beginning(&self, analysis: &Analysis, options: &Options) -> Outcome<OperatingPoint> {
+        let near = self.guess(analysis, true, options)?;
+        let hold = Hold { conditions: true, guesses: false };
+        self.held_point(analysis, hold, near.as_ref(), options)
+    }
+
+    /// The operating point while sources hold the voltages of `.nodeset`, and
+    /// perhaps those of `.ic`. The search without them begins there, so that a
+    /// circuit with several states stays in the one that was meant. `None` if
+    /// there is no `.nodeset`, or no such point.
+    fn guess(
+        &self,
+        analysis: &Analysis,
+        conditions: bool,
+        options: &Options,
+    ) -> Outcome<Option<OperatingPoint>> {
+        if !self.netlist.has_guesses() {
+            return Ok(None);
         }
-        let held = self.prepare(analysis, true)?;
+        let hold = Hold { conditions, guesses: true };
+        // It is only a help, and a circuit with mistakes shows them anyway.
+        Ok(self.held_point(analysis, hold, None, options).ok())
+    }
+
+    fn held_point(
+        &self,
+        analysis: &Analysis,
+        hold: Hold,
+        near: Option<&OperatingPoint>,
+        options: &Options,
+    ) -> Outcome<OperatingPoint> {
+        let held = self.prepare(analysis, hold)?;
         let mut options = options.clone();
         (options.record, options.without) = (vec!["**".to_owned()], Vec::new());
-        let mut point = at_rest(&held, &options)?.inner().operating_point();
+        let mut point = at_rest(&held, near, &options)?.inner().operating_point();
         // The sources that held the voltages are gone now.
         point.retain(|name, _| !name.starts_with("hold_"));
-        Ok(Start::From(point))
+        Ok(point)
     }
 }
 
@@ -398,9 +429,17 @@ fn native(name: &str, circuit: &Circuit) -> String {
     name.to_owned()
 }
 
-fn at_rest(prepared: &Prepared, options: &Options) -> Outcome<Simulation> {
+/// The circuit at its operating point, which is searched near a known one.
+fn at_rest(
+    prepared: &Prepared,
+    near: Option<&OperatingPoint>,
+    options: &Options,
+) -> Outcome<Simulation> {
     let mut run = prepared.model.simulate(options)?;
-    run.start_from(&Start::Steady)?;
+    match near {
+        Some(point) => run.rest_near(point)?,
+        None => run.start_from(&Start::Steady)?,
+    }
     Ok(run)
 }
 
@@ -426,8 +465,14 @@ fn check_size(rows: usize, width: usize) -> Outcome<()> {
 }
 
 /// Operating points for all values. A switch with hysteresis begins each one in
-/// the state that it had in the one before.
-fn sweep(prepared: &Prepared, sweeps: &[spice::Sweep], options: &Options) -> Outcome<Table> {
+/// the state that it had in the one before. The first is searched near a known
+/// one.
+fn sweep(
+    prepared: &Prepared,
+    sweeps: &[spice::Sweep],
+    mut near: Option<&OperatingPoint>,
+    options: &Options,
+) -> Outcome<Table> {
     let Prepared { circuit, model } = prepared;
     let mut found = chosen(prepared, options)?;
     let failed = |errors: Vec<Diagnostic>| model.source().explain(errors);
@@ -463,7 +508,11 @@ fn sweep(prepared: &Prepared, sweeps: &[spice::Sweep], options: &Options) -> Out
                 head.values.push(*value);
             }
             // As in SPICE, one point leads to the next.
-            run.rest_again().map_err(|errors| place(failed(errors)))?;
+            let result = match near.take() {
+                Some(point) => run.rest_near(point),
+                None => run.rest_again(),
+            };
+            result.map_err(|errors| place(failed(errors)))?;
             for column in &mut found {
                 column.values.push(run.value(&column.name).unwrap_or(f64::NAN));
             }
@@ -485,7 +534,12 @@ fn sweep(prepared: &Prepared, sweeps: &[spice::Sweep], options: &Options) -> Out
 }
 
 /// The response of all variables to the signals of all sources together.
-fn respond(prepared: &Prepared, frequencies: &[f64], options: &Options) -> Outcome<Table> {
+fn respond(
+    prepared: &Prepared,
+    frequencies: &[f64],
+    near: Option<&OperatingPoint>,
+    options: &Options,
+) -> Outcome<Table> {
     let signals = &prepared.circuit.signals;
     if signals.is_empty() {
         let text = "no source has a signal for `.ac`";
@@ -495,7 +549,7 @@ fn respond(prepared: &Prepared, frequencies: &[f64], options: &Options) -> Outco
     let found = chosen(prepared, options)?;
     // While it is computed, the response to each source is kept separately.
     check_size(frequencies.len(), 1 + 2 * found.len() * (1 + signals.len()))?;
-    let run = at_rest(prepared, options)?;
+    let run = at_rest(prepared, near, options)?;
     let inputs: Vec<&str> = signals.iter().map(|(name, ..)| name.as_str()).collect();
     let outputs: Vec<&str> = found.iter().map(|own| own.name.as_str()).collect();
     let linear = run.linearise(&inputs, &outputs)?;

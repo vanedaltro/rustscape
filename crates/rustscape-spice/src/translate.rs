@@ -28,12 +28,20 @@ const DEPTH: usize = 50;
 /// How many inductors may be coupled in one group.
 const WINDINGS: usize = 100;
 
+/// Which voltages sources hold while an operating point is searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Hold {
+    /// Those of `.ic`.
+    pub conditions: bool,
+    /// Those of `.nodeset`.
+    pub guesses: bool,
+}
+
 /// What is wanted from a circuit.
 #[derive(Debug, Clone)]
 pub(crate) struct Wanted {
     pub mode: Mode,
-    /// Whether sources hold the voltages of `.ic`.
-    pub hold: bool,
+    pub hold: Hold,
     /// Parameters that replace the values of elements of the circuit itself.
     pub swept: BTreeMap<String, String>,
 }
@@ -780,8 +788,8 @@ impl Symbols<'_, '_> {
             }
         }
         self.c.locate(&at);
-        if wanted.hold && env.caller.is_none() {
-            self.hold(deck)?;
+        if env.caller.is_none() {
+            self.hold(deck, wanted.hold)?;
         }
         Ok(())
     }
@@ -796,9 +804,15 @@ impl Symbols<'_, '_> {
     }
 
     /// Sources that hold voltages, through a resistance far below any other.
-    fn hold(&mut self, deck: &Deck) -> Parsed<()> {
+    fn hold(&mut self, deck: &Deck, which: Hold) -> Parsed<()> {
         let mut held: BTreeMap<&str, &Tree> = BTreeMap::new();
-        for own in deck.conditions.iter().filter(|own| own.held) {
+        for own in deck.conditions.iter().filter(|own| !own.held && which.guesses) {
+            // Inside of subcircuits, a guess is only the first value.
+            if self.nodes.contains_key(&own.node) {
+                held.insert(&own.node, &own.value);
+            }
+        }
+        for own in deck.conditions.iter().filter(|own| own.held && which.conditions) {
             held.insert(&own.node, &own.value);
         }
         for (name, tree) in held {

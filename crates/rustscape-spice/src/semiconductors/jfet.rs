@@ -6,7 +6,7 @@
 //! Massobrio, "Semiconductor Device Modeling with SPICE", McGraw-Hill, 1988,
 //! chapter 3, and with the doping tail parameter `b` of Parker and Skellern.
 
-use super::{Device, Parameter, any, positive, size};
+use super::{AREA, Device, Parameter, any, positive, size};
 use crate::deck::{Element, Parsed};
 use crate::elements::{Plan, Reader};
 use crate::expression::{Tree, formula};
@@ -64,7 +64,7 @@ impl Reader<'_, '_> {
         let sign = if card.kind == "njf" { "1" } else { "-1" };
         let options = ("junction_transistor", &["area"][..], 2);
         let (mut own, start) = Device::begin(self, element, &mut cursor, card, options)?;
-        own.option("area", "1", 1.0)?;
+        own.option(&AREA)?;
         own.parameters(&[&PARAMETERS])?;
         own.sheet.define("s", sign)?;
         let (d, g) = (own.pin("d", &nodes[0])?, own.pin("g", &nodes[1])?);
