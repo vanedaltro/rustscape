@@ -301,13 +301,30 @@ impl TreeBuilder {
     }
 
     /// Turns the node closed last into an error without inner nodes.
+    ///
+    /// The inner nodes are dropped. Otherwise a long chain, which is flattened
+    /// again and again, would need memory for the square of its length.
     pub(crate) fn flatten_last(&mut self) {
-        if let Some(node) = self.nodes.last_mut() {
-            let start = self.children.len();
-            self.children.extend(node.tokens.clone().map(Child::Token));
-            node.kind = SyntaxKind::Error;
-            node.children = start..self.children.len();
-            node.height = 1;
+        let Some(NodeData { tokens, children, .. }) = self.nodes.pop() else { return };
+        let mut first_child = children.start;
+        // Inner nodes were closed before it, one after another. An empty node
+        // at the start may stand before it instead.
+        let inside = |node: &mut NodeData| {
+            node.tokens.start >= tokens.start && node.tokens.end > tokens.start
+        };
+        while let Some(node) = self.nodes.pop_if(inside) {
+            first_child = node.children.start;
+        }
+        self.children.truncate(first_child);
+        self.children.extend(tokens.clone().map(Child::Token));
+        self.nodes.push(NodeData {
+            kind: SyntaxKind::Error,
+            tokens,
+            children: first_child..self.children.len(),
+            height: 1,
+        });
+        if let Some(place) = self.open.last_mut().and_then(|parent| parent.children.last_mut()) {
+            *place = Child::Node(self.nodes.len() - 1);
         }
     }
 

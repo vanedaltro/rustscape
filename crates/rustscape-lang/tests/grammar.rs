@@ -391,6 +391,19 @@ fn deep_nesting_is_reported_without_overflow() {
     std::thread::Builder::new().stack_size(1 << 20).spawn(check).unwrap().join().unwrap();
 }
 
+/// The tree of a long chain takes memory for each token, not for each pair of
+/// them: a square would be several gigabytes here.
+#[test]
+fn a_very_long_chain_needs_little_memory() {
+    for link in [" + 1", ".b", "'", "^-1"] {
+        let chain = link.repeat(200_000);
+        let text = format!("component c\nequations\nx == a{chain}\nend\nend\n");
+        let file = parse("long.ssc", &text, Profile::Compatible);
+        assert_eq!(file.tree().to_string(), text);
+        assert_eq!(file.errors()[0].code, ErrorCode::TooDeep);
+    }
+}
+
 #[test]
 fn items_have_the_spans_of_their_text() {
     let text = "component c\nparameters\n  a = {1, 'm'}; % A\nend\nbranches\n i : p.i -> *;\nend\n\
