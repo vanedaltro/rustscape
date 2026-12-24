@@ -109,7 +109,12 @@ impl Simulator {
         while let Some(id) = open.pop() {
             let Op::Binary(operation, left, right) = *graph.op(id) else { continue };
             match operation {
-                BinaryOp::And | BinaryOp::Or => open.extend([right, left]),
+                // A part that holds is not to blame, whatever is in it.
+                BinaryOp::And | BinaryOp::Or => {
+                    let sides = self.evaluate_at(&[right, left], self.time_of(moment), values);
+                    let failed = [right, left].into_iter().zip(sides);
+                    open.extend(failed.filter(|(_, holds)| *holds == 0.0).map(|(side, _)| side));
+                }
                 BinaryOp::Less
                 | BinaryOp::LessEqual
                 | BinaryOp::Greater
