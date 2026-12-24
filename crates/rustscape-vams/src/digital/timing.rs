@@ -136,10 +136,19 @@ impl<'t> Elaborator<'_, 't> {
         Ok(self.new_watch(terms))
     }
 
-    fn event(&mut self, scope: usize, node: Node<'t>) -> Outcome<Term> {
+    pub(super) fn event(&mut self, scope: usize, node: Node<'t>) -> Outcome<Term> {
         let edge = match node.kind() {
             Kind::EdgeEvent if node.has("posedge") => Edge::Rising,
             Kind::EdgeEvent if node.has("negedge") => Edge::Falling,
+            Kind::EdgeEvent | Kind::StepEvent if self.mixed.is_some() => {
+                let message = format!("`{}` cannot stand in a digital procedure", node.text());
+                let help = if node.kind() == Kind::StepEvent {
+                    "use `initial`, or this event in an analog block"
+                } else {
+                    "rustscape has no access to single drivers"
+                };
+                return Err(self.error_help(node.place(), "unsupported", message, help));
+            }
             Kind::EdgeEvent | Kind::StepEvent => {
                 return Err(self.session.digital(node.place(), &format!("`{}`", node.text())));
             }
@@ -151,6 +160,11 @@ impl<'t> Elaborator<'_, 't> {
             node
         };
         let node = plain(typical(node));
+        if edge == Edge::Any
+            && let Some(term) = self.analog_event(scope, node)?
+        {
+            return Ok(term);
+        }
         if node.kind() == Kind::Name
             && let Symbol::Variable(variable) = self.find(scope, node)?.symbol
             && self.variables[variable].shape.declared == rustscape_digital::Declared::Event
@@ -178,7 +192,9 @@ impl<'t> Elaborator<'_, 't> {
             }
         }
         let before = std::mem::replace(&mut self.out.reads_local, false);
+        let procedure = self.in_procedure(false);
         let entry = self.reads(|own| own.aside(|own| own.natural(scope, node).map(|_| ())));
+        self.in_procedure(procedure);
         let local = std::mem::replace(&mut self.out.reads_local, before);
         let (entry, inputs) = entry?;
         if local {

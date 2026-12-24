@@ -76,6 +76,7 @@ impl<'t> Elaborator<'_, 't> {
             let message = "the output needs a net";
             return Err(self.error(node.place(), "invalid-target", message));
         };
+        self.only_bits(&bits, false, node.place())?;
         let wanted = count.unwrap_or(1);
         if bits.len() != wanted as usize {
             let message = format!("expected {wanted} bits for the output, not {}", bits.len());
@@ -155,7 +156,7 @@ impl<'t> Elaborator<'_, 't> {
             })?;
             for output in &terminals[..outputs] {
                 let bit = self.output_bit(scope, *output, instance, position, count)?;
-                let targets = self.bit_parts(std::iter::once(bit));
+                let targets = self.driven_parts(&[bit]);
                 let source = if switch {
                     let (active, inverted) = (name.ends_with('1'), name.starts_with("not"));
                     Source::Switch { entry, active, inverted }

@@ -32,7 +32,7 @@ pub(super) struct Selected<'t> {
     pub place: crate::syntax::Place,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Thing {
     Net(usize),
     Variable(usize),
@@ -78,6 +78,11 @@ impl<'t> Elaborator<'_, 't> {
             Symbol::Variable(variable) => {
                 let own = &self.variables[variable];
                 (Thing::Variable(variable), own.shape, own.dimensions.clone())
+            }
+            Symbol::Analog(_) => {
+                let message = format!("`{}` belongs to the analog part", node.text());
+                let help = "an analog block gives it its value; digital code can only read it";
+                return Err(self.error_help(node.place(), "invalid-target", message, help));
             }
             _ => {
                 let message = format!("`{}` is neither a net nor a variable", node.text());
@@ -308,6 +313,9 @@ impl<'t> Elaborator<'_, 't> {
     /// Puts the value of a net or variable on the stack.
     pub(super) fn load(&mut self, scope: usize, own: &Selected<'t>) -> Outcome<Type> {
         let kind = own.kind();
+        if let Thing::Net(net) = own.thing {
+            self.only_discrete(net, own.place)?;
+        }
         if matches!(own.thing, Thing::Net(_))
             && !self.out.constant
             && let Some(parts) = self.quietly(|inner| inner.selected_parts(scope, own)).flatten()
@@ -396,7 +404,7 @@ impl<'t> Elaborator<'_, 't> {
     pub(super) fn load_parts(&mut self, parts: Vec<Part>) {
         if let [part] = parts[..]
             && part.offset == 0
-            && self.signal_width(part.signal) == Some(part.width)
+            && (self.is_real(part.signal) || self.signal_width(part.signal) == Some(part.width))
         {
             self.op(Op::Load(Place::Signal(part.signal)));
             return;
@@ -412,6 +420,13 @@ impl<'t> Elaborator<'_, 't> {
             | rustscape_digital::SignalKind::Bits(width) => Some(*width),
             _ => None,
         }
+    }
+
+    /// Whether a signal is a net with a real number.
+    pub(super) fn is_real(&self, signal: SignalId) -> bool {
+        let signal = self.out.program.signals.get(signal as usize);
+        let kind = signal.map(|signal| &signal.kind);
+        matches!(kind, Some(rustscape_digital::SignalKind::RealNet { .. }))
     }
 
     // --- Known places

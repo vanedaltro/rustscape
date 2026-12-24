@@ -205,6 +205,24 @@ impl<'a> Lowering<'a> {
                 self.crossing(frame, arguments, rising, (1, 2, 3))?.or_above_at_start()
             }
             Event::Timer(arguments) => self.timer(frame, arguments)?,
+            Event::Digital(number) => {
+                let item = self.counts.get(*number as usize).copied().unwrap_or(0);
+                let input = crate::DigitalInput {
+                    input: format!("#count{number}"),
+                    item,
+                    element: 0,
+                    offset: 0,
+                    width: 32,
+                    signed: false,
+                    plane: crate::Plane::Value,
+                };
+                let count = Num::Id(self.digital_input(input, place));
+                let seen = self.hidden(&format!("count{number}#seen"), 0.0, place);
+                let old = Num::Id(self.kept(&seen));
+                self.own.answers.push((Assigned::Hidden(seen), count));
+                let differ = self.compare(BinaryOp::NotEqual, count, old);
+                Trigger::BecomesTrue(self.condition_expr(differ))
+            }
             Event::Named(id) => {
                 let named = self.named(*id, place);
                 let [raised, seen] = [&named.raised, &named.seen].map(|v| Num::Id(self.kept(v)));

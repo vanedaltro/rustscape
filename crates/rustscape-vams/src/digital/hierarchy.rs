@@ -113,7 +113,7 @@ impl<'t> Elaborator<'_, 't> {
         own.module = scope;
         own.definition = node.name().map_or("", Leaf::text);
         own.timescale = (exponent(unit), exponent(precision));
-        if node.has("connectmodule") {
+        if node.has("connectmodule") && !self.converting() {
             self.session.digital(node.place(), "`connectmodule`");
             return;
         }
@@ -135,6 +135,7 @@ impl<'t> Elaborator<'_, 't> {
             let direction = match self.scopes[scope].names.get(name) {
                 Some((Symbol::Net(net), _)) => self.nets[*net].direction,
                 Some((Symbol::Variable(variable), _)) => self.variables[*variable].direction,
+                Some((Symbol::Analog(_), _)) => continue,
                 _ => None,
             };
             if direction.is_none() {
@@ -195,6 +196,11 @@ impl<'t> Elaborator<'_, 't> {
             }
             Kind::Specify => {
                 self.refuse(node.place(), "`specify`, which describes delays of paths", "14");
+            }
+            Kind::Analog | Kind::AnalogFunction | Kind::BranchDeclaration
+                if self.mixed.is_some() =>
+            {
+                self.analog_part(scope, node);
             }
             Kind::Analog | Kind::AnalogFunction | Kind::BranchDeclaration => {
                 self.session.digital(node.place(), "an analog part");
@@ -480,7 +486,7 @@ pub(super) fn number(value: i64) -> Constant {
 }
 
 /// The ports in the head of a module.
-fn port_list(node: Node<'_>) -> Vec<Port<'_>> {
+pub(super) fn port_list(node: Node<'_>) -> Vec<Port<'_>> {
     let mut result = Vec::new();
     for node in node.nodes() {
         match node.kind() {

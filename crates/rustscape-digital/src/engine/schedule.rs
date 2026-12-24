@@ -121,7 +121,7 @@ impl Run<'_> {
     }
 
     /// Everything that starts at the time zero.
-    fn start(&mut self) -> Outcome {
+    pub fn start(&mut self) -> Outcome {
         self.state.started = true;
         let program = &self.program.program;
         let processes = |kind| program.processes.iter().filter(move |own| own.kind == kind);

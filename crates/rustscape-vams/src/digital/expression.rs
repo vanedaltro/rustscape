@@ -88,6 +88,10 @@ impl<'t> Elaborator<'_, 't> {
             Kind::Number => {
                 let own =
                     literal(node).map_err(|(code, text)| self.error(node.place(), code, text))?;
+                if self.mixed.is_none() && super::literal::is_scaled(node) {
+                    let message = "only Verilog-AMS has numbers with a scale letter";
+                    return Err(self.error(node.place(), "invalid-number", message));
+                }
                 Ok(own.kind())
             }
             Kind::Text => {
@@ -110,6 +114,10 @@ impl<'t> Elaborator<'_, 't> {
                 Ok(Type::Bits { width, signed: false })
             }
             Kind::Call => self.call_kind(scope, node),
+            Kind::Infinity if self.mixed.is_some() => {
+                let message = "`inf` is only possible in the range of a parameter";
+                Err(self.error(node.place(), "misplaced", message))
+            }
             Kind::Infinity => Err(self.session.digital(node.place(), "`inf`")),
             _ => Err(self.session.digital(node.place(), &format!("`{}`", shortened(node)))),
         }
@@ -146,6 +154,7 @@ impl<'t> Elaborator<'_, 't> {
                     format!("`{}` is a `genvar`, which has a value only in its loop", node.text());
                 Err(self.error(node.place(), "not-constant", message))
             }
+            Symbol::Analog(own) => self.analog_kind(node, *own),
             Symbol::Routine(_) | Symbol::Scope => {
                 let message = format!("`{}` has no value", node.text());
                 Err(self.error(node.place(), "type-mismatch", message))
@@ -375,6 +384,10 @@ impl<'t> Elaborator<'_, 't> {
 
     fn name_value(&mut self, scope: usize, node: Node<'t>) -> Outcome<Type> {
         let found = self.find(scope, node)?;
+        if let Symbol::Analog(own) = found.symbol {
+            let kind = self.analog_kind(node, own)?;
+            return self.probe(scope, node, kind);
+        }
         let Symbol::Parameter(value, range) = found.symbol else {
             let own = self.select(scope, node)?;
             return self.load(scope, &own);
@@ -549,6 +562,9 @@ impl<'t> Elaborator<'_, 't> {
     // --- Calls
 
     fn call_kind(&mut self, scope: usize, node: Node<'t>) -> Outcome<Type> {
+        if self.is_access(scope, node) {
+            return Ok(Type::Real);
+        }
         let Some(name) = node.child(Kind::Name) else { return self.system_kind(scope, node) };
         let routine = self.called(scope, name, ScopeKind::Function)?;
         self.result_kind(routine)
@@ -564,6 +580,9 @@ impl<'t> Elaborator<'_, 't> {
     }
 
     fn call(&mut self, scope: usize, node: Node<'t>) -> Outcome<Type> {
+        if self.is_access(scope, node) {
+            return self.probe(scope, node, Type::Real);
+        }
         let Some(name) = node.child(Kind::Name) else { return self.system_call(scope, node) };
         let routine = self.called(scope, name, ScopeKind::Function)?;
         let arguments: Vec<Node<'t>> =

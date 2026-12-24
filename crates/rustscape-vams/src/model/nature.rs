@@ -14,7 +14,7 @@ use crate::syntax::{Kind, Leaf, Node, Place};
 pub struct NatureId(pub u32);
 
 /// The position of a discipline in [`Natures::disciplines`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DisciplineId(pub u32);
 
 /// A physical quantity.

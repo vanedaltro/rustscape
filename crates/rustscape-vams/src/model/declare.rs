@@ -114,6 +114,7 @@ impl<'t> Unit<'_, 't> {
                 "integer" => ty = Some(Type::Integer),
                 "real" => ty = Some(Type::Real),
                 "string" => ty = Some(Type::String),
+                "time" | "realtime" | "reg" if self.is_shared() => ty = Some(Type::Real),
                 "time" | "realtime" | "reg" => {
                     self.session.digital(leaf.place(), &format!("the type `{}`", leaf.raw()));
                     ty = Some(Type::Real);
@@ -127,7 +128,16 @@ impl<'t> Unit<'_, 't> {
         for declarator in node.all(Kind::Declarator) {
             let Some(name) = declarator.name() else { continue };
             let before = std::mem::replace(&mut self.declaring, true);
-            let symbol = self.parameter(&common, declarator, name);
+            let known = self.known_parameter(name.text());
+            let saved = known.is_some().then(|| self.session.saved());
+            let mut symbol = self.parameter(&common, declarator, name);
+            if let (Err(Reported), Some(value), Some(saved)) = (&symbol, known, saved)
+                && self.is_beyond(node, declarator)
+            {
+                // Only the digital side can calculate it.
+                self.session.restore(saved);
+                symbol = Ok(self.taken_parameter(&common, name, value));
+            }
             self.declaring = before;
             let symbol = symbol.map_or(Symbol::Failed, Symbol::Parameter);
             let _ = self.declare(name.text(), symbol, name.place());
@@ -178,7 +188,12 @@ impl<'t> Unit<'_, 't> {
                 *value = self.convert(*value, ty)?;
             }
         }
+        let known = self.known_parameter(name.text()).filter(|_| dimensions.is_empty());
         let values = match &given {
+            // Both sides have the same value, also after a `defparam`.
+            _ if known.is_some() => {
+                known.iter().filter_map(|value| value.convert(ty)).take(1).collect()
+            }
             Some(given) => self.given_values(given, name, &sizes(&dimensions), ty)?,
             None => default.iter().map(|id| self.evaluate(*id)).collect::<Outcome<_>>()?,
         };
@@ -204,6 +219,40 @@ impl<'t> Unit<'_, 't> {
         self.check_range(&parameter, declarator, given.as_ref())?;
         self.module.parameters.push(parameter);
         Ok(ParameterId::new(self.module.parameters.len() - 1))
+    }
+
+    /// Whether a parameter needs something that only the digital side has,
+    /// such as bits.
+    fn is_beyond(&self, node: Node<'t>, declarator: Node<'t>) -> bool {
+        self.is_shared()
+            && (node.child(Kind::Dimension).is_some()
+                || declarator.child(Kind::ValueRange).is_none())
+    }
+
+    /// A parameter with the value that the digital side has calculated.
+    fn taken_parameter(
+        &mut self,
+        common: &Common<'t>,
+        name: Leaf<'t>,
+        value: Value,
+    ) -> ParameterId {
+        let [description, units] = common.texts.clone();
+        let default = vec![self.literal(value.clone(), name.place())];
+        let parameter = Parameter {
+            name: self.full_name(name.text()),
+            ty: value.ty(),
+            dimensions: Vec::new(),
+            default,
+            values: vec![value],
+            given: false,
+            local: common.local,
+            ranges: Vec::new(),
+            description,
+            units,
+            place: name.place(),
+        };
+        self.module.parameters.push(parameter);
+        ParameterId::new(self.module.parameters.len() - 1)
     }
 
     /// The value that the instance gives to a parameter.
@@ -352,6 +401,20 @@ impl<'t> Unit<'_, 't> {
     }
 
     pub fn variables(&mut self, node: Node<'t>, attributes: &[Node<'t>]) {
+        // The digital side has those that no analog block assigns.
+        let names: Vec<Leaf<'t>> = node.all(Kind::Declarator).filter_map(Node::name).collect();
+        let digital = |unit: &Self, name: Leaf<'t>| {
+            unit.is_shared()
+                && matches!(unit.known_name(name.text()), Some(crate::mixed::Known::Digital(_)))
+        };
+        let (digital, own): (Vec<_>, Vec<_>) =
+            names.into_iter().partition(|name| digital(self, *name));
+        for name in &digital {
+            self.digital_name(*name);
+        }
+        if own.is_empty() {
+            return;
+        }
         let ty = match node.leaves().next().map(Leaf::raw) {
             Some("integer") => Some(Type::Integer),
             Some("real") => Some(Type::Real),
@@ -375,6 +438,9 @@ impl<'t> Unit<'_, 't> {
         let texts = self.description(attributes);
         for declarator in node.all(Kind::Declarator) {
             let Some(name) = declarator.name() else { continue };
+            if digital.iter().any(|own| own.place() == name.place()) {
+                continue;
+            }
             let symbol = match ty.ok_or(Reported).and_then(|ty| self.variable(ty, declarator)) {
                 Ok(mut variable) => {
                     variable.output = self.scope == 0 && texts.iter().any(Option::is_some);

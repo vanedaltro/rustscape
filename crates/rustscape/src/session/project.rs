@@ -37,7 +37,11 @@ pub struct Project {
 }
 
 fn is_verilog(path: &Path) -> bool {
-    path.extension().is_some_and(|ending| ending == "va") || is_digital(path)
+    path.extension().is_some_and(|ending| ending == "va") || is_digital(path) || is_mixed(path)
+}
+
+fn is_mixed(path: &Path) -> bool {
+    path.extension().is_some_and(|ending| ending == "vams")
 }
 
 fn is_digital(path: &Path) -> bool {
@@ -160,7 +164,7 @@ impl Project {
             let help = "a program includes the files that it needs";
             return Err(Diagnostic::error("invalid-request", text).help(help).into());
         }
-        if !is_verilog(&path) || is_digital(&path) {
+        if !is_verilog(&path) || is_digital(&path) || is_mixed(&path) {
             let shown = path.display();
             return Err(unreadable(format!(
                 "`{shown}` is not in Verilog-A; such files end in `.va`"
@@ -189,6 +193,24 @@ impl Project {
     #[must_use]
     pub fn is_digital(&self) -> bool {
         self.paths.first().is_some_and(|path| is_digital(path))
+    }
+
+    /// Whether the project is a program in Verilog-AMS with a digital and an
+    /// analog part. Its file ends in `.vams`.
+    #[must_use]
+    pub fn is_mixed(&self) -> bool {
+        self.paths.first().is_some_and(|path| is_mixed(path))
+    }
+
+    /// Where the analog part of such a program comes from.
+    pub(super) fn source_of(
+        &self,
+        program: &Arc<verilog::Program>,
+        overrides: &[(&str, &str)],
+    ) -> Source {
+        let given = overrides.iter().map(|(name, value)| ((*name).into(), (*value).into()));
+        let text = Text::Verilog(Arc::clone(program));
+        Source { text, given: given.collect(), start: Start::Steady }
     }
 
     /// Whether the project is a program in Verilog, digital or not.
@@ -288,6 +310,12 @@ impl Project {
             let text = "a program in digital Verilog has no equations";
             return Err(Diagnostic::error("invalid-request", text)
                 .help("`rustscape run` or `Project::digital` runs it")
+                .into());
+        }
+        if self.is_mixed() {
+            let text = "a program in Verilog-AMS has more than equations";
+            return Err(Diagnostic::error("invalid-request", text)
+                .help("`rustscape run` or `Project::mixed` runs it")
                 .into());
         }
         let name = match component {
@@ -421,6 +449,14 @@ impl From<crate::Model> for Model {
 }
 
 impl Model {
+    pub(super) fn from_parts(model: crate::Model, source: Arc<Source>) -> Self {
+        Self { model: Arc::new(model), source }
+    }
+
+    pub(super) fn parts(&self) -> (&crate::Model, Arc<Source>) {
+        (&self.model, Arc::clone(&self.source))
+    }
+
     /// The name of the component.
     #[must_use]
     pub fn name(&self) -> &str {

@@ -133,6 +133,7 @@ impl<'a> Lowering<'a> {
                 let outer = frame.outer.as_ref();
                 outer.map_or(Num::Known(0.0), |outer| outer[id.index()][0])
             }
+            K::Digital(index, plane) => self.digital_value(*index, *plane, place),
             K::Convert(operand) => {
                 self.convert(at(operand), frame.body[*operand].ty, expression.ty, place)
             }

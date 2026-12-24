@@ -137,6 +137,13 @@ impl Cancel {
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
+
+    /// Whether the simulator should stop, for someone who makes single steps.
+    /// This takes the request back, as an advance does.
+    #[must_use]
+    pub fn take(&self) -> bool {
+        self.0.swap(false, Ordering::Relaxed)
+    }
 }
 
 /// Everything that changes during a run.

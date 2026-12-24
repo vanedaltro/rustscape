@@ -13,9 +13,9 @@ use crate::preprocess::Settings;
 use crate::report::{Outcome, Reported, Reports, locate};
 use crate::syntax::{Kind, Node, Place, SyntaxTree};
 
-/// The release that brings the digital part of the language.
-pub(crate) const MIXED_SIGNAL: &str = "release 0.7 (`add-verilog-ams`) will bring the digital part \
-    of the language; this one has the analog part";
+/// How a program gets a digital part.
+pub(crate) const MIXED_SIGNAL: &str = "a program can have a digital part if the name of its file \
+    ends in `.vams`";
 
 /// Steps for calculating all constants and unrolling all loops of a program.
 const BUDGET: u32 = 50_000_000;
@@ -45,6 +45,8 @@ pub(crate) struct Session<'t> {
     pub aborted: Cell<bool>,
     /// The modules that had an instance in some design.
     pub reached: RefCell<HashSet<Place>>,
+    /// In a program with both parts: what the digital side has found.
+    pub mixed: RefCell<Option<Rc<crate::mixed::Info<'t>>>>,
 }
 
 /// The parameters of a module, or nothing while they are calculated and after
@@ -85,6 +87,7 @@ impl<'t> Session<'t> {
             elements: Cell::new(MAX_ELEMENTS),
             aborted: Cell::new(false),
             reached: RefCell::default(),
+            mixed: RefCell::default(),
         };
         session.index();
         let natures = Natures::new(&session);
@@ -183,6 +186,11 @@ impl<'t> Session<'t> {
 
     /// Reports something that only the digital part of the language has.
     pub fn digital(&self, place: Place, what: &str) -> Reported {
+        if self.mixed.borrow().is_some() {
+            let message = format!("{what} is not possible in the analog part");
+            let help = "`docs/language/mixed-signal.md` lists what each part can use";
+            return self.error_help(place, "unsupported", message, help);
+        }
         let message = format!("{what} needs mixed-signal simulation");
         self.error_help(place, "needs-mixed-signal", message, MIXED_SIGNAL)
     }

@@ -53,7 +53,7 @@ fn split(text: &str) -> Vec<&str> {
 }
 
 /// Reads the new values of parameters.
-pub(super) fn read<'n>(
+pub(crate) fn read<'n>(
     overrides: &[(&'n str, &str)],
 ) -> Result<Vec<(&'n str, Vec<Value>)>, Diagnostic> {
     let read = |(name, text): &(&'n str, &str)| {

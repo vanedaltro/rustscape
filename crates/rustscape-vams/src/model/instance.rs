@@ -212,7 +212,30 @@ impl<'t> Unit<'_, 't> {
     /// Instances of a module.
     pub fn instances(&mut self, node: Node<'t>) {
         let Some(name) = node.name() else { return };
+        let shared = self.is_shared();
+        let place =
+            |unit: &Self, name: Leaf<'t>| format!("{}.{}", unit.path, unit.full_name(name.text()));
+        if let (true, Some(info)) = (shared, self.mixed()) {
+            let analog = |instance: Node<'t>| {
+                let Some(name) = instance.name() else { return false };
+                let path = place(self, name);
+                let first = format!("{path}[");
+                info.analog.contains(&path)
+                    || instance.child(Kind::Dimension).is_some()
+                        && info.analog.iter().any(|own| own.starts_with(&first))
+            };
+            if !node.all(Kind::Instance).any(analog) {
+                // Only the digital side has them.
+                for name in node.all(Kind::Instance).filter_map(Node::name) {
+                    self.digital_name(name);
+                }
+                return;
+            }
+        }
         for digital in [Kind::Strength, Kind::Delay] {
+            if shared {
+                break;
+            }
             if let Some(node) = node.child(digital) {
                 self.session.digital(node.place(), "a strength or delay");
             }
@@ -299,7 +322,12 @@ impl<'t> Unit<'_, 't> {
                 let message = format!("the number of parameters is only {}", order.len());
                 return Err(self.error(connection.place(), "wrong-arguments", message));
             };
+            let saved = self.is_shared().then(|| self.session.saved());
             match self.given_expression(name, value) {
+                // The parameter takes the value that the digital side has.
+                Err(Reported) if saved.is_some() => {
+                    saved.into_iter().for_each(|saved| self.session.restore(saved));
+                }
                 Ok(given) => result.push(Given { place: connection.place(), ..given }),
                 Err(Reported) => complete = Err(Reported),
             }
@@ -396,6 +424,9 @@ impl<'t> Unit<'_, 't> {
             let Ok(connections) = self.session.connections(node, module) else { continue };
             for (port, expression, place) in connections {
                 let Some(expression) = expression else { continue };
+                if self.within(scope, |unit| unit.is_digital_connection(expression)) {
+                    continue;
+                }
                 let nodes = self.within(scope, |unit| unit.connected_nodes(expression));
                 if let Ok((nodes, _)) = nodes {
                     self.children[index].links.push(Link { port, nodes, place });

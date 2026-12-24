@@ -66,6 +66,8 @@ pub struct Module {
     pub functions: Vec<Function>,
     /// The names of its events.
     pub events: Vec<Arc<str>>,
+    /// The digital values that it reads, in a program with both parts.
+    pub digital: Vec<DigitalValue>,
     /// The statements of all analog blocks after each other, with the
     /// expressions of the whole module.
     pub body: Body,
@@ -80,6 +82,27 @@ pub struct Module {
     /// A description, from the attribute `desc`.
     pub description: Option<Arc<str>>,
     /// Where it is declared.
+    pub place: Place,
+}
+
+/// A value of the digital part of a program that an analog block reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DigitalValue {
+    /// Its path, for messages.
+    pub name: Arc<str>,
+    /// The position in `rustscape_digital::Program::items`.
+    pub item: u32,
+    /// The element of an array, counted from the first index.
+    pub element: u32,
+    /// The lowest bit.
+    pub offset: u32,
+    /// How many bits there are, 32 at most.
+    pub width: u32,
+    /// Whether the highest bit is a sign.
+    pub signed: bool,
+    /// Whether it is a real number.
+    pub real: bool,
+    /// Where it is read.
     pub place: Place,
 }
 

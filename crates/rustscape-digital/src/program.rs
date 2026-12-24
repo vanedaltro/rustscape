@@ -402,6 +402,30 @@ pub struct Item {
     pub parts: Vec<Part>,
 }
 
+impl Item {
+    /// How many bits a value has, one for a named event and a real number.
+    #[must_use]
+    pub fn width(&self) -> u32 {
+        let width = self.range.map_or(1, |(first, last)| first.abs_diff(last).saturating_add(1));
+        u32::try_from(width).unwrap_or(u32::MAX)
+    }
+}
+
+impl Program {
+    /// The path of an item, such as `top.counter.q`.
+    #[must_use]
+    pub fn path(&self, item: &Item) -> String {
+        let mut names = vec![item.name.as_str()];
+        let mut scope = Some(item.scope);
+        while let Some(inner) = scope.and_then(|scope| self.scopes.get(scope as usize)) {
+            names.push(&inner.name);
+            scope = inner.parent;
+        }
+        names.reverse();
+        names.join(".")
+    }
+}
+
 /// The kind of a declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Declared {

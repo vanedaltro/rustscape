@@ -33,7 +33,7 @@ pub struct Simulation {
     options: Options,
     pub(super) run: Simulator,
     recording: Recording,
-    results: Arc<Recorded>,
+    pub(super) results: Arc<Recorded>,
     pub(super) supplied: Supplied,
     lineage: Lineage,
 }
@@ -570,7 +570,7 @@ impl Simulation {
 }
 
 /// The results for changing them, as a copy if others still use them.
-fn exclusive(results: &mut Arc<Recorded>) -> Messages<&mut Recorded> {
+pub(super) fn exclusive(results: &mut Arc<Recorded>) -> Messages<&mut Recorded> {
     if Arc::get_mut(results).is_none() {
         *results = Arc::new(results.duplicate().map_err(one)?);
     }

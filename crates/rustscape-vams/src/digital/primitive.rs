@@ -248,7 +248,7 @@ impl<'t> Elaborator<'_, 't> {
                 })
             })?;
             let bit = self.output_bit(scope, terminals[0], instance, position, count)?;
-            let targets = self.bit_parts(std::iter::once(bit));
+            let targets = self.driven_parts(&[bit]);
             self.driver(Source::Table { entry, table }, reads, targets, strength, delay);
         }
         Ok(())

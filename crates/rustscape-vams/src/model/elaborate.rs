@@ -192,7 +192,9 @@ pub(crate) fn elaborate<'t>(
         let message = "the `defparam`s change each other without an end";
         return Err(session.error(place, "endless-loop", message));
     };
-    for (path, given) in &defparams {
+    // In a program with both parts, the digital side has looked for them.
+    let shared = session.mixed.borrow().is_some();
+    for (path, given) in defparams.iter().filter(|_| !shared) {
         if !tree.applied.contains(path) {
             let message = format!("there is no parameter `{path}`");
             session.error(given.place, "unused-override", message);
@@ -305,7 +307,8 @@ impl<'s, 't> Tree<'s, 't> {
         let mask = connected.clone().unwrap_or_default();
         let mut key = key(module, &given, &mask, system);
         key += if pending.instantiated { "|i" } else { "|c" };
-        if self.looks_outward(module) {
+        let shared = self.session.mixed.borrow().is_some();
+        if shared || self.looks_outward(module) {
             key += &pending.path;
         }
         let unit = if let Some(unit) = self.by_key.get(&key) {
@@ -381,6 +384,7 @@ impl<'s, 't> Tree<'s, 't> {
     fn children(&self, id: InstanceId, pending: &Pending<'t>) -> Outcome<Vec<Pending<'t>>> {
         let unit = &self.units[self.slots[id.index()].unit];
         let mut result = Vec::new();
+        let mixed = self.session.mixed.borrow();
         for (index, child) in unit.children.iter().enumerate() {
             let target = self.session.target(child.target)?;
             for position in 0..child.range.map_or(1, super::value::Range::len) {
@@ -388,8 +392,13 @@ impl<'s, 't> Tree<'s, 't> {
                     Some(range) => format!("{}[{}]", child.name, range.index(position)),
                     None => child.name.clone(),
                 };
+                let path = format!("{}.{name}", pending.path);
+                if mixed.as_ref().is_some_and(|info| !info.analog.contains(&path)) {
+                    // It has only a digital part.
+                    continue;
+                }
                 result.push(Pending {
-                    path: format!("{}.{name}", pending.path),
+                    path,
                     name,
                     parent: Some(id),
                     child: Some((index, position)),

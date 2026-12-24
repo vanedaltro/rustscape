@@ -171,6 +171,7 @@ pub(crate) fn connect<'t>(
     for index in 0..world.slots.len() {
         connect_instance(session, world, index, &global, &mut sets);
     }
+    join_converted(session, world, &global, &mut sets);
     let (nodes, position) = design_nodes(session, world, &mut sets);
     let instances = instances(world, chosen, &|instance, node| position[global(instance, node)]);
     Design { natures: session.natures().clone(), instances, nodes, warnings: Vec::new() }
@@ -189,7 +190,12 @@ fn connect_instance(
     let child = &world.unit(parent).children[child];
     let count = child.range.map_or(1, super::value::Range::len);
     let natures = session.natures();
+    let mixed = session.mixed.borrow();
     for link in &child.links {
+        let key = (slot.path.clone(), link.port);
+        if mixed.as_ref().is_some_and(|info| info.converted.contains(&key)) {
+            continue;
+        }
         let port = &world.units[slot.unit].module.ports[link.port];
         let width = port.nodes.len();
         if width == 0 {
@@ -224,6 +230,40 @@ fn connect_instance(
                     that converts one into the other";
                 session.error_help(link.place, "incompatible-disciplines", message, help);
             }
+        }
+    }
+}
+
+/// Joins what the digital side has connected: the analog ends of converters,
+/// and analog nets at ports of which other bits have a converter.
+fn join_converted(
+    session: &Session<'_>,
+    world: &World<'_, '_>,
+    global: &impl Fn(usize, NodeId) -> usize,
+    sets: &mut Sets,
+) {
+    let mixed = session.mixed.borrow();
+    let Some(info) = mixed.as_ref() else { return };
+    let natures = session.natures();
+    for (a, b) in &info.joins {
+        let find = |end: &crate::mixed::End| {
+            let instance = world.find(&end.module)?;
+            let module = &world.unit(instance).module;
+            let node = super::mixed::end_node(&module.nets, &module.nodes, end)?;
+            Some(global(instance.index(), node))
+        };
+        let (Some(first), Some(second)) = (find(a), find(b)) else {
+            let message =
+                format!("the net `{}.{}` is not part of the analog design", b.module, b.net);
+            session.push(rustscape_ir::Diagnostic::error("unknown-name", message));
+            continue;
+        };
+        if let Some((first, second)) = sets.join(first, second, natures) {
+            let message = format!(
+                "a port connects `{}.{}` and `{}.{}`, whose disciplines `{}` and `{}` do not fit",
+                a.module, a.net, b.module, b.net, natures[first].name, natures[second].name
+            );
+            session.push(rustscape_ir::Diagnostic::error("incompatible-disciplines", message));
         }
     }
 }

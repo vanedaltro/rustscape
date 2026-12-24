@@ -96,10 +96,14 @@ impl Recording {
     /// Fails if a pattern matches nothing or the interval is not positive.
     pub fn attach(&self, simulator: &mut Simulator) -> Outcome<Results> {
         let model = simulator.model();
-        let symbols: Vec<(String, Column)> = describe(model);
+        let mut symbols: Vec<(String, Column)> = describe(model, false);
+        if symbols.is_empty() {
+            // The analog part of a digital program can have only internal ones.
+            symbols = describe(model, true);
+        }
         let names: Vec<&str> = symbols.iter().map(|(name, _)| name.as_str()).collect();
         let chosen = self.selection.choose(&names)?;
-        if chosen.is_empty() {
+        if chosen.is_empty() && !symbols.is_empty() {
             return Err(vec![
                 error("the selection leaves nothing to record").with_code("nothing-to-record"),
             ]);
@@ -129,13 +133,13 @@ impl Recording {
 }
 
 /// Everything that can be recorded. Names with `#` are internal.
-fn describe(model: &CompiledModel) -> Vec<(String, Column)> {
+fn describe(model: &CompiledModel, internal: bool) -> Vec<(String, Column)> {
     let source = model.model();
     (0..model.symbol_count())
         .filter_map(|k| {
             let id = model.symbol_at(k);
             let name = model.name(id);
-            if name.contains('#') {
+            if !internal && name.contains('#') {
                 return None;
             }
             let symbol = model.symbol_info(id);

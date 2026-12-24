@@ -137,6 +137,13 @@
 //! assert_eq!(*error.original::<Unplugged>().unwrap(), Unplugged(3));
 //! # Ok::<(), rustscape::session::Error>(())
 //! ```
+//!
+//! # Digital and analog parts together
+//!
+//! [`Project::mixed`] builds a program in Verilog-AMS, whose file ends in
+//! `.vams`. [`Model::coupled`] connects a model with digital Verilog, and with
+//! pins for a program that hands over edges and gets crossings back. Both give
+//! a [`MixedModel`]. See `docs/language/mixed-signal.md`.
 
 mod analysis;
 mod compiled;
@@ -144,6 +151,7 @@ mod digital;
 mod error;
 mod explain;
 mod functions;
+mod mixed;
 mod options;
 mod packages;
 mod project;
@@ -159,6 +167,9 @@ pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;
 pub use error::{Error, Outcome, readable, severity};
 pub use functions::{HostFunction, InputFunction};
+pub use mixed::{
+    Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
+};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
 pub use project::{Model, Project};

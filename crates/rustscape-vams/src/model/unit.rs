@@ -43,6 +43,8 @@ pub(crate) enum Symbol {
     Instance(Option<Range>),
     /// Its declaration has an error, which was reported.
     Failed,
+    /// A name of the digital part.
+    Digital,
 }
 
 /// A region with its own names.
@@ -201,6 +203,7 @@ impl<'s, 't> Unit<'s, 't> {
             branches: Vec::new(),
             functions: Vec::new(),
             events: Vec::new(),
+            digital: Vec::new(),
             body: Body::default(),
             initial: Vec::new(),
             default_transition: None,
