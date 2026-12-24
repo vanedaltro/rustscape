@@ -40,10 +40,10 @@ use survey::Survey;
 
 /// Steps for building one model. A large transistor model takes some hundred
 /// thousand for each instance.
-const MOST_WORK: u64 = 200_000_000;
+const MOST_WORK: u64 = 10_000_000;
 
 /// Entries that the graph of one model may have.
-const MOST_ENTRIES: usize = 3_000_000;
+const MOST_ENTRIES: usize = 2_000_000;
 
 /// What a model is built for.
 #[derive(Debug, Clone, Copy, PartialEq)]

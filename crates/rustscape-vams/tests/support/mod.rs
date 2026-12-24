@@ -62,6 +62,17 @@ pub fn check(text: &str) {
         errors.iter().filter(|error| error.severity == Severity::Error).count()
     };
     let checked = complete(&program.check());
+    if checked == 0
+        && let Some(top) = program.modules().last()
+    {
+        match program.model(top, &[], &rustscape_vams::Conditions::default()) {
+            Ok(model) => {
+                // Whether it can be solved is another question.
+                let _ = rustscape_compile::compile(&model, &rustscape_compile::Options::default());
+            }
+            Err(errors) => assert!(complete(&errors) > 0, "an error without a reason"),
+        }
+    }
     let modules = program.modules();
     for top in modules.first().into_iter().chain(modules.last()) {
         for overrides in [&[][..], &[("n", vec![Value::Integer(2)]), ("r", vec![Value::Real(0.5)])]]

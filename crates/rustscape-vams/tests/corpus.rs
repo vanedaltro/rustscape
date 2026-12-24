@@ -5,6 +5,8 @@
 
 mod support;
 
+use std::collections::BTreeSet;
+
 use std::fmt::Write;
 
 use support::{corpus, file_name, messages};
@@ -51,4 +53,30 @@ fn valid_programs_are_designs() {
             panic!("{}: {}", path.display(), texts.join("\n"));
         }
     }
+}
+
+/// Which valid programs cannot be simulated, and why. They use what needs a
+/// file, a text that depends on the simulation, or another top.
+#[test]
+fn valid_programs_become_models() {
+    let mut refused = Vec::new();
+    for (_, text) in support::corpus("valid") {
+        let program = rustscape_vams::Project::new().source("test.va", text).parse();
+        for top in program.modules() {
+            let model = program.model(top, &[], &rustscape_vams::Conditions::default());
+            let codes: BTreeSet<_> =
+                model.err().into_iter().flatten().filter_map(|error| error.code).collect();
+            refused.extend(codes.into_iter().map(|code| format!("{top}: {code}")));
+        }
+    }
+    let expected = [
+        "types: not-constant",
+        "expressions: not-constant",
+        "operators: invalid-filter",
+        "operators: unknown-file",
+        "statements: endless-loop",
+        "watcher: unknown-name",
+        "system: unsupported",
+    ];
+    assert_eq!(refused, expected);
 }

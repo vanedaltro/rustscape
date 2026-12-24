@@ -1,8 +1,11 @@
 //! Programs that are simulated. The expected values come from closed forms.
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
+mod analyses;
 mod devices;
 mod events;
+mod extremes;
+mod networks;
 mod operators;
 mod program;
 mod tasks;
