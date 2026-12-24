@@ -317,8 +317,8 @@ fn path(name: &str) -> String {
 
 /// The files above without any on a disk.
 fn project() -> Snapshot {
-    let mut files = Snapshot::default();
-    files.files = Workspace::open(&[path("").trim_end_matches(['/', '\\']).into()]);
+    let root = path("").trim_end_matches(['/', '\\']).into();
+    let mut files = Snapshot { files: Workspace::open(&[root]), ..Snapshot::default() };
     for (name, text) in FILES {
         if name.ends_with("scape") {
             assert!(files.files.set(&path(name), text));

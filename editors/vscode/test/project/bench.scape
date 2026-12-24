@@ -1,0 +1,11 @@
+component bench
+  components
+    source = foundation.electrical.sources.dc_voltage;
+    first = load(rating = {1, 'Ohm'});
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(source.p, first.p);
+    connect(source.n, first.n, ground.V);
+  end
+end

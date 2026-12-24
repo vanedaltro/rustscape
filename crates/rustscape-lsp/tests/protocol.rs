@@ -390,6 +390,47 @@ fn renames_a_component_with_its_file() {
 }
 
 #[test]
+fn changes_open_and_closed_files_by_their_version() {
+    let mut client = Client::without_start("versions", &FILES);
+    // An editor that knows only the older form of changes.
+    let folder = json!({ "uri": client.uri(""), "name": "test" });
+    client.request("initialize", json!({ "workspaceFolders": [folder], "capabilities": {} }));
+    client.notify("initialized", json!({}));
+    client.open("bench.scape");
+    // A text that is not saved, in which the name stands elsewhere.
+    let new = format!("% One line more\n{BENCH}");
+    client.change("bench.scape", 7, &new);
+    let mut place = client.at("parts/load.scape", "rating", 0);
+    place["newName"] = json!("resistance");
+    let edit = client.request("textDocument/rename", place.clone());
+    let changes = edit["changes"].as_object().unwrap();
+    assert_eq!(changes.len(), 3);
+    let changed = edited(&new, &changes[&client.uri("bench.scape")]);
+    assert_eq!(changed, new.replace("rating", "resistance"));
+    // Without saving, the stored text counts again.
+    let document = json!({ "uri": client.uri("bench.scape") });
+    client.notify("textDocument/didClose", json!({ "textDocument": document }));
+    let edit = client.request("textDocument/rename", place);
+    let changed = edited(BENCH, &edit["changes"][client.uri("bench.scape")]);
+    assert_eq!(changed, BENCH.replace("rating", "resistance"));
+
+    let mut client = Client::new("versions", &FILES, Value::Null);
+    client.open("bench.scape");
+    client.change("bench.scape", 7, BENCH);
+    let mut place = client.at("parts/load.scape", "rating", 0);
+    place["newName"] = json!("resistance");
+    let edit = client.request("textDocument/rename", place);
+    let changes = edit["documentChanges"].as_array().unwrap();
+    let version = |path: &str| {
+        let uri = json!(client.uri(path));
+        let mut found = changes.iter().map(|change| &change["textDocument"]);
+        found.find(|document| document["uri"] == uri).unwrap()["version"].clone()
+    };
+    assert_eq!(version("bench.scape"), 7);
+    assert_eq!(version("parts/lamp.scape"), Value::Null);
+}
+
+#[test]
 fn refuses_names_that_would_change_the_meaning() {
     let mut client = Client::new("refuse", &FILES, Value::Null);
     for (path, text, number, name) in [

@@ -1,0 +1,53 @@
+{
+  "name": "Verilog-A",
+  "scopeName": "source.verilog-a",
+  "patterns": [
+    { "name": "comment.block.verilog-a", "begin": "/\\*", "end": "\\*/" },
+    { "name": "comment.line.double-slash.verilog-a", "match": "//.*$" },
+    {
+      "name": "string.quoted.double.verilog-a",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [{ "name": "constant.character.escape.verilog-a", "match": "\\\\." }]
+    },
+    {
+      "match": "(`define)\\s+(\\w+)",
+      "captures": {
+        "1": { "name": "keyword.control.directive.verilog-a" },
+        "2": { "name": "entity.name.function.preprocessor.verilog-a" }
+      }
+    },
+    {
+      "name": "keyword.control.directive.verilog-a",
+      "match": "`(include|undef|ifdef|ifndef|elsif|else|endif|timescale|resetall|default_discipline)\\b"
+    },
+    { "name": "entity.name.function.preprocessor.verilog-a", "match": "`\\w+" },
+    { "name": "variable.other.escaped.verilog-a", "match": "\\\\\\S+" },
+    {
+      "match": "\\b(module|macromodule|nature|discipline|paramset)\\s+(\\w+)",
+      "captures": {
+        "1": { "name": "keyword.declaration.verilog-a" },
+        "2": { "name": "entity.name.type.verilog-a" }
+      }
+    },
+    {
+      "name": "constant.numeric.verilog-a",
+      "match": "\\b\\d[\\d_]*(\\.\\d[\\d_]*)?([eE][+-]?\\d+|[TGMKkmunpfa]\\b)?"
+    },
+    {
+      "name": "storage.type.verilog-a",
+      "match": "\\b(real|integer|string|parameter|localparam|aliasparam|genvar|branch|ground|inout|input|output|electrical|thermal|magnetic|kinematic|rotational)\\b"
+    },
+    {
+      "name": "keyword.control.verilog-a",
+      "match": "\\b(analog|initial|begin|end|if|else|case|endcase|default|for|while|repeat|generate|endgenerate|function|endfunction|endmodule|endnature|enddiscipline|endparamset|from|exclude|inf)\\b"
+    },
+    {
+      "name": "support.function.verilog-a",
+      "match": "\\b(ddt|ddx|idt|idtmod|absdelay|transition|slew|last_crossing|laplace_\\w+|zi_\\w+|limexp|analysis|ac_stim|white_noise|flicker_noise|noise_table|cross|above|timer|initial_step|final_step|abs|acos|acosh|asin|asinh|atan|atan2|atanh|ceil|cos|cosh|exp|floor|hypot|ln|log|max|min|pow|sin|sinh|sqrt|tan|tanh)\\b"
+    },
+    { "name": "support.function.system.verilog-a", "match": "\\$\\w+" },
+    { "name": "keyword.operator.verilog-a", "match": "<\\+|\\*\\*|&&|\\|\\||[<>=!]=|<<|>>|[-+*/%<>=!~^&|?:]" },
+    { "name": "variable.other.verilog-a", "match": "\\b[A-Za-z_][\\w$]*\\b" }
+  ]
+}

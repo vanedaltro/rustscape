@@ -1,0 +1,135 @@
+{
+  "name": "rustscape",
+  "displayName": "Rustscape",
+  "description": "Scape and Verilog-A with live unit checks, completion, navigation and rename",
+  "version": "0.1.0",
+  "publisher": "rustscape",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vanedaltro/rustscape",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.scape",
+    "workspaceContains:**/*.ssc"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The path of the language server is not taken from the workspace.",
+      "restrictedConfigurations": [
+        "rustscape.server.path"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Only the colours work without files on a disk."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "scape",
+        "aliases": [
+          "Scape"
+        ],
+        "extensions": [
+          ".scape",
+          ".ssc"
+        ],
+        "configuration": "./scape.configuration.json"
+      },
+      {
+        "id": "verilog-a",
+        "aliases": [
+          "Verilog-A"
+        ],
+        "extensions": [
+          ".va",
+          ".vams"
+        ],
+        "configuration": "./verilog-a.configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "scape",
+        "scopeName": "source.scape",
+        "path": "./syntaxes/scape.json"
+      },
+      {
+        "language": "verilog-a",
+        "scopeName": "source.verilog-a",
+        "path": "./syntaxes/verilog-a.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "rustscape.restart",
+        "title": "Restart the language server",
+        "category": "Rustscape"
+      }
+    ],
+    "configuration": {
+      "title": "Rustscape",
+      "properties": {
+        "rustscape.server.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The program `rustscape-lsp`. If this is empty, the one in the extension is used, or else the one on the `PATH`."
+        },
+        "rustscape.roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Directories whose files make up the project, like the first argument of `rustscape check`. Paths begin at the first folder. If the list is empty, all folders are roots."
+        },
+        "rustscape.libraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Directories with more definitions, like `--library` of `rustscape`."
+        },
+        "rustscape.verilog": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Files in Verilog-A whose modules components in Scape use, like `--verilog` of `rustscape`."
+        },
+        "rustscape.disciplines": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "markdownDescription": "Domains for disciplines of Verilog-A, such as `\"my_wire\": \"foundation.electrical.electrical\"`, like `--discipline` of `rustscape`."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "package": "npx --yes @vscode/vsce@4.1.1 package",
+    "test": "node test/run.js"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  }
+}

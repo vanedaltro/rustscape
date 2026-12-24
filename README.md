@@ -320,12 +320,14 @@ In development now:
 - **Fluids**: liquids, gases, moist air, and fluids that boil and condense
 - **Exchange**: FMI units for other tools, and SPICE netlists
 
-Later come mixed-signal Verilog-AMS and support in editors. The [roadmap](ROADMAP.md) has the order and what each release must show.
+[Editors](docs/editors.md) can show mistakes while you type, complete names and rename them; an extension for Visual Studio Code is in this repository.
+
+Later comes mixed-signal Verilog-AMS. The [roadmap](ROADMAP.md) has the order and what each release must show.
 
 ## Documentation
 
 - **Start here:** the [tutorial](docs/tutorial/README.md) goes from a circuit to a domain of your own
-- **Look it up:** [command line](docs/command-line.md), [language](docs/language/reference.md), [library](docs/library/README.md), and [what all languages share](docs/bindings.md)
+- **Look it up:** [command line](docs/command-line.md), [language](docs/language/reference.md), [library](docs/library/README.md), [editors](docs/editors.md), and [what all languages share](docs/bindings.md)
 - **Before you depend on it:** [stability of the interface](docs/api-stability.md), [compatibility](docs/compatibility.md) with the Simscape language and Verilog-AMS, and [references](docs/references.md)
 - **Take part:** [contributing](CONTRIBUTING.md) has the setup, checks and independence rules; `openspec/changes/` has requirements, design and tasks for each step
 

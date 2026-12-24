@@ -1,0 +1,82 @@
+// Starts the language server and connects it with the editor.
+
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const vscode = require("vscode");
+const { LanguageClient } = require("vscode-languageclient/node");
+
+const SECTION = "rustscape";
+
+/** Texts of the library, which are in the server and not on a disk. */
+const SCHEME = "rustscape";
+
+let client;
+
+/** The program of the setting, that in the extension, or that on the `PATH`. */
+function program(context) {
+  const chosen = vscode.workspace.getConfiguration(SECTION).get("server.path");
+  if (chosen) {
+    return chosen;
+  }
+  const name = process.platform === "win32" ? "rustscape-lsp.exe" : "rustscape-lsp";
+  const own = path.join(context.extensionPath, "bin", name);
+  return fs.existsSync(own) ? own : name;
+}
+
+async function start(context) {
+  const command = program(context);
+  client = new LanguageClient(
+    SECTION,
+    "Rustscape",
+    { command, args: ["--stdio"] },
+    {
+      documentSelector: ["scape", "verilog-a"].flatMap((language) => [
+        { scheme: "file", language },
+        { scheme: SCHEME, language },
+      ]),
+      initializationOptions: vscode.workspace.getConfiguration(SECTION),
+      synchronize: { configurationSection: SECTION },
+    },
+  );
+  try {
+    await client.start();
+  } catch (error) {
+    client = undefined;
+    const hint = "Install `rustscape-lsp` or set `rustscape.server.path`.";
+    // Not awaited: the message stays until somebody closes it.
+    vscode.window.showErrorMessage(`Cannot start \`${command}\`: ${error.message ?? error}. ${hint}`);
+  }
+}
+
+async function stop() {
+  const old = client;
+  client = undefined;
+  await old?.stop();
+}
+
+async function activate(context) {
+  const texts = {
+    async provideTextDocumentContent(uri) {
+      const text = await client?.sendRequest("rustscape/text", { uri: uri.toString() });
+      return text ?? undefined;
+    },
+  };
+  const restart = async () => {
+    await stop();
+    await start(context);
+  };
+  context.subscriptions.push(
+    vscode.workspace.registerTextDocumentContentProvider(SCHEME, texts),
+    vscode.commands.registerCommand("rustscape.restart", restart),
+    vscode.workspace.onDidChangeConfiguration((change) => {
+      if (change.affectsConfiguration(`${SECTION}.server.path`)) {
+        return restart();
+      }
+    }),
+  );
+  await start(context);
+}
+
+module.exports = { activate, deactivate: stop };

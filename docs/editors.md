@@ -1,0 +1,75 @@
+# Editors
+
+`rustscape-lsp` gives editors what the engine knows about a project in Scape and Verilog-A. It speaks the language server protocol through its standard input and output, never uses the network, and changes no files itself.
+
+| Feature | Scape | Verilog-A |
+|---|---|---|
+| Mistakes in syntax, names and units while you type | yes | yes |
+| Mistakes in structure, such as a missing equation or reference | yes, without a simulation | not for a module alone |
+| Completion | names, parts, parameters, sections, units | names, ports, parameters, macros |
+| Units and descriptions over a name | yes | yes, from `units` and `desc` |
+| Definition and references | yes | yes, also of macros |
+| New names in all files | yes, with the file of a component | yes, except macros |
+| Formatting | the style of `rustscape fmt` | only indentation and blanks at line ends |
+
+Names are followed across both languages: if a parameter of a module gets a new name, the components that set it change as well.
+
+## Visual Studio Code
+
+The extension is in `editors/vscode`. It is not in a marketplace yet. This makes a package for your computer that contains the server, and installs it:
+
+```sh
+just editor
+code --install-extension target/rustscape.vsix
+```
+
+This needs Node.js with `npm`, which fetches the packages that the extension uses. The extension was tested on macOS; Linux and Windows have not been tried.
+
+## Other editors
+
+Any editor with support for language servers can use the program. Install it with `just install rustscape-lsp`, and let the editor start `rustscape-lsp` for files that end in `.scape`, `.ssc`, `.va` and `.vams`.
+
+## Settings
+
+Without settings, every folder that is open is the root of the names in it, as with `rustscape check`. In Visual Studio Code the names begin with `rustscape.`. Other editors send them as `initializationOptions`, or later in the section `rustscape`.
+
+| Setting | Means | Option of `rustscape` |
+|---|---|---|
+| `roots` | Directories of the project, instead of the open folders | first argument |
+| `libraries` | Directories with more definitions, and with files to include | `--library` |
+| `verilog` | Files in Verilog-A whose modules components use | `--verilog` |
+| `disciplines` | A domain for each discipline without its own | `--discipline` |
+
+Paths begin at the first folder:
+
+```json
+{
+  "rustscape.roots": ["models"],
+  "rustscape.verilog": ["verilog/leak.va"]
+}
+```
+
+## New names
+
+A new name is tried before anything changes. The server refuses it with a reason if
+
+- the name is invalid, or something else already has it where it would be used
+- a use would then mean something else, or the project would have a new mistake
+- the name belongs to the library, a directory or a macro
+
+If the main definition of a file gets a new name, its file does too, because the name of a file is part of the name of a component. Editors that cannot rename files get a refusal in this case.
+
+## Limits
+
+- Files that end in `.vams` or `.vh` show mistakes only as part of a `.va` file that includes them.
+- The search for mistakes that need the whole equation system, such as equations that contradict each other, leaves out models with more than 5,000 unknowns. `rustscape check` has no such limit.
+
+## Speed
+
+After a change, only the file itself and those that can notice the change are looked at again. In a generated project of 1,000 files, the messages for a changed file arrived after 2.5 ms (median of 61 changes, longest 10 ms), on a computer with an Apple processor that was busy with other work. Repeat it with
+
+```sh
+cargo test --release -p rustscape-lsp --test latency -- --nocapture
+```
+
+The requirement is 100 ms, and the same test checks it.

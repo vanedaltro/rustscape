@@ -1,0 +1,92 @@
+{
+  "name": "Scape",
+  "scopeName": "source.scape",
+  "patterns": [{ "include": "#all" }],
+  "repository": {
+    "all": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#words" },
+        { "include": "#operators" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.scape",
+          "begin": "^\\s*%\\{\\s*$",
+          "end": "^\\s*%\\}\\s*$",
+          "patterns": [{ "include": "#nested-comment" }]
+        },
+        { "name": "comment.line.percentage.scape", "match": "%.*$" },
+        { "name": "comment.line.continuation.scape", "match": "\\.\\.\\..*$" }
+      ]
+    },
+    "nested-comment": {
+      "begin": "^\\s*%\\{\\s*$",
+      "end": "^\\s*%\\}\\s*$",
+      "patterns": [{ "include": "#nested-comment" }]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "comment": "After a value, a quote would transpose it.",
+          "name": "string.quoted.single.scape",
+          "begin": "(?<![\\w)\\]}'.])'",
+          "end": "'(?!')|$",
+          "patterns": [{ "name": "constant.character.escape.scape", "match": "''" }]
+        },
+        {
+          "name": "string.quoted.double.scape",
+          "begin": "\"",
+          "end": "\"(?!\")|$",
+          "patterns": [{ "name": "constant.character.escape.scape", "match": "\"\"" }]
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.scape",
+      "match": "(?<![\\w.])(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?(?!\\w)"
+    },
+    "words": {
+      "patterns": [
+        {
+          "match": "^\\s*(component|domain|function|enumeration)\\b(?:\\s*\\([^)]*\\))?(?:\\s*(?:\\[[^\\]]*\\]|\\w+)\\s*=)?\\s*(\\w+)",
+          "captures": {
+            "1": { "name": "keyword.declaration.scape" },
+            "2": { "name": "entity.name.type.scape" }
+          }
+        },
+        {
+          "match": "^\\s*(import)\\s+([\\w.]+(?:\\.\\*)?)(?:\\s+(as)\\b)?",
+          "captures": {
+            "1": { "name": "keyword.control.import.scape" },
+            "2": { "name": "entity.name.namespace.scape" },
+            "3": { "name": "keyword.control.import.scape" }
+          }
+        },
+        {
+          "name": "keyword.other.section.scape",
+          "match": "^\\s*(parameters|variables|nodes|inputs|outputs|components|branches|connections|equations|intermediates|events|modecharts|modes|mode|transitions|entry|annotations|definitions)\\b(?!\\s*[=.])"
+        },
+        { "name": "keyword.other.scape", "match": "\\bmodechart\\b|^\\s*edition(?=\\s+\\d)" },
+        {
+          "name": "keyword.control.scape",
+          "match": "(?<!\\.)\\b(if|elseif|else|end|for|let|in|when|elsewhen)\\b"
+        },
+        { "name": "constant.language.scape", "match": "(?<!\\.)\\b(true|false|inf|pi)\\b" },
+        {
+          "name": "support.function.scape",
+          "match": "(?<!\\.)\\b(der|time|assert|connect|delay|tablelookup|integ|value|edge|initialevent)\\b(?=\\s*\\()"
+        },
+        { "name": "variable.other.scape", "match": "\\b[A-Za-z_]\\w*\\b" }
+      ]
+    },
+    "operators": {
+      "name": "keyword.operator.scape",
+      "match": "==|~=|<=|>=|->|&&|\\|\\||\\.[*/^\\\\]|[-+*/^\\\\<>=~&|:]"
+    }
+  }
+}
