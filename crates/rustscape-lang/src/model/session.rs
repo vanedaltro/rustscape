@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 use std::rc::Rc;
 
-use rustscape_ir::{Diagnostic, Expr, Library, Origin, Priority};
+use rustscape_ir::{Diagnostic, Expr, HostId, Library, Origin, Priority};
 use rustscape_units::Unit;
 
 use super::elaborate;
@@ -161,6 +161,9 @@ pub(super) struct Session<'p> {
     /// Compiled components by file and kind of arguments. Most parameters do
     /// not matter for what is compiled, so many instances share one result.
     components: HashMap<(usize, String), Vec<Group>>,
+    /// Functions of external components that are in the library, by file and
+    /// position.
+    pub hosts: HashMap<(usize, usize), HostId>,
 }
 
 impl<'p> Session<'p> {
@@ -180,6 +183,7 @@ impl<'p> Session<'p> {
             outlines: HashMap::new(),
             domains: HashMap::new(),
             components: HashMap::new(),
+            hosts: HashMap::new(),
         }
     }
 

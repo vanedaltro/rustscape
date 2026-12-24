@@ -21,8 +21,15 @@ pub struct Token {
 /// Splits text into tokens. The last one is always `EndOfFile`.
 #[must_use]
 pub fn tokenize(source: &str) -> (Vec<Token>, Vec<SyntaxError>) {
+    split(source, false)
+}
+
+/// Like [`tokenize`]. In a text that a program made, names can contain `#`, so
+/// that they differ from all names that a person can write.
+pub(super) fn split(source: &str, generated: bool) -> (Vec<Token>, Vec<SyntaxError>) {
     let mut lexer = Lexer {
         source,
+        generated,
         position: 0,
         tokens: Vec::with_capacity(source.len() / 3 + 1),
         errors: Vec::new(),
@@ -42,6 +49,8 @@ pub fn tokenize(source: &str) -> (Vec<Token>, Vec<SyntaxError>) {
 
 struct Lexer<'s> {
     source: &'s str,
+    /// Whether a program made the text.
+    generated: bool,
     position: usize,
     tokens: Vec<Token>,
     errors: Vec<SyntaxError>,
@@ -202,7 +211,9 @@ impl Lexer<'_> {
 
     fn word(&mut self) -> SyntaxKind {
         let start = self.position;
-        self.skip_while(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+        let generated = self.generated;
+        let belongs = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+        self.skip_while(|byte| belongs(byte) || generated && byte == b'#');
         if self.byte(0) >= 0x80 && self.rest().starts_with(char::is_alphanumeric) {
             return self.foreign_word(start);
         }

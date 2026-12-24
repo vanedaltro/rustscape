@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use rustscape_ir::{Diagnostic, Model, Origin, Severity};
 
 use super::elaborate::DEPTH_LIMIT;
+use super::external::{External, ExternalFunction};
 use super::index::{self, Index};
 use super::report::{Outcome, Reported};
 use super::session::{Given, Session};
@@ -27,6 +28,7 @@ const STEP_SIZE: usize = 128 * 1024;
 pub struct Project {
     roots: Vec<PathBuf>,
     texts: Vec<(String, String)>,
+    externals: Vec<External>,
     index: OnceLock<Index>,
 }
 
@@ -55,8 +57,28 @@ impl Project {
         self
     }
 
+    /// Adds a component that a program describes by a text in Scape, whose
+    /// equations call its functions. `name` is its qualified name, and `path`
+    /// stands for the text in messages.
+    ///
+    /// Names in the text can contain `#`. They differ from all names in files,
+    /// and variables with such names are not recorded.
+    #[must_use]
+    pub fn external(
+        mut self,
+        name: impl Into<String>,
+        path: impl Into<String>,
+        text: impl Into<String>,
+        functions: Vec<ExternalFunction>,
+    ) -> Self {
+        let (name, path, text) = (name.into(), path.into(), text.into());
+        self.externals.push(External { name, path, text, functions: functions.into() });
+        self.index = OnceLock::new();
+        self
+    }
+
     fn index(&self) -> &Index {
-        self.index.get_or_init(|| Index::new(&self.roots, &self.texts))
+        self.index.get_or_init(|| Index::new(&self.roots, &self.texts, &self.externals))
     }
 
     /// The qualified names of all components that can be built, in

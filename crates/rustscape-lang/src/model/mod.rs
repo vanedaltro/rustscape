@@ -55,6 +55,7 @@ mod elementwise;
 mod equations;
 mod events;
 mod expression;
+mod external;
 mod foundation;
 mod functions;
 mod index;
@@ -81,6 +82,7 @@ use std::sync::LazyLock;
 
 use rustscape_units::Registry;
 
+pub use external::ExternalFunction;
 pub use project::Project;
 
 /// The units that model files can use.

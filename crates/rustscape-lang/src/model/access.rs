@@ -282,6 +282,11 @@ impl<'p> Elaborator<'_, 'p> {
         span: Span,
     ) -> Outcome<Thing> {
         if let Kind::Name(name) = &callee.kind
+            && let Some(position) = self.external(name)
+        {
+            return self.call_external(position, arguments, span).map(Thing::Value);
+        }
+        if let Kind::Name(name) = &callee.kind
             && !self.is_local(name)
             && self.local_function(name).is_none()
             && (value::function(name).is_some() || is_operator(name))

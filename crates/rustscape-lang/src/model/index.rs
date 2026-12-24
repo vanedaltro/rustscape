@@ -6,13 +6,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rustscape_ir::{Diagnostic, Origin, Severity};
 
+use super::external::{External, ExternalFunction};
 use super::foundation;
 use crate::spelling::closest;
 use crate::syntax::ast::{self, Definition, Name};
-use crate::syntax::{Parse, Profile, Span, decode, parse};
+use crate::syntax::{Parse, Profile, Span, decode, parse, parse_generated};
 
 /// Directories below a root that are searched at most.
 const DEPTH_LIMIT: usize = 64;
@@ -28,6 +30,8 @@ pub(super) struct SourceFile {
     pub path: String,
     /// Whether it belongs to the built-in library.
     pub builtin: bool,
+    /// The functions of an external component.
+    pub functions: Arc<[ExternalFunction]>,
 }
 
 impl SourceFile {
@@ -103,14 +107,20 @@ fn unreadable(path: &str, error: &std::io::Error) -> Diagnostic {
 }
 
 impl Index {
-    /// Reads all roots, then the given texts, then the built-in library.
-    pub fn new(roots: &[PathBuf], texts: &[(String, String)]) -> Self {
+    /// Reads all roots, then the given texts and external components, then the
+    /// built-in library.
+    pub fn new(roots: &[PathBuf], texts: &[(String, String)], externals: &[External]) -> Self {
         let mut index = Self::default();
         for root in roots {
             index.root(root);
         }
         for (name, text) in texts {
             index.text(name, text, false);
+        }
+        for External { name, path, text, functions } in externals {
+            index.namespaces_of(&name.split('.').map(str::to_owned).collect::<Vec<_>>());
+            let parse = parse_generated(path, text);
+            index.insert(name.clone(), path, parse, false, Arc::clone(functions));
         }
         for (name, text) in foundation::FILES {
             index.text(name, text, true);
@@ -220,10 +230,20 @@ impl Index {
             return;
         }
         self.namespaces_of(name);
-        let parse = parse(path, text, profile);
-        let ast = parse.ast();
-        self.names.entry(qualified.clone()).or_default().push(self.files.len());
-        self.files.push(SourceFile { parse, ast, name: qualified, path: path.to_owned(), builtin });
+        self.insert(qualified, path, parse(path, text, profile), builtin, Arc::default());
+    }
+
+    fn insert(
+        &mut self,
+        name: String,
+        path: &str,
+        parse: Parse,
+        builtin: bool,
+        functions: Arc<[ExternalFunction]>,
+    ) {
+        let (ast, path) = (parse.ast(), path.to_owned());
+        self.names.entry(name.clone()).or_default().push(self.files.len());
+        self.files.push(SourceFile { parse, ast, name, path, builtin, functions });
     }
 
     /// Remembers a file that cannot be used. Its directories count as
