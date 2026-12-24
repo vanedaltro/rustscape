@@ -109,7 +109,8 @@ fn every_command_does_what_is_shown() {
             let done = here.run(&words[1..]);
             let failed = shown.iter().any(|line| line.starts_with("error"));
             assert_eq!(done.code, Some(i32::from(failed)), "line {line}: {done:?}");
-            let text = done.output + &done.errors;
+            // Windows writes the paths of files in its own way.
+            let text = (done.output + &done.errors).replace('\\', "/");
             let found: Vec<&str> = text.trim_end().lines().collect();
             assert!(fits(&shown, &found), "`{command}` in line {line} shows\n{text}");
             count += 1;

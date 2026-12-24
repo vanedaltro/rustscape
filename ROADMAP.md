@@ -46,7 +46,7 @@ graph TD
 
 Bindings come before Verilog-A by decision, so every host language is served early.
 
-After 0.3, circuits, real-time and fluids can proceed in parallel with enough contributors. With one person, follow the release order.
+Circuits, real-time and fluids do not need the bindings and can be developed in parallel. Releases keep their order.
 
 ## Exit criteria
 
