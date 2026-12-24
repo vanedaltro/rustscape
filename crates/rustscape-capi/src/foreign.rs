@@ -332,28 +332,38 @@ pub unsafe trait Record: Copy {
 
 /// Where a field ends that begins at an offset. The function only names the
 /// type of the field.
-const fn end<T, F>(offset: usize, _: fn(&T) -> &F) -> usize {
+pub const fn end<T, F>(offset: usize, _: fn(&T) -> &F) -> usize {
     offset + size_of::<F>()
 }
 
 /// Lists all structs with a size and the last field that each had in version
-/// 1.0. When a struct grows, its line stays as it is.
+/// 1.0. When a struct grows, `.. newest` follows with its last field now; the
+/// first name stays as it is.
 macro_rules! records {
-    ($($name:path { .. $last:ident })*) => {$(
+    ($($name:path { .. $last:ident $(.. $newest:ident)? })*) => {$(
         // SAFETY: the struct has only integers, numbers, pointers and optional
         // function pointers, for which every pattern of bits is allowed; the
         // first of them is the size.
-        unsafe impl Record for $name {
-            const FIRST: usize = end::<$name, _>(std::mem::offset_of!($name, $last), |own| &own.$last);
+        unsafe impl $crate::foreign::Record for $name {
+            const FIRST: usize = $crate::foreign::records!(@end $name, $last);
         }
         // Without a gap at the end, a new field cannot fall into bytes that
         // older programs left open.
         #[cfg(target_pointer_width = "64")]
-        const _: () = assert!(size_of::<$name>() == end::<$name, _>(
-            std::mem::offset_of!($name, $last), |own| &own.$last
-        ));
+        const _: () = {
+            let ends = [
+                $crate::foreign::records!(@end $name, $last),
+                $($crate::foreign::records!(@end $name, $newest),)?
+            ];
+            assert!(ends[0].is_multiple_of(align_of::<$name>()));
+            assert!(ends[ends.len() - 1] == size_of::<$name>());
+        };
     )*};
+    (@end $name:path, $field:ident) => {
+        $crate::foreign::end::<$name, _>(std::mem::offset_of!($name, $field), |own| &own.$field)
+    };
 }
+pub(crate) use records;
 
 records! {
     crate::callback::rustscape_input_function { .. unit }
@@ -489,7 +499,14 @@ impl<T: Record> RecordOut<T> {
 /// Pointers as a C program would pass them.
 #[cfg(test)]
 pub mod testing {
-    use super::{Give, In, Made, Out, RecordIn, RecordOut};
+    use super::{Give, In, Made, Out, OutText, RecordIn, RecordOut, Text};
+
+    impl OutText {
+        /// Like `test` of the others.
+        pub fn test(pointer: *mut Text) -> Self {
+            Self(pointer)
+        }
+    }
 
     macro_rules! makes {
         ($($name:ident <$t:ident> ($pointer:ty);)*) => {$(

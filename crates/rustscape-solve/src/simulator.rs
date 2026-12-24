@@ -1053,6 +1053,7 @@ impl Simulator {
             let text = format!("cannot advance from {} s to {to} s", self.state.time);
             return Err(vec![Diagnostic::error("invalid-request", text)]);
         }
+        self.can_end(to)?;
         if !self.state.started {
             self.start(&Start::Targets)?;
         }
@@ -1067,6 +1068,31 @@ impl Simulator {
         // An event exactly at the end can violate an assertion.
         self.can_go_on()?;
         Ok(Progress::Reached)
+    }
+
+    /// Refuses a time that is so far away that the memory or the patience of
+    /// the user would end first. Usually one of the numbers is a mistake.
+    fn can_end(&self, to: f64) -> Outcome<()> {
+        let longest = self.settings.fixed_step.or(self.settings.max_step);
+        let limits = [
+            (self.sampling.interval(), 1e9, "samples would be recorded", "sampling interval"),
+            (
+                self.sample_interval(),
+                1e12,
+                "samples of an input would be needed",
+                "time between samples",
+            ),
+            (longest, 1e12, "steps would be needed", "step"),
+        ];
+        let distance = to - self.state.time;
+        for (length, most, what, name) in limits {
+            if length.is_some_and(|length| distance / length > most) {
+                let text = format!("more than {most:e} {what} on the way to {to:e} s");
+                let help = format!("choose a longer {name} or an earlier end");
+                return Err(vec![Diagnostic::error("invalid-request", text).help(help)]);
+            }
+        }
+        Ok(())
     }
 
     /// Makes one step that ends at `limit` or before. Returns the new time.
@@ -1191,6 +1217,8 @@ impl Simulator {
         let start = self.state.time;
         let fixed = self.settings.fixed_step.is_some();
         let smallest = 16.0 * f64::EPSILON * start.abs().max(1e-6 * (limit - self.state.begin));
+        // For a limit such as 1e-310 s this would be zero, which no length is below.
+        let smallest = smallest.max(f64::MIN_POSITIVE);
         // No step may pass a jump that is known beforehand.
         let jump = self.delay_horizon().min(self.shape_horizon()).min(self.sample_horizon());
         let stop = limit.min(jump);

@@ -484,6 +484,38 @@ void slopes_and_fits() {
   }
 }
 
+/// A zero or a moved object that the program chose is not the same as nothing.
+void refused_choices() {
+  const CompiledModel model = compile(TANK);
+  Options options;
+  options.interval = 0.0;
+  FAILS("invalid-setting", model.simulate(options));
+  options = Options();
+  options.max_step = 0.0;
+  FAILS("invalid-setting", model.simulate(options));
+  options = Options();
+  options.memory_limit = 0;
+  Simulation small = model.simulate(options);
+  small.run();
+  FAILS("not-in-memory", small.results().column("level"));
+  CHECK(small.results().values("level").size() > 2);
+
+  Simulation run = tank(10.0);
+  const InputFunction still = InputFunction([](double) { return 0.0; }).every(0.0);
+  FAILS("invalid-setting", run.set_input_function("inflow", still));
+  const Measurement exact{"level", {{1.0, 0.0}}, 0.0};
+  FAILS("general", run.fit({exact}, {{"drain"}}));
+
+  Canceller first;
+  const Canceller second = std::move(first);
+  SweepOptions sweep;
+  sweep.canceller = &first;
+  const Design design = Design::list({"drain"}, {{50.0}});
+  FAILS("invalid-argument", run.sweep(design, {"level"}, sweep));
+  sweep.canceller = &second;
+  CHECK(run.sweep(design, {"level"}, sweep).at(0).outcome == SampleOutcome::done);
+}
+
 void threads() {
   // One model for several threads, and a run that another thread stops.
   const CompiledModel compiled = compile(TANK, {{"drain"}, {}});
@@ -543,6 +575,7 @@ int main() {
     points_and_linear_models();
     sweeps();
     slopes_and_fits();
+    refused_choices();
     threads();
   } catch (const std::exception &error) {
     ++failures;

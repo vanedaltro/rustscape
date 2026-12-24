@@ -278,3 +278,26 @@ fn a_restored_state_does_not_bring_its_order() {
     other.advance(1.25).unwrap();
     close(other.value("y").unwrap(), before / 1.125 / 1.125, 1e-9);
 }
+
+#[test]
+fn runs_that_would_never_end_are_refused() {
+    let mut run = simulator(&integrator(), Settings::default());
+    run.record(&[], Sampling::Every(1e-300)).unwrap();
+    let errors = run.advance(1.0).unwrap_err();
+    assert_eq!(errors[0].code.as_deref(), Some("invalid-request"), "{}", text(&errors));
+    assert!(errors[0].message.contains("more than 1e9 samples would be recorded"));
+    run.record(&[], Sampling::Every(0.5)).unwrap();
+
+    run.set_input_function("u", sampled(1e-300, |_| 1.0)).unwrap();
+    let errors = run.advance(1.0).unwrap_err();
+    assert!(errors[0].message.contains("samples of an input"), "{}", text(&errors));
+    run.set_input_function("u", sampled(0.1, |_| 1.0)).unwrap();
+    run.advance(1.0).unwrap();
+    close(run.value("y").unwrap(), 1.0, 1e-6);
+
+    let settings = Settings { max_step: Some(0.1), ..Settings::default() };
+    let mut run = simulator(&integrator(), settings);
+    let errors = run.advance(1e300).unwrap_err();
+    assert!(errors[0].message.contains("steps would be needed"), "{}", text(&errors));
+    assert_eq!(run.time(), 0.0);
+}

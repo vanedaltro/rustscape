@@ -305,6 +305,15 @@ inline const char *text_or_null(const std::string &own) {
   return own.empty() ? nullptr : text(own);
 }
 
+/// A number for the library, where 0 stands for no choice. A 0 that the program
+/// chose becomes a number that the library refuses, as in other languages.
+inline double chosen(const std::optional<double> &own) noexcept {
+  if (own && *own == 0.0) {
+    return std::numeric_limits<double>::quiet_NaN();
+  }
+  return own.value_or(0.0);
+}
+
 /// Texts for the library. The strings must stay alive.
 class Texts {
  public:
@@ -1281,7 +1290,7 @@ class Simulation {
     detail::check(rustscape_input_function_init(&own, sizeof own));
     own.value = detail::rustscape_hpp_value;
     own.rate = function.rate_ ? detail::rustscape_hpp_rate : nullptr;
-    own.every = function.every_.value_or(0.0);
+    own.every = detail::chosen(function.every_);
     own.continuous = function.continuous_ ? 1 : 0;
     own.unit = detail::text_or_null(function.unit_);
     own.release = detail::rustscape_hpp_release_functions;
@@ -1592,7 +1601,12 @@ inline std::vector<Sample> Simulation::sweep(const Design &design,
   detail::check(rustscape_sweep_options_init(&own, sizeof own));
   own.threads = options.threads;
   own.keep = options.keep ? 1 : 0;
-  own.canceller = options.canceller == nullptr ? nullptr : options.canceller->native();
+  if (options.canceller != nullptr) {
+    own.canceller = options.canceller->native();
+    if (own.canceller == nullptr) {
+      throw detail::simple_error("invalid-argument", "the canceller was moved away");
+    }
+  }
   if (options.progress) {
     own.progress = detail::rustscape_hpp_progress;
     own.user = &watcher;
@@ -1681,7 +1695,7 @@ inline Fit fit(
       }
       given.push_back({simulation == nullptr ? nullptr : simulation->native(),
                        detail::text(own.output), list.times.data(), list.values.data(),
-                       own.points.size(), own.deviation.value_or(0.0)});
+                       own.points.size(), detail::chosen(own.deviation)});
       // Moving a vector keeps its numbers where they are.
       lists.push_back(std::move(list));
       positions.emplace_back(trial, index);
@@ -1820,16 +1834,19 @@ class CompiledModel {
     own.rtol = options.rtol;
     own.atol = options.atol;
     own.method = detail::text(options.method);
-    own.max_step = options.max_step.value_or(0.0);
+    own.max_step = detail::chosen(options.max_step);
     own.record = record.data();
     own.record_count = record.size();
     own.without = without.data();
     own.without_count = without.size();
-    own.interval = options.interval.value_or(0.0);
+    own.interval = detail::chosen(options.interval);
     own.events = options.events ? 1 : 0;
     own.conserve_impulses = options.conserve_impulses ? 1 : 0;
     own.energy = options.energy ? 1 : 0;
-    own.memory_limit = options.memory_limit.value_or(0);
+    // No memory at all is as little as one byte.
+    if (options.memory_limit) {
+      own.memory_limit = *options.memory_limit == 0 ? 1 : *options.memory_limit;
+    }
     Simulation simulation;
     detail::check(rustscape_compiled_simulate(native(), &own, simulation.handle_.out()));
     return simulation;

@@ -5,6 +5,7 @@
 mod common;
 
 use std::fmt::Write;
+use std::sync::Arc;
 
 use common::parts::{Electrical, Outcome, electrical};
 use common::{Simulation, add, single};
@@ -403,6 +404,27 @@ fn pendulum() -> Model {
         c.equation(vy.der(), -pull * &y - Expr::quantity(9.81, "m/s^2"))?;
         c.equation(x.pow(2.0) + y.pow(2.0), length.pow(2.0))
     })
+}
+
+#[test]
+fn systems_are_freed_with_their_model() {
+    let model = pendulum();
+    let mut sim = Simulation::new(&model, &Options::default(), &[("x", 1.0), ("y", 0.0)]);
+    let first = Arc::downgrade(&sim.system);
+    while sim.reselections < 2 {
+        sim.step(0.005);
+        assert!(sim.time < 10.0, "the states never changed");
+    }
+    let last = Arc::downgrade(&sim.system);
+    // The same choice gives the same system again as long as the model exists.
+    let Simulation { compiled, system, values, .. } = sim;
+    assert!(first.upgrade().is_some());
+    drop(compiled);
+    // A system can be used without it.
+    let point = Point { time: 0.0, symbols: &values, parameters: &[1.0], host: None };
+    assert!(system.reselect(&point).is_ok());
+    drop(system);
+    assert_eq!((first.strong_count(), last.strong_count()), (0, 0));
 }
 
 #[test]

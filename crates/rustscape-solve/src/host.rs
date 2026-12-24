@@ -336,6 +336,12 @@ impl Simulator {
         self.take_samples();
     }
 
+    /// The shortest time between samples of an input.
+    pub(crate) fn sample_interval(&self) -> Option<f64> {
+        let functions = self.state.inputs.iter().filter_map(|given| given.function.as_ref());
+        functions.filter_map(|function| function.interval).min_by(f64::total_cmp)
+    }
+
     /// When the first of the next samples is due.
     pub(crate) fn sample_horizon(&self) -> f64 {
         let (begin, now) = (self.state.begin, self.state.time);

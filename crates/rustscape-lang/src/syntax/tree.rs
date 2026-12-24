@@ -301,13 +301,28 @@ impl TreeBuilder {
     }
 
     /// Turns the node closed last into an error without inner nodes.
+    ///
+    /// The inner nodes are forgotten. A long chain is flattened again and again,
+    /// so keeping them would take memory that grows with the square of its length.
     pub(crate) fn flatten_last(&mut self) {
-        if let Some(node) = self.nodes.last_mut() {
-            let start = self.children.len();
-            self.children.extend(node.tokens.clone().map(Child::Token));
-            node.kind = SyntaxKind::Error;
-            node.children = start..self.children.len();
-            node.height = 1;
+        let Some(last) = self.nodes.len().checked_sub(1) else { return };
+        // Inner nodes were closed just before, beginning with the first of the
+        // first of the first.
+        let mut first = last;
+        while let Some(inner) = self.nodes_below(first).next() {
+            first = inner;
+        }
+        let tokens = self.nodes[last].tokens.clone();
+        let start = self.nodes[first].children.start;
+        self.children.truncate(start);
+        self.children.extend(tokens.clone().map(Child::Token));
+        self.nodes.truncate(first);
+        let children = start..self.children.len();
+        self.nodes.push(NodeData { kind: SyntaxKind::Error, tokens, children, height: 1 });
+        if let Some(Child::Node(index)) =
+            self.open.last_mut().and_then(|parent| parent.children.last_mut())
+        {
+            *index = first;
         }
     }
 
@@ -351,5 +366,28 @@ impl TreeBuilder {
         }
         let root = self.nodes.len().saturating_sub(1);
         SyntaxTree { source, tokens, nodes: self.nodes, children: self.children, root }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::syntax::{Profile, parse};
+
+    #[test]
+    fn long_chains_take_no_more_memory_than_their_text() {
+        for (link, tokens) in [(" + 1", 4), (".b", 2), ("^-1", 3), ("'", 1)] {
+            let count = 5000;
+            let text = format!(
+                "component c\nequations\ny == f(2, [3 4])\nx == a{}\nz == 1\nend\nend\n",
+                link.repeat(count)
+            );
+            let file = parse("long.ssc", &text, Profile::Compatible);
+            let tree = file.tree();
+            assert_eq!(tree.to_string(), text);
+            // Each token and node is the child of one node.
+            let entries = tree.children.len();
+            assert!(entries <= 2 * tokens * count + 200, "{link}: {entries} entries");
+            assert_eq!(entries + 1, tree.tokens.len() + tree.nodes.len(), "{link}");
+        }
     }
 }

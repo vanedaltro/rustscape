@@ -9,7 +9,14 @@ use rustscape::session::{CompileOptions, CompiledModel, HostFunction, Model, Opt
 use rustscape::{ComponentBuilder, Expr, HostError, Library, Priority};
 
 use crate::callback::rustscape_callback_error;
-use crate::foreign::{Give, In, Made, Out, Record, RecordIn, RecordOut, Text};
+use crate::foreign::{Give, In, Made, Out, OutText, Record, RecordIn, RecordOut, Text, records};
+use crate::list::{
+    rustscape_signature, rustscape_signatures, rustscape_signatures_argument,
+    rustscape_signatures_get, rustscape_signatures_release,
+};
+use crate::model::{
+    Prepared, rustscape_compiled, rustscape_compiled_functions, rustscape_compiled_release,
+};
 use crate::object::{Opaque, add, find};
 use crate::simulation::{
     Run, rustscape_simulation, rustscape_simulation_release, rustscape_simulation_run,
@@ -79,6 +86,37 @@ fn a_panic_makes_only_its_object_unusable() {
     assert_eq!(run(sound), rustscape_status::Ok, "{}", last_text());
     assert!((value(sound, c"x") - 2.0).abs() < 1e-6);
     assert_eq!((release(broken), release(sound)), (rustscape_status::Ok, rustscape_status::Ok));
+}
+
+#[test]
+fn functions_of_the_program_are_described() {
+    let compiled = add::<rustscape_compiled>(Prepared::new(growing()));
+    let compiled: *mut rustscape_compiled = ptr::without_provenance_mut(compiled);
+    let mut list: *mut rustscape_signatures = ptr::null_mut();
+    let status = rustscape_compiled_functions(In::test(compiled), Made::test(&raw mut list));
+    assert_eq!(status, rustscape_status::Ok);
+    // SAFETY: the struct has only numbers and pointers.
+    let mut own: rustscape_signature = unsafe { std::mem::zeroed() };
+    own.size = size_of::<rustscape_signature>();
+    let status = rustscape_signatures_get(In::test(list), 0, RecordOut::test(&raw mut own));
+    assert_eq!(status, rustscape_status::Ok, "{}", last_text());
+    assert_eq!((own.name.get("name").unwrap(), own.argument_count), ("law", 1));
+    assert_eq!(own.result.get("result").unwrap(), "1");
+    let argument = |position| {
+        let mut unit = Text::NONE;
+        let status = rustscape_signatures_argument(
+            In::test(list),
+            0,
+            position,
+            OutText::test(&raw mut unit),
+        );
+        (status, unit)
+    };
+    let (status, unit) = argument(0);
+    assert_eq!((status, unit.get("unit").unwrap()), (rustscape_status::Ok, "s"));
+    assert_eq!(argument(1).0, rustscape_status::InvalidArgument);
+    assert_eq!(rustscape_signatures_release(Give::test(list)), rustscape_status::Ok);
+    assert_eq!(rustscape_compiled_release(Give::test(compiled)), rustscape_status::Ok);
 }
 
 /// Something that can be shared.
@@ -191,6 +229,34 @@ fn equations_call_functions_of_c() {
     assert_eq!(released(), 3);
 }
 
+extern "C" fn fails(_: *mut c_void, _: *const f64, _: usize, _: *mut f64) -> i32 {
+    rustscape_callback_error(Text::of(c"broken"), ptr::null_mut(), Some(misused));
+    1
+}
+
+extern "C" fn misused(_: *mut c_void) {
+    assert_eq!(release(ptr::without_provenance_mut(3)), rustscape_status::InvalidArgument);
+}
+
+#[test]
+fn errors_of_a_release_function_do_not_hide_the_last_error() {
+    let handle = hand_over(growing().simulate(&Options::until(2.0)).unwrap());
+    let user = ptr::null_mut();
+    let status = rustscape_simulation_set_function(
+        In::test(handle),
+        Text::of(c"law"),
+        Some(fails),
+        user,
+        None,
+    );
+    assert_eq!(status, rustscape_status::Ok);
+    assert_eq!(run(handle), rustscape_status::Error);
+    // The next error takes the place of this one, whose object is released.
+    assert_eq!(run(ptr::null_mut()), rustscape_status::InvalidArgument);
+    assert!(last_text().contains("the pointer is null"), "{}", last_text());
+    assert_eq!(release(handle), rustscape_status::Ok);
+}
+
 /// A struct that has grown by `more` after version 1.0.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -213,13 +279,13 @@ struct New {
     newest: f64,
 }
 
-// SAFETY: every pattern of bits is allowed, and the size comes first.
-unsafe impl Record for Grown {
-    const FIRST: usize = size_of::<Old>();
+records! {
+    Grown { .. first .. more }
 }
 
 #[test]
 fn programs_of_other_versions_are_understood() {
+    assert_eq!(Grown::FIRST, size_of::<Old>());
     let read = |pointer: *const Grown| RecordIn::test(pointer).get("options");
     let old = [Old { size: size_of::<Old>(), first: 1.0 }, Old { size: 9, first: 9.0 }];
     let seen = read(old.as_ptr().cast()).unwrap();

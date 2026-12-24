@@ -65,6 +65,7 @@ level [m]: 0.000 0.487 0.736 0.865
 - A later object keeps what it needs of an earlier one. That is why the project and the model above can disappear.
 - A `Column` gives the numbers of the results without a copy, in SI units, and keeps them alive. `results.values("level", "mm")` copies and converts.
 - An empty text as unit stands for the SI unit.
+- Values that are not known are missing `std::optional`s, which the header finds by NaN. Do not compile it with `-ffast-math` or `-ffinite-math-only`, with which a compiler may assume that there is no NaN and no infinity.
 
 ## Errors and exceptions
 

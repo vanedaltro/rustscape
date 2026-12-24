@@ -87,9 +87,10 @@ thread_local! {
 }
 
 fn remember(problem: Option<Arc<Problem>>) {
-    let old = LAST.try_with(|last| last.replace(problem));
-    // Only now, because this can call a function of the program that fails.
-    drop(old);
+    // Forgetting the old one can call a function of the program, which can fail
+    // and leave an error too. The new one must be the last.
+    drop(LAST.try_with(RefCell::take));
+    drop(LAST.try_with(|last| last.replace(problem)));
 }
 
 /// Runs the body of an exported function: an error becomes the last one of this

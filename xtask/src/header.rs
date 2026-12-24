@@ -35,6 +35,10 @@ const MODULES: [&str; 18] = [
     "object",
 ];
 
+/// The numbers of the binary interface.
+const MAJOR: &str = "RUSTSCAPE_ABI_MAJOR";
+const MINOR: &str = "RUSTSCAPE_ABI_MINOR";
+
 /// Modules that may contain `unsafe` code.
 const UNSAFE: [&str; 2] = ["foreign", "callback"];
 
@@ -109,7 +113,11 @@ pub fn check() -> Outcome<()> {
     let old: Vec<String> = old.lines().map(str::to_owned).collect();
     let breaks = breaks(&old, &output.listing);
     if breaks.is_empty() {
-        return Ok(());
+        return if hides_additions(&old, &output.listing) {
+            Err(format!("the interface has more than the last release; raise `{MINOR}`"))
+        } else {
+            Ok(())
+        };
     }
     Err(format!(
         "programs that use the last release would not work with this library. Undo this, or \
@@ -214,7 +222,7 @@ fn add_item(output: &mut Output, item: &Item) -> Outcome<()> {
         Item::Const(own) => {
             let (name, value) = (&own.ident, number(&own.expr)?);
             let _ = write!(output.body, "\n{}#define {name} {value}\n", comment(&own.attrs, "")?);
-            if name == "RUSTSCAPE_ABI_MAJOR" {
+            if name == MAJOR || name == MINOR {
                 output.listing.push(format!("{name} {value}"));
             }
         }
@@ -431,9 +439,7 @@ fn c_type(own: &Type) -> Outcome<String> {
 /// What would stop programs that were made with an old interface. New items and
 /// new fields at the end of structs with a size do not.
 fn breaks(old: &[String], new: &[String]) -> Vec<String> {
-    let major =
-        |list: &[String]| list.iter().find(|line| line.starts_with("RUSTSCAPE_ABI_MAJOR")).cloned();
-    if major(old) != major(new) {
+    if line_of(old, MAJOR) != line_of(new, MAJOR) {
         // Another number promises nothing.
         return Vec::new();
     }
@@ -443,12 +449,24 @@ fn breaks(old: &[String], new: &[String]) -> Vec<String> {
         };
         new.iter().any(|own| own == *line || is_longer(own))
     };
-    old.iter().filter(|line| !is_kept(line)).map(|line| format!("- {line}")).collect()
+    let lines = old.iter().filter(|line| !line.starts_with(MINOR));
+    lines.filter(|line| !is_kept(line)).map(|line| format!("- {line}")).collect()
+}
+
+fn line_of<'a>(list: &'a [String], name: &str) -> Option<&'a String> {
+    list.iter().find(|line| line.starts_with(name))
+}
+
+/// Whether something is new although the numbers are those of the last release.
+/// Programs that use it could not notice that a library is too old.
+fn hides_additions(old: &[String], new: &[String]) -> bool {
+    let is_same = |name| line_of(old, name) == line_of(new, name);
+    is_same(MAJOR) && is_same(MINOR) && new.iter().any(|line| !old.contains(line))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Output, add, breaks};
+    use super::{Output, add, breaks, hides_additions};
 
     const SOURCE: &str = r#"
 //! Things.
@@ -529,6 +547,20 @@ fn helper() {}
             assert_ne!(source, SOURCE);
             assert!(add(&mut Output::default(), &source).is_err(), "{old}");
         }
+    }
+
+    #[test]
+    fn additions_need_another_number() {
+        let list = |own: &[&str]| own.iter().map(|line| (*line).to_owned()).collect::<Vec<_>>();
+        let old = list(&["RUSTSCAPE_ABI_MAJOR 1", "RUSTSCAPE_ABI_MINOR 0", "void a(void);"]);
+        let same = list(&["RUSTSCAPE_ABI_MAJOR 1", "RUSTSCAPE_ABI_MINOR 0", "void a(void);", "b"]);
+        let next = list(&["RUSTSCAPE_ABI_MAJOR 1", "RUSTSCAPE_ABI_MINOR 1", "void a(void);", "b"]);
+        assert!(!hides_additions(&old, &old));
+        assert!(hides_additions(&old, &same));
+        assert!(!hides_additions(&old, &next));
+        assert_eq!(breaks(&old, &next), [""; 0]);
+        // Nothing was released yet.
+        assert!(!hides_additions(&[], &same));
     }
 
     #[test]

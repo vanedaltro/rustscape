@@ -1500,8 +1500,8 @@ rustscape_status rustscape_state_space_release(rustscape_state_space *space);
  * factor, with about `per_decade` of them for each factor of ten.
  *
  * `frequencies` has room for `capacity` numbers, and `count` gets how many
- * there are, which is 0 if the range makes no sense. If `frequencies` is null,
- * only `count` is written.
+ * there are, which is 0 if the range makes no sense or there would be more than
+ * ten million. If `frequencies` is null, only `count` is written.
  */
 rustscape_status rustscape_logarithmic(
     double from,
