@@ -248,8 +248,8 @@ pub extern "C" fn rustscape_state_space_release(
 /// factor, with about `per_decade` of them for each factor of ten.
 ///
 /// `frequencies` has room for `capacity` numbers, and `count` gets how many
-/// there are, which is 0 if the range makes no sense or there would be more than
-/// ten million. If `frequencies` is null, only `count` is written.
+/// there are. If `frequencies` is null, only `count` is written. Fails if the
+/// range makes no sense or there would be more than ten million.
 #[unsafe(no_mangle)]
 pub extern "C" fn rustscape_logarithmic(
     from: f64,
@@ -260,7 +260,7 @@ pub extern "C" fn rustscape_logarithmic(
     count: Out<usize>,
 ) -> rustscape_status {
     call(|| {
-        let list = rustscape::analysis::logarithmic(from, to, per_decade);
+        let list = rustscape::session::logarithmic(from, to, per_decade)?;
         frequencies.fill(capacity, &count, &list)
     })
 }

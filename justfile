@@ -134,6 +134,20 @@ header:
 c-test:
     cargo xtask c test
 
+# Test the Lua module with Lua 5.4 or LuaJIT, for example `just lua luajit`, and compare its numbers with Rust
+[group('check')]
+lua interpreter="lua" $LUA_CPATH=("target/lua/" + file_name(interpreter) + "/?." + if os() == "windows" { "dll" } else { "so" }): scenario
+    {{ interpreter }} crates/rustscape-lua/build.lua target/lua/{{ file_name(interpreter) }} test
+    {{ interpreter }} crates/rustscape-lua/tests/run.lua
+    {{ interpreter }} crates/rustscape-lua/examples/scenario.lua target/scenario/{{ file_name(interpreter) }}.txt
+    cargo xtask scenario target/scenario/rust.txt target/scenario/{{ file_name(interpreter) }}.txt
+
+# Run the lints on the Lua module, which the other recipes leave empty
+[group('check')]
+lua-lint:
+    cargo clippy --package rustscape-lua --all-targets --features lua54 --locked -- -D warnings
+    cargo clippy --package rustscape-lua --all-targets --features luajit --locked -- -D warnings
+
 # Build the documentation and open it
 [group('check')]
 doc:

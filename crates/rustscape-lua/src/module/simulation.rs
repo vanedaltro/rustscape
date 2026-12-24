@@ -1,0 +1,275 @@
+//! Simulations and snapshots.
+
+use mlua::{AnyUserData, IntoLua, Lua, Table, Value};
+use rustscape::session::{
+    HostFunction, InputFunction, OperatingPoint, Options, Simulation, Snapshot, method,
+};
+use rustscape::solver::{Cancel, Progress};
+
+use super::arguments::{Arguments, Given};
+use super::call::Callback;
+use super::failure::{Answer, messages, wrong};
+use super::object::{Class, Methods, Object, create};
+use super::study;
+use super::tables::{energy, equations, quantities, record, summary};
+
+/// Where a Lua object keeps the functions that supply inputs, by name.
+const INPUTS: usize = 1;
+/// The same for functions that the equations call.
+const EQUATIONS: usize = 2;
+
+/// A simulation. Its functions of the program are kept in Lua, so that Lua
+/// sees when nothing else uses them.
+pub struct Running(pub Simulation);
+
+impl Running {
+    pub fn new(simulation: Simulation) -> Self {
+        Self(simulation)
+    }
+}
+
+fn kept(lua: &Lua, data: &AnyUserData, place: usize) -> mlua::Result<Table> {
+    data.nth_user_value::<Option<Table>>(place)?.map_or_else(
+        || {
+            let table = lua.create_table()?;
+            data.set_nth_user_value(place, &table)?;
+            Ok(table)
+        },
+        Ok,
+    )
+}
+
+/// Lets another object keep the same functions.
+fn keep_too(lua: &Lua, from: &AnyUserData, to: &AnyUserData, place: usize) -> mlua::Result<()> {
+    let copy = lua.create_table()?;
+    kept(lua, from, place)?.for_each(|name: Value, own: Value| copy.raw_set(name, own))?;
+    to.set_nth_user_value(place, copy)
+}
+
+/// Whether functions of the program take part in the runs of a simulation.
+pub fn has_functions(lua: &Lua, data: &AnyUserData) -> mlua::Result<bool> {
+    Ok(!kept(lua, data, INPUTS)?.is_empty() || !kept(lua, data, EQUATIONS)?.is_empty())
+}
+
+/// The names of the fields of [`Options`].
+const OPTIONS: [&str; 12] = [
+    "stop",
+    "rtol",
+    "atol",
+    "method",
+    "max_step",
+    "record",
+    "without",
+    "interval",
+    "events",
+    "conserve_impulses",
+    "energy",
+    "memory_limit",
+];
+
+/// Reads the options of a run.
+pub fn options(arguments: &mut Arguments) -> Answer<Options> {
+    let given = arguments.options(&OPTIONS)?;
+    let mut own = Options::default();
+    given.read("stop", &mut own.stop, Given::number)?;
+    given.read("rtol", &mut own.rtol, Given::number)?;
+    given.read("atol", &mut own.atol, Given::number)?;
+    given.read("method", &mut own.method, |given| Ok(method(&given.text()?)?))?;
+    given.read("max_step", &mut own.max_step, |given| given.number().map(Some))?;
+    given.read("record", &mut own.record, Given::texts)?;
+    given.read("without", &mut own.without, Given::texts)?;
+    given.read("interval", &mut own.interval, |given| given.number().map(Some))?;
+    given.read("events", &mut own.events, Given::boolean)?;
+    given.read("conserve_impulses", &mut own.conserve_impulses, Given::boolean)?;
+    given.read("energy", &mut own.energy, Given::boolean)?;
+    given.read("memory_limit", &mut own.memory_limit, |given| given.count().map(Some))?;
+    Ok(own)
+}
+
+/// How advancing ended.
+fn ending(progress: Progress) -> &'static str {
+    match progress {
+        Progress::Reached => "reached",
+        Progress::Cancelled => "cancelled",
+    }
+}
+
+impl Class for Running {
+    const NAME: &'static str = "simulation";
+
+    fn describe(&self) -> String {
+        format!("of `{}` at {} s", self.0.model().name(), self.0.time())
+    }
+
+    fn add_methods(methods: &Methods<Self>) -> mlua::Result<()> {
+        add_inputs(methods)?;
+        add_running(methods)?;
+        add_found(methods)?;
+        add_analyses(methods)
+    }
+}
+
+fn add_inputs(methods: &Methods<Running>) -> mlua::Result<()> {
+    methods.object("set", 3, |lua, object, arguments| {
+        let name = arguments.next("name").text()?;
+        let (value, unit) = (arguments.next("value").number()?, arguments.unit()?);
+        object.change(|own| Ok(own.0.set(&name, value, unit.as_deref())?))?;
+        // The value takes the place of a function.
+        Ok(kept(lua, &object.data, INPUTS)?.raw_set(name, Value::Nil)?)
+    })?;
+    methods.object("set_ramp", 4, |lua, object, arguments| {
+        let name = arguments.next("name").text()?;
+        let (value, rate) = (arguments.next("value").number()?, arguments.next("rate").number()?);
+        let unit = arguments.unit()?;
+        object.change(|own| Ok(own.0.set_ramp(&name, value, rate, unit.as_deref())?))?;
+        Ok(kept(lua, &object.data, INPUTS)?.raw_set(name, Value::Nil)?)
+    })?;
+    methods.object("set_input_function", 3, |lua, object, arguments| {
+        let name = arguments.next("name").text()?;
+        let function = arguments.next("function").function()?;
+        let callback = Callback::new(lua, &function)?;
+        let mut own = InputFunction::new(move |time: f64| callback.number(time));
+        let given = arguments.options(&["every", "continuous", "rate", "unit"])?;
+        let every = given.get("every").map(Given::number).transpose()?;
+        let mut continuous = false;
+        given.read("continuous", &mut continuous, Given::boolean)?;
+        match (every, continuous) {
+            (Some(_), true) => {
+                let text = "an input function is either sampled with `every` or `continuous`";
+                return Err(wrong(text).into());
+            }
+            (Some(every), false) => own = own.every(every),
+            (None, true) => own = own.continuous(),
+            (None, false) => {}
+        }
+        let rate = given.get("rate").map(Given::function).transpose()?;
+        if let Some(rate) = &rate {
+            let callback = Callback::new(lua, rate)?;
+            own = own.with_rate(move |time: f64| callback.number(time));
+        }
+        if let Some(unit) = given.get("unit") {
+            own = own.in_unit(unit.text()?);
+        }
+        object.change(|run| Ok(run.0.set_input_function(&name, own)?))?;
+        let both = lua.create_table()?;
+        both.raw_set("value", function)?;
+        both.raw_set("rate", rate)?;
+        Ok(kept(lua, &object.data, INPUTS)?.raw_set(name, both)?)
+    })?;
+    methods.object("set_function", 2, |lua, object, arguments| {
+        let name = arguments.next("name").text()?;
+        let function = arguments.next("function").function()?;
+        let callback = Callback::new(lua, &function)?;
+        let own = HostFunction::new(move |given: &[f64]| {
+            callback.number(mlua::Variadic::from_iter(given.iter().copied()))
+        });
+        object.change(|run| Ok(run.0.set_function(&name, own)?))?;
+        Ok(kept(lua, &object.data, EQUATIONS)?.raw_set(name, function)?)
+    })
+}
+
+fn add_running(methods: &Methods<Running>) -> mlua::Result<()> {
+    methods.change("start", 0, |_, own, _| Ok(own.0.start()?))?;
+    methods.change("advance_to", 1, |_, own, arguments| {
+        Ok(ending(own.0.advance_to(arguments.next("time").number()?)?))
+    })?;
+    methods.change("advance_by", 1, |_, own, arguments| {
+        Ok(ending(own.0.advance_by(arguments.next("time").number()?)?))
+    })?;
+    methods.change("run", 0, |_, own, _| Ok(ending(own.0.run()?)))?;
+    methods.read("time", 0, |_, own, _| Ok(own.0.time()))?;
+    methods.read("is_started", 0, |_, own, _| Ok(own.0.is_started()))?;
+    methods.read("canceller", 0, |lua, own, _| create(lua, Canceller(own.0.canceller())))?;
+    methods.object("snapshot", 0, |lua, object, _| {
+        let made = create(lua, object.read(|own| Ok(own.0.snapshot()))?)?;
+        keep_too(lua, &object.data, &made, INPUTS)?;
+        Ok(made)
+    })?;
+    methods.object("restore", 1, |lua, object, arguments| {
+        let snapshot: Object<Snapshot> = arguments.next("snapshot").object()?;
+        let result = object.change(|run| Ok(run.0.restore(&*snapshot.value()?)?));
+        if result.is_ok() {
+            keep_too(lua, &snapshot.data, &object.data, INPUTS)?;
+        } else {
+            // It may have taken over some of the functions. No input has an
+            // empty name.
+            let own = kept(lua, &snapshot.data, INPUTS)?;
+            if !own.is_empty() {
+                kept(lua, &object.data, INPUTS)?.raw_set("", own)?;
+            }
+        }
+        result
+    })
+}
+
+fn add_found(methods: &Methods<Running>) -> mlua::Result<()> {
+    methods.read("value", 2, |_, own, arguments| {
+        let (name, unit) = (arguments.next("name").text()?, arguments.unit()?);
+        Ok(own.0.value(&name, unit.as_deref())?)
+    })?;
+    methods.read("results", 0, |lua, own, _| create(lua, own.0.results()))?;
+    methods.read("energy", 0, |lua, own, _| Ok(energy(lua, &own.0.energy()?)?))?;
+    methods.read("summary", 0, |lua, own, _| Ok(summary(lua, &own.0.summary())?))?;
+    methods.read("warnings", 0, |lua, own, _| Ok(messages(lua, &own.0.warnings())?))
+}
+
+fn add_analyses(methods: &Methods<Running>) -> mlua::Result<()> {
+    methods.object("operating_point", 0, |lua, object, _| {
+        point(lua, object, object.read(|own| Ok(own.0.operating_point()?))?)
+    })?;
+    methods.object("trim", 1, |lua, object, arguments| {
+        let request = study::trim(&arguments.next("request"))?;
+        point(lua, object, object.read(|own| Ok(own.0.trim(&request)?))?)
+    })?;
+    methods.read("linearise", 2, |lua, own, arguments| {
+        let (inputs, outputs) =
+            (arguments.next("inputs").texts()?, arguments.next("outputs").texts()?);
+        create(lua, own.0.linearise(&study::names(&inputs), &study::names(&outputs))?)
+    })?;
+    methods.object("sweep", 3, study::sweep)?;
+    methods.read("sensitivities", 3, study::sensitivities)?;
+    methods.read("fit", 3, study::fit)
+}
+
+/// An operating point, whose simulation uses the same functions.
+fn point(lua: &Lua, object: &Object<Running>, own: OperatingPoint) -> Answer<Table> {
+    let simulation = create(lua, Running::new(own.simulation))?;
+    keep_too(lua, &object.data, &simulation, INPUTS)?;
+    keep_too(lua, &object.data, &simulation, EQUATIONS)?;
+    Ok(record!(lua, {
+        simulation: simulation.into_lua(lua)?,
+        satisfied: own.satisfied,
+        equations: equations(lua, own.equations)?,
+        rates: quantities(lua, own.rates)?,
+    })?)
+}
+
+impl Class for Snapshot {
+    const NAME: &'static str = "snapshot";
+
+    fn describe(&self) -> String {
+        "of a simulation".into()
+    }
+
+    fn add_methods(_: &Methods<Self>) -> mlua::Result<()> {
+        Ok(())
+    }
+}
+
+/// Stops a run, for example from a function that the run calls.
+pub struct Canceller(Cancel);
+
+impl Class for Canceller {
+    const NAME: &'static str = "canceller";
+
+    fn describe(&self) -> String {
+        "of a simulation".into()
+    }
+
+    fn add_methods(methods: &Methods<Self>) -> mlua::Result<()> {
+        methods.read("cancel", 0, |_, own, _| {
+            own.0.cancel();
+            Ok(())
+        })
+    }
+}

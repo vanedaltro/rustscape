@@ -1,3 +1,7 @@
+# Dependencies behind features count too, such as those of the Lua module.
+[graph]
+all-features = true
+
 # Published licence allow-list. Every entry is compatible with distributing
 # rustscape under MIT. Adding one needs a reason in the pull request.
 [licenses]

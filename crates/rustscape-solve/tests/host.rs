@@ -290,9 +290,15 @@ fn too_many_samples_are_refused() {
     run.set_input_function("u", sampled(0.5, |_| 1.0)).unwrap();
     run.record(&["y"], Sampling::Every(1e-300)).unwrap();
     assert_eq!(code(run.advance(1.0).unwrap_err()).as_deref(), Some("invalid-setting"));
+    // The same for a function that is given in the middle of a run.
+    run.record(&["y"], Sampling::Every(0.1)).unwrap();
+    run.advance(0.5).unwrap();
+    run.set_input_function("u", sampled(1e-18, |_| 1.0)).unwrap();
+    assert_eq!(code(run.advance(1.0).unwrap_err()).as_deref(), Some("invalid-setting"));
+    run.set_input_function("u", sampled(0.5, |_| 1.0)).unwrap();
     // A short interval is fine for a short time, and the run can go on.
     run.record(&["y"], Sampling::Every(1e-10)).unwrap();
-    run.advance(1e-8).unwrap();
+    run.advance(0.5 + 1e-8).unwrap();
     assert_eq!(run.trace().times.len(), 101);
 }
 

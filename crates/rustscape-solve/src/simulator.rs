@@ -1025,7 +1025,8 @@ impl Simulator {
             refuse(interval, "recording")?;
         }
         let mut inputs = self.input_intervals();
-        inputs.try_for_each(|(name, interval)| refuse(interval, &format!("asking for `{name}`")))?;
+        inputs
+            .try_for_each(|(name, interval)| refuse(interval, &format!("asking for `{name}`")))?;
         let longest = self.settings.fixed_step.or(self.settings.max_step);
         if longest.is_some_and(|step| (to - self.state.time) / step > MOST_STEPS) {
             let text = format!("more than {MOST_STEPS:e} steps would be needed until {to:?} s");

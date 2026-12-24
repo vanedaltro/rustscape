@@ -381,6 +381,7 @@ void points_and_linear_models() {
   CLOSE(response.phase[1], -45.0, 1e-9);
   CLOSE(response.gain_db[1], 20.0 * std::log10(drain / std::sqrt(2.0)), 1e-9);
   CHECK(linear.warnings().empty() && logarithmic(1.0, 100.0, 2).size() == 5);
+  FAILS("invalid-argument", static_cast<void>(logarithmic(1.0, 1e300, 4000000000u)));
 }
 
 void sweeps() {

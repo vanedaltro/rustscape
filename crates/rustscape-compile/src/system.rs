@@ -46,18 +46,17 @@ struct Analysis {
     index: Index,
     eliminated: Vec<(SymbolId, ExprId)>,
     notes: Vec<Diagnostic>,
+    /// Systems for the choices of states used so far.
+    systems: Mutex<BTreeMap<Selection, Known>>,
 }
 
-/// Systems of one mode for the choices of states used so far.
-type Systems = Mutex<BTreeMap<Selection, Arc<System>>>;
-
-/// What a compiled model keeps of a mode. It alone owns the list of systems:
-/// if each of them did too, their memory would never be freed.
-#[derive(Debug, Clone)]
-pub(crate) struct Analysed {
-    /// The system to begin with.
-    pub first: Arc<System>,
-    _all: Arc<Systems>,
+/// A system that was built before. Its analysis knows it only weakly, because
+/// the system owns the analysis.
+#[derive(Debug)]
+struct Known {
+    content: Arc<Content>,
+    /// The same object as long as anything uses it.
+    system: Weak<System>,
 }
 
 /// The equations of a model in one mode, ordered for solving.
@@ -68,8 +67,12 @@ pub(crate) struct Analysed {
 #[derive(Clone)]
 pub struct System {
     analysis: Arc<Analysis>,
-    /// All systems of the mode, as long as the compiled model exists.
-    others: Weak<Systems>,
+    content: Arc<Content>,
+}
+
+/// What depends on the choice of states.
+#[derive(Debug)]
+struct Content {
     selection: Selection,
     graph: Graph,
     states: Vec<State>,
@@ -85,12 +88,13 @@ pub struct System {
 /// blocks.
 impl PartialEq for System {
     fn eq(&self, other: &Self) -> bool {
-        self.selection == other.selection
-            && self.graph == other.graph
-            && self.states == other.states
-            && self.equations == other.equations
-            && self.blocks == other.blocks
-            && self.constraints == other.constraints
+        let (own, foreign) = (&self.content, &other.content);
+        own.selection == foreign.selection
+            && own.graph == foreign.graph
+            && own.states == foreign.states
+            && own.equations == foreign.equations
+            && own.blocks == foreign.blocks
+            && own.constraints == foreign.constraints
             && self.eliminated() == other.eliminated()
             && self.analysis.symbols == other.analysis.symbols
             && self.analysis.notes == other.analysis.notes
@@ -102,7 +106,7 @@ impl fmt::Debug for System {
         f.debug_struct("System")
             .field("model", &self.analysis.base.model.name)
             .field("states", &self.state_names())
-            .field("blocks", &self.blocks.len())
+            .field("blocks", &self.content.blocks.len())
             .finish_non_exhaustive()
     }
 }
@@ -203,7 +207,7 @@ pub(crate) fn analyse(
     mut graph: Graph,
     equations: &[Scalar],
     settings: Settings,
-) -> Result<Analysed, Vec<Diagnostic>> {
+) -> Result<Arc<System>, Vec<Diagnostic>> {
     let mut symbols = base.symbols.clone();
     let model = &base.model;
     let flows = flows(model, &graph, &symbols, equations);
@@ -293,10 +297,10 @@ pub(crate) fn analyse(
         index,
         eliminated: reduced.eliminated,
         notes: without_repeats(notes),
+        systems: Mutex::new(BTreeMap::new()),
     });
-    let all = Arc::new(Systems::default());
-    if let Some(first) = first_system(&analysis, &Arc::downgrade(&all), &keep, &parameters) {
-        return Ok(Analysed { first: first?, _all: all });
+    if let Some(system) = first_system(&analysis, &keep, &parameters) {
+        return system;
     }
     let rows: Vec<Scalar> =
         analysis.index.equations.iter().filter(|e| e.next.is_some()).map(|e| e.scalar).collect();
@@ -317,7 +321,6 @@ fn without_repeats(notes: Vec<Diagnostic>) -> Vec<Diagnostic> {
 /// between states depend on each other everywhere.
 fn first_system(
     analysis: &Arc<Analysis>,
-    others: &Weak<Systems>,
     keep: &[u8],
     parameters: &[f64],
 ) -> Option<Result<Arc<System>, Vec<Diagnostic>>> {
@@ -331,34 +334,28 @@ fn first_system(
     let values = generic_point(&analysis.symbols, &size);
     let point = Typical(Point { time: 0.1, symbols: &values, parameters, host: None });
     let choice = analysis.index.choose(&analysis.graph, &analysis.symbols, &point, &weight, 1e-12);
-    choice.map(|(dummies, _)| analysis.system(Selection::Dummies(dummies), others))
+    choice.map(|(dummies, _)| analysis.system(Selection::Dummies(dummies)))
 }
 
 impl Analysis {
     /// The system for a choice of states, built on first use.
-    fn system(
-        self: &Arc<Self>,
-        selection: Selection,
-        others: &Weak<Systems>,
-    ) -> Result<Arc<System>, Vec<Diagnostic>> {
-        let Some(all) = others.upgrade() else {
-            // The compiled model is gone, so nothing would keep the system.
-            return self.build(selection, others).map(Arc::new);
-        };
-        let mut systems = all.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(system) = systems.get(&selection) {
-            return Ok(Arc::clone(system));
+    fn system(self: &Arc<Self>, selection: Selection) -> Result<Arc<System>, Vec<Diagnostic>> {
+        let mut systems = self.systems.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = systems.get(&selection);
+        if let Some(system) = known.and_then(|known| known.system.upgrade()) {
+            return Ok(system);
         }
-        let system = Arc::new(self.build(selection.clone(), others)?);
-        systems.insert(selection, Arc::clone(&system));
+        let content = match known {
+            Some(known) => Arc::clone(&known.content),
+            None => Arc::new(self.build(selection.clone())?),
+        };
+        let system = System { analysis: Arc::clone(self), content: Arc::clone(&content) };
+        let system = Arc::new(system);
+        systems.insert(selection, Known { content, system: Arc::downgrade(&system) });
         Ok(system)
     }
 
-    fn build(
-        self: &Arc<Self>,
-        selection: Selection,
-        others: &Weak<Systems>,
-    ) -> Result<System, Vec<Diagnostic>> {
+    fn build(&self, selection: Selection) -> Result<Content, Vec<Diagnostic>> {
         let symbols = &self.symbols;
         let mut states = Vec::new();
         let mut unknowns = Vec::new();
@@ -419,9 +416,7 @@ impl Analysis {
             blocks.push(block.into_block(&mut graph, self.settings.tearing));
         }
         let residual = |e: &usize| all[*e].scalar.residual;
-        Ok(System {
-            analysis: Arc::clone(self),
-            others: Weak::clone(others),
+        Ok(Content {
             selection,
             graph,
             states,
@@ -438,7 +433,7 @@ impl System {
     /// The graph that holds all expressions of this system.
     #[must_use]
     pub fn graph(&self) -> &Graph {
-        &self.graph
+        &self.content.graph
     }
 
     /// Number of symbols; tables for [`Point::symbols`] have this length.
@@ -479,21 +474,21 @@ impl System {
     /// The quantities to integrate.
     #[must_use]
     pub fn states(&self) -> &[State] {
-        &self.states
+        &self.content.states
     }
 
     /// The quantities to solve for once the states are known; as many as there
     /// are equations.
     #[must_use]
     pub fn unknowns(&self) -> &[SymbolId] {
-        &self.unknowns
+        &self.content.unknowns
     }
 
     /// The model equation behind one of [`System::equations`], or `None` if
     /// the compiler added it.
     #[must_use]
     pub fn source(&self, equation: usize) -> Option<&Equation> {
-        self.sources[equation].map(|source| &self.analysis.base.model.equations[source])
+        self.content.sources[equation].map(|source| &self.analysis.base.model.equations[source])
     }
 
     /// Whether states may have to be chosen again while the model runs.
@@ -506,7 +501,7 @@ impl System {
     /// the graph of this system, in terms of its states and unknowns.
     #[must_use]
     pub fn express(&self, roots: &[ExprId]) -> (Graph, Vec<ExprId>) {
-        let mut graph = self.graph.clone();
+        let mut graph = self.content.graph.clone();
         let eliminated: HashMap<SymbolId, ExprId> = self.eliminated().iter().copied().collect();
         let roots = graph.rewrite_from(&self.analysis.base.graph, roots, |graph, op, _| {
             SymbolId::of(op)
@@ -517,26 +512,26 @@ impl System {
     }
 
     fn state_names(&self) -> Vec<String> {
-        self.states.iter().map(|state| self.name(state.symbol)).collect()
+        self.content.states.iter().map(|state| self.name(state.symbol)).collect()
     }
 
     /// All equations as residuals, including differentiated ones.
     #[must_use]
     pub fn equations(&self) -> &[ExprId] {
-        &self.equations
+        &self.content.equations
     }
 
     /// Groups of unknowns in the order in which they can be solved.
     #[must_use]
     pub fn blocks(&self) -> &[Block] {
-        &self.blocks
+        &self.content.blocks
     }
 
     /// Residuals that must be brought back to zero after each step. Empty
     /// unless the states were chosen by [`Selection::Projection`].
     #[must_use]
     pub fn constraints(&self) -> &[ExprId] {
-        &self.constraints
+        &self.content.constraints
     }
 
     /// Unknowns removed by simplification and how to compute them.
@@ -548,7 +543,7 @@ impl System {
     /// How the states were chosen.
     #[must_use]
     pub fn selection(&self) -> &Selection {
-        &self.selection
+        &self.content.selection
     }
 
     /// Things the user should know, such as flows that were shared.
@@ -569,7 +564,7 @@ impl System {
         let size = |id: SymbolId| nominal(&analysis.base, symbols, id);
         let tolerance = analysis.settings.pivot_tolerance;
         let best = index.choose(graph, symbols, point, &size, tolerance);
-        let wanted = match (&self.selection, best) {
+        let wanted = match (&self.content.selection, best) {
             (Selection::Projection, None) => return Ok(None),
             (_, None) => Selection::Projection,
             // Leave the singular region properly before trusting pivots again.
@@ -585,7 +580,7 @@ impl System {
                 Selection::Dummies(dummies)
             }
         };
-        analysis.system(wanted, &self.others).map(Some)
+        analysis.system(wanted).map(Some)
     }
 
     /// Describes the size of the system and where each part comes from.
@@ -619,8 +614,9 @@ impl System {
         Statistics {
             variables: (0..self.symbol_count()).map(SymbolId::new).filter(own).map(entry).collect(),
             equations: base.equations.iter().filter_map(equation).collect(),
-            states: self.states.iter().map(|state| entry(state.symbol)).collect(),
+            states: self.content.states.iter().map(|state| entry(state.symbol)).collect(),
             loops: self
+                .content
                 .blocks
                 .iter()
                 .filter(|block| block.unknowns.len() > 1)

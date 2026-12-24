@@ -601,6 +601,26 @@ fn structural_parameters_cannot_be_adjustable() {
 }
 
 #[test]
+fn systems_are_shared_while_used_and_released_afterwards() {
+    let mut sim = Simulation::new(&pendulum(), &Options::default(), &[("x", 1.0), ("y", 0.0)]);
+    let mut used = vec![Arc::clone(&sim.system)];
+    for _ in 0..2000 {
+        sim.step(0.01);
+        if !used.iter().any(|own| Arc::ptr_eq(own, &sim.system)) {
+            used.push(Arc::clone(&sim.system));
+        }
+    }
+    // It returns to the same few objects, one for each choice of states.
+    assert!(sim.reselections > 5, "{}", sim.reselections);
+    assert!((2..=3).contains(&used.len()), "{}", used.len());
+    let watched: Vec<_> = used.iter().map(Arc::downgrade).collect();
+    drop((used, sim));
+    for system in watched {
+        assert!(system.upgrade().is_none(), "a system is still in memory");
+    }
+}
+
+#[test]
 fn compiling_twice_gives_the_same_system() {
     let models = [mesh(true), pendulum()];
     for model in &models {

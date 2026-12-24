@@ -1033,7 +1033,8 @@ class Linear {
 };
 
 /// Frequencies in Hz that grow by a constant factor, with about `per_decade` of
-/// them for each factor of ten.
+/// them for each factor of ten. Throws if the range makes no sense or there
+/// would be more than ten million.
 inline std::vector<double> logarithmic(double from, double to, std::uint32_t per_decade) {
   return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
     return rustscape_logarithmic(from, to, per_decade, list, capacity, count);
