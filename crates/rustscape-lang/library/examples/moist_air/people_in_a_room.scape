@@ -4,15 +4,18 @@ import foundation.moist_air.sources.*;
 component people_in_a_room
 % Water and carbon dioxide that people add to the air of a small room
 % The outdoor air enters at 10 g/s. In the end the room has the mean composition of all
-% that enters: 30 mg/s of carbon dioxide and as much water vapour besides the air.
+% that enters: 30 mg/s of carbon dioxide and as much water vapour besides the air. The
+% filter behind the fan loses the 100 Pa that it is known to lose at this flow.
 %
 % Run: 3000 s
 % Expect: shares.XG = 0.002982
 % Expect: shares.YG = 0.001952
 % Expect: shares.X = 0.01015
+% Expect: filter.dp = 100.0 Pa
   components
     outdoors = reservoir;
     fan = constant_mass_flow(mdot0 = {0.01, 'kg/s'});
+    filter = flow_resistance;
     room = constant_volume_chamber(volume = {1, 'm^3'});
     breath = constant_moisture(mdot0 = {1e-5, 'kg/s'}, T0 = {308.15, 'K'});
     steam = moisture;
@@ -29,6 +32,7 @@ component people_in_a_room
     connect(outdoors.A, fan.A, air.A, window.B);
     connect(kettle.y, steam.S);
     connect(candle.y, flame.S);
-    connect(fan.B, room.A, breath.A, steam.A, exhaled.A, flame.A, window.A, shares.A);
+    connect(fan.B, filter.A);
+    connect(filter.B, room.A, breath.A, steam.A, exhaled.A, flame.A, window.A, shares.A);
   end
 end

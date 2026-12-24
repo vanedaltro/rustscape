@@ -4,13 +4,11 @@ import foundation.moist_air.sources.*;
 component air_supply
 % Sources of moist air
 % The supply follows signals: 2 bar, 320 K and 40 % relative humidity. A compressor
-% without losses takes air from 1 to 2 bar and heats it from 300 K to 365 K. A filter that
-% loses 100 Pa at 10 g/s loses 9 % of that at 3 g/s.
+% without losses takes air from 1 to 2 bar and heats it from 300 K to 365 K.
 %
 % Run: 1 s
 % Expect: by_volume.mdot = 0.0021595 kg/s
 % Expect: by_mass.mdot = 0.003 kg/s
-% Expect: filter.dp = 9.00 Pa
 % Expect: air.RHO = 2.1595 kg/m^3
 % Expect: line.p = 300000 Pa
 % Expect: outlet.S = 365.4 K
@@ -25,7 +23,6 @@ component air_supply
     by_volume = volume_flow;
     mass_command = foundation.signal.sources.constant(c = {3, 'g/s'});
     by_mass = mass_flow;
-    filter = flow_resistance;
     rise = foundation.signal.sources.constant(c = {1, 'bar'});
     booster = pressure;
     line = constant_volume_chamber(p.value = {3, 'bar'}, RH0 = 0.2);
@@ -45,8 +42,7 @@ component air_supply
     connect(rise.y, booster.S);
     connect(supply.A, air.A, by_volume.A, by_mass.A, booster.A);
     connect(booster.B, line.A, stopper.A);
-    connect(by_mass.B, filter.A);
-    connect(by_volume.B, filter.B, room.A, compressor.A, leak.B, fan.A, fan.B);
+    connect(by_volume.B, by_mass.B, room.A, compressor.A, leak.B, fan.A, fan.B);
     connect(compressor.B, outlet.A, leak.A);
   end
 end

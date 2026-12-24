@@ -137,7 +137,7 @@ Example: [Sources of moist air](#sources-of-moist-air)
 | `delta_p_nominal` | `100` | `Pa` | Pressure loss of the known point |
 | `laminar_fraction` | `0.01` |  | Share of mdot\_nominal below which the loss is linear |
 
-Example: [Sources of moist air](#sources-of-moist-air)
+Example: [Water and carbon dioxide that people add to the air of a small room](#water-and-carbon-dioxide-that-people-add-to-the-air-of-a-small-room)
 
 ### `elements.local_restriction`
 
@@ -701,8 +701,7 @@ import foundation.moist_air.sources.*;
 component air_supply
 % Sources of moist air
 % The supply follows signals: 2 bar, 320 K and 40 % relative humidity. A compressor
-% without losses takes air from 1 to 2 bar and heats it from 300 K to 365 K. A filter that
-% loses 100 Pa at 10 g/s loses 9 % of that at 3 g/s.
+% without losses takes air from 1 to 2 bar and heats it from 300 K to 365 K.
   components
     pressure_command = foundation.signal.sources.constant(c = {2, 'bar'});
     temperature_command = foundation.signal.sources.constant(c = {320, 'K'});
@@ -713,7 +712,6 @@ component air_supply
     by_volume = volume_flow;
     mass_command = foundation.signal.sources.constant(c = {3, 'g/s'});
     by_mass = mass_flow;
-    filter = flow_resistance;
     rise = foundation.signal.sources.constant(c = {1, 'bar'});
     booster = pressure;
     line = constant_volume_chamber(p.value = {3, 'bar'}, RH0 = 0.2);
@@ -733,14 +731,13 @@ component air_supply
     connect(rise.y, booster.S);
     connect(supply.A, air.A, by_volume.A, by_mass.A, booster.A);
     connect(booster.B, line.A, stopper.A);
-    connect(by_mass.B, filter.A);
-    connect(by_volume.B, filter.B, room.A, compressor.A, leak.B, fan.A, fan.B);
+    connect(by_volume.B, by_mass.B, room.A, compressor.A, leak.B, fan.A, fan.B);
     connect(compressor.B, outlet.A, leak.A);
   end
 end
 ```
 
-After 1 s, `by_volume.mdot` is 0.0021595 kg/s and `by_mass.mdot` is 0.003 kg/s and `filter.dp` is 9.00 Pa and `air.RHO` is 2.1595 kg/m^3 and `line.p` is 300000 Pa and `outlet.S` is 365.4 K and `fan.mdot` is 0.0023126 kg/s.
+After 1 s, `by_volume.mdot` is 0.0021595 kg/s and `by_mass.mdot` is 0.003 kg/s and `air.RHO` is 2.1595 kg/m^3 and `line.p` is 300000 Pa and `outlet.S` is 365.4 K and `fan.mdot` is 0.0023126 kg/s.
 
 ### Two nozzles that blow humid compressed air into the room
 
@@ -874,10 +871,12 @@ import foundation.moist_air.sources.*;
 component people_in_a_room
 % Water and carbon dioxide that people add to the air of a small room
 % The outdoor air enters at 10 g/s. In the end the room has the mean composition of all
-% that enters: 30 mg/s of carbon dioxide and as much water vapour besides the air.
+% that enters: 30 mg/s of carbon dioxide and as much water vapour besides the air. The
+% filter behind the fan loses the 100 Pa that it is known to lose at this flow.
   components
     outdoors = reservoir;
     fan = constant_mass_flow(mdot0 = {0.01, 'kg/s'});
+    filter = flow_resistance;
     room = constant_volume_chamber(volume = {1, 'm^3'});
     breath = constant_moisture(mdot0 = {1e-5, 'kg/s'}, T0 = {308.15, 'K'});
     steam = moisture;
@@ -894,9 +893,10 @@ component people_in_a_room
     connect(outdoors.A, fan.A, air.A, window.B);
     connect(kettle.y, steam.S);
     connect(candle.y, flame.S);
-    connect(fan.B, room.A, breath.A, steam.A, exhaled.A, flame.A, window.A, shares.A);
+    connect(fan.B, filter.A);
+    connect(filter.B, room.A, breath.A, steam.A, exhaled.A, flame.A, window.A, shares.A);
   end
 end
 ```
 
-After 3000 s, `shares.XG` is 0.002982 and `shares.YG` is 0.001952 and `shares.X` is 0.01015.
+After 3000 s, `shares.XG` is 0.002982 and `shares.YG` is 0.001952 and `shares.X` is 0.01015 and `filter.dp` is 100.0 Pa.

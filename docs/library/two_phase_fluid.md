@@ -710,7 +710,7 @@ component absolute_pressure
 end
 ```
 
-After 1 s, `difference.S` is 2 bar and `absolute.P` is 3 bar.
+After 1 s, `difference.S` is 2 bar and `absolute.S` is 3 bar.
 
 ### Boiling at constant pressure
 

@@ -6,7 +6,7 @@ component absolute_pressure
 %
 % Run: 1 s
 % Expect: difference.S = 2 bar
-% Expect: absolute.P = 3 bar
+% Expect: absolute.S = 3 bar
   components
     high = elements.reservoir(p0 = {3, 'bar'});
     low = elements.reservoir(p0 = {1, 'bar'});
