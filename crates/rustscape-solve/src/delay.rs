@@ -111,7 +111,9 @@ impl Simulator {
             let index = plan.output.index();
             let value = match (kept, &self.delays.histories[k]) {
                 (Kept::Value(value), _) => value,
-                (Kept::Before(at), Some(tape)) => self.run_base(tape, at, values)[0],
+                // The history is what the delay returns now, not the signal at
+                // the time looked back to.
+                (Kept::Before(_), Some(tape)) => self.run_base(tape, time, values)[0],
                 // Without a history, the value at the start counts, which is
                 // found together with all others at the start.
                 (Kept::Before(_), None) => {

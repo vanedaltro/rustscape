@@ -72,7 +72,7 @@ impl Base {
             match &instance.operator {
                 // These have become equations.
                 Operator::Integral { .. } | Operator::Laplace { .. } => {}
-                // The history matters only for times before the start.
+                // The history matters only until the delay has passed.
                 Operator::Delay { input, delay, maximum, .. } => {
                     always.extend([*input, *delay]);
                     always.extend(maximum);

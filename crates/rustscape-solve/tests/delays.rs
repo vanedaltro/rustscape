@@ -98,7 +98,7 @@ fn the_history_counts_until_the_delay_has_passed() {
     for (k, time) in trace.times.iter().enumerate() {
         let (late, plain) = (trace.get("late").unwrap()[k], trace.get("plain").unwrap()[k]);
         if *time < 0.4999 {
-            close(late, 2.0 + time - 0.5, 1e-12);
+            close(late, 2.0 + time, 1e-12);
             close(plain, 5.0, 1e-12);
         } else if *time > 0.5001 {
             close(late, 5.0 + (time - 0.5).sin(), 1e-8);
@@ -133,7 +133,7 @@ fn delays_have_the_order_of_the_method() {
         let model = single(|c| {
             let x = c.variable("x", "1")?;
             c.initial(&x, 0.0, Priority::High)?;
-            let history = sin(now());
+            let history = sin(now() - 1.0);
             let late = c.operator("late", &delay(&x, seconds(1.0), 1.0, history))?;
             // The solution is sin t.
             let rest = now().apply(UnaryOp::Cos) - sin(now() - 1.0);
@@ -176,9 +176,10 @@ fn a_delay_can_depend_on_the_solution() {
         c.initial(&x, 0.0, Priority::High)?;
         let tau = c.variable("tau", "s")?;
         c.equation(&tau, seconds(0.5) + seconds(0.2) * &x)?;
-        let late = c.operator("late", &delay(&x, tau.clone(), 1.0, sin(now())))?;
+        let late = c.operator("late", &delay(&x, tau.clone(), 1.0, 0.0.into()))?;
         // The solution is sin t.
-        let exact = sin((Expr::time() - tau) / seconds(1.0));
+        let at = (Expr::time() - tau) / seconds(1.0);
+        let exact = at.clone().combine(BinaryOp::Greater, &0.0.into()).select(sin(at), 0.0);
         c.equation(x.der() * seconds(1.0), now().apply(UnaryOp::Cos) - 2.0 * (late - exact))
     });
     let mut run = simulator(&model, tight(1e-9));
@@ -317,8 +318,8 @@ fn delays_can_follow_each_other() {
     let model = single(|c| {
         let x = c.variable("x", "1")?;
         c.equation(&x, sin(now()))?;
-        let first = c.operator("first", &delay(x, seconds(0.3), 0.3, sin(now())))?;
-        let second = delay(2.0 * &first, seconds(0.4), 0.4, 2.0 * sin(now() - 0.3));
+        let first = c.operator("first", &delay(x, seconds(0.3), 0.3, sin(now() - 0.3)))?;
+        let second = delay(2.0 * &first, seconds(0.4), 0.4, 2.0 * sin(now() - 0.7));
         c.operator("second", &second)?;
         Ok(())
     });

@@ -363,8 +363,8 @@ pub enum Operator<E> {
         /// Upper limit on `delay`, in terms of parameters; needed if it
         /// varies.
         maximum: Option<E>,
-        /// The value of `input` before the start, in terms of parameters and
-        /// time. Without it, `input` has always had its value at the start.
+        /// The result until the delay has passed since the start, in terms of
+        /// parameters and the present time. Without it, `input` has always had its value at the start.
         history: Option<E>,
     },
     /// The integral of `input` over the last `window` seconds. Before the

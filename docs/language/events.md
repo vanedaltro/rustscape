@@ -254,7 +254,7 @@ end
 
 | Option | Meaning |
 |---|---|
-| `History = value` | the value of `u` before the start; zero if left out. It can use parameters and `time` |
+| `History = value` | the result until the delay has passed since the start; zero if left out. It can use parameters and `time`, which is the present time and not the time looked back to |
 | `MaximumDelay = time` | the longest delay; needed if the delay is not fixed before the run |
 
 ```scape
