@@ -1,0 +1,17 @@
+// Clause 2: mistakes in single words.
+`include "disciplines.vams"
+module numbers(p);
+    inout p;
+    electrical p;
+    real a, b;
+    integer k;
+    string s;
+    analog begin
+        a = 1.5e; //~ invalid-number
+        a = 3x; //~ invalid-number
+        s = "open; //~ unterminated
+        s = "ok"; //~ unexpected
+        b = 2 # 3; //~ unexpected
+        k = §; //~ invalid-character
+    end
+endmodule

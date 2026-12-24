@@ -1,0 +1,309 @@
+//! From source texts to a checked design.
+//!
+//! A [`Project`] collects source texts and settings. [`Project::parse`] makes
+//! a [`Program`] of them, which can be checked as a whole and from which
+//! [`Design`]s are built. A design has all instances with the values of their
+//! parameters, and the statements of their analog blocks with resolved names
+//! and explicit types.
+
+mod call;
+mod declare;
+mod design;
+mod elaborate;
+mod evaluate;
+mod expression;
+mod instance;
+mod limits;
+mod lower;
+mod module;
+mod name;
+mod nature;
+mod net;
+mod paramset;
+mod procedure;
+mod session;
+mod statement;
+mod structure;
+mod system;
+mod unit;
+mod value;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use rustscape_ir::Diagnostic;
+
+pub use design::{Design, DesignNode, Instance, Paramset};
+pub use expression::{
+    Access, AnalogOperator, Argument, ArrayId, BinaryOperator, Body, CallArgument, Expression,
+    ExpressionId, ExpressionKind, MathFunction, NoiseFunction, Target, UnaryOperator, Variability,
+};
+pub use module::{
+    Branch, BranchId, BranchKind, Direction, Function, FunctionArgument, FunctionId, InstanceId,
+    Module, ModuleNode, Net, NetId, NodeId, Parameter, ParameterId, Port, RangeValues,
+    RemoteBranch, ValueRange, Variable, VariableId,
+};
+pub use nature::{Discipline, DisciplineId, Domain, Nature, NatureId, Natures};
+pub use statement::{BlockId, Event, EventId, Statement, StatementKind};
+pub use system::{SystemFunction, SystemParameter, SystemTask, SystemValues};
+pub use value::{Range, Type, Value};
+
+use crate::preprocess::{Input, Settings, preprocess};
+use crate::report::{Outcome, Reports, closest};
+use crate::syntax::{Kind, Leaf, SyntaxTree, parse};
+use elaborate::{Top, elaborate};
+use instance::{Given, Target as Instantiated};
+use session::Session;
+
+/// Memory for the thread that reads a program. Blocks and brackets may be
+/// nested [`crate::syntax::MAX_NESTING`] deep.
+const STACK: usize = 256 << 20;
+
+/// The source texts of a program and the settings for reading them.
+#[derive(Debug, Clone, Default)]
+pub struct Project {
+    input: Input,
+}
+
+/// A parsed program.
+#[derive(Debug, Clone)]
+pub struct Program {
+    tree: Arc<SyntaxTree>,
+    settings: Vec<(usize, Settings)>,
+    reports: Reports,
+}
+
+impl Project {
+    /// An empty project. The standard files such as `disciplines.vams` can
+    /// always be included.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a text. All texts are read in the order in which they were added,
+    /// before all files.
+    #[must_use]
+    pub fn source(mut self, name: impl Into<String>, text: impl Into<String>) -> Self {
+        self.input.texts.push((name.into(), text.into()));
+        self
+    }
+
+    /// Adds a file, which is read when the program is parsed.
+    #[must_use]
+    pub fn file(mut self, path: impl Into<PathBuf>) -> Self {
+        self.input.files.push(path.into());
+        self
+    }
+
+    /// Adds a directory in which included files are searched.
+    #[must_use]
+    pub fn include_directory(mut self, path: impl Into<PathBuf>) -> Self {
+        self.input.directories.push(path.into());
+        self
+    }
+
+    /// Adds a text that can be included by a name. It comes before files with
+    /// this name.
+    #[must_use]
+    pub fn include(mut self, name: impl Into<String>, text: impl Into<String>) -> Self {
+        self.input.includes.push((name.into(), text.into()));
+        self
+    }
+
+    /// Defines a macro without arguments before the first text.
+    #[must_use]
+    pub fn define(mut self, name: impl Into<String>, text: impl Into<String>) -> Self {
+        self.input.defines.push((name.into(), text.into()));
+        self
+    }
+
+    /// Reads all texts. This always succeeds; [`Program::check`] has the
+    /// mistakes.
+    #[must_use]
+    pub fn parse(&self) -> Program {
+        with_stack(|| {
+            let mut preprocessed = preprocess(&self.input);
+            let settings = std::mem::take(&mut preprocessed.settings);
+            let (tree, reports) = parse(preprocessed);
+            Program { tree: Arc::new(tree), settings, reports }
+        })
+    }
+}
+
+impl Program {
+    /// The syntax tree, which also turns a [`crate::Place`] into a file and
+    /// line.
+    #[must_use]
+    pub const fn syntax(&self) -> &Arc<SyntaxTree> {
+        &self.tree
+    }
+
+    /// The names of all modules in the order of the program.
+    #[must_use]
+    pub fn modules(&self) -> Vec<&str> {
+        let nodes = self.tree.root().nodes().filter(|node| node.kind() == Kind::Module);
+        nodes.filter_map(|node| node.name().map(Leaf::text)).collect()
+    }
+
+    /// The messages of the preprocessor and the parser alone.
+    #[must_use]
+    pub fn syntax_messages(&self) -> Vec<Diagnostic> {
+        self.reports.clone().into_list()
+    }
+
+    /// Finds the mistakes in the whole program: those of the grammar, or if
+    /// there are none, those in the meaning of all modules and paramsets. A
+    /// module without an instance is checked with the default values of its
+    /// parameters, which may then be out of range.
+    #[must_use]
+    pub fn check(&self) -> Vec<Diagnostic> {
+        if self.reports.has_errors() {
+            return self.reports.clone().into_list();
+        }
+        with_stack(|| {
+            let session = Session::new(&self.tree, &self.settings);
+            check(&session);
+            let mut reports = self.reports.clone();
+            reports.extend(session.into_reports().into_list());
+            reports.into_list()
+        })
+    }
+
+    /// Builds the design below the given uppermost modules, which is usually
+    /// one. `overrides` gives parameters of the first of them new values; an
+    /// array needs all of its elements, the last index fastest.
+    ///
+    /// # Errors
+    ///
+    /// All mistakes that were found.
+    pub fn design(
+        &self,
+        tops: &[&str],
+        overrides: &[(&str, Vec<Value>)],
+    ) -> Result<Design, Vec<Diagnostic>> {
+        if self.reports.has_errors() {
+            return Err(self.reports.clone().into_list());
+        }
+        with_stack(|| {
+            let session = Session::new(&self.tree, &self.settings);
+            let design =
+                tops_of(&session, tops, overrides).and_then(|tops| elaborate(&session, &tops));
+            let failed = session.has_errors();
+            let mut reports = self.reports.clone();
+            reports.extend(session.into_reports().into_list());
+            match design {
+                Ok(mut design) if !failed => {
+                    design.warnings = reports.into_list();
+                    Ok(design)
+                }
+                _ => Err(reports.into_list()),
+            }
+        })
+    }
+}
+
+/// The uppermost modules with their parameters.
+fn tops_of<'t>(
+    session: &Session<'t>,
+    names: &[&str],
+    overrides: &[(&str, Vec<Value>)],
+) -> Outcome<Vec<Top<'t>>> {
+    let mut tops = Vec::new();
+    for (index, name) in names.iter().enumerate() {
+        let Some(module) = session.library.by_name.get(name) else {
+            let mut error =
+                Diagnostic::error("unknown-module", format!("there is no module `{name}`"));
+            if let Some(near) = closest(name, session.library.by_name.keys().copied()) {
+                error = error.help(format!("did you mean `{near}`?"));
+            }
+            return Err(session.push(error));
+        };
+        let place = module.name().map_or(module.place(), Leaf::place);
+        let given = overrides.iter().filter(|_| index == 0).map(|(name, values)| Given {
+            name: (*name).to_owned(),
+            values: values.clone(),
+            sizes: if values.len() == 1 { Vec::new() } else { vec![values.len()] },
+            flat: true,
+            fixed: true,
+            place,
+        });
+        tops.push(Top {
+            name: (*name).to_owned(),
+            target: Instantiated::Module(*module),
+            given: given.filter(|given| !given.values.is_empty()).collect(),
+            instantiated: true,
+            place,
+        });
+    }
+    if tops.is_empty() {
+        let error = Diagnostic::error("unknown-module", "a design needs at least one module");
+        return Err(session.push(error));
+    }
+    Ok(tops)
+}
+
+/// Checks every module and paramset at least once.
+fn check(session: &Session<'_>) {
+    let mut used = std::collections::HashSet::new();
+    let root = session.tree.root();
+    let mut waiting: Vec<_> = root.nodes().collect();
+    while let Some(node) = waiting.pop() {
+        match node.kind() {
+            Kind::Instantiation => used.extend(node.name().map(Leaf::text)),
+            Kind::Module
+            | Kind::Generate
+            | Kind::Block
+            | Kind::If
+            | Kind::For
+            | Kind::Case
+            | Kind::CaseItem => waiting.extend(node.nodes()),
+            Kind::ConnectRules => {
+                session.digital(node.place(), "`connectrules`");
+            }
+            _ => {}
+        }
+    }
+    let top = |target, name: &str, place| Top {
+        name: name.to_owned(),
+        target,
+        given: Vec::new(),
+        instantiated: false,
+        place,
+    };
+    // First the modules that no other one uses, with all below them. Then
+    // those that a condition kept out, and paramsets.
+    for unused in [true, false] {
+        for module in &session.library.modules {
+            let Some(name) = module.name() else { continue };
+            let first = !used.contains(name.text());
+            if first != unused || session.reached.borrow().contains(&module.place()) {
+                continue;
+            }
+            let target = Instantiated::Module(*module);
+            let _ = elaborate(session, &[top(target, name.text(), name.place())]);
+        }
+    }
+    for node in session.tree.root().all(Kind::Paramset) {
+        if let Some(name) = node.name() {
+            let target = Instantiated::Paramset(vec![node]);
+            let _ = elaborate(session, &[top(target, name.text(), name.place())]);
+        }
+    }
+}
+
+/// Runs a step on a thread with enough stack for programs that are nested as
+/// deep as the parser permits.
+fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
+    std::thread::scope(|scope| {
+        let builder = std::thread::Builder::new().name("verilog".to_owned()).stack_size(STACK);
+        match builder.spawn_scoped(scope, &step) {
+            Ok(thread) => match thread.join() {
+                Ok(result) => result,
+                Err(panic) => std::panic::resume_unwind(panic),
+            },
+            // A system without threads has only this stack.
+            Err(_) => step(),
+        }
+    })
+}

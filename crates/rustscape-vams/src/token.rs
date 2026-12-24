@@ -103,10 +103,6 @@ impl Expansions {
         ExpansionId(NonZeroU32::new(to_u32(self.0.len())).unwrap_or(NonZeroU32::MAX))
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.0.len()
-    }
-
     /// Looks up a replacement.
     #[must_use]
     pub fn get(&self, id: ExpansionId) -> &Expansion {

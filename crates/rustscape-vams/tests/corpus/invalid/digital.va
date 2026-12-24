@@ -1,0 +1,31 @@
+// What the digital part of the language has.
+`include "disciplines.vams"
+primitive table_gate(y, a);
+    output y;
+    input a;
+    table
+        0 : 1;
+        1 : 0;
+    endtable
+endprimitive
+connectrules rules; //~ needs-mixed-signal
+endconnectrules
+module digital(p);
+    inout p;
+    electrical p;
+    reg [3:0] r; //~ needs-mixed-signal
+    time t; //~ needs-mixed-signal
+    wire w;
+    assign w = 1; //~ needs-mixed-signal
+    always @(w) r = 1; //~ needs-mixed-signal
+    initial r = 0; //~ needs-mixed-signal
+    and g1 (w, w, w); //~ needs-mixed-signal
+    table_gate g2 (w, w); //~ needs-mixed-signal
+    task work; //~ needs-mixed-signal
+        begin end
+    endtask
+    function integer count; //~ needs-mixed-signal
+        input a;
+        count = a;
+    endfunction
+endmodule

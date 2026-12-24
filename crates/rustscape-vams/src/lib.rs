@@ -1,8 +1,44 @@
-//! wip
+//! The front end for Verilog-AMS and its analog subset, Verilog-A.
+//!
+//! [`Project`] collects source texts. They are read by a preprocessor, a
+//! parser for the whole grammar, and a check of their meaning, which ends in a
+//! [`model::Design`]: all instances, the nodes that connect them, and the
+//! statements of the analog blocks with resolved names and explicit types.
+//!
+//! What only the digital part of the language has is parsed and then rejected
+//! with an error that names the release that will bring it.
+//!
+//! ```
+//! use rustscape_vams::Project;
+//!
+//! let text = r#"
+//! `include "disciplines.vams"
+//! module resistor(p, n);
+//!     inout p, n;
+//!     electrical p, n;
+//!     parameter real r = 1k from (0:inf);
+//!     analog I(p, n) <+ V(p, n) / r;
+//! endmodule
+//! "#;
+//! let program = Project::new().source("resistor.va", text).parse();
+//! let design = program.design(&["resistor"], &[]).unwrap();
+//! assert_eq!(design.nodes.len(), 2);
+//! ```
+//!
+//! Which part of the language is supported is described in
+//! `docs/language/verilog-a.md`.
+
 mod lexer;
 mod literal;
+pub mod model;
 mod preprocess;
 mod report;
 mod source;
-mod syntax;
+pub mod syntax;
 mod token;
+
+pub use model::{Program, Project};
+pub use preprocess::{MAX_INCLUDE_DEPTH, MAX_MACRO_DEPTH};
+pub use source::{FileId, Sources, Span};
+pub use syntax::Place;
+pub use token::{Expansion, ExpansionId, Expansions, Token, TokenKind};

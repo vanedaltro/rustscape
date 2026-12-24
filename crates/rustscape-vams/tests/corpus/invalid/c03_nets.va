@@ -1,0 +1,42 @@
+// Clause 3: mistakes in nets, ports and branches.
+`include "disciplines.vams"
+discipline logic; //~ duplicate-name
+    domain discrete;
+enddiscipline
+module nets(a, b, c, a, d, m); //~ duplicate-name no-direction
+    inout a, b, c;
+    inout e; //~ unknown-port
+    electrical a;
+    thermal b;
+    electrical [0:3] c; //~ invalid-range
+    nothing n; //~ unknown-discipline
+    inout m;
+    rotational a; //~ duplicate-name
+    electrical f, g;
+    electrical [0:2] bus, short_bus;
+    electrical [0:1] pair;
+    electrical wrong = '{1, 2}; //~ wrong-size
+    wire plain;
+    ground gnd; //~ no-discipline
+    branch (a, b) mixed; //~ incompatible-disciplines
+    branch (bus, pair) uneven; //~ wrong-size
+    branch (plain, f) empty; //~ no-discipline
+    branch (<f>) inside; //~ unknown-port
+    branch (f, missing) lost; //~ unknown-name
+    branch (f, g) fine;
+    logic digital_net;
+    trireg stored; //~ needs-mixed-signal
+    reg r; //~ needs-mixed-signal
+    analog begin
+        I(f) <+ V(bus); //~ index-range
+        I(f) <+ V(bus[3]); //~ index-range
+        I(f) <+ V(f, f); //~ wrong-access
+        I(f) <+ Temp(f); //~ wrong-access
+        I(f) <+ V(<a>); //~ wrong-access
+        I(f) <+ V(a, b); //~ incompatible-disciplines
+        I(f) <+ V(digital_net); //~ needs-mixed-signal
+        I(f) <+ V(fine, g); //~ type-mismatch
+        I(<a>) <+ 1; //~ invalid-target
+        I(f) <+ V(1); //~ wrong-access
+    end
+endmodule

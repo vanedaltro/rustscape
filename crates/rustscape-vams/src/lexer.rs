@@ -101,7 +101,13 @@ impl<'t> Lexer<'t> {
             (Mode::Table, _, "endtable") | (Mode::Edges, _, "]") => Mode::Usual,
             (Mode::Table | Mode::Edges, ..) => self.mode,
             (_, Base, _) => Mode::Digits,
-            (_, Identifier, "table") if self.last == (Symbol, ";") => Mode::Table,
+            // No row begins like an assignment, so this is a misused name.
+            (_, Identifier, "table")
+                if self.last == (Symbol, ";")
+                    && !self.rest().trim_start().starts_with(['[', '=', ',']) =>
+            {
+                Mode::Table
+            }
             (_, Symbol, "[") if self.last == (Identifier, "edge") => Mode::Edges,
             _ => Mode::Usual,
         };

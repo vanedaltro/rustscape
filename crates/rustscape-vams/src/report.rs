@@ -54,6 +54,11 @@ impl Reports {
         self.found[0] > 0
     }
 
+    /// How many errors were found, those included that are not kept.
+    pub fn error_count(&self) -> usize {
+        self.found[0]
+    }
+
     /// Whether further errors are only counted.
     pub fn is_full(&self) -> bool {
         self.found[0] > LIMIT

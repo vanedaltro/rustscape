@@ -1,0 +1,47 @@
+// Clause 9: tasks and functions of the simulator.
+`include "disciplines.vams"
+module system(p, n);
+    inout p, n;
+    electrical p, n;
+    parameter real tab_x[0:2] = '{0, 1, 2};
+    parameter real tab_y[0:2] = '{0, 1, 4};
+    integer file, code, seed, value;
+    real x;
+    string text;
+
+    analog function real step;
+        input now, before, most;
+        real now, before, most;
+        step = abs(now - before) > most ? before + most : now;
+    endfunction
+
+    analog initial begin
+        file = $fopen("log.txt", "w");
+        $fdisplay(file, "start");
+        if ($analog_node_alias(p, "top.other")) $info("joined");
+    end
+
+    analog begin
+        x = $temperature + $vt + $vt(300) + $abstime + $simparam("gmin", 1e-12) + $itor(3);
+        x = x + $xposition + $yposition + $angle + $hflip + $vflip + $mfactor;
+        x = x + $limit(V(p, n), "pnjlim", 0.026, 0.7) + $limit(V(p), step, 0.5) + $limit(V(n));
+        x = x + $table_model(V(p), tab_x, tab_y, "1L") + $table_model(V(p), V(n), "table.dat", "1C,3C;1");
+        x = x + $sin(1) + $log10(100) + $sqrt(2) + $pow(2, 3) + $simprobe("top.m1", "gm", 0);
+        value = $rtoi(x) + $clog2(9) + $random + $random(seed) + $arandom(3, "instance");
+        value = $dist_uniform(seed, 0, 10) + $dist_normal(seed, 0, 10) + $dist_poisson(seed, 3);
+        x = $rdist_normal(seed, 0, 1) + $rdist_uniform(1, 0, 1, "global") + $rdist_erlang(seed, 2, 1);
+        text = $simparam$str("simulatorVersion");
+        code = $fgets(text, file) + $fscanf(file, "%d %g", value, x) + $sscanf(text, "%d", value);
+        code = $feof(file) + $ferror(file, text) + $ftell(file) + $fseek(file, 0, 0) + $rewind(file);
+        code = $test$plusargs("fast") + $value$plusargs("n=%d", value);
+        $display; $write("%d %s", value, text); $strobe("%g", , x); $monitor("%g", x); $debug("d");
+        $fstrobe(file, "%g", x); $fwrite(file, "x"); $fmonitor(file, "%g", x); $fdebug(file, "d");
+        $swrite(text, "a", 1); $sformat(text, "%d", value); $fflush(file); $fflush;
+        $bound_step(1n); $discontinuity(0); $discontinuity;
+        if (x > 1e9) $finish(1);
+        if (x > 1e10) $fatal(1, "too large: %g", x);
+        if (x > 1e8) begin $error("large"); $warning("large"); $stop; end
+        I(p, n) <+ x * 1e-12;
+        @(final_step) $fclose(file);
+    end
+endmodule

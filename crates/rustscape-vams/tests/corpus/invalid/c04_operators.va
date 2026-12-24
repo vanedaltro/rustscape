@@ -1,0 +1,38 @@
+// Clause 4: analog operators where they cannot work.
+`include "disciplines.vams"
+module operators(p);
+    inout p;
+    electrical p;
+    parameter real tc = 1;
+    real x, vector[0:1];
+    integer k;
+    analog initial x = ddt(1); //~ misplaced-operator
+    analog begin
+        if (V(p) > 1) x = ddt(V(p)); //~ misplaced-operator
+        else x = idt(V(p)); //~ misplaced-operator
+        while (k < 3) begin
+            x = transition(k); //~ misplaced-operator
+            k = k + 1;
+        end
+        for (k = 0; k < 3; k = k + 1) x = slew(V(p)); //~ misplaced-operator
+        repeat (3) x = limexp(V(p)); //~ misplaced-operator
+        case (k)
+            1: x = absdelay(V(p), 1n); //~ misplaced-operator
+        endcase
+        x = V(p) > 1 ? ddt(V(p)) : 0; //~ misplaced-operator
+        @(cross(V(p))) x = ddt(V(p)); //~ misplaced-operator
+        @(cross(V(p))) V(p) <+ 1; //~ misplaced-contribution
+        x = ddt(); //~ wrong-arguments
+        x = idtmod(V(p), 0, 0); //~ invalid-value
+        x = laplace_nd(V(p), '{1}, '{0}); //~ invalid-value
+        x = laplace_zp(V(p), '{1, 0, 3}, '{1, 0}); //~ wrong-size
+        x = zi_nd(V(p), '{1}, '{1}, 0); //~ invalid-value
+        x = ddx(V(p) * 2, x); //~ wrong-access
+        x = white_noise(1) + 2 * flicker_noise(1); //~ wrong-arguments
+        x = noise_table('{1, 2, 3}); //~ wrong-size
+        x = ddt(V(p), Nothing); //~ unknown-name
+        x = transition(k, -1n); //~ invalid-value
+        x = last_crossing(V(p), 2); //~ invalid-value
+        x = analysis(1); //~ type-mismatch
+    end
+endmodule

@@ -1,0 +1,61 @@
+// Clause 4: mistakes in expressions and functions.
+`include "disciplines.vams"
+module expressions(p);
+    inout p;
+    electrical p;
+    real x;
+    integer k;
+    string s;
+
+    analog function real uses_net;
+        input a;
+        real a;
+        uses_net = V(p); //~ misplaced
+    endfunction
+    analog function real loops;
+        input a;
+        real a;
+        loops = loops(a); //~ recursive-function
+    endfunction
+    analog function real no_type;
+        input a; //~ type-mismatch
+        no_type = a;
+    endfunction
+    analog function real outside;
+        input a;
+        real a;
+        outside = a + x; //~ misplaced
+    endfunction
+    analog function real contributes;
+        input a;
+        real a;
+        begin
+            contributes = ddt(a); //~ misplaced-operator
+            V(p) <+ a; //~ misplaced-contribution
+        end
+    endfunction
+    analog function real plain;
+        input a;
+        output b;
+        real a, b;
+        begin b = a; plain = a; end
+    endfunction
+
+    analog begin
+        x = 1.5 % 2 & 3; //~ type-mismatch
+        k = 1.5 << 1; //~ type-mismatch
+        x = s + 1; //~ type-mismatch
+        k = s == 1; //~ type-mismatch
+        x = sin(); //~ wrong-arguments
+        x = sin(1, 2); //~ wrong-arguments
+        x = sine(1); //~ unknown-function
+        x = $sine(1); //~ unknown-function
+        x = plain(1); //~ wrong-arguments
+        x = plain(1, 2); //~ invalid-target
+        x = {1, 2}; //~ needs-mixed-signal
+        k = &k; //~ needs-mixed-signal
+        k = k === 1; //~ needs-mixed-signal
+        x = ~1.5; //~ type-mismatch
+        k = 1 ? s : 2; //~ type-mismatch
+    end
+endmodule

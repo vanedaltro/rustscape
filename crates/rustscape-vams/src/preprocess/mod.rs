@@ -350,6 +350,7 @@ impl Preprocessor<'_> {
 
 impl Preprocessed {
     /// The settings that hold at a token.
+    #[cfg(test)]
     pub fn settings_at(&self, token: usize) -> Settings {
         let after = self.settings.partition_point(|(start, _)| *start <= token);
         after.checked_sub(1).map_or_else(Settings::default, |index| self.settings[index].1.clone())

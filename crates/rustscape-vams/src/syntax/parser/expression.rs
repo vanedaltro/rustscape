@@ -185,6 +185,11 @@ impl Parser<'_> {
                     p.arguments();
                 });
             }
+            // In a paramset: a variable of the module.
+            (TokenKind::Symbol, ".") => self.node(Kind::Name, |p| {
+                p.bump();
+                p.expect_name("the name of a variable");
+            }),
             (TokenKind::Symbol, "(") => self.node(Kind::Paren, |p| {
                 p.bump();
                 p.nested(Self::min_typ_max);
@@ -231,14 +236,22 @@ impl Parser<'_> {
                 p.expected("a value");
                 return;
             }
-            p.expression();
+            // A list of initial potentials can have gaps.
+            let element = |p: &mut Self| {
+                if plain == Kind::Pattern && matches!(p.text(), "," | "}") {
+                    p.node(Kind::Empty, |_| {});
+                } else {
+                    p.expression();
+                }
+            };
+            element(p);
             if p.at("{") {
                 kind = repeated;
                 p.bump();
                 p.list(Self::expression);
                 p.expect("}");
             } else if p.eat(",") {
-                p.list(Self::expression);
+                p.list(element);
             }
         });
         self.expect("}");

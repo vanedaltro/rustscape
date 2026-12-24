@@ -93,6 +93,14 @@ impl SyntaxTree {
         &self.tokens
     }
 
+    /// The whole text of a file put together from its tokens, so also the
+    /// parts that conditions left out. It equals what was read.
+    #[must_use]
+    pub fn file_text(&self, file: crate::FileId) -> String {
+        let own = self.tokens.iter().filter(|token| !token.replaced && token.span.file == file);
+        own.map(|token| self.sources.text(token.span)).collect()
+    }
+
     /// Where a place begins: the text in the program itself, also if it comes
     /// from a macro.
     #[must_use]

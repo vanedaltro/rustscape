@@ -1,0 +1,38 @@
+// Clause 6: mistakes in paramsets.
+`include "disciplines.vams"
+module base(a);
+    inout a;
+    electrical a;
+    parameter real r = 1 from (0:inf);
+    analog I(a) <+ V(a) / r;
+endmodule
+paramset to_nothing nowhere; //~ unknown-module
+endparamset
+paramset wrong_name base;
+    .q = 1; //~ unknown-parameter
+endparamset
+paramset out_of_range base;
+    .r = -1; //~ parameter-range
+endparamset
+paramset itself itself; //~ recursive-module
+endparamset
+paramset with_access base;
+    real x;
+    .r = 1;
+    x = V(a); //~ misplaced
+endparamset
+paramset twice base;
+    parameter real w = 1 from [0:10];
+    .r = w + 1;
+endparamset
+paramset twice base;
+    parameter real w = 1 from [5:20];
+    .r = w + 2;
+endparamset
+module top;
+    electrical x;
+    twice #(.w(7)) both (x); //~ ambiguous-paramset
+    twice #(.w(30)) none (x); //~ no-paramset
+    twice #(.z(3)) unknown (x); //~ no-paramset
+    twice #(.w(1)) one (x);
+endmodule

@@ -1,0 +1,7 @@
+// Clause 2: a comment without an end.
+`include "disciplines.vams"
+module whole(p);
+    inout p;
+    electrical p;
+endmodule
+/* this never ends //~ unterminated

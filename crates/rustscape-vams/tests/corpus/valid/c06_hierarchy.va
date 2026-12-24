@@ -1,0 +1,63 @@
+// Clause 6: instances, connections, defparam, generate and names of others.
+`include "disciplines.vams"
+module resistor(p, n);
+    inout p, n;
+    electrical p, n;
+    parameter real r = 1k from (0:inf);
+    parameter real tc = 0;
+    aliasparam resistance = r;
+    branch (p, n) body;
+    analog begin
+        I(body) <+ V(body) / (r * (1 + tc)) + 0 * V(p, n);
+        if ($port_connected(n) == 0 || $param_given(tc)) $strobe("%m");
+    end
+endmodule
+module ladder(bus);
+    parameter integer n = 4 from [1:64];
+    parameter integer style = 1;
+    inout [0:n-1] bus;
+    electrical [0:n-1] bus;
+    genvar i, j;
+    for (i = 0; i < n - 1; i = i + 1) begin : step
+        electrical mid;
+        parameter real scale = i + 1;
+        resistor #(.r(100 * scale)) a (bus[i], mid);
+        resistor #(100, 0.1) b (.p(mid), .n(bus[i + 1]));
+        analog I(mid) <+ 1n * V(mid);
+    end
+    generate
+        if (style == 1) begin : tail
+            resistor r1 (.p(bus[n-1]), .n());
+        end else if (style == 2) begin : tail
+            resistor r1 (bus[0], bus[n-1]);
+        end else
+            resistor r1 (bus[0], );
+        case (n)
+            1, 2: resistor little (bus[0], bus[0]);
+            default: for (j = 0; j < 2; j = j + 1) resistor x (bus[0], bus[j]);
+        endcase
+    endgenerate
+    defparam step[1].a.tc = 0.01;
+endmodule
+module watcher;
+    electrical own;
+    branch (top.l.step[0].mid, own) across;
+    analog begin
+        I(own) <+ V(own) + V(top.r1.body) + I(top.r1.branch(p, n)) + V(top.a, top.b[0]);
+        I(own) <+ I(top.r1.branch(<p>)) + V(across) + top.r1.r + $root.top.size;
+    end
+endmodule
+module top;
+    parameter integer size = 3;
+    electrical a;
+    electrical [0:2] b;
+    electrical gnd;
+    ground gnd;
+    ladder #(.n(size)) l (b);
+    resistor #(.resistance(2k), .$mfactor(2)) r1 (a, b[0]);
+    resistor many[0:2] (.p(b), .n(gnd));
+    resistor pair[1:0] ({implied, a}, {2{gnd}});
+    watcher w ();
+    defparam r1.tc = 0.5, top.l.tail.r1.r = 50;
+    defparam l.step[0].a.$mfactor = 3;
+endmodule

@@ -1,0 +1,18 @@
+// Clause 10: mistakes in directives.
+`include "nowhere.vams" //~ unknown-file
+`include "disciplines.vams"
+`define TWO(a, b) a + b
+`define LOOP `LOOP
+`nothing //~ unknown-macro
+`begin_keywords "1800-1999" //~ unknown-edition missing-end
+module directives(p);
+    inout p;
+    electrical p;
+    real x;
+    analog begin
+        x = `TWO(1); //~ wrong-arguments unexpected
+        x = `LOOP; //~ recursive-macro unexpected
+    end
+endmodule
+`else //~ unexpected
+`ifdef NEVER //~ missing-end

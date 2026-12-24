@@ -1,0 +1,51 @@
+// Clause 6: mistakes between modules.
+`include "disciplines.vams"
+module part(a, b);
+    inout a, b;
+    electrical a, b;
+    parameter real r = 1 from (0:inf);
+    localparam real hidden = 2;
+    analog I(a, b) <+ V(a, b) / r;
+endmodule
+module bus_part(x);
+    inout [0:3] x;
+    electrical [0:3] x;
+endmodule
+module warm(t);
+    inout t;
+    thermal t;
+endmodule
+module part(z); //~ duplicate-name
+    inout z;
+endmodule
+module top;
+    electrical a, b;
+    electrical [0:2] three;
+    parameter integer n = 2;
+    genvar k;
+    integer i;
+    missing u0 (a); //~ unknown-module
+    part u1 (a, b, a); //~ wrong-arguments
+    part u2 (.a(a), .c(b)); //~ unknown-port
+    part u3 (.a(a), .a(b)); //~ duplicate-value
+    part #(.r(1), .r(2)) u4 (a, b); //~ duplicate-value
+    part #(.q(1)) u5 (a, b); //~ unknown-parameter
+    part #(.hidden(1)) u6 (a, b); //~ unknown-parameter
+    part #(1, 2) u7 (a, b); //~ wrong-arguments
+    part #(.r(-1)) u8 (a, b); //~ parameter-range
+    part #(.r("x")) u9 (a, b); //~ type-mismatch
+    part #(.r(V(a))) u10 (a, b); //~ not-constant
+    bus_part u11 (three); //~ wrong-size
+    warm u12 (a); //~ incompatible-disciplines
+    part u13[0:1] (three, b); //~ wrong-size
+    part a (a, b); //~ duplicate-name
+    part u14 (a, 5); //~ type-mismatch
+    defparam u1x.r = 5; //~ unused-override
+    for (k = 0; k < 3; k = k) begin : never part x (a, b); end //~ endless-loop
+    for (i = 0; i < 3; i = i + 1) begin : wrong part x (a, b); end //~ invalid-target
+    if (V(a) > 1) part y (a, b); //~ not-constant
+    analog V(a) <+ never_there.x; //~ unknown-name
+endmodule
+module lonely(p); //~ no-direction
+    electrical p;
+endmodule

@@ -1,0 +1,39 @@
+// Clause 10: directives.
+`include "disciplines.vams"
+`timescale 1ns / 1ps
+`default_transition 2n
+`define SCALE 2.0
+`define SUM(a, b = 1) ((a) + (b))
+`define BRANCH(x, y) V(x, y)
+`define BODY \
+    I(p, n) <+ `SUM(`SCALE) * `BRANCH(p, n); \
+    I(p, n) <+ `SUM(`SCALE, 3) * 1e-9;
+module directives(p, n);
+    inout p, n;
+    electrical p, n;
+    analog begin
+        `BODY
+`ifdef __VAMS_ENABLE__
+        V(p) <+ transition(0);
+`elsif OTHER
+        nonsense here
+`else
+        more nonsense
+`endif
+`ifndef SCALE
+        and more
+`endif
+`undef SCALE
+    end
+endmodule
+`resetall
+`begin_keywords "1364-2005"
+module exp(sin);
+    inout sin;
+endmodule
+`end_keywords
+module last(p);
+    inout p;
+    electrical p;
+    \exp e (p);
+endmodule

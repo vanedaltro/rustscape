@@ -1,0 +1,58 @@
+// Clause 3: natures and disciplines of the program itself.
+nature Level;
+    units = "m";
+    access = Lev;
+    idt_nature = Volume_sum;
+    abstol = 1u * 10;
+    maximum = 12.5;
+endnature
+nature Volume_sum;
+    units = "m*s";
+    access = Vs;
+    ddt_nature = Level;
+    abstol = 1e-6;
+endnature
+nature Stream
+    units = "m^3/s";
+    access = Str;
+    abstol = 1e-9;
+endnature
+nature Fine : Stream;
+    abstol = 1e-12;
+endnature
+discipline hydraulic;
+    potential Level;
+    flow Stream;
+    domain continuous;
+enddiscipline
+discipline fine_hydraulic
+    potential Level;
+    flow Fine;
+    flow.abstol = 1e-13;
+enddiscipline
+nature Finest : fine_hydraulic.flow;
+    abstol = 1e-15;
+endnature
+discipline signal_level;
+    potential Level;
+enddiscipline
+discipline logic;
+    domain discrete;
+enddiscipline
+discipline any;
+enddiscipline
+module pipe(a, b, s);
+    inout a, b;
+    output s;
+    hydraulic a;
+    fine_hydraulic b;
+    signal_level s;
+    branch (a, b) tube;
+    parameter real k = 1 from (0:inf);
+    analog begin
+        Str(tube) <+ k * Lev(tube);
+        Str(a) <+ 0.1 * ddt(Lev(a), Level);
+        Lev(s) <+ Lev(a) * a.potential.maximum + tube.flow.abstol;
+        Str(a, b) <+ 1e-3 * potential(a, b);
+    end
+endmodule
