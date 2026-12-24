@@ -70,7 +70,8 @@ fn an_impact_keeps_momentum_within_its_own_limit() {
             let status = run.step();
             assert!(status.is_good(), "{status:?}");
             let spent = run.work().impulse_iterations - before;
-            assert_eq!(spent, 2 * u64::from(impulse_iterations));
+            // For two events, each with three solutions for the conditions.
+            assert_eq!(spent, 2 * 3 * u64::from(impulse_iterations));
             // The force adds momentum all the time; the impact adds none.
             let momentum = 2.0 * run.value("v1").unwrap() + 3.0 * run.value("v2").unwrap();
             close(momentum, 20.0 + 5.0 * run.time(), 1e-9);
@@ -293,6 +294,104 @@ end
         reference.advance(time).unwrap();
         close(run.value("out").unwrap(), reference.value("out").unwrap(), 0.02);
         assert!(run.value("v").unwrap() < 1e-9 && run.value("i").unwrap() > -1e-9);
+    }
+}
+
+/// A switch that an event opens hands the current of a coil to a diode. The
+/// conditions of the diode have to be found again within the jump, or the coil
+/// loses its current.
+#[test]
+fn a_coil_keeps_its_current_when_a_switch_opens() {
+    let model = model(
+        "
+component freewheel
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    vs = {0, 'V'};
+    is = {0, 'A'};
+    vd = {0, 'V'};
+    id = {0, 'A'};
+    s = 0;
+  end
+  variables (Event = true)
+    on = 1;
+  end
+  events
+    when edge(time > {0.1005, 's'})
+      on = 0;
+    end
+  end
+  equations
+    if on > 0.5
+      vs == {0, 'V'};
+    else
+      is == {0, 'A'};
+    end
+    {24, 'V'} == vs - vd;
+    is + id == i;
+    {10, 'mH'}*der(i) == -vd - {2, 'Ohm'}*i;
+    if s > 0
+      vd == {0, 'V'};
+      id == s*{1, 'A'};
+    else
+      vd == s*{1, 'V'};
+      id == {0, 'A'};
+    end
+  end
+end
+",
+    );
+    for method in [Method::BackwardEuler, Method::Trapezoidal] {
+        let mut run = stepper(&model, &Settings { method, ..Settings::new(1e-3) });
+        advance(&mut run, 0.1);
+        // 24 V at 2 Ohm, long after the time constant of 5 ms.
+        close(run.value("i").unwrap(), 12.0, 1e-5);
+        advance(&mut run, 0.101);
+        close(run.value("i").unwrap(), 12.0, 1e-3);
+        // This one belongs to the end of two short steps of 1/1024 ms, in which
+        // the coil loses 2400 A/s.
+        close(run.value("id").unwrap(), 12.0, 5e-3);
+        close(run.value("is").unwrap(), 0.0, 1e-9);
+        // It then decays. The first step after an event is backward Euler, which
+        // divides by 1 + h/T.
+        advance(&mut run, 0.102);
+        close(run.value("i").unwrap(), 12.0 / 1.2, 1e-3);
+    }
+}
+
+/// Both unknowns change places when the parameter does, and neither value
+/// leaves anything open.
+#[test]
+fn a_parameter_can_switch_between_two_forms() {
+    let source = |on: &str| {
+        format!(
+            "
+component forms
+  parameters
+    on = {on};
+  end
+  variables
+    a = 0;
+    b = 0;
+  end
+  equations
+    on*a + (1 - on)*b == 1;
+    on*b + (1 - on)*a == 8;
+  end
+end
+"
+        )
+    };
+    for (on, other) in [("0", 1.0), ("1", 0.0)] {
+        let model = common::adjustable(&source(on), &["on"]);
+        let mut run = stepper(&model, &Settings::new(0.1));
+        assert!(run.step().is_good());
+        run.set_parameter("on", other).unwrap();
+        let status = run.step();
+        assert!(status.is_good(), "{status:?}");
+        let (a, b) = if other > 0.5 { (1.0, 8.0) } else { (8.0, 1.0) };
+        close(run.value("a").unwrap(), a, 1e-12);
+        close(run.value("b").unwrap(), b, 1e-12);
     }
 }
 
@@ -625,7 +724,63 @@ fn operations_without_a_fixed_cost_are_named() {
         let late = Expr::time().combine(BinaryOp::Greater, second());
         c.when(late, &[(&y, Expr::call(host, vec![now()]))]).unwrap();
     });
-    assert!(message.contains("`square` in an event or assertion"), "{message}");
+    assert!(message.contains("`square` in the event that sets `counted.y`"), "{message}");
+}
+
+/// All of them are listed, wherever they are.
+#[test]
+fn scattered_tables_are_named_in_charts_assertions_and_events() {
+    let table = "scatteredlookup([0, 1, 0], [0, 0, 1], [1, 2, 3], x, x)";
+    let message = refused(
+        &format!(
+            "
+component places
+  variables
+    x = {{value = 0.1, priority = priority.high}};
+  end
+  variables (Event = true)
+    seen = 0;
+  end
+  modecharts
+    course = modechart
+      modes
+        mode up
+          equations
+            der(x) == {{0.1, '1/s'}};
+          end
+        end
+        mode down
+          equations
+            der(x) == {{-0.1, '1/s'}};
+          end
+        end
+      end
+      transitions
+        up -> down : {table} > 2;
+      end
+    end
+  end
+  events
+    when edge(time > {{1, 's'}})
+      seen = {table};
+    end
+  end
+  equations
+    assert({table} < 9, 'too much');
+  end
+end
+"
+        ),
+        &Settings::new(0.1),
+        "no-fixed-cost",
+    );
+    for place in
+        ["the mode chart `course`", "the event that sets `seen`", "an assertion of `places`"]
+    {
+        let words = format!("a table of scattered points in {place} cannot run");
+        assert!(message.contains(&words), "{words} is missing in {message}");
+    }
+    assert_eq!(message.matches("places.scape:").count(), 3, "{message}");
 }
 
 #[test]

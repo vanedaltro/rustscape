@@ -80,6 +80,11 @@
 //! finite; apply the formula again. A division by a pivot that is zero or not
 //! finite gives zero.
 //!
+//! *Search* with a formula and a number of iterations: repeat `mode_iterations`
+//! times: run `conditions` and hold the results; solve. Each of these solutions
+//! starts from the same old values. Then run `conditions` again, only to see
+//! whether they still change.
+//!
 //! *Check* a solution: run `residuals`, set the right side as above, and solve once
 //! more with the factors of the last iteration. The largest of the right side is
 //! [`Status::residual`]. The largest change that the solution would make, relative
@@ -99,24 +104,25 @@
 //!    1. Run `react`. If its first result is not zero, or if the round before asked
 //!       for another one, this round counts. Assign the results to `targets`.
 //!       Remember all symbols and held values as *before*.
-//!    2. Take the values of `integrals` as old values. Run `conditions` and hold
-//!       them. Solve with backward Euler of the length `step*JUMP` and
-//!       `impulse_iterations`; check. The values are now those after the jump.
-//!       Take them as old values.
+//!    2. Take the values of `integrals` as old values. Search with backward Euler
+//!       of the length `step*JUMP` and `impulse_iterations`; check. The jump is
+//!       not exact if conditions still change. The values are now those after
+//!       it. Take them as old values.
 //!    3. Set each unknown to `before + (now - before)*JUMP/SPREAD`; run
 //!       `definitions`; run `during` of `overload` and keep its results in the
 //!       latches.
-//!    4. Set each unknown to its value before. Run `conditions` and hold them.
-//!       Solve with the same length and `newton_iterations`; check. Then set each
-//!       integral, from the last to the first, to `old value - step*JUMP*rate`,
-//!       which takes back the ordinary motion in the first of the two short steps.
-//!       Run `definitions`. If `conditions` have changed, the next round counts.
+//!    4. Set each unknown to its value before. Search with the same length and
+//!       `newton_iterations`; check. Then set each integral, from the last to the
+//!       first, to `old value - step*JUMP*rate`, which takes back the ordinary
+//!       motion in the first of the two short steps. Run `definitions`. If
+//!       `conditions` have changed since the last solution, the next round counts.
 //!    5. Run `decide` of `overload` and keep its results except the first in the
-//!       latches. All of them are zero instead if this round does not count. If the first is not zero, go back to *before*, run `follow`,
-//!       assign its results, and the next round counts.
+//!       latches. All of them are zero instead if this round does not count. If
+//!       the first is not zero, go back to *before*, run `follow`, assign its
+//!       results, and the next round counts.
 //!    6. If this round does not count, go back to *before*.
 //! 5. Run `react` once more, only to see whether something is still due.
-//! 6. Run `watch`.
+//! 6. Run `watch`. See whether all symbols are finite.
 //!
 //! [`Flags`] says which of these checks failed. Checks of rounds that do not count
 //! are left out.

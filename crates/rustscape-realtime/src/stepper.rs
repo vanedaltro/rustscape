@@ -25,10 +25,13 @@ impl Flags {
     pub const EVENTS_OPEN: Self = Self(4);
     /// The values after a jump were not found exactly.
     pub const JUMP_NOT_CONVERGED: Self = Self(8);
-    /// The equations do not determine all unknowns at present. Those that are
-    /// open keep their values.
+    /// The equations do not determine all unknowns at present, or not in the
+    /// order of elimination that was prepared, which can happen with parameters
+    /// far from those of the start. Unknowns that are open keep their values.
     pub const SINGULAR: Self = Self(16);
-    /// A value was infinite or not a number. The last finite ones are kept.
+    /// A value is infinite or not a number: an equation could not be evaluated,
+    /// or a variable that is computed from others or set by an event. Unknowns
+    /// of the equations keep their last finite values.
     pub const NOT_FINITE: Self = Self(32);
     /// A condition of the model is violated.
     pub const VIOLATED: Self = Self(64);
@@ -311,6 +314,10 @@ impl Stepper {
             violated = if holds { violated } else { violated.or(Some(k)) };
         }
         flags.set(Flags::VIOLATED, violated.is_some());
+        let symbols = self.machine.symbols();
+        let finite = symbols.iter().fold(true, |all, value| all & value.is_finite());
+        flags.set(Flags::NOT_FINITE, !finite);
+        self.work.operations += symbols.len() as u64;
         let Errors { residual, worst, correction, .. } = errors;
         Status { flags, residual, worst, correction, violated }
     }
@@ -458,14 +465,28 @@ impl Stepper {
         let settings = &plan.settings;
         let formula = Formula { length: JUMP * settings.step, old: 0.0 };
         self.begin(plan);
-        self.machine.refresh(&self.codes.conditions, true);
-        self.solve(plan, formula, settings.impulse_iterations);
-        self.work.impulse_iterations += u64::from(settings.impulse_iterations);
-        let landed = !self.solver.singular && self.is_good(plan, formula);
+        let still = !self.search(plan, formula, settings.impulse_iterations);
+        self.work.impulse_iterations +=
+            u64::from(settings.mode_iterations) * u64::from(settings.impulse_iterations);
+        let landed = still && !self.solver.singular && self.is_good(plan, formula);
         self.begin(plan);
         self.spread(plan);
         let (settled, open) = self.settle(plan, formula);
         (landed && settled, open)
+    }
+
+    /// Solves repeatedly from the same old values, each time with the conditions
+    /// that follow from the solution before. Returns whether they still change.
+    ///
+    /// Without this, a jump would use conditions from before it: when a switch
+    /// opens, the current of a coil would find the diode beside it still
+    /// blocking, and be lost.
+    fn search(&mut self, plan: &StepPlan, formula: Formula, iterations: u32) -> bool {
+        for _ in 0..plan.settings.mode_iterations {
+            self.machine.refresh(&self.codes.conditions, true);
+            self.solve(plan, formula, iterations);
+        }
+        self.machine.refresh(&self.codes.conditions, false)
     }
 
     /// Tells charts how large the forces of a jump are.
@@ -496,8 +517,7 @@ impl Stepper {
         for unknown in &plan.unknowns {
             symbols[unknown.symbol as usize] = self.before[unknown.symbol as usize];
         }
-        self.machine.refresh(&self.codes.conditions, true);
-        self.solve(plan, formula, settings.newton_iterations);
+        self.search(plan, formula, settings.newton_iterations);
         let good = !self.solver.singular && self.is_good(plan, formula);
         let symbols = self.machine.symbols_mut();
         // From the last to the first, so that all rates are those just found.
@@ -506,7 +526,8 @@ impl Stepper {
             symbols[integral.value as usize] = value - moved;
         }
         self.work.operations += (plan.unknowns.len() + plan.integrals.len()) as u64;
-        self.work.iterations += u64::from(settings.newton_iterations);
+        self.work.iterations +=
+            u64::from(settings.mode_iterations) * u64::from(settings.newton_iterations);
         self.machine.define(&self.codes.definitions, &plan.defined);
         let open = self.machine.refresh(&self.codes.conditions, false);
         (good, open)

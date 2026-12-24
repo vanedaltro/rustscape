@@ -121,10 +121,10 @@ fn every_step_has_the_same_cost_and_allocates_nothing() {
         assert_eq!(change.allocations + change.reallocations + change.deallocations, 0);
 
         assert!(costs.iter().all(|cost| *cost == costs[0]), "{method:?}");
-        // Two solutions with the given number of iterations for the step, and
-        // one to settle after each possible event.
-        assert_eq!(costs[0].iterations, 2 * 4 + 3 * 4);
-        assert_eq!(costs[0].impulse_iterations, 3 * 5);
+        // Two solutions with the given number of iterations for the step, and as
+        // many to find the jump and to settle after each possible event.
+        assert_eq!(costs[0].iterations, 2 * 4 + 3 * 2 * 4);
+        assert_eq!(costs[0].impulse_iterations, 3 * 2 * 5);
         assert!(costs[0].operations > 100);
 
         // Things did happen: a ball dropped from 0.2 m hits the floor after

@@ -58,3 +58,34 @@ end
     assert!(fail(2, &["--most-steps", "0"]).contains("positive whole number"));
     assert!(fail(2, &["--method", "bdf"]).contains("`trapezoidal`"));
 }
+
+/// A square wave with a period of 10 ms, behind a filter.
+#[test]
+fn steps_that_cannot_be_compared_are_marked() {
+    let square = "component square
+  variables
+    x = {value = 0, priority = priority.high};
+  end
+  variables (Event = true)
+    u = 0;
+  end
+  events
+    when edge(sin(2*pi*time*{100, 'Hz'}) > 0)
+      u = 1;
+    elsewhen edge(sin(2*pi*time*{100, 'Hz'}) < 0)
+      u = 0;
+    end
+  end
+  equations
+    {20, 'ms'}*der(x) == u - x;
+  end
+end
+";
+    let here = Directory::with(&[("square.scape", square)]);
+    let run = here.run(&["realtime", "square.scape", "--stop", "0.1 s", "--accuracy", "5%"]);
+    let text = run.with(0).output;
+    // The first step that is tried is as long as the period.
+    let first = text.lines().nth(1).unwrap();
+    assert!(first.contains("0.01 ") && first.contains("unknown"), "{text}");
+    assert!(value(&text, "step ") < 2e-3 && value(&text, "error ") <= 5.0, "{text}");
+}

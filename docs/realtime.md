@@ -14,7 +14,7 @@ It prints the error for each step it tried, then the longest step that reaches t
 
 - **The error** is that of the worst variable, relative to its largest value in the run. Without `--variable`, all variables that are integrated count.
 - **The run** should contain everything that matters: `--stop` must be long enough for every kind of event and load.
-- **Events** may come one step late. Within one step of an event, every value counts as right that lies between those that the accurate run has there.
+- **Events** may come one step late. Within one step of an event, every value counts as right that lies between those that the accurate run has there. The run must reach these values too, so a step that misses a pulse is not recommended. Nor is one with which more than half of the run is that close to events; its error is shown as `unknown`.
 - **If no step is good enough**, the exit code is 1 and the message has the best one. Often a few variables are enough, or `--method trapezoidal` helps.
 
 From Rust, `realtime::advise` does the same and also takes inputs, adjustable parameters and a start.
@@ -41,7 +41,7 @@ Inputs and adjustable parameters can change between steps. A new input is that a
 | `newton_iterations` | Iterations for each solution of the equations; one is enough for linear ones |
 | `mode_iterations` | Solutions in a step, each with the conditions, such as `if v > 0`, that follow from the one before |
 | `event_iterations` | Events and changes of mode that follow each other at the end of a step |
-| `impulse_iterations` | Iterations for the values after a jump, for each of these events |
+| `impulse_iterations` | Iterations for each solution that looks for the values after a jump. Each of these events takes `mode_iterations` such solutions |
 
 ## When a step was too difficult
 
@@ -53,8 +53,8 @@ A step always ends in time, with the best values it has. Its status says what wa
 | `CONDITIONS_OPEN` | Conditions of the equations still changed |
 | `EVENTS_OPEN` | More events are due; they follow after the next step |
 | `JUMP_NOT_CONVERGED` | The values after a jump are not exact |
-| `SINGULAR` | The equations leave something open at present, such as how a current divides between two ideal switches; it keeps its value |
-| `NOT_FINITE` | A value was infinite or not a number; the last finite ones are kept |
+| `SINGULAR` | The equations leave something open at present, such as how a current divides between two ideal switches; it keeps its value. Parameters far from those with which the plan was prepared can also cause it; then prepare a new plan |
+| `NOT_FINITE` | A value is infinite or not a number. Unknowns of the equations keep their last finite values; what is computed from others or set by an event does not |
 | `VIOLATED` | An assertion does not hold; `violated` says which one |
 
 ## What constant steps mean for events
@@ -66,6 +66,7 @@ An event happens at the end of the step in which its condition becomes true.
 - The actions of an event read the values at the end of the step. If a source jumps within the same step, they see the value after the jump.
 - Bounces that become shorter than a step cannot be followed. A chart needs a mode for resting contact, as the `modechart` model of the library's hard stops has.
 - Jumps keep momentum and charge, as with `--conserve-impulses`.
+- An exponential without limit, such as `exp(v/{30, 'mV'})` for a diode, overflows when an event hands it the current of a coil, and more iterations do not help. The status then has `JUMP_NOT_CONVERGED` and `NOT_FINITE`, and the coil has lost its current. Continue the exponential as a straight line above some voltage, as `exponential_diode` of the library does.
 - Where a constraint limits positions, as in a pendulum or a rigid stop, forces can be wrong in the first two steps after a jump and after the start.
 
 ## What cannot run at a fixed cost

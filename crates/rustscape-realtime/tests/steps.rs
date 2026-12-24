@@ -189,6 +189,43 @@ end
     close(run.value("x").unwrap(), -1.0, 1e-12);
 }
 
+/// Neither value is an unknown of the equations, so that these stay good.
+#[test]
+fn computed_values_and_actions_that_are_no_numbers_are_flagged() {
+    let model = model(
+        "
+component beside
+  variables
+    x = {value = 1, priority = priority.high};
+    y = 1;
+  end
+  variables (Event = true)
+    k = 0;
+  end
+  events
+    when edge(time > {0.35, 's'})
+      k = log(-x);
+    end
+  end
+  equations
+    der(x) == -x/{1, 's'};
+    if time < {0.25, 's'}
+      y == sqrt(1 - time*{6, '1/s'});
+    else
+      y == 2;
+    end
+  end
+end
+",
+    );
+    let mut run = stepper(&model, &Settings::new(0.1));
+    let flags: Vec<bool> = (0..5).map(|_| run.step().flags.contains(Flags::NOT_FINITE)).collect();
+    // The root fails at 0.2 s, the logarithm from 0.4 s on.
+    assert_eq!(flags, [false, true, false, true, true]);
+    // Taking back the short step of the event leaves (0.1/1024)^2 of the value.
+    close(run.value("x").unwrap(), 1.1_f64.powi(-5), 1e-8);
+}
+
 #[test]
 fn inputs_and_parameters_change_between_steps() {
     let model = adjustable(

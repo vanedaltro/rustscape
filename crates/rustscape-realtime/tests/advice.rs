@@ -206,6 +206,82 @@ end
     );
 }
 
+/// A filter behind a square wave that events make.
+const SQUARE: &str = "
+component square
+  variables
+    x = {value = {0, 'V'}, priority = priority.high};
+    c = 0;
+  end
+  variables (Event = true)
+    u = {0, 'V'};
+  end
+  events
+    when edge(c > 0)
+      u = {1, 'V'};
+    elsewhen edge(c < 0)
+      u = {0, 'V'};
+    end
+  end
+  equations
+    c == sin(2*pi*time*{9.7, 'Hz'});
+    {10, 'ms'}*der(x) == u - x;
+  end
+end
+";
+
+/// If each step is close to some event, every value seems right. Such a step
+/// must not be recommended.
+#[test]
+fn a_signal_that_switches_all_the_time_needs_short_steps() {
+    let model = model(SQUARE);
+    let goal = Goal { variables: vec!["x".into()], ..Goal::new(0.05, 1.0) };
+    let error = error(&model, &goal, &["x"]);
+    assert!(error <= 0.05, "{error}");
+    // Steps of 0.1 s and 0.05 s: there are 19 events in the run.
+    let errors = advise(&model, &Goal { most_steps: 20, ..goal }).unwrap_err();
+    assert_eq!(errors[0].code.as_deref(), Some("accuracy-not-reached"));
+    let message = text(&errors);
+    assert!(message.contains("steps of 0.05 s, events still follow each other"), "{message}");
+}
+
+/// Steps longer than a pulse can miss it altogether.
+#[test]
+fn a_short_pulse_is_not_missed() {
+    let model = model(
+        "
+component pulse
+  variables
+    x = {value = {0, 'V'}, priority = priority.high};
+  end
+  variables (Event = true)
+    u = {0, 'V'};
+  end
+  events
+    when edge(time > {0.5031, 's'} && time < {0.5131, 's'})
+      u = {1, 'V'};
+    elsewhen edge(time > {0.5131, 's'})
+      u = {0, 'V'};
+    end
+  end
+  equations
+    {1, 'ms'}*der(x) == u - x;
+  end
+end
+",
+    );
+    let advice = advise(&model, &Goal::new(0.05, 1.0)).unwrap();
+    let plan = prepare(&model, &advice.best.settings, &Initial::default()).unwrap();
+    let mut run = Stepper::new(Arc::new(plan));
+    let mut largest = 0.0_f64;
+    while run.time() < 1.0 {
+        run.step();
+        largest = largest.max(run.value("x").unwrap());
+    }
+    // The pulse lasts ten time constants.
+    assert!((0.95..=1.0).contains(&largest), "{largest} with {:?}", advice.best);
+}
+
 const LAG: &str = "
 component lag
   variables
@@ -257,8 +333,17 @@ fn goals_out_of_reach_are_explained() {
     let wrong = Goal { largest_step: Some(-1.0), most_steps: 0, ..Goal::new(0.0, f64::NAN) };
     assert_eq!(advise(&model, &wrong).unwrap_err().len(), 4);
     assert_eq!(fail(&wrong).0, "invalid-setting");
+    let endless = Goal { most_steps: u32::MAX, ..Goal::new(0.01, 4.0) };
+    assert_eq!(fail(&endless).0, "invalid-setting");
     let unknown = Goal { variables: vec!["y".into(), "z".into()], ..Goal::new(0.01, 4.0) };
     let (code, message) = fail(&unknown);
     assert_eq!(code, "unknown-name");
     assert!(message.contains("`z`") && !message.contains("`y`"), "{message}");
+}
+
+#[test]
+fn a_component_without_variables_is_refused() {
+    let errors = advise(&model("component bare\nend\n"), &Goal::new(0.01, 1.0)).unwrap_err();
+    assert_eq!(errors[0].code.as_deref(), Some("invalid-setting"));
+    assert!(text(&errors).contains("`bare` has no variables"), "{}", text(&errors));
 }

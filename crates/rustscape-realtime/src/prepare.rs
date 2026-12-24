@@ -7,8 +7,8 @@ use rustscape_compile::{
     CompiledModel, Point, Runtime, Stage, Subject, SymbolId, SymbolKind, Whole, simplify,
 };
 use rustscape_ir::{
-    Action, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, Layout, Op, Origin, Severity, Shape,
-    UnaryOp, VariableId,
+    Action, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, Layout, Model, Op, Origin, Severity,
+    Shape, UnaryOp, VariableId,
 };
 use rustscape_solve::{Sampling, Simulator, Start};
 
@@ -167,6 +167,41 @@ fn unsupported(model: &CompiledModel) -> Vec<Diagnostic> {
     errors
 }
 
+/// Expressions of a model, what they belong to, and where that was written.
+fn places(model: &Model) -> Vec<(Vec<ExprId>, String, &Origin)> {
+    let owner = |name: &String| format!("`{}`", if name.is_empty() { &model.name } else { name });
+    let variable = |id: &VariableId| format!("`{}`", model.variables[id.index()].name);
+    let mut list = Vec::new();
+    for equation in &model.equations {
+        list.push((vec![equation.residual], owner(&equation.owner), &equation.origin));
+    }
+    for event in &model.events {
+        let mut roots: Vec<ExprId> = event.trigger.operands().into_iter().copied().collect();
+        roots.extend(event.updates.iter().map(|(_, value)| *value));
+        // An event has no name of its own, but the variables that it sets do.
+        let names: Vec<String> = event.updates.iter().map(|(id, _)| variable(id)).collect();
+        list.push((roots, format!("the event that sets {}", names.join(", ")), &event.origin));
+    }
+    for chart in &model.charts {
+        let place = format!("the mode chart {}", variable(&chart.active));
+        for mode in &chart.modes {
+            list.extend(
+                mode.equations.iter().map(|e| (vec![e.residual], place.clone(), &e.origin)),
+            );
+            let entry = mode.entry.iter().map(|(_, value)| *value).collect();
+            list.push((entry, place.clone(), &mode.origin));
+        }
+        list.extend(
+            chart.transitions.iter().map(|t| (vec![t.condition], place.clone(), &t.origin)),
+        );
+    }
+    for assertion in &model.assertions {
+        let place = format!("an assertion of {}", owner(&assertion.owner));
+        list.push((vec![assertion.condition], place, &assertion.origin));
+    }
+    list
+}
+
 /// Operations without a fixed cost: tables of scattered points, because a
 /// search among them takes longer in some places, and functions of the host.
 fn operations(model: &CompiledModel) -> Vec<Diagnostic> {
@@ -187,20 +222,19 @@ fn operations(model: &CompiledModel) -> Vec<Diagnostic> {
     };
     let mut errors = Vec::new();
     let source = &model.model().graph;
-    for equation in &model.model().equations {
-        let found = source.reachable(&[equation.residual]).into_iter();
+    for (roots, place, origin) in places(model.model()) {
+        let found = source.reachable(&roots).into_iter();
         let found: BTreeSet<_> = found.filter_map(|id| describe(source, id)).collect();
-        let owner = if equation.owner.is_empty() { &model.model().name } else { &equation.owner };
-        errors.extend(found.into_iter().map(|(what, help)| {
-            refuse(&what, &format!("`{owner}`"), help).at(&equation.origin, "used here")
-        }));
+        let found = found.into_iter();
+        errors
+            .extend(found.map(|(what, help)| refuse(&what, &place, help).at(origin, "used here")));
     }
     if errors.is_empty() {
         let graph = model.graph();
         let found = (0..graph.len()).map(|k| ExprId::from_index(index(k)));
         let found: BTreeSet<_> = found.filter_map(|id| describe(graph, id)).collect();
-        let place = "an event or assertion";
-        errors.extend(found.into_iter().map(|(what, help)| refuse(&what, place, help)));
+        let place = format!("another part of `{}`", model.model().name);
+        errors.extend(found.into_iter().map(|(what, help)| refuse(&what, &place, help)));
     }
     errors
 }

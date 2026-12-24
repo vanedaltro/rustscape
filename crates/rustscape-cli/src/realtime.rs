@@ -130,8 +130,12 @@ fn accuracy(arguments: &Arguments) -> Outcome<Option<f64>> {
 /// The runs that were compared and the recommendation.
 fn table(advice: &Advice) -> String {
     let mut text = format!("{:>12}  {:>10}  worst variable\n", "step in s", "error");
+    // Events that are too close to each other leave the error open.
+    let percent = |error: f64| {
+        if error.is_finite() { format!("{:.3} %", 100.0 * error) } else { "unknown".to_owned() }
+    };
     for Trial { settings, error, variable, .. } in &advice.tried {
-        let share = format!("{:.3} %", 100.0 * error);
+        let share = percent(*error);
         let _ = writeln!(text, "{:>12}  {share:>10}  {variable}", settings.step);
     }
     let Trial { settings, error, variable, flagged, operations } = &advice.best;
@@ -148,7 +152,7 @@ fn table(advice: &Advice) -> String {
         ("events in a step", settings.event_iterations.to_string()),
         ("iterations for impulses", settings.impulse_iterations.to_string()),
         ("tolerance", settings.tolerance.to_string()),
-        ("error", format!("{:.3} % for {variable}", 100.0 * error)),
+        ("error", format!("{} for {variable}", percent(*error))),
         ("operations in a step", operations.to_string()),
         ("steps with a warning flag", flagged.to_string()),
     ] {

@@ -28,14 +28,15 @@ pub struct Settings {
     /// enough if they are linear.
     pub newton_iterations: u32,
     /// Solutions in each step, each with the conditions that follow from the
-    /// one before. Models whose equations have no conditions need only one and
+    /// one before. As many are made to find the values after each event. Models whose equations have no conditions need only one and
     /// get only one.
     pub mode_iterations: u32,
     /// How many events can follow each other at the end of a step. Models
     /// without events do not spend time on them.
     pub event_iterations: u32,
-    /// Iterations of Newton's method that find the values after a jump, for
-    /// each of the events that can follow each other.
+    /// Iterations of Newton's method that find the values after a jump, for each
+    /// solution: for each of the events that can follow each other there are as
+    /// many as `mode_iterations`.
     pub impulse_iterations: u32,
     /// A solution counts as converged if one more iteration would change no
     /// unknown by more than this, relative to its value plus its typical size.

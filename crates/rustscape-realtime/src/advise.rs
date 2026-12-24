@@ -29,6 +29,10 @@ const PARTS: u32 = 4;
 /// Times within this share of a step of each other are the same.
 const SAME: f64 = 1e-6;
 
+/// More steps than this cannot be asked for, because all results of a run are
+/// kept to compare them.
+const LIMIT: u32 = 10_000_000;
+
 /// What is wanted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Goal {
@@ -44,7 +48,8 @@ pub struct Goal {
     pub variables: Vec<String>,
     /// The longest step to try in seconds; a tenth of the duration if `None`.
     pub largest_step: Option<f64>,
-    /// No step is tried with which the run would have more steps than this.
+    /// No step is tried with which the run would have more steps than this; ten
+    /// million at most.
     pub most_steps: u32,
     /// The values that the run starts from.
     pub initial: Initial,
@@ -83,6 +88,9 @@ impl Goal {
         if self.most_steps == 0 {
             wrong("at least one step must be allowed".to_owned());
         }
+        if self.most_steps > LIMIT {
+            wrong(format!("at most {LIMIT} steps can be compared, not {}", self.most_steps));
+        }
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 }
@@ -92,7 +100,9 @@ impl Goal {
 pub struct Trial {
     /// The settings.
     pub settings: Settings,
-    /// Largest error relative to the largest value of the same variable.
+    /// Largest error relative to the largest value of the same variable. It is
+    /// infinite if a value was not finite, or if events follow each other so
+    /// closely that steps of this length cannot be compared.
     pub error: f64,
     /// The variable with this error.
     pub variable: String,
@@ -123,7 +133,10 @@ pub struct Advice {
 /// Results are compared at each step and at three times in between, where a
 /// straight line connects those of the steps. An event can happen up to one step
 /// late. So within one step of an event of the reference, every value counts as
-/// right that lies between those that the reference has within one step.
+/// right that lies between those that the reference has within one step. In
+/// return, the run must also reach these values within two steps, so that it
+/// cannot miss a pulse. If more than half of the run is that close to events, the
+/// step is too long to tell.
 ///
 /// # Errors
 ///
@@ -158,6 +171,11 @@ fn missed(goal: &Goal, tried: &[(Trial, Candidate)]) -> Diagnostic {
     let accuracy = percent(goal.accuracy);
     let best = tried.iter().map(|(trial, _)| trial).min_by(|a, b| a.error.total_cmp(&b.error));
     let text = match best {
+        Some(Trial { error, settings, .. }) if error.is_infinite() => format!(
+            "no step that was tried can be compared with an accurate run; with steps of {} s, \
+             events still follow each other too closely, or a value was not finite",
+            tried.last().map_or(settings.step, |(trial, _)| trial.settings.step)
+        ),
         Some(Trial { error, variable, settings, .. }) => format!(
             "no step that was tried keeps the error within {accuracy}; the best was {} for \
              `{variable}` with steps of {} s, and the next shorter step must reach the goal too",
@@ -202,6 +220,9 @@ struct Candidate {
     /// For each time of the comparison and each variable the values that are
     /// right.
     allowed: Vec<(f64, f64)>,
+    /// Whether events are so close to each other that hardly any time of the
+    /// comparison has only one right value.
+    crowded: bool,
 }
 
 impl Candidate {
@@ -235,7 +256,9 @@ impl Candidate {
         });
         let sizes = sizes.collect();
         let mut allowed = Vec::new();
+        let mut near = 0;
         for rows in windows(&trace.times, begin, part, steps * PARTS) {
+            near += u32::from(rows.len() > 2);
             for values in &trace.values {
                 let values = &values[rows.clone()];
                 let low = values.iter().copied().fold(f64::INFINITY, f64::min);
@@ -243,7 +266,8 @@ impl Candidate {
                 allowed.push((low, high));
             }
         }
-        Ok(Self { plan, steps, names, symbols, sizes, allowed })
+        let crowded = near > steps * PARTS / 2;
+        Ok(Self { plan, steps, names, symbols, sizes, allowed, crowded })
     }
 
     /// Runs with other iterations. Stops early once the error exceeds a limit.
@@ -253,6 +277,7 @@ impl Candidate {
         let mut run = Stepper::new(Arc::new(plan));
         let count = self.symbols.len();
         let mut before: Vec<f64> = self.symbols.iter().map(|k| run.values()[*k]).collect();
+        let mut trace = before.clone();
         let (mut error, mut worst, mut flagged) = (0.0_f64, 0, 0);
         // The first times of the comparison are those of the start.
         for wanted in self.allowed[count.min(self.allowed.len())..].chunks((PARTS as usize) * count)
@@ -271,13 +296,40 @@ impl Candidate {
                 }
                 *before = after;
             }
+            trace.extend(&before);
             if error > limit {
                 break;
             }
         }
+        if error <= limit {
+            let (off, k) = self.missed(&trace);
+            (error, worst) = if off > error { (off, k) } else { (error, worst) };
+        }
+        let error = if self.crowded { f64::INFINITY } else { error };
         let operations = run.work().operations / u64::from(self.steps);
         let variable = self.names.get(worst).cloned().unwrap_or_default();
         Trial { settings: settings.clone(), error, variable, flagged, operations }
+    }
+
+    /// How far a run stays away from values that the reference has near events,
+    /// and the variable. `trace` has the values after each step.
+    fn missed(&self, trace: &[f64]) -> (f64, usize) {
+        let count = self.symbols.len();
+        let rows: Vec<&[f64]> = trace.chunks_exact(count).collect();
+        let (mut worst, mut variable) = (0.0_f64, 0);
+        for (time, allowed) in self.allowed.chunks_exact(count).enumerate() {
+            let step = time.div_ceil(PARTS as usize);
+            // At the end, what is late may not have happened yet.
+            let Some(rows) = rows.get(step.saturating_sub(2)..=step + 2) else { continue };
+            for (k, (low, high)) in allowed.iter().enumerate().filter(|(_, (a, b))| a < b) {
+                let own = || rows.iter().map(|row| row[k]);
+                let least = own().fold(f64::INFINITY, f64::min);
+                let most = own().fold(f64::NEG_INFINITY, f64::max);
+                let off = (least - low).max(high - most) / self.sizes[k];
+                (worst, variable) = if off > worst { (off, k) } else { (worst, variable) };
+            }
+        }
+        (worst, variable)
     }
 
     /// Finds the fewest iterations that keep the accuracy and cause no more
@@ -319,7 +371,12 @@ fn chosen(plan: &StepPlan, names: &[String]) -> Outcome<Vec<usize>> {
         if !list.is_empty() {
             return Ok(list);
         }
-        return Ok([own(Role::Algebraic), own(Role::Defined), own(Role::Discrete)].concat());
+        let list = [own(Role::Algebraic), own(Role::Defined), own(Role::Discrete)].concat();
+        if list.is_empty() {
+            let text = format!("`{}` has no variables that could be compared", plan.model);
+            return Err(vec![Diagnostic::error("invalid-setting", text)]);
+        }
+        return Ok(list);
     }
     let mut errors = Vec::new();
     let mut find = |name: &String| {

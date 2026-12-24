@@ -14,7 +14,7 @@ use crate::prepare::Outcome;
 use crate::program::{Operand, Operation};
 use crate::settings::Method;
 
-/// How many conditions are examined one by one.
+/// How many conditions, and how many parameters, are examined one by one.
 const SINGLE: usize = 64;
 
 /// How many situations have random values and conditions.
@@ -100,6 +100,14 @@ fn situations(
         let mut situation = list[0].clone();
         situation.held[position] = value;
         list.push(situation);
+    }
+    // A parameter can be a switch between two forms of an equation, or a
+    // resistance that somebody sets to zero.
+    for position in 0..parameters.len().min(SINGLE) {
+        let mut situation = list[0].clone();
+        let value = &mut situation.parameters[position];
+        *value = if *value == 0.0 { 1.0 } else { 0.0 };
+        list.push(natural(situation));
     }
     let mut dice = Dice(20_817);
     for k in 0..RANDOM as usize {
