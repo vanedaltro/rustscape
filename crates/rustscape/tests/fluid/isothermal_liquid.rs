@@ -1,6 +1,6 @@
 use rustscape::results::FluidMeter;
 
-use crate::bench::{advance, close, closes, run, try_run, try_run_within};
+use crate::bench::{advance, close, closes, run, text, try_run, try_run_within};
 
 /// Moves liquid from A to B in an oscillation.
 const PUMP: &str = "component pump < foundation.isothermal_liquid.branch
@@ -181,4 +181,89 @@ end";
     assert_eq!((open[0].component.as_str(), open[0].quantity.as_str()), ("x", "mdot"));
     // It keeps 0.1 % of what enters, which is 1/1.999 of what passes its ports.
     close(-open[0].created() / open[0].exchanged, 0.001 / 1.999, 1e-6);
+}
+
+/// A pressure difference of 1 kPa moves so little water that the mass must be
+/// known almost to the last digit for the account to close.
+#[test]
+fn the_account_of_mass_closes_for_tiny_changes() {
+    let mut run = run(
+        &[],
+        "  components
+    a = foundation.isothermal_liquid.elements.constant_volume_chamber(p.value = {102325, 'Pa'});
+    b = foundation.isothermal_liquid.elements.constant_volume_chamber;
+    r = foundation.isothermal_liquid.elements.flow_resistance;
+  end
+  connections
+    connect(a.A, r.A);
+    connect(b.A, r.B);
+  end",
+    );
+    let mut meter = FluidMeter::new(run.model());
+    for chamber in ["a", "b"] {
+        meter.stores(chamber, "mdot", &[&format!("{chamber}.mass")], |v| v[0]).unwrap();
+    }
+    meter.attach(&mut run).unwrap();
+    advance(&mut run, 1.0);
+    let report = closes(&meter, &run, &[], 1e-6);
+    // Half of the difference passes: V*rho/beta*500 Pa.
+    let moved = 1e-3 * 998.21 / 2.179e9 * 500.0;
+    close(report.account("b", "mdot").unwrap().received, moved, 1e-5);
+}
+
+/// Each network keeps its own liquid, also where another one is connected to
+/// the same component.
+#[test]
+fn separate_circuits_use_their_own_liquids() {
+    let mut run = run(
+        &[],
+        "  components
+    a = foundation.isothermal_liquid.elements.constant_volume_chamber(p.value = {3e5, 'Pa'});
+    b = foundation.isothermal_liquid.elements.constant_volume_chamber;
+    r = foundation.isothermal_liquid.elements.flow_resistance;
+    c = foundation.isothermal_liquid.elements.constant_volume_chamber;
+    oil = foundation.isothermal_liquid.utilities.properties(rho_L_atm = {850, 'kg/m^3'});
+  end
+  connections
+    connect(a.A, r.A, oil.A);
+    connect(b.A, r.B);
+  end",
+    );
+    advance(&mut run, 0.0);
+    close(run.value("b.mass").unwrap(), 0.85, 1e-12);
+    close(run.value("c.mass").unwrap(), 0.99821, 1e-12);
+}
+
+/// Without a check of the range, a pump that empties a vessel once went on to a
+/// negative mass without a word.
+#[test]
+fn no_choice_leads_to_a_negative_absolute_pressure() {
+    let pull = "component pull < foundation.isothermal_liquid.branch
+  equations
+    mdot == {1e-3, 'kg/s'};
+  end
+end";
+    for (policy, gas) in [("warn", 0.01), ("limit", 0.01), ("limit", 0.0)] {
+        let sections = format!(
+            "  components
+    x = foundation.isothermal_liquid.elements.constant_volume_chamber;
+    y = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {{1, 'm^3'}});
+    q = pull;
+    water = foundation.isothermal_liquid.utilities.properties(air_fraction = {gas}, ...
+        range_check = foundation.enum.range_check.{policy});
+  end
+  connections
+    connect(x.A, q.A, water.A);
+    connect(y.A, q.B);
+  end"
+        );
+        let mut run = try_run_within(1e-6, 1e-9, &[("pull.scape", pull)], &sections).unwrap();
+        let message = text(&run.advance(1200.0).unwrap_err());
+        for part in ["`x` requires", "must stay above 0 Pa"] {
+            assert!(message.contains(part), "{policy} {gas}: {message}");
+        }
+        let mass = run.value("x.mass").unwrap();
+        // The equation of the mass holds within the absolute tolerance.
+        assert!(mass >= -1e-8, "{policy} {gas}: {mass:e}");
+    }
 }

@@ -4,7 +4,8 @@ component constant_volume_chamber
 % pressure.
 %
 % Assumptions: the walls are rigid, the pressure is the same everywhere in the
-% chamber, and the liquid keeps its temperature.
+% chamber, and the liquid keeps its temperature. At an absolute pressure of 0 Pa the
+% simulation stops, whatever the range check is.
 % Equations: mass = volume * density(p); mass flow at A = volume * derivative of
 % the density by the pressure * rate of the pressure.
 % Mass: stores volume * density(p).
@@ -38,6 +39,9 @@ component constant_volume_chamber
         'the pressure is below the range of the liquid');
     assert(p >= A.p_min || A.properties_range_check ~= 2, ...
         'the pressure is below the range of the liquid', Action = simscape.enum.assert.action.warn);
+    % This holds for every choice of the range check: gas would fill any volume at
+    % 0 Pa, and below it the mass would turn negative.
+    assert(p > {0, 'Pa'}, 'the absolute pressure must stay above 0 Pa');
     p == A.p;
     mass == volume*rho;
     % The rate of the mass itself would be the difference of nearly equal numbers.

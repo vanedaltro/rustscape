@@ -2,5 +2,5 @@ enumeration range_check
 % What happens where a fluid leaves the range of its properties
   error = 1   % The simulation stops
   warn = 2    % A warning is added to the results
-  limit = 3   % Nothing is said
+  limit = 3   % Nothing is said, and the values are not held at the limit
 end

@@ -162,3 +162,52 @@ fn a_query_outside_the_data_of_a_network_names_the_component() {
     let text = failure(&model, 5.0);
     assert!(text.contains("outside its data at 2") && text.contains("covers 0 to 2 [m]"), "{text}");
 }
+
+/// Three coordinates and smooth interpolation give what the same data give as
+/// a table of the component, inside and outside the data.
+#[test]
+fn a_smooth_table_over_three_coordinates() {
+    let grid = "domain grid
+  parameters
+    x = {[0, 1], 'm'}; y = {[0, 1], 's'}; z = {[0, 1], 'K'};
+    v = {zeros(2, 2, 2), 'kg'};
+  end
+  variables
+    p = {0, 'm'};
+  end
+  variables (Balancing = true)
+    q = {0, 'kg/s'};
+  end
+end";
+    let both = "component both
+  parameters
+    X = {[0, 1, 2, 4], 'm'}; Y = {[0, 1, 3], 's'}; Z = {[0, 1, 2], 'K'};
+    V = {cat(3, [1, 2, 4; 3, 5, 7; 11, 13, 17; 5, 1, 8], [2, 3, 5; 30, 20, 10; 1, 1, 2; 3, 9, 4], ...
+        [7, 3, 5; 3, 2, 1; 1, 1, 2; 0, 9, 4]), 'kg'};
+  end
+  nodes
+    a = grid(x = X, y = Y, z = Z, v = V);
+  end
+  variables
+    q = {0, 'kg/s'}; shared = {0, 'kg'}; own = {0, 'kg'}; corner = {0, 'kg'};
+  end
+  branches
+    q : a.q -> *;
+  end
+  equations
+    a.p == {0.37, 'm/s'}*time;
+    shared == tablelookup(a.x, a.y, a.z, a.v, a.p, 0.29*time, {0.17, 'K/s'}*time, ...
+        interpolation = smooth, extrapolation = linear);
+    own == tablelookup(X, Y, Z, V, a.p, 0.29*time, {0.17, 'K/s'}*time, ...
+        interpolation = smooth, extrapolation = linear);
+    corner == tablelookup(a.x, a.y, a.z, a.v, {2, 'm'}, {1, 's'}, {1, 'K'}, ...
+        interpolation = smooth);
+  end
+end";
+    let model = model_of(&[("grid.scape", grid), ("both.scape", both)], "both", &[]);
+    for time in [0.7, 3.1, 8.3, 12.0] {
+        let found = values(&model, time, &["shared", "own", "corner"]);
+        // The third row and second column of the second page is 1.
+        close(&found, &[found[1], found[1], 1.0]);
+    }
+}

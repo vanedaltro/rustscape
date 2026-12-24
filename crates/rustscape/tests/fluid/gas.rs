@@ -149,3 +149,51 @@ fn what_a_flow_carries() {
     // Where the flow is twice the exchange, the root is 2*sqrt(2) times it.
     close(carried(2e-6), 0.8 + 0.2 * 2.0_f64.sqrt(), 1e-12);
 }
+
+/// Two circuits with their own gases: mass and internal energy of each by hand.
+#[test]
+fn separate_circuits_use_their_own_gases() {
+    let mut run = run(
+        &[],
+        "  components
+    a = foundation.gas.elements.constant_volume_chamber;
+    b = foundation.gas.elements.constant_volume_chamber;
+    helium = foundation.gas.utilities.properties(R_gas = {2077, 'J/(kg*K)'}, ...
+        cp_ref = {5193, 'J/(kg*K)'}, h_ref = {0, 'J/kg'});
+  end
+  connections
+    connect(a.A, helium.A);
+  end",
+    );
+    advance(&mut run, 0.0);
+    let mass = |constant: f64| 101_325.0 * 1e-3 / (constant * 293.15);
+    close(run.value("a.mass").unwrap(), mass(2077.0), 1e-9);
+    close(run.value("b.mass").unwrap(), mass(287.117), 1e-9);
+    // At the reference temperature the enthalpy is zero, which leaves -p*V.
+    close(run.value("a.energy").unwrap(), -101.325, 1e-9);
+    close(run.value("b.energy").unwrap(), mass(287.117) * 293.4e3 - 101.325, 1e-9);
+}
+
+/// Viscosity and conductivity hold at the temperature that the domain states,
+/// against `CoolProp` 8.1.0 for air at 293.15 K and 101325 Pa.
+#[test]
+fn the_default_air_holds_at_its_reference_temperature() {
+    let mut run = run(
+        &[],
+        "  components
+    tank = foundation.gas.elements.constant_volume_chamber;
+  end
+  variables
+    mu = {1e-5, 'Pa*s'}; k = {1e-2, 'W/(m*K)'}; T = {300, 'K'};
+  end
+  equations
+    mu == tank.A.mu_ref;
+    k == tank.A.k_ref;
+    T == tank.A.T_ref;
+  end",
+    );
+    advance(&mut run, 0.0);
+    close(run.value("T").unwrap(), 293.15, 1e-12);
+    close(run.value("mu").unwrap(), 1.820_568e-5, 7e-3);
+    close(run.value("k").unwrap(), 2.587_383e-2, 7e-3);
+}

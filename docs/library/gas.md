@@ -28,8 +28,8 @@ Gases that carry mass and energy.
 | `T_ref` | `293.15` | `K` | Temperature at which the values hold |
 | `h_ref` | `293.4e3` | `J/kg` | Specific enthalpy at T\_ref |
 | `cp_ref` | `1004.7` | `J/(kg*K)` | Specific heat at constant pressure |
-| `mu_ref` | `18.57e-6` | `Pa*s` | Dynamic viscosity |
-| `k_ref` | `26.23e-3` | `W/(m*K)` | Thermal conductivity |
+| `mu_ref` | `18.24e-6` | `Pa*s` | Dynamic viscosity |
+| `k_ref` | `25.72e-3` | `W/(m*K)` | Thermal conductivity |
 | `T_min` | `200` | `K` | Lowest temperature of the range |
 | `T_max` | `1000` | `K` | Highest temperature of the range |
 | `p_min` | `1e3` | `Pa` | Lowest pressure of the range |
@@ -92,9 +92,7 @@ Example: [Two bottles that share their gas](#two-bottles-that-share-their-gas)
 
 | Port | Kind | Domain or unit |
 |---|---|---|
-| `A` | node | `foundation.gas.gas(R_gas = R_gas, T_ref = T_ref, h_ref = h_ref, cp_ref = cp_ref, ...
-        mu_ref = mu_ref, k_ref = k_ref, T_min = T_min, T_max = T_max, p_min = p_min, ...
-        p_max = p_max, properties_range_check = double(range_check))` |
+| `A` | node | `foundation.gas.gas` |
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
@@ -102,8 +100,8 @@ Example: [Two bottles that share their gas](#two-bottles-that-share-their-gas)
 | `T_ref` | `293.15` | `K` | Temperature at which the values hold |
 | `h_ref` | `293.4e3` | `J/kg` | Specific enthalpy at T\_ref |
 | `cp_ref` | `1004.7` | `J/(kg*K)` | Specific heat at constant pressure |
-| `mu_ref` | `18.57e-6` | `Pa*s` | Dynamic viscosity |
-| `k_ref` | `26.23e-3` | `W/(m*K)` | Thermal conductivity |
+| `mu_ref` | `18.24e-6` | `Pa*s` | Dynamic viscosity |
+| `k_ref` | `25.72e-3` | `W/(m*K)` | Thermal conductivity |
 | `T_min` | `200` | `K` | Lowest temperature of the range |
 | `T_max` | `1000` | `K` | Highest temperature of the range |
 | `p_min` | `1e3` | `Pa` | Lowest pressure of the range |

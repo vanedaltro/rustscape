@@ -39,7 +39,7 @@ Liquids whose temperature does not matter, as in hydraulics.
 
 **Constant volume chamber.** A rigid vessel full of liquid. More liquid in the same volume raises the pressure.
 
-**Assumptions:** the walls are rigid, the pressure is the same everywhere in the chamber, and the liquid keeps its temperature.
+**Assumptions:** the walls are rigid, the pressure is the same everywhere in the chamber, and the liquid keeps its temperature. At an absolute pressure of 0 Pa the simulation stops, whatever the range check is.
 
 **Equations:** mass = volume \* density(p); mass flow at A = volume \* derivative of the density by the pressure \* rate of the pressure. Mass: stores volume \* density(p).
 
@@ -86,11 +86,7 @@ Example: [Two vessels that share their pressure](#two-vessels-that-share-their-p
 
 | Port | Kind | Domain or unit |
 |---|---|---|
-| `A` | node | `foundation.isothermal_liquid.isothermal_liquid(rho_L_atm = rho_L_atm, ...
-        beta_L_atm = beta_L_atm, beta_gain = beta_gain, nu_atm = nu_atm, ...
-        air_fraction = air_fraction, rho_g_atm = rho_g_atm, ...
-        polytropic_index = polytropic_index, p_atm = p_atm, p_min = p_min, ...
-        properties_range_check = double(range_check))` |
+| `A` | node | `foundation.isothermal_liquid.isothermal_liquid` |
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
