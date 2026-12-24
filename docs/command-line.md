@@ -30,7 +30,7 @@ With code 2, the reason is on standard error.
 | `check` | What was found | The number of files and mistakes |
 | `run` | The table, as CSV | Errors and warnings; the tables of `--summary` and `--energy` |
 | `run --output FILE` | The tables of `--summary` and `--energy` | Errors and warnings |
-| `realtime` | The error for each step size and the recommendation | Errors and warnings |
+| `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `fmt` | The files that were changed, or would be with `--check` | Errors |
 
 If a run fails, the results up to that moment are written. It is no error if the reader of standard output stops early, as with `| head`.

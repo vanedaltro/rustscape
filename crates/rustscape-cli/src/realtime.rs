@@ -4,7 +4,9 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use rustscape::compiler::{Options, compile};
-use rustscape::realtime::{Advice, Goal, Method, Trial, advise};
+use rustscape::realtime::{
+    Advice, Goal, Method, SplitPlan, SplitSettings, Trial, advise, compare, prepare_split,
+};
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::time;
@@ -41,6 +43,12 @@ pub const COMMAND: Command = Command {
             "try no step with which the run has more steps than this (default: 200000)",
         ),
         Flag::list("--set", "NAME=VALUE", "change a parameter, as for `rustscape run`"),
+        Flag::switch("--split", "split the equations into parts and show what that saves"),
+        Flag::with(
+            "--memory",
+            "BYTES",
+            "with --split: memory for factors of matrices (default: 65536, at most 1 GiB)",
+        ),
         check::LIBRARY,
     ],
     notes: "\
@@ -51,6 +59,9 @@ simulate should contain everything that matters, such as every kind of event.
 
 The exit code is 1 if no step reaches the accuracy or if the model cannot run at a
 fixed cost.
+
+With --split, the equations are also cut into parts that are solved one after the
+other, where they influence each other little within a step.
 
 examples:
   rustscape realtime bench.scape --stop \"50 ms\"
@@ -68,6 +79,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     };
     let overrides = overrides(arguments)?;
     let goal = goal(arguments)?;
+    let split = split(arguments)?;
     let path = files::root(path)?;
     let project = check::project(arguments, std::slice::from_ref(&path))?;
     let name = match component {
@@ -81,10 +93,18 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         Err(errors) => return Ok(context.fail(&errors)),
     };
     context.tell(&model.warnings);
-    let advice = compile(&model, &Options::default())
-        .and_then(|compiled| advise(&Arc::new(compiled), &goal));
-    match advice {
-        Ok(advice) => print(&table(&advice))?,
+    let text = compile(&model, &Options::default()).and_then(|compiled| {
+        let compiled = Arc::new(compiled);
+        let advice = advise(&compiled, &goal)?;
+        let mut text = table(&advice);
+        if let Some(split) = &split {
+            let plan = prepare_split(&compiled, &advice.best.settings, &goal.initial, split)?;
+            text += &parts(&Arc::new(plan), goal.duration);
+        }
+        Ok(text)
+    });
+    match text {
+        Ok(text) => print(&text)?,
         Err(errors) => return Ok(context.fail(&errors)),
     }
     Ok(Verdict::Good)
@@ -115,6 +135,44 @@ fn goal(arguments: &Arguments) -> Outcome<Goal> {
         };
     }
     Ok(goal)
+}
+
+/// How to split, if that is wanted.
+fn split(arguments: &Arguments) -> Outcome<Option<SplitSettings>> {
+    let memory = match arguments.text("--memory")? {
+        None => SplitSettings::default().memory,
+        Some(_) if !arguments.has("--split") => return refuse("`--memory` needs `--split`"),
+        Some(text) => {
+            let Ok(memory) = text.trim().parse() else {
+                let text = format!("`--memory` needs a whole number of bytes, not `{text}`");
+                return refuse(text);
+            };
+            memory
+        }
+    };
+    let wanted = arguments.has("--split");
+    Ok(wanted.then(|| SplitSettings { memory, ..SplitSettings::default() }))
+}
+
+/// The parts of a plan, and how a run in parts differs from one without.
+fn parts(plan: &Arc<SplitPlan>, duration: f64) -> String {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let steps = (duration / plan.plan.settings.step).round() as u32;
+    let found = compare(plan, steps);
+    let mut text = format!("\nin parts:\n{plan}");
+    if !found.variable.is_empty() {
+        let _ = writeln!(
+            text,
+            "largest change of a result by this: {:.2e} % for {} at {:.6} s\n\
+             steps with a warning flag: {}, without this {}",
+            100.0 * found.largest,
+            found.variable,
+            found.time,
+            found.flagged.1,
+            found.flagged.0
+        );
+    }
+    text
 }
 
 /// The sign is required: without it, `1` could mean one percent or everything.

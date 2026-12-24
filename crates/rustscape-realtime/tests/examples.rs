@@ -7,7 +7,9 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rustscape_realtime::{Initial, Role, Settings, Stepper, prepare};
+use rustscape_realtime::{
+    Initial, Method, Role, Settings, SplitSettings, Stepper, compare, prepare,
+};
 use rustscape_solve::Simulator;
 
 /// Steps in a run. The pulses of the filter rise within a microsecond of its
@@ -48,6 +50,39 @@ fn duration(text: &str) -> f64 {
         other => panic!("unknown unit {other}"),
     };
     number.parse::<f64>().unwrap() * factor
+}
+
+/// In parts, no example differs by more than this. Those without continued values
+/// differ only by rounding errors, which switches can make larger.
+const ADDED: f64 = 3e-3;
+
+#[test]
+fn examples_run_in_parts_as_without_a_split() {
+    let mut continued = Vec::new();
+    for file in files() {
+        let name = file.file_stem().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&file).unwrap();
+        if REFUSED.contains(&&*name) {
+            continue;
+        }
+        let model = common::model(&text);
+        for method in [Method::BackwardEuler, Method::Trapezoidal] {
+            let step = duration(&text) / f64::from(steps(&name));
+            let settings = Settings { method, ..Settings::new(step) };
+            let split = common::split(&model, &settings, &SplitSettings::default());
+            let found = compare(&split, 4_000);
+            let limit = if split.continued.is_empty() { 1e-6 } else { ADDED };
+            assert!(found.largest <= limit, "{name}: {found:?}\n{split}");
+            // Only the jump of the wanted value at the start is flagged.
+            let marked = if split.continued.is_empty() { 0 } else { 2 };
+            assert!(found.flagged.1 <= found.flagged.0 + marked, "{name}: {found:?}");
+            assert!(split.effort.usual <= split.effort.whole, "{name}: {split}");
+            if !split.continued.is_empty() && !continued.contains(&name) {
+                continued.push(name.clone());
+            }
+        }
+    }
+    assert_eq!(continued, ["motor_drive", "position_control", "speed_control"]);
 }
 
 #[test]

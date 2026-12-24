@@ -457,6 +457,12 @@ fn first_values(plan: &mut StepPlan, latches: &Program, runtime: &Runtime) -> Ve
     for (k, latch) in plan.latches.iter_mut().enumerate() {
         *latch = f64::from(u8::from(machine.result(&codes.watch, k) != 0.0));
     }
+    modes(plan, runtime)
+}
+
+/// Values of the symbols at the start, and the same with each other mode of each
+/// chart.
+pub(crate) fn modes(plan: &StepPlan, runtime: &Runtime) -> Vec<Vec<f64>> {
     let start: Vec<f64> = plan.symbols.iter().map(|symbol| symbol.first).collect();
     let mut situations = vec![start.clone()];
     for chart in &runtime.charts {

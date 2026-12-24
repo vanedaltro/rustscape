@@ -14,7 +14,7 @@ pub(crate) struct Solver {
     /// The part of the right side that belongs to the kernel.
     dense: Vec<f64>,
     /// The first element of each reflection vector, and its factor.
-    reflections: Vec<(f64, f64)>,
+    pub reflections: Vec<(f64, f64)>,
     /// Whether a pivot was zero in the last factorisation.
     pub singular: bool,
     pub operations: u64,
@@ -93,7 +93,15 @@ impl Solver {
 
     /// Solves for the right side.
     pub fn solve(&mut self, plan: &Elimination) {
-        let (cells, right) = (&self.cells, &mut self.right);
+        let cells = std::mem::take(&mut self.cells);
+        let reflections = std::mem::take(&mut self.reflections);
+        self.solve_with(plan, &cells, &reflections);
+        (self.cells, self.reflections) = (cells, reflections);
+    }
+
+    /// Solves for the right side with factors that are kept elsewhere.
+    pub fn solve_with(&mut self, plan: &Elimination, cells: &[f64], reflections: &[(f64, f64)]) {
+        let right = &mut self.right;
         for step in &plan.forward {
             right[step.target as usize] -= cells[step.cell as usize] * right[step.source as usize];
         }
@@ -107,7 +115,7 @@ impl Solver {
         }
         for column in 0..size {
             let vector = &factors[column * size + column + 1..(column + 1) * size];
-            apply(self.reflections[column], vector, &mut self.dense[column..]);
+            apply(reflections[column], vector, &mut self.dense[column..]);
             self.operations += 4 * (size - column) as u64;
         }
         for column in (0..size).rev() {

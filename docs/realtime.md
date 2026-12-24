@@ -56,6 +56,52 @@ A step always ends in time, with the best values it has. Its status says what wa
 | `SINGULAR` | The equations leave something open at present, such as how a current divides between two ideal switches; it keeps its value. Parameters far from those with which the plan was prepared can also cause it; then prepare a new plan |
 | `NOT_FINITE` | A value is infinite or not a number. Unknowns of the equations keep their last finite values; what is computed from others or set by an event does not |
 | `VIOLATED` | An assertion does not hold; `violated` says which one |
+| `PARTS_DIFFER` | In a [split](#splitting-a-model) model, a value that was continued from the step before was wrong by more than allowed |
+
+## Splitting a model
+
+One nonlinear part makes every equation take part in all iterations. `prepare_split` cuts the equations into parts that are solved one after the other in each step, each only as often as it needs:
+
+```rust
+let plan = Arc::new(prepare_split(&model, &settings, &Initial::default(), &SplitSettings::default())?);
+println!("{plan}");
+let mut run = Stepper::split(plan);
+```
+
+```text
+part 1: 4 unknowns, linear in each mode, of `drive`
+  factors for 4 of 4 modes at 2 step lengths, 960 bytes
+part 2: 1 unknown, nonlinear, of `drive`
+...
+part 1 uses `out` of part 3, continued from the step before; 0.00 % of an error return
+part 3 uses `il` of part 1
+operations in a step: 5144, at most 6726; 22194 without a split
+```
+
+With `--split`, the command shows this report for the recommended settings, and by how much the split changes the results:
+
+```sh
+rustscape realtime models drive --stop "10 ms" --split
+```
+
+**Where it cuts.** Only where one part uses an integrated variable of another, such as a speed or the voltage of a capacitor, and only as far as this saves work. If two parts need each other, the one that is solved first uses a value continued from the step before along a straight line. That is allowed if at most a tenth of an error in it comes back within the step (`feedback`), in all modes and with parameters around those of the start, and if the run stays as stable as without a split. Conditions never use a continued value.
+
+**What it costs.** `continued` values add an error. It shrinks with the square of the step, and is usually much smaller than that of the steps themselves. `compare` runs both and gives the largest difference; the inputs keep their first values in it. With steps about as long as the fastest changes in the model, the added error can be as large as that of the steps. `Stepper::deviation` says after each step how wrong a continued value was. Above 5 % (`deviation`), as after a jump of an input, the step gets the flag `PARTS_DIFFER`.
+
+Without continued values the results are the same but for rounding, with one exception: if a condition changes within a step, the trapezoidal rule gives way to backward Euler only from that part on, while without a split it does so everywhere.
+
+**Memory for factors.** The matrix of a linear part depends only on its mode, on the length of the step and on parameters. Its factors are kept, in at most `memory` bytes (64 KiB unless set, 1 GiB at most) that are allocated before the first step. If all modes fit, they are computed before the run, and every step takes the same number of operations. Otherwise a step also computes the factors it does not find. `effort.most` is the number of operations if it finds none; no step takes more. After `set_parameter`, all factors are computed anew when they are needed.
+
+**If a split is not suitable,** there is one part, and `reason` says why: which variable is coupled too strongly, moves others at once or is too fast, which components need each other at the same moment, or that a split would save nothing. The one part still keeps its factors and leaves out iterations that linear equations do not need.
+
+What a split saves depends on the model. These are times for a step of the interpreter with backward Euler and the default settings, on an Apple M-series computer with eight cores that was busy with other work. Each is the best of 30 runs of 5000 steps, with the variants taking turns; the medians were 7 to 41 % longer. The last column is for these 5000 steps, relative to the largest value of the variable.
+
+| Model | Unknowns | Operations | Time | Largest change of an integrated variable |
+|---|---|---|---|---|
+| Converter, filter with 3 sections, motor, 4 masses that become warm | 17 | 22,194 → 5,144 | 55 µs → 14 µs | 0.004 % |
+| The same with 20 sections and 30 masses | 77 | 102,054 → 17,504 | 287 µs → 49 µs | 0.001 % |
+| Example `motor_drive` of the library | 7 | 615 → 287 | 1.2 µs → 0.5 µs | 0.1 %, in the first step, which is flagged |
+| Five rectifiers with one capacitor | 14 | 19,224 → 5,981 | 44 µs → 21 µs | none |
 
 ## What constant steps mean for events
 

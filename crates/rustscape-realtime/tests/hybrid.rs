@@ -70,8 +70,10 @@ fn an_impact_keeps_momentum_within_its_own_limit() {
             let status = run.step();
             assert!(status.is_good(), "{status:?}");
             let spent = run.work().impulse_iterations - before;
-            // For two events, each with three solutions for the conditions.
-            assert_eq!(spent, 2 * 3 * u64::from(impulse_iterations));
+            // For two events, each with three solutions for the conditions. In parts,
+            // these linear equations need one solution with one iteration.
+            let solutions = if common::in_parts() { 1 } else { 3 * impulse_iterations };
+            assert_eq!(spent, 2 * u64::from(solutions));
             // The force adds momentum all the time; the impact adds none.
             let momentum = 2.0 * run.value("v1").unwrap() + 3.0 * run.value("v2").unwrap();
             close(momentum, 20.0 + 5.0 * run.time(), 1e-9);

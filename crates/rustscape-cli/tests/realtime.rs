@@ -32,6 +32,45 @@ fn a_step_is_recommended() {
     assert!((value(&text, "step ") - 2e-5).abs() < 1e-15, "{text}");
 }
 
+/// A coil that becomes warm. The resistance follows the temperature, and the heat
+/// the square of the current.
+#[test]
+fn parts_and_their_couplings_are_shown() {
+    let coil = "component coil
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    T = {value = {300, 'K'}, priority = priority.high};
+  end
+  equations
+    {10, 'mH'}*der(i) == {10, 'V'} - {1, 'Ohm'}*i*(T/{300, 'K'});
+    {5, 'J/K'}*der(T) == {1, 'Ohm'}*i^2 - {1, 'W/K'}*(T - {300, 'K'});
+  end
+end
+";
+    let here = Directory::with(&[("rc.scape", RC), ("coil.scape", coil)]);
+    let base = ["realtime", "coil.scape", "--stop", "50 ms"];
+    let run = |more: &[&str]| here.run(&[&base[..], more].concat());
+    let text = run(&["--split"]).with(0).output;
+    for part in [
+        "\nin parts:\npart 1: 1 unknown, ",
+        "part 2: 1 unknown, ",
+        "linear with a constant matrix, of `coil`",
+        "continued from the step before",
+        "without a split",
+        "largest change of a result by this: ",
+    ] {
+        assert!(text.contains(part), "{part} is missing in {text}");
+    }
+    assert!(text.contains("bytes\n"), "{text}");
+    let text = run(&["--split", "--memory", "0"]).with(0).output;
+    assert!(text.contains("part 2: ") && !text.contains("bytes\n"), "{text}");
+    assert!(!run(&[]).with(0).output.contains("in parts"));
+    let text = here.run(&["realtime", "rc.scape", "--stop", "5 ms", "--split"]).with(0).output;
+    assert!(text.contains("`rc` stays in one part"), "{text}");
+    assert!(run(&["--memory", "9"]).with(2).errors.contains("needs `--split`"));
+    assert!(run(&["--split", "--memory", "1 kB"]).with(2).errors.contains("number of bytes"));
+}
+
 #[test]
 fn what_cannot_be_done_is_explained() {
     let late = "component late

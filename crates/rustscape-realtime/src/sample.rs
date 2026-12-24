@@ -9,9 +9,9 @@ use rustscape_solve::linear::{Pattern, solver};
 
 use crate::machine::{Codes, Machine};
 use crate::order::{Samples, choose};
-use crate::plan::{JUMP, Role, StepPlan};
+use crate::plan::{JUMP, MatrixEntry, Role, StepPlan};
 use crate::prepare::Outcome;
-use crate::program::{Operand, Operation};
+use crate::program::{Operand, Operation, index};
 use crate::settings::Method;
 
 /// How many conditions, and how many parameters, are examined one by one.
@@ -22,7 +22,7 @@ const RANDOM: u32 = 24;
 
 /// A solution this large, with all entries of the matrix and the right side near
 /// one, means that the matrix is singular.
-const HUGE: f64 = 1e15;
+pub(crate) const HUGE: f64 = 1e15;
 
 /// Everything that the matrix depends on.
 #[derive(Clone)]
@@ -31,6 +31,8 @@ struct Situation {
     symbols: Vec<f64>,
     parameters: Vec<f64>,
     held: Vec<f64>,
+    /// A parameter is zero or one instead of its value.
+    extreme: bool,
 }
 
 impl Situation {
@@ -42,10 +44,10 @@ impl Situation {
 }
 
 /// Numbers from zero to one that are always the same.
-struct Dice(u64);
+pub(crate) struct Dice(pub u64);
 
 impl Dice {
-    fn roll(&mut self) -> f64 {
+    pub fn roll(&mut self) -> f64 {
         // The generator of Lehmer with the constants of Park and Miller.
         self.0 = self.0 * 48_271 % 0x7fff_ffff;
         f64::from(u32::try_from(self.0).unwrap_or(0)) / f64::from(0x7fff_ffff_u32)
@@ -93,6 +95,7 @@ fn situations(
             symbols: symbols.clone(),
             parameters: parameters.clone(),
             held: plan.held.clone(),
+            extreme: false,
         }));
     }
     for position in 0..plan.held.len().min(SINGLE) {
@@ -107,6 +110,7 @@ fn situations(
         let mut situation = list[0].clone();
         let value = &mut situation.parameters[position];
         *value = if *value == 0.0 { 1.0 } else { 0.0 };
+        situation.extreme = true;
         list.push(natural(situation));
     }
     let mut dice = Dice(20_817);
@@ -146,29 +150,52 @@ fn shake(plan: &StepPlan, model: &CompiledModel, situation: &mut Situation, dice
 }
 
 /// Entries by unknown and equation.
-type Matrix = BTreeMap<(u32, u32), f64>;
+pub(crate) type Matrix = BTreeMap<(u32, u32), f64>;
 
-/// The matrix for a length of the step.
-fn matrix(
+/// A contribution to a matrix.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Term {
+    pub row: usize,
+    pub column: usize,
+    /// How many integrations lead from the unknown to what the equation uses.
+    pub integrations: u32,
+    pub value: f64,
+}
+
+/// The matrix for a length of the step, as terms.
+fn terms(
     plan: &StepPlan,
     situation: &Situation,
     length: f64,
     (machine, codes): (&mut Machine, &Codes),
-) -> Matrix {
+) -> Vec<Term> {
     situation.load(machine);
     machine.held_mut().copy_from_slice(&situation.held);
     machine.run(&codes.linearised);
-    let mut matrix = Matrix::new();
-    for entry in &plan.entries {
+    let term = |entry: &MatrixEntry| {
         let slope = machine.result(&codes.linearised, plan.equations.len() + entry.slope as usize);
         let length = length.powi(entry.integrations.cast_signed());
-        *matrix.entry((entry.column, entry.row)).or_insert(0.0) += slope * entry.factor * length;
+        Term {
+            row: entry.row as usize,
+            column: entry.column as usize,
+            integrations: entry.integrations,
+            value: slope * entry.factor * length,
+        }
+    };
+    plan.entries.iter().map(term).collect()
+}
+
+/// Adds the terms of each entry.
+fn matrix(terms: &[Term]) -> Matrix {
+    let mut matrix = Matrix::new();
+    for term in terms {
+        *matrix.entry((index(term.column), index(term.row))).or_insert(0.0) += term.value;
     }
     matrix
 }
 
 /// The unknown that a matrix does not determine, if there is one.
-fn undetermined(size: usize, matrix: &Matrix) -> Option<usize> {
+pub(crate) fn undetermined(size: usize, matrix: &Matrix) -> Option<usize> {
     let mut columns = vec![Vec::new(); size];
     for (column, row) in matrix.keys() {
         columns[*column as usize].push(*row as usize);
@@ -189,6 +216,67 @@ fn undetermined(size: usize, matrix: &Matrix) -> Option<usize> {
     (!fine).then_some(largest)
 }
 
+/// The lengths that multiply new rates in the formulas of a plan: that of a step
+/// first, and that of a jump last if there are events.
+pub(crate) fn lengths(plan: &StepPlan) -> Vec<f64> {
+    let step = plan.settings.step;
+    let mut lengths = vec![step];
+    if plan.settings.method == Method::Trapezoidal {
+        lengths.push(0.5 * step);
+    }
+    if plan.events.is_some() {
+        lengths.push(JUMP * step);
+    }
+    lengths
+}
+
+/// The matrix in one situation for one length.
+pub(crate) struct View {
+    pub matrix: Matrix,
+    pub terms: Vec<Term>,
+    /// The position among [`lengths`].
+    pub length: usize,
+    /// How many lengths there are.
+    pub lengths: usize,
+    /// Whether a parameter is zero or one instead of its value.
+    pub extreme: bool,
+}
+
+/// The matrix in all situations, those of the start first. Each is made when it
+/// is asked for, because all of them together can need a lot of memory.
+fn views<'a>(
+    plan: &'a StepPlan,
+    situations: &'a [Situation],
+    (machine, codes): (&'a mut Machine, &'a Codes),
+) -> impl Iterator<Item = View> + 'a {
+    let lengths = lengths(plan);
+    (0..situations.len() * lengths.len()).map(move |k| {
+        let (situation, length) = (&situations[k / lengths.len()], k % lengths.len());
+        let terms = terms(plan, situation, lengths[length], (&mut *machine, codes));
+        View {
+            matrix: matrix(&terms),
+            terms,
+            length,
+            lengths: lengths.len(),
+            extreme: situation.extreme,
+        }
+    })
+}
+
+/// The matrix of a finished plan in all situations in which it determines the
+/// unknowns.
+pub(crate) fn survey(plan: &StepPlan, model: &CompiledModel, known: &[Vec<f64>]) -> Vec<View> {
+    let (mut machine, codes) = Machine::new(plan);
+    let situations = situations(plan, model, known, (&mut machine, &codes));
+    let size = plan.unknowns.len();
+    let views = views(plan, &situations, (&mut machine, &codes));
+    let fine = |view: &View| {
+        view.matrix.values().all(|value| value.is_finite())
+            && undetermined(size, &view.matrix).is_none()
+    };
+    views.filter(fine).collect()
+}
+
 /// Fills in the scales, the cells of the matrix and the order of elimination.
 /// `known` has values of all symbols in different modes, those of the start
 /// first.
@@ -207,7 +295,7 @@ pub(crate) fn arrange(
     }
     let (mut machine, codes) = Machine::new(plan);
     let situations = situations(plan, model, known, (&mut machine, &codes));
-    let start = matrix(plan, &situations[0], step, (&mut machine, &codes));
+    let start = matrix(&terms(plan, &situations[0], step, (&mut machine, &codes)));
     let mut largest = vec![0.0_f64; plan.equations.len()];
     for ((_, row), value) in start.iter().filter(|(_, value)| value.is_finite()) {
         largest[*row as usize] = largest[*row as usize].max(value.abs());
@@ -219,30 +307,19 @@ pub(crate) fn arrange(
         entry.factor *= plan.equations[entry.row as usize].scale;
     }
 
-    let mut lengths = vec![step];
-    if plan.settings.method == Method::Trapezoidal {
-        lengths.push(0.5 * step);
-    }
-    if plan.events.is_some() {
-        lengths.push(JUMP * step);
-    }
     let size = plan.unknowns.len();
     let mut samples = Samples::new();
-    for (k, situation) in situations.iter().enumerate() {
-        for length in &lengths {
-            let matrix = matrix(plan, situation, *length, (&mut machine, &codes));
-            // Slopes can be infinite at the start and fine soon after it.
-            let finite = matrix.values().all(|value| value.is_finite());
-            let open = if finite { undetermined(size, &matrix) } else { None };
-            if k == 0
-                && let Some(column) = open
-            {
-                return Err(vec![singular(plan, column)]);
-            }
-            if open.is_none() && (finite || k == 0) {
-                for ((column, row), value) in matrix {
-                    samples.entry((row as usize, column as usize)).or_default().push(value);
-                }
+    for (k, view) in views(plan, &situations, (&mut machine, &codes)).enumerate() {
+        // Slopes can be infinite at the start and fine soon after it.
+        let finite = view.matrix.values().all(|value| value.is_finite());
+        let open = if finite { undetermined(size, &view.matrix) } else { None };
+        let first = k < lengths(plan).len();
+        if first && let Some(column) = open {
+            return Err(vec![singular(plan, column)]);
+        }
+        if open.is_none() && (finite || first) {
+            for ((column, row), value) in view.matrix {
+                samples.entry((row as usize, column as usize)).or_default().push(value);
             }
         }
     }

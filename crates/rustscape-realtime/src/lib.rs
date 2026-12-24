@@ -131,20 +131,91 @@
 //! varies only as far as single operations do: division, powers and functions such
 //! as `sin` can take longer for some arguments, and the search in a table takes one
 //! comparison more or less.
+//!
+//! # In parts
+//!
+//! [`prepare_split`] cuts the equations of a plan into parts and returns a
+//! [`SplitPlan`]. [`Stepper::split`] runs it, and [`compare`] shows how much that
+//! changes the results.
+//!
+//! ```
+//! # use std::sync::Arc;
+//! # use rustscape_compile::{Options, compile};
+//! # use rustscape_lang::model::Project;
+//! use rustscape_realtime::{Initial, Settings, SplitSettings, Stepper, compare, prepare_split};
+//! # let text = "
+//! # component heater
+//! #   variables
+//! #     i = {value = {0, 'A'}, priority = priority.high};
+//! #     T = {value = {300, 'K'}, priority = priority.high};
+//! #   end
+//! #   equations
+//! #     {10, 'mH'}*der(i) == {10, 'V'} - {1, 'Ohm'}*i*(T/{300, 'K'});
+//! #     {5, 'J/K'}*der(T) == {1, 'Ohm'}*i^2 - {1, 'W/K'}*(T - {300, 'K'});
+//! #   end
+//! # end";
+//! # let model = Project::new().source("heater.scape", text).model("heater", &[])?;
+//! # let model = Arc::new(compile(&model, &Options::default())?);
+//!
+//! let (settings, split) = (Settings::new(1e-4), SplitSettings::default());
+//! let plan = Arc::new(prepare_split(&model, &settings, &Initial::default(), &split)?);
+//! println!("{plan}");
+//! assert!(compare(&plan, 1000).largest < 1e-3);
+//! let mut run = Stepper::split(plan);
+//! run.step();
+//! # Ok::<(), Vec<rustscape_ir::Diagnostic>>(())
+//! ```
+//!
+//! Such a run differs from the description above only in how it searches for a
+//! solution and checks it:
+//!
+//! 1. If there are [`continued`](SplitPlan::continued) symbols, apply the formula
+//!    to all integrals with the present rates, which are those from before.
+//! 2. For each [`Part`] in order:
+//!    1. Set its integrals to their old values.
+//!    2. As often as [`Part::solutions`] says: run its `conditions` and hold the
+//!       results; if any of them changed, use backward Euler from then on, also
+//!       for the parts after it; apply the formula to its integrals; iterate. An
+//!       iteration is that of the whole plan with the lists of the part. If its
+//!       matrix is one that is kept, only `residuals` are needed.
+//!    3. Check the solution with `residuals`, while the continued values of later
+//!       parts are still in place.
+//! 3. Run `conditions` of the split plan and hold the results. Run `conditions` of
+//!    the whole plan, only to see whether any still change.
+//! 4. Compare each continued value with the one that its part found. The largest
+//!    difference is [`Stepper::deviation`].
+//!
+//! The matrix of a part of the kind [`Constant`](Kind::Constant) or
+//! [`Switched`](Kind::Switched) follows from its [`keys`](Part::keys), the length
+//! of the formula and the parameters. Its factors are kept in memory that is
+//! allocated at the beginning, never more than [`SplitSettings::memory`]. If all
+//! modes have room, all factors are computed before the first step, and every step
+//! takes the same number of operations. Otherwise, and after a parameter changed,
+//! factors are computed when they are needed. Each matrix has a few places, and
+//! replaces the one there that was not used for the longest time. No step ever
+//! takes more operations than [`Effort::most`].
 
 mod advise;
+mod cache;
+mod compare;
+mod cut;
+mod extract;
 mod machine;
 mod order;
 mod plan;
 mod prepare;
 mod program;
 mod react;
+mod reads;
 mod sample;
 mod settings;
 mod solver;
+mod split;
+mod stable;
 mod stepper;
 
 pub use advise::{Advice, Goal, Trial, advise};
+pub use compare::{Difference, compare};
 pub use order::{BackwardStep, Elimination, FactorStep, Kernel, Pivot, Update};
 pub use plan::{
     CheckEntry, EquationEntry, EventPlan, InputEntry, IntegralEntry, JUMP, MatrixEntry,
@@ -153,4 +224,5 @@ pub use plan::{
 pub use prepare::{Initial, prepare};
 pub use program::{Operand, Operation, Program};
 pub use settings::{Method, Settings};
-pub use stepper::{Flags, Status, Stepper, Work};
+pub use split::{Coupling, Effort, Kind, Part, SplitPlan, SplitSettings, prepare_split};
+pub use stepper::{Flags, Kept, Status, Stepper, Work};

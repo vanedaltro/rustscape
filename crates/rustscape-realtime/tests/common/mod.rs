@@ -6,7 +6,9 @@ use std::sync::Arc;
 use rustscape_compile::{CompiledModel, Options, compile};
 use rustscape_ir::Diagnostic;
 use rustscape_lang::model::Project;
-use rustscape_realtime::{Initial, Settings, Stepper, prepare};
+use rustscape_realtime::{
+    Initial, Settings, SplitPlan, SplitSettings, Stepper, prepare, prepare_split,
+};
 
 /// The component in a text.
 pub fn model(text: &str) -> Arc<CompiledModel> {
@@ -26,9 +28,26 @@ pub fn adjustable(text: &str, parameters: &[&str]) -> Arc<CompiledModel> {
     Arc::new(compile(&model, &options).unwrap_or_else(|e| panic!("{}", self::text(&e))))
 }
 
+/// Whether the tests run in parts; see `in_parts.rs`.
+pub fn in_parts() -> bool {
+    module_path!().starts_with("in_parts")
+}
+
 pub fn stepper(model: &Arc<CompiledModel>, settings: &Settings) -> Stepper {
+    if in_parts() {
+        return Stepper::split(split(model, settings, &SplitSettings::default()));
+    }
     let plan = prepare(model, settings, &Initial::default());
     Stepper::new(Arc::new(plan.unwrap_or_else(|errors| panic!("{}", text(&errors)))))
+}
+
+pub fn split(
+    model: &Arc<CompiledModel>,
+    settings: &Settings,
+    split: &SplitSettings,
+) -> Arc<SplitPlan> {
+    let plan = prepare_split(model, settings, &Initial::default(), split);
+    Arc::new(plan.unwrap_or_else(|errors| panic!("{}", text(&errors))))
 }
 
 /// Settings of the variable-step solver for reference results.

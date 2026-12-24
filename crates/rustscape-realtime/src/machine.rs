@@ -172,6 +172,17 @@ impl Machine {
         (Self { memory, layout, tables, buffer, operations: 0 }, codes)
     }
 
+    /// Prepares a program that is a part of one of those of the plan.
+    pub fn link(&mut self, program: &Program) -> Code {
+        let constants = self.memory.split_off(self.layout.constants);
+        let known = constants.iter().zip(index(self.layout.constants)..);
+        let known = known.map(|(value, place)| (value.to_bits(), place)).collect();
+        let mut linker = Linker { layout: self.layout, constants, known };
+        let code = linker.link(program);
+        self.memory.extend(linker.constants);
+        code
+    }
+
     pub fn time(&self) -> f64 {
         self.memory[0]
     }
@@ -271,6 +282,21 @@ impl Machine {
             self.memory[place] = *value;
         }
         self.operations += targets.len() as u64;
+    }
+
+    /// Computes some of the conditions and holds them. Returns whether any of them
+    /// changed.
+    pub fn hold(&mut self, code: &Code, places: &[u32]) -> bool {
+        self.run(code);
+        self.keep(code, 0);
+        let mut changed = false;
+        for (place, new) in places.iter().zip(&self.buffer) {
+            let old = &mut self.memory[self.layout.held + *place as usize];
+            changed |= !(*old == *new || (old.is_nan() && new.is_nan()));
+            *old = *new;
+        }
+        self.operations += places.len() as u64;
+        changed
     }
 
     /// Computes the conditions again. Returns whether any of them changed. They

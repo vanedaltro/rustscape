@@ -32,7 +32,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-jit`, `rustscape-codegen-c` | Native and C output | compile |
 | `rustscape-results` | Recorded results, export, run summary, energy accounts | units, ir, compile, solve |
 | `rustscape-analysis` | Operating points, sweeps, linearisation, sensitivities, fitting | units, ir, compile, solve |
-| `rustscape-realtime` | Steps with a fixed cost as plain data, recommended settings | ir, compile, solve |
+| `rustscape-realtime` | Steps with a fixed cost as plain data, splitting into parts, recommended settings | ir, compile, solve |
 | `rustscape-media`, `rustscape-multibody` | Fluid properties, 3-D mechanics | ir |
 | `rustscape-spice`, `rustscape-osdi`, `rustscape-fmi` | Exchange formats | ir, solve |
 | `rustscape` | Public facade | all engine crates |

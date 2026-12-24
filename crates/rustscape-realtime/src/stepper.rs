@@ -8,6 +8,11 @@ use crate::machine::{Codes, Machine};
 use crate::plan::{EventPlan, JUMP, MOST_INTEGRATIONS, SPREAD, StepPlan};
 use crate::settings::Method;
 use crate::solver::Solver;
+use crate::split::SplitPlan;
+
+mod parts;
+
+use parts::Parts;
 
 /// What was wrong in a step. Several flags can be set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -35,6 +40,9 @@ impl Flags {
     pub const NOT_FINITE: Self = Self(32);
     /// A condition of the model is violated.
     pub const VIOLATED: Self = Self(64);
+    /// Parts of a [split](crate::SplitPlan) plan changed so much within the step
+    /// that others were solved with wrong values of them.
+    pub const PARTS_DIFFER: Self = Self(128);
 
     /// Whether nothing was wrong.
     #[must_use]
@@ -116,6 +124,107 @@ struct Errors {
     finite: bool,
 }
 
+impl Errors {
+    const NONE: Self = Self { residual: 0.0, worst: 0, correction: 0.0, finite: true };
+
+    /// Takes the error of an equation into account.
+    fn see(&mut self, error: f64, row: usize) {
+        self.finite &= error.is_finite();
+        // An error that is not a number stays the worst.
+        if error.abs() > self.residual || (error.is_nan() && !self.residual.is_nan()) {
+            (self.residual, self.worst) = (error.abs(), row);
+        }
+    }
+
+    /// Takes into account by how much an unknown would change.
+    fn correct(
+        &mut self,
+        plan: &StepPlan,
+        column: usize,
+        change: f64,
+        symbols: &[f64],
+        length: f64,
+    ) {
+        let unknown = &plan.unknowns[column];
+        let place = unknown.integrated.unwrap_or(unknown.symbol) as usize;
+        let length = if unknown.integrated.is_some() { length } else { 1.0 };
+        let size = symbols[place].abs() + plan.symbols[place].nominal;
+        let relative = (change * unknown.scale * length).abs() / size;
+        if relative > self.correction || relative.is_nan() {
+            self.correction = relative;
+        }
+    }
+
+    /// Without finite errors of the equations, no correction is known.
+    fn finish(self) -> Self {
+        Self { correction: if self.finite { self.correction } else { f64::INFINITY }, ..self }
+    }
+
+    /// Adds those of other equations.
+    fn add(&mut self, other: Self) {
+        if other.residual > self.residual || (other.residual.is_nan() && !self.residual.is_nan()) {
+            (self.residual, self.worst) = (other.residual, other.worst);
+        }
+        if other.correction > self.correction || other.correction.is_nan() {
+            self.correction = other.correction;
+        }
+        self.finite &= other.finite;
+    }
+}
+
+/// How to search for a solution.
+#[derive(Debug, Clone, Copy)]
+struct Aim {
+    /// The length of the step with backward Euler.
+    length: f64,
+    /// Whether to use the trapezoidal rule as long as no condition changes.
+    smooth: bool,
+    /// Iterations for each solution.
+    iterations: u32,
+}
+
+impl Aim {
+    fn formula(self, smooth: bool) -> Formula {
+        if smooth {
+            Formula { length: 0.5 * self.length, old: 1.0 }
+        } else {
+            Formula { length: self.length, old: 0.0 }
+        }
+    }
+}
+
+/// What a search came to.
+#[derive(Debug, Clone, Copy)]
+struct Attempt {
+    errors: Errors,
+    singular: bool,
+    /// Whether conditions still change.
+    open: bool,
+    /// The largest error of a value that one part had to assume of another,
+    /// relative to its value plus its typical size.
+    deviation: f64,
+    /// Iterations that were made.
+    iterations: u64,
+}
+
+impl Attempt {
+    /// Whether the solution is accurate enough. Not if an error is not a number.
+    fn is_good(&self, tolerance: f64) -> bool {
+        !self.singular && self.errors.correction <= tolerance
+    }
+}
+
+/// Factors of matrices that a run keeps; see [`SplitPlan`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Kept {
+    /// The memory for them in bytes. It does not change during a run.
+    pub bytes: usize,
+    /// How often factors were found in memory.
+    pub found: u64,
+    /// How often they had to be computed.
+    pub computed: u64,
+}
+
 /// Runs a [`StepPlan`].
 ///
 /// Making a step allocates no memory and always takes the same number of
@@ -139,6 +248,8 @@ pub struct Stepper {
     before: Vec<f64>,
     after: Vec<f64>,
     work: Work,
+    parts: Option<Box<Parts>>,
+    deviation: f64,
 }
 
 impl Stepper {
@@ -166,7 +277,39 @@ impl Stepper {
             after: vec![0.0; copies],
             work: Work::default(),
             plan,
+            parts: None,
+            deviation: 0.0,
         }
+    }
+
+    /// The same for a plan in parts. Factors of all modes are computed here where
+    /// there is memory for them.
+    ///
+    /// # Panics
+    ///
+    /// Like [`new`](Self::new), if a plan was changed so that it is not consistent.
+    #[must_use]
+    pub fn split(split: Arc<SplitPlan>) -> Self {
+        let mut run = Self::new(Arc::clone(&split.plan));
+        run.parts = Some(Box::new(Parts::new(split, &mut run.machine)));
+        run
+    }
+
+    /// What is kept of matrices that return, if the plan has parts.
+    #[must_use]
+    pub fn kept(&self) -> Kept {
+        self.parts.as_ref().map_or_else(Kept::default, |parts| Kept {
+            bytes: parts.bytes(),
+            found: parts.found,
+            computed: parts.computed,
+        })
+    }
+
+    /// The largest error of the last step in a value that one part had to assume
+    /// of another, relative to the value plus its typical size.
+    #[must_use]
+    pub fn deviation(&self) -> f64 {
+        self.deviation
     }
 
     /// The description of the steps.
@@ -198,7 +341,9 @@ impl Stepper {
     /// The work done so far.
     #[must_use]
     pub fn work(&self) -> Work {
-        let operations = self.work.operations + self.machine.operations + self.solver.operations;
+        let solvers =
+            self.solver.operations + self.parts.as_ref().map_or(0, |parts| parts.operations());
+        let operations = self.work.operations + self.machine.operations + solvers;
         Work { operations, ..self.work }
     }
 
@@ -218,6 +363,9 @@ impl Stepper {
         })?;
         self.machine.parameters_mut()[position] = value;
         self.broken = true;
+        if let Some(parts) = &mut self.parts {
+            parts.clear();
+        }
         Ok(())
     }
 
@@ -276,32 +424,24 @@ impl Stepper {
         self.steps += 1;
         #[allow(clippy::cast_precision_loss)]
         self.machine.set_time(plan.start + self.steps as f64 * settings.step);
-        let mut smooth = settings.method == Method::Trapezoidal && !self.broken;
+        let smooth = settings.method == Method::Trapezoidal && !self.broken;
         self.broken = false;
         self.begin(&plan);
-        let mut formula = Formula { length: settings.step, old: 0.0 };
-        let mut singular = false;
-        for _ in 0..settings.mode_iterations {
-            // The rates from before belong to other conditions.
-            smooth &= !self.machine.refresh(&self.codes.conditions, true);
-            formula = if smooth {
-                Formula { length: 0.5 * settings.step, old: 1.0 }
-            } else {
-                Formula { length: settings.step, old: 0.0 }
-            };
-            self.solve(&plan, formula, settings.newton_iterations);
-            singular = self.solver.singular;
-        }
-        self.work.iterations +=
-            u64::from(settings.mode_iterations) * u64::from(settings.newton_iterations);
-        let open = self.machine.refresh(&self.codes.conditions, false);
-        flags.set(Flags::CONDITIONS_OPEN, open);
-        flags.set(Flags::SINGULAR, singular);
-        let errors = self.errors(&plan, formula);
+        let iterations = settings.newton_iterations;
+        let found = self.attempt(&plan, Aim { length: settings.step, smooth, iterations });
+        self.work.iterations += found.iterations;
+        let errors = found.errors;
+        flags.set(Flags::CONDITIONS_OPEN, found.open);
+        flags.set(Flags::SINGULAR, found.singular);
         // Also true for what is not a number.
         let converged = errors.correction <= settings.tolerance;
         flags.set(Flags::NOT_CONVERGED, !converged);
         flags.set(Flags::NOT_FINITE, !errors.finite);
+        self.deviation = found.deviation;
+        if let Some(parts) = &self.parts {
+            let close = found.deviation <= parts.split.settings.deviation;
+            flags.set(Flags::PARTS_DIFFER, !close);
+        }
         self.machine.define(&self.codes.definitions, &plan.defined);
 
         let mut violated = None;
@@ -333,6 +473,41 @@ impl Stepper {
         }
     }
 
+    /// Solves repeatedly from the same old values, each time with the conditions
+    /// that follow from the solution before, and checks the last solution.
+    ///
+    /// Without this, a jump would use conditions from before it: when a switch
+    /// opens, the current of a coil would find the diode beside it still
+    /// blocking, and be lost.
+    fn attempt(&mut self, plan: &StepPlan, aim: Aim) -> Attempt {
+        if let Some(mut parts) = self.parts.take() {
+            let found = parts.attempt(self, aim);
+            self.parts = Some(parts);
+            return found;
+        }
+        let mut smooth = aim.smooth;
+        let mut formula = aim.formula(smooth);
+        for _ in 0..plan.settings.mode_iterations {
+            // The rates from before belong to other conditions.
+            smooth &= !self.machine.refresh(&self.codes.conditions, true);
+            formula = aim.formula(smooth);
+            self.solve(plan, formula, aim.iterations);
+        }
+        let singular = self.solver.singular;
+        let open = self.machine.refresh(&self.codes.conditions, false);
+        let errors = self.errors(plan, formula);
+        let iterations = u64::from(plan.settings.mode_iterations) * u64::from(aim.iterations);
+        Attempt { errors, singular, open, deviation: 0.0, iterations }
+    }
+
+    /// Prepares the formula for all integrals.
+    fn offset(&mut self, plan: &StepPlan, formula: Formula) {
+        for ((offset, value), rate) in self.offsets.iter_mut().zip(&self.values).zip(&self.rates) {
+            *offset = value + formula.length * formula.old * rate;
+        }
+        self.work.operations += plan.integrals.len() as u64;
+    }
+
     /// Computes integrated variables from their rates.
     fn follow(&mut self, plan: &StepPlan, length: f64) {
         let symbols = self.machine.symbols_mut();
@@ -344,10 +519,7 @@ impl Stepper {
 
     /// Iterates with Newton's method a fixed number of times.
     fn solve(&mut self, plan: &StepPlan, formula: Formula, iterations: u32) {
-        for ((offset, value), rate) in self.offsets.iter_mut().zip(&self.values).zip(&self.rates) {
-            *offset = value + formula.length * formula.old * rate;
-        }
-        self.work.operations += plan.integrals.len() as u64;
+        self.offset(plan, formula);
         self.follow(plan, formula.length);
         let rows = plan.equations.len();
         let mut powers = [1.0; MOST_INTEGRATIONS as usize + 1];
@@ -384,35 +556,19 @@ impl Stepper {
     fn errors(&mut self, plan: &StepPlan, formula: Formula) -> Errors {
         let code = &self.codes.residuals;
         self.machine.run(code);
-        let (mut residual, mut worst, mut finite) = (0.0_f64, 0, true);
+        let mut errors = Errors::NONE;
         for (k, equation) in plan.equations.iter().enumerate() {
             let error = self.machine.result(code, k) * equation.scale;
             self.solver.right[k] = error;
-            finite &= error.is_finite();
-            // An error that is not a number stays the worst.
-            let larger = error.abs() > residual || (error.is_nan() && !residual.is_nan());
-            (residual, worst) = if larger { (error.abs(), k) } else { (residual, worst) };
+            errors.see(error, k);
         }
         self.solver.solve(&plan.elimination);
         let symbols = self.machine.symbols();
-        let mut correction = 0.0_f64;
-        for (unknown, change) in plan.unknowns.iter().zip(&self.solver.solution) {
-            let place = unknown.integrated.unwrap_or(unknown.symbol) as usize;
-            let length = if unknown.integrated.is_some() { formula.length } else { 1.0 };
-            let size = symbols[place].abs() + plan.symbols[place].nominal;
-            let relative = (change * unknown.scale * length).abs() / size;
-            correction =
-                if relative > correction || relative.is_nan() { relative } else { correction };
+        for (column, change) in self.solver.solution.iter().enumerate() {
+            errors.correct(plan, column, *change, symbols, formula.length);
         }
         self.work.operations += (plan.equations.len() + 3 * plan.unknowns.len()) as u64;
-        let correction = if finite { correction } else { f64::INFINITY };
-        Errors { residual, worst, correction, finite }
-    }
-
-    /// Whether the last solution is accurate enough. Not if an error is not a
-    /// number.
-    fn is_good(&mut self, plan: &StepPlan, formula: Formula) -> bool {
-        self.errors(plan, formula).correction <= plan.settings.tolerance
+        errors.finish()
     }
 
     // --- Events
@@ -463,30 +619,16 @@ impl Stepper {
     /// ordinary rates, which is taken back.
     fn jump(&mut self, plan: &StepPlan) -> (bool, bool) {
         let settings = &plan.settings;
-        let formula = Formula { length: JUMP * settings.step, old: 0.0 };
+        let length = JUMP * settings.step;
+        let aim = Aim { length, smooth: false, iterations: settings.impulse_iterations };
         self.begin(plan);
-        let still = !self.search(plan, formula, settings.impulse_iterations);
-        self.work.impulse_iterations +=
-            u64::from(settings.mode_iterations) * u64::from(settings.impulse_iterations);
-        let landed = still && !self.solver.singular && self.is_good(plan, formula);
+        let found = self.attempt(plan, aim);
+        self.work.impulse_iterations += found.iterations;
+        let landed = !found.open && found.is_good(settings.tolerance);
         self.begin(plan);
         self.spread(plan);
-        let (settled, open) = self.settle(plan, formula);
+        let (settled, open) = self.settle(plan, length);
         (landed && settled, open)
-    }
-
-    /// Solves repeatedly from the same old values, each time with the conditions
-    /// that follow from the solution before. Returns whether they still change.
-    ///
-    /// Without this, a jump would use conditions from before it: when a switch
-    /// opens, the current of a coil would find the diode beside it still
-    /// blocking, and be lost.
-    fn search(&mut self, plan: &StepPlan, formula: Formula, iterations: u32) -> bool {
-        for _ in 0..plan.settings.mode_iterations {
-            self.machine.refresh(&self.codes.conditions, true);
-            self.solve(plan, formula, iterations);
-        }
-        self.machine.refresh(&self.codes.conditions, false)
     }
 
     /// Tells charts how large the forces of a jump are.
@@ -510,24 +652,24 @@ impl Stepper {
     }
 
     /// Finds forces and rates after a jump.
-    fn settle(&mut self, plan: &StepPlan, formula: Formula) -> (bool, bool) {
+    fn settle(&mut self, plan: &StepPlan, length: f64) -> (bool, bool) {
         let settings = &plan.settings;
         // Without the huge forces of the jump, whose rounding errors remain.
         let symbols = self.machine.symbols_mut();
         for unknown in &plan.unknowns {
             symbols[unknown.symbol as usize] = self.before[unknown.symbol as usize];
         }
-        self.search(plan, formula, settings.newton_iterations);
-        let good = !self.solver.singular && self.is_good(plan, formula);
+        let aim = Aim { length, smooth: false, iterations: settings.newton_iterations };
+        let found = self.attempt(plan, aim);
+        let good = found.is_good(settings.tolerance);
         let symbols = self.machine.symbols_mut();
         // From the last to the first, so that all rates are those just found.
         for (integral, value) in plan.integrals.iter().zip(&self.values).rev() {
-            let moved = formula.length * symbols[integral.rate as usize];
+            let moved = length * symbols[integral.rate as usize];
             symbols[integral.value as usize] = value - moved;
         }
         self.work.operations += (plan.unknowns.len() + plan.integrals.len()) as u64;
-        self.work.iterations +=
-            u64::from(settings.mode_iterations) * u64::from(settings.newton_iterations);
+        self.work.iterations += found.iterations;
         self.machine.define(&self.codes.definitions, &plan.defined);
         let open = self.machine.refresh(&self.codes.conditions, false);
         (good, open)

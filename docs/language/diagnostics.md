@@ -166,6 +166,7 @@ These occur while a model is simulated, and name the time.
 | `constrained-motion` | The trapezoidal rule cannot be used, because an equation limits positions |
 | `no-fixed-cost` | A part of the model, such as a delay, cannot run at a fixed cost |
 | `not-determined` | The equations leave a variable open in the mode at the start |
+| `not-split` | Why a model stays in one part; a note |
 
 ## Results
 
