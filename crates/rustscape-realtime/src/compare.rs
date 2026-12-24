@@ -25,7 +25,7 @@ pub struct Difference {
 /// Runs a plan with and without a split and compares each step.
 ///
 /// The error that the split adds comes on top of that of the steps themselves,
-/// which [`advise`](crate::advise) finds.
+/// which [`advise`](crate::advise()) finds.
 #[must_use]
 pub fn compare(split: &Arc<SplitPlan>, steps: u32) -> Difference {
     let plan = &split.plan;

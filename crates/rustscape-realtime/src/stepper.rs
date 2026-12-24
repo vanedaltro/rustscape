@@ -259,7 +259,7 @@ impl Stepper {
     ///
     /// # Panics
     ///
-    /// Plans from [`prepare`](crate::prepare) are consistent. If a plan was
+    /// Plans from [`prepare`](crate::prepare()) are consistent. If a plan was
     /// changed so that positions in it lead nowhere, this or a step panics.
     #[must_use]
     pub fn new(plan: Arc<StepPlan>) -> Self {

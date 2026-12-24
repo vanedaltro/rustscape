@@ -1,9 +1,9 @@
 //! Steps with a fixed cost, for simulation against a deadline.
 //!
-//! [`prepare`] turns a compiled model into a [`StepPlan`]: plain data that says
+//! [`prepare`](prepare()) turns a compiled model into a [`StepPlan`]: plain data that says
 //! what one step does. A [`Stepper`] runs a plan. All its steps have the same
 //! length, take the same number of operations and allocate no memory.
-//! [`advise`] finds the length and the numbers of iterations for a wanted
+//! [`advise`](advise()) finds the length and the numbers of iterations for a wanted
 //! accuracy.
 //!
 //! ```
@@ -135,7 +135,7 @@
 //! # In parts
 //!
 //! [`prepare_split`] cuts the equations of a plan into parts and returns a
-//! [`SplitPlan`]. [`Stepper::split`] runs it, and [`compare`] shows how much that
+//! [`SplitPlan`]. [`Stepper::split`] runs it, and [`compare`](compare()) shows how much that
 //! changes the results.
 //!
 //! ```

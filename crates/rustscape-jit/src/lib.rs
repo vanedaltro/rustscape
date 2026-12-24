@@ -55,10 +55,25 @@
 //!
 //! # Speed
 //!
-//! Arithmetic and conditions gain most. An evaluation also has a fixed cost,
-//! about as much as three operations in bytecode. So models of a few equations gain
-//! little and larger ones much. Tables and host functions run at the same speed as
-//! before. `cargo bench -p rustscape-jit` measures all of this.
+//! `cargo bench -p rustscape-jit` measures how long the equations and their
+//! derivatives take. On an Apple M2 that was busy with other work, December 2026:
+//!
+//! | Model | Operations | Times faster |
+//! |---|---|---|
+//! | 20 controlled motors | 820 | 20 |
+//! | Rod that radiates, 60 parts | 1079 | 15 to 21 |
+//! | Train of 30 wagons with friction | 1307 | 13 to 14 |
+//! | Ladder of 40 diodes | 1041 | 6 to 11 |
+//! | 20 magnets with tables | 960 | 2 to 3 |
+//! | 39 examples of the library, geometric mean | 1 to 138 | 3.3 |
+//!
+//! Tables and host functions run at the same speed as before, and an evaluation
+//! has a fixed cost of about three operations in bytecode. So models that consist
+//! of tables or of a few equations gain little. A run also solves linear equations
+//! and, with variable steps, chooses their length, which native code does not make
+//! faster. Whole runs of these five with a fixed cost took 39 to 64 percent of the
+//! time. Short runs with variable steps, of 10 to 70 ms, gained nothing or became
+//! slower, because of the translation.
 //!
 //! Translation takes about ten microseconds for each operation, and happens again
 //! for each combination of switches that occurs. It pays off in long runs.

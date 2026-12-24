@@ -232,7 +232,7 @@ impl Part {
 ///
 /// The influence and the stability are examined at the start, in the first 1000
 /// steps of a run, and around these values. A model that goes far away from them
-/// later should be checked with [`compare`](crate::compare).
+/// later should be checked with [`compare`](crate::compare()).
 ///
 /// # Errors
 ///
