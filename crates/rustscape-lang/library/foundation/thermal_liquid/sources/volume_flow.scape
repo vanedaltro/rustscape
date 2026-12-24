@@ -1,0 +1,18 @@
+component volume_flow < foundation.thermal_liquid.branch(power = -mdot*dp/rho)
+% Volume flow source
+% Moves a volume flow that follows a signal from A to B.
+%
+% Assumptions: the source is strong enough for any load and holds no liquid. It
+% warms the liquid no more than an ideal pump, whose losses are zero.
+% Equations: mdot = density * S, with the density at the mean pressure.
+% Mass: passes on all of it.
+% Energy: gives the liquid the work of moving it, mdot * (p_B - p_A) / density.
+
+  inputs
+    S = {0, 'm^3/s'};   % S:top
+  end
+
+  equations
+    mdot == rho*S;
+  end
+end

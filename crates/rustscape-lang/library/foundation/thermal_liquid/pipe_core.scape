@@ -1,0 +1,70 @@
+component (Hidden = true) pipe_core
+% Pipe with a wall port for each segment
+% Base of `foundation.thermal_liquid.elements.pipe` and part of `heat_exchanger`.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+    B = foundation.thermal_liquid.thermal_liquid;   % B:right
+  end
+
+  parameters
+    length = {1, 'm'};                       % Length
+    diameter = {0.01, 'm'};                  % Hydraulic diameter
+    area = pi*diameter^2/4;                  % Area of the flow
+    roughness = {15e-6, 'm'};                % Height of the roughness of the wall
+    wall_area = 4*area/diameter*length;      % Area that exchanges heat
+    Nu_laminar = 3.66;                       % Nusselt number in laminar flow
+    shape_factor = 64;                       % Friction factor times Reynolds number in laminar flow
+    Re_laminar = 2000;                       % Largest Reynolds number of laminar flow
+    Re_turbulent = 4000;                     % Smallest Reynolds number of turbulent flow
+    segments = 1;                            % Number of segments
+    inertia = false;                         % Whether the liquid resists acceleration
+    p_start = {101325, 'Pa'};                % Pressure at the start
+    T_start = {293.15, 'K'};                 % Temperature at the start
+  end
+
+  for k = 1:segments
+    nodes
+      W(k) = foundation.thermal.thermal;   % W:top
+    end
+  end
+  for k = 1:segments + 1
+    components (ExternalAccess = observe)
+      rub(k) = foundation.thermal_liquid.pipe_friction(...
+          length = length/segments*(if k == 1 || k == segments + 1, 0.5 else 1 end), area = area, ...
+          diameter = diameter, roughness = roughness, shape_factor = shape_factor, ...
+          Re_laminar = Re_laminar, Re_turbulent = Re_turbulent, inertia = inertia);
+    end
+  end
+  for k = 1:segments
+    components (ExternalAccess = observe)
+      cell(k) = foundation.thermal_liquid.pipe_cell(volume = area*length/segments, ...
+          wall_area = wall_area/segments, area = area, diameter = diameter, roughness = roughness, ...
+          Nu_laminar = Nu_laminar, Re_laminar = Re_laminar, Re_turbulent = Re_turbulent, ...
+          p.value = p_start, T.value = T_start);
+    end
+    connections
+      connect(rub(k).B, cell(k).A, rub(k+1).A);
+      connect(rub(k).M, cell(k).MA);
+      connect(rub(k+1).M, cell(k).MB);
+      connect(W(k), cell(k).H);
+    end
+  end
+
+  connections
+    connect(A, rub(1).A);
+    connect(rub(segments+1).B, B);
+  end
+
+  equations
+    assert(length > {0, 'm'}, 'length must be greater than 0 m');
+    assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(roughness >= {0, 'm'}, 'roughness must be 0 m or greater');
+    assert(wall_area > {0, 'm^2'}, 'wall_area must be greater than 0 m^2');
+    assert(Nu_laminar > 0, 'Nu_laminar must be greater than 0');
+    assert(shape_factor > 0, 'shape_factor must be greater than 0');
+    assert(Re_laminar > 1 && Re_laminar < Re_turbulent, 'Re_laminar must be above 1 and below Re_turbulent');
+    assert(segments >= 1 && segments == round(segments), 'segments must be a whole number from 1 on');
+  end
+end

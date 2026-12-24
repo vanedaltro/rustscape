@@ -1,0 +1,7 @@
+function h = enthalpy(T_TLU, p_TLU, rho_TLU, u_TLU, T, p)
+% Specific enthalpy of a thermal liquid, u + p/rho
+  definitions
+    h = foundation.thermal_liquid.property(T_TLU, p_TLU, u_TLU, T, p) ...
+        + p/foundation.thermal_liquid.property(T_TLU, p_TLU, rho_TLU, T, p);
+  end
+end

@@ -1,0 +1,61 @@
+component isothermal_interface
+% Interface to an isothermal liquid
+% Joins a network that ignores temperature to one that has it, such as a hydraulic
+% circuit to its cooler. Both should describe the same liquid.
+%
+% Assumptions: whatever keeps the isothermal liquid at the temperature T0 also
+% supplies or takes the heat for that, which appears in no account of energy. The
+% element holds no liquid.
+% Equations: both ports have one pressure and one mass flow. Liquid that enters the
+% thermal network brings the enthalpy at T0, and what leaves it takes that at B.
+% Mass: passes on all of it.
+% Energy: is created or destroyed on the side of A, where nothing accounts for it.
+
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid;   % A:left
+    B = foundation.thermal_liquid.thermal_liquid;         % B:right
+  end
+
+  parameters
+    T0 = {293.15, 'K'};             % Temperature of the isothermal liquid
+    port_area = {1e-3, 'm^2'};      % Area of the flow
+    port_distance = {0.1, 'm'};     % Distance over which heat is conducted
+    density_tolerance = 0.02;       % Difference of the densities above which there is a warning
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow from A to B
+    out = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};    % The same, as it arrives at B
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};          % Energy flow into the thermal network
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    out : * -> B.mdot;
+    Phi : * -> B.Phi;
+  end
+
+  intermediates
+    [rho_A, softness] = foundation.isothermal_liquid.density(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+    rho_B = foundation.thermal_liquid.property(B.T_TLU, B.p_TLU, B.rho_TLU, T0, B.p);
+  end
+
+  equations
+    assert(T0 > {0, 'K'}, 'T0 must be greater than 0 K');
+    assert(port_area > {0, 'm^2'}, 'port_area must be greater than 0 m^2');
+    assert(port_distance > {0, 'm'}, 'port_distance must be greater than 0 m');
+    assert((rho_A/rho_B - 1)^2 <= density_tolerance^2, ...
+        'the two networks describe liquids of different density', Action = simscape.enum.assert.action.warn);
+    A.p == B.p;
+    out == mdot;
+    let
+      h_A = foundation.thermal_liquid.enthalpy(B.T_TLU, B.p_TLU, B.rho_TLU, B.u_TLU, T0, B.p);
+      h_B = foundation.thermal_liquid.enthalpy(B.T_TLU, B.p_TLU, B.rho_TLU, B.u_TLU, B.T, B.p);
+      k = foundation.thermal_liquid.property(B.T_TLU, B.p_TLU, B.k_TLU, B.T, B.p);
+      cp = foundation.thermal_liquid.property(B.T_TLU, B.p_TLU, B.cp_TLU, B.T, B.p);
+    in
+      Phi == foundation.fluid.upwind(mdot, h_A, h_B, k*port_area/(cp*port_distance));
+    end
+  end
+end

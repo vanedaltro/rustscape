@@ -1,0 +1,28 @@
+domain thermal_liquid
+% Thermal liquid
+% A liquid with an absolute pressure and a temperature. The mass flows and the
+% energy flows into a junction add up to zero. An energy flow is the enthalpy that
+% the liquid carries plus the heat it conducts; it is itself a power, and pressure
+% times mass flow is not one. Properties are tables with a row for each temperature
+% and a column for each pressure. They describe water until a component below
+% `foundation.thermal_liquid.utilities` in the same network gives others.
+
+  parameters
+    [T_TLU, p_TLU, rho_TLU, u_TLU, nu_TLU, cp_TLU, k_TLU, p_vapor_TLU, beta_TLU, alpha_TLU, mu_TLU, Pr_TLU] = foundation.thermal_liquid.water();   % Table of the liquid
+    T_min = {273.16, 'K'};                   % Lowest temperature of the range
+    T_max = {373.16, 'K'};                   % Highest temperature of the range
+    p_min = {1e4, 'Pa'};                     % Lowest pressure of the range
+    p_max = {5e7, 'Pa'};                     % Highest pressure of the range
+    properties_range_check = 1;              % 1 stops outside the range, 2 warns, 3 does neither
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};
+    T = {value = {293.15, 'K'}, nominal = {300, 'K'}};
+  end
+
+  variables (Balancing = true)
+    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};
+  end
+end

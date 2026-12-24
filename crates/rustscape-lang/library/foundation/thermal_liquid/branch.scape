@@ -1,0 +1,57 @@
+component (Hidden = true) branch
+% Thermal liquid two-port element
+% Base for elements that pass on liquid without storing it. Flows are positive from
+% A to B. What enters as enthalpy leaves as enthalpy, plus the intermediate `power`
+% that an element gives to the liquid. Near zero flow, heat conducted along the
+% element takes over.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+    B = foundation.thermal_liquid.thermal_liquid;   % B:right
+  end
+
+  parameters
+    port_area = {1e-3, 'm^2'};      % Area of the flow at the ports
+    port_distance = {0.1, 'm'};     % Distance over which heat is conducted between the ports
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow from A to B
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};          % Energy flow into A
+    work = {value = {0, 'W'}, nominal = {1e3, 'W'}};         % Power given to the liquid
+    dp = {value = {0, 'Pa'}, nominal = {1e5, 'Pa'}};         % Pressure of A above B
+  end
+
+  branches
+    mdot : A.mdot -> B.mdot;
+    Phi : A.Phi -> B.Phi;
+    work : * -> B.Phi;
+  end
+
+  intermediates
+    power = {0, 'W'};
+    T_mean = (A.T + B.T)/2;
+    p_mean = (A.p + B.p)/2;
+    rho = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.rho_TLU, T_mean, p_mean);
+    nu = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.nu_TLU, T_mean, p_mean);
+  end
+
+  equations
+    assert(port_area > {0, 'm^2'}, 'port_area must be greater than 0 m^2');
+    assert(port_distance > {0, 'm'}, 'port_distance must be greater than 0 m');
+    dp == A.p - B.p;
+    work == power;
+    let
+      h_A = foundation.thermal_liquid.enthalpy(A.T_TLU, A.p_TLU, A.rho_TLU, A.u_TLU, A.T, A.p);
+      h_B = foundation.thermal_liquid.enthalpy(A.T_TLU, A.p_TLU, A.rho_TLU, A.u_TLU, B.T, B.p);
+      k = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.k_TLU, T_mean, p_mean);
+      cp = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.cp_TLU, T_mean, p_mean);
+      exchange = k*port_area/(cp*port_distance);
+      % The share of the liquid that enters at B: 0 or 1 for a large flow
+      returning = (1 - mdot/sqrt(mdot^2 + 4*exchange^2))/2;
+    in
+      % The power joins the liquid on its way out, wherever that is.
+      Phi == foundation.fluid.upwind(mdot, h_A, h_B, exchange) - returning*power;
+    end
+  end
+end

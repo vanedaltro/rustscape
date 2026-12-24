@@ -1,0 +1,18 @@
+component constant_volume_flow < foundation.thermal_liquid.branch(power = -mdot*dp/rho)
+% Constant volume flow source
+% Moves a fixed volume flow from A to B.
+%
+% Assumptions: the source is strong enough for any load and holds no liquid. It
+% warms the liquid no more than an ideal pump, whose losses are zero.
+% Equations: mdot = density * q0, with the density at the mean pressure.
+% Mass: passes on all of it.
+% Energy: gives the liquid the work of moving it, mdot * (p_B - p_A) / density.
+
+  parameters
+    q0 = {1e-4, 'm^3/s'};   % Volume flow from A to B
+  end
+
+  equations
+    mdot == rho*q0;
+  end
+end

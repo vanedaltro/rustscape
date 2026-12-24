@@ -1,0 +1,21 @@
+component constant_volume_chamber < foundation.thermal_liquid.volume(space = volume)
+% Constant volume chamber
+% A rigid vessel full of liquid, whose wall can take up or give off heat.
+%
+% Assumptions: the walls are rigid; pressure and temperature are the same everywhere
+% in the chamber; the speed of the liquid in it is negligible. At an absolute
+% pressure of 0 Pa the simulation stops, whatever the range check is.
+% Equations: mass = volume * density(T, p); energy = mass * u(T, p); rate of the
+% mass = mass flow at A; rate of the energy = energy flow at A + heat flow at H.
+% Mass: stores volume * density.
+% Energy: stores mass * u.
+
+  parameters
+    volume = {1e-3, 'm^3'};      % Volume
+  end
+
+  equations
+    assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
+    T == H.T;
+  end
+end

@@ -1,0 +1,18 @@
+function dp = wall_friction(mdot, rho, nu, length, area, diameter, roughness, shape_factor, Re_laminar, Re_turbulent)
+% Pressure loss of a liquid along a straight wall
+% Laminar flow has the Darcy friction factor shape_factor/Re, turbulent flow that of
+% S. E. Haaland, J. Fluids Eng. 105, 89 (1983). Between both Reynolds numbers the
+% losses are blended by the polynomial 3*s^2 - 2*s^3, so the slope has no jump.
+  definitions
+    % One under the root keeps the slope finite at rest; it changes a Reynolds
+    % number of 2000 by one part in ten million.
+    Re = sqrt((mdot*diameter/(rho*nu*area))^2 + 1);
+    laminar = shape_factor*nu*length*mdot/(2*diameter^2*area);
+    root = -1.8*log10((roughness/(3.7*diameter))^1.11 + 6.9/Re);
+    turbulent = length/diameter*mdot*(Re*rho*nu*area/diameter)/(2*rho*area^2*root^2);
+    s = (Re - Re_laminar)/(Re_turbulent - Re_laminar);
+    share = s^2*(3 - 2*s);
+    dp = if Re <= Re_laminar, laminar elseif Re >= Re_turbulent, turbulent ...
+        else (1 - share)*laminar + share*turbulent end;
+  end
+end

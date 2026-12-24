@@ -1,0 +1,16 @@
+component reference
+% Absolute zero of pressure
+% Gives sensors a port at 0 Pa, so that they show absolute pressures.
+%
+% Assumptions: none.
+% Equations: p = 0.
+% Mass: takes whatever arrives. Connect it to sensors, not to vessels or pipes.
+
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid;   % A:top
+  end
+
+  connections
+    connect(A, *);
+  end
+end

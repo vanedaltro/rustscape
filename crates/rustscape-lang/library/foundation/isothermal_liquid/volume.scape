@@ -1,0 +1,38 @@
+component (Hidden = true) volume
+% Isothermal liquid volume
+% Base for elements that store liquid. An element that extends this one gives the
+% intermediates `space`, the volume, and `growth`, its rate.
+
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid;   % A:left
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
+    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow into the volume
+    mass = {1, 'kg'};   % Mass of the liquid
+  end
+
+  branches
+    mdot : A.mdot -> *;
+  end
+
+  intermediates
+    space = {1e-3, 'm^3'};
+    growth = {0, 'm^3/s'};
+    [rho, softness] = foundation.isothermal_liquid.density(p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+  end
+
+  equations
+    assert(space > {0, 'm^3'}, 'the volume of the liquid must stay above 0 m^3');
+    assert(p >= A.p_min || A.properties_range_check ~= 1, ...
+        'the pressure is below the range of the liquid');
+    assert(p >= A.p_min || A.properties_range_check ~= 2, ...
+        'the pressure is below the range of the liquid', Action = simscape.enum.assert.action.warn);
+    assert(p > {0, 'Pa'}, 'the absolute pressure must stay above 0 Pa');
+    p == A.p;
+    mass == space*rho;
+    mdot == space*softness*der(p) + rho*growth;
+  end
+end

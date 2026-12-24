@@ -1,0 +1,29 @@
+component local_restriction < foundation.isothermal_liquid.branch
+% Local restriction
+% A fixed opening, such as an orifice or a nozzle.
+%
+% Assumptions: the kinetic energy of the jet is lost, and the element holds no
+% liquid. The density is that at the mean pressure.
+% Equations: mdot = Cd * area * sqrt(2 * rho * dp / (1 - (area/port_area)^2)), and
+% in proportion to dp below Re_critical; see `foundation.fluid.liquid_orifice`.
+% Mass: passes on all of it.
+
+  parameters
+    area = {1e-5, 'm^2'};              % Area of the opening
+    port_area = {1e-3, 'm^2'};         % Area of the flow at the ports
+    Cd = 0.64;                         % Discharge coefficient
+    Re_critical = 150;                 % Reynolds number at which the flow turns laminar
+  end
+
+  intermediates
+    [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p)/2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+  end
+
+  equations
+    assert(area > {0, 'm^2'} && area < port_area, 'area must be above 0 m^2 and below port_area');
+    assert(Cd > 0, 'Cd must be greater than 0');
+    assert(Re_critical > 0, 'Re_critical must be greater than 0');
+    mdot == foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
+  end
+end

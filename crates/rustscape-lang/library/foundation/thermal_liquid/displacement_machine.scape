@@ -1,0 +1,52 @@
+component (Hidden = true) displacement_machine < foundation.thermal_liquid.branch(power = t*w)
+% Machine with a fixed displacement
+% Base of pumps and motors, which differ only in how their efficiencies give the
+% intermediates `slip`, the leak at dp_nominal as a share of the displaced flow,
+% and `rub`, the friction as a share of the displaced torque.
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;   % R:top
+    C = foundation.mechanical.rotational.rotational;   % C:bottom
+  end
+
+  parameters
+    displacement = {30, 'cm^3/rev'};   % Volume moved by each turn
+    dp_nominal = {1e7, 'Pa'};          % Pressure difference at which the efficiencies hold
+    w_nominal = {1500, 'rpm'};         % Speed at which the efficiencies hold
+    efficiency_volumetric = 0.95;      % Volumetric efficiency
+    efficiency_mechanical = 0.9;       % Mechanical efficiency
+    no_load_torque = {0, 'N*m'};       % Friction that does not depend on the pressure
+    w_transition = {1, 'rpm'};         % Speed over which the friction changes its sign
+  end
+
+  variables
+    w = {0, 'rad/s'};   % Speed of R relative to C
+    t = {0, 'N*m'};     % Torque from R to C
+  end
+
+  branches
+    t : R.t -> C.t;
+  end
+
+  intermediates
+    slip = 0;
+    rub = 0;
+    load = sqrt(dp^2 + (1e-3*dp_nominal)^2);
+  end
+
+  equations
+    assert(displacement > {0, 'm^3/rad'}, 'displacement must be greater than 0 m^3/rad');
+    assert(dp_nominal > {0, 'Pa'}, 'dp_nominal must be greater than 0 Pa');
+    assert(w_nominal > {0, 'rad/s'}, 'w_nominal must be greater than 0 rad/s');
+    assert(efficiency_volumetric > 0 && efficiency_volumetric <= 1, 'efficiency_volumetric must be above 0 and at most 1');
+    assert(efficiency_mechanical > 0 && efficiency_mechanical <= 1, 'efficiency_mechanical must be above 0 and at most 1');
+    assert(no_load_torque >= {0, 'N*m'}, 'no_load_torque must be 0 N*m or greater');
+    assert(no_load_torque <= rub*displacement*dp_nominal, ...
+        'no_load_torque must not exceed the friction that efficiency_mechanical allows');
+    assert(w_transition > {0, 'rad/s'}, 'w_transition must be greater than 0 rad/s');
+    w == R.w - C.w;
+    mdot == rho*displacement*(w + slip*w_nominal*dp/dp_nominal);
+    t == (no_load_torque + (rub*displacement*dp_nominal - no_load_torque)*load/dp_nominal) ...
+        *tanh(w/w_transition) - displacement*dp;
+  end
+end
