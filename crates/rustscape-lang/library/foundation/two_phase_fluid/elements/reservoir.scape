@@ -19,6 +19,7 @@ component reservoir < foundation.two_phase_fluid.supply
 
   equations
     assert(reservoir_quality >= 0 && reservoir_quality <= 1, 'reservoir_quality must be from 0 to 1');
+    assert(reservoir_pressure > {0, 'Pa'}, 'reservoir_pressure must be greater than 0 Pa');
     p == reservoir_pressure;
     if given == foundation.enum.start_of_fluid.temperature
       reservoir_temperature == if reservoir_temperature < T_s, T_l else T_v end;

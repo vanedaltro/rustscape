@@ -832,3 +832,26 @@ fn contradictions_in_tables_show_their_row() {
         assert!(message.contains(part) && message.contains(row), "{new}: {message}");
     }
 }
+
+/// A pressure without a logarithm is refused by name, not by a failed start.
+#[test]
+fn pressures_of_zero_or_less_are_refused() {
+    for (part, reason) in [
+        ("reservoir(reservoir_pressure = {0, 'Pa'})", "reservoir_pressure must be greater"),
+        ("pipe(p_start = {-1, 'bar'})", "p_start must be greater"),
+    ] {
+        let sections = expand(&format!(
+            "  components
+    a = @.elements.{part};
+    r = @.elements.flow_resistance;
+    b = @.elements.constant_volume_chamber;
+  end
+  connections
+    connect(a.A, r.A);
+    connect(r.B, b.A);
+  end"
+        ));
+        let message = try_run(&[], &sections).err().unwrap();
+        assert!(message.contains(reason) && message.contains("`a`"), "{message}");
+    }
+}

@@ -570,7 +570,7 @@ Example: [Controlled sources](#controlled-sources)
 
 **Two-phase fluid properties.** Makes a fluid with your own tables the fluid of the network that it is connected to. Other networks keep theirs. Every table that you do not give is that of water, so give all of them.
 
-**Assumptions:** the tables are over \`log\_p\`, the natural logarithm of the pressure in Pa, and over \`x\_liquid\` from -1 at u\_min to 0 at saturation or \`x\_vapour\` from 1 at saturation to 2 at u\_max. Each row belongs to one pressure. \`v\_curve\` and \`log\_p\_curve\` are the specific volume and the logarithm of the pressure of the liquid that boils with the energies \`u\_curve\`, and \`c\_liquid\` says by how much less volume the liquid has for each pascal above that pressure. The tables have to be consistent: the slopes of the saturation energies must match the volumes, or evaporation takes up another heat than the enthalpies say. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 13 % more at 0.1 bar.
+**Assumptions:** the tables are over \`log\_p\`, the natural logarithm of the pressure in Pa, and over \`x\_liquid\` from -1 at u\_min to 0 at saturation or \`x\_vapour\` from 1 at saturation to 2 at u\_max. Each row belongs to one pressure. \`v\_curve\` and \`log\_p\_curve\` are the specific volume and the logarithm of the pressure of the liquid that boils with the energies \`u\_curve\`, and \`c\_liquid\` says by how much less volume the liquid has for each pascal above that pressure. The tables have to be consistent: the slopes of the saturation energies must match the volumes, or evaporation takes up another heat than the enthalpies say. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.
 
 **Equations:** none; see \`foundation.two\_phase\_fluid.state\`. Mass: none passes through it. Energy: none passes through it.
 
@@ -589,7 +589,7 @@ Example: [Fluid with your own tables](#fluid-with-your-own-tables)
 
 **R134a properties.** Makes the refrigerant R134a the fluid of the network that it is connected to. Other networks keep theirs.
 
-**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.r134a\`; outside them the tables go on in a straight line. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 13 % more at 0.1 bar.
+**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.r134a\`; outside them the tables go on in a straight line. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.
 
 **Equations:** none; see \`foundation.two\_phase\_fluid.state\`. Mass: none passes through it. Energy: none passes through it.
 
@@ -608,7 +608,7 @@ Example: [Flashing liquid](#flashing-liquid)
 
 **Water properties.** Makes water the fluid of the network that it is connected to. Other networks keep theirs.
 
-**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.water\`; outside them the tables go on in a straight line. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 13 % more at 0.1 bar.
+**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.water\`; outside them the tables go on in a straight line. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.
 
 **Equations:** none; see \`foundation.two\_phase\_fluid.state\`. Mass: none passes through it. Energy: none passes through it.
 

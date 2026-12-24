@@ -105,6 +105,7 @@ component pipe
     assert(segments >= 1 && segments <= 1000, 'segments must be from 1 to 1000');
     assert(length > {0, 'm'}, 'length must be greater than 0 m');
     assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+    assert(p_start > {0, 'Pa'}, 'p_start must be greater than 0 Pa');
     assert(roughness >= {0, 'm'}, 'roughness must be 0 m or greater');
     assert(added_length >= {0, 'm'}, 'added_length must be 0 m or greater');
     p_all(1:count+1) - p_all(2:count+2) == resistance.*mdot;
