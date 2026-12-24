@@ -6,3 +6,4 @@ rules are in [api-stability.md](../api-stability.md).
 
 - `- impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::tape::Tape`: a tape can hold native code of any accelerator. Wrap it in `AssertUnwindSafe` to use it after a caught panic.
 - `- impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::tape::Tape`: the same.
+- `+ pub rustscape_analysis::Experiment::prepare: core::option::Option<rustscape_analysis::Prepare>`: simulation units need a companion in every run of a study. Make an experiment with `Experiment::new`, or add `prepare: None`.
