@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part;
+    wire inner;
+endmodule
+module top;
+    electrical gnd; ground gnd;
+    part p();
+    electrical p.inner;
+    analog V(p.inner, gnd) <+ 2;
+endmodule

@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    string first = "ab", word;
+    (* desc = "result" *) integer same, before, repeated;
+    analog begin
+        word = {first, "-", {2{"c"}}};
+        same = word == "ab-cc";
+        before = first < "b";
+        repeated = {2{first}} != "abab";
+    end
+endmodule

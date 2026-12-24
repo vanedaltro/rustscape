@@ -1,0 +1,28 @@
+description = "Whole and real variables: rounding, division, start values and arrays"
+features = ["vams-data-types-natures-disciplines", "vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.2", "3.13", "4.2.1", "4.2.4"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"up" = "3"
+"down" = "-3"
+"quotient" = "-3"
+"rest" = "-1"
+"mixed" = "2.5"
+"first" = "11"
+"element" = "32"
+"product" = "-12"
+"raised" = "8*sqrt(2)"
+[reference.origin]
+method = "closed-form"
+derivation = "Reals are rounded away from zero at a half; whole numbers are divided towards zero, and the rest has the sign of the first operand"

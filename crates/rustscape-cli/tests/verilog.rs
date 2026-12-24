@@ -12,6 +12,7 @@ module rc;
   analog begin
     V(a, gnd) <+ $abstime > 1m ? step : 0;
     @(initial_step) $display(\"starts with %g V\", step);
+    @(final_step) $display(\"ends\");
   end
   resistor r1(a, b);
   analog I(b, gnd) <+ 1u * ddt(V(b, gnd));
@@ -36,7 +37,7 @@ fn a_program_is_simulated() {
     let done = here.run(&base).with(0);
     let expected = 1.0 - (-2.0_f64).exp();
     assert!((done.last("b.V [V]") - expected).abs() < 1e-5, "{done:?}");
-    assert_eq!(done.errors, "starts with 1 V\n");
+    assert_eq!(done.errors, "starts with 1 V\nends\n");
     // The table begins at rest and at the start.
     assert!(done.output.lines().nth(1).unwrap().starts_with("0.0,0.0"), "{done:?}");
     let more = ["--set", "r1.r=2k", "--set", "step=-3"];

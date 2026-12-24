@@ -1,0 +1,21 @@
+description = "Parameters by their order and from another module"
+features = ["vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["6.3.1", "6.3.2"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"x.sum" = "365"
+"y.sum" = "781"
+[reference.origin]
+method = "closed-form"
+derivation = "5 + 60 + 300 and 1 + 80 + 700"

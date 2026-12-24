@@ -1,0 +1,24 @@
+description = "Parameters of each kind, ranges, arrays, constants and other names"
+features = ["vams-data-types-natures-disciplines", "vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.4.1", "3.4.2", "3.4.4", "3.4.5", "3.4.6", "3.4.7", "6.3.3", "6.3.4"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"a.sum" = "6321"
+"a.shape" = "1002"
+"b.sum" = "6987"
+"b.shape" = "4124"
+"c.shape" = "1002"
+[reference.origin]
+method = "closed-form"
+derivation = "Each parameter keeps its default or takes the given value; a default that uses others follows them"

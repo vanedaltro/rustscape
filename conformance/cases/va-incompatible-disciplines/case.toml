@@ -1,0 +1,13 @@
+description = "A thermal and an electrical net cannot be one"
+features = ["vams-data-types-natures-disciplines", "vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.11.1", "6.5.7"]
+[[messages]]
+severity = "error"
+code = "incompatible-disciplines"
+place = "top.va:8"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "Verilog-AMS 2023, clause 3.11.1: connected nets need compatible disciplines" }

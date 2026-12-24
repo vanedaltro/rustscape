@@ -3,14 +3,24 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use rustscape_conformance::engine::{RustModels, TextModels};
+use rustscape_conformance::clauses;
+use rustscape_conformance::engine::{RustModels, TextModels, VerilogModels};
 use rustscape_conformance::report::{Report, describe};
 use rustscape_conformance::suite::{Runner, load_cases, load_features, run_cases};
 
-const USAGE: &str = "usage: rustscape-conformance [SUITE_DIRECTORY] [OUTPUT_DIRECTORY]";
+const USAGE: &str = "usage: rustscape-conformance [SUITE_DIRECTORY] [OUTPUT_DIRECTORY]
+       rustscape-conformance --table SUITE_DIRECTORY PAGE";
 
 fn main() -> ExitCode {
     let arguments: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    if let [flag, suite, page] = arguments.as_slice()
+        && flag == Path::new("--table")
+    {
+        return match write_table(suite, page) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(problems) => complain(&problems),
+        };
+    }
     if arguments.len() > 2 {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
@@ -20,18 +30,34 @@ fn main() -> ExitCode {
     match run(suite, output) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
-        Err(problems) => {
-            for problem in problems {
-                eprintln!("error: {problem}");
-            }
-            ExitCode::from(2)
-        }
+        Err(problems) => complain(&problems),
     }
+}
+
+fn complain(problems: &[String]) -> ExitCode {
+    for problem in problems {
+        eprintln!("error: {problem}");
+    }
+    ExitCode::from(2)
+}
+
+/// Writes the coverage of the Verilog-AMS manual into the documentation.
+fn write_table(suite: &Path, page: &Path) -> Result<(), Vec<String>> {
+    let features = load_features(&suite.join("features.toml")).map_err(|e| vec![e])?;
+    let cases = load_cases(&suite.join("cases"), &features)?;
+    let clauses = clauses::load(&suite.join("verilog-a.toml")).map_err(|e| vec![e])?;
+    let context = |e: &dyn std::fmt::Display| vec![format!("{}: {e}", page.display())];
+    let text = std::fs::read_to_string(page).map_err(|e| context(&e))?;
+    let new = clauses::placed(&text, &clauses::table(&clauses, &cases));
+    let new = new.ok_or_else(|| context(&"the marks of the table are missing"))?;
+    std::fs::write(page, new).map_err(|e| context(&e))?;
+    let problems = clauses::problems(&clauses, &cases);
+    if problems.is_empty() { Ok(()) } else { Err(problems) }
 }
 
 /// Returns whether every case that ran has passed.
 fn run(suite: &Path, output: &Path) -> Result<bool, Vec<String>> {
-    let runners: [&dyn Runner; 2] = [&RustModels, &TextModels];
+    let runners: [&dyn Runner; 3] = [&RustModels, &TextModels, &VerilogModels];
 
     let features = load_features(&suite.join("features.toml")).map_err(|e| vec![e])?;
     let cases = load_cases(&suite.join("cases"), &features)?;

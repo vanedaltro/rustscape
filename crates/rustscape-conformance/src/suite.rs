@@ -25,6 +25,10 @@ pub struct Feature {
     /// error says so.
     #[serde(default)]
     pub refused: bool,
+    /// What is still missing, although all cases pass. Some of them prove that
+    /// an error says so.
+    #[serde(default)]
+    pub missing: String,
 }
 
 #[derive(Deserialize)]

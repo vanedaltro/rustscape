@@ -1,0 +1,6 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real a, b, c; (* desc = "result" *) integer d;
+    analog begin a = $sin(1.0); b = $log10(1000) + $ln(1); c = $pow(2, 5) + $sqrt(9) + $hypot(3, 4); d = $clog2(1000); end
+endmodule

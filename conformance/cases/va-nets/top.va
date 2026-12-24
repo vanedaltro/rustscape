@@ -1,0 +1,22 @@
+`include "disciplines.vams"
+`include "constants.vams"
+`default_discipline electrical
+module part(p, n);
+    inout p, n;
+    electrical p, n;
+    branch (p, n) body, extra;
+    analog begin
+        I(body) <+ V(body) / 100;
+        I(extra) <+ V(extra) / 300;
+    end
+endmodule
+module top;
+    electrical a, gnd; ground gnd;
+    electrical hint = 2.5;
+    part first(a, joined);
+    part second(joined, gnd);
+    analog begin
+        V(a, gnd) <+ 8;
+        V(hint) <+ 1;
+    end
+endmodule

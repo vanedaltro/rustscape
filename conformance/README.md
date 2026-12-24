@@ -82,6 +82,28 @@ With `time`, the run must stop there within the tolerance. This is the last time
 
 A model may need a file that must not be in this repository, such as a protected one. `stand_ins = ["pump.sscp"]` acts as if there were such a file, without content.
 
+## Verilog-A
+
+`verilog` lists the files of a program; `component` is then a module, the run starts from rest, and everything the program displays is a message, which the case must list as a `note`.
+
+```toml
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.5.3"]        # of the Verilog-AMS manual, from verilog-a.toml
+```
+
+With `both_languages = true`, the modules belong to a project with the `.scape` files of the case and the library, and `disciplines = { water = "pumps.fluid" }` names domains.
+
+`verilog-a.toml` says how much of each clause is supported. A clause that is supported needs a case that works, one that is refused a case with its error, and one that is partly supported both. A test checks this and the table in `docs/language/verilog-a.md`, which `just coverage` writes.
+
+Small-signal analyses compare values at frequencies instead of times. The samples have equal ratios, formulas use `f`, and signals are `abs(x)` and `arg(x)`, or `density(x)` for noise:
+
+```toml
+[stimulus]
+stop_time = 1.0                 # not used, but needed
+spectrum = { analysis = "ac", from = 1.0, to = 1e6 } # or "noise"
+```
+
 ## Rules of our own
 
 Where the public guides leave the behaviour open, a case can only show what we do. It then says so:
@@ -121,7 +143,7 @@ tools = [
 | Status | Meaning |
 |---|---|
 | supported | every case passes |
-| partial | some cases pass |
+| partial | some cases pass, or `features.toml` says what is `missing` |
 | unsupported | cases ran and none pass that count as evidence, or the feature is refused on purpose |
 | unverified | no case has run, or the cases only show rules of our own |
 

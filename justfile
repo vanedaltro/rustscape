@@ -89,6 +89,11 @@ lint:
 conformance:
     cargo xtask conformance
 
+# Write the table of clauses in the page about Verilog-A again
+[group('check')]
+coverage:
+    cargo run --locked --package rustscape-conformance -- --table conformance docs/language/verilog-a.md
+
 # Write the reference pages of the library again
 [group('check')]
 library:

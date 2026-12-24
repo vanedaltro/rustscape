@@ -1,0 +1,17 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, b, c, gnd; ground gnd;
+    branch (a, b) r1;
+    (* desc = "result" *) real single, pair, reverse, current, general, probed;
+    analog begin
+        V(a, gnd) <+ 9;
+        I(r1) <+ V(r1) / 100;
+        I(b, gnd) <+ V(b, gnd) / 200;
+        I(gnd, c) <+ I(b, gnd);
+        V(c, gnd) <+ 0 * V(c, gnd);
+        single = V(b); pair = V(a, b); reverse = V(b, a); current = I(r1);
+        general = potential(a, b) + flow(r1);
+        probed = I(c, gnd);
+    end
+endmodule

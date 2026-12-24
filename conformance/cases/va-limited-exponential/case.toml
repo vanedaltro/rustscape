@@ -1,0 +1,20 @@
+description = "The limited exponential solves a diode in series with a resistor"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.5.13", "4.5.15"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-06
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"x" = "1"
+[reference.origin]
+method = "closed-form"
+derivation = "The voltage is that at which both currents are equal"

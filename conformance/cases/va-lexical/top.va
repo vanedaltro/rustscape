@@ -1,0 +1,21 @@
+`include "disciplines.vams"
+`include "constants.vams"
+// A comment to the end of the line, and /* no block comment */ in it
+module top;
+    electrical \a+b , gnd; ground gnd;
+    (* desc = "result" *) integer whole, based, signed_one, wide;
+    (* desc = "result" *) real scaled, power, letters;
+    string text;
+    analog begin
+        whole = 1_000	+/* between
+            two operands */2;
+        based = 'h1F + 8'b1010_1010 + 'o17 + 4'd9;
+        signed_one = 4'sb1111;
+        wide = 16'hff_ff;
+        scaled = 1.5k + 2_0.5m + 3M * 1u;
+        power = 1.25e3 - 5E-1;
+        text = "tab\tquote\"\101";
+        letters = text == "tab	quote\"A" ? 1 : 0;
+        V(\a+b , gnd) <+ $vt(0) + 0.5;
+    end
+endmodule

@@ -1,0 +1,9 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) integer n;
+    analog begin
+        @(timer(0.25m)) n = n + 1;
+        if (n > 5) $stop;
+    end
+endmodule

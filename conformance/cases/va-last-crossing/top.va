@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real up, down;
+    real x;
+    analog begin
+        x = $abstime < 1m ? 1000 * $abstime : 2 - 1000 * $abstime;
+        up = last_crossing(x - 0.5, +1);
+        down = last_crossing(x - 0.5, -1);
+    end
+endmodule

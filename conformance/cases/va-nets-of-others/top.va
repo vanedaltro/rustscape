@@ -1,0 +1,23 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part(p, n);
+    inout p, n; electrical p, n, mid;
+    parameter real r = 100;
+    branch (mid, n) low;
+    analog begin
+        I(p, mid) <+ V(p, mid) / r;
+        I(low) <+ V(low) / r;
+    end
+endmodule
+module top;
+    electrical a, gnd; ground gnd;
+    (* desc = "result" *) real inner, current, value, root;
+    part x(a, gnd);
+    analog begin
+        V(a, gnd) <+ 4;
+        inner = V(x.mid);
+        current = I(x.low);
+        value = x.r;
+        root = V($root.top.x.mid, a);
+    end
+endmodule

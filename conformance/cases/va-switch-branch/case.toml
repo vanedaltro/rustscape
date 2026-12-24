@@ -1,0 +1,20 @@
+description = "A relay is a short or an open circuit, and the last kind of source counts"
+features = ["vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.6.5"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 11
+[reference.signals]
+"b.V" = "3*(1 - step(t-0.45e-3)) + 2*step(t-0.85e-3)"
+[reference.origin]
+method = "closed-form"
+derivation = "A divider, a short circuit, and a source of 2 V"

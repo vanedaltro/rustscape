@@ -1,0 +1,15 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    parameter integer kind = 2;
+    parameter real x = 0.5;
+    (* desc = "result" *) integer nested, listed, usual, real_case;
+    analog begin
+        if (kind == 1) nested = 1;
+        else if (kind == 2) begin if (x > 1) nested = 2; else nested = 3; end
+        else nested = 4;
+        case (kind) 0, 1: listed = 1; 2, 3: listed = 2; default: listed = 3; endcase
+        case (kind + 10) 0: usual = 1; default: usual = 9; endcase
+        case (1) x > 1: real_case = 1; x > 0: real_case = 2; endcase
+    end
+endmodule

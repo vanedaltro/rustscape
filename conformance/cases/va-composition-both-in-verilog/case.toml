@@ -1,0 +1,21 @@
+description = "An RC network in Scape with both parts in Verilog-A"
+features = ["vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["parts.va"]
+both_languages = true
+
+[stimulus]
+stop_time = 0.02
+
+[tolerance]
+absolute = 1e-05
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 9
+[reference.signals]
+"r.n.v" = "5*step(t - 1.001e-3)*(1 - 6e-3/1e-6*(exp(1e-6/6e-3) - 1)*exp(-(t - 1e-3)/6e-3))"
+[reference.origin]
+method = "closed-form"
+derivation = "The answer of a first-order network to a short ramp: with the time constant 3 kOhm * 2 uF = 6 ms, what is missing at the end of the ramp decays"

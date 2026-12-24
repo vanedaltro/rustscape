@@ -1,0 +1,22 @@
+description = "Ramps after jumps, with a delay and other times for falling"
+features = ["vams-expressions-analog-operators-noise-sources", "vams-lexical-rules-compiler-directives"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.5.8", "10.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 2e-06
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 14
+[reference.signals]
+"rises" = "min(max((t - 0.45e-3)/0.2e-3, 0), 1)"
+"falls" = "1 - min(max((t - 0.4e-3)/0.1e-3, 0), 1)"
+"usual" = "min(max((t - 0.4e-3)/0.2e-3, 0), 1)"
+[reference.origin]
+method = "closed-form"
+derivation = "Straight lines between the values; the directive gives the time where it is missing"

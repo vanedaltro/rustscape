@@ -1,0 +1,14 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, b, gnd; ground gnd; branch (a, gnd) s;
+    (* desc = "result" *) real one, two, both, flowing;
+    analog begin
+        V(b, gnd) <+ 0.5;
+        I(s) <+ V(s) - 3;
+        one = ddx(V(a) * V(a) * V(b), V(a));
+        two = ddx(exp(V(b)), V(b));
+        both = ddx(V(a, b) * V(a, b), V(b));
+        flowing = ddx(4 * I(s) + V(a), I(s));
+    end
+endmodule

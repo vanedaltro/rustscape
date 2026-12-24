@@ -1,0 +1,28 @@
+description = "The run ends early, and messages of each severity"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.7.1", "9.7.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[[messages]]
+severity = "note"
+contains = ["all well"]
+
+[[messages]]
+severity = "warning"
+contains = ["careful"]
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"x" = "1"
+[reference.origin]
+method = "closed-form"
+derivation = "Nothing changes the value"

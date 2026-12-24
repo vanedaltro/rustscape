@@ -1,0 +1,13 @@
+`include "disciplines.vams"
+`include "constants.vams"
+`default_transition 0.2m
+module top;
+    (* desc = "result" *) real rises, falls, usual;
+    integer on;
+    analog begin
+        on = $abstime > 0.4m;
+        rises = transition(on, 0.05m, 0.2m);
+        falls = transition(!on, 0, 0.2m, 0.1m);
+        usual = transition(on, 0, 0);
+    end
+endmodule

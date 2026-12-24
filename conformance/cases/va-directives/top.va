@@ -1,0 +1,26 @@
+`include "disciplines.vams"
+`include "inc_scale.va"
+`define SUM(a, b = 1) ((a) + (b))
+`define TWICE(x) \
+    (2 * (x))
+module top;
+    (* desc = "result" *) real sum, twice, known, line;
+    (* desc = "result" *) integer file;
+    analog begin
+        sum = `SUM(`SCALE) + `SUM(1, 2);
+        twice = `TWICE(`SUM(3));
+`ifdef __VAMS_ENABLE__
+        known = 1;
+`elsif OTHER
+        known = 2;
+`else
+        nonsense
+`endif
+`undef SCALE
+`ifndef SCALE
+        known = known + 10;
+`endif
+        line = `__LINE__;
+        file = `__FILE__ != "";
+    end
+endmodule

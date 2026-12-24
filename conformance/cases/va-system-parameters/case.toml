@@ -1,0 +1,22 @@
+description = "The multiplicity scales flows, and the position adds up"
+features = ["vams-hierarchy-paramsets-generate", "vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["6.3.6", "6.3.5", "9.18"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"g.inner.count" = "6"
+"g.inner.x" = "2"
+"total" = "0.06"
+[reference.origin]
+method = "closed-form"
+derivation = "Six resistors of 100 Ohm at 1 V"

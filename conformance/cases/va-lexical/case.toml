@@ -1,0 +1,27 @@
+description = "Comments, numbers of each form, texts, escaped names and system names"
+features = ["vams-lexical-rules-compiler-directives"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["2.3", "2.4", "2.5", "2.6.1", "2.6.2", "2.7", "2.8.1", "2.8.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"whole" = "1002"
+"based" = "225"
+"signed_one" = "-1"
+"wide" = "65535"
+"scaled" = "1500 + 0.0205 + 3"
+"power" = "1249.5"
+"letters" = "1"
+"a+b.V" = "0.5"
+[reference.origin]
+method = "closed-form"
+derivation = "Values of the literals: 1F hex is 31, 10101010 binary 170, 17 octal 15; 1111 as a signed number of 4 bits is -1; scale letters are powers of ten"

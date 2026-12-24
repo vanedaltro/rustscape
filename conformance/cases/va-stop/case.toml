@@ -1,0 +1,20 @@
+description = "A pause does not change the result"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.7.2"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 4
+[reference.signals]
+"n" = "step(t - 0.25e-3)"
+[reference.origin]
+method = "closed-form"
+derivation = "The pause is never reached, and the timer counts once"

@@ -1,0 +1,14 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    integer f, n; string s;
+    analog begin
+        f = $fopen("log.txt", "w");
+        $fstrobe(f, "x");
+        n = $fgets(s, f);
+        n = $ftell(f);
+        $fflush(f);
+        n = $ferror(f, s);
+        n = $feof(f);
+    end
+endmodule

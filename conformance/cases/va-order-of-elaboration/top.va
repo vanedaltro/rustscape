@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part;
+    parameter integer n = 1;
+    (* desc = "result" *) real x;
+    if (n > 2) begin : many analog x = 10 * n; end
+    else begin : little analog x = n; end
+endmodule
+module top;
+    part a(); part b();
+    defparam b.n = 4;
+endmodule

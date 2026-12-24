@@ -1,0 +1,20 @@
+description = "An equation that needs many iterations"
+features = ["vams-scheduling", "vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["8.3.3", "9.17.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-06
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"x" = "30"
+[reference.origin]
+method = "closed-form"
+derivation = "Both currents are equal at 30 thermal voltages"

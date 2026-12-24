@@ -1,0 +1,13 @@
+description = "A constant of a module cannot be set from outside"
+features = ["vams-data-types-natures-disciplines"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.4.5"]
+[[messages]]
+severity = "error"
+code = "unknown-parameter"
+place = "top.va:7"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "Verilog-AMS 2023, clause 3.4.5: local parameters cannot be changed by an instance" }

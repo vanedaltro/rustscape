@@ -110,6 +110,221 @@ One run reports the mistakes of all modules. Mistakes in the grammar come first:
 | Hierarchy | Ordered and named connections, arrays of instances, `defparam`, `generate`, paramsets, names of other instances |
 | Simulator | Tasks for output, files and control, random numbers, `$table_model`, `$limit`, `$simparam` and more |
 
+## Coverage by clause
+
+The numbers are those of the manual of 2023. The [conformance suite](../../conformance/README.md) has the cases: each supported clause has at least one that works, and each that gives an error one that shows it. Overviews and examples of the manual are left out, and only what belongs to analog models counts.
+
+<!-- coverage: begin -->
+| Clause | About | Status | Cases | Notes |
+|---|---|---|---|---|
+| 2.3 | White space | supported | 1 |  |
+| 2.4 | Comments | supported | 1 |  |
+| 2.5 | Operators as tokens | supported | 1 |  |
+| 2.6.1 | Whole numbers | supported | 1 |  |
+| 2.6.2 | Real numbers and scale letters | supported | 1 |  |
+| 2.7 | Texts | supported | 1 |  |
+| 2.8.1 | Escaped names | supported | 1 |  |
+| 2.8.2 | Reserved words | supported | 2 |  |
+| 2.8.3 | Names of system tasks | supported | 1 |  |
+| 2.8.4 | Compiler directives | supported | 2 |  |
+| 2.9.1 | Attributes | supported | 1 |  |
+| 2.9.2 | Attributes with a meaning | supported | 1 |  |
+| 3.2 | Whole and real variables | supported | 1 |  |
+| 3.2.1 | Output variables | supported | 1 |  |
+| 3.3 | Texts as variables | supported | 1 |  |
+| 3.4.1 | Types of parameters | supported | 1 |  |
+| 3.4.2 | Ranges of parameters | supported | 2 |  |
+| 3.4.3 | Units and descriptions of parameters | supported | 1 |  |
+| 3.4.4 | Arrays of parameters | supported | 1 |  |
+| 3.4.5 | Local parameters | supported | 2 |  |
+| 3.4.6 | Texts as parameters | supported | 1 |  |
+| 3.4.7 | Other names of parameters | supported | 1 |  |
+| 3.5 | Loop variables of the elaboration | supported | 1 |  |
+| 3.6.1 | Natures | supported | 1 |  |
+| 3.6.2 | Disciplines | supported | 1 |  |
+| 3.6.3 | Nets with a discipline | supported | 1 |  |
+| 3.6.4 | The reference | supported | 1 |  |
+| 3.6.5 | Implicit nets | supported | 1 |  |
+| 3.7 | Nets with real values | later | 1 | Release 0.7 |
+| 3.8 | Default discipline | supported | 1 |  |
+| 3.9 | Disciplines of primitives | later | 1 | Release 0.6 |
+| 3.10 | Precedence of disciplines | supported | 1 |  |
+| 3.11.1 | Compatible disciplines and natures | supported | 2 |  |
+| 3.12 | Branches | supported | 1 |  |
+| 3.12.1 | Branches of ports | supported | 1 |  |
+| 3.13 | Name spaces | supported | 2 |  |
+| 3.13.1 | Names of natures and disciplines | supported | 1 |  |
+| 3.13.2 | Names of access functions | supported | 1 |  |
+| 3.13.3 | Names of nets | supported | 1 |  |
+| 3.13.4 | Names of branches | supported | 1 |  |
+| 4.2.1 | Operators for real numbers | supported | 1 |  |
+| 4.2.2 | Precedence of operators | supported | 1 |  |
+| 4.2.3 | Order of evaluation | supported | 1 |  |
+| 4.2.4 | Arithmetic | supported | 1 |  |
+| 4.2.5 | Comparisons | supported | 1 |  |
+| 4.2.6 | Equality with unknown bits | later | 1 | Release 0.7 |
+| 4.2.7 | Equality | supported | 1 |  |
+| 4.2.8 | Logic | supported | 1 |  |
+| 4.2.9 | Bits | supported | 1 |  |
+| 4.2.10 | Reduction | later | 1 | Release 0.7 |
+| 4.2.11 | Shifts | supported | 1 |  |
+| 4.2.12 | Choice | supported | 1 |  |
+| 4.2.13 | Joining | partly | 2 | Texts, not bits |
+| 4.2.14 | Lists of values | supported | 1 |  |
+| 4.3.1 | Standard functions | supported | 1 |  |
+| 4.3.2 | Transcendental functions | supported | 1 |  |
+| 4.4 | Access to signals | supported | 1 |  |
+| 4.5.1 | Arrays as arguments of operators | supported | 1 |  |
+| 4.5.2 | Operators and equations | supported | 1 |  |
+| 4.5.3 | Derivative in time | supported | 1 |  |
+| 4.5.4 | Integral in time | supported | 1 |  |
+| 4.5.5 | Circular integral | supported | 1 |  |
+| 4.5.6 | Partial derivative | supported | 1 |  |
+| 4.5.7 | Delay | supported | 1 |  |
+| 4.5.8 | Transition | supported | 1 |  |
+| 4.5.9 | Slew | supported | 1 |  |
+| 4.5.10 | Last crossing | supported | 1 |  |
+| 4.5.11 | Laplace filters | supported | 2 |  |
+| 4.5.12 | Sampled filters | supported | 1 |  |
+| 4.5.13 | Limited exponential | supported | 1 |  |
+| 4.5.14 | Constant and changing arguments | supported | 1 |  |
+| 4.5.15 | Restrictions for operators | supported | 3 |  |
+| 4.6.1 | Questions about the analysis | supported | 1 |  |
+| 4.6.2 | Operating points | supported | 1 |  |
+| 4.6.3 | Stimulus for small signals | supported | 1 |  |
+| 4.6.4 | Noise | supported | 1 |  |
+| 4.7.1 | Functions of a module | supported | 1 |  |
+| 4.7.2 | Results of functions | supported | 1 |  |
+| 4.7.3 | Calls of functions | supported | 1 |  |
+| 5.2 | Analog blocks | supported | 1 |  |
+| 5.2.1 | Initial blocks | supported | 1 |  |
+| 5.3.1 | Sequences | supported | 1 |  |
+| 5.3.2 | Named blocks | supported | 1 |  |
+| 5.4.1 | Access functions | supported | 1 |  |
+| 5.4.2 | Probes and sources | supported | 1 |  |
+| 5.4.3 | Flow through a port | supported | 1 |  |
+| 5.4.4 | Branches without a source | supported | 1 |  |
+| 5.5.1 | Signals of nets and branches | supported | 1 |  |
+| 5.5.2 | Signals of buses | supported | 1 |  |
+| 5.5.3 | Attributes of natures | supported | 1 |  |
+| 5.5.4 | Unnamed branches | supported | 1 |  |
+| 5.5.5 | Signals of other instances | supported | 1 |  |
+| 5.6.1 | Contributions | supported | 1 |  |
+| 5.6.3 | Resistor and conductor | supported | 1 |  |
+| 5.6.4 | Circuits with memory | supported | 1 |  |
+| 5.6.5 | Switch branches | supported | 1 |  |
+| 5.6.6 | Implicit contributions | supported | 1 |  |
+| 5.6.7 | Indirect contributions | supported | 2 |  |
+| 5.6.8 | Contributions to other instances | later | 1 | Missing so far |
+| 5.7 | Assignments | supported | 1 |  |
+| 5.8.1 | Conditions | supported | 1 |  |
+| 5.8.3 | Cases | supported | 1 |  |
+| 5.8.4 | Restrictions for conditions | supported | 2 |  |
+| 5.9.1 | Loops with a count or a condition | supported | 1 |  |
+| 5.9.2 | Loops with a counter | supported | 1 |  |
+| 5.9.3 | Analog loops | supported | 1 |  |
+| 5.10 | Events | supported | 1 |  |
+| 5.10.1 | Either of several events | supported | 1 |  |
+| 5.10.2 | Start and end | supported | 2 |  |
+| 5.10.3 | Crossings and timers | supported | 1 |  |
+| 5.10.4 | Named events | supported | 1 |  |
+| 5.10.5 | Digital events | later | 1 | Release 0.7 |
+| 5.11 | Jumps | supported | 1 |  |
+| 6.2.1 | Uppermost modules | supported | 1 |  |
+| 6.2.2 | Instances | supported | 1 |  |
+| 6.3.1 | `defparam` | supported | 1 |  |
+| 6.3.2 | Parameters by order | supported | 1 |  |
+| 6.3.3 | Parameters by name | supported | 1 |  |
+| 6.3.4 | Parameters that depend on others | supported | 1 |  |
+| 6.3.5 | Questions about given parameters | supported | 1 |  |
+| 6.3.6 | System parameters | supported | 1 |  |
+| 6.4.1 | Paramsets | supported | 1 |  |
+| 6.4.2 | Choice of a paramset | supported | 1 |  |
+| 6.4.3 | Outputs of paramsets | supported | 1 |  |
+| 6.5.1 | Lists of ports | supported | 1 |  |
+| 6.5.2 | Declarations of ports | supported | 1 |  |
+| 6.5.3 | Ports with real values | later | 1 | Release 0.7 |
+| 6.5.4 | Connections by order | supported | 1 |  |
+| 6.5.5 | Connections by name | supported | 1 |  |
+| 6.5.6 | Questions about connections | supported | 1 |  |
+| 6.5.7 | Rules for connections | supported | 2 |  |
+| 6.5.8 | Natures of ports | supported | 1 |  |
+| 6.6.1 | Generate loops | supported | 1 |  |
+| 6.6.2 | Generate conditions | supported | 1 |  |
+| 6.6.3 | Names of blocks without a name | supported | 1 |  |
+| 6.7 | Hierarchical names | supported | 1 |  |
+| 6.7.1 | Use of hierarchical names | supported | 1 |  |
+| 6.8 | Scopes | supported | 1 |  |
+| 6.9.1 | Joining of analog blocks | supported | 1 |  |
+| 6.9.2 | Elaboration of paramsets | supported | 1 |  |
+| 6.9.3 | Elaboration of connect modules | later | 1 | Release 0.7 |
+| 6.9.4 | Order of elaboration | supported | 1 |  |
+| 7 | Mixed signals | later | 1 | Release 0.7 |
+| 8.2 | Start of a simulation | supported | 1 |  |
+| 8.3.1 | Equations of nodes | supported | 1 |  |
+| 8.3.2 | Simulation in time | supported | 1 |  |
+| 8.3.3 | Convergence | supported | 1 |  |
+| 8.4 | Simulation of mixed signals | later | 1 | Release 0.7 |
+| 8.5 | Order of digital events | later | 1 | Release 0.7 |
+| 9.4.1 | Output | supported | 1 |  |
+| 9.4.2 | Special characters | supported | 1 |  |
+| 9.4.3 | Formats | supported | 1 |  |
+| 9.4.4 | Path of an instance | supported | 1 |  |
+| 9.4.5 | Texts in output | supported | 1 |  |
+| 9.4.6 | Output while a solution is sought | supported | 1 |  |
+| 9.4.7 | Output of digital values | later | 1 | Release 0.7 |
+| 9.5.1 | Opening files | an error | 1 | Not planned |
+| 9.5.2 | Writing files | an error | 1 | Not planned |
+| 9.5.3 | Texts from values | partly | 2 | Without `$sscanf` |
+| 9.5.4 | Reading files | an error | 1 | Not planned; tables read their files |
+| 9.5.5 | Positions in files | an error | 1 | Not planned |
+| 9.5.6 | Flushing files | an error | 1 | Not planned |
+| 9.5.7 | Errors of files | an error | 1 | Not planned |
+| 9.5.8 | End of files | an error | 1 | Not planned |
+| 9.5.9 | Files while a solution is sought | an error | 1 | Not planned |
+| 9.6 | Time scales | later | 1 | Release 0.7 |
+| 9.7.1 | `$finish` | supported | 1 |  |
+| 9.7.2 | `$stop` | supported | 1 |  |
+| 9.7.3 | Messages of a severity | supported | 2 |  |
+| 9.8 | Arrays of logic | later | 1 | Release 0.7 |
+| 9.9 | Queues | later | 1 | Release 0.7 |
+| 9.10 | Time | partly | 2 | `$abstime`, not the digital `$time`, `$stime` and `$realtime` |
+| 9.11 | Conversions | partly | 2 | Without bit patterns of real numbers |
+| 9.12 | Arguments of the command line | supported | 1 | There are none |
+| 9.13.1 | `$random` and `$arandom` | supported | 1 |  |
+| 9.13.2 | Distributions | supported | 1 |  |
+| 9.13.3 | Algorithm of the distributions | supported | 1 | The numbers follow the same laws, but are others |
+| 9.14 | Mathematical functions | supported | 1 |  |
+| 9.15 | Temperature and simulator parameters | supported | 1 |  |
+| 9.16 | `$simprobe` | supported | 1 |  |
+| 9.17.1 | `$discontinuity` | supported | 1 |  |
+| 9.17.2 | `$bound_step` | supported | 1 |  |
+| 9.17.3 | `$limit` | supported | 1 |  |
+| 9.18 | System parameters as functions | supported | 1 |  |
+| 9.19 | Given parameters and connected ports | supported | 1 |  |
+| 9.20 | Aliases of nodes | an error | 1 | Not planned |
+| 9.21 | Tables | supported | 1 |  |
+| 9.21.1 | Data of tables | supported | 1 |  |
+| 9.21.2 | Control text of tables | supported | 1 |  |
+| 9.21.4 | Interpolation | supported | 1 |  |
+| 9.22 | Drivers of digital nets | later | 1 | Release 0.7 |
+| 10.2 | `` `default_discipline `` | supported | 1 |  |
+| 10.3 | `` `default_transition `` | supported | 1 |  |
+| 10.4 | Macros | supported | 1 |  |
+| 10.5 | Predefined macros | supported | 1 |  |
+| 10.6 | Reserved words of other editions | supported | 1 |  |
+| 10.7 | Names of file and line | supported | 1 |  |
+| 11, 12 | Interface for programs in C |  |  | Not a part of models |
+| A, B | Grammar and reserved words |  |  | See clauses 2 to 6 |
+| C | Analog subset | supported | 1 | See the rows above |
+| D.1 | `disciplines.vams` | supported | 1 |  |
+| D.2 | `constants.vams` | supported | 1 |  |
+| D.3 | `driver_access.vams` | supported | 1 |  |
+| E | Parts of circuit simulators | later | 1 | Release 0.6 |
+| F | Resolution of disciplines with digital nets | later | 1 | Release 0.7 |
+| G | Changes of the manual |  |  | For information |
+<!-- coverage: end -->
+
 ## What is refused
 
 Nothing is left out silently. These give an error:

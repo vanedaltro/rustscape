@@ -1,0 +1,10 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real x;
+    analog begin
+        x = 1;
+        @(timer(0.25m)) begin $info("all %s", "well"); $warning("careful"); end
+        @(timer(2m)) $finish;
+    end
+endmodule

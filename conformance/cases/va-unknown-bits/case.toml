@@ -1,0 +1,23 @@
+description = "Equality with unknown bits, reduction and joining of bits belong to digital models"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.2.6", "4.2.10", "4.2.13"]
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:7"
+
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:8"
+
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:9"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "Verilog-AMS 2023, clause C.5 leaves out the case equality, and 4.2.10 keeps reduction out of analog blocks; docs/language/verilog-a.md: the digital part comes in a later release" }

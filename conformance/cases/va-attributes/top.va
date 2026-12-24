@@ -1,0 +1,14 @@
+`include "disciplines.vams"
+`include "constants.vams"
+(* note = "a module" *)
+module top;
+    (* desc = "resistance", units = "Ohm" *) parameter real r = 50;
+    (* desc = "power", units = "W" *) real power;
+    (* units = "A", flag *) real current;
+    electrical a, gnd; ground gnd;
+    analog begin
+        V(a, gnd) <+ 10;
+        (* hint = 1 + 1 *) current = V(a, gnd) / r;
+        power = V(a, gnd) * (* hint *) current;
+    end
+endmodule

@@ -1,0 +1,13 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, b, c, gnd; ground gnd;
+    (* desc = "result" *) real through, across;
+    analog begin
+        V(a, gnd) <+ 6;
+        through = I(a, b);
+        I(b, gnd) <+ V(b, gnd) / 300;
+        across = V(a, c);
+        I(c, gnd) <+ V(c, gnd) / 300;
+    end
+endmodule

@@ -1,0 +1,25 @@
+description = "Instances with ordered and named connections, open ports and arrays"
+features = ["vams-hierarchy-paramsets-generate", "vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["6.5.5", "6.5.6", "9.19"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"named.known" = "13"
+"open.known" = "4"
+"named.I(p,n)" = "0.01"
+"open.I(p,n)" = "0"
+"row[0].I(p,n)" = "0.03"
+"row[1].I(p,n)" = "0.04"
+[reference.origin]
+method = "closed-form"
+derivation = "Each element of the row gets one net of the bus"

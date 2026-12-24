@@ -1,0 +1,21 @@
+description = "Loop variables of the elaboration index nodes in an analog loop"
+features = ["vams-data-types-natures-disciplines", "vams-analog-behaviour", "vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.5", "5.9.3", "5.5.2", "4.5.1"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"n[3].V" = "24"
+"out.V" = "0 + 2 + 8 + 24"
+[reference.origin]
+method = "closed-form"
+derivation = "The contributions to one branch add up"

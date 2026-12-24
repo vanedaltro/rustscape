@@ -1,0 +1,23 @@
+description = "Partial derivatives by the potential of a net and the flow of a branch"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.5.6"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"one" = "3"
+"two" = "exp(0.5)"
+"both" = "-5"
+"flowing" = "4"
+[reference.origin]
+method = "closed-form"
+derivation = "V(a) is 3 V and V(b) 0.5 V: 2*3*0.5, exp(0.5) and -2*(3 - 0.5)"

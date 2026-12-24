@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    parameter integer kind = 2;
+    real x;
+    (* desc = "result" *) real chosen, listed;
+    analog begin
+        x = 100 * $abstime;
+        if (kind == 2) chosen = idt(x, 0); else chosen = ddt(x);
+        case (kind) 1: listed = idt(x, 0); default: listed = ddt(x); endcase
+    end
+endmodule

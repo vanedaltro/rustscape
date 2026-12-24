@@ -56,6 +56,9 @@ fn delay() {
     check("absdelay(V(s), 0.1m + 0.1 * t, 1m)", &TIMES, 1e-5, |t| {
         (W * (0.9 * t - 0.1e-3).max(0.0)).sin()
     });
+    check("absdelay(V(s), 0.1m + 0.1 * $abstime, 1m)", &TIMES, 1e-5, |t| {
+        (W * (0.9 * t - 0.1e-3).max(0.0)).sin()
+    });
     check("absdelay(V(s), 0)", &TIMES, 1e-7, |t| (W * t).sin());
 }
 

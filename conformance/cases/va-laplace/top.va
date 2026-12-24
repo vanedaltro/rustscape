@@ -1,0 +1,13 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real nd, np, zp, zd;
+    real x;
+    analog begin
+        x = $abstime > 0.1m ? 1 : 0;
+        nd = laplace_nd(x, '{1}, '{1, 1m});
+        np = laplace_np(x, '{1}, '{-1000, 0});
+        zp = laplace_zp(x, , '{-1000, 0});
+        zd = laplace_zd(x, , '{1, 1m});
+    end
+endmodule

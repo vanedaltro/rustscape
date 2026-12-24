@@ -1,0 +1,22 @@
+description = "The time, and conversions between whole and real numbers"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.10", "9.11"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-12
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"now" = "t"
+"cut" = "-2"
+"back" = "3"
+[reference.origin]
+method = "closed-form"
+derivation = "$abstime is in seconds; $rtoi cuts off"

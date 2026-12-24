@@ -1,0 +1,21 @@
+description = "Attributes in their places; a described variable is an output"
+features = ["vams-lexical-rules-compiler-directives", "vams-data-types-natures-disciplines"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["2.9.1", "2.9.2", "3.2.1", "3.4.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"power" = "2"
+"current" = "0.2"
+[reference.origin]
+method = "closed-form"
+derivation = "10 V on 50 Ohm"

@@ -1,0 +1,9 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module heater(t);
+    inout t; thermal t;
+endmodule
+module top;
+    electrical a;
+    heater x(a);
+endmodule

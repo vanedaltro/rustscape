@@ -1,0 +1,21 @@
+description = "The flow through a port is that of all parts behind it"
+features = ["vams-data-types-natures-disciplines", "vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.12.1", "5.4.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"m.one" = "0.05"
+"m.other" = "-0.05"
+[reference.origin]
+method = "closed-form"
+derivation = "4 V / 100 Ohm + 4 V / 400 Ohm enter at one port and leave at the other"

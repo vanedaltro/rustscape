@@ -1,0 +1,26 @@
+description = "The start, crossings, timers, named events and either of two"
+features = ["vams-analog-behaviour", "vams-scheduling"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.10", "5.10.1", "5.10.2", "5.10.3", "5.10.4", "8.2"]
+[stimulus]
+stop_time = 0.002
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 21
+[reference.signals]
+"up" = "step(t-0.55e-3)"
+"both" = "step(t-0.55e-3)+step(t-1.45e-3)"
+"high" = "step(t-0.75e-3)"
+"beats" = "step(t-0.25e-3)+step(t-0.75e-3)+step(t-1.25e-3)+step(t-1.75e-3)"
+"named" = "10*step(t-0.75e-3)"
+"either" = "step(t-0.15e-3)+step(t-1.45e-3)"
+"start" = "4"
+[reference.origin]
+method = "closed-form"
+derivation = "A triangle passes 0.55 at 0.55 and 1.45 ms; the timer counts at 0.25, 0.75, 1.25 and 1.75 ms"

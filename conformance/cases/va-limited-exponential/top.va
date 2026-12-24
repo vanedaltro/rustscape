@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, gnd; ground gnd;
+    (* desc = "result" *) real x;
+    analog begin
+        // The current I0 (e - 1) at a voltage of one thermal voltage.
+        I(gnd, a) <+ 1p * (exp(1.0) - 1);
+        I(a, gnd) <+ 1p * (limexp(V(a, gnd) / $vt) - 1);
+        x = V(a, gnd) / $vt;
+    end
+endmodule

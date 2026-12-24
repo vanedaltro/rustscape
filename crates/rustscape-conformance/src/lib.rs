@@ -4,6 +4,7 @@
 //! reference is not a formula, a CSV file. The format is documented in
 //! `conformance/README.md`.
 
+pub mod clauses;
 pub mod compare;
 pub mod engine;
 pub mod expr;

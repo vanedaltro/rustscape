@@ -1,0 +1,21 @@
+description = "A module whose parts are components of the library"
+features = ["vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+both_languages = true
+
+[stimulus]
+stop_time = 0.02
+
+[tolerance]
+absolute = 1e-05
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 9
+[reference.signals]
+"out.v" = "5*step(t - 1.001e-3)*(1 - 6e-3/1e-6*(exp(1e-6/6e-3) - 1)*exp(-(t - 1e-3)/6e-3))"
+[reference.origin]
+method = "closed-form"
+derivation = "The same network as in the other cases of composition, solved by hand"

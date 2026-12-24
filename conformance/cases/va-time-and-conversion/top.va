@@ -1,0 +1,9 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real now, back; (* desc = "result" *) integer cut;
+    analog begin
+        now = $abstime;
+        cut = $rtoi(-2.9); back = $itor(7 / 2);
+    end
+endmodule

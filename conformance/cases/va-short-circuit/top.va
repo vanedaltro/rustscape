@@ -1,0 +1,7 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    parameter integer k = 0;
+    (* desc = "result" *) integer safe;
+    analog safe = k != 0 && 10 / k > 2;
+endmodule

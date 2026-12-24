@@ -252,6 +252,9 @@ impl Program {
         }
         with_stack(|| {
             let session = Session::new(&self.tree, &self.settings, &self.input.simulator);
+            for rules in session.tree.root().all(Kind::ConnectRules) {
+                session.digital(rules.place(), "`connectrules`");
+            }
             let design = tops_of(&session, tops, overrides).and_then(|list| {
                 let given = given_values(inside, list[0].place);
                 let named = |given: Given| (format!("{}.{}", tops[0], given.name), given);

@@ -1,0 +1,1074 @@
+# How much of each clause of the Verilog-AMS manual of 2023 is supported. The
+# cases name their clauses, and a test compares both. Overviews and examples of
+# the manual are not listed. Titles are our own words.
+#
+# coverage: "supported", "partly" (the note says what is missing), "refused" (an
+# error on purpose), "later" (an error until then), or "nothing" (nothing that a
+# program could use)
+
+[[clause]]
+number = "2.3"
+title = "White space"
+coverage = "supported"
+
+[[clause]]
+number = "2.4"
+title = "Comments"
+coverage = "supported"
+
+[[clause]]
+number = "2.5"
+title = "Operators as tokens"
+coverage = "supported"
+
+[[clause]]
+number = "2.6.1"
+title = "Whole numbers"
+coverage = "supported"
+
+[[clause]]
+number = "2.6.2"
+title = "Real numbers and scale letters"
+coverage = "supported"
+
+[[clause]]
+number = "2.7"
+title = "Texts"
+coverage = "supported"
+
+[[clause]]
+number = "2.8.1"
+title = "Escaped names"
+coverage = "supported"
+
+[[clause]]
+number = "2.8.2"
+title = "Reserved words"
+coverage = "supported"
+
+[[clause]]
+number = "2.8.3"
+title = "Names of system tasks"
+coverage = "supported"
+
+[[clause]]
+number = "2.8.4"
+title = "Compiler directives"
+coverage = "supported"
+
+[[clause]]
+number = "2.9.1"
+title = "Attributes"
+coverage = "supported"
+
+[[clause]]
+number = "2.9.2"
+title = "Attributes with a meaning"
+coverage = "supported"
+
+[[clause]]
+number = "3.2"
+title = "Whole and real variables"
+coverage = "supported"
+
+[[clause]]
+number = "3.2.1"
+title = "Output variables"
+coverage = "supported"
+
+[[clause]]
+number = "3.3"
+title = "Texts as variables"
+coverage = "supported"
+
+[[clause]]
+number = "3.4.1"
+title = "Types of parameters"
+coverage = "supported"
+
+[[clause]]
+number = "3.4.2"
+title = "Ranges of parameters"
+coverage = "supported"
+
+[[clause]]
+number = "3.4.3"
+title = "Units and descriptions of parameters"
+coverage = "supported"
+
+[[clause]]
+number = "3.4.4"
+title = "Arrays of parameters"
+coverage = "supported"
+
+[[clause]]
+number = "3.4.5"
+title = "Local parameters"
+coverage = "supported"
+
+[[clause]]
+number = "3.4.6"
+title = "Texts as parameters"
+coverage = "supported"
+
+[[clause]]
+number = "3.4.7"
+title = "Other names of parameters"
+coverage = "supported"
+
+[[clause]]
+number = "3.5"
+title = "Loop variables of the elaboration"
+coverage = "supported"
+
+[[clause]]
+number = "3.6.1"
+title = "Natures"
+coverage = "supported"
+
+[[clause]]
+number = "3.6.2"
+title = "Disciplines"
+coverage = "supported"
+
+[[clause]]
+number = "3.6.3"
+title = "Nets with a discipline"
+coverage = "supported"
+
+[[clause]]
+number = "3.6.4"
+title = "The reference"
+coverage = "supported"
+
+[[clause]]
+number = "3.6.5"
+title = "Implicit nets"
+coverage = "supported"
+
+[[clause]]
+number = "3.7"
+title = "Nets with real values"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "3.8"
+title = "Default discipline"
+coverage = "supported"
+
+[[clause]]
+number = "3.9"
+title = "Disciplines of primitives"
+coverage = "later"
+note = "Release 0.6"
+
+[[clause]]
+number = "3.10"
+title = "Precedence of disciplines"
+coverage = "supported"
+
+[[clause]]
+number = "3.11.1"
+title = "Compatible disciplines and natures"
+coverage = "supported"
+
+[[clause]]
+number = "3.12"
+title = "Branches"
+coverage = "supported"
+
+[[clause]]
+number = "3.12.1"
+title = "Branches of ports"
+coverage = "supported"
+
+[[clause]]
+number = "3.13"
+title = "Name spaces"
+coverage = "supported"
+
+[[clause]]
+number = "3.13.1"
+title = "Names of natures and disciplines"
+coverage = "supported"
+
+[[clause]]
+number = "3.13.2"
+title = "Names of access functions"
+coverage = "supported"
+
+[[clause]]
+number = "3.13.3"
+title = "Names of nets"
+coverage = "supported"
+
+[[clause]]
+number = "3.13.4"
+title = "Names of branches"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.1"
+title = "Operators for real numbers"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.2"
+title = "Precedence of operators"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.3"
+title = "Order of evaluation"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.4"
+title = "Arithmetic"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.5"
+title = "Comparisons"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.6"
+title = "Equality with unknown bits"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "4.2.7"
+title = "Equality"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.8"
+title = "Logic"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.9"
+title = "Bits"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.10"
+title = "Reduction"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "4.2.11"
+title = "Shifts"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.12"
+title = "Choice"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.13"
+title = "Joining"
+coverage = "partly"
+note = "Texts, not bits"
+
+[[clause]]
+number = "4.2.14"
+title = "Lists of values"
+coverage = "supported"
+
+[[clause]]
+number = "4.3.1"
+title = "Standard functions"
+coverage = "supported"
+
+[[clause]]
+number = "4.3.2"
+title = "Transcendental functions"
+coverage = "supported"
+
+[[clause]]
+number = "4.4"
+title = "Access to signals"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.1"
+title = "Arrays as arguments of operators"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.2"
+title = "Operators and equations"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.3"
+title = "Derivative in time"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.4"
+title = "Integral in time"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.5"
+title = "Circular integral"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.6"
+title = "Partial derivative"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.7"
+title = "Delay"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.8"
+title = "Transition"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.9"
+title = "Slew"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.10"
+title = "Last crossing"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.11"
+title = "Laplace filters"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.12"
+title = "Sampled filters"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.13"
+title = "Limited exponential"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.14"
+title = "Constant and changing arguments"
+coverage = "supported"
+
+[[clause]]
+number = "4.5.15"
+title = "Restrictions for operators"
+coverage = "supported"
+
+[[clause]]
+number = "4.6.1"
+title = "Questions about the analysis"
+coverage = "supported"
+
+[[clause]]
+number = "4.6.2"
+title = "Operating points"
+coverage = "supported"
+
+[[clause]]
+number = "4.6.3"
+title = "Stimulus for small signals"
+coverage = "supported"
+
+[[clause]]
+number = "4.6.4"
+title = "Noise"
+coverage = "supported"
+
+[[clause]]
+number = "4.7.1"
+title = "Functions of a module"
+coverage = "supported"
+
+[[clause]]
+number = "4.7.2"
+title = "Results of functions"
+coverage = "supported"
+
+[[clause]]
+number = "4.7.3"
+title = "Calls of functions"
+coverage = "supported"
+
+[[clause]]
+number = "5.2"
+title = "Analog blocks"
+coverage = "supported"
+
+[[clause]]
+number = "5.2.1"
+title = "Initial blocks"
+coverage = "supported"
+
+[[clause]]
+number = "5.3.1"
+title = "Sequences"
+coverage = "supported"
+
+[[clause]]
+number = "5.3.2"
+title = "Named blocks"
+coverage = "supported"
+
+[[clause]]
+number = "5.4.1"
+title = "Access functions"
+coverage = "supported"
+
+[[clause]]
+number = "5.4.2"
+title = "Probes and sources"
+coverage = "supported"
+
+[[clause]]
+number = "5.4.3"
+title = "Flow through a port"
+coverage = "supported"
+
+[[clause]]
+number = "5.4.4"
+title = "Branches without a source"
+coverage = "supported"
+
+[[clause]]
+number = "5.5.1"
+title = "Signals of nets and branches"
+coverage = "supported"
+
+[[clause]]
+number = "5.5.2"
+title = "Signals of buses"
+coverage = "supported"
+
+[[clause]]
+number = "5.5.3"
+title = "Attributes of natures"
+coverage = "supported"
+
+[[clause]]
+number = "5.5.4"
+title = "Unnamed branches"
+coverage = "supported"
+
+[[clause]]
+number = "5.5.5"
+title = "Signals of other instances"
+coverage = "supported"
+
+[[clause]]
+number = "5.6.1"
+title = "Contributions"
+coverage = "supported"
+
+[[clause]]
+number = "5.6.3"
+title = "Resistor and conductor"
+coverage = "supported"
+
+[[clause]]
+number = "5.6.4"
+title = "Circuits with memory"
+coverage = "supported"
+
+[[clause]]
+number = "5.6.5"
+title = "Switch branches"
+coverage = "supported"
+
+[[clause]]
+number = "5.6.6"
+title = "Implicit contributions"
+coverage = "supported"
+
+[[clause]]
+number = "5.6.7"
+title = "Indirect contributions"
+coverage = "supported"
+
+[[clause]]
+number = "5.6.8"
+title = "Contributions to other instances"
+coverage = "later"
+note = "Missing so far"
+
+[[clause]]
+number = "5.7"
+title = "Assignments"
+coverage = "supported"
+
+[[clause]]
+number = "5.8.1"
+title = "Conditions"
+coverage = "supported"
+
+[[clause]]
+number = "5.8.3"
+title = "Cases"
+coverage = "supported"
+
+[[clause]]
+number = "5.8.4"
+title = "Restrictions for conditions"
+coverage = "supported"
+
+[[clause]]
+number = "5.9.1"
+title = "Loops with a count or a condition"
+coverage = "supported"
+
+[[clause]]
+number = "5.9.2"
+title = "Loops with a counter"
+coverage = "supported"
+
+[[clause]]
+number = "5.9.3"
+title = "Analog loops"
+coverage = "supported"
+
+[[clause]]
+number = "5.10"
+title = "Events"
+coverage = "supported"
+
+[[clause]]
+number = "5.10.1"
+title = "Either of several events"
+coverage = "supported"
+
+[[clause]]
+number = "5.10.2"
+title = "Start and end"
+coverage = "supported"
+
+[[clause]]
+number = "5.10.3"
+title = "Crossings and timers"
+coverage = "supported"
+
+[[clause]]
+number = "5.10.4"
+title = "Named events"
+coverage = "supported"
+
+[[clause]]
+number = "5.10.5"
+title = "Digital events"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "5.11"
+title = "Jumps"
+coverage = "supported"
+
+[[clause]]
+number = "6.2.1"
+title = "Uppermost modules"
+coverage = "supported"
+
+[[clause]]
+number = "6.2.2"
+title = "Instances"
+coverage = "supported"
+
+[[clause]]
+number = "6.3.1"
+title = "`defparam`"
+coverage = "supported"
+
+[[clause]]
+number = "6.3.2"
+title = "Parameters by order"
+coverage = "supported"
+
+[[clause]]
+number = "6.3.3"
+title = "Parameters by name"
+coverage = "supported"
+
+[[clause]]
+number = "6.3.4"
+title = "Parameters that depend on others"
+coverage = "supported"
+
+[[clause]]
+number = "6.3.5"
+title = "Questions about given parameters"
+coverage = "supported"
+
+[[clause]]
+number = "6.3.6"
+title = "System parameters"
+coverage = "supported"
+
+[[clause]]
+number = "6.4.1"
+title = "Paramsets"
+coverage = "supported"
+
+[[clause]]
+number = "6.4.2"
+title = "Choice of a paramset"
+coverage = "supported"
+
+[[clause]]
+number = "6.4.3"
+title = "Outputs of paramsets"
+coverage = "supported"
+
+[[clause]]
+number = "6.5.1"
+title = "Lists of ports"
+coverage = "supported"
+
+[[clause]]
+number = "6.5.2"
+title = "Declarations of ports"
+coverage = "supported"
+
+[[clause]]
+number = "6.5.3"
+title = "Ports with real values"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "6.5.4"
+title = "Connections by order"
+coverage = "supported"
+
+[[clause]]
+number = "6.5.5"
+title = "Connections by name"
+coverage = "supported"
+
+[[clause]]
+number = "6.5.6"
+title = "Questions about connections"
+coverage = "supported"
+
+[[clause]]
+number = "6.5.7"
+title = "Rules for connections"
+coverage = "supported"
+
+[[clause]]
+number = "6.5.8"
+title = "Natures of ports"
+coverage = "supported"
+
+[[clause]]
+number = "6.6.1"
+title = "Generate loops"
+coverage = "supported"
+
+[[clause]]
+number = "6.6.2"
+title = "Generate conditions"
+coverage = "supported"
+
+[[clause]]
+number = "6.6.3"
+title = "Names of blocks without a name"
+coverage = "supported"
+
+[[clause]]
+number = "6.7"
+title = "Hierarchical names"
+coverage = "supported"
+
+[[clause]]
+number = "6.7.1"
+title = "Use of hierarchical names"
+coverage = "supported"
+
+[[clause]]
+number = "6.8"
+title = "Scopes"
+coverage = "supported"
+
+[[clause]]
+number = "6.9.1"
+title = "Joining of analog blocks"
+coverage = "supported"
+
+[[clause]]
+number = "6.9.2"
+title = "Elaboration of paramsets"
+coverage = "supported"
+
+[[clause]]
+number = "6.9.3"
+title = "Elaboration of connect modules"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "6.9.4"
+title = "Order of elaboration"
+coverage = "supported"
+
+[[clause]]
+number = "7"
+title = "Mixed signals"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "8.2"
+title = "Start of a simulation"
+coverage = "supported"
+
+[[clause]]
+number = "8.3.1"
+title = "Equations of nodes"
+coverage = "supported"
+
+[[clause]]
+number = "8.3.2"
+title = "Simulation in time"
+coverage = "supported"
+
+[[clause]]
+number = "8.3.3"
+title = "Convergence"
+coverage = "supported"
+
+[[clause]]
+number = "8.4"
+title = "Simulation of mixed signals"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "8.5"
+title = "Order of digital events"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "9.4.1"
+title = "Output"
+coverage = "supported"
+
+[[clause]]
+number = "9.4.2"
+title = "Special characters"
+coverage = "supported"
+
+[[clause]]
+number = "9.4.3"
+title = "Formats"
+coverage = "supported"
+
+[[clause]]
+number = "9.4.4"
+title = "Path of an instance"
+coverage = "supported"
+
+[[clause]]
+number = "9.4.5"
+title = "Texts in output"
+coverage = "supported"
+
+[[clause]]
+number = "9.4.6"
+title = "Output while a solution is sought"
+coverage = "supported"
+
+[[clause]]
+number = "9.4.7"
+title = "Output of digital values"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "9.5.1"
+title = "Opening files"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.5.2"
+title = "Writing files"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.5.3"
+title = "Texts from values"
+coverage = "partly"
+note = "Without `$sscanf`"
+
+[[clause]]
+number = "9.5.4"
+title = "Reading files"
+coverage = "refused"
+note = "Not planned; tables read their files"
+
+[[clause]]
+number = "9.5.5"
+title = "Positions in files"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.5.6"
+title = "Flushing files"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.5.7"
+title = "Errors of files"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.5.8"
+title = "End of files"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.5.9"
+title = "Files while a solution is sought"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.6"
+title = "Time scales"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "9.7.1"
+title = "`$finish`"
+coverage = "supported"
+
+[[clause]]
+number = "9.7.2"
+title = "`$stop`"
+coverage = "supported"
+
+[[clause]]
+number = "9.7.3"
+title = "Messages of a severity"
+coverage = "supported"
+
+[[clause]]
+number = "9.8"
+title = "Arrays of logic"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "9.9"
+title = "Queues"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "9.10"
+title = "Time"
+coverage = "partly"
+note = "`$abstime`, not the digital `$time`, `$stime` and `$realtime`"
+
+[[clause]]
+number = "9.11"
+title = "Conversions"
+coverage = "partly"
+note = "Without bit patterns of real numbers"
+
+[[clause]]
+number = "9.12"
+title = "Arguments of the command line"
+coverage = "supported"
+note = "There are none"
+
+[[clause]]
+number = "9.13.1"
+title = "`$random` and `$arandom`"
+coverage = "supported"
+
+[[clause]]
+number = "9.13.2"
+title = "Distributions"
+coverage = "supported"
+
+[[clause]]
+number = "9.13.3"
+title = "Algorithm of the distributions"
+coverage = "supported"
+note = "The numbers follow the same laws, but are others"
+
+[[clause]]
+number = "9.14"
+title = "Mathematical functions"
+coverage = "supported"
+
+[[clause]]
+number = "9.15"
+title = "Temperature and simulator parameters"
+coverage = "supported"
+
+[[clause]]
+number = "9.16"
+title = "`$simprobe`"
+coverage = "supported"
+
+[[clause]]
+number = "9.17.1"
+title = "`$discontinuity`"
+coverage = "supported"
+
+[[clause]]
+number = "9.17.2"
+title = "`$bound_step`"
+coverage = "supported"
+
+[[clause]]
+number = "9.17.3"
+title = "`$limit`"
+coverage = "supported"
+
+[[clause]]
+number = "9.18"
+title = "System parameters as functions"
+coverage = "supported"
+
+[[clause]]
+number = "9.19"
+title = "Given parameters and connected ports"
+coverage = "supported"
+
+[[clause]]
+number = "9.20"
+title = "Aliases of nodes"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.21"
+title = "Tables"
+coverage = "supported"
+
+[[clause]]
+number = "9.21.1"
+title = "Data of tables"
+coverage = "supported"
+
+[[clause]]
+number = "9.21.2"
+title = "Control text of tables"
+coverage = "supported"
+
+[[clause]]
+number = "9.21.4"
+title = "Interpolation"
+coverage = "supported"
+
+[[clause]]
+number = "9.22"
+title = "Drivers of digital nets"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "10.2"
+title = "`` `default_discipline ``"
+coverage = "supported"
+
+[[clause]]
+number = "10.3"
+title = "`` `default_transition ``"
+coverage = "supported"
+
+[[clause]]
+number = "10.4"
+title = "Macros"
+coverage = "supported"
+
+[[clause]]
+number = "10.5"
+title = "Predefined macros"
+coverage = "supported"
+
+[[clause]]
+number = "10.6"
+title = "Reserved words of other editions"
+coverage = "supported"
+
+[[clause]]
+number = "10.7"
+title = "Names of file and line"
+coverage = "supported"
+
+[[clause]]
+number = "11, 12"
+title = "Interface for programs in C"
+coverage = "nothing"
+note = "Not a part of models"
+
+[[clause]]
+number = "A, B"
+title = "Grammar and reserved words"
+coverage = "nothing"
+note = "See clauses 2 to 6"
+
+[[clause]]
+number = "C"
+title = "Analog subset"
+coverage = "supported"
+note = "See the rows above"
+
+[[clause]]
+number = "D.1"
+title = "`disciplines.vams`"
+coverage = "supported"
+
+[[clause]]
+number = "D.2"
+title = "`constants.vams`"
+coverage = "supported"
+
+[[clause]]
+number = "D.3"
+title = "`driver_access.vams`"
+coverage = "supported"
+
+[[clause]]
+number = "E"
+title = "Parts of circuit simulators"
+coverage = "later"
+note = "Release 0.6"
+
+[[clause]]
+number = "F"
+title = "Resolution of disciplines with digital nets"
+coverage = "later"
+note = "Release 0.7"
+
+[[clause]]
+number = "G"
+title = "Changes of the manual"
+coverage = "nothing"
+note = "For information"

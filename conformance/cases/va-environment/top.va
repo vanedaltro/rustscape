@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part; parameter real gain = 3; endmodule
+module top;
+    (* desc = "result" *) real kelvin, ratio, usual, probed, missing;
+    part p1();
+    analog begin
+        kelvin = $temperature; ratio = $vt(200) / $vt(100); usual = $simparam("nothing", 8);
+        probed = $simprobe("p1", "gain"); missing = $simprobe("p1", "loss", 7);
+    end
+endmodule

@@ -1,0 +1,23 @@
+description = "Mathematical functions with the names of system functions"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.14"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"a" = "sin(1)"
+"b" = "3"
+"c" = "40"
+"d" = "10"
+[reference.origin]
+method = "closed-form"
+derivation = "The functions have the same meaning as those without a sign; 2^10 is the first power of two above 1000"

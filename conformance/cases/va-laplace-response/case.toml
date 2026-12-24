@@ -1,0 +1,25 @@
+description = "The response of filters to a stimulus at many frequencies"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.5.11", "4.6.3"]
+[stimulus]
+stop_time = 0.001
+spectrum = { analysis = "ac", from = 1.0, to = 10000.0 }
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 25
+[reference.signals]
+"abs(in.V)" = "2"
+"arg(in.V)" = "0.5"
+"abs(low.V)" = "2/sqrt(1 + (2*pi*f/1000)^2)"
+"arg(low.V)" = "0.5 - atan(2*pi*f/1000)"
+"abs(pair.V)" = "2*1010000/sqrt((1010000 - (2*pi*f)^2)^2 + (200*2*pi*f)^2)"
+[reference.origin]
+method = "closed-form"
+derivation = "1/(1 + s/1000), and 1/((1 - s/p)(1 - s/p*)) with p = -100 + 1000i, at s = 2 pi i f"

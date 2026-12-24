@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    parameter real p = 3;
+    real kept;
+    (* desc = "result" *) real first, second;
+    analog initial begin
+        kept = 2 * p;
+    end
+    analog first = kept + 1;
+    analog second = 10 * first;
+endmodule

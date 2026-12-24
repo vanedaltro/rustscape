@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real out, free;
+    real in;
+    analog begin
+        in = $abstime > 0.1m ? ($abstime > 1.3m ? 0 : 1) : 0;
+        out = slew(in, 1000, -4000);
+        free = slew(2 * $abstime);
+    end
+endmodule

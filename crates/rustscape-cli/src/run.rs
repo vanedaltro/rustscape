@@ -153,6 +153,8 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         Language::Verilog(_) => run.start(&Start::Steady),
     };
     let ended = started.and_then(|()| results.advance(&mut run, stop));
+    // Some models have something to do at the end.
+    let ended = ended.and_then(|_| run.finish());
     for message in run.take_messages() {
         complain(message.text.strip_suffix('\n').unwrap_or(&message.text));
     }
@@ -160,7 +162,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     context.tell(fresh);
     let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
     let mut verdict = match ended {
-        Ok(_) => Verdict::Good,
+        Ok(()) => Verdict::Good,
         Err(errors) => context.fail(&errors),
     };
     write(&results, &target, output, units)?;

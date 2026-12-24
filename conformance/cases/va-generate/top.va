@@ -1,0 +1,21 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module resistor(p, n);
+    inout p, n; electrical p, n; parameter real r = 100;
+    analog I(p, n) <+ V(p, n) / r;
+endmodule
+module top;
+    parameter integer size = 3, style = 2;
+    electrical [0:size] n; electrical gnd; ground gnd;
+    genvar i;
+    for (i = 0; i < size; i = i + 1) begin : link
+        localparam real scale = i + 1;
+        resistor #(.r(100 * scale)) part(n[i], n[i + 1]);
+    end
+    generate
+        if (style == 1) resistor #(.r(1)) last(n[size], gnd);
+        else resistor #(.r(400)) last(n[size], gnd);
+        case (style) 1: ; default: begin resistor #(.r(1k)) beside(n[0], gnd); end endcase
+    endgenerate
+    analog V(n[0], gnd) <+ 10;
+endmodule

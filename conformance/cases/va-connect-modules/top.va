@@ -1,0 +1,6 @@
+`include "disciplines.vams"
+`include "constants.vams"
+connectrules both;
+endconnectrules
+module top;
+endmodule

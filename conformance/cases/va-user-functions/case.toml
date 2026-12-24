@@ -1,0 +1,23 @@
+description = "Functions of a module with inputs, outputs and an early return"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.7.1", "4.7.2", "4.7.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"quotient" = "-97"
+"calls" = "2"
+"largest" = "2"
+"sum" = "6.5"
+[reference.origin]
+method = "closed-form"
+derivation = "17 / 5 is 3, and the call with zero returns -1"

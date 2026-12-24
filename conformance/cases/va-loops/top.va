@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    integer k;
+    (* desc = "result" *) integer repeated, halves, squares;
+    analog begin
+        repeated = 1; repeat (5) repeated = 2 * repeated;
+        halves = 0; k = 100; while (k > 1) begin k = k / 2; halves = halves + 1; end
+        squares = 0; for (k = 1; k <= 4; k = k + 1) squares = squares + k * k;
+    end
+endmodule

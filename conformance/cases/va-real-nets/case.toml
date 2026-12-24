@@ -1,0 +1,13 @@
+description = "Nets that carry a real value belong to mixed signals"
+features = ["vams-data-types-natures-disciplines", "vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.7", "6.5.3"]
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:4"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/verilog-a.md: the digital part comes in a later release" }

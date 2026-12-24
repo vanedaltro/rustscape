@@ -1,0 +1,22 @@
+description = "Natures and disciplines of the program itself, with a derived nature"
+features = ["vams-data-types-natures-disciplines", "vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.6.1", "3.6.2", "3.6.3", "3.13.1", "3.13.2", "5.5.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"tank.Lev" = "2.5"
+"largest" = "12.5"
+"fine" = "1"
+[reference.origin]
+method = "closed-form"
+derivation = "The flow is zero, so twice the level is 5; attributes keep the value of the last declaration"

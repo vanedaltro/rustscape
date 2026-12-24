@@ -1,0 +1,13 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    real x[0:3], y[0:1][0:1];
+    parameter real p[0:3] = '{2{1.0, 2.0}};
+    (* desc = "result" *) real sum, corner;
+    analog begin
+        x = '{4{0.25}};
+        y = '{'{1, 2}, '{3, 4}};
+        sum = x[0] + x[3] + p[1] + p[2];
+        corner = y[1][0];
+    end
+endmodule

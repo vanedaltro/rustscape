@@ -1,0 +1,33 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) integer quotient, rest, calls;
+    (* desc = "result" *) real largest, sum;
+    analog function integer divide;
+        input value, by; output remainder; inout count;
+        integer value, by, remainder, count;
+        begin
+            count = count + 1;
+            if (by == 0) return -1;
+            remainder = value % by;
+            divide = value / by;
+        end
+    endfunction
+    analog function real larger;
+        input a, b; real a, b;
+        larger = a > b ? a : b;
+    endfunction
+    analog function real total;
+        input [0:2] list; real list[0:2]; integer n;
+        begin
+            total = 0;
+            for (n = 0; n < 3; n = n + 1) total = total + list[n];
+        end
+    endfunction
+    analog begin
+        calls = 0;
+        quotient = divide(17, 5, rest, calls) + 100 * divide(1, 0, rest, calls) ;
+        largest = larger(larger(1.5, 2), -3);
+        sum = total('{1, 2, 3.5});
+    end
+endmodule

@@ -1,0 +1,22 @@
+description = "Statements that ask which analysis runs"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.6.1", "4.6.2"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"transient" = "1"
+"other" = "0"
+"level" = "5"
+[reference.origin]
+method = "closed-form"
+derivation = "The case is a simulation in time"

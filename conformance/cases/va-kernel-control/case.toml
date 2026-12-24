@@ -1,0 +1,20 @@
+description = "A limit for steps and announced discontinuities"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.17.1", "9.17.2"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"x" = "step(t - 0.35e-3)"
+[reference.origin]
+method = "closed-form"
+derivation = "The jump is at 0.35 ms"

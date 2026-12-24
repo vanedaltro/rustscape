@@ -1,0 +1,14 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    parameter real xs[0:2] = '{0, 1, 3};
+    parameter real ys[0:2] = '{0, 10, 20};
+    (* desc = "result" *) real between, beyond, held, plane, cubic;
+    analog begin
+        between = $table_model(2.0 + 0 * $abstime, xs, ys, "1L");
+        beyond = $table_model(4, xs, ys, "1L");
+        held = $table_model(4, xs, ys, "1C");
+        plane = $table_model(1.5, 20, "plane.tbl", "1L,1L");
+        cubic = $table_model(1.25, "line.tbl", "3L");
+    end
+endmodule

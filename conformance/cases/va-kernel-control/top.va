@@ -1,0 +1,10 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real x;
+    analog begin
+        x = $abstime < 0.35m ? 0 : 1;
+        $bound_step(0.05m);
+        @(timer(0.35m)) $discontinuity(0);
+    end
+endmodule

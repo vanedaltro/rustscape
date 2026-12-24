@@ -200,6 +200,9 @@ fn the_digital_part_asks_for_mixed_signal_simulation() {
     let list = errors("module top; reg q; initial q = 1; endmodule");
     assert!(list.iter().any(|one| one.code.as_deref() == Some("needs-mixed-signal")), "{list:?}");
     assert!(list[0].to_string().contains("mixed-signal"));
+    // Also outside of the modules.
+    let list = errors("connectrules both; endconnectrules module top; endmodule");
+    assert_eq!(list[0].code.as_deref(), Some("needs-mixed-signal"), "{list:?}");
 }
 
 #[test]

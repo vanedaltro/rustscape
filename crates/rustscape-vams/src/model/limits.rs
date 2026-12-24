@@ -9,7 +9,7 @@ use super::instance::is_fixed;
 use super::unit::Unit;
 use super::value::Value;
 use crate::report::Outcome;
-use crate::syntax::{Leaf, Node};
+use crate::syntax::{Kind, Leaf, Node};
 
 /// What a value must be.
 #[derive(Clone, Copy)]
@@ -64,6 +64,19 @@ fn limits(name: &str) -> &'static [(usize, Limit)] {
     }
 }
 
+/// Whether an expression has neither names nor calls, such as `$abstime`, whose
+/// value may not be known.
+fn is_number(node: Node<'_>) -> bool {
+    let mut waiting = vec![node];
+    while let Some(node) = waiting.pop() {
+        if node.kind() == Kind::Call {
+            return false;
+        }
+        waiting.extend(node.nodes());
+    }
+    is_fixed(node)
+}
+
 impl<'t> Unit<'_, 't> {
     /// Checks the arguments of a call that are written as numbers.
     pub fn check_limits(&self, name: Leaf<'t>, nodes: &[Node<'t>], values: &[Argument]) -> Outcome {
@@ -73,7 +86,7 @@ impl<'t> Unit<'_, 't> {
             else {
                 continue;
             };
-            if is_fixed(*node)
+            if is_number(*node)
                 && let Some(value) = self.evaluate(*id)?.real()
                 && !limit.permits(value)
             {
@@ -95,7 +108,7 @@ impl<'t> Unit<'_, 't> {
                 return Err(self.error(node.place(), "wrong-size", message));
             }
             let polynomial = index == 1 && form == 'd';
-            if polynomial && is_fixed(*node) && self.all_zero(list)? {
+            if polynomial && is_number(*node) && self.all_zero(list)? {
                 let message = "the denominator must not be zero";
                 return Err(self.error(node.place(), "invalid-value", message));
             }

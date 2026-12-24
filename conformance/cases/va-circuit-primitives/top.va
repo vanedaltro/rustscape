@@ -1,0 +1,6 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, gnd; ground gnd;
+    vsine #(.dc(1)) s(a, gnd);
+endmodule

@@ -1,0 +1,7 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    reg clock;
+    initial clock = 0;
+    always #1 clock = !clock;
+endmodule

@@ -1,0 +1,14 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, gnd; ground gnd;
+    parameter real i0 = 1e-15;
+    (* desc = "result" *) real x;
+    real v;
+    analog begin
+        v = $limit(V(a, gnd), "pnjlim", $vt, 0.6);
+        I(a, gnd) <+ i0 * (exp(v / $vt) - 1);
+        I(gnd, a) <+ i0 * (exp(30.0) - 1);
+        x = V(a, gnd) / $vt;
+    end
+endmodule

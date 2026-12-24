@@ -1,0 +1,13 @@
+description = "Rules that connect analog and digital nets"
+features = ["vams-hierarchy-paramsets-generate", "vams-system-tasks", "vams-analog-subset"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["6.9.3", "9.22", "F"]
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:3"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/verilog-a.md: the digital part comes in a later release" }

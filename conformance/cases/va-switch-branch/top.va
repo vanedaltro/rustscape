@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, b, gnd; ground gnd;
+    analog begin
+        V(a, gnd) <+ 6;
+        I(a, b) <+ V(a, b) / 1k;
+        I(b, gnd) <+ V(b, gnd) / 1k;
+        if ($abstime > 0.45m) V(b, gnd) <+ 0;
+        if ($abstime > 0.85m) V(b, gnd) <+ 2;
+    end
+endmodule

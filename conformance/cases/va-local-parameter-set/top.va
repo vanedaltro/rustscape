@@ -1,0 +1,8 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part;
+    localparam real r = 1;
+endmodule
+module top;
+    part #(.r(2)) a();
+endmodule
