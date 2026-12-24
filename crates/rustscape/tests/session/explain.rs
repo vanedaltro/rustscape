@@ -343,3 +343,21 @@ end",
     assert_eq!(messages[0].code.as_deref(), Some("no-reference"));
     assert!(messages[0].message.contains("source.p, source.n, r.p, r.n"), "{:?}", messages[0]);
 }
+
+/// Each element is a conflict of its own. Together they take seconds even without
+/// optimisation, unless the time grows with the square of their number.
+#[test]
+fn many_separate_conflicts() {
+    let text = "component broken
+  variables
+    x = {value = zeros(20000, 1), priority = priority.high};
+  end
+  equations
+    x == ones(20000, 1);
+  end
+end";
+    let causes = explained(text).unwrap();
+    assert_eq!(causes.len(), 20_000);
+    assert_eq!(targets(&causes[19_999]), ["x(20000)"]);
+    near(causes[19_999].targets[0].closest, 1.0);
+}

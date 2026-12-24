@@ -78,7 +78,8 @@ fn files_beside_the_models_use_the_package() {
     let trial = place.at("rig/trials/stand.scape");
     install_packages(place.at("rig"), &Install::default()).unwrap();
     assert!(is_package(place.at("rig")) && !is_package(place.at("rig/trials")));
-    assert_eq!(find_package(&trial), Some(place.at("rig")));
+    let found = find_package(&trial).unwrap().canonicalize().unwrap();
+    assert_eq!(found, place.at("rig").canonicalize().unwrap());
 
     let mut project = Project::open(&trial).unwrap();
     assert!(project.model(None, &[]).is_err());
@@ -108,7 +109,8 @@ fn pages_come_from_the_source() {
 
 #[test]
 fn programs_have_no_diagram() {
-    let text = "module m(a); inout a; electrical a; endmodule";
-    let error = Project::from_text("m.va", text).diagram(None, &[], 1).unwrap_err();
+    let place = Place::new("program-diagram");
+    place.write("m.va", "module m(a); inout a; electrical a; endmodule");
+    let error = Project::open(place.at("m.va")).unwrap().diagram(None, &[], 1).unwrap_err();
     assert_eq!(error.messages()[0].code.as_deref(), Some("invalid-request"));
 }

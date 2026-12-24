@@ -151,13 +151,13 @@ fn pages_follow_the_source() {
     assert!(page.contains("| `largest` | `3` | `l/s` | Flow when open |"), "{page}");
     place.run(&["doc", "pumps", "--check"]).with(0);
 
-    place.write("pumps/models/pumps/valve.scape", VALVE.replace("3, 'l/s'", "4, 'm^3/h'"));
+    place.write("pumps/models/pumps/valve.scape", VALVE.replace("3, 'l/s'", "4, 'm^3/hr'"));
     let stale = place.run(&["doc", "pumps", "--check"]).with(1);
     assert!(stale.output.contains("pumps.md"), "{stale:?}");
     place.run(&["doc", "pumps"]).with(0);
     let page = place.read("pumps/reference/pumps.md");
     assert!(
-        page.contains("| `largest` | `4` | `m^3/h` | Flow when open |") && !page.contains("l/s"),
+        page.contains("| `largest` | `4` | `m^3/hr` | Flow when open |") && !page.contains("l/s"),
         "{page}"
     );
 

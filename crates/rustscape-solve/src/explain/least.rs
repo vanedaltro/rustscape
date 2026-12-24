@@ -5,6 +5,8 @@
 //! every unknown. They show which equations contradict each other: any others
 //! have no error there or do not take part in the balance.
 
+use std::collections::BTreeSet;
+
 use rustscape_ir::{DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction};
 
 use crate::constrained::{symbols_in, variable};
@@ -86,34 +88,51 @@ impl Closest {
         rows.iter().all(|row| self.linear[*row])
     }
 
-    /// Everything that is in balance with an equation: equations, and columns
-    /// that are held by a bound.
-    pub fn balance(&self, row: usize) -> (Vec<usize>, Vec<usize>) {
+    /// Prepares the search for what is in balance with what.
+    pub fn balance(&self) -> Balance<'_> {
         let mut by_row = vec![Vec::new(); self.pulls.len()];
         let mut by_column = vec![Vec::new(); self.held.len()];
         for &(row, column, slope) in &self.slopes {
-            let share = slope * self.pulls[row];
-            by_row[row].push((column, share.abs()));
-            by_column[column].push((row, share.abs()));
+            let share = (slope * self.pulls[row]).abs();
+            by_row[row].push((column, share));
+            by_column[column].push((row, share));
         }
-        let mut found = vec![false; self.pulls.len()];
-        let mut limits = vec![false; self.held.len()];
+        Balance { point: self, by_row, by_column }
+    }
+}
+
+/// How strongly equations pull at the unknowns.
+pub(super) struct Balance<'c> {
+    point: &'c Closest,
+    /// The columns of each row.
+    by_row: Vec<Vec<(usize, f64)>>,
+    /// The rows of each column.
+    by_column: Vec<Vec<(usize, f64)>>,
+}
+
+impl Balance<'_> {
+    /// Everything that is in balance with an equation: equations, and columns
+    /// that are held by a bound. Takes no longer than what it finds is large.
+    pub fn around(&self, row: usize) -> (Vec<usize>, Vec<usize>) {
+        let point = self.point;
+        let mut found = BTreeSet::from([row]);
+        let mut limits = BTreeSet::new();
         let mut pending = vec![row];
-        found[row] = true;
         while let Some(row) = pending.pop() {
-            let noise = if self.linear[row] { NOISE } else { BENT_NOISE };
-            let noise = noise * self.pulls[row].abs();
-            for &(column, own) in by_row[row].iter().filter(|(_, own)| *own > noise) {
-                limits[column] |= self.held[column].is_some_and(|pull| pull.abs() >= SHARE * own);
-                for &(other, share) in &by_column[column] {
-                    if share >= SHARE * own && !std::mem::replace(&mut found[other], true) {
+            let noise = if point.linear[row] { NOISE } else { BENT_NOISE };
+            let noise = noise * point.pulls[row].abs();
+            for &(column, own) in self.by_row[row].iter().filter(|(_, own)| *own > noise) {
+                if point.held[column].is_some_and(|pull| pull.abs() >= SHARE * own) {
+                    limits.insert(column);
+                }
+                for &(other, share) in &self.by_column[column] {
+                    if share >= SHARE * own && found.insert(other) {
                         pending.push(other);
                     }
                 }
             }
         }
-        let chosen = |list: &[bool]| (0..list.len()).filter(|k| list[*k]).collect();
-        (chosen(&found), chosen(&limits))
+        (found.into_iter().collect(), limits.into_iter().collect())
     }
 }
 

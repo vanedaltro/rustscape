@@ -13,7 +13,7 @@
 
 mod least;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use rustscape_compile::{SymbolId, SymbolKind, System};
@@ -410,7 +410,9 @@ impl Simulator {
         start: &Start,
         columns: &[Column],
     ) -> Vec<(usize, SymbolId, f64)> {
-        let column = |id: SymbolId| columns.iter().position(|own| own.symbol == id.index());
+        let places: BTreeMap<usize, usize> =
+            columns.iter().enumerate().map(|(column, own)| (own.symbol, column)).collect();
+        let column = |id: SymbolId| places.get(&id.index()).copied();
         let from_point = |point: &OperatingPoint| {
             let states: BTreeSet<SymbolId> = system.states().iter().map(|s| s.symbol).collect();
             let mut list = Vec::new();
@@ -471,13 +473,14 @@ impl Simulator {
             let miss = (closest.values[id.index()] - wanted).abs();
             miss > 1e-6 * (wanted.abs() + whole.columns[column].size)
         };
+        let balance = closest.balance();
         let mut covered = BTreeSet::new();
         let mut causes = Vec::new();
         for k in (0..whole.targets.len()).filter(|k| is_missed(*k)) {
             if covered.contains(&(own + k)) {
                 continue;
             }
-            let (rows, held) = closest.balance(own + k);
+            let (rows, held) = balance.around(own + k);
             covered.extend(rows.iter().copied());
             let targets = rows.iter().filter_map(|row| row.checked_sub(own)).map(|k| {
                 let (_, id, wanted) = whole.targets[k];
@@ -498,13 +501,14 @@ impl Simulator {
         let size = |row: usize| closest.errors[row].abs();
         order.sort_by(|a, b| size(*b).total_cmp(&size(*a)).then(a.cmp(b)));
         let Some(largest) = order.first().map(|row| size(*row)) else { return Vec::new() };
+        let balance = closest.balance();
         let mut covered = BTreeSet::new();
         let mut causes = Vec::new();
         for row in order {
             if covered.contains(&row) || size(row) < 1e-5 * largest || size(row) < 1e-8 {
                 continue;
             }
-            let (rows, held) = closest.balance(row);
+            let (rows, held) = balance.around(row);
             covered.extend(rows.iter().copied());
             let equations = self.linking(whole, rows.iter(), system);
             let limited = limits(whole, &held, system);
