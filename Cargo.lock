@@ -1117,6 +1117,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-docs"
+version = "0.0.0"
+dependencies = [
+ "rustscape-compile",
+ "rustscape-ir",
+ "rustscape-lang",
+ "rustscape-solve",
+ "rustscape-units",
+]
+
+[[package]]
 name = "rustscape-ir"
 version = "0.0.0"
 dependencies = [

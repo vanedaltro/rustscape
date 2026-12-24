@@ -39,7 +39,8 @@
 //! `changes` is about what a component changes in its base, `inside` about what
 //! a user changes in the parts of a model, and `propagation` about the units of
 //! signals in loops. `foreign` is
-//! about components in other languages.
+//! about components in other languages, and `inspect` is what tools show of a
+//! project.
 
 mod access;
 mod annotations;
@@ -61,6 +62,7 @@ mod foundation;
 mod functions;
 mod index;
 mod inside;
+mod inspect;
 mod lowering;
 mod members;
 mod nodes;
@@ -83,6 +85,7 @@ use std::sync::LazyLock;
 
 use rustscape_units::Registry;
 
+pub use inspect::{Built, Described, Listing, Nature};
 pub use project::Project;
 
 /// The units that model files can use.

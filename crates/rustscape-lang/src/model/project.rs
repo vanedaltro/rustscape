@@ -1,6 +1,7 @@
 //! Model files that belong together.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use rustscape_ir::{ComponentId, Diagnostic, Guest, Model, Order, Origin, Severity};
@@ -8,6 +9,7 @@ use rustscape_ir::{ComponentId, Diagnostic, Guest, Model, Order, Origin, Severit
 use super::elaborate::DEPTH_LIMIT;
 use super::index::{self, Index};
 use super::report::{Outcome, Reported};
+use super::scope::Compiled;
 use super::session::{Given, Session};
 use crate::spelling::closest;
 use crate::syntax::ast::Definition;
@@ -66,7 +68,7 @@ impl Project {
         self
     }
 
-    fn index(&self) -> &Index {
+    pub(super) fn index(&self) -> &Index {
         self.index.get_or_init(|| Index::new(&self.roots, &self.texts, &self.guests))
     }
 
@@ -207,6 +209,17 @@ fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> O
         }
         return flat(session, made.component);
     }
+    let compiled = compiled(session, name, overrides)?;
+    flat(session, compiled.id)
+}
+
+/// Compiles a component in Scape without joining what is inside it.
+pub(super) fn compiled(
+    session: &mut Session<'_>,
+    name: &str,
+    overrides: &[(&str, &str)],
+) -> Outcome<Rc<Compiled>> {
+    let file = find(session, name)?;
     let (source, definition) = session.definition(file)?;
     if !matches!(definition, Definition::Component(_)) {
         let message = format!("`{name}` is {}, not a component", index::kind(definition));
@@ -227,7 +240,7 @@ fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> O
         // Such as a wrong import, which may have further consequences.
         return Err(Reported);
     }
-    flat(session, compiled.id)
+    Ok(compiled)
 }
 
 fn flat(session: &mut Session<'_>, component: ComponentId) -> Outcome<Model> {
@@ -273,7 +286,7 @@ fn find(session: &mut Session<'_>, name: &str) -> Outcome<usize> {
 
 /// Runs `step` on a thread whose stack is large enough for the nesting that
 /// the compiler allows, or directly if there is no such thread.
-fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
+pub(super) fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
     let size = STEP_SIZE * DEPTH_LIMIT as usize;
     std::thread::scope(|scope| {
         let builder = std::thread::Builder::new().name("compiler".to_owned()).stack_size(size);
@@ -288,7 +301,7 @@ fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
 }
 
 /// Sorts messages by place. Those without one come first.
-fn sorted(mut list: Vec<Diagnostic>) -> Vec<Diagnostic> {
+pub(super) fn sorted(mut list: Vec<Diagnostic>) -> Vec<Diagnostic> {
     let place = |diagnostic: &Diagnostic| match diagnostic.labels.first() {
         Some((Origin::Source { file, line, column }, _)) => {
             Some((file.to_string(), *line, *column))

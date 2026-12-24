@@ -23,6 +23,7 @@ rustscape = { version = "0.0.0", path = "crates/rustscape", default-features = f
 rustscape-analysis = { version = "0.0.0", path = "crates/rustscape-analysis" }
 rustscape-codegen-c = { version = "0.0.0", path = "crates/rustscape-codegen-c" }
 rustscape-compile = { version = "0.0.0", path = "crates/rustscape-compile" }
+rustscape-docs = { version = "0.0.0", path = "crates/rustscape-docs" }
 rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-jit = { version = "0.0.0", path = "crates/rustscape-jit" }
 rustscape-lang = { version = "0.0.0", path = "crates/rustscape-lang" }

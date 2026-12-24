@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 385 198" width="385" height="198" role="img">
+<title>plant</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="385" height="198" fill="#fff"/>
+<g class="net" data-carrier="water"><title>tank.a - hall.inlet</title><path class="wire" stroke="#6b4fb3" d="M14 76H38M142 76H166M14 130H142M14 76V130M142 76V130"/></g>
+<g class="net" data-carrier="water"><title>hall.outlet - *</title><path class="wire" stroke="#6b4fb3" d="M293 76H307M307 40H333M307 40V76"/></g>
+<g class="net" data-carrier="signal"><title>tank.level - hall.opening</title><path class="wire" stroke="#444444" d="M118 76H132M132 96H166M132 76V96"/></g>
+<g class="part" data-name="tank"><title>source</title><rect class="block" x="38" y="28" width="80" height="60" rx="4"/><text class="name" x="78" y="46">tank</text><text class="kind" x="78" y="60">source</text><circle cx="38" cy="76" r="3" fill="#6b4fb3"/><text class="label" x="44" y="79">a</text><circle cx="118" cy="76" r="3" fill="#444444"/><text class="label end" x="112" y="79">level</text></g>
+<g class="part" data-name="hall"><title>station</title><rect class="block" x="166" y="28" width="127" height="80" rx="4"/><rect fill="none" stroke="#999" x="169" y="31" width="121" height="74" rx="2"/><text class="name" x="229" y="46">hall</text><text class="kind" x="229" y="60">station</text><circle cx="166" cy="76" r="3" fill="#6b4fb3"/><text class="label" x="172" y="79">inlet</text><circle cx="293" cy="76" r="3" fill="#6b4fb3"/><text class="label end" x="287" y="79">outlet</text><circle cx="166" cy="96" r="3" fill="#444444"/><text class="label" x="172" y="99">opening</text><circle cx="293" cy="96" r="3" fill="#444444"/><text class="label end" x="287" y="99">shown</text></g>
+<g class="reference" data-name="*"><title>reference</title><path class="block" d="M333 30V50M338 34V46M343 38V42"/></g>
+<path class="wire" stroke="#6b4fb3" d="M14 164H34"/><text class="label" x="40" y="168">water</text>
+<path class="wire" stroke="#444444" d="M14 180H34"/><text class="label" x="40" y="184">signal</text>
+</svg>

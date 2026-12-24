@@ -1,0 +1,18 @@
+[package]
+name = "rustscape-docs"
+description = "Reference pages and network diagrams of model packages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+rustscape-lang.workspace = true
+rustscape-solve.workspace = true
+rustscape-units.workspace = true
+
+[lints]
+workspace = true
