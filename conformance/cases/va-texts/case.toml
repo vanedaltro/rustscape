@@ -1,0 +1,22 @@
+description = "Variables of the type string: joining, comparing and repeating"
+features = ["vams-data-types-natures-disciplines", "vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.3", "4.2.13"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"same" = "1"
+"before" = "1"
+"repeated" = "0"
+[reference.origin]
+method = "closed-form"
+derivation = "ab-cc letter by letter"

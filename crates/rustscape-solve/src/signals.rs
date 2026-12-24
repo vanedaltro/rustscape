@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use rustscape_compile::{CompiledModel, Runtime};
-use rustscape_ir::{ExprId, Graph, Trigger};
+use rustscape_ir::{Crossing, ExprId, Graph, Message, Trigger};
 
 use crate::constrained::symbols_in;
 use crate::integrate::as_float;
@@ -20,6 +20,9 @@ pub(crate) enum Role {
     /// Enables a transition while a mode of a chart is active, given by the
     /// position of the symbol and the number of the mode.
     Level(usize, usize),
+    /// Tells a side of zero. The other side has the first position; the second
+    /// one tells whether a change to this side causes anything.
+    Side(usize, usize),
     /// Is part of a trigger and causes nothing itself.
     Plain,
     /// Decides a value that is not part of the equations.
@@ -41,16 +44,61 @@ pub(crate) struct Signals {
     pub events: Vec<usize>,
     /// For each chart, the position of its first transition.
     pub charts: Vec<usize>,
+    /// For each timer, the position of its first operand.
+    pub timers: Vec<usize>,
+    /// Watched crossings with tolerances of their own.
+    pub crossings: Vec<Place>,
     /// Position of the condition that resets an integral, and the integral.
     pub resets: Vec<(usize, usize)>,
     /// Symbols that triggers and assignments read.
     pub read: BTreeSet<usize>,
 }
 
+/// Where the conditions of a crossing are, and its tolerances.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Place {
+    /// The side above zero. The side below follows.
+    pub above: usize,
+    /// Whether a side that is empty at the start counts as seen.
+    pub seen: bool,
+    /// Size of the value.
+    pub size: ExprId,
+    pub time_tolerance: Option<ExprId>,
+    pub value_tolerance: Option<ExprId>,
+}
+
+fn crossing_place(crossing: &Crossing, above: usize) -> Place {
+    Place {
+        above,
+        seen: !crossing.from_zero,
+        size: crossing.size,
+        time_tolerance: crossing.time_tolerance,
+        value_tolerance: crossing.value_tolerance,
+    }
+}
+
 /// The conditions of a trigger in the order of its operands.
-fn trigger_roles(trigger: &Trigger, roles: &mut Vec<Role>) {
+fn trigger_roles(
+    trigger: &Trigger,
+    roles: &mut Vec<Role>,
+    timers: &mut Vec<usize>,
+    crossings: &mut Vec<Place>,
+) {
+    let mut trigger_roles =
+        |trigger, roles: &mut _| trigger_roles(trigger, roles, timers, crossings);
     match trigger {
-        Trigger::Start => {}
+        Trigger::Start | Trigger::End | Trigger::Point => {}
+        Trigger::Timer(_, period) => {
+            timers.push(roles.len());
+            roles.extend(vec![Role::Plain; 1 + usize::from(period.is_some())]);
+        }
+        Trigger::Crosses(crossing) => {
+            let above = roles.len();
+            crossings.push(crossing_place(crossing, above));
+            roles.extend([Role::Side(above + 1, above + 2), Role::Side(above, above + 3)]);
+            let count = trigger.operands().len();
+            roles.resize(above + count, Role::Plain);
+        }
         Trigger::BecomesTrue(_) => roles.push(Role::Edge),
         Trigger::Any(items) | Trigger::All(items) => {
             for item in items {
@@ -77,16 +125,20 @@ pub(crate) fn operands(runtime: &Runtime) -> Vec<ExprId> {
     operands
 }
 
-/// The symbols that triggers and assignments read.
+/// The symbols that triggers, assignments and messages read before a change.
+/// What happens at each solution reads the values of the solution itself.
 fn read_by_events(graph: &Graph, runtime: &Runtime) -> BTreeSet<usize> {
     let triggers = runtime.events.iter().flat_map(|event| event.trigger.operands()).copied();
     let transitions = runtime.charts.iter().flat_map(|chart| &chart.transitions);
     let entries = runtime.charts.iter().flat_map(|chart| chart.entry.iter().flatten());
-    let updates = runtime.events.iter().flat_map(|event| &event.updates).chain(entries);
+    let events = || runtime.events.iter().filter(|event| event.trigger != Trigger::Point);
+    let updates = events().flat_map(|event| &event.updates).chain(entries);
+    let messages = events().flat_map(|event| &event.messages).flat_map(Message::operands).copied();
     let resets = runtime.integrals.iter().filter_map(|i| Some([i.reset?, i.initial])).flatten();
     let roots = triggers
         .chain(transitions.map(|transition| transition.condition))
         .chain(updates.map(|(_, value)| *value))
+        .chain(messages)
         .chain(resets);
     roots.flat_map(|root| symbols_in(graph, root)).collect()
 }
@@ -101,10 +153,11 @@ impl Signals {
         let mut quiet: Vec<bool> = roots.iter().map(|id| !loud.contains(id)).collect();
 
         let (mut events, mut charts, mut resets) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut timers, mut crossings) = (Vec::new(), Vec::new());
         for event in &runtime.events {
             events.push(roots.len());
             roots.extend(event.trigger.operands().into_iter().copied());
-            trigger_roles(&event.trigger, &mut roles);
+            trigger_roles(&event.trigger, &mut roles, &mut timers, &mut crossings);
         }
         for chart in &runtime.charts {
             charts.push(roots.len());
@@ -130,7 +183,28 @@ impl Signals {
         let read = read_by_events(graph, runtime);
         let (symbols, parameters) = (model.symbol_count(), model.adjustable().len());
         let tape = Tape::new(graph, &roots, symbols, parameters, &[]);
-        Self { roots, tape, quiet, roles, structural, events, charts, resets, read }
+        Self {
+            roots,
+            tape,
+            quiet,
+            roles,
+            structural,
+            events,
+            charts,
+            timers,
+            crossings,
+            resets,
+            read,
+        }
+    }
+
+    /// What to remember of a condition before the next look at it. A value keeps
+    /// the side of zero that it came from until it is on the other.
+    pub fn remembered(&self, k: usize, now: &[bool], truth: &[bool]) -> bool {
+        match self.roles[k] {
+            Role::Side(other, _) => now[k] || truth[k] && !now[other],
+            _ => now[k],
+        }
     }
 
     /// Whether a condition differs from before in a way that must be handled.
@@ -149,6 +223,7 @@ impl Signals {
             Role::Level(active, from) => {
                 now[k] && values[active].to_bits() == as_float(from).to_bits()
             }
+            Role::Side(_, wanted) => now[k] && !truth[k] && now[wanted],
             Role::Plain => false,
             Role::Watch => now[k] != truth[k],
         }

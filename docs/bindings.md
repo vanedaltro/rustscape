@@ -57,6 +57,10 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `columns`, `modes`, `mode_changes`, `events` | |
 | | `save(path, units)` | `.csv`, `.parquet` or `.arrow` |
 
+Advancing tells how it ended: `reached`, `cancelled`, or `paused` and `finished` if the model itself stopped it with `$stop` or `$finish`.
+
+A path that ends in `.va` is a program in [Verilog-A](language/verilog-a.md) and a project of its own. Its modules are the components, libraries are directories for included files, overrides are written as in the language, and runs begin at the operating point. So far only Rust and the command line can combine modules with components (`add_verilog`, `add_discipline`), run what a program does at its end (`finish`) and read what it displays (`take_messages`).
+
 Results never change once they were given out. If the simulation goes on, it continues with a list of its own. The memory of a column is valid as long as the results that it came from.
 
 After `restore`, results that were recorded later are dropped. If the snapshot belongs to another simulation or to a branch that was left, the results begin anew at the snapshot. Functions in equations are not part of a snapshot; those of the simulation stay.

@@ -1,0 +1,21 @@
+description = "Operators with a memory under conditions of parameters"
+features = ["vams-analog-behaviour", "vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.8.4", "4.5.15"]
+[stimulus]
+stop_time = 0.1
+
+[tolerance]
+absolute = 1e-07
+relative = 1e-05
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"chosen" = "50*t^2"
+"listed" = "100"
+[reference.origin]
+method = "closed-form"
+derivation = "The integral and the derivative of 100 t"

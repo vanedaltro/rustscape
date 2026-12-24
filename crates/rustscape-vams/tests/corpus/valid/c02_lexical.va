@@ -1,0 +1,18 @@
+// Clause 2: numbers, texts, names and attributes.
+`include "disciplines.vams"
+module numbers(\port+1 , q);
+    inout \port+1 , q;
+    (* desc = "first terminal" *) electrical \port+1 ;
+    electrical q;
+    localparam integer a = 1_000 + 8'hF_F + 'sb1010 - 4'sb1111;
+    localparam real b = 1.5e-3 + 2.5K + 3u + 4_0.2_5;
+    localparam real c = 1T + 1G + 1M + 1k + 1m + 1n + 1p + 1f + 1a;
+    parameter string s = "tab\t quote\" octal\101 \\";
+    (* desc = "a count", units = "1", other, level = 3 *) integer count;
+    /* a comment
+       over two lines */
+    analog begin
+        count = a + 8'hF_FF + 40'h1;
+        I(\port+1 , q) <+ b * (* hint *) V(\port+1 , q) + c * 1e-15;
+    end
+endmodule

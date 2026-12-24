@@ -1,0 +1,21 @@
+description = "Texts put together by tasks"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.5.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"same" = "1"
+"other" = "1"
+[reference.origin]
+method = "closed-form"
+derivation = "The formats of the display tasks"

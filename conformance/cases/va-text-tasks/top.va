@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    string s, t;
+    (* desc = "result" *) integer same, other;
+    analog begin
+        $sformat(s, "%d-%s", 5, "x");
+        $swrite(t, "n=", 3);
+        same = s == "5-x";
+        other = t == "n=3";
+    end
+endmodule

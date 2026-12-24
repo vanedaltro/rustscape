@@ -1,0 +1,6 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    analog 
+        @(timer(0.4m)) $fatal(1, "too late: %g", 1000 * $abstime);
+endmodule

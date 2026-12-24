@@ -1,0 +1,19 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    event tick;
+    real base, x;
+    (* desc = "result" *) integer up, both, high, beats, named, either;
+    (* desc = "result" *) real start;
+    analog begin
+        x = $abstime < 1m ? 1000 * $abstime : 2 - 1000 * $abstime;
+        @(initial_step) base = 4;
+        start = base;
+        @(cross(x - 0.55, +1)) up = up + 1;
+        @(cross(x - 0.55)) both = both + 1;
+        @(above(x - 0.75)) high = high + 1;
+        @(timer(0.25m, 0.5m)) begin beats = beats + 1; if (beats == 2) -> tick; end
+        @(tick) named = named + 10;
+        @(cross(x - 0.55, -1) or timer(0.15m)) either = either + 1;
+    end
+endmodule

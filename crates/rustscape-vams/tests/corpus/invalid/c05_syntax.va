@@ -1,0 +1,20 @@
+// Clause 5: several mistakes of the grammar in one file.
+`include "disciplines.vams"
+module syntax(p);
+    inout p;
+    electrical p;
+    electrical out;
+    real x;
+    analog begin
+        V(out) : V(p); //~ unexpected
+        x = (1 + ; //~ unexpected
+        x = 2;
+        if x > 1 x = 3; //~ unexpected unexpected
+    end
+    parameter = 5; //~ unexpected
+    analog x = 1
+endmodule //~ unexpected
+module next(p)
+    inout p; //~ unexpected
+    electrical p;
+endmodule

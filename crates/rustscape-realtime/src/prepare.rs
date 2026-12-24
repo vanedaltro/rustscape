@@ -4,11 +4,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::{
-    CompiledModel, Point, Runtime, Stage, Subject, SymbolId, SymbolKind, Whole, simplify,
+    CompiledModel, EventPlan, Point, Runtime, Stage, Subject, SymbolId, SymbolKind, Whole, simplify,
 };
 use rustscape_ir::{
     Action, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, Layout, Model, Op, Origin, Severity,
-    Shape, UnaryOp, VariableId,
+    Shape, Trigger, UnaryOp, VariableId,
 };
 use rustscape_solve::{Sampling, Simulator, Start};
 
@@ -163,8 +163,56 @@ fn unsupported(model: &CompiledModel) -> Vec<Diagnostic> {
         let help = "write the limit with an integral";
         refuse("the signal with a limited rate", Some(slew.output), &slew.origin, help);
     }
+    for (_, origin) in &runtime.step_bounds {
+        let help = "leave the bound out and choose the step yourself";
+        refuse("a bound of the step", None, origin, help);
+    }
+    for sampler in &runtime.samplers {
+        let help = "write the filter with event variables";
+        refuse("the filter of samples", Some(sampler.output), &sampler.origin, help);
+    }
+    for event in &runtime.events {
+        if let Some((what, help)) = strange(event) {
+            refuse(what, None, &event.origin, help);
+        }
+    }
     errors.extend(operations(model));
     errors
+}
+
+/// What an event does or waits for that only variable steps have.
+fn strange(event: &EventPlan) -> Option<(&'static str, &'static str)> {
+    fn waits(trigger: &Trigger) -> Option<(&'static str, &'static str)> {
+        match trigger {
+            Trigger::Crosses(_) => Some((
+                "an event at the moment of a crossing",
+                "use a condition that becomes true, as in Scape",
+            )),
+            Trigger::Timer(..) => {
+                Some(("an event at given times", "use a condition on the time, as in Scape"))
+            }
+            Trigger::End => Some(("an event at the end", "leave it out; the steps have no end")),
+            Trigger::Point => Some(("work at every solution", "use an event that has a cause")),
+            Trigger::Any(items) | Trigger::All(items) => items.iter().find_map(waits),
+            Trigger::While(trigger, _) => waits(trigger),
+            Trigger::Unless(yes, no) => waits(yes).or_else(|| waits(no)),
+            Trigger::Start | Trigger::BecomesTrue(_) => None,
+        }
+    }
+    if let Some(found) = waits(&event.trigger) {
+        return Some(found);
+    }
+    // What happens at the start is over before the first step.
+    if event.trigger == Trigger::Start {
+        return None;
+    }
+    if !event.messages.is_empty() {
+        return Some(("an event that writes a message", "leave the message out"));
+    }
+    if event.stop.is_some() {
+        return Some(("an event that stops the run", "set a variable that the program reads"));
+    }
+    event.then.then_some(("an event that follows another", "put both into one event"))
 }
 
 /// Expressions of a model, what they belong to, and where that was written.
@@ -209,6 +257,11 @@ fn operations(model: &CompiledModel) -> Vec<Diagnostic> {
         Op::Lookup(table, ..) if graph.table(*table).layout() == Layout::Scattered => {
             Some(("a table of scattered points".to_owned(), "use a table with values on a grid"))
         }
+        Op::Lookup(table, ..) if matches!(graph.table(*table).layout(), Layout::Isolines(_)) => {
+            let what = "a table whose lines have breakpoints of their own";
+            Some((what.to_owned(), "use a table with values on a grid"))
+        }
+        Op::Draw(..) => Some(("a random number".to_owned(), "supply it as an input")),
         Op::Call(host, _) | Op::CallDifference(host, ..) => {
             let host = &model.model().hosts[host.index()];
             let help = "write the function in the model, or replace it by a table";

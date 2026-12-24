@@ -8,8 +8,9 @@
 use std::sync::Arc;
 
 use rustscape_compile::{Mode, Stage, SymbolId, System};
-use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Trigger};
+use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Stop, Trigger};
 
+use crate::analog::End;
 use crate::count::Counted;
 use crate::delay::REPEATS;
 use crate::impulse::{Balance, Landing, Passage, reach};
@@ -50,10 +51,22 @@ pub(crate) struct Passing {
     transition: usize,
 }
 
+/// Assignments that are made together.
+#[derive(Debug, Default)]
+struct Batch {
+    updates: Vec<(SymbolId, ExprId)>,
+    /// The events and modes that they belong to.
+    stages: Vec<Stage>,
+}
+
 /// Everything due in one micro-step.
 #[derive(Debug, Default)]
 struct Due {
-    updates: Vec<(SymbolId, ExprId)>,
+    /// Assignments. Those of a batch are computed from the values that the
+    /// batches before it leave.
+    batches: Vec<Batch>,
+    /// How the model stops the run.
+    stop: Option<Stop>,
     /// New modes of charts.
     modes: Vec<(usize, ModeId)>,
     /// Integrals and their values, computed after the updates.
@@ -61,17 +74,41 @@ struct Due {
     causes: Vec<Cause>,
 }
 
+/// What is special about a moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Moment {
+    Start,
+    End,
+    /// All that happens at this time is over.
+    Point,
+    /// Anything else.
+    Event,
+}
+
 /// Whether a trigger is caused. `rising` and `now` tell which conditions became
 /// true and which are true, from the position of the first one on.
-fn caused(
+pub(crate) fn caused(
     trigger: &Trigger,
     position: &mut usize,
     (rising, now): (&[bool], &[bool]),
-    starting: bool,
+    moment: Moment,
 ) -> bool {
-    let mut next = |trigger| caused(trigger, position, (rising, now), starting);
+    let mut next = |trigger| caused(trigger, position, (rising, now), moment);
     match trigger {
-        Trigger::Start => starting,
+        Trigger::Start => moment == Moment::Start,
+        Trigger::End => moment == Moment::End,
+        Trigger::Point => moment == Moment::Point,
+        Trigger::Timer(..) => {
+            // Noted under the first operand.
+            let first = *position;
+            *position += trigger.operands().len();
+            rising[first]
+        }
+        Trigger::Crosses(_) => {
+            let first = *position;
+            *position += trigger.operands().len();
+            rising[first] && now[first + 2] || rising[first + 1] && now[first + 3]
+        }
         Trigger::BecomesTrue(_) => {
             *position += 1;
             rising[*position - 1]
@@ -98,17 +135,36 @@ impl Simulator {
         let model = Arc::clone(&self.model);
         let runtime = model.runtime();
         let now = self.read_signals(self.state.time, &self.state.values);
-        let rising: Vec<bool> =
+        let mut rising: Vec<bool> =
             now.iter().zip(&self.state.truth).map(|(now, before)| *now && !before).collect();
-        let mut due = Due::default();
+        let timers = self.take_timers();
+        for (position, fired) in self.signals.timers.iter().zip(timers) {
+            rising[*position] = fired;
+        }
+        let mut moment = if starting { Moment::Start } else { Moment::Event };
+        if self.state.end == End::Now {
+            self.state.end = End::Over;
+            moment = Moment::End;
+        }
+        // Whatever is not in a sequence belongs to the first batch.
+        let mut due = Due { batches: vec![Batch::default()], ..Due::default() };
         let mut done = false;
         for (k, (event, first)) in runtime.events.iter().zip(&self.signals.events).enumerate() {
             let mut position = *first;
-            let happens = caused(&event.trigger, &mut position, (&rising, &now), starting);
+            let happens = caused(&event.trigger, &mut position, (&rising, &now), moment);
             done &= event.otherwise;
             if happens && !done {
                 done = true;
-                due.updates.extend(event.updates.iter().copied());
+                if event.then {
+                    due.batches.push(Batch::default());
+                }
+                let place = if event.then { due.batches.len() - 1 } else { 0 };
+                due.batches[place].updates.extend(event.updates.iter().copied());
+                due.batches[place].stages.push(Stage::Event(k));
+                due.stop = match (due.stop, event.stop) {
+                    (Some(Stop::Finish), _) | (_, None) => due.stop,
+                    (_, stop) => stop,
+                };
                 due.causes.push(Cause::Event(k));
             }
         }
@@ -127,11 +183,13 @@ impl Simulator {
         for (position, k) in &self.signals.resets {
             if rising[*position] {
                 let integral = &runtime.integrals[*k];
-                due.resets.push((integral.output, integral.initial));
+                let value = integral.restart.unwrap_or(integral.initial);
+                due.resets.push((integral.output, value));
                 due.causes.push(Cause::Reset(*k));
             }
         }
-        self.state.truth = now;
+        self.state.truth =
+            (0..now.len()).map(|k| self.signals.remembered(k, &now, &self.state.truth)).collect();
         due
     }
 
@@ -155,14 +213,18 @@ impl Simulator {
 
     /// Makes all changes of a micro-step.
     fn commit(&mut self, due: &Due) -> Outcome<()> {
-        let events = due.causes.iter().filter_map(|cause| match cause {
-            Cause::Event(k) => Some(Stage::Event(*k)),
-            _ => None,
-        });
-        let entries = due.modes.iter().map(|(chart, mode)| Stage::Entry(*chart, mode.index()));
-        let stages: Vec<Stage> = events.chain(entries).collect();
-        self.check_updates(&stages)?;
-        self.assign(&due.updates);
+        for batch in &due.batches {
+            self.check_updates(&batch.stages)?;
+            for stage in &batch.stages {
+                if let Stage::Event(k) = stage {
+                    self.write_messages(*k);
+                }
+            }
+            self.assign(&batch.updates);
+        }
+        if let Some(stop) = due.stop {
+            self.ask_to_stop(stop);
+        }
         for (chart, mode) in &due.modes {
             let from = self.active(*chart);
             self.set_mode(*chart, *mode);
@@ -206,7 +268,7 @@ impl Simulator {
     }
 
     /// Makes assignments computed from the values before any of them.
-    fn assign(&mut self, updates: &[(SymbolId, ExprId)]) {
+    pub(crate) fn assign(&mut self, updates: &[(SymbolId, ExprId)]) {
         if updates.is_empty() {
             return;
         }
@@ -248,6 +310,15 @@ impl Simulator {
     ) -> Outcome<()> {
         // What is true from the beginning did not become true.
         self.state.truth = self.read_signals(self.state.time, &self.state.values);
+        for place in &self.signals.crossings {
+            // A value of zero has not come from any side.
+            let empty = !self.state.truth[place.above] && !self.state.truth[place.above + 1];
+            if place.seen && empty {
+                self.state.truth[place.above] = true;
+                self.state.truth[place.above + 1] = true;
+            }
+        }
+        self.set_timers(true);
         self.recent.clear();
         let mut again = true;
         let mut starting = rules != Rules::Saved;
@@ -413,7 +484,12 @@ impl Simulator {
     }
 
     fn enter(&self, chart: usize, mode: ModeId, transition: usize, due: &mut Due) {
-        due.updates.extend(self.model.runtime().charts[chart].entry[mode.index()].iter().copied());
+        let entry = &self.model.runtime().charts[chart].entry[mode.index()];
+        if due.batches.is_empty() {
+            due.batches.push(Batch::default());
+        }
+        due.batches[0].updates.extend(entry.iter().copied());
+        due.batches[0].stages.push(Stage::Entry(chart, mode.index()));
         due.modes.push((chart, mode));
         due.causes.push(Cause::Transition(chart, transition));
     }
@@ -435,7 +511,7 @@ impl Simulator {
             moved |= changed;
             let index = self.current();
             let mode = self.state.mode.clone().expect("the mode was just chosen");
-            if conserve && changed {
+            if conserve && (changed || round == 0) {
                 self.jump(index, &mode, (&before, &slopes))?;
             } else {
                 self.settle(index)?;
@@ -500,6 +576,10 @@ impl Simulator {
             own[..count].copy_from_slice(&slopes[..count]);
         }
         self.settle(index)?;
+        if !system.constraints().is_empty() {
+            // Otherwise these states would only move later, without a balance.
+            self.project(index)?;
+        }
         let position = self.balance(mode);
         let jumped = |k: usize| {
             let size = self.model.scaling(self.model.symbol_at(k)).0;

@@ -1,0 +1,21 @@
+description = "The time of the latest crossing"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.5.10"]
+[stimulus]
+stop_time = 0.0022
+
+[tolerance]
+absolute = 1e-09
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 2
+[reference.signals]
+"up" = "step(t - 0.5e-3)*0.5e-3 - (1 - step(t - 0.5e-3))"
+"down" = "step(t - 1.5e-3)*1.5e-3 - (1 - step(t - 1.5e-3))"
+[reference.origin]
+method = "closed-form"
+derivation = "A triangle of 1 ms up and 1 ms down crosses 0.5 twice; before the first crossing the value is negative"

@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, b, c, gnd; ground gnd;
+    parameter real r = 1k;
+    analog begin
+        I(a, gnd) <+ V(a, gnd) / r + white_noise(4 * `P_K * 300 / r, "thermal");
+        I(b, gnd) <+ V(b, gnd) / r + flicker_noise(1e-18, 1.5, "flicker");
+        I(c, gnd) <+ V(c, gnd) / r + noise_table('{1, 1e-20, 1e4, 1e-20}, "table")
+            + noise_table_log('{1, 1e-20, 1e4, 1e-16});
+    end
+endmodule

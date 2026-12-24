@@ -4,7 +4,7 @@ use std::fmt;
 
 use rustscape_compile::SymbolKind;
 use rustscape_ir::Origin;
-use rustscape_solve::{Moment, Simulator, Start, Trim};
+use rustscape_solve::{Analysis, Moment, Simulator, Start, Trim};
 use rustscape_units::Unit;
 
 use crate::gradient::{Atom, gradients};
@@ -102,15 +102,34 @@ impl OperatingPoint {
 /// Finds values at which every state of a model rests.
 ///
 /// The settings, host functions and values of the experiment are used; how it
-/// starts and stops is not.
+/// starts and stops is not. Models that ask are told that this is an operating
+/// point. What they do at the end happens only with [`Simulator::finish`].
 ///
 /// # Errors
 ///
 /// Fails if the experiment is not valid or no such values were found.
 pub fn operating_point(experiment: &Experiment) -> Outcome<OperatingPoint> {
     let mut run = experiment.simulator()?;
+    run.set_analysis(Analysis::OperatingPoint);
     run.start(&Start::Steady)?;
     let report = report(&run)?;
+    Ok(OperatingPoint { run, report })
+}
+
+/// Finds an operating point like [`operating_point`], but for an analysis of
+/// small signals or noise around it. This makes a difference only for models that
+/// ask for the kind of analysis: they first see its operating point, then the
+/// analysis itself.
+///
+/// # Errors
+///
+/// Fails like [`operating_point`].
+pub fn small_signal_point(experiment: &Experiment, analysis: Analysis) -> Outcome<OperatingPoint> {
+    let mut run = experiment.simulator()?;
+    run.set_analysis(analysis);
+    run.start(&Start::Steady)?;
+    let report = report(&run)?;
+    run.enter_small_signals()?;
     Ok(OperatingPoint { run, report })
 }
 

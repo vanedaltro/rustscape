@@ -8,7 +8,7 @@ use super::quantity::{from_si, rate_to_si, to_si};
 use super::{CompiledModel, Error, HostFunction, InputFunction, Options, Outcome, Results};
 use crate::analysis::Experiment;
 use crate::results::{EnergyReport, Mark, Recording, Results as Recorded, Summary, summary};
-use crate::solver::{Cancel, Progress, Simulator, Snapshot as State, Start};
+use crate::solver::{Cancel, ModelMessage, Progress, Simulator, Snapshot as State, Start};
 use crate::units::Unit;
 use crate::{Diagnostic, HostError};
 
@@ -311,7 +311,7 @@ impl Simulation {
     ///
     /// Fails if no consistent values can be found.
     pub fn start(&mut self) -> Outcome<()> {
-        self.start_from(&Start::Targets)
+        self.start_from(&self.model.start().clone())
     }
 
     pub(super) fn start_from(&mut self, start: &Start) -> Outcome<()> {
@@ -361,6 +361,23 @@ impl Simulation {
     /// Fails like [`advance_to`](Self::advance_to).
     pub fn run(&mut self) -> Outcome<Progress> {
         self.advance_to(self.options.stop)
+    }
+
+    /// Lets everything happen that the model does at the end, such as
+    /// `@(final_step)` in Verilog-A. The run is over then and advances no further.
+    /// Models without such events need no end.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the run has not started, or the values after these events cannot
+    /// be found.
+    pub fn finish(&mut self) -> Outcome<()> {
+        self.run.finish().map_err(|errors| self.explain(errors))
+    }
+
+    /// Takes what the model has written so far, as with `$display` in Verilog-A.
+    pub fn take_messages(&mut self) -> Vec<ModelMessage> {
+        self.run.take_messages()
     }
 
     /// The present value of a variable, input or adjustable parameter, in a unit
@@ -508,6 +525,7 @@ impl Simulation {
     pub(super) fn experiment(&self) -> Messages<Experiment> {
         let mut experiment = Experiment::new(Arc::clone(self.model.inner()))
             .until(self.options.stop)
+            .from_start(self.model.start().clone())
             .with_settings(self.options.settings());
         experiment.hosts = self.host_functions().map_err(one)?;
         for (name, function) in &self.supplied.inputs {

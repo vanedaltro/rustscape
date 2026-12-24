@@ -1,0 +1,21 @@
+description = "A parameter from outside decides what is generated"
+features = ["vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["6.9.4"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"a.x" = "1"
+"b.x" = "40"
+[reference.origin]
+method = "closed-form"
+derivation = "defparam takes effect before the generate construct is decided"

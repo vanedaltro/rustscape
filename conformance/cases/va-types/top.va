@@ -1,0 +1,18 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    integer list[0:3], started = 7;
+    real grid[0:1][1:2] = '{'{1, 2}, '{3, 4}};
+    (* desc = "result" *) integer up, down, quotient, rest, first, product;
+    (* desc = "result" *) real mixed, element, raised;
+    analog begin
+        up = 2.5; down = -2.5;
+        quotient = -7 / 2; rest = -7 % 3;
+        mixed = 7 / 2.0 - 1;
+        list = '{4, 3, 2, 1};
+        first = list[0] + started;
+        element = grid[1][1] * 10 + grid[0][2];
+        product = -3 * +4;
+        raised = 2 ** 0.5 * 2.0 ** 3;
+    end
+endmodule

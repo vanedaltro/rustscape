@@ -49,6 +49,8 @@ pub const COMMAND: Command = Command {
             "with --split: memory for factors of matrices (default: 65536, at most 1 GiB)",
         ),
         check::LIBRARY,
+        check::VERILOG,
+        check::DISCIPLINE,
     ],
     notes: "\
 Runs the model with variable steps and tight tolerances and compares constant
@@ -70,9 +72,10 @@ examples:
 };
 
 fn work(arguments: &Arguments) -> Outcome<Verdict> {
-    let goal = goal(arguments)?;
+    let mut goal = goal(arguments)?;
     let split = split(arguments)?;
     let Some(model) = compiled(arguments, Vec::new())? else { return Ok(Verdict::Bad) };
+    goal.initial.start = model.start().clone();
     let text = advise(model.inner(), &goal).and_then(|advice| {
         let mut text = table(&advice);
         if let Some(split) = &split {

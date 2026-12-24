@@ -174,6 +174,9 @@ impl<'a> Assembly<'a> {
         for delay in &self.model.runtime().delays {
             self.add_column(delay.output.index());
         }
+        for symbol in self.followers() {
+            self.add_column(symbol);
+        }
         let own: Vec<(usize, usize)> = self.columns.iter().map(|(s, c)| (*s, *c)).collect();
         for (symbol, column) in own {
             if let Some(before) = self.before(symbol).and_then(|s| self.columns.get(&s).copied()) {
@@ -236,6 +239,63 @@ impl<'a> Assembly<'a> {
         rows.into_iter().take(3).map(explain).collect()
     }
 
+    /// Outputs of ramps and samplers that take part in small changes.
+    fn followers(&self) -> Vec<usize> {
+        let runtime = self.model.runtime();
+        let ramps = runtime.ramps.iter().filter(|ramp| ramp.proportional);
+        let samplers = runtime.samplers.iter().map(|sampler| sampler.output.index());
+        ramps.map(|ramp| ramp.output.index()).chain(samplers).collect()
+    }
+
+    /// Ramps follow small changes as they are.
+    fn add_ramps(&mut self, moment: &Moment) -> Outcome<()> {
+        let (graph, hosts) = (self.model.graph(), &self.model.model().hosts);
+        let plans = self.model.runtime().ramps.iter().filter(|ramp| ramp.proportional);
+        let (outputs, roots): (Vec<usize>, Vec<ExprId>) =
+            plans.map(|ramp| (ramp.output.index(), ramp.input)).unzip();
+        let found = gradients(moment, graph, &roots, hosts, |_| true)?;
+        for (output, slopes) in outputs.into_iter().zip(&found.slopes) {
+            let negative = slopes.iter().map(|(atom, slope)| (*atom, -slope));
+            let own = std::iter::once((Atom::Symbol(output), 1.0));
+            self.add_equation(&own.chain(negative).collect::<Vec<_>>());
+        }
+        Ok(())
+    }
+
+    /// Samplers become filters with delays of whole periods. What sampling
+    /// itself does, such as mirrored frequencies, is not part of a linear model.
+    fn add_samplers(&mut self, moment: &Moment, delays: &mut Vec<DelayedTerms>) -> Outcome<()> {
+        let (graph, hosts) = (self.model.graph(), &self.model.model().hosts);
+        let plans = &self.model.runtime().samplers;
+        let inputs: Vec<ExprId> = plans.iter().map(|plan| plan.input).collect();
+        let found = gradients(moment, graph, &inputs, hosts, |_| true)?;
+        for (plan, slopes) in plans.iter().zip(&found.slopes) {
+            let period = moment.evaluate(graph, &[plan.period])[0];
+            let above = moment.evaluate(graph, &plan.numerator);
+            let below = moment.evaluate(graph, &plan.denominator);
+            let own = self.columns[&plan.output.index()];
+            let row = self.rows;
+            self.rows += 1;
+            self.a.push((row, own, -below.first().copied().unwrap_or(f64::NAN)));
+            let mut seconds = 0.0;
+            for k in 0..above.len().max(below.len()) {
+                let scale = |list: Vec<(usize, f64)>| {
+                    let factor = above.get(k).copied().unwrap_or(0.0);
+                    list.into_iter().map(|(column, slope)| (column, factor * slope)).collect()
+                };
+                let Terms { variables, rates, inputs } = self.terms(slopes);
+                let (mut variables, rates): (Vec<_>, _) = (scale(variables), scale(rates));
+                if let Some(factor) = below.get(k).filter(|_| k > 0) {
+                    variables.push((own, -factor));
+                }
+                let inputs = scale(inputs);
+                delays.push(DelayedTerms { row, seconds, variables, rates, inputs });
+                seconds += period;
+            }
+        }
+        Ok(())
+    }
+
     fn add_delays(&mut self, moment: &Moment) -> Outcome<Vec<DelayedTerms>> {
         let plans = &self.model.runtime().delays;
         let roots: Vec<ExprId> = plans.iter().map(|plan| plan.input).collect();
@@ -263,11 +323,25 @@ pub(crate) fn symbol_channel(model: &CompiledModel, symbol: usize) -> Channel {
     Channel { name: model.name(id), unit: si_unit(unit, info.order) }
 }
 
-/// Finds inputs of the model and adjustable parameters.
-fn find_drives(model: &CompiledModel, names: &[&str]) -> Outcome<(Vec<Atom>, Vec<Channel>)> {
+/// Finds a stimulus by the name that the model gives it.
+fn stimulus(model: &CompiledModel, name: &str) -> Option<usize> {
+    let own = |plan: &&rustscape_compile::StimulusPlan| {
+        model.name(plan.symbol).strip_suffix("#stimulus") == Some(name)
+    };
+    model.runtime().stimuli.iter().find(own).map(|plan| plan.symbol.index())
+}
+
+/// Finds inputs of the model, stimuli and adjustable parameters.
+pub(crate) fn find_drives(
+    model: &CompiledModel,
+    names: &[&str],
+) -> Outcome<(Vec<Atom>, Vec<Channel>)> {
     let (mut drives, mut channels, mut errors) = (Vec::new(), Vec::new(), Vec::new());
     for name in names {
-        if let Err(message) = check_name(model, name) {
+        if let Some(symbol) = stimulus(model, name) {
+            drives.push(Atom::Symbol(symbol));
+            channels.push(symbol_channel(model, symbol));
+        } else if let Err(message) = check_name(model, name) {
             errors.push(message);
         } else if let Some(symbol) = model.runtime().inputs.get(*name) {
             drives.push(Atom::Symbol(symbol.index()));
@@ -295,7 +369,7 @@ pub(crate) fn parameter_channel(model: &CompiledModel, name: &str) -> Channel {
 fn held_signals(run: &Simulator, moment: &Moment) -> Vec<Diagnostic> {
     let (model, runtime) = (run.model(), run.model().runtime());
     let mut warnings = Vec::new();
-    for ramp in &runtime.ramps {
+    for ramp in runtime.ramps.iter().filter(|ramp| !ramp.proportional) {
         let name = model.name(ramp.output);
         let text = format!("`{name}` follows steps in ramps, which has no linear equivalent");
         warnings.push(warning(text).at(&ramp.origin, "taken as constant"));
@@ -336,13 +410,26 @@ pub fn linearise(run: &Simulator, inputs: &[&str], outputs: &[&str]) -> Outcome<
 }
 
 fn assemble(run: &Simulator, inputs: &[&str], outputs: &[&str]) -> Outcome<Linear> {
+    let (drives, inputs) = find_drives(run.model(), inputs)?;
+    let (mut linear, observed) = linear_model(run, &drives, inputs, outputs)?;
+    linear.reduced = Reduced::new(run, &moment(run)?, &drives, &observed)
+        .and_then(|reduced| reduced.check(&linear).map(|()| reduced));
+    Ok(linear)
+}
+
+/// The descriptor form alone, with the symbols of the outputs.
+pub(crate) fn linear_model(
+    run: &Simulator,
+    drives: &[Atom],
+    inputs: Vec<Channel>,
+    outputs: &[&str],
+) -> Outcome<(Linear, Vec<usize>)> {
     let moment = moment(run)?;
     if !run.is_current() {
         let text = "an input or parameter was changed, but the run has not gone on since";
         return Err(vec![error(text).help("advance it a little, or start again with the change")]);
     }
     let model = run.model();
-    let (drives, inputs) = find_drives(model, inputs)?;
     let mut observed = Vec::new();
     let mut errors = Vec::new();
     for name in outputs {
@@ -358,13 +445,15 @@ fn assemble(run: &Simulator, inputs: &[&str], outputs: &[&str]) -> Outcome<Linea
         return Err(errors);
     }
 
-    let mut assembly = Assembly::new(model, drives.clone());
+    let mut assembly = Assembly::new(model, drives.to_vec());
     assembly.add_variables(&observed);
     let (graph, roots) = model.equations(moment.mode());
     let found = gradients(&moment, &graph, &roots, &model.model().hosts, |_| true)?;
     assembly.first = assembly.rows;
     found.slopes.iter().for_each(|slopes| assembly.add_equation(slopes));
-    let delays = assembly.add_delays(&moment)?;
+    assembly.add_ramps(&moment)?;
+    let mut delays = assembly.add_delays(&moment)?;
+    assembly.add_samplers(&moment, &mut delays)?;
     let errors = assembly.undefined(run, &moment);
     if !errors.is_empty() {
         return Err(errors);
@@ -389,7 +478,7 @@ fn assemble(run: &Simulator, inputs: &[&str], outputs: &[&str]) -> Outcome<Linea
         let text = format!("{size} variables have {} equations", assembly.rows);
         return Err(vec![error(text)]);
     }
-    let mut linear = Linear {
+    let linear = Linear {
         inputs,
         outputs: observed.iter().map(|symbol| symbol_channel(model, *symbol)).collect(),
         variables: assembly.variables,
@@ -402,7 +491,5 @@ fn assemble(run: &Simulator, inputs: &[&str], outputs: &[&str]) -> Outcome<Linea
         warnings,
         reduced: Err(Vec::new()),
     };
-    linear.reduced = Reduced::new(run, &moment, &drives, &observed)
-        .and_then(|reduced| reduced.check(&linear).map(|()| reduced));
-    Ok(linear)
+    Ok((linear, observed))
 }

@@ -1,0 +1,21 @@
+description = "A branch without a contribution, and one that measures"
+features = ["vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.4.4"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"through" = "0.02"
+"across" = "6"
+[reference.origin]
+method = "closed-form"
+derivation = "A probe of a flow is a short circuit, one of a potential is open"

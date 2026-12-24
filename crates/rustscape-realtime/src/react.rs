@@ -77,7 +77,12 @@ impl Builder<'_> {
     ) -> ExprId {
         let signals = (rising, now);
         match trigger {
-            Trigger::Start => self.graph.constant(0.0),
+            // `prepare` has refused models with the last ones.
+            Trigger::Start
+            | Trigger::Crosses(_)
+            | Trigger::Timer(..)
+            | Trigger::End
+            | Trigger::Point => self.graph.constant(0.0),
             Trigger::BecomesTrue(_) => {
                 *position += 1;
                 rising[*position - 1]
@@ -366,7 +371,8 @@ fn add_resets(
     }
     for (position, k) in &signals.resets {
         let integral = &runtime.integrals[*k];
-        let value = renew(builder.graph, integral.initial, &renewed);
+        let value = integral.restart.unwrap_or(integral.initial);
+        let value = renew(builder.graph, value, &renewed);
         changes.add(integral.output, (rising[*position], value));
         fires.push((Stage::Reset(*k), rising[*position]));
     }

@@ -1,0 +1,30 @@
+// Clause 9: mistakes with tasks and functions of the simulator.
+`include "disciplines.vams"
+module system(p);
+    inout p;
+    electrical p;
+    real x;
+    integer k;
+    string s;
+    analog begin
+        x = $display("x"); //~ misplaced
+        $temperature; //~ misplaced
+        $bound_step(); //~ wrong-arguments
+        $finish(5); //~ invalid-value
+        x = $limit(5, "pnjlim"); //~ wrong-access
+        x = $table_model(V(p), "file.tbl", "9"); //~ invalid-value
+        x = $simparam(5); //~ type-mismatch
+        k = $fopen(5); //~ type-mismatch
+        $fclose(); //~ wrong-arguments
+        x = $rdist_normal(5); //~ wrong-arguments
+        $swrite(x, "a"); //~ wrong-arguments
+        x = $vt(1, 2); //~ wrong-arguments
+        k = $fgets(5, k); //~ invalid-target
+        x = $param_given(p); //~ wrong-arguments
+        x = $port_connected(x); //~ wrong-arguments
+        x = $time; //~ needs-mixed-signal
+        $readmemh("a", k); //~ needs-mixed-signal
+        $dumpvars; //~ needs-mixed-signal
+        x = $realtobits(x); //~ unsupported
+    end
+endmodule

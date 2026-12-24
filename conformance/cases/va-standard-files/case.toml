@@ -1,0 +1,26 @@
+description = "Quantities and constants of the standard files"
+features = ["vams-data-types-natures-disciplines", "vams-analog-subset"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["D.1", "D.2", "D.3", "3.13", "C"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-06
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"circle" = "2*pi"
+"charge" = "1.602176634"
+"kelvin" = "273.15"
+"t.Temp" = "1"
+"m.MMF" = "2"
+"w.Omega" = "3"
+"v.Vel" = "4"
+[reference.origin]
+method = "closed-form"
+derivation = "The exact values of the units of measurement"

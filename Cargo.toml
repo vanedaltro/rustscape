@@ -29,6 +29,7 @@ rustscape-realtime = { version = "0.0.0", path = "crates/rustscape-realtime" }
 rustscape-results = { version = "0.0.0", path = "crates/rustscape-results", default-features = false }
 rustscape-solve = { version = "0.0.0", path = "crates/rustscape-solve" }
 rustscape-units = { version = "0.0.0", path = "crates/rustscape-units" }
+rustscape-vams = { version = "0.0.0", path = "crates/rustscape-vams" }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
 toml = "1.1"

@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::draw::Draw;
 use crate::table::{Partial, Table};
 
 macro_rules! ids {
@@ -214,6 +215,8 @@ pub enum Op {
     Lookup(TableId, Partial, Vec<ExprId>),
     /// Whether the coordinates lie within the data of a table.
     Inside(TableId, Vec<ExprId>),
+    /// A random number, from the seed and the arguments of its distribution.
+    Draw(Draw, Vec<ExprId>),
 }
 
 impl Op {
@@ -239,7 +242,8 @@ impl Op {
             | Self::Call(_, items)
             | Self::CallDifference(_, _, items)
             | Self::Lookup(_, _, items)
-            | Self::Inside(_, items) => items.clone(),
+            | Self::Inside(_, items)
+            | Self::Draw(_, items) => items.clone(),
         }
     }
 
@@ -271,7 +275,8 @@ impl Op {
             | Self::Call(_, items)
             | Self::CallDifference(_, _, items)
             | Self::Lookup(_, _, items)
-            | Self::Inside(_, items) => {
+            | Self::Inside(_, items)
+            | Self::Draw(_, items) => {
                 for item in items {
                     *item = map(*item);
                 }
@@ -344,6 +349,11 @@ impl TryFrom<Stored> for Graph {
                 if table.is_none_or(|table| table.axes().len() != point.len()) {
                     return Err(format!("expression {index} does not fit its table"));
                 }
+            }
+            if let Op::Draw(draw, items) = &op
+                && items.len() != draw.law.arguments() + 1
+            {
+                return Err(format!("expression {index} does not fit its distribution"));
             }
             if graph.insert(op, shape).index() != index {
                 return Err(format!("expression {index} is repeated"));
@@ -512,6 +522,12 @@ impl Graph {
         self.compute(Op::Inside(table, point))
     }
 
+    /// Adds a random number or the seed after it. The first operand is the seed,
+    /// the others are the arguments of the distribution.
+    pub fn draw(&mut self, draw: Draw, operands: Vec<ExprId>) -> ExprId {
+        self.compute(Op::Draw(draw, operands))
+    }
+
     /// An operation of another graph, referring to the tables of this one.
     fn adopt(&mut self, source: &Self, op: &Op) -> Op {
         let mut op = op.clone();
@@ -654,6 +670,35 @@ impl Graph {
             .map(|id| (id, self.entries[id.index()].clone()))
             .collect();
         self.rewrite_entries(entries, roots, change)
+    }
+
+    /// Like [`Graph::rewrite`] for one entry, with a memory of what became of
+    /// others. Parts that `known` holds are not visited again, so many entries
+    /// that share parts take no longer than one with all of them.
+    pub fn rewrite_again(
+        &mut self,
+        root: ExprId,
+        known: &mut HashMap<ExprId, ExprId>,
+        mut change: impl FnMut(&mut Self, &Op) -> Option<ExprId>,
+    ) -> ExprId {
+        let mut waiting = vec![root];
+        while let Some(&id) = waiting.last() {
+            if known.contains_key(&id) {
+                waiting.pop();
+                continue;
+            }
+            let (op, shape) = self.entries[id.index()].clone();
+            let missing = op.operands().into_iter().filter(|operand| !known.contains_key(operand));
+            let before = waiting.len();
+            waiting.extend(missing);
+            if waiting.len() == before {
+                let op = op.map_operands(|operand| known[&operand]);
+                let copy = change(self, &op).unwrap_or_else(|| self.insert(op, shape));
+                known.insert(id, copy);
+                waiting.pop();
+            }
+        }
+        known[&root]
     }
 
     fn rewrite_entries(

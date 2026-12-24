@@ -1,0 +1,7 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) integer found;
+    integer n;
+    analog begin found = $test$plusargs("fast") + $value$plusargs("n=%d", n); end
+endmodule

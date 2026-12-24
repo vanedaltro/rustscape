@@ -1,0 +1,51 @@
+// Clause 6: paramsets, choosing between them, and their output variables.
+`include "disciplines.vams"
+module process;
+    localparam real sheet = 250;
+endmodule
+module film(a, b);
+    inout a, b;
+    electrical a, b;
+    parameter real length = 1u from (0:inf);
+    parameter real width = 1u from (0:inf);
+    parameter real sheet = 100 from (0:inf);
+    parameter string kind = "poly";
+    (* desc = "resistance", units = "Ohm" *) real r;
+    (* desc = "heat" *) real heat;
+    (* desc = "aspect" *) real aspect;
+    analog begin
+        r = sheet * length / width * $mfactor;
+        heat = I(a, b) * V(a, b);
+        aspect = length / width;
+        V(a, b) <+ r * I(a, b);
+    end
+endmodule
+paramset poly film;
+    parameter real l = 1u from [0.5u:10u);
+    parameter real w = 1u from [0.5u:inf);
+    localparam real ratio = l / w from (0:100];
+    aliasparam size = l;
+    (* desc = "resistance per length" *) real per_length;
+    real aspect;
+    .length = l; .width = w; .sheet = process.sheet;
+    .$mfactor = 2;
+    if (l > 5u) per_length = .r / l; else per_length = 0;
+    aspect = ratio;
+    .heat = .heat / 2;
+endparamset
+paramset poly film;
+    parameter real l = 10u from [10u:inf);
+    parameter real w = 1u from [0.5u:inf);
+    .length = l; .width = w; .sheet = 240;
+endparamset
+paramset wide poly;
+    parameter real l = 2u;
+    .l = l; .w = 20u;
+endparamset
+module use_them(x, y);
+    inout x, y;
+    electrical x, y;
+    poly #(.size(2u)) short (x, y);
+    poly #(.l(20u), .w(2u)) long (.a(x), .b(y));
+    wide w1 (x, y);
+endmodule

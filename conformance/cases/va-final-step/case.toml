@@ -1,0 +1,40 @@
+description = "Statements at the end of the run and formats of output"
+features = ["vams-analog-behaviour", "vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.10.2", "9.4.1", "9.4.2", "9.4.3", "9.4.4", "9.4.5"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[[messages]]
+severity = "note"
+contains = ["|7|   7|ff|10|101|A"]
+
+[[messages]]
+severity = "note"
+contains = ["0.5 0.667 1.500000e+03"]
+
+[[messages]]
+severity = "note"
+contains = ["text\tmore%"]
+
+[[messages]]
+severity = "note"
+contains = ["top.p1"]
+
+[[messages]]
+severity = "note"
+contains = ["end 1.5"]
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"a.V" = "1.5"
+[reference.origin]
+method = "closed-form"
+derivation = "The formats of C, with leading zeros and spaces as stated in the manual"

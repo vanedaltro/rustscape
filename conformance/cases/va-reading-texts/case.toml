@@ -1,0 +1,13 @@
+description = "Numbers are not read from texts"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.5.3"]
+[[messages]]
+severity = "error"
+code = "unsupported"
+place = "top.va:5"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/verilog-a.md: $sscanf is not planned" }

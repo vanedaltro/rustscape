@@ -88,3 +88,26 @@ fn a_remainder_by_zero_is_the_number() {
     run.advance(2.0).unwrap();
     close(run.value("y").unwrap(), 7.0, 1e-12);
 }
+
+#[test]
+fn a_quiet_condition_may_cause_a_jump() {
+    // `u` is 1 while sin(2 pi t) is positive, and `x` follows it.
+    let lag = 0.05_f64;
+    let model = single(|c| {
+        let v = c.variable("v", "1")?;
+        let turn = Expr::time() * std::f64::consts::TAU / Expr::quantity(1.0, "s");
+        c.equation(&v, turn.apply(UnaryOp::Sin))?;
+        let u = c.variable("u", "1")?;
+        let positive = v.combine(BinaryOp::Greater, 0.0);
+        c.equation(&u, positive.select(1.0, 0.0).quiet())?;
+        let x = c.variable("x", "1")?;
+        c.initial(&x, 0.0, Priority::High)?;
+        c.equation(x.der(), (u - &x) / Expr::quantity(lag, "s"))
+    });
+    let mut run = simulator(&model, tight(1e-8));
+    run.advance(0.75).unwrap();
+    // Up for half a second, then down for a quarter.
+    let expected = (1.0 - (-0.5 / lag).exp()) * (-0.25 / lag).exp();
+    close(run.value("x").unwrap(), expected, 1e-7);
+    close(run.value("u").unwrap(), 0.0, 1e-12);
+}

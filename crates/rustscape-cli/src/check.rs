@@ -24,11 +24,15 @@ pub const COMMAND: Command = Command {
              finds missing equations and references; can be given several times",
         ),
         LIBRARY,
+        VERILOG,
+        DISCIPLINE,
     ],
     notes: "\
 Each PATH is a model file or a directory with model files, which are checked
 together. Without a path, it is the current directory. A directory is the root
-of the names: `models/pumps/gear.scape` defines `pumps.gear` in `models`.
+of the names: `models/pumps/gear.scape` defines `pumps.gear` in `models`. A
+Verilog-A file, which ends in `.va`, is checked for itself; one that belongs to
+the models is given with `--verilog`.
 
 What is found goes to standard output. Only errors lead to exit code 1.
 docs/command-line.md describes the JSON, docs/language/diagnostics.md the codes.
@@ -48,7 +52,23 @@ pub const LIBRARY: Flag = Flag::list(
      several times",
 );
 
-/// A project with the paths and libraries of a command.
+/// Also an option of `run`, `realtime` and `generate`.
+pub const VERILOG: Flag = Flag::list(
+    "--verilog",
+    "FILE",
+    "a file in Verilog-A whose modules the models use as components, and which can\n\
+     use theirs; can be given several times",
+);
+
+/// Also an option of `run`, `realtime` and `generate`.
+pub const DISCIPLINE: Flag = Flag::list(
+    "--discipline",
+    "NAME=DOMAIN",
+    "the domain for nets of a discipline in the files of `--verilog`, as in\n\
+     `hydraulic=pumps.fluid`; the usual disciplines have one",
+);
+
+/// A project with the paths, libraries and modules of a command.
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
     for root in roots {
@@ -56,6 +76,33 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     }
     for library in arguments.texts("--library")? {
         project.add_library(library)?;
+    }
+    let modules = arguments.texts("--verilog")?;
+    let disciplines = arguments.texts("--discipline")?;
+    if let [program] = roots
+        && files::is_verilog(program)
+        && let Some(name) = [(&modules, "--verilog"), (&disciplines, "--discipline")]
+            .iter()
+            .find_map(|(given, name)| (!given.is_empty()).then_some(name))
+    {
+        return refuse(format!(
+            "`{name}` is for models in Scape; give their file or directory instead of `{}`",
+            program.display()
+        ));
+    }
+    if modules.is_empty() && !disciplines.is_empty() {
+        return refuse("`--discipline` has a meaning only with `--verilog`");
+    }
+    for file in modules {
+        project.add_verilog(file)?;
+    }
+    for text in disciplines {
+        match text.split_once('=').map(|(name, domain)| (name.trim(), domain.trim())) {
+            Some((name, domain)) if !name.is_empty() && !domain.is_empty() => {
+                project.add_discipline(name, domain);
+            }
+            _ => return refuse(format!("`--discipline` needs NAME=DOMAIN, not `{text}`")),
+        }
     }
     Ok(project)
 }
@@ -68,16 +115,36 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
             return refuse(format!("`--format` is `text` or `json`, not `{other}`"));
         }
     };
-    let roots = files::roots(&arguments.free)?;
-    let paths = files::collect(&roots)?;
-    let project = project(arguments, &roots)?;
-    let own: BTreeSet<String> = paths.iter().map(|path| path.display().to_string()).collect();
+    let (programs, others): (Vec<_>, Vec<_>) =
+        arguments.free.iter().cloned().partition(|path| files::is_verilog(path.as_ref()));
+    let scape = programs.is_empty() || !others.is_empty();
+    let roots = if scape { files::roots(&others)? } else { Vec::new() };
+    let paths = if scape { files::collect(&roots)? } else { Vec::new() };
+    let modules = arguments.texts("--verilog")?;
+    let mut own: BTreeSet<String> = paths.iter().map(|path| path.display().to_string()).collect();
+    own.extend(modules.iter().map(ToString::to_string));
     let mut found = Vec::new();
+    let mut names = arguments.texts("--model")?;
+    let mut wanted = Vec::new();
+    for path in &programs {
+        let mut program = Project::open(path)?;
+        for library in arguments.texts("--library")? {
+            program.add_library(library)?;
+        }
+        add(&mut found, program.check().into_iter());
+        let modules = program.components();
+        let models = names.extract_if(.., |name| modules.iter().any(|own| own == name)).collect();
+        wanted.push((program, models));
+    }
+    let project = project(arguments, &roots)?;
     // Hints about a library are for its authors.
     add(&mut found, project.check().into_iter().filter(|m| is_error(m) || !is_foreign(m, &own)));
+    wanted.push((project, names));
     if !found.iter().any(is_error) {
-        for name in arguments.texts("--model")? {
-            add(&mut found, whole(&project, name).into_iter());
+        for (project, names) in &wanted {
+            for name in names {
+                add(&mut found, whole(project, name).into_iter());
+            }
         }
     }
     let errors = found.iter().filter(|message| is_error(message)).count();
@@ -89,7 +156,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         let text: String = found.iter().map(|message| readable(message) + "\n\n").collect();
         print(&text)?;
         let counts = [
-            count(paths.len(), "file"),
+            count(paths.len() + programs.len() + modules.len(), "file"),
             count(errors, "error"),
             count(found.len() - errors, "warning or note"),
         ];

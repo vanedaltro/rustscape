@@ -90,13 +90,13 @@ pub fn logarithmic(from: f64, to: f64, per_decade: u32) -> Vec<f64> {
 }
 
 /// The equations at one complex frequency, with a fixed pattern.
-struct Pencil<'a> {
+pub(crate) struct Pencil<'a> {
     linear: &'a Linear,
     factored: Factored<Complex>,
 }
 
 impl<'a> Pencil<'a> {
-    fn new(linear: &'a Linear) -> Outcome<Self> {
+    pub fn new(linear: &'a Linear) -> Outcome<Self> {
         let fixed = linear.e.entries.iter().chain(&linear.a.entries);
         let fixed = fixed.map(|(row, column, _)| (*row, *column));
         let delayed = linear.delays.iter().flat_map(|delay| {
@@ -109,7 +109,7 @@ impl<'a> Pencil<'a> {
     }
 
     /// The response at `s`, or the variable that is not determined there.
-    fn solve(&mut self, s: Complex) -> Result<Vec<Complex>, usize> {
+    pub fn solve(&mut self, s: Complex) -> Result<Vec<Complex>, usize> {
         let linear = self.linear;
         let lag = |seconds: f64| (s * -seconds).exp();
         let rates = linear.e.entries.iter().map(|entry| s * entry.2);
@@ -184,7 +184,7 @@ impl Linear {
         largest / CHANGE * MARGIN
     }
 
-    fn unbounded(&self, s: Complex, column: usize) -> rustscape_ir::Diagnostic {
+    pub(crate) fn unbounded(&self, s: Complex, column: usize) -> rustscape_ir::Diagnostic {
         let name = self.variables.get(column).map_or("a variable", |own| &own.name);
         error(format!("the response is unbounded at {s} rad/s"))
             .help(format!("`{name}` grows without limit there; choose other frequencies"))

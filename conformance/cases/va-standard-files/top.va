@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+`include "driver_access.vams"
+module top;
+    thermal t; magnetic m; rotational_omega w; kinematic_v v;
+    (* desc = "result" *) real circle, charge, kelvin;
+    analog begin
+        Pwr(t) <+ Temp(t) - 1; Phi(m) <+ MMF(m) - 2; Tau(w) <+ Omega(w) - 3; F(v) <+ Vel(v) - 4;
+        circle = `M_TWO_PI; charge = `P_Q * 1e19; kelvin = `P_CELSIUS0;
+    end
+endmodule

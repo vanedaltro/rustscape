@@ -1,0 +1,13 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real nd, zd, np, zp;
+    real x;
+    analog begin
+        x = $abstime > 0.05m ? 1 : 0;
+        nd = zi_nd(x, '{0.5, 0.5}, '{1}, 0.1m);
+        zd = zi_zd(0.5 * x, '{-1, 0}, '{1}, 0.1m);
+        np = zi_np(x, '{1}, '{0.5, 0}, 0.1m);
+        zp = zi_zp(x, , '{0.5, 0}, 0.1m);
+    end
+endmodule

@@ -1,0 +1,15 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    parameter integer k = 5;
+    (* desc = "result" *) integer order, compare, logic, bits, shift, choice, left;
+    analog begin
+        order = 2 + 3 * k - 8 / 4 % 3;
+        compare = (k < 6) + 10 * (k <= 5) + 100 * (k > 5) + 1000 * (k >= 5);
+        logic = (k == 5 && !(k != 5)) + 10 * (k == 4 || k == 3);
+        bits = (k & 12) + 10 * (k | 2) + 100 * (k ^ 1) + 1000 * (~k + 8) + 10000 * ((k ^~ 1) + 8);
+        shift = (k << 3) + 100 * (k >> 1);
+        choice = k > 9 ? 1 : k > 4 ? 2 : 3;
+        left = 100 - 10 - 1;
+    end
+endmodule

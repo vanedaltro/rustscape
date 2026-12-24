@@ -76,7 +76,8 @@ pub(crate) fn operands(step: &Step, mut visit: impl FnMut(Operand)) {
         Step::Call(_, list)
         | Step::CallDifference(_, _, list)
         | Step::Lookup(_, _, list)
-        | Step::Inside(_, list) => list.iter().copied().for_each(visit),
+        | Step::Inside(_, list)
+        | Step::Draw(_, list) => list.iter().copied().for_each(visit),
     }
 }
 

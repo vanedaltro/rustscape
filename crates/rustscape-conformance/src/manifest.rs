@@ -38,6 +38,20 @@ pub struct Manifest {
     /// Component to build from the `.ssc` and `.scape` files of the case,
     /// instead of `model`.
     pub component: Option<String>,
+    /// Files in Verilog-A. The component is then a module, unless the case is
+    /// in both languages.
+    #[serde(default)]
+    pub verilog: Vec<PathBuf>,
+    /// Whether the modules belong to a project together with the `.scape`
+    /// files of the case and the built-in library.
+    #[serde(default)]
+    pub both_languages: bool,
+    /// Domains for disciplines, if the case is in both languages.
+    #[serde(default)]
+    pub disciplines: BTreeMap<String, String>,
+    /// Clauses of the Verilog-AMS manual for which the case is evidence.
+    #[serde(default)]
+    pub clauses: Vec<String>,
     /// Files that the model finds next to the others, but that may not be in
     /// this repository, such as protected files. They are empty.
     #[serde(default)]
@@ -74,6 +88,31 @@ pub struct Stimulus {
     pub parameters: BTreeMap<String, f64>,
     /// Optional CSV file of input signals over time.
     pub inputs: Option<PathBuf>,
+    /// An analysis at the end of the run instead of the signals over time.
+    pub spectrum: Option<Spectrum>,
+}
+
+/// A small-signal analysis. Its signals are `abs(x)` and `arg(x)`, or
+/// `density(x)` for noise.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spectrum {
+    /// Which one.
+    pub analysis: SmallSignals,
+    /// Lowest frequency in Hz.
+    pub from: f64,
+    /// Highest frequency in Hz.
+    pub to: f64,
+}
+
+/// Kinds of small-signal analyses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SmallSignals {
+    /// The response to the sources of the model, in amplitude and phase.
+    Ac,
+    /// The spectral density of the noise.
+    Noise,
 }
 
 /// Settings that differ from the defaults of the solver.
@@ -235,19 +274,22 @@ impl Case {
             Reference::Error { .. } => return Ok(None),
             Reference::Csv { file, .. } => Trajectories::read_csv(&self.directory.join(file))?,
             Reference::ClosedForm { signals, samples, .. } => {
-                #[allow(clippy::cast_precision_loss)]
-                let time: Vec<f64> = (0..*samples)
-                    .map(|i| stimulus.stop_time * (i as f64 / (samples - 1) as f64))
-                    .collect();
+                let axis = stimulus.axis(*samples);
                 let mut values = BTreeMap::new();
                 for (name, source) in signals {
-                    let formula = Expr::parse(source, &stimulus.parameters)
-                        .map_err(|e| format!("signal `{name}`: {e}"))?;
-                    let column =
-                        time.iter().map(|&t| formula.evaluate(t, &stimulus.parameters)).collect();
-                    values.insert(name.clone(), column);
+                    let mut known = stimulus.parameters.clone();
+                    if stimulus.spectrum.is_some() {
+                        known.insert("f".to_owned(), 0.0);
+                    }
+                    let formula =
+                        Expr::parse(source, &known).map_err(|e| format!("signal `{name}`: {e}"))?;
+                    let at = |&x: &f64| {
+                        known.entry("f".to_owned()).and_modify(|f| *f = x);
+                        formula.evaluate(x, &known)
+                    };
+                    values.insert(name.clone(), axis.iter().map(at).collect());
                 }
-                Trajectories::new(time, values)?
+                Trajectories::new(axis, values)?
             }
         };
         if trajectories.signals().is_empty() {
@@ -259,10 +301,24 @@ impl Case {
             }
         }
         let range = 0.0..=stimulus.stop_time;
-        if trajectories.time().iter().any(|t| !range.contains(t)) {
+        if stimulus.spectrum.is_none() && trajectories.time().iter().any(|t| !range.contains(t)) {
             return Err("the reference has samples outside the simulated time".to_owned());
         }
         Ok(Some(trajectories))
+    }
+}
+
+impl Stimulus {
+    /// Equally spaced times, or frequencies with equal ratios.
+    #[allow(clippy::cast_precision_loss)]
+    fn axis(&self, samples: usize) -> Vec<f64> {
+        let shares = (0..samples).map(|i| i as f64 / (samples - 1) as f64);
+        match &self.spectrum {
+            None => shares.map(|share| self.stop_time * share).collect(),
+            Some(Spectrum { from, to, .. }) => {
+                shares.map(|share| from * (to / from).powf(share)).collect()
+            }
+        }
     }
 }
 
@@ -283,7 +339,8 @@ impl Manifest {
             Reference::Csv { file, .. } => Some(file),
             Reference::ClosedForm { .. } | Reference::Error { .. } => None,
         };
-        [self.model.as_ref(), self.stimulus.inputs.as_ref(), reference].into_iter().flatten()
+        let single = [self.model.as_ref(), self.stimulus.inputs.as_ref(), reference];
+        single.into_iter().flatten().chain(&self.verilog)
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -298,6 +355,15 @@ impl Manifest {
         }
         if self.model.is_some() == self.component.is_some() {
             return Err("give either `model` or `component`".to_owned());
+        }
+        if self.model.is_some() && !self.verilog.is_empty() {
+            return Err("a case in Verilog-A needs a `component`".to_owned());
+        }
+        if self.verilog.is_empty() && (self.both_languages || !self.clauses.is_empty()) {
+            return Err("`both_languages` and `clauses` need files in `verilog`".to_owned());
+        }
+        if !self.both_languages && !self.disciplines.is_empty() {
+            return Err("`disciplines` needs `both_languages`".to_owned());
         }
         if let Some(rule) = &self.own_rule {
             require_text("own_rule", rule)?;
@@ -333,6 +399,11 @@ impl Manifest {
         let valid = |x: f64| x.is_finite() && x >= 0.0;
         if !valid(absolute) || !valid(relative) || absolute + relative == 0.0 {
             return Err("tolerances must be finite, not negative, and not both zero".to_owned());
+        }
+        if let Some(Spectrum { from, to, .. }) = self.stimulus.spectrum
+            && !(from > 0.0 && to > from && to.is_finite())
+        {
+            return Err("frequencies must be positive and rise".to_owned());
         }
         let stop = self.stimulus.stop_time;
         if !(stop.is_finite() && stop > 0.0) {
@@ -493,8 +564,26 @@ origin = { method = "closed-form", derivation = "Separation of variables" }
         assert!(error("features", "own_rule = \" \"\nfeatures").contains("own_rule"));
         assert!(error("{ k = 2.0 }", "{ k = 2.0, t = 1.0 }").contains("rename"));
         assert!(error("{ k = 2.0 }", "{ k = 2.0, pi = 3.0 }").contains("rename"));
+        assert!(error("features", "verilog = [\"a.va\"]\nfeatures").contains("`component`"));
+        assert!(error("features", "clauses = [\"4.5\"]\nfeatures").contains("`verilog`"));
+        let band = "spectrum = { analysis = \"ac\", from = 10.0, to = 1.0 }\nstop_time";
+        assert!(error("stop_time", band).contains("frequencies"));
         let documented = error("closed-form\", derivation", "documented\", rule");
         assert!(documented.contains("derivation"), "{documented}");
+    }
+
+    #[test]
+    fn frequencies_have_equal_ratios() {
+        let spectrum = "spectrum = { analysis = \"ac\", from = 1.0, to = 1e10 }\nstop_time";
+        let text = VALID.replace("stop_time", spectrum).replace("exp(-k*t)", "k*f");
+        let manifest = Manifest::parse(&text).unwrap();
+        let case = Case { name: String::new(), directory: PathBuf::new(), manifest };
+        let reference = case.reference().unwrap().unwrap();
+        for (k, f) in (0..11).zip(reference.time()) {
+            assert!((f / 10_f64.powi(k) - 1.0).abs() < 1e-12);
+            let value = reference.signals()["x"][usize::try_from(k).unwrap()];
+            assert!((value / (2.0 * f) - 1.0).abs() < 1e-12);
+        }
     }
 
     const REFUSED: &str = r#"

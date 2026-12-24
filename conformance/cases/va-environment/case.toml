@@ -1,0 +1,24 @@
+description = "Temperature, thermal voltage and parameters of the simulator"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.15", "9.16"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"kelvin" = "300.15"
+"ratio" = "2"
+"usual" = "8"
+"probed" = "3"
+"missing" = "7"
+[reference.origin]
+method = "closed-form"
+derivation = "The usual temperature is 27 degrees Celsius; the thermal voltage is proportional to the temperature"

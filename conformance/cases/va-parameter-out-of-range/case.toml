@@ -1,0 +1,13 @@
+description = "A value outside of its range"
+features = ["vams-data-types-natures-disciplines"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.4.2"]
+[[messages]]
+severity = "error"
+code = "parameter-range"
+place = "top.va:7"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "Verilog-AMS 2023, clause 3.4.2: a value outside of the range is an error" }

@@ -10,6 +10,7 @@
 //! | Which input holds it where I want it? | [`trim`] |
 //! | What happens for other values? | [`sweep()`], [`sweep_with`] |
 //! | How does it respond to small changes? | [`linearise`], then [`Linear`] |
+//! | How much noise reaches an output, and from where? | [`noise()`], [`noise_total`] |
 //! | How much does each parameter matter? | [`sensitivities`] |
 //! | Which parameters explain my measurements? | [`fit()`] |
 //!
@@ -118,6 +119,7 @@ mod gradient;
 mod linear;
 mod matrix;
 mod names;
+mod noise;
 mod normal;
 mod point;
 mod precise;
@@ -138,13 +140,15 @@ pub use fit::{Estimate, Fit, FitOptions, Measurement, Residual, Trial, Unknown, 
 pub use linear::{DelayedTerms, Linear, linearise};
 pub use matrix::{Matrix, SparseMatrix};
 pub use names::{Channel, si_unit};
+pub use noise::{NoiseSource, NoiseSpectrum, NoiseTotal, noise, noise_total, stimulated};
 pub use point::{
-    EquationReport, OperatingPoint, PointReport, RateReport, operating_point, report, trim,
+    EquationReport, OperatingPoint, PointReport, RateReport, operating_point, report,
+    small_signal_point, trim,
 };
 pub use random::{Distribution, Draws};
 pub use reduce::{MOST_STATES, StateSpace};
 pub use response::{FrequencyResponse, logarithmic};
-pub use rustscape_solve::{Complex, Free, Trim};
+pub use rustscape_solve::{Analysis, Complex, Free, Trim};
 pub use sensitivity::{Sensitivities, sensitivities};
 pub use sweep::{
     Completion, MOST_THREADS, Progress, Sample, Stop, SweepOptions, sweep, sweep_owned, sweep_with,

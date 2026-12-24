@@ -1,0 +1,28 @@
+// Clause 4: attributes of nets, and functions that call each other.
+`include "disciplines.vams"
+module attributes(p);
+    inout p;
+    electrical p;
+    electrical unused_part;
+    voltage only_potential;
+    real x;
+    string s;
+    analog function real first;
+        input a;
+        real a;
+        first = second(a);
+    endfunction
+    analog function real second;
+        input a;
+        real a;
+        second = first(a); //~ recursive-function
+    endfunction
+    analog begin
+        x = p.potential.abstol + p.flow.abstol;
+        s = p.potential.units;
+        x = p.potential.colour; //~ unknown-attribute
+        x = p.potential.access; //~ unknown-attribute
+        x = only_potential.flow.abstol; //~ unknown-attribute
+        x = first(1);
+    end
+endmodule

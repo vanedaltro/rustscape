@@ -1,0 +1,22 @@
+description = "Loops with a count, with a condition and with a counter"
+features = ["vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.9.1", "5.9.2"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"repeated" = "32"
+"halves" = "6"
+"squares" = "30"
+[reference.origin]
+method = "closed-form"
+derivation = "2^5; 100 is halved to 50, 25, 12, 6, 3 and 1; 1 + 4 + 9 + 16"

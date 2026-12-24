@@ -40,6 +40,9 @@ pub struct FeatureStatus {
     pub own_rules: usize,
     /// Whether the feature is refused on purpose.
     pub refused: bool,
+    /// What is known to be missing.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub missing: String,
 }
 
 /// The complete report for one platform.
@@ -136,6 +139,9 @@ fn note(feature: &FeatureStatus) -> String {
         }
         .to_owned();
     }
+    if !feature.missing.is_empty() {
+        return format!("missing, with an error: {}", feature.missing);
+    }
     match feature.own_rules {
         0 => String::new(),
         own if own == feature.cases => {
@@ -194,7 +200,7 @@ fn feature_status(feature: &Feature, cases: &[CaseResult]) -> FeatureStatus {
         _ if feature.refused => Status::Unsupported,
         _ if !tried => Status::Unverified,
         _ if !proven => Status::Unsupported,
-        _ if passed < covering.len() => Status::Partial,
+        _ if passed < covering.len() || !feature.missing.is_empty() => Status::Partial,
         _ => Status::Supported,
     };
     FeatureStatus {
@@ -206,6 +212,7 @@ fn feature_status(feature: &Feature, cases: &[CaseResult]) -> FeatureStatus {
         cases: covering.len(),
         own_rules,
         refused: feature.refused,
+        missing: feature.missing.clone(),
     }
 }
 
@@ -215,7 +222,8 @@ mod tests {
 
     fn status(refused: bool, cases: &[(Outcome, Option<&str>)]) -> FeatureStatus {
         let [id, area, title] = ["a", "b", "c"].map(str::to_owned);
-        let feature = Feature { id: id.clone(), area, title, refused };
+        let missing = String::new();
+        let feature = Feature { id: id.clone(), area, title, refused, missing };
         let cases: Vec<CaseResult> = cases
             .iter()
             .map(|(outcome, rule)| CaseResult {
@@ -244,6 +252,21 @@ mod tests {
         assert_eq!(disproven.status, Status::Unsupported);
         let untried = status(false, &[(Outcome::NotRun, None), (passed, Some("ours"))]);
         assert_eq!(untried.status, Status::Unverified);
+    }
+
+    #[test]
+    fn a_feature_with_something_missing_is_partial() {
+        let [id, area, title, missing] = ["a", "b", "c", "wings"].map(str::to_owned);
+        let feature = Feature { id: id.clone(), area, title, refused: false, missing };
+        let case = CaseResult {
+            name: "case".to_owned(),
+            features: vec![id],
+            own_rule: None,
+            outcome: Outcome::Passed { largest_error: None },
+        };
+        let status = feature_status(&feature, &[case]);
+        assert_eq!(status.status, Status::Partial);
+        assert_eq!(note(&status), "missing, with an error: wings");
     }
 
     #[test]

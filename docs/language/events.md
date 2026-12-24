@@ -206,7 +206,7 @@ end
 
 The condition must be false after the change. With `height < {0, 'm'}` alone, the ball would hit again and again at one moment, and the run would stop at the limit for events. The message names the transition.
 
-If a mode joins two moving bodies, their speeds change at once. With the setting `conserve_impulses` of the solver, the sudden forces between them are taken into account, so that momentum is kept. Without the setting, the new speeds only satisfy the equations. They can then be wrong, and energy accounts leave out what such a jump exchanges; there is a warning.
+If a mode joins two moving bodies, their speeds change at once. With the setting `conserve_impulses` of the solver, the sudden forces between them are taken into account, so that momentum is kept. The same holds if an input jumps, as with a step of voltage across capacitors in series. Without the setting, the new speeds only satisfy the equations. They can then be wrong, and energy accounts leave out what such a jump exchanges; there is a warning.
 
 A jump needs forces without limit. If a condition for leaving a mode limits a force, as in a surface that sticks until `f > breakaway`, the mode cannot bear them: this transition is taken at once, and the jump is computed again in the mode it leads to. So a body that rests on a surface moves off when something hits it.
 

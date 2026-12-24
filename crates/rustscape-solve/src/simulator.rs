@@ -4,14 +4,17 @@ mod accelerate;
 mod monitor;
 mod sensitivity;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use rustscape_compile::{CompiledModel, Mode, Point, Selection, SymbolId, SymbolKind, System};
-use rustscape_ir::{Diagnostic, ExprId, Priority};
+use rustscape_compile::{
+    CompiledModel, Mode, Point, Runtime, Selection, SymbolId, SymbolKind, System,
+};
+use rustscape_ir::{Diagnostic, ExprId, Priority, Stop};
 
+use crate::analog::{Analysis, Clocks, End};
 use crate::buffer::{Buffer, Mark};
 use crate::constrained::{Constrained, Goal};
 use crate::count::Counts;
@@ -22,7 +25,9 @@ use crate::host::{Caller, Faults, Given, HostFunctions, next_number};
 use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
 use crate::interrupt::poll;
-use crate::plan::{Context, Diverged, Factors, Plan, same_held};
+use crate::limit::Limits;
+use crate::plan::{Context, Diverged, Factors, Plan, quiet_conditions, same_held};
+use crate::point::{ModelMessage, Points};
 use crate::shape::{Ramp, Shapes, Slew};
 use crate::signals::{Role, Signals};
 use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
@@ -85,9 +90,10 @@ pub struct Settings {
     pub event_tolerance: f64,
     /// How many events may follow each other without any time passing.
     pub micro_step_limit: usize,
-    /// When a change of mode forces states to jump, choose their new values
-    /// such that impulses are balanced. Momentum and charge are then conserved.
-    /// Otherwise the new values only satisfy the equations.
+    /// When a change of mode or a jump of an input forces states to jump,
+    /// choose their new values such that impulses are balanced. Momentum and
+    /// charge are then conserved. Otherwise the new values only satisfy the
+    /// equations.
     pub conserve_impulses: bool,
 }
 
@@ -113,6 +119,11 @@ pub enum Progress {
     Reached,
     /// The run was cancelled. It can be continued.
     Cancelled,
+    /// The model paused the run. It can be continued.
+    Paused,
+    /// The model ended the run, or [`Simulator::finish`] did. It stays at the
+    /// time it has reached.
+    Finished,
 }
 
 /// Stops a run from another thread.
@@ -179,6 +190,17 @@ pub(crate) struct State {
     pub slope_history: Vec<History>,
     /// For each variation, how the time of the event being handled moves.
     pub shift: Vec<f64>,
+    /// When each timer is due next.
+    pub timers: Vec<f64>,
+    /// How the model asked to stop.
+    pub stop: Option<Stop>,
+    pub end: End,
+    /// The time for which the events of each solution have happened.
+    pub point: Option<u64>,
+    /// What messages that appear only when they change said last.
+    pub said: BTreeMap<(usize, usize), Arc<str>>,
+    /// The error with which the model ended the run.
+    pub fatal: Option<Diagnostic>,
 }
 
 /// The complete state of a run at one moment.
@@ -208,6 +230,13 @@ pub struct Simulator {
     names: HashMap<String, SymbolId>,
     pub(crate) signals: Signals,
     monitor: Monitor,
+    pub(crate) clocks: Clocks,
+    pub(crate) analysis: Analysis,
+    pub(crate) points: Points,
+    /// Conditions that cause no events of their own but may cause jumps.
+    quiet: Option<Arc<Tape>>,
+    /// What the model wrote.
+    pub(crate) written: Vec<ModelMessage>,
     pub(crate) shapes: Shapes,
     pub(crate) delays: Delays,
     pub(crate) plans: Vec<(Arc<Plan>, Factors)>,
@@ -303,12 +332,23 @@ impl Simulator {
             slopes: Vec::new(),
             slope_history: Vec::new(),
             shift: Vec::new(),
+            timers: Vec::new(),
+            stop: None,
+            end: End::Ahead,
+            point: None,
+            said: BTreeMap::new(),
+            fatal: None,
         };
         let (graph, runtime) = (model.graph(), model.runtime());
         let sizes = (count, state.parameters.len());
         let mut simulator = Self {
             signals: Signals::new(&model),
             monitor: Monitor::new(&model),
+            clocks: Clocks::new(&model),
+            analysis: Analysis::default(),
+            points: Points::new(&model),
+            quiet: quiet_conditions(&model).map(Arc::new),
+            written: Vec::new(),
             shapes: Shapes::new(graph, runtime, sizes.0, sizes.1),
             delays: Delays::new(graph, runtime, sizes.0, sizes.1),
             balances: Vec::new(),
@@ -676,9 +716,13 @@ impl Simulator {
     }
 
     pub(crate) fn evaluate_base(&self, roots: &[ExprId]) -> Vec<f64> {
+        self.evaluate_at(roots, self.state.time, &self.state.values)
+    }
+
+    fn evaluate_at(&self, roots: &[ExprId], time: f64, values: &[f64]) -> Vec<f64> {
         let (symbols, parameters) = (self.model.symbol_count(), self.state.parameters.len());
         let tape = Tape::new(self.model.graph(), roots, symbols, parameters, &[]);
-        self.run_base(&tape, self.state.time, &self.state.values)
+        self.run_base(&tape, time, values)
     }
 
     pub(crate) fn read_signals(&self, time: f64, values: &[f64]) -> Vec<bool> {
@@ -796,6 +840,13 @@ impl Simulator {
         self.state.slews.clear();
         self.state.cursors.clear();
         self.state.held_back.clear();
+        self.state.timers.clear();
+        self.state.stop = None;
+        self.state.end = End::Ahead;
+        self.state.point = None;
+        self.state.said.clear();
+        self.state.fatal = None;
+        self.written.clear();
         self.delays.buffers.clear();
         self.state.values = vec![0.0; model.symbol_count()];
         self.warnings.clear();
@@ -817,6 +868,7 @@ impl Simulator {
                 self.state.values[id.index()] = *value;
             }
         }
+        self.begin_phase();
         let rules = match start {
             Start::Targets => Rules::Model,
             Start::Steady => Rules::Steady,
@@ -845,6 +897,8 @@ impl Simulator {
             Sampling::Steps => self.record_row(),
             _ => self.record_samples()?,
         }
+        self.finish_point();
+        self.end_start_phase();
         self.counts.elapsed = clock.elapsed();
         Ok(())
     }
@@ -961,7 +1015,13 @@ impl Simulator {
         if let Err(diverged) = solved {
             // Newton's method alone was not enough; take the slower way.
             values = before;
-            if !solve_carefully(plan, self.model.model(), &context, &mut values)? {
+            if !solve_carefully(
+                plan,
+                self.model.model(),
+                self.model.runtime(),
+                &context,
+                &mut values,
+            )? {
                 failure = Some(diverged);
             }
         }
@@ -1108,19 +1168,48 @@ impl Simulator {
             self.start(&Start::Targets)?;
         }
         self.hand_over(receive)?;
+        if let Some(progress) = self.stopped(receive)? {
+            return Ok(progress);
+        }
         while self.state.time < to {
             if self.cancel.0.swap(false, Ordering::Relaxed) {
                 return Ok(Progress::Cancelled);
             }
             self.step(to)?;
             self.hand_over(receive)?;
+            if let Some(progress) = self.stopped(receive)? {
+                return Ok(progress);
+            }
         }
         // An event exactly at the end can violate an assertion.
         self.can_go_on()?;
         Ok(Progress::Reached)
     }
 
-    /// Makes one step that ends at `limit` or before. Returns the new time.
+    /// Whether the model stopped the run. A pause counts only once.
+    fn stopped(&mut self, receive: &mut Receive) -> Outcome<Option<Progress>> {
+        self.check_fatal()?;
+        if self.state.stop == Some(Stop::Pause) {
+            self.state.stop = None;
+            return Ok(Some(Progress::Paused));
+        }
+        // Only a start leaves this to do; steps do it themselves.
+        if self.state.stop.is_some() {
+            self.finish_if_asked()?;
+            self.hand_over(receive)?;
+        }
+        Ok((self.state.end == End::Over).then_some(Progress::Finished))
+    }
+
+    /// Fails for good if the model ended the run with an error.
+    fn check_fatal(&self) -> Outcome<()> {
+        self.state.fatal.as_ref().map_or(Ok(()), |error| Err(vec![error.clone()]))
+    }
+
+    /// Makes one step that ends at `limit` or before. Returns the new time,
+    /// which is the old one if the run is over; see
+    /// [`Simulator::is_finished`]. A pause that the model asks for is reported by
+    /// the next [`Simulator::advance`].
     ///
     /// # Errors
     ///
@@ -1137,7 +1226,12 @@ impl Simulator {
         let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
         let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
         self.faults.clear();
-        let result = self.advance_once(limit);
+        let written = self.written.len();
+        let result =
+            self.finish_if_asked().and_then(|()| self.advance_once(limit)).and_then(|time| {
+                self.finish_point();
+                self.finish_if_asked().map(|()| time)
+            });
         let result = self.faults.check().and(result);
         if result.is_err() {
             self.state = saved;
@@ -1145,6 +1239,7 @@ impl Simulator {
                 buffer.rewind(mark);
             }
             self.trace.truncate(rows, changes);
+            self.written.truncate(written);
             self.counts.steps = steps;
         }
         self.counts.elapsed += clock.elapsed();
@@ -1174,6 +1269,10 @@ impl Simulator {
             self.check_now();
         }
         self.can_go_on()?;
+        self.check_fatal()?;
+        if self.state.end == End::Over {
+            return Ok(self.state.time);
+        }
         if !(limit.is_finite() && limit > self.state.time) {
             return Ok(self.state.time);
         }
@@ -1207,6 +1306,13 @@ impl Simulator {
         self.settings.max_step.unwrap_or((limit - self.state.begin) / 50.0)
     }
 
+    /// The shortest step that is tried before a run is given up.
+    fn smallest_step(&self, limit: f64) -> f64 {
+        let time = self.state.time.abs().max(1e-6 * (limit - self.state.begin));
+        // For a limit such as 1e-310 s this would be zero, which no length is below.
+        (16.0 * f64::EPSILON * time).max(f64::MIN_POSITIVE)
+    }
+
     /// Prepares the first step after a restart.
     fn first_step(&mut self, limit: f64) -> f64 {
         let plan = self.plan(self.current());
@@ -1219,7 +1325,9 @@ impl Simulator {
                 fastest = fastest.max((values[rate.derivative] / size).abs());
             }
             let length = (1e-3 * distance).min(self.longest(limit));
-            if fastest * length > 0.5 { 0.5 / fastest } else { length }
+            let length = if fastest * length > 0.5 { 0.5 / fastest } else { length };
+            // A shorter one would hardly change the time, which has its rounding.
+            length.max(2.0 * self.smallest_step(limit))
         });
         // A point before the start, from the derivatives, allows an estimate of
         // the error of the first step.
@@ -1235,6 +1343,22 @@ impl Simulator {
         length
     }
 
+    /// The next jump that is known beforehand, which no step may pass.
+    fn next_jump(&mut self) -> Outcome<f64> {
+        let shapes = self.delay_horizon().min(self.shape_horizon());
+        Ok(shapes.min(self.sample_horizon()).min(self.timer_horizon()?))
+    }
+
+    /// Says that no step leads on from a time.
+    fn no_step(&self, start: f64, problem: &Diverged) -> Diagnostic {
+        let text = if self.settings.fixed_step.is_some() {
+            format!("the equations could not be solved with this step at {start} s")
+        } else {
+            format!("the simulation cannot continue at {start} s; its steps became too small")
+        };
+        self.blame(Diagnostic::error("step-too-small", text), problem)
+    }
+
     fn make_step(&mut self, limit: f64) -> Outcome<f64> {
         let mut length = match self.state.step {
             Some(length) => length,
@@ -1242,17 +1366,16 @@ impl Simulator {
         };
         let start = self.state.time;
         let fixed = self.settings.fixed_step.is_some();
-        let smallest = 16.0 * f64::EPSILON * start.abs().max(1e-6 * (limit - self.state.begin));
-        // For a limit such as 1e-310 s this would be zero, which no length is below.
-        let smallest = smallest.max(f64::MIN_POSITIVE);
-        // No step may pass a jump that is known beforehand.
-        let jump = self.delay_horizon().min(self.shape_horizon()).min(self.sample_horizon());
-        let stop = limit.min(jump);
+        let smallest = self.smallest_step(limit);
+        let stop = limit.min(self.next_jump()?);
+        let bound = self.step_bound()?.max(2.0 * smallest);
         let (mut failures, mut cuts) = (0, 0);
+        let near = self.settings.event_tolerance.min(1e-6 * (limit - self.state.begin));
         loop {
             if !fixed {
                 length = length.min(self.longest(limit));
             }
+            length = length.min(bound);
             let wished = length;
             let rest = stop - start;
             let end = if length >= rest * (1.0 - 1e-9) {
@@ -1325,17 +1448,48 @@ impl Simulator {
                     diverged
                 }
             };
+            if !fixed && end - start <= near.max(smallest) && self.pass_jump(end)? {
+                return Ok(self.state.time);
+            }
             if fixed || length < smallest {
-                let text = if fixed {
-                    format!("the equations could not be solved with this step at {start} s")
-                } else {
-                    format!(
-                        "the simulation cannot continue at {start} s; its steps became too small"
-                    )
-                };
-                return Err(vec![self.blame(Diagnostic::error("step-too-small", text), &problem)]);
+                return Err(vec![self.no_step(start, &problem)]);
             }
         }
+    }
+
+    /// Goes on after a time that no step can reach, if the reason is a jump
+    /// that a quiet condition causes. Returns whether it was one.
+    fn pass_jump(&mut self, end: f64) -> Outcome<bool> {
+        let Some(quiet) = self.quiet.clone() else { return Ok(false) };
+        let start = self.state.time;
+        let before = self.run_base(&quiet, start, &self.state.values);
+        let old = self.state.clone();
+        let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
+        let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
+        self.record_past(start, end)?;
+        for state in &self.plans[self.current()].0.states {
+            let rate = old.values[state.derivative];
+            self.state.values[state.symbol] += rate * (end - start);
+        }
+        self.state.time = end;
+        self.state.crowded += 1;
+        self.record_samples()?;
+        self.record_before_event();
+        let settled = self.handle_event(None).is_ok();
+        let after = self.run_base(&quiet, end, &self.state.values);
+        if !settled || same_held(&before, &after) {
+            self.state = old;
+            for (buffer, mark) in self.delays.buffers.iter_mut().zip(&marks) {
+                buffer.rewind(mark);
+            }
+            self.trace.truncate(rows, changes);
+            return Ok(false);
+        }
+        if self.state.crowded > ROUNDS {
+            return Err(vec![self.undecided()]);
+        }
+        self.check_now();
+        Ok(true)
     }
 
     /// Solves the equations at a new time and estimates the error.
@@ -1475,7 +1629,7 @@ impl Simulator {
     }
 
     /// Moves the states onto the constraints between them.
-    fn project(&mut self, index: usize) -> Outcome<()> {
+    pub(crate) fn project(&mut self, index: usize) -> Outcome<()> {
         let mut values = std::mem::take(&mut self.state.values);
         let (plan, factors) = &mut self.plans[index];
         let context = context(&self.state, self.host.as_ref(), self.state.time);
@@ -1561,7 +1715,7 @@ impl Simulator {
         let end = self.state.time;
         let mut truth = self.state.truth.clone();
         let mut left = start;
-        let mut found = None;
+        let (mut found, mut sides) = (None, Vec::new());
         let watching = !self.signals.quiet.is_empty() || !self.state.slews.is_empty();
         if watching || !self.state.held.is_empty() {
             for probe in PROBES {
@@ -1574,8 +1728,15 @@ impl Simulator {
                 // Triggers that became false can fire again later in the step.
                 let now = self.read_signals(time, &values);
                 for k in self.signals.structural..truth.len() {
-                    truth[k] &= now[k] || self.signals.roles[k] == Role::Watch;
+                    match self.signals.roles[k] {
+                        Role::Side(..) => {
+                            sides.push((k, self.signals.remembered(k, &now, &truth)));
+                        }
+                        Role::Watch => {}
+                        _ => truth[k] &= now[k],
+                    }
                 }
+                sides.drain(..).for_each(|(k, side)| truth[k] = side);
                 left = time;
             }
         }
@@ -1610,7 +1771,8 @@ impl Simulator {
             self.record_row();
         }
         let level = self.delay_break();
-        if self.ramp_is_due(start) || level.is_some() {
+        let due = self.timer_is_due();
+        if self.ramp_is_due(start) || due || level.is_some() {
             if self.sampling != Sampling::Steps {
                 self.record_before_event();
             }
@@ -1660,7 +1822,8 @@ impl Simulator {
             return (right, values);
         }
         let tolerance = self.settings.event_tolerance.min(1e-3 * length);
-        while right - left > tolerance {
+        let tolerance = self.crossing_tolerance(right, &values, tolerance);
+        while right - left > tolerance || self.is_far(right, &values, truth) {
             let middle = f64::midpoint(left, right);
             if middle <= left || middle >= right {
                 break;
@@ -1673,6 +1836,40 @@ impl Simulator {
             }
         }
         (right, values)
+    }
+
+    /// The smallest tolerance that a crossing asks for its time.
+    fn crossing_tolerance(&self, time: f64, values: &[f64], usual: f64) -> f64 {
+        let own = self.signals.crossings.iter().filter_map(|place| place.time_tolerance);
+        let own: Vec<ExprId> = own.collect();
+        if own.is_empty() {
+            return usual;
+        }
+        let list = self.evaluate_at(&own, time, values);
+        list.into_iter().filter(|tolerance| *tolerance > 0.0).fold(usual, f64::min)
+    }
+
+    /// Whether a value that has just crossed zero is too large for the tolerance
+    /// of its crossing.
+    fn is_far(&self, time: f64, values: &[f64], truth: &[bool]) -> bool {
+        let limited = self.signals.crossings.iter().filter_map(|place| {
+            let limit = place.value_tolerance?;
+            Some((place.above, [place.size, limit]))
+        });
+        let limited: Vec<(usize, [ExprId; 2])> = limited.collect();
+        if limited.is_empty() {
+            return false;
+        }
+        let mode = self.state.mode.as_ref().expect("the run has started").truth();
+        let now = self.read_signals(time, values);
+        let roots: Vec<ExprId> = limited.iter().flat_map(|(_, pair)| *pair).collect();
+        let sizes = self.evaluate_at(&roots, time, values);
+        limited.iter().zip(sizes.chunks(2)).any(|((above, _), pair)| {
+            let crossed = [*above, above + 1]
+                .into_iter()
+                .any(|k| self.signals.matters(k, &now, truth, mode, values));
+            crossed && pair[1] > 0.0 && pair[0] > pair[1]
+        })
     }
 
     pub(crate) fn restart(&mut self) {
@@ -1706,10 +1903,11 @@ impl Simulator {
 fn solve_carefully(
     plan: &Plan,
     model: &rustscape_ir::Model,
+    runtime: &Runtime,
     context: &Context,
     values: &mut Vec<f64>,
 ) -> Outcome<bool> {
-    let mut graph = plan.system.graph().clone();
+    let mut graph = plan.graph().clone();
     let columns: Vec<(usize, f64)> =
         plan.unknowns.iter().map(|id| (id.index(), plan.sizes[id.index()])).collect();
     let goals: Vec<Goal> =
@@ -1719,6 +1917,7 @@ fn solve_carefully(
     let rows = plan.system.equations();
     let made = Constrained::new(&mut graph, rows, columns, &model.hosts, counts, &plan.conditions);
     let mut equations = made.map_err(|error| vec![error])?;
+    equations.limits = Limits::new(&graph, runtime, &plan.limit_roots, counts, &plan.conditions);
     let shift = vec![0.0; rows.len()];
     for method in 0..3 {
         let mut trial = values.clone();

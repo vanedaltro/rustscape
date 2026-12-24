@@ -154,6 +154,6 @@ An event happens at the end of the step in which its condition becomes true.
 
 ## What cannot run at a fixed cost
 
-The message `no-fixed-cost` names the part. It concerns delays, integrals over a moving window, signals with ramps or a limited rate made by these operators, tables of scattered points, and functions of the host. The trapezoidal rule also refuses models in which a constraint limits positions.
+The message `no-fixed-cost` names the part. It concerns delays, integrals over a moving window, signals with ramps or a limited rate made by these operators, tables of scattered points or of lines with breakpoints of their own, random numbers, and functions of the host. In [Verilog-A](language/verilog-a.md), it also concerns events at crossings, at given times and at the end, messages, `$stop` and `$finish` during the run, filters of samples, and `$bound_step`. The trapezoidal rule also refuses models in which a constraint limits positions.
 
 Single operations are not equally fast for all numbers: a division, a power or `sin` can take a little longer for some. Measure the longest step on the computer that has to keep the deadline.

@@ -1,0 +1,25 @@
+description = "Loops and conditions that build instances"
+features = ["vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["6.6.1", "6.6.2", "6.6.3", "6.8"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"n[1].V" = "9"
+"n[2].V" = "7"
+"n[3].V" = "4"
+"link[2].part.I(p,n)" = "0.01"
+"genblk2.last.I(p,n)" = "0.01"
+"genblk3.beside.I(p,n)" = "0.01"
+[reference.origin]
+method = "closed-form"
+derivation = "100, 200, 300 and 400 Ohm in series at 10 V. A block without a name is numbered like the generate constructs of the module, here the second and third"

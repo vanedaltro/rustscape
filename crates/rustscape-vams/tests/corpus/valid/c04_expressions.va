@@ -1,0 +1,67 @@
+// Clause 4: operators, functions and functions of the module.
+`include "disciplines.vams"
+module expressions(p, n);
+    inout p, n;
+    electrical p, n;
+    parameter integer k = 5;
+    parameter real gain = largest(1.5, 2);
+    real x, y;
+    integer i, many[0:2];
+    string word;
+
+    analog function real largest;
+        input a, b;
+        real a, b;
+        largest = a > b ? a : b;
+    endfunction
+
+    analog function integer divide;
+        input value, by;
+        output rest;
+        inout calls;
+        integer value, by, rest, calls;
+        integer copy;
+        begin
+            copy = value;
+            calls = calls + 1;
+            rest = copy % by;
+            if (by == 0) return 0;
+            divide = value / by;
+        end
+    endfunction
+
+    analog function real total;
+        input [0:2] list;
+        integer list[0:2];
+        integer n;
+        begin
+            total = 0;
+            for (n = 0; n < 3; n = n + 1) begin
+                if (list[n] < 0) continue;
+                if (list[n] > 100) break;
+                total = total + list[n];
+            end
+        end
+    endfunction
+
+    analog function string named;
+        input kind;
+        integer kind;
+        named = kind == 1 ? "one" : "other";
+    endfunction
+
+    analog begin
+        x = -k ** 2 + 3 * (7 - 4) / 2.0 % 5;
+        i = ((k << 2) >> 1 & 12 | 3 ^ 1) ^~ ~0;
+        i = !k && x > 1 || k <= 4 && k != 2 || word < "m";
+        x = k > 3 ? 1 : k > 2 ? 2.5 : 3;
+        y = ln(2) + ln1p(1) + log(10) + exp(1) + expm1(1) + sqrt(2) + pow(2, 0.5) + floor(1.5)
+            + ceil(1.5) + sin(1) + cos(1) + tan(1) + asin(0) + acos(0) + atan(1) + atan2(1, 2)
+            + hypot(3, 4) + sinh(1) + cosh(1) + tanh(1) + asinh(1) + acosh(2) + atanh(0.5);
+        i = min(k, 2) + max(k, 2) + abs(-k);
+        i = divide(17, k, many[1], many[2]);
+        x = total(many) + total('{1, 2, 3});
+        word = named(k);
+        I(p, n) <+ x * V(p, n) + y + gain;
+    end
+endmodule

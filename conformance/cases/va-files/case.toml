@@ -1,0 +1,43 @@
+description = "A model cannot write or read files by itself"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.5.1", "9.5.2", "9.5.4", "9.5.5", "9.5.6", "9.5.7", "9.5.8", "9.5.9"]
+[[messages]]
+severity = "error"
+code = "unsupported"
+place = "top.va:6"
+
+[[messages]]
+severity = "error"
+code = "unsupported"
+place = "top.va:7"
+
+[[messages]]
+severity = "error"
+code = "unsupported"
+place = "top.va:8"
+
+[[messages]]
+severity = "error"
+code = "unsupported"
+place = "top.va:9"
+
+[[messages]]
+severity = "error"
+code = "unsupported"
+place = "top.va:10"
+
+[[messages]]
+severity = "error"
+code = "unsupported"
+place = "top.va:11"
+
+[[messages]]
+severity = "error"
+code = "unsupported"
+place = "top.va:12"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/verilog-a.md: files are not planned" }

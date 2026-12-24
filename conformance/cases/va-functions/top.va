@@ -1,0 +1,18 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, gnd; ground gnd;
+    real x;
+    (* desc = "result" *) real n_log, d_log, e_x, root, power, least, most, size, down, up;
+    (* desc = "result" *) real s, c, t, as, ac, at, at2, hyp, sh, ch, th, ash, ach, ath, ln1, ex1;
+    analog begin
+        V(a, gnd) <+ 0.5;
+        x = V(a, gnd);
+        n_log = ln(x); d_log = log(x); e_x = exp(x); root = sqrt(x); power = pow(x, 3);
+        least = min(x, 0.2); most = max(x, 0.2); size = abs(-x); down = floor(-x); up = ceil(x);
+        s = sin(x); c = cos(x); t = tan(x); as = asin(x); ac = acos(x); at = atan(x);
+        at2 = atan2(x, -x); hyp = hypot(3 * x, 4 * x);
+        sh = sinh(x); ch = cosh(x); th = tanh(x); ash = asinh(x); ach = acosh(1 + x);
+        ath = atanh(x); ln1 = ln1p(x); ex1 = expm1(x);
+    end
+endmodule

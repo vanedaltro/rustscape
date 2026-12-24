@@ -1,0 +1,28 @@
+description = "Output at each solution, and only on a change"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.4.6"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[[messages]]
+severity = "note"
+contains = ["0"]
+
+[[messages]]
+severity = "note"
+contains = ["1"]
+
+[reference]
+kind = "closed-form"
+samples = 8
+[reference.signals]
+"seen" = "step(t-0.5e-3)"
+[reference.origin]
+method = "closed-form"
+derivation = "The monitored value changes once"

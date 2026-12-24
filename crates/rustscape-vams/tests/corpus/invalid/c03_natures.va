@@ -1,0 +1,54 @@
+// Clause 3: mistakes in natures and disciplines.
+`include "disciplines.vams"
+nature no_tolerance; //~ invalid-nature
+    access = Nt;
+    units = "x";
+endnature
+nature no_access; //~ invalid-nature
+    units = "x";
+    abstol = 1e-6;
+endnature
+nature negative;
+    units = "x";
+    access = Neg;
+    abstol = -1; //~ invalid-value
+endnature
+nature stranger;
+    units = "x";
+    access = Str;
+    abstol = 1;
+    ddt_nature = Nowhere; //~ unknown-nature
+endnature
+nature changed : Voltage;
+    units = "mV"; //~ invalid-nature
+endnature
+nature orphan : Missing; //~ unknown-nature
+    abstol = 1;
+endnature
+nature first_loop : second_loop; //~ unknown-nature
+endnature
+nature second_loop : first_loop;
+endnature
+nature Voltage; //~ duplicate-name
+    units = "V";
+    access = Volt;
+    abstol = 1;
+endnature
+nature same_access; //~ invalid-nature
+    units = "x";
+    access = V;
+    abstol = 1;
+endnature
+discipline unknown_parts;
+    potential Pressure_x; //~ unknown-nature
+enddiscipline
+discipline discrete_with_nature; //~ invalid-discipline
+    potential Voltage;
+    domain discrete;
+enddiscipline
+discipline twice_the_same; //~ invalid-discipline
+    potential Voltage;
+    flow Voltage;
+enddiscipline
+discipline electrical; //~ duplicate-name
+enddiscipline

@@ -1,0 +1,23 @@
+description = "Four forms of sampled filters"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.5.12"]
+[stimulus]
+stop_time = 0.00055
+
+[tolerance]
+absolute = 1e-09
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 11
+[reference.signals]
+"nd" = "0.5*step(t - 0.1e-3) + 0.5*step(t - 0.2e-3)"
+"zd" = "0.5*step(t - 0.1e-3) + 0.5*step(t - 0.2e-3)"
+"np" = "1*step(t-0.1e-3) + 0.5*step(t-0.2e-3) + 0.25*step(t-0.3e-3) + 0.125*step(t-0.4e-3) + 0.0625*step(t-0.5e-3)"
+"zp" = "1*step(t-0.1e-3) + 0.5*step(t-0.2e-3) + 0.25*step(t-0.3e-3) + 0.125*step(t-0.4e-3) + 0.0625*step(t-0.5e-3)"
+[reference.origin]
+method = "closed-form"
+derivation = "Samples of a step at 0.1, 0.2 ... ms: the mean of two, and y[k] = x[k] + y[k-1]/2"

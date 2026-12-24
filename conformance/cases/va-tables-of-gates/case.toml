@@ -1,0 +1,18 @@
+description = "Arrays of logic and queues for statistics"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.8", "9.9", "9.4.7"]
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:6"
+
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:7"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/verilog-a.md: the digital part comes in a later release" }

@@ -1,0 +1,9 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    integer q;
+    analog begin
+        $q_initialize(q, 1, 10, q);
+        $dumpvars;
+    end
+endmodule

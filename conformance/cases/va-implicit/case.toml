@@ -1,0 +1,22 @@
+description = "Implicit contributions and an indirect one solve an equation"
+features = ["vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.6.6", "5.6.7"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"a.V" = "3"
+"out.V" = "-1"
+"x.V" = "0"
+[reference.origin]
+method = "closed-form"
+derivation = "No current flows into a, so V(a) = 3; an ideal amplifier with the gain -5k/1k"

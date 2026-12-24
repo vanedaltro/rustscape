@@ -85,7 +85,13 @@ impl Elaborator<'_, '_> {
         let mut wishes = Vec::new();
         let mut seen: Vec<(Vec<String>, String, bool)> = Vec::new();
         let mut failed = false;
+        let outer = self.session.index.files[file].outer.is_some();
         for value in inside {
+            if outer && value.path.len() > 1 {
+                // Its own front end knows its parts.
+                given.inside.push(value);
+                continue;
+            }
             let at = origin(&value.name);
             let Some(member) = value.path.first().cloned() else { return Err(Reported) };
             let class = outline.get(array_of(&member)).map(|member| member.class);

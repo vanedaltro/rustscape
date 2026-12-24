@@ -1,0 +1,5 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    wreal level;
+endmodule

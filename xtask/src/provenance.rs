@@ -11,7 +11,14 @@ const PROPRIETARY_TYPES: [&str; 6] = ["slx", "slxp", "mdl", "mldatx", "mlx", "ss
 
 /// Accellera files that may be included, each pinned to the Git object id of
 /// its unmodified contents.
-const STANDARD_FILES: [(&str, &str); 0] = [];
+const STANDARD_FILES: [(&str, &str); 3] = [
+    ("crates/rustscape-vams/include/constants.vams", "ba39324f231f17115be141988d8083d21eb56172"),
+    ("crates/rustscape-vams/include/disciplines.vams", "3098d3c59834f88da8f4e7e6c8839e255c701c20"),
+    (
+        "crates/rustscape-vams/include/driver_access.vams",
+        "16fe039914ee988e6fa7e3ab0b184cdce002b5f2",
+    ),
+];
 
 /// Checks every file that is tracked, or would be if added.
 pub fn check() -> Result<(), String> {

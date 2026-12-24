@@ -1,6 +1,6 @@
 # Compatibility plan
 
-The Simscape language rows are implemented, except where a note says otherwise. Each has cases in the conformance suite, which tracks these rows in `conformance/features.toml` and reports their status. Verilog-AMS is planned. The electrical, three-phase, magnetic, mechanical and thermal parts of the foundation library exist, with signal blocks; [the library](library/README.md) lists them. The two guides do not list every name in it, so most names of parts, ports and parameters are unconfirmed, and models may need them changed. The fluid domains are planned.
+The Simscape language rows are implemented, except where a note says otherwise. Each has cases in the conformance suite, which tracks these rows in `conformance/features.toml` and reports their status. The analog part of Verilog-AMS is implemented; [its page](language/verilog-a.md#coverage-by-clause) has the status of each clause. The digital part is planned. The electrical, three-phase, magnetic, mechanical and thermal parts of the foundation library exist, with signal blocks; [the library](library/README.md) lists them. The two guides do not list every name in it, so most names of parts, ports and parameters are unconfirmed, and models may need them changed. The fluid domains are planned.
 
 "Unverified" means the documentation we read does not settle the behaviour. We will document our own rule and will not claim it matches. Everything else below is based on the R2026b guides.
 

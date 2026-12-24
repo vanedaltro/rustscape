@@ -1,0 +1,18 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module meter(p, n);
+    inout p, n; electrical p, n;
+    branch (<p>) into;
+    (* desc = "result" *) real one, other;
+    analog begin
+        I(p, n) <+ V(p, n) / 100;
+        I(p, n) <+ V(p, n) / 400;
+        one = I(into);
+        other = I(<n>);
+    end
+endmodule
+module top;
+    electrical a, gnd; ground gnd;
+    meter m(a, gnd);
+    analog V(a, gnd) <+ 4;
+endmodule

@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`begin_keywords "1364-2005"
+module part(sin);
+    inout sin;
+endmodule
+`end_keywords
+module top;
+    electrical a, gnd; ground gnd;
+    part p1(a);
+    analog V(a, gnd) <+ 2 * sin(0) + 3;
+endmodule

@@ -1,0 +1,13 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    real x;
+    (* desc = "result" *) real rate, area, held, phase;
+    analog begin
+        x = sin(1000 * $abstime);
+        rate = ddt(x);
+        area = idt(x, 0.25);
+        held = idt(1000, 0.5, $abstime < 0.3m);
+        phase = idtmod(300, 0.25, 1, -0.5);
+    end
+endmodule

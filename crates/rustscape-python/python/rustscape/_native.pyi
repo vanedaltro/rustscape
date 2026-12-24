@@ -61,7 +61,7 @@ _Path: TypeAlias = str | PathLike[str]
 _Method: TypeAlias = Literal[
     "bdf", "bdf1", "bdf2", "bdf3", "bdf4", "bdf5", "trapezoidal", "backward-euler"
 ]
-_Progress: TypeAlias = Literal["reached", "cancelled"]
+_Progress: TypeAlias = Literal["reached", "cancelled", "paused", "finished"]
 _Units: TypeAlias = Literal["declared", "si"]
 
 # --- Models

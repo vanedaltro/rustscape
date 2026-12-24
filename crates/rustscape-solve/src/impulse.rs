@@ -317,7 +317,7 @@ pub(crate) fn reach(
     let known: Vec<usize> = plan.states.iter().map(|state| state.symbol).collect();
     columns.extend(plan.unknowns.iter().map(|id| id.index()));
     let columns: Vec<(usize, f64)> = columns.into_iter().map(|k| (k, plan.sizes[k])).collect();
-    let mut graph = plan.system.graph().clone();
+    let mut graph = plan.graph().clone();
     let definitions: BTreeMap<usize, ExprId> =
         plan.system.eliminated().iter().map(|(id, value)| (id.index(), *value)).collect();
     let mut rows = plan.system.equations().to_vec();

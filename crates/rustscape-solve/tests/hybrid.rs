@@ -891,6 +891,45 @@ fn connected_capacitors_share_their_charge() {
     assert_eq!(run.active_mode("switch.state"), Some("closed"));
 }
 
+/// Two stores in series take equal charges from a step of the source, though no
+/// mode changes. The second one leaks.
+#[test]
+fn stores_in_series_share_a_step() {
+    let model = |event: bool, bend: f64| {
+        single(|c| {
+            let (a, b) = (c.variable("a", "V")?, c.variable("b", "V")?);
+            let (first, second) = (c.variable("first", "C")?, c.variable("second", "C")?);
+            let late = above(Expr::time(), seconds(0.5));
+            let source = if event {
+                let u = c.discrete("u", "1", 0.0)?;
+                c.when(late, &[(&u, 1.0.into())])?;
+                u
+            } else {
+                late.select(1.0, 0.0)
+            };
+            c.equation(&a, source * q(1.0, "V"))?;
+            let bent = |v: Expr| v.clone() * (1.0 + v * q(bend, "1/V"));
+            c.equation(&first, q(1.0, "F") * bent(&a - &b))?;
+            c.equation(&second, q(3.0, "F") * bent(b.clone()))?;
+            c.equation(first.der(), second.der() + &b / q(1000.0, "Ohm"))
+        })
+    };
+    // With a bend of 1/3, 1 * (1 - b) * (1 + (1 - b) / 3) = 3 * b * (1 + b / 3),
+    // so 2 b^2 + 14 b - 4 = 0.
+    for (event, bend, expected) in [
+        (true, 0.0, 0.25),
+        (false, 0.0, 0.25),
+        (true, 1.0 / 3.0, (-14.0 + 228.0_f64.sqrt()) / 4.0),
+        (false, 1.0 / 3.0, (-14.0 + 228.0_f64.sqrt()) / 4.0),
+    ] {
+        let mut run = simulator(&model(event, bend), conserving());
+        run.advance(0.5 + 1e-6).unwrap();
+        assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
+        let value = run.value("b").unwrap();
+        assert!((value - expected).abs() < 1e-6, "{event}, {bend}: {value}, not {expected}");
+    }
+}
+
 // --- Larger models and control of a run
 
 /// Six diodes that feed a resistor from three phases.

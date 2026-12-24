@@ -1,0 +1,13 @@
+description = "A reserved word is no name"
+features = ["vams-lexical-rules-compiler-directives"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["2.8.2"]
+[[messages]]
+severity = "error"
+code = "unexpected"
+place = "top.va:4"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "Verilog-AMS 2023, clause 2.8.2: reserved words cannot be names" }

@@ -1,0 +1,21 @@
+description = "Lists of values for arrays, with repetition"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.2.14"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"sum" = "3.5"
+"corner" = "3"
+[reference.origin]
+method = "closed-form"
+derivation = "0.25 + 0.25 + 2 + 1; rows come first"

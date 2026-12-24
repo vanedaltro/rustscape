@@ -1,0 +1,23 @@
+description = "Edges of digital signals"
+features = ["vams-analog-behaviour", "vams-analog-subset", "vams-scheduling"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.10.5", "7", "8.4", "8.5"]
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:4"
+
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:5"
+
+[[messages]]
+severity = "error"
+code = "needs-mixed-signal"
+place = "top.va:6"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/verilog-a.md: the digital part comes in a later release" }

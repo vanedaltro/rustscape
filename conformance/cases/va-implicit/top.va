@@ -1,0 +1,16 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module opamp(out, p, n);
+    inout out, p, n; electrical out, p, n;
+    analog V(out): V(p, n) == 0;
+endmodule
+module top;
+    electrical a, in, x, out, gnd; ground gnd;
+    opamp u(out, gnd, x);
+    analog begin
+        I(a, gnd) <+ (V(a, gnd) + I(a, gnd) * 50) / 100 - 0.03;
+        V(in, gnd) <+ 0.2;
+        I(in, x) <+ V(in, x) / 1k;
+        I(x, out) <+ V(x, out) / 5k;
+    end
+endmodule

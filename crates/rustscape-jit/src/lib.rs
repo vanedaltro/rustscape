@@ -269,6 +269,7 @@ fn resolve(step: &Step, schedule: &Schedule) -> Step {
         Step::CallDifference(host, index, list) => Step::CallDifference(*host, *index, all(list)),
         Step::Lookup(table, partial, list) => Step::Lookup(*table, *partial, all(list)),
         Step::Inside(table, list) => Step::Inside(*table, all(list)),
+        Step::Draw(draw, list) => Step::Draw(*draw, all(list)),
     }
 }
 

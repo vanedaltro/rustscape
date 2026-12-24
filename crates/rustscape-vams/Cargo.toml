@@ -1,0 +1,22 @@
+[package]
+name = "rustscape-vams"
+description = "Front end for Verilog-A and the grammar of Verilog-AMS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustscape-ir.workspace = true
+rustscape-units.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rustscape-analysis.workspace = true
+rustscape-compile.workspace = true
+rustscape-lang.workspace = true
+rustscape-solve.workspace = true
+
+[lints]
+workspace = true

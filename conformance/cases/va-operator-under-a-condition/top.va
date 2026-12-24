@@ -1,0 +1,9 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, gnd; ground gnd;
+    analog begin
+        if (V(a) > 0)
+            I(a, gnd) <+ ddt(V(a));
+    end
+endmodule

@@ -1,0 +1,20 @@
+// The constants that the 2023 edition of the language adds to the standard
+// file of edition 2.4, which this file includes. The values are those of the
+// 2018 adjustment of the fundamental constants.
+`ifndef RUSTSCAPE_CONSTANTS_2023
+`define RUSTSCAPE_CONSTANTS_2023
+`include "accellera/constants.vams"
+`define P_Q_NIST2018    1.602176634e-19
+`define P_K_NIST2018    1.380649e-23
+`define P_H_NIST2018    6.62607015e-34
+`define P_EPS0_NIST2018 8.8541878128e-12
+`define P_U0_OLD        (4.0e-7 * `M_PI)
+`define P_U0_NIST2018   1.25663706212e-6
+`ifdef PHYSICAL_CONSTANTS_NIST2018
+`define P_Q    `P_Q_NIST2018
+`define P_K    `P_K_NIST2018
+`define P_H    `P_H_NIST2018
+`define P_EPS0 `P_EPS0_NIST2018
+`define P_U0   `P_U0_NIST2018
+`endif
+`endif

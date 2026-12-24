@@ -1,0 +1,13 @@
+description = "A branch with a direct and an indirect contribution"
+features = ["vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.6.7"]
+[[messages]]
+severity = "error"
+code = "conflicting-contributions"
+place = "top.va:7"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "Verilog-AMS 2023, clause 5.6.7: a branch cannot have both kinds of contributions" }

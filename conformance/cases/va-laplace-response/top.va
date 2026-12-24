@@ -1,0 +1,10 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical in, low, pair, gnd; ground gnd;
+    analog begin
+        V(in, gnd) <+ ac_stim("ac", 2, 0.5);
+        V(low, gnd) <+ laplace_nd(V(in), '{1}, '{1, 1m});
+        V(pair, gnd) <+ laplace_np(V(in), '{1}, '{-100, 1000, -100, -1000});
+    end
+endmodule

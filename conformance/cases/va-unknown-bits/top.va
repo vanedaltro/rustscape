@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    parameter integer k = 5;
+    integer same, any, bits;
+    analog begin
+        same = k === 5;
+        any = |k;
+        bits = {4'b1010, 2'b01};
+    end
+endmodule

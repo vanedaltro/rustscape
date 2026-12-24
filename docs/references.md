@@ -36,6 +36,9 @@ Public pages also used:
 | [faer](https://codeberg.org/sarah-quinones/faer) | MIT | Linear algebra; sparse performance to be measured |
 | [rumoca](https://github.com/CogniPilot/rumoca) | Apache-2.0 | Closest Rust relative (Modelica); worth studying, possible collaboration |
 | [OpenVAF-Reloaded](https://github.com/OpenVAF/OpenVAF-Reloaded) | GPL-3.0 | Optional external program; never linked or copied |
+| [ngspice](https://ngspice.sourceforge.io/) | BSD, parts under others | Test oracle for Verilog-A; fetched and built by `just validate` |
+| [PSP](https://www.cea.fr/cea-tech/leti/pspsupport) | Own licence: free use, copies and changes with acknowledgement of NXP and CEA-Leti | Compact model for tests; fetched, never stored here |
+| [BSIM4 in Verilog-A](https://github.com/dwarning/VA-Models) | CC BY-NC 4.0 | Compact model for tests, only for those who accept its licence; never stored here |
 | [ModelingToolkit](https://github.com/SciML/ModelingToolkit.jl) | MIT | Ideas on symbolic simplification |
 | [OpenModelica](https://github.com/OpenModelica/OpenModelica) | OSMC-PL | Test oracle only |
 | [FMI 3.0.2](https://fmi-standard.org/) | Open standard | Exchange format |

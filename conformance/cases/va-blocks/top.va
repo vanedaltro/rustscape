@@ -1,0 +1,21 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) integer left, passes, odd;
+    integer k;
+    analog begin : outer
+        left = 0; passes = 0; odd = 0;
+        begin : inner
+            integer local;
+            local = 5;
+            if (local > 4) begin left = local; disable inner; end
+            left = 99;
+        end
+        for (k = 0; k < 10; k = k + 1) begin
+            if (k % 2 == 0) continue;
+            if (k > 6) break;
+            odd = odd + k;
+        end
+        passes = k;
+    end
+endmodule

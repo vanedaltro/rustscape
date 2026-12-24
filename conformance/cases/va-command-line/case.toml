@@ -1,0 +1,20 @@
+description = "Arguments of the command line, of which there are none"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.12"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"found" = "0"
+[reference.origin]
+method = "closed-form"
+derivation = "No argument is given, so none is found"

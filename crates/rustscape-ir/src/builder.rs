@@ -16,6 +16,7 @@ use crate::model::{
     DomainVariable, Equation, Event, FlowEnd, Initial, Library, Node, Operator, OperatorInstance,
     Parameter, ParameterSource, Port, Priority, Target, Trigger, Variable, VariableKind,
 };
+use crate::moment::Operand;
 
 pub(crate) type Built<T> = Result<T, Diagnostic>;
 
@@ -340,6 +341,10 @@ pub struct ComponentBuilder<'a> {
     names: HashMap<String, Origin>,
     /// Which clause or chart assigns a variable.
     writers: HashMap<VariableId, Writer>,
+    /// The first event of the clause that was added last.
+    pub(crate) latest: usize,
+    /// Whether names may have other characters than those of Rust programs.
+    any_names: bool,
     /// The place given by a front end.
     place: Option<Origin>,
 }
@@ -353,6 +358,8 @@ pub struct UnfinishedComponent {
     component: Component,
     names: HashMap<String, Origin>,
     writers: HashMap<VariableId, Writer>,
+    latest: usize,
+    any_names: bool,
     place: Option<Origin>,
 }
 
@@ -360,8 +367,8 @@ impl UnfinishedComponent {
     /// Goes on with the same library, to which more can have been added.
     #[must_use]
     pub fn resume(self, library: &Library) -> ComponentBuilder<'_> {
-        let Self { component, names, writers, place } = self;
-        ComponentBuilder { library, component, names, writers, place }
+        let Self { component, names, writers, latest, any_names, place } = self;
+        ComponentBuilder { library, component, names, writers, latest, any_names, place }
     }
 }
 
@@ -381,7 +388,7 @@ fn names(component: &Component) -> impl Iterator<Item = (&str, &Origin)> {
     parameters.chain(variables).chain(nodes).chain(children)
 }
 
-fn declare(
+pub(crate) fn declare(
     component: &mut Component,
     name: &str,
     unit: Unit,
@@ -488,20 +495,39 @@ fn set_bounds(component: &mut Component, variable: &Expr, (lower, upper): (f64, 
     Ok(())
 }
 
+/// How the cases of an event belong together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Joint {
+    /// There is only one.
+    Clause,
+    /// Only the first that is triggered happens.
+    Cases,
+    /// All that are triggered happen in order.
+    Sequence,
+}
+
 impl<'a> ComponentBuilder<'a> {
     /// Starts a component.
     #[must_use]
     #[track_caller]
     pub fn new(library: &'a Library, name: &str) -> Self {
         let component = Component::new(name, Origin::caller());
-        Self { library, component, names: HashMap::new(), writers: HashMap::new(), place: None }
+        Self {
+            library,
+            component,
+            names: HashMap::new(),
+            writers: HashMap::new(),
+            latest: 0,
+            any_names: false,
+            place: None,
+        }
     }
 
     /// Lets go of the library for a while.
     #[must_use]
     pub fn suspend(self) -> UnfinishedComponent {
-        let Self { library: _, component, names, writers, place } = self;
-        UnfinishedComponent { component, names, writers, place }
+        let Self { library: _, component, names, writers, latest, any_names, place } = self;
+        UnfinishedComponent { component, names, writers, latest, any_names, place }
     }
 
     /// Says where in a model file the parts added from now on were written.
@@ -514,6 +540,14 @@ impl<'a> ComponentBuilder<'a> {
         self.place = Some(origin.clone());
     }
 
+    /// Permits names with any characters but space from now on, for front ends
+    /// whose names look different, such as `x.I(p,n)`. Such a name must not look
+    /// like that of something inside a child. Results leave out names with a
+    /// `#`.
+    pub fn permit_any_names(&mut self) {
+        self.any_names = true;
+    }
+
     #[track_caller]
     pub(crate) fn here(&self) -> Origin {
         // A closure would hide the caller.
@@ -524,9 +558,15 @@ impl<'a> ComponentBuilder<'a> {
     }
 
     /// Checks a new name and reserves it.
-    fn check_new(&mut self, name: &str, origin: &Origin) -> Built<()> {
+    pub(crate) fn check_new(&mut self, name: &str, origin: &Origin) -> Built<()> {
         let existing = self.names.get_key_value(name);
-        check_name(name, origin, existing.map(|(name, at)| (name.as_str(), at)).into_iter())?;
+        let existing = existing.map(|(name, at)| (name.as_str(), at)).into_iter();
+        let strange = |c: char| c.is_whitespace() || c.is_control();
+        if self.any_names && !name.is_empty() && !name.contains(strange) {
+            check_unused(name, origin, existing)?;
+        } else {
+            check_name(name, origin, existing)?;
+        }
         self.names.insert(name.to_owned(), origin.clone());
         Ok(())
     }
@@ -596,7 +636,7 @@ impl<'a> ComponentBuilder<'a> {
         Ok(term.id)
     }
 
-    fn scalar(&self, term: &Term) -> Built<()> {
+    pub(crate) fn scalar(&self, term: &Term) -> Built<()> {
         let shape = self.component.graph.shape(term.id);
         if shape.is_scalar() {
             return Ok(());
@@ -667,6 +707,25 @@ impl<'a> ComponentBuilder<'a> {
         let variable = declare(&mut self.component, name, unit, Shape::SCALAR, kind, origin);
         self.initial(&variable, initial, Priority::High)?;
         Ok(variable)
+    }
+
+    /// Adds a discrete variable that the user did not declare, with a name
+    /// that contains `#` and the initial value zero.
+    pub(crate) fn hidden_discrete(&mut self, name: &str, unit: Unit, origin: &Origin) -> Expr {
+        let zero = self.component.graph.constant(0.0);
+        let kind = VariableKind::Discrete;
+        let variable =
+            declare(&mut self.component, name, unit, Shape::SCALAR, kind, origin.clone());
+        if let Some(variable) = self.component.variables.last_mut() {
+            variable.initial = Some(Initial { value: zero, priority: Priority::High });
+        }
+        variable
+    }
+
+    /// Like [`ComponentBuilder::hidden_discrete`], for a continuous variable.
+    pub(crate) fn hidden_continuous(&mut self, name: &str, unit: Unit, origin: &Origin) -> Expr {
+        let kind = VariableKind::Continuous;
+        declare(&mut self.component, name, unit, Shape::SCALAR, kind, origin.clone())
     }
 
     pub(crate) fn variable_id(&self, expr: &Expr) -> Built<VariableId> {
@@ -981,7 +1040,7 @@ impl<'a> ComponentBuilder<'a> {
     #[track_caller]
     pub fn when(&mut self, condition: impl Into<Expr>, updates: &[(&Expr, Expr)]) -> Built<()> {
         let trigger = Trigger::BecomesTrue(condition.into());
-        self.whole_clause(&[(trigger, updates)], &self.here(), false)
+        self.whole_clause(&[(trigger, updates)], &self.here(), Joint::Clause)
     }
 
     /// Assigns discrete variables at the start of the simulation, once all
@@ -992,7 +1051,7 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails like [`ComponentBuilder::when`].
     #[track_caller]
     pub fn when_started(&mut self, updates: &[(&Expr, Expr)]) -> Built<()> {
-        self.whole_clause(&[(Trigger::Start, updates)], &self.here(), false)
+        self.whole_clause(&[(Trigger::Start, updates)], &self.here(), Joint::Clause)
     }
 
     /// Adds an event clause with several cases. Of the cases that are
@@ -1003,19 +1062,26 @@ impl<'a> ComponentBuilder<'a> {
     /// Fails like [`ComponentBuilder::when`].
     #[track_caller]
     pub fn clause(&mut self, cases: &[Case]) -> Built<()> {
-        self.whole_clause(cases, &self.here(), true)
+        self.whole_clause(cases, &self.here(), Joint::Cases)
     }
 
     /// Adds all cases of a clause or, if one of them is wrong, none.
-    /// `separate` tells that each case has the place of its condition.
-    fn whole_clause(&mut self, cases: &[Case], caller: &Origin, separate: bool) -> Built<()> {
+    pub(crate) fn whole_clause(
+        &mut self,
+        cases: &[Case],
+        caller: &Origin,
+        joint: Joint,
+    ) -> Built<()> {
         let first = self.component.events.len();
+        self.latest = first;
         let mut add = || {
             for (position, (trigger, updates)) in cases.iter().enumerate() {
                 let operands = trigger.operands();
-                let own = operands.first().filter(|_| separate).map(|c| c.origin().clone());
+                let own =
+                    operands.first().filter(|_| joint != Joint::Clause).map(|c| c.origin().clone());
                 let origin = own.unwrap_or_else(|| caller.clone());
-                self.event(trigger, updates, position > 0, origin)?;
+                let joint = if position > 0 { joint } else { Joint::Clause };
+                self.event(trigger, updates, joint, origin)?;
             }
             let events = self.component.events[first..].iter();
             let targets = events.flat_map(|event| event.updates.iter().map(|(id, _)| *id));
@@ -1042,17 +1108,36 @@ impl<'a> ComponentBuilder<'a> {
         &mut self,
         trigger: &Trigger<Expr>,
         updates: &[(&Expr, Expr)],
-        otherwise: bool,
+        joint: Joint,
         origin: Origin,
     ) -> Built<()> {
-        let trigger = trigger.try_map(&mut |condition| {
-            let condition = self.component.lower(self.library, condition)?;
-            self.component.condition(&condition)?;
-            self.component.reject_previous(&condition)?;
-            Ok(condition.id)
+        let mut kinds = trigger.operand_kinds().into_iter();
+        let mut size = None;
+        let trigger = trigger.try_map(&mut |operand| {
+            let term = self.component.lower(self.library, operand)?;
+            self.component.reject_previous(&term)?;
+            let kind = kinds.next().unwrap_or(Operand::Condition);
+            if kind == Operand::Condition {
+                self.component.condition(&term)?;
+                return Ok(term.id);
+            }
+            self.number(operand)?;
+            let (unit, at) = match (kind, &size) {
+                (Operand::Time, _) => (second(), &origin),
+                (Operand::SizeLimit, Some((unit, at))) => (Unit::clone(unit), at),
+                _ => (term.unit.clone(), &origin),
+            };
+            self.component.expect_unit("use in this event", &unit, at, &term)?;
+            if kind == Operand::Size {
+                size = Some((term.unit, term.origin));
+            }
+            Ok(term.id)
         })?;
         let updates = self.updates(updates.iter().map(|(t, v)| (*t, v)), &origin)?;
-        self.component.events.push(Event { trigger, otherwise, updates, origin });
+        let (otherwise, then) = (joint == Joint::Cases, joint == Joint::Sequence);
+        let messages = Vec::new();
+        let event = Event { trigger, otherwise, then, stop: None, updates, messages, origin };
+        self.component.events.push(event);
         Ok(())
     }
 
@@ -1166,6 +1251,23 @@ impl<'a> ComponentBuilder<'a> {
         let id = self.variable_id(output)?;
         self.component.operators.push(OperatorInstance { operator, output: id, origin });
         Ok(())
+    }
+
+    /// A delay whose operands were checked and that is its own maximum.
+    pub(crate) fn unchecked_delay(
+        &mut self,
+        name: &str,
+        input: &Expr,
+        delay: &Expr,
+        origin: Origin,
+    ) -> Built<Expr> {
+        let input = self.number(input)?;
+        let unit = input.unit.clone();
+        let (delay, maximum) = (self.number(delay)?, Some(self.number(delay)?));
+        let output = self.hidden_continuous(name, unit, &origin);
+        let operator = Operator::Delay { input, delay, maximum, history: None };
+        self.add_operator(&operator, &output, origin)?;
+        Ok(output)
     }
 
     /// Checks that limits on the past are known beforehand.
@@ -1464,6 +1566,17 @@ impl<'a> ComponentBuilder<'a> {
         (name, self.library.domain_at(nodes, port.node))
     }
 
+    /// Adds an expression that is used many times, so that it is checked only
+    /// once. The result stands for it in this component.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the expression is not valid.
+    pub fn keep(&mut self, expr: &Expr) -> Built<Expr> {
+        let Term { id, unit, boolean, origin } = self.component.lower(self.library, expr)?;
+        Ok(Expr::new(ExprKind::Kept(id, unit, boolean), origin))
+    }
+
     /// Completes the component.
     ///
     /// # Errors
@@ -1490,6 +1603,12 @@ impl<'a> ComponentBuilder<'a> {
     #[must_use]
     pub fn graph(&self) -> &Graph {
         &self.component.graph
+    }
+
+    /// The expressions, for a front end that adds its own without the checks of
+    /// units and kinds. [`ExprKind::Kept`] makes them usable everywhere else.
+    pub fn graph_mut(&mut self) -> &mut Graph {
+        &mut self.component.graph
     }
 }
 

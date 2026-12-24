@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module resistance(p, n);
+    inout p, n; electrical p, n;
+    (* units = "kOhm" *) parameter real r = 1 from (0:inf);
+    analog V(p, n) <+ 1e3 * r * I(p, n);
+endmodule
+module storage(p, n);
+    inout p, n; electrical p, n;
+    (* units = "F" *) parameter real c = 1u;
+    analog I(p, n) <+ c * ddt(V(p, n));
+endmodule

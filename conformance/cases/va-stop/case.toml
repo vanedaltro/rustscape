@@ -1,0 +1,24 @@
+description = "A pause does not change the result"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.7.2"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[[messages]]
+severity = "note"
+contains = ["$stop"]
+
+[reference]
+kind = "closed-form"
+samples = 4
+[reference.signals]
+"n" = "step(t - 0.25e-3) + step(t - 0.55e-3)"
+[reference.origin]
+method = "closed-form"
+derivation = "The run goes on after the pause, so both timers count"

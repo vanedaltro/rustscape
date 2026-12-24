@@ -1,0 +1,6 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    integer n, k;
+    analog k = $sscanf("5", "%d", n);
+endmodule

@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    integer level;
+    (* desc = "result" *) integer seen;
+    analog begin
+        level = $abstime > 0.5m;
+        $monitor("level %d", level);
+        seen = level;
+    end
+endmodule

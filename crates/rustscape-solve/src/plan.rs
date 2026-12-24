@@ -5,13 +5,14 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::native::{Acceleration, Accelerator};
-use rustscape_compile::{Host, Runtime, SymbolId, SymbolKind, System, simplify};
+use rustscape_compile::{CompiledModel, Host, Runtime, SymbolId, SymbolKind, System, simplify};
 use rustscape_ir::{
     DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Model, Op, UnaryOp,
 };
 
 use crate::constrained::{Constrained, symbols_in, variable};
 use crate::diagnose::largest;
+use crate::limit::{self, LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
 use crate::tape::{Direction, Inputs, Tape};
@@ -79,11 +80,18 @@ pub(crate) struct Plan {
     pub sizes: Vec<f64>,
     /// Which derivative each symbol is.
     pub orders: Vec<i32>,
-    /// Conditions and other values held during a step.
+    /// Conditions and other values held during a step, as expressions of
+    /// [`Plan::graph`].
     pub conditions: Vec<ExprId>,
+    /// The graph of the system with the operands of operators and limits, if
+    /// there are any.
+    extended: Option<Graph>,
+    /// What limits are computed from, in [`Plan::graph`].
+    pub limit_roots: Vec<ExprId>,
     /// Computes the conditions.
     pub watch: Tape,
     pub residual: Tape,
+    limits: Option<Limits>,
     slopes: Tape,
     parts: Vec<Part>,
     pattern: Pattern,
@@ -140,6 +148,35 @@ pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
         pending.extend(graph.op(id).operands());
     }
     found
+}
+
+/// Whatever jumps within quiet parts of the equations.
+pub(crate) fn quiet_conditions(model: &CompiledModel) -> Option<Tape> {
+    let graph = model.graph();
+    let all = graph.reachable(&model.residuals());
+    let quiet: Vec<ExprId> = all.iter().copied().filter(|id| is_quiet(graph, *id)).collect();
+    let mut found: BTreeSet<ExprId> = BTreeSet::new();
+    for id in all {
+        if let Op::Select(condition, ..) = graph.op(id)
+            && is_quiet(graph, *condition)
+        {
+            found.insert(*condition);
+        }
+    }
+    for id in graph.reachable(&quiet) {
+        match graph.op(id) {
+            Op::Select(condition, ..) => {
+                found.insert(*condition);
+            }
+            Op::Unary(UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil, _) => {
+                found.insert(id);
+            }
+            _ => {}
+        }
+    }
+    let roots: Vec<ExprId> = found.into_iter().collect();
+    let (symbols, parameters) = (model.symbol_count(), model.adjustable().len());
+    (!roots.is_empty()).then(|| Tape::new(graph, &roots, symbols, parameters, &[]))
 }
 
 /// Whether held values are still the same. One that is not a number stays so.
@@ -283,14 +320,16 @@ fn influences(system: &System, roots: &[ExprId]) -> Vec<Influence> {
 
 /// What keeps its value during a step. An event must find what it reads as it was
 /// just before, so replaced unknowns that events `read` may not jump by
-/// themselves either.
+/// themselves either. Nor may those with a derivative: the equations may only
+/// contain that, which does not tell of a jump, and states have to follow it.
 fn held(
     graph: &Graph,
     system: &System,
     operands: &[ExprId],
     read: &BTreeSet<usize>,
 ) -> Vec<ExprId> {
-    let seen = system.eliminated().iter().filter(|(id, _)| read.contains(&id.index()));
+    let matters = |id| read.contains(&SymbolId::index(id)) || system.derivative(id).is_some();
+    let seen = system.eliminated().iter().filter(|(id, _)| matters(*id));
     let equations = system.equations().iter().chain(system.constraints());
     let all = equations.chain(operands).chain(seen.map(|(_, definition)| definition));
     conditions(graph, &all.copied().collect::<Vec<_>>())
@@ -308,12 +347,15 @@ impl Plan {
             runtime.delays.iter().flat_map(|d| [d.input, d.delay, d.maximum]).collect();
         // Operands of operators may depend on conditions of replaced unknowns.
         let operands = operands(runtime);
-        let (mut graph, expressed) = if operands.is_empty() {
+        let limits = limit::roots(runtime);
+        let (mut graph, expressed) = if operands.is_empty() && limits.is_empty() {
             (system.graph().clone(), Vec::new())
         } else {
-            system.express(&[&operands[..], &delays[..]].concat())
+            system.express(&[&operands[..], &delays[..], &limits[..]].concat())
         };
         let (operands, delays) = expressed.split_at(operands.len());
+        let (delays, limits) = delays.split_at(delays.len() - limits.len());
+        let extended = (!expressed.is_empty()).then(|| graph.clone());
         let symbols = system.symbol_count();
         let equations = system.equations();
         let held = held(&graph, system, operands, read);
@@ -390,12 +432,15 @@ impl Plan {
             slopes: Tape::new(&graph, &slopes, symbols, parameters, &held),
             parts,
             pattern,
+            limits: Limits::new(&graph, runtime, limits, (symbols, parameters), &held),
             delays: Tape::new(&graph, delays, symbols, parameters, &held),
             eliminated: Tape::new(&graph, &definitions, symbols, parameters, &held),
             eliminated_symbols,
             unknowns,
             influences: influences(system, &inputs),
             conditions: held,
+            extended,
+            limit_roots: limits.to_vec(),
         };
         Ok((plan, Factors { solver, coefficient: None, uses: 0, work: (0, 0), projection }))
     }
@@ -512,6 +557,90 @@ impl Plan {
         }
     }
 
+    /// The graph in which the conditions are expressed. Another copy of the
+    /// graph of the system can use the same numbers for other expressions.
+    pub fn graph(&self) -> &Graph {
+        self.extended.as_ref().unwrap_or_else(|| self.system.graph())
+    }
+
+    /// The part of an iteration that limits of the model allow, unless it is
+    /// the whole.
+    fn allowed(
+        &self,
+        context: &Context,
+        values: &[f64],
+        change: &[f64],
+        (coefficient, offsets): (f64, &[f64]),
+    ) -> Option<f64> {
+        let limits = self.limits.as_ref()?;
+        if !change.iter().all(|change| change.is_finite()) {
+            return None;
+        }
+        let mut proposed = values.to_vec();
+        for (id, change) in self.unknowns.iter().zip(change) {
+            proposed[id.index()] -= change;
+        }
+        self.follow(&mut proposed, coefficient, offsets);
+        let part = limits.part(context, values, &proposed);
+        (part < 1.0).then_some(part)
+    }
+
+    /// Whether a step is no larger than the one that the last digits of the
+    /// values cause, apart from `tolerance` of the weights. No iteration comes
+    /// closer then. A current near zero through a small resistance between large
+    /// voltages is an example.
+    fn is_rounding(
+        &self,
+        context: &Context,
+        (values, change): (&[f64], &[f64]),
+        weights: &impl Fn(usize, f64) -> f64,
+        tolerance: f64,
+        factors: &mut Factors,
+    ) -> bool {
+        let exact = context.run(&self.residual, values);
+        let mut reach = |part| self.reach(context, (values, &exact), part, factors);
+        let (Some(near), Some(far)) = (reach(4.0 * f64::EPSILON), reach(4096.0 * f64::EPSILON))
+        else {
+            return false;
+        };
+        let mut steps = self.unknowns.iter().zip(change).zip(near.iter().zip(&far));
+        steps.all(|((id, change), (near, far))| {
+            // Rounding grows with the change of the values. What does not is a
+            // jump, such as that of a condition whose limit is just reached.
+            let rounding = if *near <= far / 16.0 { *near } else { 0.0 };
+            change.abs() <= tolerance * weights(id.index(), values[id.index()]) + rounding
+        })
+    }
+
+    /// The largest steps that small changes of all values cause, relative to
+    /// their size, or `None` if the equations cannot be evaluated there.
+    fn reach(
+        &self,
+        context: &Context,
+        (values, exact): (&[f64], &[f64]),
+        part: f64,
+        factors: &mut Factors,
+    ) -> Option<Vec<f64>> {
+        let mut reach = vec![0.0_f64; exact.len()];
+        for pattern in 0..4_usize {
+            // Signs without a relation between neighbours.
+            let up = |k: usize| (k.wrapping_mul(0x9e37_79b9) >> (8 + pattern)) & 1 == 0;
+            let moved = values.iter().enumerate();
+            let moved = moved.map(|(k, value)| value * (1.0 + if up(k) { part } else { -part }));
+            let moved: Vec<f64> = moved.collect();
+            let mut error = context.run(&self.residual, &moved);
+            error.iter_mut().zip(exact).for_each(|(error, exact)| *error -= exact);
+            if !error.iter().all(|error| error.is_finite()) {
+                return None;
+            }
+            factors.solver.solve(&mut error);
+            for (reach, error) in reach.iter_mut().zip(&error) {
+                *reach = reach.max(error.abs());
+            }
+        }
+        Some(reach)
+    }
+
     /// Solves for the unknowns by Newton's method. Each state is its offset
     /// plus the coefficient times its derivative. `weights` gives the size of
     /// change that is still acceptable for each unknown.
@@ -533,7 +662,8 @@ impl Plan {
         self.follow(values, coefficient, offsets);
         let mut before = f64::INFINITY;
         let mut change = Vec::new();
-        for iteration in 0..limit {
+        let (mut iteration, mut limited) = (0, 0);
+        while iteration < limit {
             factors.work.0 += 1;
             change = context.run(&self.residual, values);
             if !change.iter().all(|error| error.is_finite()) {
@@ -543,6 +673,19 @@ impl Plan {
                 return Ok(());
             }
             factors.solver.solve(&mut change);
+            if let Some(part) = self.allowed(context, values, &change, (coefficient, offsets)) {
+                limited += 1;
+                if limited > LIMITED {
+                    break;
+                }
+                for (id, change) in self.unknowns.iter().zip(&change) {
+                    values[id.index()] -= part * change;
+                }
+                self.follow(values, coefficient, offsets);
+                self.factor(context, values, coefficient, factors)?;
+                (before, iteration, fresh) = (f64::INFINITY, 0, true);
+                continue;
+            }
             let mut size = 0.0_f64;
             for (id, change) in self.unknowns.iter().zip(&change) {
                 let value = &mut values[id.index()];
@@ -564,11 +707,16 @@ impl Plan {
             if expected <= tolerance || size <= 1e-3 * tolerance {
                 return Ok(());
             }
+            let stuck = iteration >= 2 && fresh && rate > 0.5;
+            if stuck && self.is_rounding(context, (values, &change), &weights, tolerance, factors) {
+                return Ok(());
+            }
             before = size;
             if (iteration == 0 && !fresh) || rate > 0.2 {
                 self.factor(context, values, coefficient, factors)?;
                 fresh = true;
             }
+            iteration += 1;
         }
         let errors = context.run(&self.residual, values);
         let relative = self.unknowns.iter().zip(&change);

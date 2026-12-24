@@ -1,0 +1,13 @@
+description = "Parts of circuit simulators without a module"
+features = ["vams-data-types-natures-disciplines", "vams-analog-subset"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.9", "E"]
+[[messages]]
+severity = "error"
+code = "not-available"
+place = "top.va:5"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/verilog-a.md: they come in a later release" }

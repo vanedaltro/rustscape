@@ -1,0 +1,12 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a, b, c, gnd; ground gnd;
+    parameter real r = 10, l = 1m, c0 = 10u;
+    analog begin
+        V(a, gnd) <+ $abstime > 1u ? 1 : 0;
+        V(a, b) <+ r * I(a, b);
+        V(b, c) <+ l * ddt(I(b, c));
+        I(c, gnd) <+ c0 * ddt(V(c, gnd));
+    end
+endmodule

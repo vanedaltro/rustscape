@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real constant, varying;
+    real x;
+    analog begin
+        x = sin(2000 * $abstime);
+        constant = absdelay(x, 0.2m);
+        varying = absdelay(x, 0.1m + 0.1 * $abstime, 1m);
+    end
+endmodule

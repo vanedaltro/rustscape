@@ -760,6 +760,8 @@ class InputFunction {
 enum class Progress : std::int32_t {
   reached = RUSTSCAPE_PROGRESS_REACHED,
   cancelled = RUSTSCAPE_PROGRESS_CANCELLED,
+  paused = RUSTSCAPE_PROGRESS_PAUSED,
+  finished = RUSTSCAPE_PROGRESS_FINISHED,
 };
 
 /// Stops a run or a study from any thread.

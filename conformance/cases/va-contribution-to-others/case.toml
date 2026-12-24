@@ -1,0 +1,13 @@
+description = "A contribution to a net pair of another instance"
+features = ["vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.6.8"]
+[[messages]]
+severity = "error"
+code = "invalid-target"
+place = "top.va:9"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/language/verilog-a.md: contributions to branches of other instances are missing so far" }

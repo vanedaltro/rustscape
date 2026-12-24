@@ -1,0 +1,15 @@
+component top
+    % A supply that rises within 1 us after 1 ms charges a capacitor
+    components
+        s = foundation.electrical.sources.pulse_voltage(v_high = {5, 'V'}, ...
+            t_delay = {1, 'ms'}, t_width = {1, 's'}, t_period = {2, 's'});
+        r = resistance(r = {3000, 'Ohm'});
+        c = foundation.electrical.elements.capacitor(c = {2, 'uF'});
+        g = foundation.electrical.elements.reference;
+    end
+    connections
+        connect(s.p, r.p);
+        connect(r.n, c.p);
+        connect(s.n, c.n, g.V);
+    end
+end

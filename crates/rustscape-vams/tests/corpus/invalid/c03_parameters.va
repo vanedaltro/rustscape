@@ -1,0 +1,35 @@
+// Clause 3: mistakes in parameters and variables.
+`include "disciplines.vams"
+module parameters(p);
+    inout p;
+    electrical p;
+    parameter real late = early; //~ unknown-name
+    parameter real early = 1;
+    parameter real text = "abc"; //~ type-mismatch
+    parameter string word = 5; //~ type-mismatch
+    parameter integer sized[0:2] = '{1, 2}; //~ wrong-size
+    parameter real scalar = '{1, 2}; //~ type-mismatch
+    parameter real dynamic = V(p); //~ not-constant
+    parameter real upside = 1 from [2:1]; //~ invalid-range
+    parameter real wrong_kind = 1 from [0:"a"]; //~ type-mismatch
+    localparam real fixed = 5;
+    parameter real zero = 1 / 0; //~ invalid-value
+    parameter real root = sqrt(-1); //~ invalid-value
+    aliasparam other = nothing; //~ unknown-parameter
+    aliasparam before = fixed; //~ unknown-parameter
+    parameter real early = 2; //~ duplicate-name
+    real x, x; //~ duplicate-name
+    integer list[0:p]; //~ type-mismatch
+    integer numbers[0:2];
+    real start = x; //~ not-constant
+    real V; 
+    analog begin
+        x = V(p); //~ unknown-function
+        early = 3; //~ invalid-target
+        x = y; //~ unknown-name
+        x = "text"; //~ type-mismatch
+        numbers = 3; //~ wrong-size
+        x = numbers; //~ type-mismatch
+        x = p; //~ type-mismatch
+    end
+endmodule

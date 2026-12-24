@@ -45,6 +45,10 @@ pub(crate) struct Ramp {
     end: f64,
     from: f64,
     to: f64,
+    /// Where the present ramp would have begun without interruptions.
+    origin: f64,
+    /// Whether turning back takes only a part of the time.
+    proportional: bool,
     waiting: VecDeque<Waiting>,
     /// The input when it was last looked at.
     input: f64,
@@ -67,9 +71,22 @@ impl Ramp {
     /// Takes over the steps that are due.
     fn follow(&mut self, time: f64) {
         while let Some(next) = self.waiting.pop_front_if(|next| next.start <= time) {
-            self.from = self.value(time);
-            self.to = next.target;
-            let length = if self.to > self.from { next.rise } else { next.fall };
+            let (from, moving) = (self.value(time), time < self.end);
+            let length = if next.target > from { next.rise } else { next.fall };
+            let part = if self.proportional && moving {
+                // The slope is that of a whole ramp from the last target if it
+                // turns back, or else from the origin of the present one.
+                if (next.target > from) != (self.to > self.from) {
+                    self.origin = self.to;
+                }
+                let part = (next.target - from) / (next.target - self.origin);
+                if part.is_finite() { part.clamp(0.0, 1.0) } else { 0.0 }
+            } else {
+                self.origin = from;
+                1.0
+            };
+            let length = length * part;
+            (self.from, self.to) = (from, next.target);
             (self.start, self.end) = (time, time + length);
         }
     }
@@ -136,7 +153,17 @@ impl Simulator {
         let ramps = runtime.ramps.iter().map(|plan| {
             let value = values[plan.output.index()];
             let waiting = VecDeque::new();
-            Ramp { start: time, end: time, from: value, to: value, waiting, input: value }
+            let proportional = plan.proportional;
+            Ramp {
+                start: time,
+                end: time,
+                from: value,
+                to: value,
+                origin: value,
+                proportional,
+                waiting,
+                input: value,
+            }
         });
         self.state.ramps = ramps.collect();
         let slews = runtime.slews.iter().map(|plan| {
@@ -323,6 +350,22 @@ impl Simulator {
                 continue;
             }
             let level = slew.value(time);
+            // The moment at which the signal meets its input is only known with
+            // a tolerance, so it may have gone a little too far. Without this
+            // it would turn back, and go too far again.
+            let passed = match slew.pace {
+                Pace::Up => input < level,
+                Pace::Down => input > level,
+                Pace::Free | Pace::Held => false,
+            };
+            let past = 2.0 * slew.rate.abs() * self.settings.event_tolerance;
+            let small = if passed { small.max(past) } else { small };
+            let near = (input - level).abs() <= small;
+            if near && slopes.is_empty() && slew.pace != Pace::Held {
+                // Another signal changed at this moment. How this one goes on
+                // was decided while the slopes were known.
+                continue;
+            }
             let pace = if input > level + small {
                 Pace::Up
             } else if input < level - small {

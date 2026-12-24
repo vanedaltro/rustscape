@@ -1,0 +1,25 @@
+`include "disciplines.vams"
+`include "constants.vams"
+nature Level;
+    units = "m"; access = Lev; abstol = 1u; largest = 12.5;
+endnature
+nature Stream;
+    units = "m^3/s"; access = Str; abstol = 1e-9;
+endnature
+nature Fine : Stream;
+    abstol = 1e-12;
+endnature
+discipline water;
+    potential Level;
+    flow Fine;
+    flow.abstol = 1e-13;
+enddiscipline
+module top;
+    water tank, ground_level; ground ground_level;
+    (* desc = "result" *) real largest, fine;
+    analog begin
+        Str(tank, ground_level) <+ 2 * Lev(tank) - 5;
+        largest = tank.potential.largest;
+        fine = tank.flow.abstol / 1e-13;
+    end
+endmodule

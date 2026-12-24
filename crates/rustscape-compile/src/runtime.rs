@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use rustscape_ir::{ExprId, ModeId, Origin, Priority, Table, Trigger};
+use rustscape_ir::{ExprId, Message, ModeId, NoiseKind, Origin, Priority, Stop, Table, Trigger};
 
 use crate::scalar::SymbolId;
 
@@ -35,8 +35,14 @@ pub struct EventPlan {
     pub trigger: Trigger,
     /// Whether it happens only if no earlier event of the same clause does.
     pub otherwise: bool,
+    /// Whether it happens after the event before it and with the values that one leaves.
+    pub then: bool,
+    /// Whether the simulation stops after it.
+    pub stop: Option<Stop>,
     /// Discrete symbols and their new values.
     pub updates: Vec<(SymbolId, ExprId)>,
+    /// What the model writes, computed before the updates.
+    pub messages: Vec<Message>,
     /// Where the event was written.
     pub origin: Origin,
 }
@@ -53,6 +59,11 @@ pub struct IntegralPlan {
     /// Whether it belongs to an integral over a moving window, which starts
     /// from zero however the simulation starts.
     pub moving: bool,
+    /// Whether it starts from `initial` even if everything else starts from
+    /// rest.
+    pub anchored: bool,
+    /// The value after a reset, if it is not `initial`.
+    pub restart: Option<ExprId>,
     /// Where the integral was written.
     pub origin: Origin,
 }
@@ -164,8 +175,69 @@ pub struct RampPlan {
     pub rise: ExprId,
     /// Duration of a falling ramp.
     pub fall: ExprId,
+    /// Whether a ramp that turns back takes only a part of its time.
+    pub proportional: bool,
     /// Where the operator was written.
     pub origin: Origin,
+}
+
+/// A value computed from samples, for small-signal analyses. Events compute it
+/// during a simulation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SamplerPlan {
+    /// The computed value.
+    pub output: SymbolId,
+    /// The sampled value.
+    pub input: ExprId,
+    /// The time between samples in seconds.
+    pub period: ExprId,
+    /// Factors of the input and its past samples, latest first.
+    pub numerator: Vec<ExprId>,
+    /// Factors of the output and its past values, latest first.
+    pub denominator: Vec<ExprId>,
+    /// Where it was written.
+    pub origin: Origin,
+}
+
+/// A source of noise.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoisePlan {
+    /// The input that it drives.
+    pub symbol: SymbolId,
+    /// Name of the component it belongs to. Empty for the model itself.
+    pub owner: String,
+    /// What reports call it. May be empty.
+    pub label: String,
+    /// Its density.
+    pub kind: NoiseKind,
+    /// Where it was written.
+    pub origin: Origin,
+}
+
+/// A sine wave for small-signal analyses.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StimulusPlan {
+    /// The input that it drives.
+    pub symbol: SymbolId,
+    /// The analysis in which it acts, such as `ac`.
+    pub analysis: String,
+    /// Its size.
+    pub magnitude: ExprId,
+    /// Its phase in radians.
+    pub phase: ExprId,
+}
+
+/// A hint on how far a value should move in one iteration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LimitPlan {
+    /// The value.
+    pub argument: ExprId,
+    /// Stands for the proposed value in `limited`.
+    pub proposed: SymbolId,
+    /// Stands for the value before in `limited`.
+    pub before: SymbolId,
+    /// The value to go to instead.
+    pub limited: ExprId,
 }
 
 /// A value that follows another with a limited rate. The equations make
@@ -189,11 +261,25 @@ pub struct SlewPlan {
 }
 
 impl Runtime {
+    fn analog_expressions(&self) -> Vec<ExprId> {
+        let mut list: Vec<ExprId> = self.step_bounds.iter().map(|(bound, _)| *bound).collect();
+        for sampler in &self.samplers {
+            list.extend([sampler.input, sampler.period]);
+            list.extend(sampler.numerator.iter().chain(&sampler.denominator));
+        }
+        list.extend(self.noises.iter().flat_map(|noise| noise.kind.operands()));
+        list.extend(self.stimuli.iter().flat_map(|s| [s.magnitude, s.phase]));
+        list.extend(self.limits.iter().flat_map(|limit| [limit.argument, limit.limited]));
+        list
+    }
+
     /// Every expression.
-    pub(crate) fn expressions(&self) -> Vec<ExprId> {
+    #[must_use]
+    pub fn expressions(&self) -> Vec<ExprId> {
         let events = self.events.iter().flat_map(|event| {
             let trigger = event.trigger.operands().into_iter().copied();
-            trigger.chain(event.updates.iter().map(|(_, value)| *value))
+            let messages = event.messages.iter().flat_map(Message::operands).copied();
+            trigger.chain(event.updates.iter().map(|(_, value)| *value)).chain(messages)
         });
         let charts = self.charts.iter().flat_map(|chart| {
             let entry = chart.entry.iter().flatten().map(|(_, value)| *value);
@@ -205,7 +291,9 @@ impl Runtime {
             .flat_map(|d| vec![d.input, d.delay, d.maximum])
             .chain(self.ramps.iter().flat_map(|r| vec![r.input, r.delay, r.rise, r.fall]))
             .chain(self.slews.iter().flat_map(|s| vec![s.input, s.rise, s.fall]));
-        let integrals = self.integrals.iter().flat_map(|i| i.reset.into_iter().chain([i.initial]));
+        let integrals = (self.integrals.iter())
+            .flat_map(|i| i.reset.into_iter().chain([i.initial]).chain(i.restart));
+        let analog = self.analog_expressions();
         let start = self.initial_equations.iter().map(|(residual, _)| *residual);
         let checks = self.checks.iter().flat_map(|check| {
             let point = match &check.subject {
@@ -214,7 +302,14 @@ impl Runtime {
             };
             point.iter().copied().chain([check.condition])
         });
-        events.chain(charts).chain(integrals).chain(past).chain(start).chain(checks).collect()
+        events
+            .chain(charts)
+            .chain(analog)
+            .chain(integrals)
+            .chain(past)
+            .chain(start)
+            .chain(checks)
+            .collect()
     }
 }
 
@@ -241,6 +336,18 @@ pub struct Runtime {
     pub ramps: Vec<RampPlan>,
     /// Values with a limited rate of change.
     pub slews: Vec<SlewPlan>,
+    /// Values computed from samples.
+    pub samplers: Vec<SamplerPlan>,
+    /// Symbols that hold the code of the present [`Phase`](rustscape_ir::Phase).
+    pub phases: Vec<SymbolId>,
+    /// Upper limits of the next step in seconds.
+    pub step_bounds: Vec<(ExprId, Origin)>,
+    /// Sources of noise.
+    pub noises: Vec<NoisePlan>,
+    /// Sources that act only in small-signal analyses.
+    pub stimuli: Vec<StimulusPlan>,
+    /// Hints for the search of a solution.
+    pub limits: Vec<LimitPlan>,
     /// The symbol that receives the value of each input.
     pub inputs: BTreeMap<String, SymbolId>,
     /// Where the typical size of each model variable comes from.

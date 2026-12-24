@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use rustscape_conformance::engine::{RustModels, TextModels};
+use rustscape_conformance::clauses;
+use rustscape_conformance::engine::{RustModels, TextModels, VerilogModels};
 use rustscape_conformance::manifest::{Case, Manifest};
 use rustscape_conformance::report::{Report, Status, describe};
 use rustscape_conformance::suite::{
@@ -78,7 +79,8 @@ fn published_suite_passes_and_covers_the_language() {
     let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance");
     let features = load_features(&suite.join("features.toml")).unwrap();
     let cases = load_cases(&suite.join("cases"), &features).unwrap();
-    let report = Report::new("test", &features, run_cases(&cases, &[&RustModels, &TextModels]));
+    let results = run_cases(&cases, &[&RustModels, &TextModels, &VerilogModels]);
+    let report = Report::new("test", &features, results);
     let failures: Vec<String> = report
         .failures()
         .map(|case| format!("{}: {}", case.name, describe(&case.outcome)))
@@ -98,6 +100,21 @@ fn published_suite_passes_and_covers_the_language() {
         rows.map(|row| row.split('|').nth(1).unwrap().trim().replace('`', "")).collect();
     let titles: Vec<&str> = language.iter().map(|feature| feature.title.as_str()).collect();
     assert_eq!(titles, rows);
+}
+
+/// A case that fails is found by the test above, so one that exists is proof.
+#[test]
+fn the_coverage_of_the_manual_is_shown_by_cases_and_published() {
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance");
+    let features = load_features(&suite.join("features.toml")).unwrap();
+    let cases = load_cases(&suite.join("cases"), &features).unwrap();
+    let list = clauses::load(&suite.join("verilog-a.toml")).unwrap();
+    let problems = clauses::problems(&list, &cases);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let page = std::fs::read_to_string(suite.join("../docs/language/verilog-a.md")).unwrap();
+    let page = page.replace("\r\n", "\n");
+    let current = clauses::placed(&page, &clauses::table(&list, &cases)).unwrap();
+    assert!(page == current, "the table is not current; run `just coverage`");
 }
 
 #[test]

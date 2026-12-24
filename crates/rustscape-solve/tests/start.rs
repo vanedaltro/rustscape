@@ -4,7 +4,7 @@
 mod common;
 
 use common::{close, compiled, simulator, single, text};
-use rustscape_ir::{Expr, Model, Priority, UnaryOp};
+use rustscape_ir::{BinaryOp, Expr, Model, Priority, UnaryOp};
 use rustscape_solve::{Sampling, Settings, Simulator, Start};
 
 fn volts(value: f64) -> Expr {
@@ -308,4 +308,25 @@ fn a_saved_speed_is_used_although_the_state_is_a_derivative() {
     other.start(&Start::From(point)).unwrap();
     close(other.value("v").unwrap(), speed, 1e-9);
     close(other.value("x").unwrap(), run.value("x").unwrap(), 1e-9);
+}
+
+/// The solution of `x + x^3 / 10 = 0.1` lies behind a change of sign of `x`,
+/// where the outputs jump.
+#[test]
+fn outputs_do_not_hinder_the_search() {
+    let model = single(|c| {
+        let x = c.variable("x", "1")?;
+        c.initial(&x, -30.0, Priority::None)?;
+        c.equation(x.pow(3.0) / 10.0 + &x, 0.1)?;
+        let sign = c.variable("sign", "1")?;
+        c.equation(&sign, x.combine(BinaryOp::Greater, 0.0).quiet().select(1.0, -1.0))?;
+        let gain = c.variable("gain", "1")?;
+        c.equation(&gain, 1e9 * &sign / (&x + 1e-3))
+    });
+    let run = started(&model);
+    let x = run.value("x").unwrap();
+    close(x.powi(3) / 10.0 + x, 0.1, 1e-12);
+    assert!(x > 0.0);
+    close(run.value("sign").unwrap(), 1.0, 0.0);
+    close(run.value("gain").unwrap() / (1e9 / (x + 1e-3)), 1.0, 1e-9);
 }

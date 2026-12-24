@@ -8,16 +8,25 @@ use rustscape::session::Project;
 use crate::{Outcome, refuse};
 
 /// The paths of a command, or the current directory. Each must be something that
-/// a project can have.
+/// a project in Scape can have.
 pub fn roots(given: &[OsString]) -> Outcome<Vec<PathBuf>> {
     let paths: Vec<PathBuf> = match given {
         [] => vec![PathBuf::from(".")],
         _ => given.iter().map(PathBuf::from).collect(),
     };
     for path in &paths {
+        if is_verilog(path) {
+            let shown = path.display();
+            return refuse(format!("`{shown}` is not a model file in Scape, but in Verilog-A"));
+        }
         Project::open(path)?;
     }
     Ok(paths)
+}
+
+/// Whether a file is a program in Verilog-A, which includes what it needs.
+pub fn is_verilog(path: &Path) -> bool {
+    path.extension().is_some_and(|ending| ending == "va")
 }
 
 /// The model files among some paths, in the order of their names. Files in

@@ -8,7 +8,7 @@ use std::fmt::Debug;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rustscape_ir::{BinaryOp, Diagnostic, HostId, Partial, Table, UnaryOp};
+use rustscape_ir::{BinaryOp, Diagnostic, Draw, HostId, Partial, Table, UnaryOp};
 
 use crate::scalar::Host;
 
@@ -45,6 +45,8 @@ pub enum Step {
     Lookup(u32, Partial, Vec<Operand>),
     /// Whether a point lies within the data of a table.
     Inside(u32, Vec<Operand>),
+    /// A random number or the next seed, from a seed and the arguments.
+    Draw(Draw, Vec<Operand>),
 }
 
 /// A program without branches or loops. It reads lists of given numbers, and

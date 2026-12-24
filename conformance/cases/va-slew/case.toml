@@ -1,0 +1,21 @@
+description = "A limited rate of change"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.5.9"]
+[stimulus]
+stop_time = 0.002
+
+[tolerance]
+absolute = 2e-06
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 14
+[reference.signals]
+"out" = "min(1000*max(t - 0.1e-3, 0), 1) * (1 - step(t - 1.3e-3)) + step(t - 1.3e-3)*max(1 - 4000*(t - 1.3e-3), 0)"
+"free" = "2*t"
+[reference.origin]
+method = "closed-form"
+derivation = "Up with 1000 per second, down with 4000 per second"

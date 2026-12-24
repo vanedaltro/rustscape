@@ -1,0 +1,10 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    (* desc = "result" *) real transient, other, level;
+    analog begin
+        transient = analysis("tran") ? 1 : 0;
+        other = analysis("ac", "noise") ? 1 : 0;
+        if (analysis("tran", "dc")) level = 5; else level = 6;
+    end
+endmodule

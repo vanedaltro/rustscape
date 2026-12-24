@@ -1,0 +1,23 @@
+`include "disciplines.vams"
+`include "constants.vams"
+`default_discipline electrical
+module part(p, n);
+    inout p, n;
+    electrical p, n;
+    branch (p, n) body, extra;
+    analog begin
+        I(body) <+ V(body) / 100;
+        I(extra) <+ V(extra) / 300;
+    end
+endmodule
+module top;
+    electrical a, gnd; ground gnd;
+    electrical upper = 0.9, lower = -0.9;
+    part first(a, joined);
+    part second(joined, gnd);
+    analog begin
+        V(a, gnd) <+ 8;
+        I(upper) <+ V(upper) * (V(upper) * V(upper) - 1);
+        I(lower) <+ V(lower) * (V(lower) * V(lower) - 1);
+    end
+endmodule

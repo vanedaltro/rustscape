@@ -1,0 +1,15 @@
+// Clause 2: numbers without a value.
+`include "disciplines.vams"
+module values(p);
+    inout p;
+    electrical p;
+    integer k;
+    real x;
+    analog begin
+        k = 4'b012; //~ invalid-value
+        k = 8'd9A; //~ invalid-value
+        k = 99999999999; //~ invalid-value
+        k = 4'bx01z; //~ needs-mixed-signal
+        x = 1e999; //~ invalid-value
+    end
+endmodule

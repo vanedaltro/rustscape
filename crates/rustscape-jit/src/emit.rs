@@ -270,7 +270,11 @@ impl Writer<'_> {
                 let (a, b) = (self.number(*a), self.number(*b));
                 Known { number: Some(self.cursor.ins().select(c, a, b)), truth: None }
             }
-            Step::Call(..) | Step::CallDifference(..) | Step::Lookup(..) | Step::Inside(..) => {
+            Step::Call(..)
+            | Step::CallDifference(..)
+            | Step::Lookup(..)
+            | Step::Inside(..)
+            | Step::Draw(..) => {
                 unreachable!("the schedule keeps these out of native code")
             }
         }

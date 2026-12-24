@@ -313,9 +313,10 @@ The [architecture](docs/architecture.md) has the full picture, and the [conforma
 
 ## What comes next
 
+[Verilog-A](docs/language/verilog-a.md) works now: compact models of transistors, noise, and modules mixed with Scape in one circuit. The [tutorial](docs/tutorial/verilog-a.md) shows how.
+
 In development now:
 
-- **Verilog-A**, for compact models of transistors, mixed with Scape in one circuit
 - **Fluids**: liquids, gases, moist air, and fluids that boil and condense
 - **Exchange**: FMI units for other tools, and SPICE netlists
 

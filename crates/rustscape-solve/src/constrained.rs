@@ -7,6 +7,7 @@ use rustscape_ir::{
 };
 
 use crate::diagnose::largest;
+use crate::limit::{LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::plan::Context;
 use crate::tape::Tape;
@@ -55,6 +56,8 @@ pub(crate) struct Constrained {
     entries: Vec<Entry>,
     solver: Option<Box<dyn LinearSolver>>,
     rows: usize,
+    /// How far a step may go, if the model has a say in it.
+    pub limits: Option<Limits>,
 }
 
 /// How to weigh a step.
@@ -116,6 +119,7 @@ impl Constrained {
             // The diagonal is always present, so the pattern is regular.
             solver: solver(Pattern::new(&shape)).ok(),
             rows,
+            limits: None,
         })
     }
 
@@ -217,7 +221,8 @@ impl Constrained {
         }
         let mut multipliers = vec![0.0; self.rows];
         let mut errors = self.errors(context, values, shift).ok_or(Stuck(Vec::new()))?;
-        for _ in 0..ITERATIONS {
+        let (mut iterations, mut limited) = (0, 0);
+        while iterations < ITERATIONS && limited < LIMITED {
             let pace = Pace::Newton(goals);
             let Some((step, factors)) =
                 self.direction(context, values, &errors, &mut multipliers, &pace)
@@ -230,7 +235,15 @@ impl Constrained {
             };
             let limit = TOLERANCE * self.extent(values);
             let before = size(&errors);
-            let mut part = 1.0;
+            let mut part = self.limits.as_ref().map_or(1.0, |limits| {
+                limits.part(context, values, &self.moved(values, &step, 1.0, bounds))
+            });
+            // Shortened iterations are counted apart.
+            if part < 1.0 {
+                limited += 1;
+            } else {
+                iterations += 1;
+            }
             let (moved, after) = loop {
                 let moved = self.moved(values, &step, part, bounds);
                 if let Some(after) = self.errors(context, &moved, shift)

@@ -1,0 +1,23 @@
+description = "Conditions and cases, with several labels and a default"
+features = ["vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.8.1", "5.8.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"nested" = "3"
+"listed" = "2"
+"usual" = "9"
+"real_case" = "2"
+[reference.origin]
+method = "closed-form"
+derivation = "The first label that is equal counts"

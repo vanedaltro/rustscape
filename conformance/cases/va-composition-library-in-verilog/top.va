@@ -1,0 +1,8 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical in, out, gnd; ground gnd;
+    \foundation.electrical.sources.pulse_voltage #(.v_high(5), .t_delay(1m), .t_width(1), .t_period(2)) s(.p(in), .n(gnd));
+    \foundation.electrical.elements.resistor #(.R(3k)) r(.p(in), .n(out));
+    \foundation.electrical.elements.capacitor #(.c(2u)) c(.p(out), .n(gnd));
+endmodule

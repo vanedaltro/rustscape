@@ -10,8 +10,8 @@ use proptest::prelude::*;
 use rustscape_compile::native::{Accelerator, Listing, Operand, Step};
 use rustscape_compile::{CompiledModel, Options, compile};
 use rustscape_ir::{
-    BinaryOp, ComponentBuilder, Expr, Extrapolation, HostError, HostId, Interpolation, Library,
-    Number, Partial, Priority, Table, UnaryOp,
+    BinaryOp, ComponentBuilder, Draw, Expr, Extrapolation, HostError, HostId, Interpolation, Law,
+    Library, Number, Partial, Priority, Table, UnaryOp,
 };
 use rustscape_jit::Jit;
 use rustscape_lang::model::Project;
@@ -89,6 +89,7 @@ fn reference(step: &Step, tables: &[Table], get: impl Fn(&Operand) -> f64) -> f6
         }
         Step::Inside(table, point) => f64::from(tables[*table as usize].contains(&all(point))),
         Step::Call(id, list) => host(*id, &all(list)),
+        Step::Draw(draw, list) => draw.evaluate(&all(list)),
         Step::CallDifference(..) => panic!("not used here"),
     }
 }
@@ -114,6 +115,10 @@ fn steps(raw: &[Raw]) -> Vec<Step> {
             10 | 11 => Step::Select(a, b, c),
             12 => Step::Lookup(0, Partial([u8::from(which % 2 == 1), 0, 0, 0]), vec![a]),
             13 => Step::Inside(0, vec![a]),
+            14 => {
+                let draw = Draw { law: Law::Uniform, seed: which % 2 == 1 };
+                Step::Draw(draw, vec![a, b, c])
+            }
             _ => Step::Call(HostId::from_index(k % 3), vec![a, b, c]),
         }
     };

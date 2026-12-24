@@ -1,9 +1,9 @@
 //! Model files that belong together.
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
-use rustscape_ir::{Diagnostic, Model, Origin, Severity};
+use rustscape_ir::{ComponentId, Diagnostic, Guest, Model, Order, Origin, Severity};
 
 use super::elaborate::DEPTH_LIMIT;
 use super::index::{self, Index};
@@ -27,6 +27,7 @@ const STEP_SIZE: usize = 128 * 1024;
 pub struct Project {
     roots: Vec<PathBuf>,
     texts: Vec<(String, String)>,
+    guests: Vec<Arc<dyn Guest>>,
     index: OnceLock<Index>,
 }
 
@@ -55,8 +56,18 @@ impl Project {
         self
     }
 
+    /// Adds components that are written in another language, such as the
+    /// `Modules` of `rustscape_vams`. Their names are at the root. Components
+    /// of both languages can contain each other.
+    #[must_use]
+    pub fn foreign(mut self, components: impl Guest + 'static) -> Self {
+        self.guests.push(Arc::new(components));
+        self.index = OnceLock::new();
+        self
+    }
+
     fn index(&self) -> &Index {
-        self.index.get_or_init(|| Index::new(&self.roots, &self.texts))
+        self.index.get_or_init(|| Index::new(&self.roots, &self.texts, &self.guests))
     }
 
     /// The qualified names of all components that can be built, in
@@ -100,7 +111,7 @@ impl Project {
             session.checking = true;
             session.reports.extend(index.problems.iter().cloned());
             for (file, source) in index.files.iter().enumerate() {
-                if source.builtin {
+                if source.builtin || source.outer.is_some() {
                     continue;
                 }
                 let Ok((_, definition)) = session.definition(file) else { continue };
@@ -116,11 +127,16 @@ impl Project {
             }
             // Now it is known which functions have been used.
             for (file, source) in index.files.iter().enumerate() {
-                if !source.builtin {
+                if !source.builtin && source.outer.is_none() {
                     session.check_items(file);
                 }
             }
             session.reports.extend(index.cyclic_imports());
+            for guest in &index.guests {
+                for message in guest.check(&mut session) {
+                    session.report(message);
+                }
+            }
             session.reports.into_list()
         });
         sorted(found)
@@ -135,6 +151,9 @@ impl Project {
     /// `high`, `low` or `none`. Members of parts have the names of the parts in
     /// front, as in `gear.motor.R`; `cell(2).R` is about one element of an array
     /// and `cell.R` about all.
+    ///
+    /// Values for a component in another language, and for the parts of one,
+    /// are written as in that language.
     ///
     /// Warnings are part of the result.
     ///
@@ -177,6 +196,17 @@ impl Project {
 
 fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> Outcome<Model> {
     let file = find(session, name)?;
+    if session.index.files[file].outer.is_some() {
+        let overrides = overrides.iter().map(|(name, text)| ((*name).into(), (*text).into()));
+        let overrides = overrides.collect();
+        let order = Order { name: name.to_owned(), overrides, whole: true, ..Order::default() };
+        session.stack.push(file);
+        let made = session.made(file, &order)?;
+        if session.reports.has_errors() {
+            return Err(Reported);
+        }
+        return flat(session, made.component);
+    }
     let (source, definition) = session.definition(file)?;
     if !matches!(definition, Definition::Component(_)) {
         let message = format!("`{name}` is {}, not a component", index::kind(definition));
@@ -197,7 +227,11 @@ fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> O
         // Such as a wrong import, which may have further consequences.
         return Err(Reported);
     }
-    let model = session.library.flatten(compiled.id);
+    flat(session, compiled.id)
+}
+
+fn flat(session: &mut Session<'_>, component: ComponentId) -> Outcome<Model> {
+    let model = session.library.flatten(component);
     model.map_err(|errors| {
         for error in errors {
             session.report(error);
@@ -216,10 +250,7 @@ fn find(session: &mut Session<'_>, name: &str) -> Outcome<usize> {
             let message = format!("`{name}` is defined in several files");
             let error = Diagnostic::error("ambiguous-name", message);
             files.iter().fold(error, |error, file| {
-                let source = &index.files[*file];
-                let span =
-                    source.ast.definition.as_ref().map_or(source.ast.span, |d| d.name().span);
-                error.at(&source.parse.origin(span), "defined here")
+                error.at(&index.files[*file].defined_at(), "defined here")
             })
         }
         None => {

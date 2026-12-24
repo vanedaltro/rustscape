@@ -1,6 +1,6 @@
 # Features whose status is published. Keep in step with docs/compatibility.md.
 # `refused = true` marks what is not planned: its cases prove that an error
-# says so.
+# says so. `missing` says what is known to be missing from the others.
 
 [[feature]]
 id = "component-and-domain-files-namespaces-imports"
@@ -244,21 +244,25 @@ title = "Lexical rules, compiler directives (clause 2, 10)"
 id = "vams-data-types-natures-disciplines"
 area = "Verilog-AMS 2023"
 title = "Data types, natures, disciplines (clause 3)"
+missing = "nets with real values, disciplines of primitives"
 
 [[feature]]
 id = "vams-expressions-analog-operators-noise-sources"
 area = "Verilog-AMS 2023"
 title = "Expressions, analog operators, noise sources (clause 4)"
+missing = "operators on unknown bits, reduction and joining of bits"
 
 [[feature]]
 id = "vams-analog-behaviour"
 area = "Verilog-AMS 2023"
 title = "Analog behaviour (clause 5)"
+missing = "contributions to other instances, digital events"
 
 [[feature]]
 id = "vams-hierarchy-paramsets-generate"
 area = "Verilog-AMS 2023"
 title = "Hierarchy, paramsets, generate (clause 6)"
+missing = "ports with real values, connect modules"
 
 [[feature]]
 id = "vams-mixed-signal-connect-modules"
@@ -269,11 +273,13 @@ title = "Mixed signal, connect modules (clause 7)"
 id = "vams-scheduling"
 area = "Verilog-AMS 2023"
 title = "Scheduling (clause 8)"
+missing = "mixed signals"
 
 [[feature]]
 id = "vams-system-tasks"
 area = "Verilog-AMS 2023"
 title = "System tasks (clause 9)"
+missing = "files, digital tasks, aliases of nodes"
 
 [[feature]]
 id = "vams-analog-subset"

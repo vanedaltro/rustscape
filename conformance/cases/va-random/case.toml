@@ -1,0 +1,24 @@
+description = "Random numbers stay in their range and follow their law"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.13.1", "9.13.2", "9.13.3"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"low" = "1"
+"high" = "3"
+"mean_fits" = "1"
+"whole" = "1"
+"signs" = "3"
+[reference.origin]
+method = "closed-form"
+derivation = "Each of three numbers is missing among 400 with a probability of (2/3)^400; both signs of 32-bit numbers appear just as surely; the mean has a standard deviation of 0.05"

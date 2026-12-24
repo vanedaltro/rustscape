@@ -1,0 +1,48 @@
+// Clause 4: operators with a memory, noise and small signals.
+`include "disciplines.vams"
+module operators(p, n, y);
+    inout p, n;
+    output y;
+    electrical p, n, y;
+    parameter real c = 1p;
+    parameter real num[0:1] = '{1.0, 2.0};
+    parameter real den[0:2] = '{1.0, 1u, 1p};
+    parameter integer fast = 1;
+    real a, b, d, x, vector[0:1];
+    analog begin
+        a = ddt(c * V(p, n)) + ddt(V(p, n), 1n) + ddt(V(p), p.potential.abstol);
+        a = a + idt(V(p, n)) + idt(V(p), 0.5) + idt(V(p), 0, V(n) > 1) + idt(V(p), 0, 0, Voltage);
+        a = a + idtmod(V(p), 0, 1, -0.5) + absdelay(V(p), 1n) + absdelay(V(p), V(n), 2n);
+        b = transition(V(p) > 0.5) + transition(fast, 0, 1n, 2n) + transition(a, 1n, 1n, 1n, 1p);
+        b = b + slew(V(p)) + slew(V(p), 1e6) + slew(V(p), 1e6, -1e6) + limexp(V(p));
+        b = b + last_crossing(V(p) - 1, 1) + last_crossing(V(p));
+        d = laplace_nd(V(p), num, den) + laplace_zp(V(p), , '{-1, 0}) + laplace_np(V(p), '{1}, '{-1, 0}, 1u);
+        d = d + laplace_zd(V(p), '{0, 0}, den[0:1]) + zi_nd(V(p), num, den, 1n)
+            + zi_zp(V(p), '{0, 0}, '{0.5, 0}, 1n, 0) + zi_np(V(p), '{1}, '{0.5, 0}, 1n, 0, 1u)
+            + zi_zd(V(p), , '{2{1}}, 1n);
+        if (fast) V(y) <+ ddt(V(p));
+        else V(y) <+ transition(d);
+        if (analysis("ac", "noise")) V(y) <+ ddt(V(n));
+        if (analysis("ic")) V(y) <+ 1;
+        else V(y) <+ idt(V(n), 0) + state(1);
+        case (fast)
+            0: a = ddt(V(p));
+            1, 2: a = idt(V(p));
+            default ;
+        endcase
+        x = V(p) > 1 && ddt(V(p)) > 0;
+        d = d + laplace_nd(V(p), vector, '{1});
+        a = fast > 2 ? ddt(V(p)) : 0;
+        I(p, n) <+ a + b + ac_stim() + ac_stim("ac", 1, 0.5);
+        I(p, n) <+ white_noise(4 * 1.38e-23 * 300) + white_noise(1e-20, "thermal")
+            + flicker_noise(1e-15, 1.2, "flicker");
+        I(p) <+ noise_table('{1, 1e-20, 1k, 1e-22}, "table") + noise_table("noise.tbl")
+            + noise_table_log(den[0:1]);
+        I(n) <+ ddx(V(p, n) * V(p), V(p)) + ddx(I(p, n) * 2, I(p, n));
+    end
+    analog function real state;
+        input a;
+        real a;
+        state = analysis("static") ? a : 0;
+    endfunction
+endmodule

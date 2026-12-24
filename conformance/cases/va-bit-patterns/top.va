@@ -1,0 +1,11 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    real x;
+    analog begin
+        x = $bitstoreal(5);
+        x = $time;
+        x = $realtime;
+        $printtimescale;
+    end
+endmodule

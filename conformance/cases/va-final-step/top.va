@@ -1,0 +1,18 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part;
+    analog @(initial_step) $strobe("%m");
+endmodule
+module top;
+    electrical a, gnd; ground gnd;
+    part p1();
+    analog begin
+        V(a, gnd) <+ 1.5;
+        @(initial_step) begin
+            $display("%d|%0d|%4d|%h|%o|%b|%c", 7, 7, 7, 255, 8, 5, 65);
+            $strobe("%g %.3f %e %r", 0.5, 2.0 / 3, 1500.0, 2.5k);
+            $write("%s\t%s%%\n", "text", "more");
+        end
+        @(final_step) $strobe("end %g", V(a));
+    end
+endmodule

@@ -1,0 +1,21 @@
+description = "Several analog blocks run in their order; variables of the start"
+features = ["vams-analog-behaviour", "vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.2", "5.2.1", "6.9.1", "5.7"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"first" = "7"
+"second" = "70"
+[reference.origin]
+method = "closed-form"
+derivation = "The initial block runs before all others, which are joined from top to bottom"

@@ -1,0 +1,26 @@
+description = "Operators on whole numbers, comparisons and their order"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.2.2", "4.2.5", "4.2.7", "4.2.8", "4.2.9", "4.2.11", "4.2.12"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"order" = "15"
+"compare" = "1011"
+"logic" = "1"
+"bits" = "32474"
+"shift" = "240"
+"choice" = "2"
+"left" = "89"
+[reference.origin]
+method = "closed-form"
+derivation = "Worked out by hand: 5 is 101 binary, ~5 is -6, and 5 ^~ 1 is -5"

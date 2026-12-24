@@ -1,0 +1,23 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    integer seed = 3, other = 5, k, k2, m;
+    real x;
+    (* desc = "result" *) integer low, high, mean_fits, whole, signs;
+    analog begin
+        @(initial_step) begin
+            low = 9; x = 0;
+            for (k = 0; k < 400; k = k + 1) begin
+                m = $dist_uniform(seed, 1, 3);
+                low = min(low, m); high = max(high, m);
+                x = x + $rdist_normal(seed, 5, 1) / 400;
+                m = $random(seed);
+                if (m < 0) whole = 1;
+                k2 = $arandom(other);
+                if (k2 < 0) signs = signs | 1; else signs = signs | 2;
+            end
+            // Ten standard deviations of the mean of 400 numbers.
+            mean_fits = abs(x - 5) < 0.5;
+        end
+    end
+endmodule

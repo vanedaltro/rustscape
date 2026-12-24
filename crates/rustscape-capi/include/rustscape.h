@@ -824,7 +824,11 @@ enum {
   /** It reached the time. */
   RUSTSCAPE_PROGRESS_REACHED = 0,
   /** It was cancelled before. It can go on. */
-  RUSTSCAPE_PROGRESS_CANCELLED = 1
+  RUSTSCAPE_PROGRESS_CANCELLED = 1,
+  /** The model paused it, as `$stop` in Verilog-A does. It can go on. */
+  RUSTSCAPE_PROGRESS_PAUSED = 2,
+  /** The model ended it, as `$finish` in Verilog-A does. It goes no further. */
+  RUSTSCAPE_PROGRESS_FINISHED = 3
 };
 
 /** Sets an input or an adjustable parameter from the present time on. */

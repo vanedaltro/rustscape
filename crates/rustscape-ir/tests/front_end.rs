@@ -275,3 +275,38 @@ fn operators_and_charts_can_use_declared_variables() {
     assert_eq!((component.operators.len(), component.charts.len()), (1, 1));
     assert_eq!(component.variables[component.charts[0].active.index()].name, "held");
 }
+
+#[test]
+fn names_may_look_different_if_a_front_end_asks() {
+    let library = Library::new();
+    let mut c = ComponentBuilder::new(&library, "Circuit");
+    assert_eq!(c.variable("I(p,n)", "A").unwrap_err().code.as_deref(), Some("invalid-name"));
+    c.permit_any_names();
+    c.variable("I(p,n)", "A").unwrap();
+    c.variable("I(p,n)#sum", "A").unwrap();
+    assert_eq!(c.variable("I(p,n)", "A").unwrap_err().code.as_deref(), Some("duplicate-name"));
+    for name in ["", "I(p, n)", "a\tb"] {
+        assert_eq!(c.variable(name, "A").unwrap_err().code.as_deref(), Some("invalid-name"));
+    }
+}
+
+#[test]
+fn a_partial_derivative_holds_everything_else() {
+    let library = Library::new();
+    let mut c = ComponentBuilder::new(&library, "Slope");
+    let (x, y) = (c.variable("x", "V").unwrap(), c.variable("y", "V").unwrap());
+    let z = c.variable("z", "V^2").unwrap();
+    // Of x^2 y + dx/dt s y V by x: 2 x y.
+    let whole = &x * &x * &y + x.der() * Expr::quantity(1.0, "V*s") * &y;
+    let kept = c.keep(&whole).unwrap();
+    c.equation(&z, kept.partial(&x)).unwrap();
+    let error = c.keep(&whole.partial(&(&x * 2.0))).unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("not-a-variable"));
+    let component = c.finish().unwrap();
+    let mut library = library;
+    let id = library.add(component);
+    let model = library.flatten(id).unwrap();
+    let values = Values::new(&model, &[("x", 3.0), ("y", 5.0), ("z", 1.0)], &[("x", 7.0)]);
+    let residual: f64 = model.graph.evaluate(model.equations[0].residual, &values);
+    assert_eq!(residual.abs(), 29.0);
+}

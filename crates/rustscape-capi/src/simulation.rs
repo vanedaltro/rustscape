@@ -141,9 +141,13 @@ pub enum rustscape_progress {
     Reached = 0,
     /// It was cancelled before. It can go on.
     Cancelled = 1,
+    /// The model paused it, as `$stop` in Verilog-A does. It can go on.
+    Paused = 2,
+    /// The model ended it, as `$finish` in Verilog-A does. It goes no further.
+    Finished = 3,
 }
 
-/// Runs something and tells whether it was cancelled.
+/// Runs something and tells how far it went.
 fn advance(
     simulation: In<rustscape_simulation>,
     progress: &Out<i32>,
@@ -153,6 +157,8 @@ fn advance(
         let ended = match with_simulation(simulation, body)? {
             Progress::Reached => rustscape_progress::Reached,
             Progress::Cancelled => rustscape_progress::Cancelled,
+            Progress::Paused => rustscape_progress::Paused,
+            Progress::Finished => rustscape_progress::Finished,
         };
         progress.offer(ended as i32);
         Ok(())

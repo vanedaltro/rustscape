@@ -1,0 +1,34 @@
+// Clause 3: nets, buses, branches, the reference node and initial potentials.
+`include "disciplines.vams"
+module nets(in, bus, .outer(inner), {first, second[1]}, , vdd);
+    input in;
+    inout [3:0] bus;
+    output inner;
+    inout first;
+    inout [0:1] second;
+    input vdd;
+    electrical in, inner, first;
+    electrical [3:0] bus;
+    electrical [0:1] second = '{1.0, 2.0};
+    voltage vdd;
+    electrical gnd;
+    ground gnd;
+    wire joined;
+    electrical joined;
+    electrical mid = 2.5, line[1:3], line_end;
+    electrical [1:4] part = '{0.5, , 1.5};
+    branch (in, gnd) one;
+    branch (in) single;
+    branch (bus, line_end) many;
+    branch (bus[2:1], second) pair[5:6];
+    branch (<in>) through;
+    branch (in, mid) twin[0:1];
+    analog begin
+        I(one) <+ V(many[3]) * 1n;
+        V(pair[6]) <+ 0;
+        I(joined) <+ I(through) + I(<bus[1]>) + V(vdd);
+        I(twin[1]) <+ V(bus[0], line[2]) + V(mid) + V(part[2]);
+        I(single) <+ flow(<in>);
+        V(inner) <+ V(first);
+    end
+endmodule

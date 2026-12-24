@@ -78,6 +78,13 @@ impl CompiledModel {
         &self.0.source
     }
 
+    /// How runs of this model begin: with the initial values of a model in Scape,
+    /// and at the operating point of a program in Verilog-A.
+    #[must_use]
+    pub fn start(&self) -> &Start {
+        &self.source().start
+    }
+
     pub(super) fn meter(&self) -> &EnergyMeter {
         self.0.meter.get_or_init(|| EnergyMeter::new(&self.0.compiled))
     }
@@ -198,7 +205,7 @@ impl CompiledModel {
         let explain = |errors: Vec<Diagnostic>| self.source().explain(errors);
         let run = Simulator::new(Arc::clone(&self.0.compiled), Settings::default());
         let mut run = run.map_err(explain)?;
-        run.start(&Start::Targets).map_err(explain)?;
+        run.start(self.start()).map_err(explain)?;
         let warnings = run.warnings().iter();
         Ok(warnings.map(|message| self.source().with_line(message.clone())).collect())
     }

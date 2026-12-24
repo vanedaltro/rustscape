@@ -1,0 +1,23 @@
+description = "Paramsets choose by range and calculate outputs"
+features = ["vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["6.4.1", "6.4.2", "6.4.3", "6.9.2"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"short.r" = "400"
+"long.r" = "3000"
+"short.double_heat" = "2"
+"long.heat" = "1000*400/3000"
+[reference.origin]
+method = "closed-form"
+derivation = "The range of l decides which one fits: 200*2 and 300*10 Ohm at 20 V"

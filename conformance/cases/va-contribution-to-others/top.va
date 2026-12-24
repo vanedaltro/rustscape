@@ -1,0 +1,10 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part;
+    electrical mid, low;
+    branch (mid, low) body;
+endmodule
+module top;
+    part x();
+    analog I(x.body) <+ 1;
+endmodule

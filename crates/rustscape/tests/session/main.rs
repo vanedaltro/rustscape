@@ -6,6 +6,7 @@ mod analyses;
 mod functions;
 mod loading;
 mod running;
+mod verilog;
 
 use rustscape::session::{CompileOptions, CompiledModel, Error, Options, Project};
 

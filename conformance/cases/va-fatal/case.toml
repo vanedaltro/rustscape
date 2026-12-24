@@ -1,0 +1,26 @@
+description = "A model that ends the simulation with an error"
+features = ["vams-system-tasks"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["9.7.3"]
+[stimulus]
+stop_time = 1e-3
+
+[tolerance]
+absolute = 1e-9
+relative = 0.0
+
+[[messages]]
+severity = "error"
+code = "stopped-by-model"
+place = "top.va:5"
+contains = ["too late: 0.4"]
+
+[[messages]]
+severity = "error"
+contains = ["too late: 0.4"]
+
+[reference]
+kind = "error"
+time = 0.4e-3
+origin = { method = "documented", rule = "Verilog-AMS 2023, clause 9.7.3: this task ends the simulation" }

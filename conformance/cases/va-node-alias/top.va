@@ -1,0 +1,6 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical a;
+    analog initial if ($analog_node_alias(a, "top.a")) ;
+endmodule

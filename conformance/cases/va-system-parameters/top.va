@@ -1,0 +1,20 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part(p, n);
+    inout p, n; electrical p, n;
+    (* desc = "result" *) real count, x;
+    analog begin
+        I(p, n) <+ V(p, n) / 100;
+        count = $mfactor; x = $xposition;
+    end
+endmodule
+module group(p, n);
+    inout p, n; electrical p, n;
+    part #(.$mfactor(3), .$xposition(0.5)) inner(p, n);
+endmodule
+module top;
+    electrical a, gnd; ground gnd;
+    (* desc = "result" *) real total;
+    group #(.$mfactor(2), .$xposition(1.5)) g(a, gnd);
+    analog begin V(a, gnd) <+ 1; total = -I(a, gnd); end
+endmodule

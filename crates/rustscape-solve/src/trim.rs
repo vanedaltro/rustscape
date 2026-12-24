@@ -308,6 +308,11 @@ impl Simulator {
         })
     }
 
+    /// Whether an operating point is being solved for.
+    pub(crate) fn is_trimming(&self) -> bool {
+        self.trimming.is_some()
+    }
+
     /// Adds what a request fixes and frees to the equations of a start.
     pub(crate) fn add_trim(&self, plan: &Plan, problem: &mut Problem) -> Outcome<()> {
         let Some(trimming) = &self.trimming else { return Ok(()) };

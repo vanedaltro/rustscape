@@ -21,6 +21,7 @@ The parser finds these in the text of a file.
 | `invalid-name` | A name has a character that names cannot have |
 | `invalid-number` | A number cannot be read |
 | `invalid-target` | The left side of `=` cannot be given a value |
+| `lost-assignment` | An event sets a variable that the statements before it calculate again for every solution; a warning |
 | `misplaced` | Something stands where it is not allowed |
 | `missing-else` | A conditional value or equation has no `else` |
 | `missing-end` | A block has no `end` |
@@ -69,7 +70,9 @@ These come from putting the definitions together.
 | `invalid-bounds` | The lower limit is above the upper one |
 | `invalid-connection` | A signal is connected against its direction |
 | `invalid-exponent` | A quantity has an exponent it cannot have |
+| `invalid-filter` | The coefficients of a filter are impossible, such as a denominator of zero, a value without limit, or a need for future samples |
 | `invalid-name` | Something else than a name is declared |
+| `invalid-noise` | A table of noise densities is empty or has impossible values |
 | `invalid-nominal` | A typical size is not positive |
 | `invalid-override` | A value given from outside is not an expression |
 | `invalid-range` | A loop does not run over whole numbers |
@@ -110,6 +113,7 @@ These come from putting the definitions together.
 | `unknown-attribute` | An attribute does not exist here |
 | `unknown-function` | A function does not exist |
 | `unknown-name` | A name means nothing here, or a pattern matches nothing |
+| `unpaired-root` | A complex pole or zero of a filter has no conjugate |
 | `unreadable` | A file, directory or recorded result cannot be read |
 
 ## Solving the equations
@@ -145,8 +149,11 @@ These occur while a model is simulated, and name the time.
 | `interrupted` | The program asked for the end of the work, for example because of Ctrl-C |
 | `invalid-delay` | A delay or window is not positive, longer than its maximum, or changes too fast |
 | `invalid-argument` | A program in another language gave something of the wrong kind, such as the name of a choice that does not exist |
+| `invalid-noise` | The density of a noise source is negative or infinite at this point, at this frequency or in a band from 0 Hz |
 | `invalid-request` | A function of the solver was called with arguments that do not fit together |
 | `invalid-shape` | The delay, rise time or rate of a shaped signal is negative or not finite |
+| `invalid-step` | The bound that a model puts on the next step is negative or not a number |
+| `invalid-timer` | The time or period of a timer is not a number, or the period is too short |
 | `missing-host-function` | The model needs a function that the program did not supply |
 | `never-settles` | Conditions, delays or event variables that depend on each other keep changing at one moment |
 | `no-operating-point` | No operating point with the wanted values was found |
@@ -157,6 +164,7 @@ These occur while a model is simulated, and name the time.
 | `not-supported` | Sensitivities cannot be followed in this model or from this start |
 | `outside-table` | A table that ends at its data was used beyond them |
 | `step-too-small` | The solver cannot go on, however small its steps are |
+| `stopped-by-model` | The model ended the run with an error, such as `$fatal` or a value that is not possible |
 | `unbalanced-impulse` | Momentum or charge could not be kept in a jump; a warning |
 | `uncertain-sensitivity` | Sensitivities may be wrong after an event; a warning |
 | `unknown-at-start` | An initial equation uses a rate of change that nothing determines |
@@ -188,3 +196,72 @@ These occur while a model is simulated, and name the time.
 | Code | Meaning |
 |---|---|
 | `invalid-argument` | A function of a binding was called with a wrong type, object or name of an option |
+
+## Verilog-A
+
+The front end for [Verilog-A](verilog-a.md) has these. Several codes have the same name as one above and mean the same kind of problem.
+
+| Code | Meaning |
+|---|---|
+| `ambiguous-paramset` | Several paramsets with one name fit an instance equally well |
+| `conflicting-contributions` | A branch has a direct and an indirect contribution, or several indirect ones |
+| `continued-text` | A text goes on in the next line after a backslash, which is not standard; a warning |
+| `domain-mismatch` | A net is connected to a node with another domain |
+| `double-scaling` | A flow is multiplied by `$mfactor`, which happens by itself; a warning |
+| `duplicate-name` | A name is declared twice |
+| `duplicate-value` | A parameter or port is given twice, or `case` has two `default`s |
+| `endless-loop` | A loop has too many passes |
+| `floating-node` | Nothing decides the potential of a net, so it is zero; a warning |
+| `incompatible-disciplines` | Nets of different disciplines are connected |
+| `index-range` | An index is missing, not possible here or outside the range |
+| `invalid-character` | A character has no meaning in the language |
+| `invalid-discipline` | A discipline contradicts itself or cannot be used here |
+| `invalid-encoding` | A file is not UTF-8 and was read as Latin-1; a warning |
+| `invalid-format` | A format such as `%q` does not exist or does not fit the value |
+| `invalid-nature` | A nature lacks an attribute or changes one that it must keep |
+| `invalid-number` | A number cannot be read |
+| `invalid-range` | The limits of a range make no sense or contradict an earlier declaration |
+| `invalid-target` | Something cannot be given a value here |
+| `invalid-value` | An operation or argument is not possible with this value |
+| `misplaced` | Something stands where it is not allowed |
+| `misplaced-contribution` | A contribution stands where it would not hold at all times |
+| `misplaced-operator` | An operator with a memory stands where it would not run at every point |
+| `missing-end` | A block or condition has no end |
+| `missing-name` | An instance has no name |
+| `more-messages` | There are more messages than are shown; a note |
+| `needs-mixed-signal` | Only the digital part of the language has this, which release 0.7 will bring |
+| `no-direction` | A port has no direction |
+| `no-discipline` | A net has no discipline, so it has neither potential nor flow |
+| `no-domain` | A net that meets a component in Scape has a discipline without a domain |
+| `no-paramset` | None of the paramsets with one name fits an instance |
+| `not-available` | A later release will bring this |
+| `not-constant` | A value must be known before the simulation |
+| `parameter-range` | A parameter has a value that its declaration forbids |
+| `recursive-function` | A function calls itself |
+| `recursive-macro` | A macro uses itself |
+| `recursive-module` | A module or paramset contains itself without end |
+| `reserved-name` | A name belongs to the language |
+| `same-ends` | A branch between a net and itself, whose potential is always zero; a warning |
+| `too-deep` | Blocks, brackets, included files or macros are nested too deep |
+| `too-large` | A limit for sizes is exceeded |
+| `type-mismatch` | A thing of another kind is needed |
+| `unexpected` | Something else was expected here |
+| `unknown-attribute` | A nature does not have the attribute |
+| `unknown-discipline` | A discipline does not exist |
+| `unknown-edition` | `` `begin_keywords `` names no edition of the language |
+| `unknown-file` | An included file was not found |
+| `unknown-function` | A function or task does not exist |
+| `unknown-limiter` | `$limit` names a method that rustscape does not have, so nothing is limited; a warning |
+| `unknown-macro` | A macro or directive does not exist |
+| `unknown-module` | A module does not exist |
+| `unknown-name` | A name means nothing here |
+| `unknown-nature` | A nature does not exist, or only later in the program |
+| `unknown-parameter` | A module has no parameter with this name that can be set |
+| `unknown-port` | A module has no port with this name |
+| `unreadable-file` | A file cannot be read |
+| `unsupported` | The language has this, but rustscape does not |
+| `unterminated` | A text or comment never ends |
+| `unused-override` | A `defparam` names no parameter |
+| `wrong-access` | A potential or flow is needed, or does not belong to these nets, or both are read of a branch without a contribution |
+| `wrong-arguments` | A call has too many, too few or unsuitable arguments |
+| `wrong-size` | Lists, arrays or buses do not have the same size |

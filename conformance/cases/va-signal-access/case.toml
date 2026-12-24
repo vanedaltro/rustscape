@@ -1,0 +1,25 @@
+description = "Potentials and flows of nets, pairs of nets and branches"
+features = ["vams-expressions-analog-operators-noise-sources", "vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.4", "5.4.1", "5.4.2", "5.5.1", "5.5.4"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"single" = "6"
+"pair" = "3"
+"reverse" = "-3"
+"current" = "0.03"
+"general" = "3.03"
+"probed" = "0"
+[reference.origin]
+method = "closed-form"
+derivation = "A divider of 100 and 200 Ohm at 9 V. The branch from c to the reference ends as a source of zero volts, and the current that was contributed in the other direction to the same branch is dropped"

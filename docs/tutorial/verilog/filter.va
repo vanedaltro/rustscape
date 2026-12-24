@@ -1,0 +1,10 @@
+`include "disciplines.vams"
+
+module filter;
+    electrical in, out, gnd;
+    ground gnd;
+
+    \foundation.electrical.sources.dc_voltage #(.v0(5)) source(.p(in), .n(gnd));
+    \foundation.electrical.elements.resistor #(.R(2k)) series(.p(in), .n(out));
+    \foundation.electrical.elements.capacitor #(.c(1u)) store(.p(out), .n(gnd));
+endmodule

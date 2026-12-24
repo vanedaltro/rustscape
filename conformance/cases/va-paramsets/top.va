@@ -1,0 +1,29 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module film(a, b);
+    inout a, b; electrical a, b;
+    parameter real length = 1, sheet = 100;
+    (* desc = "result" *) real r, heat;
+    analog begin
+        r = sheet * length;
+        I(a, b) <+ V(a, b) / r;
+        heat = V(a, b) * I(a, b);
+    end
+endmodule
+paramset poly film;
+    parameter real l = 1 from [1:5);
+    (* desc = "result" *) real double_heat;
+    .length = l; .sheet = 200;
+    double_heat = 2 * .heat;
+endparamset
+paramset poly film;
+    parameter real l = 5 from [5:inf);
+    .length = l; .sheet = 300;
+    .heat = 1000 * .heat;
+endparamset
+module top;
+    electrical a, gnd; ground gnd;
+    poly #(.l(2)) short(a, gnd);
+    poly #(.l(10)) long(a, gnd);
+    analog V(a, gnd) <+ 20;
+endmodule

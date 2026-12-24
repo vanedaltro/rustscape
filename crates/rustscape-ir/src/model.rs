@@ -3,12 +3,14 @@
 use rustscape_units::{Registry, Unit};
 use serde::{Deserialize, Serialize};
 
+use crate::analog::Analog;
 use crate::chart::ModeChart;
 use crate::diagnostic::{Diagnostic, Origin};
 use crate::graph::{
     ChildId, ComponentId, DomainId, ExprId, Graph, HostId, NodeId, NodeRef, ParameterId, Shape,
     VariableId,
 };
+use crate::message::Message;
 use crate::table::{Extrapolation, Interpolation, Table};
 
 /// An across or through variable of a domain.
@@ -260,13 +262,76 @@ pub enum Trigger<E = ExprId> {
     While(Box<Self>, E),
     /// The first trigger without the second at the same moment.
     Unless(Box<Self>, Box<Self>),
+    /// The moment a value passes through zero.
+    Crosses(Box<Crossing<E>>),
+    /// Points in time, which steps meet exactly: the first and, if a period
+    /// is given, all later multiples of it. A period that is not positive counts as none.
+    /// If the times change, the next event follows from the latest ones.
+    Timer(E, Option<E>),
+    /// The end of the simulation, or of the analysis that the values are for.
+    End,
+    /// Every point in time for which the simulation finds a solution: the
+    /// start, the end of each step, and events, but only once at each moment.
+    /// How many points there are depends on the settings of the simulation.
+    Point,
+}
+
+/// How a value passes through zero.
+///
+/// A value of exactly zero belongs to the side it came from. A value that is
+/// zero at the start has not come from anywhere, so that leaving zero is no
+/// crossing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Crossing<E = ExprId> {
+    /// Whether the watched value is above zero.
+    pub above: E,
+    /// Whether it is below zero.
+    pub below: E,
+    /// Whether a change from below to above counts now.
+    pub rising: E,
+    /// Whether a change from above to below counts now.
+    pub falling: E,
+    /// The size of the watched value, for `value_tolerance`.
+    pub size: E,
+    /// How late the event may be found, in seconds, if this should be closer
+    /// than the settings of the simulation ask for.
+    pub time_tolerance: Option<E>,
+    /// How large the watched value may be when the event is found.
+    pub value_tolerance: Option<E>,
+    /// Whether leaving zero after the start counts, too.
+    pub from_zero: bool,
+}
+
+impl<E> Crossing<E> {
+    fn operands(&self) -> Vec<&E> {
+        [&self.above, &self.below, &self.rising, &self.falling, &self.size]
+            .into_iter()
+            .chain(self.time_tolerance.as_ref())
+            .chain(self.value_tolerance.as_ref())
+            .collect()
+    }
+
+    fn try_map<T, F>(&self, map: &mut impl FnMut(&E) -> Result<T, F>) -> Result<Crossing<T>, F> {
+        Ok(Crossing {
+            above: map(&self.above)?,
+            below: map(&self.below)?,
+            rising: map(&self.rising)?,
+            falling: map(&self.falling)?,
+            size: map(&self.size)?,
+            time_tolerance: self.time_tolerance.as_ref().map(&mut *map).transpose()?,
+            value_tolerance: self.value_tolerance.as_ref().map(map).transpose()?,
+            from_zero: self.from_zero,
+        })
+    }
 }
 
 impl<E> Trigger<E> {
     /// Every expression in the trigger, in order.
     pub fn operands(&self) -> Vec<&E> {
         match self {
-            Self::Start => Vec::new(),
+            Self::Start | Self::End | Self::Point => Vec::new(),
+            Self::Crosses(crossing) => crossing.operands(),
+            Self::Timer(first, period) => std::iter::once(first).chain(period).collect(),
             Self::BecomesTrue(condition) => vec![condition],
             Self::Any(list) | Self::All(list) => list.iter().flat_map(Self::operands).collect(),
             Self::While(trigger, condition) => {
@@ -287,6 +352,12 @@ impl<E> Trigger<E> {
         };
         Ok(match self {
             Self::Start => Trigger::Start,
+            Self::End => Trigger::End,
+            Self::Point => Trigger::Point,
+            Self::Crosses(crossing) => Trigger::Crosses(Box::new(crossing.try_map(map)?)),
+            Self::Timer(first, period) => {
+                Trigger::Timer(map(first)?, period.as_ref().map(map).transpose()?)
+            }
             Self::BecomesTrue(condition) => Trigger::BecomesTrue(map(condition)?),
             Self::Any(items) => Trigger::Any(list(items, map)?),
             Self::All(items) => Trigger::All(list(items, map)?),
@@ -303,8 +374,8 @@ impl<E> Trigger<E> {
     #[must_use]
     pub fn includes_start(&self) -> bool {
         match self {
-            Self::Start => true,
-            Self::BecomesTrue(_) => false,
+            Self::Start | Self::Point => true,
+            Self::BecomesTrue(_) | Self::Crosses(_) | Self::Timer(..) | Self::End => false,
             Self::Any(items) | Self::All(items) => items.iter().any(Self::includes_start),
             Self::While(trigger, _) | Self::Unless(trigger, _) => trigger.includes_start(),
         }
@@ -316,17 +387,37 @@ impl<E> Trigger<E> {
 ///
 /// Events of different clauses are independent and may not assign the same
 /// variable. Events of one clause exclude each other: of those that are
-/// triggered together, only the first happens.
+/// triggered together, only the first happens. In a sequence, all of them
+/// happen one after another.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Event {
     /// What causes it.
     pub trigger: Trigger,
     /// Whether it belongs to the same clause as the event before it.
     pub otherwise: bool,
+    /// Whether it follows the event before it in a sequence: it happens even if
+    /// that one does, and finds the values that the earlier ones assigned.
+    #[serde(default)]
+    pub then: bool,
+    /// Whether the simulation stops after the event.
+    #[serde(default)]
+    pub stop: Option<Stop>,
     /// Discrete variables and their new values.
     pub updates: Vec<(VariableId, ExprId)>,
+    /// What the model writes at the event.
+    #[serde(default)]
+    pub messages: Vec<Message>,
     /// Where it was written.
     pub origin: Origin,
+}
+
+/// How a model stops a simulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stop {
+    /// The simulation is over.
+    Finish,
+    /// The simulation waits and can be continued.
+    Pause,
 }
 
 /// Which way a value passes through zero.
@@ -591,6 +682,9 @@ pub struct Component {
     #[serde(default)]
     pub queries: Vec<Query>,
     pub operators: Vec<OperatorInstance>,
+    /// What only analog hardware description languages ask for.
+    #[serde(default)]
+    pub analog: Analog,
     pub children: Vec<Child>,
     pub connections: Vec<Connection>,
     /// Ports connected to the reference of their domain.
@@ -622,6 +716,7 @@ impl Component {
             assertions: Vec::new(),
             queries: Vec::new(),
             operators: Vec::new(),
+            analog: Analog::default(),
             children: Vec::new(),
             connections: Vec::new(),
             grounds: Vec::new(),
@@ -803,6 +898,9 @@ pub struct Model {
     #[serde(default)]
     pub queries: Vec<Query>,
     pub operators: Vec<OperatorInstance>,
+    /// What only analog hardware description languages ask for.
+    #[serde(default)]
+    pub analog: Analog,
     pub hosts: Vec<HostFunction>,
     #[serde(default)]
     pub reference_flows: Vec<ReferenceFlow>,

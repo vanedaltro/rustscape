@@ -95,6 +95,8 @@ impl Simulation {
         self.work(py, work).map(|progress| match progress {
             Progress::Reached => "reached",
             Progress::Cancelled => "cancelled",
+            Progress::Paused => "paused",
+            Progress::Finished => "finished",
         })
     }
 }

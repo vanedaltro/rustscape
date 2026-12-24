@@ -1,0 +1,7 @@
+// Clause 6: a module that contains itself without an end.
+`include "disciplines.vams"
+module endless(a);
+    inout a;
+    electrical a;
+    endless deeper (a); //~ recursive-module
+endmodule

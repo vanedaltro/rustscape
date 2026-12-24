@@ -51,6 +51,8 @@ pub const COMMAND: Command = Command {
         ),
         Flag::list("--set", "NAME=VALUE", "change a parameter, as for `rustscape run`"),
         check::LIBRARY,
+        check::VERILOG,
+        check::DISCIPLINE,
     ],
     notes: "\
 Writes NAME.c and NAME.h, which replace files of the same name. They are C99, need
@@ -71,7 +73,8 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let options = options(arguments)?;
     let adjustable = arguments.texts("--tunable")?.into_iter().map(str::to_owned).collect();
     let Some(model) = compiled(arguments, adjustable)? else { return Ok(Verdict::Bad) };
-    match generate_model(model.inner(), &settings, &Initial::default(), &options) {
+    let initial = Initial { start: model.start().clone(), ..Initial::default() };
+    match generate_model(model.inner(), &settings, &initial, &options) {
         Ok(code) => store(Path::new(arguments.raw("--output").unwrap_or(".".as_ref())), &code)?,
         Err(errors) => return Ok(fail(&model.explain(errors))),
     }

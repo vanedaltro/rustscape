@@ -1,0 +1,14 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module top;
+    electrical [0:3] n; electrical gnd; ground gnd;
+    electrical out; branch (n, gnd) all;
+    parameter real weights[0:3] = '{1, 2, 4, 8};
+    genvar k;
+    analog begin
+        for (k = 0; k < 4; k = k + 1) begin
+            V(n[k], gnd) <+ weights[k] * k;
+            V(out, gnd) <+ V(all[k]);
+        end
+    end
+endmodule

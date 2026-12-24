@@ -1,0 +1,24 @@
+description = "Resistor, capacitor and inductor in one oscillating module"
+features = ["vams-analog-behaviour", "vams-scheduling"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["5.6.1", "5.6.3", "5.6.4", "8.3.1", "8.3.2"]
+[stimulus]
+stop_time = 0.001
+
+[solver]
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-10
+
+[tolerance]
+absolute = 1e-05
+relative = 0.0
+
+[reference]
+kind = "closed-form"
+samples = 11
+[reference.signals]
+"c.V" = "1 - exp(-5000*max(t-1e-6,0))*(cos(sqrt(75e6)*max(t-1e-6,0)) + 5000/sqrt(75e6)*sin(sqrt(75e6)*max(t-1e-6,0)))"
+[reference.origin]
+method = "closed-form"
+derivation = "Series circuit with R/2L = 5000/s and 1/LC = 1e8/s^2, so the damped frequency is sqrt(75e6)"

@@ -1,0 +1,13 @@
+description = "An operator with a memory needs a condition that stays the same"
+features = ["vams-expressions-analog-operators-noise-sources", "vams-analog-behaviour"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.5.15", "5.8.4"]
+[[messages]]
+severity = "error"
+code = "misplaced-operator"
+place = "top.va:7"
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "Verilog-AMS 2023, clause 4.5.15: analog operators may not stand under a condition that changes" }

@@ -1,0 +1,20 @@
+description = "Nets of compatible disciplines share a node; the default discipline"
+features = ["vams-data-types-natures-disciplines", "vams-hierarchy-paramsets-generate", "vams-lexical-rules-compiler-directives"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.8", "3.11.1", "6.5.7", "6.5.8", "10.2"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"plain.V" = "4.5"
+[reference.origin]
+method = "closed-form"
+derivation = "voltage has the potential of electrical; the net without a discipline is electrical"

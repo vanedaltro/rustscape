@@ -314,6 +314,11 @@ impl Simulator {
 
     // --- Start
 
+    /// Whether slopes are calculated together with the values.
+    pub(crate) fn has_slopes(&self) -> bool {
+        !self.state.slopes.is_empty()
+    }
+
     /// Slopes of the initial values that the model wishes for.
     pub(super) fn begin_slopes(&mut self, targets: &[Wish]) {
         let count = self.model.symbol_count();
@@ -604,7 +609,7 @@ impl Simulator {
     fn event_shifts(&self, own: &[ExprId], held: &[ExprId], rates: &[f64]) -> Vec<(f64, Vec<f64>)> {
         let plan: &Plan = self.plan(self.current());
         let own = own.iter().map(|id| (self.model.graph(), *id, self.model.symbol_count()));
-        let held = held.iter().map(|id| (plan.system.graph(), *id, self.state.values.len()));
+        let held = held.iter().map(|id| (plan.graph(), *id, self.state.values.len()));
         let none = vec![0.0; self.state.parameters.len()];
         let hosts = &self.model.model().hosts;
         let mut all = Vec::new();

@@ -109,6 +109,28 @@ generated-code:
 board-cases number="single":
     cargo run --locked --package rustscape-codegen-c --example boards -- boards/cases/{{ number }} {{ number }}
 
+# Write the table of clauses in the page about Verilog-A again
+[group('check')]
+coverage:
+    cargo run --locked --package rustscape-conformance -- --table conformance docs/language/verilog-a.md
+
+# The first run fetches ngspice, OpenVAF and the models, under their own
+# licences, into a directory outside the repository, such as `~/models`.
+#
+# Compare compact models with ngspice and limit their size
+[group('check')]
+[unix]
+validate directory *filter:
+    #!/bin/sh
+    set -eu
+    sh crates/rustscape-vams/tests/ngspice/fetch.sh "{{ directory }}"
+    place=$(cd "{{ directory }}" && pwd -P)
+    # The licence of the BSIM4 text has to be accepted first.
+    [ -f "$place/models/bsim4/bsim4.va" ] && skip= || skip="--skip bsim4"
+    NGSPICE="$place/ngspice/bin/ngspice" OPENVAF="$place/tools/openvaf" COMPACT_MODELS="$place/models" \
+        cargo test --locked --package rustscape-vams --test ngspice -- \
+        --include-ignored --nocapture --test-threads 1 $skip {{ filter }}
+
 # Write the reference pages of the library again
 [group('check')]
 library:

@@ -1,0 +1,8 @@
+// Clause 6: a loop without an end.
+`include "disciplines.vams"
+module top;
+    genvar k;
+    for (k = 0; k < 3; k = k) begin : never //~ endless-loop
+        electrical a;
+    end
+endmodule

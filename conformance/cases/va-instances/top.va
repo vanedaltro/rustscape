@@ -1,0 +1,18 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part(p, n);
+    inout p, n; electrical p, n;
+    parameter real r = 100, s = 1;
+    (* desc = "result" *) integer known;
+    analog begin
+        I(p, n) <+ V(p, n) / r;
+        known = $param_given(r) + 2 * $param_given(s) + 4 * $port_connected(p) + 8 * $port_connected(n);
+    end
+endmodule
+module top;
+    electrical [0:2] b; electrical gnd; ground gnd;
+    part #(.r(200)) named(.n(gnd), .p(b[0]));
+    part open(b[0], );
+    part row[0:1](.p(b[1:2]), .n(gnd));
+    analog begin V(b[0], gnd) <+ 2; V(b[1], gnd) <+ 3; V(b[2], gnd) <+ 4; end
+endmodule

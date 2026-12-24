@@ -7,6 +7,8 @@ use super::compiled::{Channel, CompiledModel};
 use super::{CompileOptions, Error, Outcome};
 use crate::language::model::Project as Files;
 use crate::language::syntax::Profile;
+use crate::solver::Start;
+use crate::verilog;
 use crate::{Diagnostic, Origin};
 
 /// Model files that belong together.
@@ -15,13 +17,31 @@ use crate::{Diagnostic, Origin};
 /// the file `pumps/gear.scape` defines `pumps.gear`. Names under `foundation`
 /// belong to the built-in library. Files are read when they are first needed,
 /// and only once.
+///
+/// A file in Verilog-A, which ends in `.va`, is a project of its own. Its modules
+/// are the components, and [`add_library`](Self::add_library) names directories
+/// for included files. Modules that components in Scape use are added with
+/// [`add_verilog`](Self::add_verilog) instead.
 #[derive(Debug, Default)]
 pub struct Project {
     /// Files and directories whose components are meant to be used.
     paths: Vec<PathBuf>,
     libraries: Vec<PathBuf>,
     texts: Vec<(String, String)>,
+    /// Files in Verilog-A whose modules the components use.
+    modules: Vec<PathBuf>,
+    /// Disciplines with their domains.
+    disciplines: Vec<(String, String)>,
     files: OnceLock<Arc<Files>>,
+    program: OnceLock<Arc<verilog::Program>>,
+}
+
+fn is_verilog(path: &Path) -> bool {
+    path.extension().is_some_and(|ending| ending == "va")
+}
+
+fn unreadable(text: String) -> Error {
+    Diagnostic::error("unreadable", text).into()
 }
 
 /// Checks that something exists and can contain models.
@@ -34,7 +54,15 @@ fn check_path(path: &Path) -> Outcome<()> {
         }
         Ok(_) => return Ok(()),
     };
-    Err(Diagnostic::error("unreadable", text).into())
+    Err(unreadable(text))
+}
+
+/// Checks that a file in Verilog-A can be read.
+fn open_verilog(path: &Path) -> Outcome<()> {
+    match std::fs::File::open(path) {
+        Ok(_) => Ok(()),
+        Err(problem) => Err(unreadable(format!("cannot open `{}`: {problem}", path.display()))),
+    }
 }
 
 impl Project {
@@ -71,9 +99,20 @@ impl Project {
     /// Fails if it does not exist or is another kind of file.
     pub fn add_path(&mut self, path: impl Into<PathBuf>) -> Outcome<()> {
         let path = path.into();
-        check_path(&path)?;
+        let others = !(self.paths.is_empty() && self.texts.is_empty() && self.modules.is_empty());
+        if self.is_program() || is_verilog(&path) && others {
+            let text = "a program in Verilog-A is a project of its own";
+            return Err(Diagnostic::error("invalid-request", text)
+                .help("add it as Verilog-A to use its modules together with components")
+                .into());
+        }
+        if is_verilog(&path) {
+            open_verilog(&path)?;
+        } else {
+            check_path(&path)?;
+        }
         self.paths.push(path);
-        self.files = OnceLock::new();
+        self.forget();
         Ok(())
     }
 
@@ -86,46 +125,116 @@ impl Project {
         let path = path.into();
         check_path(&path)?;
         self.libraries.push(path);
-        self.files = OnceLock::new();
+        self.forget();
         Ok(())
+    }
+
+    /// Adds a file in Verilog-A whose modules the components use, and which can
+    /// use theirs. Libraries are also searched for the files that it includes.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be opened or does not end in `.va`, or if the project
+    /// itself is a program in Verilog-A.
+    pub fn add_verilog(&mut self, path: impl Into<PathBuf>) -> Outcome<()> {
+        let path = path.into();
+        if self.is_program() {
+            let text = "a program in Verilog-A is a project of its own";
+            let help = "a program includes the files that it needs";
+            return Err(Diagnostic::error("invalid-request", text).help(help).into());
+        }
+        if !is_verilog(&path) {
+            let shown = path.display();
+            return Err(unreadable(format!(
+                "`{shown}` is not in Verilog-A; such files end in `.va`"
+            )));
+        }
+        open_verilog(&path)?;
+        self.modules.push(path);
+        self.forget();
+        Ok(())
+    }
+
+    /// Says which domain nets of a discipline have in the files of
+    /// [`add_verilog`](Self::add_verilog). The usual disciplines have one.
+    pub fn add_discipline(&mut self, name: impl Into<String>, domain: impl Into<String>) {
+        self.disciplines.push((name.into(), domain.into()));
+        self.forget();
+    }
+
+    /// After a change, everything is read again.
+    fn forget(&mut self) {
+        self.files = OnceLock::new();
+        self.program = OnceLock::new();
+    }
+
+    /// Whether the project is a program in Verilog-A.
+    fn is_program(&self) -> bool {
+        self.paths.first().is_some_and(|path| is_verilog(path))
+    }
+
+    /// The program in Verilog-A, if the project is one.
+    fn program(&self) -> Option<&Arc<verilog::Program>> {
+        self.is_program()
+            .then(|| self.program.get_or_init(|| Arc::new(self.program_files().parse())))
+    }
+
+    fn program_files(&self) -> verilog::Project {
+        self.with_directories(verilog::Project::new().file(&self.paths[0]))
+    }
+
+    fn with_directories(&self, project: verilog::Project) -> verilog::Project {
+        self.libraries.iter().fold(project, verilog::Project::include_directory)
     }
 
     /// Adds a text as if it stood in a file with this path below the root.
     pub fn add_text(&mut self, path: impl Into<String>, text: impl Into<String>) {
         self.texts.push((path.into(), text.into()));
-        self.files = OnceLock::new();
+        self.forget();
     }
 
-    fn read(&self, libraries: &[PathBuf]) -> Files {
+    fn read(&self, libraries: &[PathBuf], modules: &[PathBuf]) -> Files {
         let files = self.paths.iter().chain(libraries).fold(Files::new(), Files::root);
-        self.texts.iter().fold(files, |files, (path, text)| files.source(path, text))
+        let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
+        if modules.is_empty() {
+            return files;
+        }
+        let modules = modules.iter().fold(verilog::Project::new(), verilog::Project::file);
+        let modules = verilog::Modules::new(self.with_directories(modules));
+        let disciplines = self.disciplines.iter();
+        files.foreign(disciplines.fold(modules, |all, (name, domain)| all.discipline(name, domain)))
     }
 
-    /// The files as the language front end sees them.
+    /// The files as the front end for Scape sees them.
     #[must_use]
     pub fn files(&self) -> &Files {
         self.shared()
     }
 
     fn shared(&self) -> &Arc<Files> {
-        self.files.get_or_init(|| Arc::new(self.read(&self.libraries)))
+        self.files.get_or_init(|| Arc::new(self.read(&self.libraries, &self.modules)))
     }
 
     /// The names of all components that can be built, in alphabetical order,
-    /// without those of libraries.
+    /// without those of libraries and modules that were added to them.
     #[must_use]
     pub fn components(&self) -> Vec<String> {
-        if self.libraries.is_empty() {
+        if let Some(program) = self.program() {
+            let mut names: Vec<String> = program.modules().into_iter().map(Into::into).collect();
+            names.sort();
+            return names;
+        }
+        if self.libraries.is_empty() && self.modules.is_empty() {
             return self.files().components();
         }
-        self.read(&[]).components()
+        self.read(&[], &[]).components()
     }
 
     /// Looks for mistakes in all files without building a complete model.
     /// Returns errors, warnings and notes in the order of files and lines.
     #[must_use]
     pub fn check(&self) -> Vec<Diagnostic> {
-        self.files().check()
+        self.program().map_or_else(|| self.files().check(), |program| program.check())
     }
 
     /// Builds a component with everything it contains.
@@ -133,6 +242,7 @@ impl Project {
     /// Without a name, it is the only component. `overrides` changes
     /// parameters and start values as `--set` does on the command line: each
     /// has a name such as `R` or `gear.motor.R` and a value such as `4.7 kOhm`.
+    /// In a program in Verilog-A, values are written as there, such as `4.7k`.
     ///
     /// # Errors
     ///
@@ -144,8 +254,22 @@ impl Project {
             None => self.only_component()?,
         };
         let given = overrides.iter().map(|(name, value)| ((*name).into(), (*value).into()));
-        let source = Source { files: Some(Arc::clone(self.shared())), given: given.collect() };
-        match self.files().model(&name, overrides) {
+        let given = given.collect();
+        let (text, made) = if let Some(program) = self.program() {
+            // Values for instances become part of the text.
+            let made = if overrides.iter().any(|(name, _)| name.contains('.')) {
+                self.program_files().model(&name, overrides)
+            } else {
+                program.model(&name, overrides, &verilog::Conditions::default())
+            };
+            (Text::Verilog(Arc::clone(program)), made)
+        } else {
+            (Text::Scape(Arc::clone(self.shared())), self.files().model(&name, overrides))
+        };
+        // Programs in Verilog-A begin at their operating point.
+        let start = if self.is_program() { Start::Steady } else { Start::Targets };
+        let source = Source { text, given, start };
+        match made {
             Ok(model) => Ok(Model { model: Arc::new(model), source: Arc::new(source) }),
             Err(errors) => Err(source.explain(errors)),
         }
@@ -159,6 +283,7 @@ impl Project {
     pub fn only_component(&self) -> Outcome<String> {
         if let ([path], []) = (&self.paths[..], &self.texts[..])
             && !path.is_dir()
+            && !self.is_program()
         {
             // Even if it cannot be built, the messages about it are what is needed.
             return Ok(path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
@@ -170,32 +295,57 @@ impl Project {
             _ => format!("`{}`", places.join("`, `")),
         };
         let mut names = self.components();
+        if let Some(program) = self.program() {
+            let own = self.paths[0].file_stem().unwrap_or_default().to_string_lossy();
+            // A file without modules has mistakes, which are what is needed.
+            if names.is_empty() && !program.check().is_empty() || names.iter().any(|n| **n == *own)
+            {
+                return Ok(own.into_owned());
+            }
+        }
+        let kind = if self.is_program() { "module" } else { "component" };
         let text = match names.len() {
             1 => return Ok(names.remove(0)),
-            0 => format!("there is no component in {place}"),
-            _ => format!(
-                "{place} has several components; name one of them:\n  {}",
-                names.join("\n  ")
-            ),
+            0 => format!("there is no {kind} in {place}"),
+            _ => {
+                format!("{place} has several {kind}s; name one of them:\n  {}", names.join("\n  "))
+            }
         };
         Err(Diagnostic::error("unknown-name", text).into())
     }
 }
 
 /// Where a model came from, for messages about it.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Source {
-    files: Option<Arc<Files>>,
+    text: Text,
     /// Names and texts of overrides.
     given: Vec<(String, String)>,
+    /// How runs begin.
+    pub start: Start,
+}
+
+#[derive(Debug)]
+enum Text {
+    Scape(Arc<Files>),
+    Verilog(Arc<verilog::Program>),
+    /// The model was built in Rust.
+    None,
+}
+
+impl Default for Source {
+    fn default() -> Self {
+        Self { text: Text::None, given: Vec::new(), start: Start::Targets }
+    }
 }
 
 impl Source {
     /// Adds the source line to a message, if it is known.
     pub fn with_line(&self, message: Diagnostic) -> Diagnostic {
-        let mut message = match &self.files {
-            Some(files) => files.with_line(message),
-            None => message,
+        let mut message = match &self.text {
+            Text::Scape(files) => files.with_line(message),
+            Text::Verilog(program) => program.with_line(message),
+            Text::None => message,
         };
         if let (None, Some((Origin::Source { file, .. }, _))) =
             (&message.excerpt, message.labels.first())

@@ -1,14 +1,16 @@
 //! Finding values to start from.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_compile::{IntegralPlan, Runtime, SymbolId, SymbolKind, System};
 use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority};
 
 use crate::constrained::{Constrained, Goal, Stuck, symbols_in, variable};
+use crate::limit::Limits;
+use crate::outcome::Outcomes;
 use crate::plan::Plan;
 use crate::simulator::{Simulator, StartSolution};
-use crate::trim::Trimmed;
+use crate::trim::{Trimmed, states_behind};
 
 /// Saved values of variables, by name. Arrays have one value for each element
 /// in row order; all are in SI units.
@@ -72,6 +74,8 @@ pub(crate) struct Problem {
     pub sources: Vec<Option<SymbolId>>,
     /// First values of unknowns that are not variables of the model.
     pub first: Vec<(usize, f64)>,
+    /// What limits are computed from.
+    pub limits: Vec<ExprId>,
     /// What belongs to a request for an operating point.
     pub trimmed: Trimmed,
 }
@@ -156,6 +160,27 @@ fn copies(runtime: &Runtime) -> Vec<(SymbolId, ExprId, &Origin)> {
     delays.chain(runtime.ramps.iter().map(|ramp| (ramp.output, ramp.input, &ramp.origin))).collect()
 }
 
+/// The integrals that start from their own initial value.
+fn started_integrals(runtime: &Runtime, rules: Rules) -> Vec<&IntegralPlan> {
+    let starts = |integral: &&IntegralPlan| match rules {
+        Rules::Model => true,
+        // Nothing happened before the start as far as a moving window sees it.
+        Rules::Steady => integral.moving || integral.anchored,
+        Rules::Saved => integral.moving,
+    };
+    runtime.integrals.iter().filter(starts).collect()
+}
+
+/// The states that integrals determine. The solver may integrate another
+/// variable that equals an integral.
+fn anchored(system: &System, integrals: &[&IntegralPlan]) -> BTreeSet<SymbolId> {
+    let states = |integral: &&IntegralPlan| match states_behind(system, integral.output)[..] {
+        [state] => [integral.output, state],
+        _ => [integral.output; 2],
+    };
+    integrals.iter().flat_map(states).collect()
+}
+
 fn place(model: &rustscape_ir::Model, owner: &str) -> String {
     if owner.is_empty() { model.name.clone() } else { owner.to_owned() }
 }
@@ -193,8 +218,11 @@ impl Simulator {
         rules: Rules,
     ) -> Result<(), Vec<Diagnostic>> {
         let steady = rules == Rules::Steady;
-        let problem = self.start_problem(plan, wishes, rules)?;
+        let mut problem = self.start_problem(plan, wishes, rules)?;
         let count = self.values().len();
+        // Trimming and slopes speak about all unknowns.
+        let outcomes = (!self.is_trimming() && !self.has_slopes())
+            .then(|| Outcomes::take(&mut problem, &self.model().model().hosts, count));
         let values = problem.first_values(self.values());
 
         let hosts = self.model().model().hosts.clone();
@@ -215,6 +243,12 @@ impl Simulator {
         };
         let mut strict = build(&mut graph, &rows)?;
         let mut loose = build(&mut problem.graph.clone(), &problem.rows)?;
+        let runtime = self.model().runtime();
+        let limits = || {
+            let (graph, conditions) = (&problem.graph, &problem.conditions);
+            Limits::new(graph, runtime, &problem.limits, counts, conditions)
+        };
+        (strict.limits, loose.limits) = (limits(), limits());
         let shift = vec![0.0; rows.len()];
         let context = self.context();
         let mut stuck = Stuck(Vec::new());
@@ -285,6 +319,9 @@ impl Simulator {
             bounds: &problem.bounds,
             found: &found,
         })?;
+        if let Some(outcomes) = outcomes {
+            outcomes.calculate(&problem, &self.context(), &mut found);
+        }
         self.take_free(&problem.trimmed, &found);
         found.truncate(count);
         self.values_mut().copy_from_slice(&found);
@@ -297,22 +334,20 @@ impl Simulator {
         wishes: &[Wish],
         rules: Rules,
     ) -> Result<Problem, Vec<Diagnostic>> {
-        let steady = rules == Rules::Steady;
         let plan: &Plan = self.plan(plan);
         let system = &plan.system;
-        let model = self.model().model();
-        let runtime: &Runtime = self.model().runtime();
+        let (model, runtime) = (self.model().model(), self.model().runtime());
         // Rest and saved values both take the place of the model's own start.
-        let own = rules == Rules::Model;
-        let equations = if own { &runtime.initial_equations[..] } else { &[] };
-        // Nothing happened before the start as far as a moving window sees it.
-        let integrals: Vec<&IntegralPlan> =
-            runtime.integrals.iter().filter(|integral| own || integral.moving).collect();
+        let count = if rules == Rules::Model { runtime.initial_equations.len() } else { 0 };
+        let equations = &runtime.initial_equations[..count];
+        let integrals = started_integrals(runtime, rules);
         let same = copies(runtime);
         let mut roots: Vec<ExprId> = equations.iter().map(|(residual, _)| *residual).collect();
         roots.extend(integrals.iter().map(|integral| integral.initial));
         roots.extend(same.iter().map(|(_, input, _)| *input));
-        let (mut graph, roots) = system.express(&roots);
+        // The conditions of the plan are expressions of its own graph.
+        let mut graph = plan.graph().clone();
+        let roots = system.express_in(&mut graph, &roots);
         let eliminated: BTreeMap<SymbolId, ExprId> = system.eliminated().iter().copied().collect();
 
         let (mut rows, mut labels) = own_rows(system, model);
@@ -334,15 +369,15 @@ impl Simulator {
             rows.push(graph.binary(BinaryOp::Subtract, own, *input));
             labels.push((system.name(*output), (*origin).clone()));
         }
+        let anchored = anchored(system, &integrals);
         let mut trimmed = Trimmed::default();
-        if steady {
-            for state in system.states() {
-                let id = state.symbol;
-                if !self.may_move(system, id) && integrals.iter().all(|i| i.output != id) {
-                    trimmed.resting.push((rows.len(), id));
-                    rows.push(variable(&mut graph, state.derivative.index()));
-                    labels.push((system.name(id), declared(system, model, id)));
-                }
+        let states = system.states().iter().filter(|_| rules == Rules::Steady);
+        for state in states.filter(|state| !anchored.contains(&state.symbol)) {
+            let id = state.symbol;
+            if !self.may_move(system, id) {
+                trimmed.resting.push((rows.len(), id));
+                rows.push(variable(&mut graph, state.derivative.index()));
+                labels.push((system.name(id), declared(system, model, id)));
             }
         }
 
@@ -377,8 +412,7 @@ impl Simulator {
         for (&id, &definition) in &eliminated {
             let symbol = system.symbol(id);
             let limited = model.variables[symbol.variable.index()].bounds.is_some();
-            let named = wishes.iter().any(|wish| wish.symbol == id);
-            if symbol.order == 0 && (limited || named) {
+            if symbol.order == 0 && (limited || wishes.iter().any(|wish| wish.symbol == id)) {
                 own_column(&mut graph, id, definition);
             }
         }
@@ -398,6 +432,7 @@ impl Simulator {
             wishes: wanted,
             sources,
             first: Vec::new(),
+            limits: plan.limit_roots.clone(),
             trimmed,
         };
         self.add_trim(plan, &mut problem)?;

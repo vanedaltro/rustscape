@@ -91,6 +91,8 @@ fn ending(progress: Progress) -> &'static str {
     match progress {
         Progress::Reached => "reached",
         Progress::Cancelled => "cancelled",
+        Progress::Paused => "paused",
+        Progress::Finished => "finished",
     }
 }
 

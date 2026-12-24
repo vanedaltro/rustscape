@@ -1,0 +1,62 @@
+// Clause 5: mistakes in statements.
+`include "disciplines.vams"
+module statements(p, n);
+    inout p, n;
+    electrical p, n;
+    electrical [0:3] bus;
+    electrical out;
+    real x;
+    integer i;
+    genvar g;
+    parameter real c = 1;
+    event happened;
+    analog initial begin
+        V(p) <+ 1; //~ misplaced-contribution
+        x = V(p); //~ misplaced
+        @(initial_step) x = 1; //~ misplaced
+    end
+    analog begin
+        V(p) = 3; //~ invalid-target
+        x <+ 3; //~ wrong-access
+        V(p, n) <+ "a"; //~ type-mismatch
+        for (i = 0; i < 4; i = i + 1) V(bus[i]) <+ 1; //~ misplaced-contribution
+        for (g = 0; g < c; g = g + 1) x = x + 1;
+        g = 2; //~ invalid-target
+        disable nowhere; //~ misplaced
+        break; //~ misplaced
+        return 1; //~ misplaced
+        @(cross(V(p), 5)) x = 1; //~ invalid-value
+        @(timer()) x = 1; //~ wrong-arguments
+        @(posedge x) x = 1; //~ needs-mixed-signal
+        @(x) x = 2; //~ needs-mixed-signal
+        @(initial_step(5)) x = 1; //~ type-mismatch
+        @(happened) @(cross(V(p))) x = 1; //~ misplaced
+        -> x; //~ type-mismatch
+        #5 x = 1; //~ needs-mixed-signal
+        x <= 3; //~ needs-mixed-signal
+        wait (x) x = 1; //~ needs-mixed-signal
+        fork x = 1; join //~ needs-mixed-signal
+        forever x = 1; //~ needs-mixed-signal
+        $nothing(1); //~ unknown-function
+        begin
+            real hidden; //~ misplaced
+            hidden = 1; //~ unknown-name
+        end
+        case (x)
+            default: x = 1;
+            default: x = 2; //~ duplicate-value
+        endcase
+        if (i > 1) V(out) : V(out) == 1; //~ misplaced-contribution
+        if (analysis("ic")) V(out) : V(out) == 1; //~ misplaced-contribution
+        if (analysis("nodeset")) @(cross(V(p))) x = 1; //~ misplaced
+    end
+endmodule
+module two_kinds(p, n);
+    inout p, n;
+    electrical p, n;
+    branch (p, n) b;
+    analog begin
+        V(b) <+ 1;
+        V(b) : V(p) == 1; //~ conflicting-contributions
+    end
+endmodule

@@ -1,0 +1,14 @@
+`include "disciplines.vams"
+`include "constants.vams"
+`default_discipline electrical
+module probe(v, out);
+    input v; output out;
+    voltage v, out;
+    analog V(out) <+ 3 * V(v);
+endmodule
+module top;
+    wire plain;
+    electrical a;
+    probe x(a, plain);
+    analog V(a) <+ 1.5;
+endmodule

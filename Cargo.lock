@@ -975,6 +975,7 @@ dependencies = [
  "rustscape-results",
  "rustscape-solve",
  "rustscape-units",
+ "rustscape-vams",
 ]
 
 [[package]]
@@ -1137,6 +1138,19 @@ version = "0.0.0"
 dependencies = [
  "proptest",
  "serde",
+]
+
+[[package]]
+name = "rustscape-vams"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "rustscape-analysis",
+ "rustscape-compile",
+ "rustscape-ir",
+ "rustscape-lang",
+ "rustscape-solve",
+ "rustscape-units",
 ]
 
 [[package]]

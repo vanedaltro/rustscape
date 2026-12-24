@@ -108,6 +108,7 @@ impl Program {
                 arguments[*position] = below;
                 (high - call(host, *function, &arguments)) / (above - below)
             }
+            Step::Draw(draw, list) => draw.evaluate(&list.iter().map(get).collect::<Vec<_>>()),
             Step::Unary(..) | Step::Binary(..) | Step::Select(..) => f64::NAN,
         }
     }

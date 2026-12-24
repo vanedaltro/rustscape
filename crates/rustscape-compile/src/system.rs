@@ -529,13 +529,19 @@ impl System {
     #[must_use]
     pub fn express(&self, roots: &[ExprId]) -> (Graph, Vec<ExprId>) {
         let mut graph = self.content.graph.clone();
+        let roots = self.express_in(&mut graph, roots);
+        (graph, roots)
+    }
+
+    /// Like [`System::express`], but adds to a copy that was made before, whose
+    /// expressions keep their numbers.
+    pub fn express_in(&self, graph: &mut Graph, roots: &[ExprId]) -> Vec<ExprId> {
         let eliminated: HashMap<SymbolId, ExprId> = self.eliminated().iter().copied().collect();
-        let roots = graph.rewrite_from(&self.analysis.base.graph, roots, |graph, op, _| {
+        graph.rewrite_from(&self.analysis.base.graph, roots, |graph, op, _| {
             SymbolId::of(op)
                 .and_then(|id| eliminated.get(&id).copied())
                 .or_else(|| simplify(graph, op))
-        });
-        (graph, roots)
+        })
     }
 
     fn state_names(&self) -> Vec<String> {

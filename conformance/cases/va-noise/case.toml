@@ -1,0 +1,23 @@
+description = "White, flicker and tabulated noise of a resistor"
+features = ["vams-expressions-analog-operators-noise-sources"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["4.6.4"]
+[stimulus]
+stop_time = 0.001
+spectrum = { analysis = "noise", from = 1.0, to = 10000.0 }
+
+[tolerance]
+absolute = 1e-30
+relative = 1e-06
+
+[reference]
+kind = "closed-form"
+samples = 13
+[reference.signals]
+"density(a.V)" = "4*1.380649e-23*300*1000"
+"density(b.V)" = "1e-18/f^1.5*1e6"
+"density(c.V)" = "1e6*(1e-20 + 1e-20*f)"
+[reference.origin]
+method = "closed-form"
+derivation = "The density of the current times the square of the resistance; a line in a logarithmic table from 1e-20 at 1 Hz to 1e-16 at 10 kHz is 1e-20 f"

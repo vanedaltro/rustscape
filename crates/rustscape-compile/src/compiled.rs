@@ -1,6 +1,7 @@
 //! Compiling a model and choosing among its modes.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rustscape_ir::{BinaryOp, Diagnostic, Equation, ExprId, Graph, Model, Op, UnaryOp};
@@ -98,14 +99,30 @@ pub fn compile(model: &Model, options: &Options) -> Result<CompiledModel, Vec<Di
 
 /// Conditions that choose between expressions with different unknowns. Other
 /// conditionals can stay in the equations.
+///
+/// So can those with a quiet condition where the equation gives the value of an
+/// unknown: it has this unknown in either case. A model of a transistor has
+/// many, and a system for every combination would take too long.
 fn structural_conditions(base: &Base) -> Vec<ExprId> {
-    let roots: Vec<ExprId> = base.equations.iter().map(|e| e.residual).collect();
+    let graph = &base.graph;
+    let (explicit, others): (Vec<ExprId>, Vec<ExprId>) =
+        base.equations.iter().map(|e| e.residual).partition(|root| is_explicit(base, *root));
     let mut conditions = Vec::new();
-    for id in base.graph.reachable(&roots) {
-        if let Op::Select(condition, yes, no) = *base.graph.op(id) {
-            let unknowns = |side| base.symbols.unknowns(&base.graph, side);
-            if unknowns(yes) != unknowns(no) && !conditions.contains(&condition) {
-                conditions.push(condition);
+    let mut unknowns = HashMap::new();
+    for (roots, calm) in [(others, false), (explicit, true)] {
+        for id in graph.reachable(&roots) {
+            if !unknowns.contains_key(&id) {
+                let own = unknowns_of(base, id, &unknowns);
+                unknowns.insert(id, own);
+            }
+            if let Op::Select(condition, yes, no) = *graph.op(id) {
+                let quiet = matches!(graph.op(condition), Op::Unary(UnaryOp::Quiet, _));
+                if !(calm && quiet)
+                    && unknowns[&yes] != unknowns[&no]
+                    && !conditions.contains(&condition)
+                {
+                    conditions.push(condition);
+                }
             }
         }
     }
@@ -116,6 +133,43 @@ fn structural_conditions(base: &Base) -> Vec<ExprId> {
         }
     }
     conditions
+}
+
+/// The unknowns of an expression in order, from those of its operands. Most
+/// expressions share the list with one of them.
+fn unknowns_of(
+    base: &Base,
+    id: ExprId,
+    known: &HashMap<ExprId, Rc<Vec<SymbolId>>>,
+) -> Rc<Vec<SymbolId>> {
+    let op = base.graph.op(id);
+    let own = SymbolId::of(op).filter(|id| base.symbols.is_unknown(*id));
+    let mut result = Rc::new(own.into_iter().collect::<Vec<_>>());
+    for operand in op.operands() {
+        let other = &known[&operand];
+        if result.is_empty() {
+            result = Rc::clone(other);
+        } else if !Rc::ptr_eq(&result, other)
+            && other.iter().any(|symbol| result.binary_search(symbol).is_err())
+        {
+            let mut both = [&result[..], &other[..]].concat();
+            both.sort_unstable();
+            both.dedup();
+            result = if both.len() == other.len() { Rc::clone(other) } else { Rc::new(both) };
+        }
+    }
+    result
+}
+
+/// Whether an equation has an unknown alone on one side.
+fn is_explicit(base: &Base, residual: ExprId) -> bool {
+    let graph = &base.graph;
+    let Op::Binary(BinaryOp::Subtract, left, right) = *graph.op(residual) else { return false };
+    let mut sides = [(left, right), (right, left)].into_iter();
+    sides.any(|(alone, other)| {
+        let own = SymbolId::of(graph.op(alone)).filter(|id| base.symbols.is_unknown(*id));
+        own.is_some_and(|own| !base.symbols.unknowns(graph, other).contains(&own))
+    })
 }
 
 impl Base {

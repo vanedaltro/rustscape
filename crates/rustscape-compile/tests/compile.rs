@@ -748,3 +748,25 @@ fn an_assertion_that_can_never_hold_is_an_error() {
     let options = Options { adjustable: vec!["mass".to_owned()], ..Options::default() };
     assert!(compile(&model(-1.0, Action::Error), &options).is_ok());
 }
+
+/// Many quiet conditions in one explicit equation are no reason for a system
+/// for each combination. An equation of which a condition is a whole side
+/// still changes the structure.
+#[test]
+fn quiet_conditions_in_explicit_equations_do_not_decide_the_structure() {
+    let model = |explicit: bool| {
+        single(|c| {
+            let [x, y, z] = ["x", "y", "z"].map(|name| c.variable(name, "1").unwrap());
+            c.equation(&x, Expr::time() / Expr::quantity(1.0, "s"))?;
+            c.equation(&y, 1.0 - &x)?;
+            let test = x.combine(BinaryOp::Greater, 0.5).apply(UnaryOp::Quiet);
+            if explicit {
+                return c.equation(&z, test.select(&x, &y));
+            }
+            c.either(test, (&z, &x), (&y, &z))
+        })
+    };
+    let conditions =
+        |explicit| compile(&model(explicit), &Options::default()).unwrap().conditions().len();
+    assert_eq!((conditions(true), conditions(false)), (0, 1));
+}

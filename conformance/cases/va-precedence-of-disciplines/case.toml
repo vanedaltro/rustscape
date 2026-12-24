@@ -1,0 +1,20 @@
+description = "A discipline given to a net of another instance"
+features = ["vams-data-types-natures-disciplines", "vams-hierarchy-paramsets-generate"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["3.10", "6.7.1"]
+[stimulus]
+stop_time = 0.001
+
+[tolerance]
+absolute = 1e-09
+relative = 1e-09
+
+[reference]
+kind = "closed-form"
+samples = 5
+[reference.signals]
+"p.inner.V" = "2"
+[reference.origin]
+method = "closed-form"
+derivation = "The net has no discipline of its own, so the declaration from outside holds"

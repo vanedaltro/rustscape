@@ -7,7 +7,8 @@ use std::sync::Arc;
 use rustscape_units::Unit;
 
 use crate::diagnostic::Origin;
-use crate::graph::{BinaryOp, ChildId, HostId, NodeRef, ParameterId, UnaryOp, VariableId};
+use crate::draw::Draw;
+use crate::graph::{BinaryOp, ChildId, ExprId, HostId, NodeRef, ParameterId, UnaryOp, VariableId};
 use crate::table::Table;
 
 /// An expression with the place each part was written.
@@ -66,6 +67,14 @@ pub enum ExprKind {
     Call(HostId, Vec<Expr>),
     /// The value of a table at a point, for each element of the coordinates.
     Lookup(Table, Vec<Expr>),
+    /// A random number, from the seed and the arguments of its distribution.
+    Draw(Draw, Vec<Expr>),
+    /// How the first changes with the second, which is a variable, while
+    /// everything else stays the same.
+    Partial(Expr, Expr),
+    /// Something that a component has already, with its unit and whether it is
+    /// a condition; see [`ComponentBuilder::keep`](crate::ComponentBuilder::keep).
+    Kept(ExprId, Unit, bool),
 }
 
 impl Expr {
@@ -102,6 +111,7 @@ impl Expr {
             ExprKind::Number { .. }
             | ExprKind::Quantity(..)
             | ExprKind::Time
+            | ExprKind::Kept(..)
             | ExprKind::Member(..)
             | ExprKind::Variable(_)
             | ExprKind::Parameter(_)
@@ -112,12 +122,14 @@ impl Expr {
             | ExprKind::Unary(_, a)
             | ExprKind::Element(a, ..)
             | ExprKind::Transpose(a) => vec![a],
-            ExprKind::Binary(_, a, b) | ExprKind::Product(a, b) => vec![a, b],
+            ExprKind::Binary(_, a, b) | ExprKind::Product(a, b) | ExprKind::Partial(a, b) => {
+                vec![a, b]
+            }
             ExprKind::Select(c, a, b) => vec![c, a, b],
             ExprKind::Array(rows) => rows.iter().flatten().collect(),
-            ExprKind::Call(_, arguments) | ExprKind::Lookup(_, arguments) => {
-                arguments.iter().collect()
-            }
+            ExprKind::Call(_, arguments)
+            | ExprKind::Lookup(_, arguments)
+            | ExprKind::Draw(_, arguments) => arguments.iter().collect(),
         }
     }
 
@@ -134,6 +146,15 @@ impl Expr {
     /// Shared parts stay shared.
     #[must_use]
     pub fn rename(roots: &[Self], replace: impl Fn(&Self) -> Self) -> Vec<Self> {
+        Self::rebuild(roots, replace, false)
+    }
+
+    /// Expressions with present instead of previous values.
+    pub(crate) fn at_present(roots: &[Self]) -> Vec<Self> {
+        Self::rebuild(roots, Self::clone, true)
+    }
+
+    fn rebuild(roots: &[Self], replace: impl Fn(&Self) -> Self, present: bool) -> Vec<Self> {
         let mut done: HashMap<usize, Self> = HashMap::new();
         let mut pending: Vec<&Self> = roots.iter().rev().collect();
         while let Some(&expr) = pending.last() {
@@ -146,7 +167,11 @@ impl Expr {
             pending.extend(expr.operands().into_iter().filter(missing));
             if pending.len() == waiting {
                 pending.pop();
-                let moved = expr.moved(&replace, &|part| done[&part.address()].clone());
+                let part = |part: &Self| done[&part.address()].clone();
+                let moved = match expr.kind() {
+                    ExprKind::Previous(value) if present => part(value),
+                    _ => expr.moved(&replace, &part),
+                };
                 done.insert(expr.address(), moved);
             }
         }
@@ -157,7 +182,10 @@ impl Expr {
     fn moved(&self, replace: &impl Fn(&Self) -> Self, part: &impl Fn(&Self) -> Self) -> Self {
         let parts = |list: &[Self]| list.iter().map(part).collect::<Vec<_>>();
         let kind = match self.kind() {
-            ExprKind::Number { .. } | ExprKind::Quantity(..) | ExprKind::Time => {
+            ExprKind::Number { .. }
+            | ExprKind::Quantity(..)
+            | ExprKind::Time
+            | ExprKind::Kept(..) => {
                 return self.clone();
             }
             ExprKind::Variable(_)
@@ -176,6 +204,8 @@ impl Expr {
             ExprKind::Transpose(a) => ExprKind::Transpose(part(a)),
             ExprKind::Call(host, arguments) => ExprKind::Call(*host, parts(arguments)),
             ExprKind::Lookup(table, point) => ExprKind::Lookup(table.clone(), parts(point)),
+            ExprKind::Draw(draw, operands) => ExprKind::Draw(*draw, parts(operands)),
+            ExprKind::Partial(a, b) => ExprKind::Partial(part(a), part(b)),
         };
         Self::new(kind, self.origin().clone())
     }
@@ -271,6 +301,14 @@ impl Expr {
     #[track_caller]
     pub fn array(rows: Vec<Vec<Self>>) -> Self {
         Self::here(ExprKind::Array(rows))
+    }
+
+    /// How this changes with a variable while all other variables, time
+    /// derivatives included, stay the same.
+    #[must_use]
+    #[track_caller]
+    pub fn partial(&self, variable: &Self) -> Self {
+        Self::here(ExprKind::Partial(self.clone(), variable.clone()))
     }
 
     /// Calls a host function.
@@ -382,10 +420,14 @@ impl Drop for Expr {
                     | ExprKind::Unary(_, a)
                     | ExprKind::Element(a, ..)
                     | ExprKind::Transpose(a) => pending.push(a),
-                    ExprKind::Binary(_, a, b) | ExprKind::Product(a, b) => pending.extend([a, b]),
+                    ExprKind::Binary(_, a, b)
+                    | ExprKind::Product(a, b)
+                    | ExprKind::Partial(a, b) => pending.extend([a, b]),
                     ExprKind::Select(c, a, b) => pending.extend([c, a, b]),
                     ExprKind::Array(rows) => pending.extend(rows.into_iter().flatten()),
-                    ExprKind::Call(_, arguments) | ExprKind::Lookup(_, arguments) => {
+                    ExprKind::Call(_, arguments)
+                    | ExprKind::Lookup(_, arguments)
+                    | ExprKind::Draw(_, arguments) => {
                         pending.extend(arguments);
                     }
                     _ => {}

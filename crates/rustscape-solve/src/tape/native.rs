@@ -52,6 +52,7 @@ impl Tape {
                 Step::Lookup(*table, *partial, point(*table, list))
             }
             Instruction::Inside(table, list) => Step::Inside(*table, point(*table, list)),
+            Instruction::Draw(draw, list) => Step::Draw(*draw, all(list)),
         };
         Listing {
             tables: self.tables.clone(),

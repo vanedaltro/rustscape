@@ -6,6 +6,7 @@ use crate::diagnostic::{Diagnostic, Origin};
 use crate::graph::{
     BinaryOp, ComponentId, ExprId, Graph, NodeRef, Op, ParameterId, Shape, UnaryOp, VariableId,
 };
+use crate::message::Message;
 use crate::model::{
     Assertion, Component, Domain, Equation, Event, Initial, Library, Model, OperatorInstance,
     Parameter, Port, Priority, Query, ReferenceFlow, Variable, VariableKind,
@@ -115,6 +116,7 @@ impl<'a> Flattener<'a> {
                 assertions: Vec::new(),
                 queries: Vec::new(),
                 operators: Vec::new(),
+                analog: crate::analog::Analog::default(),
                 hosts: library.hosts().to_vec(),
                 reference_flows: Vec::new(),
                 warnings: Vec::new(),
@@ -528,13 +530,20 @@ impl<'a> Flattener<'a> {
         }
         self.model.equations.extend(component.equations.iter().map(equation));
         self.model.initial_equations.extend(component.initial_equations.iter().map(equation));
+        let message = |message: &Message| {
+            let Ok(message) = message.try_map(|id| Ok::<_, std::convert::Infallible>(expr(*id)));
+            message.placed(&instance.path)
+        };
         self.model.events.extend(component.events.iter().map(|event| {
             let Ok(trigger) =
                 event.trigger.try_map(&mut |id| Ok::<_, std::convert::Infallible>(expr(*id)));
             Event {
                 trigger,
                 otherwise: event.otherwise,
+                then: event.then,
+                stop: event.stop,
                 updates: event.updates.iter().map(|(v, e)| (variable(*v), expr(*e))).collect(),
+                messages: event.messages.iter().map(message).collect(),
                 origin: event.origin.clone(),
             }
         }));
@@ -553,6 +562,7 @@ impl<'a> Flattener<'a> {
             let (output, origin) = (variable(instance.output), instance.origin.clone());
             OperatorInstance { operator, output, origin }
         }));
+        self.model.analog.extend(component.analog.map(&instance.path, &expr, &variable));
     }
 
     /// Adds conservation and domain equations for each connection point.
