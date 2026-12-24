@@ -7,6 +7,7 @@ mod arguments;
 mod check;
 mod files;
 mod fmt;
+mod generate;
 mod quantity;
 mod realtime;
 mod report;
@@ -40,7 +41,8 @@ fn refuse<T>(reason: impl Into<String>) -> Outcome<T> {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 4] = [&check::COMMAND, &run::COMMAND, &realtime::COMMAND, &fmt::COMMAND];
+const COMMANDS: [&Command; 5] =
+    [&check::COMMAND, &run::COMMAND, &realtime::COMMAND, &generate::COMMAND, &fmt::COMMAND];
 
 fn main() -> ExitCode {
     let work = || {
@@ -94,7 +96,8 @@ fn dispatch(arguments: &[OsString]) -> (Option<&'static Command>, Outcome<Verdic
         _ => {
             let kind = if first.starts_with('-') { "option" } else { "command" };
             refuse(format!(
-                "there is no {kind} `{first}`; the commands are `check`, `run`, `realtime`, `fmt`"
+                "there is no {kind} `{first}`; the commands are `check`, `run`, `realtime`, \
+                 `generate`, `fmt`"
             ))
         }
     };

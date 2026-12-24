@@ -571,6 +571,7 @@ name = "rustscape"
 version = "0.0.0"
 dependencies = [
  "rustscape-analysis",
+ "rustscape-codegen-c",
  "rustscape-compile",
  "rustscape-ir",
  "rustscape-lang",
@@ -596,6 +597,17 @@ version = "0.0.0"
 dependencies = [
  "rustscape",
  "serde_json",
+]
+
+[[package]]
+name = "rustscape-codegen-c"
+version = "0.0.0"
+dependencies = [
+ "rustscape-compile",
+ "rustscape-ir",
+ "rustscape-lang",
+ "rustscape-realtime",
+ "rustscape-solve",
 ]
 
 [[package]]

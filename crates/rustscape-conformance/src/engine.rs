@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use rustscape::compiler::{Options, compile};
+use rustscape::compiler::{CompiledModel, Options, compile};
 use rustscape::language::model::Project;
 use rustscape::solver::{Sampling, Settings, Simulator, Start};
 use rustscape::{
@@ -55,11 +55,7 @@ impl Runner for RustModels {
     }
 
     fn run(&self, case: &Case) -> Result<Observed, String> {
-        let build = builder(&case.name).ok_or("this case is not listed in engine.rs")?;
-        if !case.manifest.stimulus.overrides.is_empty() {
-            return Err("this kind of model has only `parameters`".to_owned());
-        }
-        simulate(case, build())
+        simulate(case, built(case)?)
     }
 }
 
@@ -69,18 +65,41 @@ impl Runner for TextModels {
     }
 
     fn run(&self, case: &Case) -> Result<Observed, String> {
-        let manifest = &case.manifest;
-        let name = manifest.component.as_deref().unwrap_or_default();
-        let project = Project::new().root(&case.directory);
-        let project = manifest.stand_ins.iter().fold(project, |all, path| all.source(path, ""));
-        let overrides: Vec<(&str, &str)> = manifest
-            .stimulus
-            .overrides
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str()))
-            .collect();
-        simulate(case, project.model(name, &overrides).map(|model| (model, Start::Targets)))
+        simulate(case, built(case)?)
     }
+}
+
+/// Builds the model of a case, whatever kind it is. Fails if the case itself
+/// cannot be used.
+fn built(case: &Case) -> Result<Built, String> {
+    let manifest = &case.manifest;
+    let Some(name) = manifest.component.as_deref() else {
+        let build = builder(&case.name).ok_or("this case is not listed in engine.rs")?;
+        if !manifest.stimulus.overrides.is_empty() {
+            return Err("this kind of model has only `parameters`".to_owned());
+        }
+        return Ok(build());
+    };
+    let project = Project::new().root(&case.directory);
+    let project = manifest.stand_ins.iter().fold(project, |all, path| all.source(path, ""));
+    let overrides = manifest.stimulus.overrides.iter();
+    let overrides: Vec<(&str, &str)> = overrides.map(|(n, v)| (n.as_str(), v.as_str())).collect();
+    Ok(project.model(name, &overrides).map(|model| (model, Start::Targets)))
+}
+
+/// The compiled model of a case and how it starts, for other ways to run it.
+///
+/// # Errors
+///
+/// Fails with the messages of the compiler, or if the case itself cannot be
+/// used.
+pub fn compiled(case: &Case) -> Result<(Arc<CompiledModel>, Start), Vec<Diagnostic>> {
+    let one = |text| vec![Diagnostic::new(Severity::Error, text)];
+    let (model, start) = built(case).map_err(one)??;
+    let adjustable = case.manifest.stimulus.parameters.keys().cloned().collect();
+    let compiled = compile(&model, &Options { adjustable, ..Options::default() })?;
+    let start = if case.manifest.solver.steady_start { Start::Steady } else { start };
+    Ok((Arc::new(compiled), start))
 }
 
 fn simulate(case: &Case, built: Built) -> Result<Observed, String> {

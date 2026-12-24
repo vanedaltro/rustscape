@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
+default-run = "rustscape-conformance"
 
 [dependencies]
 csv.workspace = true
@@ -14,6 +15,11 @@ rustscape.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+
+# Compares generated C code with the engine.
+[[bin]]
+name = "generated-code"
+path = "src/generated_code.rs"
 
 [lints]
 workspace = true
