@@ -215,7 +215,7 @@ fn mistakes_have_a_code_and_a_line() {
         ("d1 a 0 m", "unknown-name", 2),
         ("d1 a 0 m\n.model m npn()", "wrong-model", 2),
         ("q1 a b 0 m\n.model m d()", "wrong-model", 2),
-        ("q1 a b 0 0 0 m\n.model m npn()", "unexpected", 2),
+        ("q1 a b 0 0 0 m\n.model m npn()", "unknown-name", 2),
         ("m1 a b 0 m\n.model m nmos()", "unexpected", 2),
         ("m1 a b 0 0 m\n.model m nmos(level=14)", "unsupported", 3),
         ("j1 a b 0 m\n.model m njf(level=2)", "unsupported", 3),
@@ -378,5 +378,50 @@ fn the_published_table_is_right() {
         let is_read = read.flat_map(|cell| cell.split('`')).any(|own| own == letter.to_string());
         assert_eq!(refused, !is_read, "{letter}");
         assert_eq!(missing.iter().any(|own| **own == letter.to_string()), refused, "{letter}");
+    }
+}
+
+/// The table of the parameters of devices says what is read and what is not.
+#[test]
+fn the_published_parameters_are_right() {
+    let page = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spice.md");
+    let page = std::fs::read_to_string(page).unwrap();
+    let table = page.split("| Type | Read, with").nth(1).unwrap().split("\n\n").next().unwrap();
+    let rows: Vec<Vec<Vec<&str>>> = table
+        .lines()
+        .skip(2)
+        .map(|line| line.split('|').map(|cell| cell.split('`').skip(1).step_by(2).collect()))
+        .map(Iterator::collect)
+        .collect();
+    let devices = [
+        ("d1 a 0 x", "d", 0),
+        ("q1 a b 0 x", "npn", 0),
+        ("j1 a b 0 x", "njf", 0),
+        ("m1 a b 0 0 x", "nmos", 0),
+        ("m1 a b 0 0 x", "nmos", 1),
+        ("m1 a b 0 0 x", "nmos", 2),
+        ("m1 a b 0 0 x", "nmos", 3),
+    ];
+    assert_eq!(rows.len(), devices.len());
+    for (row, (element, kind, only)) in rows.iter().zip(devices) {
+        let levels = match (kind, only) {
+            ("nmos", 0) => 1..=3,
+            (_, 0) => 1..=1,
+            _ => only..=only,
+        };
+        assert!(row[2].len() > 1 && row[3].len() > 2, "{row:?}");
+        for level in levels {
+            for (names, expected) in [(&row[2], false), (&row[3], true)] {
+                for name in names {
+                    let card = format!(".model x {kind}(level={level} {name}=0.7)");
+                    let text = format!("t\nr1 a b 1\nr2 b 0 1\n{element}\n{card}\n.op");
+                    let found = messages(&text, Dialect::Ngspice);
+                    let text = shown(&found);
+                    assert!(found.iter().all(|own| own.severity != Severity::Error), "{text}");
+                    let ignored = text.contains(&format!("the parameter `{name}` of model `x`"));
+                    assert_eq!(ignored, expected, "{kind} {level} {name}: {text}");
+                }
+            }
+        }
     }
 }

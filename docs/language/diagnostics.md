@@ -191,7 +191,7 @@ These occur while a model is simulated, and name the time.
 |---|---|
 | `empty-netlist` | The netlist has no elements |
 | `failed-subcircuit` | A subcircuit has mistakes, which come before; names its use |
-| `missing-value` | An element has no value, or no source has a signal for `.ac` |
+| `missing-value` | An element has no value, a waveform in a part of a model lacks one that `.tran` would give, or no source has a signal for `.ac` |
 | `not-allowed` | An included file is outside the directory of the netlist and the libraries |
 | `sweep-value` | At which values of a sweep something went wrong; a note |
 | `unsupported-directive` | A directive is not supported. A warning if the circuit is the same without it |

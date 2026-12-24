@@ -547,9 +547,9 @@ impl Netlist {
         let (mode, hold) = (Mode::Part, Hold::default());
         let wanted = Wanted { mode, hold, alone: true, swept: BTreeMap::new() };
         let mut translator = Translator::new(&self.deck, library, electrical, wanted, &effort);
-        let made = translator.alone(*scope, values);
+        let built = translator.alone(*scope, values);
         let messages = self.report(translator.messages);
-        match made {
+        match built {
             Some(component) => Ok(Subcircuit { component, warnings: messages }),
             None => Err(messages),
         }

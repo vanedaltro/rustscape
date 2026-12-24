@@ -36,7 +36,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 
 | On | Operation | Meaning |
 |---|---|---|
-| Project | `add_path`, `add_library`, `add_text` | Files, directories, and texts with the path they would have |
+| Project | `add_path`, `add_library`, `add_text` | Files, directories, and texts with the path they would have. [Subcircuits of SPICE netlists](spice.md#subcircuits-in-scape) among them are parts for models |
 | | `components`, `check` | Names that can be built; mistakes in all files |
 | | `model(component, overrides)` | Builds a component; without a name the only one |
 | Model | `name`, `warnings`, `parameters` | |

@@ -306,7 +306,7 @@ impl Netlist {
         }
         let prepared = self.prepare(analysis, Hold::default())?;
         let options = with_names(options, &prepared.circuit);
-        let near = self.guess(analysis, false, &options)?;
+        let near = self.guess(analysis, false, &options);
         let near = near.as_ref();
         match analysis {
             Analysis::Sweep(sweeps) => {
@@ -367,7 +367,7 @@ impl Netlist {
 
     /// Where a run begins that finds its operating point first.
     fn beginning(&self, analysis: &Analysis, options: &Options) -> Outcome<OperatingPoint> {
-        let near = self.guess(analysis, true, options)?;
+        let near = self.guess(analysis, true, options);
         let hold = Hold { conditions: true, guesses: false };
         self.held_point(analysis, hold, near.as_ref(), options)
     }
@@ -381,13 +381,13 @@ impl Netlist {
         analysis: &Analysis,
         conditions: bool,
         options: &Options,
-    ) -> Outcome<Option<OperatingPoint>> {
+    ) -> Option<OperatingPoint> {
         if !self.netlist.has_guesses() {
-            return Ok(None);
+            return None;
         }
         let hold = Hold { conditions, guesses: true };
         // It is only a help, and a circuit with mistakes shows them anyway.
-        Ok(self.held_point(analysis, hold, None, options).ok())
+        self.held_point(analysis, hold, None, options).ok()
     }
 
     fn held_point(
@@ -397,10 +397,10 @@ impl Netlist {
         near: Option<&OperatingPoint>,
         options: &Options,
     ) -> Outcome<OperatingPoint> {
-        let held = self.prepare(analysis, hold)?;
+        let prepared = self.prepare(analysis, hold)?;
         let mut options = options.clone();
         (options.record, options.without) = (vec!["**".to_owned()], Vec::new());
-        let mut point = at_rest(&held, near, &options)?.inner().operating_point();
+        let mut point = at_rest(&prepared, near, &options)?.inner().operating_point();
         // The sources that held the voltages are gone now.
         point.retain(|name, _| !name.starts_with("hold_"));
         Ok(point)

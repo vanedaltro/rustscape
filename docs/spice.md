@@ -19,9 +19,9 @@ for analysis in netlist.analyses() {
 }
 ```
 
-Nothing is dropped silently. What could change the circuit and is not supported is an error; what could not is a warning. Both name the directive or element and its line. Semiconductors are not supported yet.
+Nothing is dropped silently. What could change the circuit and is not supported is an error; what could not is a warning. Both name the directive or element and its line.
 
-Circuits with resistors, capacitors, inductors, couplings, all sources, switches and lines are compared with ngspice 47 in the tests. The results agree within 0.1 percent.
+All elements are compared with ngspice 47 in the tests, and the results agree within 0.1 percent. For each kind of diode and transistor, that covers currents and small signals in all regions at several temperatures, more than 900 curves together; [some points](#differences-from-ngspice) differ on purpose. A subcircuit can also be [a part of a model in Scape](#subcircuits-in-scape).
 
 ## Text
 
@@ -43,14 +43,14 @@ Circuits with resistors, capacitors, inductors, couplings, all sources, switches
 | `.subckt`, `.macro`, `.ends`, `.eom` | With default parameters, with or without `params:`. Definitions can be nested and are then local. A use can stand before the definition |
 | `.param`, `.params`, `.parameter` | Several in a line, in any order; the last definition of a name counts |
 | `.func`, `.function` | `.func f(x, y) {x + y}` |
-| `.model` | With and without brackets. Types: `r`, `res`, `c`, `cap`, `l`, `ind`, `sw`, `vswitch`, `csw`, `iswitch` |
+| `.model` | With and without brackets. Types: `r`, `res`, `c`, `cap`, `l`, `ind`, `sw`, `vswitch`, `csw`, `iswitch`, `d`, `npn`, `pnp`, `njf`, `pjf`, `nmos`, `pmos` |
 | `.include`, `.inc`, `.incl` | One file |
 | `.lib` | A file and a section, or a section of a library with `.endl` |
 | `.global` | Nodes that are the same in all subcircuits |
 | `.ic` | `v(node)=value`: held while the operating point before a run is searched. With `uic`, the voltage at the start |
-| `.nodeset` | A first guess for an operating point |
+| `.nodeset` | A first guess for an operating point: nodes of the circuit itself are held at these voltages until a point is found, then released. This chooses between several solutions |
 | `.temp` | One temperature in degrees Celsius |
-| `.options`, `.option`, `.opt` | `temp`, `tnom`, `reltol`; others are ignored with a warning |
+| `.options`, `.option`, `.opt` | `temp`, `tnom`, `reltol`, and `gmin`, the conductance across each junction (1e-12 S); others are ignored with a warning |
 | `.op` | An operating point |
 | `.dc` | One or two quantities: a source or resistor of the circuit, a parameter, or `temp`. The first changes fastest |
 | `.ac` | `dec`, `oct`, `lin` |
@@ -72,10 +72,14 @@ These are ignored with a warning, because they only choose other output or other
 | `F`, `H` | Source controlled by a current | A gain, `poly(n)`, `value={}`; `m` for `F` |
 | `B` | Behavioural source | `v=` or `i=` with `tc1`, `tc2`, `m`, `temp`, `dtemp` |
 | `S`, `W` | Switch controlled by a voltage or current | `on` and `off`; models `sw` with `vt`, `vh` and `csw` with `it`, `ih`, both with `ron`, `roff`. `vswitch` and `iswitch` with `von`, `voff` or `ion`, `ioff` change gradually, as in PSpice |
+| `D` | Diode | Anode, cathode, model, and an area; `area`, `pj` |
+| `Q` | Bipolar transistor | Collector, base, emitter, a substrate if there is one, model, and an area; `area` |
+| `J` | Junction field-effect transistor | Drain, gate, source, model, and an area; `area` |
+| `M` | MOS field-effect transistor | Drain, gate, source, bulk, model of level 1, 2 or 3; `l`, `w`, `ad`, `as`, `pd`, `ps`, `nrd`, `nrs` |
 | `T` | Line without losses | `z0` with `td`, or with `f` and `nl` |
 | `X` | Subcircuit | Nodes, name, and parameters with or without `params:` |
 
-`D`, `Q`, `J`, `M`, `Z`, `O`, `U`, `A`, `N`, `P` and `Y` give the error `unsupported-element`. So do options that are not in this table, with the code `unsupported`.
+`A`, `N`, `O`, `P`, `U`, `Y` and `Z` give the error `unsupported-element`. So do options that are not in this table, with the code `unsupported`.
 
 | Waveform | Values |
 |---|---|
@@ -87,6 +91,26 @@ These are ignored with a warning, because they only choose other output or other
 | `pwl` | Pairs of time and value, with `r` for the time from which they repeat and `td` for a delay |
 
 Missing values have the defaults of ngspice, which depend on the step and end of `.tran`.
+
+## Diodes and transistors
+
+All four also take `m` for devices in parallel, `temp` or `dtemp` for the temperature, and `ic` for voltages at the start of a run with `uic`. `off` is read, but the search for an operating point does not need it.
+
+| Type | Read, with other names in brackets | Ignored with a warning, among others |
+|---|---|---|
+| `d` | `is` (`js`), `jsw`, `n`, `ns`, `rs`, `trs1` (`trs`, `tc1`), `trs2` (`tc2`), `tt`, `ttt1`, `ttt2`, `cjo` (`cj0`, `cj`), `vj` (`pb`), `m` (`mj`), `tm1`, `tm2`, `cjp` (`cjsw`), `php`, `mjsw`, `fc`, `fcs`, `ikf` (`ik`), `ikr`, `eg`, `xti`, `isr`, `nr`, `bv`, `ibv`, `nbv`, `tcv` (`tbv1`), `kf`, `af` | `tlev`, `tlevc`, `cta`, `ctp`, `tpb`, `tphp`, `vp`, `rsw`, `lm`, `lp`, `wm`, `wp`, `xom`, `xoi`, `xm`, `xp`, `jtun`, `jtunsw`, `ntun`, `xtitun`, `keg`, `fv_max`, `bv_max`, `id_max`, `te_max`, `pd_max`, `rth0`, `cth0` |
+| `npn`, `pnp` | `is`, `bf`, `nf`, `vaf` (`va`), `ikf` (`ik`), `ise`, `ne`, `br`, `nr`, `var` (`vb`), `ikr`, `isc`, `nc`, `nkf` (`nk`), `rb`, `irb`, `rbm`, `re`, `rc`, `cje`, `vje` (`pe`), `mje` (`me`), `tf`, `xtf`, `vtf`, `itf`, `cjc`, `vjc` (`pc`), `mjc` (`mc`), `xcjc`, `tr`, `cjs` (`ccs`, `csub`), `vjs` (`ps`), `mjs` (`ms`), `iss`, `ns`, `subs`, `xtb`, `eg`, `xti` (`pt`), `fc`, `trb1` (`trb`), `trb2`, `trm1` (`trm`), `trm2`, `trc1` (`trc`), `trc2`, `tre1` (`tre`), `tre2`, `kf`, `af` | `ptf`, `vo`, `gamma`, `qco`, `vceo`, `quasimod`, `nepi`, `rco`, `tlev`, `tlevc`, `tvje`, `tvjc`, `tvjs`, `tikf1`, `tikf2`, `tikr1`, `tikr2`, `tbf1`, `tbf2`, `tbr1`, `tbr2`, `tvaf1`, `tvar1`, `tnf1`, `tnr1`, `tis1`, `tis2`, `tise1`, `tisc1`, `tmje1`, `tmjc1`, `tmjs1`, `cbcp`, `cbep`, `ccsp` |
+| `njf`, `pjf` | `vto` (`vt0`), `beta`, `lambda`, `rd`, `rs`, `cgs`, `cgd`, `pb`, `is`, `n`, `fc`, `b`, `tcv`, `vtotc`, `bex`, `betatce`, `xti`, `eg`, `m`, `kf`, `af` | `alpha`, `vk`, `nr`, `isr`, `bv`, `nlev`, `gdsnoi`, `lfac`, `hfeta`, `vbi` |
+| `nmos`, `pmos`, all levels | `vto` (`vt0`), `kp`, `gamma`, `phi`, `tox`, `nsub`, `nss`, `tpg`, `uo` (`u0`), `ld`, `rd`, `rs`, `rsh`, `cbd`, `cbs`, `is`, `js`, `pb`, `cj`, `mj`, `cjsw`, `fc`, `cgso`, `cgdo`, `cgbo`, `kf`, `af`, `nlev` | `gdsnoi`, `xqc`, `tnoi`, `acm`, `hdif`, `rdc`, `rsc`, `xt`, `tlev` |
+| only level 1 | `lambda`, `mjsw` | `delta`, `nfs`, `vmax`, `xj`, `ucrit`, `uexp`, `theta`, `eta`, `kappa` |
+| only level 2 | `lambda`, `mjsw`, `delta`, `uexp`, `ucrit`, `vmax`, `xj`, `neff`, `nfs` | `utra`, `eta`, `theta`, `kappa`, `xl`, `wd`, `xw` |
+| only level 3 | `mjsw`, `delta`, `vmax`, `xj`, `nfs`, `eta`, `theta`, `kappa`, `xl`, `wd`, `xw` | `lambda`, `uexp`, `ucrit`, `neff`, `utra` |
+
+A level that is not in the table is an error, because its equations are others. A parameter that is not read is ignored with a warning that names it, whether or not it is in the last column. Values that are impossible, such as a negative capacitance, are errors.
+
+The parameters of noise, `kf`, `af` and `nlev`, are read without a warning, but nothing uses them yet: the analysis of noise is planned for release 0.4.
+
+Equations are smooth, or limited far outside the region in which a device can work, so that an operating point is found from a cold start. If there is none at the first attempt, junctions get a conductance that is then taken away in steps.
 
 ## Expressions
 
@@ -133,13 +157,56 @@ Both ways of writing can be used to choose what is recorded. A node with a name 
 
 `.tran` gives a row for each step of the solver. The longest step is that of the directive, otherwise the smaller one of the printed step and a fiftieth of the time. With a start other than zero, the first row is that of the first step after it.
 
+## Subcircuits in Scape
+
+A netlist in the directory of a project, or one that is named as a library, is a namespace for models in [Scape](language/reference.md). Its subcircuits are components: `.subckt bipolar` in `parts/amps.cir` is `parts.amps.bipolar`.
+
+```spice
+* Operational amplifiers for control loops
+.subckt bipolar inp inn vcc vee out params: gain=2e5 cc=30p
+...
+.ends
+```
+
+```scape
+component loop
+  components
+    amp = parts.amps.bipolar(gain = 1e5);
+    ...
+  end
+  connections
+    connect(wanted.p, amp.inp);
+    connect(memory.n, amp.out, motor.p);
+    ...
+  end
+end
+```
+
+- The pins are nodes of `foundation.electrical.electrical`. Global nodes of the netlist are pins too, because each part has its own.
+- The parameters of the subcircuit have no unit. A value with one is converted where it is given: `amps.lowpass(r = value(R, 'Ohm'))`. `--set amp.gain=5e4` changes one from outside.
+- `temper` is a parameter of every part, the temperature in degrees Celsius. Its default comes from `.temp` or `.options temp` of the netlist, otherwise it is 27.
+- Names have small letters. `_` stands for every other character, `n` comes before a digit, and `_` follows a word with a meaning in Scape: the pins `1`, `v+` and `end` are `n1`, `v_` and `end_`.
+- Node 0 is the reference of the model, as in SPICE. So a model with such a part may need no other one.
+- The rest of the netlist, with its analyses and its initial values, does not count. Waveforms follow the time of the model. A waveform whose missing values would depend on `.tran` is the error `missing-value`.
+- `rustscape check` finds mistakes in these netlists too. A file without `.subckt`, `.macro`, `.include` or `.lib` is not looked at.
+- `--dialect`, or `Project::set_dialect`, says for which program all netlists of a project were written.
+- A netlist can include files from its own directory and from the directories of the project and its libraries.
+
+`crates/rustscape/tests/netlists/drive` has the complete loop: a bipolar amplifier as controller of a motor.
+
+In Rust, `Netlist::interfaces` and `Netlist::subcircuit` of `rustscape::spice` do the same for components that are built with `ComponentBuilder`.
+
 ## Differences from ngspice
 
 - A switch changes at the exact moment at which its control crosses the threshold. In ngspice, this moment depends on the steps.
 - `table` is made of straight lines; ngspice rounds its corners slightly.
 - `u(0)` is 0, not 0.5.
 - `ddt()` follows the derivative of the solution, without the delay of a step.
-- Between the values of a `.dc`, only switches remember their state. Each operating point is searched anew.
+- Each point of a `.dc` is searched near the one before, so that a circuit with hysteresis stays on its branch, as in ngspice.
+- The small signals of transistors follow the slope of their currents. Those of ngspice differ from the slope of its own currents in some cases: a base resistance that depends on the current, a MOS transistor of level 2 or 3, and one of level 1 whose bulk conducts.
+- The area of a bipolar transistor scales the junction to the collector once. ngspice 47 scales it twice unless the model has `areab=1 areac=1`.
+- Diode: with `ikr`, the current is continuous; that of ngspice jumps at a small reverse voltage. With `bv` and `rs`, the leakage of picoamperes can differ by 0.2 percent.
+- MOS transistor: with `vmax` and without `nfs`, level 2 has no current below the threshold. The leakage of the bulk differs slightly near -0.2 V at high temperatures.
 - A node without a connection to the reference is allowed if capacitors determine its voltage. A pin that nothing is connected to gets 1e12 Ohm to node 0.
 
 ## Limits

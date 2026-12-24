@@ -240,11 +240,7 @@ impl Simulator {
                         1 => {
                             let goals = |trial: &[f64]| faint(problem.goals(trial, HINT));
                             let given = (bounds.as_slice(), shift);
-                            equations.sharpen(true);
-                            let result =
-                                aided(equations, &context, &mut trial, &aids, goals, given);
-                            equations.sharpen(false);
-                            result
+                            aided(equations, &context, &mut trial, &aids, goals, given)
                         }
                         2 => equations.follow(&context, &mut trial, &goals, bounds),
                         _ => equations.flow(&context, &mut trial, &goals, bounds),
@@ -503,11 +499,27 @@ fn aided(
     values: &mut Vec<f64>,
     aids: &[usize],
     goals: impl Fn(&[f64]) -> Vec<Goal>,
+    given: (&[(f64, f64)], &[f64]),
+) -> Result<(), Stuck> {
+    equations.sharpen(true);
+    let result = shrink(equations, context, values, aids, goals, given);
+    equations.sharpen(false);
+    result
+}
+
+fn shrink(
+    equations: &mut Constrained,
+    context: &Context,
+    values: &mut Vec<f64>,
+    aids: &[usize],
+    goals: impl Fn(&[f64]) -> Vec<Goal>,
     (bounds, shift): (&[(f64, f64)], &[f64]),
 ) -> Result<(), Stuck> {
     let mut solve = |from: &[f64], factor: f64| {
         let mut trial = from.to_vec();
-        aids.iter().for_each(|aid| trial[*aid] = factor);
+        for aid in aids {
+            trial[*aid] = factor;
+        }
         let goals = goals(&trial);
         equations.solve(context, &mut trial, &goals, bounds, shift).map(|()| trial)
     };

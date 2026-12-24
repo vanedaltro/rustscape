@@ -61,7 +61,7 @@ fn defines(file: std::fs::File) -> bool {
             let start = line.trim_ascii_start().get(..word.len());
             start.is_some_and(|start| start.eq_ignore_ascii_case(word))
         };
-        if [&b".subckt"[..], b".macro", b".inc", b".lib"].iter().any(|word| begins(word)) {
+        if [&b".subckt"[..], b".macro", b".inc", b".lib"].iter().any(begins) {
             return true;
         }
     }

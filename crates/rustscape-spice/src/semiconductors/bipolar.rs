@@ -250,7 +250,7 @@ impl Device<'_, '_, '_> {
         if self.has("rb")? {
             self.base_resistance()?;
             self.sheet.resistance("i_bi", (outer, b), "rbb/mult")?;
-            base = "i_bi".to_owned();
+            base = String::from("i_bi");
             if self.has("cjc")? {
                 self.sheet.voltage("vbx", outer, c)?;
                 self.start("vbx", None, (1, 0));

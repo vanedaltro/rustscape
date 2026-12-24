@@ -89,7 +89,7 @@ fn a_program_can_use_a_subcircuit() -> Result<(), Error> {
     let mut library = Library::new();
     let domain = electrical(&mut library);
     let section = netlist.subcircuit(&mut library, domain, "section", &BTreeMap::new())?;
-    assert!(section.warnings.is_empty());
+    assert!(section.warnings.is_empty(), "{:?}", section.warnings);
     let section = section.component;
     let mut top = ComponentBuilder::new(&library, "top");
     let child = top.child("part", section)?;

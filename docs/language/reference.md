@@ -32,6 +32,7 @@ Directories are namespaces. With the root `models`, the file `models/pumps/gear.
 |---|---|
 | `.scape` | The whole language |
 | `.ssc` | Only what Simscape files may contain; native additions are an error |
+| `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice`, `.cki` | A SPICE netlist, whose subcircuits are [components with electrical nodes](../spice.md#subcircuits-in-scape). The file itself is a namespace: `parts/amps.cir` with `.subckt bipolar` defines `parts.amps.bipolar` |
 
 Names below `foundation` belong to the built-in library, which is this project's own work: electrical, three-phase, magnetic, mechanical and thermal domains with their elements, sources, sensors and converters, and signal blocks. [The library](../library/README.md) describes every part. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
 

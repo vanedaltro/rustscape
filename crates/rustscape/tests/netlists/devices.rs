@@ -74,7 +74,7 @@ fn difference(case: &Case) -> (f64, String) {
         let largest = case.rows.iter().fold(case.floor, |most, row| most.max(row[k + 1].abs()));
         // The parts of a complex value belong together.
         let other = match name.split_once(").") {
-            Some((_, "re")) if case.names.get(k + 1).is_some_and(|own| own.ends_with(".im")) => {
+            Some((_, "re")) if case.names.get(k + 1).is_some_and(|own| is_imaginary(own)) => {
                 Some(k + 1)
             }
             Some((_, "im")) => Some(k - 1),
@@ -141,4 +141,8 @@ fn transistors_of_level_3_agree_with_ngspice() {
 #[test]
 fn circuits_with_several_transistors_agree_with_ngspice() {
     compare("circuits.txt", 24);
+}
+
+fn is_imaginary(column: &str) -> bool {
+    column.strip_suffix(".im").is_some()
 }
