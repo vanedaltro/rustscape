@@ -163,6 +163,22 @@ pub fn sweep_with<T: Send>(
     options: &SweepOptions,
     compute: impl Fn(&mut Simulator) -> Outcome<T> + Sync,
 ) -> Outcome<Vec<Sample<T>>> {
+    sweep_owned(experiment, design, options, |mut run| compute(&mut run))
+}
+
+/// Like [`sweep_with`], but gives the run of each sample away, so that it can
+/// be part of the result.
+///
+/// # Errors
+///
+/// Fails before anything is computed if the experiment or the design is not
+/// valid.
+pub fn sweep_owned<T: Send>(
+    experiment: &Experiment,
+    design: &Design,
+    options: &SweepOptions,
+    compute: impl Fn(Simulator) -> Outcome<T> + Sync,
+) -> Outcome<Vec<Sample<T>>> {
     design.check(&experiment.model)?;
     experiment.simulator()?;
     let count = design.len();
@@ -212,7 +228,7 @@ fn attempt<T>(
     values: &[(String, f64)],
     options: &SweepOptions,
     thread: usize,
-    compute: &(impl Fn(&mut Simulator) -> Outcome<T> + Sync),
+    compute: &(impl Fn(Simulator) -> Outcome<T> + Sync),
 ) -> Completion<T> {
     let run = || {
         let mut run = experiment.simulator()?;
@@ -220,7 +236,7 @@ fn attempt<T>(
             set(&mut run, name, *value).map_err(|error| vec![error])?;
         }
         options.stop.enter(thread, run.canceller());
-        compute(&mut run)
+        compute(run)
     };
     let result = catch_unwind(AssertUnwindSafe(run));
     options.stop.leave(thread);

@@ -3,12 +3,15 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use common::{close, experiment, near, q, single, text, tight};
 use rustscape_analysis::{
     Distribution, Draws, Experiment, FitOptions, Measurement, Trial, Unknown, fit, sensitivities,
 };
-use rustscape_ir::{Expr, Model, Operator, Priority, UnaryOp};
-use rustscape_solve::Start;
+use rustscape_ir::{Expr, HostError, Model, Operator, Priority, UnaryOp};
+use rustscape_solve::{InputFunction, Start};
 
 /// A capacitor that is charged through a resistor.
 fn charging() -> Model {
@@ -76,6 +79,55 @@ fn a_model_with_a_delay_is_differenced() {
     near(found.of("x", "k")[0], -0.5, 1e-6);
     near(found.of("x", "k")[1], -2.0 + 0.5, 1e-5);
     assert!(text(&found.warnings).contains("pairs of slightly different runs"));
+}
+
+/// An input that is a function keeps being one while it is moved.
+#[test]
+fn an_input_function_is_moved_as_a_whole() {
+    let model = |delayed: bool| {
+        single(|c| {
+            let u = c.input("u", "1", 0.0)?;
+            let x = c.variable("x", "1")?;
+            c.initial(&x, 0.0, Priority::High)?;
+            c.equation(x.der() * q(1.0, "s"), u)?;
+            let y = c.variable("y", "1")?;
+            if !delayed {
+                return c.equation(y, x);
+            }
+            let (delay, history) = (q(1.0, "s"), Some(Expr::from(0.0)));
+            let delay = Operator::Delay { input: x, delay, maximum: None, history };
+            let late = c.operator("late", &delay)?;
+            c.equation(y, late)
+        })
+    };
+    let function = InputFunction::continuous(Arc::new(|time| Ok(2.0 * time)));
+    for (delayed, value, slope) in [(false, 9.0, 3.0), (true, 4.0, 2.0)] {
+        let experiment = experiment(&model(delayed), &[]).with_input("u", function.clone());
+        let found = sensitivities(&experiment, &["y"], &["u"], &[3.0]).unwrap();
+        near(found.values[0][0], value, 1e-5);
+        near(found.of("y", "u")[0], slope, 1e-5);
+    }
+}
+
+/// Other parameters cannot repair the program that supplies an input.
+#[test]
+fn a_fit_ends_when_a_function_fails() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&calls);
+    let function = InputFunction::sampled(
+        0.1,
+        Arc::new(move |_| match count.fetch_add(1, Ordering::Relaxed) {
+            // The first evaluation needs six samples.
+            0..9 => Ok(5.0),
+            _ => Err(HostError::new("the file has ended", 7_i32)),
+        }),
+    );
+    let experiment = experiment(&charging(), &["R"]).with_input("u", function);
+    let points = vec![(0.2, 2.0), (0.5, 3.0)];
+    let trial = Trial { experiment, measurements: vec![Measurement::new("v", points)] };
+    let errors = fit(&[trial], &[Unknown::new("R")], &FitOptions::default()).unwrap_err();
+    let cause = errors[0].cause.as_ref().unwrap();
+    assert_eq!(cause.error.value::<i32>(), Some(&7));
 }
 
 /// What a run gives, with normal errors.

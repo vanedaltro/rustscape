@@ -12,6 +12,7 @@ mod delay;
 mod diagnose;
 mod dual;
 mod event;
+mod host;
 mod impulse;
 mod inspect;
 mod integrate;
@@ -28,10 +29,9 @@ mod trim;
 
 pub use complex::Complex;
 pub use count::{EventSource, RunStatistics};
+pub use host::{HostFunctions, InputFunction, TimeFunction};
 pub use inspect::Moment;
-pub use simulator::{
-    Cancel, HostFunctions, Method, Progress, Receive, Settings, Simulator, Snapshot,
-};
+pub use simulator::{Cancel, Method, Progress, Receive, Settings, Simulator, Snapshot};
 pub use start::{OperatingPoint, Start};
 pub use tally::{Sample, Tally};
 pub use trace::{ModeChange, Sampling, Trace};

@@ -264,7 +264,7 @@ fn host_functions_take_part_in_the_equations() {
     let mut run = simulator(&model, Settings::default());
     let message = text(&run.advance(1.0).unwrap_err());
     assert!(message.contains("square"), "{message}");
-    run.set_host_functions(Arc::new(|_, values: &[f64]| values[0] * values[0]));
+    run.set_host_functions(Arc::new(|_, values: &[f64], _| Ok(values[0] * values[0])));
     run.advance(3.0).unwrap();
     close(run.value("x").unwrap(), 0.25, 1e-5);
     close(run.value("known").unwrap(), 9.0, 1e-9);

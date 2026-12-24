@@ -3,14 +3,12 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use rustscape::compiler::{Options, compile};
-use rustscape::language::model::Project;
-use rustscape::solver::{Settings, Simulator, Start};
+use rustscape::session::{CompileOptions, Project, readable};
 use rustscape::{Diagnostic, Origin};
 use serde_json::json;
 
 use crate::arguments::{Arguments, Command, Flag};
-use crate::report::{complain, is_error, machine_readable, print, readable};
+use crate::report::{complain, is_error, machine_readable, print};
 use crate::{Outcome, Verdict, files, refuse};
 
 pub const COMMAND: Command = Command {
@@ -52,10 +50,12 @@ pub const LIBRARY: Flag = Flag::list(
 
 /// A project with the paths and libraries of a command.
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
-    let mut project = roots.iter().fold(Project::new(), Project::root);
+    let mut project = Project::new();
+    for root in roots {
+        project.add_path(root)?;
+    }
     for library in arguments.texts("--library")? {
-        let library = files::root(library)?;
-        project = project.root(library);
+        project.add_library(library)?;
     }
     Ok(project)
 }
@@ -124,19 +124,12 @@ fn is_foreign(message: &Diagnostic, own: &BTreeSet<String>) -> bool {
 
 /// What is wrong with a component as a complete model.
 fn whole(project: &Project, name: &str) -> Vec<Diagnostic> {
-    let model = match project.model(name, &[]) {
+    let model = match project.model(Some(name), &[]) {
         Ok(model) => model,
-        Err(errors) => return errors,
+        Err(error) => return error.messages().to_vec(),
     };
-    let start = || {
-        let compiled = compile(&model, &Options::default())?;
-        let mut run = Simulator::new(compiled.into(), Settings::default())?;
-        run.start(&Start::Targets)?;
-        Ok(run.warnings().to_vec())
-    };
-    let found = start().unwrap_or_else(|mut errors: Vec<Diagnostic>| {
-        errors.splice(0..0, model.warnings.iter().cloned());
-        errors
-    });
-    found.into_iter().map(|message| project.with_line(message)).collect()
+    let compiled = model.compile(&CompileOptions::default());
+    compiled.and_then(|compiled| compiled.check()).unwrap_or_else(|error| {
+        model.warnings().into_iter().chain(error.messages().iter().cloned()).collect()
+    })
 }

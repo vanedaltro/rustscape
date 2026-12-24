@@ -149,3 +149,11 @@ fn an_error_after_many_notes_is_found() {
     assert!(done.output.contains("error[unit-mismatch]"), "{}", done.errors);
     assert!(done.output.contains("note[more-messages]"), "{}", done.errors);
 }
+
+/// Such a component can be a base of others, or hold constants.
+#[test]
+fn a_whole_model_may_have_no_variables() {
+    let idle = "component idle\n  parameters\n    a = 1;\n  end\nend\n";
+    let here = Directory::with(&[("idle.scape", idle)]);
+    here.run(&["check", "idle.scape", "--model", "idle"]).with(0);
+}

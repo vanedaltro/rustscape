@@ -183,8 +183,8 @@ impl Simulator {
             return Ok(Variation { name: name.to_owned(), source, size });
         }
         if let Some(symbol) = self.model.runtime().inputs.get(name) {
-            let given = self.state.inputs.iter().find(|given| given.symbol == symbol.index());
-            let value = given.map_or(0.0, |given| given.at(self.state.time)).abs();
+            let given = self.state.inputs.iter().find(|given| given.is(symbol.index()));
+            let value = given.map_or(0.0, |given| self.given_at(given, self.state.time)).abs();
             let size = if value == 0.0 { self.model.scaling(*symbol).0 } else { value };
             let source = Source::Input(symbol.index());
             return Ok(Variation { name: name.to_owned(), source, size });
@@ -220,9 +220,11 @@ impl Simulator {
     fn fill_input_slopes(&self, source: Option<Source>, shift: f64, slopes: &mut [f64]) {
         let system = self.state.system.as_ref();
         for given in &self.state.inputs {
-            let own = source == Some(Source::Input(given.symbol));
-            slopes[given.symbol] = given.rate * shift + f64::from(own);
-            let id = self.model.symbol_at(given.symbol);
+            let own = source == Some(Source::Input(given.symbol()));
+            let moved =
+                if shift == 0.0 { 0.0 } else { self.given_slope(given, self.state.time) * shift };
+            slopes[given.symbol()] = moved + f64::from(own);
+            let id = self.model.symbol_at(given.symbol());
             if let Some(rate) = system.and_then(|system| system.derivative(id)) {
                 slopes[rate.index()] = 0.0;
             }

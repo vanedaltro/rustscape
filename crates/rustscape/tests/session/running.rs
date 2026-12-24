@@ -1,0 +1,250 @@
+//! Runs, results and snapshots.
+
+use rustscape::results::ExportUnits;
+use rustscape::session::{
+    CompileOptions, CompiledModel, Error, Format, Options, Project, Results, Simulation, Snapshot,
+};
+use rustscape::solver::{Progress, Simulator, Start};
+
+use crate::{Directory, RELAX, bits, close, fails, precise, relax};
+
+#[test]
+fn models_are_shared_and_simulations_move() {
+    fn shared<T: Send + Sync + 'static>() {}
+    fn moves<T: Send + 'static>() {}
+    shared::<CompiledModel>();
+    shared::<Results>();
+    shared::<Snapshot>();
+    shared::<Error>();
+    shared::<Project>();
+    moves::<Simulation>();
+
+    let compiled = relax();
+    let threads: Vec<_> = (0..4)
+        .map(|_| {
+            let mut run = compiled.simulate(&Options::until(3.0)).unwrap();
+            std::thread::spawn(move || {
+                run.run().unwrap();
+                bits(run.results().column("x").unwrap())
+            })
+        })
+        .collect();
+    let mut found = threads.into_iter().map(|thread| thread.join().unwrap());
+    let first = found.next().unwrap();
+    assert!(first.len() > 10 && found.all(|other| other == first));
+}
+
+/// The interface adds nothing to what the solver computes.
+#[test]
+fn numbers_are_those_of_the_solver() {
+    let compiled = relax();
+    let options = Options::until(4.0);
+    let mut run = compiled.simulate(&options).unwrap();
+    run.run().unwrap();
+    let settings = rustscape::solver::Settings { max_step: Some(0.08), ..Default::default() };
+    let mut own = Simulator::new(compiled.inner().clone(), settings).unwrap();
+    own.start(&Start::Targets).unwrap();
+    own.advance(4.0).unwrap();
+    assert_eq!(run.value("x", None).unwrap().to_bits(), own.value("x").unwrap().to_bits());
+}
+
+#[test]
+fn values_have_units_and_wrong_requests_say_why() {
+    let mut run = relax().simulate(&precise(10.0)).unwrap();
+    fails(run.value("x", None), "not-started", "before the run");
+    close(run.value("u", Some("mV")).unwrap(), 4000.0, 1e-9);
+    run.set("u", 5000.0, Some("mV")).unwrap();
+    run.set("tau", 0.5, Some("min")).unwrap();
+    assert_eq!(run.value("tau", None).unwrap().to_bits(), 30.0_f64.to_bits());
+    run.advance_by(15.0).unwrap();
+    run.advance_by(15.0).unwrap();
+    assert_eq!(run.time().to_bits(), 30.0_f64.to_bits());
+    let expected = 5.0 * (1.0 - (-1.0_f64).exp());
+    close(run.value("x", Some("mV")).unwrap(), 1e3 * expected, 1e-4);
+    close(run.value("der(x)", None).unwrap(), (5.0 - expected) / 30.0, 1e-7);
+
+    fails(run.set("u", 1.0, Some("A")), "unit-mismatch", "`u` is in `V`");
+    fails(run.set("u", 1.0, Some("volt per")), "invalid-unit", "volt per");
+    let error = fails(run.set("w", 1.0, None), "unknown-name", "`w` is neither");
+    assert!(error.help().unwrap().contains("`u`"));
+    fails(run.set("x", 1.0, None), "unknown-name", "`x` is neither");
+    fails(run.value("w", None), "unknown-name", "`w`");
+    assert!(run.set("u", f64::NAN, None).is_err());
+    assert!(run.advance_to(1.0).is_err());
+    assert!(run.advance_to(f64::NAN).is_err());
+    // None of this has disturbed the run.
+    run.advance_to(31.0).unwrap();
+
+    let fixed = Project::from_text("relax.scape", RELAX).model(None, &[]).unwrap();
+    let fixed = fixed.compile(&CompileOptions::default()).unwrap();
+    let mut run = fixed.simulate(&Options::default()).unwrap();
+    let error = fails(run.set("tau", 1.0, None), "unknown-name", "`tau`");
+    assert!(error.help().unwrap().contains("adjustable"));
+}
+
+#[test]
+fn wrong_options_are_refused() {
+    let compiled = relax();
+    let wrong = |options: Options, part: &str| {
+        fails(compiled.simulate(&options), "invalid-setting", part);
+    };
+    wrong(Options::until(-1.0), "-1");
+    wrong(Options::until(f64::NAN), "NaN");
+    wrong(Options { rtol: 0.0, ..Options::default() }, "tolerance");
+    wrong(Options { events: true, ..Options::default() }, "interval");
+    let nothing = Options { record: vec!["y*".into()], ..Options::default() };
+    assert!(compiled.simulate(&nothing).unwrap_err().message().contains("y*"));
+}
+
+#[test]
+fn chosen_values_are_recorded_at_chosen_times() {
+    let options = Options {
+        interval: Some(0.5),
+        record: vec!["x".into(), "high".into()],
+        without: vec!["high".into()],
+        ..precise(1.0)
+    };
+    let mut run = relax().simulate(&options).unwrap();
+    run.run().unwrap();
+    let results = run.results();
+    assert_eq!(results.columns().len(), 1);
+    assert_eq!(results.times().unwrap(), [0.0, 0.5, 1.0]);
+    for (time, x) in [0.0, 0.5, 1.0_f64].into_iter().zip(results.column("x").unwrap()) {
+        close(*x, 4.0 * (1.0 - (-time / 2.0).exp()), 1e-7);
+    }
+    let millivolts = results.values("x", Some("mV")).unwrap();
+    close(millivolts[2], 4e3 * (1.0 - (-0.5_f64).exp()), 1e-4);
+    fails(results.column("high").map(<[f64]>::to_vec), "unknown-name", "`high`");
+    assert!(results.column_at(1).is_err());
+    assert!(results.values("x", Some("s")).is_err());
+}
+
+#[test]
+fn results_are_borrowed_and_stay_as_they_were() {
+    let mut run = relax().simulate(&Options::until(4.0)).unwrap();
+    run.advance_to(1.0).unwrap();
+    let early = run.results();
+    let copy = early.clone();
+    // The same memory, not copies.
+    assert!(std::ptr::eq(early.column("x").unwrap(), copy.column("x").unwrap()));
+    assert!(std::ptr::eq(early.column("x").unwrap(), run.results().column("x").unwrap()));
+    let before = bits(early.column("x").unwrap());
+    run.run().unwrap();
+    assert_eq!(bits(early.column("x").unwrap()), before);
+    let whole = run.results();
+    assert!(whole.len() > early.len());
+    assert_eq!(bits(&whole.column("x").unwrap()[..early.len()]), before);
+}
+
+#[test]
+fn values_beyond_the_memory_limit_are_copied() {
+    let options = Options { memory_limit: Some(0), ..Options::until(1.0) };
+    let mut run = relax().simulate(&options).unwrap();
+    run.run().unwrap();
+    let results = run.results();
+    fails(results.column("x").map(<[f64]>::to_vec), "not-in-memory", "file");
+    assert_eq!(results.values("x", None).unwrap().len(), results.len());
+}
+
+#[test]
+fn snapshots_bring_back_values_results_and_inputs() {
+    let mut run = relax().simulate(&Options::until(4.0)).unwrap();
+    run.advance_to(1.0).unwrap();
+    let one = run.snapshot();
+    let rows = run.results().len();
+    run.set("u", 10.0, None).unwrap();
+    run.advance_to(2.0).unwrap();
+    let two = run.snapshot();
+    run.advance_to(3.0).unwrap();
+    let first = bits(run.results().column("x").unwrap());
+
+    // Back to a moment after the change, and once more the same way.
+    run.restore(&two).unwrap();
+    assert_eq!(run.time().to_bits(), 2.0_f64.to_bits());
+    run.advance_to(3.0).unwrap();
+    assert_eq!(bits(run.results().column("x").unwrap()), first);
+
+    // Further back: the results of the first second are kept, and the input is
+    // the old one.
+    run.restore(&one).unwrap();
+    assert_eq!(run.results().len(), rows);
+    assert_eq!(run.value("u", None).unwrap().to_bits(), 4.0_f64.to_bits());
+    run.advance_to(2.0).unwrap();
+    let results = run.results();
+    assert_eq!(bits(&results.column("x").unwrap()[..rows]), first[..rows]);
+    assert!(results.times().unwrap().is_sorted());
+
+    // `two` does not lead here any more, so that results begin with it.
+    run.restore(&two).unwrap();
+    run.advance_to(3.0).unwrap();
+    let results = run.results();
+    assert!(results.times().unwrap()[0] >= 2.0, "{:?}", results.times());
+    let x = results.column("x").unwrap();
+    assert_eq!(x.last().unwrap().to_bits(), *first.last().unwrap());
+
+    // Another run of the same model can go on from it.
+    let mut other = run.model().simulate(&Options::until(4.0)).unwrap();
+    other.restore(&two).unwrap();
+    other.advance_to(3.0).unwrap();
+    assert_eq!(other.value("x", None).unwrap().to_bits(), *first.last().unwrap());
+    let mut foreign = relax().simulate(&Options::until(4.0)).unwrap();
+    fails(foreign.restore(&two), "wrong-snapshot", "another");
+}
+
+#[test]
+fn another_thread_can_stop_a_run() {
+    let options = Options { max_step: Some(1e-5), ..Options::until(1e6) };
+    let mut run = relax().simulate(&options).unwrap();
+    let cancel = run.canceller();
+    let thread = std::thread::spawn(move || run.run().map(|ended| (ended, run.time())));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    cancel.cancel();
+    let (ended, time) = thread.join().unwrap().unwrap();
+    assert_eq!(ended, Progress::Cancelled);
+    assert!(time < 1e6, "{time}");
+}
+
+const CIRCUIT: &str = "
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+
+component circuit
+  components
+    source = dc_voltage(v0 = {5, 'V'});
+    load = resistor(R = {100, 'Ohm'});
+    ground = reference;
+  end
+  connections
+    connect(source.p, load.p);
+    connect(source.n, load.n, ground.V);
+  end
+end
+";
+
+#[test]
+fn energy_accounts_and_files() {
+    let model = Project::from_text("circuit.scape", CIRCUIT).model(None, &[]).unwrap();
+    let compiled = model.compile(&CompileOptions::default()).unwrap();
+    let mut run = compiled.simulate(&Options { energy: true, ..Options::until(2.0) }).unwrap();
+    run.run().unwrap();
+    // 5 V on 100 Ohm for two seconds.
+    let report = run.energy().unwrap();
+    let load = report.accounts.iter().find(|own| own.component == "load").unwrap();
+    close(load.lost, 0.5, 1e-9);
+    let quiet = compiled.simulate(&Options::until(2.0)).unwrap();
+    fails(quiet.energy(), "invalid-request", "no energy accounts");
+    assert!(run.summary().to_string().contains("steps"));
+
+    let here = Directory::new("files");
+    let results = run.results();
+    results.save(here.0.join("run.csv"), ExportUnits::Si).unwrap();
+    let text = std::fs::read_to_string(here.0.join("run.csv")).unwrap();
+    assert_eq!(text.lines().count(), results.len() + 1, "{text}");
+    results.save(here.0.join("run.parquet"), ExportUnits::Declared).unwrap();
+    let mut bytes = Vec::new();
+    results.write(&mut bytes, Format::Arrow, ExportUnits::Si).unwrap();
+    assert!(bytes.starts_with(b"ARROW1"));
+    fails(results.save("run.txt", ExportUnits::Si), "invalid-request", "run.txt");
+    let missing = here.0.join("missing/run.csv");
+    fails(results.save(missing, ExportUnits::Si), "unwritable", "cannot write");
+}

@@ -191,8 +191,14 @@ impl Request<'_> {
     fn compare_runs(&self) -> Outcome<Found> {
         let table = |changed: Option<(&str, f64)>| -> Outcome<(Vec<Vec<f64>>, Vec<Diagnostic>)> {
             let mut run = self.prepare(if changed.is_some() { 1e-3 } else { 1.0 })?;
-            if let Some((name, value)) = changed {
-                set(&mut run, name, value).map_err(|error| vec![error])?;
+            if let Some((name, step)) = changed {
+                let moved = if let Some(function) = run.input_function(name).cloned() {
+                    run.set_input_function(name, function.shifted(step))
+                } else {
+                    let value = current(&run, name) + step;
+                    set(&mut run, name, value)
+                };
+                moved.map_err(|error| vec![error])?;
             }
             let mut values = Vec::new();
             self.visit(&mut run, |run| values.push(self.row(run)))?;
@@ -206,8 +212,8 @@ impl Request<'_> {
         for (column, name) in self.parameters.iter().enumerate() {
             let value = current(&run, name);
             let step = CHANGE * typical(value, &input_channel(model, name), model);
-            let (above, _) = table(Some((name, value + step)))?;
-            let (below, _) = table(Some((name, value - step)))?;
+            let (above, _) = table(Some((name, step)))?;
+            let (below, _) = table(Some((name, -step)))?;
             for ((matrix, above), below) in slopes.iter_mut().zip(above).zip(below) {
                 for (row, (above, below)) in above.iter().zip(below).enumerate() {
                     matrix[(row, column)] = (above - below) / (2.0 * step);

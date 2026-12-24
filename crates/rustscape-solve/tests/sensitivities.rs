@@ -421,7 +421,7 @@ fn tables_and_host_functions_pass_sensitivities_on() {
     let id = library.add(component);
     let model = adjustable(&library.flatten(id).unwrap(), &["p"]);
     let mut run = followed(&model, tight(1e-8), &["p"]);
-    run.set_host_functions(Arc::new(|_, values: &[f64]| values[0] * values[0]));
+    run.set_host_functions(Arc::new(|_, values: &[f64], _| Ok(values[0] * values[0])));
     run.advance(20.0).unwrap();
     // At rest x is the root of f, which is 6 with a slope of 4.
     let root = 6.0_f64.sqrt();

@@ -21,7 +21,7 @@ mod table;
 
 pub use builder::{Case, ComponentBuilder, DomainBuilder};
 pub use chart::{ChartBuilder, ChartMode, ChartTransition, ModeChart};
-pub use diagnostic::{Diagnostic, Origin, Severity};
+pub use diagnostic::{Diagnostic, HostError, HostFailure, Origin, Severity};
 pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};
 pub use evaluate::{Environment, Number, compare};
 pub use expr::{Expr, ExprKind};

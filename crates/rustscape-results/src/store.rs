@@ -97,6 +97,49 @@ impl Store {
         Ok(())
     }
 
+    /// Forgets all rows from a number on.
+    pub fn truncate(&mut self, rows: usize) -> io::Result<()> {
+        if rows < self.spilled {
+            // The block that contains the end returns to memory.
+            let start = rows - rows % self.most;
+            let count = 0..self.columns.len();
+            self.columns = count.map(|k| self.read(k, start..rows)).collect::<io::Result<_>>()?;
+            self.spilled = start;
+        }
+        let kept = rows - self.spilled;
+        self.columns.iter_mut().for_each(|column| column.truncate(kept));
+        Ok(())
+    }
+
+    /// A column, if all of it is in memory.
+    pub fn whole(&self, column: usize) -> Option<&[f64]> {
+        (self.spilled == 0).then(|| self.columns.get(column)).flatten().map(Vec::as_slice)
+    }
+
+    /// A copy with a file of its own.
+    pub fn duplicate(&self) -> io::Result<Self> {
+        let spill = match &self.spill {
+            Some(spill) if self.spilled > 0 => {
+                let copy = Spill::create(&self.directory)?;
+                let mut from = spill.file.lock().unwrap_or_else(PoisonError::into_inner);
+                from.seek(SeekFrom::Start(0))?;
+                let mut part = (&mut *from).take(self.start(self.spilled));
+                let mut to = copy.file.lock().unwrap_or_else(PoisonError::into_inner);
+                io::copy(&mut part, &mut *to)?;
+                drop(to);
+                Some(copy)
+            }
+            _ => None,
+        };
+        Ok(Self {
+            columns: self.columns.clone(),
+            most: self.most,
+            directory: self.directory.clone(),
+            spill,
+            spilled: self.spilled,
+        })
+    }
+
     /// Writes the rows in memory to the file.
     fn spill(&mut self) -> io::Result<()> {
         if self.spill.is_none() {
@@ -168,6 +211,33 @@ mod tests {
         assert_eq!(store.read(1, 31..33).unwrap(), [-31.0, -32.0]);
         drop(store);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn rows_can_be_taken_back_and_copied() {
+        let fill = |store: &mut Store, rows: Range<i32>| {
+            rows.for_each(|k| store.push([f64::from(k), -f64::from(k)].into_iter()).unwrap());
+        };
+        let expected = |rows: i32| (0..rows).map(|k| -f64::from(k)).collect::<Vec<f64>>();
+        for rows in [100, 97, 96, 95, 40, 16, 3, 0] {
+            let mut store = Store::new(2, 0, std::env::temp_dir());
+            fill(&mut store, 0..100);
+            assert!(store.whole(0).is_none());
+            let copy = store.duplicate().unwrap();
+            let count = usize::try_from(rows).unwrap();
+            store.truncate(count).unwrap();
+            assert_eq!(store.rows(), count);
+            assert_eq!(store.read(1, 0..count).unwrap(), expected(rows));
+            fill(&mut store, rows..120);
+            assert_eq!(store.read(1, 0..120).unwrap(), expected(120));
+            let copied = copy.file().unwrap().to_owned();
+            assert_ne!(Some(copied.as_path()), store.file());
+            drop(store);
+            assert_eq!(copy.read(1, 0..100).unwrap(), expected(100));
+        }
+        let mut store = Store::new(2, usize::MAX, std::env::temp_dir());
+        fill(&mut store, 0..100);
+        assert_eq!(store.whole(1).unwrap(), expected(100));
     }
 
     #[test]

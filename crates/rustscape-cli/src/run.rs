@@ -3,18 +3,18 @@
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use rustscape::compiler::{Options, compile};
-use rustscape::language::model::Project;
-use rustscape::results::{EnergyMeter, ExportUnits, Recording, Results, Selection, summary};
-use rustscape::solver::{Method, Sampling, Settings, Simulator};
-use rustscape::{Diagnostic, Model, Origin};
+use rustscape::Diagnostic;
+use rustscape::results::ExportUnits;
+use rustscape::session::{
+    CompileOptions, Error, Format, Options, Results, Simulation, method, readable,
+};
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
-use crate::report::{complain, print, readable};
-use crate::{Outcome, Verdict, check, files, refuse};
+use crate::report::{complain, print};
+use crate::{Outcome, Verdict, check, refuse};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -96,132 +96,84 @@ examples:
     work,
 };
 
-/// Where the results go.
-enum Target {
-    Screen,
-    Csv(PathBuf),
-    Parquet(PathBuf),
-    Arrow(PathBuf),
-}
+/// How much memory recorded values use before older ones move to a file.
+const MEMORY: usize = 256 << 20;
+
+/// A file for the results, or none for standard output.
+type Target = Option<(PathBuf, Format)>;
 
 fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let (path, component) = match arguments.free.as_slice() {
         [] => return refuse("name a model file or a directory"),
         [path] => (path, None),
-        [path, component] => (path, Some(component)),
+        [path, component] => (path, Some(component.to_string_lossy())),
         _ => return refuse("too many arguments; there is one path and one component"),
     };
     // Everything that can be wrong with the arguments comes first.
     let overrides = overrides(arguments)?;
-    let settings = settings(arguments)?;
-    let stop = time(arguments, "--stop")?.unwrap_or(10.0);
-    let recording = recording(arguments)?;
+    let options = options(arguments)?;
     let target = target(arguments.raw("--output"))?;
-    let path = files::root(path)?;
-    let project = check::project(arguments, std::slice::from_ref(&path))?;
+    let project = check::project(arguments, &[PathBuf::from(path)])?;
     let name = match component {
-        Some(name) => name.to_string_lossy().into_owned(),
-        None => only_component(&path)?,
+        Some(name) => name.into_owned(),
+        None => project.only_component()?,
     };
-    let context = Context { project: &project, overrides: &overrides };
 
     let given: Vec<(&str, &str)> = overrides.iter().map(|(n, v)| (&**n, &**v)).collect();
-    let model = match project.model(&name, &given) {
+    let model = match project.model(Some(&name), &given) {
         Ok(model) => model,
-        Err(errors) => return Ok(context.fail(&errors)),
+        Err(error) => return Ok(fail(&error)),
     };
-    context.tell(&model.warnings);
-    let mut run = match prepare(&model, settings) {
+    let known = model.warnings();
+    tell(&known);
+    let compiled = model.compile(&CompileOptions::default());
+    let mut run = match compiled.and_then(|compiled| compiled.simulate(&options)) {
         Ok(run) => run,
-        Err(errors) => return Ok(context.fail(&errors)),
+        Err(error) => return Ok(fail(&error)),
     };
-    let mut results = match recording.attach(&mut run) {
-        Ok(results) => results,
-        Err(errors) => return Ok(context.fail(&errors)),
-    };
-    let meter = arguments.has("--energy").then(|| EnergyMeter::new(run.model()));
-    if let Some(Err(error)) = meter.as_ref().map(|meter| meter.attach(&mut run)) {
-        return Ok(context.fail(&[error]));
-    }
     // Before the run, so that a wrong name costs no time.
-    let output = open(&target)?;
-    let ended = results.advance(&mut run, stop);
-    let fresh = run.warnings().iter().filter(|warning| !model.warnings.contains(warning));
-    context.tell(fresh);
+    let output = target.as_ref().map(open).transpose()?;
+    let ended = run.run();
+    tell(run.warnings().iter().filter(|warning| !known.contains(warning)));
     let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
-    let mut verdict = match ended {
-        Ok(_) => Verdict::Good,
-        Err(errors) => context.fail(&errors),
-    };
-    write(&results, &target, output, units)?;
-    let mut tables = Vec::new();
-    if arguments.has("--summary") {
-        tables.push(summary(&run).to_string());
+    let mut verdict = ended.map_or_else(|error| fail(&error), |_| Verdict::Good);
+    match output {
+        Some((file, format)) => run.results().write(file, format, units)?,
+        None => show(&run.results(), units)?,
     }
-    match meter.map(|meter| meter.report(&run)) {
-        Some(Ok(report)) => tables.push(report.to_string()),
-        Some(Err(error)) => verdict = context.fail(&[error]),
-        None => {}
-    }
-    for table in tables {
+    for table in tables(arguments, &run, &mut verdict) {
         match target {
-            Target::Screen => complain(table.trim_end()),
-            _ => print(&table)?,
+            None => complain(table.trim_end()),
+            Some(_) => print(&table)?,
         }
     }
     Ok(verdict)
 }
 
-/// What messages need to show the lines they are about.
-struct Context<'a> {
-    project: &'a Project,
-    overrides: &'a [(String, String)],
-}
-
-impl Context<'_> {
-    fn tell<'m>(&self, messages: impl IntoIterator<Item = &'m Diagnostic>) {
-        for message in messages {
-            let mut message = self.project.with_line(message.clone());
-            if let (None, Some((Origin::Source { file, .. }, _))) =
-                (&message.excerpt, message.labels.first())
-            {
-                // The place may be an argument instead of a file.
-                let is_place = |name: &str| **file == *format!("override of `{name}`");
-                let value = self.overrides.iter().find(|(name, _)| is_place(name));
-                message.excerpt = value.map(|(_, value)| value.as_str().into());
-            }
-            complain(&(readable(&message) + "\n"));
+/// What was asked for about a finished run.
+fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> Vec<String> {
+    let mut tables = Vec::new();
+    if arguments.has("--summary") {
+        tables.push(run.summary().to_string());
+    }
+    if arguments.has("--energy") {
+        match run.energy() {
+            Ok(report) => tables.push(report.to_string()),
+            Err(error) => *verdict = fail(&error),
         }
     }
+    tables
+}
 
-    fn fail(&self, errors: &[Diagnostic]) -> Verdict {
-        self.tell(errors);
-        Verdict::Bad
+fn tell<'m>(messages: impl IntoIterator<Item = &'m Diagnostic>) {
+    for message in messages {
+        complain(&(readable(message) + "\n"));
     }
 }
 
-fn prepare(model: &Model, settings: Settings) -> Result<Simulator, Vec<Diagnostic>> {
-    let compiled = compile(model, &Options::default())?;
-    Simulator::new(compiled.into(), settings)
-}
-
-/// The component to simulate if none is named.
-fn only_component(path: &Path) -> Outcome<String> {
-    if !path.is_dir() {
-        // Even if it cannot be built, the messages about it are what is needed.
-        return Ok(path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-    }
-    // Without the libraries, whose components are not meant.
-    let names = Project::new().root(path).components();
-    match names.as_slice() {
-        [name] => Ok(name.clone()),
-        [] => refuse(format!("there is no component in `{}`", path.display())),
-        _ => refuse(format!(
-            "`{}` has several components; name one of them:\n  {}",
-            path.display(),
-            names.join("\n  ")
-        )),
-    }
+fn fail(error: &Error) -> Verdict {
+    tell(error.messages());
+    Verdict::Bad
 }
 
 fn overrides(arguments: &Arguments) -> Outcome<Vec<(String, String)>> {
@@ -234,71 +186,47 @@ fn overrides(arguments: &Arguments) -> Outcome<Vec<(String, String)>> {
     arguments.texts("--set")?.into_iter().map(read).collect()
 }
 
-fn settings(arguments: &Arguments) -> Outcome<Settings> {
-    let mut settings = Settings::default();
-    if let Some(tolerance) = number(arguments, "--rtol")? {
-        settings.relative_tolerance = tolerance;
-    }
-    if let Some(tolerance) = number(arguments, "--atol")? {
-        settings.absolute_tolerance = tolerance;
-    }
-    settings.max_step = time(arguments, "--max-step")?;
-    settings.conserve_impulses = arguments.has("--conserve-impulses");
-    settings.method = match arguments.text("--method")? {
-        None | Some("bdf" | "bdf5") => Method::Bdf { max_order: 5 },
-        Some("bdf1") => Method::Bdf { max_order: 1 },
-        Some("bdf2") => Method::Bdf { max_order: 2 },
-        Some("bdf3") => Method::Bdf { max_order: 3 },
-        Some("bdf4") => Method::Bdf { max_order: 4 },
-        Some("trapezoidal") => Method::Trapezoidal,
-        Some("backward-euler") => Method::BackwardEuler,
-        Some(other) => {
-            return refuse(format!(
-                "there is no method `{other}`; there are `bdf`, `bdf1` to `bdf5`, `trapezoidal` \
-                 and `backward-euler`"
-            ));
-        }
+fn options(arguments: &Arguments) -> Outcome<Options> {
+    let list = |name| -> Outcome<Vec<String>> {
+        Ok(arguments.texts(name)?.into_iter().map(str::to_owned).collect())
     };
-    Ok(settings)
-}
-
-fn recording(arguments: &Arguments) -> Outcome<Recording> {
-    let mut patterns = arguments.texts("--record")?;
-    if patterns.is_empty() {
-        patterns.push("**");
-    }
-    let selection = Selection::new(&patterns).without(&arguments.texts("--without")?);
-    let sampling = match (time(arguments, "--interval")?, arguments.has("--events")) {
-        (None, false) => Sampling::Steps,
-        (None, true) => return refuse("`--events` has a meaning only with `--interval`"),
-        (Some(interval), false) => Sampling::Every(interval),
-        (Some(interval), true) => Sampling::EveryAndEvents(interval),
+    let mut options = Options {
+        max_step: time(arguments, "--max-step")?,
+        without: list("--without")?,
+        interval: time(arguments, "--interval")?,
+        events: arguments.has("--events"),
+        conserve_impulses: arguments.has("--conserve-impulses"),
+        energy: arguments.has("--energy"),
+        memory_limit: Some(MEMORY),
+        ..Options::default()
     };
-    Ok(Recording::new(selection).sampling(sampling))
+    if options.events && options.interval.is_none() {
+        return refuse("`--events` has a meaning only with `--interval`");
+    }
+    options.stop = time(arguments, "--stop")?.unwrap_or(options.stop);
+    options.rtol = number(arguments, "--rtol")?.unwrap_or(options.rtol);
+    options.atol = number(arguments, "--atol")?.unwrap_or(options.atol);
+    if let Some(name) = arguments.text("--method")? {
+        options.method = method(name)?;
+    }
+    let record = list("--record")?;
+    if !record.is_empty() {
+        options.record = record;
+    }
+    Ok(options)
 }
 
 fn target(output: Option<&OsStr>) -> Outcome<Target> {
-    let Some(output) = output.filter(|output| *output != "-") else { return Ok(Target::Screen) };
+    let Some(output) = output.filter(|output| *output != "-") else { return Ok(None) };
     let path = PathBuf::from(output);
-    let ending = path.extension().map(|ending| ending.to_string_lossy().to_ascii_lowercase());
-    match ending.as_deref() {
-        Some("csv") => Ok(Target::Csv(path)),
-        Some("parquet") => Ok(Target::Parquet(path)),
-        Some("arrow") => Ok(Target::Arrow(path)),
-        _ => refuse(format!(
-            "`{}` must end in `.csv`, `.parquet` or `.arrow`, which chooses the format",
-            path.display()
-        )),
-    }
+    let format = Format::of(&path)?;
+    Ok(Some((path, format)))
 }
 
 /// Creates the file for the results.
-fn open(target: &Target) -> Outcome<Option<File>> {
-    let (Target::Csv(path) | Target::Parquet(path) | Target::Arrow(path)) = target else {
-        return Ok(None);
-    };
+fn open((path, format): &(PathBuf, Format)) -> Outcome<(File, Format)> {
     match File::create(path) {
-        Ok(file) => Ok(Some(file)),
+        Ok(file) => Ok((file, *format)),
         Err(problem) => refuse(format!("cannot write `{}`: {problem}", path.display())),
     }
 }
@@ -323,24 +251,9 @@ impl Write for Screen {
     }
 }
 
-fn write(
-    results: &Results,
-    target: &Target,
-    file: Option<File>,
-    units: ExportUnits,
-) -> Outcome<()> {
-    let result = match (target, file) {
-        (Target::Csv(_), Some(file)) => results.write_csv(file, units),
-        (Target::Parquet(_), Some(file)) => results.write_parquet(file, units),
-        (Target::Arrow(_), Some(file)) => results.write_arrow(file, units),
-        _ => {
-            let mut screen = Screen::default();
-            let result = results.write_csv(&mut screen, units);
-            if screen.closed {
-                return Ok(());
-            }
-            result
-        }
-    };
-    result.or_else(|problem| refuse(problem.message))
+/// Writes a table to standard output, whose reader may leave early.
+fn show(results: &Results, units: ExportUnits) -> Outcome<()> {
+    let mut screen = Screen::default();
+    let result = results.write(&mut screen, Format::Csv, units);
+    if screen.closed { Ok(()) } else { Ok(result?) }
 }

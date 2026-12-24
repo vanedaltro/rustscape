@@ -8,10 +8,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use rustscape_compile::{
-    CompiledModel, Host, Mode, Point, Selection, SymbolId, SymbolKind, System,
-};
-use rustscape_ir::{Diagnostic, ExprId, HostId, Priority};
+use rustscape_compile::{CompiledModel, Mode, Point, Selection, SymbolId, SymbolKind, System};
+use rustscape_ir::{Diagnostic, ExprId, Priority};
 
 use crate::buffer::{Buffer, Mark};
 use crate::constrained::{Constrained, Goal};
@@ -19,6 +17,7 @@ use crate::count::Counts;
 use crate::delay::{Cursor, Delays, Overshoot, REPEATS};
 use crate::diagnose::{blame_equations, blame_symbols, largest};
 use crate::event::{Cause, Passing};
+use crate::host::{Caller, Faults, Given, HostFunctions};
 use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
 use crate::plan::{Context, Diverged, Factors, Plan, same_held};
@@ -33,9 +32,6 @@ use crate::trim::{Trimming, states_behind};
 use monitor::Monitor;
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
-
-/// Evaluates the host functions of a model.
-pub type HostFunctions = Arc<dyn Fn(HostId, &[f64]) -> f64 + Send + Sync>;
 
 /// Receives the recorded results during a run.
 pub type Receive<'a> = dyn FnMut(&mut Trace) -> Result<(), Vec<Diagnostic>> + 'a;
@@ -119,34 +115,6 @@ impl Cancel {
     }
 }
 
-/// The value of an input as a function of time.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Given {
-    symbol: usize,
-    value: f64,
-    rate: f64,
-    since: f64,
-}
-
-impl Given {
-    pub fn is(&self, symbol: usize) -> bool {
-        self.symbol == symbol
-    }
-
-    pub fn symbol(&self) -> usize {
-        self.symbol
-    }
-
-    pub fn at(&self, time: f64) -> f64 {
-        self.value + self.rate * (time - self.since)
-    }
-
-    /// Changes it to a constant value.
-    pub fn hold(&mut self, value: f64, time: f64) {
-        (self.value, self.rate, self.since) = (value, 0.0, time);
-    }
-}
-
 /// Everything that changes during a run.
 #[derive(Debug, Clone)]
 pub(crate) struct State {
@@ -220,7 +188,9 @@ pub struct Snapshot {
 pub struct Simulator {
     pub(crate) model: Arc<CompiledModel>,
     pub(crate) settings: Settings,
-    host: Option<HostFunctions>,
+    host: Option<Caller>,
+    /// What went wrong in the host program.
+    pub(crate) faults: Arc<Faults>,
     names: HashMap<String, SymbolId>,
     pub(crate) signals: Signals,
     monitor: Monitor,
@@ -258,12 +228,12 @@ pub(crate) const ROUNDS: usize = 100;
 /// Relative positions at which a step is searched for events.
 const PROBES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
 
-fn context<'a>(state: &'a State, host: Option<&'a HostFunctions>, time: f64) -> Context<'a> {
+fn context<'a>(state: &'a State, host: Option<&'a Caller>, time: f64) -> Context<'a> {
     Context {
         time,
         parameters: &state.parameters,
         fixed: &state.held,
-        host: host.map(|host| -> Host<'a> { &**host }),
+        host: host.map(|host| host.at(time)),
     }
 }
 
@@ -327,6 +297,7 @@ impl Simulator {
             recent: VecDeque::new(),
             settings,
             host: None,
+            faults: Arc::default(),
             names,
             plans: Vec::new(),
             state,
@@ -346,8 +317,7 @@ impl Simulator {
         let targets = simulator.targets();
         for symbol in simulator.model.runtime().inputs.values() {
             let value = targets.iter().find(|wish| wish.symbol == *symbol).map_or(0.0, |w| w.value);
-            let symbol = symbol.index();
-            simulator.state.inputs.push(Given { symbol, value, rate: 0.0, since: 0.0 });
+            simulator.state.inputs.push(Given::new(symbol.index(), value));
         }
         Ok(simulator)
     }
@@ -362,7 +332,8 @@ impl Simulator {
 
     /// Supplies the host functions of the model.
     pub fn set_host_functions(&mut self, host: HostFunctions) {
-        self.host = Some(host);
+        let names = self.model.model().hosts.iter().map(|host| host.name.clone()).collect();
+        self.host = Some(Caller::new(host, names, Arc::clone(&self.faults)));
     }
 
     /// Changes an adjustable parameter, in SI units.
@@ -400,15 +371,9 @@ impl Simulator {
     pub fn set_input_ramp(&mut self, name: &str, value: f64, rate: f64) -> Result<(), Diagnostic> {
         finite(name, value)?;
         finite(name, rate)?;
-        let symbol = self.model.runtime().inputs.get(name).map(|symbol| symbol.index());
-        let since = self.state.time;
-        let given = self.state.inputs.iter_mut().find(|given| Some(given.symbol) == symbol);
-        let given = given.ok_or_else(|| {
-            Diagnostic::error("unknown-name", format!("there is no input `{name}`"))
-        })?;
-        let new = Given { value, rate, since, ..*given };
-        self.state.disturbed |= *given != new;
-        *given = new;
+        let time = self.state.time;
+        let changed = self.given_mut(name)?.grow(value, rate, time);
+        self.state.disturbed |= changed;
         Ok(())
     }
 
@@ -732,10 +697,10 @@ impl Simulator {
     fn fill_inputs(&self, time: f64, values: &mut [f64]) {
         let system = self.state.system.as_ref();
         for given in &self.state.inputs {
-            values[given.symbol] = given.at(time);
-            let id = self.model.symbol_at(given.symbol);
+            values[given.symbol()] = self.given_at(given, time);
+            let id = self.model.symbol_at(given.symbol());
             if let Some(rate) = system.and_then(|system| system.derivative(id)) {
-                values[rate.index()] = given.rate;
+                values[rate.index()] = self.given_rate(given, time);
             }
         }
         self.fill_shapes(time, values);
@@ -770,6 +735,14 @@ impl Simulator {
     ///
     /// Fails if no consistent values can be found.
     pub fn start(&mut self, start: &Start) -> Outcome<()> {
+        self.faults.clear();
+        let result = self.start_from(start);
+        // This explains everything that went wrong afterwards.
+        self.faults.check().inspect_err(|_| self.state.started = false)?;
+        result
+    }
+
+    fn start_from(&mut self, start: &Start) -> Outcome<()> {
         let clock = Instant::now();
         let model = Arc::clone(&self.model);
         if !model.model().hosts.is_empty() && self.host.is_none() {
@@ -794,6 +767,8 @@ impl Simulator {
         for warning in &model.model().warnings {
             self.warn(warning.clone());
         }
+        self.state.begin = self.state.time;
+        self.restart_samples();
         self.begin_checks()?;
         let targets = self.targets();
         for wish in &targets {
@@ -821,8 +796,6 @@ impl Simulator {
         self.start_shapes()?;
         self.start_delays()?;
         self.check_start()?;
-        let time = self.state.time;
-        self.state.begin = time;
         self.state.started = true;
         self.state.disturbed = false;
         self.state.samples = 0;
@@ -1092,7 +1065,9 @@ impl Simulator {
         let steps = self.counts.steps;
         let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
         let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
+        self.faults.clear();
         let result = self.advance_once(limit);
+        let result = self.faults.check().and(result);
         if result.is_err() {
             self.state = saved;
             for (buffer, mark) in self.delays.buffers.iter_mut().zip(&marks) {
@@ -1117,6 +1092,7 @@ impl Simulator {
     }
 
     fn advance_once(&mut self, limit: f64) -> Outcome<f64> {
+        self.take_samples();
         if self.state.disturbed {
             self.check_parameters()?;
             self.state.disturbed = false;
@@ -1197,7 +1173,8 @@ impl Simulator {
         let fixed = self.settings.fixed_step.is_some();
         let smallest = 16.0 * f64::EPSILON * start.abs().max(1e-6 * (limit - self.state.begin));
         // No step may pass a jump that is known beforehand.
-        let stop = limit.min(self.delay_horizon()).min(self.shape_horizon());
+        let jump = self.delay_horizon().min(self.shape_horizon()).min(self.sample_horizon());
+        let stop = limit.min(jump);
         let (mut failures, mut cuts) = (0, 0);
         loop {
             if !fixed {
@@ -1214,7 +1191,9 @@ impl Simulator {
             };
             length = end - start;
             self.counts.attempts += 1;
-            let problem = match self.attempt(end) {
+            let attempt = self.attempt(end);
+            self.faults.check()?;
+            let problem = match attempt {
                 Ok((values, errors)) if fixed || errors.made <= 1.0 => {
                     match self.overshoot(end, &values) {
                         None => {}

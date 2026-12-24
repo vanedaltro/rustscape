@@ -138,6 +138,7 @@ These occur while a model is simulated, and name the time.
 | `assertion` | An `assert` of the model does not hold; a warning if it says so |
 | `endless-events` | Events follow each other without end at one moment |
 | `gradual-ramp` | A signal that should jump changes gradually; a warning |
+| `host-function-failed` | A function that the program supplied returned an error, which comes with the message |
 | `impossible-point` | Values that were fixed for an operating point cannot be held |
 | `imprecise-value` | A value was met only roughly, because the typical size of its variable is far off |
 | `invalid-delay` | A delay or window is not positive, longer than its maximum, or changes too fast |
@@ -149,6 +150,7 @@ These occur while a model is simulated, and name the time.
 | `no-sensitivity` | The influence of a parameter cannot be computed here |
 | `no-solution` | The equations have no solution that the solver can find at this time |
 | `no-start` | No consistent values were found to start from |
+| `not-started` | A variable was asked for before the run started |
 | `not-supported` | Sensitivities cannot be followed in this model or from this start |
 | `outside-table` | A table that ends at its data was used beyond them |
 | `step-too-small` | The solver cannot go on, however small its steps are |
@@ -162,5 +164,6 @@ These occur while a model is simulated, and name the time.
 
 | Code | Meaning |
 |---|---|
+| `not-in-memory` | Values were asked for without a copy, but older ones have moved to a file |
 | `nothing-to-record` | The patterns leave no variable to record |
 | `unwritable` | Results cannot be written |

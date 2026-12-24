@@ -2,6 +2,7 @@
 
 use std::io::{ErrorKind, Write};
 
+use rustscape::session::severity;
 use rustscape::{Diagnostic, Origin, Severity};
 use serde_json::{Value, json};
 
@@ -22,24 +23,6 @@ pub fn print(text: &str) -> Outcome<()> {
 /// Writes a line to standard error, if anybody listens.
 pub fn complain(text: &str) {
     let _ = writeln!(std::io::stderr().lock(), "{text}");
-}
-
-pub fn severity(message: &Diagnostic) -> &'static str {
-    match message.severity {
-        Severity::Error => "error",
-        Severity::Warning => "warning",
-        Severity::Note => "note",
-    }
-}
-
-/// A message with its code, places and source line.
-pub fn readable(message: &Diagnostic) -> String {
-    let text = message.to_string();
-    let name = severity(message);
-    match (&message.code, text.strip_prefix(name)) {
-        (Some(code), Some(rest)) => format!("{name}[{code}]{rest}"),
-        _ => text,
-    }
 }
 
 /// A message as described in `docs/command-line.md`.

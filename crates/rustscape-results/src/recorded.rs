@@ -380,6 +380,86 @@ impl Results {
         Ok(())
     }
 
+    /// Notes how much was recorded, to return to it with [`Results::rewind`].
+    #[must_use]
+    pub fn mark(&self) -> Mark {
+        Mark {
+            rows: self.rows(),
+            changes: self.changes.len(),
+            events: self.events.len(),
+            seen: self.seen,
+            last: self.last,
+            reached: self.reached,
+            skipped: self.skipped.clone(),
+        }
+    }
+
+    /// Forgets what was recorded after a mark. This goes with
+    /// [`Simulator::restore`] and a snapshot that was taken together with the
+    /// mark; the mark must have been taken from these results and not from a
+    /// later part that was forgotten since.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there are fewer rows than at the mark, or the temporary file
+    /// cannot be read.
+    pub fn rewind(&mut self, mark: &Mark) -> Result<(), Diagnostic> {
+        if mark.rows > self.rows() || mark.changes > self.changes.len() {
+            return Err(error("these results are shorter than they were at the mark"));
+        }
+        self.store.truncate(mark.rows).map_err(|problem| unreadable(&problem))?;
+        self.changes.truncate(mark.changes);
+        self.events.truncate(mark.events);
+        (self.seen, self.last, self.reached) = (mark.seen, mark.last, mark.reached);
+        self.skipped.clone_from(&mark.skipped);
+        Ok(())
+    }
+
+    /// Copies the results, with a temporary file of their own if they need one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the temporary file cannot be read or written.
+    pub fn duplicate(&self) -> Result<Self, Diagnostic> {
+        Ok(Self {
+            model: self.model.clone(),
+            columns: self.columns.clone(),
+            store: self.store.duplicate().map_err(|problem| unwritten(&problem))?,
+            changes: self.changes.clone(),
+            events: self.events.clone(),
+            keep_every: self.keep_every,
+            seen: self.seen,
+            last: self.last,
+            reached: self.reached,
+            skipped: self.skipped.clone(),
+            units: self.units.clone(),
+        })
+    }
+
+    /// The recorded times without copying them, or `None` if older ones are in
+    /// the temporary file.
+    #[must_use]
+    pub fn times_in_memory(&self) -> Option<&[f64]> {
+        self.store.whole(0)
+    }
+
+    /// The values of the column at a position in [`Results::columns`], in SI
+    /// units and without copying them. `None` if there is no such column or
+    /// older values are in the temporary file.
+    #[must_use]
+    pub fn in_memory(&self, column: usize) -> Option<&[f64]> {
+        self.store.whole(column.checked_add(1)?)
+    }
+
+    /// The position of a variable in [`Results::columns`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if it was not recorded.
+    pub fn index(&self, name: &str) -> Result<usize, Diagnostic> {
+        self.position(name)
+    }
+
     /// The name of the model.
     #[must_use]
     pub fn model(&self) -> &str {
@@ -532,10 +612,40 @@ impl Results {
         column: usize,
         rows: std::ops::Range<usize>,
     ) -> Result<Vec<f64>, Diagnostic> {
-        self.store.read(column, rows).map_err(|problem| {
-            error(format!("recorded results cannot be read: {problem}")).with_code("unreadable")
-        })
+        self.store.read(column, rows).map_err(|problem| unreadable(&problem))
     }
+}
+
+/// How much was recorded at some moment; see [`Results::mark`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mark {
+    rows: usize,
+    changes: usize,
+    events: usize,
+    seen: usize,
+    last: f64,
+    reached: f64,
+    skipped: Vec<f64>,
+}
+
+impl Mark {
+    /// Number of rows.
+    #[must_use]
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
+    /// Whether nothing was recorded at this mark that was not there at another
+    /// one of the same results.
+    #[must_use]
+    pub fn is_within(&self, other: &Self) -> bool {
+        let sizes = |own: &Self| [own.rows, own.changes, own.events, own.seen];
+        sizes(self).iter().zip(sizes(other)).all(|(own, other)| *own <= other)
+    }
+}
+
+fn unreadable(problem: &std::io::Error) -> Diagnostic {
+    error(format!("recorded results cannot be read: {problem}")).with_code("unreadable")
 }
 
 fn went_back(time: f64) -> Vec<Diagnostic> {

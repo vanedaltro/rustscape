@@ -329,6 +329,13 @@ fn held_signals(run: &Simulator, moment: &Moment) -> Vec<Diagnostic> {
 /// was changed, a name is unknown, or an equation has no
 /// finite slope at this point, such as a square root at zero.
 pub fn linearise(run: &Simulator, inputs: &[&str], outputs: &[&str]) -> Outcome<Linear> {
+    let linear = assemble(run, inputs, outputs);
+    // A function that failed explains whatever is wrong with the slopes.
+    run.check_host()?;
+    linear
+}
+
+fn assemble(run: &Simulator, inputs: &[&str], outputs: &[&str]) -> Outcome<Linear> {
     let moment = moment(run)?;
     if !run.is_current() {
         let text = "an input or parameter was changed, but the run has not gone on since";

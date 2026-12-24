@@ -6,9 +6,10 @@ use std::path::Path;
 
 use rustscape::Diagnostic;
 use rustscape::language::syntax::{FormatError, Profile, decode, format, parse};
+use rustscape::session::readable;
 
 use crate::arguments::{Arguments, Command, Flag};
-use crate::report::{complain, print, readable};
+use crate::report::{complain, print};
 use crate::{Outcome, Refusal, Verdict, files};
 
 pub const COMMAND: Command = Command {
