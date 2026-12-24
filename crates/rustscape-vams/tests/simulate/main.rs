@@ -4,6 +4,7 @@
 mod devices;
 mod events;
 mod operators;
+mod program;
 mod tasks;
 
 use std::sync::Arc;

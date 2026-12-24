@@ -436,11 +436,13 @@ impl Lowering<'_> {
     /// The same expression with all of its conditions watched, for operators
     /// that must know the moment of a jump.
     pub fn watched(&mut self, id: ExprId) -> ExprId {
-        let change = |_: &mut _, op: &Op, _| match op {
+        let mut known = std::mem::take(&mut self.loud);
+        let id = self.c.graph_mut().rewrite_again(id, &mut known, |_, op| match op {
             Op::Unary(UnaryOp::Quiet, inner) => Some(*inner),
             _ => None,
-        };
-        self.c.graph_mut().rewrite(&[id], change)[0]
+        });
+        self.loud = known;
+        id
     }
 
     // --- Arithmetic

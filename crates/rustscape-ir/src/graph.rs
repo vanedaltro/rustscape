@@ -672,6 +672,35 @@ impl Graph {
         self.rewrite_entries(entries, roots, change)
     }
 
+    /// Like [`Graph::rewrite`] for one entry, with a memory of what became of
+    /// others. Parts that `known` holds are not visited again, so many entries
+    /// that share parts take no longer than one with all of them.
+    pub fn rewrite_again(
+        &mut self,
+        root: ExprId,
+        known: &mut HashMap<ExprId, ExprId>,
+        mut change: impl FnMut(&mut Self, &Op) -> Option<ExprId>,
+    ) -> ExprId {
+        let mut waiting = vec![root];
+        while let Some(&id) = waiting.last() {
+            if known.contains_key(&id) {
+                waiting.pop();
+                continue;
+            }
+            let (op, shape) = self.entries[id.index()].clone();
+            let missing = op.operands().into_iter().filter(|operand| !known.contains_key(operand));
+            let before = waiting.len();
+            waiting.extend(missing);
+            if waiting.len() == before {
+                let op = op.map_operands(|operand| known[&operand]);
+                let copy = change(self, &op).unwrap_or_else(|| self.insert(op, shape));
+                known.insert(id, copy);
+                waiting.pop();
+            }
+        }
+        known[&root]
+    }
+
     fn rewrite_entries(
         &mut self,
         entries: Vec<(ExprId, (Op, Shape))>,

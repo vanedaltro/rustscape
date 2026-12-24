@@ -64,6 +64,9 @@ impl Lowering<'_> {
 
     /// The remainder with the sign of the divisor, for a known positive one.
     fn modulo(&mut self, a: Num, divisor: f64) -> Num {
+        if self.range(a).is_some_and(|(low, high)| low >= 0.0 && high < divisor) {
+            return a;
+        }
         let turns = self.divide(a, known(divisor));
         let turns = self.unary(UnaryOp::Floor, turns);
         let away = self.multiply(turns, known(divisor));
@@ -126,9 +129,18 @@ impl Lowering<'_> {
 
     /// Which bits two numbers have in common.
     fn common_bits(&mut self, a: Num, b: Num) -> Num {
+        let most = |own: &Self, value| own.range(value).map_or(TURN, |(_, high)| high);
+        let most = most(self, a).min(most(self, b));
         let mut sum = known(0.0);
         for position in 0..32 {
-            let (left, right) = (self.bit(a, position), self.bit(b, position));
+            if power_of_two(position) > most {
+                break;
+            }
+            let right = self.bit(b, position);
+            if right.known() == Some(0.0) {
+                continue;
+            }
+            let left = self.bit(a, position);
             let both = self.multiply(left, right);
             let term = self.multiply(both, known(power_of_two(position)));
             sum = self.add(sum, term);
@@ -136,8 +148,30 @@ impl Lowering<'_> {
         sum
     }
 
+    /// The bits that a whole number has in common with a known one.
+    fn mask(&mut self, a: Num, mask: f64) -> Num {
+        let count = (mask + 1.0).log2();
+        let common = if count.fract() == 0.0 {
+            // The lowest bits are the same in a number with a sign.
+            self.modulo(a, mask + 1.0)
+        } else {
+            let a = self.unsigned(a);
+            self.common_bits(a, known(mask))
+        };
+        self.limited(common, 0.0, mask)
+    }
+
     fn bits(&mut self, operator: B, a: Num, b: Num) -> Num {
+        if operator == B::BitAnd {
+            match (a.known(), b.known()) {
+                (_, Some(mask)) if mask >= 0.0 => return self.mask(a, mask),
+                (Some(mask), _) if mask >= 0.0 => return self.mask(b, mask),
+                _ => {}
+            }
+        }
         let (a, b) = (self.unsigned(a), self.unsigned(b));
+        // A known number comes second.
+        let (a, b) = if a.known().is_some() { (b, a) } else { (a, b) };
         let common = self.common_bits(a, b);
         if operator == B::BitAnd {
             return self.signed(common);

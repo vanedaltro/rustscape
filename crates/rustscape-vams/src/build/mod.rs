@@ -146,6 +146,8 @@ struct Lowering<'a> {
     phases: HashSet<VariableId>,
     /// For each entry whether it changes gradually.
     moving: Vec<bool>,
+    /// Entries with all of their conditions watched.
+    loud: HashMap<ExprId, ExprId>,
 
     wires: Vec<Wire>,
     branches: Vec<Branches>,
@@ -338,6 +340,7 @@ impl<'a> Lowering<'a> {
             still: HashSet::new(),
             phases: HashSet::new(),
             moving: Vec::new(),
+            loud: HashMap::new(),
             wires: Vec::new(),
             branches: Vec::new(),
             own: Own::new(0, String::new(), Rc::default(), Vec::new()),
