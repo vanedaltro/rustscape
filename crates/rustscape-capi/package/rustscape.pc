@@ -1,0 +1,10 @@
+prefix=${pcfiledir}/../..
+includedir=${prefix}/include
+libdir=${prefix}/lib
+
+Name: rustscape
+Description: Simulation of physical systems, for C and C++
+Version: @VERSION@
+Cflags: -I${includedir}
+Libs: -L${libdir} -lrustscape_c
+Libs.private: @SYSTEM@

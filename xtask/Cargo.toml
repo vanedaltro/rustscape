@@ -8,5 +8,9 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[dependencies]
+# Reads the source of the C interface to write its header.
+syn = { version = "3", default-features = false, features = ["full", "parsing"] }
+
 [lints]
 workspace = true

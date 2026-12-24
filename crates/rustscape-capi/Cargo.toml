@@ -1,0 +1,22 @@
+[package]
+name = "rustscape-capi"
+description = "C interface of the rustscape simulation engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+# The file is called `librustscape_c.so`, `rustscape_c.dll` and so on. The name
+# `rustscape` belongs to the Rust library.
+name = "rustscape_c"
+crate-type = ["cdylib", "staticlib"]
+doctest = false
+
+[dependencies]
+rustscape = { workspace = true, features = ["arrow"] }
+
+[lints]
+workspace = true

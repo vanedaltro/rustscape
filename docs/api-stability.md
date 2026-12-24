@@ -58,7 +58,7 @@ A new member of a trait is always reported, although one with a default is harml
 ## Releases
 
 1. Set the version in `Cargo.toml`.
-2. Run `cargo xtask api release`. It refuses a version that promises too much for the declared changes. Then it stores the new listing and empties the list of changes, which belongs into the release notes.
+2. Run `cargo xtask api release`. It refuses a version that promises too much for the declared changes. Then it stores the new listing and empties the list of changes, which belongs into the release notes. It also stores the binary interface of the C library in `docs/api/rustscape-c.txt`, which has a [version of its own](bindings/c.md#structs-with-a-size).
 3. Commit both.
 
 The command publishes nothing.
