@@ -78,6 +78,11 @@ impl<'p> Elaborator<'_, 'p> {
         });
         self.idle = idle;
         self.ends = ends;
+        if let (Some(noted), Ok(values)) = (&mut self.session.noted, &values) {
+            let file = self.calls.last().map_or_else(|| self.layers[self.layer], |(i, _)| i.file);
+            let places = defined(definition).into_iter().map(|name| name.span);
+            noted.extend(places.zip(values).map(|(span, term)| (file, span, term.clone())));
+        }
         let mut result = Err(Reported);
         for (position, other) in names.iter().enumerate() {
             let slot = values.as_ref().map_or(Slot::Failed, |v| Slot::Ready(v[position].clone()));

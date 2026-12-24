@@ -4,16 +4,16 @@
 //! Directories may start with `+`, as they do in MATLAB; `+motors` and
 //! `motors` are the same namespace.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use rustscape_ir::{Diagnostic, Guest, Interface, Origin, Severity};
 
 use super::{foreign, foundation};
 use crate::spelling::closest;
 use crate::syntax::ast::{self, Definition, Name};
-use crate::syntax::{Parse, Profile, Span, decode, parse};
+use crate::syntax::{Parse, Profile, Span, SyntaxKind, decode, parse};
 
 /// Directories below a root that are searched at most.
 const DEPTH_LIMIT: usize = 64;
@@ -31,6 +31,7 @@ pub(super) struct SourceFile {
     pub builtin: bool,
     /// Which component from outside it stands for.
     pub outer: Option<Outer>,
+    words: OnceLock<HashSet<Box<str>>>,
 }
 
 /// A component that is written in another language.
@@ -43,6 +44,21 @@ pub(super) struct Outer {
 }
 
 impl SourceFile {
+    fn new(path: &str, name: String, text: &str, profile: Profile) -> Self {
+        let parse = parse(path, text, profile);
+        let (ast, path) = (parse.ast(), path.to_owned());
+        Self { parse, ast, name, path, builtin: false, outer: None, words: OnceLock::new() }
+    }
+
+    /// All names in the text, whatever they stand for.
+    pub fn words(&self) -> &HashSet<Box<str>> {
+        self.words.get_or_init(|| {
+            let tokens = self.parse.tree().root().tokens();
+            let names = tokens.filter(|token| token.kind() == SyntaxKind::Ident);
+            names.map(|token| token.text().into()).collect()
+        })
+    }
+
     /// The part of the qualified name before the last point.
     pub fn namespace(&self) -> Option<&str> {
         self.name.rsplit_once('.').map(|(namespace, _)| namespace)
@@ -96,12 +112,62 @@ pub(super) struct Found {
     pub used: usize,
 }
 
+/// A file that was looked at.
+#[derive(Debug, Clone)]
+pub(super) enum Entry {
+    /// The parts of its qualified name, and what is in it.
+    Model(Vec<String>, Arc<SourceFile>),
+    /// A file of another tool, with the parts of its qualified name.
+    Foreign(Vec<String>),
+}
+
+impl Entry {
+    /// Reads a text that defines the name `name`.
+    pub fn new(path: &str, name: &[String], text: &str, profile: Profile) -> Self {
+        let path_of = Path::new(path);
+        let function = path_of.extension().is_some_and(|ending| ending == "m") && !is_class(text);
+        if function || is_foreign(path_of) {
+            return Self::Foreign(name.to_vec());
+        }
+        let file = SourceFile::new(path, name.join("."), text, profile);
+        Self::Model(name.to_vec(), Arc::new(file))
+    }
+}
+
+/// The files of the built-in library, which never change.
+static BUILTIN: LazyLock<Vec<(Vec<String>, Arc<SourceFile>)>> = LazyLock::new(|| {
+    let read = |(path, text): &(&str, &str)| {
+        let (name, profile) = place(path);
+        let file = SourceFile::new(path, name.join("."), text, profile);
+        (name, Arc::new(SourceFile { builtin: true, ..file }))
+    };
+    foundation::FILES.iter().map(read).collect()
+});
+
+/// The qualified name and the profile of a file with this path below a root.
+pub(super) fn place(path: &str) -> (Vec<String>, Profile) {
+    let mut parts: Vec<String> = path
+        .split(['/', '\\'])
+        .filter(|part| !matches!(*part, "" | "." | ".."))
+        .map(|part| part.trim_start_matches('+').to_owned())
+        .collect();
+    let last = parts.pop().unwrap_or_default();
+    let (stem, _) = last.rsplit_once('.').unwrap_or((&last, ""));
+    parts.push(stem.to_owned());
+    (parts, Profile::of_file(&last).unwrap_or(Profile::Native))
+}
+
 /// All files of a project.
 #[derive(Debug, Default)]
 pub(super) struct Index {
-    pub files: Vec<SourceFile>,
+    pub files: Vec<Arc<SourceFile>>,
     /// The front ends for other languages.
     pub guests: Vec<Arc<dyn Guest>>,
+    /// Entries of a workspace that come first in `files`, in the order of paths.
+    own: usize,
+    circles: OnceLock<Vec<Diagnostic>>,
+    /// While a directory is only searched: what was found.
+    scanned: Option<BTreeMap<String, Entry>>,
     names: BTreeMap<String, Vec<usize>>,
     namespaces: BTreeSet<String>,
     /// Files of other tools that cannot be used here, by qualified name.
@@ -134,45 +200,50 @@ impl Index {
             index.root(root);
         }
         for (name, text) in texts {
-            index.text(name, text, false);
+            let (parts, profile) = place(name);
+            index.add(name, &parts, text, profile);
         }
-        for (name, text) in foundation::FILES {
-            index.text(name, text, true);
-        }
-        index.namespaces.insert(foundation::ROOT.to_owned());
+        index.builtin();
         for guest in guests {
-            index.guest(guest);
+            let (files, problems) = guest_files(index.guests.len(), &**guest);
+            index.guest(Arc::clone(guest), files);
+            index.problems.extend(problems);
         }
         index
     }
 
+    /// An index of files that were read before, in the order of their paths,
+    /// and of the built-in library. Guests are still to be added.
+    pub fn assemble(entries: &BTreeMap<String, Entry>) -> Self {
+        let mut index = Self::default();
+        for (path, entry) in entries {
+            index.enter(path, entry.clone());
+        }
+        index.own = index.files.len();
+        index.builtin();
+        index
+    }
+
+    fn builtin(&mut self) {
+        for (name, file) in &*BUILTIN {
+            self.push(name, Arc::clone(file));
+        }
+        self.namespaces.insert(foundation::ROOT.to_owned());
+    }
+
     /// Adds the components of another language, whose names are at the root.
-    fn guest(&mut self, guest: &Arc<dyn Guest>) {
-        self.guests.push(Arc::clone(guest));
-        let interfaces = match guest.interfaces() {
-            Ok(interfaces) => interfaces,
-            Err(problems) => {
-                self.problems.extend(problems);
-                return;
-            }
-        };
-        for interface in interfaces {
-            // Others can still be the whole model.
-            let text = foreign::stand_in(&interface).unwrap_or_default();
-            // No file has this name, so no message is about this text.
-            let path = format!("<{}>", interface.name);
-            let parse = parse(&path, &text, Profile::Native);
-            let (ast, name) = (parse.ast(), interface.name.clone());
-            self.names.entry(name.clone()).or_default().push(self.files.len());
-            let outer = Some(Outer { guest: self.guests.len() - 1, interface });
-            self.files.push(SourceFile { parse, ast, name, path, builtin: false, outer });
+    pub fn guest(&mut self, guest: Arc<dyn Guest>, files: Vec<Arc<SourceFile>>) {
+        self.guests.push(guest);
+        for file in files {
+            self.names.entry(file.name.clone()).or_default().push(self.files.len());
+            self.files.push(file);
         }
     }
 
     /// One text without a library around it.
     pub fn single(path: &str, text: &str) -> Self {
         let mut index = Self::default();
-        index.add(path, &["override".to_owned()], text, Profile::Native, false);
+        index.add(path, &["override".to_owned()], text, Profile::Native);
         index
     }
 
@@ -217,7 +288,8 @@ impl Index {
                 let stem = path.file_stem().unwrap_or_default().to_string_lossy();
                 let parts = namespace.iter().map(String::as_str).chain([&*stem]);
                 let name = parts.collect::<Vec<_>>();
-                self.foreign(&name, path.display().to_string());
+                let name: Vec<String> = name.into_iter().map(ToOwned::to_owned).collect();
+                self.enter(&path.display().to_string(), Entry::Foreign(name));
             }
         }
         open.pop();
@@ -243,51 +315,36 @@ impl Index {
             Err(error) => self.problems.push(unreadable(&shown, &error)),
             Ok(bytes) => match decode(&shown, &bytes) {
                 Err(problem) => self.problems.push(problem),
-                Ok(text) => self.add(&shown, &name, text, profile, false),
+                Ok(text) => self.add(&shown, &name, text, profile),
             },
         }
     }
 
-    /// Adds a text with the path that it would have below a root.
-    fn text(&mut self, path: &str, text: &str, builtin: bool) {
-        let mut parts: Vec<String> = path
-            .split(['/', '\\'])
-            .filter(|part| !matches!(*part, "" | "." | ".."))
-            .map(|part| part.trim_start_matches('+').to_owned())
-            .collect();
-        let last = parts.pop().unwrap_or_default();
-        let (stem, _) = last.rsplit_once('.').unwrap_or((&last, ""));
-        parts.push(stem.to_owned());
-        self.add(path, &parts, text, Profile::of_file(&last).unwrap_or(Profile::Native), builtin);
+    fn add(&mut self, path: &str, name: &[String], text: &str, profile: Profile) {
+        self.enter(path, Entry::new(path, name, text, profile));
     }
 
-    fn add(&mut self, path: &str, name: &[String], text: &str, profile: Profile, builtin: bool) {
-        let qualified = name.join(".");
-        let path_of = Path::new(path);
-        let function = path_of.extension().is_some_and(|ending| ending == "m") && !is_class(text);
-        if function || is_foreign(path_of) {
-            self.foreign(name, path.to_owned());
+    fn enter(&mut self, path: &str, entry: Entry) {
+        if let Some(scanned) = &mut self.scanned {
+            scanned.insert(path.to_owned(), entry);
             return;
         }
+        match entry {
+            Entry::Foreign(name) => self.foreign(&name, path.to_owned()),
+            Entry::Model(name, file) => self.push(&name, file),
+        }
+    }
+
+    fn push(&mut self, name: &[String], file: Arc<SourceFile>) {
         self.namespaces_of(name);
-        let parse = parse(path, text, profile);
-        let ast = parse.ast();
-        self.names.entry(qualified.clone()).or_default().push(self.files.len());
-        self.files.push(SourceFile {
-            parse,
-            ast,
-            name: qualified,
-            path: path.to_owned(),
-            builtin,
-            outer: None,
-        });
+        self.names.entry(file.name.clone()).or_default().push(self.files.len());
+        self.files.push(file);
     }
 
     /// Remembers a file that cannot be used. Its directories count as
     /// namespaces, so that a message can name the file.
-    fn foreign(&mut self, name: &[impl AsRef<str>], path: String) {
-        let name: Vec<String> = name.iter().map(|part| part.as_ref().to_owned()).collect();
-        self.namespaces_of(&name);
+    fn foreign(&mut self, name: &[String], path: String) {
+        self.namespaces_of(name);
         self.foreign.insert(name.join("."), path);
     }
 
@@ -302,13 +359,44 @@ impl Index {
         self.names.iter().map(|(name, files)| (name.as_str(), files.as_slice()))
     }
 
+    /// The files that define a qualified name.
+    pub fn named(&self, name: &str) -> &[usize] {
+        self.names.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// The position of a file, if this index was made by [`Index::assemble`].
+    pub fn position(&self, path: &str) -> Option<usize> {
+        let own = self.files[..self.own].binary_search_by(|file| file.path.as_str().cmp(path));
+        own.ok().or_else(|| {
+            let others = self.files[self.own..].iter().position(|file| file.path == path);
+            others.map(|position| position + self.own)
+        })
+    }
+
+    pub fn namespaces(&self) -> impl Iterator<Item = &str> {
+        self.namespaces.iter().map(String::as_str)
+    }
+
+    pub fn foreign_names(&self) -> impl Iterator<Item = &str> {
+        self.foreign.keys().map(String::as_str)
+    }
+
+    /// Like [`Index::cyclic_imports`], but only searched for once.
+    pub fn circles(&self) -> &[Diagnostic] {
+        self.circles.get_or_init(|| self.cyclic_imports())
+    }
+
+    pub fn is_namespace(&self, name: &str) -> bool {
+        self.namespaces.contains(name)
+    }
+
     /// Whether a definition or namespace has this qualified name.
     pub fn exists(&self, name: &str) -> bool {
         self.names.contains_key(name) || self.namespaces.contains(name)
     }
 
     /// The last parts of all names directly in a namespace.
-    fn children<'s>(&'s self, namespace: &'s str) -> impl Iterator<Item = &'s str> {
+    pub fn children<'s>(&'s self, namespace: &'s str) -> impl Iterator<Item = &'s str> {
         let names = self.names.keys().chain(&self.namespaces);
         names.filter_map(move |name| match name.rsplit_once('.') {
             Some((parent, last)) => (parent == namespace).then_some(last),
@@ -417,7 +505,11 @@ impl Index {
 
     /// What the imports of a file make a name stand for: different qualified
     /// names, each with the first import that supplies it.
-    fn imported<'s>(&self, source: &'s SourceFile, name: &str) -> Vec<(String, &'s ast::Import)> {
+    pub fn imported<'s>(
+        &self,
+        source: &'s SourceFile,
+        name: &str,
+    ) -> Vec<(String, &'s ast::Import)> {
         let mut found: Vec<(String, &ast::Import)> = Vec::new();
         for import in &source.ast.imports {
             let qualified = if import.wildcard {
@@ -647,6 +739,40 @@ impl Index {
             }
         }
         self.with_line(note)
+    }
+}
+
+/// Reads all model files below some roots, by their paths, and what is wrong
+/// with those that cannot be read.
+pub(super) fn scan(roots: &[PathBuf]) -> (BTreeMap<String, Entry>, BTreeMap<String, Diagnostic>) {
+    let mut index = Index { scanned: Some(BTreeMap::new()), ..Index::default() };
+    for root in roots {
+        index.root(root);
+    }
+    let path = |problem: &Diagnostic| match problem.labels.first() {
+        Some((Origin::Source { file, .. }, _)) => file.to_string(),
+        _ => String::new(),
+    };
+    let problems = index.problems.into_iter().map(|problem| (path(&problem), problem));
+    (index.scanned.unwrap_or_default(), problems.collect())
+}
+
+/// The files that stand for the components of another language.
+pub(super) fn guest_files(
+    position: usize,
+    guest: &dyn Guest,
+) -> (Vec<Arc<SourceFile>>, Vec<Diagnostic>) {
+    let file = |interface: Interface| {
+        // Others can still be the whole model.
+        let text = foreign::stand_in(&interface).unwrap_or_default();
+        // No file has this name, so no message is about this text.
+        let path = format!("<{}>", interface.name);
+        let file = SourceFile::new(&path, interface.name.clone(), &text, Profile::Native);
+        Arc::new(SourceFile { outer: Some(Outer { guest: position, interface }), ..file })
+    };
+    match guest.interfaces() {
+        Ok(interfaces) => (interfaces.into_iter().map(file).collect(), Vec::new()),
+        Err(problems) => (Vec::new(), problems),
     }
 }
 

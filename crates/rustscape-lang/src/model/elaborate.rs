@@ -204,6 +204,21 @@ pub(super) fn component(
     (consulted, result)
 }
 
+/// The members of a component with what is known about each, as far as its
+/// mistakes permit.
+pub(super) fn members(session: &mut Session<'_>, file: usize) -> Vec<(String, Binding)> {
+    let given = Given::default();
+    let mut elaborator = Elaborator::new(session, &given, false);
+    let _ = elaborator.component(file);
+    let mut found = Vec::new();
+    for id in 0..elaborator.entries.len() {
+        if let Ok(binding) = elaborator.entry(id) {
+            found.push((elaborator.entries[id].name.to_owned(), binding));
+        }
+    }
+    found
+}
+
 /// Compiles a domain.
 pub(super) fn domain(session: &mut Session<'_>, file: usize) -> Outcome<Rc<CompiledDomain>> {
     let given = Given::default();

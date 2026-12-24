@@ -39,7 +39,8 @@
 //! `changes` is about what a component changes in its base, `inside` about what
 //! a user changes in the parts of a model, and `propagation` about the units of
 //! signals in loops. `foreign` is
-//! about components in other languages.
+//! about components in other languages. `workspace` does the same for editors,
+//! where files change while they are looked at.
 
 mod access;
 mod annotations;
@@ -78,12 +79,14 @@ mod session;
 mod setup;
 mod tables;
 mod term;
+mod workspace;
 
 use std::sync::LazyLock;
 
 use rustscape_units::Registry;
 
 pub use project::Project;
+pub use workspace::{Check, Checked, Fact, Facts, File, Reference, Shape, Workspace};
 
 /// The units that model files can use.
 fn units() -> &'static Registry {

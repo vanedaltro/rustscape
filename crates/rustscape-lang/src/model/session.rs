@@ -13,6 +13,8 @@ use super::index::{self, Index, SourceFile};
 use super::inside::Inside;
 use super::report::{Attention, Outcome, Reported, Reports};
 use super::scope::{Binding, Compiled, CompiledDomain, Member};
+use super::term::Term;
+use crate::syntax::Span;
 use crate::syntax::ast::{self, Definition, MemberClass, Section, Target};
 use crate::value::Value;
 
@@ -155,6 +157,10 @@ pub(super) struct Session<'p> {
     pub enumerations: HashMap<Item, Option<Outcome<Members>>>,
     /// Functions that were evaluated for some call.
     pub called: HashSet<Item>,
+    /// Files that the results depend on.
+    pub touched: BTreeSet<usize>,
+    /// The values of names from `let`, for an editor that asks for them.
+    pub noted: Option<Vec<(usize, Span, Term)>>,
     used: HashMap<usize, Outcome>,
     outlines: HashMap<usize, Rc<Outline<'p>>>,
     domains: HashMap<usize, Outcome<Rc<CompiledDomain>>>,
@@ -178,6 +184,8 @@ impl<'p> Session<'p> {
             exhausted: false,
             enumerations: HashMap::new(),
             called: HashSet::new(),
+            touched: BTreeSet::new(),
+            noted: None,
             used: HashMap::new(),
             outlines: HashMap::new(),
             domains: HashMap::new(),
@@ -195,7 +203,8 @@ impl<'p> Session<'p> {
     /// when it is first used.
     pub fn definition(&mut self, file: usize) -> Outcome<(&'p SourceFile, &'p Definition)> {
         let index: &'p Index = self.index;
-        let source = &index.files[file];
+        let source: &'p SourceFile = &index.files[file];
+        self.touched.insert(file);
         if self.reports.attention() == Attention::Nothing && !self.used.contains_key(&file) {
             // What is wrong is reported when the file is used in earnest.
             let definition = source.ast.definition.as_ref().filter(|_| source.parse.is_valid());
@@ -230,6 +239,7 @@ impl<'p> Session<'p> {
         let mut next = Some(file);
         while let Some(file) = next.filter(|file| !seen.contains(file)) {
             seen.push(file);
+            self.touched.insert(file);
             next = None;
             if let Some(Definition::Component(component)) = &index.files[file].ast.definition {
                 let mut own = Outline::new();
@@ -265,6 +275,7 @@ impl<'p> Session<'p> {
 
     /// Compiles a component, or finds an earlier result that fits.
     pub fn component(&mut self, file: usize, given: &Given) -> Outcome<Rc<Compiled>> {
+        self.touched.insert(file);
         let key = (file, given.signature());
         if !given.outermost {
             for group in self.components.get(&key).into_iter().flatten() {
