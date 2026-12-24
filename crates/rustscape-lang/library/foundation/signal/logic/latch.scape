@@ -1,0 +1,39 @@
+component latch
+% Memory for one truth value
+% Becomes true when s does, and false when r does. If both happen at the same
+% moment, r wins.
+%
+% Assumptions: a signal counts as true above 0.5. Only the moments at which it
+% becomes true matter.
+% Equations: y = 1 from the moment at which s becomes true until r does,
+% otherwise y = 0
+
+  parameters
+    starts_on = false;   % Whether the output is true at the start
+  end
+
+  inputs
+    s = 0;   % s:left
+    r = 0;   % r:left
+  end
+
+  outputs
+    y = 0;   % y:right
+  end
+
+  variables (Event = true)
+    on = double(starts_on);   % The stored value
+  end
+
+  events
+    when edge(r > 0.5)
+      on = 0;
+    elsewhen edge(s > 0.5)
+      on = 1;
+    end
+  end
+
+  equations
+    y == on;
+  end
+end

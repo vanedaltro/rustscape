@@ -1,0 +1,26 @@
+component select_by_condition
+% Selection between two signals
+% Passes on the first signal while a control signal is above a threshold, and
+% otherwise the second.
+%
+% Assumptions: the change takes no time.
+% Equations: y = u1 if c > threshold, otherwise y = u2
+
+  parameters
+    threshold = 0.5*unit(c);   % Level of the control signal
+  end
+
+  inputs
+    u1;   % u1:left
+    u2;   % u2:left
+    c;    % c:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == (if c > threshold, u1 else u2 end);
+  end
+end

@@ -1,0 +1,46 @@
+component pi_controller
+% PI controller
+% Corrects an error in proportion to its size and to its integral, so that a
+% constant error disappears. The output can be limited.
+%
+% Assumptions: while the output is at a limit, the integral is led back with the
+% time constant Tt, so that it does not wind up.
+% Equations: v = Kp u + x, y = v within lower and upper, and
+% dx/dt = Kp u/Ti + (y - v)/Tt
+
+  parameters (Unit = any)
+    Kp = 1;   % Gain
+  end
+
+  parameters
+    Ti = {1, 's'};                    % Time in which the integral part repeats the proportional one
+    Tt = Ti;                          % Time constant of the way back from a limit
+    start = 0*unit(Kp)*unit(u);       % Integral part at the start
+    lower = -inf*unit(Kp)*unit(u);    % Smallest output
+    upper = inf*unit(Kp)*unit(u);     % Largest output
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables
+    x = {value = start, priority = priority.high};   % Integral part
+  end
+
+  intermediates
+    wanted = Kp*u + x;
+  end
+
+  equations
+    assert(Ti > {0, 's'}, 'Ti must be greater than 0 s');
+    assert(Tt > {0, 's'}, 'Tt must be greater than 0 s');
+    assert(lower < upper, 'lower must be less than upper');
+    y == min(max(wanted, lower), upper);
+    der(x) == Kp*u/Ti + (y - wanted)/Tt;
+  end
+end

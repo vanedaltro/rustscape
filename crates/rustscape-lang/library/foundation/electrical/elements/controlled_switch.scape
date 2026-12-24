@@ -1,0 +1,29 @@
+component controlled_switch < foundation.electrical.branch
+% Switch controlled by a signal
+% Closed while the signal vT is above the threshold. The moment of the change
+% is located exactly, and the resistance changes at once.
+%
+% Assumptions: a closed switch keeps a small resistance and an open one a small
+% conductance, so that no part of the circuit loses its connection.
+% Equations: v = R_closed i while vT > threshold, otherwise i = G_open v.
+
+  parameters
+    R_closed = {0.01, 'Ohm'};    % Resistance when closed
+    G_open = {1e-8, '1/Ohm'};    % Conductance when open
+    threshold = {0.5, 'V'};      % Level of the signal above which it is closed
+  end
+
+  inputs
+    vT = {0, 'V'};   % vT:left
+  end
+
+  equations
+    assert(R_closed > {0, 'Ohm'}, 'R_closed must be greater than 0 Ohm');
+    assert(G_open > {0, '1/Ohm'} && G_open*R_closed < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R_closed');
+    if vT > threshold
+      v == R_closed*i;
+    else
+      i == G_open*v;
+    end
+  end
+end

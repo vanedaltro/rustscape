@@ -1,0 +1,22 @@
+import foundation.signal.delays.*;
+import foundation.signal.sources.*;
+
+component conveyor_belt
+% Conveyor belt
+% What falls onto a belt arrives 2 s later. A second belt gets slower, and its
+% delay grows by 0.5 s in each second.
+%
+% Run: 5 s
+% Expect: arrives.y = 3.00 kg/s
+% Expect: late.y = 1.50 kg/s
+  components
+    falls = ramp(slope = {1, 'kg/s^2'});
+    arrives = transport_delay(t_delay = {2, 's'});
+    needed = ramp(slope = 0.5, start = {1, 's'});
+    late = variable_delay(t_max = {10, 's'});
+  end
+  connections
+    connect(falls.y, arrives.u, late.u);
+    connect(needed.y, late.d);
+  end
+end

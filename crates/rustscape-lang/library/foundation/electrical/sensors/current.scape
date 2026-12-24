@@ -1,0 +1,16 @@
+component current < foundation.electrical.branch
+% Current sensor
+% The signal I is the current that flows through the sensor from p to n.
+%
+% Assumptions: there is no voltage across the sensor.
+% Equations: v = 0 and I = i
+
+  outputs
+    I = {0, 'A'};   % I:right
+  end
+
+  equations
+    v == {0, 'V'};
+    I == i;
+  end
+end

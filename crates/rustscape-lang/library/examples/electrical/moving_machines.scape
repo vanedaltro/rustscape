@@ -1,0 +1,51 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.*;
+
+component moving_machines
+% Motor and voice coil
+% The core of a motor turns a flywheel, and that of a voice coil pushes a mass.
+% Both reach the speed at which they generate the voltage of the supply.
+%
+% Run: 1 s
+% Expect: w = 120 rad/s
+% Expect: v = 2.4 m/s
+  components
+    supply = dc_voltage(v0 = {12, 'V'});
+    r1 = resistor(R = {1, 'Ohm'});
+    r2 = resistor(R = {1, 'Ohm'});
+    motor = rotational_converter(K = {0.1, 'V*s/rad'});
+    coil = translational_converter(K = {5, 'V*s/m'});
+    ground = reference;
+  end
+  nodes (Access = private)
+    shaft = foundation.mechanical.rotational.rotational;
+    rod = foundation.mechanical.translational.translational;
+  end
+  variables
+    t = {0, 'N*m'};
+    f = {0, 'N'};
+    w = {value = {0, 'rad/s'}, priority = priority.high};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  branches
+    t : shaft.t -> *;
+    f : rod.f -> *;
+  end
+  connections
+    connect(supply.p, r1.p, r2.p);
+    connect(r1.n, motor.p);
+    connect(r2.n, coil.p);
+    connect(motor.R, shaft);
+    connect(coil.R, rod);
+    connect(supply.n, motor.n, coil.n, ground.V);
+    connect(motor.C, *);
+    connect(coil.C, *);
+  end
+  equations
+    % A flywheel and a mass.
+    w == shaft.w;
+    v == rod.v;
+    t == {1e-3, 'kg*m^2'}*der(w);
+    f == {1, 'kg'}*der(v);
+  end
+end

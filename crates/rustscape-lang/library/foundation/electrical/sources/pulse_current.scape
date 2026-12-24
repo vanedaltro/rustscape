@@ -1,0 +1,19 @@
+component pulse_current < foundation.electrical.pulse_branch
+% Pulse current source
+% Switches the current from p to n through itself between two values, over and
+% over.
+%
+% Assumptions: no inner conductance. The edges are straight lines, so the
+% current never jumps.
+% Equations: i = i_low + (i_high - i_low) level, where level follows t_delay,
+% t_rise, t_width, t_fall and t_period.
+
+  parameters
+    i_low = {0, 'A'};    % Current between the pulses
+    i_high = {1, 'A'};   % Current during a pulse
+  end
+
+  equations
+    i == i_low + (i_high - i_low)*level;
+  end
+end

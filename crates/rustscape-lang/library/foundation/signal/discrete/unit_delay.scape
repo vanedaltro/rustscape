@@ -1,0 +1,36 @@
+component unit_delay < foundation.signal.discrete.sampled
+% Delay by one sample
+% Supplies the value that a signal had one sampling instant ago.
+%
+% Assumptions: at its instants the block reads the value that the signal has
+% just before.
+% Equations: y(k) = u(k - 1), where k counts the sampling instants
+
+  parameters
+    start = 0*unit(u);   % Value until the second instant
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables (Event = true)
+    held = start + zeros(size(u))*unit(u);     % Value of the instant before
+    latest = start + zeros(size(u))*unit(u);   % Value of the latest instant
+  end
+
+  events
+    when (initialevent && at_start) || edge(due)
+      held = latest;
+      latest = u;
+    end
+  end
+
+  equations
+    y == held;
+  end
+end

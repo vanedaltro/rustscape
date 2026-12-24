@@ -1,0 +1,36 @@
+component exponential_diode < foundation.electrical.branch
+% Diode, exponential
+% A p-n junction with a series resistance. The characteristic has no corners,
+% so it is the smooth form of diode.
+%
+% Assumptions: the junction has the temperature of the electrical network and
+% stores no charge. There is no reverse breakdown. Above 80 thermal voltages,
+% where the series resistance decides, the exponential goes on as a straight
+% line, so that numbers stay finite.
+% Equations: i = I_s (exp(v_j/(n_e v_t)) - 1) + GMIN v_j, v = v_j + R_s i and
+% v_t = k T/q (Shockley, Bell System Technical Journal 28, 1949).
+
+  parameters
+    I_s = {1e-14, 'A'};   % Saturation current
+    n_e = 1;              % Emission coefficient
+    R_s = {0.1, 'Ohm'};   % Series resistance
+  end
+
+  variables
+    v_j = {0, 'V'};   % Voltage across the junction
+  end
+
+  equations
+    assert(I_s > {0, 'A'}, 'I_s must be greater than 0 A');
+    assert(n_e > 0, 'n_e must be greater than 0');
+    assert(R_s >= {0, 'Ohm'}, 'R_s must be 0 Ohm or more');
+    let
+      v_t = {1.380649e-23, 'J/K'}*p.Temperature/{1.602176634e-19, 'C'};
+      u = v_j/(n_e*v_t);
+      growth = if u > 80, exp(80)*(u - 79) else exp(u) end;
+    in
+      i == I_s*(growth - 1) + p.GMIN*v_j;
+    end
+    v == v_j + R_s*i;
+  end
+end

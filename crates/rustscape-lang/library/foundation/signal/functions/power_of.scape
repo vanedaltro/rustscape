@@ -1,0 +1,24 @@
+component power_of
+% Power
+% Raises a signal and its unit to a constant power.
+%
+% Assumptions: the signal is not negative, unless the exponent is a whole
+% number.
+% Equations: y = u^exponent
+
+  parameters
+    exponent = 2;   % Exponent
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == u.^exponent;
+  end
+end

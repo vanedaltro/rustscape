@@ -1,0 +1,28 @@
+import foundation.signal.logic.*;
+import foundation.signal.sources.*;
+
+component choice_of_sensor
+% Choice among sensors
+% A number selects one of three sensors. After 2 s a spare one takes over.
+%
+% Run: 3 s
+% Expect: chosen.y = 21.0 K
+% Expect: used.y = 20.0 K
+  components
+    first = constant(c = {19, 'K'});
+    second = constant(c = {21, 'K'});
+    third = constant(c = {25, 'K'});
+    number = constant(c = 2);
+    chosen = select_by_number;
+    spare = constant(c = {20, 'K'});
+    failure = step(t_step = {2, 's'});
+    used = select_by_condition;
+  end
+  connections
+    connect([first.y, second.y, third.y], chosen.u);
+    connect(number.y, chosen.k);
+    connect(spare.y, used.u1);
+    connect(chosen.y, used.u2);
+    connect(failure.y, used.c);
+  end
+end

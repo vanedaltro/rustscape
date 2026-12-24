@@ -1,0 +1,48 @@
+component (Hidden = true) band_limited_amplifier
+% Amplifier with finite gain and bandwidth
+% Base for operational amplifiers with limits. An extension says how the inner
+% voltage x follows the input.
+
+  parameters
+    gain = 1e5;                    % Gain for constant voltages
+    R_in = {1, 'MOhm'};            % Resistance between the inputs
+    R_out = {100, 'Ohm'};          % Resistance of the output
+    bandwidth = {10, 'Hz'};        % Frequency at which the open gain has dropped by 3 dB
+    v_min = {-15, 'V'};            % Lowest voltage before the output resistance
+    v_max = {15, 'V'};             % Highest voltage before the output resistance
+  end
+
+  parameters (Access = protected)
+    lag = 1/(2*pi*bandwidth);
+  end
+
+  nodes
+    p = foundation.electrical.electrical;     % +:left
+    n = foundation.electrical.electrical;     % -:left
+    out = foundation.electrical.electrical;   % out:right
+  end
+
+  variables
+    % Voltage before the output resistance; it starts as near to zero as the limits allow
+    x = {value = min(max({0, 'V'}, v_min), v_max), priority = priority.high};
+    v = {0, 'V'};                                       % Voltage of p above n
+    i_in = {0, 'A'};                                    % Current from p to n
+    i = {0, 'A'};                                       % Current into the output terminal
+  end
+
+  branches
+    i_in : p.i -> n.i;
+    i : out.i -> *;
+  end
+
+  equations
+    assert(gain > 0, 'gain must be greater than 0');
+    assert(R_in > {0, 'Ohm'}, 'R_in must be greater than 0 Ohm');
+    assert(R_out >= {0, 'Ohm'}, 'R_out must be 0 Ohm or more');
+    assert(bandwidth > {0, 'Hz'}, 'bandwidth must be greater than 0 Hz');
+    assert(v_min < v_max, 'v_min must be less than v_max');
+    v == p.v - n.v;
+    v == R_in*i_in;
+    out.v == x + R_out*i;
+  end
+end

@@ -1,6 +1,10 @@
 component reference
 % Electrical reference
-% Holds its terminal at zero volts and takes whatever current arrives.
+% Holds its terminal at zero volts and takes whatever current arrives. Every
+% electrical circuit needs one at any place.
+%
+% Assumptions: a perfect connection to ground.
+% Equations: v = 0
 
   nodes
     V = foundation.electrical.electrical;   % V:top

@@ -33,7 +33,7 @@ Directories are namespaces. With the root `models`, the file `models/pumps/gear.
 | `.scape` | The whole language |
 | `.ssc` | Only what Simscape files may contain; native additions are an error |
 
-Names below `foundation` belong to the built-in library. It is this project's own work and contains only a few items so far: the electrical domain with a resistor, capacitor, inductor, constant voltage source and reference, and the translational and rotational mechanical domains, each with a base component for elements with two ports. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
+Names below `foundation` belong to the built-in library. It is this project's own work. So far it contains the electrical, three-phase and magnetic domains with their elements, sources, sensors and converters, the signal blocks, and the translational and rotational mechanical domains, each with a base component for elements with two ports. [The library](../library/README.md) describes every part. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
 
 A file refers to other definitions by their full names, or imports them:
 
@@ -118,6 +118,35 @@ end
 
 Changing `diameter` from outside changes `area` and `volume` too.
 
+In a section `parameters (Unit = any)` the unit belongs to the value: whoever sets such a parameter can choose another unit than the default has. `unit(x)` is the number 1 in the unit of `x`. It is known before the run, even if `x` is a signal. Together they allow components that work with any signal. Both are native additions.
+
+```scape
+component filtered_gain
+  parameters (Unit = any)
+    K = 1;
+  end
+  parameters
+    T = {1, 's'};
+    start = 0*unit(K)*unit(u);
+  end
+  inputs
+    u;
+  end
+  outputs
+    y;
+  end
+  variables
+    x = {value = start, priority = priority.high};
+  end
+  equations
+    T*der(x) == K*u - x;
+    y == x;
+  end
+end
+```
+
+With an input in volts and `K = {2, 'A/V'}`, the output is a current, and `start` must be one too.
+
 Most parameters stay adjustable in a finished model. Those that decide its structure do not: a parameter used in a size, an index, the range of a loop or the condition of a section is *structural*, and another value means building the model again. The compiler finds them without being told. Text and logical parameters are always fixed.
 
 ### Variables
@@ -171,6 +200,7 @@ A plain value such as `x = {0, 'm'}` is a first guess. With `Event = true` a var
 | `Initial` | equations | holds only at the start |
 | `Hidden` | component, domain | not offered as a model |
 | `Propagation` | component | `blocks` keeps domain parameters from passing |
+| `Unit` | parameters | `any` accepts values in other units than that of the default |
 | `CompileReuse`, `MATLABEvaluation`, `Size` | | accepted with a note, without effect |
 
 ## Domains, branches and references
@@ -315,7 +345,7 @@ Functions marked in [functions.md](functions.md) work on values that change; the
 
 ### Checks
 
-`assert(condition, 'message')` stands between equations and must hold during the whole run. If it fails, the run stops, and the message has the time, the component and the place in the file.
+`assert(condition, 'message')` stands between equations and must hold during the whole run. If it fails, the run stops, and the message has the time, the component and the place in the file. A condition on parameters that are fixed in the finished model is checked when it is compiled.
 
 ```scape
 import simscape.enum.assert.action;
@@ -450,7 +480,11 @@ In Simscape files an enumeration is a class `position < int32` in a file `positi
 
 `name = definition(parameter = value, ...)` adds a component. Values may be expressions of the parent's parameters. The start of a variable is set with `x = {value = ..., priority = ...}`, or with `x.value` and `x.priority`.
 
-`connect` joins nodes of the same domain, any number at once. It also joins signals: the first is the source, which is an input of this component or an output of a part, and the others receive its value, converted to their unit. An input has one source. An input or output declared without a value takes the size and unit of what it is connected to.
+`connect` joins nodes of the same domain, any number at once. It also joins signals: the first is the source, which is an input of this component or an output of a part, and the others receive its value, converted to their unit. An input has one source.
+
+An input or output declared without a value takes the size and unit of what it is connected to, and an output that is alone on one side of an equation those of the other side. This also works in loops of components, as in a control loop, if one of them says what the signal is.
+
+A signal declared as a pure number, as in `u = 0`, fits any unit. No conversion takes place: a length of `{3, 'km'}` arrives as 3, and the number 3 becomes 3 mV at a target in millivolts. Several signals with different units can be joined for such a target, as in `connect([a.length, b.time], c.u)`. If a conversion between them would have been possible, as from `km` to `mm`, there is a warning. Angles and percentages are numbers already and are converted.
 
 ```scape
 component filter_chain

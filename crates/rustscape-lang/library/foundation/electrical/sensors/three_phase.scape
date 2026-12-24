@@ -1,0 +1,35 @@
+component three_phase
+% Three-phase sensor
+% Sits in a three-phase line and measures it: the potentials V of the phases
+% above the reference, the currents I from p to n, and the power P that they
+% carry together in this direction.
+%
+% Assumptions: there is no voltage across the sensor and no current is lost.
+% Equations: V_p = V_n = V and P = V_1 I_1 + V_2 I_2 + V_3 I_3
+
+  nodes
+    p = foundation.electrical.three_phase;   % ~:left
+    n = foundation.electrical.three_phase;   % ~:right
+  end
+
+  outputs
+    V = {[0, 0, 0], 'V'};   % V:right
+    I = {[0, 0, 0], 'A'};   % I:right
+    P = {0, 'W'};           % P:right
+  end
+
+  variables
+    i = {[0, 0, 0], 'A'};   % Currents from p to n
+  end
+
+  branches
+    i : p.I -> n.I;
+  end
+
+  equations
+    p.V == n.V;
+    V == p.V;
+    I == i;
+    P == sum(V.*I);
+  end
+end

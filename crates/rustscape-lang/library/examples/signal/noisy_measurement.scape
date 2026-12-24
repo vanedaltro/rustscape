@@ -1,0 +1,23 @@
+import foundation.signal.arithmetic.weighted_sum;
+import foundation.signal.continuous.first_order;
+import foundation.signal.sources.*;
+
+component noisy_measurement
+% Noisy measurement
+% Two kinds of noise on a voltage of 5 V. A slow filter brings back the
+% voltage. The seeds make every run the same.
+%
+% Run: 20 s
+% Expect: filtered.y = 5.0 V
+  components
+    truth = constant(c = {5, 'V'});
+    even = uniform_noise(T = {10, 'ms'}, upper = {0.5, 'V'}, seed = 3);
+    normal = normal_noise(T = {10, 'ms'}, deviation = {0.2, 'V'}, seed = 4);
+    measured = weighted_sum;
+    filtered = first_order(T = {2, 's'});
+  end
+  connections
+    connect([truth.y, even.y, normal.y], measured.u);
+    connect(measured.y, filtered.u);
+  end
+end

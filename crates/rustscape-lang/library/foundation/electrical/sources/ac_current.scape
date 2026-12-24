@@ -1,0 +1,19 @@
+component ac_current < foundation.electrical.branch
+% Sinusoidal current source
+% Drives a current from p to n through itself that is a sine wave.
+%
+% Assumptions: no inner conductance. The amplitude is the peak, not the
+% effective value.
+% Equations: i = amp sin(2 pi frequency t + shift)
+
+  parameters
+    amp = {1, 'A'};           % Peak current
+    shift = {0, 'deg'};        % Phase at the start of the run
+    frequency = {50, 'Hz'};    % Frequency
+  end
+
+  equations
+    assert(frequency >= {0, 'Hz'}, 'frequency must be 0 Hz or more');
+    i == amp*sin(2*pi*frequency*time + shift);
+  end
+end

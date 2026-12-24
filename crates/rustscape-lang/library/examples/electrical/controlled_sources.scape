@@ -1,0 +1,37 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component controlled_sources
+% Four controlled sources in a row
+% Each source takes its voltage or current from the one before it. Every
+% resistor has 1 kOhm.
+%
+% Run: 1 ms
+% Expect: last.V = 4.0 V
+  components
+    first = dc_voltage(v0 = {1, 'V'});
+    double = voltage_controlled_voltage(K = 2);
+    r1 = resistor(R = {1, 'kOhm'});
+    to_current = voltage_controlled_current(K = {1, 'mA/V'});
+    r2 = resistor(R = {1, 'kOhm'});
+    copy = current_controlled_current(K = 2);
+    r3 = resistor(R = {1, 'kOhm'});
+    to_voltage = current_controlled_voltage(K = {1, 'V/mA'});
+    r4 = resistor(R = {1, 'kOhm'});
+    last = voltage;
+    unused = open_circuit;
+    ground = reference;
+  end
+  connections
+    connect(first.p, double.p1);
+    connect(double.p2, r1.p, to_current.p1);
+    connect(to_current.p2, r2.p);
+    connect(r2.n, copy.p1);
+    connect(copy.p2, r3.p);
+    connect(r3.n, to_voltage.p1);
+    connect(to_voltage.p2, r4.p, last.p, unused.p);
+    connect(first.n, double.n1, double.n2, r1.n, to_current.n1, to_current.n2, ground.V);
+    connect(copy.n1, copy.n2, to_voltage.n1, to_voltage.n2, r4.n, last.n, unused.n, ground.V);
+  end
+end

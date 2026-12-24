@@ -1,0 +1,49 @@
+component relay
+% Relay with hysteresis
+% Switches on when a signal reaches one level and off when it falls to a lower
+% one. Between them it stays as it is.
+%
+% Assumptions: switching takes no time. A signal between the levels at the start
+% finds the relay off.
+% Equations: y = on_value from the moment at which u rises to on_level until it
+% falls to off_level, otherwise y = off_value
+
+  parameters
+    on_level = 1*unit(u);             % Level that switches on
+    off_level = 0*unit(u);            % Level that switches off
+    off_value = 0*unit(on_value);     % Output when off
+  end
+
+  parameters (Unit = any)
+    on_value = 1;   % Output when on; its unit is that of the output
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables (Event = true)
+    on = 0;   % 1 while the relay is on
+  end
+
+  events
+    when edge(u >= on_level)
+      on = 1;
+    elsewhen edge(u <= off_level)
+      on = 0;
+    end
+  end
+
+  equations (Initial = true)
+    on == (if u >= on_level, 1 else 0 end);
+  end
+
+  equations
+    assert(on_level > off_level, 'on_level must be greater than off_level');
+    y == (if on > 0.5, on_value else off_value end);
+  end
+end

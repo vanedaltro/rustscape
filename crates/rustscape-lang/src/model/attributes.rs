@@ -4,6 +4,7 @@ use rustscape_ir::{Diagnostic, Severity};
 
 use super::index::SourceFile;
 use crate::spelling::closest;
+use crate::syntax::Profile;
 use crate::syntax::ast::{Attribute, Expr, ExprKind, MemberClass};
 
 /// Which files may refer to a member.
@@ -42,6 +43,8 @@ pub(super) struct Attributes {
     pub initial: bool,
     /// Temperatures given for it are differences.
     pub relative: bool,
+    /// It takes values in any unit, not only in that of its default.
+    pub any_unit: bool,
 }
 
 impl Attributes {
@@ -54,6 +57,7 @@ impl Attributes {
         blocks: false,
         initial: false,
         relative: false,
+        any_unit: false,
     };
 
     /// What the user of a model may do, if nothing else is said.
@@ -88,7 +92,7 @@ impl Place {
             Self::Component => &["Hidden", "Propagation", "CompileReuse"],
             Self::Domain => &["Hidden"],
             Self::Members(MemberClass::Parameters) => {
-                &["Access", VISIBLE, "Conversion", "Size", "MATLABEvaluation"]
+                &["Access", VISIBLE, "Conversion", "Size", "Unit", "MATLABEvaluation"]
             }
             Self::Members(MemberClass::Variables) => &["Access", VISIBLE, "Event", "Conversion"],
             Self::Members(MemberClass::Inputs | MemberClass::Outputs) => {
@@ -132,6 +136,12 @@ pub(super) fn read(
                 (None, []) => error.help("this section has no attributes"),
                 (None, allowed) => error.help(format!("possible here: {}", allowed.join(", "))),
             });
+            continue;
+        }
+        if name == "Unit" && file.parse.profile() == Profile::Compatible {
+            let message = "parameters with any unit cannot be declared in `.ssc` files";
+            let error = file.error("scape-only", attribute.span, message, "is a feature of Scape");
+            found.push(error.help("rename the file to `.scape`"));
             continue;
         }
         let expected = set(&mut result, name, word(&attribute.value));
@@ -198,6 +208,12 @@ fn set(result: &mut Attributes, name: &str, value: Option<&str>) -> Result<(), &
                 Some("absolute") => false,
                 Some("relative") => true,
                 _ => return Err("`absolute` or `relative`"),
+            }
+        }
+        "Unit" => {
+            result.any_unit = match value {
+                Some("any") => true,
+                _ => return Err("`any`"),
             }
         }
         "Hidden" => result.hidden = truth?,

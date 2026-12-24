@@ -1,0 +1,25 @@
+component saturation
+% Saturation
+% Limits a signal to a range. Without values for the limits it changes nothing.
+%
+% Assumptions: none.
+% Equations: y = lower if u < lower, y = upper if u > upper, otherwise y = u
+
+  parameters
+    lower = -inf*unit(u);   % Smallest value of the output
+    upper = inf*unit(u);    % Largest value of the output
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(lower < upper, 'lower must be less than upper');
+    y == min(max(u, lower), upper);
+  end
+end

@@ -179,6 +179,7 @@ pub(super) const FUNCTIONS: &[Function] = &[
     entry(Group::Interpolation, "polyfit", "polyfit(x, y, n)", "Coefficients of the polynomial of degree n closest to points, highest power first", (3, 3), UnitRule::Values, One(fit::polyfit)),
     entry(Group::Interpolation, "polyval", "polyval(p, x)", "Value of a polynomial with coefficients p, highest power first", (2, 2), UnitRule::Same, One(fit::polyval)),
     entry(Group::Conversion, "value", "value(a, 'unit'), value(a, 'unit', 'linear')", "Pure number in a unit; 'linear' treats a temperature as a difference", (2, 3), UnitRule::Named, One(text::value)).varying_as(Lowering::Formula("a divided by the unit, after subtracting its offset unless linear")),
+    entry(Group::Conversion, "unit", "unit(x)", "The number 1 in the unit of x, which may be a signal or variable whose value is not known yet; not in `.ssc` files", (1, 1), UnitRule::Same, One(text::unit)).varying_as(Lowering::Constant),
     entry(Group::Conversion, "double", "double(x)", "Truth values and enumeration members as numbers", (1, 1), UnitRule::Dimensionless, One(text::double)).varying_as(Lowering::Identity),
     entry(Group::Conversion, "logical", "logical(x)", "Whether elements are not 0", (1, 1), UnitRule::Ignored, One(text::logical)).varying_as(Lowering::Formula("x ~= 0")).jumps(),
     entry(Group::Conversion, "int32", "int32(x)", "Rounded and limited to 32-bit whole numbers", (1, 1), UnitRule::Dimensionless, One(text::int32)).varying_as(Lowering::Formula("min(max(round(x), -2147483648), 2147483647)")).jumps(),

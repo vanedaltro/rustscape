@@ -1,0 +1,23 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component lamp_dimmer
+% Lamp behind a diode
+% The lamp gets only the positive half of each wave of the mains.
+%
+% Run: 5 ms
+% Expect: meter.V = 324.3 V
+  components
+    mains = ac_voltage(amp = {325, 'V'}, frequency = {50, 'Hz'});
+    lamp = resistor(R = {800, 'Ohm'});
+    blocker = diode;
+    meter = voltage;
+    ground = reference;
+  end
+  connections
+    connect(mains.p, blocker.p);
+    connect(blocker.n, lamp.p, meter.p);
+    connect(lamp.n, meter.n, mains.n, ground.V);
+  end
+end

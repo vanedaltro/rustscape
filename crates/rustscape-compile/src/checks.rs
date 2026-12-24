@@ -2,7 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rustscape_ir::{Action, BinaryOp, Diagnostic, ExprId, Graph, Op, Operator, Shape, UnaryOp};
+use rustscape_ir::{
+    Action, Assertion, BinaryOp, Diagnostic, ExprId, Graph, Op, Operator, Shape, UnaryOp,
+};
 
 use crate::runtime::{Check, Stage, Subject};
 use crate::scalar::{Base, SymbolId};
@@ -160,15 +162,39 @@ impl Base {
         Ok(())
     }
 
-    /// Prepares assertions and the limits of tables.
+    /// Describes an assertion that no run can satisfy.
+    fn impossible(&self, assertion: &Assertion) -> Diagnostic {
+        let text = match assertion.message.as_str() {
+            "" => "assertion violated".to_owned(),
+            message => format!("assertion violated: {message}"),
+        };
+        let name = &self.model.name;
+        let owner = if assertion.owner.is_empty() { name } else { &assertion.owner };
+        let condition = self.model.expression_text(assertion.condition);
+        let place = condition.map_or_else(
+            || format!("in `{owner}`"),
+            |condition| format!("`{owner}` requires {condition}"),
+        );
+        Diagnostic::error("assertion", text).at(&assertion.origin, place)
+    }
+
+    /// Prepares assertions and the limits of tables. Assertions about
+    /// parameters that cannot be adjusted are decided here.
     pub(crate) fn plan_checks(&mut self, parameters: &[ExprId]) -> Result<(), Vec<Diagnostic>> {
+        let mut errors = Vec::new();
         for (index, assertion) in self.model.assertions.clone().into_iter().enumerate() {
             if assertion.action == Action::Ignore {
                 continue;
             }
             let stage = if assertion.only_at_start { Stage::Start } else { Stage::Always };
             let condition = self.import(&[assertion.condition], parameters)?[0];
+            if assertion.action == Action::Error && self.graph.as_constant(condition) == Some(0.0) {
+                errors.push(self.impossible(&assertion));
+            }
             self.add_check(condition, stage, Subject::Assertion(index));
+        }
+        if !errors.is_empty() {
+            return Err(errors);
         }
         if self.model.queries.is_empty() {
             return Ok(());

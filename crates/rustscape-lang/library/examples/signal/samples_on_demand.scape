@@ -1,0 +1,22 @@
+import foundation.signal.discrete.*;
+import foundation.signal.sources.*;
+
+component samples_on_demand
+% Samples on demand
+% A pulse every 0.4 s, the first after 0.2 s, takes a value of a ramp. A
+% counter knows how many there were.
+%
+% Run: 1.5 s
+% Expect: latest.y = 1.40 m
+% Expect: count.y = 4
+  components
+    way = ramp(slope = {1, 'm/s'});
+    trigger = pulse_train(t_delay = {0.2, 's'}, t_width = {0.05, 's'}, t_period = {0.4, 's'});
+    latest = triggered_sample;
+    count = counter;
+  end
+  connections
+    connect(way.y, latest.u);
+    connect(trigger.y, latest.c, count.u);
+  end
+end

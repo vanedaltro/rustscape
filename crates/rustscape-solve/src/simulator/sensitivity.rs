@@ -20,7 +20,7 @@ use super::{Outcome, Simulator, context};
 use crate::constrained::{Constrained, Goal};
 use crate::impulse::{Balance, Landing};
 use crate::integrate::{Errors, Formula, History, Measure, Past};
-use crate::plan::{Context, Diverged, Plan};
+use crate::plan::{Context, Diverged, Plan, same_held};
 use crate::start::Wish;
 use crate::tape::{Direction, Inputs, Tape};
 
@@ -67,6 +67,8 @@ pub(crate) struct StartSolution<'a> {
 enum Edge {
     /// The difference of two values.
     Difference,
+    /// The first value.
+    Zero,
     /// The distance of the first value from a whole number.
     Whole,
     /// The distance of the quotient from a whole number.
@@ -81,6 +83,7 @@ fn edges(graph: &Graph, roots: &[ExprId]) -> Vec<(Edge, ExprId, ExprId)> {
             Some((Edge::Difference, a, b))
         }
         Op::Binary(Modulo, a, b) => Some((Edge::Quotient, a, b)),
+        Op::Unary(UnaryOp::Sign, a) => Some((Edge::Zero, a, a)),
         Op::Unary(UnaryOp::Floor | UnaryOp::Ceil, a) => Some((Edge::Whole, a, a)),
         _ => None,
     };
@@ -92,6 +95,7 @@ impl Edge {
     fn value(self, a: f64, b: f64) -> f64 {
         match self {
             Self::Difference => a - b,
+            Self::Zero => a,
             Self::Whole => a - a.round(),
             Self::Quotient => a / b - (a / b).round(),
         }
@@ -100,7 +104,7 @@ impl Edge {
     fn slope(self, (a, b): (f64, f64), (da, db): (f64, f64)) -> f64 {
         match self {
             Self::Difference => da - db,
-            Self::Whole => da,
+            Self::Zero | Self::Whole => da,
             Self::Quotient => (da - db * a / b) / b,
         }
     }
@@ -576,7 +580,9 @@ impl Simulator {
         let live = Context { fixed: &[], ..self.context() };
         let held = live.run(&plan.watch, values);
         let changed = held.iter().zip(&self.state.held).zip(&plan.conditions);
-        let changed = changed.filter(|((now, before), _)| now != before).map(|(_, id)| *id);
+        let changed = changed
+            .filter(|((now, before), _)| !same_held(&[**now], &[**before]))
+            .map(|(_, id)| *id);
         (own, changed.collect())
     }
 

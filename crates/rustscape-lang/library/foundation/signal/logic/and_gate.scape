@@ -1,0 +1,21 @@
+component and_gate
+% Logical and
+% True while both signals are true.
+%
+% Assumptions: a signal counts as true above 0.5.
+% Equations: y = 1 if u1 and u2 are true,
+% otherwise y = 0
+
+  inputs
+    u1 = 0;   % u1:left
+    u2 = 0;   % u2:left
+  end
+
+  outputs
+    y = 0;   % y:right
+  end
+
+  equations
+    y == (if u1 > 0.5 && u2 > 0.5, 1 else 0 end);
+  end
+end

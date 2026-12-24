@@ -1,0 +1,26 @@
+component is_between
+% Range check
+% Tells whether a signal is in a range. Without values for the limits every
+% value is.
+%
+% Assumptions: the limits belong to the range.
+% Equations: y = 1 if lower <= u <= upper, otherwise y = 0
+
+  parameters
+    lower = -inf*unit(u);   % Smallest value of the range
+    upper = inf*unit(u);    % Largest value of the range
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y = 0;   % y:right
+  end
+
+  equations
+    assert(lower <= upper, 'lower must not be greater than upper');
+    y == (if u >= lower && u <= upper, 1 else 0 end);
+  end
+end

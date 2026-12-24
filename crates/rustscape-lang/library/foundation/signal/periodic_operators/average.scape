@@ -1,0 +1,25 @@
+component average
+% Mean value
+% Mean of a signal over the latest period.
+%
+% Assumptions: the signal repeats with the frequency f0. The first period counts
+% what came before the start as zero.
+% Equations: O = f0 A, where A is the integral of I over the latest period 1/f0
+
+  parameters
+    f0 = {50, 'Hz'};   % Frequency with which the signal repeats
+  end
+
+  inputs
+    I;   % I:left
+  end
+
+  outputs
+    O;   % O:right
+  end
+
+  equations
+    assert(f0 > {0, 'Hz'}, 'f0 must be greater than 0 Hz');
+    O == f0*integ(I, 1/f0);
+  end
+end

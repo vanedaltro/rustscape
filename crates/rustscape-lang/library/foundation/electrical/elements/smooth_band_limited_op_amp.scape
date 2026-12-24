@@ -1,0 +1,32 @@
+component smooth_band_limited_op_amp < foundation.electrical.band_limited_amplifier
+% Operational amplifier with finite gain, bandwidth and smooth output limits
+% Like band_limited_op_amp, but without events: near a limit, a feedback that
+% grows steadily holds the output back. It begins at about ten times softness
+% before the limit, and where it balances the input, the output rests. Beyond
+% the limit, the output comes only as far as the voltage between the inputs.
+%
+% Assumptions: as for band_limited_op_amp.
+% Equations: dx/dt = 2 pi bandwidth (gain (v - e(x)) - x) with
+% e(x) = ln(1 + exp((x - v_max)/w)) - ln(1 + exp((v_min - x)/w)) volts and
+% w = softness * 1 V.
+
+  parameters
+    softness = 0.01;   % Width of the bend at a limit, in volts
+  end
+
+  parameters (Access = protected)
+    volt = {1, 'V'};
+  end
+
+  equations
+    assert(softness > 0, 'softness must be greater than 0');
+    lag*der(x) == gain*(v - volt*(bend((x - v_max)/(softness*volt)) - bend((v_min - x)/(softness*volt)))) - x;
+  end
+end
+
+function y = bend(u)
+% Zero far below 0 and u far above it, written such that nothing overflows
+  definitions
+    y = if u > 0, u + log(1 + exp(-u)) else log(1 + exp(u)) end;
+  end
+end

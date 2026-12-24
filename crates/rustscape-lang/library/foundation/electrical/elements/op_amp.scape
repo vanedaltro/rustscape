@@ -1,0 +1,28 @@
+component op_amp
+% Operational amplifier, ideal
+% Supplies whatever current at the output keeps both inputs at one potential.
+% It works only in a circuit that leads the output back to the input n.
+%
+% Assumptions: infinite gain and bandwidth, no input current, no output
+% resistance and no limit of the output. The power of the output comes from a
+% supply that is not part of the circuit.
+% Equations: v_p = v_n
+
+  nodes
+    p = foundation.electrical.electrical;     % +:left
+    n = foundation.electrical.electrical;     % -:left
+    out = foundation.electrical.electrical;   % out:right
+  end
+
+  variables
+    i = {0, 'A'};   % Current into the output terminal
+  end
+
+  branches
+    i : out.i -> *;
+  end
+
+  equations
+    p.v == n.v;
+  end
+end

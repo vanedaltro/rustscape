@@ -1,0 +1,21 @@
+component divide
+% Quotient of two signals
+% Divides the first signal by the second, and also their units.
+%
+% Assumptions: the second signal is never zero. Arrays are divided element by
+% element.
+% Equations: y = u1/u2
+
+  inputs
+    u1;   % u1:left
+    u2;   % u2:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == u1./u2;
+  end
+end

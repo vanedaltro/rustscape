@@ -1,0 +1,31 @@
+import foundation.magnetic.elements.*;
+import foundation.magnetic.sources.mmf;
+
+component lifting_magnet
+% Force of a lifting magnet
+% An iron core that begins to saturate, and an air gap of 1 mm that is held
+% open. The force follows from the flux density of 0.98 T. The form without
+% events gives the same as long as the gap is open.
+%
+% Run: 1 ms
+% Expect: event_form.f = 38.27 N
+% Expect: smooth_form.f = 38.27 N
+  components
+    drive1 = mmf(mmf0 = {800, 'A'});
+    iron1 = saturating_reluctance;
+    event_form = reluctance_force_actuator;
+    drive2 = mmf(mmf0 = {800, 'A'});
+    iron2 = saturating_reluctance;
+    smooth_form = smooth_reluctance_force_actuator;
+    zero = reference;
+  end
+  connections
+    connect(drive1.N, iron1.N);
+    connect(iron1.S, event_form.N);
+    connect(event_form.S, drive1.S, zero.N);
+    connect(drive2.N, iron2.N);
+    connect(iron2.S, smooth_form.N);
+    connect(smooth_form.S, drive2.S, zero.N);
+    connect(event_form.R, event_form.C, smooth_form.R, smooth_form.C, *);
+  end
+end

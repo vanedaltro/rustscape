@@ -1,0 +1,44 @@
+component pulse_train
+% Rectangular pulses
+% Switches between two values, over and over. Every edge is located exactly,
+% also if a step of the solver would be longer than a pulse.
+%
+% Assumptions: the edges take no time.
+% Equations: y = high from t_delay + k t_period on for the time t_width, with
+% k = 0, 1, 2 and so on, otherwise y = low
+
+  parameters (Unit = any)
+    high = 1;   % Value during a pulse; its unit is that of the signal
+  end
+
+  parameters
+    low = 0*unit(high);       % Value between pulses
+    t_delay = {0, 's'};       % Time of the first pulse
+    t_width = {0.5, 's'};     % Duration of a pulse
+    t_period = {1, 's'};      % Time from one pulse to the next
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables (Event = true)
+    n = 0;   % Number of finished periods
+  end
+
+  intermediates
+    since = time - t_delay - n*t_period;
+  end
+
+  events
+    when edge(since >= t_period)
+      n = n + 1;
+    end
+  end
+
+  equations
+    assert(t_delay >= {0, 's'}, 't_delay must be 0 s or more');
+    assert(t_width > {0, 's'} && t_width < t_period, 't_width must be greater than 0 s and less than t_period');
+    y == (if since >= {0, 's'} && since < t_width, high else low end);
+  end
+end

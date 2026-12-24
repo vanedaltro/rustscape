@@ -1,0 +1,41 @@
+component discrete_integrator < foundation.signal.discrete.sampled
+% Integrator with samples
+% Adds up samples of a signal, each for one period. It can be limited, and
+% starts again at an instant at which the signal r is greater than 0.5.
+%
+% Assumptions: at its instants the block reads the value that the signal has
+% just before.
+% Equations: y(k) = y(k - 1) + T u(k) within lower and upper, or y(k) = start if
+% r is greater than 0.5
+
+  parameters
+    start = 0*unit(u)*{1, 's'};      % Value at the start and after a reset
+    lower = -inf*unit(u)*{1, 's'};   % Smallest value of the output
+    upper = inf*unit(u)*{1, 's'};    % Largest value of the output
+  end
+
+  inputs
+    u;       % u:left
+    r = 0;   % r:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables (Event = true)
+    total = start;   % Sum so far
+  end
+
+  events
+    when (initialevent && at_start) || edge(due)
+      total = (if r > 0.5, start else min(max(total + T*u, lower), upper) end);
+    end
+  end
+
+  equations
+    assert(lower < upper, 'lower must be less than upper');
+    assert(start >= lower && start <= upper, 'start must be from lower to upper');
+    y == total;
+  end
+end

@@ -1,0 +1,20 @@
+import foundation.signal.periodic_operators.*;
+import foundation.signal.sources.sine;
+
+component effective_value
+% Mean and effective value
+% A direct voltage of 3 V with an alternating one of 10 V on top. The
+% effective value is the root of 3^2 + 10^2/2.
+%
+% Run: 60 ms
+% Expect: effective.O = 7.681 V
+% Expect: mean.O = 3.000 V
+  components
+    wave = sine(amp = {10, 'V'}, offset = {3, 'V'}, frequency = {50, 'Hz'});
+    effective = RMS(f0 = {50, 'Hz'});
+    mean = average(f0 = {50, 'Hz'});
+  end
+  connections
+    connect(wave.y, effective.I, mean.I);
+  end
+end

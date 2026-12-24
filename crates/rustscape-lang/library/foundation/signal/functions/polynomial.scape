@@ -1,0 +1,23 @@
+component polynomial
+% Polynomial
+% Computes a polynomial of a signal without a unit.
+%
+% Assumptions: the coefficients have no unit, the highest power comes first.
+% Equations: y = p(1) u^n + ... + p(n) u + p(n + 1)
+
+  parameters
+    p = [1, 0];   % Coefficients, highest power first
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == sum(reshape(p, 1, numel(p)).*u.^(numel(p)-1:-1:0));
+  end
+end

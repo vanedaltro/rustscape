@@ -2,6 +2,11 @@ component inductor < foundation.electrical.branch
 % Inductor
 % Stores energy in a magnetic field. A resistance in series and a conductance
 % in parallel stand for the losses of a real part.
+%
+% Assumptions: the inductance is constant. The conductance bridges the whole
+% winding with its resistance.
+% Equations: v = l di_L/dt + r i_L and i = i_L + g v. The energy is
+% l i_L^2 / 2.
 
   parameters
     l = {1, 'mH'};    % Inductance
@@ -14,6 +19,9 @@ component inductor < foundation.electrical.branch
   end
 
   equations
+    assert(l > {0, 'H'}, 'l must be greater than 0 H');
+    assert(r >= {0, 'Ohm'}, 'r must be 0 Ohm or more');
+    assert(g >= {0, '1/Ohm'}, 'g must be 0 1/Ohm or more');
     v == l*der(i_L) + r*i_L;
     i == i_L + g*v;
   end

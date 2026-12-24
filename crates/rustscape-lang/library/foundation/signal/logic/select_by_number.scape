@@ -1,0 +1,23 @@
+component select_by_number
+% Selection among several signals
+% Passes on one of several signals of the same kind. They are joined when they
+% are connected, as in connect([a.y, b.y, c.y], choice.u).
+%
+% Assumptions: k is rounded to a whole number, halves upwards. A run stops if
+% there is no signal with this number.
+% Equations: y = u(k), with k from 1 on
+
+  inputs
+    u;       % u:left
+    k = 1;   % k:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(k >= 0.5 && k < numel(u) + 0.5, 'k must be from 1 to the number of signals');
+    y == sum(.if (1:numel(u)) - 0.5 <= k & k < (1:numel(u)) + 0.5, reshape(u, 1, numel(u)) .else 0*unit(u) .end);
+  end
+end

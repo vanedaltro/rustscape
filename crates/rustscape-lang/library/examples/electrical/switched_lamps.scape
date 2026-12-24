@@ -1,0 +1,35 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+import foundation.signal.sources.step;
+
+component switched_lamps
+% Lamps behind switches
+% One switch closes at an event and the other gradually. A protective diode
+% carries almost nothing, because it is connected in reverse.
+%
+% Run: 20 ms
+% Expect: first.I = 0.12 A
+% Expect: second.I = 0.12 A
+  components
+    battery = dc_voltage(v0 = {12, 'V'});
+    command = step(after = {1, 'V'}, t_step = {10, 'ms'});
+    contact = controlled_switch;
+    gradual = smooth_controlled_switch;
+    protection = exponential_diode;
+    lamp1 = resistor(R = {100, 'Ohm'});
+    lamp2 = resistor(R = {100, 'Ohm'});
+    first = current;
+    second = current;
+    ground = reference;
+  end
+  connections
+    connect(command.y, contact.vT, gradual.vT);
+    connect(battery.p, contact.p, gradual.p, protection.n);
+    connect(contact.n, first.p);
+    connect(gradual.n, second.p);
+    connect(first.n, lamp1.p);
+    connect(second.n, lamp2.p);
+    connect(battery.n, lamp1.n, lamp2.n, protection.p, ground.V);
+  end
+end

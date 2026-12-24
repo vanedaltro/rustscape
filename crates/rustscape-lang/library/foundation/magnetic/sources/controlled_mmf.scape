@@ -1,0 +1,15 @@
+component controlled_mmf < foundation.magnetic.branch
+% Magnetomotive force source controlled by a signal
+% Holds N above S by the magnetomotive force that the signal mmfT gives.
+%
+% Assumptions: no inner reluctance.
+% Equations: mmf = mmfT
+
+  inputs
+    mmfT = {0, 'A'};   % mmfT:left
+  end
+
+  equations
+    mmf == mmfT;
+  end
+end

@@ -1,0 +1,36 @@
+component (Hidden = true) sampled
+% Regular sampling instants
+% Base for blocks that act only at t_start, t_start + T, t_start + 2 T and so
+% on. A component that extends it acts in
+% when (initialevent && at_start) || edge(due).
+%
+% All blocks that act at the same moment read the values from just before it.
+% So the result does not depend on their order. The tiny part by which instants
+% are early makes sure that those of blocks with different periods coincide in
+% spite of rounding.
+
+  parameters
+    T = {1, 'ms'};         % Time from one sampling instant to the next
+    t_start = {0, 's'};    % First sampling instant
+  end
+
+  variables (Event = true)
+    n = 0;   % Number of instants so far
+  end
+
+  intermediates
+    due = time >= (t_start + n*T)*(1 - 1e-14);
+    at_start = t_start <= {0, 's'};
+  end
+
+  events
+    when (initialevent && at_start) || edge(due)
+      n = n + 1;
+    end
+  end
+
+  equations
+    assert(T > {0, 's'}, 'T must be greater than 0 s');
+    assert(t_start >= {0, 's'}, 't_start must be 0 s or more');
+  end
+end

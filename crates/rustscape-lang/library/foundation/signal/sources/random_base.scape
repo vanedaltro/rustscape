@@ -1,0 +1,39 @@
+component (Hidden = true) random_base < foundation.signal.discrete.sampled
+% Random numbers at regular moments
+% Base for sources of noise. At every sampling instant the variable draw gets
+% a new number between 0 and 1. The numbers follow from the seed alone, so that
+% every run gives the same ones.
+%
+% Equations: z = 16807 z mod (2^31 - 1), draw = z/(2^31 - 1). This is the
+% generator of Park and Miller, Communications of the ACM 31, 1192 (1988).
+% Each instant uses two steps of it, one for draw and one for second.
+
+  parameters
+    seed = 1;   % Whole number that selects the sequence
+  end
+
+  parameters (Access = protected)
+    modulus = 2147483647;
+    % The first numbers of small seeds would resemble each other.
+    first = mod(16807*mod(16807*mod(16807*seed, modulus), modulus), modulus);
+  end
+
+  variables (Event = true)
+    z = first;
+    % Before the first instant, they differ from those that follow.
+    draw = first/modulus;
+    second = mod(16807*(modulus - first), modulus)/modulus;
+  end
+
+  events
+    when (initialevent && at_start) || edge(due)
+      z = mod(16807*mod(16807*z, modulus), modulus);
+      draw = mod(16807*z, modulus)/modulus;
+      second = mod(16807*mod(16807*z, modulus), modulus)/modulus;
+    end
+  end
+
+  equations
+    assert(seed >= 1 && seed < modulus && seed == round(seed), 'seed must be a whole number from 1 to 2147483646');
+  end
+end

@@ -164,6 +164,25 @@ fn parameters_are_checked_before_anything_is_solved() {
 }
 
 #[test]
+fn a_fixed_parameter_out_of_range_is_found_by_the_compiler() {
+    let model = |action| {
+        single(|c| {
+            let r = c.parameter("r", -2.0, "Ohm")?;
+            let x = c.variable("x", "Ohm")?;
+            c.equation(x, &r)?;
+            c.assert(above(r, Expr::quantity(0.0, "Ohm")), "r must be positive", action)
+        })
+    };
+    let message = text(&compile(&model(Action::Error), &Options::default()).err().unwrap());
+    assert!(message.contains("can never hold: r must be positive"), "{message}");
+    assert!(message.contains("assertions.rs:"), "{message}");
+    // A warning belongs to a run, and an adjustable parameter can be corrected.
+    assert!(compile(&model(Action::Warn), &Options::default()).is_ok());
+    let options = Options { adjustable: vec!["r".to_owned()], ..Options::default() };
+    assert!(compile(&model(Action::Error), &options).is_ok());
+}
+
+#[test]
 fn an_event_can_violate_an_assertion() {
     let model = |action| {
         single(|c| {

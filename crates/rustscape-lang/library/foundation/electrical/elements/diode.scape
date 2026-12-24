@@ -1,0 +1,27 @@
+component diode < foundation.electrical.branch
+% Diode, piecewise linear
+% Conducts above the forward voltage and almost blocks below it. The moment of
+% the change is located exactly. The current does not jump.
+%
+% Assumptions: no charge is stored and there is no reverse breakdown. For a
+% characteristic without corners use exponential_diode.
+% Equations: i = G_off v up to v = Vf, and beyond that
+% i = G_off Vf + (v - Vf)/R_on.
+
+  parameters
+    Vf = {0.6, 'V'};          % Forward voltage
+    R_on = {0.3, 'Ohm'};      % Resistance when conducting
+    G_off = {1e-8, '1/Ohm'};  % Conductance when blocking
+  end
+
+  equations
+    assert(Vf >= {0, 'V'}, 'Vf must be 0 V or more');
+    assert(R_on > {0, 'Ohm'}, 'R_on must be greater than 0 Ohm');
+    assert(G_off > {0, '1/Ohm'} && G_off*R_on <= 1, 'G_off must be greater than 0 1/Ohm and at most 1/R_on');
+    if v > Vf
+      v - Vf == R_on*(i - G_off*Vf);
+    else
+      i == G_off*v;
+    end
+  end
+end

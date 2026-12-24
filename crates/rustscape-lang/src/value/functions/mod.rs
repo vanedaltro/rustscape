@@ -19,6 +19,7 @@ use super::operators::{BinaryOperator, UnaryOperator, numeric};
 use super::problem::Problem;
 use crate::spelling::closest;
 use arguments::Call;
+pub(crate) use text::one_in;
 
 /// A function that may be used in constant expressions.
 #[derive(Debug, Clone, Copy)]

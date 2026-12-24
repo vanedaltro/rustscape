@@ -14,7 +14,7 @@ use rustscape_ir::{Diagnostic, Expr, ExprKind, VariableId};
 use super::elaborate::Elaborator;
 use super::index::SourceFile;
 use super::lowering::Operand;
-use super::report::{Outcome, Reported};
+use super::report::{Attention, Outcome, Reported};
 use super::scope::{Frame, Slot};
 use super::session::{Given, Session};
 use super::term::{Run, Term, Varies};
@@ -70,7 +70,12 @@ impl<'p> Session<'p> {
         }
         self.enumerations.insert(item, None);
         let result = self.number_members(item);
-        self.enumerations.insert(item, Some(result.clone()));
+        if result.is_err() && self.reports.attention() == Attention::Nothing {
+            // It is reported when the members are needed in earnest.
+            self.enumerations.remove(&item);
+        } else {
+            self.enumerations.insert(item, Some(result.clone()));
+        }
         result
     }
 
@@ -164,7 +169,7 @@ impl<'p> Session<'p> {
     fn check_function(&mut self, item: Item) {
         let Ok((source, function)) = self.function(item) else { return };
         let given = Given::default();
-        let before = self.reports.attend(super::report::Attention::Names);
+        let before = self.reports.attend(Attention::Names);
         let mut elaborator = Elaborator::new(self, &given, false);
         elaborator.layers = vec![item.file];
         let origin = source.parse.origin(function.name.span);

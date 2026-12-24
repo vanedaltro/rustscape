@@ -1,0 +1,21 @@
+component variable_resistor < foundation.electrical.branch
+% Variable resistor
+% A resistor whose resistance is given by the signal R.
+%
+% Assumptions: changing the resistance takes no energy. Below R_min the
+% resistance stays at R_min.
+% Equations: v = max(R, R_min) i
+
+  parameters
+    R_min = {1, 'mOhm'};   % Smallest resistance
+  end
+
+  inputs
+    R = {1, 'Ohm'};   % R:left
+  end
+
+  equations
+    assert(R_min > {0, 'Ohm'}, 'R_min must be greater than 0 Ohm');
+    v == max(R, R_min)*i;
+  end
+end

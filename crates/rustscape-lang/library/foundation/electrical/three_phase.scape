@@ -1,0 +1,19 @@
+domain three_phase
+% Three-phase electrical
+% One connection carries three conductors. Each phase has a potential of its
+% own, and in each phase the currents into a junction add up to zero. The
+% phases are numbered 1, 2 and 3 in both arrays.
+
+  parameters
+    Temperature = {300.15, 'K'};   % Device temperature
+    GMIN = {1e-12, '1/Ohm'};       % Smallest conductance of a junction
+  end
+
+  variables
+    V = {[0, 0, 0], 'V'};
+  end
+
+  variables (Balancing = true)
+    I = {[0, 0, 0], 'A'};
+  end
+end

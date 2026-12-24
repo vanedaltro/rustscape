@@ -1,0 +1,31 @@
+component scattered_table
+% Table of scattered points
+% Reads a value from measured points in any place and order.
+%
+% Assumptions: the plane between the points is divided into triangles, on which
+% the value changes linearly.
+% Equations: y = f(u1, u2), where f goes through the points
+
+  parameters (Unit = any)
+    u1_table = [0, 1, 0, 1];   % First coordinate of each point
+    u2_table = [0, 0, 1, 1];   % Second coordinate of each point
+    y_table = [0, 1, 1, 2];    % Value at each point
+  end
+
+  parameters
+    extrapolation = simscape.enum.extrapolation.nearest;   % Outside the points
+  end
+
+  inputs
+    u1;   % u1:left
+    u2;   % u2:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == scatteredlookup(u1_table, u2_table, y_table, u1, u2, extrapolation = extrapolation);
+  end
+end

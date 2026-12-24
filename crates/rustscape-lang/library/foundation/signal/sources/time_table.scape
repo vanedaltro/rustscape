@@ -1,0 +1,33 @@
+component time_table
+% Table over time
+% Reads the signal from points in time, with lines or curves between them.
+%
+% Assumptions: the times rise all the way.
+% Equations: y = f(time), where f goes through the points. With repeats = true,
+% the time starts again at the first point after the last one.
+
+  parameters
+    t_table = {[0, 1], 's'};                                 % Times
+    interpolation = simscape.enum.interpolation.linear;      % Between points
+    extrapolation = simscape.enum.extrapolation.nearest;     % Outside the points
+    repeats = false;                                         % Whether it starts again after the last point
+  end
+
+  parameters (Unit = any)
+    y_table = [0, 1];   % Values; their unit is that of the signal
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  if repeats
+    equations
+      y == tablelookup(t_table, y_table, t_table(1) + mod(time - t_table(1), t_table(end) - t_table(1)), interpolation = interpolation, extrapolation = extrapolation);
+    end
+  else
+    equations
+      y == tablelookup(t_table, y_table, time, interpolation = interpolation, extrapolation = extrapolation);
+    end
+  end
+end

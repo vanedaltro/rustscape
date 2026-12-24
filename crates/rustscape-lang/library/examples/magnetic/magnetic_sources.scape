@@ -1,0 +1,40 @@
+import foundation.magnetic.elements.*;
+import foundation.magnetic.sensors.flux as flux_meter;
+import foundation.magnetic.sensors.mmf as mmf_meter;
+import foundation.magnetic.sources.*;
+import foundation.signal.sources.constant;
+
+component magnetic_sources
+% Sources of potential and flux
+% Two potentials in a row drive a flux through a reluctance, and two fluxes
+% side by side cross an air gap whose length is a signal.
+%
+% Run: 1 ms
+% Expect: through.PHI = 0.150 mWb
+% Expect: across.MMF = 1592 A
+  components
+    steady = mmf(mmf0 = {100, 'A'});
+    order = constant(c = {50, 'A'});
+    driven = controlled_mmf;
+    path = fundamental_reluctance(R = {1e6, 'A/Wb'});
+    through = flux_meter;
+    fixed = flux(phi0 = {0.1, 'mWb'});
+    wanted = constant(c = {0.1, 'mWb'});
+    pushed = controlled_flux;
+    length = constant(c = {1, 'mm'});
+    gap = variable_reluctance;
+    across = mmf_meter;
+    zero = reference;
+  end
+  connections
+    connect(order.y, driven.mmfT);
+    connect(steady.N, driven.S);
+    connect(driven.N, path.N);
+    connect(path.S, through.N);
+    connect(through.S, steady.S, zero.N);
+    connect(wanted.y, pushed.phiT);
+    connect(length.y, gap.x);
+    connect(fixed.S, pushed.S, gap.N, across.N);
+    connect(fixed.N, pushed.N, gap.S, across.S, zero.N);
+  end
+end

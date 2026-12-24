@@ -11,18 +11,20 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rustscape_ir::{Diagnostic, Expr, Origin, Severity};
+use rustscape_units::Unit;
 
 use super::attributes::{self, Access, Attributes, External, Place};
 use super::changes::Change;
-use super::connect::Wires;
+use super::connect::{SignalName, Wires};
 use super::events::Writers;
 use super::functions::Item;
 use super::index::{SourceFile, Target};
 use super::parts::PartArray;
 use super::plan::Plan;
+use super::propagation::Block;
 use super::report::{Attention, Outcome, Reported};
 use super::scope::{Binding, Compiled, CompiledDomain, Frame, Member, Scope, Slot};
-use super::session::{Given, Session};
+use super::session::{Given, Kind, Session};
 use super::setup;
 use super::term::{Needs, Term};
 use crate::spelling::closest;
@@ -120,6 +122,9 @@ pub(super) struct Elaborator<'s, 'p> {
     /// Whether an expression is evaluated only for its type or its mistakes,
     /// so that it must add nothing to the plan.
     pub idle: bool,
+    /// How many members were being looked at when an equation was read to find
+    /// the unit of an output. That equation may contain `time`.
+    pub reading: Option<usize>,
     pub failed: bool,
     /// User functions around the current text, with the places of the calls.
     pub calls: Vec<(Item, Origin)>,
@@ -139,7 +144,37 @@ pub(super) struct Elaborator<'s, 'p> {
     pub changes: Vec<Change<'p>>,
     /// The names of values for members of parts that found their part.
     pub reached: BTreeSet<String>,
+    /// Sizes and units of open inputs of parts that lie in loops.
+    pub loops: HashMap<SignalName, Kind>,
+    /// Parts with open inputs, once they have been looked for.
+    pub blocks: Option<Rc<Vec<Block<'p>>>>,
+    /// Positions of blocks whose outputs are being looked at.
+    pub visited: Vec<usize>,
     rounds: usize,
+}
+
+/// Finds the sizes and units of the outputs of a component without compiling
+/// it, as far as they follow from what is given.
+pub(super) fn outputs(
+    session: &mut Session<'_>,
+    file: usize,
+    given: &Given,
+) -> BTreeMap<String, Kind> {
+    let mut found = BTreeMap::new();
+    let mut elaborator = Elaborator::new(session, given, false);
+    if elaborator.collect(file).is_err() {
+        return found;
+    }
+    for id in 0..elaborator.entries.len() {
+        if elaborator.entries[id].class == MemberClass::Outputs
+            && let Ok(Binding::Value(term)) = elaborator.entry(id)
+        {
+            let unit = term.run.as_ref().and_then(|run| run.unit.clone());
+            let kind = (term.dims().to_vec(), unit.unwrap_or_else(Unit::one));
+            found.insert(elaborator.entries[id].name.to_owned(), kind);
+        }
+    }
+    found
 }
 
 /// Compiles a component. Also returns the parameters that were consulted.
@@ -211,6 +246,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             annotations: Vec::new(),
             in_domain,
             idle: false,
+            reading: None,
             failed: false,
             calls: Vec::new(),
             incomplete: false,
@@ -221,6 +257,9 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             enumerated: HashMap::new(),
             changes: Vec::new(),
             reached: BTreeSet::new(),
+            loops: HashMap::new(),
+            blocks: None,
+            visited: Vec::new(),
             rounds: 0,
         }
     }
@@ -380,7 +419,8 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         result
     }
 
-    fn component(&mut self, file: usize) -> Outcome<Rc<Compiled>> {
+    /// Collects the sections of a component and of those that it extends.
+    fn collect(&mut self, file: usize) -> Outcome {
         let layers = self.chain(file)?;
         self.layers = layers;
         let mut later = Vec::new();
@@ -406,6 +446,11 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             self.layer = layer;
             self.section(section);
         }
+        Ok(())
+    }
+
+    fn component(&mut self, file: usize) -> Outcome<Rc<Compiled>> {
+        self.collect(file)?;
         for Placed { item, layer, scope } in std::mem::take(&mut self.annotations) {
             let result = self.within(layer, scope, |this| this.annotation(item));
             self.note(result);
@@ -413,6 +458,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         self.declare_charts();
         self.check_changes();
         self.check_given();
+        self.find_loops();
         for id in 0..self.entries.len() {
             let result = self.entry(id);
             self.note(result);

@@ -1,0 +1,16 @@
+component mmf < foundation.magnetic.branch
+% Sensor of magnetomotive force
+% The signal MMF is the magnetic potential of N above S.
+%
+% Assumptions: no flux passes the sensor.
+% Equations: phi = 0 and MMF = mmf
+
+  outputs
+    MMF = {0, 'A'};   % MMF:right
+  end
+
+  equations
+    phi == {0, 'Wb'};
+    MMF == mmf;
+  end
+end

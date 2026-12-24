@@ -1,0 +1,18 @@
+component gyrator < foundation.electrical.two_port
+% Gyrator
+% The voltage on one side sets the current on the other. A capacitor on one
+% side therefore looks like an inductor from the other side.
+%
+% Assumptions: no losses.
+% Equations: i1 = g v2 and i2 = -g v1
+
+  parameters
+    g = {1, '1/Ohm'};   % Gyration conductance
+  end
+
+  equations
+    assert(g > {0, '1/Ohm'}, 'g must be greater than 0 1/Ohm');
+    i1 == g*v2;
+    i2 == -g*v1;
+  end
+end

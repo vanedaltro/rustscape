@@ -1,0 +1,19 @@
+component constant
+% Constant signal
+% Supplies one value during the whole run.
+%
+% Assumptions: none.
+% Equations: y = c
+
+  parameters (Unit = any)
+    c = 1;   % Value; its unit is that of the signal
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == c;
+  end
+end

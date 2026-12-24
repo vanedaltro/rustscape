@@ -1,0 +1,51 @@
+component discrete_transfer_function < foundation.signal.discrete.sampled
+% Transfer function with samples
+% Linear filter given by two polynomials in 1/z, where 1/z is a delay by one
+% sample. The output has the unit of the input; a gain can change it.
+%
+% Assumptions: at its instants the block reads the value that the signal has
+% just before. Everything before the first instant is zero.
+% Equations: den(1) y(k) = num(1) u(k) + num(2) u(k - 1) + ...
+% - den(2) y(k - 1) - den(3) y(k - 2) - ...
+
+  parameters
+    num = 1;          % Coefficients of u(k), u(k - 1) and so on
+    den = [1, -0.5];  % Coefficients of y(k), y(k - 1) and so on
+  end
+
+  parameters (Access = protected)
+    order = max([numel(num), numel(den), 2]) - 1;
+    b = [num(:).', zeros(1, order + 1 - numel(num))]/den(1);
+    a = [den(:).', zeros(1, order + 1 - numel(den))]/den(1);
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables (Event = true)
+    memory = zeros(order, 1)*unit(u);   % Values of the inner signal, latest first
+    held = 0*unit(u);                   % Latest output
+  end
+
+  intermediates
+    newest = u - a(2:end)*memory;
+  end
+
+  events
+    when (initialevent && at_start) || edge(due)
+      held = b(1)*newest + b(2:end)*memory;
+      memory = [newest; memory(1:end-1, 1)];
+    end
+  end
+
+  equations
+    assert(numel(num) >= 1, 'num must have at least one coefficient');
+    assert(den(1) ~= 0, 'the first coefficient of den must not be 0');
+    y == held;
+  end
+end

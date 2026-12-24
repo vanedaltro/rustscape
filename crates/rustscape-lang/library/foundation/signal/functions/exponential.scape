@@ -1,0 +1,19 @@
+component exponential
+% Exponential function
+% Raises e to the power of a signal without a unit.
+%
+% Assumptions: none.
+% Equations: y = exp(u)
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == exp(u);
+  end
+end

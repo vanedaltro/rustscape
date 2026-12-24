@@ -1,0 +1,18 @@
+component pulse_voltage < foundation.electrical.pulse_branch
+% Pulse voltage source
+% Switches the voltage of p above n between two values, over and over.
+%
+% Assumptions: no inner resistance. The edges are straight lines, so the voltage
+% never jumps.
+% Equations: v = v_low + (v_high - v_low) level, where level follows t_delay,
+% t_rise, t_width, t_fall and t_period.
+
+  parameters
+    v_low = {0, 'V'};    % Voltage between the pulses
+    v_high = {1, 'V'};   % Voltage during a pulse
+  end
+
+  equations
+    v == v_low + (v_high - v_low)*level;
+  end
+end

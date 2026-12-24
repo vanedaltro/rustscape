@@ -147,7 +147,11 @@ impl Simulator {
         let live = crate::plan::Context { fixed: &[], ..self.context() };
         let held = live.run(&self.plan(current).watch, values);
         let changed = held.iter().zip(&self.state.held).enumerate();
-        found.extend(changed.filter(|(_, (a, b))| a != b).map(|(k, _)| Counted::Held(current, k)));
+        found.extend(
+            changed
+                .filter(|(_, (a, b))| !crate::plan::same_held(&[**a], &[**b]))
+                .map(|(k, _)| Counted::Held(current, k)),
+        );
         for source in found {
             self.counts.add(source);
         }

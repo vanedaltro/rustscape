@@ -1,0 +1,15 @@
+component controlled_voltage < foundation.electrical.branch
+% Voltage source controlled by a signal
+% Holds p above n by the voltage that the signal vT gives, at any current.
+%
+% Assumptions: no inner resistance.
+% Equations: v = vT
+
+  inputs
+    vT = {0, 'V'};   % vT:left
+  end
+
+  equations
+    v == vT;
+  end
+end

@@ -1,0 +1,38 @@
+component rate_limiter
+% Rate limiter
+% Follows a signal, but changes no faster than allowed.
+%
+% Assumptions: also slow changes arrive with a short lag T, because the output
+% is a filter whose speed is limited. It starts at the value of the signal.
+% Equations: dy/dt = (u - y)/T, but at most rise and at least -fall
+
+  parameters
+    rise = inf*unit(u)/{1, 's'};   % Fastest rise
+    fall = inf*unit(u)/{1, 's'};   % Fastest fall, as a positive number
+    T = {1, 'ms'};                 % Lag for slow changes
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables
+    x = {value = 0*unit(u), priority = priority.none};   % Limited signal
+  end
+
+  equations (Initial = true)
+    x == u;
+  end
+
+  equations
+    assert(rise > 0*unit(rise), 'rise must be greater than 0');
+    assert(fall > 0*unit(fall), 'fall must be greater than 0');
+    assert(T > {0, 's'}, 'T must be greater than 0 s');
+    der(x) == min(max((u - x)/T, -fall), rise);
+    y == x;
+  end
+end

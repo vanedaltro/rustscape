@@ -1,0 +1,37 @@
+component saturating_reluctance < foundation.magnetic.branch
+% Reluctance of a saturating material
+% The flux density follows a table over the field strength. Between its points
+% it changes linearly, and beyond them the last line goes on.
+%
+% Assumptions: the flux is spread evenly over the area. The material behaves
+% alike in both directions, without hysteresis and eddy currents.
+% Equations: mmf = H len, phi = B(H) area and B(-H) = -B(H). The energy is
+% len area times the integral of H dB.
+
+  parameters
+    len = {100, 'mm'};       % Length of the path along the flux
+    area = {100, 'mm^2'};    % Area across the flux
+    H_table = {[0, 100, 200, 400, 1000, 4000, 20000], 'A/m'};   % Field strengths, from 0 upwards
+    B_table = {[0, 0.6, 1, 1.3, 1.5, 1.7, 2], 'T'};             % Flux densities at them
+  end
+
+  variables
+    H = {value = {0, 'A/m'}, nominal = {100, 'A/m'}};   % Field strength
+    B = {0, 'T'};                                       % Flux density
+  end
+
+  equations
+    assert(len > {0, 'm'}, 'len must be greater than 0 m');
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(H_table(1) == {0, 'A/m'} && B_table(1) == {0, 'T'}, 'H_table and B_table must start at 0');
+    assert(all(diff(H_table) > {0, 'A/m'}), 'H_table must rise from each point to the next');
+    assert(all(diff(B_table) > {0, 'T'}), 'B_table must rise from each point to the next');
+    mmf == H*len;
+    phi == B*area;
+    if H >= {0, 'A/m'}
+      B == tablelookup(H_table, B_table, H);
+    else
+      B == -tablelookup(H_table, B_table, -H);
+    end
+  end
+end

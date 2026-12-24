@@ -1,0 +1,25 @@
+component weighted_sum
+% Sum of several signals
+% Adds any number of signals of the same kind, each with a weight. They are
+% joined when they are connected, as in connect([a.y, b.y, c.y], total.u).
+%
+% Assumptions: there is one weight for each signal, or one for all.
+% Equations: y = w(1) u(1) + w(2) u(2) + ...
+
+  parameters
+    w = 1;   % Weights, for example [1, 1, -1]
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(numel(w) == 1 || numel(w) == numel(u), 'w must have one weight, or as many as there are signals');
+    y == sum(w(:).*u(:));
+  end
+end

@@ -1,0 +1,27 @@
+component normal_noise < foundation.signal.sources.random_base
+% Normally distributed noise
+% Supplies a new random value at every sampling instant and holds it until the
+% next. Runs with the same seed give the same values.
+%
+% Assumptions: the values are independent and normally distributed.
+% Equations: y = average + deviation sqrt(-2 log(a)) cos(2 pi b), where a and b
+% are random numbers between 0 and 1 (Box and Muller, Annals of Mathematical
+% Statistics 29, 610, 1958)
+
+  parameters (Unit = any)
+    deviation = 1;   % Standard deviation; its unit is that of the signal
+  end
+
+  parameters
+    average = 0*unit(deviation);   % Mean value
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(deviation >= 0*unit(deviation), 'deviation must be 0 or more');
+    y == average + deviation*sqrt(-2*log(draw))*cos(2*pi*second);
+  end
+end

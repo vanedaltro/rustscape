@@ -1,6 +1,6 @@
 //! One system of a model, translated for repeated solving.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::{Host, Runtime, SymbolId, SymbolKind, System, simplify};
@@ -71,7 +71,7 @@ pub(crate) struct Plan {
     pub sizes: Vec<f64>,
     /// Which derivative each symbol is.
     pub orders: Vec<i32>,
-    /// Conditions held during a step.
+    /// Conditions and other values held during a step.
     pub conditions: Vec<ExprId>,
     /// Computes the conditions.
     pub watch: Tape,
@@ -108,7 +108,8 @@ pub(crate) struct Diverged {
     pub equations: Vec<usize>,
 }
 
-/// Conditions of conditionals that are not marked quiet.
+/// Everything in expressions that keeps its value until it jumps, unless it is
+/// marked quiet: the conditions of conditionals, signs and whole numbers.
 pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
     let mut seen = HashSet::new();
     let mut found = Vec::new();
@@ -123,9 +124,19 @@ pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
         {
             found.push(*condition);
         }
+        if matches!(graph.op(id), Op::Unary(UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil, _))
+            && !found.contains(&id)
+        {
+            found.push(id);
+        }
         pending.extend(graph.op(id).operands());
     }
     found
+}
+
+/// Whether held values are still the same. One that is not a number stays so.
+pub(crate) fn same_held(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a == b || (a.is_nan() && b.is_nan()))
 }
 
 pub(crate) fn is_quiet(graph: &Graph, id: ExprId) -> bool {
@@ -262,12 +273,28 @@ fn influences(system: &System, roots: &[ExprId]) -> Vec<Influence> {
     roots.iter().map(influence).collect()
 }
 
+/// What keeps its value during a step. An event must find what it reads as it was
+/// just before, so replaced unknowns that events `read` may not jump by
+/// themselves either.
+fn held(
+    graph: &Graph,
+    system: &System,
+    operands: &[ExprId],
+    read: &BTreeSet<usize>,
+) -> Vec<ExprId> {
+    let seen = system.eliminated().iter().filter(|(id, _)| read.contains(&id.index()));
+    let equations = system.equations().iter().chain(system.constraints());
+    let all = equations.chain(operands).chain(seen.map(|(_, definition)| definition));
+    conditions(graph, &all.copied().collect::<Vec<_>>())
+}
+
 impl Plan {
     pub fn new(
         system: &Arc<System>,
         model: &Model,
         parameters: usize,
         runtime: &Runtime,
+        read: &BTreeSet<usize>,
     ) -> Result<(Self, Factors), Diagnostic> {
         let delays: Vec<ExprId> =
             runtime.delays.iter().flat_map(|d| [d.input, d.delay, d.maximum]).collect();
@@ -281,9 +308,7 @@ impl Plan {
         let (operands, delays) = expressed.split_at(operands.len());
         let symbols = system.symbol_count();
         let equations = system.equations();
-        let all: Vec<ExprId> =
-            equations.iter().chain(system.constraints()).chain(operands).copied().collect();
-        let held = conditions(&graph, &all);
+        let held = held(&graph, system, operands, read);
         let unknowns = system.unknowns().to_vec();
 
         let Derivatives { lists, slopes, powers } = Derivatives::new(&mut graph, system, model)?;

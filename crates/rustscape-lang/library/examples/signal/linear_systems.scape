@@ -1,0 +1,26 @@
+import foundation.signal.continuous.*;
+import foundation.signal.sources.*;
+
+component linear_systems
+% Linear systems
+% The same lag as a transfer function and as a state-space system, a signal
+% and its integral, and the rate of change of a ramp.
+%
+% Run: 2 s
+% Expect: by_function.y = 0.8647 V
+% Expect: by_states.y = 0.8647 V
+% Expect: area.y = 2.000 V*s
+% Expect: rate.y = 3.000 m/s
+  components
+    input = constant(c = {1, 'V'});
+    by_function = transfer_function(num = 1, den = [1, 1]);
+    by_states = state_space(A = -1, B = 1, C = 1);
+    area = integrator;
+    way = ramp(slope = {3, 'm/s'});
+    rate = filtered_derivative(T = {1, 'ms'});
+  end
+  connections
+    connect(input.y, by_function.u, by_states.u, area.u);
+    connect(way.y, rate.u);
+  end
+end

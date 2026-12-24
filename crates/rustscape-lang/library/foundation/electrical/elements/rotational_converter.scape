@@ -1,0 +1,35 @@
+component rotational_converter < foundation.electrical.branch
+% Rotational electromechanical converter
+% The ideal core of a direct-current machine: current gives torque, and speed
+% gives voltage. A positive current from p to n turns R forward against C.
+%
+% Assumptions: no losses, no inductance and no inertia, which other parts can
+% add. The constant is the same for torque and voltage, as energy demands.
+% Equations: v = K w and t = -K i, where w is the speed of R relative to C and
+% t the torque from R through the converter to C.
+
+  parameters
+    K = {0.1, 'V*s/rad'};   % Volts for each radian per second, or newton metres for each ampere
+  end
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;   % R:right
+    C = foundation.mechanical.rotational.rotational;   % C:right
+  end
+
+  variables
+    w = {0, 'rad/s'};   % Speed of R relative to C
+    t = {0, 'N*m'};     % Torque from R to C
+  end
+
+  branches
+    t : R.t -> C.t;
+  end
+
+  equations
+    assert(K > {0, 'V*s/rad'}, 'K must be greater than 0 V*s/rad');
+    w == R.w - C.w;
+    v == K*w;
+    t == -K*i;
+  end
+end

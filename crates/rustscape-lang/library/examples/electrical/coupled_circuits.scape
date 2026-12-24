@@ -1,0 +1,35 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component coupled_circuits
+% Three ways to couple circuits
+% A transformer halves the voltage, a gyrator turns it into a current, and two
+% coupled windings carry only what changes.
+%
+% Run: 5 ms
+% Expect: halved.V = 5.0 V
+% Expect: turned.V = 10.0 V
+% Expect: coupled.V = 4.0 V
+  components
+    source = ac_voltage(amp = {10, 'V'}, frequency = {50, 'Hz'});
+    transformer = ideal_transformer(n = 2);
+    turner = gyrator(g = {0.01, '1/Ohm'});
+    windings = mutual_inductor(l1 = {100, 'mH'}, l2 = {25, 'mH'}, k = 0.8);
+    r1 = resistor(R = {100, 'Ohm'});
+    r2 = resistor(R = {100, 'Ohm'});
+    halved = voltage;
+    turned = voltage;
+    coupled = voltage;
+    ground = reference;
+  end
+  connections
+    connect(source.p, transformer.p1, turner.p1, windings.p1);
+    connect(transformer.p2, r1.p, halved.p);
+    connect(turner.p2, r2.p, turned.p);
+    connect(windings.p2, coupled.p);
+    connect(source.n, transformer.n1, turner.n1, windings.n1, ground.V);
+    connect(transformer.n2, turner.n2, windings.n2, r1.n, r2.n, ground.V);
+    connect(halved.n, turned.n, coupled.n, ground.V);
+  end
+end

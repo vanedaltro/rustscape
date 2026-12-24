@@ -1,0 +1,26 @@
+component dead_zone
+% Dead zone
+% Gives zero while a signal is in a range, and outside the distance to it.
+%
+% Assumptions: none.
+% Equations: y = u - lower if u < lower, y = u - upper if u > upper, otherwise
+% y = 0
+
+  parameters
+    lower = 0*unit(u);   % Lower end of the zone
+    upper = 0*unit(u);   % Upper end of the zone
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(lower <= upper, 'lower must not be greater than upper');
+    y == u - min(max(u, lower), upper);
+  end
+end

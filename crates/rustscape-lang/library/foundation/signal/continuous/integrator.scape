@@ -1,0 +1,50 @@
+component integrator
+% Integrator
+% Adds up a signal over time. It can be limited, and starts again whenever the
+% signal r becomes greater than 0.5.
+%
+% Assumptions: at a limit the integrator waits; as soon as the signal turns
+% round, the output follows it without delay.
+% Equations: dy/dt = u, but dy/dt = 0 while y is at a limit and u points
+% outwards. y = start at the beginning and at every reset
+
+  parameters
+    start = 0*unit(u)*{1, 's'};      % Value at the start and after a reset
+    lower = -inf*unit(u)*{1, 's'};   % Smallest value of the output
+    upper = inf*unit(u)*{1, 's'};    % Largest value of the output
+  end
+
+  inputs
+    u;       % u:left
+    r = 0;   % r:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables
+    total = {value = start, priority = priority.high};   % Integral without resets
+  end
+
+  variables (Event = true)
+    shift = 0*start;   % What resets have added
+  end
+
+  events
+    when edge(r > 0.5)
+      shift = start - total;
+    end
+  end
+
+  equations
+    assert(lower < upper, 'lower must be less than upper');
+    assert(start >= lower && start <= upper, 'start must be from lower to upper');
+    y == total + shift;
+    if (y >= upper && u > 0*unit(u)) || (y <= lower && u < 0*unit(u))
+      der(total) == 0*unit(u);
+    else
+      der(total) == u;
+    end
+  end
+end

@@ -1,0 +1,19 @@
+component sine_of
+% Sine of an angle
+% Turns an angle into its sine.
+%
+% Assumptions: none.
+% Equations: y = sin(u)
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == sin(u);
+  end
+end

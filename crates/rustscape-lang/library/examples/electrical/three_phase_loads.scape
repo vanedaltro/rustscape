@@ -1,0 +1,38 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component three_phase_loads
+% Three-phase supply with two loads
+% The sum of the powers of the three phases is constant, although each of them
+% pulsates: 3/2 325^2/10 W in the star and three times as much in the delta.
+% A third load is disconnected and earthed.
+%
+% Run: 7 ms
+% Expect: in_star.P = 15844 W
+% Expect: in_delta.P = 47531 W
+% Expect: in_idle.P = 0 W
+  components
+    mains = three_phase_voltage(amp = {325, 'V'}, frequency = {50, 'Hz'});
+    in_star = three_phase;
+    in_delta = three_phase;
+    star = three_phase_star_load(R = {10, 'Ohm'}, L = {0, 'H'});
+    delta = three_phase_delta_load(R = {10, 'Ohm'}, L = {0, 'H'});
+    split = phase_splitter;
+    small = resistor(R = {1, 'MOhm'});
+    in_idle = three_phase;
+    idle = three_phase_delta_load;
+    earth = three_phase_reference;
+    ground = reference;
+  end
+  connections
+    connect(mains.p, in_star.p, in_delta.p, split.p);
+    connect(in_star.n, star.p);
+    connect(in_delta.n, delta.p);
+    connect(mains.n, star.n, ground.V);
+    connect(earth.V, in_idle.p);
+    connect(in_idle.n, idle.p);
+    connect(split.a, small.p);
+    connect(small.n, ground.V);
+  end
+end

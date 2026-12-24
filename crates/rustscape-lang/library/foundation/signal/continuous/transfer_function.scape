@@ -1,0 +1,41 @@
+component transfer_function
+% Transfer function
+% Linear system given by two polynomials in s. The output has the unit of the
+% input; a gain can change it.
+%
+% Assumptions: s is measured in 1/s. The degree of num is at most that of den,
+% and den has at least degree 1. All states are zero at the start.
+% Equations: y = num(s)/den(s) u, in controllable canonical form: the first of
+% the states x is driven by u, and each other one by the state before it
+
+  parameters
+    num = 1;        % Coefficients of the numerator, highest power first
+    den = [1, 1];   % Coefficients of the denominator, highest power first
+  end
+
+  parameters (Access = protected)
+    n = max([numel(num), numel(den), 2]) - 1;
+    % Both with the same number of coefficients.
+    b = [zeros(1, n + 1 - numel(num)), num(:).']/den(1);
+    a = [zeros(1, n + 1 - numel(den)), den(:).']/den(1);
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables
+    x = {value = zeros(n, 1)*unit(u), priority = priority.high};   % States
+  end
+
+  equations
+    assert(numel(den) >= 2 && den(1) ~= 0, 'den must have at least two coefficients, the first of which is not 0');
+    assert(numel(num) >= 1 && numel(num) <= numel(den), 'num must have at least one coefficient, and not more than den');
+    der(x)*{1, 's'} == [-a(2:end); eye(n-1), zeros(n-1, 1)]*x + [1; zeros(n-1, 1)]*u;
+    y == (b(2:end) - b(1)*a(2:end))*x + b(1)*u;
+  end
+end

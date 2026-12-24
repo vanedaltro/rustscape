@@ -1,0 +1,24 @@
+component gain
+% Gain
+% Multiplies a signal by a constant. The unit of the constant changes that of
+% the signal: a gain in A/V turns a voltage into a current.
+%
+% Assumptions: none.
+% Equations: y = K u
+
+  parameters (Unit = any)
+    K = 1;   % Factor
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == K*u;
+  end
+end

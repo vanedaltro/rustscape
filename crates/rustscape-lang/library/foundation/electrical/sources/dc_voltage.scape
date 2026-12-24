@@ -1,6 +1,9 @@
 component dc_voltage < foundation.electrical.branch
 % Constant voltage source
 % Holds p above n by a fixed voltage at any current.
+%
+% Assumptions: no inner resistance. The voltage may be negative.
+% Equations: v = v0
 
   parameters
     v0 = {1, 'V'};   % Voltage

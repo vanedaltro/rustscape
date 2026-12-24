@@ -365,8 +365,8 @@ fn foundation_names_resolve_or_say_what_is_missing() {
         assert!(model.variables.iter().any(|v| v.name == name), "{name}");
     }
     let message =
-        error("not-available", "components\n d = foundation.electrical.elements.diode;\nend");
-    assert!(message.contains("foundation.electrical.elements.diode"), "{message}");
+        error("not-available", "components\n d = foundation.electrical.elements.memristor;\nend");
+    assert!(message.contains("foundation.electrical.elements.memristor"), "{message}");
     let message = error("not-available", "parameters\n d = simscape.enum.colour.red;\nend");
     assert!(message.contains("simscape.enum.colour"), "{message}");
 }

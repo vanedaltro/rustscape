@@ -203,7 +203,8 @@ impl<'p> Elaborator<'_, 'p> {
                 let label = format!("is {}", term.describe());
                 return Err(this.fail("not-fixed", at, message, label));
             }
-            this.matching(&base, term, &declared, at)
+            let any = this.entries[id].attributes.any_unit;
+            this.matching(&base, term, &declared, (at, any))
         })?;
         Ok((term, span))
     }
@@ -214,10 +215,10 @@ impl<'p> Elaborator<'_, 'p> {
         base: &Term,
         term: Term,
         declared: &Origin,
-        span: Span,
+        (span, any_unit): (Span, bool),
     ) -> Outcome<Term> {
         if let (Some(wanted), Some(found)) = (unit_of(base), unit_of(&term)) {
-            if wanted.is_commensurate(&found) {
+            if any_unit || wanted.is_commensurate(&found) {
                 return Ok(term);
             }
             let message = format!("cannot replace a value in `{wanted}` by one in `{found}`");

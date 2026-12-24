@@ -1,0 +1,20 @@
+component angle_of
+% Angle of a point
+% Direction of the point (x, y) as seen from the origin.
+%
+% Assumptions: the point is not the origin itself.
+% Equations: a = atan2(y, x), from -pi to pi
+
+  inputs
+    y;   % y:left
+    x;   % x:left
+  end
+
+  outputs
+    a = {0, 'rad'};   % a:right
+  end
+
+  equations
+    a == atan2(y, x);
+  end
+end

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rustscape_compile::{Options, compile};
-use rustscape_ir::{ComponentId, Diagnostic, Library};
+use rustscape_ir::{ComponentId, Diagnostic, Library, Model};
 use rustscape_solve::{Settings, Simulator};
 
 use super::{EnergyAccount, EnergyMeter, EnergyReport, Function, Slot};
@@ -16,6 +16,12 @@ struct Claim {
     variables: Vec<String>,
     function: Function,
     slot: Slot,
+}
+
+/// What an audit simulates.
+enum Circuit<'a> {
+    Component(&'a Library, ComponentId),
+    Model(&'a Model),
 }
 
 /// Runs a test circuit and checks the energy balance of every component in it.
@@ -72,8 +78,7 @@ struct Claim {
 /// # Ok::<(), rustscape_ir::Diagnostic>(())
 /// ```
 pub struct Audit<'a> {
-    library: &'a Library,
-    bench: ComponentId,
+    circuit: Circuit<'a>,
     settings: Settings,
     tolerance: f64,
     sources: BTreeSet<String>,
@@ -91,10 +96,20 @@ impl<'a> Audit<'a> {
     /// Prepares the audit of a component that holds a complete test circuit.
     #[must_use]
     pub fn new(library: &'a Library, bench: ComponentId) -> Self {
+        Self::with(Circuit::Component(library, bench))
+    }
+
+    /// Prepares the audit of a complete test circuit that was already expanded,
+    /// such as one from text.
+    #[must_use]
+    pub fn of_model(model: &'a Model) -> Self {
+        Self::with(Circuit::Model(model))
+    }
+
+    fn with(circuit: Circuit<'a>) -> Self {
         let (relative_tolerance, absolute_tolerance) = (1e-8, 1e-8);
         Self {
-            library,
-            bench,
+            circuit,
             settings: Settings { relative_tolerance, absolute_tolerance, ..Settings::default() },
             tolerance: 1e-5,
             sources: BTreeSet::new(),
@@ -178,9 +193,19 @@ impl<'a> Audit<'a> {
     /// Lists every component that violates its energy balance. Fails also if
     /// the circuit cannot be simulated or something named here does not exist.
     pub fn run(&self, until: f64) -> Result<EnergyReport, Vec<Diagnostic>> {
-        let model = self.library.flatten(self.bench)?;
-        let compiled = Arc::new(compile(&model, &Options::default())?);
-        let mut meter = EnergyMeter::new(&compiled).name_domains(self.library, self.bench);
+        let compile = |model: &Model| compile(model, &Options::default()).map(Arc::new);
+        let (compiled, mut meter) = match self.circuit {
+            Circuit::Component(library, bench) => {
+                let compiled = compile(&library.flatten(bench)?)?;
+                let meter = EnergyMeter::new(&compiled).name_domains(library, bench);
+                (compiled, meter)
+            }
+            Circuit::Model(model) => {
+                let compiled = compile(model)?;
+                let meter = EnergyMeter::new(&compiled);
+                (compiled, meter)
+            }
+        };
         self.declare(&mut meter)?;
         let mut simulator = Simulator::new(compiled, self.settings.clone())?;
         meter.attach(&mut simulator).map_err(|problem| vec![problem])?;

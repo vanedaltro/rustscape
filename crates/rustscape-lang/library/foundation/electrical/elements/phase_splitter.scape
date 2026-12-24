@@ -1,0 +1,34 @@
+component phase_splitter
+% Phase splitter
+% Leads the three phases of one connection to three single terminals.
+%
+% Assumptions: perfect connections without losses.
+% Equations: the potentials of a, b and c are V_1, V_2 and V_3, and the current
+% of each phase continues in its terminal.
+
+  nodes
+    p = foundation.electrical.three_phase;   % ~:left
+    a = foundation.electrical.electrical;    % a:right
+    b = foundation.electrical.electrical;    % b:right
+    c = foundation.electrical.electrical;    % c:right
+  end
+
+  variables
+    I = {[0, 0, 0], 'A'};   % Currents that enter at p
+    i_a = {0, 'A'};         % Current that enters at a
+    i_b = {0, 'A'};         % Current that enters at b
+    i_c = {0, 'A'};         % Current that enters at c
+  end
+
+  branches
+    I : p.I -> *;
+    i_a : a.i -> *;
+    i_b : b.i -> *;
+    i_c : c.i -> *;
+  end
+
+  equations
+    p.V == [a.v, b.v, c.v];
+    I == -[i_a, i_b, i_c];
+  end
+end

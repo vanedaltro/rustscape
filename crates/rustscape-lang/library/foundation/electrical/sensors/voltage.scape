@@ -1,0 +1,16 @@
+component voltage < foundation.electrical.branch
+% Voltage sensor
+% The signal V is the voltage of p above n.
+%
+% Assumptions: no current flows through the sensor.
+% Equations: i = 0 and V = v
+
+  outputs
+    V = {0, 'V'};   % V:right
+  end
+
+  equations
+    i == {0, 'A'};
+    V == v;
+  end
+end

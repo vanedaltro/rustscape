@@ -1,0 +1,24 @@
+component step
+% Step
+% Changes from one value to another at one moment.
+%
+% Assumptions: the change takes no time.
+% Equations: y = before while time < t_step, then y = after
+
+  parameters (Unit = any)
+    after = 1;   % Value from the step on; its unit is that of the signal
+  end
+
+  parameters
+    before = 0*unit(after);   % Value before the step
+    t_step = {1, 's'};        % Time of the step
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == (if time >= t_step, after else before end);
+  end
+end

@@ -51,4 +51,5 @@ pub use measure::{Measure, Quantity};
 pub use operators::{BinaryOperator, UnaryOperator};
 pub use problem::Problem;
 
+pub(crate) use functions::one_in;
 pub(crate) use number::{from_size, to_integer, to_size};
