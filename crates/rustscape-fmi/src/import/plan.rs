@@ -1,6 +1,6 @@
 //! Decides how the variables of a unit appear in a component.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use rustscape_ir::Diagnostic;
 
@@ -91,8 +91,10 @@ pub struct Plan {
     pub notes: Vec<Diagnostic>,
 }
 
-/// Names of the component that are in use.
-struct Names(HashSet<String>);
+/// Names of the component that are in use, with the next number to try for
+/// those that several variables want.
+#[derive(Default)]
+struct Names(HashMap<String, usize>);
 
 /// Names with a meaning in the language, which no variable gets.
 const RESERVED: &[&str] = &[
@@ -169,12 +171,14 @@ impl Names {
     /// A free name like the wanted one.
     fn choose(&mut self, wanted: &str) -> String {
         let wanted = identifier(wanted);
+        let mut number = self.0.get(&wanted).copied().unwrap_or(1);
         let mut name = wanted.clone();
-        let mut number = 2;
-        while !self.0.insert(name.clone()) {
-            name = format!("{wanted}_{number}");
+        while self.0.contains_key(&name) {
             number += 1;
+            name = format!("{wanted}_{number}");
         }
+        self.0.insert(wanted, number);
+        self.0.entry(name.clone()).or_insert(1);
         name
     }
 }
@@ -221,7 +225,7 @@ fn ports(variable: &Variable, suffix: &str, names: &mut Names) -> Vec<Port> {
                 name: names.choose(&format!("{original}{suffix}")),
                 original,
                 unit: variable.unit.clone(),
-                start: variable.start.as_ref().map_or(0.0, |start| start[k]),
+                start: variable.start_of(k).unwrap_or(0.0),
                 scale: power(nominal),
                 change: variable.change,
                 description: variable.description.clone(),
@@ -243,10 +247,28 @@ struct Planner<'a> {
     /// States and continuous inputs by the positions of their variables.
     states: Places,
     inputs: Places,
+    /// How many states and inputs the results so far depend on.
+    links: usize,
     notes: Vec<Diagnostic>,
 }
 
 impl Planner<'_> {
+    /// Counts what the elements of a variable depend on. Every result names
+    /// this in the text of the component, so it is limited, before a list is
+    /// made for each element.
+    fn link(&mut self, result: &Result, count: usize) -> std::result::Result<(), Diagnostic> {
+        let own = (result.states.len() + result.inputs.len()).saturating_mul(count);
+        self.links = self.links.saturating_add(own);
+        if self.links <= MOST_LINKS {
+            return Ok(());
+        }
+        let text = format!(
+            "the outputs and derivatives of the unit depend on more than {MOST_LINKS} states and \
+             inputs in all, which is too much for Model Exchange"
+        );
+        Err(unsupported(text).help("use Co-Simulation if the unit has it"))
+    }
+
     /// What an output or derivative depends on.
     fn result(&self, unknown: &Unknown) -> Result {
         let all = |places: &Places| {
@@ -311,6 +333,10 @@ fn interface(
     })
 }
 
+/// The shortest time between communication points in seconds. A run with
+/// shorter ones would not end in any reasonable time.
+const SHORTEST_STEP: f64 = 1e-12;
+
 /// The time between communication points.
 fn step(
     about: &Description,
@@ -318,6 +344,10 @@ fn step(
     wanted: Option<f64>,
 ) -> std::result::Result<f64, Diagnostic> {
     if let Some(step) = wanted {
+        if step > 0.0 && step < SHORTEST_STEP {
+            let text = "the time between communication points must be at least 1e-12 s";
+            return Err(Diagnostic::error("invalid-setting", text));
+        }
         if step.is_finite() && step > 0.0 {
             let odd = |own: &f64| ((step / own).round() * own - step).abs() > 1e-9 * step;
             if let Some(own) = interface.internal_step.filter(odd) {
@@ -334,7 +364,9 @@ fn step(
     }
     let own = &about.experiment;
     let length = own.stop.map(|stop| stop - own.start.unwrap_or(0.0)).filter(|own| *own > 0.0);
-    let usual = own.step.or(length.map(|length| length / 1000.0)).unwrap_or(1e-3);
+    let proposed = own.step.filter(|step| *step >= SHORTEST_STEP);
+    let usual =
+        proposed.or(length.map(|length| (length / 1000.0).max(SHORTEST_STEP))).unwrap_or(1e-3);
     Ok(match interface.internal_step {
         // Only multiples of the step inside can be asked for.
         Some(step) => step * (usual / step).round().max(1.0),
@@ -455,8 +487,16 @@ impl<'a> Planner<'a> {
         Ok(wanted)
     }
 
-    fn outputs(&mut self, wanted: Vec<usize>, exchange: bool) -> Outputs {
+    fn outputs(
+        &mut self,
+        wanted: Vec<usize>,
+        exchange: bool,
+    ) -> std::result::Result<Outputs, Diagnostic> {
         let mut outputs = Outputs::default();
+        let mut known: HashMap<usize, &Unknown> = HashMap::new();
+        for unknown in &self.about.outputs {
+            known.entry(unknown.variable).or_insert(unknown);
+        }
         let mut odd = Vec::new();
         for k in wanted {
             let own = &self.about.variables[k];
@@ -472,14 +512,17 @@ impl<'a> Planner<'a> {
                 continue;
             }
             let result = (exchange && is_smooth(own)).then(|| {
-                let unknown = self.about.outputs.iter().find(|unknown| unknown.variable == k);
                 let everything = Unknown { variable: k, depends: None };
                 // Some units have outputs with an empty list that do depend on
                 // states. Believing them would give wrong values.
-                let known =
-                    unknown.filter(|own| own.depends.as_ref().is_some_and(|k| !k.is_empty()));
-                self.result(known.unwrap_or(&everything))
+                let known = known
+                    .get(&k)
+                    .filter(|own| own.depends.as_ref().is_some_and(|list| !list.is_empty()));
+                self.result(known.copied().unwrap_or(&everything))
             });
+            if let Some(result) = &result {
+                self.link(result, own.count())?;
+            }
             let (slots, count) =
                 if result.is_some() { &mut outputs.smooth } else { &mut outputs.held };
             slots.push(slot(own));
@@ -493,7 +536,7 @@ impl<'a> Planner<'a> {
             }
         }
         self.skip("outputs", &odd);
-        outputs
+        Ok(outputs)
     }
 
     /// Parameters, then the values at the start of other variables.
@@ -529,32 +572,13 @@ impl<'a> Planner<'a> {
         let (mut states, mut visible) = (Vec::new(), Vec::new());
         for k in variables {
             let is_output = wanted.contains(k);
-            let mut apart = Names(HashSet::new());
+            let mut apart = Names::default();
             let names = if is_output { &mut apart } else { &mut self.names };
             states.extend(ports(&self.about.variables[*k], "", names));
             visible.resize(states.len(), !is_output);
         }
         (states, visible)
     }
-}
-
-/// Every result names what it depends on in the text of the component, so their
-/// number is limited.
-fn check_links(derivatives: &[Result], outputs: &[Output]) -> std::result::Result<(), Diagnostic> {
-    let smooth = outputs.iter().filter_map(|output| match &output.source {
-        Source::Continuous(_, result) => Some(result),
-        _ => None,
-    });
-    let links: usize =
-        derivatives.iter().chain(smooth).map(|own| own.states.len() + own.inputs.len()).sum();
-    if links <= MOST_LINKS {
-        return Ok(());
-    }
-    let text = format!(
-        "the outputs and derivatives of the unit depend on {links} states and inputs in all, \
-         but at most {MOST_LINKS} work in Model Exchange"
-    );
-    Err(unsupported(text).help("use Co-Simulation if the unit has it"))
 }
 
 /// Decides how a unit becomes a component.
@@ -564,9 +588,10 @@ pub fn plan(about: &Description, options: &UnitOptions) -> std::result::Result<P
     let exchange = kind == Kind::ModelExchange;
     let mut planner = Planner {
         about,
-        names: Names(HashSet::new()),
+        names: Names::default(),
         states: Places::new(),
         inputs: Places::new(),
+        links: 0,
         notes: about.notes.clone(),
     };
     if interface.needs_other_tool {
@@ -579,15 +604,16 @@ pub fn plan(about: &Description, options: &UnitOptions) -> std::result::Result<P
     // Before the outputs, because an output can be a state.
     let variables = if exchange { planner.place_states() } else { Vec::new() };
     let wanted = planner.wanted(&options.outputs)?;
-    let outputs = planner.outputs(wanted.clone(), exchange);
+    let outputs = planner.outputs(wanted.clone(), exchange)?;
     let parameters = planner.parameters()?;
     let (states, visible) = planner.states(&variables, &wanted);
     let mut derivatives = Vec::new();
     for own in about.derivatives.iter().filter(|_| exchange) {
         let result = planner.result(own);
-        derivatives.extend(vec![result; about.variables[own.variable].count()]);
+        let count = about.variables[own.variable].count();
+        planner.link(&result, count)?;
+        derivatives.extend(vec![result; count]);
     }
-    check_links(&derivatives, &outputs.all)?;
     Ok(Plan {
         kind,
         interface,
@@ -608,4 +634,24 @@ pub fn plan(about: &Description, options: &UnitOptions) -> std::result::Result<P
         time_scale: power(step),
         notes: planner.notes,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equal_names_get_numbers() {
+        let mut names = Names::default();
+        let found = ["a", "a_2", "a[]", "a()", "a_2", "b"].map(|name| names.choose(name));
+        assert_eq!(found, ["a", "a_2", "a_3", "a_4", "a_2_2", "b"]);
+        // Names are cut, so many long ones can be equal. Trying all numbers for
+        // each would take minutes.
+        let start = std::time::Instant::now();
+        let long = "x".repeat(60);
+        let all: std::collections::HashSet<String> =
+            (0..40_000).map(|k| names.choose(&format!("{long}{k}"))).collect();
+        assert_eq!(all.len(), 40_000);
+        assert!(start.elapsed().as_secs() < 20);
+    }
 }

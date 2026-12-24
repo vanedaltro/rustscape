@@ -7,6 +7,7 @@
 //!   begins at the input; `n` is ten times the input `d` at the last event,
 //! - `clock` counts in `n` how often a quarter of a second passed, and ends the
 //!   run at 8,
+//! - `tenth` counts the multiples of 0.1 s, as far as `k*0.1` is one,
 //! - `meter` rises at the rate `p`; a completed step above 1 asks for an event,
 //!   which makes it zero and counts in `n`,
 //! - `crash`, `hang`, `print` and `fail` do that after half a second, `spawn`
@@ -83,6 +84,7 @@ impl Unit {
             "follow" => self.x[0] = self.u,
             "meter" => self.x[0] = 0.0,
             "clock" => self.next = self.time + 0.25,
+            "tenth" => self.next = 0.1,
             _ => {}
         }
     }
@@ -139,6 +141,11 @@ impl Unit {
                 self.n += 1;
                 self.next += 0.25;
                 (false, self.n == 8)
+            }
+            "tenth" if self.time >= self.next => {
+                self.n += 1;
+                self.next = 0.1 * f64::from(self.n + 1);
+                (false, false)
             }
             "follow" => {
                 self.n = 10 * self.d;

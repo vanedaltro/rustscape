@@ -128,8 +128,9 @@ struct Epoch {
     starts: Option<u32>,
     /// Which event indicators were positive at the beginning.
     signs: Vec<bool>,
-    /// How many steps of Co-Simulation were made.
-    steps: u32,
+    /// How many steps of Co-Simulation were made, a whole number. A `u32` would
+    /// be full after 72 minutes with steps of 1 us.
+    steps: f64,
     /// Whether a step was made and the inputs at its end are not set yet.
     stepped: bool,
 }
@@ -675,8 +676,8 @@ impl Runner {
     }
 
     /// The time of a communication point.
-    fn point(&self, epoch: &Epoch, steps: u32) -> f64 {
-        epoch.begin + f64::from(steps) * self.plan().step
+    fn point(&self, epoch: &Epoch, steps: f64) -> f64 {
+        epoch.begin + steps * self.plan().step
     }
 
     fn due(&mut self, arguments: &[f64]) -> Outcome<bool> {
@@ -697,7 +698,7 @@ impl Runner {
         if self.plan().kind == Kind::CoSimulation {
             let differs =
                 tuned || epoch.inputs.iter().zip(&given.inputs).any(|(a, b)| !same(*a, *b));
-            return Ok(reached(self.point(epoch, epoch.steps + 1))
+            return Ok(reached(self.point(epoch, epoch.steps + 1.0))
                 || epoch.stepped && differs && same(given.time, epoch.time));
         }
         let smooth = self.plan().continuous_inputs;
@@ -797,7 +798,12 @@ impl Runner {
     /// An event of Model Exchange.
     fn exchange(&mut self, held: &Held, given: Given) -> Outcome<(Held, u64)> {
         let changed = self.tuned(&held.epoch, &given)?;
-        let point = self.unit_point(&given);
+        let mut point = self.unit_point(&given);
+        // Something else can happen a rounding error before the time that the
+        // unit announced. It would do nothing yet and announce the same again.
+        if same(point.time, held.epoch.next) {
+            point.time = point.time.max(held.epoch.next);
+        }
         let Given { time, states, inputs, parameters } = given;
         let values = Values { inputs, parameters, changed };
         let request = Request::Event(point.clone(), values.clone());
@@ -823,12 +829,12 @@ impl Runner {
     /// A step of Co-Simulation, or new inputs after it.
     fn communicate(&mut self, held: &Held, given: Given) -> Outcome<(Held, u64)> {
         let old = &held.epoch;
-        let next = self.point(old, old.steps + 1);
+        let next = self.point(old, old.steps + 1.0);
         let step = given.time >= next || same(given.time, next);
         let mut epoch = Epoch { starts: None, ..Epoch::clone(old) };
         let request = if step {
             epoch.time = next;
-            epoch.steps += 1;
+            epoch.steps += 1.0;
             epoch.stepped = true;
             Request::Step { time: self.point(old, old.steps), step: self.plan().step }
         } else {
@@ -880,7 +886,7 @@ impl Runner {
         }
         let next = match self.plan().kind {
             Kind::ModelExchange => held.epoch.next,
-            Kind::CoSimulation => self.point(&held.epoch, held.epoch.steps + 1),
+            Kind::CoSimulation => self.point(&held.epoch, held.epoch.steps + 1.0),
         };
         Ok(if next > time && !same(next, time) { next } else { f64::INFINITY })
     }

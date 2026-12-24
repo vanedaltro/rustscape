@@ -186,6 +186,24 @@ fn announced_events_are_met_exactly_and_a_unit_can_end_a_run() {
     }
 }
 
+/// 3*0.1 is 0.30000000000000004. Something else that happens at 0.3 s
+/// brings the unit to its event, which must not go on forever.
+#[test]
+fn other_events_can_come_a_rounding_error_before_an_announced_one() {
+    for version in [2, 3] {
+        for can_save in [true, false] {
+            let own = unit::Kind { can_save, ..unit(version, "tenth") };
+            let mut run = Bench::simple(own, EXCHANGE).run();
+            run.advance(0.3).unwrap();
+            run.set_input("d", 1.0).unwrap();
+            run.advance(0.35).unwrap();
+            near(&run, "n", 3.0, 0.0);
+            run.advance(1.05).unwrap();
+            near(&run, "n", 10.0, 0.0);
+        }
+    }
+}
+
 #[test]
 fn completed_steps_can_lead_to_events() {
     let settings = Settings { max_step: Some(0.01), ..fine() };
@@ -423,10 +441,30 @@ fn damaged_units_are_refused() {
         |name: &str| UnitOptions { outputs: vec![name.to_owned()], ..UnitOptions::default() };
     wrong(more("absent"), "no variable `absent`");
     wrong(UnitOptions { step: Some(0.0), ..options(SIMULATION) }, "must be positive");
+    wrong(UnitOptions { step: Some(1e-17), ..options(SIMULATION) }, "at least 1e-12 s");
     wrong(UnitOptions { tolerance: Some(-1.0), ..UnitOptions::default() }, "must be positive");
     assert!(Imported::open(&file.0, Some("a b"), UnitOptions::default()).is_err());
     let part = Imported::open(&file.0, None, more("der(x)")).unwrap();
     assert!(part.outputs().iter().any(|own| own.name == "der_x" && own.original == "der(x)"));
+}
+
+/// A few bytes of a description can stand for very many numbers.
+#[test]
+fn small_descriptions_of_huge_units_are_refused() {
+    let state = "<Float64 name=\"x\" valueReference=\"2\" causality=\"local\" \
+                 variability=\"continuous\" initial=\"calculated\"";
+    let slope = "<Float64 name=\"der(x)\" valueReference=\"4\" causality=\"local\" \
+                 variability=\"continuous\" derivative=\"2\"";
+    let mut text = description(unit(3, "follow"));
+    for (tag, name) in [(state, "x"), (slope, "der(x)")] {
+        assert!(text.contains(&format!("{tag}/>")), "{name}: {text}");
+        let array = format!("{tag}><Dimension start=\"15000\"/></Float64>");
+        text = text.replace(&format!("{tag}/>"), &array);
+    }
+    let file = file(&text);
+    let error = Imported::open(&file.0, None, options(EXCHANGE)).unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("unsupported-fmu"), "{error}");
+    assert!(error.message.contains("more than 500000 states"), "{error}");
 }
 
 #[test]

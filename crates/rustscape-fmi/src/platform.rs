@@ -1,5 +1,7 @@
 //! Tells for which platforms a shared library was made.
 
+#[cfg(feature = "import")]
+use std::io::Read;
 use std::path::Path;
 
 use rustscape_ir::Diagnostic;
@@ -78,7 +80,11 @@ impl Library {
 /// The platforms on which any shared library runs, from its header.
 #[cfg(feature = "import")]
 pub fn platforms(path: &Path) -> Result<Vec<String>, String> {
-    let contents = std::fs::read(path).map_err(|problem| problem.to_string())?;
+    // The header is at the beginning, and the file can have any size.
+    let mut contents = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| file.take(1 << 20).read_to_end(&mut contents))
+        .map_err(|problem| problem.to_string())?;
     Ok(recognise(&contents).map(|(platforms, _)| platforms).unwrap_or_default())
 }
 
@@ -108,11 +114,12 @@ fn recognise(contents: &[u8]) -> Option<(Vec<String>, &'static str)> {
             Some((vec![mach(u32::from_le_bytes(number(contents, 4)?))?], "dylib"))
         }
         [0xca, 0xfe, 0xba, 0xbe] => {
-            // One file with the code for several processors.
+            // One file with the code for several processors. Old ones that the
+            // standard has no name for, such as i386, do not matter.
             let count = u32::from_be_bytes(number(contents, 4)?);
             let list = (0..count.min(16) as usize)
-                .map(|k| mach(u32::from_be_bytes(number(contents, 8 + 20 * k)?)));
-            Some((list.collect::<Option<Vec<_>>>()?, "dylib")).filter(|(list, _)| !list.is_empty())
+                .filter_map(|k| mach(u32::from_be_bytes(number(contents, 8 + 20 * k)?)));
+            Some((list.collect::<Vec<_>>(), "dylib")).filter(|(list, _)| !list.is_empty())
         }
         _ => None,
     }
@@ -180,8 +187,9 @@ mod tests {
         windows.extend([0x80, 0, 0, 0]);
         windows.resize(0x80, 0);
         windows.extend(b"PE\0\0\x64\x86");
-        let mut both = vec![0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2];
-        for processor in [[1, 0, 0, 7], [1, 0, 0, 12]] {
+        // The first is i386, as in units from before 2019.
+        let mut both = vec![0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 3];
+        for processor in [[0, 0, 0, 7], [1, 0, 0, 7], [1, 0, 0, 12]] {
             both.extend(processor);
             both.extend([0; 16]);
         }

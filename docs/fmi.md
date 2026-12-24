@@ -128,7 +128,7 @@ All numbers, booleans (0 or 1) and enumerations are signals. Units of measuremen
 
 **Model Exchange.** Steps end exactly at the time events that the unit announces. Its event indicators and requests for events are located like conditions of the model. Discrete and whole-number outputs change only at events. A discrete input must not be connected to a signal that changes continuously, because every change of it is an event.
 
-**Co-Simulation.** The unit exchanges values at the start and then every `--unit-step`; without it, the step that the unit suggests, or else a thousandth of the suggested length of a run, or 1 ms. At each of these times
+**Co-Simulation.** The unit exchanges values at the start and then every `--unit-step`; without it, the step that the unit suggests, or else a thousandth of the suggested length of a run, or 1 ms. The shortest is 1 ps. At each of these times
 
 1. the unit computes the step that ends now, with the inputs from its beginning,
 2. its outputs change to the new values, and
@@ -161,5 +161,7 @@ Code in a unit can crash, never return, or print without end. With `--isolate`, 
 | Your program is killed | The process of the unit ends within two seconds |
 
 The process is another `rustscape`. In a Rust program, `Isolation::program` names it. It can be the program itself, if that calls `rustscape::fmi::import::host()` when its first argument is `HOST_ARGUMENT`.
+
+Without `--isolate`, what a unit prints to standard output mixes with the results that `rustscape run` prints there. Write them to a file with `-o`, or isolate the unit.
 
 Isolation protects against mistakes, not against attacks: the process has all your rights, and no limit on its memory.

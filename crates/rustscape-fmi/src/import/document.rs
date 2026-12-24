@@ -9,8 +9,9 @@ use rustscape_ir::{Diagnostic, Origin};
 
 use super::quantity::Conversion;
 
-/// Elements that a description may have.
-const MOST_NODES: u32 = 20_000_000;
+/// Elements and texts that a description may have. Each needs much more memory
+/// than its few bytes in the file. This is enough for a million variables.
+const MOST_NODES: u32 = 5_000_000;
 
 /// Numbers that one variable may have.
 const MOST_ELEMENTS: usize = 1 << 20;
@@ -102,7 +103,8 @@ pub struct Variable {
     pub change: Change,
     /// Whether its value at the start can be chosen before a run.
     pub settable: bool,
-    /// The values at the start, if there are any.
+    /// The values at the start, if there are any. One value stands for all
+    /// elements.
     pub start: Option<Vec<f64>>,
     /// The size of each dimension.
     pub dims: Vec<usize>,
@@ -119,6 +121,12 @@ impl Variable {
     /// How many numbers it has.
     pub fn count(&self) -> usize {
         self.dims.iter().product()
+    }
+
+    /// The value of an element at the start.
+    pub fn start_of(&self, element: usize) -> Option<f64> {
+        let start = self.start.as_ref()?;
+        start.get(if start.len() == 1 { 0 } else { element }).copied()
     }
 }
 
@@ -520,19 +528,16 @@ impl<'a, 'input: 'a> Reader {
             let variable = &mut variables[k];
             (variable.dims, variable.derivative_of) = (dims, derivative_of);
             let count = variable.count();
-            if let Some(start) = &mut variable.start {
-                // One value can stand for all.
-                if start.len() == 1 && count != 1 {
-                    *start = vec![start[0]; count];
-                }
-                if start.len() != count {
-                    let text = format!(
-                        "`{}` has {count} elements but {} values at the start",
-                        variable.name,
-                        start.len()
-                    );
-                    return Err(self.fail(node, text));
-                }
+            if let Some(start) = &variable.start
+                && start.len() != 1
+                && start.len() != count
+            {
+                let text = format!(
+                    "`{}` has {count} elements but {} values at the start",
+                    variable.name,
+                    start.len()
+                );
+                return Err(self.fail(node, text));
             }
         }
         Ok(variables)
@@ -756,5 +761,45 @@ impl<'a, 'input: 'a> Reader {
             derivatives,
             notes: self.notes,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(variables: &str) -> Outcome<Description> {
+        let text = format!(
+            "<fmiModelDescription fmiVersion=\"3.0\" instantiationToken=\"t\">\
+             <ModelVariables>{variables}</ModelVariables></fmiModelDescription>"
+        );
+        Description::parse("x", &text)
+    }
+
+    /// Otherwise a file of a few kilobytes could fill the memory.
+    #[test]
+    fn one_start_for_all_elements_is_stored_once() {
+        let array = |start: &str, size: usize| {
+            format!(
+                "<Float64 name=\"a\" valueReference=\"1\" start=\"{start}\">\
+                 <Dimension start=\"{size}\"/></Float64>"
+            )
+        };
+        let found = parse(&array("2.5", 1_000_000)).unwrap();
+        let own = &found.variables[0];
+        assert_eq!((own.count(), own.start.as_deref()), (1_000_000, Some(&[2.5][..])));
+        assert_eq!((own.start_of(0), own.start_of(999_999)), (Some(2.5), Some(2.5)));
+        let own = &parse(&array("1 2 3", 3)).unwrap().variables[0];
+        assert_eq!((own.start_of(1), own.start_of(3)), (Some(2.0), None));
+        for (start, size) in [("1 2", 3), ("", 1), ("1 2", 1)] {
+            assert!(parse(&array(start, size)).unwrap_err().message.contains("elements"));
+        }
+    }
+
+    #[test]
+    fn the_number_of_elements_is_limited() {
+        let many = "<a/>".repeat(MOST_NODES as usize);
+        let error = parse(&many).unwrap_err();
+        assert!(error.to_string().contains("nodes limit"), "{error}");
     }
 }
