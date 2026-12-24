@@ -100,8 +100,9 @@ impl Preprocessor<'_> {
         }
         // A text that came from no file has no directory.
         let beside = self.known.contains_key(&own).then_some(beside);
-        let elsewhere = input.directories.iter().map(|directory| directory.join(name));
-        if let Some(path) = beside.into_iter().chain(elsewhere).find(|path| path.is_file()) {
+        let elsewhere = input.directories.iter().map(|directory| tidy(&directory.join(name)));
+        let mut paths = beside.into_iter().chain(elsewhere);
+        if let Some(path) = paths.find(|path| self.known.contains_key(path) || path.is_file()) {
             return self.load(&path, Some(at));
         }
         let text = standard::text(name)?;

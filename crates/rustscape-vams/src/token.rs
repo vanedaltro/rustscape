@@ -109,6 +109,11 @@ impl Expansions {
         &self.0[id.0.get() as usize - 1]
     }
 
+    /// All replacements in the order in which they happened.
+    pub fn iter(&self) -> impl Iterator<Item = &Expansion> {
+        self.0.iter()
+    }
+
     /// A replacement and those around it, from the inside to the outside.
     pub fn chain(&self, id: Option<ExpansionId>) -> impl Iterator<Item = &Expansion> {
         std::iter::successors(id.map(|id| self.get(id)), |expansion| {

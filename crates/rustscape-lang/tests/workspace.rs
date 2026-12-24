@@ -73,7 +73,7 @@ fn settle(workspace: &mut Workspace) -> usize {
         let found = workspace.check(file).expect("a pending file").run();
         assert!(workspace.accept(found));
     }
-    assert!(workspace.pending().is_empty());
+    assert_eq!(workspace.pending(), Vec::<String>::new());
     pending.len()
 }
 
@@ -127,7 +127,7 @@ proptest! {
 #[test]
 fn looks_only_at_what_depends_on_a_change() {
     let mut workspace = Workspace::new();
-    for (path, variants) in FILES.iter().filter(|(path, _)| !path.ends_with(".m")) {
+    for (path, variants) in FILES.iter().filter(|(path, _)| !path.contains(".m")) {
         workspace.set(path, variants[0]);
     }
     let all = settle(&mut workspace);

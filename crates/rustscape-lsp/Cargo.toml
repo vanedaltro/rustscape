@@ -1,0 +1,15 @@
+[package]
+name = "rustscape-lsp"
+description = "Language server for Scape and Verilog-A"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustscape.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1072,6 +1072,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-lsp"
+version = "0.0.0"
+dependencies = [
+ "rustscape",
+ "serde_json",
+]
+
+[[package]]
 name = "rustscape-lua"
 version = "0.0.0"
 dependencies = [

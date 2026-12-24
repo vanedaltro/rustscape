@@ -248,3 +248,22 @@ fn defines_macros_from_outside() {
     let result = run(&Input { defines, ..one("`A `F(2)") });
     assert_eq!((solid(&result).as_str(), codes(&result).len()), ("3 2 + 2", 0));
 }
+
+#[test]
+fn prefers_unsaved_texts_to_files() {
+    let input = Input {
+        files: vec!["nowhere/main.va".into()],
+        unsaved: vec![
+            ("nowhere/main.va".into(), "`include \"parts/a.vams\"\n".into()),
+            ("nowhere/parts/a.vams".into(), "`include \"b.vams\"\n".into()),
+            ("nowhere/parts/b.vams".into(), "inner".into()),
+        ],
+        ..Input::default()
+    };
+    let result = preprocess(&input);
+    assert_eq!(result.reports.error_count(), 0);
+    // The first has the macros that are always there.
+    let ids = result.sources.ids().skip(1);
+    let names: Vec<&str> = ids.map(|id| result.sources.name(id)).collect();
+    assert_eq!(names, ["nowhere/main.va", "nowhere/parts/a.vams", "nowhere/parts/b.vams"]);
+}

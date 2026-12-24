@@ -210,6 +210,13 @@ impl<'w> File<'w> {
 }
 
 impl Checked {
+    /// The number of the change that asked for this look at the file, which
+    /// tells results of the same file apart; see [`Workspace::revision`].
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
     /// What the file gives for whole models.
     #[must_use]
     pub fn shape(&self) -> Shape {
@@ -432,56 +439,56 @@ impl Workspace {
     /// have changed since.
     #[must_use]
     pub fn messages(&self) -> Vec<Diagnostic> {
-        let index = self.index();
-        let mut seen = HashSet::new();
-        let mut list = Vec::new();
-        let mut add = |key: String, message: &Diagnostic| {
-            if seen.insert(key) {
-                list.push(message.clone());
-            }
-        };
+        sorted(self.found().into_iter().map(|(_, message)| message).collect())
+    }
+
+    /// The same messages with the file that was looked at when they were found,
+    /// in no particular order. A message can be about another file.
+    #[must_use]
+    pub fn found(&self) -> Vec<(Option<&str>, Diagnostic)> {
+        let mut list = Found { workspace: self, seen: HashSet::new(), list: Vec::new() };
         let problems = self.guests.iter().flat_map(|supplied| &supplied.problems);
         for problem in self.unreadable.values().chain(problems) {
-            add(problem.to_string(), problem);
+            list.add(None, problem.to_string(), problem);
         }
-        let current = |result: &Checked, message: &Diagnostic| {
-            let Some((Origin::Source { file, .. }, _)) = message.labels.first() else {
-                return true;
-            };
-            self.changed.get(&**file).is_none_or(|changed| *changed <= result.revision)
-        };
         let guests = self.results.get(&Subject::Guests);
-        let files = self.results.iter().filter(|(subject, _)| **subject != Subject::Guests);
-        let files: Vec<&Arc<Checked>> = files.map(|(_, result)| result).collect();
-        for result in &files {
-            for (key, message) in result.messages.iter().filter(|(_, m)| current(result, m)) {
-                add(key.clone(), message);
-            }
+        let files = self.results.iter().filter_map(|(subject, result)| match subject {
+            Subject::File(path) => Some((path.as_str(), result)),
+            Subject::Guests => None,
+        });
+        let files: Vec<(&str, &Arc<Checked>)> = files.collect();
+        for (path, result) in &files {
+            list.extend(Some(path), result, &result.messages);
         }
         let called: HashSet<&(String, Option<usize>)> =
-            files.iter().flat_map(|result| &result.called).collect();
-        for result in &files {
-            let Subject::File(path) = &result.subject else { continue };
-            let uncalled = result
-                .functions
-                .iter()
-                .filter(|(local, _)| !called.contains(&(path.clone(), *local)));
-            let functions = uncalled.flat_map(|(_, messages)| messages);
-            for (key, message) in functions.chain(&result.enumerations) {
-                if current(result, message) {
-                    add(key.clone(), message);
+            files.iter().flat_map(|(_, result)| &result.called).collect();
+        for (path, result) in &files {
+            for (local, messages) in &result.functions {
+                if !called.contains(&((*path).to_owned(), *local)) {
+                    list.extend(Some(path), result, messages);
                 }
             }
+            list.extend(Some(path), result, &result.enumerations);
         }
-        for note in index.circles() {
-            add(note.to_string(), note);
+        for note in self.index().circles() {
+            list.add(None, note.to_string(), note);
         }
         if let Some(result) = guests {
-            for (key, message) in result.messages.iter().filter(|(_, m)| current(result, m)) {
-                add(key.clone(), message);
-            }
+            list.extend(None, result, &result.messages);
         }
-        sorted(list)
+        list.list
+    }
+
+    /// The number of the last change.
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Whether a file has changed after the change with a number.
+    #[must_use]
+    pub fn has_changed_since(&self, file: &str, revision: u64) -> bool {
+        self.changed.get(file).is_some_and(|changed| *changed > revision)
     }
 
     /// Whether another component extends the one in a file.
@@ -576,6 +583,32 @@ impl Workspace {
     #[must_use]
     pub fn is_namespace(&self, name: &str) -> bool {
         self.index().is_namespace(name)
+    }
+}
+
+/// Collects messages, each only once.
+struct Found<'w> {
+    workspace: &'w Workspace,
+    seen: HashSet<String>,
+    list: Vec<(Option<&'w str>, Diagnostic)>,
+}
+
+impl<'w> Found<'w> {
+    fn add(&mut self, path: Option<&'w str>, key: String, message: &Diagnostic) {
+        if self.seen.insert(key) {
+            self.list.push((path, message.clone()));
+        }
+    }
+
+    /// Adds what is still true of a result.
+    fn extend(&mut self, path: Option<&'w str>, result: &Checked, messages: &[Keyed]) {
+        for (key, message) in messages {
+            let old = matches!(message.labels.first(), Some((Origin::Source { file, .. }, _))
+                if self.workspace.has_changed_since(file, result.revision));
+            if !old {
+                self.add(path, key.clone(), message);
+            }
+        }
     }
 }
 
