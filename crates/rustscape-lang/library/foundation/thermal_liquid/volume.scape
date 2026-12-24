@@ -12,8 +12,10 @@ component (Hidden = true) volume
   variables
     p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
     T = {value = {293.15, 'K'}, priority = priority.high, nominal = {300, 'K'}};     % Temperature
-    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};    % Mass flow into the volume
-    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};           % Energy flow into the volume
+    % Net flows are small differences of large ones. With a smaller typical size,
+    % their last digits would decide the length of the steps.
+    mdot = {value = {0, 'kg/s'}, nominal = {10, 'kg/s'}};     % Mass flow into the volume
+    Phi = {value = {0, 'W'}, nominal = {1e6, 'W'}};           % Energy flow into the volume
     Q = {value = {0, 'W'}, nominal = {1e3, 'W'}};             % Heat flow into the liquid
     mass = {1, 'kg'};                                         % Mass of the liquid
     energy = {value = {0, 'J'}, nominal = {1e5, 'J'}};        % Internal energy of the liquid

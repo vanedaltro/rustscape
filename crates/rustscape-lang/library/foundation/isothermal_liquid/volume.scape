@@ -9,7 +9,9 @@ component (Hidden = true) volume
 
   variables
     p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
-    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow into the volume
+    % The net flow is a small difference of large ones. With a smaller typical size,
+    % its last digits would decide the length of the steps.
+    mdot = {value = {0, 'kg/s'}, nominal = {10, 'kg/s'}};   % Mass flow into the volume
     mass = {1, 'kg'};   % Mass of the liquid
   end
 

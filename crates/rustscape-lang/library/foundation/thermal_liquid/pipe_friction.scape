@@ -11,6 +11,7 @@ component (Hidden = true) pipe_friction < foundation.thermal_liquid.branch(port_
     Re_laminar = 2000;                 % Largest Reynolds number of laminar flow
     Re_turbulent = 4000;               % Smallest Reynolds number of turbulent flow
     inertia = false;                   % Whether the liquid resists acceleration
+    mdot_start = {0, 'kg/s'};          % Mass flow at the start (inertia)
   end
 
   outputs
@@ -22,9 +23,13 @@ component (Hidden = true) pipe_friction < foundation.thermal_liquid.branch(port_
   end
 
   if inertia
+    variables
+      moving = {value = mdot_start, priority = priority.high, nominal = {0.1, 'kg/s'}};   % The mass flow as a state
+    end
     equations
+      moving == mdot;
       dp == foundation.fluid.wall_friction(mdot, rho, nu, length, area, diameter, ...
-          roughness, shape_factor, Re_laminar, Re_turbulent) + length/area*der(mdot);
+          roughness, shape_factor, Re_laminar, Re_turbulent) + length/area*der(moving);
     end
   else
     equations

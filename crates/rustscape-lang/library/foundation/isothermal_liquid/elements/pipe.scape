@@ -26,6 +26,7 @@ component pipe
     Re_turbulent = 4000;                     % Smallest Reynolds number of turbulent flow
     segments = 1;                            % Number of segments
     inertia = false;                         % Whether the liquid resists acceleration
+    mdot_start = {0, 'kg/s'};                % Mass flow at the start (inertia)
     p_start = {101325, 'Pa'};                % Pressure at the start
   end
 
@@ -34,7 +35,7 @@ component pipe
       rub(k) = foundation.isothermal_liquid.pipe_friction(...
           length = length/segments*(if k == 1 || k == segments + 1, 0.5 else 1 end), area = area, ...
           diameter = diameter, roughness = roughness, shape_factor = shape_factor, ...
-          Re_laminar = Re_laminar, Re_turbulent = Re_turbulent, inertia = inertia);
+          Re_laminar = Re_laminar, Re_turbulent = Re_turbulent, inertia = inertia, mdot_start = mdot_start);
     end
   end
   for k = 1:segments
