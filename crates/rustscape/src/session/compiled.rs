@@ -12,6 +12,7 @@ use crate::{Diagnostic, compiler};
 
 /// The name and unit of a variable, input or parameter.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Channel {
     /// Full hierarchical name.
     pub name: String,
@@ -30,6 +31,7 @@ impl Channel {
 
 /// A function that the program must supply.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Signature {
     /// Its name.
     pub name: String,
@@ -129,6 +131,10 @@ impl CompiledModel {
         let symbol = self.0.compiled.symbol_info(id);
         let own = &self.0.compiled.model().variables[symbol.variable.index()].unit;
         if symbol.order == 0 { own.clone() } else { si_unit(own, symbol.order) }
+    }
+
+    pub(super) fn unit_at(&self, symbol: usize) -> Unit {
+        self.symbol_unit(self.0.compiled.symbol_at(symbol))
     }
 
     /// The declared unit of a variable, input or parameter.

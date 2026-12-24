@@ -1,0 +1,496 @@
+#[non_exhaustive] pub enum rustscape::session::Format
+#[non_exhaustive] pub struct rustscape::session::Channel
+#[non_exhaustive] pub struct rustscape::session::EquationCheck
+#[non_exhaustive] pub struct rustscape::session::Estimate
+#[non_exhaustive] pub struct rustscape::session::Fit
+#[non_exhaustive] pub struct rustscape::session::FrequencyResponse
+#[non_exhaustive] pub struct rustscape::session::OperatingPoint
+#[non_exhaustive] pub struct rustscape::session::Quantity
+#[non_exhaustive] pub struct rustscape::session::RunEnd
+#[non_exhaustive] pub struct rustscape::session::Sample<T>
+#[non_exhaustive] pub struct rustscape::session::Sensitivities
+#[non_exhaustive] pub struct rustscape::session::Signature
+#[non_exhaustive] pub struct rustscape::session::StateSpace
+impl core::clone::Clone for rustscape::session::Channel
+impl core::clone::Clone for rustscape::session::CompileOptions
+impl core::clone::Clone for rustscape::session::CompiledModel
+impl core::clone::Clone for rustscape::session::EquationCheck
+impl core::clone::Clone for rustscape::session::Error
+impl core::clone::Clone for rustscape::session::Estimate
+impl core::clone::Clone for rustscape::session::Fit
+impl core::clone::Clone for rustscape::session::Format
+impl core::clone::Clone for rustscape::session::FrequencyResponse
+impl core::clone::Clone for rustscape::session::HostFunction
+impl core::clone::Clone for rustscape::session::InputFunction
+impl core::clone::Clone for rustscape::session::Linear
+impl core::clone::Clone for rustscape::session::Matrix
+impl core::clone::Clone for rustscape::session::Model
+impl core::clone::Clone for rustscape::session::Options
+impl core::clone::Clone for rustscape::session::Quantity
+impl core::clone::Clone for rustscape::session::Results
+impl core::clone::Clone for rustscape::session::RunEnd
+impl core::clone::Clone for rustscape::session::Sensitivities
+impl core::clone::Clone for rustscape::session::Signature
+impl core::clone::Clone for rustscape::session::Snapshot
+impl core::clone::Clone for rustscape::session::StateSpace
+impl core::clone::Clone for rustscape::session::SweepOptions
+impl core::cmp::Eq for rustscape::session::Channel
+impl core::cmp::Eq for rustscape::session::Format
+impl core::cmp::Eq for rustscape::session::Signature
+impl core::cmp::PartialEq for rustscape::session::Channel
+impl core::cmp::PartialEq for rustscape::session::CompileOptions
+impl core::cmp::PartialEq for rustscape::session::EquationCheck
+impl core::cmp::PartialEq for rustscape::session::Estimate
+impl core::cmp::PartialEq for rustscape::session::Fit
+impl core::cmp::PartialEq for rustscape::session::Format
+impl core::cmp::PartialEq for rustscape::session::FrequencyResponse
+impl core::cmp::PartialEq for rustscape::session::Matrix
+impl core::cmp::PartialEq for rustscape::session::Options
+impl core::cmp::PartialEq for rustscape::session::Quantity
+impl core::cmp::PartialEq for rustscape::session::Sensitivities
+impl core::cmp::PartialEq for rustscape::session::Signature
+impl core::cmp::PartialEq for rustscape::session::StateSpace
+impl core::convert::From<&rustscape_analysis::matrix::Matrix> for rustscape::session::Matrix
+impl core::convert::From<alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>> for rustscape::session::Error
+impl core::convert::From<rustscape_ir::diagnostic::Diagnostic> for rustscape::session::Error
+impl core::convert::From<rustscape_ir::model::Model> for rustscape::session::Model
+impl core::default::Default for rustscape::session::CompileOptions
+impl core::default::Default for rustscape::session::Matrix
+impl core::default::Default for rustscape::session::Options
+impl core::default::Default for rustscape::session::Project
+impl core::default::Default for rustscape::session::SweepOptions
+impl core::error::Error for rustscape::session::Error
+impl core::fmt::Debug for rustscape::session::Channel
+impl core::fmt::Debug for rustscape::session::CompileOptions
+impl core::fmt::Debug for rustscape::session::CompiledModel
+impl core::fmt::Debug for rustscape::session::EquationCheck
+impl core::fmt::Debug for rustscape::session::Error
+impl core::fmt::Debug for rustscape::session::Estimate
+impl core::fmt::Debug for rustscape::session::Fit
+impl core::fmt::Debug for rustscape::session::Format
+impl core::fmt::Debug for rustscape::session::FrequencyResponse
+impl core::fmt::Debug for rustscape::session::HostFunction
+impl core::fmt::Debug for rustscape::session::InputFunction
+impl core::fmt::Debug for rustscape::session::Linear
+impl core::fmt::Debug for rustscape::session::Matrix
+impl core::fmt::Debug for rustscape::session::Model
+impl core::fmt::Debug for rustscape::session::OperatingPoint
+impl core::fmt::Debug for rustscape::session::Options
+impl core::fmt::Debug for rustscape::session::Project
+impl core::fmt::Debug for rustscape::session::Quantity
+impl core::fmt::Debug for rustscape::session::Results
+impl core::fmt::Debug for rustscape::session::RunEnd
+impl core::fmt::Debug for rustscape::session::Sensitivities
+impl core::fmt::Debug for rustscape::session::Signature
+impl core::fmt::Debug for rustscape::session::Simulation
+impl core::fmt::Debug for rustscape::session::Snapshot
+impl core::fmt::Debug for rustscape::session::StateSpace
+impl core::fmt::Display for rustscape::session::Error
+impl core::marker::Copy for rustscape::session::Format
+impl core::marker::Send for rustscape::session::Channel
+impl core::marker::Send for rustscape::session::CompileOptions
+impl core::marker::Send for rustscape::session::CompiledModel
+impl core::marker::Send for rustscape::session::EquationCheck
+impl core::marker::Send for rustscape::session::Error
+impl core::marker::Send for rustscape::session::Estimate
+impl core::marker::Send for rustscape::session::Fit
+impl core::marker::Send for rustscape::session::Format
+impl core::marker::Send for rustscape::session::FrequencyResponse
+impl core::marker::Send for rustscape::session::HostFunction
+impl core::marker::Send for rustscape::session::InputFunction
+impl core::marker::Send for rustscape::session::Linear
+impl core::marker::Send for rustscape::session::Matrix
+impl core::marker::Send for rustscape::session::Model
+impl core::marker::Send for rustscape::session::OperatingPoint
+impl core::marker::Send for rustscape::session::Options
+impl core::marker::Send for rustscape::session::Project
+impl core::marker::Send for rustscape::session::Quantity
+impl core::marker::Send for rustscape::session::Results
+impl core::marker::Send for rustscape::session::RunEnd
+impl core::marker::Send for rustscape::session::Sensitivities
+impl core::marker::Send for rustscape::session::Signature
+impl core::marker::Send for rustscape::session::Simulation
+impl core::marker::Send for rustscape::session::Snapshot
+impl core::marker::Send for rustscape::session::StateSpace
+impl core::marker::Send for rustscape::session::SweepOptions
+impl core::marker::Sync for rustscape::session::Channel
+impl core::marker::Sync for rustscape::session::CompileOptions
+impl core::marker::Sync for rustscape::session::CompiledModel
+impl core::marker::Sync for rustscape::session::EquationCheck
+impl core::marker::Sync for rustscape::session::Error
+impl core::marker::Sync for rustscape::session::Estimate
+impl core::marker::Sync for rustscape::session::Fit
+impl core::marker::Sync for rustscape::session::Format
+impl core::marker::Sync for rustscape::session::FrequencyResponse
+impl core::marker::Sync for rustscape::session::HostFunction
+impl core::marker::Sync for rustscape::session::InputFunction
+impl core::marker::Sync for rustscape::session::Linear
+impl core::marker::Sync for rustscape::session::Matrix
+impl core::marker::Sync for rustscape::session::Model
+impl core::marker::Sync for rustscape::session::Options
+impl core::marker::Sync for rustscape::session::Project
+impl core::marker::Sync for rustscape::session::Quantity
+impl core::marker::Sync for rustscape::session::Results
+impl core::marker::Sync for rustscape::session::RunEnd
+impl core::marker::Sync for rustscape::session::Sensitivities
+impl core::marker::Sync for rustscape::session::Signature
+impl core::marker::Sync for rustscape::session::Snapshot
+impl core::marker::Sync for rustscape::session::StateSpace
+impl core::marker::Sync for rustscape::session::SweepOptions
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Channel
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::CompileOptions
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::EquationCheck
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Error
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Estimate
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Fit
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Format
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::FrequencyResponse
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Matrix
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Model
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Options
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Project
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Quantity
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Results
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::RunEnd
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Sensitivities
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Signature
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape::session::StateSpace
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Channel
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::CompileOptions
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::EquationCheck
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Error
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Estimate
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Fit
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Format
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::FrequencyResponse
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Matrix
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Model
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Options
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Project
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Quantity
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Results
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::RunEnd
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Sensitivities
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::Signature
+impl core::panic::unwind_safe::UnwindSafe for rustscape::session::StateSpace
+impl rustscape::session::CompileOptions
+impl rustscape::session::CompiledModel
+impl rustscape::session::Error
+impl rustscape::session::Format
+impl rustscape::session::HostFunction
+impl rustscape::session::InputFunction
+impl rustscape::session::Linear
+impl rustscape::session::Matrix
+impl rustscape::session::Model
+impl rustscape::session::Options
+impl rustscape::session::Project
+impl rustscape::session::Results
+impl rustscape::session::Sensitivities
+impl rustscape::session::Simulation
+impl<T: core::clone::Clone> core::clone::Clone for rustscape::session::Sample<T>
+impl<T: core::clone::Clone> core::clone::Clone for rustscape::session::SampleOutcome<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for rustscape::session::Sample<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for rustscape::session::SampleOutcome<T>
+impl<T> core::marker::Forget for rustscape::session::Sample<T>
+impl<T> core::marker::Forget for rustscape::session::SampleOutcome<T>
+impl<T> core::marker::Freeze for rustscape::session::Sample<T> where T: core::marker::Freeze
+impl<T> core::marker::Freeze for rustscape::session::SampleOutcome<T> where T: core::marker::Freeze
+impl<T> core::marker::Move for rustscape::session::Sample<T>
+impl<T> core::marker::Move for rustscape::session::SampleOutcome<T>
+impl<T> core::marker::Send for rustscape::session::Sample<T> where T: core::marker::Send
+impl<T> core::marker::Send for rustscape::session::SampleOutcome<T> where T: core::marker::Send
+impl<T> core::marker::Sync for rustscape::session::Sample<T> where T: core::marker::Sync
+impl<T> core::marker::Sync for rustscape::session::SampleOutcome<T> where T: core::marker::Sync
+impl<T> core::marker::Unpin for rustscape::session::Sample<T> where T: core::marker::Unpin
+impl<T> core::marker::Unpin for rustscape::session::SampleOutcome<T> where T: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for rustscape::session::Sample<T> where T: core::marker::UnsafeUnpin
+impl<T> core::marker::UnsafeUnpin for rustscape::session::SampleOutcome<T> where T: core::marker::UnsafeUnpin
+impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape::session::Sample<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape::session::SampleOutcome<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for rustscape::session::Sample<T> where T: core::panic::unwind_safe::UnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for rustscape::session::SampleOutcome<T> where T: core::panic::unwind_safe::UnwindSafe
+impl<T> rustscape::session::Sample<T>
+pub enum rustscape::session::SampleOutcome<T>
+pub fn rustscape::session::Channel::clone(&self) -> Self
+pub fn rustscape::session::Channel::eq(&self, &Self) -> bool
+pub fn rustscape::session::Channel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::CompileOptions::adjustable(&[&str]) -> Self
+pub fn rustscape::session::CompileOptions::clone(&self) -> Self
+pub fn rustscape::session::CompileOptions::default() -> Self
+pub fn rustscape::session::CompileOptions::eq(&self, &Self) -> bool
+pub fn rustscape::session::CompileOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::CompiledModel::check(&self) -> rustscape::session::Outcome<alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape::session::CompiledModel::clone(&self) -> Self
+pub fn rustscape::session::CompiledModel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::CompiledModel::from_si(&self, &str, f64, &str) -> rustscape::session::Outcome<f64>
+pub fn rustscape::session::CompiledModel::functions(&self) -> alloc::vec::Vec<rustscape::session::Signature>
+pub fn rustscape::session::CompiledModel::inner(&self) -> &alloc::rcs::arc::Arc<rustscape_compile::compiled::CompiledModel>
+pub fn rustscape::session::CompiledModel::inputs(&self) -> alloc::vec::Vec<rustscape::session::Channel>
+pub fn rustscape::session::CompiledModel::name(&self) -> &str
+pub fn rustscape::session::CompiledModel::parameters(&self) -> alloc::vec::Vec<rustscape::session::Channel>
+pub fn rustscape::session::CompiledModel::simulate(&self, &rustscape::session::Options) -> rustscape::session::Outcome<rustscape::session::Simulation>
+pub fn rustscape::session::CompiledModel::to_si(&self, &str, f64, &str) -> rustscape::session::Outcome<f64>
+pub fn rustscape::session::CompiledModel::variables(&self) -> alloc::vec::Vec<rustscape::session::Channel>
+pub fn rustscape::session::EquationCheck::clone(&self) -> Self
+pub fn rustscape::session::EquationCheck::eq(&self, &Self) -> bool
+pub fn rustscape::session::EquationCheck::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Error::cause(&self) -> core::option::Option<&rustscape_ir::diagnostic::HostError>
+pub fn rustscape::session::Error::clone(&self) -> Self
+pub fn rustscape::session::Error::code(&self) -> &str
+pub fn rustscape::session::Error::column(&self) -> core::option::Option<u32>
+pub fn rustscape::session::Error::file(&self) -> core::option::Option<&str>
+pub fn rustscape::session::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Error::from(alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>) -> Self
+pub fn rustscape::session::Error::from(rustscape_ir::diagnostic::Diagnostic) -> Self
+pub fn rustscape::session::Error::help(&self) -> core::option::Option<&str>
+pub fn rustscape::session::Error::line(&self) -> core::option::Option<u32>
+pub fn rustscape::session::Error::message(&self) -> &str
+pub fn rustscape::session::Error::messages(&self) -> &[rustscape_ir::diagnostic::Diagnostic]
+pub fn rustscape::session::Error::original<T: core::any::Any + core::marker::Send + core::marker::Sync>(&self) -> core::option::Option<alloc::rcs::arc::Arc<T>>
+pub fn rustscape::session::Error::time(&self) -> core::option::Option<f64>
+pub fn rustscape::session::Estimate::clone(&self) -> Self
+pub fn rustscape::session::Estimate::eq(&self, &Self) -> bool
+pub fn rustscape::session::Estimate::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Fit::clone(&self) -> Self
+pub fn rustscape::session::Fit::eq(&self, &Self) -> bool
+pub fn rustscape::session::Fit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Format::clone(&self) -> Self
+pub fn rustscape::session::Format::eq(&self, &Self) -> bool
+pub fn rustscape::session::Format::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Format::of(impl core::convert::AsRef<std::path::Path>) -> rustscape::session::Outcome<Self>
+pub fn rustscape::session::FrequencyResponse::clone(&self) -> Self
+pub fn rustscape::session::FrequencyResponse::eq(&self, &Self) -> bool
+pub fn rustscape::session::FrequencyResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::HostFunction::clone(&self) -> Self
+pub fn rustscape::session::HostFunction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::HostFunction::new<E: core::convert::Into<rustscape_ir::diagnostic::HostError>>(impl core::ops::function::Fn(&[f64]) -> core::result::Result<f64, E> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustscape::session::InputFunction::clone(&self) -> Self
+pub fn rustscape::session::InputFunction::continuous(self) -> Self
+pub fn rustscape::session::InputFunction::every(self, f64) -> Self
+pub fn rustscape::session::InputFunction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::InputFunction::in_unit(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustscape::session::InputFunction::new<E: core::convert::Into<rustscape_ir::diagnostic::HostError>>(impl core::ops::function::Fn(f64) -> core::result::Result<f64, E> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustscape::session::InputFunction::with_rate<E: core::convert::Into<rustscape_ir::diagnostic::HostError>>(self, impl core::ops::function::Fn(f64) -> core::result::Result<f64, E> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustscape::session::Linear::clone(&self) -> Self
+pub fn rustscape::session::Linear::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Linear::frequency_response(&self, &str, &str, &[f64]) -> rustscape::session::Outcome<rustscape::session::FrequencyResponse>
+pub fn rustscape::session::Linear::inner(&self) -> &rustscape_analysis::linear::Linear
+pub fn rustscape::session::Linear::poles(&self) -> rustscape::session::Outcome<alloc::vec::Vec<(f64, f64)>>
+pub fn rustscape::session::Linear::state_space(&self) -> rustscape::session::Outcome<rustscape::session::StateSpace>
+pub fn rustscape::session::Linear::warnings(&self) -> &[rustscape_ir::diagnostic::Diagnostic]
+pub fn rustscape::session::Linear::zeros(&self, &str, &str) -> rustscape::session::Outcome<alloc::vec::Vec<(f64, f64)>>
+pub fn rustscape::session::Matrix::clone(&self) -> Self
+pub fn rustscape::session::Matrix::default() -> Self
+pub fn rustscape::session::Matrix::eq(&self, &Self) -> bool
+pub fn rustscape::session::Matrix::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Matrix::from(&rustscape_analysis::matrix::Matrix) -> Self
+pub fn rustscape::session::Matrix::get(&self, usize, usize) -> core::option::Option<f64>
+pub fn rustscape::session::Model::clone(&self) -> Self
+pub fn rustscape::session::Model::compile(&self, &rustscape::session::CompileOptions) -> rustscape::session::Outcome<rustscape::session::CompiledModel>
+pub fn rustscape::session::Model::equations(&self) -> &rustscape_ir::model::Model
+pub fn rustscape::session::Model::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Model::from(rustscape_ir::model::Model) -> Self
+pub fn rustscape::session::Model::name(&self) -> &str
+pub fn rustscape::session::Model::parameters(&self) -> alloc::vec::Vec<rustscape::session::Channel>
+pub fn rustscape::session::Model::warnings(&self) -> alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape::session::OperatingPoint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Options::clone(&self) -> Self
+pub fn rustscape::session::Options::default() -> Self
+pub fn rustscape::session::Options::eq(&self, &Self) -> bool
+pub fn rustscape::session::Options::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Options::settings(&self) -> rustscape_solve::simulator::Settings
+pub fn rustscape::session::Options::until(f64) -> Self
+pub fn rustscape::session::Project::add_library(&mut self, impl core::convert::Into<std::path::PathBuf>) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::Project::add_path(&mut self, impl core::convert::Into<std::path::PathBuf>) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::Project::add_text(&mut self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>)
+pub fn rustscape::session::Project::check(&self) -> alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape::session::Project::components(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn rustscape::session::Project::default() -> Self
+pub fn rustscape::session::Project::files(&self) -> &rustscape_lang::model::project::Project
+pub fn rustscape::session::Project::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Project::from_text(&str, &str) -> Self
+pub fn rustscape::session::Project::model(&self, core::option::Option<&str>, &[(&str, &str)]) -> rustscape::session::Outcome<rustscape::session::Model>
+pub fn rustscape::session::Project::new() -> Self
+pub fn rustscape::session::Project::only_component(&self) -> rustscape::session::Outcome<alloc::string::String>
+pub fn rustscape::session::Project::open(impl core::convert::Into<std::path::PathBuf>) -> rustscape::session::Outcome<Self>
+pub fn rustscape::session::Quantity::clone(&self) -> Self
+pub fn rustscape::session::Quantity::eq(&self, &Self) -> bool
+pub fn rustscape::session::Quantity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Results::clone(&self) -> Self
+pub fn rustscape::session::Results::column(&self, &str) -> rustscape::session::Outcome<&[f64]>
+pub fn rustscape::session::Results::column_at(&self, usize) -> rustscape::session::Outcome<&[f64]>
+pub fn rustscape::session::Results::columns(&self) -> alloc::vec::Vec<rustscape::session::Channel>
+pub fn rustscape::session::Results::events(&self) -> alloc::vec::Vec<(usize, usize)>
+pub fn rustscape::session::Results::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Results::index(&self, &str) -> rustscape::session::Outcome<usize>
+pub fn rustscape::session::Results::inner(&self) -> &rustscape_results::recorded::Results
+pub fn rustscape::session::Results::is_empty(&self) -> bool
+pub fn rustscape::session::Results::len(&self) -> usize
+pub fn rustscape::session::Results::mode_changes(&self) -> alloc::vec::Vec<rustscape_solve::trace::ModeChange>
+pub fn rustscape::session::Results::model(&self) -> &str
+pub fn rustscape::session::Results::modes(&self, &str) -> rustscape::session::Outcome<core::option::Option<&[alloc::string::String]>>
+pub fn rustscape::session::Results::save(&self, impl core::convert::AsRef<std::path::Path>, rustscape_results::export::ExportUnits) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::Results::times(&self) -> rustscape::session::Outcome<&[f64]>
+pub fn rustscape::session::Results::values(&self, &str, core::option::Option<&str>) -> rustscape::session::Outcome<alloc::vec::Vec<f64>>
+pub fn rustscape::session::Results::write(&self, impl core::io::write::Write + core::marker::Send, rustscape::session::Format, rustscape_results::export::ExportUnits) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::RunEnd::clone(&self) -> Self
+pub fn rustscape::session::RunEnd::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Sample<T>::clone(&self) -> Self
+pub fn rustscape::session::Sample<T>::done(&self) -> core::option::Option<&T>
+pub fn rustscape::session::Sample<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::SampleOutcome<T>::clone(&self) -> Self
+pub fn rustscape::session::SampleOutcome<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Sensitivities::clone(&self) -> Self
+pub fn rustscape::session::Sensitivities::eq(&self, &Self) -> bool
+pub fn rustscape::session::Sensitivities::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Sensitivities::of(&self, &str, &str) -> rustscape::session::Outcome<alloc::vec::Vec<f64>>
+pub fn rustscape::session::Signature::clone(&self) -> Self
+pub fn rustscape::session::Signature::eq(&self, &Self) -> bool
+pub fn rustscape::session::Signature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Simulation::advance_by(&mut self, f64) -> rustscape::session::Outcome<rustscape_solve::simulator::Progress>
+pub fn rustscape::session::Simulation::advance_to(&mut self, f64) -> rustscape::session::Outcome<rustscape_solve::simulator::Progress>
+pub fn rustscape::session::Simulation::canceller(&self) -> rustscape_solve::simulator::Cancel
+pub fn rustscape::session::Simulation::energy(&self) -> rustscape::session::Outcome<rustscape_results::energy::report::EnergyReport>
+pub fn rustscape::session::Simulation::fit(&self, &[rustscape_analysis::fit::Measurement], &[rustscape_analysis::fit::Unknown], &rustscape_analysis::fit::FitOptions) -> rustscape::session::Outcome<rustscape::session::Fit>
+pub fn rustscape::session::Simulation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::Simulation::inner(&self) -> &rustscape_solve::simulator::Simulator
+pub fn rustscape::session::Simulation::is_started(&self) -> bool
+pub fn rustscape::session::Simulation::linearise(&self, &[&str], &[&str]) -> rustscape::session::Outcome<rustscape::session::Linear>
+pub fn rustscape::session::Simulation::model(&self) -> &rustscape::session::CompiledModel
+pub fn rustscape::session::Simulation::operating_point(&self) -> rustscape::session::Outcome<rustscape::session::OperatingPoint>
+pub fn rustscape::session::Simulation::options(&self) -> &rustscape::session::Options
+pub fn rustscape::session::Simulation::restore(&mut self, &rustscape::session::Snapshot) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::Simulation::results(&self) -> rustscape::session::Results
+pub fn rustscape::session::Simulation::run(&mut self) -> rustscape::session::Outcome<rustscape_solve::simulator::Progress>
+pub fn rustscape::session::Simulation::sensitivities(&self, &[&str], &[&str], &[f64]) -> rustscape::session::Outcome<rustscape::session::Sensitivities>
+pub fn rustscape::session::Simulation::set(&mut self, &str, f64, core::option::Option<&str>) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::Simulation::set_function(&mut self, &str, rustscape::session::HostFunction) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::Simulation::set_input_function(&mut self, &str, rustscape::session::InputFunction) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::Simulation::set_ramp(&mut self, &str, f64, f64, core::option::Option<&str>) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::Simulation::snapshot(&self) -> rustscape::session::Snapshot
+pub fn rustscape::session::Simulation::start(&mut self) -> rustscape::session::Outcome<()>
+pub fn rustscape::session::Simulation::summary(&self) -> rustscape_results::summary::Summary
+pub fn rustscape::session::Simulation::sweep(&self, &rustscape_analysis::design::Design, &[&str], &rustscape::session::SweepOptions) -> rustscape::session::Outcome<alloc::vec::Vec<rustscape::session::Sample>>
+pub fn rustscape::session::Simulation::sweep_with<T: core::marker::Send>(&self, &rustscape_analysis::design::Design, &rustscape::session::SweepOptions, impl core::ops::function::Fn(&mut rustscape::session::Simulation) -> rustscape::session::Outcome<T> + core::marker::Sync) -> rustscape::session::Outcome<alloc::vec::Vec<rustscape::session::Sample<T>>>
+pub fn rustscape::session::Simulation::time(&self) -> f64
+pub fn rustscape::session::Simulation::trim(&self, &rustscape_solve::trim::Trim) -> rustscape::session::Outcome<rustscape::session::OperatingPoint>
+pub fn rustscape::session::Simulation::value(&self, &str, core::option::Option<&str>) -> rustscape::session::Outcome<f64>
+pub fn rustscape::session::Simulation::warnings(&self) -> alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape::session::Snapshot::clone(&self) -> Self
+pub fn rustscape::session::Snapshot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::StateSpace::clone(&self) -> Self
+pub fn rustscape::session::StateSpace::eq(&self, &Self) -> bool
+pub fn rustscape::session::StateSpace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape::session::SweepOptions::clone(&self) -> Self
+pub fn rustscape::session::SweepOptions::default() -> Self
+pub fn rustscape::session::fit(&[(&rustscape::session::Simulation, alloc::vec::Vec<rustscape_analysis::fit::Measurement>)], &[rustscape_analysis::fit::Unknown], &rustscape_analysis::fit::FitOptions) -> rustscape::session::Outcome<rustscape::session::Fit>
+pub fn rustscape::session::input_derivative(&str) -> rustscape::session::Outcome<rustscape_compile::scalar::InputDerivative>
+pub fn rustscape::session::method(&str) -> rustscape::session::Outcome<rustscape_solve::simulator::Method>
+pub fn rustscape::session::readable(&rustscape_ir::diagnostic::Diagnostic) -> alloc::string::String
+pub fn rustscape::session::seconds(&str) -> rustscape::session::Outcome<f64>
+pub fn rustscape::session::severity(&rustscape_ir::diagnostic::Diagnostic) -> &'static str
+pub mod rustscape
+pub mod rustscape::session
+pub rustscape::session::Channel::name: alloc::string::String
+pub rustscape::session::Channel::si_unit: alloc::string::String
+pub rustscape::session::Channel::unit: alloc::string::String
+pub rustscape::session::CompileOptions::adjustable: alloc::vec::Vec<alloc::string::String>
+pub rustscape::session::CompileOptions::input_derivatives: alloc::vec::Vec<(alloc::string::String, rustscape_compile::scalar::InputDerivative)>
+pub rustscape::session::EquationCheck::component: alloc::string::String
+pub rustscape::session::EquationCheck::error: f64
+pub rustscape::session::EquationCheck::relative_error: f64
+pub rustscape::session::EquationCheck::satisfied: bool
+pub rustscape::session::EquationCheck::text: alloc::string::String
+pub rustscape::session::Estimate::deviation: core::option::Option<f64>
+pub rustscape::session::Estimate::interval: core::option::Option<(f64, f64)>
+pub rustscape::session::Estimate::is_at_bound: bool
+pub rustscape::session::Estimate::name: alloc::string::String
+pub rustscape::session::Estimate::unit: alloc::string::String
+pub rustscape::session::Estimate::value: f64
+pub rustscape::session::Fit::converged: bool
+pub rustscape::session::Fit::covariance: rustscape::session::Matrix
+pub rustscape::session::Fit::evaluations: usize
+pub rustscape::session::Fit::parameters: alloc::vec::Vec<rustscape::session::Estimate>
+pub rustscape::session::Fit::residuals: alloc::vec::Vec<rustscape_analysis::fit::Residual>
+pub rustscape::session::Fit::sum_of_squares: f64
+pub rustscape::session::Fit::warnings: alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub rustscape::session::Format::Arrow
+pub rustscape::session::Format::Csv
+pub rustscape::session::Format::Parquet
+pub rustscape::session::FrequencyResponse::frequencies: alloc::vec::Vec<f64>
+pub rustscape::session::FrequencyResponse::gain_db: alloc::vec::Vec<f64>
+pub rustscape::session::FrequencyResponse::imaginary: alloc::vec::Vec<f64>
+pub rustscape::session::FrequencyResponse::phase: alloc::vec::Vec<f64>
+pub rustscape::session::FrequencyResponse::real: alloc::vec::Vec<f64>
+pub rustscape::session::Matrix::columns: usize
+pub rustscape::session::Matrix::rows: usize
+pub rustscape::session::Matrix::values: alloc::vec::Vec<f64>
+pub rustscape::session::OperatingPoint::equations: alloc::vec::Vec<rustscape::session::EquationCheck>
+pub rustscape::session::OperatingPoint::rates: alloc::vec::Vec<rustscape::session::Quantity>
+pub rustscape::session::OperatingPoint::satisfied: bool
+pub rustscape::session::OperatingPoint::simulation: rustscape::session::Simulation
+pub rustscape::session::Options::atol: f64
+pub rustscape::session::Options::conserve_impulses: bool
+pub rustscape::session::Options::energy: bool
+pub rustscape::session::Options::events: bool
+pub rustscape::session::Options::interval: core::option::Option<f64>
+pub rustscape::session::Options::max_step: core::option::Option<f64>
+pub rustscape::session::Options::memory_limit: core::option::Option<usize>
+pub rustscape::session::Options::method: rustscape_solve::simulator::Method
+pub rustscape::session::Options::record: alloc::vec::Vec<alloc::string::String>
+pub rustscape::session::Options::rtol: f64
+pub rustscape::session::Options::stop: f64
+pub rustscape::session::Options::without: alloc::vec::Vec<alloc::string::String>
+pub rustscape::session::Quantity::name: alloc::string::String
+pub rustscape::session::Quantity::unit: alloc::string::String
+pub rustscape::session::Quantity::value: f64
+pub rustscape::session::RunEnd::outputs: alloc::vec::Vec<f64>
+pub rustscape::session::RunEnd::results: core::option::Option<rustscape::session::Results>
+pub rustscape::session::Sample::index: usize
+pub rustscape::session::Sample::outcome: rustscape::session::SampleOutcome<T>
+pub rustscape::session::Sample::values: alloc::vec::Vec<(alloc::string::String, f64)>
+pub rustscape::session::SampleOutcome::Cancelled
+pub rustscape::session::SampleOutcome::Done(T)
+pub rustscape::session::SampleOutcome::Failed(rustscape::session::Error)
+pub rustscape::session::Sensitivities::outputs: alloc::vec::Vec<rustscape::session::Channel>
+pub rustscape::session::Sensitivities::parameters: alloc::vec::Vec<rustscape::session::Channel>
+pub rustscape::session::Sensitivities::slopes: alloc::vec::Vec<rustscape::session::Matrix>
+pub rustscape::session::Sensitivities::times: alloc::vec::Vec<f64>
+pub rustscape::session::Sensitivities::values: rustscape::session::Matrix
+pub rustscape::session::Sensitivities::warnings: alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub rustscape::session::Signature::arguments: alloc::vec::Vec<alloc::string::String>
+pub rustscape::session::Signature::name: alloc::string::String
+pub rustscape::session::Signature::result: alloc::string::String
+pub rustscape::session::StateSpace::a: rustscape::session::Matrix
+pub rustscape::session::StateSpace::b: rustscape::session::Matrix
+pub rustscape::session::StateSpace::c: rustscape::session::Matrix
+pub rustscape::session::StateSpace::d: rustscape::session::Matrix
+pub rustscape::session::StateSpace::inputs: alloc::vec::Vec<rustscape::session::Channel>
+pub rustscape::session::StateSpace::outputs: alloc::vec::Vec<rustscape::session::Channel>
+pub rustscape::session::StateSpace::states: alloc::vec::Vec<rustscape::session::Channel>
+pub rustscape::session::SweepOptions::keep: bool
+pub rustscape::session::SweepOptions::progress: core::option::Option<rustscape_analysis::sweep::Progress>
+pub rustscape::session::SweepOptions::stop: rustscape_analysis::sweep::Stop
+pub rustscape::session::SweepOptions::threads: usize
+pub struct rustscape::session::CompileOptions
+pub struct rustscape::session::CompiledModel(_)
+pub struct rustscape::session::Error
+pub struct rustscape::session::HostFunction(_)
+pub struct rustscape::session::InputFunction
+pub struct rustscape::session::Linear
+pub struct rustscape::session::Matrix
+pub struct rustscape::session::Model
+pub struct rustscape::session::Options
+pub struct rustscape::session::Project
+pub struct rustscape::session::Results(_)
+pub struct rustscape::session::Simulation
+pub struct rustscape::session::Snapshot
+pub struct rustscape::session::SweepOptions
+pub type rustscape::session::Outcome<T> = core::result::Result<T, rustscape::session::Error>
+pub use rustscape::<<rustscape_ir::*>>
+pub use rustscape::analysis
+pub use rustscape::compiler
+pub use rustscape::language
+pub use rustscape::results
+pub use rustscape::solver
+pub use rustscape::units

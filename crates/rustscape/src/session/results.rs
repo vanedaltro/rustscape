@@ -19,6 +19,7 @@ pub struct Results(pub(super) Arc<Recorded>);
 
 /// A file format for results.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Format {
     /// Text with comma-separated values.
     Csv,

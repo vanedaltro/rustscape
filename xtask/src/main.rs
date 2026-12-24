@@ -1,5 +1,6 @@
 //! Development checks. Run `cargo xtask check` before opening a pull request.
 
+mod api;
 mod declaration;
 mod provenance;
 mod scenario;
@@ -14,13 +15,14 @@ struct Gate {
     run: fn() -> Result<(), String>,
 }
 
-const GATES: [Gate; 9] = [
+const GATES: [Gate; 10] = [
     Gate { name: "fmt", summary: "formatting", run: || cargo(&["fmt", "--all", "--check"]) },
     Gate { name: "clippy", summary: "lints, with warnings as errors", run: clippy },
     Gate { name: "doc", summary: "documentation, with warnings as errors", run: doc },
     Gate { name: "test", summary: "unit and integration tests", run: test },
     Gate { name: "conformance", summary: "reference cases", run: conformance },
     Gate { name: "library", summary: "reference pages of the library", run: || library("check") },
+    Gate { name: "api", summary: "public interface against the last release", run: api::check },
     Gate { name: "provenance", summary: "files that may not be included", run: provenance::check },
     Gate { name: "deny", summary: "dependency licences and advisories", run: deny },
     Gate { name: "openspec", summary: "specification files", run: openspec },
@@ -38,6 +40,7 @@ fn main() -> ExitCode {
         ["check"] => run(&GATES.iter().collect::<Vec<_>>()),
         ["declaration"] => finish("declaration", declaration::check()),
         ["library", "update"] => finish("library", library("update")),
+        ["api", "release"] => finish("api", api::release()),
         ["scenario", files @ ..] => finish("scenario", scenario::compare(files)),
         [name] if GATES.iter().any(|gate| gate.name == *name) => {
             run(&GATES.iter().filter(|gate| gate.name == *name).collect::<Vec<_>>())
@@ -48,6 +51,7 @@ fn main() -> ExitCode {
                 eprintln!("  {:<13} {}", gate.name, gate.summary);
             }
             eprintln!("  declaration   pull request text in PR_BODY (used by CI)");
+            eprintln!("  api release   make the present interface that of a release");
             eprintln!("  library update   write the reference pages again");
             eprintln!("  scenario [FILE ...]   compare what several languages computed");
             ExitCode::from(2)

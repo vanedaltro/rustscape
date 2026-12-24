@@ -10,7 +10,7 @@
 
 A path is a model file or a directory. A directory is the root of the names in it: with `rustscape run models pumps.gear`, the model is in `models/pumps/gear.scape`. Definitions elsewhere are found with `--library DIRECTORY`.
 
-The command never uses the network.
+The command never uses the network. Programs can do the same with the same options from [several languages](bindings.md).
 
 ## Exit codes
 

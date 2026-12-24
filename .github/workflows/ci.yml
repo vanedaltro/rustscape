@@ -64,6 +64,17 @@ jobs:
           rustup default "$version"
       - run: cargo test --workspace --locked
 
+  api:
+    name: public interface
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # The versions are those in xtask/src/api.rs.
+      - run: rustup toolchain install nightly-2026-12-06 --profile minimal
+      - run: cargo install --locked cargo-public-api@0.53.0
+      - run: cargo xtask api
+
   deny:
     name: dependency licences
     runs-on: ubuntu-24.04

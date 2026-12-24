@@ -7,8 +7,8 @@ the last bit. `boiler.scape` and `wrong.scape` are the models. The Rust version 
 
 ```sh
 just scenario                  # writes target/scenario/rust.txt
-cargo xtask scenario           # compares all files in target/scenario
-cargo xtask scenario A B ...   # compares the named files with the first of them
+just scenario-compare          # compares all files in target/scenario
+just scenario-compare A B ...  # compares the named files with the first of them
 ```
 
 The comparison names the first difference, with its section, column, row and
@@ -39,7 +39,7 @@ end
 A NUMBER is the 64-bit IEEE 754 value as 16 lowercase hexadecimal digits, the
 sign and exponent first: 1.0 is `3ff0000000000000`. In C, copy the `double` into
 a `uint64_t` and print it with `%016" PRIx64`; in Python use
-`struct.pack(">d", x).hex()`; in Lua 5.3 and later
+`struct.pack(">d", x).hex()`; in Lua 5.3 and later (LuaJIT needs its `ffi`)
 `string.format("%016x", (string.unpack("<i8", string.pack("<d", x))))`.
 
 ## Preparation

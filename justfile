@@ -15,6 +15,8 @@ default:
 setup:
     rustup component add clippy rustfmt
     cargo install --locked cargo-deny
+    rustup toolchain install nightly-2026-12-06 --profile minimal
+    cargo install --locked cargo-public-api@0.53.0
     npm install -g @fission-ai/openspec@2.0.0
 
 # Compile everything in debug mode
@@ -93,6 +95,21 @@ conformance:
 [group('check')]
 library:
     cargo xtask library update
+
+# Compare the public interface with that of the last release
+[group('check')]
+api:
+    cargo xtask api
+
+# Compute the scenario that all languages share, into target/scenario
+[group('check')]
+scenario:
+    cargo run --quiet --locked --package rustscape --example scenario -- target/scenario/rust.txt
+
+# Compare the scenario files of all languages bit for bit
+[group('check')]
+scenario-compare *files:
+    cargo xtask scenario {{ files }}
 
 # Build the documentation and open it
 [group('check')]

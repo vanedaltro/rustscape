@@ -9,6 +9,7 @@ use super::{CompiledModel, Error, HostFunction, InputFunction, Options, Outcome,
 use crate::analysis::Experiment;
 use crate::results::{EnergyReport, Mark, Recording, Results as Recorded, Summary, summary};
 use crate::solver::{Cancel, Progress, Simulator, Snapshot as State, Start};
+use crate::units::Unit;
 use crate::{Diagnostic, HostError};
 
 type Messages<T> = Result<T, Vec<Diagnostic>>;
@@ -185,7 +186,7 @@ impl Simulation {
         unit: Option<&str>,
     ) -> Outcome<()> {
         self.check_input(name)?;
-        let own = self.model.known_unit(name)?;
+        let own = self.unit(name)?;
         let value = to_si(name, &own, value, unit)?;
         let rate = rate_to_si(name, &own, rate, unit)?;
         self.run.set_input_ramp(name, value, rate)?;
@@ -229,7 +230,7 @@ impl Simulation {
     /// function does not fit.
     pub fn set_input_function(&mut self, name: &str, function: InputFunction) -> Outcome<()> {
         self.check_input(name)?;
-        let own = self.model.known_unit(name)?;
+        let own = self.unit(name)?;
         let solver = function.for_solver(name, &own, self.options.stop)?;
         self.run.set_input_function(name, solver)?;
         self.supplied.inputs.insert(name.to_owned(), function);
@@ -351,21 +352,32 @@ impl Simulation {
     /// Fails if there is no such name, the unit does not fit, or the name is a
     /// variable and the run has not started.
     pub fn value(&self, name: &str, unit: Option<&str>) -> Outcome<f64> {
-        let own = self.model.known_unit(name)?;
         let given = || self.run.parameter(name).or_else(|| self.run.input(name));
-        let value = if self.is_started() && self.run.is_current() {
-            self.run.value(name).or_else(given)
-        } else if let Some(value) = given() {
-            self.run.check_host()?;
-            Some(value)
+        let computed = || self.run.value(name).filter(|_| self.is_started());
+        // After a change, only inputs and parameters have new values yet.
+        let value = if self.run.is_current() {
+            computed().or_else(given)
         } else {
-            self.run.value(name).filter(|_| self.is_started())
+            given().or_else(computed)
         };
+        self.run.check_host().map_err(|errors| self.explain(errors))?;
+        if let (Some(value), None) = (value, unit) {
+            return Ok(value);
+        }
+        let own = self.unit(name)?;
         let value = value.ok_or_else(|| {
             let text = format!("`{name}` has no value before the run starts");
             Diagnostic::error("not-started", text).help("start or advance the simulation first")
         })?;
         Ok(from_si(name, &own, value, unit)?)
+    }
+
+    /// Like [`CompiledModel::known_unit`], but finds variables at once.
+    fn unit(&self, name: &str) -> Result<Unit, Diagnostic> {
+        match self.run.symbol(name) {
+            Some(index) => Ok(self.model.unit_at(index)),
+            None => self.model.known_unit(name),
+        }
     }
 
     /// A handle that stops this simulation from another thread.

@@ -1,0 +1,480 @@
+impl core::clone::Clone for rustscape_analysis::Channel
+impl core::clone::Clone for rustscape_analysis::DelayedTerms
+impl core::clone::Clone for rustscape_analysis::Design
+impl core::clone::Clone for rustscape_analysis::Distribution
+impl core::clone::Clone for rustscape_analysis::Draws
+impl core::clone::Clone for rustscape_analysis::EquationReport
+impl core::clone::Clone for rustscape_analysis::Estimate
+impl core::clone::Clone for rustscape_analysis::Experiment
+impl core::clone::Clone for rustscape_analysis::Fit
+impl core::clone::Clone for rustscape_analysis::FitOptions
+impl core::clone::Clone for rustscape_analysis::FrequencyResponse
+impl core::clone::Clone for rustscape_analysis::Linear
+impl core::clone::Clone for rustscape_analysis::Matrix
+impl core::clone::Clone for rustscape_analysis::Measurement
+impl core::clone::Clone for rustscape_analysis::PointReport
+impl core::clone::Clone for rustscape_analysis::RateReport
+impl core::clone::Clone for rustscape_analysis::Residual
+impl core::clone::Clone for rustscape_analysis::Sensitivities
+impl core::clone::Clone for rustscape_analysis::SparseMatrix
+impl core::clone::Clone for rustscape_analysis::StateSpace
+impl core::clone::Clone for rustscape_analysis::Stop
+impl core::clone::Clone for rustscape_analysis::SweepOptions
+impl core::clone::Clone for rustscape_analysis::Trial
+impl core::clone::Clone for rustscape_analysis::Unknown
+impl core::cmp::PartialEq for rustscape_analysis::Channel
+impl core::cmp::PartialEq for rustscape_analysis::DelayedTerms
+impl core::cmp::PartialEq for rustscape_analysis::Design
+impl core::cmp::PartialEq for rustscape_analysis::Distribution
+impl core::cmp::PartialEq for rustscape_analysis::EquationReport
+impl core::cmp::PartialEq for rustscape_analysis::Estimate
+impl core::cmp::PartialEq for rustscape_analysis::Fit
+impl core::cmp::PartialEq for rustscape_analysis::FitOptions
+impl core::cmp::PartialEq for rustscape_analysis::FrequencyResponse
+impl core::cmp::PartialEq for rustscape_analysis::Matrix
+impl core::cmp::PartialEq for rustscape_analysis::Measurement
+impl core::cmp::PartialEq for rustscape_analysis::PointReport
+impl core::cmp::PartialEq for rustscape_analysis::RateReport
+impl core::cmp::PartialEq for rustscape_analysis::Residual
+impl core::cmp::PartialEq for rustscape_analysis::Sensitivities
+impl core::cmp::PartialEq for rustscape_analysis::SparseMatrix
+impl core::cmp::PartialEq for rustscape_analysis::StateSpace
+impl core::cmp::PartialEq for rustscape_analysis::Unknown
+impl core::default::Default for rustscape_analysis::FitOptions
+impl core::default::Default for rustscape_analysis::Matrix
+impl core::default::Default for rustscape_analysis::SparseMatrix
+impl core::default::Default for rustscape_analysis::Stop
+impl core::default::Default for rustscape_analysis::SweepOptions
+impl core::fmt::Debug for rustscape_analysis::Channel
+impl core::fmt::Debug for rustscape_analysis::DelayedTerms
+impl core::fmt::Debug for rustscape_analysis::Design
+impl core::fmt::Debug for rustscape_analysis::Distribution
+impl core::fmt::Debug for rustscape_analysis::Draws
+impl core::fmt::Debug for rustscape_analysis::EquationReport
+impl core::fmt::Debug for rustscape_analysis::Estimate
+impl core::fmt::Debug for rustscape_analysis::Fit
+impl core::fmt::Debug for rustscape_analysis::FitOptions
+impl core::fmt::Debug for rustscape_analysis::FrequencyResponse
+impl core::fmt::Debug for rustscape_analysis::Linear
+impl core::fmt::Debug for rustscape_analysis::Matrix
+impl core::fmt::Debug for rustscape_analysis::Measurement
+impl core::fmt::Debug for rustscape_analysis::PointReport
+impl core::fmt::Debug for rustscape_analysis::RateReport
+impl core::fmt::Debug for rustscape_analysis::Residual
+impl core::fmt::Debug for rustscape_analysis::Sensitivities
+impl core::fmt::Debug for rustscape_analysis::SparseMatrix
+impl core::fmt::Debug for rustscape_analysis::StateSpace
+impl core::fmt::Debug for rustscape_analysis::Stop
+impl core::fmt::Debug for rustscape_analysis::Unknown
+impl core::fmt::Display for rustscape_analysis::Fit
+impl core::fmt::Display for rustscape_analysis::Matrix
+impl core::fmt::Display for rustscape_analysis::PointReport
+impl core::marker::Copy for rustscape_analysis::Distribution
+impl core::marker::Copy for rustscape_analysis::FitOptions
+impl core::marker::Send for rustscape_analysis::Channel
+impl core::marker::Send for rustscape_analysis::DelayedTerms
+impl core::marker::Send for rustscape_analysis::Design
+impl core::marker::Send for rustscape_analysis::Distribution
+impl core::marker::Send for rustscape_analysis::Draws
+impl core::marker::Send for rustscape_analysis::EquationReport
+impl core::marker::Send for rustscape_analysis::Estimate
+impl core::marker::Send for rustscape_analysis::Experiment
+impl core::marker::Send for rustscape_analysis::Fit
+impl core::marker::Send for rustscape_analysis::FitOptions
+impl core::marker::Send for rustscape_analysis::FrequencyResponse
+impl core::marker::Send for rustscape_analysis::Linear
+impl core::marker::Send for rustscape_analysis::Matrix
+impl core::marker::Send for rustscape_analysis::Measurement
+impl core::marker::Send for rustscape_analysis::OperatingPoint
+impl core::marker::Send for rustscape_analysis::PointReport
+impl core::marker::Send for rustscape_analysis::RateReport
+impl core::marker::Send for rustscape_analysis::Residual
+impl core::marker::Send for rustscape_analysis::Sensitivities
+impl core::marker::Send for rustscape_analysis::SparseMatrix
+impl core::marker::Send for rustscape_analysis::StateSpace
+impl core::marker::Send for rustscape_analysis::Stop
+impl core::marker::Send for rustscape_analysis::SweepOptions
+impl core::marker::Send for rustscape_analysis::Trial
+impl core::marker::Send for rustscape_analysis::Unknown
+impl core::marker::Sync for rustscape_analysis::Channel
+impl core::marker::Sync for rustscape_analysis::DelayedTerms
+impl core::marker::Sync for rustscape_analysis::Design
+impl core::marker::Sync for rustscape_analysis::Distribution
+impl core::marker::Sync for rustscape_analysis::Draws
+impl core::marker::Sync for rustscape_analysis::EquationReport
+impl core::marker::Sync for rustscape_analysis::Estimate
+impl core::marker::Sync for rustscape_analysis::Experiment
+impl core::marker::Sync for rustscape_analysis::Fit
+impl core::marker::Sync for rustscape_analysis::FitOptions
+impl core::marker::Sync for rustscape_analysis::FrequencyResponse
+impl core::marker::Sync for rustscape_analysis::Linear
+impl core::marker::Sync for rustscape_analysis::Matrix
+impl core::marker::Sync for rustscape_analysis::Measurement
+impl core::marker::Sync for rustscape_analysis::PointReport
+impl core::marker::Sync for rustscape_analysis::RateReport
+impl core::marker::Sync for rustscape_analysis::Residual
+impl core::marker::Sync for rustscape_analysis::Sensitivities
+impl core::marker::Sync for rustscape_analysis::SparseMatrix
+impl core::marker::Sync for rustscape_analysis::StateSpace
+impl core::marker::Sync for rustscape_analysis::Stop
+impl core::marker::Sync for rustscape_analysis::SweepOptions
+impl core::marker::Sync for rustscape_analysis::Trial
+impl core::marker::Sync for rustscape_analysis::Unknown
+impl core::ops::index::Index<(usize, usize)> for rustscape_analysis::Matrix
+impl core::ops::index::IndexMut<(usize, usize)> for rustscape_analysis::Matrix
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Channel
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::DelayedTerms
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Design
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Distribution
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Draws
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::EquationReport
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Estimate
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Fit
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::FitOptions
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::FrequencyResponse
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Linear
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Matrix
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Measurement
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::PointReport
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::RateReport
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Residual
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Sensitivities
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::SparseMatrix
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::StateSpace
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Stop
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Unknown
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Channel
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::DelayedTerms
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Design
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Distribution
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Draws
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::EquationReport
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Estimate
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Fit
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::FitOptions
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::FrequencyResponse
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Linear
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Matrix
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Measurement
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::PointReport
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::RateReport
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Residual
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Sensitivities
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::SparseMatrix
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::StateSpace
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Stop
+impl core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Unknown
+impl rustscape_analysis::Design
+impl rustscape_analysis::Distribution
+impl rustscape_analysis::Draws
+impl rustscape_analysis::Experiment
+impl rustscape_analysis::Fit
+impl rustscape_analysis::FrequencyResponse
+impl rustscape_analysis::Linear
+impl rustscape_analysis::Matrix
+impl rustscape_analysis::Measurement
+impl rustscape_analysis::OperatingPoint
+impl rustscape_analysis::PointReport
+impl rustscape_analysis::Sensitivities
+impl rustscape_analysis::SparseMatrix
+impl rustscape_analysis::Stop
+impl rustscape_analysis::Unknown
+impl<T: core::clone::Clone> core::clone::Clone for rustscape_analysis::Completion<T>
+impl<T: core::clone::Clone> core::clone::Clone for rustscape_analysis::Sample<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for rustscape_analysis::Completion<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for rustscape_analysis::Sample<T>
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for rustscape_analysis::Completion<T>
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for rustscape_analysis::Sample<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for rustscape_analysis::Completion<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for rustscape_analysis::Sample<T>
+impl<T> core::fmt::Display for rustscape_analysis::Sample<T>
+impl<T> core::marker::Forget for rustscape_analysis::Completion<T>
+impl<T> core::marker::Forget for rustscape_analysis::Sample<T>
+impl<T> core::marker::Freeze for rustscape_analysis::Completion<T> where T: core::marker::Freeze
+impl<T> core::marker::Freeze for rustscape_analysis::Sample<T> where T: core::marker::Freeze
+impl<T> core::marker::Move for rustscape_analysis::Completion<T>
+impl<T> core::marker::Move for rustscape_analysis::Sample<T>
+impl<T> core::marker::Send for rustscape_analysis::Completion<T> where T: core::marker::Send
+impl<T> core::marker::Send for rustscape_analysis::Sample<T> where T: core::marker::Send
+impl<T> core::marker::Sync for rustscape_analysis::Completion<T> where T: core::marker::Sync
+impl<T> core::marker::Sync for rustscape_analysis::Sample<T> where T: core::marker::Sync
+impl<T> core::marker::Unpin for rustscape_analysis::Completion<T> where T: core::marker::Unpin
+impl<T> core::marker::Unpin for rustscape_analysis::Sample<T> where T: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for rustscape_analysis::Completion<T> where T: core::marker::UnsafeUnpin
+impl<T> core::marker::UnsafeUnpin for rustscape_analysis::Sample<T> where T: core::marker::UnsafeUnpin
+impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Completion<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape_analysis::Sample<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Completion<T> where T: core::panic::unwind_safe::UnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for rustscape_analysis::Sample<T> where T: core::panic::unwind_safe::UnwindSafe
+impl<T> rustscape_analysis::Sample<T>
+pub const rustscape_analysis::MOST_STATES: usize
+pub const rustscape_analysis::MOST_THREADS: usize
+pub enum rustscape_analysis::Completion<T>
+pub fn rustscape_analysis::Channel::clone(&self) -> Self
+pub fn rustscape_analysis::Channel::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Channel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Completion<T>::clone(&self) -> Self
+pub fn rustscape_analysis::Completion<T>::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Completion<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::DelayedTerms::clone(&self) -> Self
+pub fn rustscape_analysis::DelayedTerms::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::DelayedTerms::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Design::clone(&self) -> Self
+pub fn rustscape_analysis::Design::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Design::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Design::grid(&[(&str, &[f64])]) -> Self
+pub fn rustscape_analysis::Design::is_empty(&self) -> bool
+pub fn rustscape_analysis::Design::len(&self) -> usize
+pub fn rustscape_analysis::Design::list(&[&str], alloc::vec::Vec<alloc::vec::Vec<f64>>) -> Self
+pub fn rustscape_analysis::Design::names(&self) -> &[alloc::string::String]
+pub fn rustscape_analysis::Design::random(u64, usize, &[(&str, rustscape_analysis::Distribution)]) -> Self
+pub fn rustscape_analysis::Design::sample(&self, usize) -> core::option::Option<alloc::vec::Vec<f64>>
+pub fn rustscape_analysis::Distribution::clone(&self) -> Self
+pub fn rustscape_analysis::Distribution::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Distribution::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Distribution::log_normal(f64, f64) -> Self
+pub fn rustscape_analysis::Distribution::normal(f64, f64) -> Self
+pub fn rustscape_analysis::Distribution::uniform(f64, f64) -> Self
+pub fn rustscape_analysis::Distribution::within(self, f64, f64) -> Self
+pub fn rustscape_analysis::Draws::bits(&mut self) -> u64
+pub fn rustscape_analysis::Draws::clone(&self) -> Self
+pub fn rustscape_analysis::Draws::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Draws::new(u64, u64) -> Self
+pub fn rustscape_analysis::Draws::number(&mut self) -> f64
+pub fn rustscape_analysis::Draws::value(&mut self, &rustscape_analysis::Distribution) -> f64
+pub fn rustscape_analysis::EquationReport::clone(&self) -> Self
+pub fn rustscape_analysis::EquationReport::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::EquationReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Estimate::clone(&self) -> Self
+pub fn rustscape_analysis::Estimate::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Estimate::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Experiment::clone(&self) -> Self
+pub fn rustscape_analysis::Experiment::from_start(self, rustscape_solve::start::Start) -> Self
+pub fn rustscape_analysis::Experiment::new(alloc::rcs::arc::Arc<rustscape_compile::compiled::CompiledModel>) -> Self
+pub fn rustscape_analysis::Experiment::simulator(&self) -> rustscape_analysis::Outcome<rustscape_solve::simulator::Simulator>
+pub fn rustscape_analysis::Experiment::until(self, f64) -> Self
+pub fn rustscape_analysis::Experiment::with(self, &str, f64) -> Self
+pub fn rustscape_analysis::Experiment::with_hosts(self, rustscape_solve::host::HostFunctions) -> Self
+pub fn rustscape_analysis::Experiment::with_input(self, &str, rustscape_solve::host::InputFunction) -> Self
+pub fn rustscape_analysis::Experiment::with_settings(self, rustscape_solve::simulator::Settings) -> Self
+pub fn rustscape_analysis::Fit::clone(&self) -> Self
+pub fn rustscape_analysis::Fit::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Fit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Fit::value(&self, &str) -> core::option::Option<f64>
+pub fn rustscape_analysis::FitOptions::clone(&self) -> Self
+pub fn rustscape_analysis::FitOptions::default() -> Self
+pub fn rustscape_analysis::FitOptions::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::FitOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::FrequencyResponse::clone(&self) -> Self
+pub fn rustscape_analysis::FrequencyResponse::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::FrequencyResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::FrequencyResponse::gain(&self, usize, usize) -> alloc::vec::Vec<f64>
+pub fn rustscape_analysis::FrequencyResponse::gain_db(&self, usize, usize) -> alloc::vec::Vec<f64>
+pub fn rustscape_analysis::FrequencyResponse::phase(&self, usize, usize) -> alloc::vec::Vec<f64>
+pub fn rustscape_analysis::FrequencyResponse::values(&self, usize, usize) -> alloc::vec::Vec<rustscape_solve::complex::Complex>
+pub fn rustscape_analysis::Linear::clone(&self) -> Self
+pub fn rustscape_analysis::Linear::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Linear::frequency_response(&self, &[f64]) -> rustscape_analysis::Outcome<rustscape_analysis::FrequencyResponse>
+pub fn rustscape_analysis::Linear::poles(&self) -> rustscape_analysis::Outcome<alloc::vec::Vec<rustscape_solve::complex::Complex>>
+pub fn rustscape_analysis::Linear::state_space(&self) -> rustscape_analysis::Outcome<rustscape_analysis::StateSpace>
+pub fn rustscape_analysis::Linear::states(&self) -> rustscape_analysis::Outcome<&[rustscape_analysis::Channel]>
+pub fn rustscape_analysis::Linear::transfer(&self, rustscape_solve::complex::Complex) -> rustscape_analysis::Outcome<alloc::vec::Vec<rustscape_solve::complex::Complex>>
+pub fn rustscape_analysis::Linear::zeros(&self, usize, usize) -> rustscape_analysis::Outcome<alloc::vec::Vec<rustscape_solve::complex::Complex>>
+pub fn rustscape_analysis::Matrix::clone(&self) -> Self
+pub fn rustscape_analysis::Matrix::columns(&self) -> usize
+pub fn rustscape_analysis::Matrix::default() -> Self
+pub fn rustscape_analysis::Matrix::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Matrix::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Matrix::get(&self, usize, usize) -> core::option::Option<f64>
+pub fn rustscape_analysis::Matrix::index(&self, (usize, usize)) -> &f64
+pub fn rustscape_analysis::Matrix::index_mut(&mut self, (usize, usize)) -> &mut f64
+pub fn rustscape_analysis::Matrix::row(&self, usize) -> &[f64]
+pub fn rustscape_analysis::Matrix::rows(&self) -> usize
+pub fn rustscape_analysis::Matrix::zeros(usize, usize) -> Self
+pub fn rustscape_analysis::Measurement::clone(&self) -> Self
+pub fn rustscape_analysis::Measurement::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Measurement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Measurement::new(&str, alloc::vec::Vec<(f64, f64)>) -> Self
+pub fn rustscape_analysis::Measurement::with_deviation(self, f64) -> Self
+pub fn rustscape_analysis::OperatingPoint::value(&self, &str) -> core::option::Option<f64>
+pub fn rustscape_analysis::PointReport::clone(&self) -> Self
+pub fn rustscape_analysis::PointReport::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::PointReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::PointReport::is_satisfied(&self) -> bool
+pub fn rustscape_analysis::PointReport::worst(&self) -> core::option::Option<&rustscape_analysis::EquationReport>
+pub fn rustscape_analysis::RateReport::clone(&self) -> Self
+pub fn rustscape_analysis::RateReport::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::RateReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Residual::clone(&self) -> Self
+pub fn rustscape_analysis::Residual::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Residual::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Sample<T>::clone(&self) -> Self
+pub fn rustscape_analysis::Sample<T>::done(&self) -> core::option::Option<&T>
+pub fn rustscape_analysis::Sample<T>::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Sample<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Sensitivities::clone(&self) -> Self
+pub fn rustscape_analysis::Sensitivities::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Sensitivities::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Sensitivities::of(&self, &str, &str) -> alloc::vec::Vec<f64>
+pub fn rustscape_analysis::SparseMatrix::clone(&self) -> Self
+pub fn rustscape_analysis::SparseMatrix::default() -> Self
+pub fn rustscape_analysis::SparseMatrix::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::SparseMatrix::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::SparseMatrix::to_dense(&self) -> rustscape_analysis::Matrix
+pub fn rustscape_analysis::StateSpace::clone(&self) -> Self
+pub fn rustscape_analysis::StateSpace::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::StateSpace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Stop::clone(&self) -> Self
+pub fn rustscape_analysis::Stop::default() -> Self
+pub fn rustscape_analysis::Stop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Stop::is_stopped(&self) -> bool
+pub fn rustscape_analysis::Stop::stop(&self)
+pub fn rustscape_analysis::SweepOptions::clone(&self) -> Self
+pub fn rustscape_analysis::SweepOptions::default() -> Self
+pub fn rustscape_analysis::Trial::clone(&self) -> Self
+pub fn rustscape_analysis::Unknown::clone(&self) -> Self
+pub fn rustscape_analysis::Unknown::eq(&self, &Self) -> bool
+pub fn rustscape_analysis::Unknown::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_analysis::Unknown::from(self, f64) -> Self
+pub fn rustscape_analysis::Unknown::new(&str) -> Self
+pub fn rustscape_analysis::Unknown::within(self, f64, f64) -> Self
+pub fn rustscape_analysis::fit(&[rustscape_analysis::Trial], &[rustscape_analysis::Unknown], &rustscape_analysis::FitOptions) -> rustscape_analysis::Outcome<rustscape_analysis::Fit>
+pub fn rustscape_analysis::linearise(&rustscape_solve::simulator::Simulator, &[&str], &[&str]) -> rustscape_analysis::Outcome<rustscape_analysis::Linear>
+pub fn rustscape_analysis::logarithmic(f64, f64, u32) -> alloc::vec::Vec<f64>
+pub fn rustscape_analysis::operating_point(&rustscape_analysis::Experiment) -> rustscape_analysis::Outcome<rustscape_analysis::OperatingPoint>
+pub fn rustscape_analysis::report(&rustscape_solve::simulator::Simulator) -> rustscape_analysis::Outcome<rustscape_analysis::PointReport>
+pub fn rustscape_analysis::sensitivities(&rustscape_analysis::Experiment, &[&str], &[&str], &[f64]) -> rustscape_analysis::Outcome<rustscape_analysis::Sensitivities>
+pub fn rustscape_analysis::si_unit(&rustscape_units::unit::Unit, u32) -> rustscape_units::unit::Unit
+pub fn rustscape_analysis::sweep<T: core::marker::Send>(&rustscape_analysis::Experiment, &rustscape_analysis::Design, &rustscape_analysis::SweepOptions, impl core::ops::function::Fn(&rustscape_solve::simulator::Simulator) -> T + core::marker::Sync) -> rustscape_analysis::Outcome<alloc::vec::Vec<rustscape_analysis::Sample<T>>>
+pub fn rustscape_analysis::sweep_owned<T: core::marker::Send>(&rustscape_analysis::Experiment, &rustscape_analysis::Design, &rustscape_analysis::SweepOptions, impl core::ops::function::Fn(rustscape_solve::simulator::Simulator) -> rustscape_analysis::Outcome<T> + core::marker::Sync) -> rustscape_analysis::Outcome<alloc::vec::Vec<rustscape_analysis::Sample<T>>>
+pub fn rustscape_analysis::sweep_with<T: core::marker::Send>(&rustscape_analysis::Experiment, &rustscape_analysis::Design, &rustscape_analysis::SweepOptions, impl core::ops::function::Fn(&mut rustscape_solve::simulator::Simulator) -> rustscape_analysis::Outcome<T> + core::marker::Sync) -> rustscape_analysis::Outcome<alloc::vec::Vec<rustscape_analysis::Sample<T>>>
+pub fn rustscape_analysis::trim(&rustscape_analysis::Experiment, &rustscape_solve::trim::Trim) -> rustscape_analysis::Outcome<rustscape_analysis::OperatingPoint>
+pub mod rustscape_analysis
+pub rustscape_analysis::Channel::name: alloc::string::String
+pub rustscape_analysis::Channel::unit: rustscape_units::unit::Unit
+pub rustscape_analysis::Completion::Cancelled
+pub rustscape_analysis::Completion::Done(T)
+pub rustscape_analysis::Completion::Failed(alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>)
+pub rustscape_analysis::DelayedTerms::inputs: alloc::vec::Vec<(usize, f64)>
+pub rustscape_analysis::DelayedTerms::rates: alloc::vec::Vec<(usize, f64)>
+pub rustscape_analysis::DelayedTerms::row: usize
+pub rustscape_analysis::DelayedTerms::seconds: f64
+pub rustscape_analysis::DelayedTerms::variables: alloc::vec::Vec<(usize, f64)>
+pub rustscape_analysis::EquationReport::component: alloc::string::String
+pub rustscape_analysis::EquationReport::element: usize
+pub rustscape_analysis::EquationReport::error: f64
+pub rustscape_analysis::EquationReport::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_analysis::EquationReport::relative_error: f64
+pub rustscape_analysis::EquationReport::satisfied: bool
+pub rustscape_analysis::EquationReport::text: alloc::string::String
+pub rustscape_analysis::Estimate::deviation: core::option::Option<f64>
+pub rustscape_analysis::Estimate::interval: core::option::Option<(f64, f64)>
+pub rustscape_analysis::Estimate::is_at_bound: bool
+pub rustscape_analysis::Estimate::name: alloc::string::String
+pub rustscape_analysis::Estimate::unit: rustscape_units::unit::Unit
+pub rustscape_analysis::Estimate::value: f64
+pub rustscape_analysis::Experiment::hosts: core::option::Option<rustscape_solve::host::HostFunctions>
+pub rustscape_analysis::Experiment::inputs: alloc::vec::Vec<(alloc::string::String, rustscape_solve::host::InputFunction)>
+pub rustscape_analysis::Experiment::model: alloc::rcs::arc::Arc<rustscape_compile::compiled::CompiledModel>
+pub rustscape_analysis::Experiment::settings: rustscape_solve::simulator::Settings
+pub rustscape_analysis::Experiment::start: rustscape_solve::start::Start
+pub rustscape_analysis::Experiment::stop: f64
+pub rustscape_analysis::Experiment::values: alloc::vec::Vec<(alloc::string::String, f64)>
+pub rustscape_analysis::Fit::converged: bool
+pub rustscape_analysis::Fit::covariance: rustscape_analysis::Matrix
+pub rustscape_analysis::Fit::evaluations: usize
+pub rustscape_analysis::Fit::parameters: alloc::vec::Vec<rustscape_analysis::Estimate>
+pub rustscape_analysis::Fit::residuals: alloc::vec::Vec<rustscape_analysis::Residual>
+pub rustscape_analysis::Fit::sum_of_squares: f64
+pub rustscape_analysis::Fit::warnings: alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub rustscape_analysis::FitOptions::confidence: f64
+pub rustscape_analysis::FitOptions::evaluations: usize
+pub rustscape_analysis::FitOptions::tolerance: f64
+pub rustscape_analysis::FrequencyResponse::frequencies: alloc::vec::Vec<f64>
+pub rustscape_analysis::FrequencyResponse::inputs: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::FrequencyResponse::outputs: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::Linear::a: rustscape_analysis::SparseMatrix
+pub rustscape_analysis::Linear::b: rustscape_analysis::SparseMatrix
+pub rustscape_analysis::Linear::c: rustscape_analysis::SparseMatrix
+pub rustscape_analysis::Linear::d: rustscape_analysis::SparseMatrix
+pub rustscape_analysis::Linear::delays: alloc::vec::Vec<rustscape_analysis::DelayedTerms>
+pub rustscape_analysis::Linear::e: rustscape_analysis::SparseMatrix
+pub rustscape_analysis::Linear::inputs: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::Linear::outputs: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::Linear::variables: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::Linear::warnings: alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub rustscape_analysis::Measurement::deviation: core::option::Option<f64>
+pub rustscape_analysis::Measurement::output: alloc::string::String
+pub rustscape_analysis::Measurement::points: alloc::vec::Vec<(f64, f64)>
+pub rustscape_analysis::OperatingPoint::report: rustscape_analysis::PointReport
+pub rustscape_analysis::OperatingPoint::run: rustscape_solve::simulator::Simulator
+pub rustscape_analysis::PointReport::equations: alloc::vec::Vec<rustscape_analysis::EquationReport>
+pub rustscape_analysis::PointReport::rates: alloc::vec::Vec<rustscape_analysis::RateReport>
+pub rustscape_analysis::RateReport::name: alloc::string::String
+pub rustscape_analysis::RateReport::rate: f64
+pub rustscape_analysis::RateReport::unit: rustscape_units::unit::Unit
+pub rustscape_analysis::Residual::computed: f64
+pub rustscape_analysis::Residual::measured: f64
+pub rustscape_analysis::Residual::measurement: usize
+pub rustscape_analysis::Residual::time: f64
+pub rustscape_analysis::Residual::trial: usize
+pub rustscape_analysis::Sample::index: usize
+pub rustscape_analysis::Sample::result: rustscape_analysis::Completion<T>
+pub rustscape_analysis::Sample::values: alloc::vec::Vec<(alloc::string::String, f64)>
+pub rustscape_analysis::Sensitivities::outputs: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::Sensitivities::parameters: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::Sensitivities::slopes: alloc::vec::Vec<rustscape_analysis::Matrix>
+pub rustscape_analysis::Sensitivities::times: alloc::vec::Vec<f64>
+pub rustscape_analysis::Sensitivities::values: alloc::vec::Vec<alloc::vec::Vec<f64>>
+pub rustscape_analysis::Sensitivities::warnings: alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub rustscape_analysis::SparseMatrix::columns: usize
+pub rustscape_analysis::SparseMatrix::entries: alloc::vec::Vec<(usize, usize, f64)>
+pub rustscape_analysis::SparseMatrix::rows: usize
+pub rustscape_analysis::StateSpace::a: rustscape_analysis::Matrix
+pub rustscape_analysis::StateSpace::b: rustscape_analysis::Matrix
+pub rustscape_analysis::StateSpace::c: rustscape_analysis::Matrix
+pub rustscape_analysis::StateSpace::d: rustscape_analysis::Matrix
+pub rustscape_analysis::StateSpace::inputs: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::StateSpace::notes: alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub rustscape_analysis::StateSpace::outputs: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::StateSpace::states: alloc::vec::Vec<rustscape_analysis::Channel>
+pub rustscape_analysis::SweepOptions::progress: core::option::Option<rustscape_analysis::Progress>
+pub rustscape_analysis::SweepOptions::stop: rustscape_analysis::Stop
+pub rustscape_analysis::SweepOptions::threads: usize
+pub rustscape_analysis::Trial::experiment: rustscape_analysis::Experiment
+pub rustscape_analysis::Trial::measurements: alloc::vec::Vec<rustscape_analysis::Measurement>
+pub rustscape_analysis::Unknown::bounds: (f64, f64)
+pub rustscape_analysis::Unknown::guess: core::option::Option<f64>
+pub rustscape_analysis::Unknown::name: alloc::string::String
+pub struct rustscape_analysis::Channel
+pub struct rustscape_analysis::DelayedTerms
+pub struct rustscape_analysis::Design
+pub struct rustscape_analysis::Distribution
+pub struct rustscape_analysis::Draws
+pub struct rustscape_analysis::EquationReport
+pub struct rustscape_analysis::Estimate
+pub struct rustscape_analysis::Experiment
+pub struct rustscape_analysis::Fit
+pub struct rustscape_analysis::FitOptions
+pub struct rustscape_analysis::FrequencyResponse
+pub struct rustscape_analysis::Linear
+pub struct rustscape_analysis::Matrix
+pub struct rustscape_analysis::Measurement
+pub struct rustscape_analysis::OperatingPoint
+pub struct rustscape_analysis::PointReport
+pub struct rustscape_analysis::RateReport
+pub struct rustscape_analysis::Residual
+pub struct rustscape_analysis::Sample<T>
+pub struct rustscape_analysis::Sensitivities
+pub struct rustscape_analysis::SparseMatrix
+pub struct rustscape_analysis::StateSpace
+pub struct rustscape_analysis::Stop(_)
+pub struct rustscape_analysis::SweepOptions
+pub struct rustscape_analysis::Trial
+pub struct rustscape_analysis::Unknown
+pub type rustscape_analysis::Matrix::Output = f64
+pub type rustscape_analysis::Outcome<T> = core::result::Result<T, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub type rustscape_analysis::Progress = alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(usize, usize) + core::marker::Send + core::marker::Sync)>
+pub use rustscape_analysis::Complex
+pub use rustscape_analysis::Free
+pub use rustscape_analysis::Trim

@@ -10,6 +10,7 @@ use crate::solver::{Progress as Ended, Start};
 
 /// How well one equation is satisfied at a point.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct EquationCheck {
     /// The component that the equation belongs to.
     pub component: String,
@@ -25,6 +26,7 @@ pub struct EquationCheck {
 
 /// A name with a value in its SI unit.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Quantity {
     /// The name.
     pub name: String,
@@ -36,6 +38,7 @@ pub struct Quantity {
 
 /// A static solution of a model.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct OperatingPoint {
     /// A run that stands at the point. It has the values of everything, and can
     /// be continued or linearised.
@@ -84,6 +87,7 @@ impl Matrix {
 ///     y = C x + D u
 /// ```
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct StateSpace {
     /// The states `x`.
     pub states: Vec<Channel>,
@@ -103,6 +107,7 @@ pub struct StateSpace {
 
 /// The response of one output to one input over a range of frequencies.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct FrequencyResponse {
     /// The frequencies in Hz.
     pub frequencies: Vec<f64>,
@@ -252,6 +257,7 @@ pub enum SampleOutcome<T> {
 
 /// One sample of a study.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Sample<T = RunEnd> {
     /// Its number in the design.
     pub index: usize,
@@ -274,6 +280,7 @@ impl<T> Sample<T> {
 
 /// What a sweep keeps of a run.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct RunEnd {
     /// The chosen outputs at the end, in SI units.
     pub outputs: Vec<f64>,
@@ -283,6 +290,7 @@ pub struct RunEnd {
 
 /// Outputs at chosen times and their derivatives by parameters.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Sensitivities {
     /// The times in seconds.
     pub times: Vec<f64>,
@@ -318,6 +326,7 @@ impl Sensitivities {
 
 /// A parameter that was found from measurements.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Estimate {
     /// Its name.
     pub name: String,
@@ -336,6 +345,7 @@ pub struct Estimate {
 
 /// The parameters with which a model agrees best with measurements.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Fit {
     /// The parameters in the order that was asked for.
     pub parameters: Vec<Estimate>,

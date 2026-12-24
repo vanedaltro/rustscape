@@ -2,10 +2,12 @@
 
 ## Getting started
 
-You need the current stable Rust, `cargo-deny`, and OpenSpec (which needs Node.js):
+You need the current stable Rust, `cargo-deny`, `cargo-public-api`, and OpenSpec (which needs Node.js):
 
 ```sh
 cargo install --locked cargo-deny
+rustup toolchain install nightly-2026-12-06 --profile minimal   # only for `cargo xtask api`
+cargo install --locked cargo-public-api@0.53.0
 npm install -g @fission-ai/openspec@2.0.0
 cargo xtask check
 ```
@@ -47,6 +49,12 @@ At least one model below `library/examples` uses each public component. It says 
 ```
 
 The pages in `docs/library` are made from these files and the introductions in `library/about`. `cargo xtask library update` writes them, and `cargo xtask library` fails if something is missing or out of date.
+
+## The public interface
+
+`cargo xtask api` fails if a program that uses the last release might not compile any more. Undo the change, or declare it in `docs/api/breaking.md` with a reason. [docs/api-stability.md](docs/api-stability.md) has the rules.
+
+Whatever a program can do belongs into `rustscape::session` first, with the same names for all languages; [docs/bindings.md](docs/bindings.md) lists them. The command line and the bindings only translate. `just scenario` and `just scenario-compare` show whether languages compute the same bits.
 
 ## Dependencies
 

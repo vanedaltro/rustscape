@@ -1,0 +1,152 @@
+# What all languages share
+
+Rust, C, C++, Python, Lua and the command line use the same engine through `rustscape::session`. This page fixes what must be the same in each of them. On one machine, the same model and options give the same numbers to the last bit; [a shared scenario](../bindings/scenario/README.md) checks this.
+
+## Four concepts
+
+| Concept | Is | Rust |
+|---|---|---|
+| Model | A component with everything it contains, from files or text, or built by the program | `Project`, `Model` |
+| Compiled model | A model prepared for running. It never changes | `CompiledModel` |
+| Simulation | One run, which can pause, change inputs, go back and be analysed | `Simulation` |
+| Results | The recorded values, a list of numbers for each variable | `Results` |
+
+```mermaid
+graph LR
+  P[Project: files and texts] -->|component, overrides| M[Model]
+  M -->|compile options| C[Compiled model]
+  C -->|run options| S[Simulation]
+  S --> R[Results]
+  S -->|as a pattern| A[Analyses]
+```
+
+A later object keeps what it needs of an earlier one, which can be released first.
+
+## Values and units
+
+A number without a unit is in SI units: inputs, parameters, results, times and analyses. Every function that takes or gives one value also takes the name of a unit, such as `kOhm`, and converts. A temperature is a point on a scale (`20 degC` is 293.15 K) unless the name of a unit begins with `delta`.
+
+An override is a text with a unit, as with `--set` on the command line: `R` = `4.7 kOhm`. The [command line](command-line.md) lists what it can change.
+
+Names are those of the model: `motor.i`, `u[2]`, and `der(x)` for a derivative that the equations contain.
+
+## Operations
+
+| On | Operation | Meaning |
+|---|---|---|
+| Project | `add_path`, `add_library`, `add_text` | Files, directories, and texts with the path they would have |
+| | `components`, `check` | Names that can be built; mistakes in all files |
+| | `model(component, overrides)` | Builds a component; without a name the only one |
+| Model | `name`, `warnings`, `parameters` | |
+| | `compile(options)` | |
+| Compiled model | `inputs`, `parameters`, `variables`, `functions` | Names with the declared and the SI unit |
+| | `check` | Solves for the start, which finds missing equations |
+| | `simulate(options)` | |
+| Simulation | `set(name, value, unit)` | Sets an input or adjustable parameter from now on |
+| | `set_ramp(name, value, rate, unit)` | An input that grows at a constant rate |
+| | `set_input_function`, `set_function` | See below |
+| | `start`, `advance_to(time)`, `advance_by(time)`, `run` | `run` goes to `stop`. Each starts the run if necessary |
+| | `time`, `value(name, unit)` | Before the start, only inputs and parameters have values |
+| | `snapshot`, `restore` | Values, inputs, parameters and results return to that moment |
+| | `canceller` | Stops the run from another thread |
+| | `results`, `energy`, `summary`, `warnings` | |
+| Results | `times`, `column(name)` | Numbers without a copy, in SI units |
+| | `values(name, unit)` | A copy in a unit |
+| | `columns`, `modes`, `mode_changes`, `events` | |
+| | `save(path, units)` | `.csv`, `.parquet` or `.arrow` |
+
+Results never change once they were given out. If the simulation goes on, it continues with a list of its own. The memory of a column is valid as long as the results that it came from.
+
+After `restore`, results that were recorded later are dropped. If the snapshot belongs to another simulation or to a branch that was left, the results begin anew at the snapshot.
+
+## Options
+
+Names, meanings and defaults are the same everywhere. Languages with keyword arguments or tables use the names as they are; the command line has `-` for `_`. Times are in seconds.
+
+### Compiling
+
+| Option | Default | Meaning |
+|---|---|---|
+| `adjustable` | none | Parameters that can change without compiling again |
+| `input_derivatives` | none | For inputs whose rate of change matters: `zero`, `supplied`, or the time constant of a filter such as `10 ms` |
+
+### Running
+
+| Option | Default | Meaning |
+|---|---|---|
+| `stop` | 10 | How long a complete run is |
+| `rtol` | 1e-6 | Error allowed relative to the value of a variable |
+| `atol` | 1e-9 | Error allowed relative to the typical size of a variable |
+| `method` | `bdf` | `bdf`, `bdf1` to `bdf5`, `trapezoidal`, `backward-euler` |
+| `max_step` | `stop`/50 | Longest step of the solver |
+| `record` | `**` | Patterns of variables to record |
+| `without` | none | Patterns of variables not to record |
+| `interval` | none | Record at multiples of this time instead of after each step |
+| `events` | false | With `interval`, also record just before and after events |
+| `conserve_impulses` | false | Keep momentum and charge when states jump |
+| `energy` | false | Keep energy accounts |
+| `memory_limit` | none | Bytes that recorded values may use before older ones move to a file and can only be copied. The command line uses 256 MiB |
+
+`max_step` depends on `stop`, not on how a run is divided, so set `stop` to the length of the run even when a program advances in small parts.
+
+A binding refuses an option that it does not know, and names it.
+
+## Functions of the program
+
+| | Input function | Function in equations |
+|---|---|---|
+| Set with | `set_input_function(name, function, ...)` | `set_function(name, function)` |
+| Arguments | The time in seconds | As the model declares, in SI units |
+| Result | The value, in SI units or in a unit that is named | In SI units |
+| Choices | `every` (seconds between samples), `continuous`, `rate`, `unit` | none |
+
+An input function is **sampled** by default: it is called at the start and at multiples of `every`, which is `stop`/100 if it is not given, and the input keeps each value until the next sample. The solver treats each sample as an event. A function that is declared **continuous** is called whenever the solver needs a value, also for times that it then rejects. This is more exact for smooth functions and wrong for noisy ones.
+
+A function must depend on nothing but its arguments. It can be called more than once for one time, and by several threads in a sweep.
+
+It can fail in the way of its language: an exception, a Lua error, a status in C. Then
+
+- the run stops at the last good step, and its results up to there can be read,
+- the original error, the same object and not a text about it, reaches the caller,
+- the error has the code `host-function-failed` and the time for which the function was asked,
+- the run can go on once the cause is gone.
+
+A result that is not finite counts as a failure with the code `invalid-value`.
+
+## Errors
+
+| Field | Always there | Meaning |
+|---|---|---|
+| `code` | yes | The kind of problem, such as `unit-mismatch`; [diagnostics.md](language/diagnostics.md) lists them. Programs should look at this. `general` if it has no kind of its own |
+| `message` | yes | What is wrong, in one sentence. The text can change |
+| `file`, `line`, `column` | no | Where the first problem is. Lines and columns count from 1; a column counts characters. For an override, `file` is ``override of `NAME` `` |
+| `help` | no | Advice |
+| `time` | no | The time in seconds, for errors in a run |
+| `original` | no | The error of a function of the program |
+
+The error as text has all messages with their source lines, as on the command line. One error can have several messages; bindings also give the list, each with its severity (`error`, `warning` or `note`), code, places, excerpt and help.
+
+A binding adds two codes for what cannot happen in Rust: `invalid-argument` for a wrong handle, type or name of an option, and `internal` for a panic, after which only the object that it happened in is unusable.
+
+## Analyses
+
+A simulation is also the pattern for analyses. They make runs of their own, from the beginning, with its options, functions and present inputs and parameters, and leave it as it is. The exception is `linearise`, which looks at the present moment of the simulation itself.
+
+| Operation | Gives |
+|---|---|
+| `operating_point()` | A simulation at rest, how well each equation holds, and the rates of change |
+| `trim(request)` | The same with values that are held, and inputs or parameters that are free |
+| `linearise(inputs, outputs)` | `state_space` (matrices row by row), `poles`, `zeros`, `frequency_response` (in Hz) |
+| `sweep(design, outputs, options)` | The outputs at the end of a run for each sample of a grid, a list or random numbers. Options: `threads` (0 for all), `keep` for the whole results, `stop`, `progress` |
+| `sensitivities(outputs, parameters, times)` | Outputs and their derivatives |
+| `fit(measurements, unknowns, options)` | Parameters, deviations, intervals and residuals. Options: `evaluations` 100, `tolerance` 1e-8, `confidence` 0.95. A free function `fit` takes several simulations |
+
+A sample of a sweep that fails has its own error, with the original one of a function, and the others go on. Results do not depend on the number of threads.
+
+## Threads
+
+- Projects, models, compiled models, results, snapshots and errors can be used by several threads at once.
+- A simulation can move to another thread, but only one can use it at a time. A binding must refuse a second use, or wait, and never compute with two.
+- The canceller can be used from any thread at any time. A run ends after its current step, says so with `cancelled` instead of an error, and can go on. If nothing is running, the next advance stops at once.
+- `sweep` calls functions of the program and `progress` from its own threads. Functions can be called at the same time, `progress` only by one thread at a time.
+- Bindings release a global lock of their language while they compute, and take it for each call of a function.

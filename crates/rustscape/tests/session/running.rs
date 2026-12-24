@@ -240,10 +240,16 @@ fn energy_accounts_and_files() {
     results.save(here.0.join("run.csv"), ExportUnits::Si).unwrap();
     let text = std::fs::read_to_string(here.0.join("run.csv")).unwrap();
     assert_eq!(text.lines().count(), results.len() + 1, "{text}");
-    results.save(here.0.join("run.parquet"), ExportUnits::Declared).unwrap();
     let mut bytes = Vec::new();
-    results.write(&mut bytes, Format::Arrow, ExportUnits::Si).unwrap();
-    assert!(bytes.starts_with(b"ARROW1"));
+    let arrow = results.write(&mut bytes, Format::Arrow, ExportUnits::Si);
+    if cfg!(feature = "arrow") {
+        arrow.unwrap();
+        assert!(bytes.starts_with(b"ARROW1"));
+        results.save(here.0.join("run.parquet"), ExportUnits::Declared).unwrap();
+        assert!(std::fs::read(here.0.join("run.parquet")).unwrap().starts_with(b"PAR1"));
+    } else {
+        fails(arrow, "not-supported", "without");
+    }
     fails(results.save("run.txt", ExportUnits::Si), "invalid-request", "run.txt");
     let missing = here.0.join("missing/run.csv");
     fails(results.save(missing, ExportUnits::Si), "unwritable", "cannot write");
