@@ -138,7 +138,8 @@ impl Check<'_> {
 
     fn drivers(&self) -> Outcome {
         for driver in &self.program.drivers {
-            self.inputs(&driver.inputs)?;
+            let count = self.program.signals.len();
+            driver.inputs.iter().try_for_each(|part| self.number(part.signal, count, "input"))?;
             self.targets(&driver.targets)?;
             if let Source::Table { table, .. } = driver.source {
                 self.number(table, self.program.tables.len(), "table")?;

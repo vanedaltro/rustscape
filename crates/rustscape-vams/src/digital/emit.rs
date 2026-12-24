@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use rustscape_digital::{
-    Address, Bits, Engine, Op, Part, Program, Routine, Settings, SignalId, Unary, Value,
+    Address, Bits, Engine, Op, Part, Program, Routine, Settings, Unary, Value,
 };
 use rustscape_ir::Diagnostic;
 
@@ -28,7 +28,7 @@ pub(super) struct Output {
     /// Only what is constant can be used.
     pub constant: bool,
     /// The signals that were read since this was emptied.
-    pub reads: Vec<SignalId>,
+    pub reads: Vec<Part>,
     /// Whether a variable of an activation was read.
     pub reads_local: bool,
     /// The last address to which something jumps.
@@ -158,16 +158,16 @@ impl<'t> Elaborator<'_, 't> {
         result.map(|()| entry)
     }
 
-    /// Runs `inner` and returns the signals that it reads, in rising order.
+    /// Runs `inner` and returns what it reads of signals, in rising order.
     /// Those around it do not notice.
     pub(super) fn reads<T>(
         &mut self,
         inner: impl FnOnce(&mut Self) -> Outcome<T>,
-    ) -> Outcome<(T, Vec<SignalId>)> {
+    ) -> Outcome<(T, Vec<Part>)> {
         let before = std::mem::take(&mut self.out.reads);
         let result = inner(self);
         let mut reads = std::mem::replace(&mut self.out.reads, before);
-        reads.sort_unstable();
+        reads.sort_unstable_by_key(|part| (part.signal, part.offset, part.width));
         reads.dedup();
         result.map(|result| (result, reads))
     }

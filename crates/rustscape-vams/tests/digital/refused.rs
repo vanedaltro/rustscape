@@ -10,7 +10,7 @@ fn unsupported_constructs_name_their_clause() {
         ("wire a, b; tran (a, b);", "`tran`", "7.6"),
         ("wire a, b, c, d; cmos (a, b, c, d);", "`cmos`", "7.7"),
         ("input a; output b; specify (a => b) = 1; endspecify", "`specify`", "14"),
-        ("specparam s = 1;", "`specparam`", "14"),
+        ("specparam s = 1;", "`specparam`", "4.10.3"),
         ("integer f; initial f = $fopen(\"x\");", "`$fopen`", "17.2"),
         ("initial $fdisplay(1, \"x\");", "`$fdisplay`", "17.2"),
         ("reg a; initial a = $test$plusargs(\"x\");", "`$test$plusargs`", "17.10"),

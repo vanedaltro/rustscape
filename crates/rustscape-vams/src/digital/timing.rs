@@ -4,6 +4,7 @@ use rustscape_digital::{Delay, Edge, Op, Term, Value, Watched};
 
 use super::expression::typical;
 use super::select::plain;
+use super::target::signals_of;
 use super::{Elaborator, Symbol, Type};
 use crate::report::{Outcome, Reported};
 use crate::syntax::{Kind, Node};
@@ -183,6 +184,7 @@ impl<'t> Elaborator<'_, 't> {
             let what = "an event with a variable of an automatic task";
             return Err(self.refuse(node.place(), what, "9.7.2"));
         }
+        let inputs = signals_of(&inputs);
         Ok(Term { edge, inputs, watched: Watched::Code(entry) })
     }
 

@@ -5,7 +5,7 @@
 | Command | Does |
 |---|---|
 | `rustscape check [PATH ...]` | Looks for mistakes without simulating |
-| `rustscape run PATH [COMPONENT]` | Simulates a model and writes a table |
+| `rustscape run PATH [COMPONENT]` | Simulates a model and writes a table, or runs [digital Verilog](language/verilog.md) and writes waveforms |
 | `rustscape realtime PATH [COMPONENT]` | Recommends step size and iterations for [steps with a fixed cost](realtime.md) |
 | `rustscape generate PATH [COMPONENT]` | Writes [C source](realtime.md#c-source) for steps with a fixed cost |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
@@ -15,6 +15,8 @@ A path is a model file or a directory. A directory is the root of the names in i
 Except for `fmt`, the commands also take files in [Verilog-A](language/verilog-a.md), which end in `.va`. Each is a program of its own. `COMPONENT` is then a module, `--library` a directory for included files, and what the program displays in `run` goes to standard error.
 
 Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`, also several times. Then components can use them, and `COMPONENT` can be a module. `--discipline NAME=DOMAIN` names the domain for a discipline that has none of its own. [Both languages in one project](language/verilog-a.md#both-languages-in-one-project) has the rules.
+
+`check` and `run` also take programs in [digital Verilog](language/verilog.md), which end in `.v`. Further files of the program are given with `--verilog FILE.v`. A run goes on until the program ends it, nothing is left to do, or `--stop` is reached. `--output` ends in `.vcd` or `.fst` and gets the nets and variables that `--record` and `--without` choose; without it, the program itself can write such files below the current directory. Options about equations and tables are refused.
 
 The command never uses the network. Programs can do the same with the same options from [several languages](bindings.md).
 
@@ -34,6 +36,7 @@ With code 2, the reason is on standard error.
 |---|---|---|
 | `check` | What was found | The number of files and mistakes |
 | `run` | The table, as CSV | Errors and warnings; the tables of `--summary` and `--energy` |
+| `run` with digital Verilog | What the program displays | Errors and warnings |
 | `run --output FILE` | The tables of `--summary` and `--energy` | Errors and warnings |
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `generate` | The files that were written | Errors and warnings |

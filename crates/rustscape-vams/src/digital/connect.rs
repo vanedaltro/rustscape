@@ -305,7 +305,7 @@ impl<'t> Elaborator<'_, 't> {
     pub(super) fn driver(
         &mut self,
         source: Source,
-        inputs: Vec<u32>,
+        inputs: Vec<Part>,
         targets: Vec<Part>,
         strength: Strengths,
         delay: rustscape_digital::Delay,

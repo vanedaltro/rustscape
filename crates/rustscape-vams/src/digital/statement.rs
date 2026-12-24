@@ -3,7 +3,7 @@
 use rustscape_digital::{Binary, Binding, Declared, Op, RealOperator, ScopeKind};
 
 use super::hierarchy::block_name;
-use super::target::{Use, Waiting};
+use super::target::{Use, Waiting, signals_of};
 use super::{Elaborator, Symbol, Type};
 use crate::report::{Outcome, Reported};
 use crate::syntax::{Kind, Node};
@@ -319,8 +319,7 @@ impl<'t> Elaborator<'_, 't> {
             self.warning(list.place(), "never-runs", message, "");
         }
         self.out.reads.extend(&inputs);
-        self.out.program.watches[watch as usize] =
-            inputs.into_iter().map(Self::any_change).collect();
+        self.out.program.watches[watch as usize] = Self::changes_of(&inputs);
         Ok(())
     }
 
@@ -330,7 +329,7 @@ impl<'t> Elaborator<'_, 't> {
         let begin = self.here();
         let (_, inputs) = self.reads(|own| own.natural(scope, condition))?;
         let end = self.jump(Op::If(0));
-        let watch = self.new_watch(inputs.into_iter().map(Self::any_change).collect());
+        let watch = self.new_watch(Self::changes_of(&inputs));
         self.op(Op::WaitEvent(watch));
         self.op(Op::Jump(begin));
         self.land(end);
@@ -389,6 +388,7 @@ impl<'t> Elaborator<'_, 't> {
             return Err(self.error(value.place(), "invalid-value", message));
         }
         self.out.reads.extend(&inputs);
+        let inputs = signals_of(&inputs);
         self.out.program.bindings.push(Binding { entry, inputs, targets, force });
         let number = super::emit::position(self.out.program.bindings.len() - 1);
         self.op(Op::Bind(number));

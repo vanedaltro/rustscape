@@ -315,12 +315,14 @@ The [architecture](docs/architecture.md) has the full picture, and the [conforma
 
 [Verilog-A](docs/language/verilog-a.md) works now: compact models of transistors, noise, and modules mixed with Scape in one circuit. The [tutorial](docs/tutorial/verilog-a.md) shows how.
 
+[Digital Verilog](docs/language/verilog.md) runs, too: test benches with modules, processes, gates and primitives, and waveforms as VCD or FST.
+
 In development now:
 
 - **Fluids**: liquids, gases, moist air, and fluids that boil and condense
 - **Exchange**: FMI units for other tools, and SPICE netlists
 
-Later come mixed-signal Verilog-AMS and support in editors. The [roadmap](ROADMAP.md) has the order and what each release must show.
+Later come models that mix both parts of Verilog-AMS and support in editors. The [roadmap](ROADMAP.md) has the order and what each release must show.
 
 ## Documentation
 

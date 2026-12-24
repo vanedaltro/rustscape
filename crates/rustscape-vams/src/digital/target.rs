@@ -237,7 +237,19 @@ impl<'t> Elaborator<'_, 't> {
     }
 
     /// The term that waits for any change of a signal.
+    /// Terms for all signals of which something is read.
+    pub(super) fn changes_of(inputs: &[Part]) -> Vec<Term> {
+        signals_of(inputs).into_iter().map(Self::any_change).collect()
+    }
+
     pub(super) fn any_change(signal: u32) -> Term {
         Term { edge: Edge::Any, inputs: vec![signal], watched: Watched::Signal }
     }
+}
+
+/// The signals of some parts in rising order, each one once.
+pub(super) fn signals_of(parts: &[Part]) -> Vec<u32> {
+    let mut result: Vec<u32> = parts.iter().map(|part| part.signal).collect();
+    result.dedup();
+    result
 }

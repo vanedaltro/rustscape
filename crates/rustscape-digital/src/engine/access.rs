@@ -174,12 +174,29 @@ impl Run<'_> {
         }
     }
 
+    /// The same for some of its bits.
+    pub fn replace_part(&mut self, part: Part, new: Bits) -> Outcome {
+        let place = Some((Some(i64::from(part.offset)), part.width));
+        let values = &mut self.state.values[part.signal as usize];
+        match put(values, None, place, Slot::Bits(new)) {
+            Some(before) => self.changed(part.signal, before.as_ref()),
+            None => Ok(()),
+        }
+    }
+
     /// Lets everything know that depends on a signal.
     pub fn changed(&mut self, signal: SignalId, before: Option<&Bits>) -> Outcome {
         let program = self.program;
         let fan = &program.fans[signal as usize];
-        for driver in &fan.drivers {
-            self.queue_driver(*driver)?;
+        let bits = match (before, &self.state.values[signal as usize]) {
+            (Some(before), Stored::Bits(now)) => before.difference(now),
+            _ => None,
+        };
+        let (low, high) = bits.unwrap_or((0, u32::MAX));
+        for (driver, first, last) in &fan.drivers {
+            if *first <= high && low <= *last {
+                self.queue_driver(*driver)?;
+            }
         }
         for binding in &fan.bindings {
             if self.state.bound[*binding as usize].is_some() {

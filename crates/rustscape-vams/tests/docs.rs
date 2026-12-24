@@ -31,13 +31,15 @@ fn sources(directory: &Path, text: &mut String) {
 
 #[test]
 fn examples_are_right() {
-    let page = page("verilog-a.md");
-    let blocks: Vec<&str> =
-        page.split("```verilog\n").skip(1).map(|rest| rest.split("```").next().unwrap()).collect();
-    assert_ne!(blocks, [] as [&str; 0]);
-    for block in blocks {
-        let (codes, texts) = support::messages("example.va", block);
-        assert!(codes.is_empty(), "{texts}");
+    for (name, file) in [("verilog-a.md", "example.va"), ("verilog.md", "example.v")] {
+        let page = page(name);
+        let blocks = page.split("```verilog\n").skip(1);
+        let blocks: Vec<&str> = blocks.map(|rest| rest.split("```").next().unwrap()).collect();
+        assert_ne!(blocks, [] as [&str; 0]);
+        for block in blocks {
+            let (codes, texts) = support::messages(file, block);
+            assert!(codes.is_empty(), "{texts}");
+        }
     }
 }
 

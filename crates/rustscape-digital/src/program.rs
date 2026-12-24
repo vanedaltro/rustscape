@@ -134,8 +134,9 @@ impl Delay {
 pub struct Driver {
     /// How its value is found.
     pub source: Source,
-    /// The signals on which the value depends.
-    pub inputs: Vec<SignalId>,
+    /// The parts of signals on which the value depends. Of arrays and real
+    /// numbers, everything counts.
+    pub inputs: Vec<Part>,
     /// What it drives, the highest bits first.
     pub targets: Vec<Part>,
     /// The strengths of zeros and ones.

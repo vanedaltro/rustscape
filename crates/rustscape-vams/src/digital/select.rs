@@ -310,11 +310,30 @@ impl<'t> Elaborator<'_, 't> {
     /// Puts the value of a net or variable on the stack.
     pub(super) fn load(&mut self, scope: usize, own: &Selected<'t>) -> Outcome<Type> {
         let kind = own.kind();
+        if matches!(own.thing, Thing::Net(_))
+            && !self.out.constant
+            && let Some(parts) = self.quietly(|inner| inner.selected_parts(scope, own)).flatten()
+        {
+            self.out.reads.extend(&parts);
+            self.load_parts(parts);
+            return Ok(kind);
+        }
         match own.thing {
             Thing::Variable(variable) => {
                 let place = self.place_of(variable, own.place)?;
+                let width = own.shape.width;
                 match place {
-                    Place::Signal(signal) => self.out.reads.push(signal),
+                    Place::Signal(signal) => match own.bits {
+                        Bits::Fixed(offset, count) if own.dimensions.is_empty() => {
+                            // Bits that do not exist never change.
+                            let first = offset.clamp(0, i64::from(width));
+                            let last = (offset + i64::from(count)).clamp(first, i64::from(width));
+                            let offset = u32::try_from(first).unwrap_or(0);
+                            let width = u32::try_from(last - first).unwrap_or(0);
+                            self.out.reads.push(Part { signal, offset, width });
+                        }
+                        _ => self.out.reads.push(Part { signal, offset: 0, width }),
+                    },
                     Place::Local(_) => self.out.reads_local = true,
                 }
                 if own.dimensions.is_empty() {
@@ -349,7 +368,7 @@ impl<'t> Elaborator<'_, 't> {
         }
         if own.dimensions.is_empty() {
             let parts = self.net_parts(net, 0);
-            self.out.reads.extend(parts.iter().map(|part| part.signal));
+            self.out.reads.extend(&parts);
             self.load_parts(parts);
             return Ok(());
         }
@@ -368,7 +387,7 @@ impl<'t> Elaborator<'_, 't> {
         };
         for alias in first..first + count {
             let parts = &self.out.program.aliases[alias as usize];
-            self.out.reads.extend(parts.iter().map(|part| part.signal));
+            self.out.reads.extend(parts);
         }
         self.element_index(scope, &own.elements, &own.dimensions)?;
         self.op(Op::LoadAliasElement { first, count });
@@ -422,7 +441,11 @@ impl<'t> Elaborator<'_, 't> {
             return Ok(None);
         }
         let own = self.select(scope, node)?;
-        let Some(element) = self.fixed_element(scope, &own)? else { return Ok(None) };
+        self.selected_parts(scope, &own)
+    }
+
+    fn selected_parts(&mut self, scope: usize, own: &Selected<'t>) -> Outcome<Option<Vec<Part>>> {
+        let Some(element) = self.fixed_element(scope, own)? else { return Ok(None) };
         let (offset, width) = match own.bits {
             Bits::All => (0, own.shape.width),
             Bits::Fixed(offset, width) => {

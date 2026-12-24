@@ -196,6 +196,18 @@ impl Bits {
         }
     }
 
+    /// The first and the last bit in which two vectors of one width differ.
+    pub(crate) fn difference(&self, other: &Self) -> Option<(u32, u32)> {
+        let pairs = self.words().iter().zip(other.words());
+        let mut changes = (0..).step_by(64).zip(pairs).filter_map(|(start, (a, b))| {
+            let changed = (a[0] ^ b[0]) | (a[1] ^ b[1]);
+            (changed != 0)
+                .then(|| (start + changed.trailing_zeros(), start + 63 - changed.leading_zeros()))
+        });
+        let first = changes.next()?;
+        Some((first.0, changes.last().unwrap_or(first).1))
+    }
+
     fn words_mut(&mut self) -> &mut [Word] {
         match &mut self.words {
             Words::One(word) => std::slice::from_mut(word),
@@ -406,6 +418,18 @@ mod tests {
 
     fn bits(text: &str) -> Bits {
         Bits::from_letters(text).unwrap()
+    }
+
+    #[test]
+    fn finds_the_bits_that_differ() {
+        let mut other = Bits::unknown(200);
+        assert_eq!(other.difference(&Bits::unknown(200)), None);
+        other.set(130, Bit::Z);
+        assert_eq!(other.difference(&Bits::unknown(200)), Some((130, 130)));
+        other.set(3, Bit::One);
+        other.set(199, Bit::Zero);
+        assert_eq!(Bits::unknown(200).difference(&other), Some((3, 199)));
+        assert_eq!(Bits::from_u64(8, 0x14).difference(&Bits::from_u64(8, 0)), Some((2, 4)));
     }
 
     #[test]

@@ -28,6 +28,10 @@ Public pages also used:
 
 [Verilog-AMS Language Reference Manual 2023](https://www.accellera.org/images/downloads/standards/v-ams/VAMS-LRM-2023.pdf), Accellera. Read in part: contents, analog subset annex, and discipline definitions. The manual may not be redistributed. The standard definition files may be, verbatim. The manual warns that implementing it may involve patents; no review has been done.
 
+## Digital Verilog
+
+IEEE Std 1364-2005 is the reference for the numbers of clauses and the rules of the language. It is sold, not free, so no text or example of it was read for this project; the rules come from general knowledge of the language and are written in our own words. VCD is described there, too. FST has no standard: files were compared with [libfst](https://github.com/gtkwave/libfst) (MIT), the reader of GTKWave.
+
 ## Related projects
 
 | Project | Licence | Use here |

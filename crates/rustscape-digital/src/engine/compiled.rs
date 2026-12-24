@@ -10,7 +10,8 @@ use crate::strength::{NetKind, Strength};
 /// What depends on a signal.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Fan {
-    pub drivers: Vec<u32>,
+    /// Drivers, each with the first and the last bit that it reads.
+    pub drivers: Vec<(u32, u32, u32)>,
     pub bindings: Vec<u32>,
     pub items: Vec<u32>,
 }
@@ -33,7 +34,40 @@ pub(super) struct Compiled {
     pub links: Vec<Vec<Link>>,
     /// Whether all drivers of a net are alike, so that strengths do not matter.
     pub plain: Vec<bool>,
+    /// Whether a driver gives its bits of one net their value without any
+    /// other driver, a delay or a charge.
+    pub alone: Vec<bool>,
     pub by_path: HashMap<String, u32>,
+}
+
+/// Finds the drivers of which no bit has another driver.
+fn alone(program: &Program, links: &[Vec<Link>], plain: &[bool]) -> Vec<bool> {
+    let single = |driver: &crate::program::Driver| driver.targets.len() == 1;
+    let mut result: Vec<bool> = program.drivers.iter().map(single).collect();
+    for ((signal, links), plain) in program.signals.iter().zip(links).zip(plain) {
+        let simple = matches!(&signal.kind,
+            SignalKind::Net { delay, decay: None, .. } if delay.is_zero());
+        let mut sorted: Vec<&Link> = links.iter().collect();
+        sorted.sort_by_key(|link| link.to);
+        // The driver that reaches farthest so far, and the bit behind it.
+        let mut before: Option<(u32, u32)> = None;
+        for link in sorted {
+            let end = link.to + link.width;
+            if !(simple && *plain) {
+                result[link.driver as usize] = false;
+            }
+            if let Some((other, reached)) = before
+                && link.to < reached
+            {
+                result[link.driver as usize] = false;
+                result[other as usize] = false;
+            }
+            if before.is_none_or(|(_, reached)| end > reached) {
+                before = Some((link.driver, end));
+            }
+        }
+    }
+    result
 }
 
 impl Compiled {
@@ -47,7 +81,17 @@ impl Compiled {
         };
         for (number, driver) in (0..).zip(&program.drivers) {
             for input in &driver.inputs {
-                add(&mut fans[*input as usize].drivers, number);
+                if input.width == 0 {
+                    continue;
+                }
+                let (first, last) = (input.offset, input.offset.saturating_add(input.width - 1));
+                let drivers = &mut fans[input.signal as usize].drivers;
+                match drivers.last_mut() {
+                    Some(own) if own.0 == number => {
+                        *own = (number, own.1.min(first), own.2.max(last));
+                    }
+                    _ => drivers.push((number, first, last)),
+                }
             }
             let mut from = 0;
             for part in driver.targets.iter().rev() {
@@ -75,8 +119,9 @@ impl Compiled {
                         && !matches!(driver.source, Source::Switch { .. })
                 })
         });
-        let plain = plain.collect();
-        let mut result = Self { program, fans, links, plain, by_path: HashMap::new() };
+        let plain: Vec<bool> = plain.collect();
+        let alone = alone(&program, &links, &plain);
+        let mut result = Self { program, fans, links, plain, alone, by_path: HashMap::new() };
         let paths = result.program.items.iter().map(|item| result.path(item));
         result.by_path = paths.zip(0..).collect();
         result

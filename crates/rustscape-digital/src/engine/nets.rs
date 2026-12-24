@@ -236,7 +236,16 @@ impl Run<'_> {
         state.value = value;
         state.doubtful = doubtful;
         let program = self.program;
-        self.resolve_all(&program.program.drivers[driver as usize].targets)
+        let targets = &program.program.drivers[driver as usize].targets;
+        if let [part] = targets[..]
+            && program.alone[driver as usize]
+            && !self.state.pieces.contains_key(&part.signal)
+            && !self.state.outside.contains_key(&part.signal)
+        {
+            let value = self.state.drivers[driver as usize].value.clone();
+            return self.replace_part(part, value);
+        }
+        self.resolve_all(targets)
     }
 
     fn resolve_all(&mut self, targets: &[Part]) -> Outcome {
