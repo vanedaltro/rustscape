@@ -1,0 +1,90 @@
+//! Functions whose value jumps: signs, whole numbers and remainders. The
+//! moment of each jump is located, so that steps do not have to shrink there.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use std::f64::consts::PI;
+use std::sync::Arc;
+
+use common::{close, simulator, single, tight};
+use rustscape_compile::{Options, compile};
+use rustscape_ir::{BinaryOp, Expr, Model, Priority, UnaryOp};
+use rustscape_solve::Simulator;
+
+/// `u = 3 sin(2 pi t)`, `y = function(u)` and `z' = y`.
+fn stepped(function: impl Fn(Expr) -> Expr) -> Model {
+    single(|c| {
+        let u = c.variable("u", "1")?;
+        let y = c.variable("y", "1")?;
+        let z = c.variable("z", "s")?;
+        let phase = Expr::time() * (2.0 * PI) / Expr::quantity(1.0, "s");
+        c.equation(&u, phase.apply(UnaryOp::Sin) * 3.0)?;
+        c.equation(&y, function(Expr::from(&u)))?;
+        c.initial(&z, Expr::quantity(0.0, "s"), Priority::High)?;
+        c.equation(z.der(), &y)
+    })
+}
+
+/// The integral of a function that is constant between jumps, from many points.
+fn area(function: impl Fn(f64) -> f64, until: f64) -> f64 {
+    const COUNT: u32 = 2_000_000;
+    let width = until / f64::from(COUNT);
+    let wave = |t: f64| 3.0 * (2.0 * PI * t).sin();
+    (0..COUNT).map(|k| function(wave((f64::from(k) + 0.5) * width)) * width).sum()
+}
+
+#[test]
+fn jumps_of_functions_are_located() {
+    type Pair = (fn(Expr) -> Expr, fn(f64) -> f64);
+    let cases: [Pair; 5] = [
+        (|u| u.apply(UnaryOp::Floor), f64::floor),
+        (|u| u.apply(UnaryOp::Ceil), f64::ceil),
+        (|u| u.apply(UnaryOp::Sign), f64::signum),
+        (|u| u.combine(BinaryOp::Modulo, Expr::from(0.7)), |u| u.rem_euclid(0.7)),
+        (|u| (u * 2.0).apply(UnaryOp::Floor) / 2.0, |u| (2.0 * u).floor() / 2.0),
+    ];
+    for (k, (model, expected)) in cases.into_iter().enumerate() {
+        let mut run = simulator(&stepped(model), tight(1e-8));
+        for time in [0.13, 0.4, 0.61, 0.9] {
+            run.advance(time).unwrap();
+            let wave = 3.0 * (2.0 * PI * time).sin();
+            close(run.value("y").unwrap(), expected(wave), 1e-9);
+            let area = area(expected, time);
+            assert!((run.value("z").unwrap() - area).abs() < 3e-6, "case {k} at {time}");
+        }
+        assert!(run.statistics().steps < 2000, "case {k}: {}", run.statistics().steps);
+    }
+}
+
+/// `x' = sign(t - a)` gives `x(1) = 1 - 2 a`.
+#[test]
+fn sensitivities_follow_the_moment_of_a_change_of_sign() {
+    let model = single(|c| {
+        let a = c.parameter("a", 0.3, "s")?;
+        let x = c.variable("x", "s")?;
+        c.initial(&x, Expr::quantity(0.0, "s"), Priority::High)?;
+        c.equation(x.der(), (Expr::time() - &a).apply(UnaryOp::Sign))
+    });
+    let options = Options { adjustable: vec!["a".to_owned()], ..Options::default() };
+    let mut run =
+        Simulator::new(Arc::new(compile(&model, &options).unwrap()), tight(1e-8)).unwrap();
+    run.follow_sensitivities(&["a"]).unwrap();
+    run.advance(1.0).unwrap();
+    close(run.value("x").unwrap(), 0.4, 1e-8);
+    close(run.sensitivity("x", "a").unwrap(), -2.0, 1e-6);
+}
+
+#[test]
+fn a_remainder_by_zero_is_the_number() {
+    let model = single(|c| {
+        let (x, y) = (c.variable("x", "1")?, c.variable("y", "1")?);
+        c.initial(&x, Expr::from(0.0), Priority::High)?;
+        c.equation(x.der(), Expr::quantity(0.0, "1/s"))?;
+        let time = Expr::time() / Expr::quantity(1.0, "s");
+        c.equation(&y, (time + 5.0).combine(BinaryOp::Modulo, Expr::from(&x)))
+    });
+    let mut run = simulator(&model, tight(1e-8));
+    run.advance(2.0).unwrap();
+    close(run.value("y").unwrap(), 7.0, 1e-12);
+}

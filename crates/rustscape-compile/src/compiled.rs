@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rustscape_ir::{Diagnostic, Equation, ExprId, Graph, Model, Op};
+use rustscape_ir::{BinaryOp, Diagnostic, Equation, ExprId, Graph, Model, Op, UnaryOp};
 use rustscape_units::Unit;
 
 use crate::fold::simplify;
@@ -140,6 +140,30 @@ impl Base {
         }
         entries
     }
+}
+
+/// Writes `mod(a, b)` as `a - b*k` with the whole number `k` of times that `b`
+/// fits, which the solver can hold during a step. The remainder itself supplies
+/// this number, because it knows about multiples that rounding hides.
+fn counted(graph: &mut Graph, op: &Op) -> Option<ExprId> {
+    let Op::Binary(op @ BinaryOp::Modulo, a, b) = *op else { return None };
+    // The remainder by zero is the number itself.
+    let fixed = graph.as_constant(b).is_some_and(|b| b != 0.0);
+    let test = (!fixed).then(|| {
+        let zero = graph.constant(0.0);
+        let test = graph.binary(BinaryOp::Equal, b, zero);
+        graph.unary(UnaryOp::Quiet, test)
+    });
+    let one = graph.constant(1.0);
+    let divisor = test.map_or(b, |test| graph.select(test, one, b));
+    let remainder = graph.binary(op, a, b);
+    let whole = graph.binary(BinaryOp::Subtract, a, remainder);
+    let quotient = graph.binary(BinaryOp::Divide, whole, divisor);
+    let half = graph.constant(0.5);
+    let shifted = graph.binary(BinaryOp::Add, quotient, half);
+    let count = graph.unary(UnaryOp::Floor, shifted);
+    let whole = graph.binary(BinaryOp::Multiply, b, count);
+    Some(graph.binary(BinaryOp::Subtract, a, whole))
 }
 
 impl CompiledModel {
@@ -303,7 +327,7 @@ impl CompiledModel {
             {
                 return Some(if mode.0[index] == Some(true) { *yes } else { *no });
             }
-            simplify(graph, op)
+            simplify(graph, op).or_else(|| counted(graph, op))
         });
         (graph, roots)
     }

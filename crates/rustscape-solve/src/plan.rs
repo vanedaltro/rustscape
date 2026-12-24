@@ -71,7 +71,7 @@ pub(crate) struct Plan {
     pub sizes: Vec<f64>,
     /// Which derivative each symbol is.
     pub orders: Vec<i32>,
-    /// Conditions held during a step.
+    /// Conditions and other values held during a step.
     pub conditions: Vec<ExprId>,
     /// Computes the conditions.
     pub watch: Tape,
@@ -108,7 +108,8 @@ pub(crate) struct Diverged {
     pub equations: Vec<usize>,
 }
 
-/// Conditions of conditionals that are not marked quiet.
+/// Everything in expressions that keeps its value until it jumps, unless it is
+/// marked quiet: the conditions of conditionals, signs and whole numbers.
 pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
     let mut seen = HashSet::new();
     let mut found = Vec::new();
@@ -123,9 +124,19 @@ pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
         {
             found.push(*condition);
         }
+        if matches!(graph.op(id), Op::Unary(UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil, _))
+            && !found.contains(&id)
+        {
+            found.push(id);
+        }
         pending.extend(graph.op(id).operands());
     }
     found
+}
+
+/// Whether held values are still the same. One that is not a number stays so.
+pub(crate) fn same_held(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a == b || (a.is_nan() && b.is_nan()))
 }
 
 pub(crate) fn is_quiet(graph: &Graph, id: ExprId) -> bool {

@@ -21,7 +21,7 @@ use crate::diagnose::{blame_equations, blame_symbols, error, largest};
 use crate::event::{Cause, Passing};
 use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
-use crate::plan::{Context, Diverged, Factors, Plan};
+use crate::plan::{Context, Diverged, Factors, Plan, same_held};
 use crate::shape::{Ramp, Shapes, Slew};
 use crate::signals::{Role, Signals};
 use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
@@ -697,7 +697,7 @@ impl Simulator {
         self.state.truth[..structural].copy_from_slice(&truth[..structural]);
         let live = Context { fixed: &[], ..self.context() };
         let held = live.run(&self.plan(self.current()).watch, &self.state.values);
-        changed |= held != self.state.held;
+        changed |= !same_held(&held, &self.state.held);
         self.state.held = held;
         Ok(changed)
     }
@@ -1571,7 +1571,7 @@ impl Simulator {
         });
         let changed = changed || self.slew_is_due(time, values);
         let live = Context { fixed: &[], ..context(&self.state, self.host.as_ref(), time) };
-        changed || live.run(&self.plan(self.current()).watch, values) != self.state.held
+        changed || !same_held(&live.run(&self.plan(self.current()).watch, values), &self.state.held)
     }
 
     /// Narrows down the time of an event between two times, the second of which

@@ -15,6 +15,7 @@ use crate::delay::REPEATS;
 use crate::diagnose::error;
 use crate::impulse::{Balance, Landing};
 use crate::integrate::as_float;
+use crate::plan::same_held;
 use crate::simulator::{Outcome, ROUNDS, Simulator};
 use crate::start::{Rules, Saved, Wish};
 use crate::trace::ModeChange;
@@ -360,7 +361,7 @@ impl Simulator {
             // although nothing else changes. Either choice is right then.
             let same = |(other, held, old): &(Mode, Vec<f64>, Vec<f64>)| {
                 *other == mode
-                    && *held == self.state.held
+                    && same_held(held, &self.state.held)
                     && plan
                         .known()
                         .all(|k| (values[k] - old[k]).abs() <= self.tolerance(plan, k, values[k]))
