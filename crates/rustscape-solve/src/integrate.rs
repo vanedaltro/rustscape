@@ -6,12 +6,15 @@
 //! Brenan, Campbell and Petzold; backward Euler is the first of them.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 /// Values of all symbols at one time.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Past {
     pub time: f64,
-    pub values: Vec<f64>,
+    /// Shared with the state from before a step, which is kept in case the step
+    /// fails.
+    pub values: Arc<Vec<f64>>,
 }
 
 /// Earlier points, newest first.
@@ -29,7 +32,7 @@ const KEPT: usize = 8;
 impl History {
     pub fn restart(&mut self, time: f64, values: &[f64]) {
         self.points.clear();
-        self.points.push_front(Past { time, values: values.to_vec() });
+        self.points.push_front(Past { time, values: Arc::new(values.to_vec()) });
         self.made_up = false;
     }
 
@@ -39,7 +42,7 @@ impl History {
     }
 
     pub fn push(&mut self, time: f64, values: Vec<f64>) {
-        self.points.push_front(Past { time, values });
+        self.points.push_front(Past { time, values: Arc::new(values) });
         if self.points.len() > KEPT {
             self.points.truncate(KEPT);
             self.made_up = false;
@@ -70,7 +73,8 @@ impl History {
 /// Weights for the value and the slope at `at` of the polynomial through the
 /// points at `times`.
 pub(crate) fn interpolation(times: &[f64], at: f64) -> (Vec<f64>, Vec<f64>) {
-    let (mut values, mut slopes) = (Vec::new(), Vec::new());
+    let count = times.len();
+    let (mut values, mut slopes) = (Vec::with_capacity(count), Vec::with_capacity(count));
     for (i, own) in times.iter().enumerate() {
         let (mut value, mut slope) = (1.0, 0.0);
         for (j, other) in times.iter().enumerate() {
@@ -177,8 +181,10 @@ impl Measure<'_> {
         if self.history.points.len() < order {
             return None;
         }
-        let mut times = vec![self.time];
-        times.extend(self.history.times(order));
+        let points = self.history.points.iter().take(order);
+        let mut times = Vec::with_capacity(order + 1);
+        times.push(self.time);
+        times.extend(points.map(|past| past.time));
         let weights = difference(&times);
         let made_up = self.history.reaches_made_up(order);
         let mut most = 0.0_f64;

@@ -1058,7 +1058,7 @@ impl Simulator {
     /// Values at a time within the last step.
     pub(crate) fn interpolate(&self, time: f64) -> Vec<f64> {
         let history = &self.state.history;
-        let mut values = history.points[0].values.clone();
+        let mut values = history.points[0].values.to_vec();
         if time.to_bits() == history.points[0].time.to_bits() {
             return values;
         }
@@ -1229,7 +1229,7 @@ impl Simulator {
         }
         let time = self.state.time - length;
         self.state.history.points.truncate(1);
-        self.state.history.points.push_back(Past { time, values: before });
+        self.state.history.points.push_back(Past { time, values: Arc::new(before) });
         self.state.history.made_up = true;
         self.first_slopes(length);
         length
@@ -1387,14 +1387,12 @@ impl Simulator {
                 return Err(Diverged::default());
             }
         }
-        let symbols: Vec<(usize, bool)> =
-            plan.controlled.iter().copied().zip(plan.is_state.iter().copied()).collect();
         let tolerance = |symbol: usize, value: f64| self.tolerance(&plan, symbol, value);
         let measure = Measure {
             history,
             time: end,
             values: &values,
-            symbols: &symbols,
+            symbols: &plan.controlled,
             tolerance: &tolerance,
         };
         let errors =
@@ -1408,12 +1406,12 @@ impl Simulator {
         let plan = self.plan(self.current());
         let count = self.state.order + 1;
         let (guess, _) = self.state.history.extrapolate(count, end);
-        let ratios = plan.controlled.iter().map(|&symbol| {
+        let ratios = plan.controlled.iter().map(|&(symbol, _)| {
             let change = values[symbol] - self.state.history.combine(&guess, symbol);
             change / self.tolerance(plan, symbol, values[symbol])
         });
         let system = &plan.system;
-        largest(ratios).into_iter().map(|k| system.symbol_at(plan.controlled[k])).collect()
+        largest(ratios).into_iter().map(|k| system.symbol_at(plan.controlled[k].0)).collect()
     }
 
     /// Takes over a solution, up to the first event in the step. Returns a

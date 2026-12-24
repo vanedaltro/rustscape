@@ -1,5 +1,6 @@
 //! One system of a model, translated for repeated solving.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
@@ -14,6 +15,12 @@ use crate::diagnose::largest;
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
 use crate::tape::{Direction, Inputs, Tape};
+
+thread_local! {
+    /// Scratch space of the tapes. Asking for it each time would make threads
+    /// wait for each other in the allocator of some systems.
+    static WORK: Cell<Vec<f64>> = const { Cell::new(Vec::new()) };
+}
 
 /// Everything expressions depend on except the symbols.
 #[derive(Clone, Copy)]
@@ -34,8 +41,10 @@ impl Context<'_> {
             fixed: self.fixed,
             host: self.host,
         };
-        let (mut work, mut results) = (Vec::new(), Vec::new());
+        // A function of the host that runs a model finds the place empty.
+        let (mut work, mut results) = (WORK.take(), Vec::new());
         tape.run(&inputs, &mut work, &mut results);
+        WORK.set(work);
         results
     }
 }
@@ -64,10 +73,8 @@ pub(crate) struct Plan {
     pub states: Vec<Rate>,
     /// Every symbol whose derivative is known.
     pub rates: Vec<Rate>,
-    /// Symbols whose error is controlled.
-    pub controlled: Vec<usize>,
-    /// Which of the controlled symbols are states.
-    pub is_state: Vec<bool>,
+    /// Symbols whose error is controlled, and whether each is a state.
+    pub controlled: Vec<(usize, bool)>,
     /// Typical size of each symbol, that of the variable for a derivative.
     pub sizes: Vec<f64>,
     /// Which derivative each symbol is.
@@ -355,13 +362,11 @@ impl Plan {
                 known[derivative].then_some(Rate { symbol, derivative })
             })
             .collect();
-        let mut controlled: Vec<usize> = states.iter().map(|s| s.symbol).collect();
-        let mut is_state = vec![true; controlled.len()];
+        let mut controlled: Vec<_> = states.iter().map(|s| (s.symbol, true)).collect();
         for id in &unknowns {
             let symbol = system.symbol(*id);
             if symbol.order == 0 && symbol.kind == SymbolKind::Unknown {
-                controlled.push(id.index());
-                is_state.push(false);
+                controlled.push((id.index(), false));
             }
         }
         let projection = if system.constraints().is_empty() {
@@ -378,7 +383,6 @@ impl Plan {
             states,
             rates,
             controlled,
-            is_state,
             sizes,
             orders,
             watch: Tape::new(&graph, &held, symbols, parameters, &[]),

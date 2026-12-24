@@ -91,7 +91,7 @@ impl Simulator {
         let Some(tally) = self.tally.clone() else { return };
         let end = self.state.time;
         let count = self.model.symbol_count();
-        let mut moments = vec![(start, 0.0, self.state.history.points[1].values.clone())];
+        let mut moments = vec![(start, 0.0, self.state.history.points[1].values.to_vec())];
         for (position, weight) in RULE {
             let time = start + position * (end - start);
             moments.push((time, weight * (end - start), self.interpolate(time)));

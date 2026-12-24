@@ -437,8 +437,6 @@ impl Simulator {
             let (outside, offsets) = ((0.0, &parameters[..]), (coefficient, &offsets[..]));
             plan.solve_slopes(&context, values, &mut slopes, outside, offsets, hosts, factors)?;
 
-            let symbols: Vec<(usize, bool)> =
-                plan.controlled.iter().copied().zip(plan.is_state.iter().copied()).collect();
             let (relative, size) = (self.settings.relative_tolerance, self.variations[k].size);
             let absolute = self.settings.absolute_tolerance / size;
             let tolerance =
@@ -447,7 +445,7 @@ impl Simulator {
                 history,
                 time: end,
                 values: &slopes,
-                symbols: &symbols,
+                symbols: &plan.controlled,
                 tolerance: &tolerance,
             };
             let own = if trapezoidal { measure.trapezoidal() } else { measure.backward(order) };
@@ -476,13 +474,13 @@ impl Simulator {
     pub(super) fn first_slopes(&mut self, length: f64) {
         let plan = std::sync::Arc::clone(&self.plans[self.current()].0);
         for history in &mut self.state.slope_history {
-            let mut before = history.points[0].values.clone();
+            let mut before = history.points[0].values.to_vec();
             for rate in &plan.rates {
                 before[rate.symbol] -= length * history.points[0].values[rate.derivative];
             }
             let time = self.state.time - length;
             history.points.truncate(1);
-            history.points.push_back(Past { time, values: before });
+            history.points.push_back(Past { time, values: std::sync::Arc::new(before) });
             history.made_up = true;
         }
     }
@@ -497,7 +495,7 @@ impl Simulator {
         let plan = std::sync::Arc::clone(&self.plans[self.current()].0);
         let mut all = Vec::new();
         for (k, history) in self.state.slope_history.iter().enumerate() {
-            let mut slopes = history.points[0].values.clone();
+            let mut slopes = history.points[0].values.to_vec();
             if time.to_bits() != history.points[0].time.to_bits() {
                 for symbol in plan.known() {
                     slopes[symbol] = history.combine(&weights, symbol);

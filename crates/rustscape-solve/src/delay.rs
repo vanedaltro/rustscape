@@ -369,7 +369,7 @@ impl Simulator {
                 for symbol in [sum, output] {
                     self.state.values[symbol] -= left;
                     for past in &mut self.state.history.points {
-                        past.values[symbol] -= left;
+                        std::sync::Arc::make_mut(&mut past.values)[symbol] -= left;
                     }
                 }
             }

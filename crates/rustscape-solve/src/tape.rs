@@ -204,6 +204,9 @@ impl Tape {
             return;
         }
         work.clear();
+        // Everything at once, because growing takes time.
+        let given = 1 + self.symbols + self.parameters + self.fixed + self.constants.len();
+        work.reserve(given + self.instructions.len());
         work.push(inputs.time);
         work.extend_from_slice(inputs.symbols);
         work.extend_from_slice(inputs.parameters);
