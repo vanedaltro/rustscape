@@ -1,6 +1,6 @@
 # Compatibility plan
 
-The Simscape language rows are implemented, except where a note says otherwise, and have tests of their own. Verilog-AMS is planned. Of the foundation library, only a few electrical and mechanical items exist; `docs/language/reference.md` lists them. The official status comes from the conformance suite, which tracks these rows in `conformance/features.toml`; every one is unverified until a case passes.
+The Simscape language rows are implemented, except where a note says otherwise. Each has cases in the conformance suite, which tracks these rows in `conformance/features.toml` and reports their status. Verilog-AMS is planned. The electrical, three-phase, magnetic, mechanical and thermal parts of the foundation library exist, with signal blocks; [the library](library/README.md) lists them. The two guides do not list every name in it, so most names of parts, ports and parameters are unconfirmed, and models may need them changed. The fluid domains are planned.
 
 "Unverified" means the documentation we read does not settle the behaviour. We will document our own rule and will not claim it matches. Everything else below is based on the R2026b guides.
 
@@ -8,10 +8,10 @@ The Simscape language rows are implemented, except where a note says otherwise, 
 
 | Feature | Change | Notes |
 |---|---|---|
-| Component and domain files, namespaces, imports | `add-scape-language` | `import a.b as c` is an addition for `.scape` files |
+| Component and domain files, namespaces, imports | `add-scape-language` | `import a.b as c` is an addition for `.scape` files. A name that `import a.*` supplies and that also exists at the root is an error |
 | Bundled (composite) domains | `add-equation-model` | |
 | Domain parameters set by a source component | `add-equation-model` | |
-| Parameters, variables, inputs, outputs, nodes | `add-scape-language` | A signal with a unit cannot yet be connected to an input without one |
+| Parameters, variables, inputs, outputs, nodes | `add-scape-language` | An input without a unit takes the number of any signal, with a warning if only the scale of the units differs |
 | Member attributes and access control | `add-scape-language` | Compile-reuse and evaluation hints accepted without effect, with a note |
 | Units on values, automatic conversion | `add-equation-model` | Angles are dimensionless; temperature conversion defaults to absolute; offset units not allowed in compound units |
 | Branches and connections | `add-scape-language` | |
@@ -32,7 +32,7 @@ The Simscape language rows are implemented, except where a note says otherwise, 
 | State resets through a pass-through mode | `add-hybrid-events` | |
 | Impulse propagation | `add-hybrid-events` | Results for redundant topologies unverified |
 | Event iteration limit | `add-hybrid-events` | Our limit and its default are unverified |
-| Delays | `add-hybrid-events` | A delay of zero is refused |
+| Delays | `add-hybrid-events` | A delay of zero is refused. A history that depends on time is read at the present time |
 | Running integrals | `add-hybrid-events` | Optional fixed trailing window |
 | Zero-crossing suppression | `add-simulation-kernel` | Has no effect in event conditions |
 | Block annotations | `add-scape-language` | Preserved, no effect on simulation |

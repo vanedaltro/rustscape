@@ -1,0 +1,36 @@
+import foundation.rotational.*;
+
+component brakes_and_stop
+% A brake that holds, one that slips, and a stop
+% The angles of the third disc are limited to 0.1 rad on both sides by elastic
+% stops.
+%
+% Run: 5 s
+% Expect: held.w = 0.0000 rad/s
+% Expect: slipping.w = 10.00 rad/s
+% Expect: stop.theta_rel = 0.1050 rad
+  components
+    frame = world;
+    weak = foundation.signal.sources.constant(c = {10, 'N*m'});
+    push1 = sources.torque;
+    push2 = sources.constant_torque(t0 = {30, 'N*m'});
+    push3 = sources.constant_torque(t0 = {5, 'N*m'});
+    held = inertia;
+    slipping = inertia;
+    stopped = inertia;
+    brake1 = friction(model = foundation.enum.friction_model.modechart);
+    brake2 = friction(visc_coef = {1, 'N*m*s/rad'});
+    stop = hard_stop(stiff_up = {1000, 'N*m/rad'}, D_up = {5, 'N*m*s/rad'});
+    start = initial_angle(theta_rel = {0, 'rad'});
+  end
+  connections
+    connect(weak.y, push1.S);
+    connect(push1.R, held.B);
+    connect(held.F, brake1.F);
+    connect(push2.R, slipping.B);
+    connect(slipping.F, brake2.F);
+    connect(push3.R, stopped.B, start.F);
+    connect(stopped.F, stop.F);
+    connect(frame.R, brake1.B, brake2.B, stop.B, start.B);
+  end
+end

@@ -76,8 +76,61 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 
 | Name | Part |
 |---|---|
+| [`mechanisms.gear_box`](mechanical.md#mechanismsgear_box) | Gear box |
+| [`mechanisms.lever`](mechanical.md#mechanismslever) | Lever |
+| [`mechanisms.rack_pinion`](mechanical.md#mechanismsrack_pinion) | Rack and pinion |
+| [`mechanisms.wheel_axle`](mechanical.md#mechanismswheel_axle) | Wheel and axle |
+| [`rotational.damper`](mechanical.md#rotationaldamper) | Rotational damper |
+| [`rotational.free_end`](mechanical.md#rotationalfree_end) | Rotational free end |
+| [`rotational.friction`](mechanical.md#rotationalfriction) | Rotational friction |
+| [`rotational.hard_stop`](mechanical.md#rotationalhard_stop) | Rotational hard stop |
+| [`rotational.inertia`](mechanical.md#rotationalinertia) | Inertia |
+| [`rotational.reference`](mechanical.md#rotationalreference) | Rotational reference |
 | [`rotational.rotational`](mechanical.md#rotationalrotational) | Mechanical rotation |
+| [`rotational.spring`](mechanical.md#rotationalspring) | Rotational spring |
+| [`sensors.force`](mechanical.md#sensorsforce) | Force sensor |
+| [`sensors.rotational_motion`](mechanical.md#sensorsrotational_motion) | Rotational motion sensor |
+| [`sensors.torque`](mechanical.md#sensorstorque) | Torque sensor |
+| [`sensors.translational_motion`](mechanical.md#sensorstranslational_motion) | Translational motion sensor |
+| [`sources.angular_velocity`](mechanical.md#sourcesangular_velocity) | Angular velocity source |
+| [`sources.constant_angular_velocity`](mechanical.md#sourcesconstant_angular_velocity) | Constant angular velocity source |
+| [`sources.constant_force`](mechanical.md#sourcesconstant_force) | Constant force source |
+| [`sources.constant_torque`](mechanical.md#sourcesconstant_torque) | Constant torque source |
+| [`sources.constant_velocity`](mechanical.md#sourcesconstant_velocity) | Constant velocity source |
+| [`sources.force`](mechanical.md#sourcesforce) | Force source |
+| [`sources.torque`](mechanical.md#sourcestorque) | Torque source |
+| [`sources.velocity`](mechanical.md#sourcesvelocity) | Velocity source |
+| [`translational.damper`](mechanical.md#translationaldamper) | Translational damper |
+| [`translational.free_end`](mechanical.md#translationalfree_end) | Translational free end |
+| [`translational.friction`](mechanical.md#translationalfriction) | Translational friction |
+| [`translational.hard_stop`](mechanical.md#translationalhard_stop) | Translational hard stop |
+| [`translational.mass`](mechanical.md#translationalmass) | Mass |
+| [`translational.reference`](mechanical.md#translationalreference) | Translational reference |
+| [`translational.spring`](mechanical.md#translationalspring) | Translational spring |
 | [`translational.translational`](mechanical.md#translationaltranslational) | Mechanical translation |
+| [`translational.weighted_mass`](mechanical.md#translationalweighted_mass) | Mass with weight |
+
+## [Rotational parts with angles](rotational.md)
+
+| Name | Part |
+|---|---|
+| [`damper`](rotational.md#damper) | Rotational damper with angles |
+| [`friction`](rotational.md#friction) | Angle-based rotational friction |
+| [`hard_stop`](rotational.md#hard_stop) | Angle-based rotational hard stop |
+| [`inertia`](rotational.md#inertia) | Inertia with an angle |
+| [`initial_angle`](rotational.md#initial_angle) | Initial relative angle |
+| [`interface`](rotational.md#interface) | Interface between rotational domains |
+| [`mechanisms.wheel_axle`](rotational.md#mechanismswheel_axle) | Wheel and axle with positions |
+| [`rotational`](rotational.md#rotational) | Mechanical rotation with angles |
+| [`sensors.motion`](rotational.md#sensorsmotion) | Rotational motion sensor with angles |
+| [`sensors.torque`](rotational.md#sensorstorque) | Torque sensor with angles |
+| [`sources.angular_velocity`](rotational.md#sourcesangular_velocity) | External angular velocity source |
+| [`sources.constant_angular_velocity`](rotational.md#sourcesconstant_angular_velocity) | Constant external angular velocity source |
+| [`sources.constant_torque`](rotational.md#sourcesconstant_torque) | Constant external torque source |
+| [`sources.torque`](rotational.md#sourcestorque) | External torque source |
+| [`spacer`](rotational.md#spacer) | Rotational spacer |
+| [`spring`](rotational.md#spring) | Rotational spring with angles |
+| [`world`](rotational.md#world) | Rotational world |
 
 ## [Signal blocks](signal.md)
 
@@ -147,3 +200,45 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`sources.step`](signal.md#sourcesstep) | Step |
 | [`sources.time_table`](signal.md#sourcestime_table) | Table over time |
 | [`sources.uniform_noise`](signal.md#sourcesuniform_noise) | Evenly distributed noise |
+
+## [Thermal parts](thermal.md)
+
+| Name | Part |
+|---|---|
+| [`elements.conduction`](thermal.md#elementsconduction) | Conduction |
+| [`elements.contact`](thermal.md#elementscontact) | Thermal contact |
+| [`elements.convection`](thermal.md#elementsconvection) | Convection |
+| [`elements.mass`](thermal.md#elementsmass) | Thermal mass |
+| [`elements.perfect_insulator`](thermal.md#elementsperfect_insulator) | Perfect insulator |
+| [`elements.radiation`](thermal.md#elementsradiation) | Radiation |
+| [`elements.reference`](thermal.md#elementsreference) | Thermal reference |
+| [`elements.resistance`](thermal.md#elementsresistance) | Thermal resistance |
+| [`sensors.heat_flow`](thermal.md#sensorsheat_flow) | Heat flow sensor |
+| [`sensors.temperature`](thermal.md#sensorstemperature) | Temperature sensor |
+| [`sources.constant_heat_flow`](thermal.md#sourcesconstant_heat_flow) | Constant heat flow source |
+| [`sources.constant_temperature`](thermal.md#sourcesconstant_temperature) | Constant temperature source |
+| [`sources.heat_flow`](thermal.md#sourcesheat_flow) | Heat flow source |
+| [`sources.temperature`](thermal.md#sourcestemperature) | Temperature source |
+| [`thermal`](thermal.md#thermal) | Thermal |
+
+## [Translational parts with positions](translational.md)
+
+| Name | Part |
+|---|---|
+| [`damper`](translational.md#damper) | Translational damper with positions |
+| [`friction`](translational.md#friction) | Position-based translational friction |
+| [`hard_stop`](translational.md#hard_stop) | Position-based translational hard stop |
+| [`initial_length`](translational.md#initial_length) | Initial length |
+| [`interface`](translational.md#interface) | Interface between translational domains |
+| [`mass`](translational.md#mass) | Mass with a position |
+| [`properties`](translational.md#properties) | Translational properties |
+| [`sensors.force`](translational.md#sensorsforce) | Force sensor with positions |
+| [`sensors.motion`](translational.md#sensorsmotion) | Translational motion sensor with positions |
+| [`sources.constant_force`](translational.md#sourcesconstant_force) | Constant external force source |
+| [`sources.constant_velocity`](translational.md#sourcesconstant_velocity) | Constant external velocity source |
+| [`sources.force`](translational.md#sourcesforce) | External force source |
+| [`sources.velocity`](translational.md#sourcesvelocity) | External velocity source |
+| [`spacer`](translational.md#spacer) | Translational spacer |
+| [`spring`](translational.md#spring) | Translational spring with positions |
+| [`translational`](translational.md#translational) | Mechanical translation with positions |
+| [`world`](translational.md#world) | Translational world |

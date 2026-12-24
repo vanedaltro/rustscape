@@ -1,0 +1,32 @@
+import foundation.mechanical.translational.*;
+
+component hoist
+% A winch that lifts a load, and a rack that is pushed by its pinion
+% The torque at the winch carries the weight. The rack moves until the damper
+% resists with the force of the pinion.
+%
+% Run: 5 s
+% Expect: load.x = 0.500 m
+% Expect: meter.T = 4.905 N*m
+% Expect: slide.v = 0.400 m/s
+  components
+    motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {2, 'rad/s'});
+    meter = foundation.mechanical.sensors.torque;
+    drum = foundation.mechanical.mechanisms.wheel_axle(radius = {0.05, 'm'});
+    load = weighted_mass(mass = {10, 'kg'}, v = {0.1, 'm/s'});
+    push = foundation.mechanical.sources.constant_torque(t0 = {2, 'N*m'});
+    pinion = foundation.mechanical.mechanisms.rack_pinion(radius = {0.05, 'm'});
+    slide = damper(D = {100, 'N*s/m'});
+    frame = foundation.mechanical.rotational.reference;
+    ground = reference;
+  end
+  connections
+    connect(motor.R, meter.R);
+    connect(meter.C, drum.A);
+    connect(drum.P, load.M);
+    connect(push.R, pinion.R);
+    connect(pinion.P, slide.R);
+    connect(pinion.G, slide.C, ground.V);
+    connect(motor.C, push.C, pinion.C, frame.W);
+  end
+end

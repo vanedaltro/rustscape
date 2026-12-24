@@ -1,0 +1,27 @@
+import foundation.mechanical.translational.*;
+
+component lever_press
+% A hand lever that presses a spring
+% The hand is four times as far from the joint in the wall as the spring, so the
+% force on the spring is four times as large and the hand moves four times as far.
+%
+% Run: 3 s
+% Expect: meter.F = 40.0 N
+% Expect: press.x = 0.0400 m
+% Expect: hand.P = 0.160 m
+  components
+    push = foundation.mechanical.sources.constant_force(f0 = {10, 'N'});
+    bar = foundation.mechanical.mechanisms.lever(AC = {0.3, 'm'}, BC = {0.1, 'm'});
+    hand = foundation.mechanical.sensors.translational_motion;
+    meter = foundation.mechanical.sensors.force;
+    press = spring(spr_rate = {1000, 'N/m'});
+    slow = damper(D = {100, 'N*s/m'});
+    frame = reference;
+  end
+  connections
+    connect(push.R, bar.A, hand.R);
+    connect(bar.C, meter.R);
+    connect(meter.C, press.R, slow.R);
+    connect(push.C, hand.C, bar.B, press.C, slow.C, frame.V);
+  end
+end

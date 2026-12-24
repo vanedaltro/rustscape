@@ -1,0 +1,35 @@
+import foundation.translational.*;
+
+component blocks_on_the_floor
+% A block that sticks, one that slides, and one that falls on a stop
+% The third block starts at a height of 0.1 m and comes to rest where the stop
+% carries its weight.
+%
+% Run: 5 s
+% Expect: stuck.v = 0.0000 m/s
+% Expect: sliding.v = 3.00 m/s
+% Expect: stop.length = -0.981 mm
+  components
+    floor = world;
+    ground = world;
+    upright = properties(beta = {90, 'deg'});
+    weak = foundation.signal.sources.constant(c = {10, 'N'});
+    push1 = sources.force;
+    push2 = sources.constant_force(f0 = {50, 'N'});
+    stuck = mass(mass = {2, 'kg'});
+    sliding = mass(mass = {2, 'kg'});
+    falling = mass;
+    rub1 = friction(model = foundation.enum.friction_model.modechart);
+    rub2 = friction(visc_coef = {10, 'N*s/m'});
+    height = initial_length(length = {0.1, 'm'});
+    stop = hard_stop(stiffness = {1e4, 'N/m'});
+  end
+  connections
+    connect(weak.y, push1.S);
+    connect(push1.R, stuck.R, rub1.F);
+    connect(push2.R, sliding.R, rub2.F);
+    connect(floor.R, rub1.B, rub2.B);
+    connect(ground.R, upright.R, height.B, stop.B);
+    connect(height.F, stop.F, falling.R);
+  end
+end

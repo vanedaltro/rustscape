@@ -1,0 +1,27 @@
+import foundation.mechanical.rotational.*;
+
+component geared_shaft
+% A motor that drives a brake through a gear box
+% The gear box makes five times the torque and a fifth of the speed.
+%
+% Run: 10 s
+% Expect: meter.T = 10.00 N*m
+% Expect: speed.W = 20.00 rad/s
+% Expect: rotor.w = 100.0 rad/s
+  components
+    motor = foundation.mechanical.sources.constant_torque(t0 = {2, 'N*m'});
+    rotor = inertia(inertia = {0.01, 'kg*m^2'});
+    gears = foundation.mechanical.mechanisms.gear_box(ratio = 5);
+    meter = foundation.mechanical.sensors.torque;
+    speed = foundation.mechanical.sensors.rotational_motion;
+    load = damper(D = {0.5, 'N*m*s/rad'});
+    frame = reference;
+  end
+  connections
+    connect(motor.R, rotor.I);
+    connect(rotor.J, gears.S);
+    connect(gears.O, meter.R);
+    connect(meter.C, load.R, speed.R);
+    connect(motor.C, load.C, speed.C, frame.W);
+  end
+end

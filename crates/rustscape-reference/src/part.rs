@@ -294,7 +294,7 @@ impl Part {
             found = own;
         }
         for (class, name, value, comment) in found {
-            let text = comment.as_ref().map(|c| c.text.trim()).unwrap_or_default();
+            let text = comment.as_ref().map_or("", |c| c.text.trim());
             match class {
                 MemberClass::Parameters => self.parameter(name, value, text, &units),
                 MemberClass::Nodes | MemberClass::Inputs | MemberClass::Outputs => {
@@ -345,7 +345,7 @@ impl Part {
                     let flow = has(&section.attributes, "Balancing", &["true"]);
                     self.quantities.push((name.text.clone(), unit, flow));
                 } else if section.class == MemberClass::Parameters {
-                    let text = member.comment.as_ref().map(|c| c.text.clone()).unwrap_or_default();
+                    let text = member.comment.as_ref().map_or_else(String::new, |c| c.text.clone());
                     if text.is_empty() {
                         self.missing.push(format!("parameter `{}` has no description", name.text));
                     }

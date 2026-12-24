@@ -1,0 +1,26 @@
+import foundation.mechanical.translational.*;
+
+component pulled_rods
+% Two rods that are pulled at given velocities
+% One stretches a spring that is fixed to a wall. The other moves a damper and has
+% a free end.
+%
+% Run: 1 s
+% Expect: stretched.f = 200.0 N
+% Expect: slide.f = 50.0 N
+  components
+    pull = foundation.mechanical.sources.constant_velocity(v0 = {0.2, 'm/s'});
+    stretched = spring(spr_rate = {1000, 'N/m'});
+    command = foundation.signal.sources.constant(c = {0.5, 'm/s'});
+    follower = foundation.mechanical.sources.velocity;
+    slide = damper(D = {100, 'N*s/m'});
+    tip = free_end;
+    frame = reference;
+  end
+  connections
+    connect(pull.R, stretched.R);
+    connect(command.y, follower.S);
+    connect(follower.R, slide.R, tip.V);
+    connect(pull.C, stretched.C, follower.C, slide.C, frame.V);
+  end
+end

@@ -118,7 +118,7 @@ pub fn write(about: &str, parts: &[Part], examples: &[Example]) -> String {
             }
         }
     }
-    let area = parts.first().map(Part::area).unwrap_or_default();
+    let area = parts.first().map_or("", Part::area);
     let own = |example: &&Example| example.path.split('/').next() == Some(area);
     let own: Vec<&Example> = examples.iter().filter(own).collect();
     if !own.is_empty() {

@@ -1,0 +1,36 @@
+import foundation.mechanical.translational.*;
+
+component sliding_blocks
+% A block that sticks, one that slides, and one at a stop
+% The first force is too weak to break the block loose. The second block slides
+% until friction has taken up its force. The third is pushed against an elastic
+% stop.
+%
+% Run: 5 s
+% Expect: stuck.v = 0.0000 m/s
+% Expect: sliding.v = 3.00 m/s
+% Expect: stop.x = 0.1010 m
+  components
+    weak = foundation.signal.sources.constant(c = {10, 'N'});
+    push1 = foundation.mechanical.sources.force;
+    push2 = foundation.mechanical.sources.constant_force(f0 = {50, 'N'});
+    push3 = foundation.mechanical.sources.constant_force(f0 = {10, 'N'});
+    stuck = mass(mass = {2, 'kg'});
+    sliding = mass(mass = {2, 'kg'});
+    stopped = mass;
+    floor1 = friction(model = foundation.enum.friction_model.modechart);
+    floor2 = friction(visc_coef = {10, 'N*s/m'});
+    stop = hard_stop(stiff_up = {1e4, 'N/m'});
+    frame = reference;
+  end
+  connections
+    connect(weak.y, push1.S);
+    connect(push1.R, stuck.M);
+    connect(stuck.N, floor1.R);
+    connect(push2.R, sliding.M);
+    connect(sliding.N, floor2.R);
+    connect(push3.R, stopped.M);
+    connect(stopped.N, stop.R);
+    connect(push1.C, push2.C, push3.C, floor1.C, floor2.C, stop.C, frame.V);
+  end
+end

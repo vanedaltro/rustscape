@@ -1,5 +1,5 @@
-//! A DC motor from electrical and rotational parts against its transfer
-//! function and its step response.
+//! A DC motor against its transfer function and its step response, and a
+//! controlled one that becomes warm.
 
 use rustscape::analysis::linearise;
 use rustscape::compiler::{Options, compile};
@@ -12,39 +12,6 @@ use crate::bench::{account, supplied, text, tight};
 /// Resistance, inductance, constant, inertia and damping.
 const DATA: [f64; 5] = [0.8, 0.03, 0.15, 3e-3, 2e-3];
 
-const CONVERTER: &str = "
-component converter < foundation.electrical.branch
-  nodes
-    R = foundation.mechanical.rotational.rotational;
-    C = foundation.mechanical.rotational.rotational;
-  end
-  parameters
-    K = {0.15, 'V*s/rad'};
-  end
-  variables
-    w = {0, 'rad/s'};
-    t = {0, 'N*m'};
-  end
-  branches
-    t : R.t -> C.t;
-  end
-  equations
-    w == R.w - C.w;
-    v == K*w;
-    t == -K*i;
-  end
-end";
-
-const SUPPLY: &str = "
-component supply < foundation.electrical.branch
-  inputs
-    S = {0, 'V'};
-  end
-  equations
-    v == S;
-  end
-end";
-
 const MOTOR: &str = "
 import foundation.electrical.elements.*;
 import foundation.mechanical.rotational.*;
@@ -56,10 +23,10 @@ component motor
     speed = {0, 'rad/s'};
   end
   components
-    source = supply;
+    source = foundation.electrical.sources.controlled_voltage;
     winding = resistor(R = {0.8, 'Ohm'});
     coil = inductor(l = {0.03, 'H'});
-    machine = converter;
+    machine = rotational_converter(K = {0.15, 'V*s/rad'});
     rotor = inertia(inertia = {3e-3, 'kg*m^2'});
     bearing = damper(D = {2e-3, 'N*m*s/rad'});
     sensor = foundation.mechanical.sensors.rotational_motion;
@@ -67,7 +34,7 @@ component motor
     frame = foundation.mechanical.rotational.reference;
   end
   connections
-    connect(u, source.S);
+    connect(u, source.vT);
     connect(source.p, winding.p);
     connect(winding.n, coil.p);
     connect(coil.n, machine.p);
@@ -79,11 +46,12 @@ component motor
 end";
 
 fn motor() -> Simulator {
-    let project = Project::new()
-        .source("converter.scape", CONVERTER)
-        .source("supply.scape", SUPPLY)
-        .source("motor.scape", MOTOR);
-    let model = project.model("motor", &[]).unwrap_or_else(|errors| panic!("{}", text(&errors)));
+    simulator("motor", MOTOR)
+}
+
+fn simulator(name: &str, source: &str) -> Simulator {
+    let project = Project::new().source(format!("{name}.scape"), source);
+    let model = project.model(name, &[]).unwrap_or_else(|errors| panic!("{}", text(&errors)));
     let compiled = compile(&model, &Options::default()).unwrap();
     Simulator::new(compiled.into(), tight()).unwrap()
 }
@@ -147,4 +115,46 @@ fn a_dc_motor_starts_like_its_step_response() {
     let stored = j / 2.0 * w * w + l / 2.0 * i * i;
     supplied(&report, "source", stored + lost[0] + lost[1]);
     assert!(report.imbalance().abs() < 1e-9, "{report}");
+}
+
+/// The example of the library that joins signals, electrical, rotational and
+/// thermal parts, against its equations written out and solved separately.
+#[test]
+fn a_controlled_motor_drive_follows_its_equations() {
+    let source =
+        include_str!("../../../rustscape-lang/library/examples/mechanical/motor_drive.scape");
+    let mut run = simulator("motor_drive", source);
+    // Current, speed, integral part of the controller, and temperature.
+    let rates = |[i, w, x, temperature]: [f64; 4]| {
+        let error = 100.0 - w;
+        [
+            (0.2 * error + x - i - 0.1 * w) / 1e-3,
+            (0.1 * i - 0.005 * w) / 0.01,
+            0.2 * error / 0.1,
+            (i * i - (temperature - 293.15) / 2.0) / (0.02 * 385.0),
+        ]
+    };
+    let after = |state: [f64; 4], rate: [f64; 4], time: f64| {
+        std::array::from_fn(|k| rate[k].mul_add(time, state[k]))
+    };
+    let step = 1e-5;
+    let mut state = [0.0, 0.0, 0.0, 293.15];
+    for count in 1..=200_000_u32 {
+        let first = rates(state);
+        let second = rates(after(state, first, step / 2.0));
+        let third = rates(after(state, second, step / 2.0));
+        let fourth = rates(after(state, third, step));
+        let mean =
+            std::array::from_fn(|k| (first[k] + 2.0 * (second[k] + third[k]) + fourth[k]) / 6.0);
+        state = after(state, mean, step);
+        if [300, 5000, 30_000, 200_000].contains(&count) {
+            run.advance(f64::from(count) * step).unwrap();
+            let names = ["coil.i_L", "rotor.w", "controller.x", "copper.T"];
+            for (name, wanted) in names.into_iter().zip(state) {
+                let found = run.value(name).unwrap();
+                let near = (found - wanted).abs() < 1e-6 * wanted.abs().max(1.0);
+                assert!(near, "{name} after {count} steps: {found} instead of {wanted}");
+            }
+        }
+    }
 }

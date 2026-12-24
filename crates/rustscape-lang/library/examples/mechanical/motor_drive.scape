@@ -1,0 +1,63 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.controlled_voltage;
+import foundation.electrical.sensors.current;
+import foundation.mechanical.rotational.inertia;
+import foundation.mechanical.rotational.damper;
+import foundation.mechanical.sensors.rotational_motion;
+import foundation.signal.arithmetic.*;
+import foundation.signal.continuous.pi_controller;
+import foundation.signal.sources.constant;
+
+component motor_drive
+% A motor whose speed is controlled and whose winding becomes warm
+% A controller compares the speed with the wanted one and sets the voltage. The
+% losses in the winding heat it, and it cools towards the surroundings. At rest
+% the fan needs 0.5 N*m and thus 5 A, which makes 25 W of heat in 1 Ohm.
+%
+% Run: 300 s
+% Expect: speed.W = 100.0 rad/s
+% Expect: meter.I = 5.00 A
+% Expect: copper.T = 70.00 degC
+  components
+    wanted = constant(c = {100, 'rad/s'});
+    error = subtract;
+    controller = pi_controller(Kp = {0.2, 'V*s/rad'}, Ti = {0.1, 's'});
+    amplifier = controlled_voltage;
+    winding = resistor(R = {1, 'Ohm'});
+    coil = inductor(l = {1, 'mH'});
+    meter = current;
+    machine = rotational_converter(K = {0.1, 'V*s/rad'});
+    ground = reference;
+    rotor = inertia(inertia = {0.01, 'kg*m^2'});
+    fan = damper(D = {0.005, 'N*m*s/rad'});
+    speed = rotational_motion;
+    frame = foundation.mechanical.rotational.reference;
+    square = multiply;
+    loss = gain(K = {1, 'Ohm'});
+    heat = foundation.thermal.sources.heat_flow;
+    copper = foundation.thermal.elements.mass(mass = {0.02, 'kg'}, sp_heat = {385, 'J/(kg*K)'}, T = {293.15, 'K'});
+    cooling = foundation.thermal.elements.resistance(resistance = {2, 'K/W'});
+    air = foundation.thermal.sources.constant_temperature(T0 = {293.15, 'K'});
+    zero = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(wanted.y, error.u1);
+    connect(speed.W, error.u2);
+    connect(error.y, controller.u);
+    connect(controller.y, amplifier.vT);
+    connect(amplifier.p, winding.p);
+    connect(winding.n, coil.p);
+    connect(coil.n, meter.p);
+    connect(meter.n, machine.p);
+    connect(machine.n, amplifier.n, ground.V);
+    connect(machine.R, rotor.I, speed.R);
+    connect(rotor.J, fan.R);
+    connect(machine.C, fan.C, speed.C, frame.W);
+    connect(meter.I, square.u1, square.u2);
+    connect(square.y, loss.u);
+    connect(loss.y, heat.S);
+    connect(heat.B, copper.M, cooling.A);
+    connect(cooling.B, air.B);
+    connect(heat.A, air.A, zero.H);
+  end
+end

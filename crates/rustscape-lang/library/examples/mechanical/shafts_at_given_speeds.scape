@@ -1,0 +1,29 @@
+import foundation.mechanical.rotational.*;
+
+component shafts_at_given_speeds
+% Two shafts that are turned at given speeds
+% One turns a brake directly and has a free end. The other pulls a brake along
+% through a soft shaft, which twists until it passes on the torque.
+%
+% Run: 3 s
+% Expect: direct.t = 2.00 N*m
+% Expect: twist.phi = 0.400 rad
+% Expect: slow.t = 4.00 N*m
+  components
+    motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {10, 'rad/s'});
+    direct = damper(D = {0.2, 'N*m*s/rad'});
+    stub = free_end;
+    command = foundation.signal.sources.constant(c = {4, 'rad/s'});
+    follower = foundation.mechanical.sources.angular_velocity;
+    twist = spring(spr_rate = {10, 'N*m/rad'});
+    slow = damper(D = {1, 'N*m*s/rad'});
+    frame = reference;
+  end
+  connections
+    connect(motor.R, direct.R, stub.W);
+    connect(command.y, follower.S);
+    connect(follower.R, twist.R);
+    connect(twist.C, slow.R);
+    connect(motor.C, direct.C, follower.C, slow.C, frame.W);
+  end
+end

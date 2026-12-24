@@ -1,0 +1,36 @@
+import foundation.translational.*;
+
+component pulled_train
+% Two wagons that are pulled at a given velocity
+% A bar keeps the wagons 0.3 m apart. The brake of the train belongs to a network
+% that knows only velocities. A second rod follows a signal.
+%
+% Run: 2 s
+% Expect: first.P = 1.300 m
+% Expect: first.V = 0.500 m/s
+% Expect: engine.f = 50.0 N
+% Expect: rod.f = 20.0 N
+  components
+    ground = world;
+    engine = sources.constant_velocity(v0 = {0.5, 'm/s'});
+    start = initial_length(length = {0, 'm'});
+    bar = spacer(length = {0.3, 'm'});
+    first = sensors.motion;
+    border = interface;
+    brake = foundation.mechanical.translational.damper(D = {100, 'N*s/m'});
+    frame = foundation.mechanical.translational.reference;
+    command = foundation.signal.sources.constant(c = {0.2, 'm/s'});
+    rod = sources.velocity;
+    slide = damper(D = {100, 'N*s/m'});
+    rest = initial_length(length = {0, 'm'});
+  end
+  connections
+    connect(engine.R, start.F, bar.B, border.P);
+    connect(bar.F, first.F);
+    connect(border.R, brake.R);
+    connect(brake.C, frame.V);
+    connect(command.y, rod.S);
+    connect(rod.R, slide.F, rest.F);
+    connect(ground.R, start.B, first.B, slide.B, rest.B);
+  end
+end

@@ -1,0 +1,29 @@
+import foundation.thermal.elements.*;
+
+component heated_room
+% A heated room behind a wall
+% The heat passes from the air to the wall, through the wall, and through a thin
+% layer outside, where it is freezing. Together they have 0.04 K/W.
+%
+% Run: 10000 s
+% Expect: room.T = 40.00 degC
+% Expect: meter.H = 1000.0 W
+  components
+    heater = foundation.thermal.sources.constant_heat_flow(Q0 = {1000, 'W'});
+    room = mass(mass = {10, 'kg'}, sp_heat = {1000, 'J/(kg*K)'}, T = {293.15, 'K'});
+    inside = convection(area = {10, 'm^2'}, heat_tr_coeff = {10, 'W/(m^2*K)'});
+    wall = conduction(area = {10, 'm^2'}, thickness = {0.1, 'm'}, th_cond = {0.5, 'W/(m*K)'});
+    meter = foundation.thermal.sensors.heat_flow;
+    layer = resistance(resistance = {0.01, 'K/W'});
+    outside = foundation.thermal.sources.constant_temperature(T0 = {273.15, 'K'});
+    zero = reference;
+  end
+  connections
+    connect(heater.B, room.M, inside.A);
+    connect(inside.B, wall.A);
+    connect(wall.B, meter.A);
+    connect(meter.B, layer.A);
+    connect(layer.B, outside.B);
+    connect(heater.A, outside.A, zero.H);
+  end
+end

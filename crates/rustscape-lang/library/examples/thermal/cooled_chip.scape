@@ -1,0 +1,34 @@
+import foundation.thermal.elements.*;
+
+component cooled_chip
+% A chip on a cold plate, and a hot plate that radiates
+% The chip is pressed on the cold plate, and no heat leaves it on the other side.
+% The hot plate faces the cold one without touching it.
+%
+% Run: 10 s
+% Expect: thermometer.S = 302.00 K
+% Expect: gap.Q = 2720.0 W
+  components
+    power = foundation.signal.sources.constant(c = {100, 'W'});
+    losses = foundation.thermal.sources.heat_flow;
+    chip = mass(mass = {0.01, 'kg'}, sp_heat = {500, 'J/(kg*K)'});
+    lid = perfect_insulator;
+    pressure = foundation.signal.sources.constant(c = {1, 'MPa'});
+    joint = contact(area = {0.01, 'm^2'});
+    plate = foundation.thermal.sources.constant_temperature(T0 = {300, 'K'});
+    setting = foundation.signal.sources.constant(c = {500, 'K'});
+    hot = foundation.thermal.sources.temperature;
+    gap = radiation(area = {1, 'm^2'}, rad_tr_coeff = {5e-8, 'W/(m^2*K^4)'});
+    thermometer = foundation.thermal.sensors.temperature;
+    zero = reference;
+  end
+  connections
+    connect(power.y, losses.S);
+    connect(pressure.y, joint.P);
+    connect(setting.y, hot.S);
+    connect(losses.B, chip.M, lid.H, joint.A, thermometer.A);
+    connect(joint.B, plate.B, gap.B);
+    connect(hot.B, gap.A);
+    connect(losses.A, plate.A, hot.A, thermometer.B, zero.H);
+  end
+end

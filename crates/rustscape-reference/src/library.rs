@@ -74,12 +74,13 @@ impl Library {
         self.0.contains_key(name)
     }
 
-    /// The names of what others may use.
+    /// The names of the components and domains that others may use.
     pub fn public(&self) -> impl Iterator<Item = &str> {
         let public = |(_, file): &&(Parse, File)| match &file.definition {
             Some(Definition::Component(component)) => !is_hidden(&component.attributes),
-            Some(_) => true,
-            None => false,
+            Some(Definition::Domain(_)) => true,
+            // Functions and lists of choices are explained where they are used.
+            _ => false,
         };
         self.0.iter().filter(move |(_, file)| public(file)).map(|(name, _)| name.as_str())
     }

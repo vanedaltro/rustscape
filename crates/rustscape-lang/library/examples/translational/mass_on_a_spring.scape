@@ -1,0 +1,25 @@
+import foundation.translational.*;
+
+component mass_on_a_spring
+% A mass that stands on a spring
+% The rail is vertical. The spring is shorter than without the load by the weight
+% divided by its rate.
+%
+% Run: 5 s
+% Expect: position.P = 0.19019 m
+% Expect: scales.S = 9.810 N
+  components
+    ground = world;
+    upright = properties(beta = {90, 'deg'});
+    support = spring(spr_rate = {1000, 'N/m'}, free_length = {0.2, 'm'});
+    slow = damper(D = {20, 'N*s/m'});
+    scales = sensors.force;
+    body = mass;
+    position = sensors.motion;
+  end
+  connections
+    connect(ground.R, upright.R, support.B, slow.B, position.B);
+    connect(support.F, scales.B);
+    connect(scales.F, body.R, slow.F, position.F);
+  end
+end

@@ -1,0 +1,26 @@
+import foundation.rotational.*;
+
+component twisted_shaft
+% A disc that twists a shaft
+% The shaft is fixed at one end and turns until it resists with the torque on the
+% disc.
+%
+% Run: 5 s
+% Expect: angle.A = 0.5000 rad
+% Expect: meter.T = -5.00 N*m
+  components
+    frame = world;
+    push = sources.constant_torque(t0 = {5, 'N*m'});
+    disc = inertia;
+    shaft = spring(spr_rate = {10, 'N*m/rad'});
+    slow = damper(D = {0.5, 'N*m*s/rad'});
+    meter = sensors.torque;
+    angle = sensors.motion;
+  end
+  connections
+    connect(frame.R, shaft.B, slow.B, angle.B);
+    connect(shaft.F, meter.B);
+    connect(meter.F, disc.B, slow.F);
+    connect(disc.F, push.R, angle.F);
+  end
+end

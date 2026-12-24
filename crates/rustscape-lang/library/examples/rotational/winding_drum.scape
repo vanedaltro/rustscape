@@ -1,0 +1,43 @@
+import foundation.rotational.*;
+
+component winding_drum
+% A drum that winds up a rope
+% The motor turns at 2 rad/s. The rope pulls a slide, and a brake on the same shaft
+% belongs to a network that knows only speeds. A mark on the shaft is 0.5 rad
+% ahead. A second shaft follows a signal.
+%
+% Run: 3 s
+% Expect: mark.A = 6.500 rad
+% Expect: slide.f = -10.00 N
+% Expect: motor.t = 0.900 N*m
+% Expect: other.t = 4.00 N*m
+  components
+    frame = world;
+    motor = sources.constant_angular_velocity(w0 = {2, 'rad/s'});
+    start = initial_angle(theta_rel = {0, 'rad'});
+    ahead = spacer(theta_rel = {0.5, 'rad'});
+    mark = sensors.motion;
+    drum = mechanisms.wheel_axle(radius = {0.05, 'm'});
+    slide = foundation.translational.damper(D = {100, 'N*s/m'});
+    rope = foundation.translational.initial_length(length = {0, 'm'});
+    ground = foundation.translational.world;
+    border = interface;
+    brake = foundation.mechanical.rotational.damper(D = {0.2, 'N*m*s/rad'});
+    housing = foundation.mechanical.rotational.reference;
+    command = foundation.signal.sources.constant(c = {4, 'rad/s'});
+    other = sources.angular_velocity;
+    drag = damper(D = {1, 'N*m*s/rad'});
+    rest = initial_angle(theta_rel = {0, 'rad'});
+  end
+  connections
+    connect(motor.R, start.F, ahead.B, drum.A, border.P);
+    connect(ahead.F, mark.F);
+    connect(drum.P, slide.F, rope.F);
+    connect(slide.B, rope.B, ground.R);
+    connect(border.R, brake.R);
+    connect(brake.C, housing.W);
+    connect(command.y, other.S);
+    connect(other.R, drag.F, rest.F);
+    connect(frame.R, start.B, mark.B, drag.B, rest.B);
+  end
+end

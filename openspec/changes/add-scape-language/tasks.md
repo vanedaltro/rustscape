@@ -4,7 +4,7 @@
 
 - [x] 1.1 Implement the lexer with MATLAB-style continuation, comments and transpose rules and verify a token corpus
 - [x] 1.2 Implement the lossless parser with recovery and verify every corpus file reprints byte for byte
-- [ ] 1.3 Fuzz the parser for one CPU-hour in scheduled CI and verify it never panics
+- [x] 1.3 Fuzz the parser for one CPU-hour in scheduled CI and verify it never panics
 - [x] 1.4 Write the grammar reference in `docs/language/` and verify every example in it parses in CI
 
 ## 2. Meaning
@@ -21,10 +21,10 @@
 ## 3. Compatibility
 
 - [x] 3.1 Implement the `.ssc` profile and verify Scape-only syntax is rejected with a migration hint
-- [ ] 3.2 Write 60 original `.ssc` cases covering the matrix in `docs/compatibility.md` and verify the report marks each feature
+- [x] 3.2 Write 60 original `.ssc` cases covering the matrix in `docs/compatibility.md` and verify the report marks each feature
 
 ## 4. Command line
 
-- [ ] 4.1 Implement `check`, `run` and `fmt` and verify exit codes, JSON diagnostics and formatter idempotence
+- [x] 4.1 Implement `check`, `run` and `fmt` and verify exit codes, JSON diagnostics and formatter idempotence
 - [ ] 4.2 Write a tutorial from RC circuit to custom domain and verify its commands run in CI
-- [ ] 4.3 Make the command line the default binary in the `justfile` and verify `just install` provides `rustscape`
+- [x] 4.3 Make the command line the default binary in the `justfile` and verify `just install` provides `rustscape`
