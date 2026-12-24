@@ -14,6 +14,6 @@ component volume_flow < foundation.moist_air.source
   end
 
   equations
-    mdot == S*(if nozc(S >= {0, 'm^3/s'}), A.rho else B.rho end);
+    mdot == foundation.fluid.from_inlet(S, A.rho, B.rho);
   end
 end

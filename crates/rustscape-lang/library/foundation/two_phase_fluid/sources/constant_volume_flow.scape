@@ -14,6 +14,6 @@ component constant_volume_flow < foundation.two_phase_fluid.branch
   end
 
   equations
-    mdot == q0/(if nozc(q0 >= {0, 'm^3/s'}), v_A else v_B end);
+    mdot == foundation.fluid.from_inlet(q0, 1/v_A, 1/v_B);
   end
 end

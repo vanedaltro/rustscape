@@ -1,0 +1,8 @@
+function product = from_inlet(flow, at_A, at_B)
+% A flow from A to B times a property of the fluid where it enters
+% The property is that at A for a positive and that at B for a negative flow. The
+% product has no jump at zero flow, so it needs no event there.
+  definitions
+    product = nozc(max(flow, 0*flow))*at_A + nozc(min(flow, 0*flow))*at_B;
+  end
+end

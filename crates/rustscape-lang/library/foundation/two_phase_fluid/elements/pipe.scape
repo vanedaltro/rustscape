@@ -50,13 +50,13 @@ component pipe
 
   for k = 1:count
     components (ExternalAccess = observe)
-      s(k) = foundation.two_phase_fluid.pipe_cell(length = length/count, ...
+      cell(k) = foundation.two_phase_fluid.pipe_cell(length = length/count, ...
           friction_length = (length + added_length)/count, diameter = diameter, ...
           roughness = roughness, p.value = p_start, start = start, T_start = T_start, ...
           quality_start = quality_start, superheat_start = superheat_start, u_start = u_start);
     end
     connections
-      connect(s(k).A, A);
+      connect(cell(k).A, A);
     end
   end
 
@@ -91,13 +91,13 @@ component pipe
     v_B = foundation.two_phase_fluid.state(B.p, B.u, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, ...
         A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
     exchange = A.mu_vapour(1, 1)/A.Pr_vapour(1, 1)*area*count/length;
-    p_all = [p_A, [s.p], p_B];
-    h_all = [A.u + A.p*v_A, [s.h], B.u + B.p*v_B];
+    p_all = [p_A, [cell.p], p_B];
+    h_all = [A.u + A.p*v_A, [cell.h], B.u + B.p*v_B];
     % Friction on both sides of each place between two segments
-    Re_left = sqrt((mdot(2:count+1)*diameter./(area*[s.mu])).^2 + 1);
-    Re_right = sqrt((mdot(1:count)*diameter./(area*[s.mu])).^2 + 1);
-    left = [s.loss].*foundation.two_phase_fluid.friction(Re_left, roughness/diameter);
-    right = [s.loss].*foundation.two_phase_fluid.friction(Re_right, roughness/diameter);
+    Re_left = sqrt((mdot(2:count+1)*diameter./(area*[cell.mu])).^2 + 1);
+    Re_right = sqrt((mdot(1:count)*diameter./(area*[cell.mu])).^2 + 1);
+    left = [cell.loss].*foundation.two_phase_fluid.friction(Re_left, roughness/diameter);
+    right = [cell.loss].*foundation.two_phase_fluid.friction(Re_right, roughness/diameter);
     resistance = [{0, 'Pa*s/kg'}, left] + [right, {0, 'Pa*s/kg'}];
   end
 
@@ -116,12 +116,12 @@ component pipe
     mdot_B == -mdot(count+1);
     Phi_A == Phi(1);
     Phi_B == -Phi(count+1);
-    [s.mdot_in] == mdot(1:count) - mdot(2:count+1);
-    [s.Phi_in] == Phi(1:count) - Phi(2:count+1) + [s.Q];
-    [s.through] == (mdot(1:count) + mdot(2:count+1))/2;
-    [s.T_wall] == H.T;
-    Q == sum([s.Q]);
-    superheat == nozc(max(s(count).superheat, {0, 'K'}));
-    subcooling == nozc(max(-s(count).superheat, {0, 'K'}));
+    [cell.mdot_in] == mdot(1:count) - mdot(2:count+1);
+    [cell.Phi_in] == Phi(1:count) - Phi(2:count+1) + [cell.Q];
+    [cell.through] == (mdot(1:count) + mdot(2:count+1))/2;
+    [cell.T_wall] == H.T;
+    Q == sum([cell.Q]);
+    superheat == nozc(max(cell(count).superheat, {0, 'K'}));
+    subcooling == nozc(max(-cell(count).superheat, {0, 'K'}));
   end
 end

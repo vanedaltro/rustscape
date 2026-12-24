@@ -236,7 +236,7 @@ const REVERSING: &str = "  components
 fn mass_and_energy_close_while_a_pump_reverses_every_second() {
     let mut run = try_run_within(1e-8, 1e-10, &[], &expand(REVERSING)).unwrap();
     let mut meter = FluidMeter::new(run.model());
-    contents(&mut meter, &[("a", &["a"]), ("b", &["b"]), ("r", &["r.s(1)", "r.s(2)"])]);
+    contents(&mut meter, &[("a", &["a"]), ("b", &["b"]), ("r", &["r.cell(1)", "r.cell(2)"])]);
     meter.attach(&mut run).unwrap();
     advance(&mut run, 0.5);
     assert!(value(&run, "m.mdot") > 1e-3);
@@ -311,7 +311,7 @@ const SEALED: &str = "  components
   end";
 
 fn mass_of_the_loop(run: &Simulator) -> f64 {
-    ["boiler", "cooler", "r.s"].iter().map(|v| value(run, &format!("{v}.mass"))).sum()
+    ["boiler", "cooler", "r.cell"].iter().map(|v| value(run, &format!("{v}.mass"))).sum()
 }
 
 /// The same with the tolerances that every user gets.
@@ -328,7 +328,7 @@ fn a_sealed_loop_keeps_its_mass_with_the_usual_tolerances() {
 fn a_sealed_loop_keeps_its_mass_for_an_hour() {
     let mut run = run(&[], &expand(SEALED));
     let mut meter = FluidMeter::new(run.model());
-    contents(&mut meter, &[("boiler", &["boiler"]), ("cooler", &["cooler"]), ("r", &["r.s"])]);
+    contents(&mut meter, &[("boiler", &["boiler"]), ("cooler", &["cooler"]), ("r", &["r.cell"])]);
     meter.attach(&mut run).unwrap();
     advance(&mut run, 0.0);
     let before = mass_of_the_loop(&run);
@@ -566,7 +566,8 @@ fn a_refrigeration_circuit_closes_its_accounts() {
   end",
     );
     let mut run = try_run_within(1e-6, 1e-8, &[], &sections).unwrap();
-    let cells = ["cond.tube.s(1)", "cond.tube.s(2)", "evap.tube.s(1)", "evap.tube.s(2)"];
+    let cells =
+        ["cond.tube.cell(1)", "cond.tube.cell(2)", "evap.tube.cell(1)", "evap.tube.cell(2)"];
     let mass =
         |run: &Simulator| cells.iter().map(|c| value(run, &format!("{c}.mass"))).sum::<f64>();
     advance(&mut run, 0.0);

@@ -12,6 +12,7 @@ Air with water vapour, a trace gas such as carbon dioxide, and droplets of water
 - `utilities.properties` chooses what is followed of the trace gas, switches droplets on, and takes tables of other gases. Without it there is no trace gas and no droplet.
 - Humidity is given as relative or specific humidity, mole fraction or humidity ratio; `humidity_spec` says which.
 - Sources of moisture and trace gas connect to `A` of a volume.
+- Sources do the work of an ideal compressor. `work_model = foundation.enum.source_work.none` leaves it out. A volume flow is measured where the air enters.
 
 ## `foundation.moist_air`
 

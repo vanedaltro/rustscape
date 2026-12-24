@@ -12,6 +12,9 @@ Liquids that carry heat, as in cooling and heating circuits.
 - `elements.isothermal_interface` joins a network of `foundation.isothermal_liquid`.
 - Leaving the range of pressure or temperature stops the run at every junction, also between parts that store nothing. `range_check` of the parts below `utilities` changes this. Volumes, pumps and motors also check that the liquid does not boil; other parts do not.
 - At rest, heat passes through an element by conduction alone, in proportion to the difference of the temperatures.
+- Sources do the work of an ideal pump, mass flow * pressure rise / density. A volume flow is measured at the mean density of both sides.
+- A source with a fixed flow needs a volume between it and a motor, because both would decide the speed at once.
+- [hydraulic actuator](#a-cylinder-that-pushes-a-load-out-and-pulls-it-back) and [cooling loop](#a-pump-a-heater-and-a-radiator) are whole systems.
 
 ## `foundation.thermal_liquid`
 

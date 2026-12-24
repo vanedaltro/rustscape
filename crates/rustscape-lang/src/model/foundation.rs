@@ -70,6 +70,7 @@ pub(super) const FILES: &[(&str, &str)] = files![
     "foundation/enum/start_of_fluid.scape",
     "foundation/enum/trace_gas_model.scape",
     "foundation/fluid/ease.scape",
+    "foundation/fluid/from_inlet.scape",
     "foundation/fluid/liquid_orifice.scape",
     "foundation/fluid/nozzle.scape",
     "foundation/fluid/stream.scape",

@@ -38,7 +38,8 @@ component trace_gas
         'the network has no trace gas; choose one with trace_gas_model in moist_air.utilities.properties');
     mdot == S;
     share == S;
-    Phi == S*(if nozc(S >= {0, 'kg/s'}), (if A.trace_gas_model == 2, tablelookup(A.T_TLU, A.h_g_T, T0, interpolation = smooth, extrapolation = linear) ...
-        else tablelookup(A.T_TLU, A.h_a_T, T0, interpolation = smooth, extrapolation = linear) end) else A.h_g end);
+    Phi == foundation.fluid.from_inlet(S, (if A.trace_gas_model == 2, ...
+        tablelookup(A.T_TLU, A.h_g_T, T0, interpolation = smooth, extrapolation = linear) ...
+        else tablelookup(A.T_TLU, A.h_a_T, T0, interpolation = smooth, extrapolation = linear) end), A.h_g);
   end
 end

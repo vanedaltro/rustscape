@@ -13,6 +13,6 @@ component constant_volume_flow < foundation.gas.source
   end
 
   equations
-    mdot == q0*(if q0 >= {0, 'm^3/s'}, A.rho else B.rho end);
+    mdot == foundation.fluid.from_inlet(q0, A.rho, B.rho);
   end
 end
