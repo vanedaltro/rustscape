@@ -163,6 +163,16 @@ These occur while a model is simulated, and name the time.
 | `unused-value` | A saved value does not fit the model; a warning |
 | `wrong-snapshot` | A snapshot belongs to another model or run |
 
+## Steps with a fixed cost
+
+| Code | Meaning |
+|---|---|
+| `accuracy-not-reached` | No allowed step keeps the error within the goal |
+| `constrained-motion` | The trapezoidal rule cannot be used, because an equation limits positions |
+| `no-fixed-cost` | A part of the model, such as a delay, cannot run at a fixed cost |
+| `not-determined` | The equations leave a variable open in the mode at the start |
+| `not-split` | Why a model stays in one part; a note |
+
 ## Results
 
 | Code | Meaning |

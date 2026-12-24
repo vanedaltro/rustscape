@@ -12,6 +12,7 @@ use crate::runtime::{NominalSource, Runtime};
 use crate::scalar::{Base, InputDerivative, Scalar, Symbol, SymbolId, SymbolKind};
 use crate::statistics::Entry;
 use crate::system::{Settings, System, analyse};
+use crate::whole::Whole;
 
 /// How to compile a model.
 #[derive(Debug, Clone, PartialEq)]
@@ -145,7 +146,7 @@ impl Base {
 /// Writes `mod(a, b)` as `a - b*k` with the whole number `k` of times that `b`
 /// fits, which the solver can hold during a step. The remainder itself supplies
 /// this number, because it knows about multiples that rounding hides.
-fn counted(graph: &mut Graph, op: &Op) -> Option<ExprId> {
+pub(crate) fn counted(graph: &mut Graph, op: &Op) -> Option<ExprId> {
     let Op::Binary(op @ BinaryOp::Modulo, a, b) = *op else { return None };
     // The remainder by zero is the number itself.
     let fixed = graph.as_constant(b).is_some_and(|b| b != 0.0);
@@ -330,6 +331,16 @@ impl CompiledModel {
             simplify(graph, op).or_else(|| counted(graph, op))
         });
         (graph, roots)
+    }
+
+    /// The equations of all modes together, for solvers that cannot choose
+    /// another system while they run.
+    ///
+    /// # Errors
+    ///
+    /// Explains why the equations cannot determine all unknowns.
+    pub fn whole(&self) -> Result<Whole, Vec<Diagnostic>> {
+        Whole::new(&self.base, self.settings.share_flows)
     }
 
     /// The number of the active mode of each chart, in the order of the model.

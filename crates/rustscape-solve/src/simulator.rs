@@ -1,5 +1,6 @@
 //! One run of a model.
 
+mod accelerate;
 mod monitor;
 mod sensitivity;
 
@@ -30,6 +31,7 @@ use crate::tape::Tape;
 use crate::trace::{Sampling, Trace};
 use crate::trim::{Trimming, states_behind};
 
+use accelerate::Boost;
 use monitor::Monitor;
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
@@ -232,6 +234,7 @@ pub struct Simulator {
     /// Differs between series of regular samples. Unlike `recording`, it stays
     /// when somebody takes the results away.
     series: Arc<()>,
+    boost: Boost,
 }
 
 /// Times that differ by less than this, relative to their size, are the same.
@@ -328,6 +331,7 @@ impl Simulator {
             trial_slopes: Vec::new(),
             recording: Arc::new(()),
             series: Arc::new(()),
+            boost: Boost::default(),
             model,
         };
         let targets = simulator.targets();
@@ -611,7 +615,9 @@ impl Simulator {
         let parameters = self.state.parameters.len();
         let (runtime, read) = (self.model.runtime(), &self.signals.read);
         let made = Plan::new(system, self.model.model(), parameters, runtime, read);
-        let (plan, factors) = made.map_err(|error| vec![error])?;
+        let (mut plan, mut factors) = made.map_err(|error| vec![error])?;
+        self.boost.plan(&mut plan, &mut factors);
+        self.warn_of_bytecode();
         self.plans.push((Arc::new(plan), factors));
         for note in system.notes() {
             self.warn(note.clone());
@@ -798,6 +804,7 @@ impl Simulator {
         }
         self.state.begin = self.state.time;
         self.restart_samples();
+        self.warn_of_bytecode();
         self.begin_checks()?;
         let targets = self.targets();
         for wish in &targets {

@@ -201,34 +201,44 @@ fn ranks(base: &Base) -> Vec<u8> {
     (0..base.symbols.list.len()).map(|i| rank(SymbolId::new(i))).collect()
 }
 
-/// Analyses the equations of one mode.
-pub(crate) fn analyse(
-    base: &Arc<Base>,
-    mut graph: Graph,
-    equations: &[Scalar],
-    settings: Settings,
-) -> Result<Arc<System>, Vec<Diagnostic>> {
-    let mut symbols = base.symbols.clone();
-    let model = &base.model;
-    let flows = flows(model, &graph, &symbols, equations);
-    let keep = ranks(base);
-    let original = (graph.clone(), symbols.clone());
-    let problem = Problem { model, graph: &original.0, symbols: &original.1, equations };
-    let mut reduced =
-        alias::eliminate(&mut graph, &mut symbols, equations, &model.hosts, |id| keep[id.index()]);
+/// Positions of the equations that share a source with those in a list.
+fn positions_of(equations: &[Scalar], list: &[Scalar]) -> Vec<usize> {
+    equations
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| list.iter().any(|other| other.source == e.source))
+        .map(|(row, _)| row)
+        .collect()
+}
 
-    let positions_of = |list: &[Scalar]| -> Vec<usize> {
-        equations
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| list.iter().any(|other| other.source == e.source))
-            .map(|(row, _)| row)
-            .collect()
-    };
+/// Equations without those that only name a multiple of another unknown.
+pub(crate) struct Simplified {
+    pub reduced: alias::Reduced,
+    /// The remaining unknowns, not differentiated.
+    pub bases: Vec<SymbolId>,
+    pub notes: Vec<Diagnostic>,
+}
+
+/// Removes simple equations and checks that the others can determine the
+/// remaining unknowns. `problem` describes the equations as they were. For
+/// `integrate` see [`alias::eliminate`].
+pub(crate) fn simplify_equations(
+    base: &Base,
+    graph: &mut Graph,
+    symbols: &mut Symbols,
+    problem: &Problem,
+    share_flows: bool,
+    integrate: bool,
+) -> Result<Simplified, Vec<Diagnostic>> {
+    let (model, equations) = (&base.model, problem.equations);
+    let flows = flows(model, graph, symbols, equations);
+    let keep = ranks(base);
+    let mut reduced =
+        alias::eliminate(graph, symbols, equations, &model.hosts, |id| keep[id.index()], integrate);
     let explain = |list: &[Scalar], contradiction: bool| {
         let messages = problem.structure();
         if messages.is_empty() {
-            vec![problem.dependent(&positions_of(list), contradiction)]
+            vec![problem.dependent(&positions_of(equations, list), contradiction)]
         } else {
             messages
         }
@@ -247,22 +257,14 @@ pub(crate) fn analyse(
         })
         .collect();
     let mut notes = Vec::new();
-    let structure = incidence(&graph, &symbols, &reduced.equations, &bases);
+    let structure = incidence(graph, symbols, &reduced.equations, &bases);
     let pairs = structure.matching();
     let missing = bases.len() - pairs.size();
     if pairs.size() < reduced.equations.len() || missing != reduced.redundant.len() {
         return Err(explain(&reduced.redundant, false));
     }
     if missing > 0 {
-        let shared = share_open_flows(
-            base,
-            &mut graph,
-            &symbols,
-            &flows,
-            &reduced,
-            &bases,
-            settings.share_flows,
-        );
+        let shared = share_open_flows(base, graph, symbols, &flows, &reduced, &bases, share_flows);
         let (added, note) = match shared {
             Some(Ok(result)) => result,
             Some(Err(error)) => return Err(vec![error]),
@@ -271,6 +273,22 @@ pub(crate) fn analyse(
         notes.push(note);
         reduced.equations.extend(added);
     }
+    Ok(Simplified { reduced, bases, notes })
+}
+
+/// Analyses the equations of one mode.
+pub(crate) fn analyse(
+    base: &Arc<Base>,
+    mut graph: Graph,
+    equations: &[Scalar],
+    settings: Settings,
+) -> Result<Arc<System>, Vec<Diagnostic>> {
+    let mut symbols = base.symbols.clone();
+    let model = &base.model;
+    let original = (graph.clone(), symbols.clone());
+    let problem = Problem { model, graph: &original.0, symbols: &original.1, equations };
+    let Simplified { reduced, bases, mut notes } =
+        simplify_equations(base, &mut graph, &mut symbols, &problem, settings.share_flows, false)?;
 
     let demanded = demanded(base, &graph, &symbols, equations, &original.0, &reduced);
     let parameters: Vec<f64> = base.adjustable.iter().map(|(_, value)| *value).collect();
@@ -299,12 +317,12 @@ pub(crate) fn analyse(
         notes: without_repeats(notes),
         systems: Mutex::new(BTreeMap::new()),
     });
-    if let Some(system) = first_system(&analysis, &keep, &parameters) {
+    if let Some(system) = first_system(&analysis, &ranks(base), &parameters) {
         return system;
     }
     let rows: Vec<Scalar> =
         analysis.index.equations.iter().filter(|e| e.next.is_some()).map(|e| e.scalar).collect();
-    Err(vec![problem.dependent(&positions_of(&rows), false)])
+    Err(vec![problem.dependent(&positions_of(equations, &rows), false)])
 }
 
 fn without_repeats(notes: Vec<Diagnostic>) -> Vec<Diagnostic> {
@@ -489,6 +507,15 @@ impl System {
     #[must_use]
     pub fn source(&self, equation: usize) -> Option<&Equation> {
         self.content.sources[equation].map(|source| &self.analysis.base.model.equations[source])
+    }
+
+    /// The model equations that were differentiated, and how many times. A
+    /// constraint on positions needs two times. The equation is `None` if the
+    /// compiler added it.
+    pub fn differentiated(&self) -> impl Iterator<Item = (Option<&Equation>, u32)> {
+        let all = self.analysis.index.equations.iter().filter(|equation| equation.order > 0);
+        let model = &self.analysis.base.model;
+        all.map(|e| (e.scalar.source.map(|source| &model.equations[source]), e.order))
     }
 
     /// Whether states may have to be chosen again while the model runs.

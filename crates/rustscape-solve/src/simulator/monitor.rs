@@ -5,6 +5,7 @@
 //! stop the run ends the last step just before the violation, and every later
 //! attempt to go on fails until an input or parameter changes.
 
+use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_compile::{Check, CompiledModel, Stage, Subject};
 use rustscape_ir::{Action, Diagnostic, ExprId, Severity};
 
@@ -42,6 +43,12 @@ impl Monitor {
             own.map(|(index, check)| (index, check.condition)).unzip();
         let (symbols, parameters) = (model.symbol_count(), model.adjustable().len());
         Self { tape: Tape::new(model.graph(), &roots, symbols, parameters, &[]), ongoing }
+    }
+}
+
+impl Monitor {
+    pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
+        self.tape.accelerate(accelerator, account);
     }
 }
 

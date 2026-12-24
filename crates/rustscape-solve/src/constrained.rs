@@ -1,6 +1,7 @@
 //! Nonlinear equations with wishes: values that satisfy equations exactly and
 //! come as close as possible to wanted ones.
 
+use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_ir::{
     DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Shape, VariableId,
 };
@@ -116,6 +117,12 @@ impl Constrained {
             solver: solver(Pattern::new(&shape)).ok(),
             rows,
         })
+    }
+
+    /// Runs equations and slopes as native code where possible.
+    pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
+        self.residual.accelerate(accelerator, account);
+        self.slopes.accelerate(accelerator, account);
     }
 
     fn errors(&self, context: &Context, values: &[f64], shift: &[f64]) -> Option<Vec<f64>> {

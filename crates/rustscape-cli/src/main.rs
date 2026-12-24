@@ -8,6 +8,7 @@ mod check;
 mod files;
 mod fmt;
 mod quantity;
+mod realtime;
 mod report;
 mod run;
 
@@ -46,7 +47,7 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 3] = [&check::COMMAND, &run::COMMAND, &fmt::COMMAND];
+const COMMANDS: [&Command; 4] = [&check::COMMAND, &run::COMMAND, &realtime::COMMAND, &fmt::COMMAND];
 
 fn main() -> ExitCode {
     let work = || {
@@ -99,7 +100,9 @@ fn dispatch(arguments: &[OsString]) -> (Option<&'static Command>, Outcome<Verdic
         ("--version" | "-V" | "--help" | "-h" | "help", _) => refuse("too many arguments"),
         _ => {
             let kind = if first.starts_with('-') { "option" } else { "command" };
-            refuse(format!("there is no {kind} `{first}`; the commands are `check`, `run`, `fmt`"))
+            refuse(format!(
+                "there is no {kind} `{first}`; the commands are `check`, `run`, `realtime`, `fmt`"
+            ))
         }
     };
     (None, result)

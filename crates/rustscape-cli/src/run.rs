@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use rustscape::Diagnostic;
 use rustscape::results::ExportUnits;
 use rustscape::session::{
-    CompileOptions, Error, Format, Options, Results, Simulation, method, readable,
+    CompileOptions, CompiledModel, Error, Format, Options, Results, Simulation, method, readable,
 };
 
 use crate::arguments::{Arguments, Command, Flag};
@@ -171,7 +171,35 @@ fn tell<'m>(messages: impl IntoIterator<Item = &'m Diagnostic>) {
     }
 }
 
-fn fail(error: &Error) -> Verdict {
+/// The compiled model that the arguments name, or none after its errors were shown.
+pub fn compiled(arguments: &Arguments, adjustable: Vec<String>) -> Outcome<Option<CompiledModel>> {
+    let (path, component) = match arguments.free.as_slice() {
+        [] => return refuse("name a model file or a directory"),
+        [path] => (path, None),
+        [path, component] => (path, Some(component.to_string_lossy())),
+        _ => return refuse("too many arguments; there is one path and one component"),
+    };
+    let overrides = overrides(arguments)?;
+    let project = check::project(arguments, &[PathBuf::from(path)])?;
+    let name = match component {
+        Some(name) => name.into_owned(),
+        None => project.only_component()?,
+    };
+    let given: Vec<(&str, &str)> = overrides.iter().map(|(n, v)| (&**n, &**v)).collect();
+    let compiled = project.model(Some(&name), &given).and_then(|model| {
+        tell(&model.warnings());
+        model.compile(&CompileOptions { adjustable, ..CompileOptions::default() })
+    });
+    match compiled {
+        Ok(compiled) => Ok(Some(compiled)),
+        Err(error) => {
+            fail(&error);
+            Ok(None)
+        }
+    }
+}
+
+pub fn fail(error: &Error) -> Verdict {
     tell(error.messages());
     Verdict::Bad
 }

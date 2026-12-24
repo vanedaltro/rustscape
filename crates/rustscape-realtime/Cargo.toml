@@ -1,0 +1,22 @@
+[package]
+name = "rustscape-realtime"
+description = "Steps with a fixed cost for real-time simulation with rustscape"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+rustscape-solve.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rustscape-lang.workspace = true
+# Counts allocations, to show that steps make none.
+stats_alloc = "0.1"
+
+[lints]
+workspace = true

@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock};
 
 use super::project::Source;
-use super::{Options, Outcome, Simulation, quantity};
+use super::{Error, Options, Outcome, Simulation, quantity};
 use crate::analysis::si_unit;
 use crate::results::EnergyMeter;
 use crate::solver::{Settings, Simulator, Start};
@@ -65,6 +65,13 @@ impl CompiledModel {
     #[must_use]
     pub fn inner(&self) -> &Arc<compiler::CompiledModel> {
         &self.0.compiled
+    }
+
+    /// Adds the lines of the model to errors of [`compiler`], [`crate::solver`] or
+    /// [`crate::realtime`] that came from [`CompiledModel::inner`].
+    #[must_use]
+    pub fn explain(&self, errors: Vec<Diagnostic>) -> Error {
+        self.source().explain(errors)
     }
 
     pub(super) fn source(&self) -> &Source {

@@ -1,11 +1,12 @@
 # The command line
 
-`rustscape` checks, runs and formats models. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
+`rustscape` checks, runs and formats models, and recommends settings for steps with a fixed cost. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
 
 | Command | Does |
 |---|---|
 | `rustscape check [PATH ...]` | Looks for mistakes without simulating |
 | `rustscape run PATH [COMPONENT]` | Simulates a model and writes a table |
+| `rustscape realtime PATH [COMPONENT]` | Recommends step size and iterations for [steps with a fixed cost](realtime.md) |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
 
 A path is a model file or a directory. A directory is the root of the names in it: with `rustscape run models pumps.gear`, the model is in `models/pumps/gear.scape`. Definitions elsewhere are found with `--library DIRECTORY`.
@@ -17,7 +18,7 @@ The command never uses the network. Programs can do the same with the same optio
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
 | 2 | The command could not do its work: wrong arguments, a missing file, or an output that cannot be written |
 
 With code 2, the reason is on standard error.
@@ -29,6 +30,7 @@ With code 2, the reason is on standard error.
 | `check` | What was found | The number of files and mistakes |
 | `run` | The table, as CSV | Errors and warnings; the tables of `--summary` and `--energy` |
 | `run --output FILE` | The tables of `--summary` and `--energy` | Errors and warnings |
+| `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `fmt` | The files that were changed, or would be with `--check` | Errors |
 
 If a run fails, the results up to that moment are written. It is no error if the reader of standard output stops early, as with `| head`.
