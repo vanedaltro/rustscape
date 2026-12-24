@@ -100,8 +100,12 @@ impl Walk {
                     self.assign_at(body, target);
                 }
                 S::AssignArray(targets, values) => {
-                    values.iter().for_each(|value| self.expression(body, *value));
-                    targets.iter().for_each(|target| self.assign_at(body, target));
+                    for value in values {
+                        self.expression(body, *value);
+                    }
+                    for target in targets {
+                        self.assign_at(body, target);
+                    }
                 }
                 S::Contribute(access, value) => {
                     self.expression(body, *value);
@@ -122,7 +126,9 @@ impl Walk {
                 S::Case(value, items, otherwise) => {
                     self.expression(body, *value);
                     for (labels, list) in items {
-                        labels.iter().for_each(|label| self.expression(body, *label));
+                        for label in labels {
+                            self.expression(body, *label);
+                        }
                         self.list(body, list);
                     }
                     self.list(body, otherwise);

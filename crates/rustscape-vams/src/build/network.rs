@@ -197,7 +197,7 @@ impl<'a> Lowering<'a> {
                     .max_by_key(|path| path.len())
                     .map_or((path, net), |path| (path.as_str(), &node.name[path.len() + 1..]));
                 let path = prefix(&short_path(design, path, wrapped));
-                let name = self.unique(format!("{path}{}", net.replace('#', "\u{ff03}")));
+                let name = self.unique(&format!("{path}{}", net.replace('#', "\u{ff03}")));
                 let at = place.unwrap_or(Place { first: 0, last: 0 });
                 self.locate(at);
                 let made = self.c.node(&name, kind.domain);
@@ -254,15 +254,14 @@ impl<'a> Lowering<'a> {
         let kind = domains.get(&branch.discipline);
         let (access, unit) =
             kind.map_or(("flow", "1"), |kind| (kind.flow.as_str(), kind.flow_unit.as_str()));
-        let inside = match &branch.name {
-            Some(name) => name.replace('#', "\u{ff03}"),
-            None => {
-                let ends = std::iter::once(branch.positive).chain(branch.negative);
-                let names: Vec<String> = ends.map(|end| node_name(module, end)).collect();
-                names.join(",")
-            }
+        let inside = if let Some(name) = &branch.name {
+            name.replace('#', "\u{ff03}")
+        } else {
+            let ends = std::iter::once(branch.positive).chain(branch.negative);
+            let names: Vec<String> = ends.map(|end| node_name(module, end)).collect();
+            names.join(",")
         };
-        let name = self.unique(format!("{}{access}({inside})", prefix(path)));
+        let name = self.unique(&format!("{}{access}({inside})", prefix(path)));
         let made = self.c.variable(&name, unit);
         let flow = self.built(branch.place, made)?;
         let tolerance = ends.iter().flatten().filter_map(|end| design.nodes[*end].flow_abstol);
@@ -320,7 +319,7 @@ impl<'a> Lowering<'a> {
     }
 
     /// Potentials that nothing decides are zero.
-    pub(super) fn float(&mut self) -> Outcome {
+    pub(super) fn float(&mut self) {
         for index in 0..self.wires.len() {
             let wire = self.wires[index].clone();
             let (Some(node), false) = (wire.node, wire.used) else { continue };
@@ -332,7 +331,6 @@ impl<'a> Lowering<'a> {
             let help = "connect the net, or contribute to a branch that ends there";
             self.warning(place, "floating-node", &message, help);
         }
-        Ok(())
     }
 
     // --- Reading
@@ -428,9 +426,7 @@ impl<'a> Lowering<'a> {
     pub(super) fn probe(&mut self, access: Access, place: Place) -> Outcome<Num> {
         let number = access.branch.index();
         let index = self.own.index;
-        let value = if !access.flow {
-            self.difference(number)
-        } else {
+        let value = if access.flow {
             match self.module().branches[number].kind {
                 BranchKind::Own => self.branch_flow(index, number),
                 BranchKind::Port(port) => self.port_flow(index, port as usize, place)?,
@@ -445,6 +441,8 @@ impl<'a> Lowering<'a> {
                     None => Num::Known(0.0),
                 },
             }
+        } else {
+            self.difference(number)
         };
         Ok(if access.reversed { self.subtract(Num::Known(0.0), value) } else { value })
     }
@@ -506,7 +504,7 @@ impl<'a> Lowering<'a> {
             if let Some((left, right)) = found.first() {
                 if found.len() > 1 {
                     let message = "the branch has more than one indirect contribution";
-                    return Err(self.error(branch.place, "duplicate-contribution", message));
+                    return Err(self.error(branch.place, "conflicting-contributions", message));
                 }
                 self.equal(*left, *right, branch.place)?;
                 continue;
@@ -528,8 +526,8 @@ impl<'a> Lowering<'a> {
                     let condition = self.calm_condition(condition);
                     let sides = [potential, slot[POTENTIAL], Num::Id(id), given];
                     let [a, b, c, d] = sides.map(|side| self.plain(side));
-                    let made = self.c.either(condition, (&a, &b), (&c, &d));
-                    self.built(branch.place, made)?;
+                    let equations = self.c.either(condition, (&a, &b), (&c, &d));
+                    self.built(branch.place, equations)?;
                 }
             }
         }

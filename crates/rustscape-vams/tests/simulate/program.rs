@@ -90,7 +90,9 @@ impl Writer {
                 Int::Binary(operator, inner(self), inner(self))
             }
             3 => Int::Unary(["-", "~", "!"][self.dice.roll(3)], inner(self)),
-            4 => Int::Call(["min", "max", "abs", "pow"][self.dice.roll(4)], inner(self), inner(self)),
+            4 => {
+                Int::Call(["min", "max", "abs", "pow"][self.dice.roll(4)], inner(self), inner(self))
+            }
             5 => Int::Choice(inner(self), inner(self), inner(self)),
             6 => {
                 let operator = ["<", "<=", ">", ">=", "==", "!="][self.dice.roll(6)];
@@ -115,7 +117,11 @@ impl Writer {
             0..=1 => {
                 Real::Binary(["+", "-", "*", "/"][self.dice.roll(4)], inner(self), inner(self))
             }
-            2 => Real::Call(["min", "max", "abs", "floor"][self.dice.roll(4)], inner(self), inner(self)),
+            2 => Real::Call(
+                ["min", "max", "abs", "floor"][self.dice.roll(4)],
+                inner(self),
+                inner(self),
+            ),
             3 => Real::Choice(Box::new(self.int(depth - 1)), inner(self), inner(self)),
             4 => Real::From(Box::new(self.int(depth - 1))),
             _ => Real::Variable(self.dice.roll(REALS)),
@@ -133,7 +139,9 @@ impl Writer {
                 0..=2 => Do::SetInt(self.dice.roll(INTS), self.int(2)),
                 3..=4 => Do::SetReal(self.dice.roll(REALS), self.real(2)),
                 5 => Do::SetElement(self.int(1), self.int(1)),
-                6 if self.loops > 0 => [Do::Break, Do::Continue].into_iter().nth(self.dice.roll(2)).unwrap(),
+                6 if self.loops > 0 => {
+                    [Do::Break, Do::Continue].into_iter().nth(self.dice.roll(2)).unwrap()
+                }
                 7 if !self.blocks.is_empty() => {
                     Do::Disable(self.blocks[self.dice.roll(self.blocks.len())])
                 }
@@ -146,9 +154,9 @@ impl Writer {
         match self.dice.roll(8) {
             0..=1 => Do::If(self.int(2), self.list(depth - 1, 3), self.list(depth - 1, 2)),
             2 => {
-                let items = (0..1 + self.dice.roll(3))
+                let items = (0..=self.dice.roll(3))
                     .map(|_| {
-                        let labels = (0..1 + self.dice.roll(2))
+                        let labels = (0..=self.dice.roll(2))
                             .map(|_| i32::try_from(self.dice.roll(5)).unwrap() - 1)
                             .collect();
                         (labels, self.list(depth - 1, 2))
@@ -282,7 +290,11 @@ fn write_statement(one: &Do, text: &mut String) {
         Do::Break => *text += "break;\n",
         Do::Continue => *text += "continue;\n",
         Do::Mix(result, input, output, both) => {
-            _ = writeln!(text, "i{result} = i{result} + mix({}, r{output}, i{both});", write_int(input));
+            _ = writeln!(
+                text,
+                "i{result} = i{result} + mix({}, r{output}, i{both});",
+                write_int(input)
+            );
         }
     }
 }

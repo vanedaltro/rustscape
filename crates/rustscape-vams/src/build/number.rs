@@ -83,7 +83,7 @@ impl Lowering<'_> {
             && let Op::Select(condition, yes, no) = *self.c.graph().op(id)
             && let Some(holds) = self.fact(condition)
         {
-            value = self.from_id(if holds { yes } else { no });
+            value = self.as_num(if holds { yes } else { no });
         }
         value
     }
@@ -140,7 +140,7 @@ impl Lowering<'_> {
         false
     }
 
-    pub fn from_id(&self, id: ExprId) -> Num {
+    pub fn as_num(&self, id: ExprId) -> Num {
         self.c.graph().as_constant(id).map_or(Num::Id(id), Num::Known)
     }
 
@@ -471,8 +471,7 @@ impl Lowering<'_> {
         }
         let (left, right) = (a.known(), b.known());
         match (op, left, right) {
-            (BinaryOp::Add, _, Some(0.0))
-            | (BinaryOp::Subtract, _, Some(0.0))
+            (BinaryOp::Add | BinaryOp::Subtract, _, Some(0.0))
             | (BinaryOp::Multiply | BinaryOp::Divide | BinaryOp::Power, _, Some(1.0)) => return a,
             (BinaryOp::Add, Some(0.0), _) | (BinaryOp::Multiply, Some(1.0), _) => return b,
             (BinaryOp::Multiply, Some(0.0), _)

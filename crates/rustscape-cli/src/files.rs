@@ -1,6 +1,6 @@
 //! Finding model files.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use rustscape::language::syntax::Profile;
@@ -26,6 +26,17 @@ pub fn root(path: impl Into<PathBuf>) -> Outcome<PathBuf> {
         }
         Ok(_) => Ok(path),
     }
+}
+
+/// The path of a file in Verilog-A, or `None` if it does not end like one. Such
+/// a file is a program of its own, which includes what else it needs.
+pub fn verilog(path: &OsStr) -> Option<Outcome<PathBuf>> {
+    let path = PathBuf::from(path);
+    path.extension().filter(|ending| *ending == "va")?;
+    Some(match std::fs::File::open(&path) {
+        Ok(_) => Ok(path),
+        Err(problem) => refuse(format!("cannot open `{}`: {problem}", path.display())),
+    })
 }
 
 /// The model files among some paths, in the order of their names. Files in

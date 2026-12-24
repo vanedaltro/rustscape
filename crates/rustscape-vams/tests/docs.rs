@@ -55,10 +55,20 @@ fn every_code_is_documented_and_tested() {
     }
     let missing: Vec<_> = found.difference(&documented).collect();
     assert!(missing.is_empty(), "not documented: {missing:?}");
-    // These need files, more text than belongs into the corpus, or a line that
-    // cannot end in a comment. Other tests of the crate have them.
-    let elsewhere =
-        ["continued-text", "invalid-encoding", "more-messages", "too-deep", "unreadable-file"];
+    // These need files, more text than belongs into the corpus, a line that
+    // cannot end in a comment, or a model that is built. Other tests of the
+    // crate have them.
+    let elsewhere = [
+        "continued-text",
+        "floating-node",
+        "invalid-encoding",
+        "invalid-format",
+        "lost-assignment",
+        "more-messages",
+        "too-deep",
+        "unknown-limiter",
+        "unreadable-file",
+    ];
     let idle = documented.difference(&found).filter(|code| !elsewhere.contains(&code.as_str()));
     let idle: Vec<_> = idle.collect();
     assert!(idle.is_empty(), "not in the corpus: {idle:?}");

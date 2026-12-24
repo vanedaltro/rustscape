@@ -2,8 +2,6 @@
 
 `rustscape-vams` reads models in Verilog-A, the analog part of Verilog-AMS. This page describes what it accepts and where it differs. It assumes that you know the language; the [manual](../references.md#verilog-ams) of 2023 is the reference.
 
-> The front end checks programs and builds designs. Simulating them needs the next step of the change `add-verilog-a`, which turns a design into equations.
-
 ```verilog
 `include "disciplines.vams"
 
@@ -21,6 +19,25 @@ module diode(a, c);
     end
 endmodule
 ```
+
+## Simulating a program
+
+```text
+rustscape run rc.va --stop "5 ms" --set "r1.r=2k"
+rustscape check rc.va --model rc
+```
+
+A file is a program of its own; `--library` names a directory for `` `include ``. If it has several modules, name the uppermost one after the file. In Rust, `Project::model` builds a model like that of a Scape component, and `Project::model_at` also takes the temperature. Parameters are fixed when the model is built. Their new values are written as in the language, such as `4.7k`, `"text"` or `{1, 2}`, and those of instances have the path in front.
+
+A run starts from rest. All other analyses work as with Scape, with `ac_stim` and the noise sources of the program.
+
+| Result | Is |
+|---|---|
+| `out.V`, `x1.mid.V` | The potential of a net, named by its access function; the uppermost module is left out |
+| `x1.I(p,n)`, `x1.I(name)` | The flow of an unnamed or named branch of one device |
+| `x1.gain` | A variable with a `desc` or `units` attribute |
+
+A variable of type `string` is no result.
 
 ## Reading a program
 
@@ -60,9 +77,27 @@ Nothing is left out silently. These give an error:
 | Functions of other instances | `unknown-function` | Missing so far |
 | Start potentials for nets of other instances, arrays of events | `misplaced` | Missing so far |
 | A row of an array with several ranges as a value, as in `row = grid[1]` | `wrong-size` | Missing so far |
+| Files: `$fopen`, `$fstrobe` and the like. `$table_model` and `noise_table` read their data | `unsupported` | Not planned |
+| `$analog_node_alias`, `$analog_port_alias` | `unsupported` | Not planned |
+| `$monitor` in the statement of an event, `->` outside of events | `unsupported` | Not planned |
+| The flow of a port that shares its net with another port of the instance | `unsupported` | Not planned |
+| Texts that are put together or ordered, coefficients of filters, data of tables and seeds without a variable, if they depend on the simulation | `not-constant` | Not planned |
 | `config`, values such as `1:2:3`, arrays of buses, arrays of instances with two ranges, `$realtobits`, `$bitstoreal` | `unsupported` | Not planned |
 
 An operator with a memory, such as `ddt`, must run at every point of a simulation. It may only stand under a condition of parameters, `analysis(...)` and other things that stay the same during a simulation. An indirect contribution and an event need a condition that stays the same in all parts of an analysis as well, so `analysis("ic")`, `analysis("nodeset")` and `analysis("static")` are not possible there.
+
+## How a program becomes equations
+
+The statements run once with symbols for what only the simulation knows. Both sides of a condition become a choice, loops are repeated for each pass, and functions for each call. What is left are the equations of nodes and branches.
+
+- A variable keeps its value from one solution to the next if the program can read it before it is assigned. During the search for one solution it does not change.
+- A condition on a voltage or current holds for each trial solution, as compact models expect. One on the time or on what events assign is an event: the solver finds its moment. Use `cross` or `above` for the exact moment of a voltage.
+- `transition`, `absdelay` and `slew` find the moment at which their input jumps, also if it depends on a voltage.
+- A branch that is only read is a short circuit if its flow is read, and changes nothing otherwise. The kind of the last contribution decides whether a branch is a source of potential or flow.
+- `V(a, b) <+ 0` that always holds joins both nets, so a series resistance of zero costs nothing.
+- An index outside its array, a division of whole numbers by zero and a number that does not fit into 32 bits end the run with an error, which names the line.
+- Random numbers are the same in each run. A call without a variable for the seed has a sequence of its own.
+- `$limit` has `pnjlim`, `fetlim` and functions of the program. Limits change how a solution is found, not the solution.
 
 ## Details worth knowing
 
@@ -91,5 +126,8 @@ An operator with a memory, such as `ddt`, must run at every point of a simulatio
 | Characters of a text in a constant | 1,048,576 |
 | Functions that call each other in a row | 200 |
 | Paramsets that refer to each other in a row | 200 |
+| Passes of a loop whose end depends on the simulation | 10,000 |
+| Steps to build a model: statements, operands and passes | 10,000,000 |
+| Parts of the expressions of a model | 2,000,000 |
 
 All messages are explained in the [list of messages](diagnostics.md#verilog-a).

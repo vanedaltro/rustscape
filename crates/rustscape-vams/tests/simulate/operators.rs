@@ -143,7 +143,7 @@ fn sampled_filters() {
     }
     // y[k] = x[k] + y[k-1] / 2 of the constant 1, which begins after the first
     // sample, approaches 2.
-    let grows = |t: f64| 2.0 - 0.5_f64.powi((t / 0.1e-3).floor() as i32 - 1);
+    let grows = |t: f64| 2.0 - 0.5_f64.powf((t / 0.1e-3).floor() - 1.0);
     for filter in [
         "zi_np(t > 0.05m ? 1 : 0, '{1}, '{0.5, 0}, 0.1m)",
         "zi_zp(t > 0.05m ? 1 : 0, , '{0.5, 0}, 0.1m)",

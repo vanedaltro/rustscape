@@ -1,6 +1,6 @@
 //! `rustscape run`: simulates a model.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use rustscape::compiler::{Options, compile};
 use rustscape::language::model::Project;
 use rustscape::results::{EnergyMeter, ExportUnits, Recording, Results, Selection, summary};
-use rustscape::solver::{Method, Sampling, Settings, Simulator};
+use rustscape::solver::{Method, Sampling, Settings, Simulator, Start};
+use rustscape::verilog::Program;
 use rustscape::{Diagnostic, Model, Origin};
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
 use crate::report::{complain, print, readable};
-use crate::{Outcome, Verdict, check, files, refuse};
+use crate::{Outcome, Verdict, check, files, refuse, verilog};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -84,6 +85,10 @@ PATH is a model file or a directory. A file with one component needs no name; in
 a directory, COMPONENT is the name with its namespace, such as `pumps.gear`.
 Times without a unit are in seconds.
 
+A file in Verilog-A ends in `.va`. COMPONENT is then a module, and values are
+written as in the language: `--set \"amplifier.r1.r=4.7k\"`. The run starts from
+rest, and what the program displays goes to standard error.
+
 Results go to the file or to standard output, messages to standard error. The
 tables of `--energy` and `--summary` go to standard output if the results do not,
 otherwise to standard error. If a run fails, the results up to then are written,
@@ -117,16 +122,10 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let stop = time(arguments, "--stop")?.unwrap_or(10.0);
     let recording = recording(arguments)?;
     let target = target(arguments.raw("--output"))?;
-    let path = files::root(path)?;
-    let project = check::project(arguments, std::slice::from_ref(&path))?;
-    let name = match component {
-        Some(name) => name.to_string_lossy().into_owned(),
-        None => only_component(&path)?,
-    };
-    let context = Context { project: &project, overrides: &overrides };
-
     let given: Vec<(&str, &str)> = overrides.iter().map(|(n, v)| (&**n, &**v)).collect();
-    let model = match project.model(&name, &given) {
+    let (language, model) = build(arguments, path, component, &given)?;
+    let context = Context { language: &language, overrides: &overrides };
+    let model = match model {
         Ok(model) => model,
         Err(errors) => return Ok(context.fail(&errors)),
     };
@@ -145,7 +144,15 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     }
     // Before the run, so that a wrong name costs no time.
     let output = open(&target)?;
-    let ended = results.advance(&mut run, stop);
+    let started = match &language {
+        Language::Scape(_) => Ok(()),
+        // Programs in Verilog-A begin at their operating point.
+        Language::Verilog(_) => run.start(&Start::Steady),
+    };
+    let ended = started.and_then(|()| results.advance(&mut run, stop));
+    for message in run.take_messages() {
+        complain(message.text.strip_suffix('\n').unwrap_or(&message.text));
+    }
     let fresh = run.warnings().iter().filter(|warning| !model.warnings.contains(warning));
     context.tell(fresh);
     let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
@@ -172,16 +179,50 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     Ok(verdict)
 }
 
+/// What the model is written in.
+enum Language {
+    Scape(Project),
+    Verilog(Program),
+}
+
+type Built = Result<Model, Vec<Diagnostic>>;
+
+/// Reads the files and builds the model.
+fn build(
+    arguments: &Arguments,
+    path: &OsStr,
+    name: Option<&OsString>,
+    overrides: &[(&str, &str)],
+) -> Outcome<(Language, Built)> {
+    let name = name.map(|name| name.to_string_lossy().into_owned());
+    if let Some(path) = files::verilog(path) {
+        let path = path?;
+        let project = verilog::project(arguments, &path)?;
+        let program = project.parse();
+        let name = name.map_or_else(|| verilog::only_module(&program, &path), Ok)?;
+        let model = project.model(&name, overrides);
+        return Ok((Language::Verilog(program), model));
+    }
+    let path = files::root(path)?;
+    let project = check::project(arguments, std::slice::from_ref(&path))?;
+    let name = name.map_or_else(|| only_component(&path), Ok)?;
+    let model = project.model(&name, overrides);
+    Ok((Language::Scape(project), model))
+}
+
 /// What messages need to show the lines they are about.
 struct Context<'a> {
-    project: &'a Project,
+    language: &'a Language,
     overrides: &'a [(String, String)],
 }
 
 impl Context<'_> {
     fn tell<'m>(&self, messages: impl IntoIterator<Item = &'m Diagnostic>) {
         for message in messages {
-            let mut message = self.project.with_line(message.clone());
+            let mut message = match self.language {
+                Language::Scape(project) => project.with_line(message.clone()),
+                Language::Verilog(program) => program.with_line(message.clone()),
+            };
             if let (None, Some((Origin::Source { file, .. }, _))) =
                 (&message.excerpt, message.labels.first())
             {

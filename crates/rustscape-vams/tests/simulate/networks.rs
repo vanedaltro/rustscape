@@ -80,7 +80,8 @@ fn a_short_removes_a_node() {
            source #(.v(2)) s(a, gnd); resistor d(a, gnd); endmodule",
     );
     let size = |model| {
-        let compiled = rustscape_compile::compile(model, &Default::default()).unwrap();
+        let compiled =
+            rustscape_compile::compile(model, &rustscape_compile::Options::default()).unwrap();
         let system = compiled.system(&compiled.mode(|_, _| true)).unwrap();
         system.unknowns().len()
     };

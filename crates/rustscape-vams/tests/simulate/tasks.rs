@@ -272,3 +272,22 @@ fn paramsets_replace_outputs() {
     close(&run, "x.doubled", 100.0, 1e-6);
     close(&run, "x.power", 50_000.0, 1e-3);
 }
+
+#[test]
+fn warnings_do_not_stop_a_model() {
+    for (body, code) in [
+        ("x = 2 * $abstime; @(timer(1m)) x = 5;", "lost-assignment"),
+        ("x = $limit(V(a), \"other\", 1);", "unknown-limiter"),
+    ] {
+        let model = model(
+            &format!(
+                "module top; electrical a; ground a; (* desc = \"\" *) real x;
+                   analog begin {body} end endmodule"
+            ),
+            &[],
+        );
+        let codes: Vec<_> = model.warnings.iter().filter_map(|one| one.code.as_deref()).collect();
+        assert_eq!(codes, [code]);
+        ready(&model);
+    }
+}

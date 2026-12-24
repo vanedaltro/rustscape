@@ -21,6 +21,7 @@ The parser finds these in the text of a file.
 | `invalid-name` | A name has a character that names cannot have |
 | `invalid-number` | A number cannot be read |
 | `invalid-target` | The left side of `=` cannot be given a value |
+| `lost-assignment` | An event sets a variable that the statements before it calculate again for every solution; a warning |
 | `misplaced` | Something stands where it is not allowed |
 | `missing-else` | A conditional value or equation has no `else` |
 | `missing-end` | A block has no `end` |
@@ -158,6 +159,7 @@ These occur while a model is simulated, and name the time.
 | `not-supported` | Sensitivities cannot be followed in this model or from this start |
 | `outside-table` | A table that ends at its data was used beyond them |
 | `step-too-small` | The solver cannot go on, however small its steps are |
+| `stopped-by-model` | The model ended the run with an error, such as `$fatal` or a value that is not possible |
 | `unbalanced-impulse` | Momentum or charge could not be kept in a jump; a warning |
 | `uncertain-sensitivity` | Sensitivities may be wrong after an event; a warning |
 | `unknown-at-start` | An initial equation uses a rate of change that nothing determines |
@@ -178,17 +180,19 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | Code | Meaning |
 |---|---|
 | `ambiguous-paramset` | Several paramsets with one name fit an instance equally well |
-| `conflicting-contributions` | A branch has a direct and an indirect contribution |
+| `conflicting-contributions` | A branch has a direct and an indirect contribution, or several indirect ones |
 | `continued-text` | A text goes on in the next line after a backslash, which is not standard; a warning |
 | `double-scaling` | A flow is multiplied by `$mfactor`, which happens by itself; a warning |
 | `duplicate-name` | A name is declared twice |
 | `duplicate-value` | A parameter or port is given twice, or `case` has two `default`s |
-| `endless-loop` | A loop whose passes must be known has too many of them |
+| `endless-loop` | A loop has too many passes |
+| `floating-node` | Nothing decides the potential of a net, so it is zero; a warning |
 | `incompatible-disciplines` | Nets of different disciplines are connected |
 | `index-range` | An index is missing, not possible here or outside the range |
 | `invalid-character` | A character has no meaning in the language |
 | `invalid-discipline` | A discipline contradicts itself or cannot be used here |
 | `invalid-encoding` | A file is not UTF-8 and was read as Latin-1; a warning |
+| `invalid-format` | A format such as `%q` does not exist or does not fit the value |
 | `invalid-nature` | A nature lacks an attribute or changes one that it must keep |
 | `invalid-number` | A number cannot be read |
 | `invalid-range` | The limits of a range make no sense or contradict an earlier declaration |
@@ -221,6 +225,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `unknown-edition` | `` `begin_keywords `` names no edition of the language |
 | `unknown-file` | An included file was not found |
 | `unknown-function` | A function or task does not exist |
+| `unknown-limiter` | `$limit` names a method that rustscape does not have, so nothing is limited; a warning |
 | `unknown-macro` | A macro or directive does not exist |
 | `unknown-module` | A module does not exist |
 | `unknown-name` | A name means nothing here |

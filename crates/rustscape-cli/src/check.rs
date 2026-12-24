@@ -6,12 +6,13 @@ use std::path::PathBuf;
 use rustscape::compiler::{Options, compile};
 use rustscape::language::model::Project;
 use rustscape::solver::{Settings, Simulator, Start};
-use rustscape::{Diagnostic, Origin};
+use rustscape::verilog::Conditions;
+use rustscape::{Diagnostic, Model, Origin};
 use serde_json::json;
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::report::{complain, is_error, machine_readable, print, readable};
-use crate::{Outcome, Verdict, files, refuse};
+use crate::{Outcome, Verdict, files, refuse, verilog};
 
 pub const COMMAND: Command = Command {
     name: "check",
@@ -30,7 +31,8 @@ pub const COMMAND: Command = Command {
     notes: "\
 Each PATH is a model file or a directory with model files, which are checked
 together. Without a path, it is the current directory. A directory is the root
-of the names: `models/pumps/gear.scape` defines `pumps.gear` in `models`.
+of the names: `models/pumps/gear.scape` defines `pumps.gear` in `models`. A
+Verilog-A file, which ends in `.va`, is checked for itself.
 
 What is found goes to standard output. Only errors lead to exit code 1.
 docs/command-line.md describes the JSON, docs/language/diagnostics.md the codes.
@@ -68,16 +70,38 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
             return refuse(format!("`--format` is `text` or `json`, not `{other}`"));
         }
     };
-    let roots = files::roots(&arguments.free)?;
-    let paths = files::collect(&roots)?;
+    let (mut programs, mut others) = (Vec::new(), Vec::new());
+    for path in &arguments.free {
+        match files::verilog(path) {
+            Some(path) => programs.push(path?),
+            None => others.push(path.clone()),
+        }
+    }
+    let scape = programs.is_empty() || !others.is_empty();
+    let roots = if scape { files::roots(&others)? } else { Vec::new() };
+    let paths = if scape { files::collect(&roots)? } else { Vec::new() };
     let project = project(arguments, &roots)?;
     let own: BTreeSet<String> = paths.iter().map(|path| path.display().to_string()).collect();
     let mut found = Vec::new();
     // Hints about a library are for its authors.
     add(&mut found, project.check().into_iter().filter(|m| is_error(m) || !is_foreign(m, &own)));
+    let mut names = arguments.texts("--model")?;
+    for path in &programs {
+        let program = verilog::project(arguments, path)?.parse();
+        add(&mut found, program.check().into_iter());
+        let modules = program.modules();
+        for name in names.extract_if(.., |name| modules.contains(name)) {
+            if !found.iter().any(is_error) {
+                let model = program.model(name, &[], &Conditions::default());
+                let messages = whole(model, &Start::Steady);
+                add(&mut found, messages.into_iter().map(|message| program.with_line(message)));
+            }
+        }
+    }
     if !found.iter().any(is_error) {
-        for name in arguments.texts("--model")? {
-            add(&mut found, whole(&project, name).into_iter());
+        for name in names {
+            let messages = whole(project.model(name, &[]), &Start::Targets);
+            add(&mut found, messages.into_iter().map(|message| project.with_line(message)));
         }
     }
     let errors = found.iter().filter(|message| is_error(message)).count();
@@ -89,7 +113,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         let text: String = found.iter().map(|message| readable(message) + "\n\n").collect();
         print(&text)?;
         let counts = [
-            count(paths.len(), "file"),
+            count(paths.len() + programs.len(), "file"),
             count(errors, "error"),
             count(found.len() - errors, "warning or note"),
         ];
@@ -123,20 +147,19 @@ fn is_foreign(message: &Diagnostic, own: &BTreeSet<String>) -> bool {
 }
 
 /// What is wrong with a component as a complete model.
-fn whole(project: &Project, name: &str) -> Vec<Diagnostic> {
-    let model = match project.model(name, &[]) {
+fn whole(model: Result<Model, Vec<Diagnostic>>, first: &Start) -> Vec<Diagnostic> {
+    let model = match model {
         Ok(model) => model,
         Err(errors) => return errors,
     };
     let start = || {
         let compiled = compile(&model, &Options::default())?;
         let mut run = Simulator::new(compiled.into(), Settings::default())?;
-        run.start(&Start::Targets)?;
+        run.start(first)?;
         Ok(run.warnings().to_vec())
     };
-    let found = start().unwrap_or_else(|mut errors: Vec<Diagnostic>| {
+    start().unwrap_or_else(|mut errors: Vec<Diagnostic>| {
         errors.splice(0..0, model.warnings.iter().cloned());
         errors
-    });
-    found.into_iter().map(|message| project.with_line(message)).collect()
+    })
 }

@@ -238,18 +238,18 @@ impl<'a> Lowering<'a> {
         let mut found: Vec<(Truth, Flow, Env)> = Vec::new();
         let mut last = None;
         for index in 0.. {
-            let Some((condition, list)) = self.condition(frame, conditions, index)? else { break };
+            let Some((condition, body)) = self.condition(frame, conditions, index)? else { break };
             match condition {
                 Truth::Known(false) => {}
                 Truth::Known(true) => {
-                    last = Some(list);
+                    last = Some(body);
                     break;
                 }
                 Truth::Id(_) => {
                     let rest = frame.env.clone();
                     let inner = self.mark();
                     self.assume(condition, true);
-                    let flow = self.run(frame, list)?;
+                    let flow = self.run(frame, body)?;
                     self.forget(inner);
                     let env = std::mem::replace(&mut frame.env, rest);
                     found.push((condition, flow, env));
@@ -392,7 +392,9 @@ impl<'a> Lowering<'a> {
                     let message = format!("the index {number} is outside the range {range}");
                     return Err(self.error(place, "index-range", message));
                 };
-                result.iter_mut().for_each(|(element, _)| *element = *element * count + position);
+                for (element, _) in &mut result {
+                    *element = *element * count + position;
+                }
                 continue;
             }
             self.spend((count * result.len()) as u64, place)?;
@@ -420,8 +422,8 @@ impl<'a> Lowering<'a> {
 
     /// One of several elements.
     pub(super) fn pick(&mut self, list: &[Num], elements: &[(usize, Truth)]) -> Num {
-        let Some(((last, _), others)) = elements.split_last() else { return Num::Known(0.0) };
-        let mut result = list[*last];
+        let Some(((end, _), others)) = elements.split_last() else { return Num::Known(0.0) };
+        let mut result = list[*end];
         for (element, condition) in others.iter().rev() {
             result = self.select(*condition, list[*element], result);
         }

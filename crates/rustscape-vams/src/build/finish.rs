@@ -128,7 +128,7 @@ impl<'a> Lowering<'a> {
         let (units, scale) = unit.map_or(("1", 1.0), |unit| (units, unit.scale()));
         for (element, value) in values.iter().enumerate() {
             let name = element_name(&variable.name, &variable.dimensions, element);
-            let name = self.unique(format!("{}{name}", self.own.prefix));
+            let name = self.unique(&format!("{}{name}", self.own.prefix));
             let made = self.c.variable(&name, units);
             let shown = self.built(variable.place, made)?;
             let left = Num::Id(self.kept(&shown));
@@ -249,15 +249,15 @@ impl<'a> Lowering<'a> {
             .iter()
             .map(|(_, updates)| updates.iter().map(|(a, b)| (a, b.clone())).collect())
             .collect();
-        let list: Vec<_> = cases
+        let clauses: Vec<_> = cases
             .iter()
             .zip(&borrowed)
             .map(|((trigger, _), updates)| (trigger.clone(), &updates[..]))
             .collect();
-        let made = self.c.sequence(&list);
+        let made = self.c.sequence(&clauses);
         self.built(place, made)?;
-        for (case, list) in messages.into_iter().enumerate() {
-            for message in list {
+        for (case, own) in messages.into_iter().enumerate() {
+            for message in own {
                 let message = self.with_texts(message);
                 let made = self.c.say(case, &message);
                 self.built(places[case], made)?;

@@ -32,7 +32,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rustscape_ir::Diagnostic;
+use rustscape_ir::{Diagnostic, Origin};
 
 pub use design::{Design, DesignNode, Instance, Paramset};
 pub use expression::{
@@ -154,6 +154,26 @@ impl Program {
     #[must_use]
     pub const fn syntax(&self) -> &Arc<SyntaxTree> {
         &self.tree
+    }
+
+    /// Adds the source line to a message about this program, if it has none.
+    /// Messages of the compiler and the solver come without it.
+    #[must_use]
+    pub fn with_line(&self, message: Diagnostic) -> Diagnostic {
+        let Some((Origin::Source { file, line, .. }, _)) = message.labels.first() else {
+            return message;
+        };
+        if message.excerpt.is_some() {
+            return message;
+        }
+        let sources = self.tree.sources();
+        let index = (*line as usize).saturating_sub(1);
+        let mut named = sources.ids().filter(|id| sources.name(*id) == &**file);
+        let text = named.find_map(|id| sources.text_of(id).lines().nth(index));
+        match text.map(|text| text.trim_end().to_owned()) {
+            Some(text) => message.with_excerpt(text),
+            None => message,
+        }
     }
 
     /// The values from [`Project::simulator_value`]. Constant expressions

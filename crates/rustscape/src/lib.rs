@@ -1,7 +1,7 @@
 //! Open multi-domain physical simulation engine.
 //!
-//! Models are written in Scape and read by [`language`], or described with
-//! builders. They are expanded into equations, prepared with [`compiler`], run with [`solver`] and examined with [`analysis`].
+//! Models are written in Scape and read by [`language`], in Verilog-A and read
+//! by [`verilog`], or described with builders. They are expanded into equations, prepared with [`compiler`], run with [`solver`] and examined with [`analysis`].
 //! [`results`] records runs, converts and exports them, and keeps energy
 //! accounts. What comes next is described in `ROADMAP.md`.
 //!
@@ -97,3 +97,4 @@ pub use rustscape_lang as language;
 pub use rustscape_results as results;
 pub use rustscape_solve as solver;
 pub use rustscape_units as units;
+pub use rustscape_vams as verilog;

@@ -32,6 +32,67 @@ impl<'a> Lowering<'a> {
                 _ => None,
             });
         }
+        match operator {
+            A::LaplaceZp | A::LaplaceZd | A::LaplaceNp | A::LaplaceNd => {
+                self.laplace(frame, operator, arguments, &given, place)
+            }
+            A::ZiZp | A::ZiZd | A::ZiNp | A::ZiNd => {
+                self.sampled(frame, operator, arguments, &given, place)
+            }
+            _ => self.apply_operator(operator, &given, place),
+        }
+    }
+
+    fn laplace(
+        &mut self,
+        frame: &mut Frame<'a>,
+        operator: A,
+        arguments: &'a [Argument],
+        given: &[Option<Num>],
+        place: Place,
+    ) -> Outcome<Num> {
+        let input = given.first().copied().flatten().unwrap_or(Num::Known(0.0));
+        let (upper, lower) = self.fraction(frame, arguments, filter_forms(operator), place)?;
+        let name = self.fresh("laplace");
+        let input = self.calm_expr(input);
+        let made = self.c.laplace(&name, &input, &upper, &lower);
+        let made = self.built(place, made)?;
+        Ok(Num::Id(self.kept(&made)))
+    }
+
+    fn sampled(
+        &mut self,
+        frame: &mut Frame<'a>,
+        operator: A,
+        arguments: &'a [Argument],
+        given: &[Option<Num>],
+        place: Place,
+    ) -> Outcome<Num> {
+        let at = |index: usize| given.get(index).copied().flatten();
+        let (upper, lower) = self.fraction(frame, arguments, filter_forms(operator), place)?;
+        let period = at(3).unwrap_or(Num::Known(0.0));
+        self.need(period, BinaryOp::Greater, "the period must be positive", place)?;
+        let name = self.fresh("zi");
+        let input = self.calm_expr(at(0).unwrap_or(Num::Known(0.0)));
+        let period = self.seconds(period);
+        let ramp = at(4).filter(|time| time.known() != Some(0.0));
+        let ramp = ramp.map(|time| self.seconds(time));
+        let first = at(5).map(|time| self.seconds(time));
+        let made = self.c.sampled_filter(
+            &name,
+            &input,
+            &upper,
+            &lower,
+            &period,
+            ramp.as_ref(),
+            first.as_ref(),
+        );
+        let made = self.built(place, made)?;
+        Ok(Num::Id(self.kept(&made)))
+    }
+
+    /// Operators whose arguments are all numbers.
+    fn apply_operator(&mut self, operator: A, given: &[Option<Num>], place: Place) -> Outcome<Num> {
         let at = |index: usize| given.get(index).copied().flatten();
         let input = at(0).unwrap_or(Num::Known(0.0));
         let name = |lowering: &mut Self, what: &str| lowering.fresh(what);
@@ -73,7 +134,7 @@ impl<'a> Lowering<'a> {
                 let made = self.c.absolute_delay(&name, &input, &delay, maximum.as_ref());
                 self.built(place, made)?
             }
-            A::Transition => return self.transition(input, &given, place),
+            A::Transition => return self.transition(input, given, place),
             A::Slew => {
                 let Some(rise) = at(1) else { return Ok(input) };
                 self.need(rise, BinaryOp::Greater, "the largest slope must be positive", place)?;
@@ -103,36 +164,8 @@ impl<'a> Lowering<'a> {
                 let made = self.c.limited_exponential(&input);
                 self.built(place, made)?
             }
-            A::LaplaceZp | A::LaplaceZd | A::LaplaceNp | A::LaplaceNd => {
-                let (upper, lower) =
-                    self.fraction(frame, arguments, filter_forms(operator), place)?;
-                let name = name(self, "laplace");
-                let input = self.calm_expr(input);
-                let made = self.c.laplace(&name, &input, &upper, &lower);
-                self.built(place, made)?
-            }
-            A::ZiZp | A::ZiZd | A::ZiNp | A::ZiNd => {
-                let (upper, lower) =
-                    self.fraction(frame, arguments, filter_forms(operator), place)?;
-                let period = at(3).unwrap_or(Num::Known(0.0));
-                self.need(period, BinaryOp::Greater, "the period must be positive", place)?;
-                let name = name(self, "zi");
-                let input = self.calm_expr(input);
-                let period = self.seconds(period);
-                let ramp = at(4).filter(|time| time.known() != Some(0.0));
-                let ramp = ramp.map(|time| self.seconds(time));
-                let first = at(5).map(|time| self.seconds(time));
-                let made = self.c.sampled_filter(
-                    &name,
-                    &input,
-                    &upper,
-                    &lower,
-                    &period,
-                    ramp.as_ref(),
-                    first.as_ref(),
-                );
-                self.built(place, made)?
-            }
+            // These have been handled before.
+            _ => return Ok(input),
         };
         Ok(Num::Id(self.kept(&result)))
     }
@@ -340,18 +373,15 @@ impl<'a> Lowering<'a> {
         let (Num::Id(of), Num::Id(by)) = (of, by) else { return Ok(Num::Known(0.0)) };
         // The probe of a flow is a part of the whole flow, and one against the
         // usual direction has the opposite sign.
-        let (atom, factor) = match self.linear(by).as_deref() {
-            Some([(atom, factor)]) => (*atom, *factor),
-            _ => {
-                let message = "the derivative needs the potential of one net or the flow of a \
-                    branch";
-                return Err(self.error(place, "wrong-access", message));
-            }
+        let parts = self.linear(by);
+        let Some(&[(atom, factor)]) = parts.as_deref() else {
+            let message = "the derivative needs the potential of one net or the flow of a branch";
+            return Err(self.error(place, "wrong-access", message));
         };
         let limit = rustscape_ir::DEFAULT_SIZE_LIMIT;
         let made = self.c.graph_mut().differentiate(of, atom, &[], limit);
         let made = self.built(place, made)?;
-        let slope = made.expression.map_or(Num::Known(0.0), |id| self.from_id(id));
+        let slope = made.expression.map_or(Num::Known(0.0), |id| self.as_num(id));
         Ok(self.divide(slope, Num::Known(factor)))
     }
 
@@ -412,7 +442,7 @@ impl<'a> Lowering<'a> {
             let Some(known) = known else {
                 return Err(self.not_known(place, "a table of noise"));
             };
-            return Ok(known.chunks_exact(2).map(|pair| (pair[0], pair[1])).collect());
+            return Ok(known.as_chunks().0.iter().map(|&[f, power]| (f, power)).collect());
         }
         let name = self.optional(frame, arguments, 0)?;
         let Some(name) = name.and_then(|name| self.text(name)).map(str::to_owned) else {

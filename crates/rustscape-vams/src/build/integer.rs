@@ -12,6 +12,9 @@ use crate::model::{BinaryOperator as B, MathFunction as M};
 /// 2^32.
 const TURN: f64 = 4_294_967_296.0;
 
+/// 2^16.
+const HALF: f64 = 65536.0;
+
 const fn known(value: f64) -> Num {
     Num::Known(value)
 }
@@ -49,7 +52,6 @@ impl Lowering<'_> {
             return self.wrap(product, (low, high));
         }
         // The upper and lower half of one factor.
-        const HALF: f64 = 65536.0;
         let upper = self.divide(a, known(HALF));
         let upper = self.unary(UnaryOp::Floor, upper);
         let rest = self.multiply(upper, known(HALF));

@@ -19,29 +19,29 @@ use rustscape_vams::Project;
 
 const HEAD: &str = "`include \"disciplines.vams\"\n`include \"constants.vams\"\n";
 
-pub fn project(text: &str) -> Project {
+fn project(text: &str) -> Project {
     Project::new().source("test.va", format!("{HEAD}{text}"))
 }
 
 fn show(list: &[Diagnostic]) -> String {
-    list.iter().map(|one| format!("{one}\n")).collect()
+    list.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
 }
 
-pub fn model(text: &str, overrides: &[(&str, &str)]) -> Model {
+fn model(text: &str, overrides: &[(&str, &str)]) -> Model {
     project(text).model("top", overrides).unwrap_or_else(|list| panic!("{}", show(&list)))
 }
 
 /// The errors of a program that cannot be built.
-pub fn errors(text: &str) -> Vec<Diagnostic> {
+fn errors(text: &str) -> Vec<Diagnostic> {
     project(text).model("top", &[]).err().unwrap_or_default()
 }
 
 /// A program, started from rest.
-pub fn started(text: &str) -> Simulator {
+fn started(text: &str) -> Simulator {
     ready(&model(text, &[]))
 }
 
-pub fn ready(model: &Model) -> Simulator {
+fn ready(model: &Model) -> Simulator {
     let compiled =
         compile(model, &Options::default()).unwrap_or_else(|list| panic!("{}", show(&list)));
     let settings = Settings { relative_tolerance: 1e-7, ..Settings::default() };
@@ -51,7 +51,7 @@ pub fn ready(model: &Model) -> Simulator {
 }
 
 #[track_caller]
-pub fn close(run: &Simulator, name: &str, expected: f64, within: f64) {
+fn close(run: &Simulator, name: &str, expected: f64, within: f64) {
     let value = run.value(name).unwrap_or_else(|| {
         let names: Vec<_> = run.model().model().variables.iter().map(|v| &v.name).collect();
         panic!("no `{name}` in {names:?}")

@@ -25,6 +25,9 @@
 //! assert_eq!(design.nodes.len(), 2);
 //! ```
 //!
+//! [`Project::model`] turns a design into a model of `rustscape-ir`, which can
+//! be compiled and solved like any other.
+//!
 //! Which part of the language is supported is described in
 //! `docs/language/verilog-a.md`.
 

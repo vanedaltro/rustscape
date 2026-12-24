@@ -577,6 +577,7 @@ dependencies = [
  "rustscape-results",
  "rustscape-solve",
  "rustscape-units",
+ "rustscape-vams",
 ]
 
 [[package]]

@@ -171,7 +171,7 @@ impl<'a> Lowering<'a> {
             K::Noise(function, arguments) => self.noise(frame, *function, arguments, place)?,
             K::Stimulus(arguments) => self.stimulus(frame, arguments, place)?,
             K::Analysis(names) => {
-                let truth = self.analysis(names)?;
+                let truth = self.analysis(names);
                 self.number(truth)
             }
             K::System(function, arguments) => {
@@ -259,7 +259,7 @@ impl<'a> Lowering<'a> {
         let first = self.truth(first);
         let first = self.settled(first);
         // An operator with a memory has to run even if the result is clear.
-        if first == Truth::Known(!and) && !self.has_memory(frame, second) {
+        if first == Truth::Known(!and) && !Self::has_memory(frame, second) {
             return Ok(self.number(first));
         }
         let second = self.under(frame, (first, and), second)?;
@@ -269,7 +269,7 @@ impl<'a> Lowering<'a> {
     }
 
     /// Whether an expression has an operator with a memory.
-    fn has_memory(&self, frame: &Frame<'a>, id: ExpressionId) -> bool {
+    fn has_memory(frame: &Frame<'a>, id: ExpressionId) -> bool {
         let mut waiting = vec![id];
         while let Some(id) = waiting.pop() {
             let kind = &frame.body[id].kind;

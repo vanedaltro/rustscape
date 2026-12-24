@@ -430,8 +430,14 @@ mod tests {
     #[test]
     fn takes_formats_apart() {
         let list = pieces("a%%b %-8.3e|%05d%m%q");
-        let [Piece::Text(a), Piece::Value(e), Piece::Text(bar), Piece::Value(d), Piece::Path, last] =
-            &list[..]
+        let [
+            Piece::Text(a),
+            Piece::Value(e),
+            Piece::Text(bar),
+            Piece::Value(d),
+            Piece::Path,
+            wrong,
+        ] = &list[..]
         else {
             panic!("{} parts", list.len());
         };
@@ -440,7 +446,7 @@ mod tests {
         assert_eq!((e.fill, e.width, e.precision), (Fill::After, 8, Some(3)));
         let Style::Number(d) = d else { panic!() };
         assert_eq!((d.fill, d.width, d.notation), (Fill::Zeros, 5, Notation::Whole));
-        assert!(matches!(last, Piece::Wrong(text) if text == "%q"));
+        assert!(matches!(wrong, Piece::Wrong(text) if text == "%q"));
     }
 
     #[test]

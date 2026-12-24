@@ -1,5 +1,7 @@
 //! Input that asks for too much, or for something strange.
 
+use std::fmt::Write as _;
+
 use super::{errors, project, started};
 
 fn codes(text: &str) -> Vec<String> {
@@ -39,10 +41,11 @@ fn functions_that_call_each_other_grow_only_so_far() {
          analog function real f0; input x; real x; f0 = sin(x); endfunction\n",
     );
     for k in 1..60 {
-        text += &format!(
+        let before = k - 1;
+        _ = writeln!(
+            text,
             "analog function real f{k}; input x; real x;
-               f{k} = f{0}(x) + f{0}(x + {k}); endfunction\n",
-            k - 1
+               f{k} = f{before}(x) + f{before}(x + {k}); endfunction"
         );
     }
     text += "analog V(a, gnd) <+ f59(V(a, gnd)); endmodule";
@@ -71,7 +74,7 @@ fn a_program_without_an_operating_point_says_so() {
     let settings = rustscape_solve::Settings::default();
     let run = rustscape_solve::Simulator::new(std::sync::Arc::new(compiled.unwrap()), settings);
     let errors = run.unwrap().start(&rustscape_solve::Start::Steady).unwrap_err();
-    assert!(!errors.is_empty());
+    assert_ne!(errors, []);
 }
 
 #[test]

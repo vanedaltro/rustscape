@@ -198,14 +198,13 @@ impl<'a> Lowering<'a> {
             (self.target_value(frame, target, place)?, None)
         } else {
             // Without a variable, the simulator keeps the seed.
-            let start = match arguments.first() {
-                Some(Argument::Value(id)) => self.value(frame, *id)?,
-                _ => {
-                    self.count += 1;
-                    #[expect(clippy::cast_precision_loss, reason = "there are not that many")]
-                    let start = self.count as f64;
-                    Num::Known(start)
-                }
+            let start = if let Some(Argument::Value(id)) = arguments.first() {
+                self.value(frame, *id)?
+            } else {
+                self.count += 1;
+                #[expect(clippy::cast_precision_loss, reason = "there are not that many")]
+                let start = self.count as f64;
+                Num::Known(start)
             };
             let Some(start) = start.known() else {
                 return Err(self.not_known(place, "a seed that is no variable"));
@@ -362,11 +361,10 @@ impl<'a> Lowering<'a> {
         for index in 0..count {
             point.extend(self.optional(frame, arguments, index)?);
         }
-        let mut rest = arguments[count..].iter();
         let origin = self.origin(place);
         let mut columns = Vec::new();
         let mut control = None;
-        while let Some(argument) = rest.next() {
+        for argument in &arguments[count..] {
             let list = match argument {
                 Argument::List(list) => self.values(frame, list)?,
                 Argument::Array(ArrayId::Variable(id)) => frame.env[id.index()].to_vec(),

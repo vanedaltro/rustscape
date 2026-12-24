@@ -10,6 +10,7 @@ mod fmt;
 mod quantity;
 mod report;
 mod run;
+mod verilog;
 
 use std::ffi::OsString;
 use std::process::ExitCode;

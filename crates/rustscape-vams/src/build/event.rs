@@ -190,8 +190,8 @@ impl<'a> Lowering<'a> {
         place: Place,
     ) -> Outcome<Trigger<Expr>> {
         Ok(match event {
-            Event::InitialStep(names) => self.step_of(Trigger::Start, names)?,
-            Event::FinalStep(names) => self.step_of(Trigger::End, names)?,
+            Event::InitialStep(names) => self.step_of(Trigger::Start, names),
+            Event::FinalStep(names) => self.step_of(Trigger::End, names),
             Event::Cross(arguments) => {
                 let direction = self.optional(frame, arguments, 1)?;
                 let crossing = self.crossing(frame, arguments, (2, 3, 4))?;
@@ -203,7 +203,7 @@ impl<'a> Lowering<'a> {
             }
             Event::Timer(arguments) => self.timer(frame, arguments)?,
             Event::Named(id) => {
-                let named = self.named(*id, place)?;
+                let named = self.named(*id, place);
                 let [raised, seen] = [&named.raised, &named.seen].map(|v| Num::Id(self.kept(v)));
                 self.own.answers.push((Assigned::Hidden(named.seen), raised));
                 let differ = self.compare(BinaryOp::NotEqual, raised, seen);
@@ -217,12 +217,12 @@ impl<'a> Lowering<'a> {
         &mut self,
         trigger: Trigger<Expr>,
         names: &'a [std::sync::Arc<str>],
-    ) -> Outcome<Trigger<Expr>> {
+    ) -> Trigger<Expr> {
         if names.is_empty() {
-            return Ok(trigger);
+            return trigger;
         }
-        let analysis = self.analysis(names)?;
-        Ok(Trigger::While(Box::new(trigger), self.condition_expr(analysis)))
+        let analysis = self.analysis(names);
+        Trigger::While(Box::new(trigger), self.condition_expr(analysis))
     }
 
     /// An argument that can be left out.
@@ -269,10 +269,9 @@ impl<'a> Lowering<'a> {
         direction: Option<Num>,
     ) -> Crossing<Expr> {
         match direction {
-            None => crossing,
-            Some(Num::Known(value)) if value == 0.0 => crossing,
-            Some(Num::Known(value)) if value == 1.0 => crossing.direction(Direction::Rising),
-            Some(Num::Known(value)) if value == -1.0 => crossing.direction(Direction::Falling),
+            None | Some(Num::Known(0.0)) => crossing,
+            Some(Num::Known(1.0)) => crossing.direction(Direction::Rising),
+            Some(Num::Known(-1.0)) => crossing.direction(Direction::Falling),
             Some(other) => crossing.toward(&self.plain(other)),
         }
     }
@@ -304,10 +303,10 @@ impl<'a> Lowering<'a> {
 
     // --- Named events
 
-    fn named(&mut self, id: EventId, place: Place) -> Outcome<Named> {
+    fn named(&mut self, id: EventId, place: Place) -> Named {
         let slot = id.0 as usize;
         if let Some(Some(named)) = self.own.named.get(slot) {
-            return Ok(named.clone());
+            return named.clone();
         }
         let name = &self.module().events[slot];
         let raised = self.hidden(&format!("{name}#raised"), 0.0, place);
@@ -317,7 +316,7 @@ impl<'a> Lowering<'a> {
             self.own.named.resize(slot + 1, None);
         }
         self.own.named[slot] = Some(named.clone());
-        Ok(named)
+        named
     }
 
     /// `->`: the statements that wait for the event run right after this one.
@@ -328,7 +327,7 @@ impl<'a> Lowering<'a> {
             let help = "use `->` in the statement of another event, such as `@(cross(...))`";
             return Err(self.error_help(place, "unsupported", message, help));
         }
-        let named = self.named(id, place)?;
+        let named = self.named(id, place);
         let [raised, seen] = [&named.raised, &named.seen].map(|v| Num::Id(self.kept(v)));
         let other = self.subtract(Num::Known(1.0), seen);
         let when = self.here();

@@ -161,9 +161,9 @@ fn element_name(name: &str, dimensions: &[Range], mut element: usize) -> String 
         indices.push(range.index(element % range.len()));
         element /= range.len();
     }
-    let indices: String = indices.iter().rev().map(|index| format!("[{index}]")).collect();
     // Names with this sign are hidden.
-    format!("{}{indices}", name.replace('#', "\u{ff03}"))
+    let name = name.replace('#', "\u{ff03}");
+    indices.iter().rev().fold(name, |name, index| format!("{name}[{index}]"))
 }
 
 /// The path of an instance without the name of the uppermost module.
@@ -199,7 +199,7 @@ impl Program {
         let overrides = overrides::read(overrides).map_err(|error| vec![error])?;
         let overrides: Vec<_> =
             overrides.iter().map(|(name, values)| (*name, values.clone())).collect();
-        self.model_of(&self.design(&[top], &overrides)?, conditions, false)
+        self.model_of(&self.design(&[top], &overrides)?, *conditions, false)
     }
 
     /// Brings a design into the form of a model.
@@ -212,21 +212,21 @@ impl Program {
         design: &Design,
         conditions: &Conditions,
     ) -> Result<Model, Vec<Diagnostic>> {
-        self.model_of(design, conditions, false)
+        self.model_of(design, *conditions, false)
     }
 
     /// `wrapped` if the uppermost module only holds the real one.
     fn model_of(
         &self,
         design: &Design,
-        conditions: &Conditions,
+        conditions: Conditions,
         wrapped: bool,
     ) -> Result<Model, Vec<Diagnostic>> {
         if !(conditions.temperature.is_finite() && conditions.temperature > 0.0) {
             let message = "the temperature must be positive and finite, in kelvin";
             return Err(vec![Diagnostic::error("invalid-value", message)]);
         }
-        crate::model::with_stack(|| build(self, design, *conditions, wrapped))
+        crate::model::with_stack(|| build(self, design, conditions, wrapped))
     }
 }
 
@@ -267,7 +267,7 @@ impl Project {
             overrides::wrapper(top, &plain.modules(), overrides).map_err(|error| vec![error])?;
         let program = self.clone().source("<overrides>", text).parse();
         let design = program.design(&[&name], &[])?;
-        program.model_of(&design, conditions, true)
+        program.model_of(&design, *conditions, true)
     }
 }
 
@@ -363,7 +363,12 @@ impl<'a> Lowering<'a> {
                 break;
             }
         }
-        if self.reports.has_errors() { Err(Reported) } else { self.float() }
+        if self.reports.has_errors() {
+            Err(Reported)
+        } else {
+            self.float();
+            Ok(())
+        }
     }
 
     // --- The instance
@@ -551,8 +556,8 @@ impl<'a> Lowering<'a> {
     }
 
     /// A name for something that is shown, changed if it is used already.
-    fn unique(&mut self, name: String) -> String {
-        let mut result = name.clone();
+    fn unique(&mut self, name: &str) -> String {
+        let mut result = name.to_owned();
         let mut number = 1;
         while !self.names.insert(result.clone()) {
             number += 1;
@@ -576,13 +581,13 @@ impl<'a> Lowering<'a> {
     }
 
     /// Whether the present analysis has one of the names.
-    fn analysis(&mut self, names: &[Arc<str>]) -> Outcome<Truth> {
+    fn analysis(&mut self, names: &[Arc<str>]) -> Truth {
         let names: Vec<&str> = names.iter().map(|name| &**name).collect();
         let made = self.c.analysis(&names);
         if !names.iter().any(|name| {
             matches!(*name, "ac" | "dc" | "ic" | "noise" | "nodeset" | "static" | "tran")
         }) {
-            return Ok(Truth::Known(false));
+            return Truth::Known(false);
         }
         let id = self.kept(&made);
         for used in self.c.graph().reachable(&[id]) {
@@ -591,7 +596,7 @@ impl<'a> Lowering<'a> {
                 self.phases.insert(*variable);
             }
         }
-        Ok(Truth::Id(id))
+        Truth::Id(id)
     }
 
     /// The simulation ends with an error if something does not hold where the

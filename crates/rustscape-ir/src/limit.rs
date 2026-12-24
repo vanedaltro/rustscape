@@ -35,7 +35,7 @@ impl ComponentBuilder<'_> {
         let proposed = self.hidden_discrete(&format!("proposed#{count}"), unit.clone(), &origin);
         let before = self.hidden_discrete(&format!("before#{count}"), unit.clone(), &origin);
         let limited = limited(&proposed, &before);
-        self.push_limit(argument, (&proposed, &before), &limited, origin)
+        self.push_limit(&argument, (&proposed, &before), &limited, origin)
     }
 
     /// Like [`ComponentBuilder::limit`] for a value to go to that was made
@@ -54,12 +54,12 @@ impl ComponentBuilder<'_> {
     ) -> Built<()> {
         let origin = self.here();
         let argument = self.number(argument)?;
-        self.push_limit(argument, (proposed, before), limited, origin)
+        self.push_limit(&argument, (proposed, before), limited, origin)
     }
 
     fn push_limit(
         &mut self,
-        argument: Term,
+        argument: &Term,
         (proposed, before): (&Expr, &Expr),
         limited: &Expr,
         origin: Origin,
