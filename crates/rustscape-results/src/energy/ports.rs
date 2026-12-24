@@ -10,7 +10,7 @@ use rustscape_units::{Dimension, Registry};
 
 /// A flow into a component at a port, times the across variable there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Flow {
+pub(crate) struct Flow {
     /// Positions of the symbols.
     pub through: usize,
     pub across: usize,
@@ -50,7 +50,7 @@ impl std::fmt::Display for LeftOut {
 
 /// The ports of all components.
 #[derive(Debug, Default)]
-pub(super) struct Ports {
+pub(crate) struct Ports {
     /// The flows of each component, by its path. The outermost has none.
     pub flows: BTreeMap<String, Vec<Flow>>,
     /// Where the first flow of each component was declared.
@@ -59,15 +59,15 @@ pub(super) struct Ports {
 }
 
 /// One conservation equation.
-struct Balance<'a> {
+pub(crate) struct Balance<'a> {
     point: &'a str,
-    through: &'a str,
+    pub through: &'a str,
     /// Flow variables and whether they count the flow out of a component.
-    terms: Vec<(VariableId, bool)>,
+    pub terms: Vec<(VariableId, bool)>,
 }
 
 /// The path of the component that a variable belongs to.
-pub(super) fn owner(name: &str) -> &str {
+pub(crate) fn owner(name: &str) -> &str {
     name.rsplit_once('.').map_or("", |(path, _)| path)
 }
 
@@ -86,7 +86,7 @@ fn terms(model: &Model, id: ExprId, outward: bool, list: &mut Vec<(VariableId, b
 
 /// The conservation equations and the flows into references, by connection
 /// point.
-fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
+pub(crate) fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
     let mut points: BTreeMap<&str, Vec<Balance>> = BTreeMap::new();
     for equation in &model.equations {
         let Origin::Generated { reason, .. } = &equation.origin else { continue };
@@ -107,17 +107,22 @@ fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
     points
 }
 
+/// The first symbol of each variable; its elements follow.
+pub(crate) fn first_symbols(compiled: &CompiledModel) -> Vec<usize> {
+    let mut first = vec![0; compiled.model().variables.len()];
+    for k in (0..compiled.symbol_count()).rev() {
+        let symbol = compiled.symbol_info(compiled.symbol_at(k));
+        if symbol.order == 0 && symbol.element == 0 {
+            first[symbol.variable.index()] = k;
+        }
+    }
+    first
+}
+
 impl Ports {
     pub fn find(compiled: &CompiledModel) -> Self {
         let model = compiled.model();
-        // The first symbol of each variable; its elements follow.
-        let mut first = vec![0; model.variables.len()];
-        for k in (0..compiled.symbol_count()).rev() {
-            let symbol = compiled.symbol_info(compiled.symbol_at(k));
-            if symbol.order == 0 && symbol.element == 0 {
-                first[symbol.variable.index()] = k;
-            }
-        }
+        let first = first_symbols(compiled);
         let mut across: HashMap<&str, Vec<usize>> = HashMap::new();
         let points = balances(model);
         for (index, variable) in model.variables.iter().enumerate() {
