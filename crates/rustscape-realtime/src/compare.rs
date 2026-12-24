@@ -58,7 +58,8 @@ pub fn compare(split: &Arc<SplitPlan>, steps: u32) -> Difference {
         Difference { largest: 0.0, variable: String::new(), time: plan.start, flagged };
     for ((k, size), (off, time)) in symbols.iter().zip(sizes).zip(worst) {
         let size = if size > 0.0 { size } else { plan.symbols[*k].nominal };
-        let share = if off > 0.0 { off / size } else { 0.0 };
+        // The size can be infinite too.
+        let share = if off.is_finite() { off / size } else { f64::INFINITY };
         if share > result.largest || result.variable.is_empty() {
             result.largest = share;
             result.variable.clone_from(&plan.symbols[*k].name);

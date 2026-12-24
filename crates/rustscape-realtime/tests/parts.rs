@@ -328,6 +328,125 @@ end
     assert!(run.value("a").unwrap().abs() < 1e-12 && run.value("b").unwrap().abs() < 1e-12);
 }
 
+/// The largest value of `x` in a run without a split and in one with it, and the
+/// number of steps with a flag.
+fn sizes(plan: &Arc<SplitPlan>, steps: u32) -> ([f64; 2], u32) {
+    let mut runs = [Stepper::new(Arc::clone(&plan.plan)), Stepper::split(Arc::clone(plan))];
+    let (mut sizes, mut flagged) = ([0.0_f64; 2], 0);
+    for _ in 0..steps {
+        for (run, size) in runs.iter_mut().zip(&mut sizes) {
+            flagged += u32::from(!run.step().is_good());
+            *size = size.max(run.value("x").unwrap().abs());
+        }
+    }
+    (sizes, flagged)
+}
+
+/// An oscillation without damping, with a tenth of a radian in a step. The
+/// trapezoidal rule keeps its size. With a continued value it would grow by about
+/// `0.1^4/8` in each step, which no flag shows, and by a quarter in 20000 steps.
+#[test]
+fn an_oscillation_does_not_gain_energy() {
+    let model = model(
+        "
+component swinging
+  variables
+    x = {value = 1, priority = priority.high};
+    v = {value = 0, priority = priority.high};
+    energy = 1;
+  end
+  equations
+    {1, 's'}*der(x) == 100*v - 1e-6*x^3;
+    {1, 's'}*der(v) == -100*x*(1 + 1e-6*x^2);
+    energy == x^2 + v^2;
+  end
+end
+",
+    );
+    let settings = Settings { method: Method::Trapezoidal, ..Settings::new(1e-3) };
+    let (found, flagged) = sizes(&default(&model, &settings), 20_000);
+    // The first step is backward Euler, which divides the size by this root.
+    let size = 1.01_f64.sqrt().recip();
+    assert!(found.iter().all(|found| (found - size).abs() < 1e-3), "{found:?}");
+    assert_eq!(flagged, 0);
+}
+
+/// The same with a ring of 70 oscillations, which are too many to square the matrix
+/// of a step. Here a run of some steps has to show that they would grow.
+#[test]
+fn many_oscillations_do_not_gain_energy() {
+    let count = 70;
+    let (mut variables, mut equations) = (String::new(), String::new());
+    for k in 0..count {
+        let (x, first) = if k == 0 { ("x".to_owned(), 1) } else { (format!("x{k}"), 0) };
+        let _ = writeln!(variables, "{x} = {{value = {first}, priority = priority.high}};");
+        let _ = writeln!(variables, "v{k} = {{value = 0, priority = priority.high}};");
+        let next = if k + 1 == count { "x".to_owned() } else { format!("x{}", k + 1) };
+        // Each force acts on both neighbours, so that they exchange energy only.
+        let before = (k + count - 1) % count;
+        let _ = writeln!(
+            equations,
+            "{{1, 's'}}*der({x}) == 200*v{k} - 20*v{before} - 1e-6*{x}^3;
+{{1, 's'}}*der(v{k}) == -200*{x} + 20*{next};"
+        );
+    }
+    let text = format!("component ring\nvariables\n{variables}end\nequations\n{equations}end\nend");
+    let settings = Settings { method: Method::Trapezoidal, ..Settings::new(1e-3) };
+    let plan = default(&model(&text), &settings);
+    assert!(plan.continued.is_empty(), "{plan}");
+    let reason = &plan.reason.as_ref().unwrap().message;
+    assert!(reason.contains("changes too fast to be continued"), "{reason}");
+}
+
+/// Two decays that turn into each other as soon as `s` is not zero any more. At
+/// the start there is nothing between them.
+#[test]
+fn couplings_that_begin_later_are_seen() {
+    let model = model(
+        "
+component later
+  variables
+    s = {value = 0, priority = priority.high};
+    x = {value = 0, priority = priority.high};
+    y = {value = 0, priority = priority.high};
+  end
+  equations
+    {1, 's'}*der(s) == 20*(1 - s);
+    {1, 's'}*der(x) == -5*x + 600*s*y + 1;
+    {1, 's'}*der(y) == -600*s*x - 5*y;
+  end
+end
+",
+    );
+    for (method, step) in [(Method::Trapezoidal, 1e-3), (Method::BackwardEuler, 2e-3)] {
+        let plan = default(&model, &Settings { method, ..Settings::new(step) });
+        assert_eq!(part(&plan, "x"), part(&plan, "y"), "{plan}");
+        let ([whole, parts], flagged) = sizes(&plan, 2000);
+        close(parts, whole, 1e-9);
+        assert_eq!(flagged, 0);
+    }
+}
+
+#[test]
+fn a_value_that_is_not_finite_is_an_infinite_difference() {
+    // Infinite at 5 ms, with and without a split.
+    let pole = model(
+        "
+component pole
+  variables
+    a = 0;
+  end
+  equations
+    a == {1, 's'}/(time - {0.005, 's'});
+  end
+end
+",
+    );
+    let found = compare(&default(&pole, &Settings::new(1e-3)), 10);
+    assert_eq!((found.largest, &*found.variable), (f64::INFINITY, "a"));
+    assert_eq!(found.flagged, (1, 1));
+}
+
 /// A sensor that follows within a nanosecond moves at once with what it measures,
 /// also when that jumps. So it must never use a continued value of it.
 #[test]

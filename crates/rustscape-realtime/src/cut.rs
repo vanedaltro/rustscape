@@ -244,7 +244,14 @@ impl Search<'_> {
                     continue;
                 }
                 let rows = [&group.rows[..], &own.rows].concat();
-                let both = self.group(rows);
+                // What is not linear stays so in a larger set. Finding out again would
+                // take very long for a large model.
+                let both = if own.traits.nonlinear {
+                    let columns = [&group.columns[..], &own.columns].concat();
+                    Group { rows, columns, traits: own.traits.clone() }
+                } else {
+                    self.group(rows)
+                };
                 if alike(&both.traits, &own.traits)
                     && !is_between(atom, k, uses, &group_of, &groups)
                 {

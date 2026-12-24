@@ -14,7 +14,7 @@ use crate::plan::{MatrixEntry, Role, StepPlan};
 use crate::prepare::{Initial, Outcome, modes, prepare};
 use crate::program::{Operand, Operation, Program, index};
 use crate::reads::{Key, Reads};
-use crate::sample::{Matrix, View, lengths, survey, undetermined};
+use crate::sample::{Matrix, View, lengths, survey, undetermined, visit};
 use crate::settings::Settings;
 use crate::stepper::Stepper;
 
@@ -230,6 +230,10 @@ impl Part {
 /// the memory allows. If a split is not suitable, there is one part, and
 /// [`SplitPlan::reason`] says why.
 ///
+/// The influence and the stability are examined at the start, in the first 1000
+/// steps of a run, and around these values. A model that goes far away from them
+/// later should be checked with [`compare`](crate::compare).
+///
 /// # Errors
 ///
 /// Fails if a setting makes no sense, or for the reasons of [`prepare`].
@@ -242,7 +246,7 @@ pub fn prepare_split(
     split.check()?;
     let plan = Arc::new(prepare(model, settings, initial)?);
     let reads = Reads::new(&plan);
-    let views = survey(&plan, model, &modes(&plan, model.runtime()));
+    let views = survey(&plan, model, &modes(&plan, model.runtime()), &visit(&plan));
     let builder = Builder { plan: &plan, reads: &reads, views: &views, settings: split };
     let size = plan.unknowns.len();
     let found = cut(&plan, &reads, &views, split.feedback);

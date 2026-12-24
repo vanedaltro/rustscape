@@ -2,6 +2,7 @@
 //! scales and an order of elimination.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use rustscape_compile::CompiledModel;
 use rustscape_ir::{BinaryOp, Diagnostic, UnaryOp};
@@ -13,12 +14,19 @@ use crate::plan::{JUMP, MatrixEntry, Role, StepPlan};
 use crate::prepare::Outcome;
 use crate::program::{Operand, Operation, index};
 use crate::settings::Method;
+use crate::stepper::Stepper;
 
 /// How many conditions, and how many parameters, are examined one by one.
 const SINGLE: usize = 64;
 
 /// How many situations have random values and conditions.
 const RANDOM: u32 = 24;
+
+/// After how many steps the state of a run is examined as well.
+const VISITED: [u64; 7] = [1, 3, 10, 30, 100, 300, 1000];
+
+/// Such a run ends early after this number of operations.
+const EFFORT: u64 = 200_000_000;
 
 /// A solution this large, with all entries of the matrix and the right side near
 /// one, means that the matrix is singular.
@@ -73,11 +81,29 @@ fn other(plan: &StepPlan, model: &CompiledModel, position: usize, value: f64) ->
     }
 }
 
-/// The start and situations that differ from it.
+/// Times and values of all symbols on the way of a run. Products of variables that
+/// are zero at the start only show their effect there.
+pub(crate) fn visit(plan: &Arc<StepPlan>) -> Vec<(f64, Vec<f64>)> {
+    let mut run = Stepper::new(Arc::clone(plan));
+    let mut list = Vec::new();
+    for step in 1..=VISITED[VISITED.len() - 1] {
+        run.step();
+        if VISITED.contains(&step) && run.values().iter().all(|value| value.is_finite()) {
+            list.push((run.time(), run.values().to_vec()));
+        }
+        if run.work().operations > EFFORT {
+            break;
+        }
+    }
+    list
+}
+
+/// The start and situations that differ from it. `visited` are states of a run.
 fn situations(
     plan: &StepPlan,
     model: &CompiledModel,
     known: &[Vec<f64>],
+    visited: &[(f64, Vec<f64>)],
     (machine, codes): (&mut Machine, &Codes),
 ) -> Vec<Situation> {
     // Conditions as they follow from the values.
@@ -89,15 +115,17 @@ fn situations(
     };
     let parameters: Vec<f64> = plan.parameters.iter().map(|(_, value)| *value).collect();
     let mut list: Vec<Situation> = Vec::new();
-    for symbols in known {
+    let known = known.iter().map(|symbols| (plan.start, symbols));
+    for (time, symbols) in known.chain(visited.iter().map(|(time, symbols)| (*time, symbols))) {
         list.push(natural(Situation {
-            time: plan.start,
+            time,
             symbols: symbols.clone(),
             parameters: parameters.clone(),
             held: plan.held.clone(),
             extreme: false,
         }));
     }
+    let bases = list.len();
     for position in 0..plan.held.len().min(SINGLE) {
         let Some(value) = other(plan, model, position, list[0].held[position]) else { continue };
         let mut situation = list[0].clone();
@@ -115,7 +143,7 @@ fn situations(
     }
     let mut dice = Dice(20_817);
     for k in 0..RANDOM as usize {
-        let mut situation = list[k % known.len()].clone();
+        let mut situation = list[k % bases].clone();
         shake(plan, model, &mut situation, &mut dice);
         let mut situation = natural(situation);
         for (position, value) in situation.held.iter_mut().enumerate() {
@@ -264,10 +292,15 @@ fn views<'a>(
 }
 
 /// The matrix of a finished plan in all situations in which it determines the
-/// unknowns.
-pub(crate) fn survey(plan: &StepPlan, model: &CompiledModel, known: &[Vec<f64>]) -> Vec<View> {
+/// unknowns, also in those that a run visited.
+pub(crate) fn survey(
+    plan: &StepPlan,
+    model: &CompiledModel,
+    known: &[Vec<f64>],
+    visited: &[(f64, Vec<f64>)],
+) -> Vec<View> {
     let (mut machine, codes) = Machine::new(plan);
-    let situations = situations(plan, model, known, (&mut machine, &codes));
+    let situations = situations(plan, model, known, visited, (&mut machine, &codes));
     let size = plan.unknowns.len();
     let views = views(plan, &situations, (&mut machine, &codes));
     let fine = |view: &View| {
@@ -294,7 +327,7 @@ pub(crate) fn arrange(
         entry.factor = plan.unknowns[entry.column as usize].scale;
     }
     let (mut machine, codes) = Machine::new(plan);
-    let situations = situations(plan, model, known, (&mut machine, &codes));
+    let situations = situations(plan, model, known, &[], (&mut machine, &codes));
     let start = matrix(&terms(plan, &situations[0], step, (&mut machine, &codes)));
     let mut largest = vec![0.0_f64; plan.equations.len()];
     for ((_, row), value) in start.iter().filter(|(_, value)| value.is_finite()) {
