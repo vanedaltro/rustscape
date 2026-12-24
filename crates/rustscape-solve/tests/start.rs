@@ -348,3 +348,75 @@ fn small_capacitances_do_not_prevent_a_start() {
         }
     }
 }
+
+/// A chain of diodes in both directions whose nodes conduct almost nothing
+/// before a diode does, with what helps to find a start.
+fn chain() -> Model {
+    single(|c| {
+        let aid = c.start_aid();
+        let v: Vec<Expr> =
+            (0..5).map(|k| c.variable(&format!("v{k}"), "V")).collect::<Result<_, _>>()?;
+        let current = c.variable("i", "A")?;
+        let flow = |from: &Expr, to: &Expr| {
+            let across = from - to;
+            let bent = (&across / volts(0.0259)).apply(UnaryOp::Exp) - 1.0;
+            let least = Expr::quantity(1e-12, "S") + &aid * Expr::quantity(0.01, "S");
+            Expr::quantity(1e-15, "A") * bent + least * across
+        };
+        c.equation(&v[0], volts(12.0))?;
+        for pair in v.windows(2) {
+            c.equation(&current, flow(&pair[0], &pair[1]))?;
+        }
+        c.equation(&v[4], Expr::quantity(1000.0, "Ohm") * &current)
+    })
+}
+
+/// The aid is zero in the solution, and nobody sees it. That it leads to starts
+/// which are not found otherwise is tested with the transistors of netlists.
+#[test]
+fn an_aid_for_the_start_leaves_no_trace() {
+    let run = started(&chain());
+    let value = |name: &str| run.value(name).unwrap();
+    let current = value("i");
+    // 12 V are the voltages of four equal diodes and of the resistor.
+    let diode = 0.0259 * (current / 1e-15).ln_1p();
+    close(4.0 * diode + 1e3 * current, 12.0, 1e-6);
+    close(value("v1"), 12.0 - diode, 1e-6);
+    let aids: Vec<String> = run
+        .model()
+        .model()
+        .variables
+        .iter()
+        .map(|own| own.name.clone())
+        .filter(|name| name.starts_with(rustscape_ir::START_AID))
+        .collect();
+    assert_eq!(aids.len(), 1);
+    assert_eq!(run.value(&aids[0]), Some(0.0));
+    assert!(run.trace().names.iter().all(|name| !name.contains('#')));
+}
+
+/// Of two points of rest, a search near a known one finds that one, also after
+/// a change of a parameter.
+#[test]
+fn rest_is_searched_near_known_values() {
+    let model = single(|c| {
+        let push = c.parameter("push", 0.0, "1")?;
+        let x = c.variable("x", "1")?;
+        // At rest near -1, 0 and 1.
+        c.equation(x.der() * Expr::quantity(1.0, "s"), &x - x.pow(3.0) + &push)
+    });
+    let options = Options { adjustable: vec!["push".to_owned()], ..Options::default() };
+    let compiled = Arc::new(compile(&model, &options).unwrap());
+    let mut run = Simulator::new(compiled, Settings::default()).unwrap();
+    for sign in [1.0, -1.0] {
+        run.set_parameter("push", 0.0).unwrap();
+        let point = [("x".to_owned(), vec![0.9 * sign])].into_iter().collect();
+        run.rest_near(&point).unwrap();
+        close(run.value("x").unwrap(), sign, 1e-9);
+        run.set_parameter("push", -0.2 * sign).unwrap();
+        run.rest_again().unwrap();
+        let x = run.value("x").unwrap() * sign;
+        close(x - x.powi(3), 0.2, 1e-9);
+        assert!(x > 0.5, "{x}");
+    }
+}
