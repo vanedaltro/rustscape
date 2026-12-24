@@ -164,7 +164,7 @@ These occur while a model is simulated, and name the time.
 |---|---|
 | `accuracy-not-reached` | No allowed step keeps the error within the goal |
 | `constrained-motion` | The trapezoidal rule cannot be used, because an equation limits positions |
-| `invalid-c-name` | The name for generated files is not a name in C |
+| `invalid-c-name` | The name for generated files is not a name in C, or one of its headers has it, such as `math` |
 | `no-fixed-cost` | A part of the model, such as a delay, cannot run at a fixed cost |
 | `not-determined` | The equations leave a variable open in the mode at the start |
 | `not-representable` | Generated code in single precision cannot hold a number of the model |

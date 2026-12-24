@@ -126,4 +126,9 @@ fn numbers_out_of_range_are_refused() {
     let errors = generate(&plan, &single).unwrap_err();
     assert!(errors.iter().all(|error| error.code.as_deref() == Some("not-representable")));
     assert!(generate(&plan, &Options::default()).is_ok());
+
+    // The step itself, although the parts of it that jumps use would fit.
+    let plan = prepare(&common::model(FILTER), &Settings::new(1e39), &Initial::default()).unwrap();
+    let errors = generate(&plan, &single).unwrap_err();
+    assert!(common::messages(&errors).contains("the length of a step"));
 }

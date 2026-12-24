@@ -207,6 +207,7 @@ fn values(finder: &mut Finder, plan: &StepPlan) {
     let most = plan.entries.iter().map(|entry| entry.integrations).max().unwrap_or(0);
     let short = plan.settings.step * JUMP;
     finder.check(plan.start, "the start", None);
+    finder.check(plan.settings.step, "the length of a step", None);
     for power in 1..=most.max(1) {
         let power = short.powi(i32::try_from(power).unwrap_or(1));
         finder.check(power, "the length of a step", None);
