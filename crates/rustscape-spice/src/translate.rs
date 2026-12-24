@@ -42,6 +42,9 @@ pub struct Hold {
 pub(crate) struct Wanted {
     pub mode: Mode,
     pub hold: Hold,
+    /// Whether a subcircuit is wanted for use outside of netlists. It then has
+    /// all global nodes, whether it needs them or not.
+    pub alone: bool,
     /// Parameters that replace the values of elements of the circuit itself.
     pub swept: BTreeMap<String, String>,
 }
@@ -115,10 +118,10 @@ pub(crate) struct Found {
 
 /// Names that a component can have.
 #[derive(Debug, Default)]
-struct Idents(BTreeSet<String>);
+pub(crate) struct Idents(BTreeSet<String>);
 
 impl Idents {
-    fn make(&mut self, name: &str) -> String {
+    pub fn make(&mut self, name: &str) -> String {
         let known = |c: char| if c.is_ascii_alphanumeric() { c } else { '_' };
         let mut ident: String = name.chars().map(known).collect();
         if !ident.starts_with(|c: char| c.is_ascii_alphabetic()) {
@@ -128,6 +131,82 @@ impl Idents {
             ident.push('_');
         }
         ident
+    }
+}
+
+/// What a subcircuit that stands alone shows to whoever uses it: each name in
+/// the netlist, and its name in the component.
+#[derive(Debug, Default)]
+pub(crate) struct Outside {
+    pub parameters: Vec<(String, String)>,
+    /// The pins, then all global nodes.
+    pub pins: Vec<(String, String)>,
+    idents: Idents,
+}
+
+/// Words with a meaning in Scape, so nothing outside can have these names.
+const RESERVED: [&str; 34] = [
+    "annotations",
+    "branches",
+    "break",
+    "case",
+    "catch",
+    "components",
+    "connections",
+    "continue",
+    "else",
+    "elseif",
+    "end",
+    "equations",
+    "events",
+    "for",
+    "function",
+    "global",
+    "if",
+    "inputs",
+    "intermediates",
+    "let",
+    "modecharts",
+    "nodes",
+    "otherwise",
+    "outputs",
+    "parameters",
+    "parfor",
+    "persistent",
+    "return",
+    "spmd",
+    "switch",
+    "time",
+    "try",
+    "variables",
+    "while",
+];
+
+/// No names yet, for something that is used in Scape.
+pub(crate) fn names() -> Idents {
+    Idents(RESERVED.map(str::to_owned).into())
+}
+
+impl Outside {
+    pub fn new(deck: &Deck, scope: usize) -> Self {
+        let own = &deck.scopes[scope];
+        let mut idents = names();
+        let mut parameters: Vec<&str> = Vec::new();
+        for name in own.formals.iter().map(|own| own.name.as_str()).chain(["temper"]) {
+            if !parameters.contains(&name) {
+                parameters.push(name);
+            }
+        }
+        let mut pins: Vec<&String> = own.pins.iter().map(|(pin, _)| pin).collect();
+        for name in &deck.globals {
+            if !pins.contains(&name) {
+                pins.push(name);
+            }
+        }
+        let mut make = |name: &str| (name.to_owned(), idents.make(name));
+        let parameters = parameters.into_iter().map(&mut make).collect();
+        let pins = pins.into_iter().map(|name| make(name)).collect();
+        Self { parameters, pins, idents }
     }
 }
 
@@ -187,12 +266,23 @@ impl<'t> Translator<'t> {
         }
     }
 
-    /// Makes a subcircuit that stands alone.
-    pub fn alone(&mut self, scope: usize) -> Option<ComponentId> {
+    /// Makes a subcircuit that stands alone. `values` are for its parameters, by
+    /// their names in the component.
+    pub fn alone(&mut self, scope: usize, values: &BTreeMap<String, f64>) -> Option<ComponentId> {
         let effort = self.effort;
         let outer = Env::new(self.deck, 0, None, BTreeMap::new(), effort);
-        let env = Env::new(self.deck, scope, Some(&outer), BTreeMap::new(), effort);
+        let at = &self.deck.scopes[scope].origin;
+        let given = Outside::new(self.deck, scope).parameters.into_iter().filter_map(|own| {
+            let value = values.get(&own.1)?;
+            Some((own.0, Tree::number(*value, at)))
+        });
+        let env = Env::new(self.deck, scope, Some(&outer), given.collect(), effort);
         self.definition(&env).map(|definition| definition.id)
+    }
+
+    /// Whether this is the subcircuit that was wanted alone.
+    fn is_alone(&self, env: &Env) -> bool {
+        self.wanted.alone && env.chain().count() == 2
     }
 
     /// Finds or makes the definition for a use of a subcircuit.
@@ -294,7 +384,15 @@ impl<'t> Translator<'t> {
                 failed = true;
             }
         }
-        let mut idents = Idents::default();
+        // Who uses the component sees its parameters and pins, so these come first.
+        let outside = if self.is_alone(env) {
+            Outside::new(self.deck, env.scope)
+        } else {
+            Outside::default()
+        };
+        let mut idents = outside.idents;
+        let mut parameters: BTreeMap<String, String> = outside.parameters.into_iter().collect();
+        let nodes = outside.pins.into_iter().collect();
         let mut first: BTreeMap<&str, Origin> = BTreeMap::new();
         let mut parts: Vec<(&Element, String)> = Vec::new();
         for element in &scope.elements {
@@ -322,7 +420,6 @@ impl<'t> Translator<'t> {
             return None;
         }
         let own = scope.formals.iter().chain(&scope.parameters);
-        let mut parameters = BTreeMap::new();
         for own in own {
             let entry = parameters.entry(own.name.clone());
             entry.or_insert_with(|| idents.make(&own.name));
@@ -333,7 +430,7 @@ impl<'t> Translator<'t> {
             groups,
             inductances: BTreeMap::new(),
             decisions,
-            nodes: BTreeMap::new(),
+            nodes,
             globals: BTreeSet::new(),
             parameters,
             idents,
@@ -445,10 +542,14 @@ impl<'t> Translator<'t> {
                 let error = Diagnostic::error("invalid-name", text);
                 self.messages.push(error.at(origin, "here"));
             }
-            draft.nodes.insert(pin.clone(), draft.idents.make(pin));
+            let idents = &mut draft.idents;
+            draft.nodes.entry(pin.clone()).or_insert_with_key(|name| idents.make(name));
         }
         let used = draft.pieces.iter().flat_map(|piece| piece.nodes.clone());
         let is_pin = |name: &str| scope.pins.iter().any(|(pin, _)| pin == name);
+        if self.is_alone(env) {
+            draft.globals.extend(self.deck.globals.iter().cloned());
+        }
         draft.globals.retain(|name| !is_pin(name));
         let used: Vec<String> = used.chain(draft.globals.iter().cloned()).collect();
         for name in used {
@@ -730,8 +831,13 @@ impl Symbols<'_, '_> {
         wanted: &Wanted,
     ) -> Parsed<()> {
         let env = self.env;
-        for (name, ident) in &draft.nodes {
-            let node = self.c.node(ident, electrical)?;
+        // Pins come first, in their order, so that others can count on it.
+        let scope = env.scope();
+        let pins: Vec<&String> =
+            scope.pins.iter().map(|(pin, _)| pin).chain(&draft.globals).collect();
+        let others = draft.nodes.keys().filter(|name| !pins.contains(name));
+        for name in pins.iter().copied().chain(others) {
+            let node = self.c.node(&draft.nodes[name], electrical)?;
             self.nodes.insert(name.clone(), node);
         }
         // One node for everything that is connected to node 0.
@@ -775,16 +881,18 @@ impl Symbols<'_, '_> {
             self.couple(group, &draft.inductances)?;
         }
         // Parameters that nothing uses can still be wanted by the user.
-        let scope = env.scope();
         let at = scope.origin.clone();
         for own in scope.formals.iter().chain(&scope.parameters) {
             self.name(&own.name, &own.origin)?;
         }
+        if wanted.alone && env.chain().count() == 2 {
+            self.name("temper", &at)?;
+        }
         let used =
             |pin: &str| draft.pieces.iter().any(|piece| piece.nodes.iter().any(|n| n == pin));
-        for (pin, origin) in &scope.pins {
+        for pin in pins {
             if !used(pin) {
-                self.leak(pin, origin)?;
+                self.leak(pin, &at)?;
             }
         }
         self.c.locate(&at);
@@ -1015,13 +1123,17 @@ impl Names for Symbols<'_, '_> {
                 return Ok(Value::Number(value));
             }
         }
-        let key: Need = (self.place, name.to_owned());
+        // The temperature is the same for all definitions around this one.
+        let everywhere = name == "temper" && self.env.own(name).is_none();
+        let (place, user) =
+            if everywhere { (None, self.env) } else { (self.place, self.env.at(self.place)) };
+        let key: Need = (place, name.to_owned());
         if let Some((_, value)) = self.values.get(&key) {
             return Ok(Value::Expr(value.clone()));
         }
         // This also finds values that are missing or depend on themselves.
         let value = user.lookup(name, at)?;
-        let own = if self.place.is_none() { self.env.own(name) } else { None };
+        let own = if place.is_none() { self.env.own(name) } else { None };
         let parameter;
         let ident;
         if let Some(own) = own {
@@ -1037,7 +1149,8 @@ impl Names for Symbols<'_, '_> {
                 self.c.required_parameter(&ident, "1")?
             };
         } else {
-            ident = self.idents.make(name);
+            let outside = self.idents_of.get(name).filter(|_| place.is_none());
+            ident = outside.cloned().unwrap_or_else(|| self.idents.make(name));
             self.c.locate(at);
             parameter = self.c.parameter(&ident, value, "1")?;
             self.needs.push((key.clone(), ident.clone()));

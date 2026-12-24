@@ -6,6 +6,7 @@ mod corpus;
 mod devices;
 mod dialects;
 mod mistakes;
+mod parts;
 mod semiconductors;
 mod subcircuits;
 

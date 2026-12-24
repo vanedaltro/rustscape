@@ -51,6 +51,7 @@ pub const COMMAND: Command = Command {
         ),
         Flag::list("--set", "NAME=VALUE", "change a parameter, as for `rustscape run`"),
         check::LIBRARY,
+        check::DIALECT,
     ],
     notes: "\
 Writes NAME.c and NAME.h, which replace files of the same name. They are C99, need

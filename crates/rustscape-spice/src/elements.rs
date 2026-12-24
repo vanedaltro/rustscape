@@ -26,6 +26,9 @@ pub(crate) enum Mode {
     /// Values that follow time, with the step and the end of the run, and
     /// whether it begins without an operating point.
     Run { step: f64, stop: f64, given: bool },
+    /// Values that follow time in a part of a larger model, whose steps and end
+    /// nobody knows.
+    Part,
 }
 
 /// A decision that depends on a value.
@@ -494,8 +497,11 @@ impl Reader<'_, '_> {
             }
         }
         steady = self.replacement(&at).or(steady);
-        let wave =
-            if !matches!(self.mode, Mode::Run { .. }) && steady.is_some() { None } else { wave };
+        let wave = if matches!(self.mode, Mode::Rest | Mode::Signals) && steady.is_some() {
+            None
+        } else {
+            wave
+        };
         let (shape, sets) = if let Some(wave) = wave {
             wave.shape(self, supply.unit(), &at)?
         } else {

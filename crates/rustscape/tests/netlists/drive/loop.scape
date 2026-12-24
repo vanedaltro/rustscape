@@ -1,0 +1,26 @@
+component loop
+% Speed of a drive, held by a PI controller with an operational amplifier
+  components
+    supply = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+    below = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+    wanted = foundation.electrical.sources.pulse_voltage(v_high = {2, 'V'}, ...
+      t_delay = {60, 'ms'}, t_rise = {10, 'us'}, t_fall = {10, 'us'}, ...
+      t_width = {1, 's'}, t_period = {2, 's'});
+    amp = parts.amps.bipolar(gain = 1e5);
+    input = foundation.electrical.elements.resistor(R = {10, 'kOhm'});
+    feedback = foundation.electrical.elements.resistor(R = {33, 'kOhm'});
+    memory = foundation.electrical.elements.capacitor(c = {47, 'nF'});
+    motor = drive;
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(supply.p, amp.vcc);
+    connect(supply.n, below.p, wanted.n, motor.n, ground.V);
+    connect(below.n, amp.vee);
+    connect(wanted.p, amp.inp);
+    connect(amp.inn, input.n, feedback.p);
+    connect(feedback.n, memory.p);
+    connect(memory.n, amp.out, motor.p);
+    connect(motor.speed, input.p);
+  end
+end

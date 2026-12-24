@@ -85,11 +85,7 @@ pub const COMMAND: Command = Command {
             "for a SPICE netlist with several: `op`, `dc`, `ac` or `tran`, or its number\n\
              in the order of the netlist",
         ),
-        Flag::with(
-            "--dialect",
-            "NAME",
-            "for a SPICE netlist: `ngspice` (default), `ltspice` or `pspice`",
-        ),
+        check::DIALECT,
     ],
     notes: "\
 PATH is a model file or a directory. A file with one component needs no name; in
@@ -133,10 +129,8 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     if Netlist::is_netlist(path) {
         return netlist::work(arguments, path.as_ref(), overrides, options, target.as_ref());
     }
-    for name in ["--analysis", "--dialect"] {
-        if arguments.has(name) {
-            return refuse(format!("`{name}` has a meaning only for a SPICE netlist"));
-        }
+    if arguments.has("--analysis") {
+        return refuse("`--analysis` has a meaning only for a SPICE netlist");
     }
     let project = check::project(arguments, &[PathBuf::from(path)])?;
     let name = match component {

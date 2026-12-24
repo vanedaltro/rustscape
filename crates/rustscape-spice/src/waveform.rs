@@ -120,7 +120,12 @@ impl Wave {
         let (step, end) = match reader.mode {
             Mode::Run { step, stop, .. } => (step, stop),
             Mode::Rest | Mode::Signals => (1.0, 1.0),
+            // A pulse without an end lasts longer than any run.
+            Mode::Part => (f64::NAN, 1e12),
         };
+        if reader.mode == Mode::Part {
+            self.whole(reader, at)?;
+        }
         if self.form == Form::Lines {
             return Ok((self.lines(reader, at)?, Vec::new()));
         }
@@ -210,6 +215,36 @@ impl Wave {
                 (Shape::Amplitude, sets)
             }
         })
+    }
+
+    /// Refuses a waveform whose missing values depend on `.tran`, if there is none.
+    fn whole(&self, reader: &mut Reader, at: &Origin) -> Parsed<()> {
+        let needed: &[(usize, &str)] = match self.form {
+            Form::Pulse => &[(3, "a rise time"), (4, "a fall time")],
+            Form::Sine => &[(2, "a frequency")],
+            Form::Exponential => &[
+                (2, "a delay of the rise"),
+                (3, "a time constant of the rise"),
+                (4, "a delay of the fall"),
+                (5, "a time constant of the fall"),
+            ],
+            Form::Frequency => &[(2, "a carrier frequency"), (4, "a signal frequency")],
+            Form::Amplitude => &[(3, "a signal frequency"), (4, "a carrier frequency")],
+            Form::Lines => &[],
+        };
+        for (k, what) in needed {
+            let missing = match self.values.get(*k) {
+                None => true,
+                Some(own) => reader.is_zero(own)?,
+            };
+            if missing {
+                let text = format!("this waveform needs {what}");
+                return Err(Diagnostic::error("missing-value", text).at(at, "here").help(
+                    "its default depends on `.tran`, which counts only for a whole circuit",
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn lines(&self, reader: &mut Reader, at: &Origin) -> Parsed<Shape> {

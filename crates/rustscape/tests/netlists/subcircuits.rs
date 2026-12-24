@@ -1,5 +1,7 @@
 //! Subcircuits as components, and their parameters.
 
+use std::collections::BTreeMap;
+
 use rustscape::session::{CompileOptions, Computed, Error, Model, Netlist, Options};
 use rustscape::spice::{self, Analysis, electrical};
 use rustscape::{ComponentBuilder, Library};
@@ -86,7 +88,9 @@ fn a_program_can_use_a_subcircuit() -> Result<(), Error> {
     assert_eq!(netlist.subcircuits(), ["section"]);
     let mut library = Library::new();
     let domain = electrical(&mut library);
-    let section = netlist.subcircuit(&mut library, domain, "section")?;
+    let section = netlist.subcircuit(&mut library, domain, "section", &BTreeMap::new())?;
+    assert!(section.warnings.is_empty());
+    let section = section.component;
     let mut top = ComponentBuilder::new(&library, "top");
     let child = top.child("part", section)?;
     top.set(child, "r", 4e3)?;

@@ -4,9 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use super::compiled::{Channel, CompiledModel};
+use super::netlist::Netlist;
+use super::parts::Netlists;
 use super::{CompileOptions, Error, Outcome};
 use crate::language::model::Project as Files;
 use crate::language::syntax::Profile;
+use crate::spice::{self, Dialect};
 use crate::{Diagnostic, Origin};
 
 /// Model files that belong together.
@@ -15,12 +18,19 @@ use crate::{Diagnostic, Origin};
 /// the file `pumps/gear.scape` defines `pumps.gear`. Names under `foundation`
 /// belong to the built-in library. Files are read when they are first needed,
 /// and only once.
+///
+/// A netlist in the language of SPICE is a namespace with its subcircuits: the
+/// `.subckt lowpass` in `filters/active.cir` is the component
+/// `filters.active.lowpass`. Its pins are electrical nodes, and its parameters
+/// have no unit. It can include files next to it and in the directories of the
+/// project.
 #[derive(Debug, Default)]
 pub struct Project {
     /// Files and directories whose components are meant to be used.
     paths: Vec<PathBuf>,
     libraries: Vec<PathBuf>,
     texts: Vec<(String, String)>,
+    dialect: Dialect,
     files: OnceLock<Arc<Files>>,
 }
 
@@ -84,7 +94,9 @@ impl Project {
     /// Fails if it does not exist or is another kind of file.
     pub fn add_library(&mut self, path: impl Into<PathBuf>) -> Outcome<()> {
         let path = path.into();
-        check_path(&path)?;
+        if !(Netlist::is_netlist(&path) && path.is_file()) {
+            check_path(&path)?;
+        }
         self.libraries.push(path);
         self.files = OnceLock::new();
         Ok(())
@@ -96,8 +108,22 @@ impl Project {
         self.files = OnceLock::new();
     }
 
+    /// Says for which program the netlists among the files were written. Without
+    /// this, it is ngspice.
+    pub fn set_dialect(&mut self, dialect: Dialect) {
+        self.dialect = dialect;
+        self.files = OnceLock::new();
+    }
+
     fn read(&self, libraries: &[PathBuf]) -> Files {
-        let files = self.paths.iter().chain(libraries).fold(Files::new(), Files::root);
+        let roots = self.paths.iter().chain(&self.libraries).filter(|path| path.is_dir());
+        let options = spice::Options {
+            dialect: self.dialect,
+            libraries: roots.cloned().collect(),
+            parameters: Vec::new(),
+        };
+        let files = Files::new().supplier(Arc::new(Netlists(options)));
+        let files = self.paths.iter().chain(libraries).fold(files, Files::root);
         self.texts.iter().fold(files, |files, (path, text)| files.source(path, text))
     }
 

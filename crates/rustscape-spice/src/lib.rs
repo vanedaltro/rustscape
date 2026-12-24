@@ -68,7 +68,7 @@ use expression::Tree;
 use scope::Env;
 use text::{Reader, Texts};
 pub use translate::Hold;
-use translate::{Translator, Wanted};
+use translate::{Outside, Translator, Wanted};
 
 /// The program whose rules count where programs differ.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -138,6 +138,35 @@ pub struct Circuit {
     pub switches: Vec<String>,
     /// The parameters that the quantities of a `.dc` analysis have become.
     pub swept: Vec<String>,
+    /// What is probably wrong.
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// What a subcircuit needs from whoever uses it.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Interface {
+    /// Its name in the netlist, in small letters.
+    pub name: String,
+    /// The same with only letters, digits and `_`, beginning with a letter. This
+    /// and the names below are valid and distinct names in Scape.
+    pub ident: String,
+    /// Its pins, then the global nodes of the netlist. In all names, `_` stands
+    /// for what is no letter or digit, and `n` comes before a digit.
+    pub pins: Vec<String>,
+    /// Its parameters and `temper`, the temperature in degrees Celsius, with their
+    /// defaults if these have a value.
+    pub parameters: Vec<(String, Option<f64>)>,
+    /// Where it is defined.
+    pub origin: Origin,
+}
+
+/// A subcircuit as a component of the equation model.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Subcircuit {
+    /// The component. The first nodes are those of [`Interface::pins`].
+    pub component: ComponentId,
     /// What is probably wrong.
     pub warnings: Vec<Diagnostic>,
 }
@@ -423,7 +452,7 @@ impl Netlist {
             return Err(explained(vec![error.at(&deck.scopes[0].origin, "begins here")]));
         }
         let effort = Effort::default();
-        let wanted = Wanted { mode, hold, swept };
+        let wanted = Wanted { mode, hold, alone: false, swept };
         let mut translator = Translator::new(&deck, library, electrical, wanted, &effort);
         let result = translator.circuit();
         let mut messages = translator.messages;
@@ -462,9 +491,43 @@ impl Netlist {
         })
     }
 
-    /// Makes one subcircuit as a component, to use it among others. Its pins are
-    /// nodes and its parameters are parameters, all with the same names as in
-    /// the netlist as far as they are valid. Global nodes are nodes too.
+    /// What the subcircuits that are defined outside of others need from whoever
+    /// uses them, in alphabetical order.
+    #[must_use]
+    pub fn interfaces(&self) -> Vec<Interface> {
+        let effort = Effort::default();
+        let outer = Env::new(&self.deck, 0, None, BTreeMap::new(), &effort);
+        let mut idents = translate::names();
+        let interface = |(name, scope): (&String, &usize)| {
+            let env = Env::new(&self.deck, *scope, Some(&outer), BTreeMap::new(), &effort);
+            let at = &self.deck.scopes[*scope].origin;
+            let Outside { parameters, pins, .. } = Outside::new(&self.deck, *scope);
+            // A default with a mistake is reported when the subcircuit is made.
+            let value = |name: &str| env.lookup(name, at).ok();
+            Interface {
+                name: name.clone(),
+                ident: idents.make(name),
+                pins: pins.into_iter().map(|(_, ident)| ident).collect(),
+                parameters: parameters
+                    .into_iter()
+                    .map(|(name, ident)| (ident, value(&name)))
+                    .collect(),
+                origin: at.clone(),
+            }
+        };
+        let scopes = &self.deck.scopes;
+        scopes[0].inner.iter().map(interface).collect()
+    }
+
+    /// Makes one subcircuit as a component, to use it among others. Its first
+    /// nodes and its parameters have the names of its [`Interface`].
+    ///
+    /// `values` are for these parameters. Only those that decide which equations
+    /// there are must be known now: in the result, these parameters are marked as
+    /// structural.
+    ///
+    /// Initial values in the netlist do not count, because they are only for runs
+    /// that ask for them.
     ///
     /// # Errors
     ///
@@ -474,18 +537,22 @@ impl Netlist {
         library: &mut Library,
         electrical: DomainId,
         name: &str,
-    ) -> Result<ComponentId, Vec<Diagnostic>> {
+        values: &BTreeMap<String, f64>,
+    ) -> Result<Subcircuit, Vec<Diagnostic>> {
         let Some(scope) = self.deck.scopes[0].inner.get(&name.to_ascii_lowercase()) else {
             let text = format!("there is no subcircuit `{name}`");
             return Err(vec![Diagnostic::error("unknown-name", text)]);
         };
         let effort = Effort::default();
-        let mode = Mode::Run { step: 1.0, stop: 1.0, given: false };
-        let wanted = Wanted { mode, hold: Hold::default(), swept: BTreeMap::new() };
+        let (mode, hold) = (Mode::Part, Hold::default());
+        let wanted = Wanted { mode, hold, alone: true, swept: BTreeMap::new() };
         let mut translator = Translator::new(&self.deck, library, electrical, wanted, &effort);
-        let result = translator.alone(*scope);
-        let messages = translator.messages;
-        result.ok_or_else(|| self.report(messages))
+        let made = translator.alone(*scope, values);
+        let messages = self.report(translator.messages);
+        match made {
+            Some(component) => Ok(Subcircuit { component, warnings: messages }),
+            None => Err(messages),
+        }
     }
 }
 

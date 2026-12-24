@@ -141,6 +141,7 @@ mod error;
 mod functions;
 mod netlist;
 mod options;
+mod parts;
 mod project;
 mod quantity;
 mod results;

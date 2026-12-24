@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use rustscape::session::{CompileOptions, Project, readable};
+use rustscape::spice::Dialect;
 use rustscape::{Diagnostic, Origin};
 use serde_json::json;
 
@@ -24,6 +25,7 @@ pub const COMMAND: Command = Command {
              finds missing equations and references; can be given several times",
         ),
         LIBRARY,
+        DIALECT,
     ],
     notes: "\
 Each PATH is a model file or a directory with model files, which are checked
@@ -40,17 +42,36 @@ examples:
     work,
 };
 
-/// Also an option of `run`.
+/// Also an option of `run` and of those that generate code.
+pub const DIALECT: Flag = Flag::with(
+    "--dialect",
+    "NAME",
+    "for SPICE netlists: `ngspice` (default), `ltspice` or `pspice`",
+);
+
+/// The program that netlists were written for.
+pub fn dialect(arguments: &Arguments) -> Outcome<Dialect> {
+    let name = arguments.text("--dialect")?.unwrap_or("ngspice");
+    match Dialect::from_name(name) {
+        Some(dialect) => Ok(dialect),
+        None => refuse(format!(
+            "there is no dialect `{name}`; there are `ngspice`, `ltspice` and `pspice`"
+        )),
+    }
+}
+
+/// Also an option of `run` and of those that generate code.
 pub const LIBRARY: Flag = Flag::list(
     "--library",
     "DIRECTORY",
-    "a directory with further definitions that the models use; can be given\n\
-     several times",
+    "a directory with further definitions that the models use, or a SPICE netlist\n\
+     with subcircuits; can be given several times",
 );
 
 /// A project with the paths and libraries of a command.
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
+    project.set_dialect(dialect(arguments)?);
     for root in roots {
         project.add_path(root)?;
     }
@@ -69,9 +90,10 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         }
     };
     let roots = files::roots(&arguments.free)?;
-    let paths = files::collect(&roots)?;
+    let (paths, netlists) = (files::collect(&roots)?, files::netlists(&roots)?);
     let project = project(arguments, &roots)?;
-    let own: BTreeSet<String> = paths.iter().map(|path| path.display().to_string()).collect();
+    let own = paths.iter().chain(&netlists);
+    let own: BTreeSet<String> = own.map(|path| path.display().to_string()).collect();
     let mut found = Vec::new();
     // Hints about a library are for its authors.
     add(&mut found, project.check().into_iter().filter(|m| is_error(m) || !is_foreign(m, &own)));

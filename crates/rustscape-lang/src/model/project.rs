@@ -1,7 +1,7 @@
 //! Model files that belong together.
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use rustscape_ir::{Diagnostic, Model, Origin, Severity};
 
@@ -9,6 +9,7 @@ use super::elaborate::DEPTH_LIMIT;
 use super::index::{self, Index};
 use super::report::{Outcome, Reported};
 use super::session::{Given, Session};
+use super::supply::Supplier;
 use crate::spelling::closest;
 use crate::syntax::ast::Definition;
 
@@ -27,6 +28,7 @@ const STEP_SIZE: usize = 128 * 1024;
 pub struct Project {
     roots: Vec<PathBuf>,
     texts: Vec<(String, String)>,
+    supplier: Option<Arc<dyn Supplier>>,
     index: OnceLock<Index>,
 }
 
@@ -55,13 +57,23 @@ impl Project {
         self
     }
 
+    /// Also uses files in another language. Such a file is a namespace with the
+    /// name that its path gives it, and holds the components that it defines.
+    #[must_use]
+    pub fn supplier(mut self, supplier: Arc<dyn Supplier>) -> Self {
+        self.supplier = Some(supplier);
+        self.index = OnceLock::new();
+        self
+    }
+
     fn index(&self) -> &Index {
-        self.index.get_or_init(|| Index::new(&self.roots, &self.texts))
+        self.index.get_or_init(|| Index::new(&self.roots, &self.texts, self.supplier.clone()))
     }
 
     /// The qualified names of all components that can be built, in
-    /// alphabetical order, without those of the built-in library and those
-    /// with the attribute `Hidden`.
+    /// alphabetical order, without those of the built-in library, those in other
+    /// languages, which are parts for models, and those with the attribute
+    /// `Hidden`.
     #[must_use]
     pub fn components(&self) -> Vec<String> {
         let index = self.index();
@@ -73,7 +85,7 @@ impl Project {
             let hidden = component.attributes.iter().any(|attribute| {
                 attribute.name.text == "Hidden" && source.parse.text(attribute.value.span) == "true"
             });
-            !source.builtin && !hidden
+            !source.builtin && source.supplied.is_none() && !hidden
         };
         let named = index.names().filter(|(_, files)| files.iter().any(shown));
         named.map(|(name, _)| name.to_owned()).collect()

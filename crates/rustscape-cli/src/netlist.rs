@@ -3,9 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use rustscape::session::{Computed, Format, Netlist, Options};
-use rustscape::spice::{self, Analysis, Dialect};
+use rustscape::spice::{self, Analysis};
 
 use crate::arguments::Arguments;
+use crate::check;
 use crate::report::complain;
 use crate::run::{fail, finish, on_screen, open, tell};
 use crate::{Outcome, Verdict, refuse};
@@ -24,12 +25,7 @@ pub fn work(
     if arguments.has("--stop") {
         return refuse("the netlist says how long to simulate; `--stop` is for models");
     }
-    let dialect = arguments.text("--dialect")?.unwrap_or("ngspice");
-    let Some(dialect) = Dialect::from_name(dialect) else {
-        return refuse(format!(
-            "there is no dialect `{dialect}`; there are `ngspice`, `ltspice` and `pspice`"
-        ));
-    };
+    let dialect = check::dialect(arguments)?;
     if !path.exists() {
         return refuse(format!("there is no file `{}`", path.display()));
     }

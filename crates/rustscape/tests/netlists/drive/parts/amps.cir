@@ -1,0 +1,23 @@
+* Operational amplifiers for control loops
+* A bipolar input pair with an ideal gain stage and output limits.
+.subckt bipolar inp inn vcc vee out params: gain=2e5 cc=30p isc=20m
+q1 c1 inn e1 pair
+q2 c2 inp e2 pair
+rc1 vcc c1 5k
+rc2 vcc c2 5k
+re1 e1 tail 2k
+re2 e2 tail 2k
+itail tail vee 20u
+* The second stage with its compensation, which limits the speed.
+gm 0 x c1 c2 {gain/1e7}
+rx x 0 1e8
+cx x 0 {cc*100}
+dp x top limit
+dn bottom x limit
+vtop vcc top 1.6
+vbottom bottom vee 1.6
+eout y 0 x 0 1
+ro y out 50
+.model pair npn(is=1e-16 bf=150 vaf=80 cje=1p cjc=0.5p tf=0.3n)
+.model limit d(is=1e-14)
+.ends

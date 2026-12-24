@@ -6,10 +6,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rustscape_ir::{Diagnostic, Origin, Severity};
 
 use super::foundation;
+use super::supply::{Supplied, Supplier};
 use crate::spelling::closest;
 use crate::syntax::ast::{self, Definition, Name};
 use crate::syntax::{Parse, Profile, Span, decode, parse};
@@ -28,6 +30,8 @@ pub(super) struct SourceFile {
     pub path: String,
     /// Whether it belongs to the built-in library.
     pub builtin: bool,
+    /// The definition in another language, if the text is only its outline.
+    pub supplied: Option<Supplied>,
 }
 
 impl SourceFile {
@@ -86,6 +90,10 @@ pub(super) struct Index {
     /// The files that were read, each with its qualified name. Roots can
     /// overlap; a file that is reached twice defines its name only once.
     read: BTreeSet<(PathBuf, Vec<String>)>,
+    /// Files in other languages with mistakes, by qualified name.
+    unread: BTreeMap<String, String>,
+    /// Reads files in other languages.
+    supplier: Option<Arc<dyn Supplier>>,
     /// What went wrong while reading.
     pub problems: Vec<Diagnostic>,
 }
@@ -104,8 +112,12 @@ fn unreadable(path: &str, error: &std::io::Error) -> Diagnostic {
 
 impl Index {
     /// Reads all roots, then the given texts, then the built-in library.
-    pub fn new(roots: &[PathBuf], texts: &[(String, String)]) -> Self {
-        let mut index = Self::default();
+    pub fn new(
+        roots: &[PathBuf],
+        texts: &[(String, String)],
+        supplier: Option<Arc<dyn Supplier>>,
+    ) -> Self {
+        let mut index = Self { supplier, ..Self::default() };
         for root in roots {
             index.root(root);
         }
@@ -161,7 +173,7 @@ impl Index {
                 namespace.push(name.trim_start_matches('+').to_owned());
                 self.directory(&path, namespace, open);
                 namespace.pop();
-            } else if Profile::of_file(&path).is_some() {
+            } else if Profile::of_file(&path).is_some() || self.supplier_of(&path).is_some() {
                 self.file(&path, namespace);
             } else if is_foreign(&path) {
                 let stem = path.file_stem().unwrap_or_default().to_string_lossy();
@@ -180,6 +192,10 @@ impl Index {
         name.push(stem.into_owned());
         let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
         if !self.read.insert((real, name.clone())) {
+            return;
+        }
+        if let Some(supplier) = self.supplier_of(path) {
+            self.supply(&shown, &name, supplier.open(path));
             return;
         }
         let Some(profile) = Profile::of_file(path) else {
@@ -208,6 +224,10 @@ impl Index {
         let last = parts.pop().unwrap_or_default();
         let (stem, _) = last.rsplit_once('.').unwrap_or((&last, ""));
         parts.push(stem.to_owned());
+        if let Some(supplier) = self.supplier_of(Path::new(&last)) {
+            self.supply(path, &parts, supplier.parse(path, text));
+            return;
+        }
         self.add(path, &parts, text, Profile::of_file(&last).unwrap_or(Profile::Native), builtin);
     }
 
@@ -223,7 +243,42 @@ impl Index {
         let parse = parse(path, text, profile);
         let ast = parse.ast();
         self.names.entry(qualified.clone()).or_default().push(self.files.len());
-        self.files.push(SourceFile { parse, ast, name: qualified, path: path.to_owned(), builtin });
+        let (path, supplied) = (path.to_owned(), None);
+        self.files.push(SourceFile { parse, ast, name: qualified, path, builtin, supplied });
+    }
+
+    fn supplier_of(&self, path: &Path) -> Option<Arc<dyn Supplier>> {
+        self.supplier.as_ref().filter(|supplier| supplier.reads(path)).cloned()
+    }
+
+    /// Adds what a file in another language defines. The file is a namespace.
+    fn supply(
+        &mut self,
+        path: &str,
+        name: &[String],
+        found: Result<Vec<Supplied>, Vec<Diagnostic>>,
+    ) {
+        let list = found.unwrap_or_else(|mut problems| {
+            self.problems.append(&mut problems);
+            // It may have been needed, so its name must not be unknown.
+            self.namespaces.insert(name.join("."));
+            self.unread.insert(name.join("."), path.to_owned());
+            Vec::new()
+        });
+        for supplied in list {
+            let mut name = name.to_vec();
+            name.push(supplied.name.clone());
+            self.namespaces_of(&name);
+            let name = name.join(".");
+            let line = Diagnostic::error("", "").at(&supplied.origin, "");
+            let line = supplied.source.explain(line).excerpt.unwrap_or_default().to_string();
+            let parse = parse(path, &supplied.outline(), Profile::Native);
+            let parse = parse.instead_of(supplied.origin.clone(), line);
+            let ast = parse.ast();
+            self.names.entry(name.clone()).or_default().push(self.files.len());
+            let (path, supplied) = (path.to_owned(), Some(supplied));
+            self.files.push(SourceFile { parse, ast, name, path, builtin: false, supplied });
+        }
     }
 
     /// Remembers a file that cannot be used. Its directories count as
@@ -267,11 +322,18 @@ impl Index {
         if diagnostic.excerpt.is_some() {
             return diagnostic;
         }
-        let source = self.files.iter().find(|source| *source.path == **file);
-        match source.map(|source| source.parse.line_number(*line).to_owned()) {
-            Some(text) => diagnostic.with_excerpt(text),
-            None => diagnostic,
+        let mut own = self.files.iter().filter(|source| source.supplied.is_none());
+        if let Some(source) = own.find(|source| *source.path == **file) {
+            let text = source.parse.line_number(*line).to_owned();
+            return diagnostic.with_excerpt(text);
         }
+        // Files in other languages can include others.
+        self.files.iter().filter_map(|source| source.supplied.as_ref()).fold(
+            diagnostic,
+            |message, supplied| {
+                if message.excerpt.is_some() { message } else { supplied.source.explain(message) }
+            },
+        )
     }
 
     /// Finds what a path means in a file.
@@ -465,6 +527,9 @@ impl Index {
             let message = format!("`{namespace}` has no `{}`", name.text);
             source.error("unknown-name", name.span, message, "is not known")
         };
+        if let Some(file) = self.unread.get(namespace) {
+            return error.help(format!("`{file}` has mistakes; correct them first"));
+        }
         match (self.about_foreign(&full), near) {
             (Some(help), _) => error.help(help),
             (None, Some(near)) => error.help(format!("did you mean `{near}`?")),

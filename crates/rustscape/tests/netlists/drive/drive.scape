@@ -1,0 +1,30 @@
+component drive
+% A motor with a tachometer, seen from its terminals
+  nodes
+    p = foundation.electrical.electrical;
+    n = foundation.electrical.electrical;
+    speed = foundation.electrical.electrical;
+  end
+  parameters
+    r = {500, 'Ohm'};
+    l = {20, 'mH'};
+    k = {0.5, 'V*s/rad'};
+    j = {2e-6, 'kg*m^2'};
+    b = {2e-5, 'N*m*s/rad'};
+    tacho = {0.2, 'V*s/rad'};
+  end
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    w = {value = {0, 'rad/s'}, priority = priority.high};
+    signal = {0, 'A'};
+  end
+  branches
+    i : p.i -> n.i;
+    signal : speed.i -> n.i;
+  end
+  equations
+    p.v - n.v == r*i + l*der(i) + k*w;
+    j*der(w) == k*i - b*w;
+    speed.v - n.v == tacho*w;
+  end
+end
