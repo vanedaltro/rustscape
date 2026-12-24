@@ -165,17 +165,21 @@ impl Instance {
         Self { unit, exchange, phase, setup, run: None, messages: Vec::new(), told: 0 }
     }
 
-    /// Warnings since the last time that this was called.
-    pub fn take_messages(&mut self) -> Vec<Message> {
-        let warnings = match &self.run {
+    fn warnings(&self) -> &[Diagnostic] {
+        match &self.run {
             Some(Run::Exchange(run)) => run.run().warnings(),
             Some(Run::Simulation(run)) => run.warnings(),
             None => &[],
-        };
-        for warning in warnings.iter().skip(self.told) {
-            self.messages.push((Status::Warning, warning.to_string()));
         }
-        self.told = self.told.max(warnings.len());
+    }
+
+    /// Warnings since the last time that this was called.
+    pub fn take_messages(&mut self) -> Vec<Message> {
+        let warnings = self.warnings();
+        let new = warnings.iter().skip(self.told);
+        let new: Vec<Message> = new.map(|warning| (Status::Warning, warning.to_string())).collect();
+        self.told = warnings.len();
+        self.messages.extend(new);
         std::mem::take(&mut self.messages)
     }
 
@@ -635,9 +639,13 @@ impl Instance {
     /// Fails if the state belongs to an instance of another unit or kind.
     pub fn restore(&mut self, saved: &Saved) -> Outcome {
         let old = std::mem::replace(&mut self.setup, saved.setup.clone());
-        match self.restored(saved) {
+        // The settings of the solver are not part of the state.
+        let suits = old.initialization == saved.setup.initialization;
+        match self.restored(saved, suits) {
             Ok(run) => {
                 self.run = run;
+                // Those of the run that it leaves say nothing about this one.
+                self.told = self.told.min(self.warnings().len());
                 self.phase = saved.phase;
                 Ok(())
             }
@@ -648,11 +656,13 @@ impl Instance {
         }
     }
 
-    fn restored(&mut self, saved: &Saved) -> Result<Option<Run>, Vec<Diagnostic>> {
+    /// A run in a saved state. The present one is used if it `suits`.
+    fn restored(&mut self, saved: &Saved, suits: bool) -> Result<Option<Run>, Vec<Diagnostic>> {
         let Some(state) = &saved.run else { return Ok(None) };
-        let mut run = match self.run.take() {
-            Some(run) => run,
-            None => self.fresh()?,
+        let own = if suits { self.run.take() } else { None };
+        let (mut run, is_own) = match own {
+            Some(run) => (run, true),
+            None => (self.fresh()?, false),
         };
         let result = match (&mut run, state) {
             (Run::Exchange(run), SavedRun::Exchange(state)) => run.restore(state),
@@ -663,7 +673,9 @@ impl Instance {
             )]),
         };
         if result.is_err() {
-            self.run = Some(run);
+            if is_own {
+                self.run = Some(run);
+            }
             return result.map(|()| None);
         }
         Ok(Some(run))

@@ -307,6 +307,36 @@ fn going_back_gives_the_same_again() {
     fmi3FreeInstance(one);
 }
 
+/// A state belongs to a run with its own tolerance, also if the instance was
+/// used for a rougher run since.
+#[test]
+fn a_state_brings_its_tolerance() {
+    let unit = Extracted::new(&model(relax), &[]);
+    let log = Log::default();
+    let own = unit.simulation(&log);
+    let v = unit.reference("v");
+    let begin = |tolerance: f64| {
+        assert_eq!(fmi3EnterInitializationMode(own, true, tolerance, 0.0, false, 0.0), Status::Ok);
+        assert_eq!(fmi3ExitInitializationMode(own), Status::Ok);
+    };
+    begin(1e-9);
+    assert_eq!(step(own, 0.0, 0.5), Status::Ok);
+    let mut state = Handle::NONE;
+    assert_eq!(fmi3GetFMUState(own, Out(&raw mut state)), Status::Ok);
+    assert_eq!(step(own, 0.5, 2.0), Status::Ok);
+    let precise = get(own, v);
+    close(precise, (-1.25_f64).exp(), 1e-7);
+    assert_eq!(fmi3Reset(own), Status::Ok);
+    begin(0.1);
+    assert_eq!(step(own, 0.0, 0.5), Status::Ok);
+    assert_eq!(fmi3SetFMUState(own, state), Status::Ok);
+    assert_eq!(step(own, 0.5, 2.0), Status::Ok);
+    assert_eq!(get(own, v).to_bits(), precise.to_bits());
+    assert_eq!(fmi3FreeFMUState(own, Out(&raw mut state)), Status::Ok);
+    fmi3FreeInstance(own);
+    log.is_silent();
+}
+
 #[test]
 fn mistakes_are_errors() {
     let unit = Extracted::new(&model(relax), &["tau"]);
