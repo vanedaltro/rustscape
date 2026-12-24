@@ -80,6 +80,33 @@ component mixed
 end
 ";
 
+/// The equations for `a` and `b` say the same after 0.1 s.
+const SINGULAR: &str = "
+component singular
+  variables
+    a = 0;
+    b = 0;
+  end
+  variables (Event = true)
+    kick = 0;
+  end
+  events
+    when edge(time > {0.05, 's'})
+      kick = 1;
+    end
+  end
+  equations
+    if time < {0.1, 's'}
+      a == 2 + kick;
+      b == 1;
+    else
+      a + b == 3;
+      2*a + 2*b == 6;
+    end
+  end
+end
+";
+
 fn difference(after: Work, before: Work) -> Work {
     Work {
         operations: after.operations - before.operations,
@@ -95,7 +122,7 @@ fn every_step_has_the_same_cost_and_allocates_nothing() {
     drop(std::hint::black_box(vec![1_u8; 100]));
     assert!(region.change().allocations >= 1);
 
-    let model = model(MIXED);
+    let mixed = model(MIXED);
     for method in [Method::BackwardEuler, Method::Trapezoidal] {
         let settings = Settings {
             method,
@@ -105,7 +132,7 @@ fn every_step_has_the_same_cost_and_allocates_nothing() {
             impulse_iterations: 5,
             ..Settings::new(1e-3)
         };
-        let mut run = stepper(&model, &settings);
+        let mut run = stepper(&mixed, &settings);
         let (mut costs, mut open) = (Vec::with_capacity(2_000), 0);
         let region = Region::new(ALLOCATOR);
         for k in 0..2_000 {
@@ -133,4 +160,15 @@ fn every_step_has_the_same_cost_and_allocates_nothing() {
         assert!(run.value("held").unwrap() > 0.0);
         assert_eq!(open, 0);
     }
+
+    // A jump that cannot be solved costs as much as any other.
+    let mut run = stepper(&model(SINGULAR), &Settings::new(1e-3));
+    let (mut costs, mut flags) = (Vec::new(), Vec::new());
+    for _ in 0..200 {
+        let before = run.work();
+        flags.push(run.step().flags.contains(Flags::SINGULAR));
+        costs.push(difference(run.work(), before));
+    }
+    assert!(!flags[0] && flags[199]);
+    assert!(costs.iter().all(|cost| *cost == costs[0]));
 }
