@@ -1,0 +1,26 @@
+component uniform_noise < foundation.signal.sources.random_base
+% Evenly distributed noise
+% Supplies a new random value at every sampling instant and holds it until the
+% next. Runs with the same seed give the same values.
+%
+% Assumptions: the values are independent and evenly distributed.
+% Equations: y = lower + (upper - lower) d, where d is a random number between
+% 0 and 1
+
+  parameters (Unit = any)
+    upper = 1;   % Largest value; its unit is that of the signal
+  end
+
+  parameters
+    lower = -upper;   % Smallest value
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(lower <= upper, 'lower must not be greater than upper');
+    y == lower + (upper - lower)*draw;
+  end
+end

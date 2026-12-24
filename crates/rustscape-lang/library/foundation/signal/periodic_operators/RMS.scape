@@ -1,0 +1,30 @@
+component RMS
+% Effective value
+% Root of the mean square of a signal over the latest period.
+%
+% Assumptions: the signal repeats with the frequency f0. The first period counts
+% what came before the start as zero.
+% Equations: O = sqrt(f0 A), where A is the integral of I^2 over the latest
+% period 1/f0
+
+  parameters
+    f0 = {50, 'Hz'};   % Frequency with which the signal repeats
+  end
+
+  inputs
+    I;   % I:left
+  end
+
+  outputs
+    O;   % O:right
+  end
+
+  intermediates
+    square = f0*integ(I^2, 1/f0);
+  end
+
+  equations
+    assert(f0 > {0, 'Hz'}, 'f0 must be greater than 0 Hz');
+    O == (if square > 0*unit(I)^2, sqrt(square) else 0*unit(I) end);
+  end
+end

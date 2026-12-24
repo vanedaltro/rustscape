@@ -1,0 +1,20 @@
+component square_root
+% Square root
+% Takes the root of a signal and of its unit.
+%
+% Assumptions: the signal is not negative; a run stops if it is.
+% Equations: y = sqrt(u)
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(all(u >= 0*unit(u)), 'the signal must not be negative');
+    y == sqrt(max(u, 0*unit(u)));
+  end
+end

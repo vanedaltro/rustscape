@@ -1,0 +1,26 @@
+component sine
+% Sine wave
+% Oscillates around a constant value.
+%
+% Assumptions: none.
+% Equations: y = offset + amp sin(2 pi frequency time + shift)
+
+  parameters (Unit = any)
+    amp = 1;   % Amplitude; its unit is that of the signal
+  end
+
+  parameters
+    offset = 0*unit(amp);     % Mean value
+    frequency = {1, 'Hz'};    % Frequency
+    shift = {0, 'rad'};       % Phase at time zero
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(frequency >= {0, 'Hz'}, 'frequency must be 0 Hz or more');
+    y == offset + amp*sin(2*pi*frequency*time + shift);
+  end
+end

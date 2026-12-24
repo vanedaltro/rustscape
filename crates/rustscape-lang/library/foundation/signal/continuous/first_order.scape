@@ -1,0 +1,35 @@
+component first_order
+% First-order lag
+% Follows a signal with a delay, like the temperature of a small body or the
+% voltage behind a resistor and a capacitor.
+%
+% Assumptions: none.
+% Equations: T dy/dt = K u - y
+
+  parameters (Unit = any)
+    K = 1;   % Gain
+  end
+
+  parameters
+    T = {1, 's'};                % Time constant
+    start = 0*unit(K)*unit(u);   % Value of the output at the start
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables
+    x = {value = start, priority = priority.high};   % State
+  end
+
+  equations
+    assert(T > {0, 's'}, 'T must be greater than 0 s');
+    T*der(x) == K*u - x;
+    y == x;
+  end
+end

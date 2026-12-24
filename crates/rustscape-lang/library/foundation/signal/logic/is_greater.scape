@@ -1,0 +1,20 @@
+component is_greater
+% Greater than
+% Tells whether the first signal is greater than the second.
+%
+% Assumptions: none. The moment of the change is located exactly.
+% Equations: y = 1 if u1 > u2, otherwise y = 0
+
+  inputs
+    u1;   % u1:left
+    u2;   % u2:left
+  end
+
+  outputs
+    y = 0;   % y:right
+  end
+
+  equations
+    y == (if u1 > u2, 1 else 0 end);
+  end
+end

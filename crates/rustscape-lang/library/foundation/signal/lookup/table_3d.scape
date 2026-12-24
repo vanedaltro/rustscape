@@ -1,0 +1,34 @@
+component table_3d
+% Table with three coordinates
+% Reads a value from a grid of measured points in space.
+%
+% Assumptions: the coordinates rise or fall all the way. The dimensions of
+% y_table belong to u1_table, u2_table and u3_table in this order.
+% Equations: y = f(u1, u2, u3), where f goes through the points
+
+  parameters (Unit = any)
+    u1_table = [0, 1];                               % First coordinates
+    u2_table = [0, 1];                               % Second coordinates
+    u3_table = [0, 1];                               % Third coordinates
+    y_table = cat(3, [0, 1; 1, 2], [1, 2; 2, 3]);    % Values at the points
+  end
+
+  parameters
+    interpolation = simscape.enum.interpolation.linear;    % Between points
+    extrapolation = simscape.enum.extrapolation.nearest;   % Outside the points
+  end
+
+  inputs
+    u1;   % u1:left
+    u2;   % u2:left
+    u3;   % u3:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == tablelookup(u1_table, u2_table, u3_table, y_table, u1, u2, u3, interpolation = interpolation, extrapolation = extrapolation);
+  end
+end

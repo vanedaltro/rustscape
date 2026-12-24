@@ -1,0 +1,40 @@
+component counter
+% Counter
+% Counts how often a signal becomes greater than 0.5. It starts again after the
+% last number, and whenever the signal r becomes greater than 0.5.
+%
+% Assumptions: a reset at the moment of a count wins.
+% Equations: y = first at the beginning and after a reset. Every time u becomes
+% true, y grows by 1, or returns to first if it was last
+
+  parameters
+    first = 0;    % First number
+    last = inf;   % Last number
+  end
+
+  inputs
+    u = 0;   % u:left
+    r = 0;   % r:left
+  end
+
+  outputs
+    y = 0;   % y:right
+  end
+
+  variables (Event = true)
+    n = first;   % Number reached
+  end
+
+  events
+    when edge(r > 0.5)
+      n = first;
+    elsewhen edge(u > 0.5)
+      n = (if n + 1 > last, first else n + 1 end);
+    end
+  end
+
+  equations
+    assert(last >= first, 'last must not be less than first');
+    y == n;
+  end
+end

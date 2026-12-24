@@ -1,0 +1,20 @@
+component add
+% Sum of two signals
+% Adds two signals of the same kind.
+%
+% Assumptions: none. Arrays are added element by element.
+% Equations: y = u1 + u2
+
+  inputs
+    u1;   % u1:left
+    u2;   % u2:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == u1 + u2;
+  end
+end

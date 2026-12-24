@@ -1,0 +1,36 @@
+component triggered_sample
+% Sample on demand
+% Reads a signal whenever the signal c becomes greater than 0.5, and keeps the
+% value in between.
+%
+% Assumptions: the block reads the value that the signal has just before the
+% moment.
+% Equations: y = u at the latest moment at which c became true
+
+  parameters
+    start = 0*unit(u);   % Value before the first moment
+  end
+
+  inputs
+    u;       % u:left
+    c = 0;   % c:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables (Event = true)
+    held = start + zeros(size(u))*unit(u);   % The latest value
+  end
+
+  events
+    when edge(c > 0.5)
+      held = u;
+    end
+  end
+
+  equations
+    y == held;
+  end
+end

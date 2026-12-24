@@ -1,0 +1,19 @@
+component cosine_of
+% Cosine of an angle
+% Turns an angle into its cosine.
+%
+% Assumptions: none.
+% Equations: y = cos(u)
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == cos(u);
+  end
+end

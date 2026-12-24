@@ -603,7 +603,8 @@ impl<'p> Elaborator<'_, 'p> {
             )));
         }
         let member = self.busy.last().map(|id| self.entries[*id].class);
-        if member.is_none_or(|class| class == MemberClass::Intermediates) {
+        let reading = self.reading == Some(self.busy.len());
+        if reading || member.is_none_or(|class| class == MemberClass::Intermediates) {
             return Ok(());
         }
         let message = format!("`{name}` cannot be used in a declaration");

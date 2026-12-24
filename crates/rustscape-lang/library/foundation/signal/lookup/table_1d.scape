@@ -1,0 +1,29 @@
+component table_1d
+% Table with one coordinate
+% Reads a value from measured points, with lines or curves between them.
+%
+% Assumptions: the coordinates rise or fall all the way.
+% Equations: y = f(u), where f goes through the points
+
+  parameters (Unit = any)
+    u_table = [0, 1];   % Coordinates of the points
+    y_table = [0, 1];   % Values at the points
+  end
+
+  parameters
+    interpolation = simscape.enum.interpolation.linear;    % Between points
+    extrapolation = simscape.enum.extrapolation.nearest;   % Outside the points
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == tablelookup(u_table, y_table, u, interpolation = interpolation, extrapolation = extrapolation);
+  end
+end

@@ -1,0 +1,38 @@
+component state_space
+% State-space system
+% Linear system given by four matrices, with any number of inputs and outputs.
+% States and outputs have the unit of the input; gains can change it.
+%
+% Assumptions: time is measured in s. Several inputs form a column, as in
+% connect([a.y; b.y], system.u).
+% Equations: dx/dt = A x + B u and y = C x + D u
+
+  parameters
+    A = -1;                              % Effect of the states on themselves
+    B = 1;                               % Effect of the inputs on the states
+    C = 1;                               % Effect of the states on the outputs
+    D = zeros(size(C, 1), size(B, 2));   % Direct effect of the inputs
+    start = zeros(size(A, 1), 1)*unit(u);   % States at the start, in a column
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables
+    x = {value = start, priority = priority.high};   % States
+  end
+
+  equations
+    assert(size(A, 1) == size(A, 2), 'A must be square');
+    assert(size(B, 1) == size(A, 1), 'B must have as many rows as A');
+    assert(size(C, 2) == size(A, 1), 'C must have as many columns as A');
+    assert(size(D, 1) == size(C, 1) && size(D, 2) == size(B, 2), 'D must have the rows of C and the columns of B');
+    der(x)*{1, 's'} == A*x + B*u;
+    y == C*x + D*u;
+  end
+end

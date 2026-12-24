@@ -122,6 +122,9 @@ pub(super) struct Elaborator<'s, 'p> {
     /// Whether an expression is evaluated only for its type or its mistakes,
     /// so that it must add nothing to the plan.
     pub idle: bool,
+    /// How many members were being looked at when an equation was read to find
+    /// the unit of an output. That equation may contain `time`.
+    pub reading: Option<usize>,
     pub failed: bool,
     /// User functions around the current text, with the places of the calls.
     pub calls: Vec<(Item, Origin)>,
@@ -241,6 +244,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             annotations: Vec::new(),
             in_domain,
             idle: false,
+            reading: None,
             failed: false,
             calls: Vec::new(),
             incomplete: false,

@@ -1,0 +1,35 @@
+component filtered_derivative
+% Rate of change
+% Approximates the derivative of a signal. The filter keeps steps and noise
+% from giving very large values.
+%
+% Assumptions: changes that are slow compared with T are followed well. The
+% output is zero at the start.
+% Equations: T dx/dt = u - x and y = (u - x)/T
+
+  parameters
+    T = {1, 'ms'};   % Time constant of the filter
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables
+    x = {value = 0*unit(u), priority = priority.none};   % Filtered signal
+  end
+
+  equations (Initial = true)
+    x == u;
+  end
+
+  equations
+    assert(T > {0, 's'}, 'T must be greater than 0 s');
+    T*der(x) == u - x;
+    y == (u - x)/T;
+  end
+end

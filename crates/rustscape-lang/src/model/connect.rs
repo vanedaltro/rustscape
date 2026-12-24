@@ -551,10 +551,8 @@ impl<'p> Elaborator<'_, 'p> {
                 .at(&self.origin(source.expr.span), format!("is {a}"));
             return Err(self.report(error));
         }
-        let supplied = self.supplied(source, target)?;
         let Some((receivers, unit)) = &target.whole else { return Err(Reported) };
-        let origin = self.origin(span);
-        for (from, to) in supplied.items().iter().zip(receivers.items()) {
+        for to in receivers.items() {
             let key = format!("{:?}", to.kind());
             let place = (self.layer, source.expr.span);
             if let Some((layer, first)) = self.wires.driven.insert(key, place) {
@@ -565,6 +563,10 @@ impl<'p> Elaborator<'_, 'p> {
                 let [name, second] = texts;
                 return Err(self.two_sources(&[name, first, second], source.expr.span, &at));
             }
+        }
+        let supplied = self.supplied(source, target)?;
+        let origin = self.origin(span);
+        for (from, to) in supplied.items().iter().zip(receivers.items()) {
             if target.inner {
                 self.plan.supplies.push((to.clone(), from.clone(), origin.clone()));
             } else {
@@ -655,7 +657,9 @@ impl<'p> Elaborator<'_, 'p> {
                 _ => continue,
             };
             let (layer, scope) = (placed.layer, placed.scope);
+            let reading = self.reading.replace(self.busy.len());
             let found = self.type_at(other, layer, scope.clone());
+            self.reading = reading;
             let partial = found.is_none() && self.session.probing;
             let found = if partial { self.partial_kind(other, layer, &scope) } else { found };
             if found.is_some() {

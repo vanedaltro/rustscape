@@ -1,0 +1,19 @@
+component sign_of
+% Sign
+% Tells whether a signal is positive, zero or negative.
+%
+% Assumptions: none.
+% Equations: y = 1 if u > 0, y = -1 if u < 0, otherwise y = 0
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == sign(u);
+  end
+end

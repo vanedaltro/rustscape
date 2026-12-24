@@ -1,0 +1,19 @@
+component absolute
+% Absolute value
+% Removes the sign.
+%
+% Assumptions: none.
+% Equations: y = |u|
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == abs(u);
+  end
+end

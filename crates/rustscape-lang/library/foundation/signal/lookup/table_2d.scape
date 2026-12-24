@@ -1,0 +1,32 @@
+component table_2d
+% Table with two coordinates
+% Reads a value from a grid of measured points.
+%
+% Assumptions: the coordinates rise or fall all the way. The rows of y_table
+% belong to u1_table and its columns to u2_table.
+% Equations: y = f(u1, u2), where f goes through the points
+
+  parameters (Unit = any)
+    u1_table = [0, 1];         % First coordinates
+    u2_table = [0, 1];         % Second coordinates
+    y_table = [0, 1; 1, 2];    % Values at the points
+  end
+
+  parameters
+    interpolation = simscape.enum.interpolation.linear;    % Between points
+    extrapolation = simscape.enum.extrapolation.nearest;   % Outside the points
+  end
+
+  inputs
+    u1;   % u1:left
+    u2;   % u2:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == tablelookup(u1_table, u2_table, y_table, u1, u2, interpolation = interpolation, extrapolation = extrapolation);
+  end
+end

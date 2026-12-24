@@ -1,0 +1,19 @@
+component clock
+% Time
+% Supplies the time since a chosen moment.
+%
+% Assumptions: none.
+% Equations: y = time - t_start
+
+  parameters
+    t_start = {0, 's'};   % Moment that counts as zero
+  end
+
+  outputs
+    y = {0, 's'};   % y:right
+  end
+
+  equations
+    y == time - t_start;
+  end
+end

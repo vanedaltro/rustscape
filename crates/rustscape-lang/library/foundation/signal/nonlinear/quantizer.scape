@@ -1,0 +1,24 @@
+component quantizer
+% Quantiser
+% Rounds a signal to whole multiples of an interval.
+%
+% Assumptions: halves are rounded away from zero.
+% Equations: y = interval round(u/interval)
+
+  parameters
+    interval = 1*unit(u);   % Distance between neighbouring output values
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(interval > 0*unit(u), 'interval must be greater than 0');
+    y == interval*round(u/interval);
+  end
+end

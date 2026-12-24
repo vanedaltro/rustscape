@@ -1,0 +1,20 @@
+component smaller
+% Smaller of two signals
+% Passes on the signal that has the smaller value.
+%
+% Assumptions: none. Arrays are compared element by element.
+% Equations: y = min(u1, u2)
+
+  inputs
+    u1;   % u1:left
+    u2;   % u2:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    y == min(u1, u2);
+  end
+end

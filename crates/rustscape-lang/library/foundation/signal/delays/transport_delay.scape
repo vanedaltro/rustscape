@@ -1,0 +1,25 @@
+component transport_delay
+% Delay by a constant time
+% Supplies the value that a signal had some time ago, like a conveyor belt.
+%
+% Assumptions: none.
+% Equations: y(t) = u(t - t_delay), and y = start while t < t_delay
+
+  parameters
+    t_delay = {1, 's'};   % Time by which the signal is late
+    start = 0*unit(u);    % Output until the signal arrives
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(t_delay > {0, 's'}, 't_delay must be greater than 0 s');
+    y == delay(u, t_delay, History = start);
+  end
+end

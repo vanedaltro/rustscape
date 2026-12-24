@@ -1,0 +1,38 @@
+component second_order
+% Second-order system
+% Follows a signal like a mass on a spring with a damper.
+%
+% Assumptions: the output is at rest at the start.
+% Equations: d2y/dt2 + 2 zeta w0 dy/dt + w0^2 y = w0^2 K u
+
+  parameters (Unit = any)
+    K = 1;   % Gain
+  end
+
+  parameters
+    w0 = {1, 'rad/s'};           % Natural angular frequency without damping
+    zeta = 1;                    % Damping ratio; 1 is the least without overshoot
+    start = 0*unit(K)*unit(u);   % Value of the output at the start
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables
+    x = {value = start, priority = priority.high};                % State
+    rate = {value = 0*start/{1, 's'}, priority = priority.high};  % Its rate of change
+  end
+
+  equations
+    assert(w0 > {0, 'rad/s'}, 'w0 must be greater than 0 rad/s');
+    assert(zeta >= 0, 'zeta must be 0 or more');
+    der(x) == rate;
+    der(rate) == w0^2*(K*u - x) - 2*zeta*w0*rate;
+    y == x;
+  end
+end

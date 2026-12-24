@@ -1,0 +1,27 @@
+component ramp
+% Ramp
+% Rises or falls evenly between two moments and is constant otherwise.
+%
+% Assumptions: none.
+% Equations: y = start + slope (t - t_start), where t is the time, but at least
+% t_start and at most t_stop
+
+  parameters (Unit = any)
+    slope = {1, '1/s'};   % Change per time
+  end
+
+  parameters
+    start = 0*unit(slope)*{1, 's'};   % Value before the ramp
+    t_start = {0, 's'};               % Time at which the ramp begins
+    t_stop = {inf, 's'};              % Time at which the ramp ends
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(t_stop >= t_start, 't_stop must be t_start or later');
+    y == start + slope*(min(max(time, t_start), t_stop) - t_start);
+  end
+end

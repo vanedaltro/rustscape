@@ -1,0 +1,27 @@
+component variable_delay
+% Delay by a varying time
+% Supplies the value that a signal had some time ago. The time is a signal too.
+%
+% Assumptions: the delay is always greater than zero and at most t_max. A run
+% stops if it is not.
+% Equations: y(t) = u(t - d), and y = start while t < d
+
+  parameters
+    t_max = {10, 's'};   % Longest delay
+    start = 0*unit(u);   % Output until the signal arrives
+  end
+
+  inputs
+    u;               % u:left
+    d = {1, 's'};    % d:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(t_max > {0, 's'}, 't_max must be greater than 0 s');
+    y == delay(u, d, History = start, MaximumDelay = t_max);
+  end
+end

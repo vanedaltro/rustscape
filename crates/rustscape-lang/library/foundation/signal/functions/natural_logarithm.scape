@@ -1,0 +1,20 @@
+component natural_logarithm
+% Natural logarithm
+% Logarithm to base e of a signal without a unit.
+%
+% Assumptions: the signal is positive; a run stops if it is not.
+% Equations: y = ln(u)
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  equations
+    assert(all(u > 0), 'the signal must be positive');
+    y == log(max(u, 1e-300));
+  end
+end

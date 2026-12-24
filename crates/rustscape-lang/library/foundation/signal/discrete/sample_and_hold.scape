@@ -1,0 +1,34 @@
+component sample_and_hold < foundation.signal.discrete.sampled
+% Sample and hold
+% Reads a signal at regular moments and keeps the value in between.
+%
+% Assumptions: at its instants the block reads the value that the signal has
+% just before.
+% Equations: y = u(t_start + k T) from this moment until the next one
+
+  parameters
+    start = 0*unit(u);   % Value before the first instant
+  end
+
+  inputs
+    u;   % u:left
+  end
+
+  outputs
+    y;   % y:right
+  end
+
+  variables (Event = true)
+    held = start + zeros(size(u))*unit(u);   % The latest value
+  end
+
+  events
+    when (initialevent && at_start) || edge(due)
+      held = u;
+    end
+  end
+
+  equations
+    y == held;
+  end
+end
