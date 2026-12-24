@@ -282,10 +282,13 @@ pub fn fit(lua: &Lua, own: &Running, arguments: &mut Arguments) -> Answer<Table>
 
 /// `fit({{simulation = ..., measurements = ...}, ...}, unknowns, options)`
 pub fn fit_several(lua: &Lua, arguments: &mut Arguments) -> Answer<Table> {
+    // The program can change its own list while the runs call its functions.
+    let alive = lua.create_table()?;
     let trial = |given: &Given| {
         let fields = given.fields(&["simulation", "measurements"])?;
         let simulation: Object<Running> = fields.need("simulation")?.object()?;
-        Ok((simulation, measurements(fields.need("measurements")?)?))
+        alive.raw_push(&simulation.data)?;
+        Ok((simulation.into_held(), measurements(fields.need("measurements")?)?))
     };
     let trials = arguments.next("trials").list(trial)?;
     let (unknowns, options) = search(arguments)?;

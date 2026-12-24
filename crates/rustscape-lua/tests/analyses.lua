@@ -204,6 +204,15 @@ return {
         equal(#fit.residuals, many)
         close(fit.parameters[1].value, 1.25, 1e-5)
 
+        local trials = {}
+        for k = 1, many do
+            trials[k] = { simulation = run, measurements = {} }
+        end
+        trials[many].measurements = { { output = "x", points = points } }
+        fit = rustscape.fit(trials, { "tau" })
+        equal(fit.residuals[many].trial, many)
+        close(fit.parameters[1].value, 1.25, 1e-5)
+
         -- Each sample fails with a value of its own.
         run = support.relax():simulate { stop = 0.01 }
         local count = 0

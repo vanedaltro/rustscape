@@ -124,13 +124,11 @@ pub fn original(wanted: u64) -> Option<Value> {
 /// object that uses it: held from Rust, a function that refers to its own
 /// simulation could never be collected.
 #[derive(Debug, Clone, Copy)]
-pub struct Callback(u64);
+pub struct Callback(mlua::Integer);
 
 impl Callback {
     pub fn new(lua: &Lua, function: &Function) -> mlua::Result<Self> {
-        let own = number();
-        prelude::<Table>(lua, "weak")?.raw_set(key(own), function)?;
-        Ok(Self(own))
+        Ok(Self(prelude::<Function>(lua, "number")?.call(function)?))
     }
 
     /// Calls the function in the coroutine that called the module.
@@ -140,14 +138,9 @@ impl Callback {
             return Err(failed("a function of Lua was called from another thread"));
         };
         let attempt = || -> mlua::Result<(bool, Value)> {
-            let function: Option<Function> =
-                prelude::<Table>(&lua, "weak")?.raw_get(key(self.0))?;
-            let function =
-                function.ok_or_else(|| mlua::Error::runtime("the function does not exist"))?;
             let mut values = arguments.into_lua_multi(&lua)?;
-            values.push_front(Value::Function(function));
-            // `pcall` of Lua keeps the value that was raised.
-            prelude::<Function>(&lua, "pcall")?.call(values)
+            values.push_front(Value::Integer(self.0));
+            prelude::<Function>(&lua, "call")?.call(values)
         };
         match attempt() {
             Ok((true, value)) => Ok(value),

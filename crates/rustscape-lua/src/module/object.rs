@@ -48,6 +48,15 @@ impl<T> Handle<T> {
         Self { value: RefCell::new(Some(value)), is_broken: Cell::new(false) }
     }
 
+    fn read(&self) -> Answer<Ref<'_, T>>
+    where
+        T: Class,
+    {
+        check(self.is_broken.get(), T::NAME)?;
+        let value = self.value.try_borrow().map_err(|_| busy(T::NAME))?;
+        Ok(Ref::filter_map(value, Option::as_ref).map_err(|_| closed(T::NAME))?)
+    }
+
     fn guarded<R>(&self, compute: impl FnOnce() -> Answer<R>) -> Answer<R> {
         catch_unwind(AssertUnwindSafe(compute)).unwrap_or_else(|panic| {
             self.is_broken.set(true);
@@ -88,9 +97,13 @@ impl<T: Class> Object<T> {
 
     /// The value for reading. Several calls can do this at the same time.
     pub fn value(&self) -> Answer<Ref<'_, T>> {
-        check(self.handle.is_broken.get(), T::NAME)?;
-        let value = self.handle.value.try_borrow().map_err(|_| busy(T::NAME))?;
-        Ok(Ref::filter_map(value, Option::as_ref).map_err(|_| closed(T::NAME))?)
+        self.handle.read()
+    }
+
+    /// The object without a reference of Lua, of which `LuaJIT` allows only
+    /// about 8000. Something else must keep the functions that belong to it.
+    pub fn into_held(self) -> Held<T> {
+        Held(self.handle)
     }
 
     /// Reads the object.
@@ -124,6 +137,15 @@ impl<T: Class> Object<T> {
                 None => format!("rustscape {} (closed)", T::NAME),
             },
         }
+    }
+}
+
+/// One of many objects of a call.
+pub struct Held<T: 'static>(UserDataRef<Handle<T>>);
+
+impl<T: Class> Held<T> {
+    pub fn value(&self) -> Answer<Ref<'_, T>> {
+        self.0.read()
     }
 }
 

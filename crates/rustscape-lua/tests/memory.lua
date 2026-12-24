@@ -157,6 +157,47 @@ return {
         equal(count, 1)
     end },
 
+    { "setting the same function again takes no memory", function()
+        local run = support.relax():simulate()
+        local function own()
+            return 1
+        end
+        -- One of Lua and one of C, which is never collected.
+        for _, call in ipairs { own, math.abs } do
+            run:set_input_function("u", call)
+            collect()
+            local before = collectgarbage("count")
+            for _ = 1, 20000 do
+                run:set_input_function("u", call)
+            end
+            collect()
+            local grown = collectgarbage("count") - before
+            assert(grown < 50, "it grew by " .. grown .. " KiB")
+        end
+    end },
+
+    { "an object can run its simulation when it is collected", function()
+        local outcome
+        local function make()
+            local run = support.relax():simulate { stop = 1 }
+            run:set_input_function("u", function()
+                return 4
+            end)
+            local function finish()
+                local ok, result = pcall(run.run, run)
+                outcome = tostring(ok and run:value("x") or result)
+            end
+            if newproxy then
+                getmetatable(newproxy(true)).__gc = finish
+            else
+                setmetatable({}, { __gc = finish })
+            end
+        end
+        make()
+        collect()
+        close(tonumber(outcome) or error(outcome), 4 * (1 - math.exp(-0.5)), 1e-4)
+    end },
+
     { "raised values are released", function()
         local alive = setmetatable({}, { __mode = "k" })
         local run = support.relax():simulate { stop = 1 }
