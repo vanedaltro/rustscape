@@ -613,3 +613,44 @@ fn a_pipe_loses_the_pressure_that_the_books_say() {
     let turbulent = factor * 5.0 / 0.01 * (flow / area).powi(2) / (2.0 * density);
     close(loss(flow), turbulent, 3e-2);
 }
+
+/// A number of segments that makes no sense is explained instead of tried.
+#[test]
+fn a_pipe_without_segments_is_refused() {
+    for segments in ["0", "-3", "1e6"] {
+        let sections = expand(&format!(
+            "  components
+    r = @.elements.pipe(segments = {segments});
+  end"
+        ));
+        let message = match try_run(&[], &sections) {
+            Err(message) => message,
+            Ok(mut run) => text(&run.advance(1.0).unwrap_err()),
+        };
+        assert!(message.contains("segments must be from 1 to 1000"), "{message}");
+    }
+}
+
+/// Nusselt numbers worked out by hand with a conductivity of 1 for both phases.
+#[test]
+fn heat_transfer_agrees_with_the_books() {
+    let nusselt = |arguments: &str| {
+        let sections = format!(
+            "  variables
+    x = {{0, 'W/(m*K)'}};
+  end
+  equations
+    x == foundation.two_phase_fluid.heat_transfer({arguments});
+  end"
+        );
+        let mut run = run(&[], &sections);
+        advance(&mut run, 0.0);
+        value(&run, "x")
+    };
+    let units = "{1, 'W/(m*K)'}, {1, 'W/(m*K)'}";
+    close(nusselt(&format!("500, 500, 0, 100, 0.128, 0.128, {units}, 2, 1")), 3.66, 1e-9);
+    // Petukhov: f/8 * Re * Pr / (1.07 + 12.7 * sqrt(f/8) * (Pr^(2/3) - 1)) = 504.7.
+    close(nusselt(&format!("1e5, 1e5, 0, 100, 0.018, 0.018, {units}, 5, 1")), 504.7, 0.05);
+    // Cavallini and Zecchin: 0.05 * (1e4 * (0.5 + 0.5 * 10))^0.8 * 2^0.33 = 389.6.
+    close(nusselt(&format!("1e4, 1e5, 0.5, 100, 0.03, 0.02, {units}, 2, 1")), 389.6, 1e-3);
+}

@@ -5,7 +5,7 @@
 //!   200 kJ/kg.
 //! - Viscosity: M. L. Huber, A. Laesecke and R. A. Perkins, Ind. Eng. Chem. Res.
 //!   42, 3163 (2003).
-//! - Thermal conductivity: M. O. McLinden, S. A. Klein and R. A. Perkins, Int. J.
+//! - Thermal conductivity: M. O. `McLinden`, S. A. Klein and R. A. Perkins, Int. J.
 //!   Refrig. 23, 43 (2000), without the critical enhancement.
 
 use super::equation::{Fluid, Term, powers};

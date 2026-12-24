@@ -101,6 +101,12 @@ fn difference(found: &str, wanted: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+fn close(found: f64, expected: f64, tolerance: f64) {
+    let error = (found / expected - 1.0).abs();
+    assert!(error <= tolerance, "{found} instead of {expected}, relative error {error:e}");
+}
+
+#[cfg(test)]
 mod tests {
     use super::difference;
 
@@ -119,10 +125,4 @@ mod tests {
         }
         assert!(difference("x", text).is_some_and(|text| text.contains("entries")));
     }
-}
-
-#[cfg(test)]
-fn close(found: f64, expected: f64, tolerance: f64) {
-    let error = (found / expected - 1.0).abs();
-    assert!(error <= tolerance, "{found} instead of {expected}, relative error {error:e}");
 }
