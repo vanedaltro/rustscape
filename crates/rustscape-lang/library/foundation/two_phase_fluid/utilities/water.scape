@@ -4,7 +4,8 @@ component water
 % keep theirs.
 %
 % Assumptions: the ranges and sources are those of the tables,
-% `foundation.two_phase_fluid.media.water`; outside them the tables go on in a straight line.
+% `foundation.two_phase_fluid.media.water`; outside them the tables go on in a straight line, but
+% the energies of saturation stay as they are at the last pressure.
 % Boiling liquid counts as holding 3/32 * smoothing of vapour, and dry vapour just as
 % much liquid. At low pressures a little vapour takes much room: with the default, water
 % boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.

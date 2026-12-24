@@ -10,7 +10,7 @@ Fluids that are liquid, vapour or a mixture of both, such as the water of a boil
 - Every network needs something that stores fluid, such as a chamber, a pipe or a reservoir.
 - A network contains water unless `utilities.r134a`, or `utilities.properties` with your own tables, is connected to it. Water covers 1 kPa to 20 MPa and up to 3.6 MJ/kg, R134a 10 kPa to 3.6 MPa. Neither reaches the critical point.
 - Outside the range the simulation stops and names the part, the value and the limit. Set `range_check` in the parts below `utilities` to be warned instead.
-- Around saturation all properties change gradually over `smoothing`, 1 % of the energy of evaporation.
+- Around saturation all properties change gradually over `smoothing`, 0.01 % of the energy of evaporation.
 - A segment of a pipe that is full of liquid reacts within microseconds. Models with many such segments that boil suddenly or whose flow reverses take many steps.
 
 ## `foundation.two_phase_fluid`
@@ -589,7 +589,7 @@ Example: [Fluid with your own tables](#fluid-with-your-own-tables)
 
 **R134a properties.** Makes the refrigerant R134a the fluid of the network that it is connected to. Other networks keep theirs.
 
-**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.r134a\`; outside them the tables go on in a straight line. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.
+**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.r134a\`; outside them the tables go on in a straight line, but the energies of saturation stay as they are at the last pressure. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.
 
 **Equations:** none; see \`foundation.two\_phase\_fluid.state\`. Mass: none passes through it. Energy: none passes through it.
 
@@ -608,7 +608,7 @@ Example: [Flashing liquid](#flashing-liquid)
 
 **Water properties.** Makes water the fluid of the network that it is connected to. Other networks keep theirs.
 
-**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.water\`; outside them the tables go on in a straight line. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.
+**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.water\`; outside them the tables go on in a straight line, but the energies of saturation stay as they are at the last pressure. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.
 
 **Equations:** none; see \`foundation.two\_phase\_fluid.state\`. Mass: none passes through it. Energy: none passes through it.
 
