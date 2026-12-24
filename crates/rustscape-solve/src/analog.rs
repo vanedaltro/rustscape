@@ -2,7 +2,7 @@
 //! and its end.
 
 use rustscape_compile::CompiledModel;
-use rustscape_ir::{Diagnostic, ExprId, Origin, Phase, Trigger};
+use rustscape_ir::{Diagnostic, ExprId, Origin, Phase, Stop, Trigger};
 
 use crate::simulator::{Outcome, Simulator};
 use crate::tape::Tape;
@@ -273,7 +273,14 @@ impl Simulator {
             self.check_now();
         }
         self.state.end = End::Over;
+        // What the end events ask for comes too late.
+        self.state.stop = None;
         Ok(())
+    }
+
+    /// Ends the run if the model wants that.
+    pub(crate) fn finish_if_asked(&mut self) -> Outcome<()> {
+        if self.state.stop == Some(Stop::Finish) { self.finish() } else { Ok(()) }
     }
 
     /// Whether the run is over: the model stopped it, or it was finished.

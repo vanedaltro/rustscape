@@ -133,6 +133,11 @@ fn colours_have_their_totals() {
     assert_eq!(total.sources[0].label, "n");
     let message = text(&noise(&run, "v", None, &[0.0]).unwrap_err());
     assert!(message.contains("`n#noise` has no finite density at 0 Hz"), "{message}");
+    let message = text(&noise_total(&run, "v", (0.0, 1e3)).unwrap_err());
+    assert!(message.contains("`n#noise` has no limit in a band from 0 Hz"), "{message}");
+    // With a smaller exponent, the total is finite: 9 p 2 sqrt(f).
+    let run = output(NoiseKind::Flicker(power, 0.5.into()));
+    near(noise_total(&run, "v", (0.0, 100.0)).unwrap().power(), 9e-12 * 20.0, 1e-6);
     // A triangle between 100 and 300 Hz on a floor.
     let points = vec![(300.0, 1.0), (100.0, 1.0), (200.0, 5.0)];
     let run = output(NoiseKind::Table(points));
@@ -170,6 +175,32 @@ fn a_common_source_is_correlated() {
         close(spectrum.density()[0], expected, 1e-12);
         // Both have the same label.
         assert_eq!(spectrum.sources.len(), 1);
+    }
+}
+
+/// Noise passes every operator like any small signal: the density is
+/// multiplied by the square of the gain.
+#[test]
+fn noise_passes_operators() {
+    let model = single(|c| {
+        let u = c.noise("n", "V", "", &NoiseKind::White(q(2.0, "V^2/Hz")))?;
+        let period = q(1e-3, "s");
+        c.laplace("low", &u, &plain(&[3.0]), &plain(&[1.0, 1e-3]))?;
+        let one = plain(&[1.0]);
+        c.sampled_filter("comb", &u, &plain(&[1.0, 1.0]), &one, &period, None, None)?;
+        c.absolute_delay("late", &u, &period, None)?;
+        c.proportional_transition("ramp", &(&u * 2.0), None, Some(&period), None)?;
+        c.limited_slope("slope", &(&u * 2.0), &q(1.0, "V/s"), None)?;
+        Ok(())
+    });
+    let run = start(&model);
+    let angle = TAU * 100.0 * 1e-3;
+    let low = 18.0 / (1.0 + angle * angle);
+    let comb = 2.0 * (2.0 + 2.0 * angle.cos());
+    for (name, expected) in
+        [("low", low), ("comb", comb), ("late", 2.0), ("ramp", 8.0), ("slope", 8.0)]
+    {
+        near(noise(&run, name, None, &[100.0]).unwrap().density()[0], expected, 1e-12);
     }
 }
 

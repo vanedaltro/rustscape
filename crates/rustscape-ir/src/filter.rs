@@ -21,7 +21,8 @@ pub enum Polynomial {
     /// The real and imaginary part of each root, those of a filter in time in
     /// radians per second. Each root `r` stands for the factor `1 - s / r`, or
     /// `1 - r / z` for sampled filters. A root of zero stands for `s` or, for
-    /// sampled filters, for the factor 1. A complex root needs its conjugate as well.
+    /// sampled filters, for `z`, so that a pole at zero is a delay by one
+    /// period. A complex root needs its conjugate as well.
     Roots(Vec<(Expr, Expr)>),
     /// The factors of the ascending powers of `s` or, for sampled filters, of
     /// `1 / z`, beginning with the constant term.
@@ -77,15 +78,40 @@ fn product(a: &Complex, b: &Complex) -> Complex {
     )
 }
 
+/// The size of a real number.
+fn size(a: &Expr) -> Expr {
+    known(a).map_or_else(|| a.apply(UnaryOp::Abs), |value| Expr::from(value.abs()))
+}
+
 fn sum(a: &Complex, b: &Complex) -> Complex {
     (fold(BinaryOp::Add, &a.0, &b.0), fold(BinaryOp::Add, &a.1, &b.1))
+}
+
+fn is_zero((real, imaginary): (&Expr, &Expr)) -> bool {
+    known(real) == Some(0.0) && known(imaginary) == Some(0.0)
+}
+
+/// How many roots of a sampled filter stand for `z` itself.
+fn zero_roots(polynomial: &Polynomial) -> usize {
+    match polynomial {
+        Polynomial::Roots(list) => list.iter().filter(|(a, b)| is_zero((a, b))).count(),
+        Polynomial::Coefficients(_) => 0,
+    }
+}
+
+/// Whether numbers cancel in their sum, except for rounding.
+fn cancels(list: &[Expr]) -> bool {
+    let Some(list) = list.iter().map(known).collect::<Option<Vec<f64>>>() else { return false };
+    let largest: f64 = list.iter().map(|value| value.abs()).sum();
+    list.iter().sum::<f64>().abs() <= 1e-15 * largest
 }
 
 /// The most roots or coefficients of one filter.
 const LONGEST: usize = 64;
 
 impl ComponentBuilder<'_> {
-    /// The coefficients of a polynomial in ascending powers.
+    /// The coefficients of a polynomial in ascending powers. For sampled
+    /// filters, roots that are known to be zero are left out.
     fn coefficients(
         &mut self,
         polynomial: &Polynomial,
@@ -116,9 +142,19 @@ impl ComponentBuilder<'_> {
         };
         let zero = Expr::from(0.0);
         let mut result: Vec<Complex> = vec![(Expr::from(1.0), zero.clone())];
+        // The size that each coefficient would have if nothing cancelled.
+        let mut largest = vec![Expr::from(1.0)];
         for (real, imaginary) in roots {
             self.plain(real)?;
             self.plain(imaginary)?;
+            if sampled && is_zero((real, imaginary)) {
+                continue;
+            }
+            if sampled && (known(real).is_none() || known(imaginary).is_none()) {
+                let away = fold(Add, &size(real), &size(imaginary)).combine(BinaryOp::Greater, 0.0);
+                let text = "a root of zero of a sampled filter must be written as a number";
+                self.demand(&away, text, origin)?;
+            }
             let negative = |x: &Expr| fold(Multiply, &Expr::from(-1.0), x);
             let square = |x: &Expr| fold(Multiply, x, x);
             // The factor is `first + second * s`.
@@ -134,6 +170,16 @@ impl ComponentBuilder<'_> {
                 );
                 (if_zero(&size, 0.0, &Expr::from(1.0)), second)
             };
+            let sizes = [first.clone(), fold(Add, &size(&second.0), &size(&second.1))];
+            largest = (0..=largest.len())
+                .map(|k| {
+                    let part = |k: Option<usize>, factor| {
+                        let own = k.and_then(|k| largest.get(k)).unwrap_or(&zero);
+                        fold(Multiply, own, factor)
+                    };
+                    fold(Add, &part(Some(k), &sizes[0]), &part(k.checked_sub(1), &sizes[1]))
+                })
+                .collect();
             let first = (first, zero.clone());
             let mut next = vec![(zero.clone(), zero.clone()); result.len() + 1];
             for (k, term) in result.iter().enumerate() {
@@ -142,8 +188,8 @@ impl ComponentBuilder<'_> {
             }
             result = next;
         }
-        for (real, imaginary) in &result {
-            self.check_paired(real, imaginary, origin)?;
+        for ((_, imaginary), largest) in result.iter().zip(&largest) {
+            self.check_paired(largest, imaginary, origin)?;
         }
         let mut list: Vec<Expr> = result.into_iter().map(|(real, _)| real).collect();
         while list.len() > 1 && list.last().and_then(known) == Some(0.0) {
@@ -152,19 +198,20 @@ impl ComponentBuilder<'_> {
         Ok(list)
     }
 
-    /// Complex roots without their conjugates leave an imaginary part.
-    fn check_paired(&mut self, real: &Expr, imaginary: &Expr, origin: &Origin) -> Built<()> {
+    /// Complex roots without their conjugates leave an imaginary part. `largest`
+    /// tells how much of it can be due to rounding.
+    fn check_paired(&mut self, largest: &Expr, imaginary: &Expr, origin: &Origin) -> Built<()> {
         let text = "each complex root of a filter needs its conjugate";
-        match (known(real), known(imaginary)) {
+        match (known(largest), known(imaginary)) {
             (_, Some(0.0)) => Ok(()),
-            (Some(real), Some(part)) => {
-                if part.abs() <= 1e-9 * real.abs() {
+            (Some(largest), Some(part)) => {
+                if part.abs() <= 1e-9 * largest {
                     return Ok(());
                 }
                 Err(Diagnostic::error("unpaired-root", text).at(origin, "this filter"))
             }
             _ => {
-                let limit = real.apply(UnaryOp::Abs) * 1e-9;
+                let limit = largest * 1e-9;
                 let small = imaginary.apply(UnaryOp::Abs).combine(BinaryOp::LessEqual, limit);
                 self.demand(&small, text, origin)
             }
@@ -174,6 +221,10 @@ impl ComponentBuilder<'_> {
     /// Checks that a value is a single number without a unit.
     fn plain(&mut self, value: &Expr) -> Built<()> {
         let term = self.number(value)?;
+        if let Some(value) = known(value).filter(|value| !value.is_finite()) {
+            let text = format!("a filter cannot use {value}; its values must be finite");
+            return Err(Diagnostic::error("invalid-filter", text).at(&term.origin, "used here"));
+        }
         self.component.expect_unit("use in a filter", &Unit::one(), value.origin(), &term)
     }
 
@@ -446,6 +497,10 @@ impl ComponentBuilder<'_> {
     /// the next one within `transition`, or at once. An operating point
     /// multiplies by the function at `z = 1`; small signals see the function at `z = exp(s T)`.
     ///
+    /// A filter that adds up its input has a pole at `z = 1`. Its operating
+    /// point is where the input is zero, like that of an integral, and otherwise
+    /// it starts from zero.
+    ///
     /// # Errors
     ///
     /// Fails if the name is invalid, a coefficient is no plain number, complex
@@ -463,9 +518,17 @@ impl ComponentBuilder<'_> {
         first: Option<&Expr>,
     ) -> Built<Expr> {
         let origin = self.here();
-        let numerator = self.coefficients(numerator, true, &origin)?;
+        let (ahead, late) = (zero_roots(numerator), zero_roots(denominator));
+        let mut numerator = self.coefficients(numerator, true, &origin)?;
         let denominator = self.coefficients(denominator, true, &origin)?;
         Self::check_divisor(&denominator, &origin)?;
+        if ahead > late {
+            let text = "with more zeros than poles at zero, a filter needs samples of the future";
+            return Err(Diagnostic::error("invalid-filter", text).at(&origin, "this filter"));
+        }
+        if !numerator.is_empty() {
+            numerator.splice(0..0, vec![Expr::from(0.0); late - ahead]);
+        }
         let (Some(present), false) = (denominator.first(), numerator.is_empty()) else {
             let text = "a filter needs at least one coefficient on each side";
             return Err(Diagnostic::error("argument-count", text).at(&origin, "this filter"));
@@ -500,7 +563,13 @@ impl ComponentBuilder<'_> {
         let total = |list: &[Expr]| {
             list.iter().skip(1).fold(list[0].clone(), |a, b| fold(BinaryOp::Add, &a, b))
         };
-        let rest = &output * total(&denominator) - input * total(&numerator);
+        let rest = if cancels(&denominator) {
+            let none = Expr::new(ExprKind::Quantity(0.0, unit.clone()), origin.clone());
+            self.initial(&output, none, Priority::Low)?;
+            output.der() * period - input * total(&numerator)
+        } else {
+            &output * total(&denominator) - input * total(&numerator)
+        };
         let running_yet = running.combine(BinaryOp::Greater, 0.5);
         let residual = running_yet.select(&output - &value, rest);
         self.relate(&residual, &zero_like(&output), &origin)?;

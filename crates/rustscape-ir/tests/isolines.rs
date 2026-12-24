@@ -52,6 +52,14 @@ fn every_method_reproduces_a_plane() {
     }
 }
 
+/// Files may contain a zero with a sign. It is the same breakpoint.
+#[test]
+fn zeros_with_a_sign_are_zeros() {
+    let table = table("-0 5 5\n0 1 1\n-0.0 3 3\n1 1 1\n1 5 5", 2, "").unwrap();
+    close(at(&table, &[0.0, 2.0]), 2.0);
+    close(at(&table, &[0.5, 4.0]), 4.0);
+}
+
 /// A tent through 0, 1 and 0.
 const TENT: &str = "0 0\n1 1\n2 0";
 

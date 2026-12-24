@@ -47,7 +47,7 @@ impl NoiseSpectrum {
     /// for each hertz.
     #[must_use]
     pub fn density(&self) -> Vec<f64> {
-        self.contributions.iter().map(|own| own.iter().sum()).collect()
+        self.contributions.iter().map(|own| own.iter().fold(0.0, |sum, x| sum + x)).collect()
     }
 
     /// The root of the density, in the unit of the output by root hertz.
@@ -102,7 +102,7 @@ impl NoiseTotal {
     /// The mean square of all noise.
     #[must_use]
     pub fn power(&self) -> f64 {
-        self.powers.iter().sum()
+        self.powers.iter().fold(0.0, |sum, power| sum + power)
     }
 
     /// The root of the mean square, in the unit of the output.
@@ -216,6 +216,15 @@ impl Carrier {
         }
         let gain = if self.referred { response[self.kinds.len()].abs() } else { 0.0 };
         Ok((result, gain))
+    }
+
+    /// Checks that no source is without limit in a band that begins at zero.
+    fn check_start(&self) -> Outcome<()> {
+        let endless = |kind: &NoiseKind<f64>| matches!(kind, NoiseKind::Flicker(power, exponent) if *power > 0.0 && *exponent >= 1.0);
+        let Some(k) = self.kinds.iter().position(endless) else { return Ok(()) };
+        let text = format!("the noise of `{}` has no limit in a band from 0 Hz", self.names[k]);
+        let help = "begin at a frequency above zero";
+        Err(vec![Diagnostic::error("invalid-noise", text).help(help)])
     }
 
     /// Frequencies near which the density may change fast.
@@ -369,6 +378,9 @@ pub fn noise_total(run: &Simulator, output: &str, band: (f64, f64)) -> Outcome<N
         return Err(vec![error(format!("there is no band from {from} to {to} Hz"))]);
     }
     let carrier = Carrier::new(run, output, None)?;
+    if from == 0.0 {
+        carrier.check_start()?;
+    }
     let mut pencil = Pencil::new(&carrier.linear)?;
     // Ten parts in each decade, and the rest down to zero in one.
     let mut edges = vec![from, to];

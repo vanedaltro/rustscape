@@ -6,7 +6,7 @@ use rustscape_compile::{IntegralPlan, Runtime, SymbolId, SymbolKind, System};
 use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority};
 
 use crate::constrained::{Constrained, Goal, Stuck, symbols_in, variable};
-use crate::limit::{self, Limits};
+use crate::limit::Limits;
 use crate::plan::Plan;
 use crate::simulator::{Simulator, StartSolution};
 use crate::trim::{Trimmed, states_behind};
@@ -338,10 +338,9 @@ impl Simulator {
         let mut roots: Vec<ExprId> = equations.iter().map(|(residual, _)| *residual).collect();
         roots.extend(integrals.iter().map(|integral| integral.initial));
         roots.extend(same.iter().map(|(_, input, _)| *input));
-        let own_roots = roots.len();
-        roots.extend(limit::roots(runtime));
-        let (mut graph, mut roots) = system.express(&roots);
-        let limits = roots.split_off(own_roots);
+        // The conditions of the plan are expressions of its own graph.
+        let mut graph = plan.graph().clone();
+        let roots = system.express_in(&mut graph, &roots);
         let eliminated: BTreeMap<SymbolId, ExprId> = system.eliminated().iter().copied().collect();
 
         let (mut rows, mut labels) = own_rows(system, model);
@@ -426,7 +425,7 @@ impl Simulator {
             wishes: wanted,
             sources,
             first: Vec::new(),
-            limits,
+            limits: plan.limit_roots.clone(),
             trimmed,
         };
         self.add_trim(plan, &mut problem)?;

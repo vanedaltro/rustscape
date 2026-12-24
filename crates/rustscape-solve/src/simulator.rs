@@ -22,7 +22,7 @@ use crate::diagnose::{blame_equations, blame_symbols, largest};
 use crate::event::{Cause, Passing};
 use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
-use crate::limit::{self, Limits};
+use crate::limit::Limits;
 use crate::plan::{Context, Diverged, Factors, Plan, same_held};
 use crate::shape::{Ramp, Shapes, Slew};
 use crate::signals::{Role, Signals};
@@ -1119,19 +1119,22 @@ impl Simulator {
 
     /// Whether the model stopped the run. A pause counts only once.
     fn stopped(&mut self, receive: &mut Receive) -> Outcome<Option<Progress>> {
-        match self.state.stop.take() {
-            Some(Stop::Pause) => return Ok(Some(Progress::Paused)),
-            Some(Stop::Finish) => {
-                self.finish()?;
-                self.hand_over(receive)?;
-            }
-            None => {}
+        if self.state.stop == Some(Stop::Pause) {
+            self.state.stop = None;
+            return Ok(Some(Progress::Paused));
+        }
+        // Only a start leaves this to do; steps do it themselves.
+        if self.state.stop.is_some() {
+            self.finish_if_asked()?;
+            self.hand_over(receive)?;
         }
         Ok((self.state.end == End::Over).then_some(Progress::Finished))
     }
 
     /// Makes one step that ends at `limit` or before. Returns the new time,
-    /// which is the old one if the run is over.
+    /// which is the old one if the run is over; see
+    /// [`Simulator::is_finished`]. A pause that the model asks for is reported by
+    /// the next [`Simulator::advance`].
     ///
     /// # Errors
     ///
@@ -1146,7 +1149,10 @@ impl Simulator {
         let steps = self.counts.steps;
         let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
         let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
-        let result = self.advance_once(limit);
+        let result = self
+            .finish_if_asked()
+            .and_then(|()| self.advance_once(limit))
+            .and_then(|time| self.finish_if_asked().map(|()| time));
         if result.is_err() {
             self.state = saved;
             for (buffer, mark) in self.delays.buffers.iter_mut().zip(&marks) {
@@ -1763,7 +1769,7 @@ fn solve_carefully(
     context: &Context,
     values: &mut Vec<f64>,
 ) -> Outcome<bool> {
-    let (mut graph, limits) = plan.system.express(&limit::roots(runtime));
+    let mut graph = plan.graph().clone();
     let columns: Vec<(usize, f64)> =
         plan.unknowns.iter().map(|id| (id.index(), plan.sizes[id.index()])).collect();
     let goals: Vec<Goal> =
@@ -1773,7 +1779,7 @@ fn solve_carefully(
     let rows = plan.system.equations();
     let made = Constrained::new(&mut graph, rows, columns, &model.hosts, counts, &plan.conditions);
     let mut equations = made.map_err(|error| vec![error])?;
-    equations.limits = Limits::new(&graph, runtime, &limits, counts, &plan.conditions);
+    equations.limits = Limits::new(&graph, runtime, &plan.limit_roots, counts, &plan.conditions);
     let shift = vec![0.0; rows.len()];
     for method in 0..3 {
         let mut trial = values.clone();

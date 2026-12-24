@@ -72,8 +72,14 @@ pub(crate) struct Plan {
     pub sizes: Vec<f64>,
     /// Which derivative each symbol is.
     pub orders: Vec<i32>,
-    /// Conditions and other values held during a step.
+    /// Conditions and other values held during a step, as expressions of
+    /// [`Plan::graph`].
     pub conditions: Vec<ExprId>,
+    /// The graph of the system with the operands of operators and limits, if
+    /// there are any.
+    extended: Option<Graph>,
+    /// What limits are computed from, in [`Plan::graph`].
+    pub limit_roots: Vec<ExprId>,
     /// Computes the conditions.
     pub watch: Tape,
     pub residual: Tape,
@@ -310,6 +316,7 @@ impl Plan {
         };
         let (operands, delays) = expressed.split_at(operands.len());
         let (delays, limits) = delays.split_at(delays.len() - limits.len());
+        let extended = (!expressed.is_empty()).then(|| graph.clone());
         let symbols = system.symbol_count();
         let equations = system.equations();
         let held = held(&graph, system, operands, read);
@@ -396,6 +403,8 @@ impl Plan {
             unknowns,
             influences: influences(system, &inputs),
             conditions: held,
+            extended,
+            limit_roots: limits.to_vec(),
         };
         Ok((plan, Factors { solver, coefficient: None, uses: 0, work: (0, 0), projection }))
     }
@@ -495,6 +504,12 @@ impl Plan {
         for (state, offset) in self.states.iter().zip(offsets) {
             values[state.symbol] = offset + coefficient * values[state.derivative];
         }
+    }
+
+    /// The graph in which the conditions are expressed. Another copy of the
+    /// graph of the system can use the same numbers for other expressions.
+    pub fn graph(&self) -> &Graph {
+        self.extended.as_ref().unwrap_or_else(|| self.system.graph())
     }
 
     /// The part of an iteration that limits of the model allow, unless it is

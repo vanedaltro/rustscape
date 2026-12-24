@@ -51,12 +51,20 @@ pub(crate) struct Passing {
     transition: usize,
 }
 
+/// Assignments that are made together.
+#[derive(Debug, Default)]
+struct Batch {
+    updates: Vec<(SymbolId, ExprId)>,
+    /// The events and modes that they belong to.
+    stages: Vec<Stage>,
+}
+
 /// Everything due in one micro-step.
 #[derive(Debug, Default)]
 struct Due {
-    /// Assignments. Those of a stage are computed from the values that the
-    /// stages before it leave.
-    updates: Vec<Vec<(SymbolId, ExprId)>>,
+    /// Assignments. Those of a batch are computed from the values that the
+    /// batches before it leave.
+    batches: Vec<Batch>,
     /// How the model stops the run.
     stop: Option<Stop>,
     /// New modes of charts.
@@ -125,8 +133,8 @@ impl Simulator {
         if ending {
             self.state.end = End::Over;
         }
-        // Whatever is not in a sequence belongs to the first stage.
-        let mut due = Due { updates: vec![Vec::new()], ..Due::default() };
+        // Whatever is not in a sequence belongs to the first batch.
+        let mut due = Due { batches: vec![Batch::default()], ..Due::default() };
         let mut done = false;
         for (k, (event, first)) in runtime.events.iter().zip(&self.signals.events).enumerate() {
             let mut position = *first;
@@ -136,10 +144,11 @@ impl Simulator {
             if happens && !done {
                 done = true;
                 if event.then {
-                    due.updates.push(event.updates.clone());
-                } else {
-                    due.updates[0].extend(event.updates.iter().copied());
+                    due.batches.push(Batch::default());
                 }
+                let place = if event.then { due.batches.len() - 1 } else { 0 };
+                due.batches[place].updates.extend(event.updates.iter().copied());
+                due.batches[place].stages.push(Stage::Event(k));
                 due.stop = match (due.stop, event.stop) {
                     (Some(Stop::Finish), _) | (_, None) => due.stop,
                     (_, stop) => stop,
@@ -192,15 +201,9 @@ impl Simulator {
 
     /// Makes all changes of a micro-step.
     fn commit(&mut self, due: &Due) -> Outcome<()> {
-        let events = due.causes.iter().filter_map(|cause| match cause {
-            Cause::Event(k) => Some(Stage::Event(*k)),
-            _ => None,
-        });
-        let entries = due.modes.iter().map(|(chart, mode)| Stage::Entry(*chart, mode.index()));
-        let stages: Vec<Stage> = events.chain(entries).collect();
-        self.check_updates(&stages)?;
-        for stage in &due.updates {
-            self.assign(stage);
+        for batch in &due.batches {
+            self.check_updates(&batch.stages)?;
+            self.assign(&batch.updates);
         }
         if due.stop.is_some() && self.state.stop != Some(Stop::Finish) {
             self.state.stop = due.stop;
@@ -465,10 +468,11 @@ impl Simulator {
 
     fn enter(&self, chart: usize, mode: ModeId, transition: usize, due: &mut Due) {
         let entry = &self.model.runtime().charts[chart].entry[mode.index()];
-        if due.updates.is_empty() {
-            due.updates.push(Vec::new());
+        if due.batches.is_empty() {
+            due.batches.push(Batch::default());
         }
-        due.updates[0].extend(entry.iter().copied());
+        due.batches[0].updates.extend(entry.iter().copied());
+        due.batches[0].stages.push(Stage::Entry(chart, mode.index()));
         due.modes.push((chart, mode));
         due.causes.push(Cause::Transition(chart, transition));
     }

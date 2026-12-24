@@ -232,6 +232,121 @@ fn filters_reject_impossible_data() {
     assert!(unit.contains("cannot use in a filter"), "{unit}");
 }
 
+/// The odd powers of (1 + (s/a)^2) (1 + (s/b)^2) cancel only up to rounding if
+/// the roots are not given in pairs.
+#[test]
+fn conjugate_roots_may_come_in_any_order() {
+    let steps = || (1..12).map(f64::from);
+    for (a, b) in steps().flat_map(|a| steps().map(move |b| (0.7 * a, 1.1 * b))) {
+        single(|c| {
+            let list = roots(&[(0.0, a), (0.0, b), (0.0, -a), (0.0, -b)]);
+            c.laplace("y", &1.0.into(), &numbers(&[1.0]), &list).map(|_| ())
+        });
+    }
+    let infinite = define_error(|c| {
+        let far = roots(&[(f64::INFINITY, 0.0)]);
+        c.laplace("y", &1.0.into(), &numbers(&[1.0]), &far).map(|_| ())
+    });
+    assert!(infinite.contains("must be finite"), "{infinite}");
+}
+
+/// Roots can come from parameters, which are only known later.
+#[test]
+fn roots_can_be_parameters() {
+    let compiled = |define: &dyn Fn(&mut ComponentBuilder)| {
+        let mut library = Library::new();
+        let mut c = ComponentBuilder::new(&library, "Test");
+        define(&mut c);
+        let component = c.finish().unwrap();
+        let id = library.add(component);
+        let model = library.flatten(id).unwrap();
+        rustscape_compile::compile(&model, &rustscape_compile::Options::default())
+            .map(|_| model)
+            .map_err(|errors| text(&errors))
+    };
+    // 1 / (1 + 2/5 s + 1/5 s^2) as before, without the zero.
+    let laplace = |second: f64| {
+        compiled(&move |c: &mut ComponentBuilder| {
+            let a = c.parameter("a", 2.0, "1").unwrap();
+            let b = c.parameter("b", second, "1").unwrap();
+            let poles = Polynomial::Roots(vec![((-1.0).into(), a), ((-1.0).into(), b)]);
+            c.laplace("y", &step(1.0, 0.0, 1.0), &numbers(&[1.0]), &poles).unwrap();
+        })
+    };
+    let mut run = from_rest(&laplace(-2.0).unwrap(), 1e-9);
+    run.advance(2.0).unwrap();
+    // 1 - exp(-t) (cos 2t + sin(2t) / 2)
+    let expected = 1.0 - (-1.0_f64).exp() * (2.0_f64.cos() + 2.0_f64.sin() / 2.0);
+    close(run.value("y").unwrap(), expected, 1e-7);
+    let message = laplace(-2.5).unwrap_err();
+    assert!(message.contains("needs its conjugate"), "{message}");
+    let sampled = compiled(&|c: &mut ComponentBuilder| {
+        let p = c.parameter("p", 0.0, "1").unwrap();
+        let poles = Polynomial::Roots(vec![(p, 0.0.into())]);
+        let period = seconds(0.1);
+        c.sampled_filter("y", &1.0.into(), &roots(&[]), &poles, &period, None, None).unwrap();
+    });
+    let message = sampled.unwrap_err();
+    assert!(message.contains("must be written as a number"), "{message}");
+}
+
+/// A pole of a sampled filter at zero stands for 1 / z, a delay by one sample.
+#[test]
+fn sampled_roots_at_zero_are_delays() {
+    let origin = (0.0, 0.0);
+    let model = single(|c| {
+        let t = Expr::time() / seconds(1.0);
+        let mut add = |name: &str, zeros: &[(f64, f64)], poles: &[(f64, f64)]| {
+            c.sampled_filter(name, &t, &roots(zeros), &roots(poles), &seconds(0.1), None, None)
+        };
+        add("late", &[], &[origin])?;
+        add("same", &[origin], &[origin])?;
+        // y[n] = 0.5 y[n-1] + x[n-1]
+        add("mixed", &[], &[origin, (0.5, 0.0)])?;
+        Ok(())
+    });
+    let run = run(&model, 0.55);
+    // 0.4 + 0.3 / 2 + 0.2 / 4 + 0.1 / 8
+    for (name, expected) in [("late", 0.4), ("same", 0.5), ("mixed", 0.6125)] {
+        close(run.value(name).unwrap(), expected, 1e-9);
+    }
+    let early = define_error(|c| {
+        let (zero, pole) = (roots(&[origin]), roots(&[(0.5, 0.0)]));
+        c.sampled_filter("y", &1.0.into(), &zero, &pole, &seconds(0.1), None, None).map(|_| ())
+    });
+    assert!(early.contains("samples of the future"), "{early}");
+}
+
+/// A filter with a pole at z = 1 adds up its input. It has an operating point
+/// only where the input is zero.
+#[test]
+fn a_sampled_filter_can_add_up() {
+    let period = seconds(0.1);
+    let model = single(|c| {
+        let u = step(0.05, 0.0, 1.0);
+        c.sampled_filter("sum", &u, &numbers(&[1.0]), &numbers(&[1.0, -1.0]), &period, None, None)?;
+        // These cancel only up to rounding: 1, 1.3, 0.3 * 1.3 + 0.7 + 1.
+        let slow = numbers(&[1.0, -0.3, -0.7]);
+        c.sampled_filter("slow", &u, &numbers(&[1.0]), &slow, &period, None, None)?;
+        Ok(())
+    });
+    for start in [Start::Steady, Start::Targets] {
+        let mut run = simulator(&model, tight(1e-9));
+        run.start(&start).unwrap();
+        run.advance(0.35).unwrap();
+        close(run.value("sum").unwrap(), 3.0, 1e-9);
+        close(run.value("slow").unwrap(), 2.09, 1e-9);
+    }
+    // In a loop, 1 - y / 4 has to be zero.
+    let model = single(|c| {
+        let u = c.variable("u", "1")?;
+        let (n, d) = (numbers(&[0.0, 1.0]), numbers(&[1.0, -1.0]));
+        let y = c.sampled_filter("y", &u, &n, &d, &period, None, None)?;
+        c.equation(u, 1.0 - y / 4.0)
+    });
+    close(from_rest(&model, 1e-9).value("y").unwrap(), 4.0, 1e-9);
+}
+
 /// y[n] = 0.5 y[n-1] + 0.5 x[n] approaches a step by halves.
 #[test]
 fn a_sampled_filter_works_at_its_samples() {
@@ -344,6 +459,64 @@ fn an_interrupted_ramp_keeps_the_slope_of_a_whole_one() {
         for (name, expected) in [("back", back), ("on", on), ("whole", whole)] {
             close(run.value(name).unwrap(), expected, 1e-8);
         }
+    }
+}
+
+/// The time of one ramp depends on a condition that no input has. The start of
+/// the other must not depend on that, nor on their order.
+#[test]
+fn ramps_with_different_conditions_start_right() {
+    for order in [["z", "q"], ["q", "z"]] {
+        let model = single(|c| {
+            for name in order {
+                let (input, delay) = if name == "z" {
+                    let input = after(1.0).select(after(1.1).select(3.0, 1.0), 0.0);
+                    (input, after(1.05).select(seconds(0.1), seconds(1.0)))
+                } else {
+                    let up = after(1.5).select(after(1.75).select(0.0, 1.0), 0.0);
+                    (after(1.0).select(up, 1.0), seconds(0.0))
+                };
+                let (rise, fall) = (seconds(1.0), seconds(2.0));
+                c.proportional_transition(name, &input, Some(&delay), Some(&rise), Some(&fall))?;
+            }
+            Ok(())
+        });
+        let mut run = simulator(&model, tight(1e-9));
+        // From 1 s, q falls by 1/2 per second, from 1.5 s it rises by 1, and
+        // from 1.75 s it falls again. The step to 3 comes at 1.2 s and replaces
+        // the one to 1, which would come later.
+        for (time, z, q) in
+            [(0.0, 0.0, 1.0), (1.5, 0.9, 0.75), (1.75, 1.65, 1.0), (2.0, 2.4, 0.875)]
+        {
+            run.advance(time).unwrap();
+            close(run.value("z").unwrap(), z, 1e-7);
+            close(run.value("q").unwrap(), q, 1e-7);
+        }
+    }
+}
+
+/// A sine leaves a limit of half its largest slope at 1/3 s, where its own slope
+/// is as steep, and is behind until then from the start.
+#[test]
+fn a_limited_slope_does_not_disturb_another() {
+    let model = single(|c| {
+        let per_second = |rate| Expr::quantity(rate, "1/s");
+        c.limited_slope("wave", &wave(1.0), &per_second(PI), None)?;
+        let fall = per_second(-0.5);
+        let pulse = after(1.0).select(after(3.0).select(0.0, 1.0), 0.0);
+        c.limited_slope("pulse", &pulse, &per_second(2.0), Some(&fall))?;
+        Ok(())
+    });
+    let mut run = simulator(&model, tight(1e-8));
+    for (time, expected) in
+        [(0.2, 0.2 * PI), (0.32, (0.64 * PI).sin()), (0.5, (2.0 * PI / 3.0).sin() - PI / 6.0)]
+    {
+        run.advance(time).unwrap();
+        close(run.value("wave").unwrap(), expected, 1e-6);
+    }
+    for (time, expected) in [(0.9, 0.0), (1.25, 0.5), (2.0, 1.0), (4.0, 0.5), (5.5, 0.0)] {
+        run.advance(time).unwrap();
+        close(run.value("pulse").unwrap(), expected, 1e-7);
     }
 }
 
@@ -553,6 +726,29 @@ fn a_sequence_sees_what_was_assigned_before() {
     assert_eq!(run.value("x"), Some(60.0));
 }
 
+/// What an assignment needs is checked with the values that it gets, not with
+/// those before the sequence.
+#[test]
+fn a_sequence_checks_what_it_uses() {
+    let origin = Origin::Source { file: "line.tbl".into(), line: 1, column: 1 };
+    let columns = [vec![0.0, 1.0], vec![0.0, 1.0]];
+    let units = Library::new().units;
+    let table = Table::from_columns(&units, &columns, 1, "1E", &origin).unwrap();
+    let result = |before: f64, later: f64| {
+        let model = single(|c| {
+            let (x, y) = (c.discrete("x", "1", before)?, c.discrete("y", "1", 0.0)?);
+            let tick = || Trigger::Timer(seconds(0.5), None);
+            let found = Expr::lookup(&table, vec![x.previous()]);
+            c.sequence(&[(tick(), &[(&x, later.into())]), (tick(), &[(&y, found)])])
+        });
+        let mut run = simulator(&model, tight(1e-6));
+        run.advance(1.0).map(|_| run.value("y")).map_err(|errors| text(&errors))
+    };
+    assert_eq!(result(5.0, 0.5), Ok(Some(0.5)));
+    let outside = result(0.5, 5.0).unwrap_err();
+    assert!(outside.contains("used outside its data"), "{outside}");
+}
+
 #[test]
 fn a_model_knows_its_analysis() {
     let model = single(|c| {
@@ -644,6 +840,28 @@ fn a_model_can_end_or_pause_the_run() {
     assert_eq!(run.value("x"), Some(2.5));
     run.finish().unwrap();
     assert!(run.is_finished());
+}
+
+/// Whoever makes steps alone sees the end as well.
+#[test]
+fn single_steps_end_with_the_run() {
+    let model = single(|c| {
+        let x = c.discrete("x", "1", 0.0)?;
+        c.clause(&[(Trigger::End, &[(&x, Expr::time() / seconds(1.0))])])?;
+        c.stop_on(&Trigger::Timer(seconds(0.5), None), Stop::Finish)?;
+        // Too late to matter.
+        c.stop_on(&Trigger::End, Stop::Pause)
+    });
+    let mut run = simulator(&model, tight(1e-6));
+    for _ in 0..1000 {
+        run.step(1.0).unwrap();
+    }
+    assert!(run.is_finished());
+    assert_eq!((run.time(), run.value("x")), (0.5, Some(0.5)));
+    let mut run = simulator(&model, tight(1e-6));
+    for _ in 0..3 {
+        assert_eq!(run.advance(1.0).unwrap(), Progress::Finished);
+    }
 }
 
 #[test]

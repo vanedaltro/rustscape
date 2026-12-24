@@ -27,7 +27,7 @@ fn check_points(
         ));
     }
     points.sort_by(|a, b| a.0.total_cmp(&b.0));
-    if let Some(pair) = points.windows(2).find(|pair| pair[0].0.to_bits() == pair[1].0.to_bits()) {
+    if let Some(pair) = points.windows(2).find(|pair| pair[0].0 >= pair[1].0) {
         return error(format!("there are two densities at {} Hz", pair[0].0));
     }
     if points.is_empty() {
@@ -182,6 +182,10 @@ impl ComponentBuilder<'_> {
         let countable = |value: &Expr| {
             positive(value).combine(BinaryOp::And, value.combine(BinaryOp::LessEqual, MOST))
         };
+        let whole = |value: &Expr| {
+            let enough = value.combine(BinaryOp::GreaterEqual, 1.0);
+            enough.combine(BinaryOp::And, value.combine(BinaryOp::LessEqual, MOST))
+        };
         let (condition, text) = match (law, &present[1..]) {
             (Law::Uniform, [start, end]) => (
                 start.combine(BinaryOp::Less, end),
@@ -194,12 +198,11 @@ impl ComponentBuilder<'_> {
                 countable(mean),
                 "the mean of a Poisson distribution must be positive and at most 1e6",
             ),
-            (Law::ChiSquare | Law::Student, [freedom]) => (
-                countable(freedom),
-                "the degrees of freedom of a distribution must be positive and at most 1e6",
-            ),
+            (Law::ChiSquare | Law::Student, [freedom]) => {
+                (whole(freedom), "the degrees of freedom of a distribution must be from 1 to 1e6")
+            }
             (Law::Erlang, [stages, mean]) => (
-                countable(stages).combine(BinaryOp::And, positive(mean)),
+                whole(stages).combine(BinaryOp::And, positive(mean)),
                 "an Erlang distribution needs a positive mean and from 1 to 1e6 stages",
             ),
             _ => return Ok((value, next)),

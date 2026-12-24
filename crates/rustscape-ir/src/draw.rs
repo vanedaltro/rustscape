@@ -51,6 +51,10 @@ impl Draw {
 /// long.
 pub(crate) const MOST: f64 = 1e6;
 
+/// The largest part of the mean of a Poisson distribution that is handled at
+/// once. Its exponential must be well above the smallest number.
+const PART: f64 = 500.0;
+
 impl Law {
     /// How many arguments follow the seed.
     #[must_use]
@@ -70,19 +74,22 @@ impl Law {
         let mut source = Source(seed.round() as i32);
         let get = |index: usize| arguments.get(index).copied().unwrap_or(f64::NAN);
         let (a, b) = (get(0), get(1));
+        let whole = |x: f64| (1.0..=MOST).contains(&x);
         let sensible = |x: f64| x > 0.0 && x <= MOST;
         let value = match self {
             Self::Integer => source.integer(),
-            Self::Uniform if a < b => source.uniform(a, b),
+            // The generator can exceed its range by the last digit of its 24 bits.
+            Self::Uniform if a < b => source.uniform(a, b).min(b),
             Self::Normal => source.normal() * b + a,
             Self::Exponential if a > 0.0 => source.exponential(a),
             Self::Poisson if sensible(a) => source.poisson(a),
-            Self::ChiSquare if sensible(a) => source.chi_square(a),
-            Self::Student if sensible(a) => {
+            Self::ChiSquare if whole(a) => source.chi_square(a.trunc()),
+            Self::Student if whole(a) => {
+                let a = a.trunc();
                 let spread = (source.chi_square(a) / a).sqrt();
                 source.normal() / spread
             }
-            Self::Erlang if sensible(a) && b > 0.0 => source.erlang(a, b),
+            Self::Erlang if whole(a) && b > 0.0 => source.erlang(a.trunc(), b),
             _ => f64::NAN,
         };
         (value, f64::from(source.0))
@@ -110,7 +117,8 @@ impl Source {
         let (low, high) = (f64::from(i32::MIN), f64::from(i32::MAX));
         let part = (self.uniform(low, high) - low) / (high - low);
         let value = part * (high - low + 1.0) + low;
-        if value >= 0.0 { value.trunc() } else { (value - 1.0).trunc() }
+        let value = if value >= 0.0 { value.trunc() } else { (value - 1.0).trunc() };
+        value.clamp(low, high)
     }
 
     /// The polar method for a mean of zero and a deviation of one.
@@ -126,22 +134,30 @@ impl Source {
 
     fn exponential(&mut self, mean: f64) -> f64 {
         let part = self.uniform(0.0, 1.0);
-        if part == 0.0 { 0.0 } else { -logarithm(part) * mean }
+        if part == 0.0 { 0.0 } else { (-logarithm(part) * mean).max(0.0) }
     }
 
     fn poisson(&mut self, mean: f64) -> f64 {
-        let limit = exponential(-mean);
+        // The limit of a large mean would be zero, so it is taken in parts.
+        let mut rest = mean;
+        let mut limit = exponential(-rest.min(PART));
         let mut count = 0.0;
         let mut product = self.uniform(0.0, 1.0);
-        while limit < product {
+        loop {
+            while product <= limit && rest > PART {
+                product /= limit;
+                rest -= PART;
+                limit = exponential(-rest.min(PART));
+            }
+            if product <= limit {
+                return count;
+            }
             count += 1.0;
             product *= self.uniform(0.0, 1.0);
         }
-        count
     }
 
     fn chi_square(&mut self, freedom: f64) -> f64 {
-        let freedom = freedom.trunc();
         let mut sum = 0.0;
         if freedom % 2.0 != 0.0 {
             sum = self.normal().powi(2);
@@ -155,12 +171,17 @@ impl Source {
     }
 
     fn erlang(&mut self, stages: f64, mean: f64) -> f64 {
-        let (mut product, mut k) = (1.0, 1.0);
+        let (mut product, mut sum, mut k) = (1.0, 0.0, 1.0);
         while k <= stages {
             product *= self.uniform(0.0, 1.0);
             k += 1.0;
+            // The product of many numbers would become zero.
+            if product < 1e-200 {
+                sum += logarithm(product);
+                product = 1.0;
+            }
         }
-        -mean * logarithm(product) / stages
+        (-mean * (sum + logarithm(product)) / stages).max(0.0)
     }
 }
 
@@ -282,6 +303,43 @@ mod tests {
         }
     }
 
+    /// The seed whose successor has only ones in the bits that make the number.
+    #[test]
+    fn the_largest_number_stays_in_range() {
+        let mut inverse = 1_u32;
+        for _ in 0..5 {
+            inverse = inverse.wrapping_mul(2_u32.wrapping_sub(69_069_u32.wrapping_mul(inverse)));
+        }
+        let seed = f64::from(u32::MAX.wrapping_sub(1).wrapping_mul(inverse).cast_signed());
+        assert_eq!(Law::Integer.draw(seed, &[]), (f64::from(i32::MAX), -1.0));
+        let draw = |law: Law, arguments: &[f64]| law.draw(seed, arguments).0;
+        assert!(draw(Law::Uniform, &[2.0, 6.0]) <= 6.0);
+        assert!(draw(Law::Exponential, &[1.0]) >= 0.0);
+        assert!(draw(Law::Erlang, &[1.0, 1.0]) >= 0.0);
+    }
+
+    /// Products of many numbers, and exponentials of large means, are zero.
+    #[test]
+    fn large_arguments_keep_their_moments() {
+        let cases: [(Law, &[f64], f64, f64); 3] = [
+            (Law::Poisson, &[600.0], 600.0, 600.0),
+            (Law::Poisson, &[3000.0], 3000.0, 3000.0),
+            (Law::Erlang, &[2000.0, 5.0], 5.0, 25.0 / 2000.0),
+        ];
+        for (law, arguments, mean, variance) in cases {
+            let (mut seed, mut sum, mut squares) = (1.0, 0.0, 0.0);
+            for _ in 0..2000 {
+                let (value, next) = law.draw(seed, arguments);
+                seed = next;
+                sum += (value - mean) / 2000.0;
+                squares += (value - mean).powi(2) / 2000.0;
+            }
+            // Five standard errors, that of a variance being sqrt(2 / n).
+            assert!(sum.abs() < 5.0 * (variance / 2000.0_f64).sqrt(), "{law:?}: off by {sum}");
+            assert!((squares / variance - 1.0).abs() < 0.16, "{law:?}: {squares}");
+        }
+    }
+
     #[test]
     fn wrong_arguments_give_no_number() {
         for (law, arguments) in [
@@ -290,6 +348,8 @@ mod tests {
             (Law::Poisson, vec![f64::NAN]),
             (Law::ChiSquare, vec![0.0]),
             (Law::Student, vec![f64::INFINITY]),
+            (Law::Student, vec![0.5]),
+            (Law::Erlang, vec![0.5, 1.0]),
             (Law::Erlang, vec![1e300, 1.0]),
             (Law::Normal, vec![]),
         ] {

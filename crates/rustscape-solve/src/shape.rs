@@ -350,6 +350,12 @@ impl Simulator {
                 continue;
             }
             let level = slew.value(time);
+            let near = (input - level).abs() <= small;
+            if near && slopes.is_empty() && slew.pace != Pace::Held {
+                // Another signal changed at this moment. How this one goes on
+                // was decided while the slopes were known.
+                continue;
+            }
             let pace = if input > level + small {
                 Pace::Up
             } else if input < level - small {

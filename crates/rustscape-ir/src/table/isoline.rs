@@ -46,7 +46,8 @@ impl Lines {
         let mut rows: Vec<usize> = (0..values.len()).collect();
         let place = |row: usize| axes.iter().map(move |axis| axis[row]);
         rows.sort_by(|a, b| {
-            let mut pairs = place(*a).zip(place(*b)).map(|(a, b)| a.total_cmp(&b));
+            // Adding zero makes both kinds of zero the same, as they are for groups.
+            let mut pairs = place(*a).zip(place(*b)).map(|(a, b)| (a + 0.0).total_cmp(&(b + 0.0)));
             pairs.find(|order| order.is_ne()).unwrap_or(std::cmp::Ordering::Equal)
         });
         Self::over(axes, values, rules, &rows)
