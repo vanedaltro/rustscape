@@ -4,16 +4,19 @@ use mlua::{AnyUserData, IntoLua, Lua, Table, Value};
 use rustscape::analysis::{
     Design, Distribution, FitOptions, Free, Measurement, Progress, Stop, Trim, Unknown,
 };
-use rustscape::session::{self, Sample, SampleOutcome, Simulation, SweepOptions};
+use rustscape::HostError;
+use rustscape::session::{
+    self, RunEnd, Sample, SampleOutcome, Simulation, SweepOptions, sample_failed,
+};
 use std::cell::Ref;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::arguments::{Arguments, Fields, Given, to_number};
-use super::call::Callback;
+use super::call::{Callback, original, stay};
 use super::failure::{Answer, Failure, wrong};
 use super::object::{Class, Methods, Object, create};
 use super::results::position;
-use super::simulation::{Running, has_functions};
+use super::simulation::{Running, has_functions, sibling};
 use super::tables::{self, list as table_of, record};
 
 pub fn names(own: &[String]) -> Vec<&str> {
@@ -134,38 +137,96 @@ impl Class for StopHandle {
     }
 }
 
+/// How a sweep is computed, with what the function for progress raised.
+struct Study {
+    options: SweepOptions,
+    failed: Arc<Mutex<Option<HostError>>>,
+}
+
+impl Study {
+    fn new(lua: &Lua, arguments: &mut Arguments, known: &[&str]) -> Answer<Self> {
+        let given = arguments.options(known)?;
+        let mut options = SweepOptions::default();
+        given.read("threads", &mut options.threads, Given::count)?;
+        given.read("keep", &mut options.keep, Given::boolean)?;
+        given.read("stop", &mut options.stop, |given| {
+            given.object::<StopHandle>()?.read(|own| Ok(own.0.clone()))
+        })?;
+        let failed = Arc::new(Mutex::new(None));
+        if let Some(function) = given.get("progress") {
+            let callback = Callback::new(lua, &function.function()?)?;
+            options.progress = Some(progress(callback, options.stop.clone(), Arc::clone(&failed)));
+        }
+        Ok(Self { options, failed })
+    }
+
+    /// Raises what the function for progress raised.
+    fn check(&self) -> Answer<()> {
+        let failed = self.failed.lock().unwrap_or_else(PoisonError::into_inner).take();
+        failed.map_or(Ok(()), |error| Err(Failure::of_function("progress", &error)))
+    }
+}
+
 pub fn sweep(lua: &Lua, object: &Object<Running>, arguments: &mut Arguments) -> Answer<Table> {
     let design: Object<Design> = arguments.next("design").object()?;
     let outputs = arguments.next("outputs").texts()?;
-    let given = arguments.options(&["threads", "keep", "stop", "progress"])?;
-    let mut options = SweepOptions::default();
-    given.read("threads", &mut options.threads, Given::count)?;
-    given.read("keep", &mut options.keep, Given::boolean)?;
-    given.read("stop", &mut options.stop, |given| {
-        given.object::<StopHandle>()?.read(|own| Ok(own.0.clone()))
-    })?;
-    let failed = Arc::new(Mutex::new(None));
-    if let Some(function) = given.get("progress") {
-        let callback = Callback::new(lua, &function.function()?)?;
-        options.progress = Some(progress(callback, options.stop.clone(), Arc::clone(&failed)));
-    }
-    if options.progress.is_some() || has_functions(lua, &object.data)? {
+    let mut study = Study::new(lua, arguments, &["threads", "keep", "stop", "progress"])?;
+    if study.options.progress.is_some() || has_functions(lua, &object.data)? {
         // Lua waits for this call, so no other thread may call its functions.
-        options.threads = 1;
+        study.options.threads = 1;
     }
     let samples =
-        object.read(|own| Ok(own.0.sweep(&*design.value()?, &names(&outputs), &options)?))?;
-    if let Some(error) = failed.lock().unwrap_or_else(PoisonError::into_inner).take() {
-        return Err(Failure::of_function("progress", &error));
-    }
-    Ok(table_of(lua, samples, |own| sample(lua, own, &outputs))?)
+        object.read(|own| Ok(own.0.sweep(&*design.value()?, &names(&outputs), &study.options)?))?;
+    study.check()?;
+    let done = |table: &Table, end: RunEnd| {
+        let outputs = outputs.iter().map(String::as_str).zip(end.outputs);
+        table.raw_set("outputs", lua.create_table_from(outputs)?)?;
+        if let Some(results) = end.results {
+            table.raw_set("results", create(lua, results).map_err(mlua::Error::from)?)?;
+        }
+        Ok(())
+    };
+    Ok(table_of(lua, samples, |own| sample(lua, own, done))?)
+}
+
+/// `simulation:sweep_with(design, function(run) ... end, options)`
+pub fn sweep_with(lua: &Lua, object: &Object<Running>, arguments: &mut Arguments) -> Answer<Table> {
+    let design: Object<Design> = arguments.next("design").object()?;
+    let function = arguments.next("compute").function()?;
+    let compute = Callback::new(lua, &function)?;
+    let mut study = Study::new(lua, arguments, &["threads", "stop", "progress"])?;
+    study.options.threads = 1;
+    // The engine can carry only numbers of values.
+    let source = stay(Value::UserData(object.data.clone()))?;
+    let work = |run: &mut Simulation| {
+        // The function gets the run itself, and leaves one that is not used.
+        let other = run.model().simulate(run.options())?;
+        let own = std::mem::replace(run, other);
+        let made = compute.call_with(|lua| {
+            let Some(Value::UserData(source)) = original(source) else {
+                return Err(mlua::Error::runtime("the simulation was lost"));
+            };
+            Ok(Value::UserData(sibling(lua, &source, own)?))
+        });
+        let kept = made.and_then(|value| {
+            stay(value).map_err(|error| HostError::new(error.to_string(), ()))
+        });
+        kept.map_err(|error| sample_failed(error, 0.0))
+    };
+    let samples =
+        object.read(|own| Ok(own.0.sweep_with(&*design.value()?, &study.options, work)?))?;
+    // The engine has only its number.
+    drop(function);
+    study.check()?;
+    let done = |table: &Table, value: u64| table.raw_set("value", original(value));
+    Ok(table_of(lua, samples, |own| sample(lua, own, done))?)
 }
 
 /// Calls a function after each sample. If it fails, the sweep stops.
 fn progress(
     callback: Callback,
     stop: Stop,
-    failed: Arc<Mutex<Option<rustscape::HostError>>>,
+    failed: Arc<Mutex<Option<HostError>>>,
 ) -> Progress {
     Arc::new(move |done, all| {
         let mut failed = failed.lock().unwrap_or_else(PoisonError::into_inner);
@@ -178,7 +239,11 @@ fn progress(
     })
 }
 
-fn sample(lua: &Lua, own: Sample, names: &[String]) -> mlua::Result<Table> {
+fn sample<T>(
+    lua: &Lua,
+    own: Sample<T>,
+    done: impl Fn(&Table, T) -> mlua::Result<()>,
+) -> mlua::Result<Table> {
     let table = record!(lua, {
         index: own.index + 1,
         values: lua.create_table_from(own.values)?,
@@ -186,12 +251,7 @@ fn sample(lua: &Lua, own: Sample, names: &[String]) -> mlua::Result<Table> {
     match own.outcome {
         SampleOutcome::Done(end) => {
             table.raw_set("status", "done")?;
-            let outputs = names.iter().map(String::as_str).zip(end.outputs);
-            table.raw_set("outputs", lua.create_table_from(outputs)?)?;
-            if let Some(results) = end.results {
-                let results = create(lua, results).map_err(mlua::Error::from)?;
-                table.raw_set("results", results)?;
-            }
+            done(&table, end)?;
         }
         SampleOutcome::Failed(error) => {
             table.raw_set("status", "failed")?;

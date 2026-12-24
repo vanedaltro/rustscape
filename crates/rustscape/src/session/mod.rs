@@ -160,7 +160,7 @@ pub use analysis::{
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;
 pub use digital_run::{DigitalOptions, DigitalSignal, DigitalSimulation, DigitalSnapshot, Trace};
-pub use error::{Error, Outcome, level, readable, severity};
+pub use error::{Error, Outcome, level, readable, sample_failed, severity};
 pub use functions::{HostFunction, InputFunction};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};

@@ -6,9 +6,8 @@ use std::sync::Arc;
 
 use rustscape::analysis::{Progress, Stop};
 use rustscape::session::{
-    Error, Outcome, Results, Sample, SampleOutcome, Simulation, SweepOptions,
+    Error, Outcome, Results, Sample, SampleOutcome, Simulation, SweepOptions, sample_failed,
 };
-use rustscape::{Diagnostic, HostError};
 
 use crate::callback::{
     progress, rustscape_progress_function, rustscape_sample_function, sample_function,
@@ -181,18 +180,12 @@ pub extern "C" fn rustscape_simulation_sweep_with(
             // The program gets the run itself, and leaves one that is not used.
             let other = run.model().simulate(run.options())?;
             let own = Lent::new(Run::new(std::mem::replace(run, other)));
-            compute(own.handle()).map_err(|error| failed(error, own.time()))
+            compute(own.handle()).map_err(|error| sample_failed(error, own.time()))
         };
         let found = with_simulation(simulation, |run| run.sweep_with(&design, &options, work))?;
         samples.put(found.into_iter().map(|own| finished(own, |outputs| (outputs, None))).collect());
         Ok(())
     })
-}
-
-/// A failure of a function of the program, as in a run.
-fn failed(error: HostError, time: f64) -> Error {
-    let text = format!("the function for a sample failed: {}", error.message());
-    Diagnostic::error("host-function-failed", text).caused_by(error, time).into()
 }
 
 /// One sample. Set `size` before asking for it. The numbers belong to the list

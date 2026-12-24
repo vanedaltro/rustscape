@@ -13,6 +13,9 @@ impl Class for Project {
     const NAME: &'static str = "project";
 
     fn describe(&self) -> String {
+        if self.is_digital() {
+            return "in digital Verilog".into();
+        }
         format!("with {} components", self.components().len())
     }
 
@@ -22,6 +25,14 @@ impl Class for Project {
         })?;
         methods.change("add_library", 1, |_, own, arguments| {
             Ok(own.add_library(arguments.next("path").text()?)?)
+        })?;
+        methods.change("add_verilog", 1, |_, own, arguments| {
+            Ok(own.add_verilog(arguments.next("path").text()?)?)
+        })?;
+        methods.change("add_discipline", 2, |_, own, arguments| {
+            let name = arguments.next("name").text()?;
+            own.add_discipline(&name, &arguments.next("domain").text()?);
+            Ok(())
         })?;
         methods.change("add_text", 2, |_, own, arguments| {
             let path = arguments.next("path").text()?;
@@ -36,6 +47,14 @@ impl Class for Project {
             let given: Vec<(&str, &str)> =
                 given.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
             create(lua, own.model(component.as_deref(), &given)?)
+        })?;
+        methods.read("is_digital", 0, |_, own, _| Ok(own.is_digital()))?;
+        methods.read("digital", 2, |lua, own, arguments| {
+            let module = arguments.next_if("module").map(|own| own.text()).transpose()?;
+            let given = overrides(arguments)?;
+            let given: Vec<(&str, &str)> =
+                given.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
+            create(lua, own.digital(module.as_deref(), &given)?)
         })
     }
 }

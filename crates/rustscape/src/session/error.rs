@@ -156,6 +156,15 @@ pub fn severity(message: &Diagnostic) -> &'static str {
     }
 }
 
+/// The error for a function of the program that failed while it computed a sample
+/// of [`sweep_with`](super::Simulation::sweep_with) at a time. Its
+/// [`original`](Error::original) is the value of the program.
+#[must_use]
+pub fn sample_failed(error: HostError, time: f64) -> Error {
+    let text = format!("the function for a sample failed: {}", error.message());
+    Diagnostic::error("host-function-failed", text).caused_by(error, time).into()
+}
+
 /// The name of the level of something that a model wrote: `output`, `info`,
 /// `warning`, `error` or `fatal`.
 #[must_use]

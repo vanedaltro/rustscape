@@ -62,7 +62,7 @@ return {
         local all = rustscape.project()
         equal(#all:components(), 0)
         all:add_path("bindings/scenario")
-        equal(table.concat(all:components(), " "), "boiler wrong")
+        equal(table.concat(all:components(), " "), "bench boiler wrong")
         assert(#all:check() > 0)
         fails("unknown-name", "several components", all.model, all)
         equal(all:model("boiler"):name(), "boiler")
