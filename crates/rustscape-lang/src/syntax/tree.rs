@@ -301,13 +301,28 @@ impl TreeBuilder {
     }
 
     /// Turns the node closed last into an error without inner nodes.
+    ///
+    /// The inner nodes are removed. A long chain is flattened again and again,
+    /// and would otherwise need memory that grows with the square of its length.
     pub(crate) fn flatten_last(&mut self) {
-        if let Some(node) = self.nodes.last_mut() {
-            let start = self.children.len();
-            self.children.extend(node.tokens.clone().map(Child::Token));
-            node.kind = SyntaxKind::Error;
-            node.children = start..self.children.len();
-            node.height = 1;
+        let Some(node) = self.nodes.last() else { return };
+        let tokens = node.tokens.clone();
+        // Nodes are stored in the order in which they were closed. So the inner
+        // ones are the last, from the first one of the first one and so on.
+        let mut first = self.nodes.len() - 1;
+        while let Some(inner) = self.nodes_below(first).next() {
+            first = inner;
+        }
+        let start = self.nodes[first].children.start;
+        self.nodes.truncate(first);
+        self.children.truncate(start);
+        self.children.extend(tokens.clone().map(Child::Token));
+        let children = start..self.children.len();
+        self.nodes.push(NodeData { kind: SyntaxKind::Error, tokens, children, height: 1 });
+        if let Some(Child::Node(index)) =
+            self.open.last_mut().and_then(|parent| parent.children.last_mut())
+        {
+            *index = first;
         }
     }
 
@@ -351,5 +366,27 @@ impl TreeBuilder {
         }
         let root = self.nodes.len().saturating_sub(1);
         SyntaxTree { source, tokens, nodes: self.nodes, children: self.children, root }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::syntax::{Profile, SyntaxNode, parse};
+
+    fn nodes(node: SyntaxNode) -> usize {
+        1 + node.children().filter_map(super::SyntaxElement::node).map(nodes).sum::<usize>()
+    }
+
+    /// Everything that is stored can be reached from the root, also after a
+    /// chain was too long several times.
+    #[test]
+    fn flattened_parts_leave_nothing_behind() {
+        let chain = " + f(2, 3)'".repeat(5000);
+        let text = format!("component c\nequations\na == b;\nx == 1{chain};\ny == 2;\nend\nend\n");
+        let file = parse("long.ssc", &text, Profile::Compatible);
+        let tree = file.tree();
+        assert_eq!(tree.to_string(), text);
+        assert_eq!(nodes(tree.root()), tree.nodes.len());
+        assert_eq!(tree.children.len(), tree.nodes.len() - 1 + tree.tokens.len());
     }
 }
