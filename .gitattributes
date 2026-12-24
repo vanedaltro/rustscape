@@ -1,1 +1,5 @@
 * text=auto eol=lf
+# The standard files are shipped byte for byte, with their own line ends.
+crates/rustscape-vams/include/disciplines.vams -text
+crates/rustscape-vams/include/constants.vams -text
+crates/rustscape-vams/include/driver_access.vams -text
