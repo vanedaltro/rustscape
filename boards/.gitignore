@@ -1,0 +1,5 @@
+# Written by the example `boards` of rustscape-codegen-c, and by builds.
+/cases/
+build/
+sdkconfig
+sdkconfig.old

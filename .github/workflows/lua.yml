@@ -104,7 +104,7 @@ jobs:
     steps:
       - run: |
           apt-get update
-          apt-get install --yes --no-install-recommends ca-certificates curl gcc git libc6-dev lua5.4 luarocks unzip
+          apt-get install --yes --no-install-recommends ca-certificates curl gcc git libc6-dev liblua5.4-dev lua5.4 luarocks unzip
       - uses: actions/checkout@v7
       - name: Install Rust
         run: |

@@ -17,12 +17,13 @@ struct Gate {
     run: fn() -> Result<(), String>,
 }
 
-const GATES: [Gate; 11] = [
+const GATES: [Gate; 12] = [
     Gate { name: "fmt", summary: "formatting", run: || cargo(&["fmt", "--all", "--check"]) },
     Gate { name: "clippy", summary: "lints, with warnings as errors", run: clippy },
     Gate { name: "doc", summary: "documentation, with warnings as errors", run: doc },
     Gate { name: "test", summary: "unit and integration tests", run: test },
     Gate { name: "conformance", summary: "reference cases", run: conformance },
+    Gate { name: "generated-code", summary: "C code against the engine", run: generated_code },
     Gate { name: "library", summary: "reference pages of the library", run: || library("check") },
     Gate { name: "api", summary: "public interface against the last release", run: api::check },
     Gate { name: "header", summary: "header of the C interface", run: header::check },
@@ -52,17 +53,17 @@ fn main() -> ExitCode {
             run(&GATES.iter().filter(|gate| gate.name == *name).collect::<Vec<_>>())
         }
         _ => {
-            eprintln!("usage: cargo xtask <command>\n\n  check         run every gate below");
+            eprintln!("usage: cargo xtask <command>\n\n  check           run every gate below");
             for gate in &GATES {
-                eprintln!("  {:<13} {}", gate.name, gate.summary);
+                eprintln!("  {:<15} {}", gate.name, gate.summary);
             }
-            eprintln!("  declaration   pull request text in PR_BODY (used by CI)");
-            eprintln!("  api release   make the present interface that of a release");
+            eprintln!("  declaration     pull request text in PR_BODY (used by CI)");
+            eprintln!("  api release     make the present interface that of a release");
             eprintln!("  c install DIR   build and install the C and C++ interface");
-            eprintln!("  c test   install it below target/c and test it with CMake");
+            eprintln!("  c test          install it below target/c and test it with CMake");
             eprintln!("  header update   write the header of the C interface again");
-            eprintln!("  library update   write the reference pages again");
-            eprintln!("  scenario [FILE ...]   compare what several languages computed");
+            eprintln!("  library update  write the reference pages again");
+            eprintln!("  scenario [FILE ...]  compare what several languages computed");
             ExitCode::from(2)
         }
     }
@@ -115,6 +116,11 @@ fn test() -> Result<(), String> {
 
 fn conformance() -> Result<(), String> {
     cargo(&["run", "--quiet", "--locked", "--package", "rustscape-conformance"])
+}
+
+fn generated_code() -> Result<(), String> {
+    let package = ["run", "--quiet", "--locked", "--package", "rustscape-conformance"];
+    cargo(&[&package[..], &["--bin", "generated-code"]].concat())
 }
 
 fn library(task: &str) -> Result<(), String> {

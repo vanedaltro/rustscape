@@ -20,6 +20,7 @@ parquet = { version = "60", default-features = false, features = ["arrow"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 rustscape = { version = "0.0.0", path = "crates/rustscape", default-features = false }
 rustscape-analysis = { version = "0.0.0", path = "crates/rustscape-analysis" }
+rustscape-codegen-c = { version = "0.0.0", path = "crates/rustscape-codegen-c" }
 rustscape-compile = { version = "0.0.0", path = "crates/rustscape-compile" }
 rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-jit = { version = "0.0.0", path = "crates/rustscape-jit" }

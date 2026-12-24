@@ -31,12 +31,12 @@ static int failures = 0;
 /* The call must fail with a status and a text in its message. */
 #define FAILS(call, expected, part)                                     \
   do {                                                                  \
-    rustscape_status found = (call);                                    \
-    if (found != (expected) ||                                          \
+    rustscape_status status_ = (call);                                  \
+    if (status_ != (expected) ||                                        \
         strstr(rustscape_last_error_text(), (part)) == NULL) {          \
       ++failures;                                                       \
       printf("%s:%d: %s gave %d and:\n%s\n", __FILE__, __LINE__, #call, \
-             (int)found, rustscape_last_error_text());                  \
+             (int)status_, rustscape_last_error_text());                \
     }                                                                   \
   } while (0)
 
@@ -45,11 +45,11 @@ static int failures = 0;
 
 #define CLOSE(found, expected, tolerance)                                      \
   do {                                                                         \
-    double left = (found), right = (expected);                                 \
-    if (!(fabs(left - right) <= (tolerance))) {                                \
+    double left_ = (found), right_ = (expected);                               \
+    if (!(fabs(left_ - right_) <= (tolerance))) {                              \
       ++failures;                                                              \
       printf("%s:%d: %s is %.17g instead of %.17g\n", __FILE__, __LINE__,      \
-             #found, left, right);                                             \
+             #found, left_, right_);                                           \
     }                                                                          \
   } while (0)
 

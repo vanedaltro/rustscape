@@ -179,7 +179,7 @@ pub fn overview(commands: &[&Command]) -> String {
                     usage: rustscape COMMAND ...\n\ncommands:\n"
         .to_owned();
     for command in commands {
-        let _ = writeln!(text, "  {:<7}{}", command.name, command.summary);
+        let _ = writeln!(text, "  {:<10}{}", command.name, command.summary);
     }
     text.push_str(
         "\noptions:\n  -h, --help     show this text\n  -V, --version  show the version\n\n\

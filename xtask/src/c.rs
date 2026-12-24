@@ -90,6 +90,8 @@ fn build() -> Outcome<Vec<String>> {
     let output = Command::new(env!("CARGO"))
         .args(["rustc", "--release", "--locked", "--package", "rustscape-capi", "--lib"])
         .args(["--", "--print", "native-static-libs"])
+        // Colours would become part of the names of libraries.
+        .env("CARGO_TERM_COLOR", "never")
         .stderr(std::process::Stdio::piped())
         .output()
         .map_err(|error| format!("cannot run `cargo`: {error}"))?;

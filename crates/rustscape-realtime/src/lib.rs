@@ -1,9 +1,9 @@
 //! Steps with a fixed cost, for simulation against a deadline.
 //!
-//! [`prepare`](prepare()) turns a compiled model into a [`StepPlan`]: plain data that says
+//! [`prepare()`] turns a compiled model into a [`StepPlan`]: plain data that says
 //! what one step does. A [`Stepper`] runs a plan. All its steps have the same
 //! length, take the same number of operations and allocate no memory.
-//! [`advise`](advise()) finds the length and the numbers of iterations for a wanted
+//! [`advise()`] finds the length and the numbers of iterations for a wanted
 //! accuracy.
 //!
 //! ```

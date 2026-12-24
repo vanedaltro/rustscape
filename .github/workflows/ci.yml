@@ -52,6 +52,26 @@ jobs:
       - run: cargo xtask library
       - run: cargo xtask provenance
 
+  generated-code:
+    name: generated C code
+    runs-on: ubuntu-24.04
+    env:
+      RUSTSCAPE_REQUIRE_CC: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install --yes clang gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - run: RUSTSCAPE_CC=gcc cargo xtask generated-code
+      - run: RUSTSCAPE_CC=gcc cargo test --locked --package rustscape-codegen-c
+      - run: RUSTSCAPE_CC=clang cargo test --locked --package rustscape-codegen-c
+      - name: Link the measurement for a Cortex-M7 with the Arm toolchain
+        run: |
+          for number in single double; do
+            cargo run --locked --package rustscape-codegen-c --example boards -- "boards/cases/$number" "$number"
+          done
+          make -C boards/cortex-m7 CLOCK_HZ=64000000 CASES=double FPU=fpv5-d16
+          make -C boards/cortex-m7 CLOCK_HZ=64000000 CASES=single FPU=fpv5-sp-d16
+
   msrv:
     name: minimum Rust version
     runs-on: ubuntu-24.04

@@ -43,6 +43,41 @@ Inputs and adjustable parameters can change between steps. A new input is that a
 | `event_iterations` | Events and changes of mode that follow each other at the end of a step |
 | `impulse_iterations` | Iterations for each solution that looks for the values after a jump. Each of these events takes `mode_iterations` such solutions |
 
+## C source
+
+`rustscape generate` writes the steps as C99, for a small computer or another program:
+
+```sh
+rustscape generate docs/tutorial/circuit/rc.scape --step "50 us" --tunable R -o build
+```
+
+This makes `build/rc.c` and `build/rc.h`. They need only the mathematics library of C, allocate nothing and call no operating system. The header explains every function and names the variables, inputs and parameters.
+
+```c
+static rc_model model;
+
+rc_init(&model);
+for (;;) {
+    unsigned int flags = rc_step(&model);
+    /* Use rc_value(&model, rc_v_store_vc) and the flags. */
+}
+```
+
+- **Several instances** are several variables of the type `rc_model`.
+- **Parameters** become numbers in the code, except those given with `--tunable`. `rc_set_parameter` changes these while the model runs.
+- **The code can be read.** Comments name the component and the source line of each equation. Small systems of equations have a line for each operation, large ones have loops over tables.
+- **The numbers** are `double`, and the results agree with `realtime::Stepper` within 1e-9. Compile without `-ffast-math`; for GCC, also use `-std=c99` or `-ffp-contract=off`.
+
+`--number single` uses `float` everywhere, for processors that calculate only with 32-bit numbers in hardware, such as the ESP32. Results are then about 1e-6 off between events. Check these points:
+
+- Rounding can move an event by one step, and what follows from it. Sharp edges of sources should not fall on the ends of steps, because rounding would then decide every time.
+- Rates of change, and what depends on them, can be off by up to a tenth in the step of an event.
+- `NOT_CONVERGED` uses a tolerance of at least 1e-4.
+- After about 8 million steps, `time` can no longer tell them apart. Call `rc_init` again before, or use `double`, if anything depends on the time.
+- Random numbers and constants that a `float` cannot hold are refused with `not-representable`.
+
+[Steps on boards](realtime-boards.md) describes how to measure the time of a step.
+
 ## When a step was too difficult
 
 A step always ends in time, with the best values it has. Its status says what was missing, and the run goes on.

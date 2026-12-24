@@ -3,8 +3,9 @@
 //! Models are written in Scape and read by [`language`], or described with
 //! builders. They are expanded into equations, prepared with [`compiler`], run with
 //! [`solver`] and examined with [`analysis`]. [`realtime`] runs them with steps of
-//! a fixed cost. With the feature `jit`, the module `jit` makes both kinds of runs
-//! faster. [`results`] records runs, converts and exports them, and keeps energy
+//! a fixed cost, and [`codegen_c`] writes C source for these steps. With the
+//! feature `jit`, the module `jit` makes both kinds of runs faster.
+//! [`results`] records runs, converts and exports them, and keeps energy
 //! accounts. What comes next is described in `ROADMAP.md`.
 //!
 //! Most programs need only [`session`], which has all of this with few types.
@@ -98,6 +99,7 @@
 pub mod session;
 
 pub use rustscape_analysis as analysis;
+pub use rustscape_codegen_c as codegen_c;
 pub use rustscape_compile as compiler;
 pub use rustscape_ir::*;
 #[cfg(feature = "jit")]

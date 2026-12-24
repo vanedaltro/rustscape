@@ -10,8 +10,8 @@ use proptest::prelude::*;
 use rustscape_compile::native::{Accelerator, Listing, Operand, Step};
 use rustscape_compile::{CompiledModel, Options, compile};
 use rustscape_ir::{
-    BinaryOp, ComponentBuilder, Expr, Extrapolation, HostId, Interpolation, Library, Number,
-    Partial, Priority, Table, UnaryOp,
+    BinaryOp, ComponentBuilder, Expr, Extrapolation, HostError, HostId, Interpolation, Library,
+    Number, Partial, Priority, Table, UnaryOp,
 };
 use rustscape_jit::Jit;
 use rustscape_lang::model::Project;
@@ -379,8 +379,18 @@ fn host_functions_of_a_model_reach_native_code() {
     let model = library.flatten(id).unwrap();
     let model = Arc::new(compile(&model, &Options::default()).unwrap());
     let mut run = simulator(&model, Some(&Jit::new()));
-    run.set_host_functions(Arc::new(|_, values: &[f64]| values[0] * values[0]));
+    run.set_host_functions(Arc::new(|_, values: &[f64], _| Ok(values[0] * values[0])));
     run.advance(3.0).unwrap();
     assert!(run.acceleration().programs > 0 && run.acceleration().refused == 0);
     assert!((run.value("x").unwrap() - 0.25).abs() < 1e-5);
+    // A failure ends the run at the last good step, with the original error.
+    run.set_host_functions(Arc::new(|_, values: &[f64], time| match time {
+        ..4.0 => Ok(values[0] * values[0]),
+        _ => Err(HostError::new("no more data", 42_u8)),
+    }));
+    let errors = run.advance(9.0).unwrap_err();
+    assert_eq!(errors[0].code.as_deref(), Some("host-function-failed"));
+    assert!(errors[0].message.contains("no more data"), "{}", errors[0].message);
+    assert!(run.time() < 4.0 && run.time() > 3.0);
+    assert!((run.value("x").unwrap() * (1.0 + run.time()) - 1.0).abs() < 1e-5);
 }
