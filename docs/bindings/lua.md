@@ -167,7 +167,7 @@ local ok, problem = pcall(rain.run, rain)
 print(problem.code, problem.original.sensor, problem.time) --> host-function-failed 3 25.0
 ```
 
-A function can use other simulations, but not the one that calls it, and it cannot yield. To stop the run without an error, take `local canceller = run:canceller()` before and call `canceller:cancel()` inside.
+A function can use other simulations, whose functions can use others again, up to 10 inside each other. It can use neither the simulation that calls it nor `coroutine.yield`. To stop the run without an error, take `local canceller = run:canceller()` before and call `canceller:cancel()` inside.
 
 `set_function(name, function)` supplies a function that the equations call. Models from text cannot declare such functions yet.
 

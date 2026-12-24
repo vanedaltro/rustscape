@@ -83,6 +83,10 @@ return {
         equal(problem.file, "override of `tau`")
         fails("invalid-argument", "`tau` in the argument `overrides`", project.model, project, nil,
             { tau = {} })
+        for _, number in ipairs { 0 / 0, 1 / 0, -1 / 0 } do
+            fails("invalid-argument", "must be a finite number", project.model, project, nil,
+                { tau = number })
+        end
         fails("invalid-argument", "`component` of `model`", project.model, project, {})
 
         local free = rustscape.from_text("free.scape", [[

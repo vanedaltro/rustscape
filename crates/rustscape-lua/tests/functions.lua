@@ -1,5 +1,6 @@
 -- Functions in Lua that supply inputs.
 
+local rustscape = require "rustscape"
 local support = require "support"
 local close, equal, fails = support.close, support.equal, support.fails
 local exp = math.exp
@@ -81,16 +82,21 @@ return {
                 return "out of ink"
             end,
         })
+        -- Texts need not be UTF-8.
+        local run = run_with(function()
+            error("caf\233 is closed", 0)
+        end)
+        equal(fails("host-function-failed", "is closed", run.run, run).original, "caf\233 is closed")
         local function own() end
         for _, raised in ipairs { readable, "only a text", 17, true, own, coroutine.create(own) } do
-            local run = run_with(function()
+            run = run_with(function()
                 error(raised, 0)
             end)
             local problem = fails("host-function-failed", tostring(raised), run.run, run)
             equal(rawequal(problem.original, raised), true)
             equal(problem.time, 0)
         end
-        local run = run_with(function()
+        run = run_with(function()
             error()
         end)
         equal(fails("host-function-failed", "", run.run, run).original, nil)
@@ -183,22 +189,47 @@ return {
     end },
 
     { "functions that nest without end are stopped", function()
-        local deepest = 0
-        local function nest(depth)
-            local run = run_with(function()
-                deepest = depth
-                nest(depth + 1)
-                return 1
-            end)
-            run:run()
+        local design = rustscape.grid { { "tau", { 1 } } }
+        local measured = { { output = "x", points = { { 1, 1 }, { 2, 2 } } } }
+        for _, call in ipairs {
+            function(run)
+                run:run()
+            end,
+            function(run)
+                run:fit(measured, { "tau" })
+            end,
+            function(run)
+                error(run:sweep(design, { "x" })[1].error)
+            end,
+        } do
+            local deepest = 0
+            local function nest(depth)
+                call(run_with(function()
+                    deepest = depth
+                    nest(depth + 1)
+                    return 1
+                end))
+            end
+            local problem = fails("host-function-failed", "", nest, 1)
+            equal(deepest, 10)
+            while problem.original do
+                problem = problem.original
+            end
+            equal(problem.code, "invalid-argument")
+            assert(problem.message:find("wait for each other", 1, true), problem.message)
         end
-        local problem = fails("host-function-failed", "", nest, 1)
-        assert(deepest > 10, deepest)
-        while problem.original do
-            problem = problem.original
+    end },
+
+    { "the deepest calls fit into the stack of a thread", function()
+        if package.config:sub(1, 1) == "\\" then
+            return -- There the stack has 1 MiB in the test above.
         end
-        equal(problem.code, "invalid-argument")
-        assert(problem.message:find("wait for each other", 1, true), problem.message)
+        local command = string.format(
+            "ulimit -s 512 && '%s' crates/rustscape-lua/tests/run.lua 'nest without end' > /dev/null",
+            arg[-1]
+        )
+        local result = os.execute(command)
+        assert(result == true or result == 0, "it failed with a stack of 512 KiB")
     end },
 
     { "a function can stop its run", function()

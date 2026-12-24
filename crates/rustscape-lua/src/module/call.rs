@@ -30,15 +30,17 @@ pub fn prelude<T: mlua::FromLua>(lua: &Lua, name: &str) -> mlua::Result<T> {
 }
 
 /// How many calls into the module can be inside each other, through functions
-/// of the program. `LuaJIT` has no limit of its own, and the stack would end.
-const MOST_NESTED: usize = 50;
+/// of the program. `LuaJIT` has no limit of its own, and the stack would end:
+/// each call needs up to 30 KiB, and a thread can have only 512 KiB.
+const MOST_NESTED: usize = 10;
 
 /// What belongs to one call into the module.
 struct Frame {
     /// The state and coroutine that called.
     lua: Lua,
-    /// What functions of the program raised during the call, by number.
-    raised: Vec<(u64, Value)>,
+    /// What functions of the program raised during the call, by number. This is
+    /// a table, because Rust can refer to only about 8000 values of `LuaJIT`.
+    raised: Option<Table>,
 }
 
 thread_local! {
@@ -52,7 +54,7 @@ struct Entered;
 
 impl Entered {
     fn new(lua: &Lua) -> Self {
-        let frame = Frame { lua: lua.clone(), raised: Vec::new() };
+        let frame = Frame { lua: lua.clone(), raised: None };
         FRAMES.with_borrow_mut(|frames| frames.push(frame));
         Self
     }
@@ -112,10 +114,8 @@ pub fn raised(error: &HostError) -> Option<u64> {
 /// What a function of the program raised during this call, the same value and
 /// not a copy.
 pub fn original(wanted: u64) -> Option<Value> {
-    FRAMES.with_borrow(|frames| {
-        let raised = &frames.last()?.raised;
-        raised.iter().find(|(own, _)| *own == wanted).map(|(_, value)| value.clone())
-    })
+    let raised = FRAMES.with_borrow(|frames| frames.last()?.raised.clone())?;
+    raised.raw_get(key(wanted)).ok()
 }
 
 /// A function of the program.
@@ -182,15 +182,29 @@ fn raise(value: Value) -> HostError {
             Ok(Value::String(text)) => text.to_string_lossy(),
             _ => "it raised a table".to_owned(),
         },
+        Value::String(text) => text.to_string_lossy(),
         value => value.to_string().unwrap_or_else(|_| format!("it raised {}", kind(value))),
     };
     let own = number();
+    // Without memory for it, the error has only its text.
+    let _ = keep(own, value);
+    HostError::new(text, Raised(own))
+}
+
+fn keep(own: u64, value: Value) -> mlua::Result<()> {
+    let last =
+        |frames: &Vec<Frame>| frames.last().map(|frame| (frame.lua.clone(), frame.raised.clone()));
+    let Some((lua, raised)) = FRAMES.with_borrow(last) else { return Ok(()) };
+    // A new table can start the collector and with it functions of the program
+    // that use the module, so the list of calls must not be borrowed.
+    let table = raised.map_or_else(|| lua.create_table(), Ok)?;
+    table.raw_set(key(own), value)?;
     FRAMES.with_borrow_mut(|frames| {
         if let Some(frame) = frames.last_mut() {
-            frame.raised.push((own, value));
+            frame.raised = Some(table);
         }
     });
-    HostError::new(text, Raised(own))
+    Ok(())
 }
 
 fn has_text(table: &Table) -> bool {

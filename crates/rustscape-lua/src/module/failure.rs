@@ -7,6 +7,7 @@ use rustscape::session::{Error, readable, severity};
 use rustscape::{Diagnostic, HostError, Origin};
 
 use super::call::{original, prelude, raised};
+use super::tables::list as table_of;
 
 /// Why a function of the module failed.
 #[derive(Debug)]
@@ -94,8 +95,7 @@ impl From<Failure> for mlua::Error {
 
 /// A list of messages.
 pub fn messages(lua: &Lua, list: &[Diagnostic]) -> mlua::Result<Table> {
-    let tables = list.iter().map(|own| message(lua, own));
-    lua.create_sequence_from(tables.collect::<mlua::Result<Vec<_>>>()?)
+    table_of(lua, list, |own| message(lua, own))
 }
 
 fn message(lua: &Lua, own: &Diagnostic) -> mlua::Result<Table> {

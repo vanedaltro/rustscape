@@ -124,6 +124,8 @@ return {
             { name = "u", distribution = "normal", mean = 1 },
         })
         fails("invalid-argument", "2 items", rustscape.grid, { { "u" } })
+        fails("invalid-argument", "item 2 of the argument `rows` of `list` must have 1 item, not 2",
+            rustscape.list, { "u" }, { { 1 }, { 1, 2 } })
         fails("invalid-argument", "item 2 of", rustscape.grid, { { "u", { 1, "2" } } })
     end },
 
@@ -182,6 +184,37 @@ return {
             equal(sample.error.time, 1.5)
             equal(rawequal(sample.error.original, reason), true)
             equal(sample.outputs, nil)
+        end
+    end },
+
+    { "lists can be longer than the stack of LuaJIT", function()
+        local many = 10000
+        local rows, names, points = {}, {}, {}
+        for k = 1, many do
+            rows[k] = { 1 + k / many }
+            names[k] = "p" .. k
+            points[k] = { 4 * k / many, answer(4, 1.25, 4 * k / many) }
+        end
+        local design = rustscape.list({ "tau" }, rows)
+        equal(#design, many)
+        equal(design[many].tau, 2)
+        equal(#rustscape.list(names, {}):names(), many)
+        local run = support.relax():simulate(support.precise(4))
+        local fit = run:fit({ { output = "x", points = points } }, { "tau" })
+        equal(#fit.residuals, many)
+        close(fit.parameters[1].value, 1.25, 1e-5)
+
+        -- Each sample fails with a value of its own.
+        run = support.relax():simulate { stop = 0.01 }
+        local count = 0
+        run:set_input_function("u", function()
+            count = count + 1
+            error { number = count }
+        end)
+        local samples = run:sweep(design, { "x" })
+        equal(#samples, many)
+        for k, sample in ipairs(samples) do
+            equal(sample.error.original.number, k)
         end
     end },
 

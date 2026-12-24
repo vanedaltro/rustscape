@@ -59,8 +59,7 @@ pub fn grid(lua: &Lua, arguments: &mut Arguments) -> Answer<AnyUserData> {
         let [name, values] = given.pair()?;
         Ok((name.text()?, values.numbers()?))
     };
-    let axes = arguments.next("axes").list()?;
-    let axes = axes.iter().map(read).collect::<Answer<Vec<(String, Vec<f64>)>>>()?;
+    let axes: Vec<(String, Vec<f64>)> = arguments.next("axes").list(read)?;
     let axes: Vec<(&str, &[f64])> =
         axes.iter().map(|(name, values)| (name.as_str(), values.as_slice())).collect();
     create(lua, Design::grid(&axes))
@@ -69,16 +68,17 @@ pub fn grid(lua: &Lua, arguments: &mut Arguments) -> Answer<AnyUserData> {
 /// `list({"R", "C"}, {{1, 3}, {2, 4}})`
 pub fn list(lua: &Lua, arguments: &mut Arguments) -> Answer<AnyUserData> {
     let own = arguments.next("names").texts()?;
-    let rows = arguments.next("rows").list()?;
-    let rows = rows.iter().map(Given::numbers).collect::<Answer<_>>()?;
+    let rows = arguments.next("rows").list(|row| {
+        row.check_length(own.len())?;
+        row.numbers()
+    })?;
     create(lua, Design::list(&names(&own), rows))
 }
 
 /// `random(seed, count, {{name = "R", distribution = "normal", ...}})`
 pub fn random(lua: &Lua, arguments: &mut Arguments) -> Answer<AnyUserData> {
     let (seed, count) = (arguments.next("seed").whole()?, arguments.next("count").count()?);
-    let parameters = arguments.next("parameters").list()?;
-    let parameters = parameters.iter().map(distribution).collect::<Answer<Vec<_>>>()?;
+    let parameters = arguments.next("parameters").list(distribution)?;
     let parameters: Vec<(&str, Distribution)> =
         parameters.iter().map(|(name, own)| (name.as_str(), *own)).collect();
     create(lua, Design::random(seed, count, &parameters))
@@ -227,14 +227,13 @@ pub fn trim(given: &Given) -> Answer<Trim> {
     let given = given.fields(&["fixed", "free", "moving"])?;
     let mut own = Trim::default();
     given.read("fixed", &mut own.fixed, |given| {
-        given.named()?.into_iter().map(|(name, value)| Ok((name, value.number()?))).collect()
+        given.named(|name, value| Ok((name, value.number()?)))
     })?;
     given.read("free", &mut own.free, |given| {
-        let free = |given| {
+        given.list(|given| {
             let Unknown { name, guess, bounds } = unknown(given)?;
             Ok(Free { name, guess, bounds })
-        };
-        given.list()?.iter().map(free).collect()
+        })
     })?;
     given.read("moving", &mut own.moving, Given::texts)?;
     Ok(own)
@@ -254,19 +253,19 @@ fn measurement(given: &Given) -> Answer<Measurement> {
         let [time, value] = given.pair()?;
         Ok((time.number()?, value.number()?))
     };
-    let points = fields.need("points")?.list()?.iter().map(point).collect::<Answer<_>>()?;
+    let points = fields.need("points")?.list(point)?;
     let mut own = Measurement::new(&fields.need("output")?.text()?, points);
     fields.read("deviation", &mut own.deviation, |given| given.number().map(Some))?;
     Ok(own)
 }
 
 fn measurements(given: &Given) -> Answer<Vec<Measurement>> {
-    given.list()?.iter().map(measurement).collect()
+    given.list(measurement)
 }
 
 /// The last two arguments of `fit`.
 fn search(arguments: &mut Arguments) -> Answer<(Vec<Unknown>, FitOptions)> {
-    let unknowns = arguments.next("unknowns").list()?.iter().map(unknown).collect::<Answer<_>>()?;
+    let unknowns = arguments.next("unknowns").list(unknown)?;
     let given = arguments.options(&["evaluations", "tolerance", "confidence"])?;
     let mut options = FitOptions::default();
     given.read("evaluations", &mut options.evaluations, Given::count)?;
@@ -288,8 +287,7 @@ pub fn fit_several(lua: &Lua, arguments: &mut Arguments) -> Answer<Table> {
         let simulation: Object<Running> = fields.need("simulation")?.object()?;
         Ok((simulation, measurements(fields.need("measurements")?)?))
     };
-    let trials = arguments.next("trials").list()?;
-    let trials = trials.iter().map(trial).collect::<Answer<Vec<_>>>()?;
+    let trials = arguments.next("trials").list(trial)?;
     let (unknowns, options) = search(arguments)?;
     let own: Vec<Ref<'_, Running>> =
         trials.iter().map(|(simulation, _)| simulation.value()).collect::<Answer<_>>()?;

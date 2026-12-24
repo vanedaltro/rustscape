@@ -120,17 +120,19 @@ impl Given {
         Ok((table, length))
     }
 
-    /// The items of a list.
-    pub fn list(&self) -> Answer<Vec<Self>> {
+    /// Reads the items of a list one after another. They must not be kept:
+    /// `LuaJIT` has room for only about 8000 values that Rust refers to.
+    pub fn list<T>(&self, read: impl Fn(&Self) -> Answer<T>) -> Answer<Vec<T>> {
         let (table, length) = self.sequence()?;
         let item = |k: usize| {
-            Ok(Self::new(format!("item {k} of {}", self.what), table.raw_get::<Value>(k)?))
+            let value = table.raw_get::<Value>(k)?;
+            read(&Self::new(format!("item {k} of {}", self.what), value))
         };
         (1..=length).map(item).collect()
     }
 
     pub fn texts(&self) -> Answer<Vec<String>> {
-        self.list()?.iter().map(Self::text).collect()
+        self.list(Self::text)
     }
 
     pub fn numbers(&self) -> Answer<Vec<f64>> {
@@ -143,31 +145,49 @@ impl Given {
         (1..=length).map(item).collect()
     }
 
-    /// A list of exactly two items.
-    pub fn pair(&self) -> Answer<[Self; 2]> {
-        let list = <[Self; 2]>::try_from(self.list()?);
-        Ok(list.map_err(|list| {
-            wrong(format!("{} must have 2 items, not {}", self.what, list.len()))
-        })?)
+    /// Refuses a list with another length than wanted.
+    pub fn check_length(&self, wanted: usize) -> Answer<()> {
+        let (_, length) = self.sequence()?;
+        if length != wanted {
+            let items = if wanted == 1 { "item" } else { "items" };
+            let text = format!("{} must have {wanted} {items}, not {length}", self.what);
+            return Err(wrong(text).into());
+        }
+        Ok(())
     }
 
-    /// Names with values. They are sorted, because the order in a table differs
-    /// from run to run.
-    pub fn named(&self) -> Answer<Vec<(String, Self)>> {
-        let mut found = Vec::new();
-        for pair in self.table("a table")?.pairs::<Value, Value>() {
-            let (key, value) = pair?;
-            let name = Self::new(format!("a name in {}", self.what), key).text()?;
-            found.push((name.clone(), Self::new(format!("`{name}` in {}", self.what), value)));
+    /// A list of exactly two items.
+    pub fn pair(&self) -> Answer<[Self; 2]> {
+        self.check_length(2)?;
+        let (table, _) = self.sequence()?;
+        let item = |k: usize| -> Answer<Self> {
+            Ok(Self::new(format!("item {k} of {}", self.what), table.raw_get(k)?))
+        };
+        Ok([item(1)?, item(2)?])
+    }
+
+    /// Reads names with values, one after another like [`list`](Self::list).
+    /// The names are sorted, because the order in a table differs from run to
+    /// run.
+    pub fn named<T>(&self, mut read: impl FnMut(String, Self) -> Answer<T>) -> Answer<Vec<T>> {
+        let table = self.table("a table")?;
+        let mut names = Vec::new();
+        for pair in table.pairs::<Value, Value>() {
+            let (key, _) = pair?;
+            names.push(Self::new(format!("a name in {}", self.what), key).text()?);
         }
-        found.sort_by(|(one, _), (other, _)| one.cmp(other));
-        Ok(found)
+        names.sort();
+        let item = |name: String| {
+            let value = table.raw_get(name.as_str())?;
+            let given = Self::new(format!("`{name}` in {}", self.what), value);
+            read(name, given)
+        };
+        names.into_iter().map(item).collect()
     }
 
     /// A table in which only some names have a meaning.
     pub fn fields(&self, known: &[&str]) -> Answer<Fields> {
-        let mut found = Vec::new();
-        for (name, given) in self.named()? {
+        let found = self.named(|name, given| {
             if !known.contains(&name.as_str()) {
                 let text = format!("`{name}` has no meaning in {}", self.what);
                 let all = format!("there are `{}`", known.join("`, `"));
@@ -177,8 +197,8 @@ impl Given {
                 };
                 return Err(wrong(text).help(help).into());
             }
-            found.push((name, given));
-        }
+            Ok((name, given))
+        })?;
         Ok(Fields { what: self.what.clone(), found })
     }
 }

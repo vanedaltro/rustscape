@@ -44,8 +44,11 @@ impl Class for Project {
 /// reads back as the same number.
 fn overrides(arguments: &mut Arguments) -> Answer<Vec<(String, String)>> {
     let Some(given) = arguments.next_if("overrides") else { return Ok(Vec::new()) };
-    let text = |(name, given): (String, Given)| {
+    let text = |name: String, given: Given| {
         let value = match to_number(&given.value) {
+            Some(number) if !number.is_finite() => {
+                return Err(given.refuse("a finite number").into());
+            }
             // Whole numbers have no point, in every version of Lua.
             Some(number) if number.abs() < 1e15 => number.to_string(),
             Some(number) => format!("{number:e}"),
@@ -53,7 +56,7 @@ fn overrides(arguments: &mut Arguments) -> Answer<Vec<(String, String)>> {
         };
         Ok((name, value))
     };
-    given.named()?.into_iter().map(text).collect()
+    given.named(text)
 }
 
 impl Class for Model {
@@ -72,8 +75,9 @@ impl Class for Model {
             let mut options = CompileOptions::default();
             given.read("adjustable", &mut options.adjustable, Given::texts)?;
             given.read("input_derivatives", &mut options.input_derivatives, |given| {
-                let list = given.named()?.into_iter();
-                list.map(|(name, own)| Ok((name, input_derivative(&own.text()?)?))).collect()
+                let read =
+                    |name, own: Given| -> Answer<_> { Ok((name, input_derivative(&own.text()?)?)) };
+                Ok(given.named(read)?.into_iter().collect())
             })?;
             create(lua, own.compile(&options)?)
         })
