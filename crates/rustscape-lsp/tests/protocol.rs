@@ -801,11 +801,16 @@ fn does_not_build_enormous_models() {
         ("one.scape", texts[0].as_str()),
         ("two.scape", texts[1].as_str()),
         ("three.scape", texts[2].as_str()),
+        ("zero.scape", "component zero\nend\n"),
     ];
     let mut client = Client::new("enormous", &files, Value::Null);
-    // The smallest is looked at, since it could be solved.
-    client.wait("one.scape", |_, list| list.iter().any(|m| m["code"] == "no-reference"));
     client.open("three.scape");
+    client.open("zero.scape");
     client.change("three.scape", 2, &texts[2].replace("1000", "1001"));
-    client.wait("three.scape", |version, list| *version == 2 && list.is_empty());
+    client.change("zero.scape", 2, &level("zero", "foundation.electrical.elements.resistor"));
+    // Complete models are looked at in the order of their names, so the large
+    // one has had its turn when this one has a message.
+    client.wait("zero.scape", |_, list| list.iter().any(|m| m["code"] == "no-reference"));
+    let shown = client.shown.get(&client.uri("three.scape"));
+    assert!(shown.is_some_and(|(_, list)| list.is_empty()), "{shown:?}");
 }
