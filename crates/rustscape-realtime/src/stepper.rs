@@ -469,7 +469,8 @@ impl Stepper {
         self.work.impulse_iterations +=
             u64::from(settings.mode_iterations) * u64::from(settings.impulse_iterations);
         // The check always runs, so that each step costs the same.
-        let landed = self.is_good(plan, formula) & still & !self.solver.singular;
+        let accurate = self.is_good(plan, formula);
+        let landed = still && !self.solver.singular && accurate;
         self.begin(plan);
         self.spread(plan);
         let (settled, open) = self.settle(plan, formula);
@@ -519,7 +520,8 @@ impl Stepper {
             symbols[unknown.symbol as usize] = self.before[unknown.symbol as usize];
         }
         self.search(plan, formula, settings.newton_iterations);
-        let good = self.is_good(plan, formula) & !self.solver.singular;
+        let accurate = self.is_good(plan, formula);
+        let good = !self.solver.singular && accurate;
         let symbols = self.machine.symbols_mut();
         // From the last to the first, so that all rates are those just found.
         for (integral, value) in plan.integrals.iter().zip(&self.values).rev() {
