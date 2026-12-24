@@ -69,7 +69,9 @@ These come from putting the definitions together.
 | `invalid-bounds` | The lower limit is above the upper one |
 | `invalid-connection` | A signal is connected against its direction |
 | `invalid-exponent` | A quantity has an exponent it cannot have |
+| `invalid-filter` | The coefficients of a filter are impossible, such as a denominator of zero |
 | `invalid-name` | Something else than a name is declared |
+| `invalid-noise` | A table of noise densities is empty or has impossible values |
 | `invalid-nominal` | A typical size is not positive |
 | `invalid-override` | A value given from outside is not an expression |
 | `invalid-range` | A loop does not run over whole numbers |
@@ -110,6 +112,7 @@ These come from putting the definitions together.
 | `unknown-attribute` | An attribute does not exist here |
 | `unknown-function` | A function does not exist |
 | `unknown-name` | A name means nothing here, or a pattern matches nothing |
+| `unpaired-root` | A complex pole or zero of a filter has no conjugate |
 | `unreadable` | A file, directory or recorded result cannot be read |
 
 ## Solving the equations
@@ -141,8 +144,11 @@ These occur while a model is simulated, and name the time.
 | `impossible-point` | Values that were fixed for an operating point cannot be held |
 | `imprecise-value` | A value was met only roughly, because the typical size of its variable is far off |
 | `invalid-delay` | A delay or window is not positive, longer than its maximum, or changes too fast |
+| `invalid-noise` | The density of a noise source is negative or infinite at this point or frequency |
 | `invalid-request` | A function of the solver was called with arguments that do not fit together |
 | `invalid-shape` | The delay, rise time or rate of a shaped signal is negative or not finite |
+| `invalid-step` | The bound that a model puts on the next step is negative or not a number |
+| `invalid-timer` | The time or period of a timer is not a number, or the period is too short |
 | `missing-host-function` | The model needs a function that the program did not supply |
 | `never-settles` | Conditions, delays or event variables that depend on each other keep changing at one moment |
 | `no-operating-point` | No operating point with the wanted values was found |

@@ -5,11 +5,12 @@
 mod common;
 
 use std::f64::consts::PI;
+use std::fmt::Write;
 
 use common::{close, simulator, single, text, tight};
 use rustscape_ir::{
-    BinaryOp, ComponentBuilder, Crossing, Diagnostic, Direction, Expr, Law, Library, Model,
-    Polynomial, Stop, Trigger, UnaryOp,
+    BinaryOp, ComponentBuilder, Crossing, Diagnostic, Direction, Expr, Law, Library, Model, Origin,
+    Polynomial, Stop, Table, Trigger, UnaryOp,
 };
 use rustscape_solve::{Analysis, Complex, Progress, Sampling, Settings, Simulator, Start};
 
@@ -491,6 +492,24 @@ fn timers_are_exact() {
     assert_eq!(run.value("often_at"), Some(9.0 * 0.1));
 }
 
+/// A timer that cannot be followed is an error, not silence.
+#[test]
+fn impossible_timers_are_reported() {
+    let failure = |first: Expr, period: f64| {
+        let model = single(|c| {
+            let timer = Trigger::Timer(first, Some(seconds(period)));
+            count(c, "n", timer)?;
+            Ok(())
+        });
+        text(&simulator(&model, tight(1e-6)).advance(2.0).unwrap_err())
+    };
+    let short = failure(seconds(1.0), 1e-18);
+    assert!(short.contains("with a period of 0.000000000000000001 s cannot go on"), "{short}");
+    let unknown =
+        failure((Expr::time() / seconds(1.0) - 9.0).apply(UnaryOp::Sqrt) * seconds(1.0), 1.0);
+    assert!(unknown.contains("begins at NaN s"), "{unknown}");
+}
+
 /// A model can set the time of its next event itself.
 #[test]
 fn a_timer_follows_its_latest_time() {
@@ -801,6 +820,65 @@ fn the_gate_limiter_leaves_the_solution_alone() {
     });
     let run = from_rest(&model, 1e-9);
     close(run.value("v").unwrap(), 1.0 + (37.0_f64.sqrt() - 1.0) / 2.0, 1e-8);
+}
+
+// --- Tables on isolines
+
+/// A load line on a table of a curve: the spline through data of i = v^2
+/// between 0 and 3 with the right slopes at both ends is v^2 itself.
+#[test]
+fn a_table_on_isolines_takes_part_in_equations() {
+    let origin = Origin::Source { file: "curve.tbl".into(), line: 1, column: 1 };
+    // Lines at 1 and 3 with the values w v^2.
+    let mut rows = String::from("# w v i\n");
+    for (w, v) in [(1.0, 0.0), (1.0, 1.0), (1.0, 2.5), (3.0, 0.0), (3.0, 2.0), (3.0, 4.0)] {
+        writeln!(rows, "{w} {v} {}", w * v * v).unwrap();
+    }
+    let columns = Table::read_columns(&rows, &origin).unwrap();
+    let units = Library::new().units;
+    let table = Table::from_columns(&units, &columns, 2, "1E,2CL", &origin).unwrap();
+    let model = single(|c| {
+        let v = c.variable("v", "1")?;
+        let w = c.variable("w", "1")?;
+        c.equation(&w, 2.0 + Expr::time() / seconds(1.0) * 0.5)?;
+        // w v^2 = 10 - v.
+        c.equation(Expr::lookup(&table, vec![w, v.clone()]), 10.0 - v)
+    });
+    let mut run = simulator(&model, tight(1e-9));
+    for time in [0.0, 1.0] {
+        run.advance(time).unwrap();
+        let w = 2.0 + 0.5 * time;
+        close(run.value("v").unwrap(), ((1.0_f64 + 40.0 * w).sqrt() - 1.0) / (2.0 * w), 1e-8);
+    }
+    // At 2 s, w leaves the table.
+    let message = text(&run.advance(3.0).unwrap_err());
+    assert!(message.contains("coordinate 1 is 3"), "{message}");
+}
+
+/// A run that is taken up again repeats itself, with timers, crossings and
+/// samples.
+#[test]
+fn a_restored_run_repeats_itself() {
+    let model = single(|c| {
+        let n = c.discrete("n", "1", 0.0)?;
+        let timer = Trigger::Timer(seconds(0.03), Some(seconds(0.1)));
+        let edge = Crossing::of(&wave(0.17)).trigger();
+        c.clause(&[(Trigger::Any(vec![timer, edge]), &[(&n, n.previous() * 1.5 + 1.0)])])?;
+        let one = numbers(&[1.0]);
+        let decay = numbers(&[1.0, -0.5]);
+        c.sampled_filter("y", &wave(0.3), &one, &decay, &seconds(0.07), None, None)?;
+        Ok(())
+    });
+    let mut run = simulator(&model, tight(1e-7));
+    run.advance(0.4).unwrap();
+    let saved = run.snapshot();
+    let mut ends = Vec::new();
+    for _ in 0..2 {
+        run.advance(1.0).unwrap();
+        ends.push((run.value("n"), run.value("y")));
+        run.restore(&saved).unwrap();
+    }
+    assert_eq!(ends[0], ends[1]);
 }
 
 // --- Random numbers

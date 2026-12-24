@@ -1255,7 +1255,7 @@ impl Simulator {
         let smallest = 16.0 * f64::EPSILON * start.abs().max(1e-6 * (limit - self.state.begin));
         // No step may pass a jump that is known beforehand.
         let stop = limit.min(self.delay_horizon()).min(self.shape_horizon());
-        let stop = stop.min(self.timer_horizon());
+        let stop = stop.min(self.timer_horizon()?);
         let bound = self.step_bound()?.max(2.0 * smallest);
         let (mut failures, mut cuts) = (0, 0);
         loop {

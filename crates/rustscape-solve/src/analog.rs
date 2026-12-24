@@ -2,7 +2,7 @@
 //! and its end.
 
 use rustscape_compile::CompiledModel;
-use rustscape_ir::{Diagnostic, ExprId, Phase, Trigger};
+use rustscape_ir::{Diagnostic, ExprId, Origin, Phase, Trigger};
 
 use crate::simulator::{Outcome, Simulator};
 use crate::tape::Tape;
@@ -59,6 +59,8 @@ pub(crate) struct Clocks {
     /// First time and period of each timer. The period is zero if there is
     /// none.
     timers: Tape,
+    /// Where each timer was written.
+    places: Vec<Origin>,
     bounds: Tape,
 }
 
@@ -67,14 +69,15 @@ impl Clocks {
         let runtime = model.runtime();
         let mut graph = model.graph().clone();
         let zero = graph.constant(0.0);
-        let mut timers = Vec::new();
+        let (mut timers, mut places) = (Vec::new(), Vec::new());
         for event in &runtime.events {
             timers_in(&event.trigger, zero, &mut timers);
+            places.resize(timers.len() / 2, event.origin.clone());
         }
         let bounds: Vec<ExprId> = runtime.step_bounds.iter().map(|(bound, _)| *bound).collect();
         let (symbols, parameters) = (model.symbol_count(), model.adjustable().len());
         let tape = |roots: &[ExprId]| Tape::new(&graph, roots, symbols, parameters, &[]);
-        Self { timers: tape(&timers), bounds: tape(&bounds) }
+        Self { timers: tape(&timers), places, bounds: tape(&bounds) }
     }
 }
 
@@ -182,9 +185,28 @@ impl Simulator {
     }
 
     /// The next time at which a timer is due.
-    pub(crate) fn timer_horizon(&mut self) -> f64 {
+    pub(crate) fn timer_horizon(&mut self) -> Outcome<f64> {
+        if self.clocks.timers.is_empty() {
+            return Ok(f64::INFINITY);
+        }
         self.set_timers(false);
-        self.state.timers.iter().copied().fold(f64::INFINITY, f64::min)
+        let now = self.state.time;
+        let times = self.run_base(&self.clocks.timers, now, &self.state.values);
+        for ([first, period], origin) in times.as_chunks().0.iter().zip(&self.clocks.places) {
+            let short = *period > 0.0 && *period <= 4.0 * slack(now).max(slack(*first));
+            if first.is_nan() || period.is_nan() || short {
+                let text = format!(
+                    "a timer that begins at {first} s with a period of {period} s cannot go on at \
+                     {now} s"
+                );
+                return Err(vec![
+                    Diagnostic::error("invalid-timer", text)
+                        .at(origin, "this event")
+                        .help("the period must be long enough to change the time"),
+                ]);
+            }
+        }
+        Ok(self.state.timers.iter().copied().fold(f64::INFINITY, f64::min))
     }
 
     pub(crate) fn timer_is_due(&self) -> bool {
