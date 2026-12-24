@@ -505,3 +505,84 @@ fn a_reservoir_outside_the_range_is_refused() {
     assert!(message.contains("above the range of the gas"), "{message}");
     assert!(message.contains("`a.A`") || message.contains("a.A.T"), "{message}");
 }
+
+/// Only the tables of the chosen kind of gas count, so the others need not have
+/// the same size. Values by hand from a constant specific heat of 1000 J/(kg*K).
+#[test]
+fn a_gas_can_be_given_by_the_tables_of_its_kind_alone() {
+    let sensed = |arguments: &str| {
+        let sections = format!(
+            "  components
+    a = foundation.gas.elements.reservoir(p0 = {{1e5, 'Pa'}}, T0 = {{400, 'K'}});
+    s = foundation.gas.sensors.properties;
+    g = foundation.gas.utilities.properties(R_gas = {{300, 'J/(kg*K)'}}, ...
+        T_TLU = {{[200, 600, 1000], 'K'}}, gas_spec = foundation.enum.gas_spec.{arguments});
+  end
+  connections
+    connect(a.A, g.A, s.A);
+  end"
+        );
+        after(0.0, &sections, &["s.H", "s.RHO", "s.CP", "s.C"])
+    };
+    let check = |found: Vec<f64>| {
+        close(found[0], 4e5, 1e-9);
+        close(found[1], 1e5 / (300.0 * 400.0), 1e-9);
+        close(found[2], 1e3, 1e-9);
+        close(found[3], (1e3_f64 / 700.0 * 300.0 * 400.0).sqrt(), 1e-9);
+    };
+    check(sensed(
+        "semiperfect_gas, h_T = {[2, 6, 10]*1e5, 'J/kg'}, cp_T = {[1, 1, 1]*1e3, 'J/(kg*K)'}, \
+         mu_T = {[1, 1, 1]*1e-5, 'Pa*s'}, k_T = {[1, 1, 1]*0.02, 'W/(m*K)'}",
+    ));
+    // The same gas as a table over the pressure
+    check(sensed(
+        "real_gas, p_TLU = {[1e3; 1e6; 3e6], 'Pa'}, \
+         rho_pT = {[1e3; 1e6; 3e6]*(1./[200, 600, 1000])/300, 'kg/m^3'}, \
+         h_pT = {ones(3, 1)*[2, 6, 10]*1e5, 'J/kg'}, s_pT = {zeros(3, 3), 'J/(kg*K)'}, \
+         cp_pT = {1e3*ones(3, 3), 'J/(kg*K)'}, \
+         a_pT = {ones(3, 1)*sqrt(1e3/700*300*[200, 600, 1000]), 'm/s'}, \
+         mu_pT = {1e-5*ones(3, 3), 'Pa*s'}, k_pT = {0.02*ones(3, 3), 'W/(m*K)'}",
+    ));
+}
+
+/// Gnielinski's formula is negative below Re = 1000. A hot wall must warm the gas
+/// also where the user lets turbulence begin early.
+#[test]
+fn a_hot_wall_warms_gas_at_every_reynolds_number() {
+    let sections = "  components
+    a = foundation.gas.elements.reservoir;
+    q = foundation.gas.sources.constant_mass_flow(mdot0 = {9e-5, 'kg/s'}, ...
+        work_model = foundation.enum.source_work.none);
+    o = foundation.gas.elements.pipe(length = {0.2, 'm'}, Re_laminar = 300, Re_turbulent = 600);
+    b = foundation.gas.elements.reservoir;
+    h = foundation.thermal.sources.constant_temperature(T0 = {400, 'K'});
+    z = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(a.A, q.A);
+    connect(q.B, o.A);
+    connect(b.A, o.B);
+    connect(h.A, z.H);
+    connect(h.B, o.H);
+  end";
+    let units = 3.66 * 25.72e-3 * PI * 0.2 / (9e-5 * CP);
+    let expected = (400.0 - 293.15) * units / (1.0 + units);
+    close(after(20.0, sections, &["o.cell.T"])[0] - 293.15, expected, 2e-3);
+}
+
+#[test]
+fn a_range_is_explained_with_its_own_limit() {
+    let sections = "  components
+    a = foundation.gas.elements.reservoir;
+    q = foundation.gas.sources.constant_mass_flow(mdot0 = {1e-4, 'kg/s'}, ...
+        work_model = foundation.enum.source_work.none);
+    v = foundation.gas.elements.constant_volume_chamber;
+  end
+  connections
+    connect(v.A, q.A);
+    connect(q.B, a.A);
+  end";
+    let message = text(&run(&[], sections).advance(20.0).unwrap_err());
+    assert!(message.contains(".A.T` reached 200 K, and the limit is 200 K"), "{message}");
+    assert!(!message.contains("limit is 0 K"), "{message}");
+}

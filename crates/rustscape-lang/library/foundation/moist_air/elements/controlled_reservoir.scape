@@ -51,7 +51,7 @@ component controlled_reservoir
     A.p == P;
     A.T == S;
     A.x_w == foundation.moist_air.specific_humidity(double(humidity_spec), U, U, U, U, ...
-        A.p, A.p_ws, G, A.R_w, (1 - A.own*G)*A.R_a + A.own*G*A.R_g);
+        A.p, A.p_ws, A.R_a, A.R_w, (1 - A.own*G)*A.R_a + A.own*G*A.R_g);
     A.x_g == G;
     A.r_d == 0;
   end

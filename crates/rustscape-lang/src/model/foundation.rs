@@ -103,6 +103,7 @@ pub(super) const FILES: &[(&str, &str)] = files![
     "foundation/gas/sources/pressure.scape",
     "foundation/gas/sources/volume_flow.scape",
     "foundation/gas/table_entropy.scape",
+    "foundation/gas/used_table.scape",
     "foundation/gas/utilities/properties.scape",
     "foundation/gas/volume.scape",
     "foundation/isothermal_liquid/branch.scape",

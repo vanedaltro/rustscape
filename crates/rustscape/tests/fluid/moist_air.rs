@@ -521,3 +521,116 @@ fn a_node_outside_the_range_is_named() {
     let steam = message("T0 = {150, 'degC'}");
     assert!(steam.contains("more water vapour than the pressure allows"), "{steam}");
 }
+
+/// Also where much of the air is trace gas, by Dalton's law
+#[test]
+fn humidity_is_exact_beside_a_trace_gas() {
+    let shares = |arguments: &str| {
+        let sections = format!(
+            "  components
+    a = foundation.moist_air.elements.reservoir(T0 = {{340, 'K'}}, x_g0 = 0.5, {arguments});
+    m = foundation.moist_air.sensors.moisture;
+    air = foundation.moist_air.utilities.properties(...
+        trace_gas_model = foundation.enum.trace_gas_model.track_properties);
+  end
+  connections
+    connect(a.A, m.A, air.A);
+  end"
+        );
+        after(0.0, &sections, &["m.RH", "m.Y", "m.X"])
+    };
+    close(shares("RH0 = 0.8")[0], 0.8, 1e-9);
+    let found = shares("humidity_spec = foundation.enum.humidity_spec.mole_fraction, y_w0 = 0.3");
+    close(found[1], 0.3, 1e-9);
+    // Moles for each kg: water x/M_w, trace gas 0.5/M_g, dry air (0.5 - x)/M_a
+    let (water, trace, air) = (461.518, 188.924, 287.117);
+    let x = 0.3 * 0.5 * (trace + air) / (water - 0.3 * (water - air));
+    close(found[2], x, 1e-9);
+}
+
+/// `RH0` describes the start. Later the vessel may be so hot that vapour of
+/// this humidity would need more than the whole pressure.
+#[test]
+fn a_vessel_may_get_hotter_than_its_first_humidity_allows() {
+    let mut run = run(
+        &[],
+        "  components
+    v = foundation.moist_air.elements.constant_volume_chamber;
+    o = foundation.moist_air.elements.local_restriction;
+    r = foundation.moist_air.elements.reservoir;
+    f = foundation.thermal.sources.constant_heat_flow(Q0 = {5, 'W'});
+    z = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(v.A, o.A);
+    connect(o.B, r.A);
+    connect(f.A, z.H);
+    connect(f.B, v.H);
+  end",
+    );
+    advance(&mut run, 30.0);
+    // Half of the pressure of saturation exceeds 1 atm from 394 K on.
+    assert!(run.value("v.T").unwrap() > 394.0);
+}
+
+/// Water condenses, evaporates and condenses again while air flows through, and
+/// no water or energy is lost on the way.
+#[test]
+fn condensation_begins_and_ends_again_and_again() {
+    for droplets in [0, 1] {
+        let sections = format!(
+            "  components
+    r = foundation.moist_air.elements.reservoir(T0 = {{310, 'K'}}, RH0 = 0.6);
+    q = foundation.moist_air.sources.constant_mass_flow(mdot0 = {{1e-4, 'kg/s'}}, ...
+        work_model = foundation.enum.source_work.none);
+    v = foundation.moist_air.elements.constant_volume_chamber;
+    o = foundation.moist_air.elements.local_restriction;
+    b = foundation.moist_air.elements.reservoir;
+    c = foundation.thermal.sources.temperature;
+    z = foundation.thermal.elements.reference;
+    s = foundation.signal.sources.sine(amp = {{15, 'K'}}, frequency = {{0.1, 'Hz'}}, offset = {{293.15, 'K'}});
+    w = foundation.thermal.elements.resistance(resistance = {{0.5, 'K/W'}});
+    air = foundation.moist_air.utilities.properties(enable_droplets = {droplets});
+  end
+  variables
+    water = {{value = {{0, 'kg'}}, priority = priority.high, nominal = {{1e-5, 'kg'}}}};
+    heat = {{value = {{0, 'J'}}, priority = priority.high, nominal = {{100, 'J'}}}};
+    humidity = 0;
+  end
+  equations
+    der(water) == r.mdot_w + b.mdot_w + r.mdot_d + b.mdot_d + v.W;
+    der(heat) == r.Phi + b.Phi + v.W*v.A.h_d - v.Q;
+    humidity == v.A.RH;
+  end
+  connections
+    connect(s.y, c.S);
+    connect(c.A, z.H);
+    connect(c.B, w.A);
+    connect(w.B, v.H);
+    connect(r.A, q.A, air.A);
+    connect(q.B, v.A, o.A);
+    connect(o.B, b.A);
+  end"
+        );
+        let mut run = try_run_within(1e-6, 1e-9, &[], &sections).unwrap();
+        advance(&mut run, 0.0);
+        let sum = |run: &Simulator, names: [&str; 3]| -> f64 {
+            names.iter().map(|name| run.value(name).unwrap()).sum()
+        };
+        let water = ["water", "v.mass_w", "v.mass_d"];
+        let energy = |run: &Simulator| run.value("heat").unwrap() + run.value("v.energy").unwrap();
+        let start = (sum(&run, water), energy(&run));
+        // The wall is coldest at 7.5 s of every 10 s, and hottest at 2.5 s.
+        for cycle in 0..3 {
+            advance(&mut run, 10.0 * f64::from(cycle) + 3.0);
+            assert!(run.value("humidity").unwrap() < 0.9);
+            advance(&mut run, 10.0 * f64::from(cycle) + 7.5);
+            assert!(run.value("humidity").unwrap() > 1.0);
+            assert!(run.value("v.condensed").unwrap() > 1e-7);
+        }
+        close(sum(&run, water), start.0, 1e-6);
+        let created = energy(&run) - start.1;
+        assert!(created.abs() < 1e-4, "{created}");
+        assert_eq!(run.statistics().events, 0);
+    }
+}

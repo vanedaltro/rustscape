@@ -481,7 +481,7 @@ Example: [Sources of gas that follow signals](#sources-of-gas-that-follow-signal
 
 ### `utilities.properties`
 
-**Gas properties.** Sets the gas of the network that it is connected to. Other networks keep theirs. The tables describe dry air until others are given; only those of the chosen kind of gas are used.
+**Gas properties.** Sets the gas of the network that it is connected to. Other networks keep theirs. The tables describe dry air until others are given; only those of the chosen kind of gas are used, and the others need not fit to T\_TLU and p\_TLU.
 
 **Assumptions:** depend on gas\_spec. perfect\_gas      specific heat, viscosity and conductivity are constant semiperfect\_gas  they depend on the temperature, and p = density \* R\_gas \* T real\_gas         everything depends on pressure and temperature The supplied tables of dry air hold from 200 K to 1000 K and up to 10 MPa. Keep to temperatures above the critical one, because no liquid forms.
 
@@ -502,7 +502,7 @@ Example: [Sources of gas that follow signals](#sources-of-gas-that-follow-signal
 | `k_ref` | `25.72e-3` | `W/(m*K)` | Thermal conductivity (perfect gas) |
 | `T_TLU` | `air_T` |  | Temperatures of the tables, a row |
 | `h_T` | `air_h_T` |  | Specific enthalpy over T\_TLU (semiperfect gas) |
-| `s_T` | `foundation.gas.table_entropy(T_TLU, h_T)` |  | Specific entropy at 1 atm over T\_TLU (semiperfect gas) |
+| `s_T` | `foundation.gas.table_entropy(T_TLU, used_h_T)` |  | Specific entropy at 1 atm over T\_TLU (semiperfect gas) |
 | `cp_T` | `air_cp_T` |  | Specific heat over T\_TLU (semiperfect gas) |
 | `mu_T` | `air_mu_T` |  | Dynamic viscosity over T\_TLU (semiperfect gas) |
 | `k_T` | `air_k_T` |  | Thermal conductivity over T\_TLU (semiperfect gas) |

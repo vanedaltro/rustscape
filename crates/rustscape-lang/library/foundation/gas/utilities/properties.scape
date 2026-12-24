@@ -2,7 +2,7 @@ component properties
 % Gas properties
 % Sets the gas of the network that it is connected to. Other networks keep theirs.
 % The tables describe dry air until others are given; only those of the chosen kind
-% of gas are used.
+% of gas are used, and the others need not fit to T_TLU and p_TLU.
 %
 % Assumptions: depend on gas_spec.
 %   perfect_gas      specific heat, viscosity and conductivity are constant
@@ -34,7 +34,7 @@ component properties
   parameters
     T_TLU = air_T;                      % Temperatures of the tables, a row
     h_T = air_h_T;                      % Specific enthalpy over T_TLU (semiperfect gas)
-    s_T = foundation.gas.table_entropy(T_TLU, h_T);   % Specific entropy at 1 atm over T_TLU (semiperfect gas)
+    s_T = foundation.gas.table_entropy(T_TLU, used_h_T);   % Specific entropy at 1 atm over T_TLU (semiperfect gas)
     cp_T = air_cp_T;                    % Specific heat over T_TLU (semiperfect gas)
     mu_T = air_mu_T;                    % Dynamic viscosity over T_TLU (semiperfect gas)
     k_T = air_k_T;                      % Thermal conductivity over T_TLU (semiperfect gas)
@@ -53,23 +53,38 @@ component properties
     range_check = foundation.enum.range_check.error;   % What happens outside the range
   end
   parameters (Access = private)
-    [Z_pT, sigma_pT, kappa_pT] = foundation.gas.reduced_tables(p_TLU, T_TLU, R_gas, rho_pT, s_pT, a_pT);
-    last = numel(T_TLU);
     perfect = foundation.enum.gas_spec.perfect_gas;
+    semiperfect = foundation.enum.gas_spec.semiperfect_gas;
     real = foundation.enum.gas_spec.real_gas;
+    last = numel(T_TLU);
+    rows = numel(p_TLU);
+    % Tables of other kinds of gas need not fit to T_TLU and p_TLU.
+    used_h_T = foundation.gas.used_table(gas_spec == semiperfect, h_T, 1, last);
+    used_s_T = foundation.gas.used_table(gas_spec == semiperfect, s_T, 1, last);
+    used_cp_T = foundation.gas.used_table(gas_spec == semiperfect, cp_T, 1, last);
+    used_mu_T = foundation.gas.used_table(gas_spec == semiperfect, mu_T, 1, last);
+    used_k_T = foundation.gas.used_table(gas_spec == semiperfect, k_T, 1, last);
+    used_rho_pT = foundation.gas.used_table(gas_spec == real, rho_pT, rows, last);
+    used_h_pT = foundation.gas.used_table(gas_spec == real, h_pT, rows, last);
+    used_s_pT = foundation.gas.used_table(gas_spec == real, s_pT, rows, last);
+    used_cp_pT = foundation.gas.used_table(gas_spec == real, cp_pT, rows, last);
+    used_a_pT = foundation.gas.used_table(gas_spec == real, a_pT, rows, last);
+    used_mu_pT = foundation.gas.used_table(gas_spec == real, mu_pT, rows, last);
+    used_k_pT = foundation.gas.used_table(gas_spec == real, k_pT, rows, last);
+    [Z_pT, sigma_pT, kappa_pT] = foundation.gas.reduced_tables(p_TLU, T_TLU, R_gas, used_rho_pT, used_s_pT, used_a_pT);
     % The density along all columns, each raised above the one before
-    lift = 2*max(reshape(abs(rho_pT), 1, numel(rho_pT)));
-    rising = reshape(rho_pT + lift*(ones(size(p_TLU))*(0:last-1)), 1, numel(rho_pT));
+    lift = 2*max(reshape(abs(used_rho_pT), 1, numel(used_rho_pT)));
+    rising = reshape(used_rho_pT + lift*(ones(size(p_TLU))*(0:last-1)), 1, numel(used_rho_pT));
   end
 
   nodes
     A = foundation.gas.gas(gas_spec = double(gas_spec), R_gas = R_gas, T_ref = T_ref, ...
         h_ref = h_ref, cp_ref = cp_ref, mu_ref = mu_ref, k_ref = k_ref, T_min = T_min, ...
         T_max = T_max, p_min = p_min, p_max = p_max, ...
-        properties_range_check = double(range_check), T_TLU = T_TLU, h_T = h_T, s_T = s_T, ...
-        cp_T = cp_T, mu_T = mu_T, k_T = k_T, p_TLU = p_TLU, ...
-        Z_pT = Z_pT, h_pT = h_pT, sigma_pT = sigma_pT, cp_pT = cp_pT, kappa_pT = kappa_pT, ...
-        mu_pT = mu_pT, k_pT = k_pT);   % A:left
+        properties_range_check = double(range_check), T_TLU = T_TLU, h_T = used_h_T, s_T = used_s_T, ...
+        cp_T = used_cp_T, mu_T = used_mu_T, k_T = used_k_T, p_TLU = p_TLU, ...
+        Z_pT = Z_pT, h_pT = used_h_pT, sigma_pT = sigma_pT, cp_pT = used_cp_pT, kappa_pT = kappa_pT, ...
+        mu_pT = used_mu_pT, k_pT = used_k_pT);   % A:left
   end
 
   equations
@@ -80,8 +95,8 @@ component properties
     assert(k_ref > {0, 'W/(m*K)'}, 'k_ref must be greater than 0 W/(m*K)');
     assert(T_min > {0, 'K'} && T_min < T_max, 'T_min must be above 0 K and below T_max');
     assert(p_min > {0, 'Pa'} && p_min < p_max, 'p_min must be above 0 Pa and below p_max');
-    assert(gas_spec == perfect || all(cp_T > R_gas), 'cp_T must be greater than R_gas');
-    assert(gas_spec == perfect || all(mu_T > {0, 'Pa*s'}) && all(k_T > {0, 'W/(m*K)'}), 'mu_T and k_T must be positive');
+    assert(gas_spec ~= semiperfect || all(cp_T > R_gas), 'cp_T must be greater than R_gas');
+    assert(gas_spec ~= semiperfect || all(mu_T > {0, 'Pa*s'}) && all(k_T > {0, 'W/(m*K)'}), 'mu_T and k_T must be positive');
     assert(gas_spec == perfect || T_min >= T_TLU(1) && T_max <= T_TLU(last), 'T_TLU must cover T_min to T_max');
     assert(gas_spec ~= real || all(rho_pT > {0, 'kg/m^3'}, 'all'), 'rho_pT must be positive');
     assert(gas_spec ~= real || all(cp_pT > {0, 'J/(kg*K)'}, 'all'), 'cp_pT must be positive');
@@ -90,7 +105,7 @@ component properties
     assert(gas_spec ~= real || all(kappa_pT > 1, 'all'), 'a_pT must be greater than sqrt(p_TLU/rho_pT)');
     assert(gas_spec ~= real || p_min >= p_TLU(1) && p_max <= p_TLU(numel(p_TLU)), 'p_TLU must cover p_min to p_max');
     % A table with these numbers as its coordinate shows the entry that is out of order.
-    assert(tablelookup(h_T, T_TLU, h_T(1)) > {0, 'K'}, 'h_T must rise with the temperature');
+    assert(tablelookup(used_h_T, T_TLU, used_h_T(1)) > {0, 'K'}, 'h_T must rise with the temperature');
     assert(tablelookup(rising, 1:numel(rising), rising(1)) > 0, 'rho_pT must rise with the pressure');
   end
 end
