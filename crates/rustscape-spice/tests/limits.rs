@@ -192,3 +192,30 @@ fn couplings_have_a_limit() {
     }
     assert_eq!(given(&text), "too-large");
 }
+
+/// Parameters in the usual order are not nested, however many there are.
+#[test]
+fn a_long_row_of_parameters_is_no_problem() {
+    let mut text = "t\n.param p0=1\n".to_owned();
+    for k in 1..2000 {
+        writeln!(text, ".param p{k}={{p{}+1}}", k - 1).unwrap();
+    }
+    text.push_str("v1 a 0 {p1999}\nr1 a 0 1\n.op");
+    let netlist = Netlist::parse("t.cir", &text, &Options::default()).unwrap();
+    assert!(made(&netlist).is_ok(), "{:?}", made(&netlist));
+}
+
+/// Parameters that need a wrong one were computed anew by each other one, which
+/// took minutes.
+#[test]
+fn a_mistake_in_a_long_row_of_parameters_is_found_at_once() {
+    let mut text = "t\n.param p0={1/0}\n".to_owned();
+    for k in 1..6000 {
+        writeln!(text, ".param p{k}={{p{}+1}}", k - 1).unwrap();
+    }
+    text.push_str("v1 a 0 {p5999}\nr1 a 0 1\n.op");
+    let begin = std::time::Instant::now();
+    let netlist = Netlist::parse("t.cir", &text, &Options::default()).unwrap();
+    assert_eq!(made(&netlist).unwrap_err()[0].code.as_deref(), Some("invalid-value"));
+    assert!(begin.elapsed().as_secs() < 10, "{:?}", begin.elapsed());
+}

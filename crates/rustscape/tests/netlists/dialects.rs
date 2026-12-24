@@ -54,6 +54,28 @@ fn an_accent_is_a_power_except_in_ltspice() {
     assert_eq!(point(text, Dialect::Ltspice), Ok(0.0));
 }
 
+/// Values between braces, also those of elements and gains, follow the rules of
+/// parameters. Only what a source computes itself has rules of its own. The
+/// values were checked with ngspice 47.
+#[test]
+fn a_power_of_a_negative_parameter_does_not_depend_on_its_place() {
+    let value = |element: &str| {
+        let text = format!(
+            "t\n.param b=-0.7 c=0.5 z={{b^c}}\nv0 q 0 1\nr0 q 0 1\n{element}\nr1 a 0 1\n.op"
+        );
+        point(&text, Dialect::Ngspice).unwrap()
+    };
+    let root = 0.7_f64.sqrt();
+    for element in ["v1 a 0 {b^c}", "v1 a 0 {z}", "e1 a 0 q 0 {b^c}", "b1 a 0 v={z}"] {
+        close(value(element), root, 1e-12);
+    }
+    close(value("v1 a 0 {b^3}"), 0.343, 1e-12);
+    close(value("v1 a 0 {pwr(b, c)}"), root, 1e-12);
+    close(value("v1 a 0 {pow(b, 3)}"), -0.343, 1e-12);
+    close(value("b1 a 0 v=b^c + 1"), 1.0, 1e-12);
+    close(value("b1 a 0 v=b^3"), -0.343, 1e-12);
+}
+
 #[test]
 fn a_dollar_begins_a_comment_only_in_ngspice() {
     let text = "t\nv1 a 0 5 $ volts\nr1 a 0 1\n.op";

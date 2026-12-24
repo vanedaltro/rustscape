@@ -54,6 +54,9 @@ pub(crate) enum Node {
     /// An expression whose names have their meaning in another definition, such
     /// as the one with a model card.
     In(usize, Tree),
+    /// An expression of parameters in one that describes how the circuit behaves,
+    /// such as a gain. Powers of negative numbers differ in both.
+    Fixed(Tree),
 }
 
 /// An expression with its place.
@@ -64,7 +67,7 @@ impl Tree {
     pub fn new(node: Node, origin: Origin) -> Self {
         let depth = match &node {
             Node::Number(_) | Node::Name(_) | Node::Voltage(..) | Node::Current(_) => 0,
-            Node::Negate(a) | Node::Not(a) | Node::In(_, a) => a.depth(),
+            Node::Negate(a) | Node::Not(a) | Node::In(_, a) | Node::Fixed(a) => a.depth(),
             Node::Binary(_, a, b) => a.depth().max(b.depth()),
             Node::Choose(a, b, c) => a.depth().max(b.depth()).max(c.depth()),
             Node::Call(_, list) => list.iter().map(Self::depth).max().unwrap_or(0),
@@ -93,7 +96,7 @@ impl Tree {
     pub fn parts(&self) -> Vec<&Self> {
         match self.node() {
             Node::Number(_) | Node::Name(_) | Node::Voltage(..) | Node::Current(_) => Vec::new(),
-            Node::Negate(a) | Node::Not(a) | Node::In(_, a) => vec![a],
+            Node::Negate(a) | Node::Not(a) | Node::In(_, a) | Node::Fixed(a) => vec![a],
             Node::Binary(_, a, b) => vec![a, b],
             Node::Choose(a, b, c) => vec![a, b, c],
             Node::Call(_, list) => list.iter().collect(),
@@ -213,6 +216,16 @@ impl Parser<'_> {
                 return Err(error
                     .at(&self.place(), "digits follow the unit")
                     .help("only the dialect of LTspice has a scale factor inside a number"));
+            }
+            // Without this, `1d-3` would be a one with a unit, minus three.
+            let is_power = matches!(rest[..length], [.., '0'..='9' | '.', 'd' | 'D'])
+                && matches!(rest[length..], ['+' | '-', '0'..='9', ..]);
+            if is_power {
+                let shown: String = rest[..length + 2].iter().collect();
+                let error = Diagnostic::error("invalid-number", format!("`{shown}` is no number"));
+                return Err(error
+                    .at(&self.place(), "`d` does not begin a power of ten")
+                    .help("write `e`, or spaces around the sign"));
             }
             self.symbol = Some(Symbol::Number(value));
             return Ok(());

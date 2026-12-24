@@ -488,7 +488,7 @@ fn sweep(
         Column { name, unit, values: Vec::new() }
     });
     let mut heads: Vec<Column> = heads.collect();
-    let inner = sweeps.first().map(spice::Sweep::values).unwrap_or_default();
+    let inner = sweeps.first().map_or_default(spice::Sweep::values);
     let outer = sweeps.get(1).map_or_else(|| vec![0.0], spice::Sweep::values);
     check_size(inner.len().saturating_mul(outer.len()), heads.len() + found.len())?;
     let mut warnings: Vec<Diagnostic> = Vec::new();

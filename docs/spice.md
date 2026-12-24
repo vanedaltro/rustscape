@@ -122,7 +122,7 @@ Operators, from strong to weak: `**` and `^`; `-`, `+` and `!` before a value; `
 | Constants | `pi e c boltz echarge planck kelvin`; `temper` is the temperature in degrees Celsius |
 | Only in elements | `v(a)`, `v(a,b)`, `i(v1)` also of other elements, `time`, `ddt()` |
 
-`log` is the natural logarithm. In elements, a power of a negative number with a broken exponent is zero; in parameters, a power is one of the absolute value. `v(x1.out)` and `i(x1.r2)` look into a subcircuit.
+`log` is the natural logarithm. In the formula of a behavioural source, a power of a negative number with a broken exponent is zero. In parameters and in all other values between braces, `a^b` and `pwr(a, b)` are powers of the absolute value, and `pow(a, b)` keeps the sign. `v(x1.out)` and `i(x1.r2)` look into a subcircuit.
 
 A name that a subcircuit does not define comes from where the subcircuit is used, as in ngspice.
 
@@ -203,10 +203,10 @@ In Rust, `Netlist::interfaces` and `Netlist::subcircuit` of `rustscape::spice` d
 - `u(0)` is 0, not 0.5.
 - `ddt()` follows the derivative of the solution, without the delay of a step.
 - Each point of a `.dc` is searched near the one before, so that a circuit with hysteresis stays on its branch, as in ngspice.
-- The small signals of transistors follow the slope of their currents. Those of ngspice differ from the slope of its own currents in some cases: a base resistance that depends on the current, a MOS transistor of level 2 or 3, and one of level 1 whose bulk conducts.
+- The small signals of transistors follow the slope of their currents. Those of ngspice differ from the slope of its own currents in some cases: a base resistance that depends on the current, `isr` of a diode, `iss` of a bipolar transistor, a MOS transistor of level 2 or 3, and one of level 1 whose bulk conducts.
 - The area of a bipolar transistor scales the junction to the collector once. ngspice 47 scales it twice unless the model has `areab=1 areac=1`.
-- Diode: with `ikr`, the current is continuous; that of ngspice jumps at a small reverse voltage. With `bv` and `rs`, the leakage of picoamperes can differ by 0.2 percent.
-- MOS transistor: with `vmax` and without `nfs`, level 2 has no current below the threshold. The leakage of the bulk differs slightly near -0.2 V at high temperatures.
+- Diode: with `ikr`, the current is continuous; that of ngspice jumps at a small reverse voltage. With `bv` and `rs`, the leakage of picoamperes can differ by 0.2 percent. With `bv` and `jsw`, but without `ns`, the current at `bv` is `ibv`; that of ngspice is smaller by the part of the area in the saturation current.
+- MOS transistor: with `vmax` and without `nfs`, level 2 has no current below the threshold; that of ngspice can even flow backwards there. With `rd`, `rs` or `rsh`, a ten-thousandth of the capacitance of the oxide lies between the gate and each end of the channel, because the charge of the nodes behind the resistances would otherwise vanish. The charge that ngspice moves at such edges depends on its steps. The leakage of the bulk differs slightly near -0.2 V at high temperatures.
 - A node without a connection to the reference is allowed if capacitors determine its voltage. A pin that nothing is connected to gets 1e12 Ohm to node 0.
 
 ## Limits

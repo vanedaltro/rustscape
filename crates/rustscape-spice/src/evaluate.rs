@@ -109,6 +109,10 @@ pub(crate) trait Names {
     /// Whether the expression describes how the circuit behaves, and not a
     /// parameter. Powers of negative numbers differ.
     fn behaves(&self) -> bool;
+    /// Changes that where it depends on the expression. Returns what was before.
+    fn behave(&mut self, _: bool) -> bool {
+        self.behaves()
+    }
     /// Whether conditions cause no events, because nothing jumps with them.
     fn quiet(&self) -> bool {
         false
@@ -264,6 +268,12 @@ impl Evaluator<'_> {
                 self.arguments = arguments;
                 result
             }
+            Node::Fixed(inner) => {
+                let before = self.names.behave(false);
+                let result = self.value(inner);
+                self.names.behave(before);
+                result
+            }
         }
     }
 
@@ -392,7 +402,8 @@ impl Evaluator<'_> {
         match name {
             "pow" => match (&a, &b) {
                 (Value::Number(a), Value::Number(b)) if !behaves => checked(a.powf(*b), at),
-                _ => self.binary(Binary::Power, a, b, at),
+                (Value::Number(_), Value::Number(_)) => self.binary(Binary::Power, a, b, at),
+                _ => Ok(power(a, b, true, at)),
             },
             "pwr" => {
                 let size = magnitude(a.clone(), b, at)?;

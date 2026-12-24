@@ -321,6 +321,7 @@ impl<'t> Translator<'t> {
             library: self.library,
             env,
             place: None,
+            behaves: false,
             idents: std::mem::take(&mut draft.idents),
             idents_of: &draft.parameters,
             values: BTreeMap::new(),
@@ -806,6 +807,9 @@ struct Symbols<'s, 'a> {
     env: &'s Env<'a>,
     /// The definition that names have their meaning in, if it is another one.
     place: Option<usize>,
+    /// Whether the present expression describes how the circuit behaves, and not
+    /// a parameter.
+    behaves: bool,
     idents: Idents,
     idents_of: &'s BTreeMap<String, String>,
     /// Parameters of the component that exist already, with their names.
@@ -962,7 +966,10 @@ impl Symbols<'_, '_> {
             self.c.set(child, name, value)?;
         }
         for (name, tree, unit) in &plan.supplies {
-            let value = self.with_unit(tree, unit)?;
+            let before = self.behave(true);
+            let value = self.with_unit(tree, unit);
+            self.behave(before);
+            let value = value?;
             let input = self.member(child, id, name, &at)?;
             self.c.supply(&input, value)?;
         }
@@ -1043,6 +1050,39 @@ impl Symbols<'_, '_> {
         Ok(())
     }
 
+    /// Makes the parameters that the default of another one needs, those first
+    /// that need no others. A long row of them would otherwise be nested deeply.
+    fn make_parts(&mut self, own: &Assignment) -> Parsed<()> {
+        let named = |tree: &Tree| {
+            let (mut names, mut trees) = (Vec::new(), vec![tree]);
+            while let Some(tree) = trees.pop() {
+                match tree.node() {
+                    Node::Name(name) => names.push(name.clone()),
+                    // The names in it belong to other definitions.
+                    Node::In(..) => {}
+                    _ => trees.extend(tree.parts()),
+                }
+            }
+            names
+        };
+        let mut seen = BTreeSet::from([own.name.clone()]);
+        let begin = |own: &Assignment| named(&own.value).into_iter().map(|name| (name, false));
+        let mut pending: Vec<(String, bool)> = begin(own).collect();
+        while let Some((name, ready)) = pending.pop() {
+            let Some(own) = self.env.own(&name) else { continue };
+            if ready {
+                self.name(&name, &own.origin)?;
+            } else if !self.values.contains_key(&(None, name.clone()))
+                && self.env.lookup(&name, &own.origin).is_ok()
+                && seen.insert(name.clone())
+            {
+                pending.push((name, true));
+                pending.extend(begin(own));
+            }
+        }
+        Ok(())
+    }
+
     fn formula(&mut self, text: &str, names: &[(&str, &Tree)], at: &Origin) -> Parsed<Expr> {
         let tree = crate::expression::formula(text, names, at)?;
         self.with_unit(&tree, "1")
@@ -1104,7 +1144,11 @@ const CURRENT: &str = "i";
 
 impl Names for Symbols<'_, '_> {
     fn behaves(&self) -> bool {
-        true
+        self.behaves
+    }
+
+    fn behave(&mut self, behaves: bool) -> bool {
+        std::mem::replace(&mut self.behaves, behaves)
     }
 
     fn name(&mut self, name: &str, at: &Origin) -> Parsed<Value> {
@@ -1134,13 +1178,19 @@ impl Names for Symbols<'_, '_> {
         // This also finds values that are missing or depend on themselves.
         let value = user.lookup(name, at)?;
         let own = if place.is_none() { self.env.own(name) } else { None };
+        if let Some(own) = own {
+            self.make_parts(own)?;
+        }
         let parameter;
         let ident;
         if let Some(own) = own {
             ident = self.idents_of[name].clone();
             // Other uses may need the default even if this one does not.
             let unknown = self.env.given.contains_key(name) && user.number(&own.value).is_err();
-            let default = if unknown { None } else { Some(evaluate(&own.value, self)?) };
+            let before = self.behave(false);
+            let default = if unknown { None } else { Some(evaluate(&own.value, self)) };
+            self.behave(before);
+            let default = default.transpose()?;
             self.c.locate(&own.origin);
             parameter = if let Some(default) = default {
                 self.c.derived_parameter(&ident, "1", default.expr(&own.origin))?

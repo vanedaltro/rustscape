@@ -90,6 +90,17 @@ fn expressions_follow_the_usual_order() {
     is("{(2 >= 2) + (2 != 2) + (2 == 2)}", 2.0);
 }
 
+/// `1d-3` was a one with the unit `d`, minus three.
+#[test]
+fn a_power_of_ten_as_in_fortran_is_refused() {
+    for text in ["t\nr1 a 0 1d-3", "t\nr1 a 0 {2.D+3}"] {
+        let errors = messages(text, Dialect::Ngspice);
+        assert_eq!(errors[0].code.as_deref(), Some("invalid-number"), "{errors:?}");
+    }
+    is("{5d - 3}", 2.0);
+    is("{5deg-3}", 2.0);
+}
+
 #[test]
 fn functions_are_known() {
     is("{sqrt(16) + abs(-2)}", 6.0);

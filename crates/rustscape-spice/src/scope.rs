@@ -25,6 +25,15 @@ pub(crate) fn constant(name: &str) -> Option<f64> {
     })
 }
 
+/// What is known about a name.
+#[derive(Clone)]
+enum Known {
+    /// Its value is being computed.
+    Pending,
+    Value(f64),
+    Mistake(Diagnostic),
+}
+
 /// One use of a subcircuit, or the circuit itself.
 ///
 /// A name that a subcircuit does not define means what it means for whoever
@@ -35,8 +44,9 @@ pub(crate) struct Env<'a> {
     pub caller: Option<&'a Env<'a>>,
     /// Values for the parameters of the subcircuit, which belong to the caller.
     pub given: BTreeMap<String, Tree>,
-    /// Values that are known, or `None` while one is computed.
-    known: RefCell<HashMap<String, Option<f64>>>,
+    /// The parameters that the definition itself has.
+    own: HashMap<&'a str, &'a Assignment>,
+    known: RefCell<HashMap<String, Known>>,
     /// Names whose value decides how the model is built.
     pub structural: RefCell<BTreeSet<String>>,
     /// What was spent for the whole netlist.
@@ -52,7 +62,10 @@ impl<'a> Env<'a> {
         effort: &'a Effort,
     ) -> Self {
         let (known, structural) = (RefCell::default(), RefCell::default());
-        let env = Self { deck, scope, caller, given, known, structural, effort };
+        // Of several values, the last one counts.
+        let own = deck.scopes[scope].formals.iter().chain(&deck.scopes[scope].parameters);
+        let own = own.map(|own| (own.name.as_str(), own)).collect();
+        let env = Self { deck, scope, caller, given, own, known, structural, effort };
         // In the usual order, no value has to wait for a later one. Mistakes
         // are reported where a value is used.
         let scope = env.scope();
@@ -73,10 +86,7 @@ impl<'a> Env<'a> {
 
     /// The parameter that this use itself defines.
     pub fn own(&self, name: &str) -> Option<&'a Assignment> {
-        let scope = self.scope();
-        // Of several values, the last one counts.
-        let of = |list: &'a [Assignment]| list.iter().rev().find(|own| own.name == name);
-        of(&scope.parameters).or_else(|| of(&scope.formals))
+        self.own.get(name).copied()
     }
 
     /// The name that is meant, and whether the netlist defines it.
@@ -135,22 +145,32 @@ impl<'a> Env<'a> {
     /// The value of a name.
     pub fn lookup(&self, name: &str, at: &Origin) -> Parsed<f64> {
         let (name, _) = self.meaning(name);
-        let known = self.known.borrow().get(name).copied();
+        let known = self.known.borrow().get(name).cloned();
         match known {
-            Some(Some(value)) => return Ok(value),
-            Some(None) => {
+            Some(Known::Value(value)) => return Ok(value),
+            Some(Known::Mistake(error)) => return Err(error),
+            Some(Known::Pending) => {
                 let text = format!("the value of `{name}` depends on itself");
                 return Err(Diagnostic::error("cyclic-value", text).at(at, "used here"));
             }
             None => {}
         }
-        self.known.borrow_mut().insert(name.to_owned(), None);
+        self.known.borrow_mut().insert(name.to_owned(), Known::Pending);
         let result = self.compute(name, at);
         let mut known = self.known.borrow_mut();
         match &result {
-            Ok(value) => known.insert(name.to_owned(), Some(*value)),
-            Err(_) => known.remove(name),
-        };
+            Ok(value) => {
+                known.insert(name.to_owned(), Known::Value(*value));
+            }
+            // How deep it is depends on where it began, and others can say more
+            // about the place of a name that nobody defines.
+            Err(error) if self.own(name).is_some() && error.code.as_deref() != Some("too-deep") => {
+                known.insert(name.to_owned(), Known::Mistake(error.clone()));
+            }
+            Err(_) => {
+                known.remove(name);
+            }
+        }
         result
     }
 

@@ -582,12 +582,12 @@ impl Reader<'_, '_> {
         }
         cursor.skip();
         if count.is_none() {
-            let gain = value(cursor, dialect)?;
+            let gain = fixed_part(value(cursor, dialect)?);
             return formula("k*x", &[("k", &gain), ("x", &controls[0])], &element.origin());
         }
         let mut factors = Vec::new();
         while at_value(cursor) {
-            factors.push(value(cursor, dialect)?);
+            factors.push(fixed_part(value(cursor, dialect)?));
             cursor.skip();
         }
         polynomial(&controls, &factors, &element.origin())
@@ -806,6 +806,12 @@ fn junction_capacitance(card: &Card, options: &Options, at: &Origin) -> Parsed<O
     let (length, width) = (formula("l - s", &base, at)?, formula("w - n", &base, at)?);
     let names = [("a", area), ("e", &edge), ("l", &length), ("w", &width)];
     formula("a*l*w + 2*e*(l + w)", &names, at).map(Some)
+}
+
+/// A gain, which is a parameter even where it stands beside voltages.
+fn fixed_part(tree: Tree) -> Tree {
+    let origin = tree.origin().clone();
+    Tree::new(Node::Fixed(tree), origin)
 }
 
 /// A polynomial of several variables. Its terms are ordered by degree, and
