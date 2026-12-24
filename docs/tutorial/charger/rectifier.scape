@@ -1,4 +1,4 @@
-component diode < foundation.electrical.branch
+component rectifier < foundation.electrical.branch
     % Lets current pass from p to n above a small voltage
     parameters
         forward = {0.6, 'V'};  % Voltage at which it begins to conduct

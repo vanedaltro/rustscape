@@ -33,7 +33,7 @@ Directories are namespaces. With the root `models`, the file `models/pumps/gear.
 | `.scape` | The whole language |
 | `.ssc` | Only what Simscape files may contain; native additions are an error |
 
-Names below `foundation` belong to the built-in library. It is this project's own work. So far it contains the electrical, three-phase and magnetic domains with their elements, sources, sensors and converters, the signal blocks, and the translational and rotational mechanical domains, each with a base component for elements with two ports. [The library](../library/README.md) describes every part. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
+Names below `foundation` belong to the built-in library, which is this project's own work: electrical, three-phase, magnetic, mechanical and thermal domains with their elements, sources, sensors and converters, and signal blocks. [The library](../library/README.md) describes every part. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
 
 A file refers to other definitions by their full names, or imports them:
 
@@ -69,7 +69,7 @@ A name is looked up in this order:
 5. imports of the file;
 6. names at the roots.
 
-If two imports supply different things with one name, that is an error only where the name is used, and the message lists both. Files next to each other do not see each other without the full name or an import. Files may import each other; a component that contains or extends itself is an error.
+If two imports supply different things with one name, that is an error only where the name is used, and the message lists both. The same holds if `import a.*` supplies a name that also exists at the roots. Files next to each other do not see each other without the full name or an import. Files may import each other; a component that contains or extends itself is an error.
 
 ## Members
 
@@ -345,7 +345,7 @@ Functions marked in [functions.md](functions.md) work on values that change; the
 
 ### Checks
 
-`assert(condition, 'message')` stands between equations and must hold during the whole run. If it fails, the run stops, and the message has the time, the component and the place in the file. A condition on parameters that are fixed in the finished model is checked when it is compiled.
+`assert(condition, 'message')` stands between equations and must hold during the whole run. If it fails, the run stops, and the message has the time, the component and the place in the file. If it cannot hold at all, for example because a fixed parameter is outside its range, the model does not compile.
 
 ```scape
 import simscape.enum.assert.action;

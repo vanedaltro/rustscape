@@ -1,0 +1,38 @@
+component weighted_mass
+% Mass with weight
+% A body that moves along a rail and is pulled down by gravity.
+%
+% Assumptions: as for mass. The rail is straight, and gravity does not change
+% with height.
+% Equations: force = mass * acceleration + mass * gravity * sin(incline).
+% The position x grows along the rail in the direction of positive velocity.
+% Energy: stores mass * v^2 / 2 + mass * gravity * sin(incline) * x.
+
+  nodes
+    M = foundation.mechanical.translational.translational;   % M:left
+  end
+
+  parameters
+    mass = {1, 'kg'};             % Mass
+    gravity = {9.81, 'm/s^2'};    % Acceleration of gravity
+    incline = {90, 'deg'};        % Angle of the rail above the horizontal
+  end
+
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};     % Position along the rail
+    v = {value = {0, 'm/s'}, priority = priority.high};   % Velocity
+    f = {0, 'N'};                                         % Force on the body
+  end
+
+  branches
+    f : M.f -> *;
+  end
+
+  equations
+    assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
+    assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or greater');
+    v == M.v;
+    der(x) == v;
+    f == mass*der(v) + mass*gravity*sin(incline);
+  end
+end

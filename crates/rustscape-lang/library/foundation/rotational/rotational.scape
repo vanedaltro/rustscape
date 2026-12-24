@@ -1,0 +1,19 @@
+domain rotational
+% Mechanical rotation with angles
+% Connected shafts share one angle and one speed, and the torques on them add up
+% to zero. At every connection, the speed is the rate of the angle. Angles count
+% full turns, so they are not limited to one turn.
+
+  variables
+    theta = {0, 'rad'};
+    w = {0, 'rad/s'};
+  end
+
+  variables (Balancing = true)
+    t = {0, 'N*m'};
+  end
+
+  equations
+    w == der(theta);
+  end
+end

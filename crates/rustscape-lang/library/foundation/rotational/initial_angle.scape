@@ -1,0 +1,13 @@
+component initial_angle < foundation.rotational.branch(theta_rel.priority = priority.high)
+% Initial relative angle
+% Says by which angle two points differ at the start. It is no part of the
+% machine and does nothing afterwards.
+%
+% Assumptions: none.
+% Equations: theta_rel has the given value at the start; the torque is zero.
+% Energy: exchanges none.
+
+  equations
+    t == {0, 'N*m'};
+  end
+end

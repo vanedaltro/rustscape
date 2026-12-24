@@ -1,0 +1,16 @@
+component constant_heat_flow < foundation.thermal.branch
+% Constant heat flow source
+% Moves a fixed heat flow from A to B.
+%
+% Assumptions: the source works against any temperature difference.
+% Equations: Q = Q0. If A is at a thermal reference, B is heated by it.
+% Heat: passes on all of it; what comes from the reference is new to the model.
+
+  parameters
+    Q0 = {1, 'W'};   % Heat flow
+  end
+
+  equations
+    Q == Q0;
+  end
+end

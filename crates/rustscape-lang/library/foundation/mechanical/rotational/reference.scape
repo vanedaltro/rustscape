@@ -1,0 +1,16 @@
+component reference
+% Rotational reference
+% The fixed frame. It does not move and takes any torque.
+%
+% Assumptions: the frame is rigid and infinitely heavy.
+% Equations: the angular velocity of the port is zero.
+% Energy: exchanges none, because nothing moves.
+
+  nodes
+    W = foundation.mechanical.rotational.rotational;   % W:top
+  end
+
+  connections
+    connect(W, *);
+  end
+end

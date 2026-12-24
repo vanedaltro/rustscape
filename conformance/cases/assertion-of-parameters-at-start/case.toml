@@ -1,4 +1,4 @@
-description = "A check of a parameter fails before time runs"
+description = "A check of a parameter that cannot hold is found before the run"
 features = ["run-time-assertions"]
 component = "m"
 
@@ -11,11 +11,6 @@ contains = ["a mass is positive"]
 stop_time = 1.0
 overrides = { mass = "-3 kg" }
 
-[tolerance]
-absolute = 1e-09
-relative = 0.0
-
 [reference]
 kind = "error"
-time = 0.0
-origin = { method = "closed-form", derivation = "The condition is false from the start" }
+origin = { method = "documented", rule = "docs/language/reference.md, assertions: a model with a check that cannot hold does not compile" }

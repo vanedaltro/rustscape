@@ -1,0 +1,16 @@
+component reference
+% Thermal reference
+% Absolute zero, from which temperatures are measured.
+%
+% Assumptions: any heat can flow into it.
+% Equations: the temperature of the port is 0 K.
+% Heat: takes whatever arrives. Connect it to sources and sensors, not to bodies.
+
+  nodes
+    H = foundation.thermal.thermal;   % H:top
+  end
+
+  connections
+    connect(H, *);
+  end
+end

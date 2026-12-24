@@ -1,0 +1,29 @@
+component constant_velocity
+% Constant external velocity source
+% Applies a fixed velocity, relative to the world.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: the velocity of R is v0.
+% f is positive if it pushes R in the positive direction.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.translational.translational;   % R:right
+  end
+
+  parameters
+    v0 = {1, 'm/s'};   % Velocity
+  end
+
+  variables
+    f = {0, 'N'};   % Force on what is connected to R
+  end
+
+  branches
+    f : * -> R.f;
+  end
+
+  equations
+    R.v == v0;
+  end
+end

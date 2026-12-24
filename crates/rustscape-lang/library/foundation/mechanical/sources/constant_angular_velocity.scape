@@ -1,0 +1,32 @@
+component constant_angular_velocity
+% Constant angular velocity source
+% Applies a fixed angular velocity.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: w = w0 at any torque, where w is the angular velocity of R relative
+% to C. t is the torque from R to C.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;   % R:right
+    C = foundation.mechanical.rotational.rotational;   % C:left
+  end
+
+  parameters
+    w0 = {1, 'rad/s'};   % Angular velocity
+  end
+
+  variables
+    w = {0, 'rad/s'};   % Angular velocity of R relative to C
+    t = {0, 'N*m'};   % Torque from R to C
+  end
+
+  branches
+    t : R.t -> C.t;
+  end
+
+  equations
+    w == R.w - C.w;
+    w == w0;
+  end
+end

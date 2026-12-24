@@ -12,7 +12,7 @@ use rustscape_ir::{
     BinaryOp, ChartBuilder, ComponentBuilder, Diagnostic, Expr, Library, Model, Operator, Priority,
     Trigger, UnaryOp,
 };
-use rustscape_solve::{Method, Sampling, Settings, Simulator, Start};
+use rustscape_solve::{Method, Sample, Sampling, Settings, Simulator, Start};
 
 fn q(value: f64, unit: &str) -> Expr {
     Expr::quantity(value, unit)
@@ -669,6 +669,106 @@ fn locking_inertias_keep_their_momentum() {
     run.advance(1.0).unwrap();
     assert_eq!(run.value("a"), run.value("b"));
     assert!((5.0 * run.value("a").unwrap() - total).abs() > 1.0);
+}
+
+#[test]
+fn a_tally_includes_the_energy_of_a_jump() {
+    let run = |settings: Settings| {
+        let mut run = simulator(&clutch(false), settings);
+        let model = run.model();
+        let place = |name: &str| {
+            let mut all = 0..model.symbol_count();
+            all.find(|k| model.name(model.symbol_at(*k)) == name).unwrap()
+        };
+        let [torque, a, b] = ["torque", "a", "b"].map(place);
+        // What the clutch turns into heat.
+        let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
+            for Sample { weight, values, .. } in samples {
+                totals[0] += weight * values[torque] * (values[a] - values[b]);
+            }
+        };
+        run.set_tally(1, std::sync::Arc::new(tally));
+        run.advance(1.0).unwrap();
+        run
+    };
+    let locked = run(conserving());
+    assert!(locked.warnings().is_empty(), "{}", text(locked.warnings()));
+    let kinetic = |a: f64, b: f64| a * a + 1.5 * b * b;
+    let end = locked.value("a").unwrap();
+    let lost = kinetic(100.0, -20.0) - kinetic(end, end);
+    close(locked.totals()[0] / lost, 1.0, 1e-7);
+
+    // Speeds that no impulse explains leave the energy open.
+    let guessed = run(tight(1e-9));
+    let message = text(guessed.warnings());
+    assert!(message.contains("impulses are not balanced in the jump at 0.5"), "{message}");
+    assert!(message.contains("`conserve_impulses`"), "{message}");
+}
+
+/// Each body has its position twice, so the solver may integrate a rate that
+/// the model does not contain.
+#[test]
+fn momentum_is_kept_although_other_rates_are_integrated() {
+    let model = single(|c| {
+        let force = c.variable("force", "N")?;
+        let mut speeds = Vec::new();
+        for (name, mass, start, sign) in [("a", 2.0, 4.0, -1.0), ("b", 3.0, -1.0, 1.0)] {
+            let own = c.variable(&format!("x_{name}"), "m")?;
+            let shared = c.variable(&format!("place_{name}"), "m")?;
+            let v = c.variable(&format!("v_{name}"), "m/s")?;
+            let speed = c.variable(&format!("speed_{name}"), "m/s")?;
+            c.initial(&own, q(0.0, "m"), Priority::High)?;
+            c.initial(&v, q(start, "m/s"), Priority::High)?;
+            c.equation(&own, &shared)?;
+            c.equation(&speed, shared.der())?;
+            c.equation(&v, &speed)?;
+            c.equation(q(mass, "kg") * v.der(), &force * sign)?;
+            speeds.push(speed);
+        }
+        let mut chart = ChartBuilder::new();
+        let (free, joined) = (chart.mode("free"), chart.mode("joined"));
+        chart.equation(free, &force, q(0.0, "N"));
+        chart.equation(joined, &speeds[1], &speeds[0]);
+        chart.transition(free, joined, above(Expr::time(), seconds(0.5)));
+        c.chart("joint", &chart).map(|_| ())
+    });
+    let mut run = simulator(&model, conserving());
+    run.advance(1.0).unwrap();
+    close(run.value("v_a").unwrap(), 1.0, 1e-9);
+    close(run.value("v_b").unwrap(), 1.0, 1e-9);
+    close(run.value("x_a").unwrap(), 2.5, 1e-7);
+    assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
+}
+
+/// A lock that holds only a certain torque cannot stop anything at once.
+#[test]
+fn a_weak_lock_slips_instead_of_causing_a_jump() {
+    let model = single(|c| {
+        let (a, b) = (c.variable("a", "rad/s")?, c.variable("b", "rad/s")?);
+        let torque = c.variable("torque", "N*m")?;
+        c.initial(&a, q(100.0, "rad/s"), Priority::High)?;
+        c.initial(&b, q(-20.0, "rad/s"), Priority::High)?;
+        let rad = q(1.0, "rad");
+        c.equation(q(2.0, "kg*m^2") * a.der() / &rad, -&torque)?;
+        c.equation(q(3.0, "kg*m^2") * b.der() / &rad, &torque)?;
+        let mut chart = ChartBuilder::new();
+        let modes = ["open", "locked", "slipping"].map(|name| chart.mode(name));
+        let [open, locked, slipping] = modes;
+        chart.equation(open, &torque, q(0.0, "N*m"));
+        chart.equation(locked, &a, &b);
+        chart.equation(slipping, &torque, q(6.0, "N*m"));
+        chart.transition(open, locked, above(Expr::time(), seconds(0.5)));
+        chart.transition(locked, slipping, above(&torque, q(5.0, "N*m")));
+        c.chart("clutch", &chart).map(|_| ())
+    });
+    for settings in [tight(1e-9), conserving()] {
+        let mut run = simulator(&model, settings);
+        run.advance(1.5).unwrap();
+        close(run.value("a").unwrap(), 100.0 - 3.0, 1e-7);
+        close(run.value("b").unwrap(), -20.0 + 2.0, 1e-7);
+        assert_eq!(run.active_mode("clutch"), Some("slipping"));
+        assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
+    }
 }
 
 /// The first inertia consists of two that are joined at equal angles.

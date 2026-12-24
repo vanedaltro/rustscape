@@ -1,0 +1,19 @@
+component spring < foundation.translational.branch
+% Translational spring with positions
+% An elastic element between two points.
+%
+% Assumptions: the spring has no mass and no losses.
+% Equations: f = spr_rate * (free_length - length). The force is positive if the
+% spring is pressed together.
+% Energy: stores spr_rate * (length - free_length)^2 / 2.
+
+  parameters
+    spr_rate = {1000, 'N/m'};   % Spring rate
+    free_length = {0, 'm'};   % Length without force
+  end
+
+  equations
+    assert(spr_rate > {0, 'N/m'}, 'spr_rate must be greater than 0 N/m');
+    f == spr_rate*(free_length - length);
+  end
+end

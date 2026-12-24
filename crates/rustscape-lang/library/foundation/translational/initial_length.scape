@@ -1,0 +1,13 @@
+component initial_length < foundation.translational.branch(length.priority = priority.high)
+% Initial length
+% Says how far apart two points are at the start. It is no part of the machine
+% and does nothing afterwards.
+%
+% Assumptions: none.
+% Equations: length has the given value at the start; the force is zero.
+% Energy: exchanges none.
+
+  equations
+    f == {0, 'N'};
+  end
+end

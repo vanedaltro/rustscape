@@ -1,0 +1,21 @@
+component properties
+% Translational properties
+% Sets gravity and the incline of the rail for everything in the network.
+%
+% Assumptions: gravity is the same everywhere, and the rail is straight.
+% Equations: none. Masses in the network use both values.
+% Energy: exchanges none.
+
+  parameters
+    gravity = {9.81, 'm/s^2'};   % Acceleration of gravity
+    beta = {0, 'deg'};           % Angle of the rail above the horizontal
+  end
+
+  nodes
+    R = foundation.translational.translational(gravity = gravity, beta = beta);   % R:right
+  end
+
+  equations
+    assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or greater');
+  end
+end

@@ -1,0 +1,25 @@
+component rotational_motion < foundation.mechanical.rotational.branch
+% Rotational motion sensor
+% Shows how R moves relative to C.
+%
+% Assumptions: the sensor has no mass and no friction.
+% Equations: W is the relative angular velocity and A the relative angle, its
+% integral. The start of phi sets the angle at the start.
+% Energy: exchanges none, because the torque is zero.
+
+  outputs
+    W = {0, 'rad/s'};   % W:right
+    A = {0, 'rad'};   % A:right
+  end
+
+  variables
+    phi = {value = {0, 'rad'}, priority = priority.high};   % Angle of R relative to C
+  end
+
+  equations
+    t == {0, 'N*m'};
+    der(phi) == w;
+    W == w;
+    A == phi;
+  end
+end

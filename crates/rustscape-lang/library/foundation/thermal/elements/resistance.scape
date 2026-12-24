@@ -1,0 +1,17 @@
+component resistance < foundation.thermal.branch
+% Thermal resistance
+% Heat flow in proportion to a temperature difference.
+%
+% Assumptions: the resistance does not depend on temperature.
+% Equations: T = resistance * Q.
+% Heat: passes on all of it.
+
+  parameters
+    resistance = {1, 'K/W'};   % Thermal resistance
+  end
+
+  equations
+    assert(resistance > {0, 'K/W'}, 'resistance must be greater than 0 K/W');
+    T == resistance*Q;
+  end
+end

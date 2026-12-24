@@ -1,0 +1,17 @@
+component torque < foundation.rotational.branch
+% Torque sensor with angles
+% Shows the torque with which B acts on F.
+%
+% Assumptions: the sensor is rigid and has no mass or length.
+% Equations: T = t, and both ports are at the same angle.
+% Energy: exchanges none, because B and F do not move apart.
+
+  outputs
+    T = {0, 'N*m'};   % T:top
+  end
+
+  equations
+    theta_rel == {0, 'rad'};
+    T == t;
+  end
+end

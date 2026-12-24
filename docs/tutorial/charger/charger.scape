@@ -4,7 +4,7 @@ component charger
     % Fills a capacitor from an alternating voltage and lights a lamp
     components
         source = wave;
-        valve = diode;
+        valve = rectifier;
         limit = resistor(R = {10, 'Ohm'});
         store = capacitor(c = {470, 'uF'});
         light = lamp;

@@ -1,0 +1,24 @@
+component free_end
+% Rotational free end
+% Closes a port on which nothing acts.
+%
+% Assumptions: none.
+% Equations: the torque at the port is zero; it moves freely.
+% Energy: exchanges none.
+
+  nodes
+    W = foundation.mechanical.rotational.rotational;   % W:left
+  end
+
+  variables
+    t = {0, 'N*m'};   % Torque
+  end
+
+  branches
+    t : W.t -> *;
+  end
+
+  equations
+    t == {0, 'N*m'};
+  end
+end

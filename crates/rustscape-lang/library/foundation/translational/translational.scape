@@ -1,0 +1,24 @@
+domain translational
+% Mechanical translation with positions
+% Connected points share one place and one velocity, and the forces on them add
+% up to zero. At every connection, the velocity is the rate of the position.
+% All positions are measured along one rail from the same origin.
+
+  parameters
+    gravity = {9.81, 'm/s^2'};   % Acceleration of gravity
+    beta = {0, 'deg'};           % Angle of the rail above the horizontal
+  end
+
+  variables
+    x = {0, 'm'};
+    v = {0, 'm/s'};
+  end
+
+  variables (Balancing = true)
+    f = {0, 'N'};
+  end
+
+  equations
+    v == der(x);
+  end
+end

@@ -1,0 +1,23 @@
+component spring < foundation.mechanical.rotational.branch
+% Rotational spring
+% An elastic element between two shafts.
+%
+% Assumptions: the spring has no mass and no losses and does not touch itself.
+% Equations: torque = spr_rate * phi, where phi is the deformation, positive if
+% R moved ahead of C, and der(phi) is the relative angular velocity.
+% Energy: stores spr_rate * phi^2 / 2.
+
+  parameters
+    spr_rate = {10, 'N*m/rad'};   % Spring rate
+  end
+
+  variables
+    phi = {value = {0, 'rad'}, priority = priority.high};   % Deformation
+  end
+
+  equations
+    assert(spr_rate > {0, 'N*m/rad'}, 'spr_rate must be greater than 0 N*m/rad');
+    der(phi) == w;
+    t == spr_rate*phi;
+  end
+end

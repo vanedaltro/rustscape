@@ -1,0 +1,29 @@
+component interface
+% Interface between translational domains
+% Connects a network that knows positions with one that knows only speeds.
+%
+% Assumptions: the joint is rigid and has no mass.
+% Equations: both ports have the same velocity, and the force passes from
+% one to the other. The position at P follows from its start and the speed.
+% Energy: passes on all of it.
+
+  nodes
+    P = foundation.translational.translational;   % P:left
+    R = foundation.mechanical.translational.translational;   % R:right
+  end
+
+  variables
+    f = {0, 'N'};     % Force from P to R
+    f_R = {0, 'N'};   % Force into R
+  end
+
+  branches
+    f : P.f -> *;
+    f_R : * -> R.f;
+  end
+
+  equations
+    P.v == R.v;
+    f == f_R;
+  end
+end

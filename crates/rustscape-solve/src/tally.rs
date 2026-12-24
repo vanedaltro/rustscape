@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rustscape_compile::Host;
 
+use crate::impulse::{Landing, Passage};
 use crate::simulator::Simulator;
 
 /// Values at one moment of a step.
@@ -27,6 +28,12 @@ pub struct Sample<'a> {
 /// Weights and values of the samples between the ends form a quadrature rule
 /// that is more accurate than the solver. At an event, one step ends with the
 /// values before it and the next begins with those after it.
+///
+/// If states jump there, a step comes in between whose samples all have the
+/// same time: the values before, those during the jump, and those after it. The
+/// middle one has a tiny weight. Forces that act suddenly have huge values, such
+/// that the product is the impulse; what jumps has the mean of both sides. The
+/// product of both is then the energy that is exchanged.
 pub type Tally = Arc<dyn Fn(&[Sample<'_>], &mut [f64]) + Send + Sync>;
 
 /// Positions and weights of Gauss's rule with four points on 0 to 1.
@@ -51,6 +58,31 @@ impl Simulator {
     #[must_use]
     pub fn totals(&self) -> &[f64] {
         &self.state.totals
+    }
+
+    /// Adds what happened in a jump from the given values to the current ones.
+    pub(crate) fn tally_jump(&mut self, before: &[f64], passage: Passage) {
+        let Passage { length, values, landings } = passage;
+        let Some(tally) = self.tally.clone() else { return };
+        let count = self.model.symbol_count();
+        // What the equations do not contain keeps its value.
+        let mut during = values;
+        for Landing { symbol, .. } in landings {
+            during[symbol] = f64::midpoint(before[symbol], self.state.values[symbol]);
+        }
+        let after = self.state.values.clone();
+        let mut totals = std::mem::take(&mut self.state.totals);
+        let context = self.context();
+        let samples =
+            [(0.0, before), (length, &during), (0.0, &after)].map(|(weight, values)| Sample {
+                time: context.time,
+                weight,
+                values: &values[..count],
+                parameters: context.parameters,
+                host: context.host,
+            });
+        tally(&samples, &mut totals);
+        self.state.totals = totals;
     }
 
     /// Adds the last step, which ends at the current time. It must still be in

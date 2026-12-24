@@ -9,11 +9,11 @@
 use std::collections::BTreeMap;
 
 use rustscape_compile::{CompiledModel, Mode, SymbolKind};
-use rustscape_ir::{DEFAULT_SIZE_LIMIT, ExprId};
+use rustscape_ir::{BinaryOp, DEFAULT_SIZE_LIMIT, ExprId, HostFunction};
 
-use crate::constrained::{symbols_in, variable};
+use crate::constrained::{Constrained, Goal, symbols_in, variable};
 use crate::linear::{LinearSolver, Pattern, solver};
-use crate::plan::Context;
+use crate::plan::{Context, Plan};
 use crate::tape::Tape;
 
 /// Lengths of the step in seconds. The results of both must agree.
@@ -57,6 +57,17 @@ pub(crate) struct Landing {
     pub value: f64,
     /// Changes up to this size do not matter to the balance.
     pub tolerance: f64,
+}
+
+/// What happens during a jump, as if it took a very short time.
+#[derive(Debug, Clone)]
+pub(crate) struct Passage {
+    /// That time in seconds.
+    pub length: f64,
+    /// A value for each symbol of the model. Forces and other flows that act
+    /// suddenly are so large that their product with the length is the impulse.
+    pub values: Vec<f64>,
+    pub landings: Vec<Landing>,
 }
 
 /// The balance of impulses in one mode.
@@ -163,6 +174,11 @@ impl Balance {
     /// during the jump, such as impacting forces, are left out. `late` is how
     /// many seconds after the exact time of its event the jump may be.
     pub fn solve(&mut self, context: &Context, before: &[f64], late: f64) -> Option<Vec<Landing>> {
+        self.pass(context, before, late).map(|passage| passage.landings)
+    }
+
+    /// Like [`Balance::solve`], and also tells what acts during the jump.
+    pub fn pass(&mut self, context: &Context, before: &[f64], late: f64) -> Option<Passage> {
         let first = self.step(context, before, LENGTHS[0], late)?;
         let second = self.step(context, before, LENGTHS[1], late)?;
         let slopes = context.run(&self.slopes, before);
@@ -189,7 +205,7 @@ impl Balance {
                 }
             }
         }
-        Some(found)
+        Some(Passage { length: LENGTHS[0], values: first, landings: found })
     }
 
     /// For each equation, how large its terms are.
@@ -277,4 +293,47 @@ impl Balance {
         }
         None
     }
+}
+
+/// Values of all symbols such that the given ones have wanted values.
+///
+/// A system can integrate rates that it introduced itself, such as that of a
+/// distance. The model does not know them, so a balance does not find them.
+/// They follow here from the equations, which include differentiated ones.
+/// `count` is the number of symbols of the model. Returns `None` if the system
+/// integrates no such rates or if they cannot be found.
+pub(crate) fn reach(
+    plan: &Plan,
+    hosts: &[HostFunction],
+    context: &Context,
+    values: &[f64],
+    (targets, count): (&[Landing], usize),
+) -> Option<Vec<f64>> {
+    let hidden = plan.states.iter().map(|state| state.symbol).filter(|symbol| *symbol >= count);
+    let mut columns: Vec<usize> = hidden.collect();
+    if columns.is_empty() {
+        return None;
+    }
+    let known: Vec<usize> = plan.states.iter().map(|state| state.symbol).collect();
+    columns.extend(plan.unknowns.iter().map(|id| id.index()));
+    let columns: Vec<(usize, f64)> = columns.into_iter().map(|k| (k, plan.sizes[k])).collect();
+    let mut graph = plan.system.graph().clone();
+    let definitions: BTreeMap<usize, ExprId> =
+        plan.system.eliminated().iter().map(|(id, value)| (id.index(), *value)).collect();
+    let mut rows = plan.system.equations().to_vec();
+    for target in targets.iter().filter(|target| !known.contains(&target.symbol)) {
+        let own = definitions.get(&target.symbol).copied();
+        let own = own.unwrap_or_else(|| variable(&mut graph, target.symbol));
+        let value = graph.constant(target.value);
+        rows.push(graph.binary(BinaryOp::Subtract, own, value));
+    }
+    let goals: Vec<Goal> =
+        columns.iter().map(|(k, _)| Goal { value: values[*k], weight: 1e-9 }).collect();
+    let bounds = vec![(f64::NEG_INFINITY, f64::INFINITY); columns.len()];
+    let (counts, shift) = ((values.len(), context.parameters.len()), vec![0.0; rows.len()]);
+    let mut equations =
+        Constrained::new(&mut graph, &rows, columns, hosts, counts, &plan.conditions).ok()?;
+    let mut values = values.to_vec();
+    equations.solve(context, &mut values, &goals, &bounds, &shift).ok()?;
+    Some(values)
 }

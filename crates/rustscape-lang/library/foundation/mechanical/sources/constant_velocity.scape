@@ -1,0 +1,32 @@
+component constant_velocity
+% Constant velocity source
+% Applies a fixed velocity.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: v = v0 at any force, where v is the velocity of R relative
+% to C. f is the force from R to C.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.mechanical.translational.translational;   % R:right
+    C = foundation.mechanical.translational.translational;   % C:left
+  end
+
+  parameters
+    v0 = {1, 'm/s'};   % Velocity
+  end
+
+  variables
+    v = {0, 'm/s'};   % Velocity of R relative to C
+    f = {0, 'N'};   % Force from R to C
+  end
+
+  branches
+    f : R.f -> C.f;
+  end
+
+  equations
+    v == R.v - C.v;
+    v == v0;
+  end
+end

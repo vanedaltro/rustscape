@@ -1,0 +1,26 @@
+component (Hidden = true) branch
+% Translational two-port element with positions
+% Base for elements between a base B and a follower F. length is the position of
+% F minus that of B. The force is positive if B pushes F in the positive
+% direction, as in a spring that is compressed.
+
+  nodes
+    B = foundation.translational.translational;   % B:left
+    F = foundation.translational.translational;   % F:right
+  end
+
+  variables
+    length = {0, 'm'};   % Position of F relative to B
+    v = {0, 'm/s'};   % Velocity of F relative to B
+    f = {0, 'N'};   % Force of B on F
+  end
+
+  branches
+    f : B.f -> F.f;
+  end
+
+  equations
+    length == F.x - B.x;
+    v == F.v - B.v;
+  end
+end

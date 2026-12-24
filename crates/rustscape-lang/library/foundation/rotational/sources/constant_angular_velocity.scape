@@ -1,0 +1,29 @@
+component constant_angular_velocity
+% Constant external angular velocity source
+% Applies a fixed angular velocity, relative to the world.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: the angular velocity of R is w0.
+% t is positive if it pushes R in the positive direction.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.rotational.rotational;   % R:right
+  end
+
+  parameters
+    w0 = {1, 'rad/s'};   % Angular velocity
+  end
+
+  variables
+    t = {0, 'N*m'};   % Torque on what is connected to R
+  end
+
+  branches
+    t : * -> R.t;
+  end
+
+  equations
+    R.w == w0;
+  end
+end

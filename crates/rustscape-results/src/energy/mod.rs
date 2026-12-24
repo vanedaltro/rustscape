@@ -4,6 +4,11 @@
 //! the across variable there. It is integrated during the run from the solver's
 //! own interpolation between steps, which is at least as accurate as the steps.
 //!
+//! When something hits a stop or is connected suddenly, speeds or voltages jump.
+//! The energy exchanged is then the impulse times the mean of the values before
+//! and after. If the solver cannot tell the impulse, it warns, and the accounts
+//! leave this moment out.
+//!
 //! Only flows that give a power in watts take part, for example current times
 //! voltage. Mass flow times pressure is not a power, nor is heat flow times
 //! temperature. [`EnergyReport::left_out`] lists such flows. Energy that a
@@ -15,7 +20,7 @@ mod ports;
 mod report;
 mod split;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -29,7 +34,7 @@ pub use report::{EnergyAccount, EnergyReport};
 
 use crate::names::{error, unknown};
 use ports::{Flow, Ports, owner};
-use split::{Split, rates};
+use split::{Split, rates, symbols_in};
 
 /// What is added up for each component, by position.
 #[derive(Debug, Clone, Copy)]
@@ -117,6 +122,10 @@ impl EnergyMeter {
         let mut equations: BTreeMap<&str, Vec<ExprId>> = BTreeMap::new();
         for (row, residual) in model.residuals().into_iter().enumerate() {
             let Some(equation) = model.equation_behind(row) else { continue };
+            // The balance of the flows at a point says nothing about a part.
+            if matches!(equation.origin, Origin::Generated { .. }) {
+                continue;
+            }
             // Equations of an operator are named after its result.
             let name = equation.owner.as_str();
             let path = if variables.contains(name) { owner(name) } else { name };
@@ -124,8 +133,23 @@ impl EnergyMeter {
         }
         let rates = rates(model);
         let parts = flows.into_iter().map(|(path, flows)| {
-            let own = equations.get(path.as_str()).map_or(&[][..], Vec::as_slice);
-            let split = Arc::new(Split::new(model, &rates, own, &flows));
+            let mut own = equations.get(path.as_str()).cloned().unwrap_or_default();
+            // Equations of a domain, such as that between position and speed,
+            // hold at the ports of the component. They matter if it uses what
+            // they integrate, as a spring uses the positions of its ends.
+            let points: BTreeSet<String> = flows
+                .iter()
+                .map(|flow| owner(&model.name(model.symbol_at(flow.across))).to_owned())
+                .collect();
+            let shared = points.iter().filter_map(|p| equations.get(p.as_str())).flatten();
+            let shared: Vec<ExprId> = shared.copied().collect();
+            let used = symbols_in(model.graph(), &own);
+            let derived = symbols_in(model.graph(), &shared);
+            if derived.iter().filter_map(|symbol| rates.get(symbol)).any(|base| used.contains(base))
+            {
+                own.extend(shared);
+            }
+            let split = Arc::new(Split::new(model, &rates, &own, &flows));
             let origin = origins[&path].clone();
             Part { path, origin, flows, split, stored: None, lost: None }
         });
@@ -151,8 +175,7 @@ impl EnergyMeter {
 
     /// Declares the energy in joules that a component stores, as a function of
     /// some variables in SI units. It is used instead of what the equations
-    /// say. Sudden changes at events are not counted as stored energy, because
-    /// no power can explain them. The meter must be attached after this.
+    /// say. The meter must be attached after this.
     ///
     /// # Errors
     ///
@@ -272,6 +295,7 @@ impl Part {
     /// Adds one step to the totals of this component.
     fn add(&self, samples: &[Sample], totals: &mut [f64; SLOTS]) {
         let (mut absorbed, mut exchanged, mut stored, mut declared) = (0.0, 0.0, 0.0, 0.0);
+        let jump = matches!(samples, [first, .., last] if first.time >= last.time);
         let inner = samples.iter().filter(|sample| sample.weight > 0.0);
         for (position, sample) in inner.enumerate() {
             let powers = self.flows.iter().map(|flow| flow.power(sample.values));
@@ -286,9 +310,12 @@ impl Part {
             }
             match &*self.split {
                 Split::Memoryless => {}
+                // What keeps its state in a jump, such as a stop that is hit,
+                // stores nothing then.
+                Split::Reversible(reversal) if jump && !reversal.moved(samples) => {}
                 // Once in each step is often enough for the costly check.
                 Split::Reversible(reversal) => {
-                    match reversal.stored(sample, power, position == 0) {
+                    match reversal.stored(sample, power, position == 0 && !jump) {
                         Some(power) => stored += sample.weight * power,
                         None => totals[Slot::Unknown as usize] += 1.0,
                     }
@@ -307,7 +334,8 @@ impl Part {
         totals[Slot::Gained as usize] += (-rest).max(0.0);
         totals[Slot::Lowest as usize] =
             totals[Slot::Lowest as usize].min(totals[Slot::Absorbed as usize]);
-        if self.lost.is_some() {
+        // A declared power says nothing about a sudden loss.
+        if self.lost.is_some() && !jump {
             totals[Slot::Mismatch as usize] += (rest - declared).abs();
         }
     }

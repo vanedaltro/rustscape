@@ -1,0 +1,16 @@
+component world
+% Translational world
+% The fixed frame and the origin of all positions.
+%
+% Assumptions: the frame is rigid and infinitely heavy.
+% Equations: the position and the velocity of the port are zero.
+% Energy: exchanges none, because nothing moves.
+
+  nodes
+    R = foundation.translational.translational;   % R:right
+  end
+
+  connections
+    connect(R, *);
+  end
+end

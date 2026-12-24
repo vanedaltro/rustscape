@@ -1,0 +1,43 @@
+component lever
+% Lever
+% A bar with joints at both ends, A and B, and a third joint C between them.
+%
+% Assumptions: the bar is rigid and has no mass, the joints have no friction,
+% and the bar turns only a little, so that all joints move in parallel.
+% Equations: the velocity of C lies between those of the ends in proportion to
+% the distances, v_C = (BC*v_A + AC*v_B)/(AC + BC). The forces are in balance
+% in the same proportion, f_A = -f_C*BC/(AC + BC) and f_B = -f_C*AC/(AC + BC).
+% All forces are positive if they act on the bar.
+% Energy: passes on all of it.
+
+  nodes
+    A = foundation.mechanical.translational.translational;   % A:left
+    B = foundation.mechanical.translational.translational;   % B:left
+    C = foundation.mechanical.translational.translational;   % C:right
+  end
+
+  parameters
+    AC = {0.1, 'm'};   % Distance from A to C
+    BC = {0.1, 'm'};   % Distance from B to C
+  end
+
+  variables
+    f_A = {0, 'N'};   % Force at A
+    f_B = {0, 'N'};   % Force at B
+    f_C = {0, 'N'};   % Force at C
+  end
+
+  branches
+    f_A : A.f -> *;
+    f_B : B.f -> *;
+    f_C : C.f -> *;
+  end
+
+  equations
+    assert(AC > {0, 'm'}, 'AC must be greater than 0 m');
+    assert(BC > {0, 'm'}, 'BC must be greater than 0 m');
+    (AC + BC)*C.v == BC*A.v + AC*B.v;
+    (AC + BC)*f_A == -BC*f_C;
+    (AC + BC)*f_B == -AC*f_C;
+  end
+end

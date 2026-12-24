@@ -1,0 +1,82 @@
+component hard_stop < foundation.translational.branch
+% Position-based translational hard stop
+% Keeps the follower F on the positive side of the base B.
+%
+% Assumptions: the stop has no mass, and nothing sticks to it.
+% Equations: as long as length, the gap between B and F, is positive, there is no
+% force. Two models describe the contact:
+%   smooth     The stop is a spring with a damper. They are blended in over the
+%              depth transition, so a force F at rest enters the stop by
+%              F / stiffness beyond at most that depth. With much damping the stop
+%              can hold back for a moment what leaves it.
+%   modechart  The stop is rigid. What arrives faster than contact_vel rebounds at
+%              once with the share rest of its speed. What arrives more slowly
+%              stays in contact until it is pulled off with more than rel_frc.
+%              Bounces that become smaller and smaller therefore end after a
+%              finite number. If both sides can move, the solver needs its
+%              setting conserve_impulses to keep their common momentum.
+% Energy: smooth stores the energy of its spring and dissipates that of its
+% damper. modechart dissipates the kinetic energy that an impact takes away.
+
+  parameters
+    model = simscape.enum.hardstop.smooth;   % Hard stop model
+    stiffness = {1e6, 'N/m'};       % Contact stiffness (smooth)
+    D = {150, 'N*s/m'};             % Contact damping (smooth)
+    transition = {0.1, 'mm'};       % Depth over which the force is blended in (smooth)
+    rest = 0.7;                     % Coefficient of restitution (modechart)
+    contact_vel = {1, 'mm/s'};      % Speed below which contact lasts (modechart)
+    rel_frc = {0, 'N'};             % Force that ends a contact (modechart)
+  end
+
+  equations
+    assert(stiffness > {0, 'N/m'}, 'stiffness must be greater than 0 N/m');
+    assert(D >= {0, 'N*s/m'}, 'D must be 0 N*s/m or greater');
+    assert(transition > {0, 'm'}, 'transition must be greater than 0 m');
+    assert(rest >= 0 && rest <= 1, 'rest must be between 0 and 1');
+    assert(contact_vel > {0, 'm/s'}, 'contact_vel must be greater than 0 m/s');
+    assert(rel_frc >= {0, 'N'}, 'rel_frc must be 0 N or greater');
+  end
+
+  if model == simscape.enum.hardstop.smooth
+    equations
+      f == foundation.mechanical.contact_force(-length, -v, stiffness, D, transition);
+    end
+  else
+    variables (Event = true, Access = private)
+      leaving = {0, 'm/s'};   % Speed after an impact
+    end
+    equations (Initial = true)
+      % Rounding must not matter for something that rests on the stop.
+      assert(length >= {-1, 'nm'}, 'the run must start with a length of 0 m or greater');
+    end
+    modecharts (ExternalAccess = observe)
+      contact = modechart
+        modes
+          mode FREE
+            equations
+              f == {0, 'N'};
+            end
+          end
+          mode IMPACT
+            entry
+              leaving = -rest*v;
+            end
+            equations
+              v == leaving;
+            end
+          end
+          mode CONTACT
+            equations
+              v == {0, 'm/s'};
+            end
+          end
+        end
+        transitions
+          FREE -> IMPACT -> FREE : length <= {0, 'm'} && v < -contact_vel;
+          FREE -> CONTACT : length <= {0, 'm'} && v < -1e-9*contact_vel;
+          CONTACT -> FREE : f < -rel_frc;
+        end
+      end
+    end
+  end
+end

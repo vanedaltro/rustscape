@@ -1,0 +1,24 @@
+component free_end
+% Translational free end
+% Closes a port on which nothing acts.
+%
+% Assumptions: none.
+% Equations: the force at the port is zero; it moves freely.
+% Energy: exchanges none.
+
+  nodes
+    V = foundation.mechanical.translational.translational;   % V:left
+  end
+
+  variables
+    f = {0, 'N'};   % Force
+  end
+
+  branches
+    f : V.f -> *;
+  end
+
+  equations
+    f == {0, 'N'};
+  end
+end

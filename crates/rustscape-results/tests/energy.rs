@@ -4,7 +4,10 @@
 mod common;
 
 use common::{Kit, Outcome, close, domain, q, switched, text};
-use rustscape_ir::{BinaryOp, ComponentBuilder, ComponentId, Expr, Priority, UnaryOp};
+use rustscape_ir::{
+    BinaryOp, ChartBuilder, ComponentBuilder, ComponentId, DomainBuilder, Expr, Priority, Shape,
+    UnaryOp,
+};
 use rustscape_results::{Audit, EnergyMeter, EnergyReport};
 use rustscape_solve::{Method, Settings, Simulator};
 
@@ -744,4 +747,89 @@ fn a_subsystem_must_exist() {
     // The name of the model stands for everything.
     let whole = report.within("Switched").unwrap();
     assert_eq!(whole.exchanged.to_bits(), report.total().exchanged.to_bits());
+}
+
+#[test]
+fn what_an_impact_destroys_is_dissipated() {
+    let mut kit = Kit::new();
+    let moving = kit.translational;
+    let body = kit.add("Mass", |c| {
+        let p = c.node("p", moving)?;
+        let f = c.branch("f", "f", p, None)?;
+        let v = c.variable("v", "m/s")?;
+        c.initial(&v, q(3.0, "m/s"), Priority::High)?;
+        c.equation(&v, c.across(p, "v")?)?;
+        c.equation(f, q(2.0, "kg") * v.der())
+    });
+    // Its position is integrated but does not jump.
+    let stop = kit.dipole(moving, |c, v, f| {
+        let x = c.variable("x", "m")?;
+        c.initial(&x, q(0.0, "m"), Priority::High)?;
+        c.equation(x.der(), &v)?;
+        let mut chart = ChartBuilder::new();
+        let (free, held) = (chart.mode("free"), chart.mode("held"));
+        chart.equation(free, f, q(0.0, "N"));
+        chart.equation(held, v, q(0.0, "m/s"));
+        chart.transition(free, held, x.combine(BinaryOp::GreaterEqual, q(1.5, "m")));
+        c.chart("contact", &chart).map(|_| ())
+    });
+    let wall = kit.ground(moving);
+    let id = kit.assemble(
+        "Crash",
+        &[("body", body), ("stop", stop), ("wall", wall)],
+        &["body.p stop.p", "stop.n wall.p"],
+    );
+    let mut run = kit.simulator(id, 1e-9);
+    let report = measure(&mut run, 1.0);
+    assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
+    account(&report, "body", [0.0, -9.0, 0.0], 1e-7);
+    account(&report, "stop", [0.0, 0.0, 9.0], 1e-7);
+}
+
+/// A domain that knows positions relates them to speeds at each connection,
+/// outside of any component.
+#[test]
+fn equations_of_a_domain_belong_to_its_ports() {
+    let mut kit = Kit::new();
+    let mut line = DomainBuilder::new(&kit.library, "line");
+    let x = line.across("x", "m", Shape::SCALAR).unwrap();
+    let v = line.across("v", "m/s", Shape::SCALAR).unwrap();
+    line.through("f", "N", Shape::SCALAR).unwrap();
+    line.equation(v, x.der()).unwrap();
+    let line = line.finish().unwrap();
+    let line = kit.library.add_domain(line);
+    let body = kit.add("Mass", |c| {
+        let p = c.node("p", line)?;
+        let f = c.branch("f", "f", p, None)?;
+        let v = c.variable("v", "m/s")?;
+        c.initial(&v, q(3.0, "m/s"), Priority::High)?;
+        c.equation(&v, c.across(p, "v")?)?;
+        c.equation(f, q(2.0, "kg") * v.der())
+    });
+    let spring = kit.add("Spring", |c| {
+        let p = c.node("p", line)?;
+        let f = c.branch("f", "f", p, None)?;
+        let x = c.variable("x", "m")?;
+        c.initial(&x, q(0.0, "m"), Priority::High)?;
+        c.equation(&x, c.across(p, "x")?)?;
+        c.equation(f, q(8.0, "N/m") * x)
+    });
+    let push = kit.add("Push", |c| {
+        let p = c.node("p", line)?;
+        let f = c.branch("f", "f", p, None)?;
+        c.equation(f, q(-1.0, "N"))
+    });
+    let parts = [("body", body), ("spring", spring), ("push", push)];
+    let id = kit.assemble("Swing", &parts, &["body.p spring.p push.p"]);
+    let mut run = kit.simulator(id, 1e-10);
+    let until = 0.4;
+    let report = measure(&mut run, until);
+    // x'' + 4 x = 1/2
+    let (sin, cos) = f64::sin_cos(2.0 * until);
+    let x = 1.5 * sin + 0.125 * (1.0 - cos);
+    account(&report, "spring", [0.0, 4.0 * x * x, 0.0], 1e-6);
+    account(&report, "body", [0.0, x - 4.0 * x * x, 0.0], 1e-6);
+    // The source does not care about positions, so what it gives is not taken
+    // out of a store.
+    account(&report, "push", [x, 0.0, 0.0], 1e-6);
 }

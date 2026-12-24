@@ -1,0 +1,99 @@
+component friction
+% Angle-based rotational friction
+% Dry and viscous friction between two surfaces.
+%
+% Assumptions: the surfaces do not heat up or wear, and the friction depends
+% only on the relative angular velocity. With the model `modechart`, the friction must
+% act on something with inertia.
+% Equations: the torque opposes the motion. It is the sum of a viscous part,
+% visc_coef * w, and a dry part between brkwy_trq at low speed and Col_trq at
+% high speed (Stribeck curve). Two models differ near rest:
+%   smooth     The dry part is a smooth function of speed that passes through
+%              zero and is largest at brkwy_vel. A loaded contact at rest
+%              creeps; smaller values of brkwy_vel make this slower.
+%   modechart  The surfaces stick together, without any motion, until the
+%              torque between them exceeds brkwy_trq. They stick again as
+%              soon as the motion would change its direction, unless an
+%              impact turned it.
+% Energy: dissipates torque times relative angular velocity.
+
+  nodes
+    B = foundation.rotational.rotational;   % B:left
+    F = foundation.rotational.rotational;   % F:right
+  end
+
+  variables
+    w = {0, 'rad/s'};   % Angular velocity of F relative to B
+    t = {0, 'N*m'};   % Torque of B on F
+  end
+
+  branches
+    t : B.t -> F.t;
+  end
+
+  equations
+    w == F.w - B.w;
+  end
+
+  parameters
+    brkwy_trq = {25, 'N*m'};   % Breakaway friction torque
+    brkwy_vel = {0.1, 'rad/s'};   % Breakaway friction angular velocity
+    Col_trq = {20, 'N*m'};   % Coulomb friction torque
+    visc_coef = {0.001, 'N*m*s/rad'};   % Viscous friction coefficient
+    model = foundation.enum.friction_model.smooth;   % Behaviour at rest
+  end
+
+  equations
+    assert(Col_trq >= {0, 'N*m'}, 'Col_trq must be 0 N*m or greater');
+    assert(brkwy_trq >= Col_trq, 'brkwy_trq must be Col_trq or greater');
+    assert(brkwy_vel > {0, 'rad/s'}, 'brkwy_vel must be greater than 0 rad/s');
+    assert(visc_coef >= {0, 'N*m*s/rad'}, 'visc_coef must be 0 N*m*s/rad or greater');
+  end
+
+  if model == foundation.enum.friction_model.smooth
+    equations
+      -t == foundation.mechanical.smooth_friction(w, brkwy_trq, Col_trq, brkwy_vel) + visc_coef*w;
+    end
+  else
+    intermediates (Access = private)
+      % Speeds below this are only rounding errors.
+      still = 1e-9*brkwy_vel;
+      sliding = foundation.mechanical.sliding_friction(w, brkwy_trq, Col_trq, brkwy_vel);
+    end
+    modecharts (ExternalAccess = observe)
+      surface = modechart
+        modes
+          mode START   % Only for finding out how the run begins
+            equations
+              -t == foundation.mechanical.smooth_friction(w, brkwy_trq, Col_trq, brkwy_vel) + visc_coef*w;
+            end
+          end
+          mode STUCK
+            equations
+              w == {0, 'rad/s'};
+            end
+          end
+          mode FORWARD
+            equations
+              -t == sliding + visc_coef*w;
+            end
+          end
+          mode BACKWARD
+            equations
+              -t == -sliding + visc_coef*w;
+            end
+          end
+        end
+        transitions
+          START -> FORWARD : w > still;
+          START -> BACKWARD : w < -still;
+          START -> STUCK : w >= -still;
+          STUCK -> FORWARD : -t > brkwy_trq;
+          STUCK -> BACKWARD : -t < -brkwy_trq;
+          FORWARD -> STUCK : w < -still;
+          BACKWARD -> STUCK : w > still;
+        end
+      end
+    end
+  end
+end

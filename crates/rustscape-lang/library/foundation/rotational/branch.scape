@@ -1,0 +1,26 @@
+component (Hidden = true) branch
+% Rotational two-port element with angles
+% Base for elements between a base B and a follower F. theta_rel is the angle of
+% F minus that of B. The torque is positive if B pushes F in the positive
+% direction, as in a spring that is compressed.
+
+  nodes
+    B = foundation.rotational.rotational;   % B:left
+    F = foundation.rotational.rotational;   % F:right
+  end
+
+  variables
+    theta_rel = {0, 'rad'};   % Angle of F relative to B
+    w = {0, 'rad/s'};   % Angular velocity of F relative to B
+    t = {0, 'N*m'};   % Torque of B on F
+  end
+
+  branches
+    t : B.t -> F.t;
+  end
+
+  equations
+    theta_rel == F.theta - B.theta;
+    w == F.w - B.w;
+  end
+end

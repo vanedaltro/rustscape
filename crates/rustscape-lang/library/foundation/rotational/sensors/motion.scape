@@ -1,0 +1,48 @@
+component motion < foundation.rotational.branch
+% Rotational motion sensor with angles
+% Shows how F turns relative to B.
+%
+% Assumptions: the sensor has no inertia and no friction.
+% Equations: W is the angular velocity and A the angle of F relative to B. If
+% wrap is true, A jumps back by a full turn so that it stays within one turn from
+% wrap_from on.
+% Energy: exchanges none, because the torque is zero.
+
+  parameters
+    wrap = false;               % Limit the angle to one turn?
+    wrap_from = {-180, 'deg'};  % Lower end of that turn
+  end
+
+  outputs
+    W = {0, 'rad/s'};   % W:top
+    A = {0, 'rad'};     % A:top
+  end
+
+  equations
+    t == {0, 'N*m'};
+    W == w;
+  end
+
+  if wrap
+    variables (Event = true, Access = private)
+      turns = 0;   % Full turns that are left out
+    end
+    equations (Initial = true)
+      turns == floor((theta_rel - wrap_from)/{2*pi, 'rad'});
+    end
+    events
+      when edge(A >= wrap_from + {2*pi, 'rad'})
+        turns = turns + 1;
+      elsewhen edge(A < wrap_from - {1e-9, 'rad'})
+        turns = turns - 1;
+      end
+    end
+    equations
+      A == theta_rel - turns*{2*pi, 'rad'};
+    end
+  else
+    equations
+      A == theta_rel;
+    end
+  end
+end

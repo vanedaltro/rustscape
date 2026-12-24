@@ -1,0 +1,29 @@
+component constant_torque
+% Constant external torque source
+% Applies a fixed torque, relative to the world.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: the torque on what is connected to R is t0.
+% t is positive if it pushes R in the positive direction.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.rotational.rotational;   % R:right
+  end
+
+  parameters
+    t0 = {1, 'N*m'};   % Torque
+  end
+
+  variables
+    t = {0, 'N*m'};   % Torque on what is connected to R
+  end
+
+  branches
+    t : * -> R.t;
+  end
+
+  equations
+    t == t0;
+  end
+end

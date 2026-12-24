@@ -1,0 +1,116 @@
+component hard_stop < foundation.mechanical.translational.branch
+% Translational hard stop
+% Limits the motion of R relative to C between two bounds.
+%
+% Assumptions: the stop has no mass, and nothing sticks to it or slides on it.
+% Equations: between the bounds there is no force. Two models describe
+% the contact:
+%   smooth     Each bound is a spring with a damper. They are blended in over
+%              the depth transition, so a force F at rest enters the stop by
+%              F / stiffness beyond at most that depth. With much damping the stop
+%              can hold back for a moment what leaves it.
+%   modechart  The bounds are rigid. What arrives faster than contact_vel
+%              rebounds at once with the share rest_up or rest_low of its speed.
+%              What arrives more slowly stays in contact until it is pulled off
+%              with more than rel_frc. Bounces that become smaller and smaller
+%              therefore end after a finite number. Nothing gets past a bound,
+%              apart from the tolerance with which the time of an event is found.
+%              If both sides can move, the solver needs its setting
+%              conserve_impulses to keep their common momentum.
+% Energy: smooth stores the energy of its springs and dissipates that of its
+% dampers. modechart dissipates the kinetic energy that an impact takes away.
+
+  parameters
+    upper_bnd = {0.1, 'm'};   % Upper bound
+    lower_bnd = {-0.1, 'm'};   % Lower bound
+    model = simscape.enum.hardstop.smooth;   % Hard stop model
+    stiff_up = {1e6, 'N/m'};   % Stiffness at the upper bound (smooth)
+    stiff_low = {1e6, 'N/m'};   % Stiffness at the lower bound (smooth)
+    D_up = {150, 'N*s/m'};   % Damping at the upper bound (smooth)
+    D_low = {150, 'N*s/m'};   % Damping at the lower bound (smooth)
+    transition = {0.1, 'mm'};   % Depth over which the force is blended in (smooth)
+    rest_up = 0.7;   % Coefficient of restitution at the upper bound (modechart)
+    rest_low = 0.7;   % Coefficient of restitution at the lower bound (modechart)
+    contact_vel = {1, 'mm/s'};   % Speed below which contact lasts (modechart)
+    rel_frc = {0, 'N'};   % Force that ends a contact (modechart)
+  end
+
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};   % Position of R relative to C
+  end
+
+  equations
+    assert(upper_bnd > lower_bnd, 'upper_bnd must be greater than lower_bnd');
+    assert(stiff_up > {0, 'N/m'}, 'stiff_up must be greater than 0 N/m');
+    assert(stiff_low > {0, 'N/m'}, 'stiff_low must be greater than 0 N/m');
+    assert(D_up >= {0, 'N*s/m'}, 'D_up must be 0 N*s/m or greater');
+    assert(D_low >= {0, 'N*s/m'}, 'D_low must be 0 N*s/m or greater');
+    assert(transition > {0, 'm'}, 'transition must be greater than 0 m');
+    assert(rest_up >= 0 && rest_up <= 1, 'rest_up must be between 0 and 1');
+    assert(rest_low >= 0 && rest_low <= 1, 'rest_low must be between 0 and 1');
+    assert(contact_vel > {0, 'm/s'}, 'contact_vel must be greater than 0 m/s');
+    assert(rel_frc >= {0, 'N'}, 'rel_frc must be 0 N or greater');
+    der(x) == v;
+  end
+
+  if model == simscape.enum.hardstop.smooth
+    equations
+      f == foundation.mechanical.contact_force(x - upper_bnd, v, stiff_up, D_up, transition) ...
+        - foundation.mechanical.contact_force(lower_bnd - x, -v, stiff_low, D_low, transition);
+    end
+  else
+    variables (Event = true, Access = private)
+      leaving = {0, 'm/s'};   % Speed after an impact
+    end
+    equations (Initial = true)
+      % Rounding must not matter for something that rests on the stop.
+      assert(x >= lower_bnd - {1, 'nm'} && x <= upper_bnd + {1, 'nm'}, ...
+        'the run must start between lower_bnd and upper_bnd');
+    end
+    modecharts (ExternalAccess = observe)
+      contact = modechart
+        modes
+          mode FREE
+            equations
+              f == {0, 'N'};
+            end
+          end
+          mode UPPER_IMPACT
+            entry
+              leaving = -rest_up*v;
+            end
+            equations
+              v == leaving;
+            end
+          end
+          mode LOWER_IMPACT
+            entry
+              leaving = -rest_low*v;
+            end
+            equations
+              v == leaving;
+            end
+          end
+          mode AT_UPPER
+            equations
+              v == {0, 'm/s'};
+            end
+          end
+          mode AT_LOWER
+            equations
+              v == {0, 'm/s'};
+            end
+          end
+        end
+        transitions
+          FREE -> UPPER_IMPACT -> FREE : x >= upper_bnd && v > contact_vel;
+          FREE -> LOWER_IMPACT -> FREE : x <= lower_bnd && v < -contact_vel;
+          FREE -> AT_UPPER : x >= upper_bnd && v > 1e-9*contact_vel;
+          FREE -> AT_LOWER : x <= lower_bnd && v < -1e-9*contact_vel;
+          AT_UPPER -> FREE : f < -rel_frc;
+          AT_LOWER -> FREE : f > rel_frc;
+        end
+      end
+    end
+  end
+end

@@ -1,0 +1,29 @@
+component angular_velocity
+% External angular velocity source
+% Applies an angular velocity that follows a signal, relative to the world.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: the angular velocity of R is S.
+% t is positive if it pushes R in the positive direction.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.rotational.rotational;   % R:right
+  end
+
+  inputs
+    S = {0, 'rad/s'};   % S:left
+  end
+
+  variables
+    t = {0, 'N*m'};   % Torque on what is connected to R
+  end
+
+  branches
+    t : * -> R.t;
+  end
+
+  equations
+    R.w == S;
+  end
+end

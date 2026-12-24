@@ -109,10 +109,10 @@ Half of the energy is lost in the resistor. That does not depend on the resistan
 
 ## 2. A component of your own, and an event
 
-Now the capacitor is charged from an alternating voltage. That needs a diode, which the library does not have yet. This is `charger/diode.scape`:
+Now the capacitor is charged from an alternating voltage. That needs a diode. The library has one, `foundation.electrical.elements.diode`, but this one is our own, to show how a component is written. It is called `rectifier`, because `diode` would be ambiguous next to the import of all elements. This is `charger/rectifier.scape`:
 
 ```scape
-component diode < foundation.electrical.branch
+component rectifier < foundation.electrical.branch
     % Lets current pass from p to n above a small voltage
     parameters
         forward = {0.6, 'V'};  % Voltage at which it begins to conduct
@@ -180,7 +180,7 @@ component charger
     % Fills a capacitor from an alternating voltage and lights a lamp
     components
         source = wave;
-        valve = diode;
+        valve = rectifier;
         limit = resistor(R = {10, 'Ohm'});
         store = capacitor(c = {470, 'uF'});
         light = lamp;
@@ -225,7 +225,7 @@ The other events are those of the diode, which begins and ends to conduct in eac
 $ rustscape run charger charger --stop "100 ms" --output charger.csv --summary
 ...
 most frequent causes of events:
-  11 x the condition `valve.v > valve.forward` in `valve` (charger/diode.scape:10:13)
+  11 x the condition `valve.v > valve.forward` in `valve` (charger/rectifier.scape:10:13)
   1 x the event on `light.v > light.level` in `light` (charger/lamp.scape:11:19)
 ```
 

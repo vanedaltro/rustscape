@@ -1,0 +1,5 @@
+enumeration hardstop
+% How a hard stop describes contact
+  smooth      % Spring and damper that are blended in
+  modechart   % Rigid, with a coefficient of restitution
+end

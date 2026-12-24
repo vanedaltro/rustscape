@@ -1,0 +1,33 @@
+component constant_torque
+% Constant torque source
+% Applies a fixed torque.
+%
+% Assumptions: the source is strong enough for any load.
+% Equations: t = t0 at any speed. The torque acts from C on R: if it is
+% positive, it pushes R in the positive direction. w is the angular velocity of C
+% relative to R.
+% Energy: supplies as much as the load takes, or takes back what it returns.
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;   % R:right
+    C = foundation.mechanical.rotational.rotational;   % C:left
+  end
+
+  parameters
+    t0 = {1, 'N*m'};   % Torque
+  end
+
+  variables
+    w = {0, 'rad/s'};   % Angular velocity of C relative to R
+    t = {0, 'N*m'};   % Torque from C to R
+  end
+
+  branches
+    t : C.t -> R.t;
+  end
+
+  equations
+    w == C.w - R.w;
+    t == t0;
+  end
+end

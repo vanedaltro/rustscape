@@ -291,6 +291,18 @@ impl Index {
         let start = match imported.as_slice() {
             [] if self.exists(&first.text) => first.text.clone(),
             [] => return Err(self.unknown(source, first)),
+            // A library that grows must not quietly replace a file of the user.
+            [(name, import)] if import.wildcard && self.other_root(file, &first.text, name) => {
+                let message = format!("`{}` is ambiguous", first.text);
+                return Err(source
+                    .error("ambiguous-name", first.span, message, "used here")
+                    .at(&source.parse.origin(import.span), format!("may be `{name}`"))
+                    .help(format!(
+                        "`{0}` is also defined at the root of the names; for `{name}`, write the \
+                         full name, and for the other one rename it or do not import `*`",
+                        first.text
+                    )));
+            }
             [(name, _)] => name.clone(),
             [(a, a_at), (b, b_at), ..] => {
                 let message = format!("`{}` is ambiguous", first.text);
@@ -302,6 +314,13 @@ impl Index {
             }
         };
         self.descend(source, start, path)
+    }
+
+    /// Whether a name at the root means something else than what an import of
+    /// `file` supplies. A definition does not mean itself.
+    fn other_root(&self, file: usize, name: &str, imported: &str) -> bool {
+        let itself = self.names.get(name).is_some_and(|files| files.as_slice() == [file]);
+        name != imported && !itself && self.exists(name)
     }
 
     /// Follows the names after the first one.

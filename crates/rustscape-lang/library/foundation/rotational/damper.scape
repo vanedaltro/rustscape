@@ -1,0 +1,17 @@
+component damper < foundation.rotational.branch
+% Rotational damper with angles
+% Resists relative motion in proportion to its speed.
+%
+% Assumptions: the flow of the damping fluid is laminar, and nothing has mass.
+% Equations: t = -D * w, where w is the angular velocity of F relative to B.
+% Energy: dissipates D * w^2.
+
+  parameters
+    D = {0.001, 'N*m*s/rad'};   % Damping coefficient
+  end
+
+  equations
+    assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or greater');
+    t == -D*w;
+  end
+end

@@ -1,0 +1,16 @@
+component heat_flow < foundation.thermal.branch
+% Heat flow source
+% Moves a heat flow that follows a signal from A to B.
+%
+% Assumptions: the source works against any temperature difference.
+% Equations: Q = S. If A is at a thermal reference, B is heated by it.
+% Heat: passes on all of it; what comes from the reference is new to the model.
+
+  inputs
+    S = {0, 'W'};   % S:left
+  end
+
+  equations
+    Q == S;
+  end
+end

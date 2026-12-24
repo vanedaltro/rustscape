@@ -179,7 +179,7 @@ fn a_delay_can_depend_on_the_solution() {
         let late = c.operator("late", &delay(&x, tau.clone(), 1.0, 0.0.into()))?;
         // The solution is sin t.
         let at = (Expr::time() - tau) / seconds(1.0);
-        let exact = at.clone().combine(BinaryOp::Greater, &0.0.into()).select(sin(at), 0.0);
+        let exact = at.clone().combine(BinaryOp::Greater, 0.0).select(sin(at), 0.0);
         c.equation(x.der() * seconds(1.0), now().apply(UnaryOp::Cos) - 2.0 * (late - exact))
     });
     let mut run = simulator(&model, tight(1e-9));

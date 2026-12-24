@@ -104,6 +104,7 @@ These come from putting the definitions together.
 | `type-mismatch` | A thing of another kind is needed |
 | `unbalanced-domain` | The equations of a domain do not fit its variables |
 | `undefined-result` | A function does not define one of its results |
+| `unit-ignored` | Units are not converted for a signal without a unit; a warning |
 | `unit-mismatch` | Units do not fit together |
 | `unit-too-large` | A unit has an exponent beyond the limits |
 | `unknown-attribute` | An attribute does not exist here |

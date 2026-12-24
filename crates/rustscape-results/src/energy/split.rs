@@ -53,6 +53,8 @@ pub(super) struct Reversal {
     negated: Vec<bool>,
     /// Derivatives of integrated quantities that change their sign.
     accelerations: Vec<usize>,
+    /// Quantities that are integrated, by position in the model.
+    integrated: Vec<usize>,
     /// Symbols that follow from the equations.
     free: Vec<usize>,
     /// Number of equations.
@@ -74,7 +76,8 @@ pub(super) enum Split {
     Unknown,
 }
 
-fn symbols_in(graph: &Graph, roots: &[ExprId]) -> BTreeSet<usize> {
+/// The symbols of the model that occur in some expressions.
+pub(super) fn symbols_in(graph: &Graph, roots: &[ExprId]) -> BTreeSet<usize> {
     let all = graph.reachable(roots).into_iter();
     all.filter_map(|id| match graph.op(id) {
         Op::Variable(id) => Some(id.index()),
@@ -245,6 +248,7 @@ impl Reversal {
                     rates.get(&symbols[*k]).is_some_and(|base| parities.get(base) == Some(&true))
                 })
                 .collect(),
+            integrated: integrated.iter().copied().collect(),
             free: (0..count)
                 .filter(|k| unknown(symbols[*k]) && !integrated.contains(&symbols[*k]))
                 .collect(),
@@ -262,6 +266,17 @@ impl Reversal {
                 })
                 .collect(),
             symbols,
+        })
+    }
+
+    /// Whether an integrated quantity differs between the first sample and the
+    /// last.
+    pub fn moved(&self, samples: &[Sample]) -> bool {
+        let [first, .., last] = samples else { return false };
+        self.integrated.iter().any(|symbol| {
+            let (a, b) = (first.values[*symbol], last.values[*symbol]);
+            let size = self.symbols.binary_search(symbol).map_or(1.0, |local| self.sizes[local]);
+            (a - b).abs() > 1e-9 * (a.abs() + size)
         })
     }
 

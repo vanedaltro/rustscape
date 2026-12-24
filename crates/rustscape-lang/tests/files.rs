@@ -101,6 +101,37 @@ fn ambiguous_names_matter_only_when_used() {
 }
 
 #[test]
+fn a_wildcard_does_not_replace_a_name_at_the_root() {
+    let (own, library) = (constant("gear", 1.0), constant("gear", 2.0));
+    let clash = user("import plant.*;", "gear");
+    let files =
+        |user| [("gear.scape", own.as_str()), ("plant/gear.scape", &library), ("user.scape", user)];
+    let message = error_of("ambiguous-name", &files(&clash), "user", &[]);
+    assert!(message.contains("may be `plant.gear`") && message.contains("root"), "{message}");
+    // Each of these says which one is meant.
+    let ways = [
+        ("import plant.gear;", "gear", 2.0),
+        ("import plant.*;", "plant.gear", 2.0),
+        ("", "gear", 1.0),
+    ];
+    for (import, name, value) in ways {
+        let user = user(import, name);
+        let files =
+            [("gear.scape", own.as_str()), ("plant/gear.scape", &library), ("user.scape", &user)];
+        close(part_value(&files), value, 0.0);
+    }
+    // The library supplies a diode; one of the user must not vanish behind it.
+    let own = constant("diode", 1.0);
+    let user = user("import foundation.electrical.elements.*;", "diode");
+    let files = [("diode.scape", own.as_str()), ("user.scape", &user)];
+    error_of("ambiguous-name", &files, "user", &[]);
+    // A file can bear the name of what it is made of.
+    let wrapper = "import plant.*;\ncomponent gear\n components\n  part = gear;\n end\nend";
+    let files = [("gear.scape", wrapper), ("plant/gear.scape", &library)];
+    project(&files).model("gear", &[]).unwrap();
+}
+
+#[test]
 fn definitions_of_one_name_in_several_files_clash() {
     let (a, b) = (constant("gear", 1.0), constant("gear", 2.0));
     let user = user("", "gear");
@@ -148,11 +179,10 @@ fn missing_library_items_are_named() {
             && message.contains("user.ssc:4:"),
         "{message}"
     );
-    let import =
-        self::user("import foundation.thermal.thermal;", "foundation.electrical.electrical");
+    let import = self::user("import foundation.gas.gas;", "foundation.electrical.electrical");
     let import = import.replace("components", "nodes");
     let message = error_of("not-available", &[("user.ssc", &import)], "user", &[]);
-    assert!(message.contains("`foundation.thermal` is not available yet"), "{message}");
+    assert!(message.contains("`foundation.gas` is not available yet"), "{message}");
 
     let user = self::user("import foundation.electrical.elements.*;", "memristor");
     let message = error_of("unknown-name", &[("user.ssc", &user)], "user", &[]);
