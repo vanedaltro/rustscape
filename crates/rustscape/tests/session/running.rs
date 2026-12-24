@@ -144,6 +144,9 @@ fn values_beyond_the_memory_limit_are_copied() {
     let results = run.results();
     fails(results.column("x").map(<[f64]>::to_vec), "not-in-memory", "file");
     assert_eq!(results.values("x", None).unwrap().len(), results.len());
+    let times = results.values("time", Some("ms")).unwrap();
+    assert_eq!((times.len(), times[0], times.last()), (results.len(), 0.0, Some(&1000.0)));
+    fails(results.values("time", Some("V")), "unit-mismatch", "`time`");
 }
 
 #[test]

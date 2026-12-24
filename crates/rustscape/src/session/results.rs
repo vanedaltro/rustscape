@@ -135,11 +135,17 @@ impl Results {
     }
 
     /// A copy of the values of a variable in a unit, or in SI units without one.
+    /// The name `time` stands for the recorded times, unless a variable has it.
     ///
     /// # Errors
     ///
     /// Fails if it was not recorded, or the unit does not fit.
     pub fn values(&self, name: &str, unit: Option<&str>) -> Outcome<Vec<f64>> {
+        if name == "time" && self.index(name).is_err() {
+            let (times, own) = (self.0.times()?, super::quantity::parse("s")?);
+            let convert = |time| super::quantity::from_si(name, &own, time, unit);
+            return Ok(times.into_iter().map(convert).collect::<Result<_, _>>()?);
+        }
         let series = self.0.series(name)?;
         let Some(unit) = unit else { return Ok(series.si().to_vec()) };
         let convert =

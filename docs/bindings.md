@@ -51,7 +51,7 @@ Names are those of the model: `motor.i`, `u[2]`, and `der(x)` for a derivative t
 | | `canceller` | Stops the run from another thread |
 | | `results`, `energy`, `summary`, `warnings` | |
 | Results | `times`, `column(name)` | Numbers without a copy, in SI units |
-| | `values(name, unit)` | A copy in a unit |
+| | `values(name, unit)` | A copy in a unit; `time` stands for the times |
 | | `columns`, `modes`, `mode_changes`, `events` | |
 | | `save(path, units)` | `.csv`, `.parquet` or `.arrow` |
 

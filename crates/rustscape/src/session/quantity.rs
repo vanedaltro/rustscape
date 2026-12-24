@@ -11,7 +11,7 @@ fn registry() -> &'static Registry {
     &UNITS
 }
 
-fn parse(unit: &str) -> Result<Unit, Diagnostic> {
+pub(super) fn parse(unit: &str) -> Result<Unit, Diagnostic> {
     registry().parse(unit).map_err(|problem| {
         Diagnostic::error("invalid-unit", format!("`{unit}` is not a unit: {problem}"))
     })
