@@ -46,3 +46,10 @@ Default values of the fluid domains:
 
 - Water at 20 degC and 101325 Pa: density and bulk modulus from IAPWS R6-95(2018), viscosity from IAPWS R12-08. The three values agree with CoolProp 8.1.0.
 - Dry air: gas constant and specific heat at 293.15 K from E. W. Lemmon et al., J. Phys. Chem. Ref. Data 29, 331 (2000); viscosity and conductivity at the same temperature and 101325 Pa from the equations of K. Kadoya et al., J. Phys. Chem. Ref. Data 14, 947 (1985).
+
+Two-phase fluids. The tables are made by `cargo xtask fluids update` from these equations, which CoolProp 8.1.0 confirms at the states that the tests check:
+
+- Water: IAPWS R6-95(2018) for the thermodynamic properties, R12-08 for the viscosity and R15-11 for the conductivity, both without the critical enhancement.
+- R134a: R. Tillner-Roth and H. D. Baehr, J. Phys. Chem. Ref. Data 23, 657 (1994); M. L. Huber et al., Ind. Eng. Chem. Res. 42, 3163 (2003); M. O. McLinden et al., Int. J. Refrig. 23, 43 (2000), without the critical enhancement.
+- Friction: S. W. Churchill, Chemical Engineering 84(24), 91 (1977). Viscosity of mixtures: W. H. McAdams et al., Trans. ASME 64, 193 (1942).
+- Heat transfer: V. Gnielinski, Int. Chem. Eng. 16, 359 (1976), for one phase; A. Cavallini and R. Zecchin, Proc. 5th Int. Heat Transfer Conf. 3, 309 (1974), for mixtures.

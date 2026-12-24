@@ -86,9 +86,9 @@ component pipe
 
   intermediates
     v_A = foundation.two_phase_fluid.state(A.p, A.u, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, ...
-        A.u_vapour, A.v_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
+        A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
     v_B = foundation.two_phase_fluid.state(B.p, B.u, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, ...
-        A.u_vapour, A.v_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
+        A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
     exchange = A.mu_vapour(1, 1)/A.Pr_vapour(1, 1)*area*segments/length;
     p_all = [p_A, [s.p], p_B];
     h_all = [A.u + A.p*v_A, [s.h], B.u + B.p*v_B];

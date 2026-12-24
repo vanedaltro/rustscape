@@ -52,6 +52,15 @@ pub struct State {
 /// Rounds after which a search has failed.
 const ROUNDS: usize = 100;
 
+impl State {
+    /// How much the specific volume shrinks for each pascal while the energy stays.
+    pub fn compressibility(&self) -> f64 {
+        let rise = self.pressure_by_density
+            - self.pressure_by_temperature * self.energy_by_density / self.cv;
+        (self.density.powi(2) * rise).recip()
+    }
+}
+
 impl Fluid {
     pub fn state(&self, density: f64, temperature: f64) -> State {
         let r = self.gas_constant;

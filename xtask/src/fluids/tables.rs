@@ -40,6 +40,9 @@ pub struct Tables {
     /// For each pressure the states in the liquid and in the vapour.
     pub below: Vec<Vec<State>>,
     pub above: Vec<Vec<State>>,
+    /// Liquid and vapour in equilibrium, from an energy of the liquid below the
+    /// lowest one to the highest pressure.
+    curve: Vec<(State, State)>,
 }
 
 impl Tables {
@@ -55,9 +58,20 @@ impl Tables {
         let (temperature, density) = plan.start;
         let gas = plan.pressures.0 / (fluid.gas_constant * temperature);
         let mut saturated = (fluid.state(density, temperature), fluid.state(gas, temperature));
+        saturated = fluid.saturated(plan.pressures.0, &saturated.0, &saturated.1)?;
+        let mut curve = vec![saturated];
+        while let Some((liquid, vapour)) = curve.last()
+            && liquid.energy > plan.energies.0
+        {
+            curve.push(fluid.saturated(0.9 * liquid.pressure, liquid, vapour)?);
+        }
+        curve.reverse();
         let (mut below, mut above) = (Vec::new(), Vec::new());
-        for pressure in &pressures {
+        for (k, pressure) in pressures.iter().enumerate() {
             saturated = fluid.saturated(*pressure, &saturated.0, &saturated.1)?;
+            if k > 0 {
+                curve.push(saturated);
+            }
             let mut state = saturated.0;
             let width = state.energy - plan.energies.0;
             let mut line = vec![state];
@@ -76,7 +90,45 @@ impl Tables {
             }
             above.push(line);
         }
-        Ok(Self { pressures, liquid, vapour, below, above })
+        Ok(Self { pressures, liquid, vapour, below, above, curve })
+    }
+
+    /// The saturated liquid with an energy.
+    fn saturated_liquid(&self, fluid: &Fluid, energy: f64) -> Result<State, String> {
+        let next = self.curve.partition_point(|(liquid, _)| liquid.energy < energy);
+        let next = next.clamp(1, self.curve.len() - 1);
+        let (mut low, mut high) = (self.curve[next - 1], self.curve[next]);
+        for _ in 0..200 {
+            let share = ((energy - low.0.energy) / (high.0.energy - low.0.energy)).clamp(0.0, 1.0);
+            let (a, b) = (low.0.pressure.ln(), high.0.pressure.ln());
+            let found = fluid.saturated((a + share * (b - a)).exp(), &low.0, &low.1)?;
+            // This changes the compressibility by less than 1e-4 of itself.
+            if (found.0.energy - energy).abs() <= 1e-2 {
+                return Ok(found.0);
+            }
+            if found.0.energy < energy {
+                low = found;
+            } else {
+                high = found;
+            }
+        }
+        Err(format!("no saturated liquid at {energy} J/kg"))
+    }
+
+    /// How much the volume of the liquid shrinks for each pascal above saturation
+    /// at the same energy, on the average from saturation to each state.
+    fn compressibilities(&self, fluid: &Fluid) -> Result<Vec<Vec<f64>>, String> {
+        let mean = |state: &State| {
+            let start = self.saturated_liquid(fluid, state.energy)?;
+            let rise = state.pressure - start.pressure;
+            // Small differences would drown in rounding.
+            Ok(if rise > 1e5 {
+                (start.density.recip() - state.density.recip()) / rise
+            } else {
+                f64::midpoint(start.compressibility(), state.compressibility())
+            })
+        };
+        self.below.iter().map(|line| line.iter().map(mean).collect()).collect()
     }
 }
 
@@ -135,6 +187,11 @@ pub fn file(plan: &Plan) -> Result<String, String> {
     };
     line("u_liquid", "J/kg", edge(&tables.below, true));
     line("u_vapour", "J/kg", edge(&tables.above, false));
+    let curve = |of: fn(&State) -> f64| tables.curve.iter().map(|(liquid, _)| of(liquid)).collect();
+    line("u_curve", "J/kg", curve(|s| s.energy));
+    line("v_curve", "m^3/kg", curve(|s| s.density.recip()));
+    line("log_p_curve", "1", curve(|s| s.pressure.ln()));
+    values.push(("c_liquid", "m^3/(kg*Pa)", matrix(&tables.compressibilities(fluid)?, 7)));
     let mut sheet = |name, unit, states: &[Vec<State>], digits, of: &dyn Fn(&State) -> f64| {
         let rows: Vec<Vec<f64>> = states.iter().map(|line| line.iter().map(of).collect()).collect();
         values.push((name, unit, matrix(&rows, digits)));
@@ -142,7 +199,6 @@ pub fn file(plan: &Plan) -> Result<String, String> {
     let viscosity = |s: &State| (fluid.viscosity)(s.density, s.temperature);
     let conductivity = |s: &State| (fluid.conductivity)(s.density, s.temperature);
     let prandtl = |s: &State| s.cp * viscosity(s) / conductivity(s);
-    sheet("v_liquid", "m^3/kg", &tables.below, 9, &|s| s.density.recip());
     sheet("pv_vapour", "J/kg", &tables.above, 9, &|s| s.pressure / s.density);
     sheet("T_liquid", "K", &tables.below, 9, &|s| s.temperature);
     sheet("T_vapour", "K", &tables.above, 9, &|s| s.temperature);

@@ -10,12 +10,14 @@ domain two_phase_fluid
 % The properties are tables over `log_p`, the natural logarithm of the pressure in
 % Pa, and a normalised energy. It is x_liquid = (u - u_liquid)/(u_liquid - u_min) in the liquid, from -1 to
 % 0, and x_vapour = 1 + (u - u_vapour)/(u_max - u_vapour) in the vapour, from 1 to 2.
-% The table of `pv_vapour` is the pressure times the specific volume. Mixtures follow
-% from the states of saturation.
+% The table of `pv_vapour` is the pressure times the specific volume. The volume of the
+% liquid is `v_curve`, that of boiling liquid with the same energy, less `c_liquid` for
+% each pascal above its pressure exp(log_p_curve). Mixtures follow from the states of
+% saturation.
 
   parameters
     [p_min, p_max, u_min, u_max, p_critical, log_p, ...
-        x_liquid, x_vapour, u_liquid, u_vapour, v_liquid, pv_vapour, ...
+        x_liquid, x_vapour, u_liquid, u_vapour, u_curve, v_curve, log_p_curve, c_liquid, pv_vapour, ...
         T_liquid, T_vapour, mu_liquid, mu_vapour, k_liquid, k_vapour, ...
         Pr_liquid, Pr_vapour] = foundation.two_phase_fluid.media.water();
     smoothing = 0.01;                   % Share of vapour over which properties pass smoothly into another phase

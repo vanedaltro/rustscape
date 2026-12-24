@@ -1,5 +1,5 @@
 function [v, T, quality, u_l, u_v] = state(p, u, log_p, x_liquid, x_vapour, u_liquid, u_vapour, ...
-    v_liquid, pv_vapour, T_liquid, T_vapour, u_min, u_max, smoothing)
+    u_curve, v_curve, log_p_curve, c_liquid, pv_vapour, T_liquid, T_vapour, u_min, u_max, smoothing)
 % Specific volume and temperature at a pressure and specific internal energy
 % A mixture consists of saturated liquid and vapour. Volume and energy of both add up,
 % so the volume changes linearly with the energy, and the temperature is that of
@@ -18,7 +18,12 @@ function [v, T, quality, u_l, u_v] = state(p, u, log_p, x_liquid, x_vapour, u_li
     share = (foundation.fluid.ease(u - u_l, width) - foundation.fluid.ease(u - u_v, width))/(u_v - u_l);
     quality = nozc(min(max((u - u_l)/(u_v - u_l), 0), 1));
 
-    v_l = tablelookup(log_p, x_liquid, v_liquid, lp, below, interpolation = smooth, extrapolation = linear);
+    % The liquid is compressed from the state in which it boils with the same energy. A
+    % table of the volume alone would not be exact enough for its tiny compressibility.
+    u_s = u_l + below*(u_l - u_min);
+    p_s = {1, 'Pa'}*exp(tablelookup(u_curve, log_p_curve, u_s, interpolation = smooth, extrapolation = linear));
+    c = tablelookup(log_p, x_liquid, c_liquid, lp, below, interpolation = smooth, extrapolation = nearest);
+    v_l = tablelookup(u_curve, v_curve, u_s, interpolation = smooth, extrapolation = linear) - c*(p - p_s);
     pv = tablelookup(log_p, x_vapour, pv_vapour, lp, above, interpolation = smooth, extrapolation = linear);
     pv_1 = tablelookup(log_p, x_vapour, pv_vapour, lp, 1, interpolation = smooth, extrapolation = linear);
     v = (1 - share)*v_l + share*pv_1/p + (pv - pv_1)/p;
