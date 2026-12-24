@@ -20,6 +20,9 @@ use super::value::{Type, Value};
 use crate::report::{Outcome, Reported};
 use crate::syntax::{Element, Kind, Leaf, Node, Place};
 
+/// Functions that can call each other in a row.
+const MAX_CALLS: usize = 200;
+
 impl<'t> Unit<'_, 't> {
     /// Checks all functions and analog blocks.
     pub fn procedures(&mut self) {
@@ -64,7 +67,11 @@ impl<'t> Unit<'_, 't> {
             }
             SlotState::Waiting => {}
         }
+        if self.calling >= MAX_CALLS {
+            return Err(self.too_many_calls(id, place));
+        }
         self.functions[id.index()].state = SlotState::Running;
+        self.calling += 1;
         let (node, outer) = (self.functions[id.index()].node, self.functions[id.index()].scope);
         let name = node.name().map_or("", Leaf::text);
         let scope = self.within(outer, |unit| unit.new_scope(Some(name)));
@@ -81,18 +88,26 @@ impl<'t> Unit<'_, 't> {
             self.within(scope, |unit| unit.with(context, |unit| unit.function_body(node)));
         self.result = result;
         self.module.body = own;
-        let slot = &mut self.functions[id.index()];
-        let failed = matches!(slot.state, SlotState::Failed);
-        match function {
-            Ok(function) if !failed => {
-                slot.state = SlotState::Done(Rc::new(function));
-                Ok(())
-            }
-            _ => {
-                slot.state = SlotState::Failed;
-                Err(Reported)
-            }
+        self.calling -= 1;
+        let failed = matches!(self.functions[id.index()].state, SlotState::Failed);
+        let Some(function) = function.ok().filter(|_| !failed) else {
+            self.functions[id.index()].state = SlotState::Failed;
+            return Err(Reported);
+        };
+        let (variability, depth) = self.function_facts(&function);
+        if depth > MAX_CALLS {
+            return Err(self.too_many_calls(id, function.place));
         }
+        let slot = &mut self.functions[id.index()];
+        (slot.variability, slot.depth) = (variability, depth);
+        slot.state = SlotState::Done(Rc::new(function));
+        Ok(())
+    }
+
+    fn too_many_calls(&mut self, id: FunctionId, place: Place) -> Reported {
+        self.functions[id.index()].state = SlotState::Failed;
+        let message = format!("more than {MAX_CALLS} functions call each other");
+        self.error(place, "too-deep", message)
     }
 
     fn function_body(&mut self, node: Node<'t>) -> Outcome<Function> {
@@ -352,7 +367,7 @@ impl<'t> Unit<'_, 't> {
         } else {
             let sizes = super::declare::sizes(&self.module.body.variables[id.index()].dimensions);
             let values = self.array_values(value, &sizes, Some(ty))?;
-            S::AssignArray(self.array_targets(id, place), values)
+            S::AssignArray(self.array_targets(id, place)?, values)
         };
         list.push(Statement { kind, place });
         Ok(())
@@ -365,7 +380,7 @@ impl<'t> Unit<'_, 't> {
             Region::Analog if self.context.looping => {
                 "in a loop that runs during the simulation; loop over a `genvar` instead"
             }
-            Region::Analog if indirect && self.context.condition == Variability::Varying => {
+            Region::Analog if indirect && self.context.condition >= Variability::Phase => {
                 "under a condition that can change during the simulation"
             }
             Region::Analog => "",
@@ -602,7 +617,7 @@ impl<'t> Unit<'_, 't> {
             Region::Analog if self.context.looping => {
                 "in a loop that runs during the simulation; loop over a `genvar` instead"
             }
-            Region::Analog if self.context.condition == Variability::Varying => {
+            Region::Analog if self.context.condition >= Variability::Phase => {
                 "under a condition that can change during the simulation"
             }
             Region::Analog => "",

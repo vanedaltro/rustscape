@@ -16,7 +16,7 @@ use super::module::{
 };
 use super::session::Session;
 use super::statement::{BlockId, EventId};
-use super::structure::RemoteNet;
+use super::structure::{RemoteNet, StaticModule};
 use super::system::SystemValues;
 use super::value::{Range, Type, Value};
 use crate::report::{Outcome, Reported};
@@ -98,6 +98,10 @@ pub(crate) struct FunctionSlot<'t> {
     pub node: Node<'t>,
     pub scope: usize,
     pub state: SlotState,
+    /// How its value can change for the same arguments.
+    pub variability: Variability,
+    /// The longest chain of functions that call each other, itself included.
+    pub depth: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -115,6 +119,9 @@ pub(crate) struct Position<'s, 't> {
     pub instance: InstanceId,
 }
 
+/// Parameters by the name of their module.
+pub(crate) type Above<'t> = HashMap<String, Rc<StaticModule<'t>>>;
+
 #[derive(Clone)]
 pub(crate) struct Unit<'s, 't> {
     pub session: &'s Session<'t>,
@@ -125,6 +132,8 @@ pub(crate) struct Unit<'s, 't> {
     pub scope: usize,
     pub context: Context,
     pub functions: Vec<FunctionSlot<'t>>,
+    /// Functions that are being checked, each for a call in the one before.
+    pub calling: usize,
     pub system: SystemValues,
     /// Which ports are connected.
     pub connected: Vec<bool>,
@@ -154,6 +163,11 @@ pub(crate) struct Unit<'s, 't> {
     pub defparams: Vec<Defparam<'t>>,
     pub remote_nets: Vec<RemoteNet<'t>>,
     pub position: Option<Position<'s, 't>>,
+    /// Until there is a position: the parameters of the instances around this
+    /// one and of the uppermost ones, by the name of their module.
+    pub above: Rc<Above<'t>>,
+    /// A parameter is being declared, which can only use its own module.
+    pub declaring: bool,
     /// The analog blocks with their scopes.
     pub analog: Vec<(usize, Node<'t>)>,
     /// Names that are declared further below.
@@ -206,6 +220,7 @@ impl<'s, 't> Unit<'s, 't> {
                 breakable: false,
             },
             functions: Vec::new(),
+            calling: 0,
             system: SystemValues::default(),
             connected: Vec::new(),
             unnamed: HashMap::new(),
@@ -223,6 +238,8 @@ impl<'s, 't> Unit<'s, 't> {
             defparams: Vec::new(),
             remote_nets: Vec::new(),
             position: None,
+            above: Rc::default(),
+            declaring: false,
             analog: Vec::new(),
             later: HashMap::new(),
             blocks: 0,
@@ -463,7 +480,7 @@ impl<'s, 't> Unit<'s, 't> {
                 // These are active during a part of an analysis.
                 let part = ["ic", "nodeset", "static"];
                 if names.iter().any(|name| part.contains(&&**name)) {
-                    Variability::Varying
+                    Variability::Phase
                 } else {
                     Variability::Analysis
                 }
@@ -477,7 +494,7 @@ impl<'s, 't> Unit<'s, 't> {
                     .iter()
                     .all(|argument| matches!(argument, super::expression::CallArgument::Input(_)));
                 match (&self.functions[id.index()].state, pure) {
-                    (SlotState::Done(function), true) => self.function_variability(function),
+                    (SlotState::Done(_), true) => self.functions[id.index()].variability,
                     _ => Variability::Varying,
                 }
             }
@@ -485,22 +502,33 @@ impl<'s, 't> Unit<'s, 't> {
         }
     }
 
-    /// How the value of a function can change for the same arguments.
-    fn function_variability(&self, function: &Function) -> Variability {
-        let expressions = function.body.expressions.iter();
-        let own = expressions.filter_map(|expression| match &expression.kind {
-            ExpressionKind::Variable(_)
-            | ExpressionKind::VariableElement(..)
-            | ExpressionKind::Call(..) => None,
-            kind => Some(self.own_variability(kind)),
+    /// The parameters of the module itself, for other modules.
+    pub fn parameters_by_name(&self) -> StaticModule<'t> {
+        let names = self.scopes[0].symbols.iter().filter_map(|(name, (symbol, _))| match symbol {
+            Symbol::Parameter(id) => Some((*name, *id)),
+            _ => None,
         });
-        let inner = function.body.expressions.iter().filter_map(|expression| {
-            let ExpressionKind::Call(id, _) = &expression.kind else { return None };
-            match &self.functions[id.index()].state {
-                SlotState::Done(inner) => Some(self.function_variability(inner)),
-                _ => Some(Variability::Varying),
-            }
-        });
-        own.chain(inner).max().unwrap_or(Variability::Constant)
+        StaticModule { names: names.collect(), parameters: self.module.parameters.clone() }
+    }
+
+    /// How the value of a function can change for the same arguments, and how
+    /// many functions call each other from it on.
+    pub fn function_facts(&self, function: &Function) -> (Variability, usize) {
+        let mut variability = Variability::Constant;
+        let mut depth = 0;
+        for expression in &function.body.expressions {
+            let own = match &expression.kind {
+                // These depend on what the function does with its arguments.
+                ExpressionKind::Variable(_) | ExpressionKind::VariableElement(..) => continue,
+                ExpressionKind::Call(id, _) => {
+                    let slot = &self.functions[id.index()];
+                    depth = depth.max(slot.depth);
+                    slot.variability
+                }
+                kind => self.own_variability(kind),
+            };
+            variability = variability.max(own);
+        }
+        (variability, depth + 1)
     }
 }

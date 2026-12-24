@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use rustscape_ir::Diagnostic;
 
+use super::module::ParameterId;
 use super::nature::Natures;
 use super::structure::StaticModule;
 use crate::preprocess::Settings;
@@ -19,6 +20,9 @@ pub(crate) const MIXED_SIGNAL: &str = "release 0.7 (`add-verilog-ams`) will brin
 /// Steps for calculating all constants and unrolling all loops of a program.
 const BUDGET: u32 = 50_000_000;
 
+/// Elements that all arrays, buses and lists of one design can have together.
+pub(crate) const MAX_ELEMENTS: usize = 1 << 23;
+
 pub(crate) struct Session<'t> {
     pub tree: &'t SyntaxTree,
     /// Settings of directives from a token on.
@@ -30,8 +34,12 @@ pub(crate) struct Session<'t> {
     reports: RefCell<Reports>,
     /// Modules outside the design whose parameters are used, by their place.
     pub statics: RefCell<HashMap<Place, Static<'t>>>,
+    /// Which of these parameters were used, and where.
+    pub static_uses: RefCell<HashSet<StaticUse>>,
     /// What may still be done, against programs that would run for ever.
     pub budget: Cell<u32>,
+    /// Elements that the present design may still have.
+    pub elements: Cell<usize>,
     /// Whether a loop or the budget had no end, so that going on would only
     /// take more time.
     pub aborted: Cell<bool>,
@@ -42,6 +50,9 @@ pub(crate) struct Session<'t> {
 /// The parameters of a module, or nothing while they are calculated and after
 /// an error.
 pub(crate) type Static<'t> = Option<Rc<StaticModule<'t>>>;
+
+/// A module, one of its parameters, and where its value was used.
+pub(crate) type StaticUse = (Place, ParameterId, Place);
 
 /// The named parts of the program.
 #[derive(Default)]
@@ -69,7 +80,9 @@ impl<'t> Session<'t> {
             natures: OnceCell::new(),
             reports: RefCell::default(),
             statics: RefCell::default(),
+            static_uses: RefCell::default(),
             budget: Cell::new(BUDGET),
+            elements: Cell::new(MAX_ELEMENTS),
             aborted: Cell::new(false),
             reached: RefCell::default(),
         };
@@ -141,6 +154,10 @@ impl<'t> Session<'t> {
     }
 
     pub fn error(&self, place: Place, code: &'static str, message: impl Into<String>) -> Reported {
+        if self.reports.borrow().is_full() {
+            // Finding the place takes time, and nobody sees it.
+            return self.push(Diagnostic::error(code, message));
+        }
         self.push(self.at(Diagnostic::error(code, message), place, ""))
     }
 
@@ -151,6 +168,9 @@ impl<'t> Session<'t> {
         message: impl Into<String>,
         help: impl Into<String>,
     ) -> Reported {
+        if self.reports.borrow().is_full() {
+            return self.push(Diagnostic::error(code, message));
+        }
         self.push(self.at(Diagnostic::error(code, message), place, "").help(help))
     }
 
@@ -180,6 +200,19 @@ impl<'t> Session<'t> {
         self.aborted.set(true);
         let message = "the constants and loops of the program take too many steps";
         Err(self.error(place, "endless-loop", message))
+    }
+
+    /// Makes sure that there is memory for more elements.
+    pub fn reserve(&self, elements: usize, place: Place) -> Outcome {
+        if let Some(left) = self.elements.get().checked_sub(elements) {
+            self.elements.set(left);
+            return Ok(());
+        }
+        self.aborted.set(true);
+        let message = format!(
+            "the arrays, buses and lists of the design have more than {MAX_ELEMENTS} elements"
+        );
+        Err(self.error(place, "too-large", message))
     }
 
     /// The messages so far, to return to them with [`Self::restore`].

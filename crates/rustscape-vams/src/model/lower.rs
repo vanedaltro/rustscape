@@ -676,8 +676,9 @@ impl<'t> Unit<'_, 't> {
         dimensions: &[Range],
         ty: Type,
         place: Place,
-    ) -> Vec<ExpressionId> {
-        all_indices(dimensions)
+    ) -> Outcome<Vec<ExpressionId>> {
+        self.reserve_elements(dimensions, place)?;
+        let elements = all_indices(dimensions)
             .into_iter()
             .map(|indices| {
                 let indices = indices
@@ -690,19 +691,32 @@ impl<'t> Unit<'_, 't> {
                 };
                 self.push(kind, ty, place)
             })
-            .collect()
+            .collect();
+        Ok(elements)
+    }
+
+    /// Makes sure that there is memory for naming each element of an array.
+    fn reserve_elements(&self, dimensions: &[Range], place: Place) -> Outcome {
+        // Each needs its indices, itself and perhaps a conversion.
+        let count: usize = dimensions.iter().map(|range| range.len()).product();
+        self.session.reserve(count * (dimensions.len() + 2), place)
     }
 
     /// The elements of a whole array as targets.
-    pub fn array_targets(&mut self, id: super::module::VariableId, place: Place) -> Vec<Target> {
+    pub fn array_targets(
+        &mut self,
+        id: super::module::VariableId,
+        place: Place,
+    ) -> Outcome<Vec<Target>> {
         let dimensions = self.module.body.variables[id.index()].dimensions.clone();
+        self.reserve_elements(&dimensions, place)?;
         let mut targets = Vec::new();
         for indices in all_indices(&dimensions) {
             let indices = indices.into_iter();
             let indices = indices.map(|index| self.literal(Value::Integer(index), place)).collect();
             targets.push(Target { variable: id, indices });
         }
-        targets
+        Ok(targets)
     }
 
     /// The values for an array: a list, or another array of the same size.
@@ -729,7 +743,7 @@ impl<'t> Unit<'_, 't> {
             if constant && matches!(array, ArrayId::Variable(_)) {
                 return Err(self.error(place, "not-constant", "a variable is not constant"));
             }
-            let elements = self.array_elements(array, &dimensions, own, place);
+            let elements = self.array_elements(array, &dimensions, own, place)?;
             let ty = ty.unwrap_or(own);
             return elements.into_iter().map(|element| self.convert(element, ty)).collect();
         }
@@ -759,7 +773,7 @@ impl<'t> Unit<'_, 't> {
                 let message = "an array with one dimension is needed here";
                 return Err(self.error(place, "wrong-size", message));
             }
-            let elements = self.array_elements(array, &dimensions, ty, place);
+            let elements = self.array_elements(array, &dimensions, ty, place)?;
             return elements.into_iter().map(|id| self.convert(id, Type::Real)).collect();
         }
         if matches!(node.kind(), Kind::Pattern | Kind::PatternReplicate) {

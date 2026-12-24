@@ -216,6 +216,7 @@ impl<'t> Unit<'_, 't> {
         let text = name.text();
         let existing = self.scopes[self.scope].symbols.get(text).cloned();
         let Some((Symbol::Net(id), first)) = existing else {
+            self.session.reserve(new.range.map_or(1, Range::len), name.place())?;
             let id = self.new_net(name, &new, false);
             self.declare(text, Symbol::Net(id), name.place())?;
             return Ok(id);
@@ -565,6 +566,7 @@ impl<'t> Unit<'_, 't> {
             let message = format!("the range must have {} elements", pairs.len());
             return Err(self.error(declarator.place(), "wrong-size", message));
         }
+        self.session.reserve(pairs.len(), name.place())?;
         let mut ids = Vec::with_capacity(pairs.len());
         for (index, (kind, positive, negative)) in pairs.into_iter().enumerate() {
             let discipline = self.common_discipline(positive, negative, name.place())?;

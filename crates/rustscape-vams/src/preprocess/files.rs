@@ -70,12 +70,11 @@ impl Preprocessor<'_> {
             self.report(error, at, "");
             return;
         }
+        let errors = self.out.reports.error_count();
         if let Some((name, text)) = self.find(name, at) {
             self.open(name, &text, Some(at.span));
-        } else if !self.out.reports.list().iter().any(|error| {
-            // Reported by `load`.
-            error.code.as_deref() == Some("unreadable-file")
-        }) {
+        } else if self.out.reports.error_count() == errors {
+            // Otherwise the file is there but cannot be read.
             let error = Diagnostic::error("unknown-file", format!("cannot find `{name}`")).help(
                 "the directory of the including file and the include directories are searched",
             );

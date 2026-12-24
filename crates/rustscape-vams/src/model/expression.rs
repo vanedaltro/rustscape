@@ -23,7 +23,9 @@ pub enum Variability {
     Constant,
     /// Between two analyses, as `analysis("ac")` and `$temperature` do.
     Analysis,
-    /// During an analysis.
+    /// Between the parts of an analysis, as `analysis("ic")` does.
+    Phase,
+    /// At any time.
     Varying,
 }
 

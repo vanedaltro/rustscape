@@ -5,16 +5,17 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use super::expression::Variability;
 use super::instance::Given;
 use super::module::FunctionId;
 use super::module::{Parameter, ParameterId};
 use super::nature::DisciplineId;
 use super::session::Session;
 use super::system::SystemValues;
-use super::unit::{FunctionSlot, SlotState, Symbol, Unit};
+use super::unit::{Above, FunctionSlot, SlotState, Symbol, Unit};
 use super::value::{Type, Value};
 use crate::report::{Outcome, Reported};
-use crate::syntax::{Kind, Node, Place};
+use crate::syntax::{Kind, Leaf, Node, Place};
 
 /// Blocks that generate constructs may make in one module.
 const MAX_BLOCKS: usize = 1 << 16;
@@ -31,6 +32,9 @@ pub(crate) struct Request<'t> {
     /// The system parameters of the instance around it.
     pub system: SystemValues,
     pub instantiated: bool,
+    /// The parameters of the instances around it and the uppermost ones, if
+    /// the module may refer to them.
+    pub above: Rc<Above<'t>>,
 }
 
 /// A discipline that this module gives to a net of another one.
@@ -119,6 +123,32 @@ pub(crate) fn declared<'t>(node: Node<'t>) -> HashMap<&'t str, Place> {
     names
 }
 
+/// The names of the blocks that a generate construct can make.
+fn block_names<'t>(construct: Node<'t>) -> Vec<Leaf<'t>> {
+    let mut names = Vec::new();
+    let mut waiting = vec![construct];
+    while let Some(node) = waiting.pop() {
+        let inner: Vec<Option<Node<'t>>> = match node.kind() {
+            Kind::If => {
+                let (arms, otherwise) = arms(node);
+                arms.into_iter().map(|(_, block)| Some(block)).chain([otherwise]).collect()
+            }
+            Kind::Case => node.all(Kind::CaseItem).map(body).collect(),
+            Kind::For => vec![body(node)],
+            Kind::Block => {
+                names.extend(node.name());
+                continue;
+            }
+            _ => continue,
+        };
+        // Only a block or a condition directly within another one counts.
+        let inner = inner.into_iter().flatten();
+        waiting
+            .extend(inner.filter(|inner| node.kind() != Kind::For || inner.kind() == Kind::Block));
+    }
+    names
+}
+
 /// The parameters of a module that has no instance.
 pub(crate) fn static_module<'t>(
     session: &Session<'t>,
@@ -144,12 +174,7 @@ pub(crate) fn static_module<'t>(
             unit.parameters(item.node, &item.attributes);
         }
     }
-    let names = unit.scopes[0].symbols.iter().filter_map(|(name, (symbol, _))| match symbol {
-        Symbol::Parameter(id) => Some((*name, *id)),
-        _ => None,
-    });
-    let names = names.collect();
-    let module = Rc::new(StaticModule { parameters: unit.module.parameters, names });
+    let module = Rc::new(unit.parameters_by_name());
     session.statics.borrow_mut().insert(key, Some(Rc::clone(&module)));
     Ok(module)
 }
@@ -164,6 +189,7 @@ pub(crate) fn build<'s, 't>(session: &'s Session<'t>, request: &Request<'t>) -> 
     unit.used = vec![false; request.given.len()];
     unit.system = request.system;
     unit.instantiated = request.instantiated;
+    unit.above = Rc::clone(&request.above);
     unit.module.place = node.place();
     unit.module.name = node.name().map_or("", |name| name.text()).into();
     let settings = session.settings(node.place());
@@ -212,7 +238,15 @@ impl<'t> Unit<'_, 't> {
 
     /// The items of a module or generate block.
     fn items(&mut self, node: Node<'t>) {
-        let names = declared(node);
+        let mut names = declared(node);
+        let constructs: Vec<Vec<Leaf<'t>>> = items(node)
+            .iter()
+            .filter(|item| matches!(item.node.kind(), Kind::If | Kind::Case | Kind::For))
+            .map(|item| block_names(item.node))
+            .collect();
+        for name in constructs.iter().flatten() {
+            names.entry(name.text()).or_insert(name.place());
+        }
         let mut number = 0;
         for item in items(node) {
             let generate = matches!(item.node.kind(), Kind::If | Kind::Case | Kind::For);
@@ -220,12 +254,40 @@ impl<'t> Unit<'_, 't> {
                 number += 1;
                 // Leading zeros keep the name different from all others.
                 let mut name = format!("genblk{number}");
-                while names.contains_key(name.as_str()) {
+                while names.contains_key(name.as_str())
+                    || self.scopes[self.scope].symbols.contains_key(name.as_str())
+                {
                     name.insert(6, '0');
                 }
                 self.generate(item.node, &name);
             } else {
                 self.item(&item);
+            }
+        }
+        self.unused_names(&constructs, &declared(node));
+    }
+
+    /// Checks the names of blocks that no condition selected: they must differ
+    /// from all other names as well.
+    fn unused_names(&mut self, constructs: &[Vec<Leaf<'t>>], names: &HashMap<&'t str, Place>) {
+        let mut unused: HashMap<&'t str, Place> = HashMap::new();
+        for blocks in constructs {
+            let mut own: HashMap<&'t str, Place> = HashMap::new();
+            for block in blocks.iter().rev() {
+                own.insert(block.text(), block.place());
+            }
+            for (name, place) in &own {
+                let symbol = self.scopes[self.scope].symbols.get(name).map(|(_, place)| *place);
+                let first = symbol.or(names.get(name).copied()).or(unused.get(name).copied());
+                match first {
+                    Some(first) if blocks.iter().any(|block| block.place() == first) => {}
+                    Some(first) => {
+                        self.session.duplicate(*place, name, first);
+                    }
+                    None => {
+                        unused.insert(name, *place);
+                    }
+                }
             }
         }
     }
@@ -243,7 +305,14 @@ impl<'t> Unit<'_, 't> {
         let node = item.node;
         let place = node.place();
         let digital = match node.kind() {
-            Kind::Parameter => return self.parameters(node, &item.attributes),
+            Kind::Parameter => {
+                if self.scope != 0 && !node.has("localparam") {
+                    let message = "a generate block cannot have a parameter";
+                    let help = "write `localparam`, or declare it in the module";
+                    self.error_help(place, "misplaced", message, help);
+                }
+                return self.parameters(node, &item.attributes);
+            }
             Kind::NetDeclaration => return self.nets(node, &item.attributes),
             Kind::PortDeclaration => return self.port_declaration(node, &item.attributes),
             Kind::VariableDeclaration => return self.variables(node, &item.attributes),
@@ -291,7 +360,13 @@ impl<'t> Unit<'_, 't> {
         let Some(name) = node.name() else { return };
         let id = FunctionId::new(self.functions.len());
         if self.declare(name.text(), Symbol::Function(id), name.place()).is_ok() {
-            let slot = FunctionSlot { node, scope: self.scope, state: SlotState::Waiting };
+            let slot = FunctionSlot {
+                node,
+                scope: self.scope,
+                state: SlotState::Waiting,
+                variability: Variability::Varying,
+                depth: 0,
+            };
             self.functions.push(slot);
         }
     }

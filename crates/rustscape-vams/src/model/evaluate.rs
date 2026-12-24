@@ -13,7 +13,7 @@ use super::expression::{
 use super::module::{Function, FunctionId, Parameter};
 use super::statement::{Statement, StatementKind};
 use super::system::{SystemFunction, SystemValues};
-use super::value::{Range, Value};
+use super::value::{Range, Type, Value};
 use crate::syntax::Place;
 
 /// Why a value cannot be calculated: a code, a message and a place.
@@ -36,6 +36,12 @@ pub(crate) struct Evaluator<'e> {
     /// Steps that are left, against loops that never end.
     pub steps: u32,
 }
+
+/// Characters that a text can have.
+const LONGEST_TEXT: usize = 1 << 20;
+
+/// Characters that are copied or compared in one step.
+const CHARACTERS_PER_STEP: usize = 64;
 
 /// Where a function is called.
 struct Caller<'c> {
@@ -78,7 +84,13 @@ impl Evaluator<'_> {
     }
 
     fn step(&mut self, place: Place) -> Calculated<()> {
-        let Some(left) = self.steps.checked_sub(1) else {
+        self.take(1, place)
+    }
+
+    /// Counts work that takes as long as some steps.
+    fn take(&mut self, steps: usize, place: Place) -> Calculated<()> {
+        let left = u32::try_from(steps).ok().and_then(|steps| self.steps.checked_sub(steps));
+        let Some(left) = left else {
             return failure(place, "endless-loop", "the calculation takes too many steps");
         };
         self.steps = left;
@@ -146,17 +158,14 @@ impl Evaluator<'_> {
                 }
                 None => return failure(place, "not-constant", "a variable is not constant"),
             },
-            K::Convert(operand) => {
-                let Some(converted) = known[operand].convert(expression.ty) else {
-                    let message = format!("{} does not fit into 32 bits", known[operand]);
-                    return failure(place, "invalid-value", message);
-                };
-                converted
-            }
+            K::Convert(operand) => converted(&known[operand], expression.ty, place)?,
             K::Unary(operator, operand) => unary(*operator, &known[operand]),
             K::Binary(operator, a, b) => {
                 // The second operand is missing if the first one decides.
                 let first = &known[a];
+                if let Value::String(text) = first {
+                    self.take(text.len() / CHARACTERS_PER_STEP, place)?;
+                }
                 binary(*operator, first, known.get(b).unwrap_or(first), place)?
             }
             K::Conditional(condition, then, otherwise) => {
@@ -201,14 +210,16 @@ impl Evaluator<'_> {
                 };
                 value
             }
-            K::Concat(operands) => Value::String(texts(operands, known).into()),
+            K::Concat(operands) => self.text(texts(operands, known), 1, place)?,
             K::Replicate(count, operands) => {
-                let text = texts(operands, known);
-                let count = usize::try_from(known[count].integer().unwrap_or(0)).unwrap_or(0);
-                if text.len().saturating_mul(count) > 1 << 20 {
-                    return failure(place, "too-large", "the text is too long");
-                }
-                Value::String(text.repeat(count).into())
+                let Ok(count) = usize::try_from(known[count].integer().unwrap_or(0)) else {
+                    return failure(
+                        place,
+                        "invalid-value",
+                        "a text cannot be repeated less than 0 times",
+                    );
+                };
+                self.text(texts(operands, known), count, place)?
             }
             _ => return failure(place, "not-constant", "this is not known before the simulation"),
         };
@@ -218,6 +229,16 @@ impl Evaluator<'_> {
             }
             result => Ok(result),
         }
+    }
+
+    /// A text that is repeated some times.
+    fn text(&mut self, text: String, count: usize, place: Place) -> Calculated<Value> {
+        let length = text.len().saturating_mul(count);
+        if length > LONGEST_TEXT {
+            return failure(place, "too-large", "the text is too long");
+        }
+        self.take(length / CHARACTERS_PER_STEP, place)?;
+        Ok(Value::String(if count == 1 { text } else { text.repeat(count) }.into()))
     }
 
     /// Runs a function of the module.
@@ -233,6 +254,8 @@ impl Evaluator<'_> {
         let Some(function) = (self.functions)(id) else {
             return failure(place, "not-constant", "the function cannot be calculated");
         };
+        let elements: usize = function.body.variables.iter().map(|v| v.initial.len()).sum();
+        self.take(elements, place)?;
         let mut own: Variables =
             function.body.variables.iter().map(|variable| variable.initial.clone()).collect();
         for (argument, value) in function.arguments.iter().zip(arguments) {
@@ -245,7 +268,8 @@ impl Evaluator<'_> {
                 }
                 CallArgument::InOut(targets) => {
                     for (slot, target) in slots.iter_mut().zip(targets) {
-                        *slot = place_of(caller.body, variables, target, known, place)?.clone();
+                        let from = place_of(caller.body, variables, target, known, place)?;
+                        *slot = converted(from, slot.ty(), place)?;
                     }
                 }
                 CallArgument::Output(_) => {}
@@ -260,7 +284,7 @@ impl Evaluator<'_> {
                 let slots = &own[argument.variable.index()];
                 for (slot, target) in slots.iter().zip(targets) {
                     let to = place_of(caller.body, variables, target, known, place)?;
-                    *to = slot.convert(to.ty()).unwrap_or_else(|| Value::zero(to.ty()));
+                    *to = converted(slot, to.ty(), place)?;
                 }
             }
         }
@@ -340,14 +364,14 @@ impl Evaluator<'_> {
             S::Repeat(count, list) => {
                 let count = self.calculate(body, *count, own)?.integer().unwrap_or(0);
                 for _ in 0..count {
-                    if let Some(flow) = self.pass(body, list, own)? {
+                    if let Some(flow) = self.pass(body, list, own, statement.place)? {
                         return Ok(flow);
                     }
                 }
             }
             S::While(condition, list) => {
                 while self.calculate(body, *condition, own)?.is_true() {
-                    if let Some(flow) = self.pass(body, list, own)? {
+                    if let Some(flow) = self.pass(body, list, own, statement.place)? {
                         return Ok(flow);
                     }
                 }
@@ -355,7 +379,7 @@ impl Evaluator<'_> {
             S::For(first, condition, next, list) => {
                 self.statement(body, first, own)?;
                 while self.calculate(body, *condition, own)?.is_true() {
-                    if let Some(flow) = self.pass(body, list, own)? {
+                    if let Some(flow) = self.pass(body, list, own, statement.place)? {
                         return Ok(flow);
                     }
                     self.statement(body, next, own)?;
@@ -380,12 +404,9 @@ impl Evaluator<'_> {
         body: &Body,
         list: &[Statement],
         own: &mut Variables,
+        place: Place,
     ) -> Calculated<Option<Flow>> {
-        if let Some(statement) = list.first() {
-            self.step(statement.place)?;
-        } else {
-            self.steps += 1;
-        }
+        self.step(place)?;
         Ok(match self.run(body, list, own)? {
             Flow::Break => Some(Flow::Next),
             Flow::Return(value) => Some(Flow::Return(value)),
@@ -424,6 +445,14 @@ fn element(
         Some(at) => Ok(at),
         None => failure(place, "index-range", "the index is out of range"),
     }
+}
+
+fn converted(value: &Value, ty: Type, place: Place) -> Calculated<Value> {
+    let result = value.convert(ty);
+    result.map_or_else(
+        || failure(place, "invalid-value", format!("{value} does not fit into 32 bits")),
+        Ok,
+    )
 }
 
 fn place_of<'v>(

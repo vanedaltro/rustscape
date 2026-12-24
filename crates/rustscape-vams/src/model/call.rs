@@ -685,7 +685,7 @@ impl<'t> Unit<'_, 't> {
         }
         Ok(match target {
             Some(target) => vec![target],
-            None => self.array_targets(id, node.place()),
+            None => self.array_targets(id, node.place())?,
         })
     }
 

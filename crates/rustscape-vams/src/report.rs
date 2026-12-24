@@ -80,6 +80,7 @@ impl Reports {
         self.found[0] > LIMIT
     }
 
+    #[cfg(test)]
     pub fn list(&self) -> &[Diagnostic] {
         &self.list
     }

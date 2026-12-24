@@ -18,10 +18,10 @@ use super::module::{BranchKind, InstanceId, RemoteBranch};
 use super::name::{Location, Segment};
 use super::nature::DisciplineId;
 use super::paramset::{Chosen, Wish, choose};
-use super::session::Session;
+use super::session::{MAX_ELEMENTS, Session};
 use super::structure::{Request, build};
 use super::system::SystemValues;
-use super::unit::{Position, Symbol, Unit};
+use super::unit::{Above, Position, Symbol, Unit};
 use crate::report::{Outcome, Reported};
 use crate::syntax::{Element, Kind, Node, Place};
 
@@ -30,6 +30,10 @@ const MAX_DEPTH: usize = 200;
 
 /// Instances of one design.
 const MAX_INSTANCES: usize = 1_000_000;
+
+/// What a module with its own parameter values needs beside its arrays, in
+/// elements: it allows about 130,000 different ones in a design.
+const VARIANT_SIZE: usize = 64;
 
 /// How often the design is built again for `defparam`s that change which
 /// instances there are.
@@ -146,6 +150,8 @@ pub(crate) struct Tree<'s, 't> {
     outward: HashMap<Place, bool>,
     /// The `defparam`s that found their parameter.
     applied: HashSet<String>,
+    /// The uppermost instances.
+    tops: Vec<InstanceId>,
     /// Whether there are too many instances to go on.
     aborted: bool,
 }
@@ -155,12 +161,14 @@ pub(crate) fn elaborate<'t>(session: &Session<'t>, tops: &[Top<'t>]) -> Outcome<
     if session.aborted.get() {
         return Err(Reported);
     }
+    session.static_uses.borrow_mut().clear();
     let saved = session.saved();
     let mut defparams = Defparams::new();
     let mut tree = None;
     let mut grown = Ok(());
     for _ in 0..MAX_ROUNDS {
         session.restore(saved.clone());
+        session.elements.set(MAX_ELEMENTS);
         let mut next = Tree::new(session);
         grown = next.grow(tops, &defparams);
         if next.aborted || session.aborted.get() {
@@ -213,6 +221,7 @@ impl<'s, 't> Tree<'s, 't> {
             chosen_keys: HashMap::new(),
             outward: HashMap::new(),
             applied: HashSet::new(),
+            tops: Vec::new(),
             aborted: false,
         }
     }
@@ -296,7 +305,15 @@ impl<'s, 't> Tree<'s, 't> {
         let unit = if let Some(unit) = self.by_key.get(&key) {
             *unit
         } else {
+            let reserved = self.session.reserve(VARIANT_SIZE, pending.place);
+            if reserved.is_err() {
+                self.aborted = true;
+                return Err(Reported);
+            }
+            let above =
+                if self.looks_outward(module) { self.above(pending) } else { Rc::default() };
             let request = Request {
+                above,
                 node: module,
                 path: pending.path.clone(),
                 given,
@@ -330,7 +347,29 @@ impl<'s, 't> Tree<'s, 't> {
             chosen,
             place: pending.place,
         });
+        if pending.parent.is_none() {
+            self.tops.push(id);
+        }
         self.children(id, pending)
+    }
+
+    /// The parameters of the instances around a new one and of the uppermost
+    /// ones, by the names of their modules.
+    fn above(&self, pending: &Pending<'t>) -> Rc<Above<'t>> {
+        let mut result = Above::new();
+        let mut add = |slot: &Slot<'t>| {
+            let unit = &self.units[slot.unit];
+            let entry = result.entry(unit.module.name.to_string());
+            entry.or_insert_with(|| Rc::new(unit.parameters_by_name()));
+        };
+        let mut present = pending.parent;
+        while let Some(instance) = present {
+            let slot = &self.slots[instance.index()];
+            add(slot);
+            present = slot.parent;
+        }
+        self.tops.iter().for_each(|top| add(&self.slots[top.index()]));
+        Rc::new(result)
     }
 
     fn children(&self, id: InstanceId, pending: &Pending<'t>) -> Outcome<Vec<Pending<'t>>> {
@@ -443,10 +482,10 @@ impl<'s, 't> Tree<'s, 't> {
                 } else {
                     self.outer_path(slot, &defparam.path[0], &joined)
                 };
-                // One of several equal instances cannot change another one.
-                let border = slot.path.rfind(']').map_or("", |end| &slot.path[..=end]);
-                if !path.starts_with(border) {
-                    let message = "one of several instances cannot change the others";
+                let border = self.border(slot, &defparam.block);
+                if !path.starts_with(&border) {
+                    let message = "a `defparam` in a generate block or in an array of instances \
+                        cannot change what is outside of it";
                     self.session.error(defparam.node.place(), "misplaced", message);
                     continue;
                 }
@@ -462,6 +501,26 @@ impl<'s, 't> Tree<'s, 't> {
             }
         }
         result
+    }
+
+    /// How the paths begin that a `defparam` in a block of an instance can
+    /// change: with the innermost generate block or element of an array around.
+    fn border(&self, slot: &Slot<'t>, block: &str) -> String {
+        if !block.is_empty() {
+            return format!("{}.{block}", slot.path);
+        }
+        let mut present = Some(slot);
+        while let Some(slot) = present {
+            if slot.child.is_some_and(|(_, _)| slot.name.ends_with(']')) {
+                return format!("{}.", slot.path);
+            }
+            let own = slot.path.len() - slot.name.len();
+            if let Some(end) = slot.name.rfind('.') {
+                return slot.path[..=own + end].to_owned();
+            }
+            present = slot.parent.map(|parent| &self.slots[parent.index()]);
+        }
+        String::new()
     }
 
     fn within_paramset(&self, slot: &Slot<'t>) -> bool {
@@ -525,6 +584,10 @@ impl<'s, 't> Tree<'s, 't> {
         let units = world.map(|unit, _| unit.procedures());
         let world = rebuild(&world, units);
         unnamed_branches(session, &world);
+        static_uses(session, &world);
+        for slot in &world.slots {
+            session.reserve(world.units[slot.unit].module.nodes.len(), slot.place)?;
+        }
         let design = connect(session, &world, chosen);
         if session.has_errors() { Err(Reported) } else { Ok(design) }
     }
@@ -569,6 +632,18 @@ fn foreign_disciplines<'s, 't>(world: Rc<World<'s, 't>>) -> Rc<World<'s, 't>> {
     for ((instance, net), (discipline, place)) in changes {
         let slot = &mut slots[instance.index()];
         let mut unit = (*units[slot.unit]).clone();
+        let own = &unit.module.nets[net];
+        let natures = unit.session.natures();
+        if let Some(first) = own.discipline.filter(|own| !natures.compatible(*own, discipline)) {
+            let message = format!(
+                "the net `{}` has the discipline `{}`, which does not fit `{}`",
+                own.name, natures[first].name, natures[discipline].name
+            );
+            let error = Diagnostic::error("incompatible-disciplines", message);
+            let error = unit.session.at(error, place, "given another discipline here");
+            unit.session.push(unit.session.at(error, own.place, "declared here"));
+            continue;
+        }
         unit.module.nets[net].discipline = Some(discipline);
         for index in 0..unit.module.branches.len() {
             let branch = &unit.module.branches[index];
@@ -591,6 +666,45 @@ fn declarator_segments(node: Node<'_>) -> Vec<Segment<'_>> {
         _ => None,
     });
     leaves.map(|name| Segment { name, indices: Vec::new() }).collect()
+}
+
+/// Checks the parameters that were taken from modules outside the design: such
+/// a module may have become an instance with other values.
+fn static_uses(session: &Session<'_>, world: &World<'_, '_>) {
+    let mut uses: Vec<_> = session.static_uses.borrow().iter().copied().collect();
+    if uses.is_empty() {
+        return;
+    }
+    uses.sort_by_key(|(_, _, place)| (place.first, place.last));
+    let mut instances: HashMap<Place, usize> = HashMap::new();
+    for (index, slot) in world.slots.iter().enumerate() {
+        let first = instances.entry(slot.module.place()).or_insert(index);
+        if slot.parent.is_none() {
+            *first = index;
+        }
+    }
+    for (module, id, place) in uses {
+        let Some(index) = instances.get(&module) else { continue };
+        let slot = &world.slots[*index];
+        let name = &world.units[slot.unit].module.name;
+        if slot.parent.is_some() {
+            let message = format!("`{name}` is a module here and not one instance");
+            let help = format!("write the name of an instance, such as `{}`", slot.path);
+            session.error_help(place, "unknown-name", message, help);
+            continue;
+        }
+        let outside = session.statics.borrow().get(&module).cloned().flatten();
+        let value = outside.map(|module| module.parameters[id.index()].values.clone());
+        let parameter = &world.units[slot.unit].module.parameters[id.index()];
+        if value.is_some_and(|value| value != parameter.values) {
+            let message = format!(
+                "the changed value of `{name}.{}` is not known yet where this is calculated",
+                parameter.name
+            );
+            let help = format!("name `{name}` first among the uppermost modules");
+            session.error_help(place, "not-constant", message, help);
+        }
+    }
 }
 
 /// Checks that branches without a name exist where another module names them.

@@ -12,6 +12,9 @@ use super::unit::{Region, Unit};
 use crate::report::{Outcome, Reported};
 use crate::syntax::{Kind, Leaf, Node};
 
+/// Paramsets that can refer to each other in a row.
+const MAX_CHAIN: usize = 200;
+
 /// The result of choosing paramsets for an instance.
 pub(crate) struct Chosen<'s, 't> {
     pub module: Node<'t>,
@@ -74,17 +77,26 @@ fn base<'t>(session: &Session<'t>, paramset: Node<'t>) -> Outcome<Node<'t>> {
             return Err(session.error(name.place(), "recursive-module", message));
         }
         seen.push(present.place());
+        if seen.len() > MAX_CHAIN {
+            let message = format!("more than {MAX_CHAIN} paramsets refer to each other");
+            return Err(session.error(name.place(), "too-deep", message));
+        }
     }
 }
 
 /// Reads the declarations of a paramset for given values.
-fn declarations<'s, 't>(session: &'s Session<'t>, node: Node<'t>, wish: &Wish<'t>) -> Unit<'s, 't> {
+fn declarations<'s, 't>(
+    session: &'s Session<'t>,
+    node: Node<'t>,
+    wish: &Wish<'t>,
+    strict: bool,
+) -> Unit<'s, 't> {
     let mut unit = Unit::empty(session);
     unit.path.clone_from(&wish.path);
     unit.given.clone_from(&wish.given);
     unit.used = vec![false; wish.given.len()];
     unit.system = wish.system;
-    unit.instantiated = wish.instantiated;
+    unit.instantiated = strict;
     unit.refused = Some(Vec::new());
     unit.module.name = node.name().map_or("", Leaf::text).into();
     unit.module.place = node.place();
@@ -233,32 +245,14 @@ fn select<'s, 't>(
     candidates: &[Node<'t>],
     wish: &Wish<'t>,
 ) -> Outcome<(Node<'t>, Unit<'s, 't>)> {
-    let mut fitting = Vec::new();
-    let mut refusals = Vec::new();
-    for node in candidates {
-        let before = session.error_count();
-        let mut unit = declarations(session, *node, wish);
-        let module = base(session, *node)?;
-        let open = open_ports(wish.node, module);
-        let refused = unit.refused.take().unwrap_or_default();
-        if session.error_count() > before {
-            return Err(Reported);
-        }
-        let unknown =
-            unit.given.iter().zip(&unit.used).take(wish.explicit).find(|(_, used)| !**used);
-        let refusal = if let Some((given, _)) = unknown {
-            Refusal::Parameter(given.name.clone())
-        } else if !refused.is_empty() {
-            Refusal::Range(refused)
-        } else if let Some(open) = open {
-            fitting.push((rank(&unit, open), *node, unit));
-            continue;
-        } else {
-            Refusal::Ports
-        };
-        refusals.push((*node, unit, refusal));
+    let strict = wish.instantiated || candidates.len() > 1;
+    let (mut fitting, mut refusals) = compare(session, candidates, wish, strict)?;
+    if fitting.is_empty() && strict && !wish.instantiated {
+        // The values may be out of range as long as nobody uses them. Any
+        // paramset will do then to check the rest.
+        (fitting, refusals) = compare(session, candidates, wish, false)?;
+        fitting.truncate(1);
     }
-    fitting.sort_by_key(|(rank, ..)| *rank);
     if let [(best, ..), (next, ..), ..] = &fitting[..]
         && best == next
     {
@@ -306,9 +300,54 @@ fn select<'s, 't>(
     Err(session.push(error))
 }
 
+/// Paramsets that fit an instance with their order, the best first.
+type Fitting<'s, 't> = Vec<(Rank, Node<'t>, Unit<'s, 't>)>;
+
+/// Paramsets that do not fit.
+type Refused<'s, 't> = Vec<(Node<'t>, Unit<'s, 't>, Refusal)>;
+
+/// Tries paramsets for an instance. `strict` compares default values with
+/// their ranges as well.
+fn compare<'s, 't>(
+    session: &'s Session<'t>,
+    candidates: &[Node<'t>],
+    wish: &Wish<'t>,
+    strict: bool,
+) -> Outcome<(Fitting<'s, 't>, Refused<'s, 't>)> {
+    let mut fitting = Vec::new();
+    let mut refusals = Vec::new();
+    for node in candidates {
+        let before = session.error_count();
+        let mut unit = declarations(session, *node, wish, strict);
+        let module = base(session, *node)?;
+        let open = open_ports(wish.node, module);
+        let refused = unit.refused.take().unwrap_or_default();
+        if session.error_count() > before {
+            return Err(Reported);
+        }
+        let unknown =
+            unit.given.iter().zip(&unit.used).take(wish.explicit).find(|(_, used)| !**used);
+        let refusal = if let Some((given, _)) = unknown {
+            Refusal::Parameter(given.name.clone())
+        } else if !refused.is_empty() {
+            Refusal::Range(refused)
+        } else if let Some(open) = open {
+            fitting.push((rank(&unit, open), *node, unit));
+            continue;
+        } else {
+            Refusal::Ports
+        };
+        refusals.push((*node, unit, refusal));
+    }
+    fitting.sort_by_key(|(rank, ..)| *rank);
+    Ok((fitting, refusals))
+}
+
+type Rank = (usize, std::cmp::Reverse<usize>, usize);
+
 /// The order of preference: few parameters without a value, many ranges of
 /// `localparam`s, few open ports.
-fn rank(unit: &Unit<'_, '_>, open: usize) -> (usize, std::cmp::Reverse<usize>, usize) {
+fn rank(unit: &Unit<'_, '_>, open: usize) -> Rank {
     let parameters = &unit.module.parameters;
     let free = parameters.iter().filter(|parameter| !parameter.local && !parameter.given).count();
     let limited = parameters.iter().filter(|p| p.local && !p.ranges.is_empty()).count();

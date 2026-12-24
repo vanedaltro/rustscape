@@ -632,3 +632,148 @@ fn texts_can_go_on_in_the_next_line() {
     assert_eq!(codes, ["continued-text"]);
     assert_eq!(design.instances[0].module.parameters[0].values[0], Value::String("abc".into()));
 }
+
+#[test]
+fn arguments_take_the_type_of_the_function() {
+    let text = "
+module m;
+    parameter real quotient = outer(3);
+    parameter integer grand = fits(1);
+    analog function real divide;
+        inout x, y;
+        real x, y;
+        divide = x / y;
+    endfunction
+    analog function real outer;
+        input a;
+        integer a, k, l;
+        real unused;
+        begin
+            k = a;
+            l = 2;
+            outer = divide(k, l);
+        end
+    endfunction
+    analog function real store;
+        output to;
+        input start;
+        real to, start;
+        to = start;
+    endfunction
+    analog function integer fits;
+        input a;
+        integer a, k;
+        real unused;
+        begin
+            unused = store(k, 1e3);
+            fits = k;
+        end
+    endfunction
+endmodule";
+    let built = design(text, &["m"]);
+    // 3.0 / 2.0 and not the division of whole numbers
+    assert_eq!(values(module(&built, "m"), "quotient"), [Value::Real(1.5)]);
+    assert_eq!(values(module(&built, "m"), "grand"), [Value::Integer(1000)]);
+    let failed = errors(&text.replace("1e3", "1e12"), &["m"]);
+    assert!(failed.len() == 1 && failed[0].starts_with("invalid-value"), "{failed:?}");
+}
+
+#[test]
+fn texts_cannot_be_repeated_a_negative_number_of_times() {
+    let text = "module m; parameter integer n = 0; parameter string s = {n{\"ab\"}}; endmodule";
+    assert_eq!(values(module(&design(text, &["m"]), "m"), "s"), [Value::String("".into())]);
+    let failed = errors(&text.replace("n = 0", "n = -1"), &["m"]);
+    assert!(failed.len() == 1 && failed[0].starts_with("invalid-value"), "{failed:?}");
+}
+
+#[test]
+fn phases_of_an_analysis_have_their_own_variability() {
+    let built = design(
+        "module m; real x; analog x = analysis(\"ac\") + 2 * phase(1);
+analog function real phase; input a; real a; phase = analysis(\"ic\") * a; endfunction
+endmodule",
+        &["m"],
+    );
+    let body = &module(&built, "m").body;
+    let of = |wanted: fn(&ExpressionKind) -> bool| {
+        body.expressions.iter().find(|e| wanted(&e.kind)).unwrap().variability
+    };
+    assert_eq!(of(|kind| matches!(kind, ExpressionKind::Analysis(_))), Variability::Analysis);
+    assert_eq!(of(|kind| matches!(kind, ExpressionKind::Call(..))), Variability::Phase);
+}
+
+#[test]
+fn blocks_without_a_name_avoid_all_other_names() {
+    let built = design(
+        "
+module leaf; endmodule
+module m #(parameter integer genblk2 = 1) ();
+    if (1) begin leaf a (); end
+    if (1) begin leaf a (); end
+    if (1) begin : genblk1 leaf a (); end
+endmodule",
+        &["m"],
+    );
+    let paths: Vec<&str> = built.instances.iter().skip(1).map(|i| i.path.as_str()).collect();
+    assert_eq!(paths, ["m.genblk01.a", "m.genblk02.a", "m.genblk1.a"]);
+}
+
+#[test]
+fn every_missing_file_is_reported() {
+    let directory =
+        std::env::temp_dir().join(format!("rustscape-vams-missing-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let present = directory.join("present.va");
+    std::fs::write(&present, "`include \"missing.va\"\nmodule m; endmodule").unwrap();
+    let project = Project::new().file(directory.join("absent.va")).file(&present);
+    let codes: Vec<_> = project.parse().check().into_iter().filter_map(|e| e.code).collect();
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert_eq!(codes.len(), 2, "{codes:?}");
+    assert!(codes.iter().any(|code| &**code == "unreadable-file"));
+    assert!(codes.iter().any(|code| &**code == "unknown-file"));
+}
+
+#[test]
+fn names_of_modules_around_have_their_present_values() {
+    let text = "
+module leaf; parameter real x = 1; endmodule
+module middle;
+    parameter integer k = 2;
+    leaf #(.x(top.b)) a ();
+    leaf #(.x(middle.k)) b ();
+    if (top.b > 6) begin : more leaf c (); end
+endmodule
+module top; parameter real b = 3; middle #(.k(5)) m (); endmodule
+module other; leaf #(.x(top.b)) a (); endmodule";
+    let program = program(text);
+    let built = program.design(&["top", "other"], &[("b", vec![Value::Real(7.0)])]).unwrap();
+    assert_eq!(real(&built, "top.m.a", "x"), 7.0);
+    assert_eq!(real(&built, "top.m.b", "x"), 5.0);
+    assert_eq!(real(&built, "other.a", "x"), 7.0);
+    assert!(built.instance("top.m.more.c").is_some());
+    // Without `top` in the design, its default value counts.
+    let built = program.design(&["other"], &[]).unwrap();
+    assert_eq!(real(&built, "other.a", "x"), 3.0);
+    // Here the value of `top` is changed too late to be used.
+    let late = format!("{text}\nmodule change; defparam top.b = 7; endmodule");
+    let failed = errors(&late, &["other", "top", "change"]);
+    assert!(failed.len() == 1 && failed[0].starts_with("not-constant"), "{failed:?}");
+    assert_eq!(real(&design(&late, &["top", "other", "change"]), "other.a", "x"), 7.0);
+}
+
+#[test]
+fn checking_chooses_paramsets_by_their_ranges() {
+    let text = "
+module device; parameter real l = 1; endmodule
+paramset choice device; parameter real size = 5 from [0:1); .l = 10 + size; endparamset
+paramset choice device; parameter real size = 5 from [1:9); .l = 20 + size; endparamset
+module top; choice u (); endmodule";
+    assert_eq!(real(&design(text, &["top"]), "top.u", "l"), 25.0);
+    // The first one fits only outside of its range.
+    let messages = program(text).check();
+    assert!(messages.is_empty(), "{messages:?}");
+    // A value that only the user of `top` can give is no mistake of `top`.
+    let open = text.replace("size = 5", "size = 50");
+    assert_eq!(program(&open).check().len(), 0);
+    assert!(errors(&open, &["top"])[0].starts_with("no-paramset"));
+}

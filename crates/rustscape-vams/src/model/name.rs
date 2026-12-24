@@ -132,6 +132,10 @@ impl<'t> Unit<'_, 't> {
     fn resolve_outside(&mut self, root: bool, segments: &[Segment<'t>]) -> Outcome<Found<'t>> {
         let first = &segments[0];
         let name = first.name.text();
+        if self.declaring {
+            let message = "the declaration of a parameter cannot refer to another module";
+            return Err(self.error(first.name.place(), "misplaced", message));
+        }
         if let Some(position) = self.position.clone() {
             let mut above = (!root).then_some(position.instance);
             while let Some(instance) = above {
@@ -155,10 +159,21 @@ impl<'t> Unit<'_, 't> {
                 return self.next(Step { instance: Some(top), scope: 0 }, segments);
             }
         }
-        if let (Some(module), [_, last]) = (self.session.library.by_name.get(name), segments) {
-            let module = static_module(self.session, *module, first.name.place())?;
+        if let (Some(node), [_, last]) = (self.session.library.by_name.get(name), segments) {
+            let above = self.above.get(name).cloned();
+            let own = self.position.is_none() && *self.module.name == *name;
+            let is_static = above.is_none() && !own;
+            let module = match above {
+                _ if own => Rc::new(self.parameters_by_name()),
+                Some(module) => module,
+                None => static_module(self.session, *node, first.name.place())?,
+            };
             if let Some(id) = module.names.get(last.name.text()) {
                 let symbol = Symbol::Parameter(*id);
+                if is_static {
+                    let used = (node.place(), *id, first.name.place());
+                    self.session.static_uses.borrow_mut().insert(used);
+                }
                 let location = Location::Static(module);
                 return Ok(Found { symbol, location, scope: 0, last: last.clone() });
             }

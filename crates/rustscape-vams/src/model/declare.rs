@@ -126,7 +126,9 @@ impl<'t> Unit<'_, 't> {
         let common = Common { local: node.has("localparam"), ty, range, texts };
         for declarator in node.all(Kind::Declarator) {
             let Some(name) = declarator.name() else { continue };
+            let before = std::mem::replace(&mut self.declaring, true);
             let symbol = self.parameter(&common, declarator, name);
+            self.declaring = before;
             let symbol = symbol.map_or(Symbol::Failed, Symbol::Parameter);
             let _ = self.declare(name.text(), symbol, name.place());
         }
@@ -147,6 +149,7 @@ impl<'t> Unit<'_, 't> {
             }
             dimensions.push(self.dimension(range)?);
         }
+        self.session.reserve(sizes(&dimensions).iter().product(), name.place())?;
         if !dimensions.is_empty() && common.ty.is_none() {
             let message = format!("the array `{}` needs a type such as `real`", name.text());
             return Err(self.error(name.place(), "type-mismatch", message));
@@ -389,6 +392,7 @@ impl<'t> Unit<'_, 't> {
         let name = declarator.name().ok_or(Reported)?;
         let dimensions = self.dimensions(declarator)?;
         let length = dimensions.iter().map(|range| range.len()).product();
+        self.session.reserve(length, name.place())?;
         let initial = match declarator.expressions().next() {
             None => vec![Value::zero(ty); length],
             Some(value) if dimensions.is_empty() => vec![self.constant_as(value, ty)?],

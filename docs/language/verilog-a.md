@@ -56,9 +56,13 @@ Nothing is left out silently. These give an error:
 | `reg`, `always`, gates, tasks, `wait`, `connectrules` and the rest of the digital part | `needs-mixed-signal` | Release 0.7 |
 | Circuit primitives such as `vsine` without a module of that name | `not-available` | Release 0.6 |
 | Random numbers in parameters and paramsets | `not-available` | Later in 0.4 |
+| Contributions to branches of other instances | `invalid-target` | Missing so far |
+| Functions of other instances | `unknown-function` | Missing so far |
+| Start potentials for nets of other instances, arrays of events | `misplaced` | Missing so far |
+| A row of an array with several ranges as a value, as in `row = grid[1]` | `wrong-size` | Missing so far |
 | `config`, values such as `1:2:3`, arrays of buses, arrays of instances with two ranges, `$realtobits`, `$bitstoreal` | `unsupported` | Not planned |
 
-An operator with a memory, such as `ddt`, must run at every point of a simulation. It may only stand under a condition that cannot change while the simulation runs: one of parameters or `analysis(...)`. The same holds for indirect contributions.
+An operator with a memory, such as `ddt`, must run at every point of a simulation. It may only stand under a condition of parameters, `analysis(...)` and other things that stay the same during a simulation. An indirect contribution and an event need a condition that stays the same in all parts of an analysis as well, so `analysis("ic")`, `analysis("nodeset")` and `analysis("static")` are not possible there.
 
 ## Details worth knowing
 
@@ -83,5 +87,9 @@ An operator with a memory, such as `ddt`, must run at every point of a simulatio
 | Instances of a design | 1,000,000 |
 | Generate blocks of a module | 65,536 |
 | Elements of an array or bus | 1,048,576 |
+| Elements of all arrays, buses and lists of a design together. Each use of a whole array counts, and each module with parameter values of its own counts as 64 | 8,388,608 |
+| Characters of a text in a constant | 1,048,576 |
+| Functions that call each other in a row | 200 |
+| Paramsets that refer to each other in a row | 200 |
 
 All messages are explained in the [list of messages](diagnostics.md#verilog-a).

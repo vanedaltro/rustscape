@@ -59,6 +59,8 @@ pub(crate) struct Defparam<'t> {
     pub own: bool,
     /// The parts of the path with their indices.
     pub path: Vec<String>,
+    /// The names of the generate blocks around it, each followed by a point.
+    pub block: String,
     pub given: Given,
     pub node: Node<'t>,
 }
@@ -375,7 +377,8 @@ impl<'t> Unit<'_, 't> {
         };
         let given = self.given_expression("", value)?;
         let given = Given { place: node.place(), ..given };
-        self.defparams.push(Defparam { own, path, given, node });
+        let block = self.scopes[self.scope].prefix.clone();
+        self.defparams.push(Defparam { own, path, block, given, node });
         Ok(())
     }
 
@@ -431,7 +434,7 @@ impl<'t> Unit<'_, 't> {
         if size > 1 << 20 {
             return Err(self.error(place, "too-large", "the list has too many elements"));
         }
-        Ok(())
+        self.session.reserve(size, place)
     }
 
     /// How often `{count{...}}` repeats its values.

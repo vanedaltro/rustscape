@@ -20,7 +20,7 @@ module ladder(bus);
     genvar i, j;
     for (i = 0; i < n - 1; i = i + 1) begin : step
         electrical mid;
-        parameter real scale = i + 1;
+        localparam real scale = i + 1;
         resistor #(.r(100 * scale)) a (bus[i], mid);
         resistor #(100, 0.1) b (.p(mid), .n(bus[i + 1]));
         analog I(mid) <+ 1n * V(mid);

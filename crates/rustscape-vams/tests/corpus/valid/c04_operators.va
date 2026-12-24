@@ -23,6 +23,8 @@ module operators(p, n, y);
         if (fast) V(y) <+ ddt(V(p));
         else V(y) <+ transition(d);
         if (analysis("ac", "noise")) V(y) <+ ddt(V(n));
+        if (analysis("ic")) V(y) <+ 1;
+        else V(y) <+ idt(V(n), 0) + state(1);
         case (fast)
             0: a = ddt(V(p));
             1, 2: a = idt(V(p));
@@ -38,4 +40,9 @@ module operators(p, n, y);
             + noise_table_log(den[0:1]);
         I(n) <+ ddx(V(p, n) * V(p), V(p)) + ddx(I(p, n) * 2, I(p, n));
     end
+    analog function real state;
+        input a;
+        real a;
+        state = analysis("static") ? a : 0;
+    endfunction
 endmodule

@@ -44,6 +44,49 @@ module top;
     if (V(a) > 1) part y (a, b); //~ not-constant
     analog V(a) <+ never_there.x; //~ unknown-name
 endmodule
+module blocks;
+    electrical a, b;
+    genvar i;
+    part outside (a, b);
+    if (1) begin : first
+        part inside (a, b);
+        parameter real own = 1; //~ misplaced
+        defparam inside.r = 2;
+        defparam outside.r = 2; //~ misplaced
+        meddler m ();
+    end
+    if (0) begin : first electrical c; end //~ duplicate-name
+    if (0) begin : a electrical c; end //~ duplicate-name
+    if (0) begin : second electrical c; end
+    else begin : second electrical d; end
+    for (i = 0; i < 2; i = i + 1) begin : loop
+        part inside (a, b);
+        defparam loop[1 - i].inside.r = 2; //~ misplaced
+    end
+endmodule
+module meddler;
+    defparam blocks.outside.r = 3; //~ misplaced
+endmodule
+module inner;
+    electrical own;
+    wire free;
+endmodule
+module renames;
+    inner i ();
+    voltage i.own;
+    thermal i.free;
+    inner j ();
+    thermal j.own; //~ incompatible-disciplines
+endmodule
 module lonely(p); //~ no-direction
     electrical p;
+endmodule
+module others;
+    localparam real given = lonely_values.r; //~ misplaced
+    part #(.r(lonely_values.r)) fine ();
+    part #(.r(renames.r)) lost (); //~ unknown-name
+    part #(.r(part.r)) which (); //~ unknown-name
+endmodule
+module lonely_values;
+    parameter real r = 3;
 endmodule

@@ -47,6 +47,8 @@ module statements(p, n);
             default: x = 2; //~ duplicate-value
         endcase
         if (i > 1) V(out) : V(out) == 1; //~ misplaced-contribution
+        if (analysis("ic")) V(out) : V(out) == 1; //~ misplaced-contribution
+        if (analysis("nodeset")) @(cross(V(p))) x = 1; //~ misplaced
     end
 endmodule
 module two_kinds(p, n);
