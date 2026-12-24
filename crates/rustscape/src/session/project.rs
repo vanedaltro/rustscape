@@ -250,6 +250,16 @@ impl Model {
         own.map(|own| Channel::new(&own.name, &own.unit)).collect()
     }
 
+    /// The names of the declared outputs of the component, in alphabetical order.
+    /// A model that was built in Rust declares none.
+    #[must_use]
+    pub fn outputs(&self) -> Vec<String> {
+        let Some(files) = &self.source.files else { return Vec::new() };
+        let given = self.source.given.iter();
+        let given: Vec<(&str, &str)> = given.map(|(name, value)| (&**name, &**value)).collect();
+        files.outputs(self.name(), &given)
+    }
+
     /// The equations.
     #[must_use]
     pub fn equations(&self) -> &crate::Model {

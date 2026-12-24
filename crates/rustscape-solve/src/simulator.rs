@@ -1,6 +1,8 @@
 //! One run of a model.
 
 mod accelerate;
+mod crossings;
+mod exchange;
 mod monitor;
 mod sensitivity;
 
@@ -32,6 +34,7 @@ use crate::trace::{Sampling, Trace};
 use crate::trim::{Trimming, states_behind};
 
 use accelerate::Boost;
+pub use exchange::{EventOutcome, Exchange, Layout, SavedExchange};
 use monitor::Monitor;
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
@@ -206,6 +209,8 @@ pub struct Simulator {
     /// What went wrong in the host program.
     pub(crate) faults: Arc<Faults>,
     names: HashMap<String, SymbolId>,
+    /// Initial values that were given instead of those of the model, by symbol.
+    given_starts: HashMap<SymbolId, f64>,
     pub(crate) signals: Signals,
     monitor: Monitor,
     pub(crate) shapes: Shapes,
@@ -317,6 +322,7 @@ impl Simulator {
             host: None,
             faults: Arc::default(),
             names,
+            given_starts: HashMap::new(),
             plans: Vec::new(),
             state,
             cancel: Cancel::default(),
@@ -397,6 +403,41 @@ impl Simulator {
         let time = self.state.time;
         let changed = self.given_mut(name)?.grow(value, rate, time);
         self.state.disturbed |= changed;
+        Ok(())
+    }
+
+    /// Uses another initial value, in SI units, for a variable that has one. Its
+    /// priority stays. It counts from the next start on.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the variable has no initial value or the number is not finite.
+    pub fn set_initial(&mut self, name: &str, value: f64) -> Result<(), Diagnostic> {
+        finite(name, value)?;
+        let symbol = self.symbol_named(name).filter(|symbol| {
+            let targets = &self.model.runtime().targets;
+            targets.iter().any(|target| target.symbol == *symbol)
+        });
+        let Some(symbol) = symbol else {
+            let text = format!("`{name}` has no initial value that could be replaced");
+            return Err(Diagnostic::error("unknown-name", text));
+        };
+        self.given_starts.insert(symbol, value);
+        Ok(())
+    }
+
+    /// Lets a run that has not started begin at a time other than zero, in
+    /// seconds.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the run has started or the time is not finite.
+    pub fn begin_at(&mut self, time: f64) -> Result<(), Diagnostic> {
+        finite("the time of the start", time)?;
+        if self.state.started {
+            return Err(Diagnostic::error("invalid-request", "the run has started already"));
+        }
+        self.state.time = time;
         Ok(())
     }
 
@@ -755,7 +796,7 @@ impl Simulator {
         let values = self.evaluate_base(&roots);
         let wish = |(target, value): (&rustscape_compile::Target, f64)| Wish {
             symbol: target.symbol,
-            value,
+            value: self.given_starts.get(&target.symbol).copied().unwrap_or(value),
             priority: target.priority,
             from_model: true,
         };

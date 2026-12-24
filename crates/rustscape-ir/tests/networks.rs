@@ -404,6 +404,27 @@ fn round_trip(model: &Model) {
     assert_eq!(back.dump(), model.dump());
 }
 
+/// JSON has no infinity, so a missing limit must be stored in another way.
+#[test]
+fn bounds_with_one_side_survive_serialisation() {
+    let library = &mut Library::new();
+    let id = add(library, "Bounded", |c| {
+        for (name, low, high) in [("low", 0.0, f64::INFINITY), ("high", f64::NEG_INFINITY, 3.0)] {
+            let x = c.variable(name, "m")?;
+            c.bounds(&x, low, high)?;
+            c.equation(&x, Expr::quantity(1.0, "m"))?;
+        }
+        let free = c.variable("free", "m")?;
+        c.equation(&free, Expr::quantity(1.0, "m"))
+    })
+    .unwrap();
+    let model = library.flatten(id).unwrap();
+    let bounds: Vec<_> = model.variables.iter().map(|variable| variable.bounds).collect();
+    let expected = [Some((0.0, f64::INFINITY)), Some((f64::NEG_INFINITY, 3.0)), None];
+    assert_eq!(bounds, expected);
+    round_trip(&model);
+}
+
 #[test]
 fn hybrid_behaviour_survives_serialisation() {
     let library = &mut Library::new();

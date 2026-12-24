@@ -524,6 +524,10 @@ impl System {
         self.analysis.index.has_constraints()
     }
 
+    pub(crate) fn constraint_slopes_vary(&self) -> bool {
+        self.analysis.index.slopes_vary(&self.analysis.graph)
+    }
+
     /// Copies expressions from the graph of the compiled model to a copy of
     /// the graph of this system, in terms of its states and unknowns.
     #[must_use]

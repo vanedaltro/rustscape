@@ -1,6 +1,6 @@
 //! Compiling a model and choosing among its modes.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rustscape_ir::{BinaryOp, Diagnostic, Equation, ExprId, Graph, Model, Op, UnaryOp};
@@ -364,6 +364,12 @@ impl CompiledModel {
             own.or(equation.source)
         };
         base.equations.iter().enumerate().map(source).collect()
+    }
+
+    /// The chart whose active mode a condition asks for.
+    pub(crate) fn chart_of_conditions(&self) -> HashMap<ExprId, usize> {
+        let charts = self.base.chart_conditions.iter().enumerate();
+        charts.flat_map(|(chart, list)| list.iter().map(move |id| (*id, chart))).collect()
     }
 
     fn analyse(&self, mode: &Mode) -> Outcome {

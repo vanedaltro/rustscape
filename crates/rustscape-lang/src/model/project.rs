@@ -173,6 +173,20 @@ impl Project {
             }
         })
     }
+
+    /// The names of the declared outputs of a component, in alphabetical order.
+    /// In its model, the variables with these names hold their values. A
+    /// component that cannot be built has none.
+    #[must_use]
+    pub fn outputs(&self, name: &str, overrides: &[(&str, &str)]) -> Vec<String> {
+        let index = self.index();
+        with_stack(|| {
+            let mut session = Session::new(index);
+            let Ok(file) = find(&mut session, name) else { return Vec::new() };
+            let given = session.overrides(file, overrides).unwrap_or_default();
+            super::elaborate::outputs(&mut session, file, &given).into_keys().collect()
+        })
+    }
 }
 
 fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> Outcome<Model> {

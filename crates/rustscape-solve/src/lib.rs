@@ -33,7 +33,10 @@ pub use count::{EventSource, RunStatistics};
 pub use host::{HostFunctions, InputFunction, TimeFunction};
 pub use inspect::Moment;
 pub use interrupt::{interruptible, is_interrupted, is_interruptible};
-pub use simulator::{Cancel, Method, Progress, Receive, Settings, Simulator, Snapshot};
+pub use simulator::{
+    Cancel, EventOutcome, Exchange, Layout, Method, Progress, Receive, SavedExchange, Settings,
+    Simulator, Snapshot,
+};
 pub use start::{OperatingPoint, Start};
 pub use tally::{Sample, Tally};
 pub use trace::{ModeChange, Sampling, Trace};
