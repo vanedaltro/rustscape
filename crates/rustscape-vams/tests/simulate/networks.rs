@@ -152,6 +152,28 @@ end endmodule";
 }
 
 #[test]
+fn a_branch_measures_either_its_potential_or_its_flow() {
+    let circuit = |body: &str| {
+        format!(
+            "module top; electrical a, b, gnd; ground gnd; (* desc = \"\" *) real x;
+               analog begin V(a, gnd) <+ 1; I(b, gnd) <+ V(b, gnd); {body} end endmodule"
+        )
+    };
+    let found = errors(&circuit("x = V(a, b) + I(a, b);"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code.as_deref(), Some("wrong-access"));
+    assert!(found[0].message.contains("`a,b`"), "{}", found[0].message);
+    // One of them is a probe, and with a contribution both can be read.
+    for (body, x) in [
+        ("x = I(a, b);", 1.0),
+        ("x = V(a, b);", 1.0),
+        ("I(a, b) <+ V(a, b); x = V(a, b) + I(a, b);", 1.0),
+    ] {
+        close(&started(&circuit(body)), "x", x, 1e-9);
+    }
+}
+
+#[test]
 fn nodes_without_a_connection_are_reported() {
     let model = model(
         "module top; electrical a, b, gnd; ground gnd; analog V(a, gnd) <+ V(b, gnd); endmodule",

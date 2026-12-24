@@ -117,7 +117,7 @@ impl<'a> Lowering<'a> {
                     offset.as_ref(),
                 );
                 let made = self.built(place, made)?;
-                self.typical(&made, at(4), place)?;
+                self.typical(&made, at(4).and_then(Num::known), None, place)?;
                 made
             }
             A::AbsDelay => {
@@ -180,11 +180,19 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    /// Gives a hidden variable a typical size by its tolerance.
-    fn typical(&mut self, variable: &Expr, tolerance: Option<Num>, place: Place) -> Outcome {
-        let tolerance = tolerance.and_then(Num::known).unwrap_or(TOLERANCE);
-        if tolerance > 0.0 && tolerance.is_finite() {
-            let made = self.c.nominal(variable, tolerance * TYPICAL);
+    /// Gives a hidden variable a typical size by its tolerance, or else the one
+    /// that follows from its parts.
+    fn typical(
+        &mut self,
+        variable: &Expr,
+        tolerance: Option<f64>,
+        size: Option<f64>,
+        place: Place,
+    ) -> Outcome {
+        let size = tolerance.map(|tolerance| tolerance * TYPICAL).or(size);
+        let size = size.unwrap_or(TOLERANCE * TYPICAL);
+        if size > 0.0 && size.is_finite() {
+            let made = self.c.nominal(variable, size);
             self.built(place, made)?;
         }
         Ok(())
@@ -193,19 +201,24 @@ impl<'a> Lowering<'a> {
     /// `ddt`
     fn rate(&mut self, input: Num, tolerance: Option<Num>, place: Place) -> Outcome<Num> {
         let Num::Id(id) = input else { return Ok(Num::Known(0.0)) };
-        if let Some(terms) = self.linear(id) {
-            let mut sum = Num::Known(0.0);
-            for (atom, factor) in terms {
-                let rate = Num::Id(self.c.graph_mut().derivative(atom));
-                let term = self.multiply(Num::Known(factor), rate);
-                sum = self.add(sum, term);
+        let terms = self.linear(id);
+        match terms.as_deref() {
+            Some([]) => return Ok(Num::Known(0.0)),
+            Some([(atom, factor)]) => {
+                let rate = Num::Id(self.c.graph_mut().derivative(*atom));
+                return Ok(self.multiply(Num::Known(*factor), rate));
             }
-            return Ok(sum);
+            _ => {}
         }
+        // A sum is a quantity of its own, such as the charge between two nodes.
+        // It stays the same when the potentials of both jump, which the sum of
+        // the derivatives would not say.
         let name = self.fresh("ddt");
         let made = self.c.variable(&name, "1");
         let store = self.built(place, made)?;
-        self.typical(&store, tolerance, place)?;
+        let size = |(atom, factor): &(ExprId, f64)| Some(self.sizes.get(atom)? * factor.abs());
+        let size = terms.and_then(|terms| terms.iter().map(size).sum::<Option<f64>>());
+        self.typical(&store, tolerance.and_then(Num::known), size, place)?;
         let input = self.calm_expr(input);
         let made = self.c.equation(&store, &input);
         self.built(place, made)?;
@@ -273,7 +286,7 @@ impl<'a> Lowering<'a> {
         let start = start.map(|start| self.plain_seconds(start));
         let made = self.c.integral(&name, &input, start.as_ref(), reset.as_ref());
         let made = self.built(place, made)?;
-        self.typical(&made, tolerance, place)?;
+        self.typical(&made, tolerance.and_then(Num::known), None, place)?;
         Ok(Num::Id(self.kept(&made)))
     }
 

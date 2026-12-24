@@ -80,6 +80,7 @@ Nothing is left out silently. These give an error:
 | Files: `$fopen`, `$fstrobe` and the like. `$table_model` and `noise_table` read their data. `$sscanf` | `unsupported` | Not planned |
 | `$analog_node_alias`, `$analog_port_alias` | `unsupported` | Not planned |
 | `$monitor` in the statement of an event, `->` outside of events | `unsupported` | Not planned |
+| `disable` in the statement of an event for a block around the event | `misplaced` | Not planned |
 | The flow of a port that shares its net with another port of the instance | `unsupported` | Not planned |
 | Texts that are put together or ordered, coefficients of filters, data of tables and seeds without a variable, if they depend on the simulation | `not-constant` | Not planned |
 | `config`, values such as `1:2:3`, arrays of buses, arrays of instances with two ranges, `$realtobits`, `$bitstoreal` | `unsupported` | Not planned |
@@ -93,7 +94,9 @@ The statements run once with symbols for what only the simulation knows. Both si
 - A variable keeps its value from one solution to the next if the program can read it before it is assigned. During the search for one solution it does not change.
 - A condition on a voltage or current holds for each trial solution, as compact models expect. One on the time or on what events assign is an event: the solver finds its moment. Use `cross` or `above` for the exact moment of a voltage.
 - `transition`, `absdelay` and `slew` find the moment at which their input jumps, also if it depends on a voltage.
-- A branch that is only read is a short circuit if its flow is read, and changes nothing otherwise. The kind of the last contribution decides whether a branch is a source of potential or flow.
+- A branch that is only read is a short circuit if its flow is read, and changes nothing otherwise. Reading both its flow and its potential is an error. The kind of the last contribution decides whether a branch is a source of potential or flow.
+- A potential that jumps, such as one that an event assigns, moves charge at once if there are only capacitors in its way. Turn on the setting `conserve_impulses` of the solver, or `--conserve-impulses` of the command line, so that they share the charge as they should. Without it their potentials after the jump only satisfy the equations.
+- A capacitor directly at a source of potential needs its derivative in time, which `transition`, `absdelay` and `slew` do not have. The run then ends with an error. Put a small resistance in series.
 - `V(a, b) <+ 0` that always holds joins both nets, so a series resistance of zero costs nothing.
 - An index outside its array, a division of whole numbers by zero and a number that does not fit into 32 bits end the run with an error, which names the line.
 - Random numbers are the same in each run. A call without a variable for the seed has a sequence of its own.

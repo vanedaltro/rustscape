@@ -648,6 +648,7 @@ impl<'t> Unit<'_, 't> {
             }
         }
         let context = self.region(Region::Event);
+        self.event_blocks = self.blocks;
         let statements = self.with(context, |unit| unit.list(body_after(node, events)))?;
         result?;
         list.push(Statement { kind: S::Event(checked, statements), place });
@@ -709,6 +710,12 @@ impl<'t> Unit<'_, 't> {
         let symbol = found.and_then(|part| self.lookup(part.name.text()));
         let mut around = Some(self.scope);
         if let Some((Symbol::Block(block, Some(id)), _)) = symbol {
+            if self.context.region == Region::Event && id.0 < self.event_blocks {
+                let message = format!("the event cannot leave the block `{}`", name.text());
+                let help = "the statements after the event also run without it; let it assign \
+                    a variable and use that in a condition";
+                return Err(self.error_help(name.place(), "misplaced", message, help));
+            }
             while let Some(scope) = around {
                 if scope == block {
                     list.push(Statement { kind: S::Disable(id), place: node.place() });

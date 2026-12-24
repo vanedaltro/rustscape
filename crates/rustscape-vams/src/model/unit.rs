@@ -173,6 +173,8 @@ pub(crate) struct Unit<'s, 't> {
     /// Names that are declared further below.
     pub later: HashMap<&'t str, Place>,
     pub blocks: u32,
+    /// The first block that could be within the present event.
+    pub event_blocks: u32,
     /// The variable for the value of the present function.
     pub result: Option<(VariableId, Type)>,
     /// In a paramset: the variables of the module, and whether each is no
@@ -243,6 +245,7 @@ impl<'s, 't> Unit<'s, 't> {
             analog: Vec::new(),
             later: HashMap::new(),
             blocks: 0,
+            event_blocks: 0,
             result: None,
             foreign: HashMap::new(),
             running: false,

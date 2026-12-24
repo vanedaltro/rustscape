@@ -236,6 +236,6 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `unsupported` | The language has this, but rustscape does not |
 | `unterminated` | A text or comment never ends |
 | `unused-override` | A `defparam` names no parameter |
-| `wrong-access` | A potential or flow is needed, or does not belong to these nets |
+| `wrong-access` | A potential or flow is needed, or does not belong to these nets, or both are read of a branch without a contribution |
 | `wrong-arguments` | A call has too many, too few or unsuitable arguments |
 | `wrong-size` | Lists, arrays or buses do not have the same size |

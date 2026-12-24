@@ -7,7 +7,7 @@ use rustscape_ir::BinaryOp;
 
 use super::Lowering;
 use super::frame::Frame;
-use super::number::{Num, Truth, WHOLE};
+use super::number::{Num, Truth};
 use super::statement::Leave;
 use crate::model::{
     BinaryOperator as B, CallArgument, Expression, ExpressionId, ExpressionKind as K, FunctionId,
@@ -223,6 +223,7 @@ impl<'a> Lowering<'a> {
         if result.len().saturating_mul(count) > LONGEST_TEXT {
             return Err(self.error(place, "too-large", "the text is too long"));
         }
+        self.spend(text_steps(result.len() * count), place)?;
         Ok(Num::Known(self.texts.code(&result.repeat(count))))
     }
 
@@ -230,9 +231,7 @@ impl<'a> Lowering<'a> {
         if (from, to) != (Type::Real, Type::Integer) {
             return value;
         }
-        let size = self.unary(rustscape_ir::UnaryOp::Abs, value);
-        let fits = self.compare(BinaryOp::Less, size, Num::Known(-WHOLE.0));
-        self.demand(fits, "a number does not fit into a whole number of 32 bits", place);
+        self.demand_whole(value, 0.5, place);
         self.round(value)
     }
 
@@ -415,6 +414,11 @@ impl<'a> Lowering<'a> {
         let list = Rc::clone(&frame.env[slot]);
         Ok(self.pick(&list, &elements))
     }
+}
+
+/// The steps that stand for a text, since every one is kept.
+pub(super) const fn text_steps(length: usize) -> u64 {
+    1 + length as u64 / 16
 }
 
 /// A number of repetitions.

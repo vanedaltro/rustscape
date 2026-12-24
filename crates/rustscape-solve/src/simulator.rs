@@ -80,9 +80,10 @@ pub struct Settings {
     pub event_tolerance: f64,
     /// How many events may follow each other without any time passing.
     pub micro_step_limit: usize,
-    /// When a change of mode forces states to jump, choose their new values
-    /// such that impulses are balanced. Momentum and charge are then conserved.
-    /// Otherwise the new values only satisfy the equations.
+    /// When a change of mode or a jump of an input forces states to jump,
+    /// choose their new values such that impulses are balanced. Momentum and
+    /// charge are then conserved. Otherwise the new values only satisfy the
+    /// equations.
     pub conserve_impulses: bool,
 }
 
@@ -1563,7 +1564,7 @@ impl Simulator {
     }
 
     /// Moves the states onto the constraints between them.
-    fn project(&mut self, index: usize) -> Outcome<()> {
+    pub(crate) fn project(&mut self, index: usize) -> Outcome<()> {
         let mut values = std::mem::take(&mut self.state.values);
         let (plan, factors) = &mut self.plans[index];
         let context = context(&self.state, self.host.as_ref(), self.state.time);

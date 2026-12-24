@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 
 use crate::model::{
-    Argument, Body, CallArgument, Event, ExpressionId, ExpressionKind as K, Module, Statement,
-    StatementKind as S, Target,
+    Access, Argument, Body, CallArgument, Event, ExpressionId, ExpressionKind as K, Module,
+    Statement, StatementKind as S, Target,
 };
 
 /// What the statements of a module use.
@@ -19,6 +19,8 @@ pub(super) struct Survey {
     pub contributed: HashSet<usize>,
     /// Branches whose flow is read.
     pub flows: HashSet<usize>,
+    /// Branches whose potential is read.
+    pub potentials: HashSet<usize>,
 }
 
 #[derive(Default)]
@@ -171,6 +173,11 @@ impl Walk {
         self.uses(arguments);
     }
 
+    fn probe(&mut self, access: Access) {
+        let read = if access.flow { &mut self.survey.flows } else { &mut self.survey.potentials };
+        read.insert(access.branch.index());
+    }
+
     /// What arguments use besides their expressions.
     fn uses(&mut self, arguments: &[Argument]) {
         for argument in arguments {
@@ -182,9 +189,7 @@ impl Walk {
                 Argument::Array(crate::model::ArrayId::Variable(id)) => {
                     self.read.insert(id.index());
                 }
-                Argument::Access(access) if access.flow => {
-                    self.survey.flows.insert(access.branch.index());
-                }
+                Argument::Access(access) => self.probe(*access),
                 _ => {}
             }
         }
@@ -199,9 +204,7 @@ impl Walk {
                 K::Variable(id) | K::VariableElement(id, _) => {
                     self.read.insert(id.index());
                 }
-                K::Probe(access) | K::Derivative(_, access) if access.flow => {
-                    self.survey.flows.insert(access.branch.index());
-                }
+                K::Probe(access) | K::Derivative(_, access) => self.probe(*access),
                 K::Operator(_, arguments)
                 | K::Noise(_, arguments)
                 | K::Stimulus(arguments)

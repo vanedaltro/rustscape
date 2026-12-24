@@ -7,6 +7,7 @@ use rustscape_ir::{BinaryOp, Expr, ExprId, ExprKind, Message, Part, Trigger};
 use rustscape_units::Unit;
 
 use super::event::{Assigned, Reaction};
+use super::expression::text_steps;
 use super::frame::{Env, Frame};
 use super::number::{Num, Truth};
 use super::statement::Leave;
@@ -258,7 +259,7 @@ impl<'a> Lowering<'a> {
         self.built(place, made)?;
         for (case, own) in messages.into_iter().enumerate() {
             for message in own {
-                let message = self.with_texts(message);
+                let message = self.with_texts(message, places[case])?;
                 let made = self.c.say(case, &message);
                 self.built(places[case], made)?;
             }
@@ -268,16 +269,20 @@ impl<'a> Lowering<'a> {
 
     /// Fills in the texts among which a message chooses. Only now all of them
     /// are known.
-    fn with_texts(&self, mut message: Message<Expr>) -> Message<Expr> {
+    fn with_texts(&mut self, mut message: Message<Expr>, place: Place) -> Outcome<Message<Expr>> {
         for part in &mut message.parts {
             if let Part::Choice(_, texts) = part {
                 // The first one tells how it is padded.
                 let format = texts.first().map(|text| super::message::padding(text));
                 let format = format.unwrap_or_default();
+                let size =
+                    |text: &std::sync::Arc<str>| 4 * text_steps(text.len().max(format.width));
+                let steps = self.texts.list.iter().map(size).sum();
+                self.spend(steps, place)?;
                 *texts = self.texts.list.iter().map(|text| format.pad(text)).collect();
             }
         }
-        message
+        Ok(message)
     }
 
     // --- Conditions

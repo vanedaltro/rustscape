@@ -394,3 +394,42 @@ fn a_pause_returns_and_the_run_goes_on() {
     run.advance(3.5e-3).unwrap();
     close(&run, "n", 3.0, 0.0);
 }
+
+#[test]
+fn a_condition_as_a_number_equals_only_zero_or_one() {
+    let run = started(
+        "module top; electrical a, gnd; ground gnd; (* desc = \"\" *) integer half, other, one, zero;
+           analog begin
+             V(a, gnd) <+ 1;
+             half = (V(a) > 5) == 0.5;
+             other = (V(a) > 5) != 0.5;
+             one = (V(a) > 0) == 1;
+             zero = (V(a) > 5) == 0;
+           end
+         endmodule",
+    );
+    for (name, value) in [("half", 0.0), ("other", 1.0), ("one", 1.0), ("zero", 1.0)] {
+        close(&run, name, value, 0.0);
+    }
+}
+
+#[test]
+fn the_smallest_whole_number_can_be_reached() {
+    let program = |value: &str| {
+        format!(
+            "module top; electrical a, gnd; ground gnd; (* desc = \"\" *) integer n, m;
+               analog begin V(a, gnd) <+ 1; n = V(a) * {value}; m = $rtoi(V(a) * {value}); end
+             endmodule"
+        )
+    };
+    let mut run = started(&program("(-2147483648.0)"));
+    run.advance(1e-3).unwrap();
+    close(&run, "n", -2_147_483_648.0, 0.0);
+    close(&run, "m", -2_147_483_648.0, 0.0);
+    let mut run = started(&program("2147483647.25"));
+    run.advance(1e-3).unwrap();
+    close(&run, "n", 2_147_483_647.0, 0.0);
+    close(&run, "m", 2_147_483_647.0, 0.0);
+    let error = started(&program("2147483648.0")).advance(1e-3).unwrap_err();
+    assert!(error[0].message.contains("32 bits"), "{error:?}");
+}

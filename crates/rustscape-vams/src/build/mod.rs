@@ -42,6 +42,10 @@ use survey::Survey;
 /// thousand for each instance.
 const MOST_WORK: u64 = 10_000_000;
 
+/// The steps that stand for a message or event, which need more memory than
+/// others.
+const MESSAGE_STEPS: u64 = 32;
+
 /// Entries that the graph of one model may have.
 const MOST_ENTRIES: usize = 2_000_000;
 
@@ -140,6 +144,8 @@ struct Lowering<'a> {
     /// For numbers that are one while a condition holds, the condition.
     conditions: HashMap<ExprId, ExprId>,
     ranges: HashMap<ExprId, (f64, f64)>,
+    /// How large potentials and flows typically are.
+    sizes: HashMap<ExprId, f64>,
     /// Variables that change only at events.
     still: HashSet<VariableId>,
     /// Those that tell which analysis runs.
@@ -337,6 +343,7 @@ impl<'a> Lowering<'a> {
             path: Vec::new(),
             conditions: HashMap::new(),
             ranges: HashMap::new(),
+            sizes: HashMap::new(),
             still: HashSet::new(),
             phases: HashSet::new(),
             moving: Vec::new(),
@@ -627,6 +634,7 @@ impl<'a> Lowering<'a> {
 
     /// Writes a message at the present event or after each solution.
     fn say(&mut self, message: Message<Expr>) {
+        self.work += MESSAGE_STEPS;
         match &mut self.own.reaction {
             Some(reaction) => reaction.messages.push(message),
             None => self.own.messages.push(message),

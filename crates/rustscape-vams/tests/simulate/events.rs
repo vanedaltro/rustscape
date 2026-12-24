@@ -1,6 +1,6 @@
 //! Events, and variables that keep their values.
 
-use super::{close, started};
+use super::{close, errors, started};
 
 #[test]
 fn a_rising_crossing_happens_once_in_each_period() {
@@ -149,4 +149,56 @@ fn either_of_two_events() {
     );
     run.advance(3e-3).unwrap();
     close(&run, "n", 6.0, 0.0);
+}
+
+#[test]
+fn a_value_of_the_start_does_not_reach_what_ran_before_it() {
+    let mut run = started(
+        "module top; (* desc = \"\" *) real y; real x;
+           analog begin y = x; @(initial_step) x = 5; end
+         endmodule",
+    );
+    run.advance(1e-3).unwrap();
+    close(&run, "y", 5.0, 0.0);
+}
+
+#[test]
+fn a_disabled_crossing_does_nothing() {
+    // The sine rises through zero at 1, 2 and 3 ms and falls at 0.5, 1.5, 2.5 ms.
+    let mut run = started(
+        "module top; (* desc = \"\" *) integer up, down, never, high; real x;
+           analog begin
+             x = sin(2 * `M_PI * 1000 * $abstime);
+             @(cross(x, +1, 1n, 1u, $abstime > 1.5m)) up = up + 1;
+             @(cross(x, -1, 1n, 1u, $abstime < 1.2m)) down = down + 1;
+             @(cross(x, +1, 1n, 1u, 0)) never = never + 1;
+             @(above(x - 0.5, 1n, 1u, $abstime > 1.5m)) high = high + 1;
+           end
+         endmodule",
+    );
+    run.advance(3.3e-3).unwrap();
+    for (name, count) in [("up", 2.0), ("down", 1.0), ("never", 0.0), ("high", 2.0)] {
+        close(&run, name, count, 0.0);
+    }
+}
+
+#[test]
+fn an_event_cannot_leave_a_block_around_it() {
+    let found = errors(
+        "module top; (* desc = \"\" *) real x;
+           analog begin : all
+             @(timer(1m)) disable all;
+             x = 1;
+           end
+         endmodule",
+    );
+    assert_eq!(found[0].code.as_deref(), Some("misplaced"), "{found:?}");
+    // One within the event is no problem.
+    let mut run = started(
+        "module top; (* desc = \"\" *) real x;
+           analog @(timer(1m)) begin : all x = 1; disable all; x = 2; end
+         endmodule",
+    );
+    run.advance(2e-3).unwrap();
+    close(&run, "x", 1.0, 0.0);
 }

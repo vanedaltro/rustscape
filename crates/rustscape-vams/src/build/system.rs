@@ -77,10 +77,7 @@ impl<'a> Lowering<'a> {
             }
             F::Rtoi => {
                 let value = self.optional(frame, arguments, 0)?.unwrap_or(Num::Known(0.0));
-                let size = self.unary(UnaryOp::Abs, value);
-                let fits = self.compare(BinaryOp::Less, size, Num::Known(-WHOLE.0));
-                let text = "a number does not fit into a whole number of 32 bits";
-                self.demand(fits, text, place);
+                self.demand_whole(value, 1.0, place);
                 let result = self.truncate(value);
                 Ok(self.limited(result, WHOLE.0, WHOLE.1))
             }

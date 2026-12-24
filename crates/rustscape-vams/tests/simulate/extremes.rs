@@ -27,6 +27,22 @@ fn programs_that_need_too_much_are_errors() {
             "i = V(a, gnd); repeat (1000) x[i] = x[i + 1] + i;",
             "too-large",
         ),
+        // Texts and messages need more memory than numbers.
+        (
+            "string s; integer i;",
+            "s = \"0123456789abcdef\"; repeat (10) s = {s, s};
+             for (i = 0; i < 20000; i = i + 1) s = {s, \"b\"};",
+            "too-large",
+        ),
+        (
+            "string s; integer i;",
+            "for (i = 0; i < 3000; i = i + 1) begin
+               if (V(a, gnd) > i) s = \"a\"; else s = \"b\";
+               $strobe(\"%s\", s); $sformat(s, \"%d\", i);
+             end",
+            "too-large",
+        ),
+        ("", "repeat (500000) $strobe(\"x\");", "too-large"),
     ] {
         let found = codes(&analog(declarations, body));
         assert!(found.contains(&code.to_owned()), "{body}: {found:?}");

@@ -1,6 +1,9 @@
 //! Elements of circuits.
 
-use super::{close, started};
+use rustscape_compile::{Options, compile};
+use rustscape_solve::{Settings, Simulator, Start};
+
+use super::{close, model, started};
 
 pub const PARTS: &str = "
 module resistor(p, n); inout p, n; electrical p, n; parameter real r = 1k from (0:inf);
@@ -216,4 +219,70 @@ fn a_probe_of_a_flow_is_a_short_circuit() {
     ));
     close(&run, "b.V", 2.0, 1e-9);
     close(&run, "out.V", 0.2, 1e-9);
+}
+
+#[test]
+fn a_step_passes_a_coupling_capacitor() {
+    // The time constant is 1 ms, and the step comes at 1 ms.
+    let mut run = started(
+        "module top; electrical a, b, gnd; ground gnd; real u;
+           analog begin
+             @(timer(1m)) u = 1;
+             V(a, gnd) <+ u;
+             I(a, b) <+ 1u * ddt(V(a, b));
+             I(b, gnd) <+ V(b, gnd) / 1k;
+           end
+         endmodule",
+    );
+    run.advance(1.1e-3).unwrap();
+    close(&run, "b.V", (-0.1_f64).exp(), 1e-5);
+}
+
+/// The potential between two capacitors in series after a step of 1 V, just
+/// after 1 ms.
+fn divided(source: &str, charges: [&str; 2]) -> f64 {
+    let [first, second] = charges;
+    let model = model(
+        &format!(
+            "module top; electrical a, b, gnd; ground gnd; real u;
+               analog begin
+                 @(timer(1m)) u = 1;
+                 V(a, gnd) <+ {source};
+                 I(a, b) <+ ddt({first});
+                 I(b, gnd) <+ ddt({second});
+                 I(b, gnd) <+ V(b) / 1k;
+               end
+             endmodule"
+        ),
+        &[],
+    );
+    let compiled = compile(&model, &Options::default()).unwrap();
+    let settings = Settings { conserve_impulses: true, ..Settings::default() };
+    let mut run = Simulator::new(std::sync::Arc::new(compiled), settings).unwrap();
+    run.start(&Start::Steady).unwrap();
+    run.advance(1.01e-3).unwrap();
+    assert!(run.warnings().is_empty(), "{:?}", run.warnings());
+    run.value("b.V").unwrap()
+}
+
+#[test]
+fn capacitors_in_series_share_a_step() {
+    // Equal charges on 1 uF and 3 uF: a quarter of the step is across the second.
+    // It then leaks away with 4 ms, a quarter of a percent in 10 us.
+    let linear = ["1u * V(a, b)", "3u * V(b)"];
+    let quarter = 0.25 * (-0.01e-3_f64 / 4e-3).exp();
+    for source in ["u", "($abstime > 1m ? 1 : 0)"] {
+        let value = divided(source, linear);
+        assert!((value - quarter).abs() < 1e-5, "{source}: {value}");
+    }
+    // With v + v^2 for both charges, each has half of it.
+    let bent = ["1u * V(a, b) * (1 + V(a, b))", "1u * V(b) * (1 + V(b))"];
+    let value = divided("u", bent);
+    // At a half the slope of a charge is 2 uF, so 0.5 V leak with 4 uF.
+    let half = 0.5 * (-0.01e-3_f64 / 4e-3).exp();
+    assert!((value - half).abs() < 1e-5, "{value}");
+    // Charges of 1 uF and 3 uF with a very small bend are like the first two.
+    let bent = ["1u * V(a, b) * (1 + 1e-9 * V(a, b))", "3u * V(b) * (1 + 1e-9 * V(b))"];
+    let value = divided("u", bent);
+    assert!((value - quarter).abs() < 1e-5, "{value}");
 }

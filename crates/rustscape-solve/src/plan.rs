@@ -312,14 +312,16 @@ fn influences(system: &System, roots: &[ExprId]) -> Vec<Influence> {
 
 /// What keeps its value during a step. An event must find what it reads as it was
 /// just before, so replaced unknowns that events `read` may not jump by
-/// themselves either.
+/// themselves either. Nor may those with a derivative: the equations may only
+/// contain that, which does not tell of a jump, and states have to follow it.
 fn held(
     graph: &Graph,
     system: &System,
     operands: &[ExprId],
     read: &BTreeSet<usize>,
 ) -> Vec<ExprId> {
-    let seen = system.eliminated().iter().filter(|(id, _)| read.contains(&id.index()));
+    let matters = |id| read.contains(&SymbolId::index(id)) || system.derivative(id).is_some();
+    let seen = system.eliminated().iter().filter(|(id, _)| matters(*id));
     let equations = system.equations().iter().chain(system.constraints());
     let all = equations.chain(operands).chain(seen.map(|(_, definition)| definition));
     conditions(graph, &all.copied().collect::<Vec<_>>())

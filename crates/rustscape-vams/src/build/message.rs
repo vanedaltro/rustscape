@@ -6,6 +6,7 @@ use rustscape_ir::{Expr, Fill, Format, Level, Message, Notation, Part, Stop};
 
 use super::Lowering;
 use super::event::Assigned;
+use super::expression::text_steps;
 use super::finish::NO_LIMIT;
 use super::frame::Frame;
 use super::number::{Num, Truth};
@@ -262,6 +263,11 @@ impl<'a> Lowering<'a> {
                     }
                 };
                 result.push(part);
+            }
+        }
+        for part in &result {
+            if let Part::Text(text) = part {
+                self.spend(text_steps(text.len()), place)?;
             }
         }
         Ok(result)

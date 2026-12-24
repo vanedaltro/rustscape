@@ -131,6 +131,7 @@ impl<'a> Lowering<'a> {
                 self.event_assigns(frame, &mut made, (slot, element), *new, first);
             }
         }
+        self.work += super::MESSAGE_STEPS;
         self.own.reactions.push(made);
         Ok(())
     }
@@ -165,8 +166,11 @@ impl<'a> Lowering<'a> {
             self.warning(made.place, "lost-assignment", &message, help);
         }
         if first {
+            // A statement before the event may have read the value from before.
+            let unread = !self.own.retained.contains_key(&key);
             if let Num::Known(value) = value
                 && self.own.starts[slot][element].is_some()
+                && unread
             {
                 // The simulation begins with it.
                 self.own.starts[slot][element] = Some(value);
@@ -194,12 +198,11 @@ impl<'a> Lowering<'a> {
             Event::FinalStep(names) => self.step_of(Trigger::End, names),
             Event::Cross(arguments) => {
                 let direction = self.optional(frame, arguments, 1)?;
-                let crossing = self.crossing(frame, arguments, (2, 3, 4))?;
-                self.directed(crossing, direction).trigger()
+                self.crossing(frame, arguments, direction, (2, 3, 4))?.trigger()
             }
             Event::Above(arguments) => {
-                let crossing = self.crossing(frame, arguments, (1, 2, 3))?;
-                crossing.direction(Direction::Rising).or_above_at_start()
+                let rising = Some(Num::Known(1.0));
+                self.crossing(frame, arguments, rising, (1, 2, 3))?.or_above_at_start()
             }
             Event::Timer(arguments) => self.timer(frame, arguments)?,
             Event::Named(id) => {
@@ -238,16 +241,19 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    /// A crossing of the first argument. The others are the positions of the
-    /// tolerances of time and value and of the condition.
+    /// A crossing of the first argument in a direction. The others are the
+    /// positions of the tolerances of time and value and of the condition.
     fn crossing(
         &mut self,
         frame: &mut Frame<'a>,
         arguments: &'a [Argument],
+        direction: Option<Num>,
         (time, size, enable): (usize, usize, usize),
     ) -> Outcome<Crossing<Expr>> {
         let value = self.optional(frame, arguments, 0)?.unwrap_or(Num::Known(0.0));
-        let mut crossing = Crossing::of(&self.watched_expr(value));
+        let crossing = Crossing::of(&self.watched_expr(value));
+        // The direction replaces all conditions before it.
+        let mut crossing = self.directed(crossing, direction);
         if let Some(time) = self.optional(frame, arguments, time)? {
             crossing = crossing.within(&self.seconds(time));
         }

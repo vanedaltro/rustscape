@@ -314,8 +314,13 @@ impl Lowering<'_> {
             && let Some(condition) = self.conditions.get(&id).copied()
             && let BinaryOp::Equal | BinaryOp::NotEqual = op
         {
-            let equal =
-                if number == 1.0 { Truth::Id(condition) } else { self.not(Truth::Id(condition)) };
+            let equal = if number == 1.0 {
+                Truth::Id(condition)
+            } else if number == 0.0 {
+                self.not(Truth::Id(condition))
+            } else {
+                Truth::Known(false)
+            };
             let result = if op == BinaryOp::Equal { equal } else { self.not(equal) };
             return self.settled(result);
         }

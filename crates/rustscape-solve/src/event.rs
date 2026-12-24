@@ -511,7 +511,7 @@ impl Simulator {
             moved |= changed;
             let index = self.current();
             let mode = self.state.mode.clone().expect("the mode was just chosen");
-            if conserve && changed {
+            if conserve && (changed || round == 0) {
                 self.jump(index, &mode, (&before, &slopes))?;
             } else {
                 self.settle(index)?;
@@ -576,6 +576,10 @@ impl Simulator {
             own[..count].copy_from_slice(&slopes[..count]);
         }
         self.settle(index)?;
+        if !system.constraints().is_empty() {
+            // Otherwise these states would only move later, without a balance.
+            self.project(index)?;
+        }
         let position = self.balance(mode);
         let jumped = |k: usize| {
             let size = self.model.scaling(self.model.symbol_at(k)).0;

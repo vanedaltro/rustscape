@@ -8,6 +8,7 @@ use rustscape_ir::{BinaryOp, UnaryOp};
 use super::Lowering;
 use super::number::{Num, Truth, WHOLE};
 use crate::model::{BinaryOperator as B, MathFunction as M};
+use crate::syntax::Place;
 
 /// 2^32.
 const TURN: f64 = 4_294_967_296.0;
@@ -73,6 +74,15 @@ impl Lowering<'_> {
         let turns = self.unary(UnaryOp::Floor, turns);
         let away = self.multiply(turns, known(divisor));
         self.subtract(a, away)
+    }
+
+    /// The simulation ends with an error if a number is so far outside the
+    /// whole numbers that not even dropping less than `rest` brings it there.
+    pub(super) fn demand_whole(&mut self, value: Num, rest: f64, place: Place) {
+        let above = self.compare(BinaryOp::Greater, value, known(WHOLE.0 - rest));
+        let below = self.compare(BinaryOp::Less, value, known(WHOLE.1 + rest));
+        let fits = self.and(above, below);
+        self.demand(fits, "a number does not fit into a whole number of 32 bits", place);
     }
 
     /// Drops what stands after the point.

@@ -10,7 +10,9 @@ use super::number::{Num, Truth};
 use super::operator::TYPICAL;
 use super::survey::{Survey, survey};
 use super::{Lowering, short_path};
-use crate::model::{Access, BranchKind, Design, DisciplineId, Module, NatureId, RemoteBranch};
+use crate::model::{
+    Access, Branch, BranchKind, Design, DisciplineId, Module, NatureId, RemoteBranch,
+};
 use crate::report::Outcome;
 use crate::syntax::Place;
 
@@ -21,6 +23,8 @@ pub(super) struct Kind {
     potential: String,
     flow: String,
     flow_unit: String,
+    /// How large its potential typically is.
+    size: Option<f64>,
 }
 
 pub(super) type Domains = HashMap<DisciplineId, Kind>;
@@ -108,12 +112,13 @@ pub(super) fn domains(library: &mut Library, design: &Design) -> Result<Domains,
         };
         let mut builder = DomainBuilder::new(library, &name);
         let across = builder.across(&first, &units[0], Shape::SCALAR)?;
-        builder.typical(&across, 0.0, nominal(potential), None)?;
+        let size = nominal(potential);
+        builder.typical(&across, 0.0, size, None)?;
         builder.through(&second, &units[1], Shape::SCALAR)?;
         let domain = builder.finish()?;
         let domain = library.add_domain(domain);
         let [_, flow_unit] = units;
-        result.insert(id, Kind { domain, potential: first, flow: second, flow_unit });
+        result.insert(id, Kind { domain, potential: first, flow: second, flow_unit, size });
     }
     Ok(result)
 }
@@ -136,6 +141,11 @@ impl<'a> Lowering<'a> {
                 Rc::clone(known.entry(module).or_insert_with(|| Rc::new(survey(&instance.module))))
             })
             .collect();
+        for instance in &design.instances {
+            if let Some(survey) = known.remove(&std::sync::Arc::as_ptr(&instance.module)) {
+                self.check_probes(&instance.module, &survey);
+            }
+        }
         self.nodes(domains, wrapped)?;
         // Flows that other instances read.
         let mut remote = HashSet::new();
@@ -161,6 +171,25 @@ impl<'a> Lowering<'a> {
             self.branches.push(Branches { flows });
         }
         Ok(surveys)
+    }
+
+    /// A branch without a contribution measures its potential or its flow, but
+    /// not both: one needs an open and the other a closed circuit.
+    fn check_probes(&mut self, module: &Module, survey: &Survey) {
+        for (number, branch) in module.branches.iter().enumerate() {
+            let both = survey.potentials.contains(&number) && survey.flows.contains(&number);
+            if !both || branch.kind != BranchKind::Own || survey.contributed.contains(&number) {
+                continue;
+            }
+            let ends = branch_ends(module, branch);
+            let message = format!(
+                "both the potential and the flow of the branch `{ends}` are read, but nothing \
+                 is contributed to it"
+            );
+            let help = "contribute to the branch, or use two branches in series: one for the \
+                flow and one for the potential";
+            self.error_help(branch.place, "wrong-access", message, help);
+        }
     }
 
     fn nodes(&mut self, domains: &Domains, wrapped: bool) -> Outcome {
@@ -208,7 +237,9 @@ impl<'a> Lowering<'a> {
                     let kind = kind.clone();
                     self.start(&across, start, &kind, at)?;
                 }
-                wire.potential = Some(self.kept(&across));
+                let id = self.kept(&across);
+                self.sizes.extend(kind.size.map(|size| (id, size)));
+                wire.potential = Some(id);
                 wire.node = Some(made);
             }
             self.wires.push(wire);
@@ -254,13 +285,7 @@ impl<'a> Lowering<'a> {
         let kind = domains.get(&branch.discipline);
         let (access, unit) =
             kind.map_or(("flow", "1"), |kind| (kind.flow.as_str(), kind.flow_unit.as_str()));
-        let inside = if let Some(name) = &branch.name {
-            name.replace('#', "\u{ff03}")
-        } else {
-            let ends = std::iter::once(branch.positive).chain(branch.negative);
-            let names: Vec<String> = ends.map(|end| node_name(module, end)).collect();
-            names.join(",")
-        };
+        let inside = branch_ends(module, branch);
         let name = self.unique(&format!("{}{access}({inside})", prefix(path)));
         let made = self.c.variable(&name, unit);
         let flow = self.built(branch.place, made)?;
@@ -269,6 +294,8 @@ impl<'a> Lowering<'a> {
         if size.is_finite() && size > 0.0 {
             let made = self.c.nominal(&flow, size);
             self.built(branch.place, made)?;
+            let id = self.kept(&flow);
+            self.sizes.insert(id, size);
         }
         let mut variable = flow.clone();
         // Ends whose flow has another unit, since one of the disciplines gives
@@ -539,6 +566,16 @@ impl<'a> Lowering<'a> {
         let made = self.c.equation(&left, &right);
         self.built(place, made)
     }
+}
+
+/// The name of a branch, or those of its ends.
+fn branch_ends(module: &Module, branch: &Branch) -> String {
+    if let Some(name) = &branch.name {
+        return name.replace('#', "\u{ff03}");
+    }
+    let ends = std::iter::once(branch.positive).chain(branch.negative);
+    let names: Vec<String> = ends.map(|end| node_name(module, end)).collect();
+    names.join(",")
 }
 
 /// The name of a node within its module.
