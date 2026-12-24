@@ -3,6 +3,7 @@
 
 pub mod generate;
 
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 use rustscape_ir::{Diagnostic, Origin, Severity};
@@ -39,7 +40,8 @@ pub fn messages(name: &str, text: &str) -> (Vec<(u32, String)>, String) {
             _ => 0,
         };
         found.push((line, message.code.as_deref().unwrap_or("no code").to_owned()));
-        texts += &format!("{line} [{}] {message}\n", message.code.as_deref().unwrap_or_default());
+        let code = message.code.as_deref().unwrap_or_default();
+        writeln!(texts, "{line} [{code}] {message}").unwrap();
     }
     found.sort();
     (found, texts)

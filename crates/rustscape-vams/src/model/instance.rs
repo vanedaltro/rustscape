@@ -1,5 +1,7 @@
 //! Instances of modules, and the values they give to parameters.
 
+use std::fmt::Write;
+
 use rustscape_ir::Diagnostic;
 
 use super::declare::sizes;
@@ -355,7 +357,7 @@ impl<'t> Unit<'_, 't> {
         for segment in &segments {
             let mut part = segment.name.text().to_owned();
             for index in &segment.indices {
-                part += &format!("[{}]", self.single_index(*index)?);
+                let _ = write!(part, "[{}]", self.single_index(*index)?);
             }
             path.push(part);
         }
@@ -379,8 +381,8 @@ impl<'t> Unit<'_, 't> {
 
     /// Finds the nets at the ports of all instances.
     pub fn link(&mut self, modules: &[Option<Node<'t>>]) {
-        for index in 0..self.children.len() {
-            let Some(module) = modules[index] else { continue };
+        for (index, module) in modules.iter().enumerate() {
+            let Some(module) = *module else { continue };
             let Child { node, scope, .. } = self.children[index];
             // The mask of connected ports reported mistakes already.
             let Ok(connections) = self.session.connections(node, module) else { continue };

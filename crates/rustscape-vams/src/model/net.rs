@@ -12,6 +12,7 @@ use super::nature::DisciplineId;
 use super::structure::{RemoteNet, items};
 use super::unit::{NetFacts, Symbol, Unit};
 use super::value::Range;
+use crate::preprocess::ImplicitNets;
 use crate::report::{Outcome, Reported, closest};
 use crate::source::to_u32;
 use crate::syntax::{Kind, Leaf, Node, Place};
@@ -297,7 +298,6 @@ impl<'t> Unit<'_, 't> {
                     if self.lookup(name.text()).is_some() {
                         continue;
                     }
-                    use crate::preprocess::ImplicitNets;
                     match self.session.settings(node.place()).implicit_nets {
                         ImplicitNets::Wire => {
                             let id = self.new_net(name, &Statement::default(), true);

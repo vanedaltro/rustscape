@@ -52,7 +52,7 @@ impl Preprocessor<'_> {
         let fixed = ["__VAMS_ENABLE__", "__VAMS_COMPACT_MODELING__", "__RUSTSCAPE__"];
         let line = |name: &str, value: &str| format!("`define {name} {value}\n");
         let text: String = fixed.iter().map(|name| line(name, "1")).collect();
-        self.open("predefined".into(), text.into(), None);
+        self.open("predefined".into(), &text.into(), None);
         self.run();
         for found in self.macros.values_mut() {
             if let Some(found) = Arc::get_mut(found) {
@@ -62,7 +62,7 @@ impl Preprocessor<'_> {
         if !self.input.defines.is_empty() {
             let lines = self.input.defines.iter();
             let text: String = lines.map(|(name, value)| line(name, value)).collect();
-            self.open("definitions".into(), text.into(), None);
+            self.open("definitions".into(), &text.into(), None);
             self.run();
         }
     }
@@ -321,8 +321,7 @@ impl Preprocessor<'_> {
     /// Reads the arguments of a macro and completes them with the defaults.
     fn arguments(&mut self, name: Token, formals: &[Formal]) -> Option<Arguments> {
         let text = self.text(name)[1..].to_owned();
-        loop {
-            let Some(token) = self.next_in_file() else { break };
+        while let Some(token) = self.next_in_file() {
             if is_space(token) {
                 self.emit_as(token, TokenKind::MacroUse);
                 continue;

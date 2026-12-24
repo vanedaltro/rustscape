@@ -186,13 +186,7 @@ impl Preprocessor<'_> {
         let name = self.word(token, "the name of a macro");
         let defined = name.is_some_and(|name| self.is_defined_token(name));
         let active = outer && name.is_some() && defined == wanted;
-        self.conditions.push(Condition {
-            at: token,
-            active,
-            done: active,
-            outer,
-            otherwise: false,
-        });
+        self.conditions.push(Condition { at: token, active, done: active, outer, otherwise: None });
     }
 
     fn is_defined_token(&self, name: Token) -> bool {
@@ -214,10 +208,12 @@ impl Preprocessor<'_> {
             return;
         }
         let Some(condition) = self.conditions.last_mut() else { return };
-        let late = condition.otherwise;
+        let late = condition.otherwise.is_some();
         condition.active = condition.outer && !condition.done && (name == "else" || defined);
         condition.done |= condition.active;
-        condition.otherwise |= name == "else";
+        if name == "else" {
+            condition.otherwise = Some(token);
+        }
         if late {
             self.error("unexpected", token, format!("`{name}` stands after `else`"));
         }

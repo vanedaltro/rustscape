@@ -71,7 +71,7 @@ impl Preprocessor<'_> {
             return;
         }
         if let Some((name, text)) = self.find(name, at) {
-            self.open(name, text, Some(at.span));
+            self.open(name, &text, Some(at.span));
         } else if !self.out.reports.list().iter().any(|error| {
             // Reported by `load`.
             error.code.as_deref() == Some("unreadable-file")

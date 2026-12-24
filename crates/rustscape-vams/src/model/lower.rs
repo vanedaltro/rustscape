@@ -282,14 +282,15 @@ impl<'t> Unit<'_, 't> {
         let parts: Vec<Node<'t>> = node.expressions().collect();
         let before = self.context;
         let mut arms = Vec::new();
-        let result: Outcome = parts.chunks_exact(2).try_for_each(|arm| {
-            let condition = self.condition(arm[0])?;
+        let (pairs, rest) = parts.as_chunks::<2>();
+        let result: Outcome = pairs.iter().try_for_each(|[condition, value]| {
+            let condition = self.condition(*condition)?;
             self.context.condition =
                 self.context.condition.max(self.module.body[condition].variability);
-            arms.push((condition, self.expression(arm[1])?));
+            arms.push((condition, self.expression(*value)?));
             Ok(())
         });
-        let last = match (result, parts.chunks_exact(2).remainder()) {
+        let last = match (result, rest) {
             (Ok(()), [last]) => self.expression(*last),
             _ => Err(Reported),
         };

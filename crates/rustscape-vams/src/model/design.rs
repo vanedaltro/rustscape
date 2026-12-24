@@ -187,7 +187,7 @@ fn connect_instance(
     let slot = &world.slots[index];
     let (Some(parent), Some((child, position))) = (slot.parent, slot.child) else { return };
     let child = &world.unit(parent).children[child];
-    let count = child.range.map_or(1, |range| range.len());
+    let count = child.range.map_or(1, super::value::Range::len);
     let natures = session.natures();
     for link in &child.links {
         let port = &world.units[slot.unit].module.ports[link.port];
@@ -328,12 +328,11 @@ fn paramsets<'t>(chosen: &mut Chosen<'_, 't>, module: &super::unit::Unit<'_, 't>
         let _ = unit.paramset_statements(&stage.statements);
         let mut outputs = Vec::new();
         for (name, value) in &stage.outputs {
-            match foreign.get(name.text()) {
-                Some((id, ty, true)) => outputs.extend(unit.paramset_output(*id, *ty, *value)),
-                _ => {
-                    let message = format!("the module has no output variable `{}`", name.text());
-                    unit.error(name.place(), "unknown-name", message);
-                }
+            if let Some((id, ty, true)) = foreign.get(name.text()) {
+                outputs.extend(unit.paramset_output(*id, *ty, *value));
+            } else {
+                let message = format!("the module has no output variable `{}`", name.text());
+                unit.error(name.place(), "unknown-name", message);
             }
         }
         result.push(Paramset {

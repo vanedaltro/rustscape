@@ -272,13 +272,11 @@ impl<'t> Unit<'_, 't> {
             return Ok(Argument::Value(self.whole(node)?));
         }
         let (id, target) = self.target(node)?;
-        match target.filter(|_| self.module.body.variables[id.index()].ty == Type::Integer) {
-            Some(target) => Ok(Argument::Target(target)),
-            None => {
-                let message = "a seed is an integer variable or a whole number";
-                Err(self.error(node.place(), "wrong-arguments", message))
-            }
-        }
+        let whole = self.variable_type(id) == Type::Integer;
+        target.filter(|_| whole).map(Argument::Target).ok_or_else(|| {
+            let message = "a seed is an integer variable or a whole number";
+            self.error(node.place(), "wrong-arguments", message)
+        })
     }
 
     fn derivative(
@@ -482,13 +480,12 @@ impl<'t> Unit<'_, 't> {
             let message = "the port is a bus; select one of its nets with an index";
             return Err(self.error(port.place(), "index-range", message));
         };
-        let branch = match self.port_branches.get(&node) {
-            Some(branch) => *branch,
-            None => {
-                let branch = self.new_branch(kind, node, None, place)?;
-                self.port_branches.insert(node, branch);
-                branch
-            }
+        let branch = if let Some(branch) = self.port_branches.get(&node) {
+            *branch
+        } else {
+            let branch = self.new_branch(kind, node, None, place)?;
+            self.port_branches.insert(node, branch);
+            branch
         };
         if !self.is_flow(name, branch, place)? {
             let message = "only the flow through a port can be read, not a potential";
@@ -932,8 +929,7 @@ impl<'t> Unit<'_, 't> {
         };
         let (least, letters) = match name.raw() {
             "cross" => (1, "rirri"),
-            "above" => (1, "rrri"),
-            "timer" => (1, "rrri"),
+            "above" | "timer" => (1, "rrri"),
             "absdelta" => return Err(self.session.digital(place, "`absdelta`")),
             _ => return Err(self.session.digital(place, "waiting for a change of a value")),
         };

@@ -331,16 +331,13 @@ impl<'t> Unit<'_, 't> {
                 return Err(self.error(node.place(), "type-mismatch", message));
             }
         };
-        let (range, first) = match (&found.location, &self.position) {
+        let module = match (&found.location, &self.position) {
             (Location::Instance(instance), Some(position)) => {
-                let net = &position.world.unit(*instance).module.nets[net.index()];
-                (net.range, net.first)
+                &position.world.unit(*instance).module
             }
-            _ => {
-                let net = &self.module.nets[net.index()];
-                (net.range, net.first)
-            }
+            _ => &self.module,
         };
+        let (range, first) = (module.nets[net.index()].range, module.nets[net.index()].first);
         let (positions, bus) = self.select(range, &found.last)?;
         let nodes = positions.into_iter().map(|index| NodeId::new(first.index() + index));
         let nodes = match found.location {

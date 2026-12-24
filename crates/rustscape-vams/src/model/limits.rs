@@ -48,20 +48,17 @@ fn limits(name: &str) -> &'static [(usize, Limit)] {
     const DIRECTION: Limit = Between(-1.0, 1.0);
     match name {
         "ddt" => &[(1, Positive)],
-        "idt" => &[(3, Positive)],
+        "idt" | "laplace_zp" | "laplace_zd" | "laplace_np" | "laplace_nd" => &[(3, Positive)],
         "idtmod" => &[(2, Positive), (4, Positive)],
-        "absdelay" => &[(1, NotNegative), (2, NotNegative)],
+        "absdelay" | "above" => &[(1, NotNegative), (2, NotNegative)],
         "transition" => &[(1, NotNegative), (2, NotNegative), (3, NotNegative), (4, NotNegative)],
         "slew" => &[(1, Positive), (2, Negative)],
         "last_crossing" => &[(1, DIRECTION)],
-        "laplace_zp" | "laplace_zd" | "laplace_np" | "laplace_nd" => &[(3, Positive)],
         "zi_zp" | "zi_zd" | "zi_np" | "zi_nd" => &[(3, Positive), (4, NotNegative)],
         "cross" => &[(1, DIRECTION), (2, NotNegative), (3, NotNegative)],
-        "above" => &[(1, NotNegative), (2, NotNegative)],
         "timer" => &[(2, NotNegative)],
-        "white_noise" | "flicker_noise" => &[(0, NotNegative)],
+        "white_noise" | "flicker_noise" | "$bound_step" => &[(0, NotNegative)],
         "$finish" | "$stop" | "$fatal" => &[(0, Between(0.0, 2.0))],
-        "$bound_step" => &[(0, NotNegative)],
         "$discontinuity" => &[(0, Between(-1.0, f64::MAX))],
         _ => &[],
     }

@@ -34,7 +34,7 @@ fn examples_are_right() {
     let page = page("verilog-a.md");
     let blocks: Vec<&str> =
         page.split("```verilog\n").skip(1).map(|rest| rest.split("```").next().unwrap()).collect();
-    assert!(!blocks.is_empty());
+    assert_ne!(blocks, [] as [&str; 0]);
     for block in blocks {
         let (codes, texts) = support::messages("example.va", block);
         assert!(codes.is_empty(), "{texts}");

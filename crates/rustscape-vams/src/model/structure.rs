@@ -134,7 +134,7 @@ pub(crate) fn static_module<'t>(
     }
     session.statics.borrow_mut().insert(key, None);
     let mut unit = Unit::empty(session);
-    unit.path = node.name().map_or("", |name| name.text()).to_owned();
+    unit.path.push_str(node.name().map_or("", |name| name.text()));
     unit.module.name = unit.path.as_str().into();
     unit.later = declared(node);
     unit.declare_functions(node);

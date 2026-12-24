@@ -452,7 +452,8 @@ impl<'s, 't> Unit<'s, 't> {
             | K::Conditional(..)
             | K::Math(..)
             | K::Concat(_)
-            | K::Replicate(..) => Variability::Constant,
+            | K::Replicate(..)
+            | K::System(F::Clog2 | F::Rtoi | F::Itor, _) => Variability::Constant,
             K::Analysis(names) => {
                 // These are active during a part of an analysis.
                 let part = ["ic", "nodeset", "static"];
@@ -462,7 +463,6 @@ impl<'s, 't> Unit<'s, 't> {
                     Variability::Analysis
                 }
             }
-            K::System(F::Clog2 | F::Rtoi | F::Itor, _) => Variability::Constant,
             K::System(
                 F::Temperature | F::Vt | F::Simparam | F::SimparamStr | F::TestPlusargs,
                 _,

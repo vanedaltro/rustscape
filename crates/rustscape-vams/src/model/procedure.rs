@@ -112,11 +112,10 @@ impl<'t> Unit<'_, 't> {
         let mut complete = Ok(());
         for item in items(node) {
             match item.node.kind() {
-                Kind::Ports => {}
+                Kind::Ports | Kind::Dimension => {}
                 Kind::PortDeclaration => ports.push(item),
                 Kind::VariableDeclaration => self.variables(item.node, &item.attributes),
                 Kind::Parameter => self.parameters(item.node, &item.attributes),
-                Kind::Dimension => {}
                 _ => statements.push(item.node),
             }
         }
@@ -159,7 +158,7 @@ impl<'t> Unit<'_, 't> {
     ) -> Outcome<Vec<FunctionArgument>> {
         let mut arguments: Vec<FunctionArgument> = Vec::new();
         for Item { node, .. } in ports {
-            let direction = match node.leaves().next().map(|leaf| leaf.raw()) {
+            let direction = match node.leaves().next().map(Leaf::raw) {
                 Some("input") => Direction::Input,
                 Some("output") => Direction::Output,
                 Some("inout") => Direction::InOut,
@@ -232,7 +231,7 @@ impl<'t> Unit<'_, 't> {
     pub fn statement(&mut self, node: Node<'t>, list: &mut Vec<Statement>) -> Outcome {
         let place = node.place();
         let digital = match node.kind() {
-            Kind::Empty => return Ok(()),
+            Kind::Empty | Kind::Attributes => return Ok(()),
             Kind::Block => return self.block_statement(node, list),
             Kind::Assignment => return self.assignment(node, list),
             Kind::Contribution => return self.contribution(node, list),
@@ -265,7 +264,6 @@ impl<'t> Unit<'_, 't> {
             Kind::Wait => "`wait`",
             Kind::AfterDelay => "a delay before a statement",
             Kind::Force => "`assign`, `deassign`, `force` or `release` in a procedure",
-            Kind::Attributes => return Ok(()),
             _ => return Err(Reported),
         };
         Err(self.session.digital(place, digital))
@@ -343,13 +341,10 @@ impl<'t> Unit<'_, 't> {
             return Err(Reported);
         }
         let target = self.target(target);
-        let (id, target) = match target {
-            Ok(target) => target,
-            Err(Reported) => {
-                // Mistakes in the value are independent.
-                let _ = self.expression(value);
-                return Err(Reported);
-            }
+        let Ok((id, target)) = target else {
+            // Mistakes in the value are independent.
+            let _ = self.expression(value);
+            return Err(Reported);
         };
         let ty = self.variable_type(id);
         let kind = if let Some(target) = target {
@@ -438,8 +433,9 @@ impl<'t> Unit<'_, 't> {
             match &self.module.body[id].kind {
                 K::SystemParameter(SystemParameter::Multiplicity) => return true,
                 K::Binary(BinaryOperator::Multiply, a, b) => waiting.extend([*a, *b]),
-                K::Binary(BinaryOperator::Divide, a, _) => waiting.push(*a),
-                K::Unary(_, a) | K::Convert(a) => waiting.push(*a),
+                K::Binary(BinaryOperator::Divide, a, _) | K::Unary(_, a) | K::Convert(a) => {
+                    waiting.push(*a);
+                }
                 _ => {}
             }
         }

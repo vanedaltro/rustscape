@@ -281,9 +281,9 @@ impl<'t> Lexer<'t> {
 
     fn symbol(&mut self) -> Lexed {
         let rest = self.rest();
-        if rest.starts_with("(*") {
+        if let Some(inner) = rest.strip_prefix("(*") {
             // `@(*)` is not an attribute.
-            let empty = rest[2..].trim_start().starts_with(')');
+            let empty = inner.trim_start().starts_with(')');
             return self.take(if empty { 1 } else { 2 }, TokenKind::Symbol);
         }
         if self.attribute && rest.starts_with("*)") {

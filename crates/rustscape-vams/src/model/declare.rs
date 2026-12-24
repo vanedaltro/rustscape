@@ -81,12 +81,12 @@ impl<'t> Unit<'_, 't> {
             let place = *place;
             self.used[index] = true;
             let value = values.first().and_then(Value::real);
-            match value.filter(|value| parameter.permits(*value) && values.len() == 1) {
-                Some(value) => self.system.combine(parameter, value),
-                None => {
-                    let message = format!("`{}` cannot have this value", parameter.name());
-                    self.error(place, "invalid-value", message);
-                }
+            let value = value.filter(|value| parameter.permits(*value) && values.len() == 1);
+            if let Some(value) = value {
+                self.system.combine(parameter, value);
+            } else {
+                let message = format!("`{}` cannot have this value", parameter.name());
+                self.error(place, "invalid-value", message);
             }
         }
     }
@@ -349,7 +349,7 @@ impl<'t> Unit<'_, 't> {
     }
 
     pub fn variables(&mut self, node: Node<'t>, attributes: &[Node<'t>]) {
-        let ty = match node.leaves().next().map(|leaf| leaf.raw()) {
+        let ty = match node.leaves().next().map(Leaf::raw) {
             Some("integer") => Some(Type::Integer),
             Some("real") => Some(Type::Real),
             Some("string") => Some(Type::String),

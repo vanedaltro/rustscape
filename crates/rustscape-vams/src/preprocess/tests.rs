@@ -157,11 +157,11 @@ fn has_the_standard_files() {
 
 #[test]
 fn selects_reserved_words() {
+    use TokenKind::{Identifier, Keyword};
     let text = "sin `begin_keywords \"1364-2005\"\nsin module `end_keywords sin";
     let result = run(&one(text));
     let kinds: Vec<_> = result.tokens.iter().filter(|token| !token.kind.is_trivia()).collect();
     let kinds: Vec<_> = kinds.iter().map(|token| token.kind).collect();
-    use TokenKind::{Identifier, Keyword};
     assert_eq!(kinds, [Keyword, Identifier, Keyword]);
     // The last directive stands in the module.
     assert_eq!(codes(&result), ["misplaced", "missing-end"]);
@@ -202,20 +202,21 @@ fn renumbers_lines() {
 
 #[test]
 fn stops_at_limits() {
+    use std::fmt::Write;
     let mut text = String::from("`define M0 x\n");
     for index in 1..=300 {
-        text += &format!("`define M{index} `M{}\n", index - 1);
+        writeln!(text, "`define M{index} `M{}", index - 1).unwrap();
     }
     assert_eq!(failing(&format!("{text}`M150")), [""; 0]);
     assert_eq!(failing(&format!("{text}`M300")), ["too-deep"]);
     let mut text = String::from("`define M0 x\n");
     for index in 1..=60 {
-        text += &format!("`define M{index} `M{0} `M{0}\n", index - 1);
+        writeln!(text, "`define M{index} `M{0} `M{0}", index - 1).unwrap();
     }
     assert_eq!(failing(&format!("{text}`M60")), ["too-large"]);
     let mut text = String::from("`define M0(x) x\n");
     for index in 1..=60 {
-        text += &format!("`define M{index}(x) `M{}(x x)\n", index - 1);
+        writeln!(text, "`define M{index}(x) `M{}(x x)", index - 1).unwrap();
     }
     assert_eq!(failing(&format!("{text}`M60(a)")), ["too-large"]);
 }

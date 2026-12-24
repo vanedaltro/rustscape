@@ -118,7 +118,8 @@ struct Condition {
     done: bool,
     /// Everything around it is used.
     outer: bool,
-    otherwise: bool,
+    /// The `else`, after which only the end can follow.
+    otherwise: Option<Token>,
 }
 
 struct Preprocessor<'i> {
@@ -158,12 +159,12 @@ pub(crate) fn preprocess(input: &Input) -> Preprocessed {
     };
     preprocessor.predefine();
     for (name, text) in &input.texts {
-        preprocessor.open(name.as_str().into(), text.as_str().into(), None);
+        preprocessor.open(name.as_str().into(), &text.as_str().into(), None);
         preprocessor.run();
     }
     for path in &input.files {
         if let Some((name, text)) = preprocessor.load(path, None) {
-            preprocessor.open(name, text, None);
+            preprocessor.open(name, &text, None);
             preprocessor.run();
         }
     }
@@ -193,13 +194,13 @@ impl Preprocessor<'_> {
     }
 
     /// Opens a text, whose tokens come next.
-    fn open(&mut self, name: Arc<str>, text: Arc<str>, included: Option<Span>) {
+    fn open(&mut self, name: Arc<str>, text: &Arc<str>, included: Option<Span>) {
         if self.out.sources.len() >= MAX_FILES || text.len() >= u32::MAX as usize {
             self.give_up("too many or too large files");
             return;
         }
-        let id = self.out.sources.add(name, Arc::clone(&text), included);
-        let (tokens, errors) = tokenize(id, &text);
+        let id = self.out.sources.add(name, Arc::clone(text), included);
+        let (tokens, errors) = tokenize(id, text);
         self.problems.extend(errors.into_iter().map(|(index, error)| (tokens[index].span, error)));
         let file = OpenFile { id, conditions: self.conditions.len() };
         self.frames.push(Frame { tokens: tokens.into(), position: 0, file: Some(file) });

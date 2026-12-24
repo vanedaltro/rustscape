@@ -6,6 +6,7 @@
 //! refer to all other instances.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -189,7 +190,6 @@ pub(crate) fn elaborate<'t>(session: &Session<'t>, tops: &[Top<'t>]) -> Outcome<
 }
 
 fn key(node: Node<'_>, given: &[Given], connected: &[bool], system: SystemValues) -> String {
-    use std::fmt::Write;
     let mut key = format!("{}|{:x?}|", node.place().first, system.key());
     key.extend(connected.iter().map(|connected| if *connected { '1' } else { '0' }));
     for given in given {
@@ -249,7 +249,7 @@ impl<'s, 't> Tree<'s, 't> {
                 let message = format!("the design has more than {MAX_INSTANCES} instances");
                 return Err(self.session.error(pending.place, "too-large", message));
             }
-            match self.instance(pending, defparams) {
+            match self.instance(&pending, defparams) {
                 Ok(children) => waiting.extend(children.into_iter().rev()),
                 Err(Reported) => result = Err(Reported),
             }
@@ -260,7 +260,7 @@ impl<'s, 't> Tree<'s, 't> {
     /// Makes an instance and returns those within it.
     fn instance(
         &mut self,
-        pending: Pending<'t>,
+        pending: &Pending<'t>,
         defparams: &Defparams,
     ) -> Outcome<Vec<Pending<'t>>> {
         let prefix = format!("{}.", pending.path);
@@ -277,7 +277,7 @@ impl<'s, 't> Tree<'s, 't> {
         let (module, given, explicit, system, chosen) = match &pending.target {
             Target::Module(module) => (*module, given, explicit, pending.system, None),
             Target::Paramset(sets) => {
-                let index = self.choose(sets, &pending, given, explicit)?;
+                let index = self.choose(sets, pending, given, explicit)?;
                 let chosen = &self.chosen[index];
                 self.apply(&prefix, &names, &chosen.used.clone(), explicit);
                 let chosen = &self.chosen[index];
@@ -293,23 +293,22 @@ impl<'s, 't> Tree<'s, 't> {
         if self.looks_outward(module) {
             key += &pending.path;
         }
-        let unit = match self.by_key.get(&key) {
-            Some(unit) => *unit,
-            None => {
-                let request = Request {
-                    node: module,
-                    path: pending.path.clone(),
-                    given,
-                    connected,
-                    system,
-                    instantiated: pending.instantiated,
-                };
-                let unit = build(self.session, &request);
-                self.session.unknown_parameters(&unit, explicit);
-                self.units.push(Rc::new(unit));
-                self.by_key.insert(key, self.units.len() - 1);
-                self.units.len() - 1
-            }
+        let unit = if let Some(unit) = self.by_key.get(&key) {
+            *unit
+        } else {
+            let request = Request {
+                node: module,
+                path: pending.path.clone(),
+                given,
+                connected,
+                system,
+                instantiated: pending.instantiated,
+            };
+            let unit = build(self.session, &request);
+            self.session.unknown_parameters(&unit, explicit);
+            self.units.push(Rc::new(unit));
+            self.by_key.insert(key, self.units.len() - 1);
+            self.units.len() - 1
         };
         if chosen.is_none() {
             let used = self.units[unit].used.clone();
@@ -331,7 +330,7 @@ impl<'s, 't> Tree<'s, 't> {
             chosen,
             place: pending.place,
         });
-        self.children(id, &pending)
+        self.children(id, pending)
     }
 
     fn children(&self, id: InstanceId, pending: &Pending<'t>) -> Outcome<Vec<Pending<'t>>> {
@@ -339,7 +338,7 @@ impl<'s, 't> Tree<'s, 't> {
         let mut result = Vec::new();
         for (index, child) in unit.children.iter().enumerate() {
             let target = self.session.target(child.target)?;
-            for position in 0..child.range.map_or(1, |range| range.len()) {
+            for position in 0..child.range.map_or(1, super::value::Range::len) {
                 let name = match child.range {
                     Some(range) => format!("{}[{}]", child.name, range.index(position)),
                     None => child.name.clone(),
@@ -380,7 +379,7 @@ impl<'s, 't> Tree<'s, 't> {
     ) -> Outcome<usize> {
         // The connections decide as well, so other instances share nothing.
         let mut key = key(sets[0], &given, &[], pending.system);
-        key += &format!("|{:?}", pending.node.map(Node::place));
+        let _ = write!(key, "|{:?}", pending.node.map(Node::place));
         if let Some(known) = self.chosen_keys.get(&key) {
             return known.ok_or(Reported);
         }

@@ -6,6 +6,8 @@
 
 mod support;
 
+use std::fmt::Write;
+
 use support::{corpus, file_name, messages};
 
 /// The codes after `//~` with their lines.
@@ -30,7 +32,7 @@ fn programs_give_exactly_the_marked_messages() {
             assert_eq!(expected.is_empty(), directory == "valid", "{}", path.display());
             if found != expected {
                 let missing: Vec<_> = expected.iter().filter(|e| !found.contains(e)).collect();
-                wrong += &format!("\n{}\nmissing: {missing:?}\n{texts}\n", path.display());
+                writeln!(wrong, "\n{}\nmissing: {missing:?}\n{texts}", path.display()).unwrap();
             }
         }
     }
