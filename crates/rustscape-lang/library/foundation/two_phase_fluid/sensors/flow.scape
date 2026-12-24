@@ -1,0 +1,38 @@
+component flow
+% Flow sensor
+% Shows the mass flow and the energy flow that pass from A to B.
+%
+% Assumptions: the sensor stores no fluid and has no pressure loss, and A and B are one
+% point of the network.
+% Equations: p_A = p_B; u_A = u_B; M = mass flow; E = energy flow, which is the enthalpy
+% that the fluid carries and the heat that it conducts.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
+    B = foundation.two_phase_fluid.two_phase_fluid;   % B:right
+  end
+
+  outputs
+    M = {0, 'kg/s'};   % M:top
+    E = {0, 'W'};      % E:top
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};   % Mass flow from A to B
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};           % Energy flow from A to B
+  end
+
+  branches
+    mdot : A.mdot -> B.mdot;
+    Phi : A.Phi -> B.Phi;
+  end
+
+  equations
+    A.p == B.p;
+    A.u == B.u;
+    M == mdot;
+    E == Phi;
+  end
+end

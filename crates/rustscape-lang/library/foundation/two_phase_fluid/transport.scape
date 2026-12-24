@@ -1,0 +1,19 @@
+function [mu_l, k_l, Pr_l, mu_v, k_v, Pr_v] = transport(p, u, log_p, x_liquid, x_vapour, u_liquid, ...
+    u_vapour, mu_liquid, mu_vapour, k_liquid, k_vapour, Pr_liquid, Pr_vapour, u_min, u_max, smoothing)
+% Viscosity, conductivity and Prandtl number of both phases
+% Where only one phase exists, the values of the other are those at saturation.
+  definitions
+    lp = log(p/{1, 'Pa'});
+    u_l = tablelookup(log_p, u_liquid, lp, interpolation = smooth, extrapolation = linear);
+    u_v = tablelookup(log_p, u_vapour, lp, interpolation = smooth, extrapolation = linear);
+    width = smoothing*(u_v - u_l);
+    below = -foundation.fluid.ease(u_l - u, width)/(u_l - u_min);
+    above = 1 + foundation.fluid.ease(u - u_v, width)/(u_max - u_v);
+    mu_l = tablelookup(log_p, x_liquid, mu_liquid, lp, below, interpolation = smooth, extrapolation = nearest);
+    k_l = tablelookup(log_p, x_liquid, k_liquid, lp, below, interpolation = smooth, extrapolation = nearest);
+    Pr_l = tablelookup(log_p, x_liquid, Pr_liquid, lp, below, interpolation = smooth, extrapolation = nearest);
+    mu_v = tablelookup(log_p, x_vapour, mu_vapour, lp, above, interpolation = smooth, extrapolation = nearest);
+    k_v = tablelookup(log_p, x_vapour, k_vapour, lp, above, interpolation = smooth, extrapolation = nearest);
+    Pr_v = tablelookup(log_p, x_vapour, Pr_vapour, lp, above, interpolation = smooth, extrapolation = nearest);
+  end
+end

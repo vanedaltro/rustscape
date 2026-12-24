@@ -1,0 +1,18 @@
+component (Hidden = true) branch < foundation.two_phase_fluid.ports
+% Two-phase fluid two-port element
+% Base for elements without heat exchange or work. What enters as enthalpy leaves as
+% enthalpy, so an element that extends this one is a throttle. Near zero flow, a little
+% energy diffuses along the element.
+
+  variables
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};           % Energy flow from A to B
+  end
+
+  branches
+    Phi : A.Phi -> B.Phi;
+  end
+
+  equations
+    Phi == foundation.fluid.upwind(mdot, h_A, h_B, exchange);
+  end
+end

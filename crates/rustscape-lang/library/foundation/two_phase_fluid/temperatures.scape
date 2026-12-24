@@ -1,0 +1,16 @@
+function [T_s, T_l, T_v] = temperatures(p, u, log_p, x_liquid, x_vapour, u_liquid, u_vapour, ...
+    T_liquid, T_vapour, u_min, u_max)
+% Temperature of saturation, and those of the liquid and the vapour with an energy
+% The two last ones go on in a straight line behind saturation. They rise with the
+% energy everywhere, so that an energy can be found for each temperature.
+  definitions
+    lp = log(p/{1, 'Pa'});
+    u_l = tablelookup(log_p, u_liquid, lp, interpolation = smooth, extrapolation = linear);
+    u_v = tablelookup(log_p, u_vapour, lp, interpolation = smooth, extrapolation = linear);
+    below = (u - u_l)/(u_l - u_min);
+    above = 1 + (u - u_v)/(u_max - u_v);
+    T_s = tablelookup(log_p, x_liquid, T_liquid, lp, 0, interpolation = smooth, extrapolation = linear);
+    T_l = tablelookup(log_p, x_liquid, T_liquid, lp, below, interpolation = smooth, extrapolation = linear);
+    T_v = tablelookup(log_p, x_vapour, T_vapour, lp, above, interpolation = smooth, extrapolation = linear);
+  end
+end

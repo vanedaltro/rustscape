@@ -1,0 +1,26 @@
+component variable_local_restriction < foundation.two_phase_fluid.throttle
+% Variable local restriction
+% A valve whose area follows a signal, such as an electronic expansion valve.
+%
+% Assumptions: those of `elements.local_restriction`; outside its limits the signal has
+% no effect.
+% Equations: those of `elements.local_restriction`, with the area AR between min_area
+% and max_area.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+
+  inputs
+    AR = {1e-6, 'm^2'};              % AR:left
+  end
+
+  parameters
+    min_area = {1e-10, 'm^2'};       % Area if the valve is closed, which is its leakage
+    max_area = {1e-5, 'm^2'};        % Area if the valve is open
+  end
+
+  equations
+    assert(min_area > {0, 'm^2'}, 'min_area must be greater than 0 m^2');
+    assert(max_area > min_area && max_area < area, 'max_area must be above min_area and below area');
+    opening == min(max(AR, min_area), max_area);
+  end
+end

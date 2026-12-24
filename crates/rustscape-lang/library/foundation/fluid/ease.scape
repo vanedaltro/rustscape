@@ -1,0 +1,11 @@
+function kept = ease(x, width)
+% The positive part of a number, without a kink at zero
+% The result is 0 below -width/2 and x above width/2. Between them its slope rises
+% steadily from 0 to 1, so that slope and curvature have no jump. It is never less
+% than the positive part, and at most 3/32 of `width` more. The amounts for x and
+% for -x always differ by x, so that two of them can share a quantity exactly.
+  definitions
+    t = nozc(min(max(x/width + 0.5, 0), 1));
+    kept = width*(t^3 - t^4/2 + nozc(max(x/width - 0.5, 0)));
+  end
+end

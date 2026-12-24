@@ -1,0 +1,37 @@
+component water
+% Water properties
+% Makes water the fluid of the network that it is connected to. Other networks
+% keep theirs.
+%
+% Assumptions: the ranges and sources are those of the tables,
+% `foundation.two_phase_fluid.media.water`; outside them the tables go on in a straight line.
+% Equations: none; see `foundation.two_phase_fluid.state`.
+% Mass: none passes through it.
+% Energy: none passes through it.
+
+  parameters
+    smoothing = 0.01;     % Share of vapour over which properties pass smoothly into another phase
+    range_check = foundation.enum.range_check.error;   % What happens outside the range
+  end
+
+  parameters (Access = protected)
+    [p_min, p_max, u_min, u_max, p_critical, log_p, ...
+        x_liquid, x_vapour, u_liquid, u_vapour, v_liquid, pv_vapour, ...
+        T_liquid, T_vapour, mu_liquid, mu_vapour, k_liquid, k_vapour, ...
+        Pr_liquid, Pr_vapour] = foundation.two_phase_fluid.media.water();
+  end
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid(p_min = p_min, p_max = p_max, ...
+        u_min = u_min, u_max = u_max, p_critical = p_critical, log_p = log_p, ...
+        x_liquid = x_liquid, x_vapour = x_vapour, u_liquid = u_liquid, u_vapour = u_vapour, ...
+        v_liquid = v_liquid, pv_vapour = pv_vapour, T_liquid = T_liquid, T_vapour = T_vapour, ...
+        mu_liquid = mu_liquid, mu_vapour = mu_vapour, k_liquid = k_liquid, ...
+        k_vapour = k_vapour, Pr_liquid = Pr_liquid, Pr_vapour = Pr_vapour, ...
+        smoothing = smoothing, properties_range_check = double(range_check));   % A:left
+  end
+
+  equations
+    assert(smoothing > 0 && smoothing <= 0.1, 'smoothing must be above 0 and not above 0.1');
+  end
+end

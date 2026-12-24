@@ -1,0 +1,53 @@
+component (Hidden = true) pipe_cell < foundation.two_phase_fluid.volume
+% Segment of a pipe
+% The pipe that contains it gives the flows between the segments. The port only tells
+% which fluid it is.
+
+  parameters
+    length = {1, 'm'};               % Length
+    friction_length = {1, 'm'};      % Length of straight pipe with the same friction
+    diameter = {10, 'mm'};           % Inner diameter
+    roughness = {15e-6, 'm'};        % Height of the roughness of the wall
+  end
+
+  parameters (Access = protected)
+    area = pi*diameter^2/4;
+    wall = pi*diameter*length;
+  end
+
+  variables
+    through = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};    % Mean mass flow through the segment
+    T_wall = {value = {300, 'K'}, nominal = {300, 'K'}};          % Temperature of the wall
+    Q = {value = {0, 'W'}, nominal = {1e4, 'W'}};                 % Heat flow into the fluid
+    superheat = {value = {0, 'K'}, nominal = {10, 'K'}};          % Temperature above saturation, negative in the liquid
+    coefficient = {value = {1e3, 'W/(m^2*K)'}, nominal = {1e3, 'W/(m^2*K)'}};   % Heat transfer coefficient
+  end
+
+  intermediates
+    v_l = foundation.two_phase_fluid.state(p, u_l, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, ...
+        A.u_vapour, A.v_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
+    v_v = foundation.two_phase_fluid.state(p, u_v, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, ...
+        A.u_vapour, A.v_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
+    [mu_l, k_l, Pr_l, mu_v, k_v, Pr_v] = foundation.two_phase_fluid.transport(p, u, A.log_p, A.x_liquid, ...
+        A.x_vapour, A.u_liquid, A.u_vapour, A.mu_liquid, A.mu_vapour, A.k_liquid, A.k_vapour, ...
+        A.Pr_liquid, A.Pr_vapour, A.u_min, A.u_max, A.smoothing);
+    h = u + p*v_state;
+    % Viscosity of a mixture by W. H. McAdams et al., Trans. ASME 64, 193 (1942)
+    mu = 1/((1 - quality_state)/mu_l + quality_state/mu_v);
+    % Pressure loss of half of the segment is loss * f * Re * mass flow.
+    loss = friction_length/2*mu*v_state/(2*diameter^2*area);
+    relative = roughness/diameter;
+    % The one keeps the Reynolds number away from 0 and changes nothing else.
+    Re_l = sqrt((through*diameter/(area*mu_l))^2 + 1);
+    Re_v = sqrt((through*diameter/(area*mu_v))^2 + 1);
+  end
+
+  equations
+    volume_now == area*length;
+    coefficient == foundation.two_phase_fluid.heat_transfer(Re_l, Re_v, quality_state, v_v/v_l, ...
+        foundation.two_phase_fluid.friction(Re_l, relative)/Re_l, ...
+        foundation.two_phase_fluid.friction(Re_v, relative)/Re_v, k_l, k_v, Pr_l, Pr_v)/diameter;
+    superheat == T - T_s;
+    Q == coefficient*wall*(T_wall - T);
+  end
+end

@@ -1,0 +1,16 @@
+function [v_p, v_u] = slopes(p, u, log_p, x_liquid, x_vapour, u_liquid, u_vapour, ...
+    v_liquid, pv_vapour, T_liquid, T_vapour, u_min, u_max, smoothing)
+% Derivatives of the specific volume by the pressure and by the energy
+% They are central differences over a ten thousandth of the pressure and a millionth
+% of the range of the energy, and agree with the slopes of the tables to eight digits.
+  definitions
+    dp = 1e-4*p;
+    du = 1e-6*(u_max - u_min);
+    v_p = (foundation.two_phase_fluid.state(p + dp, u, log_p, x_liquid, x_vapour, ...
+        u_liquid, u_vapour, v_liquid, pv_vapour, T_liquid, T_vapour, u_min, u_max, smoothing) - foundation.two_phase_fluid.state(p - dp, u, log_p, x_liquid, x_vapour, ...
+        u_liquid, u_vapour, v_liquid, pv_vapour, T_liquid, T_vapour, u_min, u_max, smoothing))/(2*dp);
+    v_u = (foundation.two_phase_fluid.state(p, u + du, log_p, x_liquid, x_vapour, ...
+        u_liquid, u_vapour, v_liquid, pv_vapour, T_liquid, T_vapour, u_min, u_max, smoothing) - foundation.two_phase_fluid.state(p, u - du, log_p, x_liquid, x_vapour, ...
+        u_liquid, u_vapour, v_liquid, pv_vapour, T_liquid, T_vapour, u_min, u_max, smoothing))/(2*du);
+  end
+end

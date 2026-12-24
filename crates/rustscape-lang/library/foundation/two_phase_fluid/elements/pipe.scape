@@ -1,0 +1,112 @@
+component pipe
+% Pipe
+% A pipe with a chosen number of segments, in which the fluid can evaporate or
+% condense. More segments follow the state along the pipe better.
+%
+% Assumptions: each segment has one state, its phases are in equilibrium and move
+% together; the wall is rigid and has one temperature; the inertia, the height and the
+% speed of the fluid have no effect on the pressure.
+% Equations: rate of volume / v(p, u) = sum of the mass flows; rate of mass * u = sum of
+% the energy flows + Q; half of the friction acts on each side of a segment, dp = f * L *
+% v * mdot * |mdot| / (4 * diameter * area^2), with the friction factor f of Churchill and
+% the viscosity of McAdams; Q = coefficient * wall area * (T_H - T) with the coefficient
+% of Gnielinski for one phase and of Cavallini and Zecchin for a mixture.
+% Mass: stores the volume / v(p, u) of each segment.
+% Energy: stores mass * u of each segment.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
+    B = foundation.two_phase_fluid.two_phase_fluid;   % B:right
+    H = foundation.thermal.thermal;                   % H:top
+  end
+
+  parameters
+    segments = 1;                    % Number of segments
+    length = {5, 'm'};               % Length of the pipe
+    diameter = {10, 'mm'};           % Inner diameter
+    roughness = {15e-6, 'm'};        % Height of the roughness of the wall
+    added_length = {0, 'm'};         % Length of straight pipe with the friction of bends and fittings
+    p_start = {101325, 'Pa'};        % Pressure at the start
+    start = foundation.enum.start_of_fluid.temperature;   % Which of the next four values holds at the start
+    T_start = {293.15, 'K'};         % Temperature at the start
+    quality_start = 0.5;             % Share of vapour in the mass at the start
+    superheat_start = {5, 'K'};      % Temperature above saturation at the start; liquid if negative
+    u_start = {5e5, 'J/kg'};         % Specific internal energy at the start
+  end
+
+  parameters (Access = protected)
+    area = pi*diameter^2/4;
+  end
+
+  for k = 1:segments
+    components (ExternalAccess = observe)
+      s(k) = foundation.two_phase_fluid.pipe_cell(length = length/segments, ...
+          friction_length = (length + added_length)/segments, diameter = diameter, ...
+          roughness = roughness, p.value = p_start, start = start, T_start = T_start, ...
+          quality_start = quality_start, superheat_start = superheat_start, u_start = u_start);
+    end
+    connections
+      connect(s(k).A, A);
+    end
+  end
+
+  variables
+    mdot = {value = {zeros(1, segments + 1), 'kg/s'}, nominal = {1e-2, 'kg/s'}};   % Mass flows between the segments
+    Phi = {value = {zeros(1, segments + 1), 'W'}, nominal = {1e4, 'W'}};           % Energy flows between the segments
+    mdot_A = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};                      % Mass flow into A
+    mdot_B = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};                      % Mass flow into B
+    Phi_A = {value = {0, 'W'}, nominal = {1e4, 'W'}};                              % Energy flow into A
+    Phi_B = {value = {0, 'W'}, nominal = {1e4, 'W'}};                              % Energy flow into B
+    Q = {value = {0, 'W'}, nominal = {1e4, 'W'}};                                  % Heat flow into the fluid
+  end
+
+  variables
+    superheat = {value = {0, 'K'}, nominal = {10, 'K'}};    % Temperature of the last segment above saturation
+    subcooling = {value = {0, 'K'}, nominal = {10, 'K'}};   % Temperature of the last segment below saturation
+  end
+
+  branches
+    mdot_A : A.mdot -> *;
+    mdot_B : B.mdot -> *;
+    Phi_A : A.Phi -> *;
+    Phi_B : B.Phi -> *;
+    Q : H.Q -> *;
+  end
+
+  intermediates
+    v_A = foundation.two_phase_fluid.state(A.p, A.u, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, ...
+        A.u_vapour, A.v_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
+    v_B = foundation.two_phase_fluid.state(B.p, B.u, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, ...
+        A.u_vapour, A.v_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max, A.smoothing);
+    exchange = A.mu_vapour(1, 1)/A.Pr_vapour(1, 1)*area*segments/length;
+    p_all = [A.p, [s.p], B.p];
+    h_all = [A.u + A.p*v_A, [s.h], B.u + B.p*v_B];
+    % Friction on both sides of each place between two segments
+    Re_left = sqrt((mdot(2:segments+1)*diameter./(area*[s.mu])).^2 + 1);
+    Re_right = sqrt((mdot(1:segments)*diameter./(area*[s.mu])).^2 + 1);
+    left = [s.loss].*foundation.two_phase_fluid.friction(Re_left, roughness/diameter);
+    right = [s.loss].*foundation.two_phase_fluid.friction(Re_right, roughness/diameter);
+    resistance = [{0, 'Pa*s/kg'}, left] + [right, {0, 'Pa*s/kg'}];
+  end
+
+  equations
+    assert(segments >= 1, 'segments must be 1 or greater');
+    assert(length > {0, 'm'}, 'length must be greater than 0 m');
+    assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+    assert(roughness >= {0, 'm'}, 'roughness must be 0 m or greater');
+    assert(added_length >= {0, 'm'}, 'added_length must be 0 m or greater');
+    p_all(1:segments+1) - p_all(2:segments+2) == resistance.*mdot;
+    Phi == foundation.fluid.upwind(mdot, h_all(1:segments+1), h_all(2:segments+2), exchange);
+    mdot_A == mdot(1);
+    mdot_B == -mdot(segments+1);
+    Phi_A == Phi(1);
+    Phi_B == -Phi(segments+1);
+    [s.mdot_in] == mdot(1:segments) - mdot(2:segments+1);
+    [s.Phi_in] == Phi(1:segments) - Phi(2:segments+1) + [s.Q];
+    [s.through] == (mdot(1:segments) + mdot(2:segments+1))/2;
+    [s.T_wall] == H.T;
+    Q == sum([s.Q]);
+    superheat == max(s(segments).superheat, {0, 'K'});
+    subcooling == max(-s(segments).superheat, {0, 'K'});
+  end
+end

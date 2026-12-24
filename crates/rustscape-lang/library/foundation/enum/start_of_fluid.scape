@@ -1,0 +1,7 @@
+enumeration start_of_fluid
+% What says the energy of a fluid that evaporates
+  temperature = 1   % Its temperature
+  quality = 2       % The share of vapour in its mass
+  superheat = 3     % How far its temperature is above that of saturation; liquid if negative
+  energy = 4        % Its specific internal energy
+end

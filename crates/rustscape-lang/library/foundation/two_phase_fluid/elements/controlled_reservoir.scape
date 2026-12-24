@@ -1,0 +1,54 @@
+component controlled_reservoir < foundation.two_phase_fluid.supply
+% Controlled reservoir
+% A supply whose pressure and temperature, share of vapour, superheat or energy follow
+% signals.
+%
+% Assumptions: the reservoir is so large that flows do not change its state.
+% Equations: p = P; the energy follows from the signal T, X, S or U, whichever `given`
+% selects.
+% Mass: gives and takes any amount.
+% Energy: gives and takes any amount.
+
+  parameters
+    given = foundation.enum.start_of_fluid.temperature;   % Which signal says the energy
+  end
+
+  inputs
+    P = {101325, 'Pa'};      % P:top
+  end
+
+  equations
+    p == P;
+  end
+
+  if given == foundation.enum.start_of_fluid.temperature
+    inputs
+      T0 = {293.15, 'K'};    % T0:top
+    end
+    equations
+      T0 == if T0 < T_s, T_l else T_v end;
+    end
+  elseif given == foundation.enum.start_of_fluid.quality
+    inputs
+      X = 0.5;               % X:top
+    end
+    equations
+      u == u_l + X*(u_v - u_l);
+      assert(X >= 0 && X <= 1, 'the signal X must be from 0 to 1');
+    end
+  elseif given == foundation.enum.start_of_fluid.superheat
+    inputs
+      S = {5, 'K'};          % S:top
+    end
+    equations
+      S == if S < {0, 'K'}, T_l - T_s else T_v - T_s end;
+    end
+  else
+    inputs
+      U = {5e5, 'J/kg'};     % U:top
+    end
+    equations
+      u == U;
+    end
+  end
+end
