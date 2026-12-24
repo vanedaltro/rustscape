@@ -1,7 +1,12 @@
 //! Disciplines, collapsed nodes and connections.
 
+use std::sync::Arc;
+
+use rustscape_compile::{Options, compile};
+use rustscape_solve::{Settings, Simulator, Start};
+
 use super::devices::with_parts;
-use super::{close, errors, model, ready, started};
+use super::{close, errors, model, ready, show, started};
 
 /// Heat from a resistor flows through a thermal resistance to the ambient,
 /// which changes the resistor.
@@ -181,4 +186,25 @@ fn nodes_without_a_connection_are_reported() {
     );
     let codes: Vec<_> = model.warnings.iter().filter_map(|one| one.code.as_deref()).collect();
     assert_eq!(codes, ["floating-node"]);
+}
+
+/// While the switch is closed, its equation has no solution. The message shows
+/// the program, not the source of the simulator.
+#[test]
+fn a_switch_without_a_solution_shows_its_line() {
+    let text = "module top; electrical a, b, gnd; ground gnd;
+           analog begin
+             I(a, gnd) <+ V(a, gnd) - 1;
+             if (V(a) > 0.5) V(b, gnd) <+ 1 + V(b, gnd) * V(b, gnd);
+             else I(b, gnd) <+ 0;
+           end endmodule";
+    let compiled = compile(&model(text, &[]), &Options::default());
+    let result = compiled.and_then(|compiled| {
+        let mut run = Simulator::new(Arc::new(compiled), Settings::default())?;
+        run.start(&Start::Steady)
+    });
+    let message = show(&result.unwrap_err());
+    // Two lines are in front of the text.
+    assert!(message.contains("test.va:6:"), "{message}");
+    assert!(!message.contains(".rs:"), "{message}");
 }

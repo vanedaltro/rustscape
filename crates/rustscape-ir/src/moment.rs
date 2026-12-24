@@ -252,12 +252,14 @@ impl ComponentBuilder<'_> {
     ///
     /// Fails if the condition is none or the sides of an equation do not fit
     /// each other.
+    #[track_caller]
     pub fn either(
         &mut self,
         condition: impl Into<Expr>,
         first: (&Expr, &Expr),
         second: (&Expr, &Expr),
     ) -> Built<()> {
+        let origin = self.here();
         let condition = condition.into();
         let mut residual = |(left, right): (&Expr, &Expr)| -> Built<Expr> {
             let difference = left - right;
@@ -267,7 +269,6 @@ impl ComponentBuilder<'_> {
             Ok(difference / Expr::new(one, left.origin().clone()))
         };
         let (first, second) = (residual(first)?, residual(second)?);
-        let origin = first.origin().clone();
         self.relate(&condition.select(first, second), &Expr::from(0.0), &origin)
     }
 
