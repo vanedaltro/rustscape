@@ -19,9 +19,8 @@ enum Word {
     Number(Bits),
 }
 
-/// Takes the text apart. Gives the first word that is neither a number nor an
-/// address.
-fn words(text: &str, hexadecimal: bool) -> Result<Vec<Word>, String> {
+/// The text without its comments, or a sign that begins none.
+fn without_comments(text: &str) -> Result<String, String> {
     let mut plain = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find('/') {
@@ -38,14 +37,19 @@ fn words(text: &str, hexadecimal: bool) -> Result<Vec<Word>, String> {
         rest = end.map_or("", |end| &comment[end..]);
     }
     plain += rest;
-    let read = |word: &str| {
+    Ok(plain)
+}
+
+/// Reads one word after the other, since all together need much more memory
+/// than the text. A word that is neither a number nor an address is an error.
+fn words(plain: &str, hexadecimal: bool) -> impl Iterator<Item = Result<Word, String>> {
+    plain.split_whitespace().map(move |word| {
         let own = match word.strip_prefix('@') {
             Some(address) => i64::from_str_radix(address, 16).ok().map(Word::Address),
             None => read_number(word, hexadecimal).map(Word::Number),
         };
         own.ok_or_else(|| word.to_owned())
-    };
-    plain.split_whitespace().map(read).collect()
+    })
 }
 
 fn read_number(word: &str, hexadecimal: bool) -> Option<Bits> {
@@ -94,12 +98,14 @@ impl Run<'_> {
     /// far as they are given.
     pub fn read_memory(&mut self, memory: &Memory, name: &str, limits: &[f64]) -> Outcome {
         let text = self.read_file(name)?;
-        let words = words(&text, memory.hexadecimal).map_err(|word| {
+        let wrong = |word: String| {
             let word: String = word.chars().take(40).collect();
             let base = if memory.hexadecimal { 16 } else { 2 };
             let message = format!("`{word}` in `{name}` is no number with the base {base},");
             self.failure("invalid-number", message)
-        })?;
+        };
+        let plain = without_comments(&text).map_err(wrong)?;
+        drop(text);
         let (low, high) = (memory.range.0.min(memory.range.1), memory.range.0.max(memory.range.1));
         #[expect(clippy::cast_possible_truncation, reason = "far limits are outside anyway")]
         let mut limits = limits.iter().rev().map(|limit| *limit as i64);
@@ -116,8 +122,8 @@ impl Run<'_> {
         };
         let mut new: Vec<Bits> = old.to_vec();
         let mut address = first;
-        for word in words {
-            match word {
+        for word in words(&plain, memory.hexadecimal) {
+            match word.map_err(wrong)? {
                 Word::Address(next) => address = next,
                 Word::Number(bits) => {
                     if !(low..=high).contains(&address) {
@@ -142,6 +148,9 @@ mod tests {
     #[test]
     fn takes_files_apart() {
         let number = |letters| Word::Number(Bits::from_letters(letters).unwrap());
+        let words = |text: &str, hexadecimal| -> Result<Vec<Word>, String> {
+            words(&without_comments(text)?, hexadecimal).collect()
+        };
         let text = "// first\n@1f 0a /* a\n b */ x_1 // end";
         assert_eq!(
             words(text, true).unwrap(),

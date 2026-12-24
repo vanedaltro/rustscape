@@ -122,6 +122,10 @@ fn memories_are_read_next_to_the_program() {
     here.write("sub/data.hex", "zz\nqq\n");
     let done = here.run(&["run", "sub/t.v"]).with(1);
     assert!(done.errors.contains("error[invalid-number]"), "{done:?}");
+    // The file is read word by word, so the first mistake counts.
+    here.write("sub/data.hex", "1 2 3 4 5 zz?q");
+    let done = here.run(&["run", "sub/t.v"]).with(1);
+    assert!(done.errors.contains("error[out-of-range]"), "{done:?}");
 }
 
 #[test]
