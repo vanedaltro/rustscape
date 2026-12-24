@@ -3,12 +3,15 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::{Error, Outcome, Project};
+use super::{DigitalOptions, DigitalSimulation, Error, Outcome, Project};
 use crate::Diagnostic;
 use crate::digital::{Engine, Settings};
 use crate::verilog;
 
 /// A design in digital Verilog with everything it contains.
+///
+/// [`simulate`](Self::simulate) gives a run that is as easy to use as one of a
+/// model with equations. [`engine`](Self::engine) gives the engine itself.
 ///
 /// ```
 /// # let directory = std::env::temp_dir().join(format!("scape-{}", std::process::id()));
@@ -29,7 +32,7 @@ use crate::verilog;
 /// ```
 #[derive(Debug, Clone)]
 pub struct DigitalModel {
-    design: verilog::DigitalDesign,
+    design: Arc<verilog::DigitalDesign>,
     program: Arc<verilog::Program>,
     /// Where the design looks for the contents of memories.
     directories: Vec<PathBuf>,
@@ -58,6 +61,7 @@ impl Project {
         };
         let tops: Vec<&str> = module.into_iter().collect();
         let design = program.digital(&tops, overrides).map_err(Error::from)?;
+        let design = Arc::new(design);
         Ok(DigitalModel { design, program: Arc::clone(program), directories: self.directories() })
     }
 }
@@ -67,6 +71,21 @@ impl DigitalModel {
     #[must_use]
     pub fn warnings(&self) -> &[Diagnostic] {
         &self.design.warnings
+    }
+
+    /// Whether two models come from the same call of [`Project::digital`].
+    pub(super) fn is_same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.design, &other.design)
+    }
+
+    /// Prepares a run at the time zero.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the design cannot be run, the stop time is not valid, or a
+    /// pattern in `record` matches nothing.
+    pub fn simulate(&self, options: &DigitalOptions) -> Outcome<DigitalSimulation> {
+        DigitalSimulation::new(self, options)
     }
 
     /// An engine for one run. It reads the contents of memories from the

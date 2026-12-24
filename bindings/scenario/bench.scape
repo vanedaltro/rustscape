@@ -1,0 +1,14 @@
+component bench
+% Filter in Verilog-A
+% A source of 2 V charges the filter in `filter.va`.
+
+  components
+    source = foundation.electrical.sources.dc_voltage(v0 = {2, 'V'});
+    stage = filter;
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(source.p, stage.a);
+    connect(source.n, stage.g, ground.V);
+  end
+end

@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -159,6 +160,8 @@ class Handle {
 
   T *get() const noexcept { return object_; }
   explicit operator bool() const noexcept { return object_ != nullptr; }
+  /// Leaves the object to somebody else.
+  T *detach() noexcept { return std::exchange(object_, nullptr); }
   /// Where the library puts a new object.
   T **out() noexcept {
     reset();
@@ -182,6 +185,7 @@ using ChannelsHandle = Handle<rustscape_channels, rustscape_channels_release>;
 using SignaturesHandle = Handle<rustscape_signatures, rustscape_signatures_release>;
 using ResultsHandle = Handle<rustscape_results, rustscape_results_release>;
 using CancellerHandle = Handle<rustscape_canceller, rustscape_canceller_release>;
+using WrittenHandle = Handle<rustscape_model_messages, rustscape_model_messages_release>;
 
 inline std::optional<std::string> optional_text(const char *text) {
   return text == nullptr ? std::nullopt : std::optional<std::string>(text);
@@ -764,6 +768,45 @@ enum class Progress : std::int32_t {
   finished = RUSTSCAPE_PROGRESS_FINISHED,
 };
 
+/// How serious something is that a model wrote.
+enum class Level : std::int32_t {
+  output = RUSTSCAPE_LEVEL_OUTPUT,
+  info = RUSTSCAPE_LEVEL_INFO,
+  warning = RUSTSCAPE_LEVEL_WARNING,
+  error = RUSTSCAPE_LEVEL_ERROR,
+  fatal = RUSTSCAPE_LEVEL_FATAL,
+};
+
+/// Something that a program in Verilog-A or digital Verilog wrote.
+struct ModelMessage {
+  /// In seconds.
+  double time = 0.0;
+  Level level = Level::output;
+  /// Ordinary output has its own line breaks, others have none at the end.
+  std::string text;
+  /// Where the task stands, or nothing and 0 if this is not known.
+  std::optional<std::string> file;
+  std::uint32_t line = 0;
+};
+
+namespace detail {
+
+inline std::vector<ModelMessage> read(const WrittenHandle &handle) {
+  std::size_t count = 0;
+  check(rustscape_model_messages_count(handle.get(), &count));
+  std::vector<ModelMessage> list;
+  list.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = sized<rustscape_model_message>();
+    check(rustscape_model_messages_get(handle.get(), index, &own));
+    list.push_back(
+        {own.time, static_cast<Level>(own.level), own.text, optional_text(own.file), own.line});
+  }
+  return list;
+}
+
+}  // namespace detail
+
 /// Stops a run or a study from any thread.
 class Canceller {
  public:
@@ -777,6 +820,7 @@ class Canceller {
 
  private:
   friend class Simulation;
+  friend class DigitalSimulation;
   explicit Canceller(detail::CancellerHandle handle) : handle_(std::move(handle)) {}
   detail::CancellerHandle handle_;
 };
@@ -898,6 +942,62 @@ struct StateSpace {
   Matrix d;
 };
 
+/// A linear model with all variables of the equations: `E dx/dt = A x + B u` and
+/// `y = C x + D u`.
+struct Descriptor {
+  std::vector<Channel> variables;
+  Matrix e;
+  Matrix a;
+  Matrix b;
+  Matrix c;
+  Matrix d;
+};
+
+/// What a point is needed for. Programs in Verilog-A can ask for this.
+enum class Analysis : std::int32_t {
+  operating_point = RUSTSCAPE_ANALYSIS_OPERATING_POINT,
+  transient = RUSTSCAPE_ANALYSIS_TRANSIENT,
+  frequency = RUSTSCAPE_ANALYSIS_FREQUENCY,
+  noise = RUSTSCAPE_ANALYSIS_NOISE,
+};
+
+/// A source of noise in a model.
+struct NoiseSource {
+  /// Empty for the model itself.
+  std::string component;
+  /// Its label, or the name of the source if it has none.
+  std::string label;
+};
+
+/// The density of the noise at an output, for positive frequencies only, in the
+/// square of the SI unit for each hertz.
+struct NoiseSpectrum {
+  /// In Hz.
+  std::vector<double> frequencies;
+  Channel output;
+  std::optional<Channel> input;
+  std::vector<double> density;
+  /// The density at the input that would cause that of the output, or nothing if
+  /// no input was named. It is infinite where the input has no effect.
+  std::optional<std::vector<double>> input_density;
+  std::vector<NoiseSource> sources;
+  /// What each source adds: a row for each source, a column for each frequency.
+  Matrix contributions;
+};
+
+/// The noise at an output between two frequencies.
+struct NoiseTotal {
+  std::pair<double, double> band;
+  Channel output;
+  /// The root of the mean square in the SI unit of the output.
+  double rms = 0.0;
+  /// The mean square.
+  double power = 0.0;
+  std::vector<NoiseSource> sources;
+  /// What each source adds to the mean square.
+  std::vector<double> powers;
+};
+
 /// The response of an output to an input over a range of frequencies.
 struct FrequencyResponse {
   /// In Hz.
@@ -973,6 +1073,25 @@ class Linear {
     return {detail::ask(rustscape_state_space_states, own),
             detail::ask(rustscape_state_space_inputs, own),
             detail::ask(rustscape_state_space_outputs, own),
+            matrix(RUSTSCAPE_STATE_MATRIX_A),
+            matrix(RUSTSCAPE_STATE_MATRIX_B),
+            matrix(RUSTSCAPE_STATE_MATRIX_C),
+            matrix(RUSTSCAPE_STATE_MATRIX_D)};
+  }
+
+  /// The matrices with all variables of the equations. They exist also where
+  /// there is no state space, but not if a signal is delayed.
+  Descriptor descriptor() const {
+    detail::Handle<rustscape_descriptor, rustscape_descriptor_release> handle;
+    detail::check(rustscape_linear_descriptor(native(), handle.out()));
+    const auto matrix = [&handle](std::int32_t which) {
+      auto own = detail::sized<rustscape_matrix>();
+      detail::check(rustscape_descriptor_matrix(handle.get(), which, &own));
+      return detail::read(own);
+    };
+    const rustscape_descriptor *own = handle.get();
+    return {detail::ask(rustscape_descriptor_variables, own),
+            matrix(RUSTSCAPE_STATE_MATRIX_E),
             matrix(RUSTSCAPE_STATE_MATRIX_A),
             matrix(RUSTSCAPE_STATE_MATRIX_B),
             matrix(RUSTSCAPE_STATE_MATRIX_C),
@@ -1267,6 +1386,10 @@ struct Fit {
 
 struct OperatingPoint;
 
+namespace detail {
+struct SampleCaller;
+}
+
 /// One run of a compiled model, which can pause, change its inputs, go back and
 /// be analysed. It can move to another thread, but only one can use it at a time.
 class Simulation {
@@ -1345,6 +1468,17 @@ class Simulation {
     return static_cast<Progress>(progress);
   }
 
+  /// Lets everything happen that the model does at the end, such as
+  /// `@(final_step)` in Verilog-A. The run is over then.
+  void finish() { detail::check(rustscape_simulation_finish(native())); }
+
+  /// Takes what the model has written since the start or the last call.
+  std::vector<ModelMessage> take_messages() {
+    detail::WrittenHandle handle;
+    detail::check(rustscape_simulation_take_messages(native(), handle.out()));
+    return detail::read(handle);
+  }
+
   /// The present time in seconds.
   double time() const {
     double time = 0.0;
@@ -1405,6 +1539,9 @@ class Simulation {
 
   /// Finds values at which every state of the model rests.
   OperatingPoint operating_point() const;
+  /// The same for an analysis of small signals or noise around the point. This
+  /// makes a difference only for programs in Verilog-A that ask for it.
+  OperatingPoint operating_point_for(Analysis analysis) const;
   /// Finds inputs and parameters that hold the model in a wanted condition.
   OperatingPoint trim(const Trim &request) const;
 
@@ -1424,6 +1561,28 @@ class Simulation {
   std::vector<Sample> sweep(const Design &design, const std::vector<std::string> &outputs,
                             const SweepOptions &options = SweepOptions()) const;
 
+  /// Calls a function for each sample, with a run that has the values of the
+  /// sample and has not started yet, to study for example operating points. It
+  /// returns `count` numbers, which become the outputs of the sample.
+  ///
+  /// Several threads call it at the same time unless the options say otherwise.
+  /// The run exists only during the call. If the function throws, only its sample
+  /// fails, which gets the exception. The option `keep` has no effect.
+  std::vector<Sample> sweep_with(const Design &design, std::size_t count,
+                                 const std::function<std::vector<double>(Simulation &)> &function,
+                                 const SweepOptions &options = SweepOptions()) const;
+
+  /// The density of the noise at an output, and referred to an input unless its
+  /// name is empty. Frequencies are in Hz.
+  NoiseSpectrum noise(const std::string &output, const std::string &input,
+                      std::vector<double> frequencies) const;
+  /// The noise at an output between two frequencies in Hz.
+  NoiseTotal noise_total(const std::string &output, double lowest, double highest) const;
+  /// The oscillation of an output that sources such as `ac_stim("ac", 1)` in
+  /// Verilog-A cause together, with amplitudes in its SI unit.
+  FrequencyResponse stimulated(const std::string &output, const std::string &analysis,
+                               std::vector<double> frequencies) const;
+
   /// Computes how outputs along a run depend on adjustable parameters and inputs.
   Sensitivities sensitivities(const std::vector<std::string> &outputs,
                               const std::vector<std::string> &parameters,
@@ -1440,12 +1599,15 @@ class Simulation {
  private:
   friend class CompiledModel;
   friend struct OperatingPoint;
+  friend struct detail::SampleCaller;
   using Handle = detail::Handle<rustscape_simulation, rustscape_simulation_release>;
   using PointHandle = detail::Handle<rustscape_point, rustscape_point_release>;
 
   Simulation() = default;
   explicit Simulation(Handle handle) : handle_(std::move(handle)) {}
   static OperatingPoint point(Handle rest, const PointHandle &report);
+  static std::int32_t compute(void *user, rustscape_simulation *run, double *outputs,
+                              std::size_t count) noexcept;
 
   Handle handle_;
 };
@@ -1544,6 +1706,14 @@ inline OperatingPoint Simulation::operating_point() const {
   return point(std::move(rest), report);
 }
 
+inline OperatingPoint Simulation::operating_point_for(Analysis analysis) const {
+  Handle rest;
+  PointHandle report;
+  detail::check(rustscape_simulation_operating_point_for(
+      native(), static_cast<std::int32_t>(analysis), rest.out(), report.out()));
+  return point(std::move(rest), report);
+}
+
 inline OperatingPoint Simulation::trim(const Trim &request) const {
   const detail::Texts names(request.fixed, [](const auto &own) -> const std::string & {
     return own.first;
@@ -1593,61 +1763,222 @@ inline std::int32_t rustscape_hpp_progress(void *user, std::size_t finished, std
 }
 }
 
-}  // namespace detail
-
-inline std::vector<Sample> Simulation::sweep(const Design &design,
-                                             const std::vector<std::string> &outputs,
-                                             const SweepOptions &options) const {
-  const detail::Texts names(outputs);
-  detail::Watcher watcher{&options.progress, nullptr};
-  rustscape_sweep_options own{};
-  detail::check(rustscape_sweep_options_init(&own, sizeof own));
-  own.threads = options.threads;
-  own.keep = options.keep ? 1 : 0;
-  if (options.canceller != nullptr) {
-    own.canceller = options.canceller->native();
-    if (own.canceller == nullptr) {
-      throw detail::simple_error("invalid-argument", "the canceller was moved away");
+/// The options of a study for the library.
+class Study {
+ public:
+  explicit Study(const SweepOptions &options) : watcher_{&options.progress, nullptr} {
+    check(rustscape_sweep_options_init(&own_, sizeof own_));
+    own_.threads = options.threads;
+    own_.keep = options.keep ? 1 : 0;
+    if (options.canceller != nullptr) {
+      own_.canceller = options.canceller->native();
+      if (own_.canceller == nullptr) {
+        throw simple_error("invalid-argument", "the canceller was moved away");
+      }
+    }
+    if (options.progress) {
+      own_.progress = rustscape_hpp_progress;
+      own_.user = &watcher_;
     }
   }
-  if (options.progress) {
-    own.progress = detail::rustscape_hpp_progress;
-    own.user = &watcher;
+  Study(const Study &) = delete;
+  Study &operator=(const Study &) = delete;
+
+  const rustscape_sweep_options *get() const noexcept { return &own_; }
+  /// Where the library puts the samples.
+  rustscape_samples **out() noexcept { return handle_.out(); }
+
+  /// The samples, or the exception of the progress function.
+  std::vector<Sample> samples() const {
+    if (watcher_.thrown != nullptr) {
+      std::rethrow_exception(watcher_.thrown);
+    }
+    std::size_t count = 0;
+    check(rustscape_samples_count(handle_.get(), &count));
+    std::vector<Sample> list;
+    list.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+      list.push_back(sample(index));
+    }
+    return list;
   }
-  detail::Handle<rustscape_samples, rustscape_samples_release> handle;
-  detail::check(rustscape_simulation_sweep(native(), design.native(), names.data(), names.size(),
-                                           &own, handle.out()));
-  if (watcher.thrown != nullptr) {
-    std::rethrow_exception(watcher.thrown);
-  }
-  std::size_t count = 0;
-  detail::check(rustscape_samples_count(handle.get(), &count));
-  std::vector<Sample> samples;
-  samples.reserve(count);
-  for (std::size_t index = 0; index < count; ++index) {
-    auto found = detail::sized<rustscape_sample>();
-    detail::check(rustscape_samples_get(handle.get(), index, &found));
+
+ private:
+  Sample sample(std::size_t index) const {
+    auto found = sized<rustscape_sample>();
+    check(rustscape_samples_get(handle_.get(), index, &found));
     Sample sample;
     sample.outcome = static_cast<SampleOutcome>(found.outcome);
     const Numbers tried(found.values, found.value_count);
     const Numbers ends(found.outputs, found.output_count);
     sample.values.assign(tried.begin(), tried.end());
     sample.outputs.assign(ends.begin(), ends.end());
-    detail::ResultsHandle results;
-    detail::check(rustscape_samples_results(handle.get(), index, results.out()));
+    ResultsHandle results;
+    check(rustscape_samples_results(handle_.get(), index, results.out()));
     if (results) {
       sample.results.emplace(std::move(results));
     }
-    detail::ErrorHandle error;
-    detail::check(rustscape_samples_error(handle.get(), index, error.out()));
+    ErrorHandle error;
+    check(rustscape_samples_error(handle_.get(), index, error.out()));
     if (error) {
-      detail::Failure failure = detail::read(error);
+      Failure failure = read(error);
       sample.error = std::move(failure.error);
       sample.original = std::move(failure.original);
     }
-    samples.push_back(std::move(sample));
+    return sample;
   }
-  return samples;
+
+  Watcher watcher_;
+  rustscape_sweep_options own_{};
+  Handle<rustscape_samples, rustscape_samples_release> handle_;
+};
+
+/// Reads the sources of noise, and the numbers of all of them as a matrix.
+using NoiseHandle = Handle<rustscape_noise, rustscape_noise_release>;
+inline std::pair<std::vector<NoiseSource>, Matrix> read(const NoiseHandle &handle) {
+  std::size_t count = 0;
+  check(rustscape_noise_source_count(handle.get(), &count));
+  std::vector<NoiseSource> sources;
+  Matrix values{count, 0, {}};
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = sized<rustscape_noise_source>();
+    check(rustscape_noise_get_source(handle.get(), index, &own));
+    sources.push_back({own.component, own.label});
+    const Numbers row(own.values, own.value_count);
+    values.columns = row.size();
+    values.values.insert(values.values.end(), row.begin(), row.end());
+  }
+  return {std::move(sources), std::move(values)};
+}
+
+/// Copies a list of numbers that belongs to an object.
+template <typename T>
+std::vector<double> numbers(rustscape_status (*function)(const T *, const double **, std::size_t *),
+                            const T *object) {
+  const double *values = nullptr;
+  std::size_t count = 0;
+  check(function(object, &values, &count));
+  const Numbers own(values, count);
+  return {own.begin(), own.end()};
+}
+
+}  // namespace detail
+
+inline std::vector<Sample> Simulation::sweep(const Design &design,
+                                             const std::vector<std::string> &outputs,
+                                             const SweepOptions &options) const {
+  const detail::Texts names(outputs);
+  detail::Study study(options);
+  detail::check(rustscape_simulation_sweep(native(), design.native(), names.data(), names.size(),
+                                           study.get(), study.out()));
+  return study.samples();
+}
+
+inline std::int32_t Simulation::compute(void *user, rustscape_simulation *run, double *outputs,
+                                        std::size_t count) noexcept {
+  using Function = std::function<std::vector<double>(Simulation &)>;
+  Simulation simulation;
+  *simulation.handle_.out() = run;
+  std::int32_t status = 0;
+  try {
+    const std::vector<double> found = (*static_cast<const Function *>(user))(simulation);
+    if (found.size() != count) {
+      throw detail::simple_error("invalid-argument",
+                                 "the function returned " + std::to_string(found.size()) +
+                                     " numbers instead of " + std::to_string(count));
+    }
+    for (std::size_t index = 0; index < count; ++index) {
+      outputs[index] = found[index];
+    }
+  } catch (...) {
+    status = detail::pass_exception();
+  }
+  // The run belongs to the library.
+  static_cast<void>(simulation.handle_.detach());
+  return status;
+}
+
+namespace detail {
+
+/// Knows the private parts of a simulation.
+struct SampleCaller {
+  static std::int32_t call(void *user, rustscape_simulation *run, double *outputs,
+                           std::size_t count) noexcept {
+    return Simulation::compute(user, run, outputs, count);
+  }
+};
+
+extern "C" {
+inline std::int32_t rustscape_hpp_sample(void *user, rustscape_simulation *run, double *outputs,
+                                         std::size_t count) {
+  return SampleCaller::call(user, run, outputs, count);
+}
+}
+
+}  // namespace detail
+
+inline std::vector<Sample> Simulation::sweep_with(
+    const Design &design, std::size_t count,
+    const std::function<std::vector<double>(Simulation &)> &function,
+    const SweepOptions &options) const {
+  if (!function) {
+    throw detail::simple_error("invalid-argument", "the function is empty");
+  }
+  // The library hands the pointer back as it is, and nothing changes the function.
+  auto *user = const_cast<std::function<std::vector<double>(Simulation &)> *>(&function);
+  detail::Study study(options);
+  detail::check(rustscape_simulation_sweep_with(native(), design.native(),
+                                                detail::rustscape_hpp_sample, user, count,
+                                                study.get(), study.out()));
+  return study.samples();
+}
+
+inline NoiseSpectrum Simulation::noise(const std::string &output, const std::string &input,
+                                       std::vector<double> frequencies) const {
+  detail::NoiseHandle handle;
+  detail::check(rustscape_simulation_noise(native(), detail::text(output),
+                                           detail::text_or_null(input), frequencies.data(),
+                                           frequencies.size(), handle.out()));
+  const rustscape_noise *own = handle.get();
+  std::vector<Channel> channels = detail::ask(rustscape_noise_channels, own);
+  NoiseSpectrum found;
+  found.output = std::move(channels.at(0));
+  if (channels.size() > 1) {
+    found.input = std::move(channels[1]);
+    found.input_density = detail::numbers(rustscape_noise_input_density, own);
+  }
+  found.density = detail::numbers(rustscape_noise_density, own);
+  std::tie(found.sources, found.contributions) = detail::read(handle);
+  found.contributions.columns = frequencies.size();
+  found.frequencies = std::move(frequencies);
+  return found;
+}
+
+inline NoiseTotal Simulation::noise_total(const std::string &output, double lowest,
+                                          double highest) const {
+  detail::NoiseHandle handle;
+  NoiseTotal found;
+  detail::check(rustscape_simulation_noise_total(native(), detail::text(output), lowest, highest,
+                                                 &found.rms, handle.out()));
+  found.band = {lowest, highest};
+  found.output = std::move(detail::ask(rustscape_noise_channels, static_cast<const rustscape_noise *>(handle.get())).at(0));
+  found.power = detail::numbers(rustscape_noise_density, static_cast<const rustscape_noise *>(handle.get())).at(0);
+  Matrix powers;
+  std::tie(found.sources, powers) = detail::read(handle);
+  found.powers = std::move(powers.values);
+  return found;
+}
+
+inline FrequencyResponse Simulation::stimulated(const std::string &output,
+                                                const std::string &analysis,
+                                                std::vector<double> frequencies) const {
+  const std::size_t count = frequencies.size();
+  const std::vector<double> room(count);
+  FrequencyResponse found{std::move(frequencies), room, room, room, room};
+  detail::check(rustscape_simulation_stimulated(
+      native(), detail::text(output), detail::text(analysis), found.frequencies.data(), count,
+      found.real.data(), found.imaginary.data(), found.gain_db.data(), found.phase.data()));
+  return found;
 }
 
 inline Sensitivities Simulation::sensitivities(const std::vector<std::string> &outputs,
@@ -1906,6 +2237,242 @@ class Model {
   detail::Handle<rustscape_model, rustscape_model_release> handle_;
 };
 
+/// How a design in digital Verilog runs and what to record.
+struct DigitalOptions {
+  /// Where a complete run ends, or nothing to go on until `$finish` or until
+  /// nothing happens any more. Many designs do neither.
+  std::optional<double> stop = std::nullopt;
+  /// Patterns of nets and variables to record, such as `top.**`. If this and
+  /// `without` are empty, the design decides with `$dumpvars`.
+  std::vector<std::string> record;
+  std::vector<std::string> without;
+};
+
+/// A net, a variable or a named event.
+struct DigitalSignal {
+  /// The path, such as `top.counter.q`.
+  std::string name;
+  /// The word that declares it, such as `wire` or `reg`.
+  std::string kind;
+  /// The number of bits, or 0 for real numbers and events.
+  std::uint32_t width = 0;
+  bool is_signed = false;
+  /// The first and the last index of a vector.
+  std::optional<std::pair<std::int64_t, std::int64_t>> range;
+  /// The first and the last index of an array.
+  std::optional<std::pair<std::int64_t, std::int64_t>> elements;
+};
+
+/// Every recorded change of a net or variable, with the first value.
+struct Trace {
+  std::vector<double> times;
+  /// The value from each time on. It is not a number if some bits are unknown.
+  std::vector<double> values;
+  /// The bits, the highest one first. Real numbers have none.
+  std::vector<std::string> bits;
+};
+
+/// The state of a digital run at one moment.
+class DigitalSnapshot {
+ public:
+  const rustscape_digital_snapshot *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class DigitalSimulation;
+  DigitalSnapshot() = default;
+  detail::Handle<rustscape_digital_snapshot, rustscape_digital_snapshot_release> handle_;
+};
+
+/// A run of a design in digital Verilog. Names are paths, and `top.memory[3]` is
+/// an element of an array.
+class DigitalSimulation {
+ public:
+  /// Every net, variable and named event.
+  std::vector<DigitalSignal> signals() const {
+    detail::Handle<rustscape_digital_signals, rustscape_digital_signals_release> handle;
+    detail::check(rustscape_digital_get_signals(native(), handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_digital_signals_count(handle.get(), &count));
+    std::vector<DigitalSignal> list;
+    list.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_digital_signal>();
+      detail::check(rustscape_digital_signals_get(handle.get(), index, &own));
+      DigitalSignal signal{own.name, own.kind, own.width, own.is_signed != 0, {}, {}};
+      if (own.is_vector != 0) {
+        signal.range = {own.first, own.last};
+      }
+      if (own.is_array != 0) {
+        signal.elements = {own.first_element, own.last_element};
+      }
+      list.push_back(std::move(signal));
+    }
+    return list;
+  }
+
+  /// The shortest step of the design in seconds.
+  double precision() const { return number(rustscape_digital_precision); }
+  /// The present time in seconds.
+  double time() const { return number(rustscape_digital_time); }
+  /// When something happens next, or nothing if only a change from outside can
+  /// cause anything.
+  std::optional<double> next_time() const {
+    const double time = number(rustscape_digital_next_time);
+    return time == std::numeric_limits<double>::infinity() ? std::nullopt
+                                                           : std::optional<double>(time);
+  }
+
+  /// Does everything up to a time, and at this time. If this throws, only
+  /// restoring a snapshot helps; what was recorded can still be read.
+  Progress advance_to(double time) {
+    std::int32_t progress = 0;
+    detail::check(rustscape_digital_advance_to(native(), time, &progress));
+    return static_cast<Progress>(progress);
+  }
+  /// Advances by a time. A time of 0 does what follows from values that were set.
+  Progress advance_by(double time) {
+    std::int32_t progress = 0;
+    detail::check(rustscape_digital_advance_by(native(), time, &progress));
+    return static_cast<Progress>(progress);
+  }
+  /// Advances to the `stop` time of the options, or without one until `$finish`
+  /// or until nothing happens any more.
+  Progress run() {
+    std::int32_t progress = 0;
+    detail::check(rustscape_digital_run(native(), &progress));
+    return static_cast<Progress>(progress);
+  }
+
+  /// The present value of a net, a variable or an element of an array. Throws
+  /// with the code `unknown-value` if some bits are `x` or `z`.
+  double value(const std::string &name) const {
+    double value = 0.0;
+    detail::check(rustscape_digital_value(native(), detail::text(name), &value));
+    return value;
+  }
+  /// The present bits, the highest one first: `0`, `1`, `x` and `z`.
+  std::string bits(const std::string &name) const {
+    std::size_t length = 0;
+    detail::check(rustscape_digital_bits(native(), detail::text(name), nullptr, 0, &length));
+    // The place for the zero byte exists in every string.
+    std::string bits(length, '\0');
+    detail::check(
+        rustscape_digital_bits(native(), detail::text(name), bits.data(), length + 1, nullptr));
+    return bits;
+  }
+
+  /// Gives a net or variable a value from outside. A net gets one more driver,
+  /// which stays until the next call or `undrive`.
+  void set(const std::string &name, double value) {
+    detail::check(rustscape_digital_set(native(), detail::text(name), value));
+  }
+  /// The same with one letter for each bit. A `z` does not drive a net.
+  void set_bits(const std::string &name, const std::string &bits) {
+    detail::check(rustscape_digital_set_bits(native(), detail::text(name), detail::text(bits)));
+  }
+  /// Ends what `set` drives a net with.
+  void undrive(const std::string &name) {
+    detail::check(rustscape_digital_undrive(native(), detail::text(name)));
+  }
+
+  /// Takes what the design has written since the start or the last call.
+  std::vector<ModelMessage> take_messages() {
+    detail::WrittenHandle handle;
+    detail::check(rustscape_digital_take_messages(native(), handle.out()));
+    return detail::read(handle);
+  }
+
+  /// Something that stops this run from another thread.
+  Canceller canceller() const {
+    detail::CancellerHandle handle;
+    detail::check(rustscape_digital_canceller(native(), handle.out()));
+    return Canceller(std::move(handle));
+  }
+
+  /// Saves the present state, with what was recorded until now.
+  DigitalSnapshot snapshot() {
+    DigitalSnapshot snapshot;
+    detail::check(rustscape_digital_take_snapshot(native(), snapshot.handle_.out()));
+    return snapshot;
+  }
+  /// Returns to a saved state, any number of times.
+  void restore(const DigitalSnapshot &snapshot) {
+    detail::check(rustscape_digital_restore(native(), snapshot.native()));
+  }
+
+  /// What was recorded of a net, a variable or an event so far.
+  Trace trace(const std::string &name) const {
+    detail::Handle<rustscape_trace, rustscape_trace_release> handle;
+    detail::check(rustscape_digital_trace(native(), detail::text(name), handle.out()));
+    const rustscape_trace *own = handle.get();
+    Trace trace{detail::numbers(rustscape_trace_times, own),
+                detail::numbers(rustscape_trace_values, own),
+                {}};
+    for (std::size_t index = 0; index < trace.times.size(); ++index) {
+      const char *bits = nullptr;
+      // Real numbers and events have no bits at all.
+      if (rustscape_trace_bits(own, index, &bits) != RUSTSCAPE_STATUS_OK) {
+        clear_last_error();
+        break;
+      }
+      trace.bits.emplace_back(bits);
+    }
+    return trace;
+  }
+  /// Writes what was recorded so far to a file whose name ends in `.vcd` or
+  /// `.fst`.
+  void save(const std::string &path) const {
+    detail::check(rustscape_digital_save(native(), detail::text(path)));
+  }
+
+  /// The object of the C interface.
+  rustscape_digital *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class DigitalModel;
+  DigitalSimulation() = default;
+
+  double number(rustscape_status (*function)(const rustscape_digital *, double *)) const {
+    double value = 0.0;
+    detail::check(function(native(), &value));
+    return value;
+  }
+
+  detail::Handle<rustscape_digital, rustscape_digital_release> handle_;
+};
+
+/// A design in digital Verilog with everything it contains.
+class DigitalModel {
+ public:
+  /// What is probably wrong but does not prevent using the design.
+  std::vector<Message> warnings() const {
+    return detail::ask(rustscape_digital_model_warnings, native());
+  }
+
+  /// Prepares a run at the time zero.
+  DigitalSimulation simulate(const DigitalOptions &options = DigitalOptions()) const {
+    const detail::Texts record(options.record);
+    const detail::Texts without(options.without);
+    rustscape_digital_options own{};
+    detail::check(rustscape_digital_options_init(&own, sizeof own));
+    own.stop = detail::chosen(options.stop);
+    own.record = record.data();
+    own.record_count = record.size();
+    own.without = without.data();
+    own.without_count = without.size();
+    DigitalSimulation run;
+    detail::check(rustscape_digital_model_simulate(native(), &own, run.handle_.out()));
+    return run;
+  }
+
+  const rustscape_digital_model *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Project;
+  DigitalModel() = default;
+  detail::Handle<rustscape_digital_model, rustscape_digital_model_release> handle_;
+};
+
 /// Files, directories and texts with models. All paths are UTF-8.
 class Project {
  public:
@@ -1951,6 +2518,20 @@ class Project {
     return *this;
   }
 
+  /// Adds a file in Verilog-A, which ends in `.va`, whose modules the components
+  /// use. To a project in digital Verilog, it adds another file with `.v`.
+  Project &add_verilog(const std::string &path) {
+    detail::check(rustscape_project_add_verilog(handle_.get(), detail::text(path)));
+    return *this;
+  }
+  /// Says which domain nets of a discipline have in files in Verilog-A, such as
+  /// `foundation.electrical.electrical`. The usual disciplines have one.
+  Project &add_discipline(const std::string &name, const std::string &domain) {
+    detail::check(rustscape_project_add_discipline(handle_.get(), detail::text(name),
+                                                   detail::text(domain)));
+    return *this;
+  }
+
   /// The names of all components that can be built.
   std::vector<std::string> components() const {
     return detail::ask(rustscape_project_components, native());
@@ -1970,6 +2551,30 @@ class Project {
     Model model;
     detail::check(rustscape_project_model(native(), detail::text_or_null(component), names.data(),
                                           values.data(), names.size(), model.handle_.out()));
+    return model;
+  }
+
+  /// Whether this is a design in digital Verilog.
+  bool is_digital() const {
+    std::int32_t digital = 0;
+    detail::check(rustscape_project_is_digital(native(), &digital));
+    return digital != 0;
+  }
+
+  /// Builds a design in digital Verilog. An empty name stands for all modules
+  /// that no other one uses. The overrides change parameters, such as
+  /// `{"WIDTH", "8"}`.
+  DigitalModel digital(
+      const std::string &module = {},
+      const std::vector<std::pair<std::string, std::string>> &overrides = {}) const {
+    using Pair = std::pair<std::string, std::string>;
+    const detail::Texts names(overrides,
+                              [](const Pair &own) -> const std::string & { return own.first; });
+    const detail::Texts values(overrides,
+                               [](const Pair &own) -> const std::string & { return own.second; });
+    DigitalModel model;
+    detail::check(rustscape_project_digital(native(), detail::text_or_null(module), names.data(),
+                                            values.data(), names.size(), model.handle_.out()));
     return model;
   }
 

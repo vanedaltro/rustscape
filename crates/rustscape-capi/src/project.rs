@@ -22,7 +22,7 @@ pub struct rustscape_project {
 pub struct Shared(RwLock<Project>);
 
 impl Shared {
-    fn read(&self) -> RwLockReadGuard<'_, Project> {
+    pub fn read(&self) -> RwLockReadGuard<'_, Project> {
         self.0.read().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -91,6 +91,31 @@ pub extern "C" fn rustscape_project_add_library(
     path: Text,
 ) -> rustscape_status {
     call(|| project.get()?.write().add_library(path.get("path")?))
+}
+
+/// Adds a file in Verilog-A, which ends in `.va`, whose modules the components
+/// use. To a project in digital Verilog, it adds another file of this language,
+/// which ends in `.v`.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_project_add_verilog(
+    project: Use<rustscape_project>,
+    path: Text,
+) -> rustscape_status {
+    call(|| project.get()?.write().add_verilog(path.get("path")?))
+}
+
+/// Says which domain nets of a discipline have in files in Verilog-A, such as
+/// `foundation.electrical.electrical`. The usual disciplines have one.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_project_add_discipline(
+    project: Use<rustscape_project>,
+    name: Text,
+    domain: Text,
+) -> rustscape_status {
+    call(|| {
+        project.get()?.write().add_discipline(name.get("name")?, domain.get("domain")?);
+        Ok(())
+    })
 }
 
 /// Adds a text as if it stood in a file with this path below the root.

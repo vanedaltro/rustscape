@@ -40,7 +40,7 @@ pub use count::{EventSource, RunStatistics};
 pub use explain::{LinkingEquation, MissedTarget, StartCause, StartProblem};
 pub use host::{HostFunctions, InputFunction, TimeFunction};
 pub use inspect::Moment;
-pub use interrupt::{interruptible, is_interrupted, is_interruptible};
+pub use interrupt::{interruptible, is_interrupted, is_interruptible, poll};
 pub use point::ModelMessage;
 pub use profile::{ComponentProfile, RunProfile, Work};
 pub use simulator::{Cancel, Method, Progress, Receive, Settings, Simulator, Snapshot};

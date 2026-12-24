@@ -7,14 +7,14 @@
 use std::ffi::CString;
 
 use rustscape::analysis::{Free, Trim};
-use rustscape::session::{EquationCheck, OperatingPoint, Outcome, Quantity, Simulation};
+use rustscape::session::{Analysis, EquationCheck, OperatingPoint, Outcome, Quantity, Simulation};
 
 use crate::foreign::{Give, In, Made, Numbers, Out, RecordIn, RecordOut, Text, Texts};
 use crate::list::entry;
 use crate::object::Opaque;
 use crate::options::{Wanted, rustscape_unknowns, unknowns};
 use crate::simulation::{Run, rustscape_simulation, with_simulation};
-use crate::status::{c_text, call, rustscape_status};
+use crate::status::{c_text, call, invalid, rustscape_status};
 
 /// How well a static solution satisfies the equations.
 pub struct rustscape_point {
@@ -87,6 +87,49 @@ pub extern "C" fn rustscape_simulation_operating_point(
     report: Made<rustscape_point>,
 ) -> rustscape_status {
     call(|| find(simulation, &rest, &report, Simulation::operating_point))
+}
+
+/// What a point is needed for. Programs in Verilog-A can ask for this.
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum rustscape_analysis {
+    /// Only an operating point.
+    OperatingPoint = 0,
+    /// A simulation in time.
+    Transient = 1,
+    /// Small signals around an operating point.
+    Frequency = 2,
+    /// Noise around an operating point.
+    Noise = 3,
+}
+
+/// Finds an operating point like `rustscape_simulation_operating_point`, but for
+/// an analysis of small signals or noise around it. `analysis` is one of
+/// `rustscape_analysis`. This makes a difference only for programs in Verilog-A
+/// that ask for the kind of analysis.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_simulation_operating_point_for(
+    simulation: In<rustscape_simulation>,
+    analysis: i32,
+    rest: Made<rustscape_simulation>,
+    report: Made<rustscape_point>,
+) -> rustscape_status {
+    const POINT: i32 = rustscape_analysis::OperatingPoint as i32;
+    const TRANSIENT: i32 = rustscape_analysis::Transient as i32;
+    const FREQUENCY: i32 = rustscape_analysis::Frequency as i32;
+    const NOISE: i32 = rustscape_analysis::Noise as i32;
+    call(|| {
+        find(simulation, &rest, &report, |run| {
+            let analysis = match analysis {
+                POINT => Analysis::OperatingPoint,
+                TRANSIENT => Analysis::Transient,
+                FREQUENCY => Analysis::Frequency,
+                NOISE => Analysis::Noise,
+                _ => return Err(invalid(format!("{analysis} is not one of `rustscape_analysis`"))),
+            };
+            run.operating_point_for(analysis)
+        })
+    })
 }
 
 /// What to hold and what to find. There must be as many unknown quantities as

@@ -11,7 +11,7 @@ use crate::status::{call, rustscape_status};
 /// least the same minor number.
 pub const RUSTSCAPE_ABI_MAJOR: u32 = 1;
 /// Grows when functions, fields at the end of structs, or constants are added.
-pub const RUSTSCAPE_ABI_MINOR: u32 = 0;
+pub const RUSTSCAPE_ABI_MINOR: u32 = 1;
 
 /// Gives the version of the binary interface of the library that is loaded.
 #[unsafe(no_mangle)]
@@ -28,10 +28,7 @@ pub extern "C" fn rustscape_abi_version(major: Out<u32>, minor: Out<u32>) -> rus
 /// `RUSTSCAPE_ABI_MINOR`.
 #[unsafe(no_mangle)]
 pub extern "C" fn rustscape_abi_is_compatible(major: u32, minor: u32) -> i32 {
-    // The comparison is trivial only as long as the minor number is zero.
-    #[allow(clippy::absurd_extreme_comparisons)]
-    let known = minor <= RUSTSCAPE_ABI_MINOR;
-    i32::from(major == RUSTSCAPE_ABI_MAJOR && known)
+    i32::from(major == RUSTSCAPE_ABI_MAJOR && minor <= RUSTSCAPE_ABI_MINOR)
 }
 
 const VERSION: &CStr =

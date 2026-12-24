@@ -10,8 +10,8 @@
 //!   and be analysed,
 //! - [`Results`] are the recorded values, in a list for each variable.
 //!
-//! A project in digital Verilog gives a [`DigitalModel`] instead, which an event
-//! engine runs.
+//! A project in digital Verilog gives a [`DigitalModel`] instead, and this a
+//! [`DigitalSimulation`], which an event engine runs.
 //!
 //! Options have the names of the command line. Numbers without a unit are in SI
 //! units. `docs/bindings.md` describes what is the same in all languages.
@@ -141,6 +141,7 @@
 mod analysis;
 mod compiled;
 mod digital;
+mod digital_run;
 mod error;
 mod explain;
 mod functions;
@@ -152,12 +153,14 @@ mod results;
 mod simulation;
 
 pub use analysis::{
-    EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, OperatingPoint, Quantity,
-    RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace, SweepOptions, fit, logarithmic,
+    Descriptor, EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, NoiseSpectrum,
+    NoiseTotal, OperatingPoint, Quantity, RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace,
+    SweepOptions, fit, logarithmic,
 };
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;
-pub use error::{Error, Outcome, readable, severity};
+pub use digital_run::{DigitalOptions, DigitalSignal, DigitalSimulation, DigitalSnapshot, Trace};
+pub use error::{Error, Outcome, level, readable, severity};
 pub use functions::{HostFunction, InputFunction};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
@@ -168,4 +171,5 @@ pub use simulation::{Simulation, Snapshot};
 
 pub use crate::documentation::{Diagram, Pages};
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
-pub use crate::solver::{RunProfile, StartCause, StartProblem, interruptible};
+pub use crate::analysis::{Analysis, NoiseSource};
+pub use crate::solver::{ModelMessage, RunProfile, StartCause, StartProblem, interruptible};

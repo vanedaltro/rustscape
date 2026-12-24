@@ -455,7 +455,7 @@ impl Engine {
     /// Whether anything is recorded.
     #[must_use]
     pub fn is_recording(&self) -> bool {
-        !self.state.recording.selected.is_empty()
+        self.state.recording.selected.contains(&true)
     }
 
     /// Whether an item is recorded.

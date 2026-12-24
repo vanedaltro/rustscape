@@ -3,7 +3,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use crate::{Diagnostic, HostError, HostFailure, Origin, Severity};
+use crate::{Diagnostic, HostError, HostFailure, Level, Origin, Severity};
 
 /// Why something failed.
 ///
@@ -153,6 +153,19 @@ pub fn severity(message: &Diagnostic) -> &'static str {
         Severity::Error => "error",
         Severity::Warning => "warning",
         Severity::Note => "note",
+    }
+}
+
+/// The name of the level of something that a model wrote: `output`, `info`,
+/// `warning`, `error` or `fatal`.
+#[must_use]
+pub const fn level(level: Level) -> &'static str {
+    match level {
+        Level::Output => "output",
+        Level::Info => "info",
+        Level::Warning => "warning",
+        Level::Error => "error",
+        Level::Fatal => "fatal",
     }
 }
 

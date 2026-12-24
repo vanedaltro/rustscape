@@ -26,14 +26,17 @@ compile_error!("the C interface must be built with `panic = \"unwind\"`, or it c
 
 mod callback;
 mod design;
+mod digital;
 mod fit;
 mod foreign;
 mod linear;
 mod list;
 mod message;
 mod model;
+mod noise;
 mod object;
 mod options;
+mod output;
 mod point;
 mod project;
 mod report;

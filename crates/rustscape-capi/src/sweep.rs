@@ -5,15 +5,22 @@ use std::ptr;
 use std::sync::Arc;
 
 use rustscape::analysis::{Progress, Stop};
-use rustscape::session::{Error, Outcome, Results, SampleOutcome, SweepOptions};
+use rustscape::session::{
+    Error, Outcome, Results, Sample, SampleOutcome, Simulation, SweepOptions,
+};
+use rustscape::{Diagnostic, HostError};
 
-use crate::callback::{progress, rustscape_progress_function};
+use crate::callback::{
+    progress, rustscape_progress_function, rustscape_sample_function, sample_function,
+};
 use crate::design::rustscape_design;
 use crate::foreign::{Give, In, Made, Numbers, Out, RecordIn, RecordOut, Texts};
 use crate::list::entry;
 use crate::object::Opaque;
 use crate::results::{Recorded, rustscape_results};
-use crate::simulation::{Canceller, rustscape_canceller, rustscape_simulation, with_simulation};
+use crate::simulation::{
+    Canceller, Lent, Run, rustscape_canceller, rustscape_simulation, with_simulation,
+};
 use crate::status::{Problem, call, invalid, rustscape_error, rustscape_status};
 
 /// How a study is computed. None of this changes its numbers.
@@ -128,24 +135,64 @@ pub extern "C" fn rustscape_simulation_sweep(
         let (design, options) = (design.get()?, self::options(options)?);
         let outputs = outputs.get(output_count, "outputs")?;
         let found = with_simulation(simulation, |run| run.sweep(&design, &outputs, &options))?;
-        let convert = |own: rustscape::session::Sample| {
-            let values = own.values.into_iter().map(|(_, value)| value).collect();
-            let (outcome, outputs, results, error) = match own.outcome {
-                SampleOutcome::Done(end) => {
-                    (rustscape_sample_outcome::Done, end.outputs, end.results, None)
-                }
-                SampleOutcome::Failed(error) => {
-                    (rustscape_sample_outcome::Failed, Vec::new(), None, Some(error))
-                }
-                SampleOutcome::Cancelled => {
-                    (rustscape_sample_outcome::Cancelled, Vec::new(), None, None)
-                }
-            };
-            Finished { outcome, values, outputs, results, error }
-        };
-        samples.put(found.into_iter().map(convert).collect());
+        samples.put(found.into_iter().map(|own| finished(own, |end| (end.outputs, end.results))).collect());
         Ok(())
     })
+}
+
+/// A sample for C.
+fn finished<T>(own: Sample<T>, parts: impl FnOnce(T) -> (Vec<f64>, Option<Results>)) -> Finished {
+    let values = own.values.into_iter().map(|(_, value)| value).collect();
+    let (outcome, (outputs, results), error) = match own.outcome {
+        SampleOutcome::Done(end) => (rustscape_sample_outcome::Done, parts(end), None),
+        SampleOutcome::Failed(error) => {
+            (rustscape_sample_outcome::Failed, (Vec::new(), None), Some(error))
+        }
+        SampleOutcome::Cancelled => {
+            (rustscape_sample_outcome::Cancelled, (Vec::new(), None), None)
+        }
+    };
+    Finished { outcome, values, outputs, results, error }
+}
+
+/// Calls a function of the program for each sample of a design, with a
+/// simulation that has the values of the sample and has not started yet. This is
+/// the way to study operating points or linear models.
+///
+/// The function computes `output_count` numbers, which become the outputs of the
+/// sample. It is called from several threads at the same time unless the options
+/// say otherwise. If it fails, only its sample does, with the object that it
+/// attached to the error. The option `keep` has no effect.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_simulation_sweep_with(
+    simulation: In<rustscape_simulation>,
+    design: In<rustscape_design>,
+    compute: rustscape_sample_function,
+    user: *mut c_void,
+    output_count: usize,
+    options: RecordIn<rustscape_sweep_options>,
+    samples: Made<rustscape_samples>,
+) -> rustscape_status {
+    call(|| {
+        samples.clear("samples")?;
+        let compute = sample_function(compute, user, output_count)?;
+        let (design, options) = (design.get()?, self::options(options)?);
+        let work = |run: &mut Simulation| {
+            // The program gets the run itself, and leaves one that is not used.
+            let other = run.model().simulate(run.options())?;
+            let own = Lent::new(Run::new(std::mem::replace(run, other)));
+            compute(own.handle()).map_err(|error| failed(error, own.time()))
+        };
+        let found = with_simulation(simulation, |run| run.sweep_with(&design, &options, work))?;
+        samples.put(found.into_iter().map(|own| finished(own, |outputs| (outputs, None))).collect());
+        Ok(())
+    })
+}
+
+/// A failure of a function of the program, as in a run.
+fn failed(error: HostError, time: f64) -> Error {
+    let text = format!("the function for a sample failed: {}", error.message());
+    Diagnostic::error("host-function-failed", text).caused_by(error, time).into()
 }
 
 /// One sample. Set `size` before asking for it. The numbers belong to the list

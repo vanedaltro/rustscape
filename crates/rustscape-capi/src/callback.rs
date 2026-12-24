@@ -6,8 +6,9 @@
 //!
 //! A function must return normally: a C++ exception or `longjmp` must not leave
 //! it. It must not use the simulation that calls it, which is refused, and must
-//! depend on nothing but its arguments. `rustscape_simulation_sweep` calls it
-//! from several threads at the same time.
+//! depend on nothing but its arguments. `rustscape_simulation_sweep` and
+//! `rustscape_simulation_sweep_with` call it from several threads at the same
+//! time.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -17,7 +18,8 @@ use std::sync::Arc;
 use rustscape::HostError;
 use rustscape::session::{HostFunction, InputFunction, Outcome};
 
-use crate::foreign::{RecordIn, RecordOut, Text};
+use crate::foreign::{RecordIn, RecordOut, Text, Use};
+use crate::simulation::rustscape_simulation;
 use crate::status::{call, invalid, rustscape_status};
 
 /// Gives the value of an input, or its rate of change, at a time in seconds.
@@ -38,6 +40,18 @@ pub type rustscape_equation_function = Option<
 /// The study stops if it returns something else than 0.
 pub type rustscape_progress_function =
     Option<unsafe extern "C" fn(user: *mut c_void, finished: usize, count: usize) -> i32>;
+
+/// Computes `count` numbers from the simulation of a sample, which has not
+/// started yet. The simulation belongs to the library and exists only during the
+/// call; do not release it.
+pub type rustscape_sample_function = Option<
+    unsafe extern "C" fn(
+        user: *mut c_void,
+        simulation: Use<rustscape_simulation>,
+        outputs: *mut f64,
+        count: usize,
+    ) -> i32,
+>;
 
 /// Frees something of the program.
 pub type rustscape_release_function = Option<unsafe extern "C" fn(object: *mut c_void)>;
@@ -93,12 +107,18 @@ fn swap_pending(new: Option<(String, Owned)>) -> Option<(String, Owned)> {
 
 /// Calls a function of the program and reads its result.
 fn ask(body: impl FnOnce(*mut f64) -> i32) -> Result<f64, HostError> {
-    drop(swap_pending(None));
     let mut result = f64::NAN;
-    let status = body(&raw mut result);
+    judge(|| body(&raw mut result))?;
+    Ok(result)
+}
+
+/// Calls a function of the program, which says whether it succeeded.
+fn judge(body: impl FnOnce() -> i32) -> Result<(), HostError> {
+    drop(swap_pending(None));
+    let status = body();
     let pending = swap_pending(None);
     if status == 0 {
-        return Ok(result);
+        return Ok(());
     }
     let (message, object) = match pending {
         Some((message, object)) => (message, Some(object)),
@@ -224,6 +244,24 @@ pub fn equation_function(
         // length.
         ask(|result| unsafe { function(user.pointer, arguments.as_ptr(), arguments.len(), result) })
     }))
+}
+
+/// A function for the samples of a study with its pointer. The program keeps
+/// both alive during the study.
+pub fn sample_function(
+    function: rustscape_sample_function,
+    user: *mut c_void,
+    count: usize,
+) -> Outcome<impl Fn(Use<rustscape_simulation>) -> Result<Vec<f64>, HostError> + Send + Sync> {
+    let function = function.ok_or_else(|| invalid("`compute` is null"))?;
+    let user = Owned { pointer: user, release: None };
+    Ok(move |simulation| {
+        let user = &user;
+        let mut outputs = vec![f64::NAN; count];
+        // SAFETY: as for progress functions; there is room for `count` numbers.
+        judge(|| unsafe { function(user.pointer, simulation, outputs.as_mut_ptr(), count) })?;
+        Ok(outputs)
+    })
 }
 
 /// A progress function with its pointer. The program keeps both alive during
