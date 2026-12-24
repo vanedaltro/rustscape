@@ -11,7 +11,7 @@ use crate::hybrid::is_chart_condition;
 use crate::runtime::{NominalSource, Runtime};
 use crate::scalar::{Base, InputDerivative, Scalar, Symbol, SymbolId, SymbolKind};
 use crate::statistics::Entry;
-use crate::system::{Settings, System, analyse};
+use crate::system::{Analysed, Settings, System, analyse};
 
 /// How to compile a model.
 #[derive(Debug, Clone, PartialEq)]
@@ -63,7 +63,7 @@ impl Mode {
     }
 }
 
-type Outcome = Result<Arc<System>, Vec<Diagnostic>>;
+type Outcome = Result<Analysed, Vec<Diagnostic>>;
 
 /// A model prepared for solving.
 ///
@@ -300,12 +300,17 @@ impl CompiledModel {
     /// Explains why the equations of this mode cannot be solved.
     pub fn system(&self, mode: &Mode) -> Result<Arc<System>, Vec<Diagnostic>> {
         let mut modes = self.modes.lock().unwrap_or_else(PoisonError::into_inner);
+        let first = |own: &Outcome| match own {
+            Ok(own) => Ok(Arc::clone(&own.first)),
+            Err(messages) => Err(messages.clone()),
+        };
         if let Some(outcome) = modes.get(mode) {
-            return outcome.clone();
+            return first(outcome);
         }
         let outcome = self.analyse(mode);
-        modes.insert(mode.clone(), outcome.clone());
-        outcome
+        let system = first(&outcome);
+        modes.insert(mode.clone(), outcome);
+        system
     }
 
     /// How many modes have been analysed.

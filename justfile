@@ -42,6 +42,11 @@ install bin=default_bin:
 install-debug bin=default_bin:
     cargo install --locked --debug --path crates/{{ bin }}
 
+# Install the C and C++ interface below a directory
+[group('build')]
+c-install prefix:
+    cargo xtask c install "{{ prefix }}"
+
 # Remove an installed binary
 [group('build')]
 uninstall bin=default_bin:
@@ -118,6 +123,16 @@ scenario-compare *files:
 [group('bindings')]
 python *options: scenario
     {{ python_command }} crates/rustscape-python/check.py {{ options }}
+
+# Write the header of the C interface again
+[group('check')]
+header:
+    cargo xtask header update
+
+# Test the C and C++ interface with CMake, pkg-config and sanitizers, below target/c
+[group('check')]
+c-test:
+    cargo xtask c test
 
 # Build the documentation and open it
 [group('check')]

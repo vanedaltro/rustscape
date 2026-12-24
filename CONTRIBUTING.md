@@ -56,6 +56,12 @@ The pages in `docs/library` are made from these files and the introductions in `
 
 Whatever a program can do belongs into `rustscape::session` first, with the same names for all languages; [docs/bindings.md](docs/bindings.md) lists them. The command line and the bindings only translate. `just scenario` and `just scenario-compare` show whether languages compute the same bits. `just python` builds the Python package and tests it in an environment of its own; it needs Python 3.11 or later and installs its tools from PyPI below `target/`.
 
+### The C interface
+
+`cargo xtask header update` writes `rustscape.h` from the source of `rustscape-capi`, with its comments. `cargo xtask header` fails if the file is not current, or if programs that were compiled with the last release would not work any more. Allowed are new functions and constants, and new fields at the end of structs that begin with their size, where zero stands for the old behaviour. `rustscape.hpp` is written by hand; extend it together with the C interface.
+
+`just c-test` installs both below `target/c` and tests them from outside. It needs CMake, a C and a C++ compiler and, except on Windows, `make` and `pkg-config`. It takes about a minute after the library is built, and is not part of `just check`.
+
 ## Dependencies
 
 Linked dependencies must use a licence on the allow-list in `deny.toml`. GPL programs may be run as separate tools, never linked.

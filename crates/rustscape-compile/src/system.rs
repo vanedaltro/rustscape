@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use rustscape_ir::{Diagnostic, Equation, ExprId, Graph, Origin, Priority};
 
@@ -46,8 +46,18 @@ struct Analysis {
     index: Index,
     eliminated: Vec<(SymbolId, ExprId)>,
     notes: Vec<Diagnostic>,
-    /// Systems for the choices of states used so far.
-    systems: Mutex<BTreeMap<Selection, Arc<System>>>,
+}
+
+/// Systems of one mode for the choices of states used so far.
+type Systems = Mutex<BTreeMap<Selection, Arc<System>>>;
+
+/// What a compiled model keeps of a mode. It alone owns the list of systems:
+/// if each of them did too, their memory would never be freed.
+#[derive(Debug, Clone)]
+pub(crate) struct Analysed {
+    /// The system to begin with.
+    pub first: Arc<System>,
+    _all: Arc<Systems>,
 }
 
 /// The equations of a model in one mode, ordered for solving.
@@ -58,6 +68,8 @@ struct Analysis {
 #[derive(Clone)]
 pub struct System {
     analysis: Arc<Analysis>,
+    /// All systems of the mode, as long as the compiled model exists.
+    others: Weak<Systems>,
     selection: Selection,
     graph: Graph,
     states: Vec<State>,
@@ -191,7 +203,7 @@ pub(crate) fn analyse(
     mut graph: Graph,
     equations: &[Scalar],
     settings: Settings,
-) -> Result<Arc<System>, Vec<Diagnostic>> {
+) -> Result<Analysed, Vec<Diagnostic>> {
     let mut symbols = base.symbols.clone();
     let model = &base.model;
     let flows = flows(model, &graph, &symbols, equations);
@@ -281,10 +293,10 @@ pub(crate) fn analyse(
         index,
         eliminated: reduced.eliminated,
         notes: without_repeats(notes),
-        systems: Mutex::new(BTreeMap::new()),
     });
-    if let Some(system) = first_system(&analysis, &keep, &parameters) {
-        return system;
+    let all = Arc::new(Systems::default());
+    if let Some(first) = first_system(&analysis, &Arc::downgrade(&all), &keep, &parameters) {
+        return Ok(Analysed { first: first?, _all: all });
     }
     let rows: Vec<Scalar> =
         analysis.index.equations.iter().filter(|e| e.next.is_some()).map(|e| e.scalar).collect();
@@ -305,6 +317,7 @@ fn without_repeats(notes: Vec<Diagnostic>) -> Vec<Diagnostic> {
 /// between states depend on each other everywhere.
 fn first_system(
     analysis: &Arc<Analysis>,
+    others: &Weak<Systems>,
     keep: &[u8],
     parameters: &[f64],
 ) -> Option<Result<Arc<System>, Vec<Diagnostic>>> {
@@ -318,22 +331,34 @@ fn first_system(
     let values = generic_point(&analysis.symbols, &size);
     let point = Typical(Point { time: 0.1, symbols: &values, parameters, host: None });
     let choice = analysis.index.choose(&analysis.graph, &analysis.symbols, &point, &weight, 1e-12);
-    choice.map(|(dummies, _)| analysis.system(Selection::Dummies(dummies)))
+    choice.map(|(dummies, _)| analysis.system(Selection::Dummies(dummies), others))
 }
 
 impl Analysis {
     /// The system for a choice of states, built on first use.
-    fn system(self: &Arc<Self>, selection: Selection) -> Result<Arc<System>, Vec<Diagnostic>> {
-        let mut systems = self.systems.lock().unwrap_or_else(PoisonError::into_inner);
+    fn system(
+        self: &Arc<Self>,
+        selection: Selection,
+        others: &Weak<Systems>,
+    ) -> Result<Arc<System>, Vec<Diagnostic>> {
+        let Some(all) = others.upgrade() else {
+            // The compiled model is gone, so nothing would keep the system.
+            return self.build(selection, others).map(Arc::new);
+        };
+        let mut systems = all.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(system) = systems.get(&selection) {
             return Ok(Arc::clone(system));
         }
-        let system = Arc::new(self.build(selection.clone())?);
+        let system = Arc::new(self.build(selection.clone(), others)?);
         systems.insert(selection, Arc::clone(&system));
         Ok(system)
     }
 
-    fn build(self: &Arc<Self>, selection: Selection) -> Result<System, Vec<Diagnostic>> {
+    fn build(
+        self: &Arc<Self>,
+        selection: Selection,
+        others: &Weak<Systems>,
+    ) -> Result<System, Vec<Diagnostic>> {
         let symbols = &self.symbols;
         let mut states = Vec::new();
         let mut unknowns = Vec::new();
@@ -396,6 +421,7 @@ impl Analysis {
         let residual = |e: &usize| all[*e].scalar.residual;
         Ok(System {
             analysis: Arc::clone(self),
+            others: Weak::clone(others),
             selection,
             graph,
             states,
@@ -559,7 +585,7 @@ impl System {
                 Selection::Dummies(dummies)
             }
         };
-        analysis.system(wanted).map(Some)
+        analysis.system(wanted, &self.others).map(Some)
     }
 
     /// Describes the size of the system and where each part comes from.

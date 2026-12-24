@@ -329,3 +329,13 @@ fn samples_go_on_where_their_numbers_are_not_exact() {
     assert!((1000..=100_001).contains(&times.len()), "{} samples", times.len());
     assert!(times.is_sorted());
 }
+
+#[test]
+fn an_end_beyond_all_steps_is_refused() {
+    let settings = Settings { max_step: Some(0.1), ..Settings::default() };
+    let mut run = simulator(&integrator(), settings);
+    let errors = run.advance(1e300).unwrap_err();
+    assert_eq!(errors[0].code.as_deref(), Some("invalid-setting"));
+    assert!(errors[0].message.contains("steps would be needed"), "{}", text(&errors));
+    assert_eq!(run.time(), 0.0);
+}

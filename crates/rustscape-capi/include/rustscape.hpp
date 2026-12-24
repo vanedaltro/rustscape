@@ -1,0 +1,1981 @@
+// The C++ interface of rustscape, a simulator for physical systems.
+//
+// It needs C++17 and only this file, `rustscape.h` and the C library. Names and
+// options are those of `docs/bindings.md`; `docs/bindings/cpp.md` introduces it.
+//
+// - Objects of the library release themselves. They can be moved but not
+//   copied. An object that was moved away is refused when it is used.
+// - Failures throw `rustscape::Error`. If a function of the program throws, the
+//   caller of the run gets this exception itself.
+// - Numbers without a unit are in SI units, and times are in seconds. An empty
+//   unit stands for the SI unit.
+
+#ifndef RUSTSCAPE_HPP
+#define RUSTSCAPE_HPP
+
+#include <complex>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <functional>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+#include "rustscape.h"
+
+namespace rustscape {
+
+/// How serious a message is.
+enum class Severity : std::int32_t {
+  note = RUSTSCAPE_SEVERITY_NOTE,
+  warning = RUSTSCAPE_SEVERITY_WARNING,
+  error = RUSTSCAPE_SEVERITY_ERROR,
+};
+
+/// A place that a message is about.
+struct Place {
+  /// The file, or nothing for something that the compiler made.
+  std::optional<std::string> file;
+  /// Line and column from one, or 0.
+  std::uint32_t line = 0;
+  std::uint32_t column = 0;
+  /// What is there.
+  std::string text;
+};
+
+/// An error, a warning or a note.
+struct Message {
+  Severity severity = Severity::note;
+  std::string code;
+  std::string message;
+  std::optional<std::string> help;
+  /// The source line of the first place.
+  std::optional<std::string> excerpt;
+  /// Everything together, as the command line shows it.
+  std::string text;
+  std::vector<Place> places;
+};
+
+/// Why something failed. Copies share their content.
+class Error : public std::exception {
+ public:
+  struct Content {
+    std::string code;
+    std::string message;
+    std::string text;
+    std::optional<std::string> file;
+    std::uint32_t line = 0;
+    std::uint32_t column = 0;
+    std::optional<std::string> help;
+    std::optional<double> time;
+    std::vector<Message> messages;
+  };
+
+  explicit Error(Content content) : content_(std::make_shared<const Content>(std::move(content))) {}
+  // Without moves, which would leave an error without a text.
+  Error(const Error &) = default;
+  Error &operator=(const Error &) = default;
+  ~Error() override = default;
+
+  /// All messages with their source lines, as the command line shows them.
+  const char *what() const noexcept override { return content_->text.c_str(); }
+  /// The kind of problem, such as `unit-mismatch`. Programs should look at this.
+  const std::string &code() const noexcept { return content_->code; }
+  /// What is wrong, in one sentence.
+  const std::string &message() const noexcept { return content_->message; }
+  /// Where the first problem is. Line and column count from one; 0 if unknown.
+  const std::optional<std::string> &file() const noexcept { return content_->file; }
+  std::uint32_t line() const noexcept { return content_->line; }
+  std::uint32_t column() const noexcept { return content_->column; }
+  /// Advice.
+  const std::optional<std::string> &help() const noexcept { return content_->help; }
+  /// The time in seconds, for errors in a run.
+  const std::optional<double> &time() const noexcept { return content_->time; }
+  /// Every message, and the warnings that came with them.
+  const std::vector<Message> &messages() const noexcept { return content_->messages; }
+
+ private:
+  std::shared_ptr<const Content> content_;
+};
+
+/// A variable, input or parameter.
+struct Channel {
+  /// Its full name, such as `motor.i`.
+  std::string name;
+  /// The unit that it was declared with.
+  std::string unit;
+  /// The SI unit, in which all numbers without a unit are.
+  std::string si_unit;
+};
+
+/// Numbers in memory that belongs to something else.
+class Numbers {
+ public:
+  using value_type = double;
+  using const_iterator = const double *;
+
+  Numbers() = default;
+  Numbers(const double *data, std::size_t size) noexcept : data_(data), size_(size) {}
+
+  const double *data() const noexcept { return data_; }
+  std::size_t size() const noexcept { return size_; }
+  bool empty() const noexcept { return size_ == 0; }
+  const double *begin() const noexcept { return data_; }
+  const double *end() const noexcept { return size_ == 0 ? data_ : data_ + size_; }
+  double operator[](std::size_t index) const noexcept { return data_[index]; }
+  double front() const noexcept { return data_[0]; }
+  double back() const noexcept { return data_[size_ - 1]; }
+
+ private:
+  const double *data_ = nullptr;
+  std::size_t size_ = 0;
+};
+
+/// The rest of this namespace is for the classes below.
+namespace detail {
+
+/// Owns an object of the library.
+template <typename T, rustscape_status (*Release)(T *)>
+class Handle {
+ public:
+  Handle() = default;
+  Handle(const Handle &) = delete;
+  Handle &operator=(const Handle &) = delete;
+  Handle(Handle &&other) noexcept : object_(std::exchange(other.object_, nullptr)) {}
+  Handle &operator=(Handle &&other) noexcept {
+    if (this != &other) {
+      reset();
+      object_ = std::exchange(other.object_, nullptr);
+    }
+    return *this;
+  }
+  ~Handle() { reset(); }
+
+  T *get() const noexcept { return object_; }
+  explicit operator bool() const noexcept { return object_ != nullptr; }
+  /// Where the library puts a new object.
+  T **out() noexcept {
+    reset();
+    return &object_;
+  }
+
+ private:
+  void reset() noexcept {
+    if (object_ != nullptr) {
+      static_cast<void>(Release(std::exchange(object_, nullptr)));
+    }
+  }
+
+  T *object_ = nullptr;
+};
+
+using ErrorHandle = Handle<rustscape_error, rustscape_error_release>;
+using MessagesHandle = Handle<rustscape_messages, rustscape_messages_release>;
+using NamesHandle = Handle<rustscape_names, rustscape_names_release>;
+using ChannelsHandle = Handle<rustscape_channels, rustscape_channels_release>;
+using SignaturesHandle = Handle<rustscape_signatures, rustscape_signatures_release>;
+using ResultsHandle = Handle<rustscape_results, rustscape_results_release>;
+using CancellerHandle = Handle<rustscape_canceller, rustscape_canceller_release>;
+
+inline std::optional<std::string> optional_text(const char *text) {
+  return text == nullptr ? std::nullopt : std::optional<std::string>(text);
+}
+
+/// A struct that the library fills.
+template <typename T>
+T sized() noexcept {
+  T record{};
+  record.size = sizeof(T);
+  return record;
+}
+
+inline Error simple_error(std::string code, std::string message) {
+  Error::Content content;
+  content.text = "error[" + code + "]: " + message;
+  content.code = std::move(code);
+  content.message = std::move(message);
+  return Error(std::move(content));
+}
+
+/// For functions that fail only if the library is used in a wrong way.
+inline void expect(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    throw simple_error(status == RUSTSCAPE_STATUS_INTERNAL ? "internal" : "invalid-argument",
+                       rustscape_last_error_text());
+  }
+}
+
+inline std::vector<Message> read(const MessagesHandle &handle) {
+  std::size_t count = 0;
+  expect(rustscape_messages_count(handle.get(), &count));
+  std::vector<Message> list;
+  list.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = sized<rustscape_message>();
+    expect(rustscape_messages_get(handle.get(), index, &own));
+    Message message;
+    message.severity = static_cast<Severity>(own.severity);
+    message.code = own.code;
+    message.message = own.message;
+    message.help = optional_text(own.help);
+    message.excerpt = optional_text(own.excerpt);
+    message.text = own.text;
+    for (std::size_t position = 0; position < own.place_count; ++position) {
+      auto place = sized<rustscape_place>();
+      expect(rustscape_messages_place(handle.get(), index, position, &place));
+      message.places.push_back({optional_text(place.file), place.line, place.column, place.text});
+    }
+    list.push_back(std::move(message));
+  }
+  return list;
+}
+
+/// What a function of the program returns after an exception.
+constexpr std::int32_t thrown = -1381191752;
+
+struct Failure {
+  Error error;
+  /// The exception of a function of the program.
+  std::exception_ptr original;
+};
+
+inline Failure read(const ErrorHandle &handle) {
+  auto info = sized<rustscape_error_info>();
+  expect(rustscape_error_get(handle.get(), &info));
+  MessagesHandle messages;
+  expect(rustscape_error_messages(handle.get(), messages.out()));
+  Error::Content content;
+  content.code = info.code;
+  content.message = info.message;
+  content.text = info.text;
+  content.file = optional_text(info.file);
+  content.line = info.line;
+  content.column = info.column;
+  content.help = optional_text(info.help);
+  // Only numbers that are not NaN equal themselves.
+  if (info.time == info.time) {
+    content.time = info.time;
+  }
+  content.messages = read(messages);
+  std::exception_ptr original;
+  if (info.has_original != 0 && info.original_status == thrown && info.original != nullptr) {
+    original = *static_cast<const std::exception_ptr *>(info.original);
+  }
+  return {Error(std::move(content)), std::move(original)};
+}
+
+[[noreturn]] inline void raise() {
+  std::exception_ptr original;
+  {
+    ErrorHandle handle;
+    expect(rustscape_last_error(handle.out()));
+    if (!handle) {
+      throw simple_error("internal", "a function failed without an error");
+    }
+    Failure failure = read(handle);
+    if (failure.original == nullptr) {
+      throw failure.error;
+    }
+    original = std::move(failure.original);
+  }
+  std::rethrow_exception(std::move(original));
+}
+
+inline void check(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    raise();
+  }
+}
+
+/// A text for the library, which would not see anything after a zero byte.
+inline const char *text(const std::string &own) {
+  if (own.find('\0') != std::string::npos) {
+    throw simple_error("invalid-argument", "a text has a zero byte in it");
+  }
+  return own.c_str();
+}
+
+inline const char *text_or_null(const std::string &own) {
+  return own.empty() ? nullptr : text(own);
+}
+
+/// A number for the library, where 0 stands for no choice. A 0 that the program
+/// chose becomes a number that the library refuses, as in other languages.
+inline double chosen(const std::optional<double> &own) noexcept {
+  if (own && *own == 0.0) {
+    return std::numeric_limits<double>::quiet_NaN();
+  }
+  return own.value_or(0.0);
+}
+
+/// Texts for the library. The strings must stay alive.
+class Texts {
+ public:
+  explicit Texts(const std::vector<std::string> &own) {
+    list_.reserve(own.size());
+    for (const std::string &entry : own) {
+      list_.push_back(text(entry));
+    }
+  }
+  template <typename Pair, typename Pick>
+  Texts(const std::vector<Pair> &own, Pick pick) {
+    list_.reserve(own.size());
+    for (const Pair &entry : own) {
+      list_.push_back(text(pick(entry)));
+    }
+  }
+
+  /// Never null, because null stands for a default.
+  const char *const *data() const noexcept { return list_.empty() ? &nothing_ : list_.data(); }
+  std::size_t size() const noexcept { return list_.size(); }
+
+ private:
+  std::vector<const char *> list_;
+  const char *nothing_ = nullptr;
+};
+
+inline std::vector<std::string> read(const NamesHandle &handle) {
+  std::size_t count = 0;
+  expect(rustscape_names_count(handle.get(), &count));
+  std::vector<std::string> list;
+  list.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    const char *name = nullptr;
+    expect(rustscape_names_get(handle.get(), index, &name));
+    list.emplace_back(name);
+  }
+  return list;
+}
+
+inline std::vector<Channel> read(const ChannelsHandle &handle) {
+  std::size_t count = 0;
+  expect(rustscape_channels_count(handle.get(), &count));
+  std::vector<Channel> list;
+  list.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = sized<rustscape_channel>();
+    expect(rustscape_channels_get(handle.get(), index, &own));
+    list.push_back({own.name, own.unit, own.si_unit});
+  }
+  return list;
+}
+
+/// Asks an object for a list of variables, messages or names.
+template <typename List, typename T>
+auto ask(rustscape_status (*function)(const T *, List **), const T *object) {
+  if constexpr (std::is_same_v<List, rustscape_channels>) {
+    ChannelsHandle handle;
+    check(function(object, handle.out()));
+    return read(handle);
+  } else if constexpr (std::is_same_v<List, rustscape_messages>) {
+    MessagesHandle handle;
+    check(function(object, handle.out()));
+    return read(handle);
+  } else {
+    NamesHandle handle;
+    check(function(object, handle.out()));
+    return read(handle);
+  }
+}
+
+/// Copies a list whose length is not known before.
+template <typename Function>
+std::vector<double> copy(Function function) {
+  std::size_t count = 0;
+  check(function(nullptr, 0, &count));
+  std::vector<double> list(count);
+  if (count > 0) {
+    check(function(list.data(), list.size(), &count));
+  }
+  return list;
+}
+
+extern "C" {
+inline void rustscape_hpp_release_exception(void *object) {
+  delete static_cast<std::exception_ptr *>(object);
+}
+}
+
+/// Hands the exception that is being handled over to the library.
+inline std::int32_t pass_exception() noexcept {
+  try {
+    std::string message = "a function of the program threw an exception";
+    try {
+      throw;
+    } catch (const std::exception &error) {
+      message = error.what();
+    } catch (...) {
+    }
+    const auto pass = [](const char *own) {
+      auto *object = new std::exception_ptr(std::current_exception());
+      return rustscape_callback_error(own, object, rustscape_hpp_release_exception);
+    };
+    // The text of an exception need not be UTF-8.
+    if (pass(message.c_str()) != RUSTSCAPE_STATUS_OK) {
+      static_cast<void>(pass(nullptr));
+    }
+    return thrown;
+  } catch (...) {
+    return 1;
+  }
+}
+
+using TimeFunction = std::function<double(double)>;
+using EquationFunction = std::function<double(Numbers)>;
+
+struct TimeFunctions {
+  TimeFunction value;
+  TimeFunction rate;
+};
+
+extern "C" {
+inline std::int32_t rustscape_hpp_value(void *user, double time, double *result) {
+  try {
+    *result = static_cast<const TimeFunctions *>(user)->value(time);
+    return 0;
+  } catch (...) {
+    return pass_exception();
+  }
+}
+
+inline std::int32_t rustscape_hpp_rate(void *user, double time, double *result) {
+  try {
+    *result = static_cast<const TimeFunctions *>(user)->rate(time);
+    return 0;
+  } catch (...) {
+    return pass_exception();
+  }
+}
+
+inline void rustscape_hpp_release_functions(void *user) {
+  delete static_cast<TimeFunctions *>(user);
+}
+
+inline std::int32_t rustscape_hpp_equation(void *user, const double *arguments, std::size_t count,
+                                           double *result) {
+  try {
+    *result = (*static_cast<const EquationFunction *>(user))(Numbers(arguments, count));
+    return 0;
+  } catch (...) {
+    return pass_exception();
+  }
+}
+
+inline void rustscape_hpp_release_equation(void *user) {
+  delete static_cast<EquationFunction *>(user);
+}
+}
+
+}  // namespace detail
+
+/// The last error of this thread, if there was one. After an exception of a
+/// function of the program, this tells the time that the function was asked for.
+inline std::optional<Error> last_error() {
+  detail::ErrorHandle handle;
+  detail::expect(rustscape_last_error(handle.out()));
+  return handle ? std::optional<Error>(detail::read(handle).error) : std::nullopt;
+}
+
+/// Forgets the last error of this thread, with the exception that belongs to it.
+inline void clear_last_error() noexcept { rustscape_clear_last_error(); }
+
+/// The version of the library that is loaded, such as `1.2.0`.
+inline std::string version() { return rustscape_version(); }
+
+/// How many objects of the library exist.
+inline std::size_t object_count() {
+  std::size_t count = 0;
+  detail::check(rustscape_object_count(&count));
+  return count;
+}
+
+/// Reads a time such as `2 ms` in seconds.
+inline double seconds(const std::string &text) {
+  double value = 0.0;
+  detail::check(rustscape_seconds(detail::text(text), &value));
+  return value;
+}
+
+/// How to compile a model.
+struct CompileOptions {
+  /// Parameters that can change without compiling again.
+  std::vector<std::string> adjustable;
+  /// Inputs whose rate of change matters, with `zero`, `supplied`, or the time
+  /// constant of a filter such as `10 ms`.
+  std::vector<std::pair<std::string, std::string>> input_derivatives;
+};
+
+/// How to run a model and what to record.
+struct Options {
+  double stop = 10.0;
+  double rtol = 1e-6;
+  double atol = 1e-9;
+  /// `bdf`, `bdf1` to `bdf5`, `trapezoidal` or `backward-euler`.
+  std::string method = "bdf";
+  /// A fiftieth of `stop` if it is not given.
+  std::optional<double> max_step;
+  /// Patterns of variables to record and not to record.
+  std::vector<std::string> record = {"**"};
+  std::vector<std::string> without;
+  /// Record at multiples of this time instead of after each step.
+  std::optional<double> interval;
+  bool events = false;
+  bool conserve_impulses = false;
+  bool energy = false;
+  /// Bytes that recorded values may use before older ones move to a file.
+  std::optional<std::uint64_t> memory_limit;
+};
+
+/// A list of numbers that belongs to results and keeps them alive.
+class Column : public Numbers {
+ public:
+  /// Name and units. The numbers are in the SI unit.
+  const std::string &name() const noexcept { return channel_.name; }
+  const std::string &unit() const noexcept { return channel_.unit; }
+  const std::string &si_unit() const noexcept { return channel_.si_unit; }
+
+ private:
+  friend class Results;
+  Column(std::shared_ptr<const detail::ResultsHandle> owner, Channel channel, const double *data,
+         std::size_t size)
+      : Numbers(data, size), owner_(std::move(owner)), channel_(std::move(channel)) {}
+
+  std::shared_ptr<const detail::ResultsHandle> owner_;
+  Channel channel_;
+};
+
+/// Units in files.
+enum class Units : std::int32_t {
+  declared = RUSTSCAPE_UNITS_DECLARED,
+  si = RUSTSCAPE_UNITS_SI,
+};
+
+/// A change of the mode of a chart.
+struct ModeChange {
+  double time = 0.0;
+  std::string chart;
+  /// The mode that was left, or nothing at the start.
+  std::optional<std::string> from;
+  std::string to;
+};
+
+/// The recorded values of a run. They never change.
+///
+///     for (const rustscape::Column &column : results) {
+///       for (double value : column) { ... }
+///     }
+class Results {
+ public:
+  explicit Results(detail::ResultsHandle handle)
+      : handle_(std::make_shared<const detail::ResultsHandle>(std::move(handle))),
+        columns_(detail::ask(rustscape_results_columns, native())) {}
+  Results(const Results &) = delete;
+  Results &operator=(const Results &) = delete;
+  Results(Results &&) noexcept = default;
+  Results &operator=(Results &&) noexcept = default;
+  ~Results() = default;
+
+  /// Goes through the columns.
+  class Iterator {
+   public:
+    using iterator_category = std::input_iterator_tag;
+    using value_type = Column;
+    using difference_type = std::ptrdiff_t;
+    using pointer = void;
+    using reference = Column;
+
+    Iterator(const Results *results, std::size_t index) : results_(results), index_(index) {}
+    Column operator*() const { return results_->column_at(index_); }
+    Iterator &operator++() {
+      ++index_;
+      return *this;
+    }
+    Iterator operator++(int) {
+      Iterator old = *this;
+      ++index_;
+      return old;
+    }
+    bool operator==(const Iterator &other) const noexcept { return index_ == other.index_; }
+    bool operator!=(const Iterator &other) const noexcept { return index_ != other.index_; }
+
+   private:
+    const Results *results_;
+    std::size_t index_;
+  };
+
+  Iterator begin() const { return Iterator(this, 0); }
+  Iterator end() const { return Iterator(this, columns_.size()); }
+
+  /// The name of the model.
+  std::string model() const {
+    const char *name = nullptr;
+    detail::check(rustscape_results_model(native(), &name));
+    return name;
+  }
+
+  /// The number of recorded moments, which is the length of every column.
+  std::size_t size() const {
+    std::size_t count = 0;
+    detail::check(rustscape_results_count(native(), &count));
+    return count;
+  }
+
+  /// The recorded variables in the order of the columns.
+  const std::vector<Channel> &columns() const noexcept { return columns_; }
+
+  /// The recorded times in seconds, without a copy.
+  Column times() const {
+    const double *data = nullptr;
+    std::size_t count = 0;
+    detail::check(rustscape_results_times(native(), &data, &count));
+    return Column(handle_, {"time", "s", "s"}, data, count);
+  }
+
+  /// The values of a variable in SI units, without a copy.
+  Column column(const std::string &name) const {
+    const double *data = nullptr;
+    std::size_t count = 0;
+    detail::check(rustscape_results_column(native(), detail::text(name), &data, &count));
+    Channel channel{name, {}, {}};
+    for (const Channel &own : columns_) {
+      if (own.name == name) {
+        channel = own;
+      }
+    }
+    return Column(handle_, std::move(channel), data, count);
+  }
+
+  /// The values of the column with an index.
+  Column column_at(std::size_t index) const {
+    const double *data = nullptr;
+    std::size_t count = 0;
+    detail::check(rustscape_results_column_at(native(), index, &data, &count));
+    return Column(handle_, columns_[index], data, count);
+  }
+
+  /// A copy of the values of a variable in a unit.
+  std::vector<double> values(const std::string &name, const std::string &unit = {}) const {
+    const char *own = detail::text(name);
+    const char *wanted = detail::text_or_null(unit);
+    return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
+      return rustscape_results_values(native(), own, wanted, list, capacity, count);
+    });
+  }
+
+  /// The names of the modes that the values of a chart stand for: 0 is the first
+  /// of them. Nothing for other variables.
+  std::optional<std::vector<std::string>> modes(const std::string &name) const {
+    detail::NamesHandle names;
+    detail::check(rustscape_results_modes(native(), detail::text(name), names.out()));
+    return names ? std::optional(detail::read(names)) : std::nullopt;
+  }
+
+  /// Every change of a mode, beginning with those at the start.
+  std::vector<ModeChange> mode_changes() const {
+    std::size_t count = 0;
+    detail::check(rustscape_results_mode_change_count(native(), &count));
+    std::vector<ModeChange> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_mode_change>();
+      detail::check(rustscape_results_mode_change(native(), index, &own));
+      list.push_back({own.time, own.chart, detail::optional_text(own.from), own.to});
+    }
+    return list;
+  }
+
+  /// The rows just before and just after each event.
+  std::vector<std::pair<std::size_t, std::size_t>> events() const {
+    std::size_t count = 0;
+    detail::check(rustscape_results_event_count(native(), &count));
+    std::vector<std::pair<std::size_t, std::size_t>> list(count);
+    for (std::size_t index = 0; index < count; ++index) {
+      detail::check(
+          rustscape_results_event(native(), index, &list[index].first, &list[index].second));
+    }
+    return list;
+  }
+
+  /// Writes a file. Its ending chooses the format: `.csv`, `.parquet` or
+  /// `.arrow`. The path is UTF-8.
+  void save(const std::string &path, Units units = Units::declared) const {
+    detail::check(
+        rustscape_results_save(native(), detail::text(path), static_cast<std::int32_t>(units)));
+  }
+
+  /// The object of the C interface.
+  const rustscape_results *native() const noexcept { return handle_ ? handle_->get() : nullptr; }
+
+ private:
+  // Columns share it, so that they stay valid.
+  std::shared_ptr<const detail::ResultsHandle> handle_;
+  std::vector<Channel> columns_;
+};
+
+/// A function of time that supplies an input. It is called at the start and then
+/// at multiples of an interval, or whenever the solver needs it.
+///
+/// It must depend on nothing but the time, and several threads can call it at
+/// the same time during a sweep.
+class InputFunction {
+ public:
+  explicit InputFunction(std::function<double(double)> value) : value_(std::move(value)) {}
+
+  /// The time between samples. Without it, it is a hundredth of `stop`.
+  InputFunction &every(double interval) {
+    every_ = interval;
+    return *this;
+  }
+  /// Declares that the function is smooth, so that the solver can ask any time.
+  InputFunction &continuous(bool choice = true) {
+    continuous_ = choice;
+    return *this;
+  }
+  /// The rate of change for each second.
+  InputFunction &rate(std::function<double(double)> function) {
+    rate_ = std::move(function);
+    return *this;
+  }
+  /// The unit of the results.
+  InputFunction &unit(std::string name) {
+    unit_ = std::move(name);
+    return *this;
+  }
+
+ private:
+  friend class Simulation;
+  std::function<double(double)> value_;
+  std::function<double(double)> rate_;
+  std::optional<double> every_;
+  bool continuous_ = false;
+  std::string unit_;
+};
+
+/// Whether a run went as far as it should.
+enum class Progress : std::int32_t {
+  reached = RUSTSCAPE_PROGRESS_REACHED,
+  cancelled = RUSTSCAPE_PROGRESS_CANCELLED,
+};
+
+/// Stops a run or a study from any thread.
+class Canceller {
+ public:
+  /// Makes one for the options of a study.
+  Canceller() { detail::check(rustscape_canceller_new(handle_.out())); }
+
+  /// Asks the run to end after its present step, or the study to end soon.
+  void cancel() const { detail::check(rustscape_canceller_cancel(handle_.get())); }
+
+  const rustscape_canceller *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Simulation;
+  explicit Canceller(detail::CancellerHandle handle) : handle_(std::move(handle)) {}
+  detail::CancellerHandle handle_;
+};
+
+/// The state of a simulation at one moment.
+class Snapshot {
+ public:
+  const rustscape_snapshot *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Simulation;
+  Snapshot() = default;
+  detail::Handle<rustscape_snapshot, rustscape_snapshot_release> handle_;
+};
+
+/// The energy that a component exchanged, in joules.
+struct EnergyAccount {
+  std::string component;
+  /// Whether it is known how much of the energy is stored.
+  bool resolved = false;
+  double absorbed = 0.0;
+  double supplied = 0.0;
+  double stored = 0.0;
+  double dissipated = 0.0;
+  double unresolved = 0.0;
+  double exchanged = 0.0;
+  double lost = 0.0;
+  double gained = 0.0;
+  double lowest = 0.0;
+  /// The difference to losses that the component declares.
+  std::optional<double> mismatch;
+};
+
+/// The energy accounts of all components with ports.
+struct Energy {
+  std::vector<EnergyAccount> accounts;
+  EnergyAccount total;
+  /// A table for people.
+  std::string text;
+};
+
+/// A condition that caused events.
+struct EventSource {
+  std::uint64_t count = 0;
+  std::string component;
+  std::string text;
+};
+
+/// What a run needed so far.
+struct Summary {
+  double time = 0.0;
+  std::uint64_t steps = 0;
+  std::uint64_t rejected_steps = 0;
+  std::uint64_t newton_iterations = 0;
+  std::uint64_t factorisations = 0;
+  std::uint64_t events = 0;
+  /// Seconds spent in the simulator.
+  double elapsed = 0.0;
+  /// The most frequent comes first.
+  std::vector<EventSource> sources;
+  /// The same for people.
+  std::string text;
+};
+
+/// How well one equation is satisfied.
+struct EquationCheck {
+  std::string component;
+  std::string text;
+  bool satisfied = false;
+  double error = 0.0;
+  double relative_error = 0.0;
+};
+
+/// A name with a value in its SI unit.
+struct Quantity {
+  std::string name;
+  std::string unit;
+  double value = 0.0;
+};
+
+/// An input or adjustable parameter to find, in SI units.
+struct Unknown {
+  std::string name;
+  /// Where to begin, or nothing for the present value.
+  std::optional<double> guess = std::nullopt;
+  double lower = -std::numeric_limits<double>::infinity();
+  double upper = std::numeric_limits<double>::infinity();
+};
+
+/// What to hold and what to find, in SI units.
+struct Trim {
+  /// Variables, or derivatives such as `der(x)`, that must have a value.
+  std::vector<std::pair<std::string, double>> fixed;
+  /// Inputs and adjustable parameters to find.
+  std::vector<Unknown> free;
+  /// States that need not rest.
+  std::vector<std::string> moving;
+};
+
+/// A matrix, stored row by row.
+struct Matrix {
+  std::size_t rows = 0;
+  std::size_t columns = 0;
+  std::vector<double> values;
+
+  double operator()(std::size_t row, std::size_t column) const {
+    return values.at(row * columns + column);
+  }
+};
+
+/// A linear model: `dx/dt = A x + B u` and `y = C x + D u`.
+struct StateSpace {
+  std::vector<Channel> states;
+  std::vector<Channel> inputs;
+  std::vector<Channel> outputs;
+  Matrix a;
+  Matrix b;
+  Matrix c;
+  Matrix d;
+};
+
+/// The response of an output to an input over a range of frequencies.
+struct FrequencyResponse {
+  /// In Hz.
+  std::vector<double> frequencies;
+  std::vector<double> real;
+  std::vector<double> imaginary;
+  std::vector<double> gain_db;
+  /// How far the output is ahead, in degrees, without jumps by whole turns.
+  std::vector<double> phase;
+};
+
+namespace detail {
+
+inline Matrix read(const rustscape_matrix &own) {
+  const std::size_t count = own.rows * own.columns;
+  Matrix matrix{own.rows, own.columns, {}};
+  if (count > 0) {
+    matrix.values.assign(own.values, own.values + count);
+  }
+  return matrix;
+}
+
+/// Unknown quantities for the library. The list must stay alive.
+class Unknowns {
+ public:
+  explicit Unknowns(const std::vector<Unknown> &own)
+      : names_(own, [](const Unknown &entry) -> const std::string & { return entry.name; }) {
+    for (const Unknown &entry : own) {
+      guesses_.push_back(entry.guess.value_or(std::numeric_limits<double>::quiet_NaN()));
+      lower_.push_back(entry.lower);
+      upper_.push_back(entry.upper);
+    }
+    check(rustscape_unknowns_init(&record_, sizeof record_));
+    record_.names = names_.data();
+    record_.guesses = guesses_.data();
+    record_.lower = lower_.data();
+    record_.upper = upper_.data();
+    record_.count = names_.size();
+  }
+  Unknowns(const Unknowns &) = delete;
+  Unknowns &operator=(const Unknowns &) = delete;
+
+  const rustscape_unknowns *get() const noexcept { return &record_; }
+
+ private:
+  Texts names_;
+  std::vector<double> guesses_;
+  std::vector<double> lower_;
+  std::vector<double> upper_;
+  rustscape_unknowns record_{};
+};
+
+}  // namespace detail
+
+/// How small changes of outputs follow small changes of inputs.
+class Linear {
+ public:
+  /// What to know about the point, such as conditions on their threshold.
+  std::vector<Message> warnings() const {
+    return detail::ask(rustscape_linear_warnings, native());
+  }
+
+  /// The matrices of the smallest form.
+  StateSpace state_space() const {
+    detail::Handle<rustscape_state_space, rustscape_state_space_release> space;
+    detail::check(rustscape_linear_state_space(native(), space.out()));
+    const auto matrix = [&space](std::int32_t which) {
+      auto own = detail::sized<rustscape_matrix>();
+      detail::check(rustscape_state_space_matrix(space.get(), which, &own));
+      return detail::read(own);
+    };
+    const rustscape_state_space *own = space.get();
+    return {detail::ask(rustscape_state_space_states, own),
+            detail::ask(rustscape_state_space_inputs, own),
+            detail::ask(rustscape_state_space_outputs, own),
+            matrix(RUSTSCAPE_STATE_MATRIX_A),
+            matrix(RUSTSCAPE_STATE_MATRIX_B),
+            matrix(RUSTSCAPE_STATE_MATRIX_C),
+            matrix(RUSTSCAPE_STATE_MATRIX_D)};
+  }
+
+  /// The poles in radians per second.
+  std::vector<std::complex<double>> poles() const {
+    return pairs([this](double *real, double *imaginary, std::size_t capacity, std::size_t *count) {
+      return rustscape_linear_poles(native(), real, imaginary, capacity, count);
+    });
+  }
+
+  /// The zeros from an input to an output in radians per second.
+  std::vector<std::complex<double>> zeros(const std::string &output,
+                                          const std::string &input) const {
+    const char *to = detail::text(output);
+    const char *from = detail::text(input);
+    return pairs([&](double *real, double *imaginary, std::size_t capacity, std::size_t *count) {
+      return rustscape_linear_zeros(native(), to, from, real, imaginary, capacity, count);
+    });
+  }
+
+  /// The response of an output to small oscillations of an input at frequencies
+  /// in Hz.
+  FrequencyResponse frequency_response(const std::string &output, const std::string &input,
+                                       std::vector<double> frequencies) const {
+    const std::size_t count = frequencies.size();
+    const std::vector<double> room(count);
+    FrequencyResponse found{std::move(frequencies), room, room, room, room};
+    detail::check(rustscape_linear_frequency_response(
+        native(), detail::text(output), detail::text(input), found.frequencies.data(), count,
+        found.real.data(), found.imaginary.data(), found.gain_db.data(), found.phase.data()));
+    return found;
+  }
+
+  const rustscape_linear *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Simulation;
+  Linear() = default;
+
+  template <typename Function>
+  static std::vector<std::complex<double>> pairs(Function function) {
+    std::size_t count = 0;
+    detail::check(function(nullptr, nullptr, 0, &count));
+    std::vector<double> real(count);
+    std::vector<double> imaginary(count);
+    std::vector<std::complex<double>> list;
+    if (count > 0) {
+      detail::check(function(real.data(), imaginary.data(), count, &count));
+    }
+    for (std::size_t index = 0; index < count; ++index) {
+      list.emplace_back(real[index], imaginary[index]);
+    }
+    return list;
+  }
+
+  detail::Handle<rustscape_linear, rustscape_linear_release> handle_;
+};
+
+/// Frequencies in Hz that grow by a constant factor, with about `per_decade` of
+/// them for each factor of ten.
+inline std::vector<double> logarithmic(double from, double to, std::uint32_t per_decade) {
+  return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
+    return rustscape_logarithmic(from, to, per_decade, list, capacity, count);
+  });
+}
+
+/// How a random value is distributed.
+class Distribution {
+ public:
+  /// Every value between two bounds is equally likely.
+  static Distribution uniform(double lower, double upper) {
+    return Distribution({RUSTSCAPE_DISTRIBUTION_KIND_UNIFORM, 0.0, 0.0, lower, upper});
+  }
+  static Distribution normal(double mean, double deviation) {
+    return Distribution({RUSTSCAPE_DISTRIBUTION_KIND_NORMAL, mean, deviation, -infinity, infinity});
+  }
+  /// Positive values whose natural logarithm is normal with this deviation.
+  static Distribution log_normal(double median, double deviation) {
+    return Distribution(
+        {RUSTSCAPE_DISTRIBUTION_KIND_LOG_NORMAL, median, deviation, -infinity, infinity});
+  }
+  /// The same distribution without the values outside two bounds.
+  Distribution within(double lower, double upper) const {
+    Distribution cut = *this;
+    // A bound that is not a number is kept, so that the library refuses it.
+    cut.own_.lower = own_.lower >= lower ? own_.lower : lower;
+    cut.own_.upper = own_.upper <= upper ? own_.upper : upper;
+    return cut;
+  }
+
+ private:
+  friend class Design;
+  static constexpr double infinity = std::numeric_limits<double>::infinity();
+  explicit Distribution(rustscape_distribution own) : own_(own) {}
+  rustscape_distribution own_;
+};
+
+/// The samples of a study: values for adjustable parameters and inputs.
+class Design {
+ public:
+  /// Every combination. The last name changes fastest.
+  static Design grid(const std::vector<std::pair<std::string, std::vector<double>>> &axes) {
+    const detail::Texts names(axes, [](const auto &axis) -> const std::string & {
+      return axis.first;
+    });
+    std::vector<const double *> values;
+    std::vector<std::size_t> counts;
+    for (const auto &axis : axes) {
+      values.push_back(axis.second.data());
+      counts.push_back(axis.second.size());
+    }
+    Design design;
+    detail::check(rustscape_design_grid(names.data(), values.data(), counts.data(), names.size(),
+                                        design.handle_.out()));
+    return design;
+  }
+
+  /// The given combinations, each with one value for each name.
+  static Design list(const std::vector<std::string> &names,
+                     const std::vector<std::vector<double>> &rows) {
+    std::vector<double> table;
+    for (const std::vector<double> &row : rows) {
+      if (row.size() != names.size()) {
+        throw detail::simple_error("invalid-argument",
+                                   "each sample needs one value for each name");
+      }
+      table.insert(table.end(), row.begin(), row.end());
+    }
+    const detail::Texts texts(names);
+    Design design;
+    detail::check(rustscape_design_list(texts.data(), texts.size(), table.data(), rows.size(),
+                                        design.handle_.out()));
+    return design;
+  }
+
+  /// Independent random values. The same seed always gives the same samples.
+  static Design random(std::uint64_t seed, std::size_t count,
+                       const std::vector<std::pair<std::string, Distribution>> &parameters) {
+    const detail::Texts names(parameters, [](const auto &own) -> const std::string & {
+      return own.first;
+    });
+    std::vector<rustscape_distribution> shapes;
+    for (const auto &own : parameters) {
+      shapes.push_back(own.second.own_);
+    }
+    Design design;
+    detail::check(rustscape_design_random(seed, count, names.data(), shapes.data(), names.size(),
+                                          design.handle_.out()));
+    return design;
+  }
+
+  /// The number of samples.
+  std::size_t size() const {
+    std::size_t count = 0;
+    detail::check(rustscape_design_count(native(), &count));
+    return count;
+  }
+
+  /// The values of a sample in the order of the names.
+  std::vector<double> sample(std::size_t index) const {
+    return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
+      return rustscape_design_sample(native(), index, list, capacity, count);
+    });
+  }
+
+  const rustscape_design *native() const noexcept { return handle_.get(); }
+
+ private:
+  Design() = default;
+  detail::Handle<rustscape_design, rustscape_design_release> handle_;
+};
+
+/// How a study is computed. None of this changes its numbers.
+struct SweepOptions {
+  /// Number of threads, or 0 for one on each processor.
+  std::size_t threads = 0;
+  /// Whether to keep the results of each run.
+  bool keep = false;
+  /// Stops the study from another thread.
+  const Canceller *canceller = nullptr;
+  /// Is told how many samples are finished, and how many there are. If it
+  /// throws, the study stops and the caller gets the exception.
+  std::function<void(std::size_t, std::size_t)> progress;
+};
+
+/// How a sample ended.
+enum class SampleOutcome : std::int32_t {
+  done = RUSTSCAPE_SAMPLE_OUTCOME_DONE,
+  failed = RUSTSCAPE_SAMPLE_OUTCOME_FAILED,
+  cancelled = RUSTSCAPE_SAMPLE_OUTCOME_CANCELLED,
+};
+
+/// One sample of a study.
+struct Sample {
+  SampleOutcome outcome = SampleOutcome::cancelled;
+  /// The values that were tried, in the order of the names of the design.
+  std::vector<double> values;
+  /// The variables at the end in SI units; empty if it was not computed.
+  std::vector<double> outputs;
+  /// The results, if they were to be kept.
+  std::optional<Results> results;
+  /// Why it failed.
+  std::optional<Error> error;
+  /// The exception of a function of the program, if this was the reason.
+  std::exception_ptr original;
+};
+
+/// Outputs at chosen times, and their derivatives by parameters.
+struct Sensitivities {
+  std::vector<double> times;
+  std::vector<Channel> outputs;
+  std::vector<Channel> parameters;
+  /// A row for each time and a column for each output, in SI units.
+  Matrix values;
+  /// For each time, a row for each output and a column for each parameter.
+  std::vector<Matrix> slopes;
+  std::vector<Message> warnings;
+
+  /// The derivative of an output by a parameter at every time.
+  std::vector<double> of(const std::string &output, const std::string &parameter) const {
+    const std::size_t row = position(outputs, output);
+    const std::size_t column = position(parameters, parameter);
+    std::vector<double> list;
+    for (const Matrix &own : slopes) {
+      list.push_back(own(row, column));
+    }
+    return list;
+  }
+
+ private:
+  static std::size_t position(const std::vector<Channel> &list, const std::string &name) {
+    for (std::size_t index = 0; index < list.size(); ++index) {
+      if (list[index].name == name) {
+        return index;
+      }
+    }
+    throw detail::simple_error("unknown-name", "nothing was computed for `" + name + "`");
+  }
+};
+
+/// Measured values of one variable during one run.
+struct Measurement {
+  std::string output;
+  /// Times in seconds with values in SI units.
+  std::vector<std::pair<double, double>> points;
+  /// How large errors of the values are, as a standard deviation.
+  std::optional<double> deviation = std::nullopt;
+};
+
+/// When a search ends.
+struct FitOptions {
+  std::size_t evaluations = 100;
+  double tolerance = 1e-8;
+  double confidence = 0.95;
+};
+
+/// A parameter that was found, in SI units.
+struct Estimate {
+  std::string name;
+  std::string unit;
+  double value = 0.0;
+  /// Nothing if the measurements do not determine it or it ended at a bound.
+  std::optional<double> deviation;
+  std::optional<std::pair<double, double>> interval;
+  bool is_at_bound = false;
+};
+
+/// A difference that is left.
+struct Residual {
+  /// Which simulation, and which of its measurements.
+  std::size_t trial = 0;
+  std::size_t measurement = 0;
+  double time = 0.0;
+  double measured = 0.0;
+  double computed = 0.0;
+};
+
+/// The parameters with which a model agrees best with measurements.
+struct Fit {
+  std::vector<Estimate> parameters;
+  Matrix covariance;
+  std::vector<Residual> residuals;
+  double sum_of_squares = 0.0;
+  std::size_t evaluations = 0;
+  bool converged = false;
+  std::vector<Message> warnings;
+};
+
+struct OperatingPoint;
+
+/// One run of a compiled model, which can pause, change its inputs, go back and
+/// be analysed. It can move to another thread, but only one can use it at a time.
+class Simulation {
+ public:
+  /// Sets an input or an adjustable parameter from the present time on.
+  void set(const std::string &name, double value, const std::string &unit = {}) {
+    detail::check(rustscape_simulation_set(native(), detail::text(name), value,
+                                           detail::text_or_null(unit)));
+  }
+
+  /// Lets an input grow at a constant rate for each second.
+  void set_ramp(const std::string &name, double value, double rate, const std::string &unit = {}) {
+    detail::check(rustscape_simulation_set_ramp(native(), detail::text(name), value, rate,
+                                                detail::text_or_null(unit)));
+  }
+
+  /// Lets a function supply an input, until the input is set again.
+  void set_input_function(const std::string &name, InputFunction function) {
+    const char *own_name = detail::text(name);
+    if (!function.value_) {
+      throw detail::simple_error("invalid-argument", "the function is empty");
+    }
+    rustscape_input_function own{};
+    detail::check(rustscape_input_function_init(&own, sizeof own));
+    own.value = detail::rustscape_hpp_value;
+    own.rate = function.rate_ ? detail::rustscape_hpp_rate : nullptr;
+    own.every = detail::chosen(function.every_);
+    own.continuous = function.continuous_ ? 1 : 0;
+    own.unit = detail::text_or_null(function.unit_);
+    own.release = detail::rustscape_hpp_release_functions;
+    // From here on it belongs to the library, even if the call fails.
+    own.user =
+        new detail::TimeFunctions{std::move(function.value_), std::move(function.rate_)};
+    detail::check(rustscape_simulation_set_input_function(native(), own_name, &own));
+  }
+
+  /// The same with a function that is sampled a hundred times until `stop`.
+  void set_input_function(const std::string &name, std::function<double(double)> function) {
+    set_input_function(name, InputFunction(std::move(function)));
+  }
+
+  /// Supplies a function that the equations of the model call, in SI units.
+  void set_function(const std::string &name, std::function<double(Numbers)> function) {
+    const char *own_name = detail::text(name);
+    if (!function) {
+      throw detail::simple_error("invalid-argument", "the function is empty");
+    }
+    auto *user = new detail::EquationFunction(std::move(function));
+    detail::check(rustscape_simulation_set_function(native(), own_name,
+                                                    detail::rustscape_hpp_equation, user,
+                                                    detail::rustscape_hpp_release_equation));
+  }
+
+  /// Finds the values that the run starts from. Advancing does this too.
+  void start() { detail::check(rustscape_simulation_start(native())); }
+
+  /// Advances to a time. If this throws, the simulation stays at the last good
+  /// step, its results can be read, and it can go on once the cause is gone.
+  Progress advance_to(double time) {
+    std::int32_t progress = 0;
+    detail::check(rustscape_simulation_advance_to(native(), time, &progress));
+    return static_cast<Progress>(progress);
+  }
+
+  /// Advances by a time.
+  Progress advance_by(double time) {
+    std::int32_t progress = 0;
+    detail::check(rustscape_simulation_advance_by(native(), time, &progress));
+    return static_cast<Progress>(progress);
+  }
+
+  /// Advances to the `stop` time of the options.
+  Progress run() {
+    std::int32_t progress = 0;
+    detail::check(rustscape_simulation_run(native(), &progress));
+    return static_cast<Progress>(progress);
+  }
+
+  /// The present time in seconds.
+  double time() const {
+    double time = 0.0;
+    detail::check(rustscape_simulation_time(native(), &time));
+    return time;
+  }
+
+  bool is_started() const {
+    std::int32_t started = 0;
+    detail::check(rustscape_simulation_is_started(native(), &started));
+    return started != 0;
+  }
+
+  /// The present value of a variable, input or adjustable parameter.
+  double value(const std::string &name, const std::string &unit = {}) const {
+    double value = 0.0;
+    detail::check(rustscape_simulation_value(native(), detail::text(name),
+                                             detail::text_or_null(unit), &value));
+    return value;
+  }
+
+  /// Saves the present state. This is cheap.
+  Snapshot snapshot() const {
+    Snapshot snapshot;
+    detail::check(rustscape_simulation_snapshot(native(), snapshot.handle_.out()));
+    return snapshot;
+  }
+
+  /// Returns to a saved state, any number of times.
+  void restore(const Snapshot &snapshot) {
+    detail::check(rustscape_simulation_restore(native(), snapshot.native()));
+  }
+
+  /// Something that stops this simulation from another thread.
+  Canceller canceller() const {
+    detail::CancellerHandle handle;
+    detail::check(rustscape_simulation_canceller(native(), handle.out()));
+    return Canceller(std::move(handle));
+  }
+
+  /// The results so far. They never change, even if the simulation goes on.
+  Results results() const {
+    detail::ResultsHandle handle;
+    detail::check(rustscape_simulation_results(native(), handle.out()));
+    return Results(std::move(handle));
+  }
+
+  /// The energy accounts so far, for a run with the option `energy`.
+  Energy energy() const;
+  /// Steps, iterations, events and elapsed time so far.
+  Summary summary() const;
+
+  /// Problems that did not prevent the run, with those of the model.
+  std::vector<Message> warnings() const {
+    return detail::ask<rustscape_messages, rustscape_simulation>(rustscape_simulation_warnings,
+                                                                 native());
+  }
+
+  /// Finds values at which every state of the model rests.
+  OperatingPoint operating_point() const;
+  /// Finds inputs and parameters that hold the model in a wanted condition.
+  OperatingPoint trim(const Trim &request) const;
+
+  /// The linear model of small changes around the present values, from inputs or
+  /// adjustable parameters to variables.
+  Linear linearise(const std::vector<std::string> &inputs,
+                   const std::vector<std::string> &outputs) const {
+    const detail::Texts from(inputs);
+    const detail::Texts to(outputs);
+    Linear linear;
+    detail::check(rustscape_simulation_linearise(native(), from.data(), from.size(), to.data(),
+                                                 to.size(), linear.handle_.out()));
+    return linear;
+  }
+
+  /// Computes a run to `stop` for each sample, and keeps outputs at the end.
+  std::vector<Sample> sweep(const Design &design, const std::vector<std::string> &outputs,
+                            const SweepOptions &options = SweepOptions()) const;
+
+  /// Computes how outputs along a run depend on adjustable parameters and inputs.
+  Sensitivities sensitivities(const std::vector<std::string> &outputs,
+                              const std::vector<std::string> &parameters,
+                              std::vector<double> times) const;
+
+  /// Finds the parameters with which this simulation agrees best with
+  /// measurements.
+  Fit fit(const std::vector<Measurement> &measurements, const std::vector<Unknown> &unknowns,
+          const FitOptions &options = FitOptions()) const;
+
+  /// The object of the C interface.
+  rustscape_simulation *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class CompiledModel;
+  friend struct OperatingPoint;
+  using Handle = detail::Handle<rustscape_simulation, rustscape_simulation_release>;
+  using PointHandle = detail::Handle<rustscape_point, rustscape_point_release>;
+
+  Simulation() = default;
+  explicit Simulation(Handle handle) : handle_(std::move(handle)) {}
+  static OperatingPoint point(Handle rest, const PointHandle &report);
+
+  Handle handle_;
+};
+
+/// A static solution of a model.
+struct OperatingPoint {
+  /// A run that stands at the point. It can be continued or linearised.
+  Simulation simulation;
+  /// Whether every equation is satisfied.
+  bool satisfied = false;
+  std::vector<EquationCheck> equations;
+  /// The states with their rates of change for each second.
+  std::vector<Quantity> rates;
+};
+
+inline Energy Simulation::energy() const {
+  detail::Handle<rustscape_energy, rustscape_energy_release> handle;
+  detail::check(rustscape_simulation_energy(native(), handle.out()));
+  const auto convert = [](const rustscape_energy_account &own) {
+    EnergyAccount account{own.component,  own.resolved != 0, own.absorbed,  own.supplied,
+                          own.stored,     own.dissipated,    own.unresolved, own.exchanged,
+                          own.lost,       own.gained,        own.lowest,     std::nullopt};
+    if (own.mismatch == own.mismatch) {
+      account.mismatch = own.mismatch;
+    }
+    return account;
+  };
+  Energy energy;
+  std::size_t count = 0;
+  detail::check(rustscape_energy_count(handle.get(), &count));
+  auto own = detail::sized<rustscape_energy_account>();
+  for (std::size_t index = 0; index < count; ++index) {
+    detail::check(rustscape_energy_get(handle.get(), index, &own));
+    energy.accounts.push_back(convert(own));
+  }
+  detail::check(rustscape_energy_total(handle.get(), &own));
+  energy.total = convert(own);
+  const char *text = nullptr;
+  detail::check(rustscape_energy_text(handle.get(), &text));
+  energy.text = text;
+  return energy;
+}
+
+inline Summary Simulation::summary() const {
+  detail::Handle<rustscape_summary, rustscape_summary_release> handle;
+  detail::check(rustscape_simulation_summary(native(), handle.out()));
+  auto work = detail::sized<rustscape_work>();
+  detail::check(rustscape_summary_get(handle.get(), &work));
+  Summary summary;
+  summary.time = work.time;
+  summary.steps = work.steps;
+  summary.rejected_steps = work.rejected_steps;
+  summary.newton_iterations = work.newton_iterations;
+  summary.factorisations = work.factorisations;
+  summary.events = work.events;
+  summary.elapsed = work.elapsed;
+  std::size_t count = 0;
+  detail::check(rustscape_summary_source_count(handle.get(), &count));
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = detail::sized<rustscape_event_source>();
+    detail::check(rustscape_summary_source(handle.get(), index, &own));
+    summary.sources.push_back({own.count, own.component, own.text});
+  }
+  const char *text = nullptr;
+  detail::check(rustscape_summary_text(handle.get(), &text));
+  summary.text = text;
+  return summary;
+}
+
+inline OperatingPoint Simulation::point(Handle rest, const PointHandle &report) {
+  OperatingPoint point{Simulation(std::move(rest)), false, {}, {}};
+  std::int32_t satisfied = 0;
+  detail::check(rustscape_point_is_satisfied(report.get(), &satisfied));
+  point.satisfied = satisfied != 0;
+  std::size_t count = 0;
+  detail::check(rustscape_point_equation_count(report.get(), &count));
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = detail::sized<rustscape_equation>();
+    detail::check(rustscape_point_equation(report.get(), index, &own));
+    point.equations.push_back(
+        {own.component, own.text, own.satisfied != 0, own.error, own.relative_error});
+  }
+  detail::check(rustscape_point_rate_count(report.get(), &count));
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = detail::sized<rustscape_quantity>();
+    detail::check(rustscape_point_rate(report.get(), index, &own));
+    point.rates.push_back({own.name, own.unit, own.value});
+  }
+  return point;
+}
+
+inline OperatingPoint Simulation::operating_point() const {
+  Handle rest;
+  PointHandle report;
+  detail::check(rustscape_simulation_operating_point(native(), rest.out(), report.out()));
+  return point(std::move(rest), report);
+}
+
+inline OperatingPoint Simulation::trim(const Trim &request) const {
+  const detail::Texts names(request.fixed, [](const auto &own) -> const std::string & {
+    return own.first;
+  });
+  std::vector<double> values;
+  for (const auto &own : request.fixed) {
+    values.push_back(own.second);
+  }
+  const detail::Texts moving(request.moving);
+  const detail::Unknowns free(request.free);
+  rustscape_trim_request own{};
+  detail::check(rustscape_trim_request_init(&own, sizeof own));
+  own.fixed_names = names.data();
+  own.fixed_values = values.data();
+  own.fixed_count = names.size();
+  own.moving = moving.data();
+  own.moving_count = moving.size();
+  own.free = free.get();
+  Handle rest;
+  PointHandle report;
+  detail::check(rustscape_simulation_trim(native(), &own, rest.out(), report.out()));
+  return point(std::move(rest), report);
+}
+
+namespace detail {
+
+/// A progress function with the exception that it threw.
+struct Watcher {
+  const std::function<void(std::size_t, std::size_t)> *function;
+  std::exception_ptr thrown;
+};
+
+extern "C" {
+inline std::int32_t rustscape_hpp_progress(void *user, std::size_t finished, std::size_t count) {
+  auto *watcher = static_cast<Watcher *>(user);
+  if (watcher->thrown != nullptr) {
+    return 1;
+  }
+  try {
+    (*watcher->function)(finished, count);
+    return 0;
+  } catch (...) {
+    // The library calls this from one thread at a time.
+    watcher->thrown = std::current_exception();
+    return 1;
+  }
+}
+}
+
+}  // namespace detail
+
+inline std::vector<Sample> Simulation::sweep(const Design &design,
+                                             const std::vector<std::string> &outputs,
+                                             const SweepOptions &options) const {
+  const detail::Texts names(outputs);
+  detail::Watcher watcher{&options.progress, nullptr};
+  rustscape_sweep_options own{};
+  detail::check(rustscape_sweep_options_init(&own, sizeof own));
+  own.threads = options.threads;
+  own.keep = options.keep ? 1 : 0;
+  if (options.canceller != nullptr) {
+    own.canceller = options.canceller->native();
+    if (own.canceller == nullptr) {
+      throw detail::simple_error("invalid-argument", "the canceller was moved away");
+    }
+  }
+  if (options.progress) {
+    own.progress = detail::rustscape_hpp_progress;
+    own.user = &watcher;
+  }
+  detail::Handle<rustscape_samples, rustscape_samples_release> handle;
+  detail::check(rustscape_simulation_sweep(native(), design.native(), names.data(), names.size(),
+                                           &own, handle.out()));
+  if (watcher.thrown != nullptr) {
+    std::rethrow_exception(watcher.thrown);
+  }
+  std::size_t count = 0;
+  detail::check(rustscape_samples_count(handle.get(), &count));
+  std::vector<Sample> samples;
+  samples.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    auto found = detail::sized<rustscape_sample>();
+    detail::check(rustscape_samples_get(handle.get(), index, &found));
+    Sample sample;
+    sample.outcome = static_cast<SampleOutcome>(found.outcome);
+    const Numbers tried(found.values, found.value_count);
+    const Numbers ends(found.outputs, found.output_count);
+    sample.values.assign(tried.begin(), tried.end());
+    sample.outputs.assign(ends.begin(), ends.end());
+    detail::ResultsHandle results;
+    detail::check(rustscape_samples_results(handle.get(), index, results.out()));
+    if (results) {
+      sample.results.emplace(std::move(results));
+    }
+    detail::ErrorHandle error;
+    detail::check(rustscape_samples_error(handle.get(), index, error.out()));
+    if (error) {
+      detail::Failure failure = detail::read(error);
+      sample.error = std::move(failure.error);
+      sample.original = std::move(failure.original);
+    }
+    samples.push_back(std::move(sample));
+  }
+  return samples;
+}
+
+inline Sensitivities Simulation::sensitivities(const std::vector<std::string> &outputs,
+                                               const std::vector<std::string> &parameters,
+                                               std::vector<double> times) const {
+  const detail::Texts of(outputs);
+  const detail::Texts by(parameters);
+  detail::Handle<rustscape_sensitivities, rustscape_sensitivities_release> handle;
+  detail::check(rustscape_simulation_sensitivities(native(), of.data(), of.size(), by.data(),
+                                                   by.size(), times.data(), times.size(),
+                                                   handle.out()));
+  const rustscape_sensitivities *own = handle.get();
+  Sensitivities found;
+  found.outputs = detail::ask(rustscape_sensitivities_outputs, own);
+  found.parameters = detail::ask(rustscape_sensitivities_parameters, own);
+  found.warnings = detail::ask(rustscape_sensitivities_warnings, own);
+  auto matrix = detail::sized<rustscape_matrix>();
+  detail::check(rustscape_sensitivities_values(own, &matrix));
+  found.values = detail::read(matrix);
+  for (std::size_t index = 0; index < times.size(); ++index) {
+    detail::check(rustscape_sensitivities_slopes(own, index, &matrix));
+    found.slopes.push_back(detail::read(matrix));
+  }
+  found.times = std::move(times);
+  return found;
+}
+
+/// Finds the parameters with which several simulations agree best with what was
+/// measured in each. A parameter has the same value in all of them.
+inline Fit fit(
+    const std::vector<std::pair<const Simulation *, std::vector<Measurement>>> &trials,
+    const std::vector<Unknown> &unknowns, const FitOptions &options = FitOptions()) {
+  struct Lists {
+    std::vector<double> times;
+    std::vector<double> values;
+  };
+  std::vector<Lists> lists;
+  std::vector<rustscape_measurement> given;
+  std::vector<std::pair<std::size_t, std::size_t>> positions;
+  for (std::size_t trial = 0; trial < trials.size(); ++trial) {
+    const auto &[simulation, measurements] = trials[trial];
+    for (std::size_t index = 0; index < measurements.size(); ++index) {
+      const Measurement &own = measurements[index];
+      Lists list;
+      for (const auto &[time, value] : own.points) {
+        list.times.push_back(time);
+        list.values.push_back(value);
+      }
+      given.push_back({simulation == nullptr ? nullptr : simulation->native(),
+                       detail::text(own.output), list.times.data(), list.values.data(),
+                       own.points.size(), detail::chosen(own.deviation)});
+      // Moving a vector keeps its numbers where they are.
+      lists.push_back(std::move(list));
+      positions.emplace_back(trial, index);
+    }
+  }
+  const detail::Unknowns wanted(unknowns);
+  rustscape_fit_options choices{};
+  detail::check(rustscape_fit_options_init(&choices, sizeof choices));
+  choices.evaluations = options.evaluations;
+  choices.tolerance = options.tolerance;
+  choices.confidence = options.confidence;
+  detail::Handle<rustscape_fit, rustscape_fit_release> handle;
+  detail::check(
+      rustscape_fit_run(given.data(), given.size(), wanted.get(), &choices, handle.out()));
+
+  const rustscape_fit *own = handle.get();
+  Fit found;
+  auto outcome = detail::sized<rustscape_fit_outcome>();
+  detail::check(rustscape_fit_get(own, &outcome));
+  found.sum_of_squares = outcome.sum_of_squares;
+  found.evaluations = outcome.evaluations;
+  found.converged = outcome.converged != 0;
+  auto matrix = detail::sized<rustscape_matrix>();
+  detail::check(rustscape_fit_covariance(own, &matrix));
+  found.covariance = detail::read(matrix);
+  found.warnings = detail::ask(rustscape_fit_warnings, own);
+  std::size_t count = 0;
+  detail::check(rustscape_fit_parameter_count(own, &count));
+  for (std::size_t index = 0; index < count; ++index) {
+    auto entry = detail::sized<rustscape_estimate>();
+    detail::check(rustscape_fit_parameter(own, index, &entry));
+    Estimate estimate;
+    estimate.name = entry.name;
+    estimate.unit = entry.unit;
+    estimate.value = entry.value;
+    estimate.is_at_bound = entry.is_at_bound != 0;
+    if (entry.deviation == entry.deviation) {
+      estimate.deviation = entry.deviation;
+    }
+    if (entry.lower == entry.lower && entry.upper == entry.upper) {
+      estimate.interval = {entry.lower, entry.upper};
+    }
+    found.parameters.push_back(std::move(estimate));
+  }
+  detail::check(rustscape_fit_residual_count(own, &count));
+  for (std::size_t index = 0; index < count; ++index) {
+    auto entry = detail::sized<rustscape_residual>();
+    detail::check(rustscape_fit_residual(own, index, &entry));
+    const auto &[trial, measurement] = positions.at(entry.measurement);
+    found.residuals.push_back({trial, measurement, entry.time, entry.measured, entry.computed});
+  }
+  return found;
+}
+
+inline Fit Simulation::fit(const std::vector<Measurement> &measurements,
+                           const std::vector<Unknown> &unknowns, const FitOptions &options) const {
+  return rustscape::fit({{this, measurements}}, unknowns, options);
+}
+
+/// A function that the equations of a model call.
+struct Signature {
+  std::string name;
+  /// The SI units of its arguments.
+  std::vector<std::string> arguments;
+  /// The SI unit of its result.
+  std::string result;
+};
+
+/// A model that is prepared for running. It never changes, and any number of
+/// threads can use it.
+class CompiledModel {
+ public:
+  std::string name() const {
+    const char *name = nullptr;
+    detail::check(rustscape_compiled_name(native(), &name));
+    return name;
+  }
+  /// The inputs, which a run or a function supplies.
+  std::vector<Channel> inputs() const { return detail::ask(rustscape_compiled_inputs, native()); }
+  /// The parameters that can change without compiling again.
+  std::vector<Channel> parameters() const {
+    return detail::ask(rustscape_compiled_parameters, native());
+  }
+  /// Everything that a run computes, also derivatives such as `der(x)`.
+  std::vector<Channel> variables() const {
+    return detail::ask(rustscape_compiled_variables, native());
+  }
+
+  /// The functions that the program must supply.
+  std::vector<Signature> functions() const {
+    detail::SignaturesHandle handle;
+    detail::check(rustscape_compiled_functions(native(), handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_signatures_count(handle.get(), &count));
+    std::vector<Signature> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_signature>();
+      detail::check(rustscape_signatures_get(handle.get(), index, &own));
+      Signature signature{own.name, {}, own.result};
+      for (std::size_t position = 0; position < own.argument_count; ++position) {
+        const char *unit = nullptr;
+        detail::check(rustscape_signatures_argument(handle.get(), index, position, &unit));
+        signature.arguments.emplace_back(unit);
+      }
+      list.push_back(std::move(signature));
+    }
+    return list;
+  }
+
+  /// Looks for mistakes that show only when the equations are solved. Returns
+  /// warnings.
+  std::vector<Message> check() const { return detail::ask(rustscape_compiled_check, native()); }
+
+  /// Converts a value of something in the model from a unit to SI units.
+  double to_si(const std::string &name, double value, const std::string &unit) const {
+    double result = 0.0;
+    detail::check(rustscape_compiled_to_si(native(), detail::text(name), value,
+                                           detail::text(unit), &result));
+    return result;
+  }
+  /// The opposite.
+  double from_si(const std::string &name, double value, const std::string &unit) const {
+    double result = 0.0;
+    detail::check(rustscape_compiled_from_si(native(), detail::text(name), value,
+                                             detail::text(unit), &result));
+    return result;
+  }
+
+  /// Prepares a run. Nothing is computed until it starts.
+  Simulation simulate(const Options &options = Options()) const {
+    const detail::Texts record(options.record);
+    const detail::Texts without(options.without);
+    rustscape_options own{};
+    detail::check(rustscape_options_init(&own, sizeof own));
+    own.stop = options.stop;
+    own.rtol = options.rtol;
+    own.atol = options.atol;
+    own.method = detail::text(options.method);
+    own.max_step = detail::chosen(options.max_step);
+    own.record = record.data();
+    own.record_count = record.size();
+    own.without = without.data();
+    own.without_count = without.size();
+    own.interval = detail::chosen(options.interval);
+    own.events = options.events ? 1 : 0;
+    own.conserve_impulses = options.conserve_impulses ? 1 : 0;
+    own.energy = options.energy ? 1 : 0;
+    // No memory at all is as little as one byte.
+    if (options.memory_limit) {
+      own.memory_limit = *options.memory_limit == 0 ? 1 : *options.memory_limit;
+    }
+    Simulation simulation;
+    detail::check(rustscape_compiled_simulate(native(), &own, simulation.handle_.out()));
+    return simulation;
+  }
+
+  const rustscape_compiled *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Model;
+  CompiledModel() = default;
+  detail::Handle<rustscape_compiled, rustscape_compiled_release> handle_;
+};
+
+/// A component with everything it contains.
+class Model {
+ public:
+  std::string name() const {
+    const char *name = nullptr;
+    detail::check(rustscape_model_name(native(), &name));
+    return name;
+  }
+  /// What is probably wrong but does not prevent using the model.
+  std::vector<Message> warnings() const { return detail::ask(rustscape_model_warnings, native()); }
+  /// All parameters.
+  std::vector<Channel> parameters() const {
+    return detail::ask(rustscape_model_parameters, native());
+  }
+
+  /// Prepares the model for running.
+  CompiledModel compile(const CompileOptions &options = CompileOptions()) const {
+    using Pair = std::pair<std::string, std::string>;
+    const detail::Texts adjustable(options.adjustable);
+    const detail::Texts names(options.input_derivatives,
+                              [](const Pair &own) -> const std::string & { return own.first; });
+    const detail::Texts values(options.input_derivatives,
+                               [](const Pair &own) -> const std::string & { return own.second; });
+    rustscape_compile_options own{};
+    detail::check(rustscape_compile_options_init(&own, sizeof own));
+    own.adjustable = adjustable.data();
+    own.adjustable_count = adjustable.size();
+    own.input_derivative_names = names.data();
+    own.input_derivative_values = values.data();
+    own.input_derivative_count = names.size();
+    CompiledModel compiled;
+    detail::check(rustscape_model_compile(native(), &own, compiled.handle_.out()));
+    return compiled;
+  }
+
+  const rustscape_model *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Project;
+  Model() = default;
+  detail::Handle<rustscape_model, rustscape_model_release> handle_;
+};
+
+/// Files, directories and texts with models. All paths are UTF-8.
+class Project {
+ public:
+  /// A project with only the built-in library.
+  Project() {
+    if (rustscape_abi_is_compatible(RUSTSCAPE_ABI_MAJOR, RUSTSCAPE_ABI_MINOR) == 0) {
+      throw detail::simple_error("invalid-argument", "version " + version() +
+                                                         " of the library does not fit the "
+                                                         "headers of this program");
+    }
+    detail::check(rustscape_project_new(handle_.out()));
+  }
+
+  /// A project with a model file or a directory.
+  static Project open(const std::string &path) {
+    Project project;
+    project.add_path(path);
+    return project;
+  }
+
+  /// A project with one text, as if it stood in a file with this path below the
+  /// root, such as `pumps/gear.scape`.
+  static Project from_text(const std::string &path, const std::string &text) {
+    Project project;
+    project.add_text(path, text);
+    return project;
+  }
+
+  /// Adds a model file or a directory.
+  Project &add_path(const std::string &path) {
+    detail::check(rustscape_project_add_path(handle_.get(), detail::text(path)));
+    return *this;
+  }
+  /// Adds a file or directory with definitions that the models use.
+  Project &add_library(const std::string &path) {
+    detail::check(rustscape_project_add_library(handle_.get(), detail::text(path)));
+    return *this;
+  }
+  /// Adds a text as if it stood in a file with this path below the root.
+  Project &add_text(const std::string &path, const std::string &text) {
+    detail::check(
+        rustscape_project_add_text(handle_.get(), detail::text(path), detail::text(text)));
+    return *this;
+  }
+
+  /// The names of all components that can be built.
+  std::vector<std::string> components() const {
+    return detail::ask(rustscape_project_components, native());
+  }
+  /// Looks for mistakes in all files without building a complete model.
+  std::vector<Message> check() const { return detail::ask(rustscape_project_check, native()); }
+
+  /// Builds a component. An empty name stands for the only one. The overrides
+  /// change parameters and start values, such as `{"R", "4.7 kOhm"}`.
+  Model model(const std::string &component = {},
+              const std::vector<std::pair<std::string, std::string>> &overrides = {}) const {
+    using Pair = std::pair<std::string, std::string>;
+    const detail::Texts names(overrides,
+                              [](const Pair &own) -> const std::string & { return own.first; });
+    const detail::Texts values(overrides,
+                               [](const Pair &own) -> const std::string & { return own.second; });
+    Model model;
+    detail::check(rustscape_project_model(native(), detail::text_or_null(component), names.data(),
+                                          values.data(), names.size(), model.handle_.out()));
+    return model;
+  }
+
+  const rustscape_project *native() const noexcept { return handle_.get(); }
+
+ private:
+  detail::Handle<rustscape_project, rustscape_project_release> handle_;
+};
+
+}  // namespace rustscape
+
+#endif  // RUSTSCAPE_HPP

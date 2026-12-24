@@ -1,0 +1,213 @@
+# rustscape in C++
+
+`rustscape.hpp` is a C++17 interface with the [four concepts of all bindings](../bindings.md). It has only headers and uses the C library, so programs can be compiled with another compiler than the library. [c.md](c.md#install) says how to install it.
+
+```cmake
+find_package(rustscape REQUIRED)
+target_link_libraries(program PRIVATE rustscape::cpp)    # or rustscape::cpp_static
+```
+
+## First program
+
+```cpp
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+const char *const tank = R"(
+component tank
+  inputs
+    inflow = {0, 'm^3/s'};
+  end
+  parameters
+    area = {2, 'm^2'};
+    drain = {100, 's/m^2'};
+  end
+  variables
+    level = {value = {0, 'm'}, priority = priority.high};
+  end
+  equations
+    area*der(level) == inflow - level/drain;
+  end
+end
+)";
+
+int main() {
+  const auto project = rustscape::Project::from_text("tank.scape", tank);
+  const auto compiled = project.model("tank", {{"area", "15000 cm^2"}}).compile();
+
+  rustscape::Options options;
+  options.stop = 300.0;
+  options.interval = 100.0;
+  auto run = compiled.simulate(options);
+  run.set("inflow", 10.0, "l/s");
+  run.run();
+
+  const auto results = run.results();
+  for (const auto &column : results) {
+    std::printf("%s [%s]:", column.name().c_str(), column.si_unit().c_str());
+    for (double value : column) {
+      std::printf(" %.3f", value);
+    }
+    std::printf("\n");
+  }
+}
+```
+
+```text
+inflow [m^3/s]: 0.010 0.010 0.010 0.010
+level [m]: 0.000 0.487 0.736 0.865
+```
+
+`Project::open` reads a file or a directory.
+
+- Objects can be moved but not copied, and release themselves. An object that was moved away throws an `Error` when it is used.
+- A later object keeps what it needs of an earlier one. That is why the project and the model above can disappear.
+- A `Column` gives the numbers of the results without a copy, in SI units, and keeps them alive. `results.values("level", "mm")` copies and converts.
+- An empty text as unit stands for the SI unit.
+- Values that are not known are missing `std::optional`s, which the header finds by NaN. Do not compile it with `-ffast-math` or `-ffinite-math-only`, with which a compiler may assume that there is no NaN and no infinity.
+
+## Errors and exceptions
+
+Failures throw `rustscape::Error` with `code()`, `message()`, `file()`, `line()`, `column()`, `help()`, `time()` and all `messages()`. `what()` is the complete text with source lines.
+
+If a function of the program throws, the run stops at the last good step, and its caller gets this exception itself, whatever type it has. `rustscape::last_error()` then tells more, such as the time.
+
+```cpp
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+const char *const tank = R"(
+component tank
+  inputs
+    inflow = {0, 'm^3/s'};
+  end
+  variables
+    level = {value = {0, 'm'}, priority = priority.high};
+  end
+  equations
+    {2, 'm^2'}*der(level) == inflow;
+  end
+end
+)";
+
+struct PumpBroke {
+  int serial_number;
+};
+
+int main() {
+  auto run = rustscape::Project::from_text("tank.scape", tank).model().compile().simulate();
+  try {
+    run.set("inflow", 1.0, "kg/s");
+  } catch (const rustscape::Error &error) {
+    std::printf("%s\n", error.code().c_str());
+  }
+
+  run.set_input_function("inflow", rustscape::InputFunction([](double time) {
+                                     if (time > 6.0) {
+                                       throw PumpBroke{1234};
+                                     }
+                                     return 0.1;
+                                   }).every(1.0));
+  try {
+    run.run();
+  } catch (const PumpBroke &pump) {
+    std::printf("pump %d broke at %.0f s\n", pump.serial_number,
+                rustscape::last_error()->time().value());
+  }
+
+  // The run goes on with another pump.
+  run.set("inflow", 0.2);
+  run.run();
+  std::printf("%.2f m\n", run.value("level"));
+}
+```
+
+```text
+unit-mismatch
+pump 1234 broke at 7 s
+0.65 m
+```
+
+The library keeps the last error of each thread, and with it the exception. `rustscape::clear_last_error()` forgets both. Do this before unloading a library that the type of the exception belongs to.
+
+## Functions
+
+`set_input_function` takes a function of time. `InputFunction` has the choices `every`, `continuous`, `rate` and `unit`. `set_function` supplies a function that the equations of a model call. Functions are kept as long as a simulation, snapshot or study needs them, so what they capture by reference must live as long.
+
+A function can be called by several threads at the same time during a sweep, unless `threads` is 1.
+
+## Analyses
+
+```cpp
+#include <cmath>
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+const char *const tank = R"(
+component tank
+  inputs
+    inflow = {0, 'm^3/s'};
+  end
+  parameters
+    drain = {100, 's/m^2'};
+  end
+  variables
+    level = {value = {0, 'm'}, priority = priority.high};
+  end
+  equations
+    {2, 'm^2'}*der(level) == inflow - level/drain;
+  end
+end
+)";
+
+int main() {
+  rustscape::CompileOptions adjustable;
+  adjustable.adjustable = {"drain"};
+  const auto compiled =
+      rustscape::Project::from_text("tank.scape", tank).model().compile(adjustable);
+  rustscape::Options options;
+  options.stop = 200.0;
+  auto run = compiled.simulate(options);
+  run.set("inflow", 0.01);
+
+  // Where it comes to rest, and how fast it returns there.
+  const auto rest = run.operating_point();
+  const auto linear = rest.simulation.linearise({"inflow"}, {"level"});
+  std::printf("rests at %.2f m, pole at %.4f 1/s\n", rest.simulation.value("level"),
+              linear.poles().at(0).real());
+
+  // The level after 200 s with several drains.
+  const auto design = rustscape::Design::grid({{"drain", {50.0, 100.0}}});
+  for (const auto &sample : run.sweep(design, {"level"})) {
+    std::printf("drain %3.0f: %.3f m\n", sample.values[0], sample.outputs.at(0));
+  }
+
+  // The drain that explains a measurement.
+  rustscape::Measurement measured{"level", {{200.0, 0.5}}};
+  const auto fit = run.fit({measured}, {{"drain", 60.0, 10.0, 500.0}});
+  const double drain = fit.parameters[0].value;
+  std::printf("%s\n", std::fabs(0.01 * drain * (1.0 - std::exp(-100.0 / drain)) - 0.5) < 1e-4
+                          ? "the fit agrees"
+                          : "the fit is wrong");
+}
+```
+
+```text
+rests at 1.00 m, pole at -0.0050 1/s
+drain  50: 0.432 m
+drain 100: 0.632 m
+the fit agrees
+```
+
+`trim`, `sensitivities` and the free function `fit` for several simulations work alike. [bindings.md](../bindings.md#analyses) describes them.
+
+If a sample of a sweep fails, it has the outcome `failed`, an `error` and, if a function threw, the exception as `original`. If `progress` throws, the sweep stops and its caller gets the exception. A `Canceller` stops a run or a sweep from another thread.
+
+## Threads
+
+A simulation can move to another thread, but only one can use it at a time; a second one gets an `Error`. Everything else can be shared.
+
+[c.md](c.md#what-the-library-notices-and-what-it-cannot) says which mistakes the library notices.

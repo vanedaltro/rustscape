@@ -2,7 +2,7 @@
 
 Rust, C, C++, Python, Lua and the command line use the same engine through `rustscape::session`. This page fixes what must be the same in each of them. On one machine, the same model and options give the same numbers to the last bit; [a shared scenario](../bindings/scenario/README.md) checks this.
 
-Pages for each language: [Python](bindings/python.md).
+Pages for each language: [C](bindings/c.md), [C++](bindings/cpp.md), [Python](bindings/python.md), [Lua](bindings/lua.md).
 
 ## Four concepts
 

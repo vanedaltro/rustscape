@@ -659,6 +659,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-capi"
+version = "0.0.0"
+dependencies = [
+ "rustscape",
+]
+
+[[package]]
 name = "rustscape-cli"
 version = "0.0.0"
 dependencies = [
@@ -1055,6 +1062,9 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 [[package]]
 name = "xtask"
 version = "0.0.0"
+dependencies = [
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "zerocopy"

@@ -42,6 +42,9 @@ pub(crate) type Outcome<T> = Result<T, Vec<Diagnostic>>;
 /// The most samples of results or of an input in one advance.
 const MOST_SAMPLES: f64 = 1e9;
 
+/// The most steps in one advance.
+const MOST_STEPS: f64 = 1e12;
+
 /// Samples that are recorded before asking whether to go on.
 const SAMPLES_AT_ONCE: usize = 4096;
 
@@ -1006,8 +1009,8 @@ impl Simulator {
         Ok(())
     }
 
-    /// Refuses to advance to a time with so many samples on the way that they
-    /// would fill the memory or never end.
+    /// Refuses to advance to a time with so many samples or steps on the way that
+    /// they would fill the memory or never end.
     fn check_samples(&self, to: f64) -> Outcome<()> {
         let refuse = |interval: f64, what: &str| {
             if (to - self.state.time) / interval <= MOST_SAMPLES {
@@ -1022,7 +1025,14 @@ impl Simulator {
             refuse(interval, "recording")?;
         }
         let mut inputs = self.input_intervals();
-        inputs.try_for_each(|(name, interval)| refuse(interval, &format!("asking for `{name}`")))
+        inputs.try_for_each(|(name, interval)| refuse(interval, &format!("asking for `{name}`")))?;
+        let longest = self.settings.fixed_step.or(self.settings.max_step);
+        if longest.is_some_and(|step| (to - self.state.time) / step > MOST_STEPS) {
+            let text = format!("more than {MOST_STEPS:e} steps would be needed until {to:?} s");
+            let help = "choose longer steps or an earlier end";
+            return Err(vec![Diagnostic::error("invalid-setting", text).help(help)]);
+        }
+        Ok(())
     }
 
     /// How much each of the last points counts at a time within the last step.
