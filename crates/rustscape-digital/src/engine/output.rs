@@ -75,6 +75,8 @@ impl Run<'_> {
             }
             Op::DumpVariables(selection) => self.select(&program.selections[selection as usize]),
             Op::Dumping(on) => self.pause_recording(on),
+            // While recording pauses, there are no values to write.
+            Op::DumpAll if !self.state.recording.on => {}
             Op::DumpAll => self.want(Record::All),
             Op::DumpLimit => {
                 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

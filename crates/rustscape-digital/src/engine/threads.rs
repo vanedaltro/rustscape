@@ -27,6 +27,8 @@ pub(super) struct Thread {
     pub seen: Vec<Option<Value>>,
     /// The delay of the next non-blocking assignments.
     pub delay: u64,
+    /// Words of the values that it began with.
+    pub held: usize,
     /// It exists.
     pub alive: bool,
 }
@@ -83,9 +85,15 @@ impl Run<'_> {
             self.state.threads.push(Thread::default());
             u32::try_from(self.state.threads.len() - 1).unwrap_or(u32::MAX)
         };
+        let held = thread.stack.iter().map(Slot::words).sum();
+        self.state.locals += held;
+        if self.state.locals > MOST_LOCALS {
+            let message = "the values that wait for an event need too much memory";
+            return Err(self.failure("too-large", message));
+        }
         let place = &mut self.state.threads[number as usize];
         let generation = place.generation + 1;
-        *place = Thread { generation, alive: true, ..thread };
+        *place = Thread { generation, held, alive: true, ..thread };
         self.activate(Event::Resume(number, generation))
     }
 
@@ -128,6 +136,7 @@ impl Run<'_> {
     /// Frees all that a process has.
     fn remove(&mut self, number: u32, mut thread: Thread) {
         self.unwind(&mut thread, 0);
+        self.state.locals -= thread.held;
         let place = &mut self.state.threads[number as usize];
         let generation = place.generation.max(thread.generation) + 1;
         *place = Thread { generation, ..Thread::default() };

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rustscape_ir::Diagnostic;
 
 use super::compiled::Compiled;
+use super::machine::Slot;
 use super::threads::Thread;
 use super::{
     Driving, Dump, Event, MOST_EVENTS, Outcome, Recording, Run, State, Stored, Update, Waiters,
@@ -13,6 +14,14 @@ use super::{
 use crate::bits::{Bit, Bits};
 use crate::program::{ProcessKind, SignalKind};
 use crate::show::TimeFormat;
+
+/// How many entries an event counts for: more if its value needs much memory.
+fn weight(value: &Slot) -> usize {
+    match value {
+        Slot::Bits(bits) => 1 + bits.words().len() / 4,
+        _ => 1,
+    }
+}
 
 impl Stored {
     pub fn new(kind: &SignalKind) -> Self {
@@ -135,31 +144,31 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Counts an entry in a queue.
-    fn count(&mut self) -> Outcome {
-        self.state.events += 1;
+    /// Counts entries in a queue.
+    fn count(&mut self, entries: usize) -> Outcome {
+        self.state.events += entries;
         if self.state.events > MOST_EVENTS {
-            let message = format!("more than {MOST_EVENTS} events wait at the same time");
+            let message = "the events that wait at the same time need too much memory";
             return Err(self.failure("too-large", message));
         }
         Ok(())
     }
 
     pub fn activate(&mut self, event: Event) -> Outcome {
-        self.count()?;
+        self.count(1)?;
         self.state.active.push_back(event);
         Ok(())
     }
 
     /// For the same time, after all that is active.
     pub fn defer(&mut self, event: Event) -> Outcome {
-        self.count()?;
+        self.count(1)?;
         self.state.inactive.push_back(event);
         Ok(())
     }
 
     pub fn update(&mut self, update: Update) -> Outcome {
-        self.count()?;
+        self.count(weight(&update.value))?;
         self.state.updates.push(update);
         Ok(())
     }
@@ -167,10 +176,12 @@ impl Run<'_> {
     /// After some ticks, of which there is at least one. What would come after
     /// the end of time never comes.
     pub fn later(&mut self, delay: u64, event: Event) -> Outcome {
-        self.count()?;
-        if let Some(time) = self.state.time.checked_add(delay) {
-            self.state.future.entry(time).or_default().push(event);
-        }
+        let Some(time) = self.state.time.checked_add(delay) else { return Ok(()) };
+        self.count(match &event {
+            Event::Update(update) => weight(&update.value),
+            _ => 1,
+        })?;
+        self.state.future.entry(time).or_default().push(event);
         Ok(())
     }
 
@@ -230,7 +241,7 @@ impl Run<'_> {
             } else {
                 // In the order in which they were scheduled.
                 let updates = std::mem::take(&mut self.state.updates);
-                self.state.events -= updates.len();
+                self.state.events -= updates.iter().map(|own| weight(&own.value)).sum::<usize>();
                 for update in updates {
                     let Update { signal, element, part, value } = update;
                     self.write(signal, element, part, value)?;

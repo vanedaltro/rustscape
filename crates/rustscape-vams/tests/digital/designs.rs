@@ -1,5 +1,7 @@
 //! Complete designs with their test benches.
 
+use rustscape_digital::{Bits, Engine, Value};
+
 use crate::common::{engine, letters, run, written};
 
 #[test]
@@ -129,4 +131,52 @@ fn snapshots_bring_a_design_back() {
     }
     again += &written(&mut own, 1000);
     assert_eq!(again, first);
+}
+
+/// What a coupling to another solver does: values from outside, and going back.
+#[test]
+fn values_from_outside_drive_a_design() {
+    let text = "module half(input a, b, output y); assign y = a & b; endmodule\n\
+        module t; reg clk; reg [3:0] d = 3, q = 0; real level = 0; wire [1:0] w; wire a, y; event e;\n\
+        reg [3:0] m [0:1]; assign w = 2'bz1; half h(a, d[0], y); always @(posedge clk) q <= d;\n\
+        wire high = level > 1.5; wire #3 late = a; endmodule";
+    let mut own = engine(text);
+    let put = |own: &mut Engine, path: &str, value: &str| {
+        let item = own.find(path).unwrap_or_else(|| panic!("there is no {path}"));
+        own.set(item, &Value::Bits(Bits::from_letters(value).unwrap())).unwrap()
+    };
+    own.advance(2).unwrap();
+    // `late` changes from x to z after its delay.
+    assert_eq!(own.next_time(), Some(3));
+    assert!(put(&mut own, "t.clk", "0"));
+    own.advance(5).unwrap();
+    let before = own.snapshot();
+    assert!(put(&mut own, "t.clk", "1"));
+    // It waits at the present time.
+    assert_eq!((own.next_time(), letters(&own, "t.q")), (Some(5), "0000".into()));
+    own.advance(5).unwrap();
+    assert_eq!(letters(&own, "t.q"), "0011");
+    own.restore(&before);
+    assert_eq!((own.next_time(), letters(&own, "t.q")), (None, "0000".into()));
+    // A net gets one more driver, also through a port of an instance.
+    assert_eq!(letters(&own, "t.y"), "x");
+    assert!(put(&mut own, "t.h.a", "1"));
+    own.advance(7).unwrap();
+    assert_eq!((letters(&own, "t.a"), letters(&own, "t.y")), ("1".into(), "1".into()));
+    assert_eq!(letters(&own, "t.late"), "z");
+    own.advance(8).unwrap();
+    assert_eq!(letters(&own, "t.late"), "1");
+    for (value, expected) in [("0z", "01"), ("10", "1x"), ("zz", "z1")] {
+        assert!(put(&mut own, "t.w", value));
+        own.advance(8).unwrap();
+        assert_eq!(letters(&own, "t.w"), expected, "{value}");
+    }
+    let level = own.find("t.level").unwrap();
+    assert!(own.set(level, &Value::Real(1.6)).unwrap());
+    own.advance(9).unwrap();
+    assert_eq!(letters(&own, "t.high"), "1");
+    // Neither an event nor an array has a value, and bits are no real number.
+    assert!(!put(&mut own, "t.level", "1") && !put(&mut own, "t.e", "1"));
+    assert!(!put(&mut own, "t.m", "1"));
+    assert!(!own.set(u32::MAX, &Value::Real(1.0)).unwrap());
 }

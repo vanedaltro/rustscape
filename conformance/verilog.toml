@@ -258,7 +258,7 @@ coverage = "supported"
 number = "5.1.4"
 title = "Order of evaluation"
 coverage = "supported"
-note = "All operands are evaluated"
+note = "`&&`, `||` and `? :` skip operands that cannot matter"
 
 [[clause]]
 number = "5.1.5"

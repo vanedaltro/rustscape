@@ -25,7 +25,8 @@ use threads::Thread;
 
 type Outcome<T = ()> = Result<T, Diagnostic>;
 
-/// Entries that may wait in all queues together.
+/// Entries that may wait in all queues together. A long vector counts as
+/// several.
 const MOST_EVENTS: usize = 4_000_000;
 
 /// Processes that may exist at the same time.
@@ -245,7 +246,7 @@ struct State {
     free_threads: Vec<u32>,
     frames: Vec<Vec<Stored>>,
     free_frames: Vec<u32>,
-    /// Words in all frames.
+    /// Words in all frames, and in the values that new processes begin with.
     locals: usize,
     /// Operations since time went on.
     steps: u64,

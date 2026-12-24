@@ -210,18 +210,27 @@ impl<'t> Elaborator<'_, 't> {
         }
         let count = parts.remove(0);
         let value = self.whole(scope, count)?;
-        let count = u32::try_from(value).ok().filter(|count| (1..=MAX_WIDTH).contains(count));
+        let count = u32::try_from(value).ok().filter(|count| *count <= MAX_WIDTH);
         let count = count.ok_or_else(|| {
-            let message = format!("values can be repeated between 1 and {MAX_WIDTH} times");
+            let message = format!("values can be repeated up to {MAX_WIDTH} times");
             self.error(node.place(), "invalid-value", message)
         })?;
         Ok((count, parts))
+    }
+
+    /// Whether a value in braces is one that is repeated zero times, and so
+    /// has no bits.
+    fn is_nothing(&mut self, scope: usize, node: Node<'t>) -> Outcome<bool> {
+        Ok(node.kind() == Kind::Replicate && self.repeated(scope, node)?.0 == 0)
     }
 
     fn concat_width(&mut self, scope: usize, node: Node<'t>) -> Outcome<u32> {
         let (count, parts) = self.repeated(scope, node)?;
         let mut width = 0_u64;
         for part in parts {
+            if self.is_nothing(scope, part)? {
+                continue;
+            }
             if !matches!(part.kind(), Kind::Text) && is_unsized(part) {
                 let message = "a number needs its size within `{ }`";
                 return Err(self.error_help(
@@ -240,6 +249,11 @@ impl<'t> Elaborator<'_, 't> {
             }
         }
         let width = width.saturating_mul(u64::from(count));
+        if width == 0 {
+            let message = "nothing is left of this value, which is repeated zero times";
+            let help = "something else within the same `{ }` must have bits";
+            return Err(self.error_help(node.place(), "invalid-value", message, help));
+        }
         u32::try_from(width).ok().filter(|width| (1..=MAX_WIDTH).contains(width)).ok_or_else(|| {
             let message = format!("a vector can have up to {MAX_WIDTH} bits");
             self.error(node.place(), "too-large", message)
@@ -326,12 +340,15 @@ impl<'t> Elaborator<'_, 't> {
             Kind::Conditional => self.conditional(scope, node, wanted)?,
             Kind::Concat | Kind::Replicate => {
                 let (count, parts) = self.repeated(scope, node)?;
-                let mut width = 0;
+                let (mut width, mut some) = (0, 0);
                 for part in &parts {
-                    width += self.natural(scope, *part)?.width();
+                    if !self.is_nothing(scope, *part)? {
+                        width += self.natural(scope, *part)?.width();
+                        some += 1;
+                    }
                 }
-                if parts.len() > 1 {
-                    self.op(Op::Concat(super::emit::position(parts.len())));
+                if some > 1 {
+                    self.op(Op::Concat(some));
                 }
                 if count > 1 {
                     self.op(Op::Replicate(count));

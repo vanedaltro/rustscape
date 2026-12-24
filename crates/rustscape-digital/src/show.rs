@@ -62,6 +62,8 @@ struct Directive {
     width: Option<usize>,
     precision: Option<usize>,
     left: bool,
+    /// The width begins with a zero, so zeros fill it.
+    zeros: bool,
 }
 
 /// How many digits the largest number of a width has. A power of two is no
@@ -120,6 +122,17 @@ fn pad(text: &str, width: usize, left: bool, zeros: bool) -> String {
     }
 }
 
+/// A number in decimal. Zeros to fill it stand behind the sign.
+fn pad_decimal(bits: &Bits, signed: bool, room: usize, left: bool, zeros: bool) -> String {
+    let text = decimal_text(bits, signed);
+    if !zeros || left || !bits.is_known() {
+        return pad(&text, room, left, false);
+    }
+    let digits = text.trim_start_matches('-');
+    let sign = &text[..text.len() - digits.len()];
+    format!("{sign}{}", pad(digits, room.saturating_sub(sign.len()), false, true))
+}
+
 /// A number in a base. Without a width, it has room for the largest one; with
 /// the width zero, it is as short as possible.
 pub(crate) fn number(
@@ -128,6 +141,7 @@ pub(crate) fn number(
     radix: Radix,
     width: Option<usize>,
     left: bool,
+    zeros: bool,
 ) -> String {
     if radix == Radix::Decimal {
         let room = match (width, signed) {
@@ -135,7 +149,7 @@ pub(crate) fn number(
             (None, false) => most_digits(bits.width()),
             (None, true) => most_digits(bits.width() - 1) + 1,
         };
-        return pad(&decimal_text(bits, signed), room, left, false);
+        return pad_decimal(bits, signed, room, left, zeros);
     }
     let size = match radix {
         Radix::Binary => 1,
@@ -166,7 +180,11 @@ fn real(value: f64, notation: Notation, directive: &Directive) -> String {
         notation,
         width: directive.width.unwrap_or(0).min(WIDEST),
         precision: directive.precision,
-        fill: if directive.left { Fill::After } else { Fill::Before },
+        fill: match (directive.left, directive.zeros) {
+            (true, _) => Fill::After,
+            (false, true) => Fill::Zeros,
+            (false, false) => Fill::Before,
+        },
         ..Format::default()
     };
     format.write(value)
@@ -243,6 +261,7 @@ fn increased(digits: &str) -> String {
 /// Reads what follows a `%`.
 fn directive(rest: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<Directive> {
     let left = rest.next_if_eq(&'-').is_some();
+    let zeros = rest.peek() == Some(&'0');
     let mut number = || {
         let mut digits = String::new();
         while let Some(digit) = rest.next_if(char::is_ascii_digit) {
@@ -261,7 +280,7 @@ fn directive(rest: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<Dire
         None
     };
     let letter = rest.next()?.to_ascii_lowercase();
-    Some(Directive { letter, width, precision, left })
+    Some(Directive { letter, width, precision, left, zeros })
 }
 
 /// The letters that take an argument.
@@ -329,10 +348,13 @@ fn formatted(shown: &Shown, directive: &Directive, context: &Context<'_>) -> Str
         }
         ('d', Value::Real(value)) => {
             let bits = from_real(*value, 1100);
-            pad(&decimal_text(&bits, true), directive.width.unwrap_or(0), directive.left, false)
+            let room = directive.width.unwrap_or(0);
+            pad_decimal(&bits, true, room, directive.left, directive.zeros)
         }
         (_, Value::Real(value)) => real(*value, Notation::General, directive),
-        (_, Value::Bits(bits)) => number(bits, *signed, radix, directive.width, directive.left),
+        (_, Value::Bits(bits)) => {
+            number(bits, *signed, radix, directive.width, directive.left, directive.zeros)
+        }
     }
 }
 
@@ -348,7 +370,7 @@ pub(crate) fn compose(arguments: &[Shown], context: &Context<'_>) -> String {
                 result += &Format::default().write(*value);
             }
             Shown::Value { value: Value::Bits(bits), signed, .. } => {
-                result += &number(bits, *signed, context.radix, None, false);
+                result += &number(bits, *signed, context.radix, None, false, false);
             }
             Shown::Text(own) => {
                 let mut rest = own.chars().peekable();
@@ -396,6 +418,10 @@ mod tests {
             ("%0d", "11111111", true, "-1"),
             ("%5d|", "101", false, "    5|"),
             ("%-5d|", "101", false, "5    |"),
+            ("%05d|", "101", false, "00005|"),
+            ("%05d|", "11111101", true, "-0003|"),
+            ("%05d|", "1x", false, "    X|"),
+            ("%08.3f|", "11111101", true, "-003.000|"),
             ("%h", "000011111", false, "01f"),
             ("%0h", "000011111", false, "1f"),
             ("%4h", "000011111", false, "001f"),

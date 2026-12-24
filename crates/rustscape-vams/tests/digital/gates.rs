@@ -139,3 +139,11 @@ fn readers_of_some_bits_notice_their_changes() {
         v[0] = 1; i = 130; #1 $displayb(fixed, chosen, both); end endmodule";
     assert_eq!(run(text), "0000\n1000\n0110\n0111\n01x0\n");
 }
+
+#[test]
+fn a_gate_that_may_be_off_changes_after_its_shortest_delay() {
+    // Such an output counts as unknown, although it can only be zero or off.
+    let text = "module t; reg c = 1; wire o; bufif1 #(5, 7, 9) (o, 1'b0, c); \
+        always @o $display(\"%0t %v\", $time, o); initial #20 c = 1'bx; endmodule";
+    assert_eq!(run(text), "7 St0\n25 StL\n");
+}

@@ -52,6 +52,8 @@ The standard leaves some things open. In rustscape, each run of a program gives 
 - A process runs until it waits. No other one runs in between.
 - Without `` `timescale ``, the unit and the precision of time are 1 ns.
 - Of three delays as in `#(1:2:3)`, the second one counts.
+- `&&`, `||` and `? :` do not evaluate an operand that cannot matter, so a function in it is not called.
+- A width in a format that begins with a zero, as in `%05d`, is filled with zeros.
 - Files cannot be opened, and no code outside the program can be called.
 
 | Limit of | |
@@ -60,6 +62,8 @@ The standard leaves some things open. In rustscape, each run of a program gives 
 | All nets, variables and arrays | 2^24 words of 64 bits |
 | Inputs of a primitive | 64 |
 | Levels of instances | 400 |
+| Values that wait in non-blocking assignments | about 256 MB |
+| A delay | 2^63 - 2 ticks |
 | Operations without time going on | 50 million; more are an error, `endless-loop` |
 
 ## The engine
@@ -144,7 +148,7 @@ The numbers are those of IEEE Std 1364-2005. The programs in `conformance/digita
 | 5.1.1 | Real operands | supported | 1 |  |
 | 5.1.2 | Precedence | supported | 1 |  |
 | 5.1.3 | Whole numbers in expressions | supported | 1 |  |
-| 5.1.4 | Order of evaluation | supported | 1 | All operands are evaluated |
+| 5.1.4 | Order of evaluation | supported | 1 | `&&`, `||` and `? :` skip operands that cannot matter |
 | 5.1.5 | Arithmetic | supported | 1 |  |
 | 5.1.6 | Arithmetic with `reg` and `integer` | supported | 1 |  |
 | 5.1.7 | Order of numbers | supported | 1 |  |

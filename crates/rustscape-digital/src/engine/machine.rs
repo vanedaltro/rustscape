@@ -22,6 +22,19 @@ pub(super) enum Slot {
     Only,
 }
 
+impl Slot {
+    /// Words that it needs besides its own place.
+    pub fn words(&self) -> usize {
+        match self {
+            Self::Bits(bits) if bits.width() > 64 => bits.words().len(),
+            _ => 0,
+        }
+    }
+}
+
+/// The longest delay. Longer ones are errors.
+const LONGEST: i64 = i64::MAX - 1;
+
 /// How a process goes on after an operation.
 enum Flow {
     Next,
@@ -107,7 +120,8 @@ fn operator(operator: RealOperator, a: f64, b: f64) -> Slot {
     })
 }
 
-/// A delay in ticks. An unknown one is zero, a negative one has no sign.
+/// A delay in ticks, or more than [`LONGEST`] for one that is too long. An
+/// unknown one is zero, a negative one has no sign.
 fn delay(value: Option<Slot>, unit: u64, precision: u64) -> i64 {
     let ticks = match value {
         Some(Slot::Bits(bits)) if bits.is_known() => {
@@ -384,7 +398,7 @@ impl Run<'_> {
                 self.schedule(Update { signal, element, part, value }, delay)?;
             }
             Op::Later => {
-                let delay = index(&mut thread.stack).unwrap_or(0);
+                let delay = self.pause_length(&mut thread.stack)?;
                 thread.delay = u64::try_from(delay).unwrap_or(0);
             }
             Op::Call(routine) => self.enter(thread, routine)?,
@@ -430,7 +444,7 @@ impl Run<'_> {
         let program = &self.program.program;
         match (op, number) {
             (Op::Wait, Some(number)) => {
-                let delay = index(&mut thread.stack).unwrap_or(0);
+                let delay = self.pause_length(&mut thread.stack)?;
                 let event = Event::Resume(number, thread.generation);
                 match u64::try_from(delay) {
                     Ok(0) | Err(_) => self.defer(event)?,
@@ -474,6 +488,17 @@ impl Run<'_> {
             _ => self.task(thread, op)?,
         }
         Ok(Flow::Next)
+    }
+
+    /// Takes a delay from the stack.
+    fn pause_length(&self, stack: &mut Vec<Slot>) -> Outcome<i64> {
+        let ticks = index(stack).unwrap_or(0);
+        if ticks > LONGEST {
+            let message = "a delay has more ticks than the time can count";
+            let help = "a coarser precision in `timescale makes ticks longer";
+            return Err(self.failure("too-large", message).help(help));
+        }
+        Ok(ticks)
     }
 
     /// Ends a routine and leaves its results on the stack.

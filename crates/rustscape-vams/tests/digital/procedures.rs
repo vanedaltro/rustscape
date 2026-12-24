@@ -199,3 +199,15 @@ fn finds_mistakes_in_procedures() {
         assert!(found.iter().any(|(own, _)| own == code), "{body}: {found:?}");
     }
 }
+
+#[test]
+fn delays_that_time_cannot_count_are_errors() {
+    // 10^20 ticks, and an infinite one.
+    for delay in ["1000", "(1.0 / 0.0)"] {
+        let text = "`timescale 100s/1fs\nmodule t; initial #";
+        let error = engine(&format!("{text}{delay} $display; endmodule")).advance(1);
+        assert_eq!(error.unwrap_err().code.as_deref(), Some("too-large"), "{delay}");
+    }
+    let found = errors("`timescale 100s/1fs\nmodule t; wire #1000 a = 1; endmodule");
+    assert_eq!(found[0].0, "invalid-value", "{found:?}");
+}

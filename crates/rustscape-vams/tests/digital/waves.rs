@@ -187,3 +187,23 @@ fn the_same_run_gives_the_same_file() {
         assert!(same, "{format:?}");
     }
 }
+
+#[test]
+fn a_paused_recording_has_no_values() {
+    // `$dumpall` has nothing to write until `$dumpon`.
+    let text = "module t; reg a = 0; initial begin $dumpvars; #1 $dumpoff; $dumpall; #1 a = 1; \
+        #1 $dumpall; #1 $dumpon; end endmodule";
+    let mut engine = engine(text);
+    // The program itself chooses, so nothing is recorded before it has begun.
+    engine.step().unwrap();
+    assert!(engine.is_recording());
+    let shared = Shared::default();
+    let mut writer = Writer::new(shared.clone(), Format::Vcd, &engine).unwrap();
+    engine.advance(9).unwrap();
+    writer.write(&engine.take_moments()).unwrap();
+    writer.finish(9).unwrap();
+    let text = String::from_utf8(shared.0.lock().unwrap().get_ref().clone()).unwrap();
+    let values = text.split("$enddefinitions $end\n").nth(1).unwrap();
+    let expected = "#0\n$dumpvars\n0!\n$end\n#1\n$dumpoff\nx!\n$end\n#4\n$dumpon\n1!\n$end\n#9\n";
+    assert_eq!(values, expected);
+}

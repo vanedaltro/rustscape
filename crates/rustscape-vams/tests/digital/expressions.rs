@@ -183,3 +183,32 @@ fn finds_mistakes_in_expressions() {
         assert!(found.iter().any(|(own, _)| own == code), "{body}: {found:?}");
     }
 }
+
+#[test]
+fn values_repeated_zero_times_disappear_beside_others() {
+    let text = "parameter P = 8; reg [7:0] a = 8'h5a;";
+    assert_eq!(
+        say(text, "$displayb({{8-P{1'b1}}, a[P-1:0]}, {2{{0{a}}, 2'b10}});"),
+        "010110101010\n"
+    );
+    for alone in ["{0{1'b1}}", "{{0{1'b1}}}", "{{0{1'b1}}, {0{2'b01}}}", "{2{{0{1'b1}}}}"] {
+        let found = errors(&format!("module t; initial $display({alone}); endmodule"));
+        assert_eq!(found.len(), 1, "{alone}: {found:?}");
+        assert_eq!(found[0].0, "invalid-value", "{alone}");
+    }
+}
+
+#[test]
+fn operands_that_cannot_matter_are_skipped() {
+    let text = "integer n = 0; reg r; function f(input x); begin n = n + 1; f = x; end endfunction";
+    let shown = |code: &str| say(text, &format!("r = {code}; $display(\"%b %0d\", r, n);"));
+    for (code, expected) in [
+        ("0 && f(1)", "0 0\n"),
+        ("1 || f(1)", "1 0\n"),
+        ("1'bx && f(0)", "0 1\n"),
+        ("1 ? f(1) : f(0)", "1 1\n"),
+        ("1'bx ? f(1) : f(1)", "1 2\n"),
+    ] {
+        assert_eq!(shown(code), expected, "{code}");
+    }
+}

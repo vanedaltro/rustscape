@@ -111,3 +111,19 @@ fn damaged_programs_do_no_harm() {
     }
     assert!(ran * 10 > all, "only {ran} of {all} programs ran");
 }
+
+/// Each program would need many gigabytes if only its events were counted.
+#[test]
+fn long_vectors_that_wait_do_not_use_up_the_memory() {
+    for body in [
+        "integer i; initial for (i = 0; i < 100000000; i = i + 1) a <= #i 65535'b0;",
+        "initial forever a <= 65535'b0;",
+        "event e; initial forever a <= @(e) b;",
+    ] {
+        let text = format!("module t; reg [65535:0] a, b = 1;\n{body}\nendmodule");
+        let design = Project::new().source("t.v", text).parse().digital(&[], &[]).unwrap();
+        let mut engine = Engine::new(design.program, Settings::default()).unwrap();
+        let error = engine.advance(1).expect_err(body);
+        assert_eq!(error.code.as_deref(), Some("too-large"), "{body}: {error}");
+    }
+}

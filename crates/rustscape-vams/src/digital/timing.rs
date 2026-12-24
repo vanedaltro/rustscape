@@ -75,17 +75,18 @@ impl<'t> Elaborator<'_, 't> {
                 None => return Err(Reported),
             };
             let ticks = match &found.value {
-                Value::Bits(bits) => bits.to_u64().map(|count| count.saturating_mul(unit)),
+                Value::Bits(bits) => bits.to_u64().and_then(|count| count.checked_mul(unit)),
                 Value::Real(value) if *value >= 0.0 => {
                     #[expect(clippy::cast_precision_loss, reason = "a unit is a power of ten")]
                     let steps = value * (unit / precision) as f64;
                     let steps = rustscape_digital::from_real(steps, 128).to_u64();
-                    steps.map(|steps| steps.saturating_mul(precision))
+                    steps.and_then(|steps| steps.checked_mul(precision))
                 }
                 Value::Real(_) => None,
             };
             result.push(ticks.ok_or_else(|| {
-                let message = "a delay must be a known number that is not negative";
+                let message = "a delay must be a known number that is not negative, and not more \
+                    ticks than the time can count";
                 self.error(value.place(), "invalid-value", message)
             })?);
         }

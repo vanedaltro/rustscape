@@ -7,8 +7,12 @@ use crate::program::{Address, Delay, Part, SignalId, SignalKind, Source};
 use crate::show::Value;
 use crate::strength::{Drive, NetKind, Strength};
 
-/// How long a change takes.
-fn wait(delay: Delay, before: &Bits, after: &Bits) -> u64 {
+/// How long a change takes. A value that may be off instead is not known, even
+/// if it can only be one of 0 and 1.
+fn wait(delay: Delay, before: &Bits, after: &Bits, doubtful: bool) -> u64 {
+    if doubtful {
+        return delay.rise.min(delay.fall).min(delay.off);
+    }
     let all_off = (0..after.width()).all(|index| after.get(index) == Bit::Z);
     if after.width() > 1 {
         return match () {
@@ -207,7 +211,7 @@ impl Run<'_> {
         if state.value == new.0 && state.doubtful == new.1 {
             return Ok(());
         }
-        let ticks = wait(own.delay, &state.value, &new.0);
+        let ticks = wait(own.delay, &state.value, &new.0, new.1);
         if ticks == 0 {
             return self.apply(driver, new.0, new.1);
         }
@@ -274,7 +278,7 @@ impl Run<'_> {
             return self.show_net(signal, value);
         }
         let Stored::Bits(present) = &self.state.values[signal as usize] else { return Ok(()) };
-        let ticks = wait(*delay, present, &value);
+        let ticks = wait(*delay, present, &value, false);
         let same = *present == value;
         let late = self.state.late.entry(signal).or_default();
         if late.pending.as_ref() == Some(&value) {
