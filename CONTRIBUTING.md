@@ -54,7 +54,7 @@ The pages in `docs/library` are made from these files and the introductions in `
 
 `cargo xtask api` fails if a program that uses the last release might not compile any more. Undo the change, or declare it in `docs/api/breaking.md` with a reason. [docs/api-stability.md](docs/api-stability.md) has the rules.
 
-Whatever a program can do belongs into `rustscape::session` first, with the same names for all languages; [docs/bindings.md](docs/bindings.md) lists them. The command line and the bindings only translate. `just scenario` and `just scenario-compare` show whether languages compute the same bits.
+Whatever a program can do belongs into `rustscape::session` first, with the same names for all languages; [docs/bindings.md](docs/bindings.md) lists them. The command line and the bindings only translate. `just scenario` and `just scenario-compare` show whether languages compute the same bits. `just python` builds the Python package and tests it in an environment of its own; it needs Python 3.11 or later and installs its tools from PyPI below `target/`.
 
 ## Dependencies
 

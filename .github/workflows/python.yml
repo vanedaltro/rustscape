@@ -67,7 +67,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       # Optimised like the wheel: both must give the same bits.
       - run: cargo run --locked --release --package rustscape --example scenario -- target/scenario/rust.txt
-      - run: python crates/rustscape-python/check.py --wheels dist
+      - run: python crates/rustscape-python/check.py --wheels dist --strict
       - run: cargo xtask scenario
 
   # macOS is tested with `just python` before each push, so its jobs start only by

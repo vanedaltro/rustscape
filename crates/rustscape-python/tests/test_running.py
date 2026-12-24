@@ -10,6 +10,7 @@ import signal
 import statistics
 import threading
 import time
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -166,6 +167,16 @@ def interrupt_soon() -> None:
         os.kill(os.getpid(), signal.SIGINT)
 
 
+@pytest.fixture
+def ctrl_c() -> Iterator[None]:
+    """Lets Ctrl-C raise an exception, also where a shell in the background
+    turned it off."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)
+
+
+@pytest.mark.usefixtures("ctrl_c")
 def test_ctrl_c_stops_a_run(chain: CompiledModel) -> None:
     simulation = chain.simulate(stop=1e6, record=["x0"])
     timer = threading.Timer(0.3, interrupt_soon)
@@ -180,6 +191,7 @@ def test_ctrl_c_stops_a_run(chain: CompiledModel) -> None:
     assert simulation.time > stopped
 
 
+@pytest.mark.usefixtures("ctrl_c")
 def test_ctrl_c_stops_a_sweep(chain: CompiledModel) -> None:
     simulation = chain.simulate(stop=1e6, record=["x0"])
     design = rustscape.Design.list([], [[]] * 3)
@@ -189,6 +201,7 @@ def test_ctrl_c_stops_a_sweep(chain: CompiledModel) -> None:
         simulation.sweep(design, ["x0"], threads=2)
 
 
+@pytest.mark.usefixtures("ctrl_c")
 def test_ctrl_c_stops_runs_that_a_function_began(chain: CompiledModel) -> None:
     simulation = chain.simulate(stop=1e6, record=["x0"])
     timer = threading.Timer(0.3, interrupt_soon)

@@ -149,6 +149,10 @@ def test_fits(lag: CompiledModel) -> None:
     assert twice["tau"] == pytest.approx(3, rel=1e-5)
     with pytest.raises(ValueError, match="2 times but 1 values"):
         trials[0][0].fit([Measurement("x", [1, 2], [1])], ["tau"])
+    with pytest.raises(TypeError, match="Unknown"):
+        trials[0][0].fit(trials[0][1], [3])  # type: ignore[list-item]
+    with pytest.raises(TypeError, match="Measurement"):
+        trials[0][0].fit([None], ["tau"])  # type: ignore[list-item]
 
 
 def test_logarithmic_frequencies() -> None:

@@ -6,7 +6,7 @@
 //!
 //! Three rules hold everywhere:
 //!
-//! - whatever computes releases the interpreter lock first; see [`running`],
+//! - whatever computes releases the interpreter lock first; see `running`,
 //! - nobody waits for a lock of this crate while holding that of the
 //!   interpreter, so that they cannot wait for each other,
 //! - a panic becomes an exception and spoils only its own object.

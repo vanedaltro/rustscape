@@ -171,6 +171,16 @@ pub fn logarithmic(
     array(py, analysis::logarithmic(lowest, highest, per_decade))
 }
 
+/// Fails if an object is not of a class in `_data.py`.
+fn check_class(object: &Bound<'_, PyAny>, class: &str, wanted: &str) -> PyResult<()> {
+    let known = object.py().import("rustscape._data")?.getattr(class)?;
+    if object.is_instance(&known)? {
+        return Ok(());
+    }
+    let kind = object.get_type().name()?.to_string();
+    Err(pyo3::exceptions::PyTypeError::new_err(format!("expected {wanted}, not {kind}")))
+}
+
 /// An `Unknown` of Python, or only its name.
 pub struct Wanted {
     pub name: String,
@@ -186,6 +196,7 @@ impl<'py> FromPyObject<'_, 'py> for Wanted {
             let bounds = (f64::NEG_INFINITY, f64::INFINITY);
             return Ok(Self { name, guess: None, bounds });
         }
+        check_class(&object, "Unknown", "a name or an `Unknown`")?;
         Ok(Self {
             name: object.getattr("name")?.extract()?,
             guess: object.getattr("guess")?.extract()?,
@@ -202,6 +213,7 @@ impl<'py> FromPyObject<'_, 'py> for Measurement {
     type Error = PyErr;
 
     fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        check_class(&object, "Measurement", "a `Measurement`")?;
         let floats = |name: &str| Ok::<_, PyErr>(object.getattr(name)?.extract::<Floats>()?.0);
         let (times, values) = (floats("times")?, floats("values")?);
         if times.len() != values.len() {
