@@ -185,3 +185,18 @@ lua-lint:
 [group('check')]
 doc:
     cargo doc --workspace --no-deps --open
+
+# Package the extension for Visual Studio Code with the language server, into `file`
+[group('build')]
+[unix]
+editor file="target/rustscape.vsix":
+    #!/bin/sh
+    set -eu
+    # Messages of the program should not name directories of this computer.
+    CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~" cargo build --locked --release --package rustscape-lsp
+    mkdir -p editors/vscode/bin
+    cp target/release/rustscape-lsp editors/vscode/bin/
+    out=$(pwd)/{{ file }}
+    cd editors/vscode
+    npm ci --ignore-scripts --no-audit --no-fund
+    npm run package -- --target "$(node -p 'process.platform + "-" + process.arch')" --out "$out"

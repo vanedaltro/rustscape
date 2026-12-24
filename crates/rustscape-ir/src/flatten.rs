@@ -1,6 +1,6 @@
 //! Turns a hierarchy of components into one system of equations.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::diagnostic::{Diagnostic, Origin};
 use crate::graph::{
@@ -56,7 +56,41 @@ fn join_path(path: &str, name: &str) -> String {
     if path.is_empty() { name.to_owned() } else { format!("{path}.{name}") }
 }
 
+/// The largest [`Library::size`] of a model, which takes some gigabytes to
+/// expand.
+const LARGEST: usize = 10_000_000;
+
 impl Library {
+    /// How much a component contains with everything inside of it: the number of
+    /// parts, declarations and operations. This takes no longer for many equal
+    /// parts than for one, so it tells beforehand what [`Library::flatten`]
+    /// would need.
+    #[must_use]
+    pub fn size(&self, component: ComponentId) -> usize {
+        self.size_with(component, &mut HashMap::new())
+    }
+
+    fn size_with(&self, id: ComponentId, known: &mut HashMap<ComponentId, usize>) -> usize {
+        if let Some(size) = known.get(&id) {
+            return *size;
+        }
+        let component = self.component(id);
+        let own = [
+            1,
+            component.nodes.len(),
+            component.variables.len(),
+            component.parameters.len(),
+            component.equations.len(),
+            component.graph.len(),
+        ];
+        let own = own.into_iter().fold(0, usize::saturating_add);
+        let parts = component.children.iter();
+        let size =
+            parts.fold(own, |sum, part| sum.saturating_add(self.size_with(part.component, known)));
+        known.insert(id, size);
+        size
+    }
+
     /// Expands a component into a system of equations.
     ///
     /// Connected across variables become one variable, and each connection
@@ -65,8 +99,17 @@ impl Library {
     /// # Errors
     ///
     /// Reports every network without a reference, every domain parameter or
-    /// input with two sources, and every parameter without a value.
+    /// input with two sources, and every parameter without a value. A model that
+    /// would fill the memory is refused.
     pub fn flatten(&self, component: ComponentId) -> Result<Model, Vec<Diagnostic>> {
+        let size = self.size(component);
+        if size > LARGEST {
+            let text = format!(
+                "a model can have at most {LARGEST} parts, declarations and operations, not {size}"
+            );
+            let origin = &self.component(component).origin;
+            return Err(vec![Diagnostic::error("too-large", text).at(origin, "contains too much")]);
+        }
         let mut flat = Flattener::new(self, component);
         flat.connect();
         flat.check_references();

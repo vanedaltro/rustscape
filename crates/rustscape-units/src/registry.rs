@@ -224,6 +224,12 @@ impl Registry {
         }
     }
 
+    /// The symbols of all units in alphabetical order, each with a short text
+    /// that says what it is.
+    pub fn symbols(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.units.iter().map(|(symbol, entry)| (symbol.as_str(), entry.definition.as_str()))
+    }
+
     /// Parses a unit expression.
     ///
     /// # Errors

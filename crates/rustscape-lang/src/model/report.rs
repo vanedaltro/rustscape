@@ -35,7 +35,8 @@ pub(super) enum Attention {
 
 #[derive(Debug)]
 pub(super) struct Reports {
-    list: Vec<Diagnostic>,
+    /// The messages, each with what makes it different from others.
+    list: Vec<(String, Diagnostic)>,
     /// How many errors were found, and how many other messages.
     found: [usize; 2],
     seen: HashSet<String>,
@@ -94,11 +95,11 @@ impl Reports {
             ),
             Attention::Nothing => false,
         };
-        if wanted && self.seen.insert(key) {
+        if wanted && self.seen.insert(key.clone()) {
             let found = &mut self.found[usize::from(diagnostic.severity != Severity::Error)];
             *found += 1;
             if *found <= LIMIT {
-                self.list.push(diagnostic);
+                self.list.push((key, diagnostic));
             }
         }
     }
@@ -116,9 +117,14 @@ impl Reports {
         self.found[0] > 0
     }
 
+    /// The messages since the last call, each with its key.
+    pub fn take(&mut self) -> Vec<(String, Diagnostic)> {
+        std::mem::take(&mut self.list)
+    }
+
     /// The messages, with a note if some were left out.
     pub fn into_list(self) -> Vec<Diagnostic> {
-        let mut list = self.list;
+        let mut list: Vec<Diagnostic> = self.list.into_iter().map(|(_, found)| found).collect();
         for (found, what) in self.found.into_iter().zip(["errors", "warnings and notes"]) {
             if found > LIMIT {
                 let message = format!("only {LIMIT} of {found} {what} are shown");

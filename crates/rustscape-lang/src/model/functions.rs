@@ -144,29 +144,35 @@ impl<'p> Session<'p> {
 
     /// Looks for mistakes in functions and enumerations that nothing has used.
     pub fn check_items(&mut self, file: usize) {
-        let Ok((source, definition)) = self.definition(file) else { return };
-        let main = match definition {
-            Definition::Function(_) => Some(true),
-            Definition::Enumeration(_) => Some(false),
-            _ => None,
-        };
-        let locals = |count: usize| (0..count).map(|local| Item { file, local: Some(local) });
-        let main_item = Item { file, local: None };
-        let functions = locals(source.ast.functions.len());
-        for item in functions.chain((main == Some(true)).then_some(main_item)) {
+        for item in self.functions_in(file) {
             if !self.called.contains(&item) {
                 self.check_function(item);
             }
         }
-        let enumerations = locals(source.ast.enumerations.len());
-        for item in enumerations.chain((main == Some(false)).then_some(main_item)) {
-            let _ = self.members_of(item);
+        self.check_enumerations(file);
+    }
+
+    /// The functions that a file defines, those for itself first.
+    pub fn functions_in(&mut self, file: usize) -> Vec<Item> {
+        let Ok((source, definition)) = self.definition(file) else { return Vec::new() };
+        let main = matches!(definition, Definition::Function(_)).then_some(None);
+        let locals = (0..source.ast.functions.len()).map(Some);
+        locals.chain(main).map(|local| Item { file, local }).collect()
+    }
+
+    /// Looks for mistakes in the enumerations of a file.
+    pub fn check_enumerations(&mut self, file: usize) {
+        let Ok((source, definition)) = self.definition(file) else { return };
+        let main = matches!(definition, Definition::Enumeration(_)).then_some(None);
+        let locals = (0..source.ast.enumerations.len()).map(Some);
+        for local in locals.chain(main) {
+            let _ = self.members_of(Item { file, local });
         }
     }
 
     /// Evaluates a function with arguments of an unknown kind. Only mistakes
     /// that do not depend on their size and unit are reported.
-    fn check_function(&mut self, item: Item) {
+    pub fn check_function(&mut self, item: Item) {
         let Ok((source, function)) = self.function(item) else { return };
         let given = Given::default();
         let before = self.reports.attend(Attention::Names);

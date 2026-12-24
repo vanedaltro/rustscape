@@ -1,0 +1,9 @@
+component load < foundation.electrical.branch
+% A resistor
+  parameters
+    rating = {2, 'kOhm'}; % Resistance
+  end
+  equations
+    v == i*rating;
+  end
+end

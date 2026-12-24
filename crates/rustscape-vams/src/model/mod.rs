@@ -108,6 +108,15 @@ impl Project {
         self
     }
 
+    /// Gives a file another text than the stored one, as an editor needs it for
+    /// changes that are not saved. The file does not become part of the program
+    /// by this.
+    #[must_use]
+    pub fn unsaved(mut self, path: impl Into<PathBuf>, text: impl Into<String>) -> Self {
+        self.input.unsaved.push((path.into(), text.into()));
+        self
+    }
+
     /// Adds a directory in which included files are searched.
     #[must_use]
     pub fn include_directory(mut self, path: impl Into<PathBuf>) -> Self {

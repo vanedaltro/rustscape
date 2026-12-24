@@ -161,37 +161,47 @@ impl Project {
     ///
     /// Returns all errors, and the warnings, in the order of files and lines.
     pub fn model(&self, name: &str, overrides: &[(&str, &str)]) -> Result<Model, Vec<Diagnostic>> {
-        let index = self.index();
-        with_stack(|| {
-            let mut session = Session::new(index);
-            let built = build(&mut session, name, overrides);
-            let mut unread = index.problems.clone();
-            match built {
-                Ok(mut model) if !session.reports.has_errors() => {
-                    // Files that cannot be read were not needed.
-                    for problem in &mut unread {
-                        problem.severity = Severity::Warning;
-                    }
-                    let mut warnings = session.reports.into_list();
-                    warnings.extend(unread);
-                    warnings.append(&mut model.warnings);
-                    warnings = warnings.into_iter().map(|w| index.with_line(w)).collect();
-                    model.warnings = sorted(warnings);
-                    Ok(model)
-                }
-                _ => {
-                    session.reports.extend(unread);
-                    if !session.reports.has_errors() {
-                        let message = format!("`{name}` cannot be built");
-                        let error = Diagnostic::error("internal", message);
-                        session
-                            .report(error.help("this is a mistake in rustscape; please report it"));
-                    }
-                    Err(sorted(session.reports.into_list()))
-                }
-            }
-        })
+        model(self.index(), name, overrides, usize::MAX)
     }
+}
+
+/// Builds the model of a component; see [`Project::model`]. Refuses one that is
+/// larger than `largest`, as [`Library::size`](rustscape_ir::Library::size) counts.
+pub(super) fn model(
+    index: &Index,
+    name: &str,
+    overrides: &[(&str, &str)],
+    largest: usize,
+) -> Result<Model, Vec<Diagnostic>> {
+    with_stack(|| {
+        let mut session = Session::new(index);
+        session.largest = largest;
+        let built = build(&mut session, name, overrides);
+        let mut unread = index.problems.clone();
+        match built {
+            Ok(mut model) if !session.reports.has_errors() => {
+                // Files that cannot be read were not needed.
+                for problem in &mut unread {
+                    problem.severity = Severity::Warning;
+                }
+                let mut warnings = session.reports.into_list();
+                warnings.extend(unread);
+                warnings.append(&mut model.warnings);
+                warnings = warnings.into_iter().map(|w| index.with_line(w)).collect();
+                model.warnings = sorted(warnings);
+                Ok(model)
+            }
+            _ => {
+                session.reports.extend(unread);
+                if !session.reports.has_errors() {
+                    let message = format!("`{name}` cannot be built");
+                    let error = Diagnostic::error("internal", message);
+                    session.report(error.help("this is a mistake in rustscape; please report it"));
+                }
+                Err(sorted(session.reports.into_list()))
+            }
+        }
+    })
 }
 
 fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> Outcome<Model> {
@@ -230,7 +240,15 @@ fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> O
     flat(session, compiled.id)
 }
 
-fn flat(session: &mut Session<'_>, component: ComponentId) -> Outcome<Model> {
+pub(super) fn flat(session: &mut Session<'_>, component: ComponentId) -> Outcome<Model> {
+    let size = session.library.size(component);
+    if size > session.largest {
+        let origin = &session.library.component(component).origin;
+        let text =
+            format!("only {} parts, declarations and operations are allowed", session.largest);
+        let error = Diagnostic::error("too-large", text).at(origin, format!("contains {size}"));
+        return Err(session.report(error));
+    }
     let model = session.library.flatten(component);
     model.map_err(|errors| {
         for error in errors {
@@ -273,7 +291,7 @@ fn find(session: &mut Session<'_>, name: &str) -> Outcome<usize> {
 
 /// Runs `step` on a thread whose stack is large enough for the nesting that
 /// the compiler allows, or directly if there is no such thread.
-fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
+pub(super) fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
     let size = STEP_SIZE * DEPTH_LIMIT as usize;
     std::thread::scope(|scope| {
         let builder = std::thread::Builder::new().name("compiler".to_owned()).stack_size(size);
@@ -288,7 +306,7 @@ fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
 }
 
 /// Sorts messages by place. Those without one come first.
-fn sorted(mut list: Vec<Diagnostic>) -> Vec<Diagnostic> {
+pub(super) fn sorted(mut list: Vec<Diagnostic>) -> Vec<Diagnostic> {
     let place = |diagnostic: &Diagnostic| match diagnostic.labels.first() {
         Some((Origin::Source { file, line, column }, _)) => {
             Some((file.to_string(), *line, *column))

@@ -49,6 +49,8 @@ pub(crate) struct Input {
     pub texts: Vec<(String, String)>,
     /// Files to compile after them.
     pub files: Vec<PathBuf>,
+    /// What files contain in place of what is stored.
+    pub unsaved: Vec<(PathBuf, String)>,
     /// Texts that can be included, by name.
     pub includes: Vec<(String, String)>,
     /// Directories searched for included files.
@@ -165,6 +167,7 @@ pub(crate) fn is_reserved(word: &str) -> bool {
 
 /// Runs the preprocessor. It always succeeds; mistakes are in the reports.
 pub(crate) fn preprocess(input: &Input) -> Preprocessed {
+    let unsaved = input.unsaved.iter().map(|(path, text)| (path.clone(), text.as_str().into()));
     let mut preprocessor = Preprocessor {
         input,
         out: Preprocessed::default(),
@@ -177,7 +180,7 @@ pub(crate) fn preprocess(input: &Input) -> Preprocessed {
         problems: HashMap::new(),
         element: false,
         work: 0,
-        known: HashMap::new(),
+        known: unsaved.collect(),
         edition: Edition::Ams2023,
     };
     preprocessor.predefine();
