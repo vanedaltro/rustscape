@@ -117,3 +117,25 @@ fn finds_mistakes_in_gates() {
         assert!(found.iter().any(|(own, _)| own == code), "{body}: {found:?}");
     }
 }
+
+#[test]
+fn drivers_of_other_bits_of_a_net_do_not_disturb_each_other() {
+    // `a` and `b` meet in the bits 3 and 2; `c` has the bits 7 and 6 alone.
+    let text = "module t; wire [7:0] w; reg [3:0] a, b; reg [1:0] c;\n\
+        assign w[3:0] = a; assign w[5:2] = b; assign w[7:6] = c;\n\
+        initial begin a = 4'b0110; b = 4'b0001; c = 2'b10; #1 $displayb(w);\n\
+        b = 4'b0010; #1 $displayb(w); force w[7] = 0; c = 2'b11; #1 $displayb(w);\n\
+        release w[7]; #1 $displayb(w); end endmodule";
+    assert_eq!(run(text), "10000110\n1000xx10\n0100xx10\n1100xx10\n");
+}
+
+#[test]
+fn readers_of_some_bits_notice_their_changes() {
+    let text = "module t; reg [129:0] v = 0; reg [7:0] i = 1; wire [1:0] fixed = v[64:63];\n\
+        wire chosen = v[i]; wire both = v[0] ^ v[129];\n\
+        initial begin #1 $displayb(fixed, chosen, both); v[64] = 1; #1 $displayb(fixed, chosen, both);\n\
+        v = 0; v[63] = 1; v[1] = 1; #1 $displayb(fixed, chosen, both);\n\
+        v[129] = 1; i = 129; #1 $displayb(fixed, chosen, both);\n\
+        v[0] = 1; i = 130; #1 $displayb(fixed, chosen, both); end endmodule";
+    assert_eq!(run(text), "0000\n1000\n0110\n0111\n01x0\n");
+}

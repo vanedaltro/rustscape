@@ -9,7 +9,7 @@ use crate::program::{Argument, Op, Part, Program, SignalKind, Source, Variable, 
 /// Elements that all signals of a program can have together.
 const MOST_ELEMENTS: u64 = 1 << 24;
 
-fn wrong(what: &str) -> Diagnostic {
+fn broken(what: &str) -> Diagnostic {
     Diagnostic::error("internal", format!("the digital program has a wrong {what}"))
 }
 
@@ -21,7 +21,7 @@ struct Check<'p> {
 pub(super) fn check(program: &Program) -> Outcome {
     let check = Check { program };
     if !(-18..=2).contains(&program.tick) {
-        return Err(wrong("unit of time"));
+        return Err(broken("unit of time"));
     }
     check.signals()?;
     for alias in &program.aliases {
@@ -59,7 +59,7 @@ pub(super) fn check(program: &Program) -> Outcome {
     for memory in &program.memories {
         check.number(memory.signal, program.signals.len(), "memory")?;
         let SignalKind::Array { length, .. } = program.signals[memory.signal as usize].kind else {
-            return Err(wrong("memory"));
+            return Err(broken("memory"));
         };
         let count = memory.range.0.abs_diff(memory.range.1);
         check.that(count.checked_add(1) == Some(u64::from(length)), "memory")?;
@@ -70,7 +70,7 @@ pub(super) fn check(program: &Program) -> Outcome {
 impl Check<'_> {
     #[expect(clippy::unused_self, reason = "it reads like the others")]
     fn that(&self, holds: bool, what: &str) -> Outcome {
-        if holds { Ok(()) } else { Err(wrong(what)) }
+        if holds { Ok(()) } else { Err(broken(what)) }
     }
 
     fn number(&self, number: u32, count: usize, what: &str) -> Outcome {

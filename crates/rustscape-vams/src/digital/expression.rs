@@ -65,7 +65,7 @@ type Choices<'t> = (Vec<(Node<'t>, Node<'t>)>, Node<'t>);
 fn choices(node: Node<'_>) -> Outcome<Choices<'_>> {
     let parts: Vec<Node<'_>> = node.expressions().collect();
     let (last, pairs) = parts.split_last().ok_or(Reported)?;
-    Ok((pairs.chunks_exact(2).map(|pair| (pair[0], pair[1])).collect(), *last))
+    Ok((pairs.as_chunks::<2>().0.iter().map(|pair| (pair[0], pair[1])).collect(), *last))
 }
 
 /// The value that stands for three of them: the typical one.
@@ -222,7 +222,7 @@ impl<'t> Elaborator<'_, 't> {
         let (count, parts) = self.repeated(scope, node)?;
         let mut width = 0_u64;
         for part in parts {
-            if !matches!(part.kind(), Kind::Text) && self.is_unsized(part) {
+            if !matches!(part.kind(), Kind::Text) && is_unsized(part) {
                 let message = "a number needs its size within `{ }`";
                 return Err(self.error_help(
                     part.place(),
@@ -244,12 +244,6 @@ impl<'t> Elaborator<'_, 't> {
             let message = format!("a vector can have up to {MAX_WIDTH} bits");
             self.error(node.place(), "too-large", message)
         })
-    }
-
-    fn is_unsized(&self, node: Node<'t>) -> bool {
-        let node = super::select::plain(node);
-        node.kind() == Kind::Number
-            && literal(node).is_ok_and(|own| !own.sized && own.kind() != Type::Real)
     }
 
     // --- Code
@@ -653,4 +647,10 @@ fn comparison(word: &str, common: Type) -> Op {
         "<" | ">=" => Binary::Less { signed },
         _ => Binary::LessOrEqual { signed },
     })
+}
+
+fn is_unsized(node: Node<'_>) -> bool {
+    let node = super::select::plain(node);
+    node.kind() == Kind::Number
+        && literal(node).is_ok_and(|own| !own.sized && own.kind() != Type::Real)
 }

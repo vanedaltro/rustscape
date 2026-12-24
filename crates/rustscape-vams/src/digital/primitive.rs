@@ -183,8 +183,9 @@ impl<'t> Elaborator<'_, 't> {
     /// The value from `initial` in a primitive.
     fn first_state(&self, node: Node<'t>) -> Outcome<Bit> {
         // `initial q = 0;` or `output reg q = 0`
-        let declared = node.all(Kind::PortDeclaration).flat_map(|own| own.all(Kind::Declarator));
-        let declared = declared.filter_map(|own| own.expressions().next()).next();
+        let mut declared =
+            node.all(Kind::PortDeclaration).flat_map(|own| own.all(Kind::Declarator));
+        let declared = declared.find_map(|own| own.expressions().next());
         let (initial, value) = match (node.child(Kind::Initial), declared) {
             (Some(initial), _) => {
                 let assignment = initial.child(Kind::Assignment);

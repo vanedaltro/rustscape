@@ -226,7 +226,7 @@ impl<'t> Elaborator<'_, 't> {
                 };
                 return Err(self.error(node.place(), "invalid-target", message));
             }
-            kind = Some(own.kind()).filter(|_| nodes.len() == 1);
+            kind = (nodes.len() == 1).then_some(own.kind());
         }
         let Some(parts) = self.fixed_parts(scope, node)? else {
             let message = "the target must be known before the run";

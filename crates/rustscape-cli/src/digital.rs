@@ -120,16 +120,15 @@ impl Waves {
         let moments = engine.take_moments();
         if self.writer.is_none() && engine.is_recording() && !self.refused {
             let name = engine.dump().file.clone().unwrap_or_else(|| USUAL.to_owned());
-            match permitted(&name) {
-                Some(format) => self.open(PathBuf::from(name), format, engine)?,
-                None => {
-                    self.refused = true;
-                    complain(&format!(
-                        "warning: `$dumpfile` names `{name}`, which is not written: it must end \
-                         in `.vcd` or `.fst` and be in the current directory or below; \
-                         `--output` can name any file"
-                    ));
-                }
+            if let Some(format) = permitted(&name) {
+                self.open(PathBuf::from(name), format, engine)?;
+            } else {
+                self.refused = true;
+                complain(&format!(
+                    "warning: `$dumpfile` names `{name}`, which is not written: it must end \
+                     in `.vcd` or `.fst` and be in the current directory or below; \
+                     `--output` can name any file"
+                ));
             }
         }
         let Some(mut writer) = self.writer.take() else { return Ok(()) };

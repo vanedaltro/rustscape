@@ -170,11 +170,11 @@ impl Run<'_> {
         let show = &program.shows[monitor.show as usize];
         let shown = self.arguments(show, None)?;
         let new = monitor.last.as_ref().is_none_or(|last| differ(show, last, &shown));
-        let shows = new && self.state.monitoring;
-        if shows {
+        let due = new && self.state.monitoring;
+        if due {
             self.say(show, &shown)?;
         }
-        let last = if shows { Some(shown) } else { monitor.last };
+        let last = if due { Some(shown) } else { monitor.last };
         self.state.monitor = Some(Monitor { last, ..monitor });
         Ok(())
     }

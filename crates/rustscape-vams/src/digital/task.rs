@@ -85,7 +85,7 @@ impl<'t> Elaborator<'_, 't> {
             self.op(Op::Show(number));
             return Ok(());
         }
-        let none = |own: &Self| own.check_count(node, arguments.len(), 0);
+        let empty = |own: &Self| own.check_count(node, arguments.len(), 0);
         match name.raw() {
             "$finish" | "$stop" => {
                 if let Some(level) = arguments.first() {
@@ -95,19 +95,19 @@ impl<'t> Elaborator<'_, 't> {
                 self.op(if name.is("$finish") { Op::Finish } else { Op::Stop });
             }
             "$monitoron" | "$monitoroff" => {
-                none(self)?;
+                empty(self)?;
                 self.op(Op::Monitoring(name.is("$monitoron")));
             }
             "$dumpon" | "$dumpoff" => {
-                none(self)?;
+                empty(self)?;
                 self.op(Op::Dumping(name.is("$dumpon")));
             }
             "$dumpall" => {
-                none(self)?;
+                empty(self)?;
                 self.op(Op::DumpAll);
             }
             // The file is always written in time.
-            "$dumpflush" => none(self)?,
+            "$dumpflush" => empty(self)?,
             "$dumplimit" => {
                 self.check_count(node, arguments.len(), 1)?;
                 self.natural(scope, arguments[0])?;
@@ -349,9 +349,9 @@ impl<'t> Elaborator<'_, 't> {
                     continue;
                 }
                 let own = self.select(scope, node);
-                let (thing, scope) = match own {
-                    Ok(own) => (own.thing, self.owner(own.thing)),
-                    Err(error) => return Err(error),
+                let (thing, scope) = {
+                    let thing = own?.thing;
+                    (thing, self.owner(thing))
                 };
                 let name = match thing {
                     Thing::Net(net) => self.nets[net].name,

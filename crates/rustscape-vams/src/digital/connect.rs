@@ -33,6 +33,10 @@ struct Link<'t> {
     slice: Option<(u32, u32)>,
 }
 
+/// What is behind a port: the side, its nets if it has any, its bits and its
+/// direction.
+type Behind<'t> = (Side<'t>, Option<Vec<u32>>, u32, Direction);
+
 impl<'t> Elaborator<'_, 't> {
     /// Joins nets, and writes the code of the design.
     pub(super) fn finish(&mut self) -> Outcome<Program> {
@@ -131,13 +135,8 @@ impl<'t> Elaborator<'_, 't> {
         Ok(())
     }
 
-    /// What is behind a port: the side, its nets if it has any, its bits and
-    /// its direction.
-    fn inside(
-        &mut self,
-        scope: usize,
-        port: &Port<'t>,
-    ) -> Outcome<Option<(Side<'t>, Option<Vec<u32>>, u32, Direction)>> {
+    /// Finds what is behind a port.
+    fn inside(&mut self, scope: usize, port: &Port<'t>) -> Outcome<Option<Behind<'t>>> {
         let thing = |own: &Self, name: &str| match own.scopes[scope].names.get(name) {
             Some((Symbol::Net(net), _)) => Ok(Thing::Net(*net)),
             Some((Symbol::Variable(variable), _)) => Ok(Thing::Variable(*variable)),
@@ -377,7 +376,7 @@ impl<'t> Elaborator<'_, 't> {
         let delay = self.driver_delay(scope, node.child(Kind::Delay), 3)?;
         let parts: Vec<Node<'t>> = node.expressions().collect();
         let mut result = Ok(());
-        for pair in parts.chunks_exact(2) {
+        for pair in parts.as_chunks::<2>().0 {
             let written = self.assign_one(scope, pair[0], pair[1], strength, delay);
             result = result.and(written);
         }

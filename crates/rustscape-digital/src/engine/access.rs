@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::machine::Slot;
-use super::{Outcome, Run, State, Stored, Update};
+use super::{Element, Outcome, Run, State, Stored, Update};
 use crate::bits::Bits;
 use crate::program::{Part, SignalId, Variable};
 use crate::show::Value;
@@ -31,14 +31,28 @@ impl State {
     }
 }
 
-/// Puts a value into an element or a part. Returns the vector before if
-/// something changes; an array and a real number have an empty answer.
+/// What happens to a place that gets a value.
+enum Change {
+    None,
+    /// A vector changes, which had this value before.
+    Bits(Bits),
+    /// An array or a real number changes.
+    Other,
+}
+
+impl Change {
+    fn other(changed: bool) -> Self {
+        if changed { Self::Other } else { Self::None }
+    }
+}
+
+/// Puts a value into an element or a part.
 fn put(
     place: &mut Stored,
-    element: Option<Option<i64>>,
+    element: Option<Element>,
     part: Option<(Option<i64>, u32)>,
     value: Slot,
-) -> Option<Option<Bits>> {
+) -> Change {
     let splice = |old: &mut Bits, value: Bits| -> Option<Bits> {
         let mut new = value;
         if let Some((offset, _)) = part {
@@ -49,33 +63,35 @@ fn put(
         (new != *old).then(|| std::mem::replace(old, new))
     };
     let index = |length: usize| {
-        let index = usize::try_from(element.flatten()?).ok()?;
+        let index = usize::try_from(element?.0?).ok()?;
         (index < length).then_some(index)
     };
     match (place, value) {
-        (Stored::Bits(old), Slot::Bits(value)) => splice(old, value).map(Some),
+        (Stored::Bits(old), Slot::Bits(value)) => {
+            splice(old, value).map_or(Change::None, Change::Bits)
+        }
         (Stored::Real(old), Slot::Real(value)) => {
             let changed = old.to_bits() != value.to_bits();
             *old = value;
-            changed.then_some(None)
+            Change::other(changed)
         }
         (Stored::Array(words), Slot::Bits(value)) => {
-            let index = index(words.len())?;
-            splice(&mut Arc::make_mut(words)[index], value).map(|_| None)
+            let Some(index) = index(words.len()) else { return Change::None };
+            Change::other(splice(&mut Arc::make_mut(words)[index], value).is_some())
         }
         (Stored::RealArray(words), Slot::Real(value)) => {
-            let index = index(words.len())?;
+            let Some(index) = index(words.len()) else { return Change::None };
             let place = &mut Arc::make_mut(words)[index];
             let changed = place.to_bits() != value.to_bits();
             *place = value;
-            changed.then_some(None)
+            Change::other(changed)
         }
-        _ => None,
+        _ => Change::None,
     }
 }
 
 impl Run<'_> {
-    pub fn load(&self, frame: Option<u32>, variable: Variable, element: Option<Slot>) -> Slot {
+    pub fn load(&self, frame: Option<u32>, variable: Variable, element: Option<&Slot>) -> Slot {
         let stored = match variable {
             Variable::Signal(signal) => &self.state.values[signal as usize],
             Variable::Local(local) => {
@@ -87,7 +103,7 @@ impl Run<'_> {
             }
         };
         let index = match element {
-            Some(Slot::Index(Some(index))) => usize::try_from(index).ok(),
+            Some(Slot::Index(Some(index))) => usize::try_from(*index).ok(),
             _ => None,
         };
         match stored {
@@ -109,7 +125,7 @@ impl Run<'_> {
         &mut self,
         frame: Option<u32>,
         variable: Variable,
-        element: Option<Option<i64>>,
+        element: Option<Element>,
         part: Option<(Option<i64>, u32)>,
         value: Slot,
     ) -> Outcome {
@@ -129,7 +145,7 @@ impl Run<'_> {
     pub fn write(
         &mut self,
         signal: SignalId,
-        element: Option<Option<i64>>,
+        element: Option<Element>,
         part: Option<(Option<i64>, u32)>,
         value: Slot,
     ) -> Outcome {
@@ -137,8 +153,9 @@ impl Run<'_> {
             return self.write_around(signal, part, value);
         }
         match put(&mut self.state.values[signal as usize], element, part, value) {
-            Some(before) => self.changed(signal, before.as_ref()),
-            None => Ok(()),
+            Change::Bits(before) => self.changed(signal, Some(&before)),
+            Change::Other => self.changed(signal, None),
+            Change::None => Ok(()),
         }
     }
 
@@ -169,8 +186,9 @@ impl Run<'_> {
     /// Gives a signal a new vector, whatever holds it.
     pub fn replace(&mut self, signal: SignalId, new: Bits) -> Outcome {
         match put(&mut self.state.values[signal as usize], None, None, Slot::Bits(new)) {
-            Some(before) => self.changed(signal, before.as_ref()),
-            None => Ok(()),
+            Change::Bits(before) => self.changed(signal, Some(&before)),
+            Change::Other => self.changed(signal, None),
+            Change::None => Ok(()),
         }
     }
 
@@ -179,8 +197,9 @@ impl Run<'_> {
         let place = Some((Some(i64::from(part.offset)), part.width));
         let values = &mut self.state.values[part.signal as usize];
         match put(values, None, place, Slot::Bits(new)) {
-            Some(before) => self.changed(part.signal, before.as_ref()),
-            None => Ok(()),
+            Change::Bits(before) => self.changed(part.signal, Some(&before)),
+            Change::Other => self.changed(part.signal, None),
+            Change::None => Ok(()),
         }
     }
 

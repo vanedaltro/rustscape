@@ -4,6 +4,7 @@
 //! `z` count as `x` everywhere except in a comparison with `===`.
 
 use std::cmp::Ordering;
+use std::fmt::Write;
 
 use crate::bits::{Bit, Bits, MAX_WIDTH, words};
 
@@ -112,12 +113,10 @@ impl Unary {
         match self {
             Self::Negate => negate(a),
             Self::Not => not(a),
-            Self::True => truth(a.is_true()),
-            Self::False => inverted(a.is_true()),
+            Self::True | Self::Any => truth(a.is_true()),
+            Self::False | Self::None => inverted(a.is_true()),
             Self::All => inverted(not(a).is_true()),
             Self::NotAll => truth(not(a).is_true()),
-            Self::Any => truth(a.is_true()),
-            Self::None => inverted(a.is_true()),
             Self::Odd => truth(odd(a)),
             Self::Even => inverted(odd(a)),
         }
@@ -468,7 +467,7 @@ pub(crate) fn decimal(a: &Bits, signed: bool) -> (bool, String) {
     }
     let mut text = groups.pop().unwrap_or(0).to_string();
     for group in groups.iter().rev() {
-        text += &format!("{group:019}");
+        let _ = write!(text, "{group:019}");
     }
     (minus, text)
 }

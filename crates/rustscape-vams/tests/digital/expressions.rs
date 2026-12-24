@@ -4,7 +4,8 @@ use crate::common::{errors, run, say};
 
 /// Shows expressions in binary, one in each line.
 fn binary(declarations: &str, expressions: &[&str]) -> Vec<String> {
-    let lines: String = expressions.iter().map(|one| format!("$displayb({one});\n")).collect();
+    let lines: Vec<String> = expressions.iter().map(|one| format!("$displayb({one});")).collect();
+    let lines = lines.join("\n");
     say(declarations, &lines).lines().map(str::to_owned).collect()
 }
 

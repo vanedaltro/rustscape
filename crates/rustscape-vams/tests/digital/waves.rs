@@ -183,6 +183,7 @@ fn both_formats_have_every_change_at_its_time() {
 #[test]
 fn the_same_run_gives_the_same_file() {
     for format in [Format::Vcd, Format::Fst] {
-        assert!(file(DESIGN, format, 500) == file(DESIGN, format, 500));
+        let same = file(DESIGN, format, 500).eq(&file(DESIGN, format, 500));
+        assert!(same, "{format:?}");
     }
 }

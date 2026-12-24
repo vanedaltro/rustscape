@@ -125,12 +125,16 @@ enum Event {
     Update(Box<Update>),
 }
 
+/// The index of an element, if it is known.
+#[derive(Debug, Clone, Copy)]
+struct Element(Option<i64>);
+
 /// A non-blocking assignment whose operands are known.
 #[derive(Debug, Clone)]
 struct Update {
     signal: SignalId,
-    /// The index of an element, if there is one, which may be unknown.
-    element: Option<Option<i64>>,
+    /// The element, if it is one of an array.
+    element: Option<Element>,
     /// The first bit and the width of a part.
     part: Option<(Option<i64>, u32)>,
     value: Slot,
@@ -333,10 +337,12 @@ impl Engine {
     pub fn advance(&mut self, time: u64) -> Outcome<Status> {
         loop {
             match self.next_time().filter(|next| *next <= time) {
-                Some(_) => match self.step()? {
-                    status @ (Status::Stopped | Status::Finished) => return Ok(status),
-                    _ => {}
-                },
+                Some(_) => {
+                    let status = self.step()?;
+                    if matches!(status, Status::Stopped | Status::Finished) {
+                        return Ok(status);
+                    }
+                }
                 None if self.state.ended == Some(Status::Finished) => return Ok(Status::Finished),
                 None => {
                     self.state.time = self.state.time.max(time);

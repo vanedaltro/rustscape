@@ -358,8 +358,7 @@ pub(crate) fn compose(arguments: &[Shown], context: &Context<'_>) -> String {
                         continue;
                     }
                     match directive(&mut rest) {
-                        None => result.push('%'),
-                        Some(Directive { letter: '%', .. }) => result.push('%'),
+                        None | Some(Directive { letter: '%', .. }) => result.push('%'),
                         Some(Directive { letter: 'm', .. }) => result += context.scope,
                         Some(directive) => {
                             if let Some(shown) = arguments.next() {

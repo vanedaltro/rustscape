@@ -64,14 +64,13 @@ fn powers(digits: &str, size: u32) -> Result<Bits, Mistake> {
     };
     let mut result = Bits::zero(width);
     for (index, digit) in (0..).zip(digits.iter().rev()) {
-        let part = match Bit::from_letter(*digit) {
-            Some(bit @ (Bit::X | Bit::Z)) => Bits::filled(size, bit),
-            _ => {
-                let value = digit.to_digit(1 << size);
-                let value = value
-                    .ok_or_else(|| wrong(format!("the digit `{digit}` does not fit the base")))?;
-                Bits::from_u64(size, u64::from(value))
-            }
+        let part = if let Some(bit @ (Bit::X | Bit::Z)) = Bit::from_letter(*digit) {
+            Bits::filled(size, bit)
+        } else {
+            let value = digit.to_digit(1 << size);
+            let value =
+                value.ok_or_else(|| wrong(format!("the digit `{digit}` does not fit the base")))?;
+            Bits::from_u64(size, u64::from(value))
         };
         result.splice(i64::from(index * size), &part);
     }
@@ -100,7 +99,7 @@ pub(super) fn read(
         // A number without a sign in front is not negative, so it needs one
         // more bit if it has all 32.
         let used = (0..bits.width()).rev().find(|bit| bits.get(*bit) == Bit::One);
-        let width = used.map_or(1, |bit| bit + 2).max(WHOLE).min(MAX_WIDTH);
+        let width = used.map_or(1, |bit| bit + 2).clamp(WHOLE, MAX_WIDTH);
         let value = Value::Bits(bits.resize(width, false));
         return Ok(Literal { value, signed: true, sized: false, fill: None });
     };
@@ -118,19 +117,16 @@ pub(super) fn read(
     };
     let highest = own.get(own.width() - 1);
     let fill = matches!(highest, Bit::X | Bit::Z).then_some(highest);
-    let width = match size {
-        Some(size) => {
-            let width = size.replace('_', "").parse::<u32>().ok();
-            width.filter(|width| (1..=MAX_WIDTH).contains(width)).ok_or_else(|| {
-                wrong(format!("the size of a number is between 1 and {MAX_WIDTH} bits"))
-            })?
-        }
-        None => {
-            // More than 32 bits only if the digits need them.
-            let zero = Bit::Zero;
-            let used = (0..own.width()).rev().find(|bit| own.get(*bit) != zero);
-            used.map_or(1, |bit| bit + 1).max(WHOLE)
-        }
+    let width = if let Some(size) = size {
+        let width = size.replace('_', "").parse::<u32>().ok();
+        width.filter(|width| (1..=MAX_WIDTH).contains(width)).ok_or_else(|| {
+            wrong(format!("the size of a number is between 1 and {MAX_WIDTH} bits"))
+        })?
+    } else {
+        // More than 32 bits only if the digits need them.
+        let zero = Bit::Zero;
+        let used = (0..own.width()).rev().find(|bit| own.get(*bit) != zero);
+        used.map_or(1, |bit| bit + 1).max(WHOLE)
     };
     let mut value = Bits::filled(width, fill.unwrap_or(Bit::Zero));
     let kept = own.width().min(width);

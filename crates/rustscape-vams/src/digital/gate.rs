@@ -121,7 +121,7 @@ impl<'t> Elaborator<'_, 't> {
                         .count()
                         == 1 =>
             {
-                self.pull_strength(own)
+                pull_strength(own)
             }
             Some(own) => self.strengths(Some(own))?,
             None if pull => (Strength::Pull, Strength::Pull),
@@ -171,30 +171,29 @@ impl<'t> Elaborator<'_, 't> {
     fn last_step(&mut self, name: &str, inputs: usize) {
         match name {
             "pullup" | "pulldown" => self.push(Bits::from_u64(1, u64::from(name == "pullup"))),
-            "not" | "nand" | "nor" => self.op(Op::Unary(Unary::Not)),
+            "not" | "nand" | "nor" | "xnor" => self.op(Op::Unary(Unary::Not)),
             // An input that is off gives an unknown value.
             "buf" | "and" | "or" if inputs == 1 => {
                 self.op(Op::Copy);
                 self.op(Op::Binary(Binary::And));
             }
-            "xnor" => self.op(Op::Unary(Unary::Not)),
             _ => {}
         }
     }
+}
 
-    fn pull_strength(&self, node: Node<'t>) -> super::connect::Strengths {
-        let own = node.leaves().find_map(|leaf| {
-            Some(match leaf.raw().strip_suffix(['0', '1'])? {
-                "supply" => Strength::Supply,
-                "strong" => Strength::Strong,
-                "weak" => Strength::Weak,
-                "pull" => Strength::Pull,
-                _ => return None,
-            })
-        });
-        let own = own.unwrap_or(Strength::Pull);
-        (own, own)
-    }
+fn pull_strength(node: Node<'_>) -> super::connect::Strengths {
+    let own = node.leaves().find_map(|leaf| {
+        Some(match leaf.raw().strip_suffix(['0', '1'])? {
+            "supply" => Strength::Supply,
+            "strong" => Strength::Strong,
+            "weak" => Strength::Weak,
+            "pull" => Strength::Pull,
+            _ => return None,
+        })
+    });
+    let own = own.unwrap_or(Strength::Pull);
+    (own, own)
 }
 
 fn joining(name: &str) -> Binary {

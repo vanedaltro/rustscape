@@ -82,6 +82,15 @@ pub(super) fn label(item: &Item) -> String {
     format!("{}{}", name(&item.name), range.unwrap_or_default())
 }
 
+/// A value, up to the name of the variable.
+fn shown(value: &Value) -> String {
+    match value {
+        Value::Bits(bits) if bits.width() == 1 => bits.to_letters(),
+        Value::Bits(bits) => format!("b{} ", short(bits)),
+        Value::Real(value) => format!("r{value:?} "),
+    }
+}
+
 /// The letters without those that the reader adds again: a zero before a
 /// zero or one, and an `x` or `z` before the same letter.
 fn short(bits: &Bits) -> String {
@@ -151,7 +160,9 @@ impl Vcd {
         let mut text = String::new();
         if self.time != Some(moment.time) {
             self.time = Some(moment.time);
-            text += &format!("#{}\n", moment.time);
+            text += "#";
+            text += &moment.time.to_string();
+            text.push('\n');
         }
         let word = match moment.record {
             Record::Changes => None,
@@ -162,11 +173,7 @@ impl Vcd {
         };
         text += word.unwrap_or_default();
         for (wave, value) in changes {
-            text += &match value {
-                Value::Bits(bits) if bits.width() == 1 => bits.to_letters(),
-                Value::Bits(bits) => format!("b{} ", short(bits)),
-                Value::Real(value) => format!("r{value:?} "),
-            };
+            text += &shown(value);
             text += &code(*wave);
             text.push('\n');
         }

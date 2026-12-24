@@ -105,13 +105,11 @@ impl<'t> Elaborator<'_, 't> {
         let mut chosen = Vec::with_capacity(count);
         for index in &indices[..count] {
             let mut parts = index.expressions();
-            match (parts.next(), parts.next()) {
-                (Some(one), None) => chosen.push(one),
-                _ => {
-                    let message = "an element of an array has one number";
-                    return Err(self.error(index.place(), "index-range", message));
-                }
-            }
+            let (Some(one), None) = (parts.next(), parts.next()) else {
+                let message = "an element of an array has one number";
+                return Err(self.error(index.place(), "index-range", message));
+            };
+            chosen.push(one);
         }
         let bits = match &indices[count..] {
             [] => Bits::All,

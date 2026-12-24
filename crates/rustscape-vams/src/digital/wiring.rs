@@ -127,7 +127,7 @@ impl<'t> Elaborator<'_, 't> {
             let delay_node = own.delay;
             let name = format!("{}.{}", self.scopes[scope].path, own.name);
             let charge = matches!(own.shape.declared, Declared::Net(NetKind::Charge(_)));
-            let (mut delay, mut decay) = (Delay::default(), None);
+            let (mut delay, mut lasting) = (Delay::default(), None);
             if let Some(node) = delay_node {
                 if charge && node.expressions().count() == 3 {
                     if let Ok(values) = self.delays(scope, node, 3) {
@@ -136,7 +136,7 @@ impl<'t> Elaborator<'_, 't> {
                             fall: values[1],
                             off: values[0].min(values[1]),
                         };
-                        decay = Some(values[2]);
+                        lasting = Some(values[2]);
                     }
                 } else {
                     delay = self.driver_delay(scope, Some(node), 3).unwrap_or_default();
@@ -146,7 +146,12 @@ impl<'t> Elaborator<'_, 't> {
             for element in 0..count {
                 let bits = start..start + width;
                 if bits.clone().any(|bit| self.joined[bit as usize] == bit) {
-                    let kind = SignalKind::Net { width, kinds: self.kinds_of(bits), delay, decay };
+                    let kind = SignalKind::Net {
+                        width,
+                        kinds: self.kinds_of(bits),
+                        delay,
+                        decay: lasting,
+                    };
                     let name = if count > 1 || !self.nets[net].dimensions.is_empty() {
                         format!("{name}[{}]", self.element_name(net, element))
                     } else {

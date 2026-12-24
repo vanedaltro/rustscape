@@ -3,7 +3,7 @@
 use rustscape_ir::{Diagnostic, Law};
 
 use super::threads::{Block, Thread};
-use super::{Event, Outcome, Run, Status, Update};
+use super::{Element, Event, Outcome, Run, Status, Update};
 use crate::arithmetic::{clog2, from_real, known, merge, to_real};
 use crate::bits::Bits;
 use crate::program::{Address, Clock, Op, RealFunction, RealOperator, Routine};
@@ -326,7 +326,8 @@ impl Run<'_> {
             }
             if self.state.ended.is_some() && number.is_some() {
                 // `$stop` goes on here later.
-                return self.pause(thread, number);
+                self.pause(thread, number);
+                return Ok(true);
             }
         }
     }
@@ -335,12 +336,11 @@ impl Run<'_> {
         if error.labels.is_empty() { self.program.at(error, at) } else { error }
     }
 
-    fn pause(&mut self, thread: &mut Thread, number: Option<u32>) -> Outcome<bool> {
+    fn pause(&mut self, thread: &mut Thread, number: Option<u32>) {
         if let Some(number) = number {
             self.state.active.push_front(Event::Resume(number, thread.generation));
             self.state.events += 1;
         }
-        Ok(true)
     }
 
     /// Does an operation with signals, time or other processes.
@@ -355,7 +355,7 @@ impl Run<'_> {
             }
             Op::LoadElement(variable) => {
                 let element = thread.stack.pop();
-                thread.stack.push(self.load(thread.frame, variable, element));
+                thread.stack.push(self.load(thread.frame, variable, element.as_ref()));
             }
             Op::LoadAlias(alias) => {
                 let value = self.state.parts(&program.aliases[alias as usize]);
@@ -372,13 +372,13 @@ impl Run<'_> {
             }
             Op::Store { variable, element, part } => {
                 let part = part.map(|width| (index(&mut thread.stack), width));
-                let element = element.then(|| index(&mut thread.stack));
+                let element = element.then(|| Element(index(&mut thread.stack)));
                 let value = thread.stack.pop().unwrap_or(Slot::Index(None));
                 self.store(thread.frame, variable, element, part, value)?;
             }
             Op::Schedule { signal, element, part, delayed } => {
                 let part = part.map(|width| (index(&mut thread.stack), width));
-                let element = element.then(|| index(&mut thread.stack));
+                let element = element.then(|| Element(index(&mut thread.stack)));
                 let value = thread.stack.pop().unwrap_or(Slot::Index(None));
                 let delay = if delayed { thread.delay } else { 0 };
                 self.schedule(Update { signal, element, part, value }, delay)?;
