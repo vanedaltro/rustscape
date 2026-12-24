@@ -85,6 +85,15 @@ fn noise_follows_from_its_seed() {
 }
 
 #[test]
+fn noise_that_starts_later_changes_at_its_first_instant() {
+    for part in ["uniform_noise", "normal_noise"] {
+        let part = format!("n = {part}(T = {{1, 's'}}, t_start = {{1, 's'}})");
+        let found = course(&[&part], &[], "n.y", &[0.5, 1.5, 2.5]);
+        assert!(found[0] != found[1] && found[1] != found[2], "{part}: {found:?}");
+    }
+}
+
+#[test]
 fn normal_noise_has_the_wanted_spread() {
     let times: Vec<f64> = (0..1000).map(|k| (f64::from(k) + 0.5) * 1e-3).collect();
     let parts = ["n = normal_noise(average = {10, 'V'}, deviation = {2, 'V'})"];

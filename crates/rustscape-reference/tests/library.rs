@@ -181,6 +181,9 @@ end"
         example.run()
     };
     assert_eq!(example("2.0 V"), Ok(()));
+    // Rounded to one digit it is 2, so neither 1 nor 3 will do.
+    assert_eq!(example("2 V"), Ok(()));
+    assert!(example("1 V").is_err() && example("3 V").is_err());
     assert!(example("2.2 V").unwrap_err().contains("`y` is 2 V, not 2.2"));
     assert!(example("2 A").unwrap_err().contains("`y` is in V, not A"));
 }

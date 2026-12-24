@@ -1,6 +1,9 @@
 //! Elements whose value is given by a signal.
 
-use crate::bench::{Bench, balanced, close};
+use rustscape::compiler::{Options, compile};
+use rustscape::solver::{Settings, Simulator};
+
+use crate::bench::{Bench, balanced, close, settings};
 
 #[test]
 fn a_variable_resistor_uses_its_signal_down_to_a_limit() {
@@ -107,4 +110,45 @@ fn a_variable_inductor_keeps_its_flux_and_its_energy() {
         .stores("l", &["l.psi", "l.i"], |x| x[0] * x[1] / 2.0)
         .dissipates("l", &["l.i", "slope"], used);
     balanced(&audit, 5.0);
+}
+
+/// When an inductance jumps, the flux of the whole loop stays. Two inductors in
+/// series share it, which the solver finds if it conserves impulses.
+#[test]
+fn a_jump_of_an_inductance_keeps_the_flux_of_the_loop() {
+    let run = |other: &str, times: [f64; 2]| {
+        let bench = Bench::new(&format!(
+            "components
+               s = dc_voltage(v0 = {{5, 'V'}});
+               r = resistor(R = {{1, 'Ohm'}});
+               l = variable_inductor;
+               size = foundation.signal.sources.step( ...
+                 before = {{1, 'mH'}}, after = {{2, 'mH'}}, t_step = {{1, 'ms'}});
+               o = {other};
+             end
+             connections
+               connect(size.y, l.L);
+               connect(s.p, r.p);
+               connect(r.n, l.p);
+               connect(l.n, o.p);
+               connect(s.n, o.n, *);
+             end"
+        ));
+        let compiled = compile(&bench.model, &Options::default()).unwrap();
+        let settings = Settings { conserve_impulses: true, ..settings() };
+        let mut run = Simulator::new(compiled.into(), settings).unwrap();
+        times.map(|time| {
+            run.advance(time).unwrap();
+            run.value("l.i_L").unwrap()
+        })
+    };
+    // Inductances before and after the jump, in mH.
+    for (other, before, after) in
+        [("resistor(R = {0, 'Ohm'})", 1.0, 2.0), ("inductor(l = {3, 'mH'})", 4.0, 5.0)]
+    {
+        let [first, second] = run(other, [0.9e-3, 1.5e-3]);
+        close(first, 5.0 * (1.0 - f64::exp(-0.9 / before)), 5.0);
+        let landed = 5.0 * (1.0 - f64::exp(-1.0 / before)) * before / after;
+        close(second, 5.0 + (landed - 5.0) * f64::exp(-0.5 / after), 5.0);
+    }
 }

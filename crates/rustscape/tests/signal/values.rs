@@ -108,6 +108,17 @@ fn several_signals_are_added_or_chosen() {
 }
 
 #[test]
+fn a_number_between_two_signals_selects_one_of_them() {
+    let parts = |k: &str| {
+        let k = format!("k = constant(c = {k})");
+        let parts = ["a = constant(c = 10)", "b = constant(c = 20)", &k, "s = select_by_number"];
+        course(&parts, &["[a.y, b.y], s.u", "k.y, s.k"], "s.y", &[0.1])[0]
+    };
+    let found = ["0.5", "1", "1.49", "1.5", "2", "2.49"].map(parts);
+    assert_eq!(found, [10.0, 10.0, 10.0, 20.0, 20.0, 20.0]);
+}
+
+#[test]
 fn functions_give_their_values() {
     gives("absolute", &[("u", "{-3, 'V'}")], 3.0);
     for (value, sign) in [("{-3, 'V'}", -1.0), ("{0, 'V'}", 0.0), ("{2, 'V'}", 1.0)] {

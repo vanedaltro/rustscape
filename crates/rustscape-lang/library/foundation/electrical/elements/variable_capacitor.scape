@@ -7,6 +7,8 @@ component variable_capacitor < foundation.electrical.branch
 % v_c^2/2 dC/dt taken from the circuit. It appears as a loss or gain in energy
 % accounts, because the signal carries no energy. Below C_min the capacitance
 % stays at C_min. If the capacitance jumps, the charge does not.
+% With other capacitors directly in parallel, only the sum of all charges stays,
+% and only if the solver is set to conserve impulses.
 % Equations: i = dq/dt, q = max(C, C_min) v_c and v = v_c + r i. The energy is
 % q^2/(2 C).
 

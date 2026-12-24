@@ -431,7 +431,7 @@ Example: [Control by a computer](#control-by-a-computer)
 
 **Sample on demand.** Reads a signal whenever the signal c becomes greater than 0.5, and keeps the value in between.
 
-**Assumptions:** the block reads the value that the signal has just before the moment.
+**Assumptions:** the block reads the value that the signal has at the moment. If the signal jumps together with c, this is the value after the jump.
 
 **Equations:** y = u at the latest moment at which c became true
 
@@ -807,7 +807,7 @@ Example: [Choice among sensors](#choice-among-sensors)
 
 **Selection among several signals.** Passes on one of several signals of the same kind. They are joined when they are connected, as in connect(\[a.y, b.y, c.y\], choice.u).
 
-**Assumptions:** k is rounded to a whole number. A run stops if there is no signal with this number.
+**Assumptions:** k is rounded to a whole number, halves upwards. A run stops if there is no signal with this number.
 
 **Equations:** y = u(k), with k from 1 on
 

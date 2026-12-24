@@ -72,6 +72,27 @@ fn open_loop(kind: &str, source: &str) -> Bench {
     ))
 }
 
+/// Zero volts can be outside the limits, as with a single supply.
+#[test]
+fn an_amplifier_starts_within_its_limits() {
+    let bench = |low: &str, high: &str| {
+        Bench::new(&format!(
+            "components
+               s = dc_voltage(v0 = {{1, 'V'}});
+               amp = band_limited_op_amp(v_min = {{{low}, 'V'}}, v_max = {{{high}, 'V'}});
+             end
+             connections
+               connect(s.p, amp.{input});
+               connect(s.n, amp.{other}, *);
+             end",
+            input = if low == "2" { "n" } else { "p" },
+            other = if low == "2" { "p" } else { "n" },
+        ))
+    };
+    close(bench("2", "5").at(0.1, ["amp.x"])[0], 2.0, 1.0);
+    close(bench("-5", "-2").at(0.1, ["amp.x"])[0], -2.0, 1.0);
+}
+
 #[test]
 fn an_amplifier_stops_at_its_limits_and_leaves_them() {
     let steady = open_loop("band_limited_op_amp", "dc_voltage(v0 = {1, 'mV'})");

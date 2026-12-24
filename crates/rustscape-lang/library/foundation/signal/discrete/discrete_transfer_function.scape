@@ -44,6 +44,7 @@ component discrete_transfer_function < foundation.signal.discrete.sampled
   end
 
   equations
+    assert(numel(num) >= 1, 'num must have at least one coefficient');
     assert(den(1) ~= 0, 'the first coefficient of den must not be 0');
     y == held;
   end

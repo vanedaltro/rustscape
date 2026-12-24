@@ -492,7 +492,7 @@ Example: [Motor and voice coil](#motor-and-voice-coil)
 
 **Variable capacitor.** A capacitor whose capacitance is given by the signal C. The charge is what is kept, so a smaller capacitance at the same charge means a higher voltage.
 
-**Assumptions:** whoever moves the plates does the work that this needs, which is v\_c^2/2 dC/dt taken from the circuit. It appears as a loss or gain in energy accounts, because the signal carries no energy. Below C\_min the capacitance stays at C\_min. If the capacitance jumps, the charge does not.
+**Assumptions:** whoever moves the plates does the work that this needs, which is v\_c^2/2 dC/dt taken from the circuit. It appears as a loss or gain in energy accounts, because the signal carries no energy. Below C\_min the capacitance stays at C\_min. If the capacitance jumps, the charge does not. With other capacitors directly in parallel, only the sum of all charges stays, and only if the solver is set to conserve impulses.
 
 **Equations:** i = dq/dt, q = max(C, C\_min) v\_c and v = v\_c + r i. The energy is q^2/(2 C).
 
@@ -513,7 +513,7 @@ Example: [Parts with a value from a signal](#parts-with-a-value-from-a-signal)
 
 **Variable inductor.** An inductor whose inductance is given by the signal L. The flux linkage is what is kept, so a smaller inductance at the same flux means more current.
 
-**Assumptions:** whoever changes the inductance does the work that this needs, which is i^2/2 dL/dt taken from the circuit. It appears as a loss or gain in energy accounts, because the signal carries no energy. Below L\_min the inductance stays at L\_min. If the inductance jumps, the flux does not.
+**Assumptions:** whoever changes the inductance does the work that this needs, which is i^2/2 dL/dt taken from the circuit. It appears as a loss or gain in energy accounts, because the signal carries no energy. Below L\_min the inductance stays at L\_min. If the inductance jumps, the flux does not. With other inductors directly in series, only the sum of all fluxes stays, and only if the solver is set to conserve impulses.
 
 **Equations:** v = dpsi/dt + r i and psi = max(L, L\_min) i. The energy is psi^2/(2 L).
 

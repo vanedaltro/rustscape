@@ -67,12 +67,15 @@ fn parse_unit(unit: &str) -> Result<Unit, String> {
     Registry::standard().parse(unit).map_err(|error| error.to_string())
 }
 
-/// A quantity in SI units, and one in its last digit.
+/// A quantity in SI units, and how far a result may be from it: half of one in
+/// its last digit, so that it is what the result is rounded to.
 fn in_si(number: &str, unit: &str) -> Result<(f64, f64), String> {
     let value: f64 = number.parse().map_err(|_| format!("`{number}` is not a number"))?;
     let unit = parse_unit(unit)?;
     let si = |value| unit.to_si(value, Temperature::Absolute);
-    Ok((si(value), (si(value + last_digit(number)) - si(value)).abs()))
+    // Results exactly in the middle may be rounded either way.
+    let allowed = 0.500_001 * last_digit(number);
+    Ok((si(value), (si(value + allowed) - si(value)).abs()))
 }
 
 /// The full name behind one in a file.

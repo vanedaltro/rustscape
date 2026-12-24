@@ -20,8 +20,9 @@ component (Hidden = true) random_base < foundation.signal.discrete.sampled
 
   variables (Event = true)
     z = first;
-    draw = mod(16807*first, modulus)/modulus;
-    second = first/modulus;
+    % Before the first instant, they differ from those that follow.
+    draw = first/modulus;
+    second = mod(16807*(modulus - first), modulus)/modulus;
   end
 
   events

@@ -136,7 +136,7 @@ pub fn text(errors: &[rustscape::Diagnostic]) -> String {
     errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
 }
 
-fn settings() -> Settings {
+pub fn settings() -> Settings {
     Settings { relative_tolerance: 1e-9, absolute_tolerance: 1e-11, ..Settings::default() }
 }
 

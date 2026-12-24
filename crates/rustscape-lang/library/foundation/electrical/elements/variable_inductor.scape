@@ -7,6 +7,8 @@ component variable_inductor < foundation.electrical.branch
 % which is i^2/2 dL/dt taken from the circuit. It appears as a loss or gain in
 % energy accounts, because the signal carries no energy. Below L_min the
 % inductance stays at L_min. If the inductance jumps, the flux does not.
+% With other inductors directly in series, only the sum of all fluxes stays, and
+% only if the solver is set to conserve impulses.
 % Equations: v = dpsi/dt + r i and psi = max(L, L_min) i. The energy is
 % psi^2/(2 L).
 

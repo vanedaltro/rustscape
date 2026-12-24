@@ -34,7 +34,7 @@ component transfer_function
 
   equations
     assert(numel(den) >= 2 && den(1) ~= 0, 'den must have at least two coefficients, the first of which is not 0');
-    assert(numel(num) <= numel(den), 'num must not have more coefficients than den');
+    assert(numel(num) >= 1 && numel(num) <= numel(den), 'num must have at least one coefficient, and not more than den');
     der(x)*{1, 's'} == [-a(2:end); eye(n-1), zeros(n-1, 1)]*x + [1; zeros(n-1, 1)]*u;
     y == (b(2:end) - b(1)*a(2:end))*x + b(1)*u;
   end
