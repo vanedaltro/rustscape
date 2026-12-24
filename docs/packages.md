@@ -62,9 +62,10 @@ Addresses on the web begin with `https://`, or with `ssh://` for Git. Repositori
 Versions are [semantic](https://semver.org): `"1.2"` means 1.2.0 or later, but below 2.0.0. There is one version of each package in a project. If no version suits everybody, nothing is installed, and the message shows who needs what:
 
 ```text
-error[version-conflict]: no version of `seals` suits everything that needs it:
-  lab 0.1.0 -> valves 1.0.0 needs seals ^1
+error[version-conflict]: no version of `seals` suits all packages that need it:
   lab 0.1.0 -> pumps 3.0.0 needs seals ^2
+  lab 0.1.0 -> valves 1.0.0 needs seals ^1
+  help: its source has 2.0.0, 1.0.0
 ```
 
 A package whose content does not have the checksum of the lock file is refused, whether it was just fetched or changed after it was installed.
