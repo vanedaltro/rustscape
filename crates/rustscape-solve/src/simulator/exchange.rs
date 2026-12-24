@@ -20,6 +20,10 @@ use crate::trace::Sampling;
 /// How many modes are analysed to find out which states a model has.
 const MODES: usize = 128;
 
+/// Times that differ by less, relative to their size, are the same. Other
+/// solvers cannot make steps of a few rounding errors.
+const SAME_TIME: f64 = 4e-15;
+
 /// Which quantities another program integrates.
 ///
 /// The number of states must not change during a run, although a model can have
@@ -162,6 +166,8 @@ pub struct Exchange {
     /// Values at the last accepted point, from which each solution begins, so
     /// that it does not depend on points that were only tried.
     accepted: Vec<f64>,
+    /// The next event that depends only on time, and a time right after it.
+    next: (f64, f64),
     /// Whether time, states or inputs changed since the last solution.
     stale: bool,
 }
@@ -174,6 +180,8 @@ pub struct SavedExchange {
     states: Vec<f64>,
     inputs: Vec<(String, f64, f64)>,
     accepted: Vec<f64>,
+    offsets: Vec<f64>,
+    next: (f64, f64),
     stale: bool,
 }
 
@@ -202,6 +210,7 @@ impl Exchange {
             places: vec![nowhere; layout.names.len()],
             states: vec![0.0; layout.names.len()],
             accepted: Vec::new(),
+            next: (f64::INFINITY, f64::INFINITY),
             stale: false,
             run,
             layout,
@@ -212,6 +221,7 @@ impl Exchange {
 
     /// The run behind it, for parameters and what must be set before the start.
     pub fn run_mut(&mut self) -> &mut Simulator {
+        self.stale |= self.run.state.started;
         &mut self.run
     }
 
@@ -394,23 +404,44 @@ impl Exchange {
     /// was before the event is kept then.
     pub fn event(&mut self) -> Outcome<EventOutcome> {
         self.solve()?;
-        let saved = self.run.state.clone();
+        let saved = (self.run.state.clone(), self.next);
         let before = (self.states.clone(), self.places.clone(), self.sizes());
-        let result = self.pass_event();
+        let result = self.pass_events();
         self.run.trace.truncate(0, 0);
         if let Err(errors) = result {
-            self.run.state = saved;
+            (self.run.state, self.next) = saved;
             (self.states, self.places) = (before.0, before.1);
             return Err(errors);
         }
-        let next = self.crossings.next_time(&self.run).min(self.run.shape_horizon());
         let same = before.0.iter().zip(&self.states).all(|(a, b)| a.to_bits() == b.to_bits());
         let moved = before.1.iter().zip(&self.places).any(|(a, b)| a.symbol != b.symbol);
         Ok(EventOutcome {
             values_changed: !same || moved,
             sizes_changed: moved || before.2 != self.sizes(),
-            next: next.is_finite().then_some(next),
+            next: self.next.0.is_finite().then_some(self.next.0),
         })
+    }
+
+    /// Passes all events that are due now. A condition such as `time > 1` is
+    /// still false at the time that it names, so what depends on it happens a
+    /// rounding error later. The other program need not know.
+    fn pass_events(&mut self) -> Outcome<()> {
+        let time = self.run.state.time;
+        for _ in 0..=self.run.settings.micro_step_limit {
+            let due = self.next.0 <= time + SAME_TIME * time.abs();
+            if due {
+                self.run.state.time = time.max(self.next.1);
+            }
+            self.pass_event()?;
+            let shape = self.run.shape_horizon();
+            let own = self.crossings.next_time(&self.run);
+            self.next = if shape < own.0 { (shape, shape) } else { own };
+            if self.next.0 > time + SAME_TIME * time.abs() {
+                self.run.state.time = time;
+                return Ok(());
+            }
+        }
+        Err(vec![Diagnostic::error("never-settles", format!("events never end at {time} s"))])
     }
 
     fn pass_event(&mut self) -> Outcome<()> {
@@ -521,6 +552,8 @@ impl Exchange {
             states: self.states.clone(),
             inputs: self.inputs.clone(),
             accepted: self.accepted.clone(),
+            offsets: self.crossings.offsets.clone(),
+            next: self.next,
             stale: self.stale,
         }
     }
@@ -537,10 +570,9 @@ impl Exchange {
         self.states.clone_from(&saved.states);
         self.inputs.clone_from(&saved.inputs);
         self.accepted.clone_from(&saved.accepted);
+        self.next = saved.next;
         self.stale = saved.stale;
-        if self.run.state.started {
-            self.crossings.settle(&self.run);
-        }
+        self.crossings.offsets.clone_from(&saved.offsets);
         Ok(())
     }
 }

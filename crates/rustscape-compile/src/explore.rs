@@ -58,3 +58,53 @@ impl System {
         self.has_choice() && self.constraint_slopes_vary()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use rustscape_ir::{BinaryOp, ChartBuilder, ComponentBuilder, Diagnostic, Expr, Library};
+
+    use crate::{CompiledModel, Options, compile};
+
+    /// Two switches that depend on time, and a chart with three modes.
+    fn switches() -> Result<CompiledModel, Diagnostic> {
+        let mut library = Library::new();
+        let mut c = ComponentBuilder::new(&library, "Test");
+        let late = |time: f64| Expr::time().combine(BinaryOp::Greater, Expr::quantity(time, "s"));
+        for (name, time) in [("x", 1.0), ("y", 2.0)] {
+            let x = c.variable(name, "1")?;
+            c.equation(x, late(time).select(1.0, 2.0))?;
+        }
+        let z = c.variable("z", "1")?;
+        let mut chart = ChartBuilder::new();
+        let modes = ["a", "b", "c"].map(|name| chart.mode(name));
+        for (mode, value) in modes.into_iter().zip([0.0, 1.0, 2.0]) {
+            chart.equation(mode, &z, value);
+        }
+        chart.transition(modes[0], modes[1], late(3.0));
+        chart.transition(modes[1], modes[2], late(4.0));
+        c.chart("chart", &chart)?;
+        let component = c.finish()?;
+        let id = library.add(component);
+        let model = library.flatten(id).map_err(|mut errors| errors.remove(0))?;
+        compile(&model, &Options::default()).map_err(|mut errors| errors.remove(0))
+    }
+
+    #[test]
+    fn a_chart_is_in_one_mode_at_a_time() {
+        let model = switches().unwrap();
+        let (modes, complete) = model.modes(100);
+        assert!(complete);
+        let mut charts: Vec<usize> =
+            modes.iter().flat_map(|mode| model.active_modes(mode)).collect();
+        charts.sort_unstable();
+        charts.dedup();
+        assert_eq!(charts, [0, 1, 2]);
+        // Every combination once, whether or not the switches count.
+        let count = modes.len();
+        assert_eq!(count % 3, 0);
+        let different: std::collections::BTreeSet<_> = modes.into_iter().collect();
+        assert_eq!(different.len(), count);
+        let (few, complete) = model.modes(2);
+        assert_eq!((few.len(), complete), (2, false));
+    }
+}

@@ -239,7 +239,9 @@ fn a_clutch_that_locks_keeps_its_states() {
     let found = Layout::new(&compiled).unwrap();
     let mut solver = Solver::new(Exchange::new(compiled, settings, found).unwrap());
     let known = solver.next.unwrap();
-    assert!(known >= 0.5 && known < 0.5 + 1e-12, "{known}");
+    // At 0.5 itself, `time > 0.5` is still false, but nobody can make a step to
+    // the next number.
+    assert_eq!(known.to_bits(), 0.5_f64.to_bits());
     solver.run(1.0, 0.1);
     assert_eq!(solver.events.len(), 1);
     // Momentum is kept: (2*100 - 3*20)/5.

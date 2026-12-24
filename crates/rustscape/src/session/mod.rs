@@ -138,6 +138,7 @@
 mod analysis;
 mod compiled;
 mod error;
+mod export;
 mod functions;
 mod options;
 mod project;
@@ -151,6 +152,7 @@ pub use analysis::{
 };
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use error::{Error, Outcome, readable, severity};
+pub use export::{ExportOptions, export_kinds};
 pub use functions::{HostFunction, InputFunction};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use project::{Model, Project};
@@ -158,4 +160,5 @@ pub use quantity::seconds;
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 
+pub use crate::fmi::{Export, Kinds};
 pub use crate::solver::interruptible;

@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use rustscape::Diagnostic;
 use rustscape::results::ExportUnits;
 use rustscape::session::{
-    CompileOptions, CompiledModel, Error, Format, Options, Results, Simulation, method, readable,
+    CompileOptions, CompiledModel, Error, Format, Model, Options, Results, Simulation, method,
+    readable,
 };
 
 use crate::arguments::{Arguments, Command, Flag};
@@ -165,14 +166,14 @@ fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> Vec
     tables
 }
 
-fn tell<'m>(messages: impl IntoIterator<Item = &'m Diagnostic>) {
+pub fn tell<'m>(messages: impl IntoIterator<Item = &'m Diagnostic>) {
     for message in messages {
         complain(&(readable(message) + "\n"));
     }
 }
 
-/// The compiled model that the arguments name, or none after its errors were shown.
-pub fn compiled(arguments: &Arguments, adjustable: Vec<String>) -> Outcome<Option<CompiledModel>> {
+/// The model that the arguments name, or none after its errors were shown.
+pub fn model(arguments: &Arguments) -> Outcome<Option<Model>> {
     let (path, component) = match arguments.free.as_slice() {
         [] => return refuse("name a model file or a directory"),
         [path] => (path, None),
@@ -186,11 +187,22 @@ pub fn compiled(arguments: &Arguments, adjustable: Vec<String>) -> Outcome<Optio
         None => project.only_component()?,
     };
     let given: Vec<(&str, &str)> = overrides.iter().map(|(n, v)| (&**n, &**v)).collect();
-    let compiled = project.model(Some(&name), &given).and_then(|model| {
-        tell(&model.warnings());
-        model.compile(&CompileOptions { adjustable, ..CompileOptions::default() })
-    });
-    match compiled {
+    match project.model(Some(&name), &given) {
+        Ok(model) => {
+            tell(&model.warnings());
+            Ok(Some(model))
+        }
+        Err(error) => {
+            fail(&error);
+            Ok(None)
+        }
+    }
+}
+
+/// The compiled model that the arguments name, or none after its errors were shown.
+pub fn compiled(arguments: &Arguments, adjustable: Vec<String>) -> Outcome<Option<CompiledModel>> {
+    let Some(model) = model(arguments)? else { return Ok(None) };
+    match model.compile(&CompileOptions { adjustable, ..CompileOptions::default() }) {
         Ok(compiled) => Ok(Some(compiled)),
         Err(error) => {
             fail(&error);

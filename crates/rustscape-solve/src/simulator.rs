@@ -454,6 +454,12 @@ impl Simulator {
         self.symbol_named(name).map(|id| self.state.values[id.index()])
     }
 
+    /// The current value of a symbol of the compiled model, in SI units.
+    #[must_use]
+    pub fn value_at(&self, symbol: SymbolId) -> f64 {
+        self.state.values.get(symbol.index()).copied().unwrap_or(f64::NAN)
+    }
+
     /// Chooses what to record, for all variables if `names` is empty. Earlier
     /// results are dropped.
     ///

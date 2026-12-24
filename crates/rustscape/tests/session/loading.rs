@@ -2,7 +2,7 @@
 
 use rustscape::compiler::InputDerivative;
 use rustscape::session::{
-    CompileOptions, Model, Options, Project, input_derivative, method, readable,
+    CompileOptions, ExportOptions, Model, Options, Project, input_derivative, method, readable,
 };
 use rustscape::solver::Method;
 use rustscape::{ComponentBuilder, Expr, Library, Priority};
@@ -134,4 +134,32 @@ fn names_of_methods_and_derivatives_are_those_of_the_command_line() {
     assert_eq!(input_derivative("supplied").unwrap(), InputDerivative::Supplied);
     assert_eq!(input_derivative("10 s").unwrap(), InputDerivative::Filtered(10.0));
     fails(input_derivative("-1 s"), "invalid-setting", "-1 s");
+}
+
+#[test]
+fn units_have_the_declared_outputs() {
+    let text = "component gain
+  inputs
+    u = 0;
+  end
+  outputs
+    y = 0;
+  end
+  equations
+    y == 2*u;
+  end
+end
+";
+    let model = Project::from_text("gain.scape", text).model(None, &[]).unwrap();
+    assert_eq!(model.outputs(), ["y"]);
+    let here = crate::Directory::new("unit");
+    here.write(
+        "fmu.so",
+        "\u{7f}ELF\u{2}\u{1}\u{1}\0\0\0\0\0\0\0\0\0\u{3}\0>\0rustscape-fmu-runtime-format-1;",
+    );
+    let options = ExportOptions { runtimes: vec![here.0.join("fmu.so")], ..Default::default() };
+    let unit = model.export_unit(&options).unwrap();
+    assert!(unit.co_simulation && unit.model_exchange && unit.states.is_empty());
+    // Without a name, only an installed library would do.
+    fails(model.export_unit(&ExportOptions::default()), "no-runtime", "is not installed");
 }

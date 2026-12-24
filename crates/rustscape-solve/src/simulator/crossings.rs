@@ -66,7 +66,7 @@ pub(super) struct Crossings {
     list: Vec<Crossing>,
     tape: Tape,
     /// What is added to each indicator until the next event.
-    offsets: Vec<f64>,
+    pub offsets: Vec<f64>,
 }
 
 /// Finds everything in expressions that jumps, except what is marked quiet.
@@ -219,12 +219,13 @@ impl Crossings {
         }
     }
 
-    /// The next time at which a condition changes that depends only on time.
-    pub fn next_time(&self, run: &Simulator) -> f64 {
+    /// The next time at which a condition changes that depends only on time, and
+    /// a time right after it at which it has changed.
+    pub fn next_time(&self, run: &Simulator) -> (f64, f64) {
         let now = run.state.time;
         let values = &run.state.values;
         let readings = self.read(run, now, values);
-        let mut next = f64::INFINITY;
+        let mut next = (f64::INFINITY, f64::INFINITY);
         for (k, (crossing, reading)) in self.list.iter().zip(&readings).enumerate() {
             if !crossing.timed || reading.slope == 0.0 {
                 continue;
@@ -234,15 +235,16 @@ impl Crossings {
                 Kind::Whole if reading.slope > 0.0 => reading.value.floor() + 1.0 - reading.value,
                 Kind::Whole => reading.value.ceil() - 1.0 - reading.value,
             };
-            let mut time = now + distance / reading.slope;
-            if !(time.is_finite() && time >= now && time < next) {
+            let limit = now + distance / reading.slope;
+            if !(limit.is_finite() && limit >= now) {
                 continue;
             }
+            let mut time = limit;
             // Rounding can put the time just before the change.
             for step in 0..10 {
                 let there = self.read(run, time, values)[k].test;
                 if time > now && there.to_bits() != reading.test.to_bits() {
-                    next = time;
+                    next = (next.0.min(limit), if limit < next.0 { time } else { next.1 });
                     break;
                 }
                 let unit = time.next_up() - time;

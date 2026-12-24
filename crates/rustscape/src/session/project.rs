@@ -266,6 +266,10 @@ impl Model {
         &self.model
     }
 
+    pub(super) fn source(&self) -> &Source {
+        &self.source
+    }
+
     /// Prepares the model for running.
     ///
     /// Whether the equations can be solved is known only when a run starts,

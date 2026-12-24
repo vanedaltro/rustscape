@@ -375,3 +375,25 @@ fn many_notes_do_not_hide_an_error() {
     let rest: Vec<String> = found.iter().map(brief).filter(|m| m.contains("are shown")).collect();
     assert_eq!(rest, ["more-messages: only 500 of 600 warnings and notes are shown"]);
 }
+
+#[test]
+fn declared_outputs_have_names() {
+    let base = "component base\n  outputs\n    late = 0;\n  end\nend\n";
+    let text = "component top < base
+  outputs
+    y = {0, 'V'};
+  end
+  inputs
+    u = {0, 'V'};
+  end
+  equations
+    y == u;
+    late == 1;
+  end
+end
+";
+    let project = Project::new().source("base.scape", base).source("top.scape", text);
+    assert!(project.model("top", &[]).is_ok());
+    assert_eq!(project.outputs("top", &[]), ["late", "y"]);
+    assert!(project.outputs("absent", &[]).is_empty());
+}

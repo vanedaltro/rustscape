@@ -3,6 +3,7 @@
 mod api;
 mod c;
 mod declaration;
+mod fmu;
 mod header;
 mod provenance;
 mod scenario;
@@ -46,6 +47,7 @@ fn main() -> ExitCode {
         ["library", "update"] => finish("library", library("update")),
         ["c", "install", prefix] => finish("c", c::install(prefix)),
         ["c", "test"] => finish("c", c::test()),
+        ["fmu", "install", prefix] => finish("fmu", fmu::install(prefix)),
         ["header", "update"] => finish("header", header::update()),
         ["api", "release"] => finish("api", api::release().and_then(|()| header::release())),
         ["scenario", files @ ..] => finish("scenario", scenario::compare(files)),
@@ -61,6 +63,7 @@ fn main() -> ExitCode {
             eprintln!("  api release     make the present interface that of a release");
             eprintln!("  c install DIR   build and install the C and C++ interface");
             eprintln!("  c test          install it below target/c and test it with CMake");
+            eprintln!("  fmu install DIR build and install the runtime of exported FMI units");
             eprintln!("  header update   write the header of the C interface again");
             eprintln!("  library update  write the reference pages again");
             eprintln!("  scenario [FILE ...]  compare what several languages computed");

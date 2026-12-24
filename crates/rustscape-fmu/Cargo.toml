@@ -1,0 +1,25 @@
+[package]
+name = "rustscape-fmu"
+description = "Runtime library inside exported FMI units"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "rustscape_fmu"
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+rustscape-fmi.workspace = true
+
+[dev-dependencies]
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

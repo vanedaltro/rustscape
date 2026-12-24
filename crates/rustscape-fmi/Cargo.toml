@@ -1,0 +1,24 @@
+[package]
+name = "rustscape-fmi"
+description = "Exchange of models with other tools as FMI units"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Only chooses the compressor written in Rust for `zip`.
+flate2.workspace = true
+rustscape-analysis.workspace = true
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+rustscape-solve.workspace = true
+rustscape-units.workspace = true
+serde.workspace = true
+# Numbers must come back exactly.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+zip.workspace = true
+
+[lints]
+workspace = true
