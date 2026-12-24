@@ -355,6 +355,14 @@ impl Simulator {
     /// nothing else is known to have happened.
     pub(crate) fn handle_event(&mut self, level: Option<u8>) -> Outcome<()> {
         self.counts.events += 1;
+        let result = self.happen(level);
+        if let Some(shared) = &mut self.counts.shared {
+            shared.end_event();
+        }
+        result
+    }
+
+    fn happen(&mut self, level: Option<u8>) -> Outcome<()> {
         let mut slopes = self.slopes(self.state.time, &self.state.values);
         let mut level = level;
         let mut first = true;

@@ -127,6 +127,7 @@ impl CompiledModel {
             conserve_impulses,
             energy,
             memory_limit,
+            ..Options::default()
         };
         let run = computed(py, || self.0.simulate(&options))?;
         Ok(Simulation::new(run.map_err(|error| raise(py, &error))?, Owned::default()))

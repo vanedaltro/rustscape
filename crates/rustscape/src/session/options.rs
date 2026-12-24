@@ -61,6 +61,8 @@ pub struct Options {
     pub conserve_impulses: bool,
     /// Keep energy accounts.
     pub energy: bool,
+    /// Note which components the work of the run belongs to.
+    pub profile: bool,
     /// How many bytes of memory the recorded values may use before older ones
     /// move to a temporary file, from where they can only be copied. Without a
     /// limit, everything stays in memory.
@@ -82,6 +84,7 @@ impl Default for Options {
             events: false,
             conserve_impulses: false,
             energy: false,
+            profile: false,
             memory_limit: None,
         }
     }

@@ -111,6 +111,8 @@ pub(crate) struct Factors {
     uses: usize,
     /// Iterations and factorisations made so far.
     pub work: (u64, u64),
+    /// How often each unknown changed most in an iteration, if somebody asked.
+    pub blame: Option<Vec<u64>>,
     /// Moves states onto the constraints, where states are not independent.
     pub projection: Option<Constrained>,
 }
@@ -442,7 +444,10 @@ impl Plan {
             extended,
             limit_roots: limits.to_vec(),
         };
-        Ok((plan, Factors { solver, coefficient: None, uses: 0, work: (0, 0), projection }))
+        Ok((
+            plan,
+            Factors { solver, coefficient: None, uses: 0, work: (0, 0), blame: None, projection },
+        ))
     }
 
     /// Runs the equations, their derivatives and all other expressions as native
@@ -686,11 +691,17 @@ impl Plan {
                 (before, iteration, fresh) = (f64::INFINITY, 0, true);
                 continue;
             }
-            let mut size = 0.0_f64;
-            for (id, change) in self.unknowns.iter().zip(&change) {
+            let (mut size, mut worst) = (0.0_f64, 0);
+            for (k, (id, change)) in self.unknowns.iter().zip(&change).enumerate() {
                 let value = &mut values[id.index()];
                 *value -= change;
-                size = size.max(change.abs() / weights(id.index(), *value));
+                let own = change.abs() / weights(id.index(), *value);
+                if own > size {
+                    (size, worst) = (own, k);
+                }
+            }
+            if let Some(count) = factors.blame.as_mut().and_then(|blame| blame.get_mut(worst)) {
+                *count += u64::from(size > 0.0);
             }
             self.follow(values, coefficient, offsets);
             if !size.is_finite() {

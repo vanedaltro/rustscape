@@ -28,6 +28,7 @@ use crate::interrupt::poll;
 use crate::limit::Limits;
 use crate::plan::{Context, Diverged, Factors, Plan, quiet_conditions, same_held};
 use crate::point::{ModelMessage, Points};
+use crate::profile::Culprit;
 use crate::shape::{Ramp, Shapes, Slew};
 use crate::signals::{Role, Signals};
 use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
@@ -657,6 +658,7 @@ impl Simulator {
         let made = Plan::new(system, self.model.model(), parameters, runtime, read);
         let (mut plan, mut factors) = made.map_err(|error| vec![error])?;
         self.boost.plan(&mut plan, &mut factors);
+        factors.blame = self.counts.shared.as_ref().map(|_| vec![0; plan.unknowns.len()]);
         self.warn_of_bytecode();
         self.plans.push((Arc::new(plan), factors));
         for note in system.notes() {
@@ -831,8 +833,11 @@ impl Simulator {
         }
         self.state.started = false;
         self.state.totals.fill(0.0);
-        self.counts = Counts::default();
-        self.plans.iter_mut().for_each(|(_, factors)| factors.work = (0, 0));
+        self.counts.restart();
+        for (_, factors) in &mut self.plans {
+            factors.work = (0, 0);
+            factors.blame.iter_mut().for_each(|blame| blame.fill(0));
+        }
         self.state.system = None;
         self.state.mode = None;
         self.state.held.clear();
@@ -1411,14 +1416,19 @@ impl Simulator {
                             continue;
                         }
                     }
+                    let limited = length >= bound.min(self.longest(limit)) || end >= stop;
+                    let culprit = if limited || fixed {
+                        None
+                    } else {
+                        self.step_culprit(end, &values, errors.made)
+                    };
                     if let Some(shorter) = self.accept(end, values, fixed, 1e3 * smallest)? {
                         length = shorter;
                         continue;
                     }
                     self.accept_slopes(end);
                     self.plan_next(length, wished, errors, fixed);
-                    self.counts.steps += 1;
-                    return self.finish_step(start);
+                    return self.count_step(start, culprit);
                 }
                 Ok((values, errors)) => {
                     failures += 1;
@@ -1448,6 +1458,10 @@ impl Simulator {
                     diverged
                 }
             };
+            let culprit = self.culprit(problem.unknowns.first());
+            if let Some(shared) = &mut self.counts.shared {
+                shared.reject(culprit);
+            }
             if !fixed && end - start <= near.max(smallest) && self.pass_jump(end)? {
                 return Ok(self.state.time);
             }
@@ -1455,6 +1469,18 @@ impl Simulator {
                 return Err(vec![self.no_step(start, &problem)]);
             }
         }
+    }
+
+    /// Finishes an accepted step and counts it.
+    fn count_step(&mut self, start: f64, culprit: Option<Culprit>) -> Outcome<f64> {
+        self.counts.steps += 1;
+        let events = self.counts.events;
+        let end = self.finish_step(start)?;
+        let ended = self.counts.events > events;
+        if let Some(shared) = &mut self.counts.shared {
+            shared.end_step(culprit, ended);
+        }
+        Ok(end)
     }
 
     /// Goes on after a time that no step can reach, if the reason is a jump
@@ -1556,7 +1582,7 @@ impl Simulator {
     }
 
     /// The symbols that differ most from what was expected.
-    fn worst(&self, end: f64, values: &[f64]) -> Vec<SymbolId> {
+    pub(crate) fn worst(&self, end: f64, values: &[f64]) -> Vec<SymbolId> {
         let plan = self.plan(self.current());
         let count = self.state.order + 1;
         let (guess, _) = self.state.history.extrapolate(count, end);
