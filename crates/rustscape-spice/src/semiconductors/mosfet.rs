@@ -302,6 +302,10 @@ impl Device<'_, '_, '_> {
     /// Meyer's capacitances of the gate, which depend on how far the voltages are
     /// from the threshold `von` and from saturation at `vdsat`.
     fn gate(&mut self) -> Parsed<()> {
+        // Without any charge, nothing would determine how fast the voltage of a
+        // node behind a resistance changes. This is too little to notice.
+        let behind = self.has("rd")? || self.has("rs")? || self.has("rsh")?;
+        self.sheet.define("least_c", if behind { "1e-4*oxide" } else { "0" })?;
         self.sheet.defines(&[
             ("over", "on - von"),
             ("cb", "oxide*min(max(-over/phit, 0), 1)"),
@@ -310,8 +314,8 @@ impl Device<'_, '_, '_> {
             ("rest", "max(sat - ds, 0)"),
             ("cn", "full*(1 - square(rest/(sat + rest)))"),
             ("cf", "full*(1 - square(sat/(sat + rest)))"),
-            ("igs", "(if(gs >= gd, cn, cf) + cgso*we)*s*ddt(vgs)"),
-            ("igd", "(if(gs >= gd, cf, cn) + cgdo*we)*s*ddt(vgd)"),
+            ("igs", "(if(gs >= gd, cn, cf) + cgso*we + least_c)*s*ddt(vgs)"),
+            ("igd", "(if(gs >= gd, cf, cn) + cgdo*we + least_c)*s*ddt(vgd)"),
             ("igb", "(cb + cgbo*le)*s*(ddt(vgs) - ddt(vbs))"),
         ])
     }

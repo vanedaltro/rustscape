@@ -199,11 +199,11 @@ impl Device<'_, '_, '_> {
                 }
             }
             emitter.push("tf");
-            self.sheet.define("qbe", "tf*cbe*if(be > 0, spread/qb, 1)")?;
+            self.sheet.define("qbe", "tf*(cbe*if(be > 0, spread/qb, 1) + gmin*be)")?;
         }
         if self.has("tr")? {
             collector.push("tr");
-            self.sheet.define("qbc", "tr*cbc")?;
+            self.sheet.define("qbc", "tr*(cbc + gmin*bc)")?;
         }
         if self.has("cje")? {
             emitter.push("cje*area");

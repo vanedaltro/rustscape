@@ -44,12 +44,21 @@ impl Device<'_, '_, '_> {
                 ("short", "gamma*(1 - near - far)"),
             ])?;
         }
-        self.sheet.defines(&[("vth", "vbin + short*surface"), ("von", "vth")])?;
+        self.sheet.defines(&[
+            ("vth", "vbin + short*surface"),
+            ("von", "vth"),
+            // With a positive bulk, `surface` is not the root any more, and the
+            // charge at the source vanishes at another voltage than `von`.
+            ("begin", "vbin + short*sqrt(max(least, 0))"),
+        ])?;
         let weak = self.has("nfs")?;
         if weak {
             self.weak_inversion()?;
         }
-        self.sheet.defines(&[("x", "max(on, von)"), ("slow", "1")])?;
+        if weak || self.has("vmax")? {
+            self.sheet.define("begin", "von")?;
+        }
+        self.sheet.defines(&[("x", "max(on, begin)"), ("slow", "1")])?;
         if self.has("uexp")? {
             let text = "raised(min(ucrit*100*eps/(cox*max(on - von, 1e-12)), 1), uexp)";
             self.sheet.define("slow", text)?;
@@ -62,7 +71,7 @@ impl Device<'_, '_, '_> {
             ("bulk", "2/3*short*(cube(end) - cube(surface))"),
             ("channel", "beta*slow/shrink*((x - vbin - eta*vx/2)*vx - bulk)"),
         ])?;
-        let below = if weak { "exp(min((on - von)/swing, 0))" } else { "if(on > von, 1, 0)" };
+        let below = if weak { "exp(min((on - von)/swing, 0))" } else { "if(on > begin, 1, 0)" };
         self.sheet.define("channel", &format!("channel*{below}"))
     }
 
@@ -106,14 +115,23 @@ impl Device<'_, '_, '_> {
                 ("b2", "-2*(total + speed)"),
                 ("b1", "-2*ge*speed"),
                 ("b0", "2*total*(least + speed) - least*least - 4/3*ge*cube(surface)"),
-                ("r", "sqrt(max(vdsat + least, 1e-12))"),
+                // The solution lies between the source and the drain where the
+                // charge vanishes. It is positive below and negative above.
+                // With a positive bulk, `surface` is no longer the root, and the
+                // solution can lie anywhere.
+                ("low", "max(surface, 1e-6)"),
+                ("high", "max(sqrt(max(vdsat + least, 0)), low)"),
+                ("r", "if(back > 0, sqrt(max(vdsat + least, 1e-12)), low)"),
             ])?;
-            // From above, Newton's method cannot miss the solution.
-            for _ in 0..8 {
-                self.sheet.define(
-                    "r",
-                    "r - ((((r + b3)*r + b2)*r + b1)*r + b0)/(((4*r + 3*b3)*r + 2*b2)*r + b1)",
-                )?;
+            // Newton's method, but never beyond what is known already.
+            for _ in 0..10 {
+                self.sheet.defines(&[
+                    ("miss", "(((r + b3)*r + b2)*r + b1)*r + b0"),
+                    ("low", "if(miss > 0, r, low)"),
+                    ("high", "if(miss > 0, high, r)"),
+                    ("next", "r - miss/(((4*r + 3*b3)*r + 2*b2)*r + b1)"),
+                    ("r", "if(back > 0 || next >= low && next <= high, next, (low + high)/2)"),
+                ])?;
             }
             self.sheet.define("vdsat", "max(r*r - least, 0)")?;
         }
@@ -141,7 +159,7 @@ impl Device<'_, '_, '_> {
         };
         self.sheet.define("less", text)?;
         self.sheet.defines(&[
-            ("bound", if doped { "xd*sqrt(pb)" } else { "0.25e-6" }),
+            ("bound", if doped { "xd*sqrt(warmed(pb, t, tn))" } else { "0.25e-6" }),
             ("left", "le*(1 - less)"),
             // It never vanishes altogether.
             ("shrink", "if(left < bound, bound/(1 + (bound - left)/bound), left)/le"),

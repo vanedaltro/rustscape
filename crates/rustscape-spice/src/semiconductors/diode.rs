@@ -87,6 +87,15 @@ impl Device<'_, '_, '_> {
             }
             self.breakdown()?;
         }
+        if self.has("isr")? {
+            self.sheet.defines(&[
+                ("isrt", "isr*area*exp((ratio - 1)*eg/(nr*vt) + xti/nr*ln(ratio))"),
+                // Below this voltage, the current stays, as that of the junction.
+                ("vr", "max(vd, -3*vn)"),
+                ("width", "raised(square(1 - vr/vjt) + 0.005, grade/2)"),
+                ("forward", "forward + isrt*(limexp(vr/(nr*vt)) - 1)*width"),
+            ])?;
+        }
         if self.has("ikf")? {
             let text = "if(vd > 0, forward/(1 + sqrt(max(forward, 0)/(ikf*area))), forward)";
             self.sheet.define("forward", text)?;
@@ -96,17 +105,11 @@ impl Device<'_, '_, '_> {
             self.sheet.define("forward", text)?;
         }
         if self.has("jsw")? && self.has("pj")? {
-            let edge = "junction(vd, jsw*pj*exp(((ratio - 1)*eg/vt + xti*ln(ratio))/ns), ns*vt)";
-            self.sheet.define("forward", &format!("forward + {edge}"))?;
-        }
-        if self.has("isr")? {
-            self.sheet.defines(&[
-                ("isrt", "isr*area*exp((ratio - 1)*eg/(nr*vt) + xti/nr*ln(ratio))"),
-                // Below this voltage, the current stays, as that of the junction.
-                ("vr", "max(vd, -3*vn)"),
-                ("width", "raised(square(1 - vr/vjt) + 0.005, grade/2)"),
-                ("forward", "forward + isrt*(limexp(vr/(nr*vt)) - 1)*width"),
-            ])?;
+            // The edge has the emission coefficient of the area if it has none of
+            // its own. That of its temperature is `ns` all the same.
+            let edge = if self.given(&["ns"]) { "ns*vt" } else { "vn" };
+            let isat = "jsw*pj*exp(((ratio - 1)*eg/vt + xti*ln(ratio))/ns)";
+            self.sheet.define("forward", &format!("forward + junction(vd, {isat}, {edge})"))?;
         }
         self.sheet.define("id", "forward + least_g*vd")?;
         Ok("id")

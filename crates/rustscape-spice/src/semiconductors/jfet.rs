@@ -101,11 +101,11 @@ impl Device<'_, '_, '_> {
         };
         self.sheet.defines(&[
             ("vn", "n*vt"),
-            ("isat", "is*area*exp((ratio - 1)*eg/vn + xti/n*ln(ratio))"),
+            ("isat", "is*area*exp((ratio - 1)*eg/vn + xti*ln(ratio))"),
             ("vtt", threshold),
             ("slope", factor),
             ("over", "max(on - vtt, 0)"),
-            ("tail", "(1 - b)/(pb - vtt)"),
+            ("tail", "(1 - b)/(pb - vto)"),
             // Above saturation, the voltage across the channel no longer counts.
             ("vx", "min(ds, over)"),
             ("shape", "vx*(vx*(tail*vx - b) + over*(2*b + 3*tail*(over - vx)))"),
