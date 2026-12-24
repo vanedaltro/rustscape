@@ -1,0 +1,295 @@
+# Python
+
+The package `rustscape` loads or builds models, runs them, and gives the results as NumPy arrays without copying them. [What all languages share](../bindings.md) describes names, options, errors and threads; this page describes what is particular to Python.
+
+It needs CPython 3.11 or later and NumPy. One wheel for each platform serves all versions, because it uses the stable interface of Python. The build of Python without a global lock is not supported yet.
+
+The package is not published yet. Build a wheel with [maturin](https://www.maturin.rs) and install it:
+
+```sh
+maturin build --release --manifest-path crates/rustscape-python/Cargo.toml --out dist
+pip install --find-links dist rustscape
+```
+
+The examples on this page belong together, and a test runs them.
+
+## A run
+
+A project holds model files and texts. A model is compiled once and then runs any number of times:
+
+```python
+import rustscape
+
+OVEN = """component oven
+  inputs
+    heater = {0, 'W'};
+    room = {20, 'degC'};
+  end
+  parameters
+    C = {500, 'J/K'};
+    G = {2, 'W/K'};
+  end
+  variables
+    T = {value = {20, 'degC'}, priority = priority.high};
+  end
+  equations
+    C*der(T) == heater - G*(T - room);
+  end
+end
+"""
+
+project = rustscape.Project.from_text("oven.scape", OVEN)
+model = project.model(overrides={"C": "0.6 kJ/K"})
+compiled = model.compile(adjustable=["G"])
+
+simulation = compiled.simulate(stop=600, record=["T"])
+simulation.set("heater", 0.4, "kW")
+simulation.run()
+print(f"{simulation.value('T', 'degC'):.1f} degC after {simulation.time:.0f} s")
+```
+
+```text
+192.9 degC after 600 s
+```
+
+`Project("models")` loads a file or a directory instead. `simulate` takes the [shared options](../bindings.md#running) as keyword arguments. An unknown one raises `TypeError`, as for any function in Python.
+
+A simulation can stop anywhere, change its inputs and go back:
+
+```python
+simulation = compiled.simulate(stop=600)
+simulation.set("heater", 400)
+simulation.advance_to(300)
+halfway = simulation.snapshot()
+for power in [0, 800]:
+    simulation.restore(halfway)
+    simulation.set("heater", power)
+    simulation.run()
+    print(f"{power} W: {simulation.value('T', 'degC'):.1f} degC")
+```
+
+```text
+0 W: 66.5 degC
+800 W: 319.4 degC
+```
+
+## Results
+
+`results["T"]` is a NumPy array in SI units, and `results.times` the times in seconds that belong to it:
+
+```python
+results = simulation.results
+print(list(results))
+print(results["T"].max() - 273.15 < 400, results.times[-1])
+print(results["T"].flags.writeable, results["T"].flags.owndata)
+```
+
+```text
+['heater', 'room', 'T']
+True 600.0
+False False
+```
+
+The array shows the memory of the engine, so even large results cost nothing, and it cannot be written to. It keeps that memory alive: the results, the simulation and the model can go. If the simulation goes on, the array stays as it is. `results.values("T", "degC")` is a copy in another unit, which can be changed.
+
+With the option `memory_limit`, long results move to a file. Then only `values` works, also for the times: `results.values("time")`.
+
+`results.to_pandas()` gives a `DataFrame` with the time as index, and `results.save("run.parquet")` writes a file. Install `rustscape[pandas]` for the first.
+
+```python
+frame = results.to_pandas()
+print(frame.attrs["units"]["T"], frame.index.name)
+```
+
+```text
+K time
+```
+
+## Functions
+
+A Python function can supply an input. Its argument is the time in seconds:
+
+```python
+import math
+
+simulation = compiled.simulate(stop=600)
+simulation.set_input_function("heater", lambda t: 400 if t % 60 < 30 else 0, every=30)
+simulation.set_input_function(
+    "room", lambda t: 20 + math.sin(t / 100), continuous=True, unit="degC"
+)
+simulation.run()
+print(f"{simulation.value('T', 'degC'):.1f} degC")
+```
+
+```text
+101.9 degC
+```
+
+By default a function is sampled: the input keeps each value until the next sample after `every` seconds. Declare smooth functions as `continuous`. [Functions of the program](../bindings.md#functions-of-the-program) explains the difference. A sampled function is much quicker, because each call of Python takes time.
+
+If the function raises an exception, the run stops at its last good step and raises a `rustscape.Error`. The exception itself, with its traceback, is `original` and `__cause__`, so Python prints both:
+
+```python
+class SensorLost(Exception):
+    pass
+
+
+def measured(t):
+    if t > 100:
+        raise SensorLost("no signal")
+    return 400
+
+
+simulation = compiled.simulate(stop=600)
+simulation.set_input_function("heater", measured, every=50)
+try:
+    simulation.run()
+except rustscape.Error as error:
+    print(error.code, error.time, repr(error.original))
+print(simulation.time, len(simulation.results) > 0)
+```
+
+```text
+host-function-failed 150.0 SensorLost('no signal')
+150.0 True
+```
+
+A function must not use the simulation that calls it; that raises an error.
+
+## Errors
+
+Every problem in a model or a run raises `rustscape.Error`. Its text has the source lines, and its [fields](../bindings.md#errors) are for programs:
+
+```python
+try:
+    rustscape.Project.from_text("oven.scape", OVEN.replace("'W/K'", "'W'")).model()
+except rustscape.Error as error:
+    print(error.code, error.file, error.line)
+```
+
+```text
+unit-mismatch oven.scape 14
+```
+
+`error.messages` has all messages, and `project.check()` returns such a list without raising. A wrong type of an argument raises `TypeError`, as usual.
+
+## Threads and Ctrl-C
+
+The package releases the interpreter lock while it compiles, runs and analyses, so threads really work at the same time:
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+
+def final(power):
+    run = compiled.simulate(stop=600)
+    run.set("heater", power)
+    run.run()
+    return round(run.value("T", "degC"), 1)
+
+
+with ThreadPoolExecutor() as pool:
+    print(list(pool.map(final, [100, 200, 300])))
+```
+
+```text
+[63.2, 106.5, 149.7]
+```
+
+Compiled models and results can be shared. A simulation belongs to one thread at a time; a second one gets an error with the code `invalid-request`. `simulation.canceller().cancel()` stops a run from another thread, and `run()` then returns `"cancelled"` instead of `"reached"`.
+
+Ctrl-C raises `KeyboardInterrupt` within a step or about 50 ms. The simulation stands at its last step and can go on. One step, or the start of a run, cannot be interrupted.
+
+## Analyses
+
+The methods of a simulation compute operating points, linear models, sweeps, sensitivities and fits. They leave the simulation as it is. Numbers are in SI units.
+
+```python
+import numpy as np
+from rustscape import Design, Measurement, Unknown
+
+simulation = compiled.simulate(stop=600)
+simulation.set("heater", 400)
+
+rest = simulation.operating_point().simulation
+print(f"rests at {rest.value('T', 'degC'):.1f} degC")
+
+linear = rest.linearise(["heater"], ["T"])
+print("pole", linear.poles().real.round(6))
+
+design = Design.grid({"G": [1, 2, 4], "heater": [400]})
+for sample in simulation.sweep(design, ["T"]):
+    print(sample.values["G"], round(sample.outputs["T"], 2))
+
+times = np.array([100, 200, 400])
+measurement = Measurement("T", times, [349.8, 390.5, 440.4])
+fit = simulation.fit([measurement], [Unknown("G", bounds=(0.5, 10))])
+print(f"G = {fit['G']:.2f} W/K")
+```
+
+```text
+rests at 220.0 degC
+pole [-0.003333]
+1.0 546.0
+2.0 466.08
+4.0 391.32
+G = 2.00 W/K
+```
+
+`sweep_with(design, function)` calls a function with a simulation for each sample, for example to linearise each of them. `rustscape.fit` fits several simulations at once.
+
+## Building models in Python
+
+`rustscape.build` makes models without a file. A `Library` holds domains and components. Equations are written with the usual operators:
+
+```python
+from rustscape.build import Library, der, quantity
+
+library = Library()
+electrical = library.domain(
+    "electrical", across={"v": "V"}, through={"i": "A"}, reference="add a ground"
+)
+
+
+def two_pole(name):
+    part = library.component(name)
+    p, n = part.node("p", electrical), part.node("n", electrical)
+    v, i = part.variable("v", "V"), part.branch("i", "i", p, n)
+    part.equation(v, p["v"] - n["v"])
+    return part, v, i
+
+
+resistor, v, i = two_pole("resistor")
+resistor.equation(v, resistor.parameter("R", 1, "Ohm") * i)
+capacitor, v, i = two_pole("capacitor")
+capacitor.equation(i, capacitor.parameter("C", 1, "uF") * der(v))
+source, v, i = two_pole("source")
+source.equation(v, source.input("V", "V", 5))
+
+circuit = library.component("circuit")
+r = circuit.child("r", resistor.finish(), R=quantity(1, "kOhm"))
+c = circuit.child("c", capacitor.finish())
+s = circuit.child("s", source.finish())
+circuit.target(c, "v", quantity(0, "V"), priority="high")
+circuit.connect(s.node("p"), r.node("p"))
+circuit.connect(r.node("n"), c.node("p"))
+circuit.connect(c.node("n"), s.node("n"))
+circuit.connect_reference(s.node("n"))
+
+simulation = library.model(circuit.finish()).compile().simulate(stop=1e-3)
+simulation.run()
+print(f"{simulation.value('c.v'):.3f} V")
+```
+
+```text
+3.161 V
+```
+
+- A plain number has no unit in an equation. Write `quantity(5, "V")`. Defaults and initial values take the unit that stands next to them.
+- `rustscape.build` has functions such as `sin`, `sqrt`, `minimum`, `select(condition, yes, no)` and `previous`. Those of `math` do not work with expressions.
+- Conditions use `&`, `|` and `~`. `and`, `or`, `not` and `if` raise an error, because an expression has no truth value yet.
+- Events are `when(condition, [(variable, value)])` for variables from `discrete`, and `chart` adds modes with equations of their own.
+- `library.function(name, arguments, result)` declares a function that Python supplies for each run with `simulation.set_function`.
+- Mistakes name the line of your program.
+
+These components cannot contain parts of the built-in library or of files. To combine those, write the outer component as text and give it to `Project.add_text`.

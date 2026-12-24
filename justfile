@@ -6,6 +6,9 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 # `rustscape`; the names of the other crates and their binaries are the same.
 default_bin := "rustscape-cli"
 
+# The Python that tests the Python package: 3.11 or later
+python_command := env("PYTHON", if os() == "windows" { "python" } else { "python3" })
+
 # List the recipes
 default:
     @just --list --unsorted
@@ -110,6 +113,11 @@ scenario:
 [group('check')]
 scenario-compare *files:
     cargo xtask scenario {{ files }}
+
+# Build the Python package and test it in an environment of its own
+[group('bindings')]
+python *options: scenario
+    {{ python_command }} crates/rustscape-python/check.py {{ options }}
 
 # Build the documentation and open it
 [group('check')]

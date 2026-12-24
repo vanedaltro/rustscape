@@ -2,6 +2,8 @@
 
 Rust, C, C++, Python, Lua and the command line use the same engine through `rustscape::session`. This page fixes what must be the same in each of them. On one machine, the same model and options give the same numbers to the last bit; [a shared scenario](../bindings/scenario/README.md) checks this.
 
+Pages for each language: [Python](bindings/python.md).
+
 ## Four concepts
 
 | Concept | Is | Rust |
@@ -28,7 +30,7 @@ A number without a unit is in SI units: inputs, parameters, results, times and a
 
 An override is a text with a unit, as with `--set` on the command line: `R` = `4.7 kOhm`. The [command line](command-line.md) lists what it can change.
 
-Names are those of the model: `motor.i`, `u[2]`, and `der(x)` for a derivative that the equations contain.
+Names are those of the model: `motor.i`, and `der(x)` for a derivative that the equations contain. Elements of an array in a file are `u(2)`, counted from one; in a model that a program built they have a row and a column, counted from zero, such as `u[1, 0]`.
 
 ## Operations
 

@@ -1,0 +1,110 @@
+name: Python
+
+on:
+  push:
+    branches: [main]
+  # Starts the wheels for all platforms, including macOS. Nothing here publishes
+  # them: download the artifact `wheels-*` and check it first.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  wheel:
+    name: wheel (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x86_64, runner: ubuntu-24.04 }
+          - { platform: linux-aarch64, runner: ubuntu-24.04-arm }
+          - { platform: windows-x86_64, runner: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: v1.17.0
+          rust-toolchain: stable
+          manylinux: "2_28"
+          args: --release --manifest-path crates/rustscape-python/Cargo.toml --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-${{ matrix.platform }}
+          path: dist
+          if-no-files-found: error
+
+  test:
+    name: test (${{ matrix.platform }}, Python ${{ matrix.python }})
+    needs: wheel
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      # The same wheel works with the oldest and the newest supported Python.
+      matrix:
+        platform: [linux-x86_64, linux-aarch64, windows-x86_64]
+        python: ["3.11", "3.15"]
+        include:
+          - { platform: linux-x86_64, runner: ubuntu-24.04 }
+          - { platform: linux-aarch64, runner: ubuntu-24.04-arm }
+          - { platform: windows-x86_64, runner: windows-latest }
+    steps: &test
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: wheels-${{ matrix.platform }}
+          path: dist
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # Optimised like the wheel: both must give the same bits.
+      - run: cargo run --locked --release --package rustscape --example scenario -- target/scenario/rust.txt
+      - run: python crates/rustscape-python/check.py --wheels dist
+      - run: cargo xtask scenario
+
+  # macOS is tested with `just python` before each push, so its jobs start only by
+  # hand.
+  wheel-macos:
+    name: wheel (${{ matrix.platform }})
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-aarch64, runner: macos-latest }
+          - { platform: macos-x86_64, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: v1.17.0
+          rust-toolchain: stable
+          args: --release --manifest-path crates/rustscape-python/Cargo.toml --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-${{ matrix.platform }}
+          path: dist
+          if-no-files-found: error
+
+  test-macos:
+    name: test (${{ matrix.platform }}, Python ${{ matrix.python }})
+    needs: wheel-macos
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos-aarch64, macos-x86_64]
+        python: ["3.11", "3.15"]
+        include:
+          - { platform: macos-aarch64, runner: macos-latest }
+          - { platform: macos-x86_64, runner: macos-15-intel }
+    steps: *test
