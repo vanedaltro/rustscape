@@ -254,3 +254,37 @@ fn energy_accounts_and_files() {
     let missing = here.0.join("missing/run.csv");
     fails(results.save(missing, ExportUnits::Si), "unwritable", "cannot write");
 }
+
+/// The sample at the time of the snapshot is there already.
+#[test]
+fn samples_are_not_repeated_after_going_back() {
+    let options = Options { interval: Some(0.5), ..Options::until(2.0) };
+    let mut run = relax().simulate(&options).unwrap();
+    for time in [0.0, 0.7, 1.0] {
+        run.advance_to(time).unwrap();
+        let snapshot = run.snapshot();
+        for _ in 0..2 {
+            run.run().unwrap();
+            run.restore(&snapshot).unwrap();
+        }
+        run.run().unwrap();
+        let results = run.results();
+        assert_eq!(results.times().unwrap(), [0.0, 0.5, 1.0, 1.5, 2.0], "{time}");
+        assert_eq!(results.events(), []);
+        run = relax().simulate(&options).unwrap();
+    }
+}
+
+/// More samples would lie before the snapshot than a `u32` can count.
+#[test]
+fn short_intervals_can_begin_at_a_late_snapshot() {
+    let compiled = relax();
+    let mut run = compiled.simulate(&Options::until(10.0)).unwrap();
+    run.run().unwrap();
+    let options = Options { interval: Some(1e-9), ..Options::until(10.0) };
+    let mut other = compiled.simulate(&options).unwrap();
+    other.restore(&run.snapshot()).unwrap();
+    other.advance_to(10.000_000_01).unwrap();
+    let count = other.results().len();
+    assert!((10..=11).contains(&count), "{count}");
+}

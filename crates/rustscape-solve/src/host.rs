@@ -196,6 +196,11 @@ impl Given {
         self.function.as_ref().filter(|function| function.interval.is_none())
     }
 
+    /// A function that was set but not asked for its first sample yet.
+    fn unasked(&self) -> Option<&InputFunction> {
+        self.function.as_ref().filter(|own| own.interval.is_some() && self.next.is_none())
+    }
+
     /// When the next sample is due.
     fn due(&self, begin: f64, now: f64) -> f64 {
         match self.function.as_ref().and_then(|function| function.interval) {
@@ -283,6 +288,16 @@ impl Simulator {
                 self.faults.ask_number(&self.input_name(given), time, &function.value)
             }
             None => given.line(time),
+        }
+    }
+
+    /// The value of an input at the current time, also if its function was set
+    /// since the last step.
+    pub(crate) fn given_now(&self, given: &Given) -> f64 {
+        let time = self.state.time;
+        match given.unasked() {
+            Some(own) => self.faults.ask_number(&self.input_name(given), time, &own.value),
+            None => self.given_at(given, time),
         }
     }
 

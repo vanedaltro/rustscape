@@ -257,3 +257,24 @@ fn sensitivities_know_how_a_function_moves_events() {
     // The event is at sqrt(limit), so dy/dlimit = -limit / (2 sqrt(limit)).
     close(run.sensitivity("y", "limit").unwrap(), -0.25, 1e-5);
 }
+
+/// `y' = -y` from 1. A run of first order must stay one after it takes over the
+/// state of a run of higher order: each step divides by `1 + h`.
+#[test]
+fn a_restored_state_does_not_bring_its_order() {
+    let model = single(|c| {
+        let y = c.variable("y", "1")?;
+        c.initial(&y, 1.0, Priority::High)?;
+        c.equation(y.der() * second(), -y)
+    });
+    let model = common::compiled(&model);
+    let settings = |method| Settings { method, fixed_step: Some(0.125), ..Settings::default() };
+    let make = |method| Simulator::new(Arc::clone(&model), settings(method)).unwrap();
+    let mut first = make(rustscape_solve::Method::Bdf { max_order: 5 });
+    first.advance(1.0).unwrap();
+    let mut other = make(rustscape_solve::Method::BackwardEuler);
+    other.restore(&first.snapshot()).unwrap();
+    let before = other.value("y").unwrap();
+    other.advance(1.25).unwrap();
+    close(other.value("y").unwrap(), before / 1.125 / 1.125, 1e-9);
+}

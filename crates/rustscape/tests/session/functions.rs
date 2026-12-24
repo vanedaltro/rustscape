@@ -3,9 +3,11 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use rustscape::analysis::Design;
 use rustscape::compiler::InputDerivative;
 use rustscape::session::{
     CompileOptions, CompiledModel, HostFunction, InputFunction, Model, Options, Project,
+    SweepOptions,
 };
 use rustscape::{ComponentBuilder, Expr, HostError, Library, Priority};
 
@@ -129,15 +131,17 @@ fn rates_of_inputs_can_be_supplied() {
     close(run.value("y", None).unwrap(), 2.0, 1e-9);
 }
 
-/// `x' = f(t)` with a function of the program.
+/// `x' = y` and `y = f(t)` with a function of the program.
 fn growing() -> CompiledModel {
     let mut library = Library::new();
     let f = library.add_host_function("law", &["s", "1"], "1", &[None, None]).unwrap();
     let mut c = ComponentBuilder::new(&library, "Growing");
     let x = c.variable("x", "1").unwrap();
+    let y = c.variable("y", "1").unwrap();
     c.initial(&x, 0.0, Priority::High).unwrap();
     let law = Expr::call(f, vec![Expr::time(), Expr::from(3.0)]);
-    c.equation(x.der() * Expr::quantity(1.0, "s"), law).unwrap();
+    c.equation(&y, law).unwrap();
+    c.equation(x.der() * Expr::quantity(1.0, "s"), y).unwrap();
     let component = c.finish().unwrap();
     let id = library.add(component);
     let model = Model::from(library.flatten(id).unwrap());
@@ -167,4 +171,80 @@ fn equations_can_call_the_program() {
     let time = error.time().unwrap();
     assert!(time > 1.0 && time < 1.1, "{time}");
     fails(run.set_function("lore", HostFunction::new(law)), "unknown-name", "`lore`");
+}
+
+#[test]
+fn a_function_that_was_replaced_is_not_asked_again() {
+    let broken = Arc::new(AtomicBool::new(false));
+    let state = Arc::clone(&broken);
+    let sensor = move |_: f64| {
+        if state.load(Ordering::Relaxed) { Err(Disconnected { port: 7 }) } else { Ok(4.0) }
+    };
+    let mut run = relax().simulate(&precise(4.0)).unwrap();
+    run.set_input_function("u", InputFunction::new(sensor).continuous()).unwrap();
+    run.advance_to(1.0).unwrap();
+    broken.store(true, Ordering::Relaxed);
+    run.set("u", 3.0, None).unwrap();
+    close(run.value("x", None).unwrap(), 4.0 * (1.0 - (-0.5_f64).exp()), 1e-7);
+}
+
+#[test]
+fn an_input_has_the_value_of_its_new_function() {
+    let constant = |value: f64| InputFunction::new(move |_| Ok::<_, HostError>(value));
+    let mut run = relax().simulate(&precise(4.0)).unwrap();
+    run.set_input_function("u", constant(7.0)).unwrap();
+    close(run.value("u", None).unwrap(), 7.0, 0.0);
+    run.advance_to(1.0).unwrap();
+    run.set_input_function("u", constant(8.0)).unwrap();
+    close(run.value("u", None).unwrap(), 8.0, 0.0);
+}
+
+/// `y = law(t)` jumps, which the results must show as an event.
+#[test]
+fn another_function_in_the_equations_is_an_event() {
+    let law = |value: f64| HostFunction::new(move |_: &[f64]| Ok::<_, HostError>(value));
+    let mut run = growing().simulate(&precise(2.0)).unwrap();
+    run.set_function("law", law(1.0)).unwrap();
+    run.advance_to(1.0).unwrap();
+    let snapshot = run.snapshot();
+    run.set_function("law", law(5.0)).unwrap();
+    // The second time, the snapshot has values of the old function.
+    for _ in 0..2 {
+        run.run().unwrap();
+        close(run.value("x", None).unwrap(), 6.0, 1e-7);
+        let results = run.results();
+        let (before, after) = results.events()[0];
+        let times = results.times().unwrap();
+        assert_eq!([times[before], times[after]], [1.0, 1.0]);
+        let y = results.column("y").unwrap();
+        close(y[before], 1.0, 1e-9);
+        close(y[after], 5.0, 1e-9);
+        run.restore(&snapshot).unwrap();
+    }
+}
+
+/// A language whose lock cannot be released needs this.
+#[test]
+fn one_thread_calls_functions_only_from_its_caller() {
+    let own = std::thread::current().id();
+    let elsewhere = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&elsewhere);
+    let function = move |_: f64| {
+        count.fetch_add(usize::from(std::thread::current().id() != own), Ordering::Relaxed);
+        Ok::<_, HostError>(4.0)
+    };
+    let mut run = relax().simulate(&Options::until(1.0)).unwrap();
+    run.set_input_function("u", InputFunction::new(function)).unwrap();
+    let design = Design::grid(&[("tau", &[1.0, 2.0, 3.0])]);
+    for (threads, is_elsewhere) in [(1, false), (3, true)] {
+        // Samples wait for each other, so that three threads take part.
+        let barrier = std::sync::Barrier::new(threads);
+        let options = SweepOptions { threads, ..SweepOptions::default() };
+        let samples = run.sweep_with(&design, &options, |run| {
+            barrier.wait();
+            run.run()
+        });
+        assert!(samples.unwrap().iter().all(|sample| sample.done().is_some()));
+        assert_eq!(elsewhere.load(Ordering::Relaxed) > 0, is_elsewhere, "{threads}");
+    }
 }

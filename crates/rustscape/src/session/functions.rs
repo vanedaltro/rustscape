@@ -25,6 +25,10 @@ impl HostFunction {
     ) -> Self {
         Self(Arc::new(move |arguments| function(arguments).map_err(Into::into)))
     }
+
+    pub(super) fn is_same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl fmt::Debug for HostFunction {

@@ -144,8 +144,8 @@ pub(crate) struct State {
     pub growing: bool,
     /// Length of the next step, if known.
     pub step: Option<f64>,
-    /// Number of samples recorded at regular intervals.
-    pub samples: u32,
+    /// Number of samples recorded at regular intervals, a whole number.
+    pub samples: f64,
     /// Events in immediate succession.
     pub crowded: usize,
     /// Which checks of the model are violated.
@@ -177,6 +177,8 @@ pub struct Snapshot {
     past: Vec<Buffer>,
     /// The results this belongs to, with their numbers of rows and changes.
     recording: (Arc<()>, usize, usize),
+    /// The series of regular samples this belongs to.
+    series: Arc<()>,
     /// What sensitivities were followed.
     followed: Vec<String>,
 }
@@ -217,6 +219,9 @@ pub struct Simulator {
     trial_slopes: Vec<Vec<f64>>,
     /// Differs between results that have nothing in common.
     recording: Arc<()>,
+    /// Differs between series of regular samples. Unlike `recording`, it stays
+    /// when somebody takes the results away.
+    series: Arc<()>,
 }
 
 /// Times that differ by less than this, relative to their size, are the same.
@@ -272,7 +277,7 @@ impl Simulator {
             hold: 0,
             growing: true,
             step: None,
-            samples: 0,
+            samples: 0.0,
             crowded: 0,
             violated: Vec::new(),
             failed: Vec::new(),
@@ -312,6 +317,7 @@ impl Simulator {
             variations: Vec::new(),
             trial_slopes: Vec::new(),
             recording: Arc::new(()),
+            series: Arc::new(()),
             model,
         };
         let targets = simulator.targets();
@@ -330,10 +336,13 @@ impl Simulator {
         &self.model
     }
 
-    /// Supplies the host functions of the model.
+    /// Supplies the host functions of the model. During a run, others apply from
+    /// the current time on. Snapshots do not contain them.
     pub fn set_host_functions(&mut self, host: HostFunctions) {
         let names = self.model.model().hosts.iter().map(|host| host.name.clone()).collect();
         self.host = Some(Caller::new(host, names, Arc::clone(&self.faults)));
+        // Whatever depends on them can jump.
+        self.state.disturbed |= self.state.started;
     }
 
     /// Changes an adjustable parameter, in SI units.
@@ -425,12 +434,14 @@ impl Simulator {
         let titles = self.columns.iter().map(|k| self.model.name(self.model.symbol_at(*k)));
         self.trace = Trace::new(titles.collect());
         self.recording = Arc::new(());
+        self.series = Arc::new(());
         self.sampling = sampling;
         if let Some(interval) = sampling.interval() {
             // The next multiple of the interval from here on.
-            let mut samples = 0;
-            while self.state.begin + f64::from(samples) * interval < self.state.time {
-                samples += 1;
+            let (begin, now) = (self.state.begin, self.state.time);
+            let mut samples = ((now - begin) / interval).floor().max(0.0);
+            if begin + samples * interval < now {
+                samples += 1.0;
             }
             self.state.samples = samples;
         }
@@ -466,6 +477,7 @@ impl Simulator {
             state: self.state.clone(),
             past,
             recording,
+            series: Arc::clone(&self.series),
             followed: self.followed(),
         }
     }
@@ -496,6 +508,11 @@ impl Simulator {
         self.state = snapshot.state.clone();
         self.delays.buffers.clone_from(&snapshot.past);
         self.recent.clear();
+        if self.state.order > self.max_order() {
+            // The other run used a method of higher order.
+            self.state.order = self.max_order();
+            self.state.at_order = 0;
+        }
         let now = self.state.time;
         let mut rows = self.trace.times.iter().take_while(|time| **time <= now).count();
         let mut changes = self.trace.changes.iter().take_while(|c| c.time <= now).count();
@@ -506,14 +523,15 @@ impl Simulator {
         }
         self.trace.truncate(rows, changes);
         self.state.totals.resize(totals, 0.0);
-        if self.sampling.interval().is_some() {
+        // In its own series, the snapshot knows which samples were taken.
+        if self.sampling.interval().is_some() && !Arc::ptr_eq(&self.series, &snapshot.series) {
             let sampling = self.sampling;
             let recording = Arc::clone(&self.recording);
             let trace = std::mem::replace(&mut self.trace, Trace::new(Vec::new()));
             self.record(&[], sampling)?;
             // The sample at the current time may have been taken already.
             if trace.times.last() == Some(&self.state.time) {
-                self.state.samples += 1;
+                self.state.samples += 1.0;
             }
             self.trace = trace;
             self.recording = recording;
@@ -798,11 +816,12 @@ impl Simulator {
         self.check_start()?;
         self.state.started = true;
         self.state.disturbed = false;
-        self.state.samples = 0;
+        self.state.samples = 0.0;
         self.state.crowded = 0;
         self.restart();
         self.trace = Trace::new(std::mem::take(&mut self.trace.names));
         self.recording = Arc::new(());
+        self.series = Arc::new(());
         self.record_first_modes();
         match self.sampling {
             Sampling::Steps => self.record_row(),
@@ -964,13 +983,13 @@ impl Simulator {
     fn record_samples(&mut self) {
         let Some(interval) = self.sampling.interval() else { return };
         loop {
-            let time = self.state.begin + f64::from(self.state.samples) * interval;
+            let time = self.state.begin + self.state.samples * interval;
             if time > self.state.time {
                 break;
             }
             let values = self.interpolate(time);
             self.trace.push(time, self.columns.iter().map(|k| values[*k]));
-            self.state.samples += 1;
+            self.state.samples += 1.0;
         }
     }
 

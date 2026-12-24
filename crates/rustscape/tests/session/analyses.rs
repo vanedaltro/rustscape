@@ -140,3 +140,30 @@ fn slopes_and_fits() {
     let error = other.fit(&measured(5.0), &unknowns, &options).unwrap_err();
     assert_eq!(**error.original::<Arc<u8>>().unwrap(), 5);
 }
+
+/// A value that an analysis chose takes the place of a function, also for
+/// analyses that begin from its runs.
+#[test]
+fn chosen_inputs_replace_functions_in_nested_analyses() {
+    let function = InputFunction::new(|_| Ok::<_, HostError>(7.0)).continuous();
+    let mut run = relax().simulate(&precise(1.0)).unwrap();
+    run.set_input_function("u", function).unwrap();
+    let rest = |run: &rustscape::session::Simulation| {
+        run.operating_point().and_then(|point| point.simulation.value("x", None))
+    };
+    close(rest(&run).unwrap(), 7.0, 1e-9);
+
+    let design = Design::grid(&[("u", &[1.0, 2.0])]);
+    let samples = run.sweep_with(&design, &SweepOptions::default(), |run| rest(run)).unwrap();
+    close(*samples[0].done().unwrap(), 1.0, 1e-9);
+    close(*samples[1].done().unwrap(), 2.0, 1e-9);
+
+    let point = run.trim(&Trim::default().fix("x", 1.5).free("u")).unwrap();
+    close(rest(&point.simulation).unwrap(), 1.5, 1e-9);
+
+    // Measurements that belong to an input of 3 V.
+    let points = [0.5, 1.0_f64].map(|time| (time, 3.0 * (1.0 - (-time / 2.0).exp())));
+    let measured = [Measurement::new("x", points.to_vec())];
+    let found = run.fit(&measured, &[Unknown::new("u")], &FitOptions::default()).unwrap();
+    close(found.parameters[0].value, 3.0, 1e-6);
+}

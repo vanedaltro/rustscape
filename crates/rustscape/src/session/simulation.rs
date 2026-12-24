@@ -50,9 +50,26 @@ pub(super) struct Supplied {
 pub struct Snapshot {
     model: CompiledModel,
     state: State,
-    inputs: BTreeMap<String, InputFunction>,
+    supplied: Supplied,
     branch: Arc<()>,
     mark: Mark,
+}
+
+impl Supplied {
+    /// Forgets the functions of inputs that have a value instead.
+    pub(super) fn release<'a>(&mut self, names: impl IntoIterator<Item = &'a str>) {
+        for name in names {
+            self.inputs.remove(name);
+        }
+    }
+
+    fn has_functions_of(&self, other: &Self) -> bool {
+        let same = |((name, own), (other, function)): ((&String, &HostFunction), _)| {
+            name == other && HostFunction::is_same(own, function)
+        };
+        self.functions.len() == other.functions.len()
+            && self.functions.iter().zip(&other.functions).all(same)
+    }
 }
 
 /// Which snapshots the present results still begin with. Each time a snapshot
@@ -164,7 +181,9 @@ impl Simulation {
     /// Fails if there is no such name, the unit does not fit, or the value is
     /// not finite.
     pub fn set(&mut self, name: &str, value: f64, unit: Option<&str>) -> Outcome<()> {
-        if self.run.input(name).is_some() || self.run.parameter(name).is_none() {
+        // Asking for the present value would call the function of the input.
+        let is_input = self.model.inner().runtime().inputs.contains_key(name);
+        if is_input || self.run.parameter(name).is_none() {
             return self.set_ramp(name, value, 0.0, unit);
         }
         let own = self.model.known_unit(name)?;
@@ -237,7 +256,8 @@ impl Simulation {
         Ok(())
     }
 
-    /// Supplies a function that the equations of the model call.
+    /// Supplies a function that the equations of the model call. During a run
+    /// it applies from the present time on.
     ///
     /// # Errors
     ///
@@ -345,7 +365,8 @@ impl Simulation {
 
     /// The present value of a variable, input or adjustable parameter, in a unit
     /// or in SI units without one. Derivatives that the model uses are called
-    /// `der(x)`.
+    /// `der(x)`. After an input, a parameter or a function was changed, variables
+    /// keep their values until the run advances.
     ///
     /// # Errors
     ///
@@ -394,7 +415,7 @@ impl Simulation {
         Snapshot {
             model: self.model.clone(),
             state: self.run.snapshot(),
-            inputs: self.supplied.inputs.clone(),
+            supplied: self.supplied.clone(),
             branch: Arc::clone(&self.lineage.present),
             mark: self.results.mark(),
         }
@@ -403,6 +424,10 @@ impl Simulation {
     /// Returns to a saved state, with the inputs, parameters and input functions
     /// of that time. The snapshot can be one of another simulation of the same
     /// compiled model.
+    ///
+    /// Functions that the equations call stay those of this simulation. If the
+    /// other simulation kept no energy accounts, those of this one begin at the
+    /// snapshot.
     ///
     /// Results that were recorded since then are dropped. All are dropped if
     /// they do not lead to the snapshot, because it belongs to another
@@ -416,7 +441,9 @@ impl Simulation {
             let text = "this snapshot belongs to another compiled model";
             return Err(Diagnostic::error("wrong-snapshot", text).into());
         }
-        let result = self.run.restore(&snapshot.state).and_then(|()| {
+        self.run.restore(&snapshot.state).map_err(|errors| self.explain(errors))?;
+        self.supplied.inputs.clone_from(&snapshot.supplied.inputs);
+        let result = (|| {
             if self.lineage.contains(&snapshot.branch, &snapshot.mark) {
                 exclusive(&mut self.results)?.rewind(&snapshot.mark).map_err(one)?;
                 self.lineage.divide(&snapshot.mark);
@@ -425,9 +452,15 @@ impl Simulation {
                 self.lineage = Lineage { earlier: Vec::new(), present: Arc::new(()) };
             }
             Ok(())
-        });
-        self.supplied.inputs.clone_from(&snapshot.inputs);
-        result.map_err(|errors| self.explain(errors))
+        })();
+        result.map_err(|errors: Vec<Diagnostic>| self.explain(errors))?;
+        if !self.supplied.has_functions_of(&snapshot.supplied)
+            && let Ok(Some(functions)) = self.host_functions()
+        {
+            // The values of the snapshot come from other functions.
+            self.run.set_host_functions(functions);
+        }
+        Ok(())
     }
 
     // --- What was found

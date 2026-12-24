@@ -245,6 +245,6 @@ fn attempt<T>(
         _ if options.stop.is_stopped() => Completion::Cancelled,
         Ok(Ok(result)) => Completion::Done(result),
         Ok(Err(reasons)) => Completion::Failed(reasons),
-        Err(_) => Completion::Failed(vec![error("the measurement of this sample panicked")]),
+        Err(_) => Completion::Failed(vec![error("a function of the program panicked")]),
     }
 }

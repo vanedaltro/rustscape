@@ -60,7 +60,7 @@ impl Simulator {
     pub fn input(&self, name: &str) -> Option<f64> {
         let symbol = self.model.runtime().inputs.get(name)?.index();
         let given = self.state.inputs.iter().find(|given| given.is(symbol))?;
-        Some(self.given_at(given, self.state.time))
+        Some(self.given_now(given))
     }
 
     /// The position of a variable, input or derivative that the model uses

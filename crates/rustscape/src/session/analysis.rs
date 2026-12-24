@@ -429,6 +429,7 @@ impl Simulation {
         let mut copy = self.copy().map_err(|errors| self.explain(errors))?;
         let found = copy.run.trim(request).and_then(|()| copy.keep_recorded());
         found.map_err(|errors| copy.explain(errors))?;
+        copy.supplied.release(request.free.iter().map(|own| own.name.as_str()));
         copy.into_point()
     }
 
@@ -534,7 +535,8 @@ impl Simulation {
             progress: options.progress.clone(),
             stop: options.stop.clone(),
         };
-        let (model, supplied) = (self.model().clone(), self.supplied.clone());
+        let (model, mut supplied) = (self.model().clone(), self.supplied.clone());
+        supplied.release(design.names().iter().map(String::as_str));
         let samples = analysis::sweep_owned(&experiment, design, &own, |run| {
             let made = Simulation::around(model.clone(), pattern.clone(), run);
             Ok(made

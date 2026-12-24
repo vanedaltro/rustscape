@@ -57,7 +57,7 @@ Names are those of the model: `motor.i`, `u[2]`, and `der(x)` for a derivative t
 
 Results never change once they were given out. If the simulation goes on, it continues with a list of its own. The memory of a column is valid as long as the results that it came from.
 
-After `restore`, results that were recorded later are dropped. If the snapshot belongs to another simulation or to a branch that was left, the results begin anew at the snapshot.
+After `restore`, results that were recorded later are dropped. If the snapshot belongs to another simulation or to a branch that was left, the results begin anew at the snapshot. Functions in equations are not part of a snapshot; those of the simulation stay.
 
 ## Options
 
@@ -99,6 +99,8 @@ A binding refuses an option that it does not know, and names it.
 | Arguments | The time in seconds | As the model declares, in SI units |
 | Result | The value, in SI units or in a unit that is named | In SI units |
 | Choices | `every` (seconds between samples), `continuous`, `rate`, `unit` | none |
+
+Setting an input, or choosing its values in `sweep`, `trim` or `fit`, takes the place of its function. A function that is set during a run applies from the present time on, as an event.
 
 An input function is **sampled** by default: it is called at the start and at multiples of `every`, which is `stop`/100 if it is not given, and the input keeps each value until the next sample. The solver treats each sample as an event. A function that is declared **continuous** is called whenever the solver needs a value, also for times that it then rejects. This is more exact for smooth functions and wrong for noisy ones.
 
@@ -150,3 +152,4 @@ A sample of a sweep that fails has its own error, with the original one of a fun
 - The canceller can be used from any thread at any time. A run ends after its current step, says so with `cancelled` instead of an error, and can go on. If nothing is running, the next advance stops at once.
 - `sweep` calls functions of the program and `progress` from its own threads. Functions can be called at the same time, `progress` only by one thread at a time.
 - Bindings release a global lock of their language while they compute, and take it for each call of a function.
+- With one thread, `sweep` calls functions and `progress` only from the thread of its caller, as all other operations do. A language whose lock cannot be released during a call, such as Lua, must use one thread as soon as a function or `progress` belongs to it; with more, they would wait for the lock forever.
