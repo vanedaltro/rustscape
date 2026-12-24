@@ -1,0 +1,23 @@
+[package]
+name = "rustscape-pkg"
+description = "Packages of models with versions, checksums and a lock file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+flate2.workspace = true
+rustscape-ir.workspace = true
+semver.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tar.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
