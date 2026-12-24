@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use rustscape_conformance::clauses;
+use rustscape_conformance::clauses::{self, Shown};
+use rustscape_conformance::digital;
 use rustscape_conformance::engine::{RustModels, TextModels, VerilogModels};
 use rustscape_conformance::report::{Report, describe};
 use rustscape_conformance::suite::{Runner, load_cases, load_features, run_cases};
@@ -41,11 +42,18 @@ fn complain(problems: &[String]) -> ExitCode {
     ExitCode::from(2)
 }
 
-/// Writes the coverage of the Verilog-AMS manual into the documentation.
+/// Writes the coverage of a language into its page of the documentation:
+/// `verilog-a.md` or `verilog.md`.
 fn write_table(suite: &Path, page: &Path) -> Result<(), Vec<String>> {
-    let features = load_features(&suite.join("features.toml")).map_err(|e| vec![e])?;
-    let cases = load_cases(&suite.join("cases"), &features)?;
-    let clauses = clauses::load(&suite.join("verilog-a.toml")).map_err(|e| vec![e])?;
+    let digital = page.file_stem().is_some_and(|name| name == "verilog");
+    let cases: Vec<Shown> = if digital {
+        digital::load(&suite.join("digital"))?.iter().map(Shown::from).collect()
+    } else {
+        let features = load_features(&suite.join("features.toml")).map_err(|e| vec![e])?;
+        load_cases(&suite.join("cases"), &features)?.iter().map(Shown::from).collect()
+    };
+    let list = if digital { "verilog.toml" } else { "verilog-a.toml" };
+    let clauses = clauses::load(&suite.join(list)).map_err(|e| vec![e])?;
     let context = |e: &dyn std::fmt::Display| vec![format!("{}: {e}", page.display())];
     let text = std::fs::read_to_string(page).map_err(|e| context(&e))?;
     let new = clauses::placed(&text, &clauses::table(&clauses, &cases));

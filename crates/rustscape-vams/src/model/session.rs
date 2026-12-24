@@ -177,7 +177,8 @@ impl<'t> Session<'t> {
     }
 
     pub fn warning(&self, place: Place, code: &'static str, message: &str, help: &str) {
-        self.push(self.at(Diagnostic::warning(code, message), place, "").help(help));
+        let warning = self.at(Diagnostic::warning(code, message), place, "");
+        self.push(if help.is_empty() { warning } else { warning.help(help) });
     }
 
     /// Reports something that only the digital part of the language has.

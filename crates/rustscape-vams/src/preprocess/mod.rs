@@ -158,6 +158,11 @@ fn edition(name: &str) -> Edition {
     if is_digital(name) { Edition::Verilog2005 } else { Edition::Ams2023 }
 }
 
+/// Whether any edition reserves a word.
+pub(crate) fn is_reserved(word: &str) -> bool {
+    is_keyword(word, Edition::Ams2023)
+}
+
 /// Runs the preprocessor. It always succeeds; mistakes are in the reports.
 pub(crate) fn preprocess(input: &Input) -> Preprocessed {
     let mut preprocessor = Preprocessor {

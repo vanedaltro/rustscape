@@ -148,3 +148,25 @@ tools = [
 | unverified | no case has run, or the cases only show rules of our own |
 
 Features are listed in `features.toml`. With `refused = true`, a feature is not planned, and its passing cases prove that an error says so.
+
+## Digital Verilog
+
+Each program in `digital/` is a case for the event engine. Its comments say what the standard gives for it:
+
+```verilog
+// clauses: 9.2.2, 11.3
+module t; reg a = 0; initial begin a <= #5 1; #6 $display("%b", a); end endmodule
+//= 1
+//@ t.a 0=0 5=1
+```
+
+| Comment | Says |
+|---|---|
+| `// clauses:` | The clauses of IEEE Std 1364-2005 that the program shows |
+| `// own rule:` | The standard leaves the result open, and this is what rustscape does |
+| `//=` | A line that the program displays |
+| `//@ path time=value` | All values of a net or variable, with their times in ticks |
+| `//@ dump` | Only what the program itself records counts for these values |
+| `//! code line` | The error that the program gives; for `unsupported`, it must name one of the clauses |
+
+Work the expected values out by hand from the rules. `verilog.toml` lists the clauses, and `just coverage` writes the table in `docs/language/verilog.md`.

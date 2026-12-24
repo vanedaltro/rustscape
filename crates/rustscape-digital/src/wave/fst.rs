@@ -92,7 +92,8 @@ impl Header {
                     ScopeKind::Fork => FstScopeType::Fork,
                     ScopeKind::Generate => FstScopeType::Generate,
                 };
-                self.writer.scope(shortened(&scope.name), shortened(&scope.definition), kind)
+                let name = vcd::name(&scope.name);
+                self.writer.scope(shortened(&name), shortened(&scope.definition), kind)
             }
             Step::Leave => self.writer.up_scope(),
             Step::Item(item, wave, new) => {

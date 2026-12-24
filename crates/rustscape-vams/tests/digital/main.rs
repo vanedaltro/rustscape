@@ -10,3 +10,4 @@ mod expressions;
 mod gates;
 mod procedures;
 mod refused;
+mod waves;

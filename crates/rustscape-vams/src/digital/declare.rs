@@ -432,7 +432,7 @@ impl<'t> Elaborator<'_, 't> {
                     self.session.digital(node.place(), "`aliasparam`");
                 }
                 Kind::SpecParameter => {
-                    self.refuse(node.place(), "`specparam`", "14.2");
+                    self.refuse(node.place(), "`specparam`", "4.10.3");
                 }
                 Kind::Defparam => self
                     .defparams

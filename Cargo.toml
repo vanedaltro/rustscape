@@ -16,6 +16,7 @@ arrow-array = { version = "60", default-features = false }
 arrow-ipc = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 csv = "1.4"
+fst-reader = "0.17.1"
 fst-writer = "0.3.2"
 parquet = { version = "60", default-features = false, features = ["arrow"] }
 proptest = { version = "1", default-features = false, features = ["std"] }

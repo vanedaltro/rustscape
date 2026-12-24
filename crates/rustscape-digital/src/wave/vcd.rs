@@ -41,7 +41,7 @@ fn code(mut number: u32) -> String {
 }
 
 /// A name with a backslash if it could not be read otherwise.
-fn name(own: &str) -> String {
+pub(super) fn name(own: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "_$[]".contains(c);
     if own.chars().all(plain) { own.to_owned() } else { format!("\\{own}") }
 }

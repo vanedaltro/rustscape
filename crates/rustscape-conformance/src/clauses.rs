@@ -1,4 +1,4 @@
-//! The coverage of the Verilog-AMS manual, clause by clause.
+//! The coverage of the standards for Verilog, clause by clause.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -15,7 +15,7 @@ const MARKS: [&str; 2] = ["<!-- coverage: begin -->\n", "<!-- coverage: end -->\
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Coverage {
-    /// All of it that belongs to analog models.
+    /// All of it that belongs to this part of the language.
     Supported,
     /// All but what the note says, which gives an error.
     Partly,
@@ -27,7 +27,7 @@ pub enum Coverage {
     Nothing,
 }
 
-/// A clause of the manual.
+/// A clause of a standard.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Clause {
@@ -64,23 +64,45 @@ pub fn load(path: &Path) -> Result<Vec<Clause>, String> {
     }
 }
 
+/// What a case shows about clauses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    /// The name of the case.
+    pub name: String,
+    /// The clauses.
+    pub clauses: Vec<String>,
+    /// Whether the rule is that of rustscape and not of the standard.
+    pub own_rule: bool,
+    /// Whether the program is refused before it runs.
+    pub refused: bool,
+}
+
+impl From<&Case> for Shown {
+    fn from(case: &Case) -> Self {
+        Self {
+            name: case.name.clone(),
+            clauses: case.manifest.clauses.clone(),
+            own_rule: case.manifest.own_rule.is_some(),
+            refused: matches!(case.manifest.reference, Reference::Error { time: None, .. }),
+        }
+    }
+}
+
 /// The cases for a clause: those that work, and those that are refused before
 /// they run.
-fn evidence(clause: &Clause, cases: &[Case]) -> (usize, usize) {
-    let own = cases.iter().filter(|case| case.manifest.clauses.contains(&clause.number));
-    let own = own.filter(|case| case.manifest.own_rule.is_none());
-    let (refused, works): (Vec<_>, Vec<_>) = own
-        .partition(|case| matches!(case.manifest.reference, Reference::Error { time: None, .. }));
+fn evidence(clause: &Clause, cases: &[Shown]) -> (usize, usize) {
+    let own = cases.iter().filter(|case| case.clauses.contains(&clause.number) && !case.own_rule);
+    let (refused, works): (Vec<_>, Vec<_>) = own.partition(|case| case.refused);
     (works.len(), refused.len())
 }
 
 /// Every claim that no case shows, and every case for an unknown clause.
 #[must_use]
-pub fn problems(clauses: &[Clause], cases: &[Case]) -> Vec<String> {
+pub fn problems(clauses: &[Clause], cases: &[Shown]) -> Vec<String> {
     let known: BTreeSet<&str> = clauses.iter().map(|clause| clause.number.as_str()).collect();
     let mut problems = Vec::new();
     for case in cases {
-        for number in &case.manifest.clauses {
+        for number in &case.clauses {
             if !known.contains(number.as_str()) {
                 problems.push(format!("{}: unknown clause {number}", case.name));
             }
@@ -114,7 +136,7 @@ pub fn problems(clauses: &[Clause], cases: &[Case]) -> Vec<String> {
 
 /// The table for the documentation.
 #[must_use]
-pub fn table(clauses: &[Clause], cases: &[Case]) -> String {
+pub fn table(clauses: &[Clause], cases: &[Shown]) -> String {
     let mut out = "| Clause | About | Status | Cases | Notes |\n|---|---|---|---|---|\n".to_owned();
     for clause in clauses {
         let status = match clause.coverage {
@@ -153,7 +175,7 @@ mod tests {
         Clause { number, title, coverage, note }
     }
 
-    fn case(number: &str, refused: bool, own: bool) -> Case {
+    fn case(number: &str, refused: bool, own: bool) -> Shown {
         let own = if own { "own_rule = \"ours\"\n" } else { "" };
         let end = if refused {
             "[[messages]]\nseverity = \"error\"\ncode = \"x\"\n[reference]\nkind = \"error\"\n\
@@ -168,13 +190,14 @@ mod tests {
              clauses = [\"{number}\"]\n{own}{end}"
         );
         let manifest = Manifest::parse(&text).unwrap();
-        Case { name: "case".to_owned(), directory: std::path::PathBuf::new(), manifest }
+        let (name, directory) = ("case".to_owned(), std::path::PathBuf::new());
+        Shown::from(&Case { name, directory, manifest })
     }
 
     #[test]
     fn claims_need_cases() {
         let (works, refused) = (case("4.5", false, false), case("4.5", true, false));
-        let count = |coverage, cases: &[Case]| problems(&[clause(coverage)], cases).len();
+        let count = |coverage, cases: &[Shown]| problems(&[clause(coverage)], cases).len();
         let one = std::slice::from_ref;
         assert_eq!(count(Coverage::Supported, one(&works)), 0);
         assert_eq!(count(Coverage::Supported, one(&refused)), 1);
