@@ -602,7 +602,8 @@ impl Simulator {
             return Ok(index);
         }
         let parameters = self.state.parameters.len();
-        let made = Plan::new(system, self.model.model(), parameters, self.model.runtime());
+        let (runtime, read) = (self.model.runtime(), &self.signals.read);
+        let made = Plan::new(system, self.model.model(), parameters, runtime, read);
         let (plan, factors) = made.map_err(|error| vec![error])?;
         self.plans.push((Arc::new(plan), factors));
         for note in system.notes() {

@@ -100,6 +100,30 @@ fn a_condition_that_stays_true_causes_one_event() {
     assert_eq!(changes[0].1, 1.0);
 }
 
+/// A value that jumps at the moment of an event is read as it was before,
+/// whether or not something besides the event needs it.
+#[test]
+fn an_event_reads_values_from_before_a_jump_at_the_same_moment() {
+    for needed in [false, true] {
+        let model = single(|c| {
+            let late = || Expr::time().combine(BinaryOp::GreaterEqual, seconds(0.5));
+            let level = c.variable("level", "1")?;
+            let further = c.variable("further", "1")?;
+            let x = c.variable("x", "s")?;
+            c.equation(&level, late().select(1.0, 5.0))?;
+            c.equation(&further, Expr::from(&level) * 10.0)?;
+            c.initial(&x, seconds(0.0), Priority::High)?;
+            c.equation(x.der(), if needed { Expr::from(&level) } else { Expr::from(1.0) })?;
+            let (a, b) = (c.discrete("a", "1", 0.0)?, c.discrete("b", "1", 0.0)?);
+            c.when(late(), &[(&a, level), (&b, further)])
+        });
+        let run = run(&model, 1.0);
+        for (name, wanted) in [("a", 5.0), ("b", 50.0), ("level", 1.0)] {
+            assert_eq!(run.value(name), Some(wanted), "{name}, {needed}");
+        }
+    }
+}
+
 #[test]
 fn events_are_located_although_their_condition_is_quiet() {
     for outside in [true, false] {

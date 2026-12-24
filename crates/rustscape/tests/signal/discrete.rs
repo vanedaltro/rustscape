@@ -27,6 +27,24 @@ fn samples_are_held() {
     follows(&[WAVE, later], &["s.y, b.u"], "b.y", &[0.0, 0.24, 0.26, 0.36, 0.64], wanted);
 }
 
+/// A signal that jumps exactly at an instant is read as it was before, whether
+/// it rises or falls and whether its source has events of its own.
+#[test]
+fn a_jump_at_an_instant_is_sampled_one_period_later() {
+    let pulses = "s = pulse_train(t_width = {0.3, 's'}, t_period = {0.6, 's'})";
+    let block = "b = sample_and_hold(T = {0.3, 's'})";
+    let times = [0.15, 0.45, 0.75, 1.05, 1.35, 1.65, 1.95, 2.25];
+    for parts in [[pulses, block], [block, pulses]] {
+        let found = course(&parts, &["s.y, b.u"], "b.y", &times);
+        assert_eq!(found, [1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0]);
+    }
+    for (step, before, after) in [("before = 0", 0.0, 1.0), ("before = 3", 3.0, 1.0)] {
+        let step = format!("s = step(t_step = {{0.6, 's'}}, {step})");
+        let found = course(&[&step, block], &["s.y, b.u"], "b.y", &[0.45, 0.75, 1.05]);
+        assert_eq!(found, [before, before, after]);
+    }
+}
+
 #[test]
 fn a_signal_can_order_a_sample() {
     let parts = [

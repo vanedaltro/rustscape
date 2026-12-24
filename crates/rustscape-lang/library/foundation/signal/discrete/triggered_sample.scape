@@ -3,8 +3,8 @@ component triggered_sample
 % Reads a signal whenever the signal c becomes greater than 0.5, and keeps the
 % value in between.
 %
-% Assumptions: the block reads the value that the signal has just before the
-% moment.
+% Assumptions: the block reads the value that the signal has at the moment. If
+% the signal jumps together with c, this is the value after the jump.
 % Equations: y = u at the latest moment at which c became true
 
   parameters

@@ -1,10 +1,11 @@
 //! Conditions of the whole model that a run watches.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use rustscape_compile::{CompiledModel, Runtime};
-use rustscape_ir::{ExprId, Trigger};
+use rustscape_ir::{ExprId, Graph, Trigger};
 
+use crate::constrained::symbols_in;
 use crate::integrate::as_float;
 use crate::plan::conditions;
 use crate::tape::Tape;
@@ -42,6 +43,8 @@ pub(crate) struct Signals {
     pub charts: Vec<usize>,
     /// Position of the condition that resets an integral, and the integral.
     pub resets: Vec<(usize, usize)>,
+    /// Symbols that triggers and assignments read.
+    pub read: BTreeSet<usize>,
 }
 
 /// The conditions of a trigger in the order of its operands.
@@ -72,6 +75,20 @@ pub(crate) fn operands(runtime: &Runtime) -> Vec<ExprId> {
     operands.extend(runtime.ramps.iter().flat_map(|r| [r.input, r.delay, r.rise, r.fall]));
     operands.extend(runtime.slews.iter().flat_map(|s| [s.input, s.rise, s.fall]));
     operands
+}
+
+/// The symbols that triggers and assignments read.
+fn read_by_events(graph: &Graph, runtime: &Runtime) -> BTreeSet<usize> {
+    let triggers = runtime.events.iter().flat_map(|event| event.trigger.operands()).copied();
+    let transitions = runtime.charts.iter().flat_map(|chart| &chart.transitions);
+    let entries = runtime.charts.iter().flat_map(|chart| chart.entry.iter().flatten());
+    let updates = runtime.events.iter().flat_map(|event| &event.updates).chain(entries);
+    let resets = runtime.integrals.iter().filter_map(|i| Some([i.reset?, i.initial])).flatten();
+    let roots = triggers
+        .chain(transitions.map(|transition| transition.condition))
+        .chain(updates.map(|(_, value)| *value))
+        .chain(resets);
+    roots.flat_map(|root| symbols_in(graph, root)).collect()
 }
 
 impl Signals {
@@ -110,9 +127,10 @@ impl Signals {
         roots.extend(watched);
         // Whoever waits for an event wants to know exactly when it happens.
         quiet.resize(roots.len(), false);
+        let read = read_by_events(graph, runtime);
         let (symbols, parameters) = (model.symbol_count(), model.adjustable().len());
         let tape = Tape::new(graph, &roots, symbols, parameters, &[]);
-        Self { roots, tape, quiet, roles, structural, events, charts, resets }
+        Self { roots, tape, quiet, roles, structural, events, charts, resets, read }
     }
 
     /// Whether a condition differs from before in a way that must be handled.

@@ -1,6 +1,6 @@
 //! One system of a model, translated for repeated solving.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::{Host, Runtime, SymbolId, SymbolKind, System, simplify};
@@ -273,12 +273,28 @@ fn influences(system: &System, roots: &[ExprId]) -> Vec<Influence> {
     roots.iter().map(influence).collect()
 }
 
+/// What keeps its value during a step. An event must find what it reads as it was
+/// just before, so replaced unknowns that events `read` may not jump by
+/// themselves either.
+fn held(
+    graph: &Graph,
+    system: &System,
+    operands: &[ExprId],
+    read: &BTreeSet<usize>,
+) -> Vec<ExprId> {
+    let seen = system.eliminated().iter().filter(|(id, _)| read.contains(&id.index()));
+    let equations = system.equations().iter().chain(system.constraints());
+    let all = equations.chain(operands).chain(seen.map(|(_, definition)| definition));
+    conditions(graph, &all.copied().collect::<Vec<_>>())
+}
+
 impl Plan {
     pub fn new(
         system: &Arc<System>,
         model: &Model,
         parameters: usize,
         runtime: &Runtime,
+        read: &BTreeSet<usize>,
     ) -> Result<(Self, Factors), Diagnostic> {
         let delays: Vec<ExprId> =
             runtime.delays.iter().flat_map(|d| [d.input, d.delay, d.maximum]).collect();
@@ -292,9 +308,7 @@ impl Plan {
         let (operands, delays) = expressed.split_at(operands.len());
         let symbols = system.symbol_count();
         let equations = system.equations();
-        let all: Vec<ExprId> =
-            equations.iter().chain(system.constraints()).chain(operands).copied().collect();
-        let held = conditions(&graph, &all);
+        let held = held(&graph, system, operands, read);
         let unknowns = system.unknowns().to_vec();
 
         let Derivatives { lists, slopes, powers } = Derivatives::new(&mut graph, system, model)?;
