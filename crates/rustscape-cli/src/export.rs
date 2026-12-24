@@ -102,7 +102,9 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let Some(model) = model(arguments)? else { return Ok(Verdict::Bad) };
     let unit = match model.export_unit(&options) {
         Ok(unit) => unit,
-        Err(error) if error.code() == "no-runtime" => return Err(error.into()),
+        Err(error) if matches!(error.code(), "no-runtime" | "unreadable") => {
+            return Err(error.into());
+        }
         Err(error) => return Ok(fail(&error)),
     };
     tell(&unit.notes);
@@ -123,7 +125,7 @@ fn summary(unit: &Export) -> String {
     };
     let mut text = format!("  for: {kinds}\n  runs on: {}\n", unit.platforms.join(", "));
     if unit.model_exchange && !unit.states.is_empty() {
-        text += &format!("  states: {}\n", unit.states.join(", "));
+        text.extend(["  states: ", &unit.states.join(", "), "\n"]);
     }
     text
 }

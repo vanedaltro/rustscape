@@ -3,7 +3,7 @@
 //!
 //! # Export
 //!
-//! [`export`] turns a model into a unit that another tool can run, for
+//! [`export()`] turns a model into a unit that another tool can run, for
 //! Co-Simulation with the solver inside or for Model Exchange, where the other
 //! tool integrates. A unit is a ZIP archive with
 //!

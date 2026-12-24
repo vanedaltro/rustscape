@@ -395,5 +395,5 @@ end
     let project = Project::new().source("base.scape", base).source("top.scape", text);
     assert!(project.model("top", &[]).is_ok());
     assert_eq!(project.outputs("top", &[]), ["late", "y"]);
-    assert!(project.outputs("absent", &[]).is_empty());
+    assert_eq!(project.outputs("absent", &[]).len(), 0);
 }

@@ -60,6 +60,8 @@ fn mistakes_have_exit_codes() {
     // No runtime is installed beside the program of the tests.
     let absent = here.run(&["export", "rc.scape"]).with(2);
     assert!(absent.errors.contains("is not installed"), "{}", absent.errors);
+    let missing = here.run(&["export", "rc.scape", "--runtime", "absent.so"]).with(2);
+    assert!(missing.errors.contains("absent.so"), "{}", missing.errors);
     let wrong = here.run(&["export", "rc.scape", "--runtime", "text.so"]).with(1);
     assert!(wrong.errors.contains("unsuitable-runtime"), "{}", wrong.errors);
     let base = ["export", "rc.scape", "--runtime", "fmu.so"];

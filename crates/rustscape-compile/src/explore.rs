@@ -76,26 +76,26 @@ mod tests {
         }
         let z = c.variable("z", "1")?;
         let mut chart = ChartBuilder::new();
-        let modes = ["a", "b", "c"].map(|name| chart.mode(name));
-        for (mode, value) in modes.into_iter().zip([0.0, 1.0, 2.0]) {
+        let abc = ["a", "b", "c"].map(|name| chart.mode(name));
+        for (mode, value) in abc.into_iter().zip([0.0, 1.0, 2.0]) {
             chart.equation(mode, &z, value);
         }
-        chart.transition(modes[0], modes[1], late(3.0));
-        chart.transition(modes[1], modes[2], late(4.0));
+        chart.transition(abc[0], abc[1], late(3.0));
+        chart.transition(abc[1], abc[2], late(4.0));
         c.chart("chart", &chart)?;
         let component = c.finish()?;
         let id = library.add(component);
-        let model = library.flatten(id).map_err(|mut errors| errors.remove(0))?;
-        compile(&model, &Options::default()).map_err(|mut errors| errors.remove(0))
+        let flat = library.flatten(id).map_err(|mut errors| errors.remove(0))?;
+        compile(&flat, &Options::default()).map_err(|mut errors| errors.remove(0))
     }
 
     #[test]
     fn a_chart_is_in_one_mode_at_a_time() {
-        let model = switches().unwrap();
-        let (modes, complete) = model.modes(100);
+        let compiled = switches().unwrap();
+        let (modes, complete) = compiled.modes(100);
         assert!(complete);
         let mut charts: Vec<usize> =
-            modes.iter().flat_map(|mode| model.active_modes(mode)).collect();
+            modes.iter().flat_map(|mode| compiled.active_modes(mode)).collect();
         charts.sort_unstable();
         charts.dedup();
         assert_eq!(charts, [0, 1, 2]);
@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(count % 3, 0);
         let different: std::collections::BTreeSet<_> = modes.into_iter().collect();
         assert_eq!(different.len(), count);
-        let (few, complete) = model.modes(2);
+        let (few, complete) = compiled.modes(2);
         assert_eq!((few.len(), complete), (2, false));
     }
 }

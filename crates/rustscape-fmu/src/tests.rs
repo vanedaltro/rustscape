@@ -165,6 +165,12 @@ impl Log {
         std::mem::take(&mut self.0.lock().unwrap())
     }
 
+    #[track_caller]
+    fn is_silent(&self) {
+        let list = self.take();
+        assert_eq!(list.len(), 0, "{list:?}");
+    }
+
     /// The only message, which is an error.
     #[track_caller]
     fn error(&self) -> String {
@@ -265,7 +271,7 @@ fn instances_are_independent() {
     assert_eq!(fmi3Terminate(two), Status::Ok);
     get(two, v);
     fmi3FreeInstance(two);
-    assert!(log.take().is_empty());
+    log.is_silent();
 }
 
 #[test]
@@ -295,7 +301,7 @@ fn going_back_gives_the_same_again() {
     assert_eq!(fmi3FreeFMUState(one, Out(&raw mut state)), Status::Ok);
     assert_eq!(state, Handle::NONE);
     assert_eq!(fmi3FreeFMUState(one, Out(&raw mut state)), Status::Ok);
-    assert!(log.take().is_empty());
+    log.is_silent();
     assert_eq!(fmi3SetFMUState(one, saved), Status::Error);
     assert!(log.error().contains("no saved state"));
     fmi3FreeInstance(one);
@@ -347,7 +353,7 @@ fn mistakes_are_errors() {
         assert_eq!(step(wrong, 1.0, 1.0), Status::Error);
         fmi3FreeInstance(wrong);
     }
-    assert!(log.take().is_empty());
+    log.is_silent();
 }
 
 #[test]
@@ -389,10 +395,10 @@ fn another_solver_sees_one_speed() {
     let log = Log::default();
     let one = unit.exchange(&log);
     initialize(one, 0.0);
-    let (mut states, mut indicators) = (0, 0);
-    fmi3GetNumberOfContinuousStates(one, Out(&raw mut states));
+    let (mut count, mut indicators) = (0, 0);
+    fmi3GetNumberOfContinuousStates(one, Out(&raw mut count));
     fmi3GetNumberOfEventIndicators(one, Out(&raw mut indicators));
-    assert_eq!((states, indicators), (1, 0));
+    assert_eq!((count, indicators), (1, 0));
     let mut flags = [true; 5];
     let mut next = f64::NAN;
     let [again, terminate, nominals, values, defined] = flags.each_mut().map(|f| Out(&raw mut *f));
@@ -459,7 +465,7 @@ fn rates_come_from_the_tool() {
     close(get(one, x), 7.0, 1e-12);
     close(get(one, v), -2.0, 1e-9);
     fmi3FreeInstance(one);
-    assert!(log.take().is_empty());
+    log.is_silent();
 }
 
 #[test]

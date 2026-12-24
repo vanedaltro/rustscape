@@ -49,18 +49,18 @@ impl Solver {
         self.unit.derivatives().unwrap_or_else(|errors| panic!("{}", text(&errors)))
     }
 
-    fn step(&mut self, from: &[f64], h: f64) -> Vec<f64> {
-        let t = self.time;
+    fn step(&mut self, from: &[f64], length: f64) -> Vec<f64> {
+        let (start, middle) = (self.time, self.time + 0.5 * length);
         let to = |k: &[f64], h: f64| -> Vec<f64> {
             from.iter().zip(k).map(|(x, k)| x + h * k).collect()
         };
-        let a = self.slope(t, from);
-        let b = self.slope(t + 0.5 * h, &to(&a, 0.5 * h));
-        let c = self.slope(t + 0.5 * h, &to(&b, 0.5 * h));
-        let d = self.slope(t + h, &to(&c, h));
+        let a = self.slope(start, from);
+        let b = self.slope(middle, &to(&a, 0.5 * length));
+        let c = self.slope(middle, &to(&b, 0.5 * length));
+        let d = self.slope(start + length, &to(&c, length));
         let sum: Vec<f64> =
             (0..from.len()).map(|k| (a[k] + 2.0 * (b[k] + c[k]) + d[k]) / 6.0).collect();
-        to(&sum, h)
+        to(&sum, length)
     }
 
     /// The indicators after a step, with the states there.
@@ -171,7 +171,7 @@ fn a_pendulum_turns_over_with_two_states() {
     let (vx, vy) = (solver.value("vx"), solver.value("vy"));
     close(x.hypot(y), 1.0, 1e-9);
     close(x * vx + y * vy, 0.0, 1e-9);
-    close(0.5 * (vx * vx + vy * vy) + 9.81 * y, 24.5, 1e-6);
+    close(f64::midpoint(vx * vx, vy * vy) + 9.81 * y, 24.5, 1e-6);
     // The same motion as an angle, integrated separately.
     let (mut angle, mut speed) = (0.0_f64, -7.0_f64);
     let h = 1e-4;
@@ -273,6 +273,25 @@ fn jumps_in_equations_are_events() {
     }
     // Two triangles and one of width 0.2, and the sign for 0.7 and 0.3.
     close(solver.value("y"), 0.08 + 0.08 + 0.02 - 0.7 + 0.3, 1e-8);
+}
+
+/// Jumps at known times, two of them at 0.5, are reported before they happen.
+#[test]
+fn known_times_are_announced() {
+    let model = single(|c| {
+        let (y, saw) = (c.variable("y", "1")?, c.variable("saw", "s")?);
+        c.initial(&y, 0.0, Priority::High)?;
+        c.equation(&saw, Expr::time().combine(BinaryOp::Modulo, q(0.25, "s")))?;
+        let late = above(Expr::time(), q(0.5, "s")).select(1.0, -1.0);
+        c.equation(y.der() * q(1.0, "s"), &saw / q(1.0, "s") + late)
+    });
+    let mut solver = Solver::new(exchange(&model));
+    solver.run(0.9, 0.04);
+    let exact = [0.25_f64, 0.5, 0.75].map(f64::to_bits);
+    assert_eq!(solver.events.iter().map(|time| time.to_bits()).collect::<Vec<_>>(), exact);
+    // Three triangles and a part of the fourth, and the sign for 0.5 and 0.4.
+    let triangles = 3.0 * 0.25 * 0.25 / 2.0 + 0.15 * 0.15 / 2.0;
+    close(solver.value("y"), triangles - 0.5 + 0.4, 1e-10);
 }
 
 /// Saved states can be used by another exchange, and points that were only

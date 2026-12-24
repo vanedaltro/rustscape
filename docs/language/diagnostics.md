@@ -175,6 +175,15 @@ These occur while a model is simulated, and name the time.
 | `not-representable` | Generated code in single precision cannot hold a number of the model |
 | `not-split` | Why a model stays in one part; a note |
 
+## Units for other tools
+
+| Code | Meaning |
+|---|---|
+| `no-runtime` | No runtime library for units is installed or named |
+| `not-exchangeable` | A model cannot be used with the solver of another tool |
+| `not-exportable` | A model calls functions of the program, which a unit cannot contain |
+| `unsuitable-runtime` | A file is not the runtime library of this version, is there twice for a platform, or contains personal paths |
+
 ## Results
 
 | Code | Meaning |
