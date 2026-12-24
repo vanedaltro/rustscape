@@ -244,7 +244,8 @@ pub(super) fn flat(session: &mut Session<'_>, component: ComponentId) -> Outcome
     let size = session.library.size(component);
     if size > session.largest {
         let origin = &session.library.component(component).origin;
-        let text = format!("only {} parts, declarations and operations are allowed", session.largest);
+        let text =
+            format!("only {} parts, declarations and operations are allowed", session.largest);
         let error = Diagnostic::error("too-large", text).at(origin, format!("contains {size}"));
         return Err(session.report(error));
     }

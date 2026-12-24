@@ -24,6 +24,14 @@ const PATIENCE: Duration = Duration::from_millis(200);
 /// Files whose changes outside of the editor matter.
 const WATCHED: &str = "**/*.{scape,ssc,m,va,vams,vh,inc}";
 
+/// Directories matter as well if they appear or disappear, which is one event
+/// for everything inside. No pattern stands for them alone, so all files are
+/// reported, and most are ignored.
+const PLACES: &str = "**/*";
+
+/// The sum of the numbers that the protocol gives to these events.
+const APPEARS_OR_DISAPPEARS: u8 = 1 + 4;
+
 /// Something to react to.
 enum Event {
     Message(Value),
@@ -134,7 +142,14 @@ impl Server<'_> {
                     }
                     self.message(&message)?;
                 }
-                Event::Done(done) => self.done(*done)?,
+                Event::Done(done) => {
+                    // As for messages: this must not end the conversation.
+                    let result = catch_unwind(AssertUnwindSafe(|| self.done(*done)));
+                    match result {
+                        Ok(result) => result?,
+                        Err(_) => self.log("showing messages failed; please report this")?,
+                    }
+                }
                 Event::End(None) => return Ok(self.is_ending),
                 Event::End(Some(error)) => return Err(error),
             }
@@ -289,6 +304,18 @@ impl Server<'_> {
                 }
                 self.show_if_settled()
             }
+            "workspace/didChangeWorkspaceFolders" => {
+                let list = |name: &str| -> Vec<PathBuf> {
+                    let folders = params["event"][name].as_array().into_iter().flatten();
+                    let uris = folders.filter_map(|folder| folder["uri"].as_str());
+                    uris.filter_map(uri::to_path).map(PathBuf::from).collect()
+                };
+                let (added, removed) = (list("added"), list("removed"));
+                self.folders.retain(|folder| !removed.contains(folder));
+                self.folders.extend(added);
+                self.load();
+                self.show_if_settled()
+            }
             "workspace/didChangeConfiguration" => {
                 let options = &params["settings"]["rustscape"];
                 if options.is_object() && *options != self.options {
@@ -322,7 +349,8 @@ impl Server<'_> {
         }
         self.requests += 1;
         let method = "workspace/didChangeWatchedFiles";
-        let options = json!({ "watchers": [{ "globPattern": WATCHED }] });
+        let places = json!({ "globPattern": PLACES, "kind": APPEARS_OR_DISAPPEARS });
+        let options = json!({ "watchers": [{ "globPattern": WATCHED }, places] });
         let registration = json!({ "id": "files", "method": method, "registerOptions": options });
         self.send(&json!({
             "jsonrpc": "2.0",
@@ -383,6 +411,9 @@ impl Server<'_> {
                 "referencesProvider": true,
                 "renameProvider": { "prepareProvider": true },
                 "documentFormattingProvider": true,
+                "workspace": {
+                    "workspaceFolders": { "supported": true, "changeNotifications": true },
+                },
             },
             "serverInfo": { "name": "rustscape-lsp", "version": env!("CARGO_PKG_VERSION") },
         })

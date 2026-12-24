@@ -2,7 +2,8 @@
 //! known about it, and what still has to be found out.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use rustscape::language::model::{Shape, Workspace};
 use rustscape::language::syntax::decode;
@@ -13,6 +14,7 @@ use crate::jobs::{Done, Job, LARGEST, Read, Reading, WHOLE};
 use crate::report::Reporter;
 use crate::snapshot::{JOINED, Snapshot, is_file, is_program, is_scape, path_in};
 use crate::text::Text;
+use crate::verilog::Verilog;
 
 /// How deep directories are searched for programs.
 const DEPTH: usize = 64;
@@ -55,7 +57,6 @@ impl Settings {
 
 /// A path without `.` and `..`, which editors do not write either.
 fn tidy(path: &Path) -> PathBuf {
-    use std::path::Component;
     let mut result = PathBuf::new();
     for part in path.components() {
         match part {
@@ -89,12 +90,30 @@ pub struct Project {
     failed: BTreeSet<String>,
 }
 
+/// Whether a path is that of a file that directories are searched for.
+fn is_model(path: &str) -> bool {
+    is_scape(path) || is_program(path)
+}
+
+/// Whether a path is that of a program or of a file that programs usually
+/// include.
+fn is_included(path: &str) -> bool {
+    let ending = Path::new(path).extension().and_then(|ending| ending.to_str());
+    ending.is_some_and(|ending| ["va", "vams", "vh", "inc"].contains(&ending))
+}
+
 fn spell(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// The programs below a directory, in the order of their names.
-fn programs_below(path: &Path, open: &mut Vec<PathBuf>, found: &mut Vec<String>) {
+/// The files below a directory that `wanted` accepts, in the order of their
+/// names.
+fn files_below(
+    path: &Path,
+    wanted: fn(&str) -> bool,
+    open: &mut Vec<PathBuf>,
+    found: &mut Vec<String>,
+) {
     let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     if open.contains(&real) || open.len() >= DEPTH {
         return;
@@ -109,8 +128,8 @@ fn programs_below(path: &Path, open: &mut Vec<PathBuf>, found: &mut Vec<String>)
             continue;
         }
         if entry.is_dir() {
-            programs_below(&entry, open, found);
-        } else if is_program(&spell(&entry)) {
+            files_below(&entry, wanted, open, found);
+        } else if wanted(&spell(&entry)) {
             found.push(spell(&entry));
         }
     }
@@ -132,7 +151,7 @@ impl Project {
         (self.unreadable, self.failed) = Default::default();
         let mut programs = Vec::new();
         for root in &settings.roots {
-            programs_below(root, &mut Vec::new(), &mut programs);
+            files_below(root, is_program, &mut Vec::new(), &mut programs);
         }
         self.settings = settings;
         programs.retain(|path| !self.is_joined(path));
@@ -149,6 +168,22 @@ impl Project {
 
     fn is_joined(&self, path: &str) -> bool {
         self.settings.verilog.iter().any(|own| own == Path::new(path))
+    }
+
+    /// Whether a file is found below one of some directories. Hidden ones are
+    /// left out.
+    fn is_below<'p>(path: &str, mut roots: impl Iterator<Item = &'p PathBuf>) -> bool {
+        let is_hidden = |part: Component<'_>| part.as_os_str().to_string_lossy().starts_with('.');
+        roots.any(|root| {
+            let rest = Path::new(path).strip_prefix(root);
+            rest.is_ok_and(|rest| !rest.components().any(is_hidden))
+        })
+    }
+
+    /// Whether a file belongs to the project when it is not open in the editor.
+    fn belongs(&self, path: &str) -> bool {
+        let libraries = self.settings.libraries.iter().filter(|_| is_scape(path));
+        Self::is_below(path, self.settings.roots.iter().chain(libraries))
     }
 
     /// The text of a file as the editor shows it.
@@ -170,27 +205,56 @@ impl Project {
         self.reread(path);
     }
 
-    /// Looks at a file again that changed outside of the editor.
+    /// Looks again at a file or directory that changed outside of the editor.
+    /// Editors do not tell what was in a directory that appears or disappears.
     pub fn reread(&mut self, path: &str) {
+        let directory = Path::new(path);
+        let is_directory = directory.is_dir();
+        if !is_model(path) && (is_directory || !directory.exists()) {
+            let known = self.files.files.paths();
+            let texts = self.files.programs.values().flat_map(|program| program.texts.keys());
+            let known = known.chain(texts.map(String::as_str));
+            let known = known.chain(self.stale.keys().map(String::as_str));
+            let known = known.chain(self.unreadable.keys().map(String::as_str));
+            let below = |file: &&str| Path::new(file).starts_with(directory) && *file != path;
+            let mut files: BTreeSet<String> = known.filter(below).map(ToOwned::to_owned).collect();
+            if is_directory && self.belongs(path) {
+                let mut found = Vec::new();
+                files_below(directory, is_model, &mut Vec::new(), &mut found);
+                files.extend(found);
+            }
+            for file in &files {
+                self.reread_file(file);
+            }
+        }
+        if !is_directory {
+            self.reread_file(path);
+        }
+    }
+
+    fn reread_file(&mut self, path: &str) {
         if self.open.contains_key(path) {
             return;
         }
         self.unreadable.remove(path);
-        let Ok(bytes) = std::fs::read(path) else {
-            if is_scape(path) {
-                self.touch();
-                self.files.files.remove(path);
-            } else {
-                self.touch_programs(path);
+        // Files elsewhere count only while they are open. Those that a program
+        // includes are read with it.
+        let belongs = self.belongs(path);
+        if !is_scape(path) {
+            self.touch_programs(path);
+            if !belongs || !Path::new(path).is_file() {
                 self.stale.remove(path);
                 self.programs.remove(path);
                 self.files.programs.remove(path);
             }
             return;
-        };
-        if !is_scape(path) {
-            return self.touch_programs(path);
         }
+        let bytes = belongs.then(|| std::fs::read(path).ok()).flatten();
+        let Some(bytes) = bytes else {
+            self.touch();
+            self.files.files.remove(path);
+            return;
+        };
         match decode(path, &bytes) {
             Ok(text) => self.enter(path, Text::new(text)),
             Err(problem) => {
@@ -218,12 +282,19 @@ impl Project {
 
     /// Asks for all programs that a file belongs to or may belong to.
     fn touch_programs(&mut self, path: &str) {
+        let mut programs = self.files.programs.values();
+        let concerns = |p: &Arc<Verilog>| p.is_incomplete || p.texts.contains_key(path);
+        if !is_included(path) && !programs.any(concerns) {
+            return;
+        }
         self.touch();
         let programs = self.files.programs.iter();
         let concerned = programs
             .filter(|(_, program)| program.is_incomplete || program.texts.contains_key(path));
         let concerned: Vec<String> = concerned.map(|(key, _)| key.clone()).collect();
-        let own = (is_program(path) && !self.is_joined(path)).then(|| path.to_owned());
+        let is_wanted = self.open.contains_key(path) || self.belongs(path);
+        let own = is_program(path) && is_wanted && !self.is_joined(path);
+        let own = own.then(|| path.to_owned());
         // Whether a program that is being read has the file is not known.
         let reading: Vec<String> = self.stale.keys().cloned().collect();
         for key in concerned.into_iter().chain(own).chain(reading) {

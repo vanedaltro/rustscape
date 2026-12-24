@@ -73,7 +73,7 @@ impl Snapshot {
     #[must_use]
     pub fn text(&self, path: &str) -> Option<Text> {
         if let Some(file) = self.files.file(path).filter(|file| file.interface().is_none()) {
-            return Some(Text::new(file.parse().tree().source()));
+            return Some(Text::stored(file.parse().tree().source()));
         }
         let unsaved = self.unsaved.get(path);
         unsaved.or_else(|| self.programs.values().find_map(|p| p.texts.get(path))).cloned()

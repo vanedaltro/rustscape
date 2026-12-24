@@ -634,3 +634,178 @@ fn takes_new_settings() {
     client.notify("workspace/didChangeConfiguration", settings);
     client.wait("models/user.scape", |_, list| list.is_empty());
 }
+
+/// Tells the server that something appeared or disappeared.
+fn report(client: &mut Client, path: &str, kind: u8) {
+    let changes = json!([{ "uri": client.uri(path), "type": kind }]);
+    client.notify("workspace/didChangeWatchedFiles", json!({ "changes": changes }));
+}
+
+fn close(client: &mut Client, path: &str) {
+    let document = json!({ "uri": client.uri(path) });
+    client.notify("textDocument/didClose", json!({ "textDocument": document }));
+}
+
+/// Characters of three bytes, the longest underlined text would end within one.
+#[test]
+fn survives_long_lines_without_ascii() {
+    let mut client = Client::new("long", &FILES, Value::Null);
+    client.open("bench.scape");
+    let line = "\u{20ac}".repeat(300);
+    client.change("bench.scape", 2, &BENCH.replace("  connections\n", &format!("{line}\n")));
+    let found = client.wait("bench.scape", |version, _| *version == 2);
+    assert!(found.iter().any(|message| message["code"] == "invalid-character"), "{found:?}");
+    assert_eq!(client.end(), Some(0));
+}
+
+/// Editors report a directory that disappears, but not the files in it.
+#[test]
+fn follows_directories_that_change_outside() {
+    let mut client = Client::new("directories", &FILES, Value::Null);
+    client.open("bench.scape");
+    client.wait("bench.scape", |version, _| *version == 1);
+    let (here, away) = (client.directory.join("parts"), client.directory.join("../lsp-away"));
+    drop(fs::remove_dir_all(&away));
+    fs::rename(&here, &away).unwrap();
+    report(&mut client, "parts", 3);
+    client.wait("bench.scape", |_, list| list.iter().any(|m| m["code"] == "unknown-name"));
+    fs::rename(&away, &here).unwrap();
+    report(&mut client, "parts", 1);
+    client.wait("bench.scape", |_, list| list.is_empty());
+}
+
+#[test]
+fn forgets_files_elsewhere_when_they_are_closed() {
+    let program = "module m; real x; analog x = y; endmodule\n";
+    let wrong = "component x\n parameters\n a = unknown;\n end\nend\n";
+    let files = [
+        ("models/bench.scape", "component bench\nend\n"),
+        ("models/.hidden/m.va", program),
+        ("other/m.va", program),
+        ("other/x.scape", wrong),
+    ];
+    let mut client = Client::new("elsewhere", &files, json!({ "roots": ["models"] }));
+    for path in ["other/m.va", "other/x.scape"] {
+        client.open(path);
+        client.wait(path, |version, list| *version == 1 && !list.is_empty());
+        close(&mut client, path);
+        client.wait(path, |version, list| version.is_null() && list.is_empty());
+    }
+    report(&mut client, "models/.hidden/m.va", 1);
+    client.open("models/bench.scape");
+    client.wait("models/bench.scape", |version, _| *version == 1);
+    assert_eq!(client.shown.get(&client.uri("models/.hidden/m.va")), None);
+}
+
+#[test]
+fn follows_folders_that_are_opened_and_closed() {
+    let files = [
+        ("one/a.scape", "component a\n components\n p = b;\n end\nend\n"),
+        ("two/b.scape", "component b\nend\n"),
+    ];
+    let mut client = Client::without_start("folders", &files);
+    let folder = |client: &Client| json!([{ "uri": client.uri("two"), "name": "two" }]);
+    let first = json!([{ "uri": client.uri("one"), "name": "one" }]);
+    client.request("initialize", json!({ "workspaceFolders": first, "capabilities": {} }));
+    client.notify("initialized", json!({}));
+    client.wait("one/a.scape", |_, list| list.iter().any(|m| m["code"] == "unknown-name"));
+    let event = json!({ "event": { "added": folder(&client), "removed": [] } });
+    client.notify("workspace/didChangeWorkspaceFolders", event);
+    client.wait("one/a.scape", |_, list| list.is_empty());
+    let event = json!({ "event": { "added": [], "removed": folder(&client) } });
+    client.notify("workspace/didChangeWorkspaceFolders", event);
+    client.wait("one/a.scape", |_, list| !list.is_empty());
+}
+
+/// Editors do not show the mark, so they do not count it.
+#[test]
+fn does_not_count_a_byte_order_mark() {
+    let part = "component part\nend\n";
+    let user = "component user\n components\n p = part;\n end\nend\n";
+    let marked = format!("\u{feff}{part}");
+    let files = [("part.scape", marked.as_str()), ("user.scape", user)];
+    let mut client = Client::new("mark", &files, Value::Null);
+    let place = client.at("user.scape", "part", 0);
+    let found = client.request("textDocument/definition", place);
+    assert_eq!(text_of(part, &found["range"]), "part");
+}
+
+#[test]
+fn renames_only_what_it_understands() {
+    // The second use stands in a statement that cannot be read.
+    let damaged = BENCH.replace("second = burden", "second = = burden");
+    let files = [("parts/load.scape", LOAD), ("bench.scape", damaged.as_str())];
+    let mut client = Client::new("hidden", &files, Value::Null);
+    for (name, new) in [("rating", "resistance"), ("load", "consumer")] {
+        let mut place = client.at("parts/load.scape", name, 0);
+        place["newName"] = json!(new);
+        let answer = client.answer("textDocument/rename", place);
+        if name == "rating" {
+            let text = answer["error"]["message"].as_str().unwrap();
+            assert!(text.contains("line 11 of") && text.contains("bench.scape"), "{text}");
+        } else {
+            // All uses of the component have another name or can be read.
+            assert_eq!(answer.get("error"), None);
+        }
+    }
+    let mut place = client.at("bench.scape", "burden", 0);
+    place["newName"] = json!("consumer");
+    assert_eq!(client.answer("textDocument/rename", place)["error"]["code"], -32803);
+
+    let damaged = MODULES.replace("two(.p", "two .p").replace("one(.a(a)", "one(g .a(a)");
+    let files = [("leak.va", damaged.as_str()), ("size.vams", "`define SIZE 1m\n")];
+    let mut client = Client::new("hidden", &files, Value::Null);
+    let mut place = client.at("leak.va", "g =", 0);
+    place["newName"] = json!("conductance");
+    let answer = client.answer("textDocument/rename", place);
+    let text = answer["error"]["message"].as_str().unwrap();
+    assert!(text.contains("line 12 of"), "{text}");
+}
+
+#[test]
+fn refuses_names_that_something_unused_has() {
+    let mut client = Client::new("twice", &mixed(), mixed_options());
+    let mut place = client.at("verilog/leak.va", "pair", 0);
+    place["newName"] = json!("user");
+    let answer = client.answer("textDocument/rename", place);
+    let text = answer["error"]["message"].as_str().unwrap();
+    assert!(text.contains("already") && text.contains("`user`"), "{text}");
+}
+
+/// On some systems `Load.scape` is the same file as `load.scape`.
+#[test]
+fn changes_only_the_case_of_a_component() {
+    let mut client = Client::new("case", &FILES, Value::Null);
+    let mut place = client.at("parts/load.scape", "load", 0);
+    place["newName"] = json!("Load");
+    let edit = client.request("textDocument/rename", place);
+    apply(&client, &edit);
+    let names = fs::read_dir(client.directory.join("parts")).unwrap();
+    let names: Vec<_> = names.map(|entry| entry.unwrap().file_name()).collect();
+    assert!(names.iter().any(|name| name == "Load.scape"), "{names:?}");
+    assert_eq!(mistakes(&client), Vec::<String>::new());
+}
+
+/// Three short files that ask for a billion parts.
+#[test]
+fn does_not_build_enormous_models() {
+    let level = |name: &str, part: &str| {
+        format!("component {name}\n components\n all = repmat({part}, 1, 1000);\n end\nend\n")
+    };
+    let texts = [
+        level("one", "foundation.electrical.elements.resistor"),
+        level("two", "one"),
+        level("three", "two"),
+    ];
+    let files = [
+        ("one.scape", texts[0].as_str()),
+        ("two.scape", texts[1].as_str()),
+        ("three.scape", texts[2].as_str()),
+    ];
+    let mut client = Client::new("enormous", &files, Value::Null);
+    // The smallest is looked at, since it could be solved.
+    client.wait("one.scape", |_, list| list.iter().any(|m| m["code"] == "no-reference"));
+    client.open("three.scape");
+    client.change("three.scape", 2, &texts[2].replace("1000", "1001"));
+    client.wait("three.scape", |version, list| *version == 2 && list.is_empty());
+}

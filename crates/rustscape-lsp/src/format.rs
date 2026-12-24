@@ -60,13 +60,7 @@ pub fn format(text: &str) -> Option<String> {
     let program = verilog::Project::new().source("text", text).parse();
     let tree = program.syntax();
     let file = tree.sources().ids().find(|id| tree.sources().name(*id) == "text")?;
-    // Files that are included are not known here, and matter little.
-    let is_grave = |code: Option<&str>| {
-        !matches!(code, Some("unknown-file" | "unknown-macro" | "unreadable-file"))
-    };
-    if program.syntax_messages().iter().any(|message| {
-        message.severity == rustscape::Severity::Error && is_grave(message.code.as_deref())
-    }) {
+    if crate::verilog::is_damaged(&program.syntax_messages()) {
         return None;
     }
     let new = layout(tree, file);

@@ -6,10 +6,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use rustscape::Origin;
 use rustscape::language::syntax::Span;
 use rustscape::verilog::syntax::{Element, Kind, Leaf, Node};
-use rustscape::verilog::{self, FileId, Program};
+use rustscape::verilog::{self, FileId, Program, TokenKind};
+use rustscape::{Diagnostic, Origin, Severity};
 
 use crate::names::Target;
 use crate::text::Text;
@@ -27,6 +27,20 @@ pub struct Verilog {
     pub symbols: HashMap<Target, Symbol>,
     /// Whether an included file is missing.
     pub is_incomplete: bool,
+    /// The other names, whose meaning is not certain, if there are mistakes in
+    /// the grammar.
+    pub unclear: Vec<(String, Span)>,
+}
+
+/// Whether messages of the reader leave it uncertain how a text is built. Files
+/// that are not found matter little.
+#[must_use]
+pub fn is_damaged(messages: &[Diagnostic]) -> bool {
+    messages.iter().any(|message| {
+        let missing = ["unknown-file", "unknown-macro", "unreadable-file"];
+        let code = message.code.as_deref().unwrap_or_default();
+        message.severity == Severity::Error && !missing.contains(&code)
+    })
 }
 
 /// What a name stands for.
@@ -130,7 +144,7 @@ impl Verilog {
         let mut found = Self::default();
         for id in sources.ids() {
             let path = path_of(sources.name(id));
-            let text = || Text::new(sources.text_of(id));
+            let text = || Text::stored(sources.text_of(id));
             found.texts.entry(path.clone()).or_insert_with(text);
             if sources.included(id).is_none() && crate::snapshot::is_file(&path) {
                 found.files.push(path.clone());
@@ -154,6 +168,9 @@ impl Verilog {
         reader.visit(root, TOP);
         reader.definitions_of_macros();
         reader.macros();
+        if is_damaged(&messages) {
+            reader.found.unclear = reader.unclear();
+        }
         reader.found
     }
 
@@ -295,6 +312,24 @@ impl<'p> Reader<'p> {
         let mark = usize::from(leaf.raw().len() > leaf.text().len());
         let span = Span::new(token.span.start as usize + mark, token.span.end as usize);
         Some((path.clone(), span))
+    }
+
+    /// All names without a meaning.
+    fn unclear(&self) -> Vec<(String, Span)> {
+        let tokens = self.program.syntax().tokens().iter().filter(|token| !token.replaced);
+        let names = tokens.filter_map(|token| {
+            let mark = match token.kind {
+                TokenKind::Identifier => 0,
+                TokenKind::EscapedIdentifier => 1,
+                _ => return None,
+            };
+            let path = self.paths.get(&token.span.file)?;
+            let span = Span::new(token.span.start as usize + mark, token.span.end as usize);
+            let known = self.found.occurrences.get(path);
+            let is_known = known.is_some_and(|known| known.contains_key(&(span.start, span.end)));
+            (!is_known).then(|| (path.clone(), span))
+        });
+        names.collect()
     }
 
     fn note(&mut self, leaf: Leaf<'p>, meaning: Meaning) {

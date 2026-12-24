@@ -29,6 +29,16 @@ impl Text {
         Self { source, lines }
     }
 
+    /// A stored text. Editors do not show a byte order mark at its beginning and
+    /// do not count it either, while a text from an editor is taken as it is.
+    pub fn stored(source: impl Into<Arc<str>>) -> Self {
+        let mut text = Self::new(source);
+        if text.source.starts_with('\u{feff}') {
+            text.lines[0] = '\u{feff}'.len_utf8();
+        }
+        text
+    }
+
     /// The text itself.
     #[must_use]
     pub fn source(&self) -> &str {
@@ -45,7 +55,7 @@ impl Text {
     /// The position in the protocol of an offset.
     #[must_use]
     pub fn position(&self, offset: usize) -> Value {
-        let mut offset = offset.min(self.source.len());
+        let mut offset = offset.clamp(self.lines[0], self.source.len());
         while !self.source.is_char_boundary(offset) {
             offset -= 1;
         }
@@ -161,6 +171,16 @@ mod tests {
         let text = Text::new("\u{feff}ab");
         assert_eq!(text.at(1, 2), 4);
         assert_eq!(text.position(4), json!({ "line": 0, "character": 2 }));
+    }
+
+    #[test]
+    fn does_not_count_the_byte_order_mark_of_a_stored_text() {
+        let text = Text::stored("\u{feff}ab\nc");
+        let place = json!({ "line": 0, "character": 1 });
+        assert_eq!((text.at(1, 2), text.offset(&place)), (4, Some(4)));
+        assert_eq!(text.position(4), place);
+        assert_eq!(text.position(0), json!({ "line": 0, "character": 0 }));
+        assert_eq!(text.position(6), json!({ "line": 1, "character": 0 }));
     }
 
     #[test]

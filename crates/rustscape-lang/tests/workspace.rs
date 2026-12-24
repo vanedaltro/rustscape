@@ -174,7 +174,8 @@ fn refuses_first_results_from_before_a_change_elsewhere() {
     workspace.set("tools/twice.scape", TWICE[0]);
     workspace.set("call.scape", CALL[1]);
     let old = workspace.check("call.scape").unwrap().run();
-    workspace.set("tools/twice.scape", "function y = twice(x, z)\n definitions\n y = x*z;\n end\nend\n");
+    workspace
+        .set("tools/twice.scape", "function y = twice(x, z)\n definitions\n y = x*z;\n end\nend\n");
     workspace.accept(old);
     settle(&mut workspace);
     let messages = workspace.messages();

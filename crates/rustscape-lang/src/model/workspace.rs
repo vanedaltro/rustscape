@@ -549,6 +549,12 @@ impl Workspace {
         self.index().files.iter().map(|file| File(file))
     }
 
+    /// The paths of all files that were added or found, also of those that
+    /// cannot be read.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.entries.keys().chain(self.unreadable.keys()).map(String::as_str)
+    }
+
     /// A file by its path.
     #[must_use]
     pub fn file(&self, path: &str) -> Option<File<'_>> {

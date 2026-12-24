@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use rustscape::language::syntax::{Profile, Span, ast, parse};
+use rustscape::language::model::File;
+use rustscape::language::syntax::{Profile, Span, SyntaxKind, ast, parse};
 use rustscape::{Diagnostic, Severity, verilog};
 
 use crate::names::Target;
@@ -74,6 +75,7 @@ pub fn rename(files: &Snapshot, path: &str, offset: usize, name: &str) -> Result
             renaming.edits.entry(path.clone()).or_default().push(place.span);
         }
     }
+    check_clear(files, &old, |_| true)?;
     let Target::Declared(declared, start) = target else { return Ok(renaming) };
     for path in renaming.edits.keys() {
         check_name(name, is_scape(path))?;
@@ -84,7 +86,11 @@ pub fn rename(files: &Snapshot, path: &str, offset: usize, name: &str) -> Result
     let main = files.files.file(declared).and_then(|file| file.ast().definition.as_ref());
     if main.is_some_and(|main| main.name().span.start == *start) {
         let new = moved(declared, name)?;
-        if files.text(&new).is_some() || Path::new(&new).exists() {
+        // Where the case of letters does not count, a new spelling leads to the
+        // same file.
+        let real = |path: &str| std::fs::canonicalize(path).ok();
+        let exists = Path::new(&new).exists() && real(&new) != real(declared);
+        if files.text(&new).is_some() || exists {
             return Err(format!("there is already a file `{new}`"));
         }
         renaming.moved = Some((declared.clone(), new));
@@ -110,6 +116,8 @@ fn rename_alias(files: &Snapshot, path: &str, alias: Span, name: &str) -> Result
     };
     let spans: Vec<Span> = places(files).into_iter().map(|found| found.span).collect();
     let renaming = Renaming { edits: [(path.to_owned(), spans)].into(), moved: None };
+    let text = files.text(path).ok_or("a file has disappeared")?;
+    check_clear(files, &text.source()[alias.start..alias.end], |other| other == path)?;
     let new = files.with_changes(&texts(files, &renaming, name));
     let expected = shifted(&renaming.edits[path], name.len());
     let found: Vec<Span> = places(&new).into_iter().map(|found| found.span).collect();
@@ -118,6 +126,38 @@ fn rename_alias(files: &Snapshot, path: &str, alias: Span, name: &str) -> Result
     }
     compare(files, &new, &renaming)?;
     Ok(renaming)
+}
+
+/// Refuses if a mistake in the syntax hides what a use of a name means, since
+/// it would keep the old name.
+fn check_clear(files: &Snapshot, old: &str, concerns: impl Fn(&str) -> bool) -> Result<(), String> {
+    let mut places: BTreeSet<(String, usize)> = BTreeSet::new();
+    let mut names = files.names();
+    let own = files.files.files().filter(|file| {
+        let is_own = !file.is_builtin() && file.interface().is_none() && concerns(file.path());
+        is_own && file.mentions(old) && !file.parse().is_valid()
+    });
+    for file in own {
+        let known: BTreeSet<usize> =
+            names.occurrences(file).iter().map(|found| found.span.start).collect();
+        let tokens = file.parse().tree().root().tokens();
+        let uses = tokens.filter(|token| token.kind() == SyntaxKind::Ident && token.text() == old);
+        let starts = uses.map(|token| token.span().start).filter(|start| !known.contains(start));
+        places.extend(starts.map(|start| (file.path().to_owned(), start)));
+    }
+    for program in files.programs.values() {
+        let unclear = program.unclear.iter().filter(|(path, _)| is_file(path) && concerns(path));
+        let uses = unclear.filter(|(path, span)| {
+            let text = &program.texts[path].source()[span.start..span.end];
+            text.rsplit('.').next() == Some(old)
+        });
+        places.extend(uses.map(|(path, span)| (path.clone(), span.start)));
+    }
+    let Some((path, start)) = places.first() else { return Ok(()) };
+    let text = files.text(path).ok_or("a file has disappeared")?;
+    let line = text.source()[..*start].matches('\n').count() + 1;
+    let reason = "is not understood because of a mistake in the syntax; correct that first";
+    Err(format!("the name in line {line} of `{path}` {reason}"))
 }
 
 fn clash(name: &str) -> String {
@@ -194,6 +234,13 @@ fn try_out(
 ) -> Result<(), String> {
     let mut new = files.with_changes(&texts(files, renaming, name));
     refresh(files, &mut new);
+    // Two files or modules can define one name without a message as long as
+    // nothing uses it.
+    let several = |files: &Snapshot, name: &str| files.files.defining(name).nth(1).is_some();
+    let mut names = new.files.files().map(File::name);
+    if let Some(twice) = names.find(|name| several(&new, name) && !several(files, name)) {
+        return Err(format!("there is already something called `{twice}`"));
+    }
     let moved = |path: &String| match &renaming.moved {
         Some((from, to)) if from == path => to.clone(),
         _ => path.clone(),
