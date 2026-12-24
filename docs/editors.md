@@ -56,13 +56,16 @@ A new name is tried before anything changes. The server refuses it with a reason
 - the name is invalid, or something else already has it where it would be used
 - a use would then mean something else, or the project would have a new mistake
 - the name belongs to the library, a directory or a macro
+- a mistake in the syntax hides what a use of the old name means
 
 If the main definition of a file gets a new name, its file does too, because the name of a file is part of the name of a component. Editors that cannot rename files get a refusal in this case.
 
 ## Limits
 
 - Files that end in `.vams` or `.vh` show mistakes only as part of a `.va` file that includes them.
-- The search for mistakes that need the whole equation system, such as equations that contradict each other, leaves out models with more than 5,000 unknowns. `rustscape check` has no such limit.
+- The search for mistakes that need the whole equation system, such as equations that contradict each other, leaves out models with more than 5,000 unknowns, and models so large that building them takes seconds. `rustscape check --model` has much wider limits.
+- Files outside of the project show mistakes only while they are open.
+- A new name in Verilog-A does not reach text that `` `ifdef `` and similar directives leave out.
 
 ## Speed
 
