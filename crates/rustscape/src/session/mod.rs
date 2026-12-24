@@ -138,6 +138,7 @@
 mod analysis;
 mod compiled;
 mod error;
+mod explain;
 mod functions;
 mod options;
 mod project;

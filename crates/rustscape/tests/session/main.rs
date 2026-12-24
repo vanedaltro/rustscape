@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod analyses;
+mod explain;
 mod functions;
 mod loading;
 mod running;

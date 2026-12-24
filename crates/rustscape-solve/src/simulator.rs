@@ -793,7 +793,7 @@ impl Simulator {
     }
 
     /// Initial values of variables in the model.
-    fn targets(&self) -> Vec<Wish> {
+    pub(crate) fn targets(&self) -> Vec<Wish> {
         let targets = &self.model.runtime().targets;
         let roots: Vec<ExprId> = targets.iter().map(|target| target.value).collect();
         let values = self.evaluate_base(&roots);
