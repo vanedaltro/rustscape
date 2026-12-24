@@ -19,7 +19,7 @@ mod model;
 mod special;
 mod table;
 
-pub use builder::{Case, ComponentBuilder, DomainBuilder};
+pub use builder::{Case, ComponentBuilder, DomainBuilder, UnfinishedComponent};
 pub use chart::{ChartBuilder, ChartMode, ChartTransition, ModeChart};
 pub use diagnostic::{Diagnostic, HostError, HostFailure, Origin, Severity};
 pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};

@@ -344,6 +344,27 @@ pub struct ComponentBuilder<'a> {
     place: Option<Origin>,
 }
 
+/// A component that is being built, without the library it belongs to.
+///
+/// A program whose objects cannot borrow from each other, such as a binding for
+/// another language, keeps this between two calls of a builder.
+#[derive(Debug)]
+pub struct UnfinishedComponent {
+    component: Component,
+    names: HashMap<String, Origin>,
+    writers: HashMap<VariableId, Writer>,
+    place: Option<Origin>,
+}
+
+impl UnfinishedComponent {
+    /// Goes on with the same library, to which more can have been added.
+    #[must_use]
+    pub fn resume(self, library: &Library) -> ComponentBuilder<'_> {
+        let Self { component, names, writers, place } = self;
+        ComponentBuilder { library, component, names, writers, place }
+    }
+}
+
 /// The position of the first event of a clause, or of a chart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Writer {
@@ -474,6 +495,13 @@ impl<'a> ComponentBuilder<'a> {
     pub fn new(library: &'a Library, name: &str) -> Self {
         let component = Component::new(name, Origin::caller());
         Self { library, component, names: HashMap::new(), writers: HashMap::new(), place: None }
+    }
+
+    /// Lets go of the library for a while.
+    #[must_use]
+    pub fn suspend(self) -> UnfinishedComponent {
+        let Self { library: _, component, names, writers, place } = self;
+        UnfinishedComponent { component, names, writers, place }
     }
 
     /// Says where in a model file the parts added from now on were written.
