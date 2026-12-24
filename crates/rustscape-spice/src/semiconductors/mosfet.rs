@@ -9,7 +9,7 @@
 use rustscape_ir::NodeRef;
 
 use super::jfet::gate_starts;
-use super::{Device, Parameter, any, optional, positive, size};
+use super::{Device, Parameter, Range, any, optional, positive, size};
 use crate::deck::{Element, Parsed};
 use crate::elements::{Plan, Reader};
 
@@ -114,6 +114,10 @@ impl Reader<'_, '_> {
             _ => &THIRD,
         };
         own.parameters(&[&COMMON, further])?;
+        own.limit(&["kp", "gamma", "nsub", "cbd", "cbs"], Range::NotNegative)?;
+        own.limit(&["phi"], Range::Positive)?;
+        // At level 1, no thickness means that there are no such effects.
+        own.limit(&["tox"], if level == 1 { Range::NotNegative } else { Range::Positive })?;
         own.sheet.define("s", sign)?;
         let pins = [("d", &nodes[0]), ("g", &nodes[1]), ("s", &nodes[2]), ("b", &nodes[3])];
         let [d, g, s, b] = pins.map(|(name, node)| own.pin(name, node));

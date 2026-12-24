@@ -152,10 +152,14 @@ fn impossible_values_are_errors_that_name_the_element() {
         ("d1 b 0 m", "d(is=-1)", "`is`"),
         ("d1 b 0 m area=0", "d()", "`area`"),
         ("d1 b 0 m temp=-300", "d()", "absolute zero"),
-        ("q1 b b 0 m m=0", "npn()", "`mult`"),
+        ("q1 b b 0 m m=0", "npn()", "`m` must"),
         ("m1 b b 0 0 m l=1u", "nmos(tox=1e-7 nsub=1e15 ld=0.6u)", "length"),
         ("m1 b b 0 0 m w=-1u", "nmos()", "`w`"),
         ("j1 b b 0 m", "njf(cgs=-1p)", "`cgs`"),
+        ("d1 b 0 m", "d(isr=-1p)", "`isr`"),
+        ("q1 b b 0 m", "npn(rb=10 rbm=-1)", "`rbm`"),
+        ("m1 b b 0 0 m", "nmos(level=2 tox=0)", "`tox`"),
+        ("m1 b b 0 0 m", "nmos(phi=0)", "`phi`"),
     ] {
         let text = format!("t\nv1 a 0 1\nr1 a b 1k\n{element}\n.model m {card}\n.op");
         let options = spice::Options::default();
@@ -220,4 +224,41 @@ fn subcircuits_can_have_their_own_models() {
     );
     let expected = K_Q * 300.15 * 10_f64.ln();
     close(single(&found, "a.v") - single(&found, "b.v"), expected, 1e-7);
+}
+
+/// Only currents of picoamperes hold a node that nothing else is connected to,
+/// while the same node controls a current of a milliampere. At the bulk, the
+/// leakage from the drain is as large as the current into the source:
+/// `is (exp(v/vt) - 1) + g v = is (1 - exp(-(d - v)/vt)) + g (d - v)` for each of
+/// the devices, with `g` once for all of them.
+#[test]
+fn nodes_that_only_leakage_holds_are_found() {
+    let cards = [
+        "level=1 tox=5e-8 nsub=1e16",
+        "level=2 tox=5e-8 nsub=1e16 ld=.3u nfs=2e11 xj=.3u delta=1",
+        "level=3 tox=5e-8 nsub=1e16 nfs=2e11 xj=.3u",
+    ];
+    for card in cards {
+        for (count, drain) in [(1.0, 1.0), (3.0, 2.0), (10.0, 2.0), (3.0, 5.0)] {
+            let found = table(&format!(
+                "t\nvd d 0 {drain}\nvg g 0 1.2\nm1 d g 0 b n l=2u w=10u m={count}\n\
+                 .model n nmos({card})\n.op"
+            ));
+            let bulk = single(&found, "b.v");
+            let (vt, is, least) = (K_Q * 300.15, count * 1e-14, 1e-12);
+            let into = is * ((bulk / vt).exp() - 1.0) + least * bulk;
+            let from = is * (1.0 - ((bulk - drain) / vt).exp()) + least * (drain - bulk);
+            close(into, from, 1e-6 * from);
+        }
+    }
+    // A drain without a load, at two temperatures: the values of ngspice 47.
+    for (temperature, expected) in [(-40, -0.97279), (27, -0.85064)] {
+        let found = table(&format!(
+            "t\n.temp {temperature}\nvg g 0 -1\nvb b 0 -1\n\
+             m1 d g 0 b n l=2u w=10u m=2 ad=30p as=40p pd=20u ps=25u\n\
+             .model n nmos(level=2 tox=5e-8 nsub=1e16 uo=600 ld=.3u cj=3e-4 cjsw=4e-10 vmax=5e4 \
+             xj=.4u nfs=1e11)\n.op"
+        ));
+        close(single(&found, "d.v"), expected, 1e-3 * expected.abs());
+    }
 }

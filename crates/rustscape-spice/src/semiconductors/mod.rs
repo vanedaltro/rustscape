@@ -200,7 +200,10 @@ impl<'d, 'r, 'a> Device<'d, 'r, 'a> {
         let unit = *unit;
         let value = self.sheet.value(name, unit)?;
         let than = if range == Range::Positive { "greater than" } else { "at least" };
-        self.check(value, range, unit, &format!("`{name}` must be {than} zero"))
+        // The number of devices has another name inside, because `m` is a
+        // parameter of diodes too.
+        let shown = if name == "mult" { "m" } else { name };
+        self.check(value, range, unit, &format!("`{shown}` must be {than} zero"))
     }
 
     /// Reads the parameters of the model card, and warns about all others.
@@ -221,6 +224,12 @@ impl<'d, 'r, 'a> Device<'d, 'r, 'a> {
             self.require(names[0], *range)?;
         }
         Ok(())
+    }
+
+    /// Limits parameters that mean something else if they are absent. They are
+    /// checked only if the card has them.
+    fn limit(&mut self, names: &[&'static str], range: Range) -> Parsed<()> {
+        names.iter().try_for_each(|name| self.require(name, range))
     }
 
     /// Reads a value of the element itself.

@@ -5,7 +5,7 @@
 //! with temperature. After Antognetti and Massobrio, "Semiconductor Device
 //! Modeling with SPICE", McGraw-Hill, 1988, chapter 1.
 
-use super::{AREA, Device, Parameter, any, optional, positive, size};
+use super::{AREA, Device, Parameter, Range, any, optional, positive, size};
 use crate::deck::{Element, Parsed};
 use crate::elements::{Plan, Reader};
 
@@ -57,6 +57,8 @@ impl Reader<'_, '_> {
         own.option(&AREA)?;
         own.option(&size(&["pj"], "1", 0.0))?;
         own.parameters(&[&PARAMETERS, &NOISE])?;
+        own.limit(&["isr"], Range::NotNegative)?;
+        own.limit(&["nbv"], Range::Positive)?;
         let (p, n) = (own.pin("anode", &nodes[0])?, own.pin("cathode", &nodes[1])?);
         let rs = "rs*(1 + trs1*rise + trs2*rise*rise)/area";
         let inner = own.behind((p, "a"), ("rs", rs))?;

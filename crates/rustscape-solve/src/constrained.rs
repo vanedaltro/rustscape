@@ -57,6 +57,8 @@ pub(crate) struct Constrained {
     rows: usize,
     /// Weight of the multipliers in Newton steps.
     slack: f64,
+    /// Whether the equations surely do not repeat each other.
+    sharp: bool,
 }
 
 /// How to weigh a step.
@@ -119,14 +121,27 @@ impl Constrained {
             solver: solver(Pattern::new(&shape)).ok(),
             rows,
             slack: SLACK,
+            sharp: false,
         })
     }
 
     /// Sets how much Newton steps may miss an equation to stay possible where
     /// equations repeat each other. Equations that surely do not can have much
-    /// less, and then unknowns count that hardly matter to them.
+    /// less, and then unknowns count that hardly matter to them. So may the
+    /// errors of others grow for a while, if that brings the unknowns closer.
     pub fn sharpen(&mut self, sharp: bool) {
         self.slack = if sharp { 1e-4 * SLACK } else { SLACK };
+        self.sharp = sharp;
+    }
+
+    /// Whether a part of a step led to a place from where much less is left to go.
+    /// That does not depend on how equations are weighed against each other: a
+    /// voltage that only a tiny current determines can also control a large one,
+    /// whose curvature would otherwise allow nothing but tiny parts.
+    fn is_closer(&mut self, factors: &[f64], step: &[f64], part: f64, after: &[f64]) -> bool {
+        let most = |step: &[f64]| step.iter().fold(0.0_f64, |most, own| most.max(own.abs()));
+        let left = if self.sharp { self.step_for(factors, after) } else { None };
+        left.is_some_and(|left| most(&left) <= (1.0 - part / 2.0) * most(step))
     }
 
     /// Runs equations and slopes as native code where possible.
@@ -244,7 +259,9 @@ impl Constrained {
             let (moved, after) = loop {
                 let moved = self.moved(values, &step, part, bounds);
                 if let Some(after) = self.errors(context, &moved, shift)
-                    && (size(&after) <= (1.0 - 1e-4 * part) * before || size(&after) <= limit)
+                    && (size(&after) <= (1.0 - 1e-4 * part) * before
+                        || size(&after) <= limit
+                        || self.is_closer(&factors, &step, part, &after))
                 {
                     break (moved, after);
                 }

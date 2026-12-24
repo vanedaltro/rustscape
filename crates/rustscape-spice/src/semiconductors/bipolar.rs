@@ -9,7 +9,7 @@
 
 use rustscape_ir::NodeRef;
 
-use super::{AREA, Device, Parameter, any, optional, positive, size};
+use super::{AREA, Device, Parameter, Range, any, optional, positive, size};
 use crate::deck::{Element, Parsed};
 use crate::elements::{Plan, Reader};
 use crate::expression::formula;
@@ -90,6 +90,7 @@ impl Reader<'_, '_> {
         let (mut own, start) = Device::begin(self, element, &mut cursor, card, options)?;
         own.option(&AREA)?;
         own.parameters(&[&PARAMETERS])?;
+        own.limit(&["rbm"], Range::NotNegative)?;
         own.sheet.define("s", if npn { "1" } else { "-1" })?;
         let pins = [("c", &nodes[0]), ("b", &nodes[1]), ("e", &nodes[2])];
         let [c, b, e] = pins.map(|(name, node)| own.pin(name, node));
