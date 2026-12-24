@@ -2,6 +2,7 @@
 
 mod declaration;
 mod provenance;
+mod scenario;
 
 use std::path::Path;
 use std::process::{Command, ExitCode};
@@ -37,6 +38,7 @@ fn main() -> ExitCode {
         ["check"] => run(&GATES.iter().collect::<Vec<_>>()),
         ["declaration"] => finish("declaration", declaration::check()),
         ["library", "update"] => finish("library", library("update")),
+        ["scenario", files @ ..] => finish("scenario", scenario::compare(files)),
         [name] if GATES.iter().any(|gate| gate.name == *name) => {
             run(&GATES.iter().filter(|gate| gate.name == *name).collect::<Vec<_>>())
         }
@@ -47,6 +49,7 @@ fn main() -> ExitCode {
             }
             eprintln!("  declaration   pull request text in PR_BODY (used by CI)");
             eprintln!("  library update   write the reference pages again");
+            eprintln!("  scenario [FILE ...]   compare what several languages computed");
             ExitCode::from(2)
         }
     }

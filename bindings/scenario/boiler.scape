@@ -1,0 +1,35 @@
+component boiler
+% Boiler with a thermostat
+% Water is heated electrically between two temperatures. A shower draws heat,
+% and the walls lose some to the room.
+
+  inputs
+    draw = {0, 'W'};
+    room = {293.15, 'K'};
+  end
+  parameters
+    C = {10, 'kJ/K'};
+    G = {5, 'W/K'};
+    P = {2, 'kW'};
+    low = {330, 'K'};
+    high = {340, 'K'};
+  end
+  variables
+    T = {value = {320, 'K'}, priority = priority.high};
+    loss = {0, 'W'};
+  end
+  variables (Event = true)
+    on = 1;
+  end
+  events
+    when edge(T > high)
+      on = 0;
+    elsewhen edge(T < low)
+      on = 1;
+    end
+  end
+  equations
+    loss == G*(T - room);
+    C*der(T) == on*P - loss - draw;
+  end
+end
