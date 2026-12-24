@@ -146,3 +146,21 @@ fn outputs_do_not_hinder_the_search_for_the_start() {
         close(&run, "both", gain * direction, 1e-6 * (gain * direction).abs());
     }
 }
+
+/// `|V(a)| = 1 - t` has no solution after one second. The integral lies exactly
+/// at the limit of a condition, so its last digit decides about a jump. That is
+/// no reason to take whatever the search has reached for a solution.
+#[test]
+fn a_condition_at_its_limit_does_not_hide_a_missing_solution() {
+    let mut run = started(
+        "module top; electrical a, gnd; ground gnd; real held;
+           analog begin
+             held = idt(0 * V(a), 3);
+             I(a, gnd) <+ abs(V(a)) - (1 - $abstime) + ((held >= 3 && V(a) < 9) ? 0 : 1);
+           end endmodule",
+    );
+    run.advance(0.5).unwrap();
+    assert!((run.value("a.V").unwrap().abs() - 0.5).abs() < 1e-6);
+    let message = super::show(&run.advance(2.0).unwrap_err());
+    assert!(run.time() < 1.0 + 1e-6, "{}: {message}", run.time());
+}
