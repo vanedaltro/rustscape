@@ -19,6 +19,11 @@ const PIVOT: f64 = 0.01;
 /// nothing but round-off.
 const NOTHING: f64 = 1e-10;
 
+/// No pivot may make an entry larger than this, relative to its column before
+/// the elimination. `PIVOT` alone would let entries grow a hundred times with each
+/// pivot, and after a few of them many digits would be lost.
+const GROWTH: f64 = 1000.0;
+
 /// Instructions for solving `M x = b` that do not depend on the values.
 ///
 /// The matrix lives in a list of cells. Cells that take part in the
@@ -141,7 +146,27 @@ impl Active {
             value.is_finite()
                 && value.abs() > NOTHING * self.sizes[column][k]
                 && value.abs() >= PIVOT * largest
+                && self.growth(row, column, k) <= GROWTH
         })
+    }
+
+    /// The largest entry that a pivot leaves behind in one situation, relative
+    /// to its column before the elimination.
+    fn growth(&self, row: usize, column: usize, k: usize) -> f64 {
+        let own = &self.rows[row];
+        let mut largest = 0.0_f64;
+        for other in self.columns[column].iter().filter(|other| **other != row) {
+            let target = &self.rows[*other];
+            let factor = target[&column][k] / own[&column][k];
+            for (place, value) in own.iter().filter(|(place, _)| **place != column) {
+                let old = target.get(place).map_or(0.0, |values| values[k]);
+                let new = (old - factor * value[k]).abs();
+                if new > 0.0 {
+                    largest = largest.max(new / self.sizes[*place][k]);
+                }
+            }
+        }
+        largest
     }
 
     /// The best pivot by the count of Markowitz, which limits new entries.

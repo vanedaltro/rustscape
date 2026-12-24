@@ -207,6 +207,40 @@ mod tests {
         assert!(errors.iter().all(|error| *error < 1e-14), "{errors:?}");
     }
 
+    /// Small pivots after each other once made entries a million times larger
+    /// here, and five digits were lost.
+    #[test]
+    fn entries_do_not_grow_much() {
+        let matrix = |entries: &[(usize, usize, f64)], turn: usize| {
+            let mut rows = vec![vec![0.0; 6]; 6];
+            for (k, row) in rows.iter_mut().enumerate() {
+                row[k] = 8.0;
+            }
+            for (row, column, value) in entries {
+                rows[*row][*column] += value;
+            }
+            rows.swap(0, turn);
+            rows
+        };
+        let (_, errors) = errors(&[
+            matrix(
+                &[
+                    (0, 0, -0.4929),
+                    (0, 2, 0.0202),
+                    (0, 3, -0.1217),
+                    (1, 3, -0.905),
+                    (2, 1, 0.8589),
+                    (2, 5, 0.0127),
+                    (3, 0, -0.2985),
+                ],
+                1,
+            ),
+            matrix(&[(1, 3, 0.2289), (1, 5, 0.9226), (3, 2, -0.8768)], 5),
+            matrix(&[(0, 5, -0.7398), (1, 3, -0.3834)], 0),
+        ]);
+        assert!(errors.iter().all(|error| *error < 1e-11), "{errors:?}");
+    }
+
     #[test]
     fn what_is_not_determined_is_flagged() {
         let mut samples = Samples::new();
