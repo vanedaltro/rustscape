@@ -4,6 +4,7 @@
 //! [`Simulator`] is the entry point. It owns the state of one run; many can
 //! share one compiled model, also on different threads.
 
+mod analog;
 mod buffer;
 mod complex;
 mod constrained;
@@ -15,6 +16,7 @@ mod event;
 mod impulse;
 mod inspect;
 mod integrate;
+mod limit;
 pub mod linear;
 mod plan;
 mod shape;
@@ -26,6 +28,7 @@ pub mod tape;
 mod trace;
 mod trim;
 
+pub use analog::Analysis;
 pub use complex::Complex;
 pub use count::{EventSource, RunStatistics};
 pub use inspect::Moment;

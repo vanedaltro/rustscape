@@ -13,8 +13,10 @@
 //! tables with many breakpoints do not interrupt the run at each of them. A
 //! model that needs a located kink can use a condition instead.
 
+mod columns;
 mod delaunay;
 mod gridded;
+mod isoline;
 mod scattered;
 
 use std::ops::Range;
@@ -27,6 +29,7 @@ use crate::diagnostic::{Diagnostic, Origin};
 use crate::evaluate::Number;
 
 use gridded::Grid;
+use isoline::Lines;
 use scattered::Mesh;
 
 /// Most coordinates a table can have.
@@ -66,6 +69,46 @@ pub enum Extrapolation {
     Error,
 }
 
+/// How isolines are interpolated in one coordinate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Style {
+    /// The value at the closest breakpoint; halfway between two, the one that is
+    /// further from zero.
+    Closest,
+    /// Straight lines between breakpoints.
+    #[default]
+    Linear,
+    /// Parabolas with a continuous slope.
+    Quadratic,
+    /// Cubic polynomials with a continuous slope and curvature.
+    Cubic,
+}
+
+/// How isolines continue beyond one end of a coordinate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Ending {
+    /// With the value at the end. Splines have a slope of zero there.
+    Constant,
+    /// With the value and slope at the end. Cubic splines have no curvature
+    /// there.
+    #[default]
+    Linear,
+    /// Not at all: the simulation stops. While a step is being solved the table
+    /// continues linearly.
+    Error,
+}
+
+/// The rules for one coordinate of isolines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct Line {
+    /// Between breakpoints.
+    pub style: Style,
+    /// Below the first breakpoint.
+    pub below: Ending,
+    /// Above the last breakpoint.
+    pub above: Ending,
+}
+
 /// How the data points are arranged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Layout {
@@ -78,6 +121,10 @@ pub enum Layout {
     /// to one, so it does not depend on units. Where several triangulations are
     /// possible or almost so, as in a regular grid, a fixed rule chooses one.
     Scattered,
+    /// Lines of data over the last coordinate for values of the others, each
+    /// with breakpoints of its own. Rules beyond the number of coordinates do
+    /// not matter.
+    Isolines([Line; MAX_AXES]),
 }
 
 /// Which partial derivative of a table is meant: how many times it is
@@ -118,6 +165,7 @@ struct Source {
 enum Method {
     Grid(Grid),
     Mesh(Mesh),
+    Lines(Lines),
 }
 
 #[derive(Debug)]
@@ -229,6 +277,34 @@ impl Table {
         Self::new(units, coordinates, values, Layout::Scattered, extrapolation, origin)
     }
 
+    /// Checks and prepares data on isolines, in any order.
+    ///
+    /// `axes` holds the first to at most fourth coordinate of every point with
+    /// its unit and rules, and `values` the value at each. Points with exactly
+    /// the same first coordinate form a line over the second, and so on.
+    /// Interpolation begins with the last coordinate. `origin` is where the data
+    /// was written.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a unit is invalid, a number is not finite, the lists have
+    /// different lengths, a line has fewer than two breakpoints, or a point
+    /// occurs with two values.
+    pub fn isolines(
+        units: &Registry,
+        axes: &[(&[f64], &str, Line)],
+        values: (&[f64], &str),
+        origin: &Origin,
+    ) -> Result<Self, Diagnostic> {
+        let mut rules = [Line::default(); MAX_AXES];
+        rules.iter_mut().zip(axes).for_each(|(rule, axis)| *rule = axis.2);
+        let used = &rules[..axes.len().min(MAX_AXES)];
+        let fails = used.iter().any(|r| r.below == Ending::Error || r.above == Ending::Error);
+        let extrapolation = if fails { Extrapolation::Error } else { Extrapolation::Linear };
+        let axes: Vec<(&[f64], &str)> = axes.iter().map(|(data, unit, _)| (*data, *unit)).collect();
+        Self::new(units, &axes, values, Layout::Isolines(rules), extrapolation, origin)
+    }
+
     fn new(
         units: &Registry,
         axes: &[(&[f64], &str)],
@@ -254,7 +330,7 @@ impl Table {
 
     fn build(mut source: Source) -> Result<Self, Problem> {
         let allowed: Range<usize> = match source.layout {
-            Layout::Gridded(_) => 1..MAX_AXES + 1,
+            Layout::Gridded(_) | Layout::Isolines(_) => 1..MAX_AXES + 1,
             Layout::Scattered => 2..4,
         };
         if !allowed.contains(&source.axes.len()) {
@@ -286,6 +362,10 @@ impl Table {
                 let hold = source.extrapolation == Extrapolation::Nearest;
                 Method::Mesh(Mesh::new(&axes, &source.values.data, hold)?)
             }
+            Layout::Isolines(rules) => {
+                let axes: Vec<&[f64]> = source.axes.iter().map(|a| a.data.as_slice()).collect();
+                Method::Lines(Lines::new(&axes, &source.values.data, &rules)?)
+            }
         };
         let fingerprint = fingerprint(&source);
         Ok(Self(Arc::new(Inner { source, method, fingerprint })))
@@ -297,7 +377,8 @@ impl Table {
         self.0.source.layout
     }
 
-    /// What happens outside the data.
+    /// What happens outside the data. For isolines it is an error if it is for
+    /// one of their ends; [`Table::layout`] has all rules.
     #[must_use]
     pub fn extrapolation(&self) -> Extrapolation {
         self.0.source.extrapolation
@@ -340,6 +421,7 @@ impl Table {
             (Layout::Scattered, Extrapolation::Nearest) => partial.total() <= 1,
             // Outside the data the slope itself changes along the edge.
             (Layout::Scattered, _) => partial.total() <= 2,
+            (Layout::Isolines(rules), _) => isoline::raise(partial, axis, &rules),
         };
         exists.then_some(partial)
     }
@@ -363,16 +445,26 @@ impl Table {
         match &self.0.method {
             Method::Grid(grid) => grid.evaluate(partial, point),
             Method::Mesh(mesh) => mesh.evaluate(partial, point),
+            Method::Lines(lines) => lines.evaluate(&partial.0, point, &self.rules()),
         }
     }
 
-    /// Whether a point lies within the data, apart from [`RANGE_SLACK`].
+    fn rules(&self) -> [Line; MAX_AXES] {
+        match self.layout() {
+            Layout::Isolines(rules) => rules,
+            _ => [Line::default(); MAX_AXES],
+        }
+    }
+
+    /// Whether a point lies within the data, apart from [`RANGE_SLACK`]. For
+    /// isolines, it may also lie beyond an end where data may be continued.
     #[must_use]
     pub fn contains(&self, point: &[f64]) -> bool {
         point.len() == self.axes().len()
             && match &self.0.method {
                 Method::Grid(grid) => grid.contains(point),
                 Method::Mesh(mesh) => mesh.contains(point),
+                Method::Lines(lines) => lines.allows(point, &self.rules()),
             }
     }
 
@@ -427,6 +519,9 @@ impl Table {
         let mut text = parts.join("; ");
         if self.layout() == Layout::Scattered {
             text.push_str("; only the region between the data points counts as covered");
+        }
+        if matches!(self.layout(), Layout::Isolines(_)) && self.axes().len() > 1 {
+            text.push_str("; each line of the data has a range of its own");
         }
         text
     }

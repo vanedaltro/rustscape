@@ -86,6 +86,10 @@ impl Tape {
                     let point = point.map(|coordinate| coordinate.value);
                     Dual::from_f64(f64::from(table.contains(&point[..count])))
                 }
+                Instruction::Draw(draw, list) => {
+                    let operands: Vec<f64> = list.iter().map(|a| get(*a).value).collect();
+                    Dual::from_f64(draw.evaluate(&operands))
+                }
                 Instruction::Call(host, list) => {
                     let arguments: Vec<Dual> = list.iter().map(|a| get(*a)).collect();
                     let values: Vec<f64> = arguments.iter().map(|a| a.value).collect();

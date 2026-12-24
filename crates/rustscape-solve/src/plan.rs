@@ -10,6 +10,7 @@ use rustscape_ir::{
 
 use crate::constrained::{Constrained, symbols_in, variable};
 use crate::diagnose::largest;
+use crate::limit::{self, LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
 use crate::tape::{Direction, Inputs, Tape};
@@ -71,11 +72,18 @@ pub(crate) struct Plan {
     pub sizes: Vec<f64>,
     /// Which derivative each symbol is.
     pub orders: Vec<i32>,
-    /// Conditions and other values held during a step.
+    /// Conditions and other values held during a step, as expressions of
+    /// [`Plan::graph`].
     pub conditions: Vec<ExprId>,
+    /// The graph of the system with the operands of operators and limits, if
+    /// there are any.
+    extended: Option<Graph>,
+    /// What limits are computed from, in [`Plan::graph`].
+    pub limit_roots: Vec<ExprId>,
     /// Computes the conditions.
     pub watch: Tape,
     pub residual: Tape,
+    limits: Option<Limits>,
     slopes: Tape,
     parts: Vec<Part>,
     pattern: Pattern,
@@ -300,12 +308,15 @@ impl Plan {
             runtime.delays.iter().flat_map(|d| [d.input, d.delay, d.maximum]).collect();
         // Operands of operators may depend on conditions of replaced unknowns.
         let operands = operands(runtime);
-        let (mut graph, expressed) = if operands.is_empty() {
+        let limits = limit::roots(runtime);
+        let (mut graph, expressed) = if operands.is_empty() && limits.is_empty() {
             (system.graph().clone(), Vec::new())
         } else {
-            system.express(&[&operands[..], &delays[..]].concat())
+            system.express(&[&operands[..], &delays[..], &limits[..]].concat())
         };
         let (operands, delays) = expressed.split_at(operands.len());
+        let (delays, limits) = delays.split_at(delays.len() - limits.len());
+        let extended = (!expressed.is_empty()).then(|| graph.clone());
         let symbols = system.symbol_count();
         let equations = system.equations();
         let held = held(&graph, system, operands, read);
@@ -385,12 +396,15 @@ impl Plan {
             slopes: Tape::new(&graph, &slopes, symbols, parameters, &held),
             parts,
             pattern,
+            limits: Limits::new(&graph, runtime, limits, (symbols, parameters), &held),
             delays: Tape::new(&graph, delays, symbols, parameters, &held),
             eliminated: Tape::new(&graph, &definitions, symbols, parameters, &held),
             eliminated_symbols,
             unknowns,
             influences: influences(system, &inputs),
             conditions: held,
+            extended,
+            limit_roots: limits.to_vec(),
         };
         Ok((plan, Factors { solver, coefficient: None, uses: 0, work: (0, 0), projection }))
     }
@@ -492,6 +506,34 @@ impl Plan {
         }
     }
 
+    /// The graph in which the conditions are expressed. Another copy of the
+    /// graph of the system can use the same numbers for other expressions.
+    pub fn graph(&self) -> &Graph {
+        self.extended.as_ref().unwrap_or_else(|| self.system.graph())
+    }
+
+    /// The part of an iteration that limits of the model allow, unless it is
+    /// the whole.
+    fn allowed(
+        &self,
+        context: &Context,
+        values: &[f64],
+        change: &[f64],
+        (coefficient, offsets): (f64, &[f64]),
+    ) -> Option<f64> {
+        let limits = self.limits.as_ref()?;
+        if !change.iter().all(|change| change.is_finite()) {
+            return None;
+        }
+        let mut proposed = values.to_vec();
+        for (id, change) in self.unknowns.iter().zip(change) {
+            proposed[id.index()] -= change;
+        }
+        self.follow(&mut proposed, coefficient, offsets);
+        let part = limits.part(context, values, &proposed);
+        (part < 1.0).then_some(part)
+    }
+
     /// Solves for the unknowns by Newton's method. Each state is its offset
     /// plus the coefficient times its derivative. `weights` gives the size of
     /// change that is still acceptable for each unknown.
@@ -513,7 +555,8 @@ impl Plan {
         self.follow(values, coefficient, offsets);
         let mut before = f64::INFINITY;
         let mut change = Vec::new();
-        for iteration in 0..limit {
+        let (mut iteration, mut limited) = (0, 0);
+        while iteration < limit {
             factors.work.0 += 1;
             change = context.run(&self.residual, values);
             if !change.iter().all(|error| error.is_finite()) {
@@ -523,6 +566,19 @@ impl Plan {
                 return Ok(());
             }
             factors.solver.solve(&mut change);
+            if let Some(part) = self.allowed(context, values, &change, (coefficient, offsets)) {
+                limited += 1;
+                if limited > LIMITED {
+                    break;
+                }
+                for (id, change) in self.unknowns.iter().zip(&change) {
+                    values[id.index()] -= part * change;
+                }
+                self.follow(values, coefficient, offsets);
+                self.factor(context, values, coefficient, factors)?;
+                (before, iteration, fresh) = (f64::INFINITY, 0, true);
+                continue;
+            }
             let mut size = 0.0_f64;
             for (id, change) in self.unknowns.iter().zip(&change) {
                 let value = &mut values[id.index()];
@@ -549,6 +605,7 @@ impl Plan {
                 self.factor(context, values, coefficient, factors)?;
                 fresh = true;
             }
+            iteration += 1;
         }
         let errors = context.run(&self.residual, values);
         let relative = self.unknowns.iter().zip(&change);

@@ -8,7 +8,8 @@ use rustscape_ir::{
 };
 
 use crate::runtime::{
-    ChartPlan, DelayPlan, EventPlan, IntegralPlan, RampPlan, SlewPlan, TransitionPlan,
+    ChartPlan, DelayPlan, EventPlan, IntegralPlan, LimitPlan, NoisePlan, RampPlan, SamplerPlan,
+    SlewPlan, StimulusPlan, TransitionPlan,
 };
 use crate::scalar::{Base, Scalar, SymbolId};
 
@@ -134,6 +135,8 @@ fn expand_crossing(
         model.events.push(Event {
             trigger: Trigger::BecomesTrue(passed),
             otherwise: position > 0,
+            then: false,
+            stop: None,
             updates: vec![(output, time)],
             origin: origin.clone(),
         });
@@ -208,8 +211,9 @@ impl Base {
             let trigger =
                 event.trigger.try_map(&mut |condition| one(self, *condition, parameters))?;
             let updates = self.plan_updates(&event.updates, parameters)?;
-            let Event { otherwise, origin, .. } = event;
-            self.runtime.events.push(EventPlan { trigger, otherwise, updates, origin });
+            let Event { otherwise, then, stop, origin, .. } = event;
+            let plan = EventPlan { trigger, otherwise, then, stop, updates, origin };
+            self.runtime.events.push(plan);
         }
         for chart in self.model.charts.clone() {
             let mut plan = ChartPlan {
@@ -235,6 +239,67 @@ impl Base {
             let output = self.symbols.find(instance.output, 0);
             let added: Vec<SymbolId> = added.iter().map(|id| self.symbols.find(*id, 0)).collect();
             self.plan_operator(&instance.operator, output, &added, instance.origin, parameters)?;
+        }
+        self.plan_analog(parameters)
+    }
+
+    /// Prepares requests to the simulator, and refines operators.
+    fn plan_analog(&mut self, parameters: &[ExprId]) -> Result<(), Vec<Diagnostic>> {
+        let analog = self.model.analog.clone();
+        for id in &analog.anchored {
+            let output = self.symbols.find(*id, 0);
+            let integrals = self.runtime.integrals.iter_mut();
+            integrals.filter(|i| i.output == output).for_each(|i| i.anchored = true);
+        }
+        for (id, value) in &analog.restarts {
+            let (output, value) = (self.symbols.find(*id, 0), one(self, *value, parameters)?);
+            let integrals = self.runtime.integrals.iter_mut();
+            integrals.filter(|i| i.output == output).for_each(|i| i.restart = Some(value));
+        }
+        for id in &analog.proportional {
+            let output = self.symbols.find(*id, 0);
+            let ramps = self.runtime.ramps.iter_mut();
+            ramps.filter(|ramp| ramp.output == output).for_each(|ramp| ramp.proportional = true);
+        }
+        for sampler in analog.samplers {
+            let plan = SamplerPlan {
+                output: self.symbols.find(sampler.output, 0),
+                input: one(self, sampler.input, parameters)?,
+                period: one(self, sampler.period, parameters)?,
+                numerator: self.import(&sampler.numerator, parameters)?,
+                denominator: self.import(&sampler.denominator, parameters)?,
+                origin: sampler.origin,
+            };
+            self.runtime.samplers.push(plan);
+        }
+        self.runtime.phases = analog.phases.iter().map(|id| self.symbols.find(*id, 0)).collect();
+        for bound in analog.step_bounds {
+            let longest = one(self, bound.longest, parameters)?;
+            self.runtime.step_bounds.push((longest, bound.origin));
+        }
+        for noise in analog.noises {
+            let kind = noise.kind.try_map(|id| one(self, *id, parameters))?;
+            let symbol = self.symbols.find(noise.variable, 0);
+            let (owner, label, origin) = (noise.owner, noise.label, noise.origin);
+            self.runtime.noises.push(NoisePlan { symbol, owner, label, kind, origin });
+        }
+        for stimulus in analog.stimuli {
+            let plan = StimulusPlan {
+                symbol: self.symbols.find(stimulus.variable, 0),
+                analysis: stimulus.analysis,
+                magnitude: one(self, stimulus.magnitude, parameters)?,
+                phase: one(self, stimulus.phase, parameters)?,
+            };
+            self.runtime.stimuli.push(plan);
+        }
+        for limit in analog.limits {
+            let plan = LimitPlan {
+                argument: one(self, limit.argument, parameters)?,
+                proposed: self.symbols.find(limit.proposed, 0),
+                before: self.symbols.find(limit.before, 0),
+                limited: one(self, limit.limited, parameters)?,
+            };
+            self.runtime.limits.push(plan);
         }
         Ok(())
     }
@@ -267,6 +332,8 @@ impl Base {
                     initial,
                     reset,
                     moving,
+                    anchored: false,
+                    restart: None,
                     origin,
                 });
             }
@@ -288,6 +355,8 @@ impl Base {
                     initial: zero,
                     reset: None,
                     moving: true,
+                    anchored: false,
+                    restart: None,
                     origin,
                 });
             }
@@ -312,7 +381,9 @@ impl Base {
             Operator::Transition { input, delay, rise, fall } => {
                 let list = self.import(&[*input, *delay, *rise, *fall], parameters)?;
                 let [input, delay, rise, fall] = [list[0], list[1], list[2], list[3]];
-                self.runtime.ramps.push(RampPlan { output, input, delay, rise, fall, origin });
+                let proportional = false;
+                let plan = RampPlan { output, input, delay, rise, fall, proportional, origin };
+                self.runtime.ramps.push(plan);
             }
             Operator::Slew { input, rise, fall } => {
                 let list = self.import(&[*input, *rise, *fall], parameters)?;

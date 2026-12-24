@@ -69,6 +69,11 @@ pub fn simplify(graph: &mut Graph, op: &Op) -> Option<ExprId> {
             let inside = graph.table(table).contains(&point);
             Some(graph.constant(f64::from(inside)))
         }
+        Op::Draw(draw, ref operands) => {
+            let operands =
+                operands.iter().map(|a| graph.as_constant(*a)).collect::<Option<Vec<f64>>>()?;
+            Some(graph.constant(draw.evaluate(&operands)))
+        }
         _ => None,
     }
 }

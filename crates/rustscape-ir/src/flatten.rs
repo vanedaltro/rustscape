@@ -115,6 +115,7 @@ impl<'a> Flattener<'a> {
                 assertions: Vec::new(),
                 queries: Vec::new(),
                 operators: Vec::new(),
+                analog: crate::analog::Analog::default(),
                 hosts: library.hosts().to_vec(),
                 reference_flows: Vec::new(),
                 warnings: Vec::new(),
@@ -534,6 +535,8 @@ impl<'a> Flattener<'a> {
             Event {
                 trigger,
                 otherwise: event.otherwise,
+                then: event.then,
+                stop: event.stop,
                 updates: event.updates.iter().map(|(v, e)| (variable(*v), expr(*e))).collect(),
                 origin: event.origin.clone(),
             }
@@ -553,6 +556,7 @@ impl<'a> Flattener<'a> {
             let (output, origin) = (variable(instance.output), instance.origin.clone());
             OperatorInstance { operator, output, origin }
         }));
+        self.model.analog.extend(component.analog.map(&instance.path, &expr, &variable));
     }
 
     /// Adds conservation and domain equations for each connection point.

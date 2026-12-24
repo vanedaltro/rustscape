@@ -256,6 +256,11 @@ impl Graph {
                 let point: Vec<f64> = point.collect::<Result<_, _>>()?;
                 Ok(T::from_f64(f64::from(self.table(*table).contains(&point))))
             }
+            Op::Draw(draw, operands) => {
+                let operands = operands.iter().map(|a| get(*a).map(Number::real));
+                let operands: Vec<f64> = operands.collect::<Result<_, _>>()?;
+                Ok(T::from_f64(draw.evaluate(&operands)))
+            }
             Op::Element(a, index) if self.op(*a).is_atom() => {
                 Ok(environment.atom(self, self.op(*a), *index))
             }

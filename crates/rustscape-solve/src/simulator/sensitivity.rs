@@ -604,7 +604,7 @@ impl Simulator {
     fn event_shifts(&self, own: &[ExprId], held: &[ExprId], rates: &[f64]) -> Vec<(f64, Vec<f64>)> {
         let plan: &Plan = self.plan(self.current());
         let own = own.iter().map(|id| (self.model.graph(), *id, self.model.symbol_count()));
-        let held = held.iter().map(|id| (plan.system.graph(), *id, self.state.values.len()));
+        let held = held.iter().map(|id| (plan.graph(), *id, self.state.values.len()));
         let none = vec![0.0; self.state.parameters.len()];
         let hosts = &self.model.model().hosts;
         let mut all = Vec::new();

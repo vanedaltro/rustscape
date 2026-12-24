@@ -3,13 +3,15 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::{self, Write as _};
 
+use crate::analog::NoiseKind;
 use crate::chart::ModeChart;
 use crate::diagnostic::Origin;
 use crate::graph::{BinaryOp, ExprId, Op, Shape, TableId, UnaryOp, VariableId};
 use crate::model::{
-    Action, Direction, Equation, Event, Model, Operator, Priority, Trigger, Variable, VariableKind,
+    Action, Direction, Equation, Event, Model, Operator, Priority, Stop, Trigger, Variable,
+    VariableKind,
 };
-use crate::table::{Extrapolation, Interpolation, Layout, Partial, Samples, Table};
+use crate::table::{Ending, Extrapolation, Interpolation, Layout, Partial, Samples, Style, Table};
 
 /// Nesting after which a part is written on its own line.
 const MAX_DEPTH: usize = 40;
@@ -74,6 +76,7 @@ impl Model {
         }
         roots.extend(self.assertions.iter().map(|assertion| assertion.condition));
         roots.extend(self.operators.iter().flat_map(|o| o.operator.operands()));
+        roots.extend(self.analog.expressions());
         roots
     }
 }
@@ -123,13 +126,32 @@ impl Printer<'_> {
             Layout::Gridded(Interpolation::Linear) => "linear",
             Layout::Gridded(Interpolation::Smooth) => "smooth",
             Layout::Scattered => "scattered",
+            Layout::Isolines(_) => "isolines",
         };
         let outside = match table.extrapolation() {
             Extrapolation::Linear => "linear",
             Extrapolation::Nearest => "nearest",
             Extrapolation::Error => "error",
         };
-        writeln!(out, " {method}, outside {outside}")?;
+        if let Layout::Isolines(rules) = table.layout() {
+            let rules = rules[..table.axes().len()].iter().map(|line| {
+                let ending = |ending| match ending {
+                    Ending::Constant => "constant",
+                    Ending::Linear => "linear",
+                    Ending::Error => "error",
+                };
+                let style = match line.style {
+                    Style::Closest => "closest",
+                    Style::Linear => "linear",
+                    Style::Quadratic => "quadratic",
+                    Style::Cubic => "cubic",
+                };
+                format!("{style} ({} below, {} above)", ending(line.below), ending(line.above))
+            });
+            writeln!(out, " isolines, {}", rules.collect::<Vec<_>>().join(", "))?;
+        } else {
+            writeln!(out, " {method}, outside {outside}")?;
+        }
         let long = table.values().data.len() > 64;
         let list = |samples: &Samples| {
             let numbers: Vec<String> = samples.data.iter().map(|x| number(*x)).collect();
@@ -246,6 +268,7 @@ impl Printer<'_> {
             writeln!(out, "  {}", self.event(event))?;
             self.write_updates(out, &event.updates)?;
         }
+        self.write_analog(out)?;
         if !model.assertions.is_empty() {
             writeln!(out, "\nassertions")?;
         }
@@ -259,6 +282,55 @@ impl Printer<'_> {
             let start = if assertion.only_at_start { " at start" } else { "" };
             let condition = self.text(assertion.condition);
             writeln!(out, "  {owner}: {condition} else {action}{start} {:?}", assertion.message)?;
+        }
+        Ok(())
+    }
+
+    fn write_analog(&self, out: &mut String) -> fmt::Result {
+        let analog = &self.model.analog;
+        if analog.is_empty() {
+            return Ok(());
+        }
+        let name = |id: VariableId| &self.model.variables[id.index()].name;
+        let list =
+            |ids: &[ExprId]| ids.iter().map(|id| self.text(*id)).collect::<Vec<_>>().join(", ");
+        writeln!(out, "\nanalog")?;
+        for id in &analog.anchored {
+            writeln!(out, "  {} always starts from its initial value", name(*id))?;
+        }
+        for (id, value) in &analog.restarts {
+            writeln!(out, "  {} restarts from {}", name(*id), self.text(*value))?;
+        }
+        for id in &analog.proportional {
+            writeln!(out, "  {} turns back in part of its time", name(*id))?;
+        }
+        for sampler in &analog.samplers {
+            let (n, d) = (list(&sampler.numerator), list(&sampler.denominator));
+            let operands = list(&[sampler.input, sampler.period]);
+            writeln!(out, "  {} = sampled({operands}, [{n}], [{d}])", name(sampler.output))?;
+        }
+        for id in &analog.phases {
+            writeln!(out, "  {} holds the phase", name(*id))?;
+        }
+        for bound in &analog.step_bounds {
+            writeln!(out, "  step at most {}", self.text(bound.longest))?;
+        }
+        for noise in &analog.noises {
+            let kind = match &noise.kind {
+                NoiseKind::White(power) => format!("white({})", self.text(*power)),
+                NoiseKind::Flicker(power, e) => format!("flicker({})", list(&[*power, *e])),
+                NoiseKind::Table(points) => format!("table({points:?})"),
+                NoiseKind::LogTable(points) => format!("log_table({points:?})"),
+            };
+            writeln!(out, "  {} = noise {:?} {kind}", name(noise.variable), noise.label)?;
+        }
+        for stimulus in &analog.stimuli {
+            let operands = list(&[stimulus.magnitude, stimulus.phase]);
+            let analysis = &stimulus.analysis;
+            writeln!(out, "  {} = stimulus {analysis:?} ({operands})", name(stimulus.variable))?;
+        }
+        for limit in &analog.limits {
+            writeln!(out, "  limit {}", list(&[limit.argument, limit.limited]))?;
         }
         Ok(())
     }
@@ -299,7 +371,17 @@ impl Printer<'_> {
             Trigger::Start => "at start".to_owned(),
             trigger => format!("when {}", self.trigger(trigger)),
         };
-        if event.otherwise { format!("else {trigger}") } else { trigger }
+        let stop = match event.stop {
+            None => "",
+            Some(Stop::Finish) => " finish",
+            Some(Stop::Pause) => " pause",
+        };
+        let before = match (event.otherwise, event.then) {
+            (true, _) => "else ",
+            (_, true) => "then ",
+            _ => "",
+        };
+        format!("{before}{trigger}{stop}")
     }
 
     fn trigger(&self, trigger: &Trigger) -> String {
@@ -308,6 +390,15 @@ impl Printer<'_> {
         };
         match trigger {
             Trigger::Start => "start".to_owned(),
+            Trigger::End => "end".to_owned(),
+            Trigger::Timer(first, period) => {
+                let period = period.map_or_else(String::new, |p| format!(", {}", self.text(p)));
+                format!("timer({}{period})", self.text(*first))
+            }
+            Trigger::Crosses(crossing) => {
+                let list = [crossing.above, crossing.below, crossing.rising, crossing.falling];
+                format!("crosses({})", list.map(|id| self.text(id)).join(", "))
+            }
             Trigger::BecomesTrue(condition) => self.text(*condition),
             Trigger::Any(items) => format!("any({})", list(items)),
             Trigger::All(items) => format!("all({})", list(items)),
@@ -474,6 +565,11 @@ impl Printer<'_> {
             Op::Lookup(table, partial, items) => call(&self.table_name(*table, *partial), items),
             Op::Inside(table, items) => {
                 call(&format!("inside_{}", self.table_name(*table, Partial::VALUE)), items)
+            }
+            Op::Draw(draw, items) => {
+                let name = format!("{:?}", draw.law).to_lowercase();
+                let what = if draw.seed { "seed_after" } else { "random" };
+                call(&format!("{what}_{name}"), items)
             }
             Op::CallDifference(host, index, items) => {
                 call(&format!("{}'{}", self.model.hosts[host.index()].name, index + 1), items)

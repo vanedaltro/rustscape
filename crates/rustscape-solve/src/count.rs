@@ -184,7 +184,7 @@ impl Simulator {
                 let plan = self.plan(plan);
                 let (system, condition) = (&plan.system, plan.conditions[k]);
                 let mut rows = system.equations().iter().enumerate();
-                let row = rows.find(|(_, row)| uses(system.graph(), **row, condition));
+                let row = rows.find(|(_, row)| uses(plan.graph(), **row, condition));
                 row.and_then(|(row, _)| system.source(row)).map_or_else(unknown, equation)
             }
             Counted::Signal(k) => {

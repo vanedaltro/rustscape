@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use rustscape_compile::Host;
 use rustscape_ir::{
-    BinaryOp, ExprId, Graph, HostId, MAX_AXES, Number, Op, Partial, Table, TableId, UnaryOp,
+    BinaryOp, Draw, ExprId, Graph, HostId, MAX_AXES, Number, Op, Partial, Table, TableId, UnaryOp,
 };
 
 pub(crate) use slope::Direction;
@@ -22,6 +22,7 @@ enum Instruction {
     /// A table with the registers of its coordinates.
     Lookup(u32, Partial, [u32; MAX_AXES]),
     Inside(u32, [u32; MAX_AXES]),
+    Draw(Draw, Box<[u32]>),
 }
 
 /// Scalar expressions translated for fast repeated evaluation.
@@ -156,6 +157,7 @@ impl Tape {
                     let table = tables.position(graph, *table);
                     Instruction::Inside(table, coordinates(&registers, list))
                 }
+                Op::Draw(draw, list) => Instruction::Draw(*draw, all(list)),
                 op => panic!("{op:?} in a scalar expression"),
             };
             registers.insert(id, number(first + instructions.len()));
@@ -218,6 +220,10 @@ impl Tape {
                 Instruction::Inside(table, list) => {
                     let (table, point, count) = look(*table, list);
                     f64::from(table.contains(&point[..count]))
+                }
+                Instruction::Draw(draw, list) => {
+                    let operands: Vec<f64> = list.iter().map(|a| get(*a)).collect();
+                    draw.evaluate(&operands)
                 }
                 Instruction::Call(host, list) => {
                     let arguments: Vec<f64> = list.iter().map(|a| get(*a)).collect();
