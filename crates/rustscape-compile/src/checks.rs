@@ -80,6 +80,10 @@ impl Base {
                 operator => always.extend(operator.operands()),
             }
         }
+        let bounds = model.analog.step_bounds.iter().map(|bound| bound.longest);
+        always.extend(
+            bounds.chain(model.analog.noises.iter().flat_map(|n| n.kind.operands()).copied()),
+        );
         let mut stages = Vec::new();
         for (index, event) in model.events.iter().enumerate() {
             always.extend(event.trigger.operands());
@@ -97,15 +101,19 @@ impl Base {
         }
         // Integrals over a moving window count, but have no reset.
         let integrals = model.operators.iter().filter_map(|instance| match instance.operator {
-            Operator::Integral { initial, reset, .. } => Some(Some((initial, reset))),
+            Operator::Integral { initial, reset, .. } => {
+                let restarts = model.analog.restarts.iter();
+                let mut again = restarts.filter(|(id, _)| *id == instance.output).map(|(_, v)| *v);
+                Some(Some((initial, reset, again.next_back().unwrap_or(initial))))
+            }
             Operator::MovingIntegral { .. } => Some(None),
             _ => None,
         });
         for (index, integral) in integrals.enumerate() {
-            let Some((initial, reset)) = integral else { continue };
+            let Some((initial, reset, again)) = integral else { continue };
             start.push(initial);
             always.extend(reset);
-            stages.push((Stage::Reset(index), vec![initial]));
+            stages.push((Stage::Reset(index), vec![again]));
         }
         stages.insert(0, (Stage::Always, always));
         stages.insert(1, (Stage::Start, start));

@@ -5,37 +5,47 @@
 //! list of variables and equations in the residual form `F(t, y, y', p) = 0`,
 //! together with events and operators that carry their own state.
 
+mod analog;
 mod builder;
 mod chart;
 mod diagnostic;
 mod differentiate;
+mod draw;
 mod dump;
 mod evaluate;
 mod expr;
+mod filter;
 mod flatten;
 mod graph;
+mod limit;
 mod lower;
 mod model;
+mod moment;
+mod noise;
 mod special;
 mod table;
 
+pub use analog::{Analog, Limit, Noise, NoiseKind, Phase, Sampler, StepBound, Stimulus};
 pub use builder::{Case, ComponentBuilder, DomainBuilder};
 pub use chart::{ChartBuilder, ChartMode, ChartTransition, ModeChart};
 pub use diagnostic::{Diagnostic, Origin, Severity};
 pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};
+pub use draw::{Draw, Law};
 pub use evaluate::{Environment, Number, compare};
 pub use expr::{Expr, ExprKind};
+pub use filter::Polynomial;
 pub use graph::{
     BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, ModeId, NodeId, NodeRef, Op,
     ParameterId, Shape, TableId, UnaryOp, VariableId,
 };
 pub use model::{
-    Action, Assertion, Branch, Child, Component, Connection, Direction, Domain, DomainParameter,
-    DomainVariable, Equation, Event, FlowEnd, HostFunction, Initial, Library, Model, Node,
-    Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, ReferenceFlow,
-    Target, Trigger, Variable, VariableKind,
+    Action, Assertion, Branch, Child, Component, Connection, Crossing, Direction, Domain,
+    DomainParameter, DomainVariable, Equation, Event, FlowEnd, HostFunction, Initial, Library,
+    Model, Node, Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority, Query,
+    ReferenceFlow, Stop, Target, Trigger, Variable, VariableKind,
 };
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{
-    Extrapolation, Interpolation, Layout, MAX_AXES, Partial, RANGE_SLACK, Samples, Table,
+    Ending, Extrapolation, Interpolation, Layout, Line, MAX_AXES, Partial, RANGE_SLACK, Samples,
+    Style, Table,
 };

@@ -364,6 +364,22 @@ impl Component {
                 term(self.graph.call(*host, arguments), function.result.clone())
             }
             ExprKind::Lookup(table, _) => self.check_lookup(table, terms, origin)?,
+            ExprKind::Draw(draw, _) => {
+                let count = draw.law.arguments() + 1;
+                if terms.len() != count {
+                    let text = format!("a draw needs {count} values, not {}", terms.len());
+                    return Err(Diagnostic::error("argument-count", text).at(origin, "used here"));
+                }
+                for value in terms {
+                    Self::dimensionless("a seed or an argument of a distribution", value)?;
+                    if !self.graph.shape(value.id).is_scalar() {
+                        return Err(Diagnostic::error("size-mismatch", "expected a single value")
+                            .at(&value.origin, "is an array"));
+                    }
+                }
+                let operands = terms.iter().map(|value| value.id).collect();
+                term(self.graph.draw(*draw, operands), Unit::one())
+            }
         })
     }
 

@@ -93,12 +93,6 @@ impl Simulator {
         }
     }
 
-    fn evaluate_at(&self, roots: &[ExprId], time: f64, values: &[f64]) -> Vec<f64> {
-        let (symbols, parameters) = (self.model.symbol_count(), self.state.parameters.len());
-        let tape = Tape::new(self.model.graph(), roots, symbols, parameters, &[]);
-        self.run_base(&tape, time, values)
-    }
-
     /// Evaluates chosen checks at the current moment and reports those that
     /// just became violated. Returns the errors.
     fn check(&mut self, moment: Moment, chosen: impl Fn(&Check) -> bool) -> Vec<Diagnostic> {
@@ -158,7 +152,7 @@ impl Simulator {
     }
 
     /// Checks the values after an event.
-    pub(super) fn check_now(&mut self) {
+    pub(crate) fn check_now(&mut self) {
         let moment = Moment::At(self.state.time);
         self.state.failed =
             self.check(moment, |check| !check.fixed && check.stage == Stage::Always);

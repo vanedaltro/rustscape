@@ -415,6 +415,15 @@ fn declare_inputs(model: &mut Model, options: &Options) -> Result<Inputs, Vec<Di
         }
         let (name, origin) = (variable.name.clone(), variable.origin.clone());
         let mut id = VariableId::from_index(index);
+        let analog = &model.analog;
+        if analog.noises.iter().any(|noise| noise.variable == id)
+            || analog.stimuli.iter().any(|stimulus| stimulus.variable == id)
+        {
+            // Small-signal analyses supply it together with the value.
+            let derivative = Some(InputDerivative::Supplied);
+            inputs.list.insert(id, Input { name, origin, derivative });
+            continue;
+        }
         let mut derivative = options.input_derivatives.get(&name).copied();
         if let Some(InputDerivative::Filtered(time)) = derivative {
             if !(time.is_finite() && time > 0.0) {

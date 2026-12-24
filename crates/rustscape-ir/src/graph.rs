@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::draw::Draw;
 use crate::table::{Partial, Table};
 
 macro_rules! ids {
@@ -214,6 +215,8 @@ pub enum Op {
     Lookup(TableId, Partial, Vec<ExprId>),
     /// Whether the coordinates lie within the data of a table.
     Inside(TableId, Vec<ExprId>),
+    /// A random number, from the seed and the arguments of its distribution.
+    Draw(Draw, Vec<ExprId>),
 }
 
 impl Op {
@@ -239,7 +242,8 @@ impl Op {
             | Self::Call(_, items)
             | Self::CallDifference(_, _, items)
             | Self::Lookup(_, _, items)
-            | Self::Inside(_, items) => items.clone(),
+            | Self::Inside(_, items)
+            | Self::Draw(_, items) => items.clone(),
         }
     }
 
@@ -271,7 +275,8 @@ impl Op {
             | Self::Call(_, items)
             | Self::CallDifference(_, _, items)
             | Self::Lookup(_, _, items)
-            | Self::Inside(_, items) => {
+            | Self::Inside(_, items)
+            | Self::Draw(_, items) => {
                 for item in items {
                     *item = map(*item);
                 }
@@ -344,6 +349,11 @@ impl TryFrom<Stored> for Graph {
                 if table.is_none_or(|table| table.axes().len() != point.len()) {
                     return Err(format!("expression {index} does not fit its table"));
                 }
+            }
+            if let Op::Draw(draw, items) = &op
+                && items.len() != draw.law.arguments() + 1
+            {
+                return Err(format!("expression {index} does not fit its distribution"));
             }
             if graph.insert(op, shape).index() != index {
                 return Err(format!("expression {index} is repeated"));
@@ -510,6 +520,12 @@ impl Graph {
     /// Adds the condition that a point lies within the data of a table.
     pub fn inside(&mut self, table: TableId, point: Vec<ExprId>) -> ExprId {
         self.compute(Op::Inside(table, point))
+    }
+
+    /// Adds a random number or the seed after it. The first operand is the seed,
+    /// the others are the arguments of the distribution.
+    pub fn draw(&mut self, draw: Draw, operands: Vec<ExprId>) -> ExprId {
+        self.compute(Op::Draw(draw, operands))
     }
 
     /// An operation of another graph, referring to the tables of this one.

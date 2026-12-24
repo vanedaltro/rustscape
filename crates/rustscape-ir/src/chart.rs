@@ -448,7 +448,7 @@ fn conflicts(variables: &[Variable], events: &[Event], charts: &[ModeChart]) -> 
     let mut writers: Vec<(usize, VariableId, &Origin)> = Vec::new();
     let mut writer = 0;
     for event in events {
-        writer += usize::from(!event.otherwise);
+        writer += usize::from(!event.otherwise && !event.then);
         writers.extend(event.updates.iter().map(|(id, _)| (writer, *id, &event.origin)));
     }
     for chart in charts {

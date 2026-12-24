@@ -8,8 +8,9 @@
 use std::sync::Arc;
 
 use rustscape_compile::{Mode, Stage, SymbolId, System};
-use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Trigger};
+use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Stop, Trigger};
 
+use crate::analog::End;
 use crate::count::Counted;
 use crate::delay::REPEATS;
 use crate::impulse::{Balance, Landing, Passage, reach};
@@ -53,7 +54,11 @@ pub(crate) struct Passing {
 /// Everything due in one micro-step.
 #[derive(Debug, Default)]
 struct Due {
-    updates: Vec<(SymbolId, ExprId)>,
+    /// Assignments. Those of a stage are computed from the values that the
+    /// stages before it leave.
+    updates: Vec<Vec<(SymbolId, ExprId)>>,
+    /// How the model stops the run.
+    stop: Option<Stop>,
     /// New modes of charts.
     modes: Vec<(usize, ModeId)>,
     /// Integrals and their values, computed after the updates.
@@ -67,11 +72,23 @@ fn caused(
     trigger: &Trigger,
     position: &mut usize,
     (rising, now): (&[bool], &[bool]),
-    starting: bool,
+    (starting, ending): (bool, bool),
 ) -> bool {
-    let mut next = |trigger| caused(trigger, position, (rising, now), starting);
+    let mut next = |trigger| caused(trigger, position, (rising, now), (starting, ending));
     match trigger {
         Trigger::Start => starting,
+        Trigger::End => ending,
+        Trigger::Timer(..) => {
+            // Noted under the first operand.
+            let first = *position;
+            *position += trigger.operands().len();
+            rising[first]
+        }
+        Trigger::Crosses(_) => {
+            let first = *position;
+            *position += trigger.operands().len();
+            rising[first] && now[first + 2] || rising[first + 1] && now[first + 3]
+        }
         Trigger::BecomesTrue(_) => {
             *position += 1;
             rising[*position - 1]
@@ -98,17 +115,35 @@ impl Simulator {
         let model = Arc::clone(&self.model);
         let runtime = model.runtime();
         let now = self.read_signals(self.state.time, &self.state.values);
-        let rising: Vec<bool> =
+        let mut rising: Vec<bool> =
             now.iter().zip(&self.state.truth).map(|(now, before)| *now && !before).collect();
-        let mut due = Due::default();
+        let timers = self.take_timers();
+        for (position, fired) in self.signals.timers.iter().zip(timers) {
+            rising[*position] = fired;
+        }
+        let ending = self.state.end == End::Now;
+        if ending {
+            self.state.end = End::Over;
+        }
+        // Whatever is not in a sequence belongs to the first stage.
+        let mut due = Due { updates: vec![Vec::new()], ..Due::default() };
         let mut done = false;
         for (k, (event, first)) in runtime.events.iter().zip(&self.signals.events).enumerate() {
             let mut position = *first;
-            let happens = caused(&event.trigger, &mut position, (&rising, &now), starting);
+            let happens =
+                caused(&event.trigger, &mut position, (&rising, &now), (starting, ending));
             done &= event.otherwise;
             if happens && !done {
                 done = true;
-                due.updates.extend(event.updates.iter().copied());
+                if event.then {
+                    due.updates.push(event.updates.clone());
+                } else {
+                    due.updates[0].extend(event.updates.iter().copied());
+                }
+                due.stop = match (due.stop, event.stop) {
+                    (Some(Stop::Finish), _) | (_, None) => due.stop,
+                    (_, stop) => stop,
+                };
                 due.causes.push(Cause::Event(k));
             }
         }
@@ -127,11 +162,13 @@ impl Simulator {
         for (position, k) in &self.signals.resets {
             if rising[*position] {
                 let integral = &runtime.integrals[*k];
-                due.resets.push((integral.output, integral.initial));
+                let value = integral.restart.unwrap_or(integral.initial);
+                due.resets.push((integral.output, value));
                 due.causes.push(Cause::Reset(*k));
             }
         }
-        self.state.truth = now;
+        self.state.truth =
+            (0..now.len()).map(|k| self.signals.remembered(k, &now, &self.state.truth)).collect();
         due
     }
 
@@ -162,7 +199,12 @@ impl Simulator {
         let entries = due.modes.iter().map(|(chart, mode)| Stage::Entry(*chart, mode.index()));
         let stages: Vec<Stage> = events.chain(entries).collect();
         self.check_updates(&stages)?;
-        self.assign(&due.updates);
+        for stage in &due.updates {
+            self.assign(stage);
+        }
+        if due.stop.is_some() && self.state.stop != Some(Stop::Finish) {
+            self.state.stop = due.stop;
+        }
         for (chart, mode) in &due.modes {
             let from = self.active(*chart);
             self.set_mode(*chart, *mode);
@@ -248,6 +290,15 @@ impl Simulator {
     ) -> Outcome<()> {
         // What is true from the beginning did not become true.
         self.state.truth = self.read_signals(self.state.time, &self.state.values);
+        for place in &self.signals.crossings {
+            // A value of zero has not come from any side.
+            let empty = !self.state.truth[place.above] && !self.state.truth[place.above + 1];
+            if place.seen && empty {
+                self.state.truth[place.above] = true;
+                self.state.truth[place.above + 1] = true;
+            }
+        }
+        self.set_timers(true);
         self.recent.clear();
         let mut again = true;
         let mut starting = rules != Rules::Saved;
@@ -413,7 +464,11 @@ impl Simulator {
     }
 
     fn enter(&self, chart: usize, mode: ModeId, transition: usize, due: &mut Due) {
-        due.updates.extend(self.model.runtime().charts[chart].entry[mode.index()].iter().copied());
+        let entry = &self.model.runtime().charts[chart].entry[mode.index()];
+        if due.updates.is_empty() {
+            due.updates.push(Vec::new());
+        }
+        due.updates[0].extend(entry.iter().copied());
         due.modes.push((chart, mode));
         due.causes.push(Cause::Transition(chart, transition));
     }

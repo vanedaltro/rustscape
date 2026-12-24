@@ -7,6 +7,7 @@ use std::sync::Arc;
 use rustscape_units::Unit;
 
 use crate::diagnostic::Origin;
+use crate::draw::Draw;
 use crate::graph::{BinaryOp, ChildId, HostId, NodeRef, ParameterId, UnaryOp, VariableId};
 use crate::table::Table;
 
@@ -66,6 +67,8 @@ pub enum ExprKind {
     Call(HostId, Vec<Expr>),
     /// The value of a table at a point, for each element of the coordinates.
     Lookup(Table, Vec<Expr>),
+    /// A random number, from the seed and the arguments of its distribution.
+    Draw(Draw, Vec<Expr>),
 }
 
 impl Expr {
@@ -115,9 +118,9 @@ impl Expr {
             ExprKind::Binary(_, a, b) | ExprKind::Product(a, b) => vec![a, b],
             ExprKind::Select(c, a, b) => vec![c, a, b],
             ExprKind::Array(rows) => rows.iter().flatten().collect(),
-            ExprKind::Call(_, arguments) | ExprKind::Lookup(_, arguments) => {
-                arguments.iter().collect()
-            }
+            ExprKind::Call(_, arguments)
+            | ExprKind::Lookup(_, arguments)
+            | ExprKind::Draw(_, arguments) => arguments.iter().collect(),
         }
     }
 
@@ -134,6 +137,15 @@ impl Expr {
     /// Shared parts stay shared.
     #[must_use]
     pub fn rename(roots: &[Self], replace: impl Fn(&Self) -> Self) -> Vec<Self> {
+        Self::rebuild(roots, replace, false)
+    }
+
+    /// Expressions with present instead of previous values.
+    pub(crate) fn at_present(roots: &[Self]) -> Vec<Self> {
+        Self::rebuild(roots, Self::clone, true)
+    }
+
+    fn rebuild(roots: &[Self], replace: impl Fn(&Self) -> Self, present: bool) -> Vec<Self> {
         let mut done: HashMap<usize, Self> = HashMap::new();
         let mut pending: Vec<&Self> = roots.iter().rev().collect();
         while let Some(&expr) = pending.last() {
@@ -146,7 +158,11 @@ impl Expr {
             pending.extend(expr.operands().into_iter().filter(missing));
             if pending.len() == waiting {
                 pending.pop();
-                let moved = expr.moved(&replace, &|part| done[&part.address()].clone());
+                let part = |part: &Self| done[&part.address()].clone();
+                let moved = match expr.kind() {
+                    ExprKind::Previous(value) if present => part(value),
+                    _ => expr.moved(&replace, &part),
+                };
                 done.insert(expr.address(), moved);
             }
         }
@@ -176,6 +192,7 @@ impl Expr {
             ExprKind::Transpose(a) => ExprKind::Transpose(part(a)),
             ExprKind::Call(host, arguments) => ExprKind::Call(*host, parts(arguments)),
             ExprKind::Lookup(table, point) => ExprKind::Lookup(table.clone(), parts(point)),
+            ExprKind::Draw(draw, operands) => ExprKind::Draw(*draw, parts(operands)),
         };
         Self::new(kind, self.origin().clone())
     }
@@ -385,7 +402,9 @@ impl Drop for Expr {
                     ExprKind::Binary(_, a, b) | ExprKind::Product(a, b) => pending.extend([a, b]),
                     ExprKind::Select(c, a, b) => pending.extend([c, a, b]),
                     ExprKind::Array(rows) => pending.extend(rows.into_iter().flatten()),
-                    ExprKind::Call(_, arguments) | ExprKind::Lookup(_, arguments) => {
+                    ExprKind::Call(_, arguments)
+                    | ExprKind::Lookup(_, arguments)
+                    | ExprKind::Draw(_, arguments) => {
                         pending.extend(arguments);
                     }
                     _ => {}
