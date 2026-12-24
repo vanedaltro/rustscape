@@ -1257,6 +1257,11 @@ impl Simulator {
         self.settings.max_step.unwrap_or((limit - self.state.begin) / 50.0)
     }
 
+    /// The shortest step that is tried before a run is given up.
+    fn smallest_step(&self, limit: f64) -> f64 {
+        16.0 * f64::EPSILON * self.state.time.abs().max(1e-6 * (limit - self.state.begin))
+    }
+
     /// Prepares the first step after a restart.
     fn first_step(&mut self, limit: f64) -> f64 {
         let plan = self.plan(self.current());
@@ -1269,7 +1274,9 @@ impl Simulator {
                 fastest = fastest.max((values[rate.derivative] / size).abs());
             }
             let length = (1e-3 * distance).min(self.longest(limit));
-            if fastest * length > 0.5 { 0.5 / fastest } else { length }
+            let length = if fastest * length > 0.5 { 0.5 / fastest } else { length };
+            // A shorter one would hardly change the time, which has its rounding.
+            length.max(2.0 * self.smallest_step(limit))
         });
         // A point before the start, from the derivatives, allows an estimate of
         // the error of the first step.
@@ -1292,7 +1299,7 @@ impl Simulator {
         };
         let start = self.state.time;
         let fixed = self.settings.fixed_step.is_some();
-        let smallest = 16.0 * f64::EPSILON * start.abs().max(1e-6 * (limit - self.state.begin));
+        let smallest = self.smallest_step(limit);
         // No step may pass a jump that is known beforehand.
         let stop = limit.min(self.delay_horizon()).min(self.shape_horizon());
         let stop = stop.min(self.timer_horizon()?);

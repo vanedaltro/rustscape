@@ -105,6 +105,8 @@ impl<'a> Lowering<'a> {
                 };
                 self.need(modulus, BinaryOp::Greater, "the modulus must be positive", place)?;
                 let name = name(self, "idtmod");
+                // It is about as large as the modulus.
+                let size = modulus.known().map(f64::abs);
                 let input = self.calm_expr(input);
                 let start = self.plain_seconds(at(1).unwrap_or(Num::Known(0.0)));
                 let modulus = self.plain_seconds(modulus);
@@ -117,7 +119,7 @@ impl<'a> Lowering<'a> {
                     offset.as_ref(),
                 );
                 let made = self.built(place, made)?;
-                self.typical(&made, at(4).and_then(Num::known), None, place)?;
+                self.typical(&made, at(4).and_then(Num::known), size, place)?;
                 made
             }
             A::AbsDelay => {

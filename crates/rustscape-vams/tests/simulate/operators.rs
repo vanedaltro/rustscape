@@ -1,6 +1,10 @@
 //! Every operator with a memory, against its closed form.
 
 use std::f64::consts::PI;
+use std::sync::Arc;
+
+use rustscape_compile::{Options, compile};
+use rustscape_solve::{Settings, Simulator, Start};
 
 use super::{close, errors, started};
 
@@ -207,4 +211,38 @@ fn wrong_arguments_that_depend_on_parameters_are_errors() {
     }
     let varying = errors(&output("laplace_nd(V(s), '{1}, '{1, t})"));
     assert_eq!(varying[0].code.as_deref(), Some("not-constant"));
+}
+
+/// An oscillator, whose phase returns to zero after each period. The state is
+/// almost zero then, which must not ask for steps below the rounding of the time.
+/// The second tolerance is that of a charge, far too strict for a phase.
+#[test]
+fn an_oscillator_goes_on_for_many_periods() {
+    for (last, tolerances) in [("", [1e-4, 1e-6, 1e-8]), (", 0, 1e-14", [1e-4, 3e-7, 1e-7])] {
+        let model = super::model(
+            &format!(
+                "module top; electrical out, gnd; ground gnd; (* desc = \"wave\" *) real wave;
+                   real phase;
+                   analog begin
+                     phase = 6.283185307179586 * idtmod(1k, 0, 1{last});
+                     wave = sin(phase);
+                     V(out, gnd) <+ transition(wave > 0 ? 1 : 0, 0, 10u);
+                   end endmodule"
+            ),
+            &[],
+        );
+        for tolerance in tolerances {
+            let compiled = Arc::new(compile(&model, &Options::default()).unwrap());
+            let settings = Settings { relative_tolerance: tolerance, ..Settings::default() };
+            let mut run = Simulator::new(compiled, settings).unwrap();
+            run.start(&Start::Steady).unwrap();
+            // A quarter of the last period is over, or three.
+            for (time, wave, level) in [(19.25e-3, 1.0, 1.0), (19.75e-3, -1.0, 0.0)] {
+                let end = run.advance(time);
+                assert!(end.is_ok(), "{tolerance:e}{last}: {}", super::show(&end.unwrap_err()));
+                close(&run, "wave", wave, 1e-3);
+                close(&run, "out.V", level, 1e-3);
+            }
+        }
+    }
 }
