@@ -12,9 +12,10 @@ use crate::graph::{
 };
 use crate::lower::{Term, commensurate, second};
 use crate::model::{
-    Action, Assertion, Branch, Child, Component, Connection, Domain, DomainParameter,
-    DomainVariable, Equation, Event, FlowEnd, Initial, Library, Node, Operator, OperatorInstance,
-    Parameter, ParameterSource, Port, Priority, Target, Trigger, Variable, VariableKind,
+    Action, Assertion, Branch, Child, Component, Connection, DataSource, Domain, DomainData,
+    DomainParameter, DomainVariable, Equation, Event, FlowEnd, Initial, Library, Node, NumberArray,
+    Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority, Storage, Target,
+    Trigger, Variable, VariableKind,
 };
 
 pub(crate) type Built<T> = Result<T, Diagnostic>;
@@ -74,6 +75,8 @@ pub struct DomainBuilder<'a> {
     defaults: Vec<f64>,
     through: Vec<DomainVariable>,
     reference: Option<String>,
+    storage: Option<Storage>,
+    data: Vec<DomainData>,
     members: Vec<(String, DomainId)>,
     /// The place given by a front end.
     place: Option<Origin>,
@@ -90,6 +93,8 @@ impl<'a> DomainBuilder<'a> {
             defaults: Vec::new(),
             through: Vec::new(),
             reference: None,
+            storage: None,
+            data: Vec::new(),
             members: Vec::new(),
             place: None,
         }
@@ -115,8 +120,10 @@ impl<'a> DomainBuilder<'a> {
     }
 
     fn check_new(&self, name: &str, origin: &Origin) -> Built<()> {
-        let through = self.through.iter().map(|v| (v.name.as_str(), &self.scope.origin));
-        check_name(name, origin, names(&self.scope).chain(through))
+        let through = self.through.iter().map(|v| v.name.as_str());
+        let data = self.data.iter().map(|d| d.name.as_str());
+        let others = through.chain(data).map(|name| (name, &self.scope.origin));
+        check_name(name, origin, names(&self.scope).chain(others))
     }
 
     /// Adds an across variable. The result is for use in domain equations.
@@ -193,6 +200,23 @@ impl<'a> DomainBuilder<'a> {
         Ok(declare_parameter(&mut self.scope, name, unit, None, origin))
     }
 
+    /// Adds an array of data shared by each network, for tables that the
+    /// components look up. `default` is in SI units.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the name or unit is invalid, or the size does not match the
+    /// number of values.
+    #[track_caller]
+    pub fn data(&mut self, name: &str, default: NumberArray, unit: &str) -> Built<()> {
+        let origin = self.here();
+        self.check_new(name, &origin)?;
+        let unit = parse_unit(self.library, unit, &origin)?;
+        default.check(&origin)?;
+        self.data.push(DomainData { name: name.to_owned(), unit, default });
+        Ok(())
+    }
+
     /// Adds an equation that holds at every connection point.
     ///
     /// # Errors
@@ -221,6 +245,21 @@ impl<'a> DomainBuilder<'a> {
     /// the user how to provide one.
     pub fn require_reference(&mut self, advice: &str) {
         self.reference = Some(advice.to_owned());
+    }
+
+    /// Requires that in each network the through variable with a name can reach
+    /// a component that stores it, which is one with a branch from the node to
+    /// the reference. `advice` tells the user how to provide one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such through variable yet.
+    pub fn require_storage(&mut self, through: &str, advice: &str) -> Built<()> {
+        let through = position(self.through.iter().map(|v| &v.name), through, || {
+            format!("domain `{}` has no through variable", self.scope.name)
+        })?;
+        self.storage = Some(Storage { through, advice: advice.to_owned() });
+        Ok(())
     }
 
     /// Makes this a bundle and adds a member to it. A bundle in a bundle is
@@ -288,7 +327,9 @@ impl<'a> DomainBuilder<'a> {
                     "there must be as many across variables as through variables and equations",
                 ));
             }
-        } else if across + through + relations + parameters.len() > 0 || self.reference.is_some() {
+        } else if across + through + relations + parameters.len() + self.data.len() > 0
+            || self.reference.is_some()
+        {
             return Err(Diagnostic::error(
                 "bundle",
                 format!(
@@ -320,6 +361,8 @@ impl<'a> DomainBuilder<'a> {
             assertions,
             queries,
             reference: self.reference,
+            storage: self.storage,
+            data: self.data,
             members: self.members,
             origin,
         })
@@ -881,6 +924,44 @@ impl<'a> ComponentBuilder<'a> {
         let unit = &domain.parameters[parameter as usize].unit;
         let value = self.fixed(&value.into(), unit, &origin)?;
         self.component.parameter_sources.push(ParameterSource { node, parameter, value, origin });
+        Ok(())
+    }
+
+    /// An array of data of the network at a node, for
+    /// [`NetworkLookup`](crate::NetworkLookup) or to take elements from.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the domain has no such array.
+    #[track_caller]
+    pub fn domain_data(&self, node: NodeRef, name: &str) -> Built<Expr> {
+        let origin = self.here();
+        let index = self.domain_data_index(node, name, &origin)?;
+        Ok(Expr::new(ExprKind::DomainData(node, index), origin))
+    }
+
+    fn domain_data_index(&self, node: NodeRef, name: &str, origin: &Origin) -> Built<u32> {
+        self.component.single(self.library, node)?;
+        let domain = self.library.domain(self.library.domain_at(&self.component.nodes, node));
+        let index = position(domain.data.iter().map(|d| &d.name), name, || {
+            format!("domain `{}` has no array", domain.name)
+        });
+        index.map_err(|e| e.at(origin, "used here"))
+    }
+
+    /// Sets an array of data for the whole network at a node. The numbers are
+    /// in SI units, and there may be more or fewer than in the domain.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the domain has no such array or the size does not match the
+    /// number of values.
+    #[track_caller]
+    pub fn set_domain_data(&mut self, node: NodeRef, name: &str, value: NumberArray) -> Built<()> {
+        let origin = self.here();
+        let data = self.domain_data_index(node, name, &origin)?;
+        value.check(&origin)?;
+        self.component.data_sources.push(DataSource { node, data, value, origin });
         Ok(())
     }
 

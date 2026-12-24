@@ -7,8 +7,8 @@
 
 use rustscape_ir::{
     ChartBuilder, ChildId, Component, ComponentBuilder, ComponentId, Diagnostic, DomainId, Expr,
-    ExprKind, Library, ModeId, NodeId, NodeRef, Operator, Origin, ParameterId, Port, Priority,
-    Trigger, VariableId,
+    ExprKind, Library, ModeId, NodeId, NodeRef, NumberArray, Operator, Origin, ParameterId, Port,
+    Priority, Trigger, VariableId,
 };
 use rustscape_units::Unit;
 
@@ -116,6 +116,9 @@ impl Chart {
 /// One end of a flow; `None` is the reference.
 pub(super) type End = Option<(NodeRef, String)>;
 
+/// An array of data of a domain: name, unit, numbers in SI units and place.
+pub(super) type SharedArray = (String, Unit, NumberArray, Origin);
+
 /// A value for the domain parameter with a name at a node.
 pub(super) type NetworkValue = (NodeRef, String, Expr, Origin);
 
@@ -127,6 +130,10 @@ pub(super) struct Plan {
     pub children: Vec<Child>,
     pub flows: Vec<(Expr, End, End, Origin)>,
     pub network_values: Vec<NetworkValue>,
+    /// Arrays that a node gives to its network.
+    pub network_data: Vec<(NodeRef, String, NumberArray, Origin)>,
+    /// Arrays of a domain.
+    pub shared: Vec<SharedArray>,
     pub equations: Vec<Scalar>,
     pub initial_equations: Vec<Scalar>,
     pub connections: Vec<(Port, Port, Origin)>,
@@ -234,6 +241,10 @@ impl Plan {
         for (node, name, value, origin) in &self.network_values {
             builder.locate(origin);
             check(builder.set_domain_parameter(*node, name, value));
+        }
+        for (node, name, value, origin) in &self.network_data {
+            builder.locate(origin);
+            check(builder.set_domain_data(*node, name, value.clone()));
         }
         for Scalar { left, right, .. } in &self.equations {
             check(builder.equation(left, right));

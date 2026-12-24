@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::table::{Partial, Table};
+use crate::table::{Extrapolation, Interpolation, Partial, Table};
 
 macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
@@ -182,6 +182,9 @@ pub enum Op {
     Across(NodeRef, u32),
     /// A parameter of the domain network a node belongs to.
     DomainParameter(NodeRef, u32),
+    /// An array of data of the domain network a node belongs to. Only in
+    /// components.
+    DomainData(NodeRef, u32),
     /// A variable, parameter, across variable or domain parameter of a child,
     /// or a member of one of its children. Only in components.
     Member(ChildId, Box<Self>),
@@ -212,6 +215,10 @@ pub enum Op {
     /// The value or a partial derivative of a table, for each element of the
     /// coordinates.
     Lookup(TableId, Partial, Vec<ExprId>),
+    /// The value of a table whose data belong to a network: the entries of the
+    /// data (the breakpoints of each coordinate, then the values), and the
+    /// coordinates of the point. Only in components.
+    NetworkLookup(Interpolation, Extrapolation, Vec<ExprId>, Vec<ExprId>),
     /// Whether the coordinates lie within the data of a table.
     Inside(TableId, Vec<ExprId>),
 }
@@ -227,6 +234,7 @@ impl Op {
             | Self::Parameter(_)
             | Self::Across(..)
             | Self::DomainParameter(..)
+            | Self::DomainData(..)
             | Self::Member(..) => Vec::new(),
             Self::Derivative(a)
             | Self::Previous(a)
@@ -240,6 +248,7 @@ impl Op {
             | Self::CallDifference(_, _, items)
             | Self::Lookup(_, _, items)
             | Self::Inside(_, items) => items.clone(),
+            Self::NetworkLookup(_, _, data, point) => [data.as_slice(), point].concat(),
         }
     }
 
@@ -252,6 +261,7 @@ impl Op {
             | Self::Parameter(_)
             | Self::Across(..)
             | Self::DomainParameter(..)
+            | Self::DomainData(..)
             | Self::Member(..) => {}
             Self::Derivative(a)
             | Self::Previous(a)
@@ -276,6 +286,11 @@ impl Op {
                     *item = map(*item);
                 }
             }
+            Self::NetworkLookup(_, _, data, point) => {
+                for item in data.iter_mut().chain(point) {
+                    *item = map(*item);
+                }
+            }
         }
         result
     }
@@ -290,6 +305,7 @@ impl Op {
                 | Self::Parameter(_)
                 | Self::Across(..)
                 | Self::DomainParameter(..)
+                | Self::DomainData(..)
                 | Self::Member(..)
                 | Self::Derivative(_)
                 | Self::Previous(_)
@@ -403,7 +419,7 @@ impl Graph {
                 let Shape { rows, columns } = self.shape(*a);
                 Shape { rows: columns, columns: rows }
             }
-            Op::Lookup(_, _, items) | Op::Inside(_, items) => {
+            Op::Lookup(_, _, items) | Op::Inside(_, items) | Op::NetworkLookup(_, _, _, items) => {
                 items.iter().fold(Shape::SCALAR, |shape, item| wider(shape, self.shape(*item)))
             }
             _ => Shape::SCALAR,
@@ -505,6 +521,16 @@ impl Graph {
     /// for each coordinate. Shapes must be equal, or scalar.
     pub fn lookup(&mut self, table: TableId, partial: Partial, point: Vec<ExprId>) -> ExprId {
         self.compute(Op::Lookup(table, partial, point))
+    }
+
+    /// Adds the value of a table made from data of a network.
+    pub(crate) fn network_lookup(
+        &mut self,
+        methods: (Interpolation, Extrapolation),
+        data: Vec<ExprId>,
+        point: Vec<ExprId>,
+    ) -> ExprId {
+        self.compute(Op::NetworkLookup(methods.0, methods.1, data, point))
     }
 
     /// Adds the condition that a point lies within the data of a table.
@@ -671,17 +697,18 @@ impl Graph {
         roots.iter().map(|root| map[root]).collect()
     }
 
-    /// Copies all of `source` into this graph. `replace` may substitute atoms;
-    /// it receives this graph so that it can add entries. Returns the new id
-    /// of each source entry.
+    /// Copies all of `source` into this graph. `replace` may substitute
+    /// entries; it receives this graph so that it can add entries, the
+    /// original operation and what has become of the entries before it.
+    /// Returns the new id of each source entry.
     pub(crate) fn import(
         &mut self,
         source: &Self,
-        mut replace: impl FnMut(&mut Self, &Op) -> Option<ExprId>,
+        mut replace: impl FnMut(&mut Self, &Op, &[ExprId]) -> Option<ExprId>,
     ) -> Vec<ExprId> {
         let mut map: Vec<ExprId> = Vec::with_capacity(source.len());
         for (op, shape) in &source.entries {
-            let id = if let Some(id) = replace(self, op) {
+            let id = if let Some(id) = replace(self, op, &map) {
                 id
             } else {
                 let copy = self.adopt(source, op).map_operands(|operand| map[operand.index()]);

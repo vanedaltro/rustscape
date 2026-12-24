@@ -52,6 +52,24 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`sources.voltage_controlled_voltage`](electrical.md#sourcesvoltage_controlled_voltage) | Voltage source controlled by a voltage |
 | [`three_phase`](electrical.md#three_phase) | Three-phase electrical |
 
+## [Gas parts](gas.md)
+
+| Name | Part |
+|---|---|
+| [`elements.constant_volume_chamber`](gas.md#elementsconstant_volume_chamber) | Constant volume chamber |
+| [`elements.flow_resistance`](gas.md#elementsflow_resistance) | Flow resistance |
+| [`gas`](gas.md#gas) | Gas |
+| [`utilities.properties`](gas.md#utilitiesproperties) | Gas properties |
+
+## [Isothermal liquid parts](isothermal_liquid.md)
+
+| Name | Part |
+|---|---|
+| [`elements.constant_volume_chamber`](isothermal_liquid.md#elementsconstant_volume_chamber) | Constant volume chamber |
+| [`elements.flow_resistance`](isothermal_liquid.md#elementsflow_resistance) | Flow resistance |
+| [`isothermal_liquid`](isothermal_liquid.md#isothermal_liquid) | Isothermal liquid |
+| [`utilities.properties`](isothermal_liquid.md#utilitiesproperties) | Isothermal liquid properties |
+
 ## [Magnetic parts](magnetic.md)
 
 | Name | Part |

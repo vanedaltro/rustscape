@@ -1,0 +1,32 @@
+domain gas
+% Gas
+% A gas with an absolute pressure and a temperature. The mass flows and the
+% energy flows into a junction add up to zero. An energy flow is the enthalpy that
+% the gas carries plus the heat it conducts; it is itself a power, and pressure
+% times mass flow is not one. The values describe dry air as a perfect gas until
+% `foundation.gas.utilities.properties` in the same network gives others.
+
+  parameters
+    R_gas = {287.117, 'J/(kg*K)'};      % Specific gas constant
+    T_ref = {293.15, 'K'};              % Temperature at which the values hold
+    h_ref = {293.4e3, 'J/kg'};          % Specific enthalpy at T_ref
+    cp_ref = {1004.7, 'J/(kg*K)'};      % Specific heat at constant pressure
+    mu_ref = {18.57e-6, 'Pa*s'};        % Dynamic viscosity
+    k_ref = {26.23e-3, 'W/(m*K)'};      % Thermal conductivity
+    T_min = {200, 'K'};                 % Lowest temperature of the range
+    T_max = {1000, 'K'};                % Highest temperature of the range
+    p_min = {1e3, 'Pa'};                % Lowest pressure of the range
+    p_max = {2e6, 'Pa'};                % Highest pressure of the range
+    properties_range_check = 1;         % 1 stops outside the range, 2 warns, 3 does neither
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};
+    T = {value = {293.15, 'K'}, nominal = {300, 'K'}};
+  end
+
+  variables (Balancing = true)
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};
+    Phi = {value = {0, 'W'}, nominal = {300, 'W'}};
+  end
+end

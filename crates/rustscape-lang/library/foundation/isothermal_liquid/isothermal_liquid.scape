@@ -1,0 +1,29 @@
+domain isothermal_liquid
+% Isothermal liquid
+% A liquid of constant temperature that may contain some undissolved gas.
+% Connected ports have one absolute pressure, and the mass flows into a junction
+% add up to zero. Pressure times mass flow is not a power. The values describe
+% water at 20 degC until `foundation.isothermal_liquid.utilities.properties` in
+% the same network gives others.
+
+  parameters
+    rho_L_atm = {998.21, 'kg/m^3'};          % Density of the liquid at p_atm
+    beta_L_atm = {2.179e9, 'Pa'};            % Bulk modulus of the liquid at p_atm
+    beta_gain = 0;                           % Increase of the bulk modulus with pressure
+    nu_atm = {1.0034e-6, 'm^2/s'};           % Kinematic viscosity
+    air_fraction = 0;                        % Volume of gas in the whole volume at p_atm
+    rho_g_atm = {1.2, 'kg/m^3'};             % Density of the gas at p_atm
+    polytropic_index = 1;                    % Polytropic index of the gas
+    p_atm = {101325, 'Pa'};                  % Pressure at which the values hold
+    p_min = {100, 'Pa'};                     % Lowest pressure of the range
+    properties_range_check = 1;              % 1 stops outside the range, 2 warns, 3 does neither
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};
+  end
+
+  variables (Balancing = true)
+    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};
+  end
+end

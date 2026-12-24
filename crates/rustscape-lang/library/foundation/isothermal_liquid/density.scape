@@ -1,0 +1,17 @@
+function [rho, softness] = density(p, p_atm, rho_L_atm, beta_L_atm, beta_gain, air_fraction, rho_g_atm, polytropic_index)
+% Density of a liquid with undissolved gas, and its derivative by the pressure
+% The bulk modulus of the liquid is beta_L_atm + beta_gain*(p - p_atm), and the gas
+% follows p*v^polytropic_index = constant. Both parts share the volume, and
+% neither turns into the other.
+  definitions
+    % Without a gain the power becomes an exponential function; the two agree
+    % to within rounding at the change.
+    gain = max(beta_gain, 1e-6);
+    ratio = air_fraction/(1 - air_fraction);
+    % Volumes of both parts for each volume of liquid at p_atm
+    liquid = (1 + gain*(p - p_atm)/beta_L_atm)^(-1/gain);
+    gas = ratio*(p_atm/p)^(1/polytropic_index);
+    rho = (rho_L_atm + ratio*rho_g_atm)/(liquid + gas);
+    softness = rho/(liquid + gas)*(liquid/(beta_L_atm + gain*(p - p_atm)) + gas/(polytropic_index*p));
+  end
+end

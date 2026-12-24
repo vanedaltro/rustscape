@@ -16,6 +16,7 @@ mod flatten;
 mod graph;
 mod lower;
 mod model;
+mod network;
 mod special;
 mod table;
 
@@ -24,16 +25,16 @@ pub use chart::{ChartBuilder, ChartMode, ChartTransition, ModeChart};
 pub use diagnostic::{Diagnostic, Origin, Severity};
 pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};
 pub use evaluate::{Environment, Number, compare};
-pub use expr::{Expr, ExprKind};
+pub use expr::{Expr, ExprKind, NetworkLookup};
 pub use graph::{
     BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, ModeId, NodeId, NodeRef, Op,
     ParameterId, Shape, TableId, UnaryOp, VariableId,
 };
 pub use model::{
-    Action, Assertion, Branch, Child, Component, Connection, Direction, Domain, DomainParameter,
-    DomainVariable, Equation, Event, FlowEnd, HostFunction, Initial, Library, Model, Node,
-    Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, ReferenceFlow,
-    Target, Trigger, Variable, VariableKind,
+    Action, Assertion, Branch, Child, Component, Connection, DataSource, Direction, Domain,
+    DomainData, DomainParameter, DomainVariable, Equation, Event, FlowEnd, HostFunction, Initial,
+    Library, Model, Node, NumberArray, Operator, OperatorInstance, Parameter, ParameterSource,
+    Port, Priority, Query, ReferenceFlow, Storage, Target, Trigger, Variable, VariableKind,
 };
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{

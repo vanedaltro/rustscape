@@ -1,0 +1,21 @@
+import foundation.gas.elements.*;
+
+component filled_bottles
+% Two bottles that share their gas
+% A full bottle is connected to one of the same size that holds air at 1 bar. The
+% final pressure is the mean of both, because no heat enters.
+%
+% Run: 30 s
+% Expect: full.p = 200000 Pa
+% Expect: empty.p = 200000 Pa
+  components
+    full = constant_volume_chamber(p.value = {3, 'bar'});
+    empty = constant_volume_chamber(p.value = {1, 'bar'});
+    valve = flow_resistance;
+    air = foundation.gas.utilities.properties;
+  end
+  connections
+    connect(full.A, valve.A, air.A);
+    connect(valve.B, empty.A);
+  end
+end

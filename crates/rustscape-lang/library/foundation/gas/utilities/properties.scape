@@ -1,0 +1,40 @@
+component properties
+% Gas properties
+% Sets the perfect gas of the network that it is connected to. Other networks
+% keep theirs.
+%
+% Assumptions: specific heat, viscosity and conductivity are constant.
+% Equations: p = density * R_gas * T; h = h_ref + cp_ref * (T - T_ref).
+% Mass: none passes through it.
+% Energy: none passes through it.
+
+  parameters
+    R_gas = {287.117, 'J/(kg*K)'};      % Specific gas constant
+    T_ref = {293.15, 'K'};              % Temperature at which the values hold
+    h_ref = {293.4e3, 'J/kg'};          % Specific enthalpy at T_ref
+    cp_ref = {1004.7, 'J/(kg*K)'};      % Specific heat at constant pressure
+    mu_ref = {18.57e-6, 'Pa*s'};        % Dynamic viscosity
+    k_ref = {26.23e-3, 'W/(m*K)'};      % Thermal conductivity
+    T_min = {200, 'K'};                 % Lowest temperature of the range
+    T_max = {1000, 'K'};                % Highest temperature of the range
+    p_min = {1e3, 'Pa'};                % Lowest pressure of the range
+    p_max = {2e6, 'Pa'};                % Highest pressure of the range
+    range_check = foundation.enum.range_check.error;   % What happens outside the range
+  end
+
+  nodes
+    A = foundation.gas.gas(R_gas = R_gas, T_ref = T_ref, h_ref = h_ref, cp_ref = cp_ref, ...
+        mu_ref = mu_ref, k_ref = k_ref, T_min = T_min, T_max = T_max, p_min = p_min, ...
+        p_max = p_max, properties_range_check = double(range_check));   % A:left
+  end
+
+  equations
+    assert(R_gas > {0, 'J/(kg*K)'}, 'R_gas must be greater than 0 J/(kg*K)');
+    assert(T_ref > {0, 'K'}, 'T_ref must be greater than 0 K');
+    assert(cp_ref > R_gas, 'cp_ref must be greater than R_gas');
+    assert(mu_ref > {0, 'Pa*s'}, 'mu_ref must be greater than 0 Pa*s');
+    assert(k_ref > {0, 'W/(m*K)'}, 'k_ref must be greater than 0 W/(m*K)');
+    assert(T_min > {0, 'K'} && T_min < T_max, 'T_min must be above 0 K and below T_max');
+    assert(p_min > {0, 'Pa'} && p_min < p_max, 'p_min must be above 0 Pa and below p_max');
+  end
+end

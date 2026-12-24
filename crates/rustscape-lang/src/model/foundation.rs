@@ -62,6 +62,19 @@ pub(super) const FILES: &[(&str, &str)] = files![
     "foundation/electrical/three_phase.scape",
     "foundation/electrical/two_port.scape",
     "foundation/enum/friction_model.scape",
+    "foundation/enum/range_check.scape",
+    "foundation/fluid/upwind.scape",
+    "foundation/gas/branch.scape",
+    "foundation/gas/elements/constant_volume_chamber.scape",
+    "foundation/gas/elements/flow_resistance.scape",
+    "foundation/gas/gas.scape",
+    "foundation/gas/utilities/properties.scape",
+    "foundation/isothermal_liquid/branch.scape",
+    "foundation/isothermal_liquid/density.scape",
+    "foundation/isothermal_liquid/elements/constant_volume_chamber.scape",
+    "foundation/isothermal_liquid/elements/flow_resistance.scape",
+    "foundation/isothermal_liquid/isothermal_liquid.scape",
+    "foundation/isothermal_liquid/utilities/properties.scape",
     "foundation/magnetic/branch.scape",
     "foundation/magnetic/elements/electromagnetic_converter.scape",
     "foundation/magnetic/elements/fundamental_reluctance.scape",
@@ -268,6 +281,30 @@ const ADVICE: &[(&str, &str)] = &[
         "connect a `foundation.mechanical.translational.reference`, or write `connect(node, *)`",
     ),
 ];
+
+/// The through variables of the fluid domains that something must store, and
+/// what to do if nothing does.
+const VOLUMES: &[(&str, &str, &str)] = &[
+    (
+        "foundation.gas.gas",
+        "mdot",
+        "connect something that stores gas, such as a \
+         `foundation.gas.elements.constant_volume_chamber`",
+    ),
+    (
+        "foundation.isothermal_liquid.isothermal_liquid",
+        "mdot",
+        "connect something that stores liquid, such as a \
+         `foundation.isothermal_liquid.elements.constant_volume_chamber`",
+    ),
+];
+
+/// The through variable of a domain that something in each network must store,
+/// with advice.
+pub(super) fn storage_advice(domain: &str) -> Option<(&'static str, &'static str)> {
+    let found = VOLUMES.iter().find(|(name, ..)| *name == domain);
+    found.map(|(_, through, advice)| (*through, *advice))
+}
 
 /// The advice for a domain, if its networks need a reference.
 pub(super) fn reference_advice(domain: &str) -> Option<&'static str> {

@@ -547,6 +547,7 @@ impl<'p> Elaborator<'_, 'p> {
                     let kind = match expr.kind() {
                         ExprKind::Variable(id) => ExprKind::Across(at, id_of(id.index())),
                         ExprKind::Parameter(id) => ExprKind::DomainParameter(at, id_of(id.index())),
+                        ExprKind::DomainData(_, index) => ExprKind::DomainData(at, *index),
                         other => other.clone(),
                     };
                     let expr = Expr::new(kind, self.origin(name.span));

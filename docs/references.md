@@ -39,3 +39,10 @@ Public pages also used:
 | [ModelingToolkit](https://github.com/SciML/ModelingToolkit.jl) | MIT | Ideas on symbolic simplification |
 | [OpenModelica](https://github.com/OpenModelica/OpenModelica) | OSMC-PL | Test oracle only |
 | [FMI 3.0.2](https://fmi-standard.org/) | Open standard | Exchange format |
+
+## Fluids
+
+Default values of the fluid domains:
+
+- Water at 20 degC and 101325 Pa: density and bulk modulus from IAPWS R6-95(2018), viscosity from IAPWS R12-08. The three values agree with CoolProp 8.1.0.
+- Dry air: gas constant and specific heat at 293.15 K from E. W. Lemmon et al., J. Phys. Chem. Ref. Data 29, 331 (2000); viscosity and conductivity at 300 K and 0.1 MPa from K. Kadoya et al., J. Phys. Chem. Ref. Data 14, 947 (1985).

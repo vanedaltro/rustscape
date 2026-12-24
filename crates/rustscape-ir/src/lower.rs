@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use rustscape_units::{Base, Dimension, Ratio, Temperature, Unit};
 
 use crate::diagnostic::{Diagnostic, Origin, Severity};
-use crate::expr::{Expr, ExprKind};
+use crate::expr::{Expr, ExprKind, NetworkLookup};
 use crate::graph::{BinaryOp, ExprId, NodeRef, Op, Shape, UnaryOp, VariableId, compact};
 use crate::model::{Component, Equation, Library, Query, Variable, VariableKind};
-use crate::table::{Extrapolation, Partial, Table};
+use crate::table::{Extrapolation, MAX_AXES, Partial, Table};
 
 /// A checked expression.
 #[derive(Debug, Clone)]
@@ -232,8 +232,17 @@ impl Component {
             | ExprKind::Parameter(_)
             | ExprKind::Across(..)
             | ExprKind::DomainParameter(..)
+            | ExprKind::DomainData(..)
             | ExprKind::Member(..) => {
-                let (op, unit, shape) = self.quantity(library, expr).ok_or_else(foreign)?;
+                let (op, unit, shape) =
+                    self.quantity(library, expr).ok_or_else(|| match expr.kind() {
+                        ExprKind::DomainData(..) => Diagnostic::error(
+                            "misplaced",
+                            "an array of a domain has values only in the network of a node",
+                        )
+                        .at(origin, "used in the domain itself"),
+                        _ => foreign(),
+                    })?;
                 term(self.graph.insert(op, shape), unit)
             }
             ExprKind::Derivative(_) => {
@@ -364,6 +373,7 @@ impl Component {
                 term(self.graph.call(*host, arguments), function.result.clone())
             }
             ExprKind::Lookup(table, _) => self.check_lookup(table, terms, origin)?,
+            ExprKind::NetworkLookup(lookup) => self.check_network_lookup(lookup, terms, origin)?,
         })
     }
 
@@ -388,13 +398,62 @@ impl Component {
         let coordinates = point.iter().map(|coordinate| coordinate.id).collect();
         let lookup = self.graph.lookup(id, Partial::VALUE, coordinates);
         if table.extrapolation() == Extrapolation::Error {
-            let query = Query { owner: String::new(), lookup, origin: origin.clone() };
-            if !self.queries.contains(&query) {
-                self.queries.push(query);
-            }
+            self.add_query(lookup, origin);
         }
         let unit = table.values().unit.clone();
         Ok(Term { id: lookup, unit, boolean: false, origin: origin.clone() })
+    }
+
+    /// The data are not known yet, so only units can be checked.
+    fn check_network_lookup(
+        &mut self,
+        lookup: &NetworkLookup,
+        terms: &[Term],
+        origin: &Origin,
+    ) -> Checked {
+        let count = lookup.axes.len();
+        if lookup.point.len() != count || !(1..=MAX_AXES).contains(&count) {
+            return Err(Diagnostic::error(
+                "argument-count",
+                format!("this table has {count} coordinates, not {}", lookup.point.len()),
+            )
+            .at(origin, "used here"));
+        }
+        let (data, point) = terms.split_at(count + 1);
+        for term in data {
+            let mut op = self.graph.op(term.id);
+            while let Op::Member(_, inner) = op {
+                op = inner;
+            }
+            if !matches!(op, Op::DomainData(..)) {
+                let message = "the data of this table must be arrays of a network";
+                return Err(
+                    Diagnostic::error("not-fixed", message).at(&term.origin, "is something else")
+                );
+            }
+        }
+        for (axis, coordinate) in data.iter().zip(point) {
+            self.expect_unit("look up between", &axis.unit, origin, coordinate)?;
+        }
+        for (index, a) in point.iter().enumerate() {
+            for b in &point[index + 1..] {
+                self.same_shape(a, b)?;
+            }
+        }
+        let methods = (lookup.interpolation, lookup.extrapolation);
+        let ids = |terms: &[Term]| terms.iter().map(|term| term.id).collect();
+        let id = self.graph.network_lookup(methods, ids(data), ids(point));
+        if lookup.extrapolation == Extrapolation::Error {
+            self.add_query(id, origin);
+        }
+        Ok(Term { id, unit: data[count].unit.clone(), boolean: false, origin: origin.clone() })
+    }
+
+    fn add_query(&mut self, lookup: ExprId, origin: &Origin) {
+        let query = Query { owner: String::new(), lookup, origin: origin.clone() };
+        if !self.queries.contains(&query) {
+            self.queries.push(query);
+        }
     }
 
     fn check_unary(&mut self, op: UnaryOp, a: &Term, origin: &Origin) -> Checked {
@@ -567,6 +626,10 @@ impl Component {
             ExprKind::DomainParameter(at, index) => {
                 let parameter = at_node(at)?.parameters.get(*index as usize)?;
                 (Op::DomainParameter(*at, *index), parameter.unit.clone(), Shape::SCALAR)
+            }
+            ExprKind::DomainData(at, index) => {
+                let data = at_node(at)?.data.get(*index as usize)?;
+                (Op::DomainData(*at, *index), data.unit.clone(), data.default.shape())
             }
             ExprKind::Member(child, inner) => {
                 let child_component = self.children.get(child.index())?.component;

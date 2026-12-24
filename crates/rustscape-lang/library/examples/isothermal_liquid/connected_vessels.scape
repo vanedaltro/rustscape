@@ -1,0 +1,23 @@
+import foundation.isothermal_liquid.elements.*;
+
+component connected_vessels
+% Two vessels that share their pressure
+% Both hold water without gas, whose bulk modulus is constant. The density is then
+% an exponential function of the pressure, and its mean is kept. The final pressure
+% is above the mean of both by their difference squared over eight times the bulk
+% modulus.
+%
+% Run: 1 s
+% Expect: high.p = 200002.29 Pa
+% Expect: low.p = 200002.29 Pa
+  components
+    high = constant_volume_chamber(p.value = {3, 'bar'});
+    low = constant_volume_chamber(p.value = {1, 'bar'});
+    pipe = flow_resistance;
+    water = foundation.isothermal_liquid.utilities.properties;
+  end
+  connections
+    connect(high.A, pipe.A, water.A);
+    connect(pipe.B, low.A);
+  end
+end

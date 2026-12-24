@@ -252,6 +252,19 @@ impl Table {
         })
     }
 
+    /// Checks and prepares data in SI units on a grid; see [`Table::gridded`].
+    /// The result of a failure is a message and advice.
+    pub(crate) fn from_samples(
+        axes: Vec<Samples>,
+        values: Samples,
+        interpolation: Interpolation,
+        extrapolation: Extrapolation,
+    ) -> Result<Self, (String, Option<&'static str>)> {
+        let layout = Layout::Gridded(interpolation);
+        let table = Self::build(Source { layout, extrapolation, axes, values });
+        table.map_err(|Problem { message, help }| (message, help))
+    }
+
     fn build(mut source: Source) -> Result<Self, Problem> {
         let allowed: Range<usize> = match source.layout {
             Layout::Gridded(_) => 1..MAX_AXES + 1,

@@ -87,6 +87,7 @@ These come from putting the definitions together.
 | `no-effect` | An attribute is accepted but changes nothing |
 | `no-reference` | An electrical or mechanical network has no reference |
 | `no-value` | A member or parameter needs a value |
+| `no-volume` | Nothing in a network of a fluid can store it |
 | `not-a-variable` | A variable is needed here |
 | `not-an-event` | `when` needs a moment, not a condition |
 | `not-assignable` | The active mode of a chart cannot be assigned |

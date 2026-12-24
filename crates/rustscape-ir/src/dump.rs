@@ -424,6 +424,7 @@ impl Printer<'_> {
             Op::Parameter(id) => (self.model.parameters[id.index()].name.clone(), 9),
             Op::Across(at, i) => (format!("across({}, {i})", at.node.index()), 9),
             Op::DomainParameter(at, i) => (format!("shared({}, {i})", at.node.index()), 9),
+            Op::DomainData(at, i) => (format!("data({}, {i})", at.node.index()), 9),
             Op::Member(child, _) => (format!("member({})", child.index()), 9),
             Op::Derivative(a) => call("der", &[*a]),
             Op::Previous(a) => call("previous", &[*a]),
@@ -472,6 +473,9 @@ impl Printer<'_> {
             Op::Transpose(a) => call("transpose", &[*a]),
             Op::Call(host, items) => call(&self.model.hosts[host.index()].name, items),
             Op::Lookup(table, partial, items) => call(&self.table_name(*table, *partial), items),
+            Op::NetworkLookup(_, _, data, point) => {
+                call("network_table", &[data.as_slice(), point].concat())
+            }
             Op::Inside(table, items) => {
                 call(&format!("inside_{}", self.table_name(*table, Partial::VALUE)), items)
             }
