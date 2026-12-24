@@ -420,3 +420,35 @@ fn rest_is_searched_near_known_values() {
         assert!(x > 0.5, "{x}");
     }
 }
+
+/// The voltages of a loop of three capacitors of 1 fF fall by 5 V within
+/// picoseconds. Their slopes of 1e12 V/s and more must not count more than the
+/// voltages that are given.
+#[test]
+fn small_capacitances_in_a_loop_start_where_they_are_told_to() {
+    let model = single(|c| {
+        let mut between = |name: &str, begin: Option<f64>| {
+            let v = c.variable(&format!("v{name}"), "V")?;
+            let i = c.variable(&format!("i{name}"), "A")?;
+            c.equation(&i, Expr::quantity(1e-15, "F") * v.der())?;
+            if let Some(begin) = begin {
+                c.initial(&v, volts(begin), Priority::High)?;
+            }
+            Ok((v, i))
+        };
+        let (a, ia) = between("a", Some(5.0))?;
+        let (b, ib) = between("b", Some(0.0))?;
+        let (ab, iab) = between("ab", None)?;
+        c.equation(ab, &a - &b)?;
+        let conductance = Expr::quantity(1e-3, "S");
+        c.equation(&conductance * &a + ia + &iab, 0.0 * &iab)?;
+        c.equation(&conductance * &b + ib - &iab, 0.0 * &iab)
+    });
+    let mut run = simulator(&model, Settings::default());
+    run.start(&Start::Targets).unwrap_or_else(|errors| panic!("{}", text(&errors)));
+    assert!(run.warnings().is_empty(), "{:?}", run.warnings());
+    close(run.value("va").unwrap(), 5.0, 1e-9);
+    // From `C a' + C (a' - b') = -5 mA` and `C b' = C (a' - b')`.
+    close(run.value("ia").unwrap(), -10.0 / 3.0 * 1e-3, 1e-9);
+    close(run.value("ib").unwrap(), -5.0 / 3.0 * 1e-3, 1e-9);
+}

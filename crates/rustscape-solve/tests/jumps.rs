@@ -88,3 +88,21 @@ fn a_remainder_by_zero_is_the_number() {
     run.advance(2.0).unwrap();
     close(run.value("y").unwrap(), 7.0, 1e-12);
 }
+
+/// Something that settles faster than time has digits follows a jump at once.
+#[test]
+fn a_value_can_settle_faster_than_time_can_tell() {
+    let model = single(|c| {
+        let x = c.variable("x", "1")?;
+        let z = c.variable("z", "s")?;
+        c.initial(&x, 1.0, Priority::High)?;
+        c.initial(&z, Expr::quantity(0.0, "s"), Priority::High)?;
+        let sign = (Expr::time() - Expr::quantity(1.0, "s")).apply(UnaryOp::Sign);
+        c.equation(Expr::quantity(1e-24, "s") * x.der(), 1.5 + 0.5 * sign - &x)?;
+        c.equation(z.der(), &x)
+    });
+    let mut run = simulator(&model, tight(1e-8));
+    run.advance(2.0).unwrap();
+    close(run.value("x").unwrap(), 2.0, 1e-8);
+    close(run.value("z").unwrap(), 3.0, 1e-7);
+}

@@ -508,16 +508,17 @@ impl Plan {
         }
     }
 
-    /// Whether each equation is satisfied as well as rounding allows. The error
-    /// of an unknown can still be large then, if it matters little to the
-    /// equations, as the slope of the voltage at a small capacitance.
-    fn is_exact(
+    /// What is left of the errors of equations without those that rounding
+    /// explains. The error of an unknown can still be large then, if it matters
+    /// little to the equations, as the slope of the voltage at a small
+    /// capacitance.
+    fn beyond_rounding(
         &self,
         context: &Context,
         values: &[f64],
         coefficient: f64,
         errors: &[f64],
-    ) -> bool {
+    ) -> Vec<f64> {
         let slopes = context.run(&self.slopes, values);
         let mut terms = vec![0.0_f64; errors.len()];
         // What is left of an equation without its variables, such as a constant.
@@ -542,8 +543,11 @@ impl Plan {
             }
         }
         terms.iter_mut().zip(rest).for_each(|(term, rest)| *term += rest.abs());
-        let allowed = |term: f64| 8.0 * f64::EPSILON * term;
-        errors.iter().zip(terms).all(|(error, term)| error.abs() <= allowed(term))
+        // Inside an equation, there can be larger numbers than its terms.
+        let allowed = |term: f64| 64.0 * f64::EPSILON * term;
+        let left =
+            |(error, term): (&f64, f64)| if error.abs() <= allowed(term) { 0.0 } else { *error };
+        errors.iter().zip(terms).map(left).collect()
     }
 
     /// Solves for the unknowns by Newton's method. Each state is its offset
@@ -577,8 +581,17 @@ impl Plan {
             if change.iter().all(|error| *error == 0.0) {
                 return Ok(());
             }
-            if stalled && self.is_exact(context, values, coefficient, &change) {
-                return Ok(());
+            if stalled {
+                // An equation between tiny values can miss them by more than
+                // their rounding, which still means nothing to the unknowns.
+                let mut left = self.beyond_rounding(context, values, coefficient, &change);
+                factors.solver.solve(&mut left);
+                let mut left = self.unknowns.iter().zip(&left);
+                if left.all(|(id, change)| {
+                    change.abs() <= tolerance * weights(id.index(), values[id.index()])
+                }) {
+                    return Ok(());
+                }
             }
             factors.solver.solve(&mut change);
             let mut size = 0.0_f64;

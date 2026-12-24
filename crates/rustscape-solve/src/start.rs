@@ -186,6 +186,27 @@ fn whole() -> (f64, f64) {
     (f64::NEG_INFINITY, f64::INFINITY)
 }
 
+/// The hints pull a solution a little towards the first guess. Once more from
+/// the solution itself they no longer matter. Returns the goals used at last.
+fn without_hints(
+    equations: &mut Constrained,
+    context: &Context,
+    problem: &Problem,
+    (weight, shift): (f64, &[f64]),
+    found: &mut Vec<f64>,
+) -> Vec<Goal> {
+    let mut last = Vec::new();
+    for _ in 0..2 {
+        let again = problem.goals(found, weight);
+        let mut trial = found.clone();
+        if equations.solve(context, &mut trial, &again, &problem.bounds, shift).is_ok() {
+            *found = trial;
+        }
+        last = again;
+    }
+    last
+}
+
 impl Simulator {
     /// Finds values that satisfy the equations of a plan and the conditions of
     /// the start, beginning from the current ones.
@@ -199,10 +220,8 @@ impl Simulator {
         let problem = self.start_problem(plan, wishes, rules)?;
         let count = self.values().len();
         let values = problem.first_values(self.values());
-
         let hosts = self.model().model().hosts.clone();
         let counts = (values.len(), self.parameters().len());
-
         // First insist on the strong wishes, then only ask for them.
         let (mut graph, rows) = problem.with_strong_wishes(!steady);
         let build = |graph: &mut Graph, rows: &[ExprId]| {
@@ -220,6 +239,11 @@ impl Simulator {
         let mut loose = build(&mut problem.graph.clone(), &problem.rows)?;
         let shift = vec![0.0; rows.len()];
         let context = self.context();
+        if !steady {
+            let rates = self.are_rates(plan, &problem);
+            strict.fit_rates(&context, &values, &rates);
+            loose.fit_rates(&context, &values, &rates);
+        }
         let mut stuck = Stuck(Vec::new());
         let (mut solution, mut last_trial) = (None, Vec::new());
         let elsewhere = perturbed(&values, &problem);
@@ -270,19 +294,12 @@ impl Simulator {
                 insisted = true;
             }
         }
-        // The hints pull the solution a little towards the first guess. Once
-        // more from the solution itself they no longer matter.
-        let mut last = Vec::new();
-        for _ in 0..2 {
-            let again = problem.goals(&found, if insisted { HINT } else { STRONG });
+        let last = {
             let equations = if insisted { &mut strict } else { &mut loose };
             let shift = &shift[..if insisted { rows.len() } else { problem.rows.len() }];
-            let mut trial = found.clone();
-            if equations.solve(&context, &mut trial, &again, &problem.bounds, shift).is_ok() {
-                found = trial;
-            }
-            last = again;
-        }
+            let weight = if insisted { HINT } else { STRONG };
+            without_hints(equations, &context, &problem, (weight, shift), &mut found)
+        };
         if !steady {
             self.report_unmet(&problem, &found);
         }
@@ -301,6 +318,13 @@ impl Simulator {
         found.truncate(count);
         self.values_mut().copy_from_slice(&found);
         Ok(())
+    }
+
+    /// Which of the unknowns of a start are derivatives.
+    fn are_rates(&self, plan: usize, problem: &Problem) -> Vec<bool> {
+        let orders = &self.plan(plan).orders;
+        let is_rate = |symbol: usize| orders.get(symbol).is_some_and(|order| *order > 0);
+        problem.columns.iter().map(|own| is_rate(own.0)).collect()
     }
 
     /// The factors of the model that only help to find a start.
