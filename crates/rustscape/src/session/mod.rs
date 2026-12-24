@@ -155,7 +155,7 @@ mod simulation;
 pub use analysis::{
     Descriptor, EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, NoiseSpectrum,
     NoiseTotal, OperatingPoint, Quantity, RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace,
-    SweepOptions, fit, logarithmic,
+    SweepOptions, analysis_kind, fit, logarithmic,
 };
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;

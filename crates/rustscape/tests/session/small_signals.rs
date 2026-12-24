@@ -3,7 +3,7 @@
 use std::f64::consts::{LN_10, TAU};
 
 use rustscape::session::{
-    Analysis, CompileOptions, CompiledModel, Options, Project, Simulation, level,
+    Analysis, CompileOptions, CompiledModel, Options, Project, Simulation, analysis_kind, level,
 };
 use rustscape::solver::Progress;
 
@@ -119,4 +119,17 @@ fn all_matrices_describe_the_same_model() {
     close(own.d.get(0, 0).unwrap(), 0.0, 0.0);
     assert_eq!((own.inputs[0].name.as_str(), own.outputs[0].name.as_str()), ("u", "x"));
     assert_eq!((own.e.rows, own.e.columns), (own.a.rows, own.variables.len()));
+}
+
+#[test]
+fn kinds_of_analysis_have_names() {
+    for (name, kind) in [
+        ("operating-point", Analysis::OperatingPoint),
+        ("transient", Analysis::Transient),
+        ("frequency", Analysis::Frequency),
+        ("noise", Analysis::Noise),
+    ] {
+        assert_eq!(analysis_kind(name).unwrap(), kind);
+    }
+    fails(analysis_kind("ac"), "invalid-setting", "`ac`");
 }

@@ -203,6 +203,26 @@ fn channels(list: &[analysis::Channel]) -> Vec<Channel> {
     list.iter().map(channel).collect()
 }
 
+/// Reads the name of what a point is needed for: `operating-point`, `transient`,
+/// `frequency` or `noise`.
+///
+/// # Errors
+///
+/// Fails for any other text.
+pub fn analysis_kind(name: &str) -> Outcome<Analysis> {
+    Ok(match name {
+        "operating-point" => Analysis::OperatingPoint,
+        "transient" => Analysis::Transient,
+        "frequency" => Analysis::Frequency,
+        "noise" => Analysis::Noise,
+        _ => {
+            let text = format!("`{name}` is not a kind of analysis");
+            let help = "these are `operating-point`, `transient`, `frequency` and `noise`";
+            return Err(Diagnostic::error("invalid-setting", text).help(help).into());
+        }
+    })
+}
+
 fn channel(own: &analysis::Channel) -> Channel {
     Channel::new(&own.name, &own.unit)
 }

@@ -63,6 +63,26 @@ class Message:
 
 
 @dataclass(frozen=True)
+class ModelMessage:
+    """Something that a program in Verilog-A or digital Verilog wrote.
+
+    Ordinary output, as with `$display`, has its own line breaks; others have
+    none at the end. `file` and `line` tell where the task stands, if this is
+    known.
+    """
+
+    time: float
+    level: Literal["output", "info", "warning", "error", "fatal"]
+    text: str
+    file: str | None
+    line: int | None
+
+    def __str__(self) -> str:
+        """What it says."""
+        return self.text
+
+
+@dataclass(frozen=True)
 class ModeChange:
     """A change of the active mode of a chart. `before` is `None` at the start."""
 
@@ -224,6 +244,100 @@ class StateSpace:
     b: _Floats
     c: _Floats
     d: _Floats
+
+
+@dataclass(frozen=True, eq=False)
+class Descriptor:
+    """A linear model with all variables of the equations:
+    `e der(x) = a x + b u`, `y = c x + d u`."""
+
+    variables: list[Channel]
+    inputs: list[Channel]
+    outputs: list[Channel]
+    e: _Floats
+    a: _Floats
+    b: _Floats
+    c: _Floats
+    d: _Floats
+
+
+@dataclass(frozen=True)
+class NoiseSource:
+    """A source of noise in a model.
+
+    `component` is empty for the model itself. `label` is the name of the source
+    if it has no label.
+    """
+
+    component: str
+    label: str
+
+
+@dataclass(frozen=True, eq=False)
+class NoiseSpectrum:
+    """The density of the noise at an output, at frequencies in Hz.
+
+    Densities are for positive frequencies only, in the square of the SI unit for
+    each hertz. `input_density` at an input would cause that of the output; it is
+    infinite where the input has no effect. `contributions` has a row for each
+    source and a column for each frequency.
+    """
+
+    frequencies: _Floats
+    output: Channel
+    input: Channel | None
+    density: _Floats
+    input_density: _Floats | None
+    sources: list[NoiseSource]
+    contributions: _Floats
+
+
+@dataclass(frozen=True, eq=False)
+class NoiseTotal:
+    """The noise at an output between two frequencies in Hz.
+
+    `rms` is the root of the mean square in the SI unit of the output, `power` the
+    mean square, and `powers` what each source adds to it.
+    """
+
+    band: tuple[float, float]
+    output: Channel
+    rms: float
+    power: float
+    sources: list[NoiseSource]
+    powers: _Floats
+
+
+@dataclass(frozen=True)
+class DigitalSignal:
+    """A net, a variable or a named event of a design in digital Verilog.
+
+    `kind` is the word that declares it, such as `wire` or `reg`. `width` is the
+    number of bits, that of one element for an array, or 0 for real numbers and
+    events. `range` has the first and the last index of a vector, `elements` those
+    of an array.
+    """
+
+    name: str
+    kind: str
+    width: int
+    is_signed: bool
+    range: tuple[int, int] | None
+    elements: tuple[int, int] | None
+
+
+@dataclass(frozen=True, eq=False)
+class Trace:
+    """Every recorded change of a net or variable, with the first value.
+
+    `values` are not a number where some bits are unknown. `bits` has the highest
+    bit first and is empty for real numbers. A named event has a time for each
+    time it happened, and no values.
+    """
+
+    times: _Floats
+    values: _Floats
+    bits: list[str]
 
 
 @dataclass(frozen=True, eq=False)

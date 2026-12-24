@@ -9,6 +9,7 @@ use rustscape::session::{CompileOptions, Error, input_derivative};
 
 use crate::compiled::CompiledModel;
 use crate::data::channels;
+use crate::digital::DigitalModel;
 use crate::error::{messages, panicked, raise};
 use crate::running::computed;
 
@@ -73,6 +74,22 @@ impl Project {
         self.change(py, |own| own.add_library(path))
     }
 
+    /// Adds a file in Verilog-A, which ends in `.va`, whose modules the
+    /// components use. To a project in digital Verilog, it adds another file of
+    /// this language, which ends in `.v`.
+    fn add_verilog(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
+        self.change(py, |own| own.add_verilog(path))
+    }
+
+    /// Says which domain nets of a discipline have in files in Verilog-A, such as
+    /// `foundation.electrical.electrical`. The usual disciplines have one.
+    fn add_discipline(&self, py: Python<'_>, name: &str, domain: &str) -> PyResult<()> {
+        self.change(py, |own| {
+            own.add_discipline(name, domain);
+            Ok(())
+        })
+    }
+
     /// Adds a text as if it stood in a file with this path below the root.
     fn add_text(&self, py: Python<'_>, path: String, text: String) -> PyResult<()> {
         self.change(py, |own| {
@@ -112,7 +129,36 @@ impl Project {
         model.map(Model).map_err(|error| raise(py, &error))
     }
 
+    /// Whether this is a design in digital Verilog, which has no equations.
+    #[getter]
+    fn is_digital(&self, py: Python<'_>) -> PyResult<bool> {
+        self.read(py, session::Project::is_digital)
+    }
+
+    /// Builds a design in digital Verilog.
+    ///
+    /// Args:
+    ///     module: The uppermost module. Without it, these are all modules that no
+    ///         other one uses.
+    ///     overrides: Values of parameters as texts of the language, such as
+    ///         `{"WIDTH": "8", "stage.INIT": "4'b0101"}`.
+    #[pyo3(signature = (module=None, overrides=None))]
+    fn digital(
+        &self,
+        py: Python<'_>,
+        module: Option<&str>,
+        overrides: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<DigitalModel> {
+        let given = pairs(overrides)?;
+        let given: Vec<_> = given.iter().map(|(name, text)| (&**name, &**text)).collect();
+        let model = self.read(py, |own| own.digital(module, &given))?;
+        model.map(DigitalModel).map_err(|error| raise(py, &error))
+    }
+
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        if self.is_digital(py)? {
+            return Ok("<rustscape.Project in digital Verilog>".to_owned());
+        }
         let names = self.components(py)?;
         Ok(match names.as_slice() {
             [] => "<rustscape.Project without components>".to_owned(),

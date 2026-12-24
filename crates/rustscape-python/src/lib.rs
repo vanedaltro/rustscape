@@ -19,6 +19,7 @@ mod analysis;
 mod build;
 mod compiled;
 mod data;
+mod digital;
 mod error;
 mod exclusive;
 mod functions;
@@ -42,6 +43,8 @@ mod _native {
     };
     #[pymodule_export]
     use crate::compiled::CompiledModel;
+    #[pymodule_export]
+    use crate::digital::{DigitalModel, DigitalSimulation, DigitalSnapshot};
     #[pymodule_export]
     use crate::project::{Model, Project, seconds};
     #[pymodule_export]
