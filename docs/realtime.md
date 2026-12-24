@@ -1,0 +1,75 @@
+# Simulation against a deadline
+
+A controller under test, or a model on a small computer, needs each result on time. The solver of `rustscape run` cannot promise that: it takes shorter steps and more iterations where a model is difficult. `rustscape::realtime` computes steps of constant length instead, each with the same number of operations and without allocating memory.
+
+## Choosing the settings
+
+`rustscape realtime` compares constant steps with an accurate run and recommends settings:
+
+```sh
+rustscape realtime docs/tutorial/circuit/rc.scape --stop "10 ms" --accuracy 1%
+```
+
+It prints the error for each step it tried, then the longest step that reaches the accuracy, the fewest iterations that do, and how many operations a step takes.
+
+- **The error** is that of the worst variable, relative to its largest value in the run. Without `--variable`, all variables that are integrated count.
+- **The run** should contain everything that matters: `--stop` must be long enough for every kind of event and load.
+- **Events** may come one step late. Within one step of an event, every value counts as right that lies between those that the accurate run has there.
+- **If no step is good enough**, the exit code is 1 and the message has the best one. Often a few variables are enough, or `--method trapezoidal` helps.
+
+From Rust, `realtime::advise` does the same and also takes inputs, adjustable parameters and a start.
+
+## Running
+
+```rust
+let settings = Settings { newton_iterations: 2, ..Settings::new(1e-4) };
+let plan = prepare(&model, &settings, &Initial::default())?;
+let mut run = Stepper::new(Arc::new(plan));
+loop {
+    run.set_input("u", measured)?;
+    let status = run.step();
+    // Use run.value("motor.w") and status here.
+}
+```
+
+Inputs and adjustable parameters can change between steps. A new input is that at the end of the next step. After an input jumped, `restart` keeps the trapezoidal rule from ringing.
+
+| Setting | Limits |
+|---|---|
+| `step` | Length of a step |
+| `method` | `BackwardEuler`, the default, damps everything faster than a step and stays bounded with any step in stiff circuits. Its error is proportional to the step. `Trapezoidal` has an error proportional to its square, but does not damp |
+| `newton_iterations` | Iterations for each solution of the equations; one is enough for linear ones |
+| `mode_iterations` | Solutions in a step, each with the conditions, such as `if v > 0`, that follow from the one before |
+| `event_iterations` | Events and changes of mode that follow each other at the end of a step |
+| `impulse_iterations` | Iterations for the values after a jump, for each of these events |
+
+## When a step was too difficult
+
+A step always ends in time, with the best values it has. Its status says what was missing, and the run goes on.
+
+| Flag | Meaning |
+|---|---|
+| `NOT_CONVERGED` | One more iteration would have changed a variable by more than `tolerance`. `residual` has the largest error of an equation and `worst` says which one |
+| `CONDITIONS_OPEN` | Conditions of the equations still changed |
+| `EVENTS_OPEN` | More events are due; they follow after the next step |
+| `JUMP_NOT_CONVERGED` | The values after a jump are not exact |
+| `SINGULAR` | The equations leave something open at present, such as how a current divides between two ideal switches; it keeps its value |
+| `NOT_FINITE` | A value was infinite or not a number; the last finite ones are kept |
+| `VIOLATED` | An assertion does not hold; `violated` says which one |
+
+## What constant steps mean for events
+
+An event happens at the end of the step in which its condition becomes true.
+
+- It is up to one step late. The error of what it changes is proportional to the step, also with the trapezoidal rule. Where one event decides when the next one comes, as with a bouncing ball or a thermostat, these errors add up.
+- A condition that becomes true and false again within a step causes no event. Pulses must be longer than a step.
+- The actions of an event read the values at the end of the step. If a source jumps within the same step, they see the value after the jump.
+- Bounces that become shorter than a step cannot be followed. A chart needs a mode for resting contact, as the `modechart` model of the library's hard stops has.
+- Jumps keep momentum and charge, as with `--conserve-impulses`.
+- Where a constraint limits positions, as in a pendulum or a rigid stop, forces can be wrong in the first two steps after a jump and after the start.
+
+## What cannot run at a fixed cost
+
+The message `no-fixed-cost` names the part. It concerns delays, integrals over a moving window, signals with ramps or a limited rate made by these operators, tables of scattered points, and functions of the host. The trapezoidal rule also refuses models in which a constraint limits positions.
+
+Single operations are not equally fast for all numbers: a division, a power or `sin` can take a little longer for some. Measure the longest step on the computer that has to keep the deadline.

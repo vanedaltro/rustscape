@@ -22,6 +22,7 @@ mod statistics;
 pub mod structure;
 mod system;
 mod tear;
+mod whole;
 
 pub use compiled::{CompiledModel, Mode, Options, compile};
 pub use fold::simplify;
@@ -34,3 +35,4 @@ pub use scalar::{Host, InputDerivative, Point, Symbol, SymbolId, SymbolKind};
 pub use statistics::{Entry, Statistics};
 pub use system::{State, System};
 pub use tear::Block;
+pub use whole::Whole;

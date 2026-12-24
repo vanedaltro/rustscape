@@ -2,6 +2,7 @@
 //!
 //! Models are written in Scape and read by [`language`], or described with
 //! builders. They are expanded into equations, prepared with [`compiler`], run with [`solver`] and examined with [`analysis`].
+//! [`realtime`] runs them with steps of a fixed cost.
 //! [`results`] records runs, converts and exports them, and keeps energy
 //! accounts. What comes next is described in `ROADMAP.md`.
 //!
@@ -94,6 +95,7 @@ pub use rustscape_analysis as analysis;
 pub use rustscape_compile as compiler;
 pub use rustscape_ir::*;
 pub use rustscape_lang as language;
+pub use rustscape_realtime as realtime;
 pub use rustscape_results as results;
 pub use rustscape_solve as solver;
 pub use rustscape_units as units;

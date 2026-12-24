@@ -1,6 +1,6 @@
 //! Removes unknowns that equal a constant or a multiple of another unknown.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use rustscape_ir::{BinaryOp, DEFAULT_SIZE_LIMIT, ExprId, Graph, HostFunction, Op, UnaryOp};
 
@@ -72,18 +72,25 @@ struct Elimination<'a> {
     /// What each removed base symbol equals.
     removed: HashMap<SymbolId, Affine>,
     known: HashMap<ExprId, bool>,
+    /// Base symbols whose derivatives matter, if these must not be replaced by
+    /// those of a function of time or of events.
+    integrated: Option<HashSet<SymbolId>>,
 }
 
 /// Unknowns with this rank are never removed.
 pub(crate) const ALWAYS: u8 = u8::MAX;
 
-/// `keep` orders unknowns by how much they are wanted as remaining ones.
+/// `keep` orders unknowns by how much they are wanted as remaining ones. With
+/// `integrate`, an unknown whose derivative is used is not replaced by a known
+/// function: a formula with constant steps integrates the derivative of the
+/// function only roughly, and misses its jumps.
 pub(crate) fn eliminate(
     graph: &mut Graph,
     symbols: &mut Symbols,
     equations: &[Scalar],
     hosts: &[HostFunction],
     keep: impl Fn(SymbolId) -> u8,
+    integrate: bool,
 ) -> Reduced {
     let mut result = Reduced::default();
     let mut occurrences: HashMap<SymbolId, Vec<usize>> = HashMap::new();
@@ -101,8 +108,11 @@ pub(crate) fn eliminate(
             occurrences.entry(base).or_default().push(index);
         }
     }
-    let mut work =
-        Elimination { graph, symbols, hosts, removed: HashMap::new(), known: HashMap::new() };
+    let integrated = integrate.then(|| {
+        occurrences.keys().copied().filter(|base| symbols.next(*base).is_some()).collect()
+    });
+    let (removed, known) = (HashMap::new(), HashMap::new());
+    let mut work = Elimination { graph, symbols, hosts, removed, known, integrated };
     let mut queue: VecDeque<usize> = (0..equations.len()).collect();
     let mut queued = vec![true; equations.len()];
     let mut done = vec![false; equations.len()];
@@ -125,6 +135,11 @@ pub(crate) fn eliminate(
         value.add(&form, -1.0 / factor);
         value.symbols.remove(&target);
         let other = value.symbols.keys().next().map(|id| work.symbols.base(*id));
+        if let Some(integrated) = &mut work.integrated
+            && integrated.contains(&target)
+        {
+            integrated.extend(other);
+        }
         work.removed.insert(target, value);
         let mut affected = occurrences.remove(&target).unwrap_or_default();
         // Finished equations would otherwise pile up along chains.
@@ -159,7 +174,11 @@ impl Elimination<'_> {
         if ids.len() == 2 && self.symbols.base(ids[0]) == self.symbols.base(ids[1]) {
             return None;
         }
-        let removable = |id: &SymbolId| self.symbols.get(*id).order == 0 && keep(*id) != ALWAYS;
+        let fixed = |id: &SymbolId| {
+            !form.known.is_empty() && self.integrated.as_ref().is_some_and(|list| list.contains(id))
+        };
+        let removable =
+            |id: &SymbolId| self.symbols.get(*id).order == 0 && keep(*id) != ALWAYS && !fixed(id);
         ids.into_iter().filter(removable).min_by(|a, b| {
             let size = |id| form.symbols[id].abs();
             keep(*a).cmp(&keep(*b)).then(size(b).total_cmp(&size(a))).then(b.cmp(a))

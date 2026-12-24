@@ -173,13 +173,13 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
 }
 
 /// What messages need to show the lines they are about.
-struct Context<'a> {
-    project: &'a Project,
-    overrides: &'a [(String, String)],
+pub struct Context<'a> {
+    pub project: &'a Project,
+    pub overrides: &'a [(String, String)],
 }
 
 impl Context<'_> {
-    fn tell<'m>(&self, messages: impl IntoIterator<Item = &'m Diagnostic>) {
+    pub fn tell<'m>(&self, messages: impl IntoIterator<Item = &'m Diagnostic>) {
         for message in messages {
             let mut message = self.project.with_line(message.clone());
             if let (None, Some((Origin::Source { file, .. }, _))) =
@@ -194,7 +194,7 @@ impl Context<'_> {
         }
     }
 
-    fn fail(&self, errors: &[Diagnostic]) -> Verdict {
+    pub fn fail(&self, errors: &[Diagnostic]) -> Verdict {
         self.tell(errors);
         Verdict::Bad
     }
@@ -206,7 +206,7 @@ fn prepare(model: &Model, settings: Settings) -> Result<Simulator, Vec<Diagnosti
 }
 
 /// The component to simulate if none is named.
-fn only_component(path: &Path) -> Outcome<String> {
+pub fn only_component(path: &Path) -> Outcome<String> {
     if !path.is_dir() {
         // Even if it cannot be built, the messages about it are what is needed.
         return Ok(path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
@@ -224,7 +224,7 @@ fn only_component(path: &Path) -> Outcome<String> {
     }
 }
 
-fn overrides(arguments: &Arguments) -> Outcome<Vec<(String, String)>> {
+pub fn overrides(arguments: &Arguments) -> Outcome<Vec<(String, String)>> {
     let read = |text: &str| match text.split_once('=') {
         Some((name, value)) if !name.trim().is_empty() && !value.trim().is_empty() => {
             Ok((name.trim().to_owned(), value.trim().to_owned()))
