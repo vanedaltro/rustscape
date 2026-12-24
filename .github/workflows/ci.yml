@@ -49,6 +49,7 @@ jobs:
       - run: cargo xtask fmt
       - run: cargo xtask clippy
       - run: cargo xtask doc
+      - run: cargo xtask library
       - run: cargo xtask provenance
 
   msrv:

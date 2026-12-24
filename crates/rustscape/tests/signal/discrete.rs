@@ -162,3 +162,16 @@ fn outputs_change_only_at_instants() {
         assert_eq!(f64::from(changes), (0.1 / period).round(), "{name}");
     }
 }
+
+/// Of two blocks with the same instants, the second gets each value one period
+/// after the first.
+#[test]
+fn equal_rates_pass_values_on_one_period_later() {
+    let chain = [
+        WAVE,
+        "a = sample_and_hold(T = {0.1, 's'})",
+        "b = sample_and_hold(T = {0.1, 's'}, start = {9, 'V'})",
+    ];
+    let wanted = |t: f64| if t < 0.1 { 0.0 } else { wave((latest(t, 0.1) - 1.0) * 0.1) };
+    follows(&chain, &["s.y, a.u", "a.y, b.u"], "b.y", &[0.05, 0.15, 0.2, 0.55], wanted);
+}

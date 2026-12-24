@@ -89,6 +89,11 @@ lint:
 conformance:
     cargo xtask conformance
 
+# Write the reference pages of the library again
+[group('check')]
+library:
+    cargo xtask library update
+
 # Build the documentation and open it
 [group('check')]
 doc:

@@ -1,0 +1,33 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+import foundation.signal.sources.*;
+
+component driven_sources
+% Sources with and without a signal
+% Four currents of 1, 2, 3 and 4 A add up in a resistor of 1 Ohm.
+%
+% Run: 5 ms
+% Expect: total.V = -10.0 V
+  components
+    steady = dc_current(i0 = {1, 'A'});
+    wave = ac_current(amp = {2, 'A'}, frequency = {50, 'Hz'});
+    pulses = pulse_current(i_high = {3, 'A'}, t_delay = {0, 's'}, t_rise = {1, 'us'}, t_width = {8, 'ms'}, t_fall = {1, 'us'}, t_period = {20, 'ms'});
+    order = constant(c = {4, 'A'});
+    driven = controlled_current;
+    level = constant(c = {1, 'V'});
+    driver = controlled_voltage;
+    series = resistor(R = {1, 'Ohm'});
+    shunt = resistor(R = {1, 'Ohm'});
+    total = voltage;
+    ground = reference;
+  end
+  connections
+    connect(order.y, driven.iT);
+    connect(level.y, driver.vT);
+    connect(driver.p, series.p);
+    connect(shunt.p, total.p, steady.p, wave.p, pulses.p, driven.p);
+    connect(shunt.n, total.n, steady.n, wave.n, pulses.n, driven.n, ground.V);
+    connect(series.n, driver.n, ground.V);
+  end
+end

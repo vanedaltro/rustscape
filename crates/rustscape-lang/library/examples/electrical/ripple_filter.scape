@@ -1,0 +1,25 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component ripple_filter
+% Filter for a pulsed supply
+% An inductor and a capacitor turn pulses into an almost constant voltage: 12 V
+% for a quarter of the time are 3 V on average.
+%
+% Run: 40 ms
+% Expect: meter.V = 3.0 V
+  components
+    supply = pulse_voltage(v_high = {12, 'V'}, t_delay = {0, 's'}, t_rise = {1, 'us'}, t_width = {24, 'us'}, t_fall = {1, 'us'}, t_period = {100, 'us'});
+    coil = inductor(l = {1, 'mH'}, r = {0, 'Ohm'});
+    store = capacitor(c = {100, 'uF'}, r = {0, 'Ohm'});
+    load = resistor(R = {5, 'Ohm'});
+    meter = voltage;
+    ground = reference;
+  end
+  connections
+    connect(supply.p, coil.p);
+    connect(coil.n, store.p, load.p, meter.p);
+    connect(supply.n, store.n, load.n, meter.n, ground.V);
+  end
+end

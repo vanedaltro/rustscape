@@ -1,0 +1,25 @@
+import foundation.signal.arithmetic.subtract;
+import foundation.signal.continuous.*;
+import foundation.signal.sources.step;
+
+component speed_control
+% Control of a speed
+% A PI controller sets the voltage of a drive, which follows like a first-
+% order lag. The controller reaches its limit, but does not wind up.
+%
+% Run: 6 s
+% Expect: drive.y = 100.0 rad/s
+% Expect: control.y = 10.00 V
+  components
+    wanted = step(after = {100, 'rad/s'}, t_step = {1, 's'});
+    error = subtract;
+    control = pi_controller(Kp = {0.4, 'V*s/rad'}, Ti = {0.3, 's'}, lower = {0, 'V'}, upper = {24, 'V'});
+    drive = first_order(K = {10, 'rad/s/V'}, T = {0.5, 's'});
+  end
+  connections
+    connect(wanted.y, error.u1);
+    connect(drive.y, error.u2);
+    connect(error.y, control.u);
+    connect(control.y, drive.u);
+  end
+end

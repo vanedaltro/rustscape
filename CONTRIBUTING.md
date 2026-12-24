@@ -35,6 +35,19 @@ rustscape must stay legally independent of the products it is compatible with.
 
 Every pull request includes a declaration that the work is not derived from proprietary simulator source. A check fails until the box is ticked.
 
+## The library
+
+A component below `crates/rustscape-lang/library/foundation` explains itself in the comment after its header: a title, a description, a line `% Assumptions:` and a line `% Equations:`. Every port and parameter has a comment too. New files are listed in `crates/rustscape-lang/src/model/foundation.rs`.
+
+At least one model below `library/examples` uses each public component. It says how long it runs and what comes out, and a test checks this. The last digit tells how exact a result is:
+
+```
+% Run: 20 ms
+% Expect: meter.V = 3.30 V
+```
+
+The pages in `docs/library` are made from these files and the introductions in `library/about`. `cargo xtask library update` writes them, and `cargo xtask library` fails if something is missing or out of date.
+
 ## Dependencies
 
 Linked dependencies must use a licence on the allow-list in `deny.toml`. GPL programs may be run as separate tools, never linked.

@@ -1,0 +1,15 @@
+[package]
+name = "rustscape-reference"
+description = "Makes the reference pages of the built-in library from its source"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+rustscape.workspace = true
+
+[lints]
+workspace = true

@@ -58,17 +58,16 @@ fn a_copy_of_every_part_compiles_in_a_project() {
 
 #[test]
 fn every_part_is_in_the_guide() {
-    let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/library/electrical.md");
-    let guide = std::fs::read_to_string(guide).unwrap();
+    let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/library");
+    let guide = |area: &str| std::fs::read_to_string(pages.join(format!("{area}.md"))).unwrap();
     for (path, body) in files() {
         if !body.contains("Hidden = true") && !body.starts_with("domain") {
-            let (_, name) = path.trim_end_matches(".scape").rsplit_once('/').unwrap();
-            assert!(guide.contains(&format!("| `{name}` |")), "{path} is not in the guide");
+            // `cargo xtask library` checks the rest of the page.
+            let (area, name) = path.trim_end_matches(".scape").split_once('/').unwrap();
+            let heading = format!("### `{}`\n", name.replace('/', "."));
+            assert!(guide(area).contains(&heading), "{path} is not in the guide");
         }
     }
-    let example = guide.split("```scape\n").nth(1).and_then(|rest| rest.split("```").next());
-    let project = Project::new().source("lamp_dimmer.scape", example.unwrap());
-    project.model("lamp_dimmer", &[]).unwrap_or_else(|errors| panic!("{}", text(&errors)));
 }
 
 #[test]

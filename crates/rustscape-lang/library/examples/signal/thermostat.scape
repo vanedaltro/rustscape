@@ -1,0 +1,29 @@
+import foundation.signal.arithmetic.subtract;
+import foundation.signal.continuous.first_order;
+import foundation.signal.logic.is_between;
+import foundation.signal.nonlinear.relay;
+import foundation.signal.sources.constant;
+
+component thermostat
+% Thermostat
+% The heating switches on when the room is 1 K too cold and off when it is 1 K
+% too warm. In between nothing changes, so that it does not switch all the
+% time.
+%
+% Run: 60 min
+% Expect: comfortable.y = 1
+  components
+    wanted = constant(c = {20, 'K'});
+    error = subtract;
+    heating = relay(on_level = {1, 'K'}, off_level = {-1, 'K'}, on_value = {2, 'kW'});
+    room = first_order(K = {20, 'K/kW'}, T = {10, 'min'});
+    comfortable = is_between(lower = {18.9, 'K'}, upper = {21.1, 'K'});
+  end
+  connections
+    connect(wanted.y, error.u1);
+    connect(room.y, error.u2);
+    connect(error.y, heating.u);
+    connect(heating.y, room.u);
+    connect(room.y, comfortable.u);
+  end
+end

@@ -1,0 +1,32 @@
+import foundation.signal.functions.*;
+import foundation.signal.sources.constant;
+
+component calculations
+% Functions of signals
+% Several calculations with the numbers -2 and 9, two of which undo each
+% other.
+%
+% Run: 1 s
+% Expect: size.y = 2.000 V
+% Expect: direction.y = -1
+% Expect: root.y = 3.000
+% Expect: cube.y = -8.00 V^3
+% Expect: again.y = 9.000
+% Expect: curve.y = 172.0
+  components
+    a = constant(c = {-2, 'V'});
+    b = constant(c = 9);
+    size = absolute;
+    direction = sign_of;
+    root = square_root;
+    cube = power_of(exponent = 3);
+    logarithm = natural_logarithm;
+    again = exponential;
+    curve = polynomial(p = [2, 1, 1]);
+  end
+  connections
+    connect(a.y, size.u, direction.u, cube.u);
+    connect(b.y, root.u, logarithm.u, curve.u);
+    connect(logarithm.y, again.u);
+  end
+end

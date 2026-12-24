@@ -33,7 +33,7 @@ Directories are namespaces. With the root `models`, the file `models/pumps/gear.
 | `.scape` | The whole language |
 | `.ssc` | Only what Simscape files may contain; native additions are an error |
 
-Names below `foundation` belong to the built-in library. It is this project's own work. So far it contains the electrical, three-phase and magnetic domains with their elements, sources, sensors and converters, listed in [electrical and magnetic parts](../library/electrical.md), and the translational and rotational mechanical domains, each with a base component for elements with two ports. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
+Names below `foundation` belong to the built-in library. It is this project's own work. So far it contains the electrical, three-phase and magnetic domains with their elements, sources, sensors and converters, the signal blocks, and the translational and rotational mechanical domains, each with a base component for elements with two ports. [The library](../library/README.md) describes every part. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
 
 A file refers to other definitions by their full names, or imports them:
 

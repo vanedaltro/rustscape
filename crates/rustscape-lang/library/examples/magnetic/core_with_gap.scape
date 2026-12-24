@@ -1,0 +1,36 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.magnetic.elements.electromagnetic_converter;
+import foundation.magnetic.elements.reference as pole;
+import foundation.magnetic.elements.reluctance;
+import foundation.magnetic.sensors.*;
+
+component core_with_gap
+% Winding on a core with an air gap
+% Most of the 100 A turns are needed for the gap, although it is much shorter
+% than the way through the iron.
+%
+% Run: 10 ms
+% Expect: core_flux.PHI = 0.01047 mWb
+% Expect: over_gap.MMF = 83.3 A
+  components
+    supply = dc_voltage(v0 = {10, 'V'});
+    wire = resistor(R = {50, 'Ohm'});
+    winding = electromagnetic_converter(n_turns = 500);
+    iron = reluctance(len = {200, 'mm'}, mu_r = 1000);
+    gap = reluctance(len = {1, 'mm'});
+    core_flux = flux;
+    over_gap = mmf;
+    ground = reference;
+    zero = pole;
+  end
+  connections
+    connect(supply.p, wire.p);
+    connect(wire.n, winding.p);
+    connect(winding.n, supply.n, ground.V);
+    connect(winding.N, core_flux.N);
+    connect(core_flux.S, iron.N);
+    connect(iron.S, gap.N, over_gap.N);
+    connect(gap.S, over_gap.S, winding.S, zero.N);
+  end
+end

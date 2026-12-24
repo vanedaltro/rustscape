@@ -1,0 +1,25 @@
+import foundation.signal.arithmetic.subtract;
+import foundation.signal.continuous.*;
+import foundation.signal.sources.constant;
+
+component position_control
+% Control of a position
+% A PID controller moves a mass on a spring. The spring alone would give 1 mm
+% for each newton.
+%
+% Run: 10 s
+% Expect: mass.y = 5.00 mm
+% Expect: control.y = 5.00 N
+  components
+    wanted = constant(c = {5, 'mm'});
+    error = subtract;
+    control = pid_controller(Kp = {4, 'N/mm'}, Ti = {0.5, 's'}, Td = {0.1, 's'}, Tf = {5, 'ms'});
+    mass = second_order(K = {1, 'mm/N'}, w0 = {10, 'rad/s'}, zeta = 0.1);
+  end
+  connections
+    connect(wanted.y, error.u1);
+    connect(mass.y, error.u2);
+    connect(error.y, control.u);
+    connect(control.y, mass.u);
+  end
+end

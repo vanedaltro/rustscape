@@ -1,0 +1,23 @@
+import foundation.signal.arithmetic.weighted_sum;
+import foundation.signal.sources.*;
+
+component waveforms
+% Sum of several waveforms
+% A sine wave, pulses, a ramp and points of a table are added with weights: 2
+% V + 1 V + 1.125 V - 0.5 V.
+%
+% Run: 2.25 s
+% Expect: total.y = 3.625 V
+% Expect: since.y = 1.25 s
+  components
+    wave = sine(amp = {2, 'V'});
+    pulses = pulse_train(high = {1, 'V'});
+    rise = ramp(slope = {0.5, 'V/s'});
+    points = time_table(t_table = {[0, 2, 3], 's'}, y_table = {[0, 0, 2], 'V'});
+    total = weighted_sum(w = [1, 1, 1, -1]);
+    since = clock(t_start = {1, 's'});
+  end
+  connections
+    connect([wave.y, pulses.y, rise.y, points.y], total.u);
+  end
+end

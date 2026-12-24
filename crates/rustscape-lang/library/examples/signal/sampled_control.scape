@@ -1,0 +1,33 @@
+import foundation.signal.arithmetic.*;
+import foundation.signal.continuous.first_order;
+import foundation.signal.discrete.*;
+import foundation.signal.sources.constant;
+
+component sampled_control
+% Control by a computer
+% A controller that acts every 10 ms. It holds the measured value, filters the
+% error and adds it up. The plant itself changes all the time.
+%
+% Run: 5 s
+% Expect: plant.y = 1.000 V
+% Expect: before.y = 1.000 V
+  components
+    wanted = constant(c = {1, 'V'});
+    measured = sample_and_hold(T = {10, 'ms'});
+    error = subtract;
+    filtered = discrete_transfer_function(T = {10, 'ms'}, num = 0.5, den = [1, -0.5]);
+    sum = discrete_integrator(T = {10, 'ms'});
+    strength = gain(K = {2, '1/s'});
+    plant = first_order(T = {0.2, 's'});
+    before = unit_delay(T = {10, 'ms'});
+  end
+  connections
+    connect(wanted.y, error.u1);
+    connect(measured.y, error.u2);
+    connect(error.y, filtered.u);
+    connect(filtered.y, sum.u);
+    connect(sum.y, strength.u);
+    connect(strength.y, plant.u);
+    connect(plant.y, measured.u, before.u);
+  end
+end

@@ -1,0 +1,23 @@
+import foundation.signal.functions.*;
+import foundation.signal.sources.constant;
+
+component angle_from_parts
+% Angle from its sine and cosine
+% Two sensors at right angles measure the sine and the cosine of an angle.
+% Their quotient gives it back in all four quarters.
+%
+% Run: 1 s
+% Expect: angle.a = 150.0 deg
+% Expect: sine.y = 0.500
+  components
+    turn = constant(c = {150, 'deg'});
+    sine = sine_of;
+    cosine = cosine_of;
+    angle = angle_of;
+  end
+  connections
+    connect(turn.y, sine.u, cosine.u);
+    connect(sine.y, angle.y);
+    connect(cosine.y, angle.x);
+  end
+end

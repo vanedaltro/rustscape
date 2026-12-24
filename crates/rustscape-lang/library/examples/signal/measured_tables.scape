@@ -1,0 +1,30 @@
+import foundation.signal.lookup.*;
+import foundation.signal.sources.constant;
+
+component measured_tables
+% Tables of measured values
+% Values between measured points with one, two and three coordinates, and from
+% points that form no grid.
+%
+% Run: 1 s
+% Expect: curve.y = 15.0 kPa
+% Expect: map.y = 0.550
+% Expect: volume.y = 1.500
+% Expect: cloud.y = 1.300 K
+  components
+    flow = constant(c = {1.5, 'l/s'});
+    speed = constant(c = {150, 'rad/s'});
+    share = constant(c = 0.5);
+    half = constant(c = 0.8);
+    curve = table_1d(u_table = {[0, 1, 2], 'l/s'}, y_table = {[0, 10, 20], 'kPa'});
+    map = table_2d(u1_table = {[0, 1, 2], 'l/s'}, u2_table = {[100, 200], 'rad/s'}, y_table = [0, 0; 0.4, 0.6; 0.5, 0.7]);
+    volume = table_3d;
+    cloud = scattered_table(y_table = {[0, 1, 1, 2], 'K'});
+  end
+  connections
+    connect(flow.y, curve.u, map.u1);
+    connect(speed.y, map.u2);
+    connect(share.y, volume.u1, volume.u2, volume.u3, cloud.u1);
+    connect(half.y, cloud.u2);
+  end
+end

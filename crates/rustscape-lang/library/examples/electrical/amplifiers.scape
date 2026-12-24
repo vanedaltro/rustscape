@@ -1,0 +1,41 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component amplifiers
+% Three amplifiers with a gain of ten
+% Operational amplifiers whose output is fed back through a divider: an ideal
+% one, one with limits, and one with limits and without events.
+%
+% Run: 5 ms
+% Expect: ideal_meter.V = 5.00 V
+% Expect: real_meter.V = 5.00 V
+% Expect: smooth_meter.V = 5.0 V
+  components
+    source = dc_voltage(v0 = {0.5, 'V'});
+    ideal = op_amp;
+    real = band_limited_op_amp;
+    gradual = smooth_band_limited_op_amp;
+    upper1 = resistor(R = {9, 'kOhm'});
+    lower1 = resistor(R = {1, 'kOhm'});
+    upper2 = resistor(R = {9, 'kOhm'});
+    lower2 = resistor(R = {1, 'kOhm'});
+    upper3 = resistor(R = {9, 'kOhm'});
+    lower3 = resistor(R = {1, 'kOhm'});
+    ideal_meter = voltage;
+    real_meter = voltage;
+    smooth_meter = voltage;
+    ground = reference;
+  end
+  connections
+    connect(source.p, ideal.p, real.p, gradual.p);
+    connect(ideal.out, upper1.p, ideal_meter.p);
+    connect(real.out, upper2.p, real_meter.p);
+    connect(gradual.out, upper3.p, smooth_meter.p);
+    connect(upper1.n, lower1.p, ideal.n);
+    connect(upper2.n, lower2.p, real.n);
+    connect(upper3.n, lower3.p, gradual.n);
+    connect(source.n, lower1.n, lower2.n, lower3.n, ground.V);
+    connect(ideal_meter.n, real_meter.n, smooth_meter.n, ground.V);
+  end
+end

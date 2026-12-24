@@ -1,0 +1,31 @@
+import foundation.signal.functions.*;
+import foundation.signal.nonlinear.*;
+import foundation.signal.sources.ramp;
+
+component limited_signals
+% Limits for a signal
+% A ramp reaches 3 V after 3 s. Blocks cut it off, round it, slow it down, or
+% react only beyond a threshold.
+%
+% Run: 3 s
+% Expect: cut.y = 2.00 V
+% Expect: beyond.y = 1.00 V
+% Expect: rounded.y = 3.2 V
+% Expect: slow.y = 1.50 V
+% Expect: lower.y = 2.00 V
+% Expect: upper.y = 3.00 V
+  components
+    rise = ramp(slope = {1, 'V/s'});
+    cut = saturation(lower = {-2, 'V'}, upper = {2, 'V'});
+    beyond = dead_zone(lower = {-2, 'V'}, upper = {2, 'V'});
+    rounded = quantizer(interval = {0.8, 'V'});
+    slow = rate_limiter(rise = {0.5, 'V/s'}, T = {0.1, 'ms'});
+    lower = smaller;
+    upper = larger;
+  end
+  connections
+    connect(rise.y, cut.u, beyond.u, rounded.u, slow.u);
+    connect(rise.y, lower.u1, upper.u1);
+    connect(cut.y, lower.u2, upper.u2);
+  end
+end

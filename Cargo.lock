@@ -630,6 +630,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-reference"
+version = "0.0.0"
+dependencies = [
+ "rustscape",
+]
+
+[[package]]
 name = "rustscape-results"
 version = "0.0.0"
 dependencies = [

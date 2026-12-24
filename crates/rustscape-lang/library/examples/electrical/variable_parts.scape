@@ -1,0 +1,42 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+import foundation.signal.sources.*;
+
+component variable_parts
+% Parts with a value from a signal
+% A potentiometer divides 10 V, a resistor falls to 50 Ohm, a capacitor is
+% charged while its capacitance grows, and the current of an inductor falls as
+% its inductance rises.
+%
+% Run: 1 s
+% Expect: slider.V = 7.5 V
+% Expect: through.I = 0.200 A
+% Expect: stored.V = 10.0 V
+% Expect: heater.L = 2 H
+  components
+    supply = dc_voltage(v0 = {10, 'V'});
+    travel = constant(c = 0.75);
+    divider = potentiometer(R = {1, 'kOhm'}, R_min = {1, 'mOhm'});
+    slider = voltage;
+    falling = ramp(slope = {-50, 'Ohm/s'}, start = {100, 'Ohm'});
+    hot = variable_resistor;
+    through = current;
+    growing = ramp(slope = {1, 'uF/s'}, start = {1, 'uF'});
+    plates = variable_capacitor(r = {1, 'Ohm'});
+    stored = voltage;
+    rising = ramp(slope = {1, 'H/s'}, start = {1, 'H'});
+    heater = variable_inductor(r = {10, 'Ohm'});
+    ground = reference;
+  end
+  connections
+    connect(travel.y, divider.x);
+    connect(falling.y, hot.R);
+    connect(growing.y, plates.C);
+    connect(rising.y, heater.L);
+    connect(supply.p, divider.p, through.p, plates.p, stored.p, heater.p);
+    connect(divider.W, slider.p);
+    connect(through.n, hot.p);
+    connect(supply.n, divider.n, slider.n, hot.n, plates.n, stored.n, heater.n, ground.V);
+  end
+end

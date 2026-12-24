@@ -1,0 +1,42 @@
+import foundation.signal.discrete.counter;
+import foundation.signal.logic.*;
+import foundation.signal.sources.*;
+
+component tank_alarm
+% Alarm of a tank
+% The alarm starts when the level rises above 2 m while the pump runs, and
+% stays until somebody presses the button at 5 s. Other blocks report normal
+% and unusual states.
+%
+% Run: 6 s
+% Expect: alarm.y = 0
+% Expect: full.y = 1
+% Expect: idle.y = 0
+% Expect: unusual.y = 0
+% Expect: either.y = 1
+% Expect: low.y = 0
+% Expect: times.y = 1
+  components
+    level = ramp(slope = {0.5, 'm/s'});
+    limit = constant(c = {2, 'm'});
+    pump = constant(c = 1);
+    button = step(t_step = {5, 's'});
+    full = is_greater;
+    low = is_less;
+    danger = and_gate;
+    either = or_gate;
+    unusual = xor_gate;
+    idle = not_gate;
+    alarm = latch;
+    times = counter;
+  end
+  connections
+    connect(level.y, full.u1, low.u1);
+    connect(limit.y, full.u2, low.u2);
+    connect(full.y, danger.u1, either.u1, unusual.u1);
+    connect(pump.y, danger.u2, either.u2, unusual.u2, idle.u);
+    connect(danger.y, alarm.s);
+    connect(button.y, alarm.r);
+    connect(alarm.y, times.u);
+  end
+end

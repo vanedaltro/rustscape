@@ -1,120 +1,1263 @@
-# Electrical and magnetic parts
+<!-- Made from the library by `cargo xtask library update`. Change the library instead. -->
 
-These parts belong to the built-in library. Their source is in `crates/rustscape-lang/library/foundation`; every file says what the part assumes and which equations it has. A copy of a file works in a project of your own and can be changed there.
+# Electrical parts
+
+Networks of voltages and currents, with one conductor or three phases, and the converters that join them to moving machines.
+
+- The current is positive if it enters at the first port: `p`, `p1` or `R`. The voltage is that of the first port relative to the second. Their product is therefore the power that flows *into* the part, and it is negative for a source that supplies.
+- A current source drives its current from `p` to `n` *through itself*, so the current enters the rest of the circuit at `n`.
+- A value that makes no physical sense is an error. The message has the name of the parameter and the valid range.
+- Every separate circuit needs a reference.
+- Parts with sudden changes exist in two forms. The first changes at an event, whose time is found exactly. The other, whose name begins with `smooth_`, changes gradually and has no events. The smooth form of `diode` is `exponential_diode`.
+- A signal that changes a capacitance or an inductance does work on the field. A signal carries no energy, so in energy accounts this work appears as a loss or a gain of the part.
+
+A copy of a file of the library works in a project of your own and can be changed there.
+
+## `foundation.electrical`
+
+### `electrical`
+
+**Electrical.** Voltage drives current. Connected terminals share one potential, and the currents into a junction add up to zero.
+
+| Variable | Kind | Unit |
+|---|---|---|
+| `v` | potential | `V` |
+| `i` | flow | `A` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `Temperature` | `300.15` | `K` | Device temperature |
+| `GMIN` | `1e-12` | `1/Ohm` | Smallest conductance of a junction |
+
+### `three_phase`
+
+**Three-phase electrical.** One connection carries three conductors. Each phase has a potential of its own, and in each phase the currents into a junction add up to zero. The phases are numbered 1, 2 and 3 in both arrays.
+
+| Variable | Kind | Unit |
+|---|---|---|
+| `V` | potential | `V` |
+| `I` | flow | `A` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `Temperature` | `300.15` | `K` | Device temperature |
+| `GMIN` | `1e-12` | `1/Ohm` | Smallest conductance of a junction |
+
+## `foundation.electrical.elements`
+
+### `elements.band_limited_op_amp`
+
+**Operational amplifier with finite gain, bandwidth and output limits.** The output follows the amplified input with a lag of first order. At a limit it stops, and it leaves the limit as soon as the input asks for less. The moments at which this happens are located exactly.
+
+**Assumptions:** one dominant pole. The output is measured against the reference. The supply is not part of the circuit, so the amplifier may bring in energy.
+
+**Equations:** v = R\_in i\_in, v\_out = x + R\_out i, and between the limits dx/dt = 2 pi bandwidth (gain v - x).
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `out` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `gain` | `1e5` |  | Gain for constant voltages |
+| `R_in` | `1` | `MOhm` | Resistance between the inputs |
+| `R_out` | `100` | `Ohm` | Resistance of the output |
+| `bandwidth` | `10` | `Hz` | Frequency at which the open gain has dropped by 3 dB |
+| `v_min` | `-15` | `V` | Lowest voltage before the output resistance |
+| `v_max` | `15` | `V` | Highest voltage before the output resistance |
+
+Example: [Three amplifiers with a gain of ten](#three-amplifiers-with-a-gain-of-ten)
+
+### `elements.capacitor`
+
+**Capacitor.** Stores charge between two plates. A resistance in series and a conductance in parallel stand for the losses of a real part.
+
+**Assumptions:** the capacitance is constant. The conductance bridges the plates only, not the series resistance.
+
+**Equations:** i = c dvc/dt + g vc and v = vc + r i. The energy is c vc^2 / 2.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `c` | `1` | `uF` | Capacitance |
+| `r` | `0` | `Ohm` | Series resistance |
+| `g` | `0` | `1/Ohm` | Parallel conductance |
+
+Example: [Filter for a pulsed supply](#filter-for-a-pulsed-supply)
+
+### `elements.controlled_switch`
+
+**Switch controlled by a signal.** Closed while the signal vT is above the threshold. The moment of the change is located exactly, and the resistance changes at once.
+
+**Assumptions:** a closed switch keeps a small resistance and an open one a small conductance, so that no part of the circuit loses its connection.
+
+**Equations:** v = R\_closed i while vT \> threshold, otherwise i = G\_open v.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `vT` | input | `V` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `R_closed` | `0.01` | `Ohm` | Resistance when closed |
+| `G_open` | `1e-8` | `1/Ohm` | Conductance when open |
+| `threshold` | `0.5` | `V` | Level of the signal above which it is closed |
+
+Example: [Lamps behind switches](#lamps-behind-switches)
+
+### `elements.diode`
+
+**Diode, piecewise linear.** Conducts above the forward voltage and almost blocks below it. The moment of the change is located exactly. The current does not jump.
+
+**Assumptions:** no charge is stored and there is no reverse breakdown. For a characteristic without corners use exponential\_diode.
+
+**Equations:** i = G\_off v up to v = Vf, and beyond that i = G\_off Vf + (v - Vf)/R\_on.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `Vf` | `0.6` | `V` | Forward voltage |
+| `R_on` | `0.3` | `Ohm` | Resistance when conducting |
+| `G_off` | `1e-8` | `1/Ohm` | Conductance when blocking |
+
+Example: [Lamp behind a diode](#lamp-behind-a-diode)
+
+### `elements.exponential_diode`
+
+**Diode, exponential.** A p-n junction with a series resistance. The characteristic has no corners, so it is the smooth form of diode.
+
+**Assumptions:** the junction has the temperature of the electrical network and stores no charge. There is no reverse breakdown. Above 80 thermal voltages, where the series resistance decides, the exponential goes on as a straight line, so that numbers stay finite.
+
+**Equations:** i = I\_s (exp(v\_j/(n\_e v\_t)) - 1) + GMIN v\_j, v = v\_j + R\_s i and v\_t = k T/q (Shockley, Bell System Technical Journal 28, 1949).
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `I_s` | `1e-14` | `A` | Saturation current |
+| `n_e` | `1` |  | Emission coefficient |
+| `R_s` | `0.1` | `Ohm` | Series resistance |
+
+Example: [Lamps behind switches](#lamps-behind-switches)
+
+### `elements.gyrator`
+
+**Gyrator.** The voltage on one side sets the current on the other. A capacitor on one side therefore looks like an inductor from the other side.
+
+**Assumptions:** no losses.
+
+**Equations:** i1 = g v2 and i2 = -g v1
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p1` | node | `foundation.electrical.electrical` |
+| `n1` | node | `foundation.electrical.electrical` |
+| `p2` | node | `foundation.electrical.electrical` |
+| `n2` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `g` | `1` | `1/Ohm` | Gyration conductance |
+
+Example: [Three ways to couple circuits](#three-ways-to-couple-circuits)
+
+### `elements.ideal_transformer`
+
+**Ideal transformer.** Changes voltage and current in opposite proportion, so that the power that enters one side leaves the other.
+
+**Assumptions:** no losses, no leakage and no magnetising current. For this reason it transforms constant voltages too, unlike a real transformer.
+
+**Equations:** v1 = n v2 and i2 = -n i1
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p1` | node | `foundation.electrical.electrical` |
+| `n1` | node | `foundation.electrical.electrical` |
+| `p2` | node | `foundation.electrical.electrical` |
+| `n2` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `n` | `1` |  | Turns of the first winding for each turn of the second |
+
+Example: [Three ways to couple circuits](#three-ways-to-couple-circuits)
+
+### `elements.inductor`
+
+**Inductor.** Stores energy in a magnetic field. A resistance in series and a conductance in parallel stand for the losses of a real part.
+
+**Assumptions:** the inductance is constant. The conductance bridges the whole winding with its resistance.
+
+**Equations:** v = l di\_L/dt + r i\_L and i = i\_L + g v. The energy is l i\_L^2 / 2.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `l` | `1` | `mH` | Inductance |
+| `r` | `0` | `Ohm` | Series resistance |
+| `g` | `0` | `1/Ohm` | Parallel conductance |
+
+Example: [Filter for a pulsed supply](#filter-for-a-pulsed-supply)
+
+### `elements.mutual_inductor`
+
+**Mutual inductor.** Two windings whose magnetic fields partly pass through each other. Current entering at p1 and current entering at p2 magnetise in the same direction if the coupling is positive.
+
+**Assumptions:** no losses and no saturation. Windings with perfect coupling have dependent currents; use ideal\_transformer for them.
+
+**Equations:** v1 = l1 di1/dt + M di2/dt, v2 = M di1/dt + l2 di2/dt and M = k sqrt(l1 l2). The energy is l1 i1^2 / 2 + l2 i2^2 / 2 + M i1 i2.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p1` | node | `foundation.electrical.electrical` |
+| `n1` | node | `foundation.electrical.electrical` |
+| `p2` | node | `foundation.electrical.electrical` |
+| `n2` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `l1` | `10` | `mH` | Inductance of the first winding |
+| `l2` | `10` | `mH` | Inductance of the second winding |
+| `k` | `0.9` |  | Coupling |
+
+Example: [Three ways to couple circuits](#three-ways-to-couple-circuits)
+
+### `elements.op_amp`
+
+**Operational amplifier, ideal.** Supplies whatever current at the output keeps both inputs at one potential. It works only in a circuit that leads the output back to the input n.
+
+**Assumptions:** infinite gain and bandwidth, no input current, no output resistance and no limit of the output. The power of the output comes from a supply that is not part of the circuit.
+
+**Equations:** v\_p = v\_n
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `out` | node | `foundation.electrical.electrical` |
+
+Example: [Three amplifiers with a gain of ten](#three-amplifiers-with-a-gain-of-ten)
+
+### `elements.open_circuit`
+
+**Open circuit.** Closes off a terminal through which no current shall flow, and shows the voltage that appears there.
+
+**Assumptions:** the insulation is perfect. Something else must fix the potential of both terminals.
+
+**Equations:** i = 0
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+Example: [Four controlled sources in a row](#four-controlled-sources-in-a-row)
+
+### `elements.phase_splitter`
+
+**Phase splitter.** Leads the three phases of one connection to three single terminals.
+
+**Assumptions:** perfect connections without losses.
+
+**Equations:** the potentials of a, b and c are V\_1, V\_2 and V\_3, and the current of each phase continues in its terminal.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.three_phase` |
+| `a` | node | `foundation.electrical.electrical` |
+| `b` | node | `foundation.electrical.electrical` |
+| `c` | node | `foundation.electrical.electrical` |
+
+Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
+
+### `elements.potentiometer`
+
+**Potentiometer.** A resistor with a sliding contact. The signal x says how far the contact W is from the end n, as a part of the whole way.
+
+**Assumptions:** the track is uniform. A signal outside of 0 to 1 counts as the nearest end. Near an end, the smallest resistance remains.
+
+**Equations:** v\_pW = max(R (1 - x), R\_min) i\_p and v\_Wn = max(R x, R\_min) i\_n, where i\_p flows from p to W and i\_n from W to n.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `W` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `x` | input |  |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `R` | `10` | `kOhm` | Resistance of the whole track |
+| `R_min` | `1` | `Ohm` | Smallest resistance on each side of the contact |
+
+Example: [Parts with a value from a signal](#parts-with-a-value-from-a-signal)
+
+### `elements.reference`
+
+**Electrical reference.** Holds its terminal at zero volts and takes whatever current arrives. Every electrical circuit needs one at any place.
+
+**Assumptions:** a perfect connection to ground.
+
+**Equations:** v = 0
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `V` | node | `foundation.electrical.electrical` |
+
+Example: [Lamp behind a diode](#lamp-behind-a-diode)
+
+### `elements.resistor`
+
+**Resistor.** The voltage is proportional to the current. All power turns into heat.
+
+**Assumptions:** the resistance does not depend on temperature or frequency.
+
+**Equations:** v = R i
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `R` | `1` | `Ohm` | Resistance |
+
+Example: [Lamp behind a diode](#lamp-behind-a-diode)
+
+### `elements.rotational_converter`
+
+**Rotational electromechanical converter.** The ideal core of a direct-current machine: current gives torque, and speed gives voltage. A positive current from p to n turns R forward against C.
+
+**Assumptions:** no losses, no inductance and no inertia, which other parts can add. The constant is the same for torque and voltage, as energy demands.
+
+**Equations:** v = K w and t = -K i, where w is the speed of R relative to C and t the torque from R through the converter to C.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `R` | node | `foundation.mechanical.rotational.rotational` |
+| `C` | node | `foundation.mechanical.rotational.rotational` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `K` | `0.1` | `V*s/rad` | Volts for each radian per second, or newton metres for each ampere |
+
+Example: [Motor and voice coil](#motor-and-voice-coil)
+
+### `elements.smooth_band_limited_op_amp`
+
+**Operational amplifier with finite gain, bandwidth and smooth output limits.** Like band\_limited\_op\_amp, but without events: near a limit, a feedback that grows steadily holds the output back. It begins at about ten times softness before the limit, and where it balances the input, the output rests. Beyond the limit, the output comes only as far as the voltage between the inputs.
+
+**Assumptions:** as for band\_limited\_op\_amp.
+
+**Equations:** dx/dt = 2 pi bandwidth (gain (v - e(x)) - x) with e(x) = ln(1 + exp((x - v\_max)/w)) - ln(1 + exp((v\_min - x)/w)) volts and w = softness \* 1 V.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `out` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `gain` | `1e5` |  | Gain for constant voltages |
+| `R_in` | `1` | `MOhm` | Resistance between the inputs |
+| `R_out` | `100` | `Ohm` | Resistance of the output |
+| `bandwidth` | `10` | `Hz` | Frequency at which the open gain has dropped by 3 dB |
+| `v_min` | `-15` | `V` | Lowest voltage before the output resistance |
+| `v_max` | `15` | `V` | Highest voltage before the output resistance |
+| `softness` | `0.01` |  | Width of the bend at a limit, in volts |
+
+Example: [Three amplifiers with a gain of ten](#three-amplifiers-with-a-gain-of-ten)
+
+### `elements.smooth_controlled_switch`
+
+**Switch controlled by a signal, smooth.** Like controlled\_switch, but the conductance changes gradually while the signal passes the threshold. There are no events, which suits fixed steps.
+
+**Assumptions:** as for controlled\_switch. The logarithm of the conductance is a smooth function of the signal. At half the width beyond the threshold it has covered 98 percent of the way.
+
+**Equations:** i = G v with ln(G) = (1 - s) ln(G\_open) + s ln(1/R\_closed) and s = (1 + tanh(4 (vT - threshold)/width))/2.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `vT` | input | `V` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `R_closed` | `0.01` | `Ohm` | Resistance when closed |
+| `G_open` | `1e-8` | `1/Ohm` | Conductance when open |
+| `threshold` | `0.5` | `V` | Level of the signal in the middle of the change |
+| `width` | `0.1` | `V` | Range of the signal in which it changes |
+
+Example: [Lamps behind switches](#lamps-behind-switches)
+
+### `elements.three_phase_delta_load`
+
+**Three-phase load in delta connection.** Three equal branches join the phases to each other: the first leads from phase 1 to 2, the second from 2 to 3 and the third from 3 to 1. Each has a resistance and, if wanted, an inductance in series.
+
+**Assumptions:** symmetric, and the branches do not influence each other. With an inductance of zero the load has no memory; changing L between zero and more therefore means building the model again.
+
+**Equations:** V = R I\_b + L dI\_b/dt for each branch, with V = \[V\_1 - V\_2, V\_2 - V\_3, V\_3 - V\_1\]. A phase takes the current of the branch that starts there minus that of the one that ends there.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.three_phase` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `R` | `10` | `Ohm` | Resistance of each branch |
+| `L` | `0` | `H` | Inductance in series with it |
+
+Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
+
+### `elements.three_phase_reference`
+
+**Three-phase reference.** Holds all three phases at zero volts and takes whatever currents arrive.
+
+**Assumptions:** a perfect connection to ground, such as a short circuit of all phases.
+
+**Equations:** V\_1 = V\_2 = V\_3 = 0
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `V` | node | `foundation.electrical.three_phase` |
+
+Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
+
+### `elements.three_phase_star_load`
+
+**Three-phase load in star connection.** Three equal branches lead from the phases to the common terminal n. Each has a resistance and, if wanted, an inductance in series.
+
+**Assumptions:** symmetric, and the branches do not influence each other. With an inductance of zero the load has no memory; changing L between zero and more therefore means building the model again.
+
+**Equations:** V\_k - v\_n = R I\_k + L dI\_k/dt for each phase k, and the currents of all four terminals add up to zero.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.three_phase` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `R` | `10` | `Ohm` | Resistance of each branch |
+| `L` | `0` | `H` | Inductance in series with it |
+
+Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
+
+### `elements.translational_converter`
+
+**Translational electromechanical converter.** The ideal core of a voice coil: current gives force, and velocity gives voltage. A positive current from p to n pushes R forward against C.
+
+**Assumptions:** no losses, no inductance and no mass, which other parts can add. The constant is the same for force and voltage, as energy demands.
+
+**Equations:** v = K u and f = -K i, where u is the velocity of R relative to C and f the force from R through the converter to C.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `R` | node | `foundation.mechanical.translational.translational` |
+| `C` | node | `foundation.mechanical.translational.translational` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `K` | `0.1` | `V*s/m` | Volts for each metre per second, or newtons for each ampere |
+
+Example: [Motor and voice coil](#motor-and-voice-coil)
+
+### `elements.variable_capacitor`
+
+**Variable capacitor.** A capacitor whose capacitance is given by the signal C. The charge is what is kept, so a smaller capacitance at the same charge means a higher voltage.
+
+**Assumptions:** whoever moves the plates does the work that this needs, which is v\_c^2/2 dC/dt taken from the circuit. It appears as a loss or gain in energy accounts, because the signal carries no energy. Below C\_min the capacitance stays at C\_min. If the capacitance jumps, the charge does not.
+
+**Equations:** i = dq/dt, q = max(C, C\_min) v\_c and v = v\_c + r i. The energy is q^2/(2 C).
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `C` | input | `uF` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `C_min` | `1` | `pF` | Smallest capacitance |
+| `r` | `0` | `Ohm` | Series resistance |
+
+Example: [Parts with a value from a signal](#parts-with-a-value-from-a-signal)
+
+### `elements.variable_inductor`
+
+**Variable inductor.** An inductor whose inductance is given by the signal L. The flux linkage is what is kept, so a smaller inductance at the same flux means more current.
+
+**Assumptions:** whoever changes the inductance does the work that this needs, which is i^2/2 dL/dt taken from the circuit. It appears as a loss or gain in energy accounts, because the signal carries no energy. Below L\_min the inductance stays at L\_min. If the inductance jumps, the flux does not.
+
+**Equations:** v = dpsi/dt + r i and psi = max(L, L\_min) i. The energy is psi^2/(2 L).
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `L` | input | `mH` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `L_min` | `1` | `uH` | Smallest inductance |
+| `r` | `0` | `Ohm` | Series resistance |
+
+Example: [Parts with a value from a signal](#parts-with-a-value-from-a-signal)
+
+### `elements.variable_resistor`
+
+**Variable resistor.** A resistor whose resistance is given by the signal R.
+
+**Assumptions:** changing the resistance takes no energy. Below R\_min the resistance stays at R\_min.
+
+**Equations:** v = max(R, R\_min) i
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `R` | input | `Ohm` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `R_min` | `1` | `mOhm` | Smallest resistance |
+
+Example: [Parts with a value from a signal](#parts-with-a-value-from-a-signal)
+
+## `foundation.electrical.sensors`
+
+### `sensors.current`
+
+**Current sensor.** The signal I is the current that flows through the sensor from p to n.
+
+**Assumptions:** there is no voltage across the sensor.
+
+**Equations:** v = 0 and I = i
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `I` | output | `A` |
+
+Example: [Lamps behind switches](#lamps-behind-switches)
+
+### `sensors.three_phase`
+
+**Three-phase sensor.** Sits in a three-phase line and measures it: the potentials V of the phases above the reference, the currents I from p to n, and the power P that they carry together in this direction.
+
+**Assumptions:** there is no voltage across the sensor and no current is lost.
+
+**Equations:** V\_p = V\_n = V and P = V\_1 I\_1 + V\_2 I\_2 + V\_3 I\_3
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.three_phase` |
+| `n` | node | `foundation.electrical.three_phase` |
+| `V` | output | `V` |
+| `I` | output | `A` |
+| `P` | output | `W` |
+
+Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
+
+### `sensors.voltage`
+
+**Voltage sensor.** The signal V is the voltage of p above n.
+
+**Assumptions:** no current flows through the sensor.
+
+**Equations:** i = 0 and V = v
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `V` | output | `V` |
+
+Example: [Lamp behind a diode](#lamp-behind-a-diode)
+
+## `foundation.electrical.sources`
+
+### `sources.ac_current`
+
+**Sinusoidal current source.** Drives a current from p to n through itself that is a sine wave.
+
+**Assumptions:** no inner conductance. The amplitude is the peak, not the effective value.
+
+**Equations:** i = amp sin(2 pi frequency t + shift)
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `amp` | `1` | `A` | Peak current |
+| `shift` | `0` | `deg` | Phase at the start of the run |
+| `frequency` | `50` | `Hz` | Frequency |
+
+Example: [Sources with and without a signal](#sources-with-and-without-a-signal)
+
+### `sources.ac_voltage`
+
+**Sinusoidal voltage source.** Holds p above n by a voltage that is a sine wave.
+
+**Assumptions:** no inner resistance. The amplitude is the peak, not the effective value.
+
+**Equations:** v = amp sin(2 pi frequency t + shift)
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `amp` | `10` | `V` | Peak voltage |
+| `shift` | `0` | `deg` | Phase at the start of the run |
+| `frequency` | `50` | `Hz` | Frequency |
+
+Example: [Lamp behind a diode](#lamp-behind-a-diode)
+
+### `sources.controlled_current`
+
+**Current source controlled by a signal.** Drives the current that the signal iT gives from p to n through itself, at any voltage. The current enters the rest of the circuit at n.
+
+**Assumptions:** no inner conductance.
+
+**Equations:** i = iT
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `iT` | input | `A` |
+
+Example: [Sources with and without a signal](#sources-with-and-without-a-signal)
+
+### `sources.controlled_voltage`
+
+**Voltage source controlled by a signal.** Holds p above n by the voltage that the signal vT gives, at any current.
+
+**Assumptions:** no inner resistance.
+
+**Equations:** v = vT
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+| `vT` | input | `V` |
+
+Example: [Sources with and without a signal](#sources-with-and-without-a-signal)
+
+### `sources.current_controlled_current`
+
+**Current source controlled by a current.** The output side drives a current from p2 to n2 through itself proportional to the current from p1 to n1.
+
+**Assumptions:** the control side p1, n1 causes no voltage, and the output is ideal. The gain may be negative. The power of the output comes from a supply that is not part of the circuit.
+
+**Equations:** v1 = 0 and i2 = K i1
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p1` | node | `foundation.electrical.electrical` |
+| `n1` | node | `foundation.electrical.electrical` |
+| `p2` | node | `foundation.electrical.electrical` |
+| `n2` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `K` | `1` |  | Gain |
+
+Example: [Four controlled sources in a row](#four-controlled-sources-in-a-row)
+
+### `sources.current_controlled_voltage`
+
+**Voltage source controlled by a current.** The output side holds p2 above n2 by a voltage proportional to the current from p1 to n1.
+
+**Assumptions:** the control side p1, n1 causes no voltage, and the output is ideal. The gain may be negative. The power of the output comes from a supply that is not part of the circuit.
+
+**Equations:** v1 = 0 and v2 = K i1
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p1` | node | `foundation.electrical.electrical` |
+| `n1` | node | `foundation.electrical.electrical` |
+| `p2` | node | `foundation.electrical.electrical` |
+| `n2` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `K` | `1` | `V/A` | Gain |
+
+Example: [Four controlled sources in a row](#four-controlled-sources-in-a-row)
+
+### `sources.dc_current`
+
+**Constant current source.** Drives a fixed current from p to n through itself at any voltage. The current enters the rest of the circuit at n.
+
+**Assumptions:** no inner conductance. The current may be negative.
+
+**Equations:** i = i0
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `i0` | `1` | `A` | Current |
+
+Example: [Sources with and without a signal](#sources-with-and-without-a-signal)
+
+### `sources.dc_voltage`
+
+**Constant voltage source.** Holds p above n by a fixed voltage at any current.
+
+**Assumptions:** no inner resistance. The voltage may be negative.
+
+**Equations:** v = v0
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `v0` | `1` | `V` | Voltage |
+
+Example: [Lamps behind switches](#lamps-behind-switches)
+
+### `sources.pulse_current`
+
+**Pulse current source.** Switches the current from p to n through itself between two values, over and over.
+
+**Assumptions:** no inner conductance. The edges are straight lines, so the current never jumps.
+
+**Equations:** i = i\_low + (i\_high - i\_low) level, where level follows t\_delay, t\_rise, t\_width, t\_fall and t\_period.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `t_delay` | `0` | `s` | Time before the first pulse |
+| `t_rise` | `1` | `us` | Duration of the rising edge |
+| `t_width` | `0.5` | `ms` | Duration of the pulse between its edges |
+| `t_fall` | `1` | `us` | Duration of the falling edge |
+| `t_period` | `1` | `ms` | Time from the start of a pulse to that of the next |
+| `i_low` | `0` | `A` | Current between the pulses |
+| `i_high` | `1` | `A` | Current during a pulse |
+
+Example: [Sources with and without a signal](#sources-with-and-without-a-signal)
+
+### `sources.pulse_voltage`
+
+**Pulse voltage source.** Switches the voltage of p above n between two values, over and over.
+
+**Assumptions:** no inner resistance. The edges are straight lines, so the voltage never jumps.
+
+**Equations:** v = v\_low + (v\_high - v\_low) level, where level follows t\_delay, t\_rise, t\_width, t\_fall and t\_period.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `t_delay` | `0` | `s` | Time before the first pulse |
+| `t_rise` | `1` | `us` | Duration of the rising edge |
+| `t_width` | `0.5` | `ms` | Duration of the pulse between its edges |
+| `t_fall` | `1` | `us` | Duration of the falling edge |
+| `t_period` | `1` | `ms` | Time from the start of a pulse to that of the next |
+| `v_low` | `0` | `V` | Voltage between the pulses |
+| `v_high` | `1` | `V` | Voltage during a pulse |
+
+Example: [Filter for a pulsed supply](#filter-for-a-pulsed-supply)
+
+### `sources.three_phase_voltage`
+
+**Three-phase voltage source.** Three sine waves of equal size, each a third of a period after the one before, connected in a star around the terminal n.
+
+**Assumptions:** symmetric, without inner impedance. The amplitude is the peak between a phase and n; between two phases it is sqrt(3) times larger.
+
+**Equations:** V\_k - v\_n = amp sin(2 pi frequency t + shift - (k - 1) 2 pi/3) for k = 1, 2, 3, and the currents of all four terminals add up to zero.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.three_phase` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `amp` | `325` | `V` | Peak voltage of a phase above n |
+| `shift` | `0` | `deg` | Phase of the first voltage at the start of the run |
+| `frequency` | `50` | `Hz` | Frequency |
+
+Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
+
+### `sources.voltage_controlled_current`
+
+**Current source controlled by a voltage.** The output side drives a current from p2 to n2 through itself proportional to the voltage of p1 above n1.
+
+**Assumptions:** the control side p1, n1 takes no current, and the output is ideal. The gain may be negative. The power of the output comes from a supply that is not part of the circuit.
+
+**Equations:** i1 = 0 and i2 = K v1
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p1` | node | `foundation.electrical.electrical` |
+| `n1` | node | `foundation.electrical.electrical` |
+| `p2` | node | `foundation.electrical.electrical` |
+| `n2` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `K` | `1` | `A/V` | Gain |
+
+Example: [Four controlled sources in a row](#four-controlled-sources-in-a-row)
+
+### `sources.voltage_controlled_voltage`
+
+**Voltage source controlled by a voltage.** The output side holds p2 above n2 by a voltage proportional to the voltage of p1 above n1.
+
+**Assumptions:** the control side p1, n1 takes no current, and the output is ideal. The gain may be negative. The power of the output comes from a supply that is not part of the circuit.
+
+**Equations:** i1 = 0 and v2 = K v1
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p1` | node | `foundation.electrical.electrical` |
+| `n1` | node | `foundation.electrical.electrical` |
+| `p2` | node | `foundation.electrical.electrical` |
+| `n2` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `K` | `1` |  | Gain |
+
+Example: [Four controlled sources in a row](#four-controlled-sources-in-a-row)
+
+## Examples
+
+### Three amplifiers with a gain of ten
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component amplifiers
+% Three amplifiers with a gain of ten
+% Operational amplifiers whose output is fed back through a divider: an ideal
+% one, one with limits, and one with limits and without events.
+  components
+    source = dc_voltage(v0 = {0.5, 'V'});
+    ideal = op_amp;
+    real = band_limited_op_amp;
+    gradual = smooth_band_limited_op_amp;
+    upper1 = resistor(R = {9, 'kOhm'});
+    lower1 = resistor(R = {1, 'kOhm'});
+    upper2 = resistor(R = {9, 'kOhm'});
+    lower2 = resistor(R = {1, 'kOhm'});
+    upper3 = resistor(R = {9, 'kOhm'});
+    lower3 = resistor(R = {1, 'kOhm'});
+    ideal_meter = voltage;
+    real_meter = voltage;
+    smooth_meter = voltage;
+    ground = reference;
+  end
+  connections
+    connect(source.p, ideal.p, real.p, gradual.p);
+    connect(ideal.out, upper1.p, ideal_meter.p);
+    connect(real.out, upper2.p, real_meter.p);
+    connect(gradual.out, upper3.p, smooth_meter.p);
+    connect(upper1.n, lower1.p, ideal.n);
+    connect(upper2.n, lower2.p, real.n);
+    connect(upper3.n, lower3.p, gradual.n);
+    connect(source.n, lower1.n, lower2.n, lower3.n, ground.V);
+    connect(ideal_meter.n, real_meter.n, smooth_meter.n, ground.V);
+  end
+end
+```
+
+After 5 ms, `ideal_meter.V` is 5.00 V and `real_meter.V` is 5.00 V and `smooth_meter.V` is 5.0 V.
+
+### Four controlled sources in a row
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component controlled_sources
+% Four controlled sources in a row
+% Each source takes its voltage or current from the one before it. Every
+% resistor has 1 kOhm.
+  components
+    first = dc_voltage(v0 = {1, 'V'});
+    double = voltage_controlled_voltage(K = 2);
+    r1 = resistor(R = {1, 'kOhm'});
+    to_current = voltage_controlled_current(K = {1, 'mA/V'});
+    r2 = resistor(R = {1, 'kOhm'});
+    copy = current_controlled_current(K = 2);
+    r3 = resistor(R = {1, 'kOhm'});
+    to_voltage = current_controlled_voltage(K = {1, 'V/mA'});
+    r4 = resistor(R = {1, 'kOhm'});
+    last = voltage;
+    unused = open_circuit;
+    ground = reference;
+  end
+  connections
+    connect(first.p, double.p1);
+    connect(double.p2, r1.p, to_current.p1);
+    connect(to_current.p2, r2.p);
+    connect(r2.n, copy.p1);
+    connect(copy.p2, r3.p);
+    connect(r3.n, to_voltage.p1);
+    connect(to_voltage.p2, r4.p, last.p, unused.p);
+    connect(first.n, double.n1, double.n2, r1.n, to_current.n1, to_current.n2, ground.V);
+    connect(copy.n1, copy.n2, to_voltage.n1, to_voltage.n2, r4.n, last.n, unused.n, ground.V);
+  end
+end
+```
+
+After 1 ms, `last.V` is 4.0 V.
+
+### Three ways to couple circuits
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component coupled_circuits
+% Three ways to couple circuits
+% A transformer halves the voltage, a gyrator turns it into a current, and two
+% coupled windings carry only what changes.
+  components
+    source = ac_voltage(amp = {10, 'V'}, frequency = {50, 'Hz'});
+    transformer = ideal_transformer(n = 2);
+    turner = gyrator(g = {0.01, '1/Ohm'});
+    windings = mutual_inductor(l1 = {100, 'mH'}, l2 = {25, 'mH'}, k = 0.8);
+    r1 = resistor(R = {100, 'Ohm'});
+    r2 = resistor(R = {100, 'Ohm'});
+    halved = voltage;
+    turned = voltage;
+    coupled = voltage;
+    ground = reference;
+  end
+  connections
+    connect(source.p, transformer.p1, turner.p1, windings.p1);
+    connect(transformer.p2, r1.p, halved.p);
+    connect(turner.p2, r2.p, turned.p);
+    connect(windings.p2, coupled.p);
+    connect(source.n, transformer.n1, turner.n1, windings.n1, ground.V);
+    connect(transformer.n2, turner.n2, windings.n2, r1.n, r2.n, ground.V);
+    connect(halved.n, turned.n, coupled.n, ground.V);
+  end
+end
+```
+
+After 5 ms, `halved.V` is 5.0 V and `turned.V` is 10.0 V and `coupled.V` is 4.0 V.
+
+### Sources with and without a signal
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+import foundation.signal.sources.*;
+
+component driven_sources
+% Sources with and without a signal
+% Four currents of 1, 2, 3 and 4 A add up in a resistor of 1 Ohm.
+  components
+    steady = dc_current(i0 = {1, 'A'});
+    wave = ac_current(amp = {2, 'A'}, frequency = {50, 'Hz'});
+    pulses = pulse_current(i_high = {3, 'A'}, t_delay = {0, 's'}, t_rise = {1, 'us'}, t_width = {8, 'ms'}, t_fall = {1, 'us'}, t_period = {20, 'ms'});
+    order = constant(c = {4, 'A'});
+    driven = controlled_current;
+    level = constant(c = {1, 'V'});
+    driver = controlled_voltage;
+    series = resistor(R = {1, 'Ohm'});
+    shunt = resistor(R = {1, 'Ohm'});
+    total = voltage;
+    ground = reference;
+  end
+  connections
+    connect(order.y, driven.iT);
+    connect(level.y, driver.vT);
+    connect(driver.p, series.p);
+    connect(shunt.p, total.p, steady.p, wave.p, pulses.p, driven.p);
+    connect(shunt.n, total.n, steady.n, wave.n, pulses.n, driven.n, ground.V);
+    connect(series.n, driver.n, ground.V);
+  end
+end
+```
+
+After 5 ms, `total.V` is -10.0 V.
+
+### Lamp behind a diode
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+
+component lamp_dimmer
+% Lamp behind a diode
+% The lamp gets only the positive half of each wave of the mains.
+  components
+    mains = ac_voltage(amp = {325, 'V'}, frequency = {50, 'Hz'});
+    lamp = resistor(R = {800, 'Ohm'});
+    blocker = diode;
+    meter = voltage;
+    ground = reference;
+  end
+  connections
+    connect(mains.p, blocker.p);
+    connect(blocker.n, lamp.p, meter.p);
+    connect(lamp.n, meter.n, mains.n, ground.V);
+  end
+end
+```
+
+After 5 ms, `meter.V` is 324.3 V.
+
+### Motor and voice coil
 
 ```scape
 import foundation.electrical.elements.*;
 import foundation.electrical.sources.*;
 
-component lamp_dimmer
+component moving_machines
+% Motor and voice coil
+% The core of a motor turns a flywheel, and that of a voice coil pushes a mass.
+% Both reach the speed at which they generate the voltage of the supply.
   components
-    mains = ac_voltage(amp = {325, 'V'}, frequency = {50, 'Hz'});
-    lamp = resistor(R = {800, 'Ohm'});
-    blocker = diode;
+    supply = dc_voltage(v0 = {12, 'V'});
+    r1 = resistor(R = {1, 'Ohm'});
+    r2 = resistor(R = {1, 'Ohm'});
+    motor = rotational_converter(K = {0.1, 'V*s/rad'});
+    coil = translational_converter(K = {5, 'V*s/m'});
     ground = reference;
   end
+  nodes (Access = private)
+    shaft = foundation.mechanical.rotational.rotational;
+    rod = foundation.mechanical.translational.translational;
+  end
+  variables
+    t = {0, 'N*m'};
+    f = {0, 'N'};
+    w = {value = {0, 'rad/s'}, priority = priority.high};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  branches
+    t : shaft.t -> *;
+    f : rod.f -> *;
+  end
   connections
-    connect(mains.p, blocker.p);
-    connect(blocker.n, lamp.p);
-    connect(lamp.n, mains.n, ground.V);
+    connect(supply.p, r1.p, r2.p);
+    connect(r1.n, motor.p);
+    connect(r2.n, coil.p);
+    connect(motor.R, shaft);
+    connect(coil.R, rod);
+    connect(supply.n, motor.n, coil.n, ground.V);
+    connect(motor.C, *);
+    connect(coil.C, *);
+  end
+  equations
+    % A flywheel and a mass.
+    w == shaft.w;
+    v == rod.v;
+    t == {1e-3, 'kg*m^2'}*der(w);
+    f == {1, 'kg'}*der(v);
   end
 end
 ```
 
-## Rules for all parts
+After 1 s, `w` is 120 rad/s and `v` is 2.4 m/s.
 
-- A current, flux, torque or force is positive if it enters at the first port: `p`, `p1`, `N` or `R`. The voltage, potential or speed is that of the first port relative to the second. Their product is therefore the power that flows *into* the part, and it is negative for a source that supplies.
-- A current source drives its current from `p` to `n` *through itself*, so the current enters the rest of the circuit at `n`. The same holds for flux sources with `N` and `S`.
-- A value that makes no physical sense is an error. The message has the name of the parameter and the valid range.
-- Every separate electrical or magnetic circuit needs a reference.
-- Parts with sudden changes exist in two forms. The first changes at an event, whose time is found exactly. The other, whose name begins with `smooth_`, changes gradually and has no events. The smooth form of `diode` is `exponential_diode`.
+### Filter for a pulsed supply
 
-## Domains
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
 
-| Name | Potential | Flow |
-|---|---|---|
-| `foundation.electrical.electrical` | voltage `v` | current `i` |
-| `foundation.electrical.three_phase` | three voltages `V` | three currents `I` |
-| `foundation.magnetic.magnetic` | magnetomotive force `mmf` | flux `phi` |
+component ripple_filter
+% Filter for a pulsed supply
+% An inductor and a capacitor turn pulses into an almost constant voltage: 12 V
+% for a quarter of the time are 3 V on average.
+  components
+    supply = pulse_voltage(v_high = {12, 'V'}, t_delay = {0, 's'}, t_rise = {1, 'us'}, t_width = {24, 'us'}, t_fall = {1, 'us'}, t_period = {100, 'us'});
+    coil = inductor(l = {1, 'mH'}, r = {0, 'Ohm'});
+    store = capacitor(c = {100, 'uF'}, r = {0, 'Ohm'});
+    load = resistor(R = {5, 'Ohm'});
+    meter = voltage;
+    ground = reference;
+  end
+  connections
+    connect(supply.p, coil.p);
+    connect(coil.n, store.p, load.p, meter.p);
+    connect(supply.n, store.n, load.n, meter.n, ground.V);
+  end
+end
+```
 
-Magnetic potential times flux is an energy and not a power. Energy accounts therefore leave magnetic ports out and show the energy that enters a winding as unresolved. It is found again in the field and in what an actuator does.
+After 40 ms, `meter.V` is 3.0 V.
 
-## `foundation.electrical.elements`
+### Lamps behind switches
 
-| Name | Ports | Parameters | Part |
-|---|---|---|---|
-| `resistor` | `p`, `n` | `R` | Resistor |
-| `capacitor` | `p`, `n` | `c`, `r`, `g` | Capacitor with losses |
-| `inductor` | `p`, `n` | `l`, `r`, `g` | Inductor with losses |
-| `mutual_inductor` | `p1`, `n1`, `p2`, `n2` | `l1`, `l2`, `k` | Two coupled windings |
-| `ideal_transformer` | `p1`, `n1`, `p2`, `n2` | `n` | Transformer without losses and magnetising current |
-| `gyrator` | `p1`, `n1`, `p2`, `n2` | `g` | Turns voltage into current |
-| `op_amp` | `p`, `n`, `out` | | Ideal operational amplifier |
-| `band_limited_op_amp` | `p`, `n`, `out` | `gain`, `R_in`, `R_out`, `bandwidth`, `v_min`, `v_max` | Amplifier with finite gain, bandwidth and output |
-| `smooth_band_limited_op_amp` | `p`, `n`, `out` | the same and `softness` | The same without events |
-| `diode` | `p`, `n` | `Vf`, `R_on`, `G_off` | Diode of two straight lines |
-| `exponential_diode` | `p`, `n` | `I_s`, `n_e`, `R_s` | Junction at the temperature of the network |
-| `controlled_switch` | `p`, `n`, signal `vT` | `R_closed`, `G_open`, `threshold` | Switch |
-| `smooth_controlled_switch` | `p`, `n`, signal `vT` | the same and `width` | Switch without events |
-| `open_circuit` | `p`, `n` | | Closes off a terminal |
-| `reference` | `V` | | Zero volts |
-| `potentiometer` | `p`, `W`, `n`, signal `x` | `R`, `R_min` | Resistor with a sliding contact |
-| `variable_resistor` | `p`, `n`, signal `R` | `R_min` | Resistance from a signal |
-| `variable_capacitor` | `p`, `n`, signal `C` | `C_min`, `r` | Capacitance from a signal |
-| `variable_inductor` | `p`, `n`, signal `L` | `L_min`, `r` | Inductance from a signal |
-| `rotational_converter` | `p`, `n`, `R`, `C` | `K` | Core of a direct-current machine |
-| `translational_converter` | `p`, `n`, `R`, `C` | `K` | Core of a voice coil |
-| `three_phase_star_load` | three-phase `p`, `n` | `R`, `L` | Load in star connection |
-| `three_phase_delta_load` | three-phase `p` | `R`, `L` | Load in delta connection |
-| `three_phase_reference` | three-phase `V` | | All phases at zero volts |
-| `phase_splitter` | three-phase `p`, `a`, `b`, `c` | | Three phases to three terminals |
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+import foundation.signal.sources.step;
 
-A signal that changes a capacitance or an inductance does work on the field. A signal carries no energy, so in energy accounts this work appears as a loss or a gain of the part.
+component switched_lamps
+% Lamps behind switches
+% One switch closes at an event and the other gradually. A protective diode
+% carries almost nothing, because it is connected in reverse.
+  components
+    battery = dc_voltage(v0 = {12, 'V'});
+    command = step(after = {1, 'V'}, t_step = {10, 'ms'});
+    contact = controlled_switch;
+    gradual = smooth_controlled_switch;
+    protection = exponential_diode;
+    lamp1 = resistor(R = {100, 'Ohm'});
+    lamp2 = resistor(R = {100, 'Ohm'});
+    first = current;
+    second = current;
+    ground = reference;
+  end
+  connections
+    connect(command.y, contact.vT, gradual.vT);
+    connect(battery.p, contact.p, gradual.p, protection.n);
+    connect(contact.n, first.p);
+    connect(gradual.n, second.p);
+    connect(first.n, lamp1.p);
+    connect(second.n, lamp2.p);
+    connect(battery.n, lamp1.n, lamp2.n, protection.p, ground.V);
+  end
+end
+```
 
-## `foundation.electrical.sources`
+After 20 ms, `first.I` is 0.12 A and `second.I` is 0.12 A.
 
-| Name | Ports | Parameters | Part |
-|---|---|---|---|
-| `dc_voltage` | `p`, `n` | `v0` | Constant voltage |
-| `dc_current` | `p`, `n` | `i0` | Constant current |
-| `ac_voltage` | `p`, `n` | `amp`, `shift`, `frequency` | Sinusoidal voltage |
-| `ac_current` | `p`, `n` | `amp`, `shift`, `frequency` | Sinusoidal current |
-| `pulse_voltage` | `p`, `n` | `v_low`, `v_high`, `t_delay`, `t_rise`, `t_width`, `t_fall`, `t_period` | Voltage pulses |
-| `pulse_current` | `p`, `n` | `i_low`, `i_high`, and the same times | Current pulses |
-| `controlled_voltage` | `p`, `n`, signal `vT` | | Voltage from a signal |
-| `controlled_current` | `p`, `n`, signal `iT` | | Current from a signal |
-| `voltage_controlled_voltage` | `p1`, `n1`, `p2`, `n2` | `K` | Side 1 controls side 2 |
-| `voltage_controlled_current` | `p1`, `n1`, `p2`, `n2` | `K` | Side 1 controls side 2 |
-| `current_controlled_voltage` | `p1`, `n1`, `p2`, `n2` | `K` | Side 1 controls side 2 |
-| `current_controlled_current` | `p1`, `n1`, `p2`, `n2` | `K` | Side 1 controls side 2 |
-| `three_phase_voltage` | three-phase `p`, `n` | `amp`, `shift`, `frequency` | Three-phase supply |
+### Three-phase supply with two loads
 
-## `foundation.electrical.sensors`
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
 
-| Name | Ports | Signals | Part |
-|---|---|---|---|
-| `voltage` | `p`, `n` | `V` | Voltage of `p` above `n` |
-| `current` | `p`, `n` | `I` | Current from `p` to `n` |
-| `three_phase` | three-phase `p`, `n` | `V`, `I`, `P` | Potentials, currents and power in a line |
+component three_phase_loads
+% Three-phase supply with two loads
+% The sum of the powers of the three phases is constant, although each of them
+% pulsates: 3/2 325^2/10 W in the star and three times as much in the delta.
+% A third load is disconnected and earthed.
+  components
+    mains = three_phase_voltage(amp = {325, 'V'}, frequency = {50, 'Hz'});
+    in_star = three_phase;
+    in_delta = three_phase;
+    star = three_phase_star_load(R = {10, 'Ohm'}, L = {0, 'H'});
+    delta = three_phase_delta_load(R = {10, 'Ohm'}, L = {0, 'H'});
+    split = phase_splitter;
+    small = resistor(R = {1, 'MOhm'});
+    in_idle = three_phase;
+    idle = three_phase_delta_load;
+    earth = three_phase_reference;
+    ground = reference;
+  end
+  connections
+    connect(mains.p, in_star.p, in_delta.p, split.p);
+    connect(in_star.n, star.p);
+    connect(in_delta.n, delta.p);
+    connect(mains.n, star.n, ground.V);
+    connect(earth.V, in_idle.p);
+    connect(in_idle.n, idle.p);
+    connect(split.a, small.p);
+    connect(small.n, ground.V);
+  end
+end
+```
 
-## `foundation.magnetic.elements`
+After 7 ms, `in_star.P` is 15844 W and `in_delta.P` is 47531 W and `in_idle.P` is 0 W.
 
-| Name | Ports | Parameters | Part |
-|---|---|---|---|
-| `fundamental_reluctance` | `N`, `S` | `R` | Reluctance with a given value |
-| `reluctance` | `N`, `S` | `len`, `area`, `mu_r` | Piece of material or air gap |
-| `variable_reluctance` | `N`, `S`, signal `x` | `len_min`, `area`, `mu_r` | Air gap with a length from a signal |
-| `saturating_reluctance` | `N`, `S` | `len`, `area`, `H_table`, `B_table` | Material that saturates |
-| `reluctance_force_actuator` | `N`, `S`, `R`, `C` | `area`, `mu_r`, `x_min` | Air gap that pulls its sides together |
-| `smooth_reluctance_force_actuator` | `N`, `S`, `R`, `C` | the same and `w` | The same without events |
-| `electromagnetic_converter` | `p`, `n`, `N`, `S` | `n_turns` | Winding |
-| `reference` | `N` | | Magnetic potential zero |
+### Parts with a value from a signal
 
-## `foundation.magnetic.sources` and `foundation.magnetic.sensors`
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sensors.*;
+import foundation.electrical.sources.*;
+import foundation.signal.sources.*;
 
-| Name | Ports | Parameters or signals | Part |
-|---|---|---|---|
-| `mmf` | `N`, `S` | `mmf0` as a source, signal `MMF` as a sensor | Magnetomotive force |
-| `flux` | `N`, `S` | `phi0` as a source, signal `PHI` as a sensor | Flux |
-| `controlled_mmf` | `N`, `S`, signal `mmfT` | | Magnetomotive force from a signal |
-| `controlled_flux` | `N`, `S`, signal `phiT` | | Flux from a signal |
+component variable_parts
+% Parts with a value from a signal
+% A potentiometer divides 10 V, a resistor falls to 50 Ohm, a capacitor is
+% charged while its capacitance grows, and the current of an inductor falls as
+% its inductance rises.
+  components
+    supply = dc_voltage(v0 = {10, 'V'});
+    travel = constant(c = 0.75);
+    divider = potentiometer(R = {1, 'kOhm'}, R_min = {1, 'mOhm'});
+    slider = voltage;
+    falling = ramp(slope = {-50, 'Ohm/s'}, start = {100, 'Ohm'});
+    hot = variable_resistor;
+    through = current;
+    growing = ramp(slope = {1, 'uF/s'}, start = {1, 'uF'});
+    plates = variable_capacitor(r = {1, 'Ohm'});
+    stored = voltage;
+    rising = ramp(slope = {1, 'H/s'}, start = {1, 'H'});
+    heater = variable_inductor(r = {10, 'Ohm'});
+    ground = reference;
+  end
+  connections
+    connect(travel.y, divider.x);
+    connect(falling.y, hot.R);
+    connect(growing.y, plates.C);
+    connect(rising.y, heater.L);
+    connect(supply.p, divider.p, through.p, plates.p, stored.p, heater.p);
+    connect(divider.W, slider.p);
+    connect(through.n, hot.p);
+    connect(supply.n, divider.n, slider.n, hot.n, plates.n, stored.n, heater.n, ground.V);
+  end
+end
+```
+
+After 1 s, `slider.V` is 7.5 V and `through.I` is 0.200 A and `stored.V` is 10.0 V and `heater.L` is 2 H.

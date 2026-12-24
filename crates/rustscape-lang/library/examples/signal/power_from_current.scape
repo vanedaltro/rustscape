@@ -1,0 +1,26 @@
+import foundation.signal.arithmetic.*;
+import foundation.signal.sources.constant;
+
+component power_from_current
+% Power, resistance and conductance
+% A voltage of 12 V becomes a current in a gain of 0.5 A/V. The product of
+% both is a power and their quotient a resistance. A second current is added.
+%
+% Run: 1 s
+% Expect: power.y = 72.0 W
+% Expect: resistance.y = 2.00 Ohm
+% Expect: total.y = 6.25 A
+  components
+    voltage = constant(c = {12, 'V'});
+    conductance = gain(K = {0.5, 'A/V'});
+    power = multiply;
+    resistance = divide;
+    more = constant(c = {250, 'mA'});
+    total = add;
+  end
+  connections
+    connect(voltage.y, conductance.u, power.u1, resistance.u1);
+    connect(conductance.y, power.u2, resistance.u2, total.u1);
+    connect(more.y, total.u2);
+  end
+end
