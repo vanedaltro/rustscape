@@ -706,7 +706,7 @@ fn nothing_drifts_over_many_phase_changes() {
 }
 
 /// A point between a source and a valve belongs to no volume, but has to stay within the
-/// range as well. At 30.5 MPa there is no boiling, and the tables must not break down.
+/// range as well. At 305 bar there is no boiling, and the tables must not break down.
 #[test]
 fn leaving_the_range_between_two_elements_is_reported() {
     let sections = |rise: f64, policy: &str| {

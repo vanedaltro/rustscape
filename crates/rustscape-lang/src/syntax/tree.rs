@@ -300,14 +300,27 @@ impl TreeBuilder {
         height
     }
 
-    /// Turns the node closed last into an error without inner nodes.
+    /// Turns the node closed last into an error without inner nodes. These are
+    /// given up, or a long chain would keep a copy of its tokens for each part.
     pub(crate) fn flatten_last(&mut self) {
-        if let Some(node) = self.nodes.last_mut() {
-            let start = self.children.len();
-            self.children.extend(node.tokens.clone().map(Child::Token));
-            node.kind = SyntaxKind::Error;
-            node.children = start..self.children.len();
-            node.height = 1;
+        let Some(last) = self.nodes.last() else { return };
+        let tokens = last.tokens.clone();
+        // Inner nodes were closed before outer ones, so the first of them is found
+        // by going down along the first nodes.
+        let mut first = self.nodes.len() - 1;
+        while let Some(below) = self.nodes_below(first).next() {
+            first = below;
+        }
+        let start = self.nodes[first].children.start;
+        self.nodes.truncate(first);
+        self.children.truncate(start);
+        self.children.extend(tokens.clone().map(Child::Token));
+        let children = start..self.children.len();
+        self.nodes.push(NodeData { kind: SyntaxKind::Error, tokens, children, height: 1 });
+        if let Some(Child::Node(index)) =
+            self.open.last_mut().and_then(|parent| parent.children.last_mut())
+        {
+            *index = first;
         }
     }
 
@@ -351,5 +364,26 @@ impl TreeBuilder {
         }
         let root = self.nodes.len().saturating_sub(1);
         SyntaxTree { source, tokens, nodes: self.nodes, children: self.children, root }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::syntax::{Profile, parse};
+
+    /// A chain of 100000 numbers once took 1.6 GB, and four times as much for each
+    /// doubling.
+    #[test]
+    fn long_chains_take_memory_in_proportion_to_their_length() {
+        for (first, link) in [("1", " + 1"), ("2", "^-1"), ("a", ".b"), ("a", "'")] {
+            let text = format!(
+                "component c\nequations\nx == {first}{}\ny == 1\nend\nend\n",
+                link.repeat(20_000)
+            );
+            let file = parse("long.ssc", &text, Profile::Compatible);
+            let tree = file.tree();
+            assert_eq!(tree.to_string(), text);
+            assert!(tree.children.len() < 3 * tree.tokens.len(), "{link}: {}", tree.children.len());
+        }
     }
 }
