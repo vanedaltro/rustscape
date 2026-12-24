@@ -3,14 +3,15 @@
 
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
+use std::time::{Duration, Instant};
 
 use common::{experiment, motor, near, q, single, text};
 use rustscape_analysis::{
     Completion, Design, Distribution, Sample, Stop, SweepOptions, linearise, sweep, sweep_with,
 };
-use rustscape_ir::{Model, Priority, UnaryOp};
-use rustscape_solve::{Simulator, Start};
+use rustscape_ir::{HostError, Model, Priority, UnaryOp};
+use rustscape_solve::{Simulator, Start, interruptible};
 
 fn threads(threads: usize) -> SweepOptions {
     SweepOptions { threads, ..SweepOptions::default() }
@@ -153,6 +154,35 @@ fn a_long_run_ends_soon_after_a_stop() {
         sweep(&base, &Design::grid(&[("T", &[1.0, 2.0, 3.0])]), &options, |_| ()).unwrap()
     });
     assert!(samples.iter().all(|sample| sample.result == Completion::Cancelled));
+}
+
+/// The thread of the caller has a short sample and then waits for a long one.
+#[test]
+fn an_interrupted_study_ends_soon() {
+    let mut base = experiment(&lag(), &["T"]).until(1e9);
+    base.settings.max_step = Some(1e-3);
+    for count in [1, 2] {
+        let (caller, barrier) = (std::thread::current().id(), Barrier::new(count));
+        let begin = Instant::now();
+        let check = move || {
+            let late = begin.elapsed() > Duration::from_millis(50);
+            if late { Err(HostError::new("enough", ())) } else { Ok(()) }
+        };
+        let design = Design::grid(&[("T", &[1.0, 2.0, 3.0, 4.0][..2 * count])]);
+        let samples = interruptible(check, || {
+            sweep_with(&base, &design, &threads(count), |run| {
+                if run.parameter("T").is_some_and(|time| time <= 2.0) {
+                    barrier.wait();
+                }
+                let is_short = count == 2 && std::thread::current().id() == caller;
+                run.advance(if is_short { 1.0 } else { 1e9 })
+            })
+        });
+        let samples = samples.unwrap();
+        assert!(begin.elapsed() < Duration::from_secs(20), "{:?}", begin.elapsed());
+        // With one thread the second sample was not begun, with two the long one ended.
+        assert!(samples.iter().any(|sample| sample.result == Completion::Cancelled));
+    }
 }
 
 #[test]

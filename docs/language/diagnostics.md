@@ -141,6 +141,7 @@ These occur while a model is simulated, and name the time.
 | `host-function-failed` | A function that the program supplied returned an error, which comes with the message |
 | `impossible-point` | Values that were fixed for an operating point cannot be held |
 | `imprecise-value` | A value was met only roughly, because the typical size of its variable is far off |
+| `interrupted` | The program asked for the end of the work, for example because of Ctrl-C |
 | `invalid-delay` | A delay or window is not positive, longer than its maximum, or changes too fast |
 | `invalid-request` | A function of the solver was called with arguments that do not fit together |
 | `invalid-shape` | The delay, rise time or rate of a shaped signal is negative or not finite |

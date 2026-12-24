@@ -157,3 +157,5 @@ pub use project::{Model, Project};
 pub use quantity::seconds;
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
+
+pub use crate::solver::interruptible;

@@ -150,6 +150,7 @@ A sample of a sweep that fails has its own error, with the original one of a fun
 - Projects, models, compiled models, results, snapshots and errors can be used by several threads at once.
 - A simulation can move to another thread, but only one can use it at a time. A binding must refuse a second use, or wait, and never compute with two.
 - The canceller can be used from any thread at any time. A run ends after its current step, says so with `cancelled` instead of an error, and can go on. If nothing is running, the next advance stops at once.
+- `interruptible(check, work)` asks a function of the program between the steps of all runs that `work` makes on this thread, also in analyses. If it fails, everything ends with the code `interrupted` and its error as `original`. A binding uses it for what must be noticed on the calling thread, such as Ctrl-C.
 - `sweep` calls functions of the program and `progress` from its own threads. Functions can be called at the same time, `progress` only by one thread at a time.
 - Bindings release a global lock of their language while they compute, and take it for each call of a function.
 - With one thread, `sweep` calls functions and `progress` only from the thread of its caller, as all other operations do. A language whose lock cannot be released during a call, such as Lua, must use one thread as soon as a function or `progress` belongs to it; with more, they would wait for the lock forever.

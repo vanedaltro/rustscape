@@ -20,6 +20,7 @@ use crate::event::{Cause, Passing};
 use crate::host::{Caller, Faults, Given, HostFunctions};
 use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
+use crate::interrupt::poll;
 use crate::plan::{Context, Diverged, Factors, Plan, same_held};
 use crate::shape::{Ramp, Shapes, Slew};
 use crate::signals::{Role, Signals};
@@ -753,6 +754,7 @@ impl Simulator {
     ///
     /// Fails if no consistent values can be found.
     pub fn start(&mut self, start: &Start) -> Outcome<()> {
+        poll(self.state.time)?;
         self.faults.clear();
         let result = self.start_from(start);
         // This explains everything that went wrong afterwards.
@@ -1078,6 +1080,7 @@ impl Simulator {
         if !self.state.started {
             self.start(&Start::Targets)?;
         }
+        poll(self.state.time)?;
         let clock = Instant::now();
         self.tidy_past();
         let saved = self.state.clone();

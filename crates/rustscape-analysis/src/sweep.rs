@@ -5,9 +5,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use rustscape_ir::Diagnostic;
-use rustscape_solve::{Cancel, Simulator};
+use rustscape_solve::{Cancel, Simulator, is_interrupted, is_interruptible};
 
 use crate::design::Design;
 use crate::experiment::set;
@@ -198,6 +199,9 @@ pub fn sweep_owned<T: Send>(
                 attempt(experiment, &values, options, thread, &compute)
             };
             own.push(Sample { index, values, result });
+            if is_interrupted() {
+                options.stop.stop();
+            }
             let mut finished = lock(&finished);
             *finished += 1;
             if let Some(progress) = &options.progress {
@@ -210,6 +214,13 @@ pub fn sweep_owned<T: Send>(
         let work = &work;
         let others: Vec<_> = (1..threads).map(|k| scope.spawn(move || work(k))).collect();
         samples.extend(work(0));
+        // Only this thread can be interrupted, so it must not simply wait.
+        while is_interruptible() && others.iter().any(|other| !other.is_finished()) {
+            if is_interrupted() {
+                options.stop.stop();
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
         for other in others {
             match other.join() {
                 Ok(own) => samples.extend(own),

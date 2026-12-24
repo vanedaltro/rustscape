@@ -4,11 +4,14 @@
 mod common;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{close, compiled, simulator, single, text, tight};
 use rustscape_compile::{InputDerivative, NominalSource, Options, compile};
-use rustscape_ir::{BinaryOp, ComponentBuilder, Expr, Library, Model, Operator, Priority, UnaryOp};
-use rustscape_solve::{Progress, Sampling, Settings, Simulator, Start};
+use rustscape_ir::{
+    BinaryOp, ComponentBuilder, Expr, HostError, Library, Model, Operator, Priority, UnaryOp,
+};
+use rustscape_solve::{Progress, Sampling, Settings, Simulator, Start, interruptible, is_interruptible};
 use rustscape_units::Unit;
 
 const G: f64 = 9.81;
@@ -223,6 +226,33 @@ fn a_cancelled_run_can_be_continued() {
     assert_eq!(run.trace().times.last(), Some(&time));
     close(run.value("x").unwrap(), 1.0 - (-time).exp(), 1e-4);
     assert_eq!(run.advance(time + 0.1).unwrap(), Progress::Reached);
+}
+
+#[test]
+fn a_run_can_be_interrupted_from_its_own_thread() {
+    let steps = Settings { fixed_step: Some(1e-2), ..Settings::default() };
+    let mut run = simulator(&driven(), steps);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&calls);
+    let check = move || match count.fetch_add(1, Ordering::Relaxed) {
+        20 => Err(HostError::new("enough", 7_u8)),
+        _ => Ok(()),
+    };
+    let error = interruptible(check, || {
+        let error = run.advance(1e6).unwrap_err().remove(0);
+        // It is not asked again.
+        assert!(run.advance(1e6).is_err());
+        error
+    });
+    assert_eq!((calls.load(Ordering::Relaxed), error.code.as_deref()), (21, Some("interrupted")));
+    assert_eq!(error.cause.unwrap().error.value::<u8>(), Some(&7));
+    // The first question is that of the start.
+    let time = run.time();
+    close(time, 0.19, 1e-12);
+    assert_eq!(run.trace().times.last(), Some(&time));
+    assert!(!is_interruptible());
+    assert_eq!(run.advance(1.0).unwrap(), Progress::Reached);
+    close(run.value("x").unwrap(), 1.0 - (-1.0_f64).exp(), 1e-4);
 }
 
 #[test]

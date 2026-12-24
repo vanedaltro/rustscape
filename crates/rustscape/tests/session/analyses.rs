@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use rustscape::HostError;
 use rustscape::analysis::{Design, FitOptions, Measurement, Stop, Trim, Unknown};
-use rustscape::session::{InputFunction, SampleOutcome, SweepOptions, fit};
+use rustscape::session::{InputFunction, SampleOutcome, SweepOptions, fit, interruptible};
 
 use crate::{bits, close, fails, precise, relax};
 
@@ -166,4 +166,29 @@ fn chosen_inputs_replace_functions_in_nested_analyses() {
     let measured = [Measurement::new("x", points.to_vec())];
     let found = run.fit(&measured, &[Unknown::new("u")], &FitOptions::default()).unwrap();
     close(found.parameters[0].value, 3.0, 1e-6);
+}
+
+#[test]
+fn every_analysis_can_be_interrupted() {
+    let run = relax().simulate(&precise(1.0)).unwrap();
+    let points = vec![(0.5, 1.0), (1.0, 2.0)];
+    let fit = |calls: u32| {
+        let count = std::cell::Cell::new(0);
+        let check = move || {
+            count.set(count.get() + 1);
+            if count.get() > calls { Err(HostError::new("enough", 7_u8)) } else { Ok(()) }
+        };
+        interruptible(check, || {
+            let unknowns = [Unknown::new("tau")];
+            run.fit(&[Measurement::new("x", points.clone())], &unknowns, &FitOptions::default())
+        })
+    };
+    // Also in the middle of a search, which otherwise avoids parameters that fail.
+    for calls in [0, 1, 30] {
+        let error = fit(calls).unwrap_err();
+        assert_eq!((error.code(), error.original().as_deref()), ("interrupted", Some(&7_u8)));
+    }
+    let refuse = || Err(HostError::new("enough", 7_u8));
+    let error = interruptible(refuse, || run.operating_point().map(|_| ())).unwrap_err();
+    assert_eq!(error.code(), "interrupted");
 }
