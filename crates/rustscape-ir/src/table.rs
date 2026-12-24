@@ -316,6 +316,20 @@ impl Table {
         &self.0.source.values
     }
 
+    /// The numbers at the points of a grid from which it is interpolated, or
+    /// `None` for scattered points.
+    ///
+    /// These are the values. With smooth interpolation, each point has all
+    /// products of slopes instead: entry `m` is differentiated once by each
+    /// coordinate whose bit is set in `m`.
+    #[must_use]
+    pub fn nodes(&self) -> Option<&[f64]> {
+        match &self.0.method {
+            Method::Grid(grid) => Some(grid.nodes()),
+            Method::Mesh(_) => None,
+        }
+    }
+
     /// The smallest and largest value of a coordinate in the data.
     ///
     /// # Panics

@@ -257,6 +257,86 @@ int main(void)
     assert_eq!(execute(&mut Command::new(&program)).unwrap(), "0 1 1\n");
 }
 
+/// Smooth tables are computed with the same operations in the same order as in
+/// the engine, so that every bit is the same. Nothing here needs a function of
+/// the C library.
+#[test]
+fn smooth_tables_are_the_same_to_the_last_bit() {
+    let Some(compiler) = find() else { return };
+    let text = "component surface
+  parameters
+    a = [-1, 0.3, 2];
+    b = [0, 0.7, 1.9, 3];
+    f = [1, 3, -2, 0.1; 0, 0.4, 1, 2; 4, 2, 1, 7];
+  end
+  variables
+    s = {value = -1.3, priority = priority.high};
+    x = 0;
+    y = 0;
+  end
+  equations
+    der(s) == {1, '1/s'};
+    x + 0.05*x^3 == s;
+    y + 0.1*tablelookup(a, b, f, y, x, interpolation = smooth) == s + 1;
+  end
+end
+";
+    let plan = plan(text, &Settings::new(5e-3));
+    let place = common::directory("surface");
+    for options in both(Number::Double) {
+        let found = compare(&compiler, &place, &plan, &options, &[], 1000).unwrap();
+        assert!(found.identical && found.status.is_none(), "{found:?}");
+    }
+}
+
+/// Words of a model that look like code neither become code nor decide what else
+/// the code needs. Variables can have names that C uses itself.
+#[test]
+fn words_of_the_model_stay_in_comments() {
+    let text = "component words
+  variables
+    int = {value = 1, priority = priority.high};
+    NAN = 0;
+  end
+  equations
+    der(int)*{1, 's'} == -int;
+    NAN == 2*int;
+    assert(floor(-0.5) > 0, '*/ m-> modulo( worse( /* @ZERO ??/', Action = simscape.enum.assert.action.warn);
+  end
+end
+";
+    let plan = plan(text, &Settings::new(1e-3));
+    agree("words", &plan, &[], 100);
+}
+
+/// `#include <math.h>` must not find the generated file.
+#[test]
+fn models_can_be_named_like_headers() {
+    let plan = plan(&FILTER.replace("component filter", "component math"), &Settings::new(1e-5));
+    let Some(compiler) = find() else { return };
+    let code = generate(&plan, &Options::default()).unwrap();
+    let place = common::directory("header");
+    store(&place, &code);
+    let mut command = Command::new(&compiler);
+    command.args(WARNINGS).arg("-I").arg(&place).arg("-c").arg("-o").arg(place.join("code.o"));
+    execute(command.arg(place.join(format!("{}.c", code.name)))).unwrap();
+}
+
+/// Options that ignore infinite numbers would remove the checks for them.
+#[test]
+fn inexact_rules_are_refused() {
+    let Some(compiler) = find() else { return };
+    let code = generate(&plan(FILTER, &Settings::new(1e-5)), &Options::default()).unwrap();
+    let place = common::directory("rules");
+    let source = store(&place, &code);
+    for (option, accepted) in [("-O2", true), ("-ffast-math", false), ("-ffinite-math-only", false)]
+    {
+        let mut command = Command::new(&compiler);
+        command.arg(option).arg("-c").arg("-o").arg(place.join("code.o")).arg(&source);
+        assert_eq!(execute(&mut command).is_ok(), accepted, "{option}");
+    }
+}
+
 /// The comparison itself notices changes in the code.
 #[test]
 fn mistakes_would_be_found() {

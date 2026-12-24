@@ -64,6 +64,14 @@ pub(crate) fn fill(text: &str, words: &[(&str, String)]) -> String {
     result
 }
 
+/// Leaves out the comments of generated code. They have words from the model that
+/// look like code.
+pub(crate) fn without_comments(text: &str) -> String {
+    let mut parts = text.split("/*");
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts.filter_map(|part| part.split_once("*/")).fold(first, |code, (_, rest)| code + rest)
+}
+
 /// Whether a piece of code uses a name, or a call such as `f(`.
 pub(crate) fn uses(text: &str, name: &str) -> bool {
     let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -75,7 +83,7 @@ pub(crate) fn uses(text: &str, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{fill, positions, uses};
+    use super::{fill, positions, uses, without_comments};
 
     #[test]
     fn only_whole_words_are_replaced() {
@@ -83,6 +91,12 @@ mod tests {
         assert_eq!(fill("@ONE + ONE*@ONE(@ONES)", &words), "1.0f + ONE*1.0f(ONES)");
         assert!(uses("a = f(x);", "f(") && !uses("a = ff(x) + f;", "f("));
         assert!(uses("a = f(x);", "f") && !uses("a = ff(x) + f2;", "f"));
+    }
+
+    #[test]
+    fn comments_do_not_count() {
+        assert_eq!(without_comments("a /* f(m->x) / * */ b/* c */"), "a  b");
+        assert_eq!(without_comments("a * b"), "a * b");
     }
 
     #[test]

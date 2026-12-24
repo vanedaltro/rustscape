@@ -5,7 +5,7 @@ use std::fmt::Write;
 use rustscape_realtime::{JUMP, Operation, Program, SPREAD, StepPlan};
 
 use crate::header::{FLAGS, flag, has_rates};
-use crate::layout::{fill, positions, reals, uses};
+use crate::layout::{fill, positions, reals, uses, without_comments};
 use crate::limits::Limits;
 use crate::linear;
 use crate::programs::{self, Context};
@@ -87,10 +87,11 @@ fn tables(context: &Context, grids: &[Grid]) -> String {
 
 /// The small functions that some code uses, directly or through others.
 fn helpers(code: &str) -> String {
+    let code = &without_comments(code);
     let mut text = String::new();
     // Each uses only those before it.
     for (name, helper) in HELPERS.iter().rev() {
-        // With the parenthesis, because comments can have the same words.
+        // With the parenthesis, because variables can have the same names.
         let call = format!("{name}(");
         if uses(code, &call) || uses(&text, &call) {
             text = format!("{helper}\n{text}");
@@ -107,7 +108,7 @@ fn preamble(context: &Context) -> String {
         "/* {}: steps of a constant length and cost. See {prefix}.h.\n\n   \
          Made by rustscape {}; changes will be lost when it is made again. */\n\n\
          #include \"{prefix}.h\"\n\n#include <math.h>\n\n\
-         #ifdef __FAST_MATH__\n\
+         #if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)\n\
          #error \"this code needs exact rules for numbers; compile it without -ffast-math\"\n\
          #endif\n\
          #ifdef __clang__\n#pragma STDC FP_CONTRACT OFF\n#endif\n\n\
@@ -158,7 +159,6 @@ fn words(context: &Context, grids: &[Grid]) -> Vec<(&'static str, String)> {
         ("THREE", 3.0),
         ("FOUR", 4.0),
         ("SIX", 6.0),
-        ("TWELVE", 12.0),
         ("START", context.plan.start),
         ("STEP", settings.step),
         ("HALF_STEP", 0.5 * settings.step),

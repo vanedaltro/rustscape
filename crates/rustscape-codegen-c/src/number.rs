@@ -30,10 +30,14 @@ impl Number {
         }
     }
 
-    /// Whether rounding makes a number infinite or zero.
+    /// Whether this type is too small or too large for a number. Below the
+    /// smallest normal number, digits are missing or everything is lost.
     pub(crate) fn loses(self, value: f64) -> bool {
-        let rounded = self.round(value);
-        value.is_finite() && (!rounded.is_finite() || (rounded == 0.0) != (value == 0.0))
+        let smallest = f64::from(f32::MIN_POSITIVE);
+        self == Self::Single
+            && value.is_finite()
+            && value != 0.0
+            && (!self.round(value).is_finite() || value.abs() < smallest)
     }
 
     /// A number as C source. Reading it back gives the same number.
@@ -110,7 +114,14 @@ mod tests {
 
     #[test]
     fn numbers_beyond_the_range_are_found() {
-        for (value, lost) in [(1e39, true), (-1e-50, true), (0.0, false), (0.1, false)] {
+        for (value, lost) in [
+            (1e39, true),
+            (-1e-50, true),
+            (3e-45, true),
+            (1.2e-38, false),
+            (0.0, false),
+            (0.1, false),
+        ] {
             assert_eq!(Single.loses(value), lost, "{value}");
             assert!(!Double.loses(value));
         }

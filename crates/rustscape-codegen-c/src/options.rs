@@ -40,6 +40,18 @@ impl Default for Options {
 /// The most characters of the name of a file and of what is in it.
 const LONGEST_NAME: usize = 48;
 
+/// Headers of the C library, some of which other headers include. A file of the
+/// same name would take their place, also if only the case of letters differs.
+const HEADERS: [&str; 25] = [
+    "assert", "complex", "ctype", "errno", "features", "fenv", "float", "inttypes", "iso646",
+    "limits", "locale", "math", "setjmp", "signal", "stdarg", "stdbool", "stddef", "stdint",
+    "stdio", "stdlib", "string", "tgmath", "time", "wchar", "wctype",
+];
+
+fn is_header(name: &str) -> bool {
+    HEADERS.iter().any(|header| header.eq_ignore_ascii_case(name))
+}
+
 impl Options {
     /// The start of all public names.
     pub(crate) fn prefix(&self, model: &str) -> Result<String, Diagnostic> {
@@ -49,8 +61,14 @@ impl Options {
             let good = start.is_some_and(|c| c.is_ascii_alphabetic());
             let name = if good { name } else { format!("model_{name}") };
             let name: String = name.chars().take(LONGEST_NAME).collect();
-            return Ok(name.trim_end_matches('_').to_owned());
+            let name = name.trim_end_matches('_').to_owned();
+            return Ok(if is_header(&name) { format!("{name}_model") } else { name });
         };
+        if is_header(name) {
+            let text = format!("`{name}` cannot be the name of generated code");
+            let help = format!("the C library has a header `{}.h` itself", name.to_lowercase());
+            return Err(Diagnostic::error("invalid-c-name", text).help(help));
+        }
         let mut letters = name.chars();
         let good = letters.next().is_some_and(|c| c.is_ascii_alphabetic())
             && letters.all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -116,12 +134,13 @@ mod tests {
     fn only_c_names_are_accepted() {
         let with = |name: &str| Options { name: Some(name.to_owned()), ..Options::default() };
         assert_eq!(with("plant_2").prefix("x").unwrap(), "plant_2");
-        for name in ["", "2x", "_x", "a-b", "a b", "é", "../x", &"x".repeat(49)] {
+        for name in ["", "2x", "_x", "a-b", "a b", "é", "../x", "math", "Time", &"x".repeat(49)] {
             assert!(with(name).prefix("x").is_err(), "{name}");
         }
         let usual = |model: &str| Options::default().prefix(model).unwrap();
         assert_eq!(usual("pumps.gear"), "pumps_gear");
         assert_eq!(usual("2x"), "model_2x");
         assert_eq!(usual("é"), "unnamed");
+        assert_eq!(usual("Signal"), "Signal_model");
     }
 }

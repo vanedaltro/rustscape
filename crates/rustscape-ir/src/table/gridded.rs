@@ -117,6 +117,10 @@ impl Grid {
         Ok(Self { axes, strides, smooth, hold, nodes })
     }
 
+    pub fn nodes(&self) -> &[f64] {
+        &self.nodes
+    }
+
     pub fn contains(&self, point: &[f64]) -> bool {
         self.axes.iter().zip(point).all(|(axis, x)| {
             let (low, high) = (axis[0], axis[axis.len() - 1]);

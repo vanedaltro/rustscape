@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use rustscape_ir::{Extrapolation, Interpolation, Layout, MAX_AXES, Partial, Table};
+use rustscape_ir::{Extrapolation, Interpolation, Layout, MAX_AXES, Table};
 
 use crate::layout::{INDENT, list};
 use crate::options::Number;
@@ -24,8 +24,7 @@ impl Grid {
         let axes: Vec<Vec<f64>> = table.axes().iter().map(|axis| axis.data.clone()).collect();
         let smooth = interpolation == Interpolation::Smooth;
         let hold = table.extrapolation() == Extrapolation::Nearest;
-        let values = &table.values().data;
-        let nodes = if smooth { slopes(table, &axes) } else { values.clone() };
+        let nodes = table.nodes()?.to_vec();
         Some(Self { axes, nodes, smooth, hold })
     }
 
@@ -84,33 +83,6 @@ impl Grid {
             names.join(", ")
         );
     }
-}
-
-/// The value and all products of slopes at each node. At a node, a derivative
-/// of the interpolation is exactly the slope that belongs to it.
-fn slopes(table: &Table, axes: &[Vec<f64>]) -> Vec<f64> {
-    let count = axes.len();
-    let mut nodes = Vec::new();
-    let mut place = vec![0; count];
-    for _ in 0..table.values().data.len() {
-        let point: Vec<f64> = axes.iter().zip(&place).map(|(axis, k)| axis[*k]).collect();
-        for kind in 0..1_usize << count {
-            let mut partial = Partial::VALUE;
-            for (axis, order) in partial.0.iter_mut().enumerate().take(count) {
-                *order = u8::from(kind >> axis & 1 == 1);
-            }
-            nodes.push(table.evaluate(partial, &point));
-        }
-        // The last coordinate changes fastest.
-        for axis in (0..count).rev() {
-            place[axis] += 1;
-            if place[axis] < axes[axis].len() {
-                break;
-            }
-            place[axis] = 0;
-        }
-    }
-    nodes
 }
 
 /// The functions that read tables. The search takes the same number of steps
@@ -183,20 +155,26 @@ static int weigh(const table *of, int axis, unsigned int order, real at, real we
         weights[2] = ((t - @TWO) * t + @ONE) * t * width;
         weights[3] = (t - @ONE) * t * t * width;
     } else if (order == 1u) {
-        weights[0] = (@SIX * t - @SIX) * t * per;
-        weights[1] = (@SIX - @SIX * t) * t * per;
-        weights[2] = (@THREE * t - @FOUR) * t + @ONE;
-        weights[3] = (@THREE * t - @TWO) * t;
+        const real six = @SIX * per;
+        const real three = @THREE * per;
+        weights[0] = (six * t - six) * t;
+        weights[1] = (six - six * t) * t;
+        weights[2] = ((three * t - @FOUR * per) * t + per) * width;
+        weights[3] = (three * t - @TWO * per) * t * width;
     } else if (order == 2u) {
-        weights[0] = (@TWELVE * t - @SIX) * per * per;
-        weights[1] = (@SIX - @TWELVE * t) * per * per;
-        weights[2] = (@SIX * t - @FOUR) * per;
-        weights[3] = (@SIX * t - @TWO) * per;
+        const real six = @SIX * per * per;
+        const real three = @THREE * per * per;
+        weights[0] = @TWO * six * t - six;
+        weights[1] = six - @TWO * six * t;
+        weights[2] = (@TWO * three * t - @FOUR * per * per) * width;
+        weights[3] = (@TWO * three * t - @TWO * per * per) * width;
     } else if (order == 3u) {
-        weights[0] = @TWELVE * per * per * per;
-        weights[1] = -@TWELVE * per * per * per;
-        weights[2] = @SIX * per * per;
-        weights[3] = @SIX * per * per;
+        const real six = @SIX * per * per;
+        const real three = @THREE * per * per;
+        weights[0] = @TWO * six * per;
+        weights[1] = -weights[0];
+        weights[2] = @TWO * three * per * width;
+        weights[3] = weights[2];
     }
     return cell;
 }
@@ -236,8 +214,8 @@ static real lookup(const table *of, unsigned int orders, const real *at)
         for (k = 0; k < size; k++) {
             const real *const from = &corners[k * ends];
             real sum = own[0] * from[0] + own[1] * from[1];
-            sum += of->smooth ? own[2] * from[2] + own[3] * from[3] : own[2] * (from[1] - from[0]);
-            corners[k] = sum;
+            sum += own[2] * (of->smooth ? from[2] : from[1] - from[0]);
+            corners[k] = of->smooth ? sum + own[3] * from[3] : sum;
         }
     }
     return corners[0];

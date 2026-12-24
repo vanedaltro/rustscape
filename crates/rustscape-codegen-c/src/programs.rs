@@ -7,7 +7,7 @@ use rustscape_ir::Origin;
 use rustscape_realtime::{EventPlan, MatrixEntry, Operand, OverloadPlan, Program, StepPlan};
 
 use crate::code::{Emitter, Formula, Names, Style, comment};
-use crate::layout::{positions, reals};
+use crate::layout::{positions, reals, without_comments};
 use crate::options::Number;
 
 /// What all writers need.
@@ -72,7 +72,7 @@ impl Context<'_> {
 /// Adds a function with its comment. A model without any use for the argument
 /// `m` causes no warning.
 fn function(to: &mut String, about: &str, head: &str, body: &str) {
-    let unused = if body.contains("m->") { "" } else { "    (void)m;\n" };
+    let unused = if without_comments(body).contains("m->") { "" } else { "    (void)m;\n" };
     let _ = writeln!(to, "/* {about} */\nstatic {head}\n{{\n{unused}{body}}}\n");
 }
 
