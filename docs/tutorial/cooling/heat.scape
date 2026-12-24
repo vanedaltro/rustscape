@@ -1,0 +1,9 @@
+domain heat
+    % Heat that flows between things of different temperature
+    variables
+        T = {value = {20, 'degC'}, nominal = {300, 'K'}};  % Temperature
+    end
+    variables(Balancing = true)
+        q = {0, 'W'};  % Heat flow
+    end
+end

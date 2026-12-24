@@ -68,8 +68,8 @@ pub struct Diagnostic {
     /// How serious it is.
     pub severity: Severity,
     /// Names the kind of problem, for tools and tests. It stays the same when
-    /// the wording of the message changes. Messages of a running simulation may
-    /// have none.
+    /// the wording of the message changes. `docs/language/diagnostics.md` lists
+    /// them.
     #[serde(default)]
     pub code: Option<Cow<'static, str>>,
     /// What is wrong.
@@ -101,6 +101,18 @@ impl Diagnostic {
     #[must_use]
     pub fn error(code: &'static str, message: impl Into<String>) -> Self {
         Self::new(Severity::Error, message).with_code(code)
+    }
+
+    /// Creates a warning with a code; see [`Diagnostic::code`].
+    #[must_use]
+    pub fn warning(code: &'static str, message: impl Into<String>) -> Self {
+        Self::new(Severity::Warning, message).with_code(code)
+    }
+
+    /// Creates a note with a code; see [`Diagnostic::code`].
+    #[must_use]
+    pub fn note(code: &'static str, message: impl Into<String>) -> Self {
+        Self::new(Severity::Note, message).with_code(code)
     }
 
     /// Sets the code; see [`Diagnostic::code`].

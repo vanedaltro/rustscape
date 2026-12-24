@@ -11,13 +11,13 @@ use std::time::Instant;
 use rustscape_compile::{
     CompiledModel, Host, Mode, Point, Selection, SymbolId, SymbolKind, System,
 };
-use rustscape_ir::{Diagnostic, ExprId, HostId, Priority, Severity};
+use rustscape_ir::{Diagnostic, ExprId, HostId, Priority};
 
 use crate::buffer::{Buffer, Mark};
 use crate::constrained::{Constrained, Goal};
 use crate::count::Counts;
 use crate::delay::{Cursor, Delays, Overshoot, REPEATS};
-use crate::diagnose::{blame_equations, blame_symbols, error, largest};
+use crate::diagnose::{blame_equations, blame_symbols, largest};
 use crate::event::{Cause, Passing};
 use crate::impulse::Balance;
 use crate::integrate::{Errors, Formula, History, Measure, Past, as_float};
@@ -374,7 +374,7 @@ impl Simulator {
         finite(name, value)?;
         let position = self.model.adjustable().iter().position(|(other, _)| other == name);
         let position = position.ok_or_else(|| {
-            error(format!("`{name}` is not an adjustable parameter"))
+            Diagnostic::error("not-adjustable", format!("`{name}` is not an adjustable parameter"))
                 .help("list it in the compiler options to change it without compiling again")
         })?;
         self.state.disturbed |= self.state.parameters[position].to_bits() != value.to_bits();
@@ -403,7 +403,9 @@ impl Simulator {
         let symbol = self.model.runtime().inputs.get(name).map(|symbol| symbol.index());
         let since = self.state.time;
         let given = self.state.inputs.iter_mut().find(|given| Some(given.symbol) == symbol);
-        let given = given.ok_or_else(|| error(format!("there is no input `{name}`")))?;
+        let given = given.ok_or_else(|| {
+            Diagnostic::error("unknown-name", format!("there is no input `{name}`"))
+        })?;
         let new = Given { value, rate, since, ..*given };
         self.state.disturbed |= *given != new;
         *given = new;
@@ -434,13 +436,19 @@ impl Simulator {
         if let Some(interval) = sampling.interval()
             && !(interval.is_finite() && interval > 0.0)
         {
-            errors.push(error("the sampling interval must be positive"));
+            errors.push(Diagnostic::error(
+                "invalid-setting",
+                "the sampling interval must be positive",
+            ));
         }
         let mut columns = Vec::new();
         for name in names {
             match self.symbol_named(name) {
                 Some(id) => columns.push(id.index()),
-                None => errors.push(error(format!("there is no variable `{name}`"))),
+                None => errors.push(Diagnostic::error(
+                    "unknown-name",
+                    format!("there is no variable `{name}`"),
+                )),
             }
         }
         if !errors.is_empty() {
@@ -505,10 +513,16 @@ impl Simulator {
     /// Fails if the snapshot belongs to another model.
     pub fn restore(&mut self, snapshot: &Snapshot) -> Outcome<()> {
         if !Arc::ptr_eq(&self.model, &snapshot.model) {
-            return Err(vec![error("this snapshot belongs to another model")]);
+            return Err(vec![Diagnostic::error(
+                "wrong-snapshot",
+                "this snapshot belongs to another model",
+            )]);
         }
         if snapshot.state.started && snapshot.followed != self.followed() {
-            return Err(vec![error("this snapshot belongs to a run with other sensitivities")]);
+            return Err(vec![Diagnostic::error(
+                "wrong-snapshot",
+                "this snapshot belongs to a run with other sensitivities",
+            )]);
         }
         if let Some(system) = &snapshot.state.system {
             self.prepare(system)?;
@@ -685,7 +699,11 @@ impl Simulator {
         if self.state.mode.as_ref() != Some(&mode) {
             let system = self.model.system(&mode).map_err(|errors| {
                 let time = self.state.time;
-                errors.into_iter().map(|e| e.help(format!("this happened at {time} s"))).collect()
+                let dated = |mut error: Diagnostic| {
+                    let advice = error.help.take().map_or_else(String::new, |help| help + "; ");
+                    error.help(format!("{advice}this happened at {time} s"))
+                };
+                errors.into_iter().map(dated).collect()
             });
             let system: Arc<System> = system.map_err(|errors: Vec<Diagnostic>| errors)?;
             self.use_system(&system)?;
@@ -756,7 +774,7 @@ impl Simulator {
         if !model.model().hosts.is_empty() && self.host.is_none() {
             let names: Vec<&str> = model.model().hosts.iter().map(|h| h.name.as_str()).collect();
             let text = format!("this model needs host functions: {}", names.join(", "));
-            return Err(vec![error(text)]);
+            return Err(vec![Diagnostic::error("missing-host-function", text)]);
         }
         self.state.started = false;
         self.state.totals.fill(0.0);
@@ -889,8 +907,8 @@ impl Simulator {
             }
         }
         if !missing.is_empty() {
-            self.warn(Diagnostic::new(
-                Severity::Warning,
+            self.warn(Diagnostic::warning(
+                "unused-value",
                 format!("saved values that do not fit this model: {}", missing.join(", ")),
             ));
         }
@@ -906,7 +924,10 @@ impl Simulator {
             }
         }
         let time = self.state.time;
-        Err(vec![error(format!("the delays of this model never settle at {time} s"))])
+        Err(vec![Diagnostic::error(
+            "never-settles",
+            format!("the delays of this model never settle at {time} s"),
+        )])
     }
 
     /// Solves with the delays as they are. Returns whether they changed.
@@ -938,7 +959,7 @@ impl Simulator {
         self.state.values = values;
         let Some(diverged) = failure else { return Ok(moved) };
         let text = format!("no solution was found for the state reached at {time} s");
-        Err(vec![self.blame(error(text), &diverged)])
+        Err(vec![self.blame(Diagnostic::error("no-solution", text), &diverged)])
     }
 
     /// Adds the culprits of a failed solution to a message.
@@ -1037,7 +1058,7 @@ impl Simulator {
     pub fn advance_with(&mut self, to: f64, receive: &mut Receive) -> Outcome<Progress> {
         if !to.is_finite() || to < self.state.time {
             let text = format!("cannot advance from {} s to {to} s", self.state.time);
-            return Err(vec![error(text)]);
+            return Err(vec![Diagnostic::error("invalid-request", text)]);
         }
         if !self.state.started {
             self.start(&Start::Targets)?;
@@ -1259,7 +1280,7 @@ impl Simulator {
                         "the simulation cannot continue at {start} s; its steps became too small"
                     )
                 };
-                return Err(vec![self.blame(error(text), &problem)]);
+                return Err(vec![self.blame(Diagnostic::error("step-too-small", text), &problem)]);
             }
         }
     }
@@ -1420,7 +1441,7 @@ impl Simulator {
         if !done {
             let text =
                 format!("the constraints between states cannot be met at {} s", self.state.time);
-            return Err(vec![error(text)]);
+            return Err(vec![Diagnostic::error("no-solution", text)]);
         }
         self.settle(index)
     }
@@ -1615,9 +1636,12 @@ impl Simulator {
 
     /// A delay moves in a way that no step can follow.
     fn stuck_delay(&self, time: f64) -> Diagnostic {
-        let mut message = error(format!(
-            "the simulation cannot continue at {time} s; a delay is too short or changes too fast"
-        ));
+        let mut message = Diagnostic::error(
+            "invalid-delay",
+            format!(
+                "the simulation cannot continue at {time} s; a delay is too short or changes too fast"
+            ),
+        );
         for plan in &self.model.runtime().delays {
             message =
                 message.at(&plan.origin, format!("`{}` is defined here", self.model.name(plan.of)));
@@ -1664,14 +1688,18 @@ fn finite(name: &str, value: f64) -> Result<(), Diagnostic> {
     if value.is_finite() {
         return Ok(());
     }
-    Err(error(format!("`{name}` must be a finite number, not {value}")))
+    Err(Diagnostic::error(
+        "invalid-value",
+        format!("`{name}` must be a finite number, not {value}"),
+    ))
 }
 
 fn check(settings: &Settings) -> Outcome<()> {
     let mut errors = Vec::new();
     let mut positive = |name: &str, value: Option<f64>| {
         if value.is_some_and(|value| !(value.is_finite() && value > 0.0)) {
-            errors.push(error(format!("the {name} must be positive")));
+            errors
+                .push(Diagnostic::error("invalid-setting", format!("the {name} must be positive")));
         }
     };
     positive("relative tolerance", Some(settings.relative_tolerance));
@@ -1680,12 +1708,12 @@ fn check(settings: &Settings) -> Outcome<()> {
     positive("fixed step", settings.fixed_step);
     positive("longest step", settings.max_step);
     if settings.micro_step_limit == 0 {
-        errors.push(error("the micro-step limit must be positive"));
+        errors.push(Diagnostic::error("invalid-setting", "the micro-step limit must be positive"));
     }
     if let Method::Bdf { max_order } = settings.method
         && !(1..=5).contains(&max_order)
     {
-        errors.push(error("the order must be from 1 to 5"));
+        errors.push(Diagnostic::error("invalid-setting", "the order must be from 1 to 5"));
     }
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }

@@ -1,0 +1,270 @@
+//! `rustscape run`.
+
+mod common;
+
+use std::io::Read;
+use std::process::Stdio;
+
+use common::{Directory, RC};
+
+const R: &str = "component r
+  parameters
+    R = {1, 'kOhm'};
+    gain = {[1, 2], 'V'};
+  end
+  variables
+    seen = {0, 'Ohm'};
+    out = {[0, 0], 'V'};
+  end
+  equations
+    seen == R;
+    out == gain*(1 + time/{1, 's'});
+  end
+end
+";
+
+/// Stops at 0.5 s.
+const LIMITED: &str = "component limited
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};
+  end
+  equations
+    der(x) == {1, 'm/s'};
+    assert(x < {0.7, 'm'}, 'nearly full', Warn = true);
+    assert(x < {1, 'm'}, 'the tank is full');
+  end
+end
+";
+
+fn close(found: f64, expected: f64) {
+    assert!((found - expected).abs() < 1e-5 * expected.abs(), "{found}, not {expected}");
+}
+
+#[test]
+fn an_override_with_a_unit_is_converted() {
+    let here = Directory::with(&[("r.scape", R)]);
+    let base = ["run", "r.scape", "--stop", "1 ms", "--record", "seen"];
+    let run = |more: &[&str]| here.run(&[&base[..], more].concat()).with(0).last("seen [Ohm]");
+    close(run(&[]), 1000.0);
+    close(run(&["--set", "R=4.7 kOhm"]), 4700.0);
+    close(run(&["--set=R = 4.7 kOhm"]), 4700.0);
+    close(run(&["--set", "R={47e2, 'Ohm'}"]), 4700.0);
+}
+
+#[test]
+fn members_of_parts_and_starts_can_be_set() {
+    let top = "component top
+  components
+    a = rc(R = {2, 'kOhm'});
+    b = rc;
+  end
+end
+";
+    let here = Directory::with(&[("rc.scape", RC), ("top.scape", top)]);
+    let base = ["run", ".", "top", "--stop", "1 ms"];
+    let run =
+        |more: &[&str], title: &str| here.run(&[&base[..], more].concat()).with(0).last(title);
+    close(run(&[], "a.v [V]"), (-0.5_f64).exp());
+    close(run(&["--set", "a.R=4 kOhm"], "a.v [V]"), (-0.25_f64).exp());
+    close(run(&["--set", "a.R=4 kOhm"], "b.v [V]"), (-1.0_f64).exp());
+    close(
+        run(&["--set", "b.v=200 mV", "--set", "b.v.priority=high"], "b.v [V]"),
+        0.2 / 1_f64.exp(),
+    );
+}
+
+#[test]
+fn a_wrong_override_is_a_mistake_in_the_model() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    for (value, part) in [
+        ("R=5 V", "error[unit-mismatch]"),
+        ("Q=5", "error[unknown-name]"),
+        ("R=5 +", "| 5 +"),
+        ("R=5 mA", "    | 5 mA\n    | ^\n"),
+    ] {
+        let done = here.run(&["run", "rc.scape", "--set", value]).with(1);
+        assert!(done.output.is_empty() && done.errors.contains(part), "{done:?}");
+    }
+}
+
+#[test]
+fn a_component_is_needed_only_if_there_are_several() {
+    let here =
+        Directory::with(&[("one/rc.scape", RC), ("two/rc.scape", RC), ("two/sub/r.scape", R)]);
+    here.run(&["run", "one", "--stop", "1 ms"]).with(0);
+    let done = here.run(&["run", "two"]).with(2);
+    assert!(done.errors.contains("\n  rc\n  sub.r\n"), "{done:?}");
+    here.run(&["run", "two", "sub.r", "--stop", "1 ms"]).with(0);
+    here.run(&["run", "two/sub/r.scape", "--stop", "1 ms"]).with(0);
+    let done = here.run(&["run", "one", "rd"]).with(1);
+    assert!(done.errors.contains("no component `rd`"), "{done:?}");
+    here.write("three/ohm.scape", "domain ohm\nend\n");
+    assert!(here.run(&["run", "three"]).with(2).errors.contains("no component"));
+    assert!(here.run(&["run", "three/ohm.scape"]).with(1).errors.contains("a domain"));
+}
+
+#[test]
+fn variables_are_chosen_by_pattern() {
+    let here = Directory::with(&[("r.scape", R)]);
+    let titles = |more: &[&str]| {
+        let done = here.run(&[&["run", "r.scape", "--stop", "1 ms"][..], more].concat()).with(0);
+        done.output.lines().next().unwrap().to_owned()
+    };
+    assert_eq!(titles(&[]), "time [s],seen [Ohm],out(1) [V],out(2) [V]");
+    assert_eq!(titles(&["--record", "out"]), "time [s],out(1) [V],out(2) [V]");
+    assert_eq!(titles(&["--record", "out(2)", "--record", "s*"]), "time [s],seen [Ohm],out(2) [V]");
+    assert_eq!(titles(&["--without", "out"]), "time [s],seen [Ohm]");
+    let done = here.run(&["run", "r.scape", "--record", "sene"]).with(1);
+    assert!(done.errors.contains("error[unknown-name]: no variable matches `sene`"), "{done:?}");
+    let done = here.run(&["run", "r.scape", "--record", "out", "--without", "out"]).with(1);
+    assert!(done.errors.contains("error[nothing-to-record]"), "{done:?}");
+}
+
+#[test]
+fn methods_and_tolerances_have_an_effect() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    let base = ["run", "rc.scape", "--stop", "1 ms", "--record", "v"];
+    let mut rows = Vec::new();
+    for more in [
+        &[][..],
+        &["--rtol", "1e-9", "--atol", "1e-12"],
+        &["--max-step", "1 us"],
+        &["--method", "bdf2"],
+        &["--method", "trapezoidal"],
+        &["--method", "backward-euler"],
+    ] {
+        let done = here.run(&[&base[..], more].concat()).with(0);
+        let error = (done.last("v [V]") - (-1.0_f64).exp()).abs();
+        assert!(error < 2e-3, "{more:?}: {error}");
+        rows.push(done.output.lines().count());
+    }
+    assert!(rows[1] > rows[0] && rows[2] > 1000 && rows[3] > rows[0], "{rows:?}");
+}
+
+#[test]
+fn rows_come_at_an_interval() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    let base = ["run", "rc.scape", "--stop", "1 ms", "--interval", "250 us", "--record", "v"];
+    let done = here.run(&base).with(0);
+    let times: Vec<&str> =
+        done.output.lines().skip(1).map(|line| line.split(',').next().unwrap()).collect();
+    assert_eq!(times, ["0.0", "0.00025", "0.0005", "0.00075", "0.001"]);
+}
+
+#[test]
+fn the_ending_chooses_the_format() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    let base = ["run", "rc.scape", "--stop", "1 ms", "-o"];
+    for name in ["run.csv", "run.parquet", "run.arrow", "RUN2.CSV"] {
+        let done = here.run(&[&base[..], &[name]].concat()).with(0);
+        assert!(done.output.is_empty() && done.errors.is_empty(), "{done:?}");
+        let bytes = std::fs::read(here.0.join(name)).unwrap();
+        let start: &[u8] = match name {
+            "run.parquet" => b"PAR1",
+            "run.arrow" => b"ARROW1",
+            _ => b"time [s],v [V],i [mA]\n",
+        };
+        assert!(bytes.starts_with(start), "{name}");
+    }
+    let printed = here.run(&["run", "rc.scape", "--stop", "1 ms", "-o", "-"]).with(0);
+    assert_eq!(printed.output, here.read("run.csv"));
+    let si = here.run(&["run", "rc.scape", "--stop", "1 ms", "--si"]).with(0);
+    close(si.last("i [A]"), printed.last("i [mA]") / 1000.0);
+}
+
+#[test]
+fn a_failed_run_keeps_what_it_recorded() {
+    let here = Directory::with(&[("limited.scape", LIMITED)]);
+    let done = here.run(&["run", "limited.scape", "--stop", "2 s"]).with(1);
+    assert!(done.last("x [m]") > 0.99, "{done:?}");
+    assert!(done.errors.contains("warning[assertion]") && done.errors.contains("nearly full"));
+    assert!(done.errors.contains("error[assertion]") && done.errors.contains("tank is full"));
+    assert!(done.errors.contains("    |     assert(x < {1, 'm'}"), "{done:?}");
+    here.run(&["run", "limited.scape", "--stop", "2 s", "-o", "run.csv"]).with(1);
+    assert_eq!(here.read("run.csv"), done.output);
+    // Warnings alone are no failure.
+    let done = here.run(&["run", "limited.scape", "--stop", "0.8 s"]).with(0);
+    assert!(done.errors.contains("warning[assertion]") && !done.output.contains("warning"));
+}
+
+#[test]
+fn a_model_without_a_start_writes_only_titles() {
+    let text = "component none
+  variables
+    x = 1;
+  end
+  equations
+    x^2 == -1 - time/{1, 's'};
+  end
+end
+";
+    let here = Directory::with(&[("none.scape", text)]);
+    let done = here.run(&["run", "none.scape", "--energy", "--summary"]).with(1);
+    assert_eq!(done.output, "time [s],x [1]\n");
+    assert!(done.errors.contains("error[no-start]"), "{done:?}");
+    here.run(&["run", "none.scape", "-o", "none.parquet"]).with(1);
+}
+
+#[test]
+fn tables_about_the_run_do_not_mix_with_results() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    let base = ["run", "rc.scape", "--stop", "1 ms", "--energy", "--summary"];
+    let done = here.run(&base).with(0);
+    assert!(done.output.starts_with("time [s]") && !done.output.contains("steps"), "{done:?}");
+    assert!(done.errors.contains("steps: ") && done.errors.contains("dissipated/J"), "{done:?}");
+    let done = here.run(&[&base[..], &["-o", "run.csv"]].concat()).with(0);
+    assert!(done.output.contains("steps: ") && done.output.contains("dissipated/J"), "{done:?}");
+    assert!(done.errors.is_empty(), "{done:?}");
+}
+
+#[test]
+fn a_wrong_model_does_not_touch_the_output() {
+    let here = Directory::with(&[("rc.scape", RC), ("run.csv", "old")]);
+    here.run(&["run", "rc.scape", "--set", "R=1 V", "-o", "run.csv"]).with(1);
+    here.run(&["run", "rc.scape", "--record", "w", "-o", "run.csv"]).with(1);
+    assert_eq!(here.read("run.csv"), "old");
+}
+
+/// The reader of the results may stop early, as `head` does.
+#[test]
+fn a_closed_pipe_is_no_failure() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    let arguments = ["run", "rc.scape", "--stop", "1 s", "--max-step", "10 us"];
+    let mut child = here
+        .command()
+        .args(arguments)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut start = [0; 8];
+    child.stdout.take().unwrap().read_exact(&mut start).unwrap();
+    assert_eq!(&start, b"time [s]");
+    let done = common::Done::from(child.wait_with_output().unwrap()).with(0);
+    assert!(done.errors.is_empty(), "{done:?}");
+
+    // Nobody listens at all, not even to messages.
+    for arguments in [&["--help"][..], &["check"], &["check", "--format", "json"], &["run"]] {
+        let mut child = here
+            .command()
+            .args(arguments)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        drop((child.stdout.take(), child.stderr.take()));
+        let code = child.wait().unwrap().code();
+        assert_eq!(code, Some(if arguments == ["run"] { 2 } else { 0 }), "{arguments:?}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_disk_is_reported() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    let full = std::fs::OpenOptions::new().write(true).open("/dev/full").unwrap();
+    let done = here.command().args(["run", "rc.scape"]).stdout(full).output().unwrap();
+    let done = common::Done::from(done).with(2);
+    assert!(done.errors.contains("cannot be written"), "{done:?}");
+}

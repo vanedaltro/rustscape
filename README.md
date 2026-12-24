@@ -2,8 +2,15 @@
 
 An open, multi-domain physical simulation engine in Rust. Describe systems as connected components and equations, then simulate them from Rust, C, C++, Python, Lua or the command line.
 
-**Status: early. Models can be built and simulated from Rust, with checked units, events and stiff solvers. There is no modelling language, component library or command line yet.**
+**Status: early. Models can be written as text or built from Rust, and simulated with checked units, events and stiff solvers. The component library has only a few items so far.**
 
+```sh
+cargo install --locked --path crates/rustscape-cli
+rustscape run docs/tutorial/circuit/rc.scape --stop "10 ms" --interval "2 ms" --record store.vc
+```
+
+- [Tutorial](docs/tutorial/README.md): from a circuit to a domain of your own
+- [Command line](docs/command-line.md) and [language](docs/language/reference.md)
 - [Roadmap](ROADMAP.md): releases, order of work and exit criteria
 - [Architecture](docs/architecture.md): how the pieces fit and the main decisions
 - [Compatibility](docs/compatibility.md): planned Simscape-language and Verilog-AMS coverage

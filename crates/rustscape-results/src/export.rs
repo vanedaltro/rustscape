@@ -43,7 +43,9 @@ impl Results {
     pub(crate) fn check_titles(&self) -> Result<(), Diagnostic> {
         if self.columns().iter().any(|column| column.name == "time") {
             let text = "the variable `time` has the same name as the column of times";
-            return Err(error(text).help("leave it out of the recording, or rename it"));
+            return Err(error(text)
+                .with_code("duplicate-name")
+                .help("leave it out of the recording, or rename it"));
         }
         Ok(())
     }
@@ -134,5 +136,5 @@ fn quote(text: &str) -> String {
 }
 
 pub(crate) fn unwritten(problem: &dyn std::fmt::Display) -> Diagnostic {
-    error(format!("the results cannot be written: {problem}"))
+    error(format!("the results cannot be written: {problem}")).with_code("unwritable")
 }

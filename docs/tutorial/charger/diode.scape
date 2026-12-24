@@ -1,0 +1,15 @@
+component diode < foundation.electrical.branch
+    % Lets current pass from p to n above a small voltage
+    parameters
+        forward = {0.6, 'V'};  % Voltage at which it begins to conduct
+        on = {0.1, 'Ohm'};     % Resistance while it conducts
+        off = {1, 'MOhm'};     % Resistance while it blocks
+    end
+    equations
+        if v > forward
+            v == forward + on * (i - forward / off);
+        else
+            v == off * i;
+        end
+    end
+end

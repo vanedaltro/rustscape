@@ -8,7 +8,6 @@ use rustscape_compile::{SymbolId, SymbolKind, System};
 use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Op, Severity};
 
 use crate::constrained::{symbols_in, variable};
-use crate::diagnose::error;
 use crate::plan::Plan;
 use crate::simulator::{Outcome, Simulator};
 use crate::start::{Problem, Start};
@@ -134,7 +133,10 @@ impl Simulator {
     /// Inputs and parameters then have the values they had before.
     pub fn trim(&mut self, request: &Trim) -> Outcome<()> {
         if self.follows() {
-            return Err(vec![error("sensitivities cannot be followed from a trimmed start")]);
+            return Err(vec![Diagnostic::error(
+                "not-supported",
+                "sensitivities cannot be followed from a trimmed start",
+            )]);
         }
         let trimming = self.check_trim(request)?;
         let before = (self.state.inputs.clone(), self.state.parameters.clone());
@@ -162,7 +164,10 @@ impl Simulator {
                 return Ok(());
             }
         }
-        Err(vec![error("the initial values of discrete variables never settle")])
+        Err(vec![Diagnostic::error(
+            "never-settles",
+            "the initial values of discrete variables never settle",
+        )])
     }
 
     /// Values are solved for within a small part of the typical size of their
@@ -174,7 +179,8 @@ impl Simulator {
             let (name, size) = (self.model().name(id), self.model().scaling(id).0);
             let variable = self.model().symbol_info(id).variable.index();
             let explain = |severity: Severity, text: String| {
-                Diagnostic::new(severity, text)
+                let message = Diagnostic { severity, ..Diagnostic::error("imprecise-value", text) };
+                message
                     .at(&self.model().model().variables[variable].origin, "declared here")
                     .help(format!("its typical size is {size}; declare one near {wanted}"))
             };
@@ -218,10 +224,16 @@ impl Simulator {
             match self.fixable(name) {
                 Err(message) => errors.push(message),
                 Ok(_) if !value.is_finite() => {
-                    errors.push(error(format!("`{name}` cannot be held at {value}")));
+                    errors.push(Diagnostic::error(
+                        "invalid-request",
+                        format!("`{name}` cannot be held at {value}"),
+                    ));
                 }
                 Ok(id) if !seen.insert(id) => {
-                    errors.push(error(format!("`{name}` is fixed more than once")));
+                    errors.push(Diagnostic::error(
+                        "invalid-request",
+                        format!("`{name}` is fixed more than once"),
+                    ));
                 }
                 Ok(id) => result.fixed.push((id, *value)),
             }
@@ -231,16 +243,22 @@ impl Simulator {
             let Some(target) = self.free_target(name) else {
                 let text = format!("`{name}` is neither an input nor an adjustable parameter");
                 let help = "list parameters in the compiler options to make them adjustable";
-                errors.push(error(text).help(help));
+                errors.push(Diagnostic::error("unknown-name", text).help(help));
                 continue;
             };
             if known.contains(&target) {
-                errors.push(error(format!("`{name}` is free more than once")));
+                errors.push(Diagnostic::error(
+                    "invalid-request",
+                    format!("`{name}` is free more than once"),
+                ));
             } else if bounds.0.is_nan() || bounds.1.is_nan() || bounds.0 > bounds.1 {
                 let text = format!("the bounds of `{name}` exclude every value");
-                errors.push(error(text));
+                errors.push(Diagnostic::error("invalid-request", text));
             } else if guess.is_some_and(|guess| !guess.is_finite()) {
-                errors.push(error(format!("the guess for `{name}` must be finite")));
+                errors.push(Diagnostic::error(
+                    "invalid-request",
+                    format!("the guess for `{name}` must be finite"),
+                ));
             } else {
                 known.push(target);
                 result.free.push((target, name.clone(), *bounds));
@@ -258,7 +276,11 @@ impl Simulator {
     fn fixable(&self, name: &str) -> Result<SymbolId, Diagnostic> {
         let Some(id) = self.symbol_named(name) else {
             let help = "only derivatives that the equations contain can be named";
-            return Err(error(format!("there is no variable `{name}`")).help(help));
+            return Err(Diagnostic::error(
+                "unknown-name",
+                format!("there is no variable `{name}`"),
+            )
+            .help(help));
         };
         let text = match self.model().symbol_info(id).kind {
             SymbolKind::Unknown => return Ok(id),
@@ -266,7 +288,7 @@ impl Simulator {
             SymbolKind::Discrete => format!("`{name}` changes only at events"),
             SymbolKind::External => format!("`{name}` depends on the past"),
         };
-        Err(error(text))
+        Err(Diagnostic::error("invalid-request", text))
     }
 
     fn free_target(&self, name: &str) -> Option<Target> {
@@ -300,7 +322,11 @@ impl Simulator {
                 let states = system.states().iter().map(|state| system.name(state.symbol));
                 let help = format!("the states are {}", list(states));
                 let text = format!("`{}` is not a state, so it cannot be moving", system.name(*id));
-                return Err(vec![error(text).at(&origin(*id), "declared here").help(help)]);
+                return Err(vec![
+                    Diagnostic::error("invalid-request", text)
+                        .at(&origin(*id), "declared here")
+                        .help(help),
+                ]);
             }
             kept.extend(states);
         }
@@ -397,7 +423,7 @@ impl Simulator {
         if let Some(message) = self.contradiction(problem) {
             return message;
         }
-        let mut message = failure;
+        let mut message = failure.with_code("no-operating-point");
         let names = trimming
             .fixed
             .iter()
@@ -445,10 +471,16 @@ impl Simulator {
         let model = self.model();
         let names = |ids: &[SymbolId]| list(ids.iter().map(|id| model.name(*id)));
         let mut message = if resting.is_empty() {
-            error(format!("{} cannot be held: nothing that is free influences it", names(&fixed)))
+            Diagnostic::error(
+                "impossible-point",
+                format!("{} cannot be held: nothing that is free influences it", names(&fixed)),
+            )
         } else {
-            error(format!("{} cannot be held while {} rests", names(&fixed), names(&resting)))
-                .help("name states that keep moving, such as positions at constant speed")
+            Diagnostic::error(
+                "impossible-point",
+                format!("{} cannot be held while {} rests", names(&fixed), names(&resting)),
+            )
+            .help("name states that keep moving, such as positions at constant speed")
         };
         for id in fixed.iter().chain(&resting) {
             let variable = &model.model().variables[model.symbol_info(*id).variable.index()];
@@ -472,7 +504,7 @@ fn uneven(system: &System, fixed: &[SymbolId], trimming: &Trimming) -> Diagnosti
     let (held, free) = (fixed.len(), trimming.free.len());
     let quantities = |count: usize| if count == 1 { "quantity" } else { "quantities" };
     let text = format!("{held} fixed and {free} free {}", quantities(free));
-    Diagnostic::new(Severity::Error, text).help(format!(
+    Diagnostic::error("invalid-request", text).help(format!(
         "fixed: {}; free: {}; there must be as many of one as of the other",
         list(fixed.iter().map(|id| system.name(*id))),
         list(trimming.free.iter().map(|(_, name, _)| name.clone())),

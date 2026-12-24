@@ -522,31 +522,7 @@ Beyond a limit there is one error, `too-deep`, and no crash. Generated sums that
 
 ## Errors
 
-The parser reports all independent errors of a file at once, each with a file, line, column, the offending text and, where one is known, a suggestion. The code in front identifies the kind of error:
-
-| Code | Meaning |
-|---|---|
-| `invalid-encoding` | The file is not UTF-8 text |
-| `invalid-character` | A character has no meaning in the language |
-| `invalid-name` | A name has a character that names cannot have |
-| `invalid-number` | A number cannot be read |
-| `unterminated` | A text or block comment never ends |
-| `unexpected` | Something else was expected here |
-| `missing-expression` | A value is missing |
-| `unclosed-bracket` | A bracket is never closed |
-| `missing-end` | A block has no `end` |
-| `stray-end` | An `end` closes nothing |
-| `missing-else` | A conditional value or equation has no `else` |
-| `unknown-section` | A word is not the name of a section |
-| `misplaced` | Something stands where it is not allowed |
-| `not-an-equation` | A statement in `equations` is not an equation |
-| `ambiguous-equation` | An equation has several comparisons |
-| `wrong-equals` | `=` stands for `==`, or the reverse |
-| `invalid-target` | The left side of `=` cannot be given a value |
-| `unsupported` | MATLAB syntax that the language does not have |
-| `scape-only` | A native addition in a compatible file |
-| `unknown-edition` | This version does not know the edition |
-| `too-deep` | A limit is exceeded |
+The parser reports all independent errors of a file at once, each with a file, line, column, the offending text and, where one is known, a suggestion. The code in front identifies the kind of error; [diagnostics.md](diagnostics.md#syntax) lists them.
 
 ## Formatting
 

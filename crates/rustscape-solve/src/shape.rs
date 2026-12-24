@@ -3,9 +3,8 @@
 use std::collections::VecDeque;
 
 use rustscape_compile::Runtime;
-use rustscape_ir::{Diagnostic, Graph, Origin, Severity};
+use rustscape_ir::{Diagnostic, Graph, Origin};
 
-use crate::diagnose::error;
 use crate::simulator::{Outcome, Simulator};
 use crate::tape::Tape;
 
@@ -105,8 +104,11 @@ impl Slew {
 }
 
 fn negative(what: &str, name: &str, value: f64, origin: &Origin) -> Diagnostic {
-    error(format!("the {what} of `{name}` is {value} but must be finite and not negative"))
-        .at(origin, "defined here")
+    Diagnostic::error(
+        "invalid-shape",
+        format!("the {what} of `{name}` is {value} but must be finite and not negative"),
+    )
+    .at(origin, "defined here")
 }
 
 impl Simulator {
@@ -203,7 +205,7 @@ impl Simulator {
                      gradually"
                 );
                 self.warn(
-                    Diagnostic::new(Severity::Warning, text)
+                    Diagnostic::warning("gradual-ramp", text)
                         .at(&plan.origin, "defined here")
                         .help("limit its rate instead"),
                 );

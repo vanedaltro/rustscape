@@ -137,6 +137,8 @@ pub(super) struct Elaborator<'s, 'p> {
     pub enumerated: HashMap<usize, Arc<str>>,
     /// What components of the chain say about members of their bases.
     pub changes: Vec<Change<'p>>,
+    /// The names of values for members of parts that found their part.
+    pub reached: BTreeSet<String>,
     rounds: usize,
 }
 
@@ -218,6 +220,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             writers: Writers::new(),
             enumerated: HashMap::new(),
             changes: Vec::new(),
+            reached: BTreeSet::new(),
             rounds: 0,
         }
     }
@@ -414,6 +417,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             let result = self.entry(id);
             self.note(result);
         }
+        self.check_reached();
         self.relations();
         self.finish(file)
     }
@@ -808,6 +812,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             let member = Member {
                 class: entry.class,
                 access: entry.attributes.access,
+                external: entry.external.unwrap_or_else(|| entry.attributes.external()),
                 relative: entry.attributes.relative,
                 origin: source.parse.origin(entry.declarations[0].span),
                 binding: exposed(binding),
@@ -822,6 +827,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             members.entry((*name).to_owned()).or_insert(Member {
                 class: MemberClass::Intermediates,
                 access: Access::Public,
+                external: External::None,
                 relative: false,
                 origin: origin.clone(),
                 binding: Binding::Value(term),

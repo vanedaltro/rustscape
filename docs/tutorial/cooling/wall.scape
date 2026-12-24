@@ -1,0 +1,19 @@
+component wall
+    % Lets heat pass in proportion to the difference of temperatures
+    parameters
+        G = {0.5, 'W/K'};  % Heat flow for each kelvin
+    end
+    nodes
+        a = heat;
+        b = heat;
+    end
+    variables
+        q = {0, 'W'};  % Heat that flows from a to b
+    end
+    branches
+        q : a.q -> b.q;
+    end
+    equations
+        q == G * (a.T - b.T);
+    end
+end

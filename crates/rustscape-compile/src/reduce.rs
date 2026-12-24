@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_ir::{
     BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, Environment, ExprId, Graph, HostFunction, HostId, Op,
-    Partial, Severity, Table,
+    Partial, Table,
 };
 
 use crate::fold::{binary, simplify};
@@ -148,8 +148,8 @@ impl Index {
                     break;
                 }
                 if equations[row].order >= MAX_ORDER {
-                    return Err(Diagnostic::new(
-                        Severity::Error,
+                    return Err(Diagnostic::error(
+                        "unsolvable",
                         "these equations cannot be solved however often they are differentiated",
                     ));
                 }

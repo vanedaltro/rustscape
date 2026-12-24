@@ -5,10 +5,9 @@
 //! ends where a delayed signal has a jump or kink.
 
 use rustscape_compile::{DelayPlan, Runtime, SymbolId};
-use rustscape_ir::Graph;
+use rustscape_ir::{Diagnostic, Graph};
 
 use crate::buffer::{Buffer, Kept, NODES};
-use crate::diagnose::error;
 use crate::plan::Influence;
 use crate::simulator::{Outcome, Simulator};
 use crate::tape::Tape;
@@ -151,7 +150,7 @@ impl Simulator {
             } else {
                 continue;
             };
-            errors.push(error(text).at(&plan.origin, "defined here"));
+            errors.push(Diagnostic::error("invalid-delay", text).at(&plan.origin, "defined here"));
         }
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
@@ -308,7 +307,11 @@ impl Simulator {
                     "the {what} `{name}` grew to {} s, but earlier values are not known",
                     reading.delay
                 );
-                return Err(vec![error(text).at(&plan.origin, "defined here").help(help)]);
+                return Err(vec![
+                    Diagnostic::error("invalid-delay", text)
+                        .at(&plan.origin, "defined here")
+                        .help(help),
+                ]);
             }
             let piece = buffer.find(at, slack, cursor.rate < 0.0);
             moved |= piece != cursor.piece;

@@ -418,3 +418,105 @@ fn limits_of_relative_variables_are_differences_too() {
     let files = [("m.scape", parent.as_str()), ("part.scape", &part("{0, 'K'}"))];
     close(values(&model_of(&files, "m", &[]), 0.0, &["c.T"])[0], 15.0, 1e-6);
 }
+
+const STAGE: &str = "component stage
+  parameters
+    gain = {2, 'V'};
+    size = 1;
+    kind = mode.quiet;
+  end
+  parameters (ExternalAccess = observe)
+    fixed = 1;
+  end
+  parameters (Access = private)
+    secret = 1;
+  end
+  variables
+    x = {value = {1, 'V'}, priority = priority.high};
+    y = {[0, 0], 'V'};
+  end
+  equations
+    der(x) == {0, 'V/s'};
+    y == [1, 2]*gain*size + {double(kind)*fixed*secret, 'V'};
+  end
+end
+enumeration mode
+  quiet = 0
+  loud = 100
+end";
+
+const PAIR: &str = "component pair
+  for k = 1:2
+    components
+      s(k) = stage(gain = {k, 'V'});
+    end
+  end
+  components (ExternalAccess = observe)
+    closed = stage;
+  end
+  parameters
+    n = 1;
+  end
+end";
+
+const PLANT: &str = "component plant
+  components
+    first = pair;
+    second = pair;
+    lone = stage(gain = {7, 'V'});
+  end
+end";
+
+const NESTED: [(&str, &str); 3] =
+    [("stage.scape", STAGE), ("pair.scape", PAIR), ("plant.scape", PLANT)];
+
+#[test]
+fn members_of_parts_can_be_overridden() {
+    let names = ["first.s(1).y(1)", "first.s(2).y(1)", "second.s(2).y(1)", "lone.y(2)", "lone.x"];
+    let of =
+        |overrides: &[(&str, &str)]| values(&model_of(&NESTED, "plant", overrides), 0.0, &names);
+    assert_eq!(of(&[]), [1.0, 2.0, 2.0, 14.0, 1.0]);
+    assert_eq!(of(&[("lone.gain", "500 mV")]), [1.0, 2.0, 2.0, 1.0, 1.0]);
+    assert_eq!(of(&[("first.s(2).gain", "5 V")]), [1.0, 5.0, 2.0, 14.0, 1.0]);
+    // An element wins over the whole array, whatever the order.
+    let both = [("first . s( 2 ) . gain", "5 V"), ("first.s.gain", "9 V")];
+    assert_eq!(of(&both), [9.0, 5.0, 2.0, 14.0, 1.0]);
+    assert_eq!(of(&[("lone.kind", "mode.loud")]), [1.0, 2.0, 2.0, 114.0, 1.0]);
+    for name in ["lone.x", "lone.x.value"] {
+        assert_eq!(of(&[(name, "30 mV"), ("lone.x.priority", "high")])[4], 0.03);
+    }
+}
+
+#[test]
+fn overrides_of_members_of_parts_are_checked() {
+    for (name, value, code, part) in [
+        ("lone.gain", "5 A", "unit-mismatch", "`gain`"),
+        ("lone.gain", "5 +", "", ""),
+        ("lone.gain", "5 volt", "invalid-unit", "unknown unit `volt`"),
+        ("lone.gain", "5k", "invalid-unit", "unknown unit `k`"),
+        ("lone.gian", "5 V", "unknown-name", "did you mean `gain`?"),
+        ("lone.x", "5 A", "unit-mismatch", "`x` cannot start"),
+        ("lone.y", "5 V", "unit-mismatch", "`y` cannot start"),
+        ("lone.x.priority", "highest", "type-mismatch", "`high`"),
+        ("lone.x.nominal", "5 V", "unknown-name", "cannot be set"),
+        ("lone.gain.value", "5 V", "unknown-name", "cannot be set"),
+        ("lone.fixed", "5", "access", "cannot be modified"),
+        ("lone.secret", "5", "access", "cannot be modified"),
+        ("first.closed.gain", "5 V", "access", "cannot be modified"),
+        ("first.s(3).gain", "5 V", "unknown-name", "no part `s(3)`"),
+        ("first.t.gain", "5 V", "unknown-name", "no member `t`"),
+        ("first.n.gain", "5 V", "unknown-name", "cannot be set"),
+        ("frist.n", "5", "unknown-name", "no parameter or variable"),
+        ("first.", "5", "unknown-name", "no member"),
+        ("lone(1).gain", "5 V", "unknown-name", "no part"),
+    ] {
+        let errors = support::models::project(&NESTED).model("plant", &[(name, value)]);
+        let errors = errors.map(|_| ()).expect_err(name);
+        let all = support::models::text(&errors);
+        assert!(code.is_empty() || errors[0].code.as_deref() == Some(code), "{name}: {all}");
+        assert!(all.contains(part) && all.contains(&format!("override of `{name}`")), "{all}");
+    }
+    for second in ["lone.x", "lone.x.value"] {
+        error_of("duplicate-name", &NESTED, "plant", &[("lone.x", "1 V"), (second, "2 V")]);
+    }
+}

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use rustscape_ir::{
     BinaryOp, Diagnostic, Environment, Equation, ExprId, Graph, HostId, Model, Op, Origin,
-    ParameterId, Severity, Shape, Variable, VariableId, VariableKind,
+    ParameterId, Shape, Variable, VariableId, VariableKind,
 };
 
 use rustscape_units::Temperature;
@@ -78,8 +78,8 @@ pub(crate) struct Input {
 
 impl Input {
     fn missing(&self) -> Diagnostic {
-        Diagnostic::new(
-            Severity::Error,
+        Diagnostic::error(
+            "no-derivative",
             format!("this model needs the time derivative of input `{}`", self.name),
         )
         .at(&self.origin, "declared here")
@@ -155,7 +155,7 @@ impl Symbols {
             SymbolKind::Discrete => Ok(false),
             SymbolKind::External => {
                 let message = "this model needs the time derivative of a delayed or shaped signal";
-                let mut error = Diagnostic::new(Severity::Error, message)
+                let mut error = Diagnostic::error("no-derivative", message)
                     .help("avoid using the signal directly in a constraint between states");
                 if let Some(origin) = self.past.get(&symbol.variable) {
                     error = error.at(origin, "the signal is made here");
@@ -406,7 +406,7 @@ fn declare_inputs(model: &mut Model, options: &Options) -> Result<Inputs, Vec<Di
     for name in options.input_derivatives.keys() {
         let found = model.variable(name).map(|id| model.variables[id.index()].kind);
         if found != Some(VariableKind::Input) {
-            errors.push(Diagnostic::new(Severity::Error, format!("there is no input `{name}`")));
+            errors.push(Diagnostic::error("unknown-name", format!("there is no input `{name}`")));
         }
     }
     for (index, variable) in (0..).zip(model.variables.clone()) {
@@ -419,7 +419,8 @@ fn declare_inputs(model: &mut Model, options: &Options) -> Result<Inputs, Vec<Di
         if let Some(InputDerivative::Filtered(time)) = derivative {
             if !(time.is_finite() && time > 0.0) {
                 let text = format!("the filter time of input `{name}` must be positive");
-                errors.push(Diagnostic::new(Severity::Error, text).at(&origin, "declared here"));
+                errors
+                    .push(Diagnostic::error("invalid-setting", text).at(&origin, "declared here"));
             }
             let smooth = model.graph.variable(id, Shape::SCALAR);
             model.variables[id.index()].kind = VariableKind::Continuous;
@@ -469,12 +470,12 @@ fn parameters(
     }
     for name in adjustable {
         match model.parameter(name) {
-            None => errors.push(Diagnostic::new(
-                Severity::Error,
+            None => errors.push(Diagnostic::error(
+                "unknown-name",
                 format!("there is no parameter `{name}` to make adjustable"),
             )),
             Some(id) if used_by_structure[id.index()] => errors.push(
-                Diagnostic::new(Severity::Error, format!("`{name}` cannot be adjustable"))
+                Diagnostic::error("not-adjustable", format!("`{name}` cannot be adjustable"))
                     .at(&model.parameters[id.index()].origin, "decides the shape of the model")
                     .help("changing it would change which equations exist; compile again instead"),
             ),
@@ -501,8 +502,8 @@ fn parameters(
         };
         let (Some(value), Some(number)) = (copy(graph, &values), copy(graph, &numbers)) else {
             errors.push(
-                Diagnostic::new(
-                    Severity::Error,
+                Diagnostic::error(
+                    "no-value",
                     format!("parameter `{}` has no value or depends on itself", parameter.name),
                 )
                 .at(&parameter.origin, "declared here"),

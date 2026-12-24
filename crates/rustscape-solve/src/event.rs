@@ -8,11 +8,10 @@
 use std::sync::Arc;
 
 use rustscape_compile::{Mode, Stage, SymbolId, System};
-use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Severity, Trigger};
+use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Trigger};
 
 use crate::count::Counted;
 use crate::delay::REPEATS;
-use crate::diagnose::error;
 use crate::impulse::{Balance, Landing};
 use crate::integrate::as_float;
 use crate::simulator::{Outcome, ROUNDS, Simulator};
@@ -451,8 +450,8 @@ impl Simulator {
                 found.iter().map(|new| self.model.symbol_at(new.symbol)).collect();
             match landed {
                 Some(landed) => self.assign_slopes(&targets, &landed),
-                None => self.warn(Diagnostic::new(
-                    Severity::Warning,
+                None => self.warn(Diagnostic::warning(
+                    "uncertain-sensitivity",
                     format!(
                         "sensitivities do not follow the jump at {} s correctly",
                         self.state.time
@@ -481,8 +480,8 @@ impl Simulator {
         let time = self.state.time;
         let name = |k: &usize| format!("`{}`", self.model.name(self.model.symbol_at(*k)));
         let names: Vec<String> = moved.iter().take(LISTED).map(name).collect();
-        let mut message = Diagnostic::new(
-            Severity::Warning,
+        let mut message = Diagnostic::warning(
+            "unbalanced-impulse",
             format!(
                 "impulses could not be balanced at {time} s, so {} jumped to values that only \
                  satisfy the equations",
@@ -564,7 +563,7 @@ impl Simulator {
     /// The limit of micro-steps was reached.
     fn endless(&self) -> Diagnostic {
         let (time, limit) = (self.state.time, self.settings.micro_step_limit);
-        let mut message = error(format!(
+        let mut message = Diagnostic::error("endless-events", format!(
             "the events of this model never settle at {time} s; more than {limit} followed each \
              other without any time passing"
         ))
@@ -581,8 +580,11 @@ impl Simulator {
 
     pub(crate) fn undecided(&self) -> Diagnostic {
         let time = self.state.time;
-        let mut message = error(format!("the conditions of this model never settle at {time} s"))
-            .help("a condition may depend on the result of its own choice; add hysteresis");
+        let mut message = Diagnostic::error(
+            "never-settles",
+            format!("the conditions of this model never settle at {time} s"),
+        )
+        .help("a condition may depend on the result of its own choice; add hysteresis");
         for (label, origin) in self.causes(REMEMBERED) {
             message = message.at(&origin, label);
         }

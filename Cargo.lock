@@ -590,6 +590,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-cli"
+version = "0.0.0"
+dependencies = [
+ "rustscape",
+ "serde_json",
+]
+
+[[package]]
 name = "rustscape-compile"
 version = "0.0.0"
 dependencies = [

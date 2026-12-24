@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use rustscape_ir::Priority;
+use rustscape_ir::{Origin, Priority};
 use rustscape_units::Unit;
 
 use super::attributes::External;
@@ -24,13 +24,15 @@ const PART_LIMIT: usize = 1_000_000;
 
 /// What a parent says about a member of a child.
 #[derive(Debug, Default)]
-struct Setting {
-    value: Option<(Term, Span)>,
-    priority: Option<Priority>,
+pub(super) struct Setting {
+    pub value: Option<(Term, Span)>,
+    pub priority: Option<Priority>,
     /// Typical size and limits, with their places.
     ranges: [Option<(f64, Unit, Span)>; 3],
     /// Where the member is named.
-    name: Option<ast::Name>,
+    pub name: Option<ast::Name>,
+    /// Where the value is, if the user of the whole model gave it.
+    pub given: Option<Origin>,
 }
 
 /// An array of components during its evaluation.
@@ -263,9 +265,13 @@ impl<'p> Elaborator<'_, 'p> {
         name: String,
     ) -> Outcome<Part> {
         let (file, _, arguments, span) = self.named(declaration, "a component")?;
-        let settings = self.settings(arguments)?;
+        let mut settings = self.settings(arguments)?;
         let outline = self.session.outline(file);
         let mut given = Given::default();
+        let inside = self.inside_part(&name);
+        self.check_part(&name, &inside)?;
+        let place = (file, declaration.span);
+        let wishes = self.read_inside(place, inside, &mut given, &mut settings)?;
         for (name, setting) in &settings {
             let parameter =
                 outline.get(name.as_str()).is_none_or(|o| o.class == MemberClass::Parameters);
@@ -279,7 +285,7 @@ impl<'p> Elaborator<'_, 'p> {
                         known: term.known.clone(),
                         dims: term.dims().to_vec(),
                         unit,
-                        origin: self.origin(*span),
+                        origin: setting.given.clone().unwrap_or_else(|| self.origin(*span)),
                     },
                 );
             }
@@ -297,6 +303,7 @@ impl<'p> Elaborator<'_, 'p> {
             }
         }
         let compiled = self.nested(span, |this| this.session.component(file, &given))?;
+        self.check_wishes(&compiled, &wishes, &settings)?;
         for name in &compiled.consulted {
             if let Some((term, _)) = settings.get(name).and_then(|setting| setting.value.as_ref()) {
                 self.settle(&term.needs.clone());
@@ -531,8 +538,8 @@ impl<'p> Elaborator<'_, 'p> {
         for (name, origin, parameter) in all {
             let wanted = if parameter { MemberClass::Parameters } else { MemberClass::Variables };
             let found = self.outward(name).map(|id| &self.entries[id]);
-            let entry = match found {
-                Some(entry) if entry.class == wanted => entry,
+            match found {
+                Some(entry) if entry.class == wanted => {}
                 Some(_) => {
                     let message = format!("`{name}` is no parameter or variable");
                     let error = rustscape_ir::Diagnostic::error("access", message);
@@ -553,19 +560,26 @@ impl<'p> Elaborator<'_, 'p> {
                     self.report(error);
                     continue;
                 }
-            };
-            let external = entry.external.unwrap_or_else(|| entry.attributes.external());
-            if external != External::Modify {
-                let source = &self.session.index.files[self.layers[entry.layer]];
-                let declared = source.parse.origin(entry.declarations[0].span);
-                let error = rustscape_ir::Diagnostic::error(
-                    "access",
-                    format!("`{name}` cannot be modified from outside"),
-                );
-                self.failed = true;
-                self.report(error.at(origin, "is set here").at(&declared, "declared here"));
+            }
+            if let Some(id) = self.outward(name) {
+                let _ = self.check_external(id, name, origin);
             }
         }
+    }
+
+    /// Checks that users may change a member. `name` is what they wrote.
+    pub fn check_external(&mut self, id: usize, name: &str, origin: &Origin) -> Outcome {
+        let entry = &self.entries[id];
+        let external = entry.external.unwrap_or_else(|| entry.attributes.external());
+        if external == External::Modify {
+            return Ok(());
+        }
+        let source = &self.session.index.files[self.layers[entry.layer]];
+        let declared = source.parse.origin(entry.declarations[0].span);
+        let message = format!("`{name}` cannot be modified from outside");
+        let error = rustscape_ir::Diagnostic::error("access", message);
+        self.failed = true;
+        Err(self.report(error.at(origin, "is set here").at(&declared, "declared here")))
     }
 }
 

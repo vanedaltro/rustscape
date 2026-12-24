@@ -571,7 +571,7 @@ for message in project.check() {
 let model = project.model("pumps.gear", &[("displacement", "12 cm^3/rev")]);
 ```
 
-`check` compiles every component with its default values and returns all mistakes. `model` builds one component with everything in it; the result is ready for `rustscape-compile`. Values given to `model` are a number with a unit, or any constant expression. A `name.value` or `name.priority` sets the start of a variable. A member of an enumeration has its full name, as in `valves.position.open`.
+`check` compiles every component with its default values and returns all mistakes. `model` builds one component with everything in it; the result is ready for `rustscape-compile`. Values given to `model` are a number with a unit, or any constant expression. A `name.value` or `name.priority` sets the start of a variable. Names can lead into parts: `gear.motor.R`, `cell(2).R` for one element of an array and `cell.R` for all of them. A member of an enumeration has its full name, as in `valves.position.open`.
 
 ## Annotations
 
@@ -579,67 +579,4 @@ let model = project.model("pumps.gear", &[("displacement", "12 cm^3/rev")]);
 
 ## Messages
 
-Every message has a code, a file, line and column, and the source line. Independent mistakes are reported together. Codes of the parser are in [grammar.md](grammar.md#errors); these come from the meaning of a model:
-
-| Code | Meaning |
-|---|---|
-| `access` | A member may not be used or set here |
-| `ambiguous-name` | A name can mean several things |
-| `argument-count` | Too many or too few arguments or values |
-| `assigned-twice` | An event gives a variable two values |
-| `bundle` | A bundle stands where a single node is needed |
-| `conflicting-events` | Independent events assign the same variable |
-| `conflicting-sources` | A signal has several sources |
-| `continuous-equality` | Values that change continuously are compared with `==` |
-| `cyclic-composition` | A definition contains itself |
-| `cyclic-import` | Files import each other; only a note |
-| `cyclic-inheritance` | A component extends itself |
-| `cyclic-value` | A value depends on itself |
-| `domain-mismatch` | Things of different kinds are connected |
-| `duplicate-name` | A name is declared or set twice |
-| `empty-chart` | A mode chart has no modes |
-| `equation-count` | Branches or modes have different numbers of equations |
-| `fault-annotation` | Faults cannot be triggered; only a note |
-| `file-name` | A definition and its file have different names |
-| `index-out-of-range` | An index is not between 1 and the size |
-| `internal` | A mistake in rustscape itself; please report it |
-| `invalid-attribute` | An attribute has an unknown value |
-| `invalid-bounds` | The lower limit is above the upper one |
-| `invalid-connection` | A signal is connected against its direction |
-| `invalid-exponent` | A quantity has an exponent it cannot have |
-| `invalid-name` | Something else than a name is declared |
-| `invalid-nominal` | A typical size is not positive |
-| `invalid-override` | A value given from outside is not an expression |
-| `invalid-range` | A loop does not run over whole numbers |
-| `invalid-table` | The data of a table do not fit |
-| `invalid-time` | A delay or window is not positive |
-| `invalid-unit` | A unit is not known or cannot be used here |
-| `invalid-value` | An operation is not possible with this value |
-| `misplaced-function` | A function stands inside a component |
-| `misplaced` | Something stands where it has no meaning |
-| `missing-element` | An array of components or nodes is incomplete |
-| `no-derivative` | A value that jumps has no rate of change |
-| `no-effect` | An attribute is accepted but changes nothing |
-| `no-reference` | An electrical or mechanical network has no reference |
-| `no-value` | A member needs a value |
-| `not-a-variable` | A variable is needed here |
-| `not-an-event` | `when` needs a moment, not a condition |
-| `not-available` | The built-in library does not have this item yet |
-| `not-discrete` | Only event variables can be assigned |
-| `not-fixed` | A value must be known before the run |
-| `obsolete` | A `setup` function; the advice depends on what it does |
-| `out-of-range` | An enumeration has no whole number left for a member |
-| `recursion` | A function calls itself |
-| `scape-only` | A native addition in a Simscape file |
-| `size-mismatch` | Sizes do not fit together |
-| `suspicious-value` | A temperature is probably meant as a difference; a warning |
-| `time-dependent` | An operator depends on time in a declaration or function |
-| `too-complex` | Definitions depend on each other through too many steps |
-| `type-mismatch` | A thing of another kind is needed |
-| `undefined-result` | A function does not define one of its results |
-| `unit-mismatch` | Units do not fit together |
-| `unit-too-large` | A unit has an exponent beyond the limits |
-| `unknown-attribute` | An attribute does not exist here |
-| `unknown-function` | A function does not exist |
-| `unknown-name` | A name means nothing here |
-| `unreadable` | A file or directory cannot be read |
+Every message has a code, a file, line and column, and the source line. Independent mistakes are reported together. [diagnostics.md](diagnostics.md) lists all codes.

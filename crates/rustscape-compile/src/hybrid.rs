@@ -170,8 +170,8 @@ impl Base {
             let count = columns.first().map_or(0, Vec::len);
             if let Some(other) = columns.iter().position(|list| list.len() != count) {
                 return Err(vec![
-                    Diagnostic::new(
-                        rustscape_ir::Severity::Error,
+                    Diagnostic::error(
+                        "equation-count",
                         "all modes of a chart must have the same number of equations",
                     )
                     .at(&chart.modes[other].origin, "this mode has another number"),

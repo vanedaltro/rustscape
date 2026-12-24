@@ -9,7 +9,7 @@ use rustscape_ir::{
 };
 
 use crate::constrained::{Constrained, symbols_in, variable};
-use crate::diagnose::{error, largest};
+use crate::diagnose::largest;
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
 use crate::tape::{Direction, Inputs, Tape};
@@ -295,7 +295,7 @@ impl Plan {
         let pattern = Pattern::new(&shape);
         let solver = solver(pattern.clone()).map_err(|singular| {
             let name = system.name(unknowns[singular.column]);
-            error(format!("no equation determines `{name}`"))
+            Diagnostic::error("too-few-equations", format!("no equation determines `{name}`"))
         })?;
 
         let mut states: Vec<(i32, Rate)> = system

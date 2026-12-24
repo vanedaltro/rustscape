@@ -1,14 +1,11 @@
-//! Messages about problems during a run.
+//! Messages about problems during a run. `docs/language/diagnostics.md` lists
+//! their codes.
 
 use rustscape_compile::{SymbolId, System};
-use rustscape_ir::{Diagnostic, Model, Severity};
+use rustscape_ir::{Diagnostic, Model};
 
 /// How many culprits a message names.
 const NAMED: usize = 3;
-
-pub(crate) fn error(message: impl Into<String>) -> Diagnostic {
-    Diagnostic::new(Severity::Error, message)
-}
 
 /// Positions of the largest values, largest first. Values that are not numbers
 /// come first of all.

@@ -2,9 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rustscape_ir::{
-    Action, BinaryOp, Diagnostic, ExprId, Graph, Op, Operator, Severity, Shape, UnaryOp,
-};
+use rustscape_ir::{Action, BinaryOp, Diagnostic, ExprId, Graph, Op, Operator, Shape, UnaryOp};
 
 use crate::runtime::{Check, Stage, Subject};
 use crate::scalar::{Base, SymbolId};
@@ -149,8 +147,8 @@ impl Base {
             let reachable = self.model.graph.reachable(&[*history]);
             if let Some(query) = self.model.queries.iter().find(|q| reachable.contains(&q.lookup)) {
                 return Err(vec![
-                    Diagnostic::new(
-                        Severity::Error,
+                    Diagnostic::error(
+                        "invalid-history",
                         "the history of a delay cannot use a table that ends at its data",
                     )
                     .at(&query.origin, "this table is looked up")

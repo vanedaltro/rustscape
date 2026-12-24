@@ -1,0 +1,108 @@
+//! The `rustscape` command: checks, runs and formats models.
+//!
+//! `docs/command-line.md` describes it for users. Each command has a module
+//! with a table of its options, from which `arguments` makes the help.
+
+mod arguments;
+mod check;
+mod files;
+mod fmt;
+mod quantity;
+mod report;
+mod run;
+
+use std::ffi::OsString;
+use std::process::ExitCode;
+
+use arguments::{Command, Request};
+
+/// How a command ended, without a mistake in its use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    /// Everything is fine.
+    Good,
+    /// The models have errors, a run failed, or files need formatting.
+    Bad,
+}
+
+/// Why a command could not do its work: wrong arguments, a missing file, or an
+/// output that cannot be written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Refusal(String);
+
+type Outcome<T> = Result<T, Refusal>;
+
+fn refuse<T>(reason: impl Into<String>) -> Outcome<T> {
+    Err(Refusal(reason.into()))
+}
+
+/// Stack for the work, the same on every system.
+const STACK: usize = 64 << 20;
+
+const COMMANDS: [&Command; 3] = [&check::COMMAND, &run::COMMAND, &fmt::COMMAND];
+
+fn main() -> ExitCode {
+    let work = || {
+        let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+        start(&arguments)
+    };
+    let thread = std::thread::Builder::new().stack_size(STACK).spawn(work);
+    match thread.map(std::thread::JoinHandle::join) {
+        Ok(Ok(code)) => ExitCode::from(code),
+        // The panic has been described already.
+        Ok(Err(_)) => ExitCode::from(101),
+        Err(_) => ExitCode::from(work()),
+    }
+}
+
+/// Runs a command and returns the exit code.
+fn start(arguments: &[OsString]) -> u8 {
+    let (command, result) = dispatch(arguments);
+    match result {
+        Ok(Verdict::Good) => 0,
+        Ok(Verdict::Bad) => 1,
+        Err(Refusal(reason)) => {
+            let name = command.map_or_else(String::new, |command| format!(" {}", command.name));
+            report::complain(&format!("error: {reason}\nsee `rustscape{name} --help`"));
+            2
+        }
+    }
+}
+
+fn dispatch(arguments: &[OsString]) -> (Option<&'static Command>, Outcome<Verdict>) {
+    let Some((first, rest)) = arguments.split_first() else {
+        return (None, refuse("say what to do, such as `rustscape run model.scape`"));
+    };
+    let first = first.to_string_lossy();
+    if let Some(command) = COMMANDS.into_iter().find(|command| command.name == first) {
+        let result = arguments::parse(command, rest).and_then(|request| match request {
+            Request::Help => show(&command.help()),
+            Request::Version => show(&version()),
+            Request::Work(arguments) => (command.work)(&arguments),
+        });
+        return (Some(command), result);
+    }
+    let result = match (&*first, rest) {
+        ("--version" | "-V", []) => show(&version()),
+        ("--help" | "-h" | "help", []) => show(&arguments::overview(&COMMANDS)),
+        ("help", [name]) => match COMMANDS.into_iter().find(|command| *command.name == **name) {
+            Some(command) => show(&command.help()),
+            None => refuse(format!("there is no command `{}`", name.to_string_lossy())),
+        },
+        ("--version" | "-V" | "--help" | "-h" | "help", _) => refuse("too many arguments"),
+        _ => {
+            let kind = if first.starts_with('-') { "option" } else { "command" };
+            refuse(format!("there is no {kind} `{first}`; the commands are `check`, `run`, `fmt`"))
+        }
+    };
+    (None, result)
+}
+
+fn version() -> String {
+    format!("rustscape {}\n", env!("CARGO_PKG_VERSION"))
+}
+
+fn show(text: &str) -> Outcome<Verdict> {
+    report::print(text)?;
+    Ok(Verdict::Good)
+}

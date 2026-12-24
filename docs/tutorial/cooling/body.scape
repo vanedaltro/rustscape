@@ -1,0 +1,21 @@
+component body
+    % Something that stores heat and has the same temperature everywhere
+    parameters
+        mass = {0.3, 'kg'};
+        c = {4.18, 'kJ/(kg*K)'};  % Heat needed for each kilogram and kelvin
+    end
+    nodes
+        surface = heat;
+    end
+    variables
+        T = {value = {90, 'degC'}, priority = priority.high};
+        q = {0, 'W'};  % Heat that flows in
+    end
+    branches
+        q : surface.q -> *;
+    end
+    equations
+        T == surface.T;
+        q == mass * c * der(T);
+    end
+end
