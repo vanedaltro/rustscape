@@ -17,7 +17,8 @@ samples = 5
 "joined.V" = "4"
 "first.I(body)" = "0.04"
 "first.I(extra)" = "4/300"
-"hint.V" = "1"
+"upper.V" = "1"
+"lower.V" = "-1"
 [reference.origin]
 method = "closed-form"
-derivation = "Two equal parts share 8 V; each has two branches side by side"
+derivation = "Two equal parts share 8 V; each has two branches side by side. The cubic equation has the solutions -1, 0 and 1, of which the start potential chooses the nearest"

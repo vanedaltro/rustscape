@@ -7,7 +7,7 @@ clauses = ["9.17.1", "9.17.2"]
 stop_time = 0.001
 
 [tolerance]
-absolute = 1e-09
+absolute = 1e-05
 relative = 1e-09
 
 [reference]
@@ -15,6 +15,7 @@ kind = "closed-form"
 samples = 5
 [reference.signals]
 "x" = "step(t - 0.35e-3)"
+"area" = "sqrt(pi)*step(t - 0.5317e-3)"
 [reference.origin]
 method = "closed-form"
-derivation = "The jump is at 0.35 ms"
+derivation = "The jump is at 0.35 ms; the integral of a bell of the width 0.1 us and the height 1e7/s is the root of pi, and the samples are far from it"

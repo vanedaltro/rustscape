@@ -18,11 +18,19 @@ contains = ["all well"]
 severity = "warning"
 contains = ["careful"]
 
+[[messages]]
+severity = "note"
+contains = ["$finish"]
+
+[[messages]]
+severity = "note"
+contains = ["ended at 0.5"]
+
 [reference]
 kind = "closed-form"
 samples = 5
 [reference.signals]
-"x" = "1"
+"x" = "min(1000*t, 0.5)"
 [reference.origin]
 method = "closed-form"
-derivation = "Nothing changes the value"
+derivation = "The run ends at 0.5 ms, before the last message, and stays as it is"

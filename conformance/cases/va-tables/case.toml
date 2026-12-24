@@ -17,8 +17,11 @@ samples = 5
 "between" = "15"
 "beyond" = "25"
 "held" = "20"
+"closest" = "20"
+"curved" = "0.6875"
+"level" = "0.15625"
 "plane" = "21.5"
 "cubic" = "3.5"
 [reference.origin]
 method = "closed-form"
-derivation = "The slope beyond 1 is 5. The file holds x + y, and a cubic curve through points of a line is this line"
+derivation = "The slope beyond 1 is 5. The file holds x + y, and a cubic curve through points of a line is this line. Through 0, 1 and 0 at 0, 1 and 2, the cubic curve without curvature at its ends is (3x - x^3)/2, and the one without slope there 3x^2 - 2x^3. Of two points at the same distance, the one farther from zero counts"

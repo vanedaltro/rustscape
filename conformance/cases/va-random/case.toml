@@ -18,6 +18,7 @@ samples = 5
 "high" = "3"
 "mean_fits" = "1"
 "whole" = "1"
+"signs" = "3"
 [reference.origin]
 method = "closed-form"
-derivation = "Each of three numbers is missing among 400 with a probability of (2/3)^400; the mean has a standard deviation of 0.05"
+derivation = "Each of three numbers is missing among 400 with a probability of (2/3)^400; both signs of 32-bit numbers appear just as surely; the mean has a standard deviation of 0.05"

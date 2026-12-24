@@ -12,11 +12,12 @@ module part(p, n);
 endmodule
 module top;
     electrical a, gnd; ground gnd;
-    electrical hint = 2.5;
+    electrical upper = 0.9, lower = -0.9;
     part first(a, joined);
     part second(joined, gnd);
     analog begin
         V(a, gnd) <+ 8;
-        V(hint) <+ 1;
+        I(upper) <+ V(upper) * (V(upper) * V(upper) - 1);
+        I(lower) <+ V(lower) * (V(lower) * V(lower) - 1);
     end
 endmodule

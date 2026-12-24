@@ -3,8 +3,10 @@
 module top;
     (* desc = "result" *) real x;
     analog begin
-        x = 1;
+        x = 1000 * $abstime;
         @(timer(0.25m)) begin $info("all %s", "well"); $warning("careful"); end
-        @(timer(2m)) $finish;
+        @(timer(0.5m)) $finish;
+        @(timer(0.75m)) $info("never");
+        @(final_step) $strobe("ended at %g", 1000 * $abstime);
     end
 endmodule

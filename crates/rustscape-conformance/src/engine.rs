@@ -9,7 +9,7 @@ use std::sync::Arc;
 use rustscape::analysis::{Analysis, Complex, Experiment, noise, small_signal_point, stimulated};
 use rustscape::compiler::{CompiledModel, Options, compile};
 use rustscape::language::model::Project;
-use rustscape::solver::{Sampling, Settings, Simulator, Start};
+use rustscape::solver::{Progress, Sampling, Settings, Simulator, Start};
 use rustscape::verilog::{self, Modules};
 use rustscape::{
     Component, ComponentBuilder, Diagnostic, DomainBuilder, DomainId, Expr, Level, Library, Model,
@@ -234,7 +234,8 @@ fn advance(run: &mut Simulator, start: &Start, with: &Stimulus) -> Result<(), Ve
     let interval = with.stop_time / f64::from(INTERVALS);
     run.record(&[], Sampling::EveryAndEvents(interval))?;
     run.start(start)?;
-    run.advance(with.stop_time)?;
+    // Nobody watches a pause of the model, so the run goes on.
+    while run.advance(with.stop_time)? == Progress::Paused {}
     run.finish()
 }
 
@@ -244,8 +245,14 @@ fn recorded(run: &Simulator, stop_time: f64) -> Result<Trajectories, String> {
     // Rounding can leave the last sample just beyond the end.
     if times.last().is_some_and(|last| *last < stop_time) {
         times.push(run.time());
+        // A run that the model has ended stays as it is.
+        if run.time() < stop_time {
+            times.push(stop_time);
+        }
+        let missing = times.len() - trace.times.len();
         for (name, list) in trace.names.iter().zip(&mut values) {
-            list.push(run.value(name).unwrap_or(f64::NAN));
+            let value = run.value(name).unwrap_or(f64::NAN);
+            list.extend(std::iter::repeat_n(value, missing));
         }
     }
     Trajectories::new(times, trace.names.iter().cloned().zip(values).collect())
