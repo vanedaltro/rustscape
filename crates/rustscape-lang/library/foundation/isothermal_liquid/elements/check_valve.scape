@@ -1,0 +1,37 @@
+component check_valve < foundation.isothermal_liquid.branch
+% Check valve
+% Lets liquid pass from A to B and holds back what would return.
+%
+% Assumptions: the kinetic energy of the jet is lost, and the element holds no
+% liquid. The density is that at the mean pressure. The
+% valve has no mass and follows the pressure at once.
+% Equations: the area grows from area_leak at dp_crack to area_max at dp_open
+% by the polynomial 3*s^2 - 2*s^3; the flow is that of `local_restriction`.
+% Mass: passes on all of it.
+
+  parameters
+    dp_crack = {1e4, 'Pa'};            % Pressure of A above B at which it starts to open
+    dp_open = {5e4, 'Pa'};             % Pressure of A above B at which it is fully open
+    area_max = {1e-4, 'm^2'};          % Area when fully open
+    area_leak = {1e-10, 'm^2'};        % Area of the leak when closed
+    port_area = {1e-3, 'm^2'};         % Area of the flow at the ports
+    Cd = 0.64;                         % Discharge coefficient
+    Re_critical = 150;                 % Reynolds number at which the flow turns laminar
+  end
+
+  intermediates
+    [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p)/2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+    s = nozc(min(max((dp - dp_crack)/(dp_open - dp_crack), 0), 1));
+    area = area_leak + (area_max - area_leak)*s^2*(3 - 2*s);
+  end
+
+  equations
+    assert(dp_crack >= {0, 'Pa'} && dp_crack < dp_open, 'dp_crack must be 0 Pa or greater and below dp_open');
+    assert(area_leak > {0, 'm^2'} && area_leak < area_max, 'area_leak must be above 0 m^2 and below area_max');
+    assert(area_max < port_area, 'area_max must be below port_area');
+    assert(Cd > 0, 'Cd must be greater than 0');
+    assert(Re_critical > 0, 'Re_critical must be greater than 0');
+    mdot == foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
+  end
+end

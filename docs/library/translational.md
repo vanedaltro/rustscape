@@ -135,7 +135,7 @@ Example: [A mass that stands on a spring](#a-mass-that-stands-on-a-spring)
 
 | Port | Kind | Domain or unit |
 |---|---|---|
-| `R` | node | `foundation.translational.translational(gravity = gravity, beta = beta)` |
+| `R` | node | `foundation.translational.translational` |
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|

@@ -1,0 +1,35 @@
+component moisture
+% Moisture and trace gas sensor
+% Shows how much water and trace gas the air at a port contains.
+%
+% Assumptions: nothing flows into the sensor.
+% Equations: RH is the partial pressure of water vapour over that of saturated vapour
+% above liquid water, X the specific humidity, Y the mole fraction of water vapour and W
+% its mass per mass of the other gases. XG and YG are the mass and mole fraction of
+% the trace gas, and D is the mass of droplets per mass of moist air.
+% Mass and energy: exchanges none.
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:left
+  end
+
+  outputs
+    RH = 0.5;   % RH:right
+    X = 0;      % X:right
+    Y = 0;      % Y:right
+    W = 0;      % W:right
+    XG = 0;     % XG:right
+    YG = 0;     % YG:right
+    D = 0;      % D:right
+  end
+
+  equations
+    RH == A.RH;
+    X == A.x_w;
+    Y == A.y_w;
+    W == A.x_w/(1 - A.x_w);
+    XG == A.x_g;
+    YG == A.y_g;
+    D == A.r_d;
+  end
+end

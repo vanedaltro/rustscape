@@ -1,0 +1,39 @@
+component flow
+% Flow sensor
+% Shows the flows from A to B.
+%
+% Assumptions: the sensor causes no loss.
+% Equations: M is the mass flow, V = M / density the volume flow and E the energy
+% flow, which is the enthalpy that the liquid carries plus conducted heat.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+    B = foundation.thermal_liquid.thermal_liquid;   % B:right
+  end
+
+  outputs
+    M = {0, 'kg/s'};    % M:right
+    V = {0, 'm^3/s'};   % V:right
+    E = {0, 'W'};       % E:right
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow from A to B
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};          % Energy flow from A to B
+  end
+
+  branches
+    mdot : A.mdot -> B.mdot;
+    Phi : A.Phi -> B.Phi;
+  end
+
+  equations
+    A.p == B.p;
+    A.T == B.T;
+    M == mdot;
+    V == mdot/foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.rho_TLU, A.T, A.p);
+    E == Phi;
+  end
+end

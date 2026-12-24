@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use rustscape_ir::{Diagnostic, Guest, Interface, Origin, Severity};
 
@@ -99,7 +99,7 @@ pub(super) struct Found {
 /// All files of a project.
 #[derive(Debug, Default)]
 pub(super) struct Index {
-    pub files: Vec<SourceFile>,
+    pub files: Vec<Arc<SourceFile>>,
     /// The front ends for other languages.
     pub guests: Vec<Arc<dyn Guest>>,
     names: BTreeMap<String, Vec<usize>>,
@@ -112,6 +112,16 @@ pub(super) struct Index {
     /// What went wrong while reading.
     pub problems: Vec<Diagnostic>,
 }
+
+/// The files of the built-in library. They never change, so all projects share
+/// what was read once.
+static LIBRARY: LazyLock<Vec<Arc<SourceFile>>> = LazyLock::new(|| {
+    let mut index = Index::default();
+    for (name, text) in foundation::FILES {
+        index.text(name, text, true);
+    }
+    index.files
+});
 
 /// Whether a file is a block diagram or protected, by its ending.
 fn is_foreign(path: &Path) -> bool {
@@ -136,8 +146,10 @@ impl Index {
         for (name, text) in texts {
             index.text(name, text, false);
         }
-        for (name, text) in foundation::FILES {
-            index.text(name, text, true);
+        for file in LIBRARY.iter() {
+            let name: Vec<String> = file.name.split('.').map(str::to_owned).collect();
+            index.namespaces_of(&name);
+            index.push(Arc::clone(file));
         }
         index.namespaces.insert(foundation::ROOT.to_owned());
         for guest in guests {
@@ -165,7 +177,7 @@ impl Index {
             let (ast, name) = (parse.ast(), interface.name.clone());
             self.names.entry(name.clone()).or_default().push(self.files.len());
             let outer = Some(Outer { guest: self.guests.len() - 1, interface });
-            self.files.push(SourceFile { parse, ast, name, path, builtin: false, outer });
+            self.files.push(Arc::new(SourceFile { parse, ast, name, path, builtin: false, outer }));
         }
     }
 
@@ -272,15 +284,13 @@ impl Index {
         self.namespaces_of(name);
         let parse = parse(path, text, profile);
         let ast = parse.ast();
-        self.names.entry(qualified.clone()).or_default().push(self.files.len());
-        self.files.push(SourceFile {
-            parse,
-            ast,
-            name: qualified,
-            path: path.to_owned(),
-            builtin,
-            outer: None,
-        });
+        let path = path.to_owned();
+        self.push(Arc::new(SourceFile { parse, ast, name: qualified, path, builtin, outer: None }));
+    }
+
+    fn push(&mut self, file: Arc<SourceFile>) {
+        self.names.entry(file.name.clone()).or_default().push(self.files.len());
+        self.files.push(file);
     }
 
     /// Remembers a file that cannot be used. Its directories count as

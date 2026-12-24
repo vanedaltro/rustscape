@@ -1,0 +1,20 @@
+component constant_volume_chamber < foundation.gas.volume(space = volume)
+% Constant volume chamber
+% A rigid vessel full of gas, whose wall can take up or give off heat.
+%
+% Assumptions: pressure and temperature are the same everywhere in the chamber; the
+% speed of the gas in it is negligible.
+% Equations: mass = volume * density; energy = mass * h - p * volume; rate of the
+% mass = mass flow at A; rate of the energy = energy flow at A + heat flow at H.
+% Mass: stores volume * density.
+% Energy: stores mass * h - p * volume.
+
+  parameters
+    volume = {1e-3, 'm^3'};           % Volume
+  end
+
+  equations
+    assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
+    T == H.T;
+  end
+end

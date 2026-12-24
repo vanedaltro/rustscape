@@ -74,7 +74,12 @@ fn component(page: &mut String, part: &Part, examples: &[Example]) {
                 MemberClass::Outputs => "output",
                 _ => "node",
             };
-            let of = if port.kind == "any" { "any".to_owned() } else { code(&port.kind) };
+            // What a node gives to its network is in the table of parameters.
+            let of = match port.kind.split_once('(') {
+                Some((domain, _)) if kind == "node" => code(domain),
+                _ if port.kind == "any" => "any".to_owned(),
+                _ => code(&port.kind),
+            };
             let _ = writeln!(page, "| `{}` | {kind} | {of} |", port.name);
         }
     }

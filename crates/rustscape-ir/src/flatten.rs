@@ -8,9 +8,10 @@ use crate::graph::{
 };
 use crate::message::Message;
 use crate::model::{
-    Assertion, Component, Domain, Equation, Event, Initial, Library, Model, OperatorInstance,
-    Parameter, Port, Priority, Query, ReferenceFlow, Variable, VariableKind,
+    Assertion, Component, Domain, Equation, Event, FlowEnd, Initial, Library, Model,
+    OperatorInstance, Parameter, Port, Priority, Query, ReferenceFlow, Variable, VariableKind,
 };
+use crate::network::{NetworkData, Tables};
 
 /// Groups of connected items.
 struct Groups(Vec<usize>);
@@ -52,6 +53,22 @@ struct Slot<'a> {
     origin: &'a Origin,
 }
 
+impl Instance<'_> {
+    /// The name for messages.
+    fn owner(&self) -> String {
+        if self.path.is_empty() { self.component.name.clone() } else { self.path.clone() }
+    }
+}
+
+/// An error about something of a network that two components set.
+fn two_sources((kind, name): (&str, &str), owners: [&str; 2], origins: [&Origin; 2]) -> Diagnostic {
+    let [first, second] = owners;
+    let message = format!("`{first}` and `{second}` both set {kind} `{name}`");
+    Diagnostic::error("conflicting-sources", message)
+        .at(origins[0], format!("set by `{first}`"))
+        .at(origins[1], format!("set by `{second}`"))
+}
+
 fn join_path(path: &str, name: &str) -> String {
     if path.is_empty() { name.to_owned() } else { format!("{path}.{name}") }
 }
@@ -70,6 +87,7 @@ impl Library {
         let mut flat = Flattener::new(self, component);
         flat.connect();
         flat.check_references();
+        flat.check_storage();
         flat.build()
     }
 }
@@ -78,12 +96,14 @@ impl Library {
 enum Place {
     Variable(usize),
     Parameter(usize),
+    Data(usize),
 }
 
-/// The first variable and the first domain parameter of each slot.
+/// The first variable, domain parameter and shared array of each slot.
 struct Firsts {
     across: Vec<usize>,
     parameters: Vec<usize>,
+    data: Vec<usize>,
 }
 
 struct Flattener<'a> {
@@ -94,6 +114,8 @@ struct Flattener<'a> {
     points: Groups,
     errors: Vec<Diagnostic>,
     model: Model,
+    /// The shared arrays of all networks.
+    data: Vec<NetworkData<'a>>,
 }
 
 impl<'a> Flattener<'a> {
@@ -104,6 +126,7 @@ impl<'a> Flattener<'a> {
             slots: Vec::new(),
             points: Groups(Vec::new()),
             errors: Vec::new(),
+            data: Vec::new(),
             model: Model {
                 name: library.component(root).name.clone(),
                 graph: Graph::default(),
@@ -248,25 +271,124 @@ impl<'a> Flattener<'a> {
         for slots in floating.values() {
             let domain = self.slots[slots[0]].domain;
             let Some(advice) = &domain.reference else { continue };
-            let names: Vec<&str> = slots.iter().map(|&s| self.slots[s].name.as_str()).collect();
-            let mut error = Diagnostic::error(
-                "no-reference",
-                format!("this {} network has no reference: {}", domain.name, names.join(", ")),
-            )
-            .help(advice.clone());
-            for &slot in slots {
-                let Slot { name, origin, .. } = &self.slots[slot];
-                error = error.at(origin, format!("node `{name}`"));
-            }
+            let error = self.incomplete("reference", advice, slots, |text| {
+                Diagnostic::error("no-reference", text)
+            });
             self.errors.push(error);
         }
     }
 
+    /// An error about a network that lacks something.
+    fn incomplete(
+        &self,
+        what: &str,
+        advice: &str,
+        slots: &[usize],
+        error: fn(String) -> Diagnostic,
+    ) -> Diagnostic {
+        let domain = &self.slots[slots[0]].domain.name;
+        let names: Vec<&str> = slots.iter().map(|&s| self.slots[s].name.as_str()).collect();
+        let message = format!("this {domain} network has no {what}: {}", names.join(", "));
+        slots
+            .iter()
+            .map(|slot| &self.slots[*slot])
+            .fold(error(message).help(advice), |error, Slot { name, origin, .. }| {
+                error.at(origin, format!("node `{name}`"))
+            })
+    }
+
+    /// Finds networks in which nothing can store what flows.
+    fn check_storage(&mut self) {
+        let mut networks = Groups(self.points.0.clone());
+        let mut stored: Vec<usize> = self.grounded_points().into_keys().collect();
+        for (index, instance) in self.instances.iter().enumerate() {
+            for branch in &instance.component.branches {
+                // Only branches of the flow that is stored count.
+                let end = |end: Option<FlowEnd>| {
+                    let end = end?;
+                    let slot = self.slot(index, end.node);
+                    let storage = self.slots[slot].domain.storage.as_ref()?;
+                    (storage.through == end.through).then_some(slot)
+                };
+                match (end(branch.from), end(branch.to)) {
+                    (Some(from), Some(to)) => networks.join(from, to),
+                    (Some(at), None) | (None, Some(at)) => stored.push(at),
+                    (None, None) => {}
+                }
+            }
+        }
+        let stored: BTreeSet<usize> = stored.into_iter().map(|slot| networks.find(slot)).collect();
+        let mut without: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for slot in 0..self.slots.len() {
+            let network = networks.find(slot);
+            if self.slots[slot].domain.storage.is_some() && !stored.contains(&network) {
+                without.entry(network).or_default().push(slot);
+            }
+        }
+        for slots in without.values() {
+            let Some(storage) = &self.slots[slots[0]].domain.storage else { continue };
+            let error = self.incomplete("volume", &storage.advice, slots, |text| {
+                Diagnostic::error("no-volume", text)
+            });
+            self.errors.push(error);
+        }
+    }
+
+    /// Creates the arrays of each network with their defaults. Returns, for
+    /// each slot, the first of its arrays.
+    fn network_data(&mut self, networks: &[usize]) -> Vec<usize> {
+        let mut first = vec![0; self.slots.len()];
+        for slot in 0..self.slots.len() {
+            let network = networks[slot];
+            if network < slot {
+                first[slot] = first[network];
+                continue;
+            }
+            first[slot] = self.data.len();
+            let Slot { name, domain, .. } = &self.slots[slot];
+            self.data.extend(domain.data.iter().map(|data| NetworkData {
+                name: format!("{name}.{}", data.name),
+                declared: data,
+                value: &data.default,
+                origin: &domain.origin,
+                source: None,
+            }));
+        }
+        first
+    }
+
+    /// Applies the arrays that components give to their networks.
+    fn set_network_data(&mut self, first: &[usize]) {
+        for (index, instance) in self.instances.iter().enumerate() {
+            for source in &instance.component.data_sources {
+                let target = first[self.slot(index, source.node)] + source.data as usize;
+                let owner = instance.owner();
+                let data = &mut self.data[target];
+                if let Some(first) = &data.source {
+                    let set = ("domain data", data.name.as_str());
+                    let origins = [data.origin, &source.origin];
+                    self.errors.push(two_sources(set, [first, &owner], origins));
+                    continue;
+                }
+                data.value = &source.value;
+                data.origin = &source.origin;
+                data.source = Some(owner);
+            }
+        }
+    }
+
     fn build(mut self) -> Result<Model, Vec<Diagnostic>> {
-        let first =
-            Firsts { across: self.across_variables(), parameters: self.domain_parameters() };
-        let maps: Vec<Vec<ExprId>> =
-            (0..self.instances.len()).map(|index| self.import(index, &first)).collect();
+        let across = self.across_variables();
+        let networks = self.networks();
+        let parameters = self.domain_parameters(&networks);
+        let data = self.network_data(&networks);
+        let first = Firsts { across, parameters, data };
+        self.set_network_data(&first.data);
+        let mut tables = Tables::default();
+        let maps: Vec<Vec<ExprId>> = (0..self.instances.len())
+            .map(|index| self.import(index, &first, &mut tables))
+            .collect();
+        self.errors.append(&mut tables.errors);
         self.set_parameters(&maps);
         self.set_domain_parameters(&maps, &first.parameters);
         for (index, map) in maps.iter().enumerate() {
@@ -309,9 +431,9 @@ impl<'a> Flattener<'a> {
         first
     }
 
-    /// Creates one set of domain parameters for each network. Returns, for
-    /// each slot, the first of its parameters.
-    fn domain_parameters(&mut self) -> Vec<usize> {
+    /// The slots that share the parameters of their domain. The result is the
+    /// first slot of the network of each.
+    fn networks(&self) -> Vec<usize> {
         let mut networks = Groups(self.points.0.clone());
         for instance in &self.instances {
             let component = instance.component;
@@ -332,9 +454,15 @@ impl<'a> Flattener<'a> {
                 }
             }
         }
+        (0..self.slots.len()).map(|slot| networks.find(slot)).collect()
+    }
+
+    /// Creates one set of domain parameters for each network. Returns, for
+    /// each slot, the first of its parameters.
+    fn domain_parameters(&mut self, networks: &[usize]) -> Vec<usize> {
         let mut first = vec![0; self.slots.len()];
         for slot in 0..self.slots.len() {
-            let network = networks.find(slot);
+            let network = networks[slot];
             if network < slot {
                 first[slot] = first[network];
                 continue;
@@ -365,6 +493,7 @@ impl<'a> Flattener<'a> {
             Op::DomainParameter(at, i) => {
                 Place::Parameter(first.parameters[self.slot(index, *at)] + *i as usize)
             }
+            Op::DomainData(at, i) => Place::Data(first.data[self.slot(index, *at)] + *i as usize),
             Op::Member(child, inner) => {
                 return self.place(instance.children[child.index()], inner, first);
             }
@@ -373,13 +502,30 @@ impl<'a> Flattener<'a> {
     }
 
     /// Copies the expressions of an instance, replacing local names.
-    fn import(&mut self, index: usize, first: &Firsts) -> Vec<ExprId> {
+    fn import(&mut self, index: usize, first: &Firsts, tables: &mut Tables) -> Vec<ExprId> {
         let mut graph = std::mem::take(&mut self.model.graph);
         let variables = &self.model.variables;
-        let map = graph.import(&self.instances[index].component.graph, |graph, op| {
+        let source = &self.instances[index].component.graph;
+        // The numbers themselves are needed only outside tables.
+        let direct = crate::network::used_outside_tables(source);
+        let map = graph.import(source, |graph, op, done| {
+            if let Op::NetworkLookup(interpolation, extrapolation, data, point) = op {
+                let place = |id: &ExprId| match self.place(index, source.op(*id), first)? {
+                    Place::Data(id) => Some(id),
+                    _ => None,
+                };
+                let data = data.iter().map(place).collect::<Option<Vec<usize>>>()?;
+                let point = point.iter().map(|id| done[id.index()]).collect();
+                let methods = (*interpolation, *extrapolation);
+                return Some(tables.look_up(graph, &self.data, data, methods, point));
+            }
             Some(match self.place(index, op, first)? {
                 Place::Variable(id) => graph.variable(VariableId::new(id), variables[id].shape),
                 Place::Parameter(id) => graph.parameter(ParameterId::new(id)),
+                Place::Data(id) if direct.contains_key(op) => {
+                    tables.elements(graph, &self.data[id], direct[op])
+                }
+                Place::Data(_) => graph.constant(0.0),
             })
         });
         self.model.graph = graph;
@@ -487,24 +633,12 @@ impl<'a> Flattener<'a> {
             for source in &instance.component.parameter_sources {
                 let target =
                     domain_parameters[self.slot(index, source.node)] + source.parameter as usize;
-                let owner = if instance.path.is_empty() {
-                    instance.component.name.clone()
-                } else {
-                    instance.path.clone()
-                };
+                let owner = instance.owner();
                 let parameter = &mut self.model.parameters[target];
                 if let Some((first, origin)) = sources.get(&target) {
-                    self.errors.push(
-                        Diagnostic::error(
-                            "conflicting-sources",
-                            format!(
-                                "`{first}` and `{owner}` both set domain parameter `{}`",
-                                parameter.name
-                            ),
-                        )
-                        .at(origin, format!("set by `{first}`"))
-                        .at(&source.origin, format!("set by `{owner}`")),
-                    );
+                    let set = ("domain parameter", parameter.name.as_str());
+                    let origins = [*origin, &source.origin];
+                    self.errors.push(two_sources(set, [first, &owner], origins));
                     continue;
                 }
                 parameter.value = Some(maps[index][source.value.index()]);
@@ -619,7 +753,7 @@ impl<'a> Flattener<'a> {
                 continue;
             }
             let variables = &self.model.variables;
-            let map = self.model.graph.import(&domain.graph, |graph, op| match op {
+            let map = self.model.graph.import(&domain.graph, |graph, op, _| match op {
                 Op::Variable(id) => {
                     let id = first.across[point] + id.index();
                     Some(graph.variable(VariableId::new(id), variables[id].shape))

@@ -1,0 +1,40 @@
+component (Hidden = true) machine < foundation.two_phase_fluid.ports
+% Two-phase fluid machine
+% Base for machines with a shaft. A component that extends this one gives the mass flow
+% and the torque. The work of the shaft goes into the fluid that leaves.
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;   % R:top
+    C = foundation.mechanical.rotational.rotational;   % C:bottom
+  end
+
+  parameters
+    w_slow = {0.1, 'rad/s'};   % Speed below which the flow passes smoothly through zero
+  end
+
+  variables
+    w = {value = {0, 'rad/s'}, nominal = {100, 'rad/s'}};     % Speed of R relative to C
+    t = {value = {0, 'N*m'}, nominal = {1, 'N*m'}};           % Torque from R to C
+    work = {value = {0, 'W'}, nominal = {1e3, 'W'}};          % Power given to the fluid
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};           % Energy flow into A
+  end
+
+  branches
+    t : R.t -> C.t;
+    Phi : A.Phi -> B.Phi;
+    work : * -> B.Phi;
+  end
+
+  intermediates
+    % The share of the fluid that enters at B: 0 or 1 for a large flow
+    returning = (1 - mdot/sqrt(mdot^2 + 4*exchange^2))/2;
+  end
+
+  equations
+    assert(w_slow > {0, 'rad/s'}, 'w_slow must be greater than 0 rad/s');
+    w == R.w - C.w;
+    work == t*w;
+    % The work joins the fluid on its way out, wherever that is.
+    Phi == foundation.fluid.upwind(mdot, h_A, h_B, exchange) - returning*work;
+  end
+end

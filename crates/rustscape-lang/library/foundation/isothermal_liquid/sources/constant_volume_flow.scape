@@ -1,0 +1,21 @@
+component constant_volume_flow < foundation.isothermal_liquid.branch
+% Constant volume flow source
+% Moves a fixed volume flow from A to B.
+%
+% Assumptions: the source is strong enough for any load and holds no liquid.
+% Equations: mdot = density * q0, with the density at the mean pressure.
+% Mass: passes on all of it.
+
+  parameters
+    q0 = {1e-4, 'm^3/s'};   % Volume flow from A to B
+  end
+
+  intermediates
+    [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p)/2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+  end
+
+  equations
+    mdot == rho*q0;
+  end
+end

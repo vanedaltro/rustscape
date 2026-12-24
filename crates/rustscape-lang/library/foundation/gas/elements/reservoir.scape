@@ -1,0 +1,36 @@
+component reservoir
+% Reservoir
+% A supply so large that its pressure and temperature stay the same, such as the
+% atmosphere.
+%
+% Assumptions: any amount of gas can enter or leave.
+% Equations: p = p0 and T = T0.
+% Mass: supplies or takes whatever flows.
+% Energy: supplies or takes whatever flows.
+
+  nodes
+    A = foundation.gas.gas;   % A:left
+  end
+
+  parameters
+    p0 = {101325, 'Pa'};   % Absolute pressure
+    T0 = {293.15, 'K'};    % Temperature
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow into the reservoir
+    Phi = {value = {0, 'W'}, nominal = {300, 'W'}};           % Energy flow into the reservoir
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+  end
+
+  equations
+    assert(p0 > {0, 'Pa'}, 'p0 must be greater than 0 Pa');
+    assert(T0 > {0, 'K'}, 'T0 must be greater than 0 K');
+    A.p == p0;
+    A.T == T0;
+  end
+end

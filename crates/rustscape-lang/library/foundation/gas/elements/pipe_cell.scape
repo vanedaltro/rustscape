@@ -1,0 +1,31 @@
+component (Hidden = true) pipe_cell < foundation.gas.volume(space = volume, ...
+    mdot.nominal = typical, Phi.nominal = typical*{3e5, 'J/kg'})
+% Gas in a piece of pipe
+% Used by `foundation.gas.elements.pipe`. The inputs are the flows on both sides.
+
+  parameters
+    volume = {1e-4, 'm^3'};            % Volume
+    wall_area = {0.03, 'm^2'};         % Area that exchanges heat
+    area = {1e-4, 'm^2'};              % Area of the flow
+    diameter = {0.01, 'm'};            % Hydraulic diameter
+    roughness = {15e-6, 'm'};          % Height of the roughness
+    Nu_laminar = 3.66;                 % Nusselt number in laminar flow
+    Re_laminar = 2000;                 % Largest Reynolds number of laminar flow
+    Re_turbulent = 4000;               % Smallest Reynolds number of turbulent flow
+    typical = {1e-3, 'kg/s'};          % Typical mass flow
+  end
+
+  inputs
+    MA = {0, 'kg/s'};   % MA:left
+    MB = {0, 'kg/s'};   % MB:right
+  end
+
+  intermediates
+    coefficient = foundation.fluid.wall_heat_transfer((MA + MB)/2, A.mu, A.k, A.cp, area, diameter, ...
+        roughness, Nu_laminar, Re_laminar, Re_turbulent);
+  end
+
+  equations
+    Q == coefficient*wall_area*(H.T - T);
+  end
+end

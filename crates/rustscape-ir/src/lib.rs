@@ -23,6 +23,7 @@ mod lower;
 mod message;
 mod model;
 mod moment;
+mod network;
 mod noise;
 mod special;
 mod table;
@@ -34,7 +35,7 @@ pub use diagnostic::{Diagnostic, HostError, HostFailure, Origin, Severity};
 pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};
 pub use draw::{Draw, Law};
 pub use evaluate::{Environment, Number, compare};
-pub use expr::{Expr, ExprKind};
+pub use expr::{Expr, ExprKind, NetworkLookup};
 pub use filter::Polynomial;
 pub use foreign::{
     Assignment, Constant, ConstantKind, ForeignParameter, ForeignPort, Guest, Host, Interface,
@@ -46,10 +47,11 @@ pub use graph::{
 };
 pub use message::{Fill, Format, Level, Message, Notation, Part};
 pub use model::{
-    Action, Assertion, Branch, Child, Component, Connection, Crossing, Direction, Domain,
-    DomainParameter, DomainVariable, Equation, Event, FlowEnd, HostFunction, Initial, Library,
-    Model, Node, Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority, Query,
-    ReferenceFlow, Stop, Target, Trigger, Variable, VariableKind,
+    Action, Assertion, Branch, Child, Component, Connection, Crossing, DataSource, Direction,
+    Domain, DomainData, DomainParameter, DomainVariable, Equation, Event, FlowEnd, HostFunction,
+    Initial, Library, Model, Node, NumberArray, Operator, OperatorInstance, Parameter,
+    ParameterSource, Port, Priority, Query, ReferenceFlow, Stop, Storage, Target, Trigger,
+    Variable, VariableKind,
 };
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{

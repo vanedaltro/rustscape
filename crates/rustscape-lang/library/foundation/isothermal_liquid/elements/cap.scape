@@ -1,0 +1,12 @@
+component cap
+% Cap
+% Closes a port. Nothing flows through it.
+%
+% Assumptions: tight.
+% Equations: the mass flow is zero, as at every port without connection.
+% Mass: none passes through it.
+
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid;   % A:left
+  end
+end

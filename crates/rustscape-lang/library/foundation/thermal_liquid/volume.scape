@@ -1,0 +1,56 @@
+component (Hidden = true) volume
+% Thermal liquid volume
+% Base for elements that store liquid. An element that extends this one gives the
+% intermediates `space`, the volume, and `growth`, its rate, and an equation for the
+% heat flow.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+    H = foundation.thermal.thermal;                 % H:top
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
+    T = {value = {293.15, 'K'}, priority = priority.high, nominal = {300, 'K'}};     % Temperature
+    % Net flows are small differences of large ones. With a smaller typical size,
+    % their last digits would decide the length of the steps.
+    mdot = {value = {0, 'kg/s'}, nominal = {10, 'kg/s'}};     % Mass flow into the volume
+    Phi = {value = {0, 'W'}, nominal = {1e6, 'W'}};           % Energy flow into the volume
+    Q = {value = {0, 'W'}, nominal = {1e3, 'W'}};             % Heat flow into the liquid
+    mass = {1, 'kg'};                                         % Mass of the liquid
+    energy = {value = {0, 'J'}, nominal = {1e5, 'J'}};        % Internal energy of the liquid
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+    Q : H.Q -> *;
+  end
+
+  intermediates
+    space = {1e-3, 'm^3'};
+    growth = {0, 'm^3/s'};
+    rho = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.rho_TLU, T, p);
+    u = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.u_TLU, T, p);
+    p_vapor = tablelookup(A.T_TLU, A.p_vapor_TLU, T, interpolation = smooth, extrapolation = nearest);
+  end
+
+  equations
+    assert(space > {0, 'm^3'}, 'the volume of the liquid must stay above 0 m^3');
+    assert(p >= p_vapor || A.properties_range_check ~= 1, ...
+        'the pressure is below that at which the liquid boils');
+    assert(p >= p_vapor || A.properties_range_check ~= 2, ...
+        'the pressure is below that at which the liquid boils', Action = simscape.enum.assert.action.warn);
+    p == A.p;
+    T == A.T;
+    mass == space*rho;
+    energy == mass*u;
+    let
+      rho_rate = foundation.thermal_liquid.rate(A.T_TLU, A.p_TLU, A.rho_TLU, T, p, der(T), der(p));
+      u_rate = foundation.thermal_liquid.rate(A.T_TLU, A.p_TLU, A.u_TLU, T, p, der(T), der(p));
+    in
+      mdot == space*rho_rate + rho*growth;
+      Phi + Q == mdot*u + mass*u_rate + p*growth;
+    end
+  end
+end

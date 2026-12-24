@@ -1,0 +1,7 @@
+function v = upstream(mdot, v_A, v_B, slow)
+% Specific volume on the side that a flow comes from
+% The change from one side to the other takes place around the flow `slow`.
+  definitions
+    v = (v_A + v_B)/2 + mdot/sqrt(mdot^2 + slow^2)*(v_A - v_B)/2;
+  end
+end

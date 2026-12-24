@@ -1,0 +1,23 @@
+component pump < foundation.two_phase_fluid.machine
+% Pump
+% A machine such as a gear pump that moves the same volume with each turn, forwards or
+% backwards. A flow that is driven through it turns the shaft.
+%
+% Assumptions: the pump does not leak, has no friction and stores no fluid; the density
+% does not change inside, so it is meant for liquid.
+% Equations: mdot = displacement * w / v with the specific volume v on the side that the
+% fluid comes from; torque = displacement * (p_B - p_A); the energy flow out of B is
+% that into A plus torque * w.
+% Mass: passes on all of it.
+% Energy: passes on all of it, and adds the work of the shaft.
+
+  parameters
+    displacement = {1e-6, 'm^3/rad'};   % Volume moved for each radian
+  end
+
+  equations
+    assert(displacement > {0, 'm^3/rad'}, 'displacement must be greater than 0 m^3/rad');
+    mdot == displacement*w/foundation.two_phase_fluid.upstream(w, v_A, v_B, w_slow);
+    t == -displacement*dp;
+  end
+end

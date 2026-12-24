@@ -170,20 +170,47 @@ impl Base {
         Ok(())
     }
 
-    /// Describes an assertion that no run can satisfy.
-    fn impossible(&self, assertion: &Assertion) -> Diagnostic {
+    /// The parts of a condition that fail for every run. A condition on all
+    /// elements of an array has one part for each, and most of them can hold.
+    fn failed_parts(
+        &mut self,
+        condition: ExprId,
+        parameters: &[ExprId],
+    ) -> Result<Vec<ExprId>, Vec<Diagnostic>> {
+        let (mut open, mut failed) = (vec![condition], Vec::new());
+        while let Some(part) = open.pop() {
+            if let Op::Binary(BinaryOp::And, left, right) = *self.model.graph.op(part) {
+                let sides = self.import(&[right, left], parameters)?;
+                let known = [right, left].into_iter().zip(sides);
+                let fails = known.filter(|(_, side)| self.graph.as_constant(*side) == Some(0.0));
+                open.extend(fails.map(|(part, _)| part));
+            } else {
+                failed.push(part);
+            }
+        }
+        Ok(failed)
+    }
+
+    /// Describes an assertion that no run can satisfy, by its parts that fail.
+    fn impossible(&self, assertion: &Assertion, parts: &[ExprId]) -> Diagnostic {
         let text = match assertion.message.as_str() {
             "" => "assertion violated".to_owned(),
             message => format!("assertion violated: {message}"),
         };
         let name = &self.model.name;
         let owner = if assertion.owner.is_empty() { name } else { &assertion.owner };
-        let condition = self.model.expression_text(assertion.condition);
-        let place = condition.map_or_else(
+        // The first ones are enough to find the mistake.
+        let shown: Option<Vec<String>> =
+            parts.iter().take(3).map(|part| self.model.expression_text(*part)).collect();
+        let place = shown.filter(|shown| !shown.is_empty()).map_or_else(
             || format!("in `{owner}`"),
-            |condition| format!("`{owner}` requires {condition}"),
+            |shown| format!("`{owner}` requires {}", shown.join(" and ")),
         );
-        Diagnostic::error("assertion", text).at(&assertion.origin, place)
+        let message = Diagnostic::error("assertion", text).at(&assertion.origin, place);
+        match parts.len().saturating_sub(3) {
+            0 => message,
+            more => message.help(format!("{more} more parts of the condition fail")),
+        }
     }
 
     /// Prepares assertions and the limits of tables. Assertions about
@@ -197,7 +224,8 @@ impl Base {
             let stage = if assertion.only_at_start { Stage::Start } else { Stage::Always };
             let condition = self.import(&[assertion.condition], parameters)?[0];
             if assertion.action == Action::Error && self.graph.as_constant(condition) == Some(0.0) {
-                errors.push(self.impossible(&assertion));
+                let parts = self.failed_parts(assertion.condition, parameters)?;
+                errors.push(self.impossible(&assertion, &parts));
             }
             self.add_check(condition, stage, Subject::Assertion(index));
         }

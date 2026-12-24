@@ -1,0 +1,10 @@
+function [log_ws, s_a, s_w, s_g] = reduced_species()
+% Logarithm of the saturation pressure in Pa, and entropies, that belong to `species`
+  definitions
+    [T, h_a, cp_a, mu_a, k_a, h_w, cp_w, mu_w, k_w, h_g, cp_g, mu_g, k_g, p_ws, h_d] = foundation.moist_air.species();
+    log_ws = log(p_ws/{1, 'Pa'});
+    s_a = foundation.gas.table_entropy(T, h_a);
+    s_w = foundation.gas.table_entropy(T, h_w);
+    s_g = foundation.gas.table_entropy(T, h_g);
+  end
+end

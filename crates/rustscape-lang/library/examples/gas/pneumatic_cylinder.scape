@@ -1,0 +1,47 @@
+import foundation.gas.elements.*;
+
+component pneumatic_cylinder
+% A cylinder with air on both sides that moves a load out and back
+% Four openings of a directional valve connect a supply of 7 bar and the room to a
+% cylinder of 32 mm that moves 5 kg against 100 N and a brake. The valve pushes the rod
+% out at first and pulls it back from 0.5 s on. The walls keep the air at 20 degC, so
+% p * V = m * R * T gives the pressures. The results, on the way back, come from another
+% program that integrates the flows through the openings and the motion.
+%
+% Run: 0.6 s
+% Expect: rod.x = 0.0629 m
+% Expect: rod.v = -0.691 m/s
+  components
+    supply = reservoir(p0 = {7, 'bar'});
+    room = reservoir;
+    out = foundation.signal.sources.time_table(t_table = {[0, 0.01, 0.5, 0.51, 9], 's'}, ...
+        y_table = {[0, 5, 5, 0, 0], 'mm^2'});
+    back = foundation.signal.sources.time_table(t_table = {[0, 0.5, 0.51, 9], 's'}, ...
+        y_table = {[0, 0, 5, 5], 'mm^2'});
+    supply_to_a = variable_local_restriction;
+    b_to_room = variable_local_restriction;
+    supply_to_b = variable_local_restriction;
+    a_to_room = variable_local_restriction;
+    cylinder = double_acting_cylinder(area_A = {8.04, 'cm^2'}, area_B = {6.91, 'cm^2'}, ...
+        stroke = {0.1, 'm'});
+    walls = foundation.thermal.sources.constant_temperature(T0 = {20, 'degC'});
+    zero = foundation.thermal.elements.reference;
+    load = foundation.mechanical.translational.mass(mass = {5, 'kg'});
+    weight = foundation.mechanical.sources.constant_force(f0 = {-100, 'N'});
+    brake = foundation.mechanical.translational.damper(D = {200, 'N*s/m'});
+    rod = foundation.mechanical.sensors.translational_motion;
+    frame = foundation.mechanical.translational.reference;
+  end
+  connections
+    connect(supply.A, supply_to_a.A, supply_to_b.A);
+    connect(room.A, a_to_room.B, b_to_room.B);
+    connect(supply_to_a.B, cylinder.A, a_to_room.A);
+    connect(supply_to_b.B, cylinder.B, b_to_room.A);
+    connect(out.y, supply_to_a.S, b_to_room.S);
+    connect(back.y, supply_to_b.S, a_to_room.S);
+    connect(zero.H, walls.A);
+    connect(walls.B, cylinder.HA, cylinder.HB);
+    connect(cylinder.R, load.M, weight.R, brake.R, rod.R);
+    connect(cylinder.C, weight.C, brake.C, rod.C, frame.V);
+  end
+end

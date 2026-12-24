@@ -1,0 +1,31 @@
+import foundation.isothermal_liquid.elements.*;
+
+component water_through_valves
+% Water that leaves a vessel at 6 bar in four ways
+% A hole of 10 mm^2, a throttle that is opened to 25 mm^2, a check valve that is
+% fully open, and a relief valve that has opened by less than a half. Each flow is
+% 0.64 * area * sqrt(2 * density * pressure difference), apart from a small effect
+% of the speed in the pipe.
+%
+% Run: 1 s
+% Expect: hole.mdot = 0.20196 kg/s
+% Expect: throttle.mdot = 0.50503 kg/s
+% Expect: check.mdot = 2.0297 kg/s
+% Expect: relief.mdot = 0.9909 kg/s
+  components
+    level = foundation.signal.sources.constant(c = {6, 'bar'});
+    opening = foundation.signal.sources.constant(c = {25, 'mm^2'});
+    supply = controlled_reservoir;
+    drain = reservoir;
+    hole = local_restriction;
+    throttle = variable_local_restriction(area_max = {1, 'cm^2'});
+    check = check_valve;
+    relief = pressure_relief_valve(dp_set = {4, 'bar'}, dp_range = {2, 'bar'});
+  end
+  connections
+    connect(level.y, supply.P);
+    connect(opening.y, throttle.S);
+    connect(supply.A, hole.A, throttle.A, check.A, relief.A);
+    connect(drain.A, hole.B, throttle.B, check.B, relief.B);
+  end
+end

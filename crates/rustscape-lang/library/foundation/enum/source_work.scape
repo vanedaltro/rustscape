@@ -1,0 +1,5 @@
+enumeration source_work
+% What a source of flow or pressure does to the energy of the gas
+  none = 0         % The gas keeps its enthalpy, as if a cooler followed
+  isentropic = 1   % The gas gets the work of an ideal compressor
+end

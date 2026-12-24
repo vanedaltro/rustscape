@@ -1,0 +1,31 @@
+component controlled_reservoir
+% Controlled reservoir
+% A supply of any size whose pressure follows a signal.
+%
+% Assumptions: any amount of liquid can enter or leave.
+% Equations: p = P.
+% Mass: supplies or takes whatever flows.
+
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid;   % A:left
+  end
+
+  inputs
+    P = {101325, 'Pa'};   % P:left
+  end
+
+  variables
+    % As in a volume, a net flow can be a small difference of large ones, whose last
+    % digits must not decide the length of the steps.
+    mdot = {value = {0, 'kg/s'}, nominal = {10, 'kg/s'}};    % Mass flow into the reservoir
+  end
+
+  branches
+    mdot : A.mdot -> *;
+  end
+
+  equations
+    assert(P > {0, 'Pa'}, 'the signal P must stay above 0 Pa');
+    A.p == P;
+  end
+end

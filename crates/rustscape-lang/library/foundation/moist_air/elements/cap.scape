@@ -1,0 +1,13 @@
+component cap
+% Cap
+% Closes a port. Nothing flows through it.
+%
+% Assumptions: tight, and a perfect insulator.
+% Equations: all flows are zero, as at every port without connection.
+% Mass: none passes through it.
+% Energy: none passes through it.
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:left
+  end
+end

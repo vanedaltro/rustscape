@@ -16,7 +16,7 @@
 //! port carries it on.
 
 mod audit;
-mod ports;
+pub(crate) mod ports;
 mod report;
 mod split;
 
@@ -60,17 +60,31 @@ enum Slot {
 /// Number of slots. After those of all components follows the mark of the meter.
 const SLOTS: usize = 8;
 
-type Function = Arc<dyn Fn(&[f64]) -> f64 + Send + Sync>;
+pub(crate) type Function = Arc<dyn Fn(&[f64]) -> f64 + Send + Sync>;
 
 /// A function of some variables that a user declared.
 #[derive(Clone)]
-struct Rule {
+pub(crate) struct Rule {
     symbols: Vec<usize>,
     function: Function,
 }
 
 impl Rule {
-    fn evaluate(&self, sample: &Sample) -> f64 {
+    /// Looks up the variables by name.
+    pub(crate) fn new(
+        names: &BTreeMap<String, usize>,
+        variables: &[&str],
+        function: Function,
+    ) -> Result<Self, Diagnostic> {
+        let find = |name: &&str| {
+            let known = names.keys().map(String::as_str);
+            names.get(*name).copied().ok_or_else(|| unknown("there is no variable", name, known))
+        };
+        let symbols = variables.iter().map(find).collect::<Result<_, _>>()?;
+        Ok(Self { symbols, function })
+    }
+
+    pub(crate) fn evaluate(&self, sample: &Sample) -> f64 {
         let values: Vec<f64> = self.symbols.iter().map(|k| sample.values[*k]).collect();
         (self.function)(&values)
     }
@@ -106,7 +120,7 @@ pub struct EnergyMeter {
 }
 
 /// A number that no other meter has.
-fn new_mark() -> f64 {
+pub(crate) fn new_mark() -> f64 {
     static COUNT: AtomicU32 = AtomicU32::new(1);
     f64::from(COUNT.fetch_add(1, Ordering::Relaxed))
 }
@@ -187,7 +201,7 @@ impl EnergyMeter {
         variables: &[&str],
         energy: impl Fn(&[f64]) -> f64 + Send + Sync + 'static,
     ) -> Result<(), Diagnostic> {
-        let rule = self.rule(variables, Arc::new(energy))?;
+        let rule = Rule::new(&self.names, variables, Arc::new(energy))?;
         self.part(component)?.stored = Some(rule);
         self.mark = new_mark();
         Ok(())
@@ -207,22 +221,10 @@ impl EnergyMeter {
         variables: &[&str],
         power: impl Fn(&[f64]) -> f64 + Send + Sync + 'static,
     ) -> Result<(), Diagnostic> {
-        let rule = self.rule(variables, Arc::new(power))?;
+        let rule = Rule::new(&self.names, variables, Arc::new(power))?;
         self.part(component)?.lost = Some(rule);
         self.mark = new_mark();
         Ok(())
-    }
-
-    fn rule(&self, variables: &[&str], function: Function) -> Result<Rule, Diagnostic> {
-        let find = |name: &&str| {
-            let known = self.names.keys().map(String::as_str);
-            self.names
-                .get(*name)
-                .copied()
-                .ok_or_else(|| unknown("there is no variable", name, known))
-        };
-        let symbols = variables.iter().map(find).collect::<Result<_, _>>()?;
-        Ok(Rule { symbols, function })
     }
 
     /// Finds a component; the outermost goes by the name of the model.

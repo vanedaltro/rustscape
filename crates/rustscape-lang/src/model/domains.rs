@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rustscape_ir::{Domain, DomainBuilder, Expr, Shape};
+use rustscape_ir::{Domain, DomainBuilder, Expr, ExprKind, NodeId, NodeRef, NumberArray, Shape};
 
 use super::attributes::Place;
 use super::elaborate::{Declaration, Elaborator, State};
@@ -12,6 +12,7 @@ use super::foundation;
 use super::plan::{Variable, VariableClass};
 use super::report::{Outcome, Reported};
 use super::scope::{Binding, CompiledDomain, DomainMember, NodeValue, element_names};
+use super::tables::elements_of;
 use super::term::{Run, Term, Varies};
 use crate::syntax::Span;
 use crate::syntax::ast::{Definition, MemberClass, Section};
@@ -116,10 +117,39 @@ impl<'p> Elaborator<'_, 'p> {
                     let label = "depends on something else";
                     return Err(self.fail("not-fixed", span, message, label));
                 }
+                if let Some(shared) = self.shared_array(id, &declaration, &term, span) {
+                    return Ok(Binding::Value(shared));
+                }
                 self.parameter(id, &declaration).map(Binding::Value)
             }
             _ => self.domain_variable(id, &declaration, attributes.balancing).map(Binding::Value),
         }
+    }
+
+    /// An array of numbers among the parameters of a domain. It is no list of
+    /// single parameters, so that tables can be made from it.
+    fn shared_array(
+        &mut self,
+        id: usize,
+        declaration: &Declaration<'p>,
+        term: &Term,
+        span: Span,
+    ) -> Option<Term> {
+        let quantity = term.known.as_ref().filter(|value| value.len() != 1)?.as_quantity()?;
+        let unit = quantity.measure.unit().clone();
+        let value = NumberArray {
+            dims: quantity.values.dims().to_vec(),
+            data: quantity.to_si().into_items(),
+        };
+        let name = self.entries[id].name.to_owned();
+        let index = u32::try_from(self.plan.shared.len()).unwrap_or(u32::MAX);
+        let whole =
+            ExprKind::DomainData(NodeRef { node: NodeId::from_index(0), member: None }, index);
+        let whole = Expr::new(whole, self.origin(span));
+        let items = elements_of(&whole, &value.dims);
+        let run = Run { items, unit: Some(unit.clone()) };
+        self.plan.shared.push((name, unit, value, self.origin(declaration.span)));
+        Some(Term::running(run, Varies::Never))
     }
 
     fn domain_variable(
@@ -208,6 +238,10 @@ impl<'p> Elaborator<'_, 'p> {
             let value = parameter.unit.from_si(si(&parameter.default), absolute());
             builder.parameter(&parameter.name, value, &parameter.unit.to_string())?;
         }
+        for (name, unit, value, origin) in &self.plan.shared {
+            builder.locate(origin);
+            builder.data(name, value.clone(), &unit.to_string())?;
+        }
         for variable in &self.plan.variables {
             builder.locate(&variable.origin);
             let unit = &variable.unit;
@@ -227,6 +261,9 @@ impl<'p> Elaborator<'_, 'p> {
             for name in element_names(entry.name, run.items.dims()) {
                 builder.through(&name, &unit, Shape::SCALAR)?;
             }
+        }
+        if let Some((through, advice)) = foundation::storage_advice(name) {
+            builder.require_storage(through, advice)?;
         }
         for equation in &self.plan.equations {
             builder.equation(&equation.left, &equation.right)?;

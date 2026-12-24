@@ -1,0 +1,13 @@
+function [Z_pT, sigma_pT, kappa_pT] = reduced_tables(p_TLU, T_TLU, R_gas, rho_pT, s_pT, a_pT)
+% Tables of a real gas in the form that the domain uses
+% The compressibility factor, the entropy without the part of the pressure in an
+% ideal gas, and the isentropic exponent a^2 * rho / p change little, so few
+% points are enough.
+  definitions
+    p = p_TLU*ones(size(T_TLU));
+    T = ones(size(p_TLU))*T_TLU;
+    Z_pT = p./(R_gas*rho_pT.*T);
+    sigma_pT = s_pT + R_gas*log(p/{101325, 'Pa'});
+    kappa_pT = a_pT.^2.*rho_pT./p;
+  end
+end

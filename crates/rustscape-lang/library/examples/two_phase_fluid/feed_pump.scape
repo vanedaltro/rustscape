@@ -1,0 +1,32 @@
+import foundation.two_phase_fluid.*;
+
+component feed_pump
+% Feed pump
+% A pump that moves 2 ml per radian turns with 100 rad/s and lifts water of 300 K and
+% 996.56 kg/m^3 from 1 to 10 bar. It moves 0.1993 kg/s and takes 180 W. A dosing
+% source moves a volume of 0.2 l/s, which is as much, and another one 50 ml/s.
+%
+% Run: 1 s
+% Expect: pump.mdot = 0.1993 kg/s
+% Expect: pump.work = 180 W
+% Expect: dosing.mdot = 0.1993 kg/s
+% Expect: follower.mdot = 0.04983 kg/s
+  components
+    supply = elements.reservoir(p0 = {1, 'bar'}, T0 = {300, 'K'});
+    pump = elements.pump(displacement = {2e-6, 'm^3/rad'});
+    boiler = elements.reservoir(p0 = {10, 'bar'}, T0 = {300, 'K'});
+    motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {100, 'rad/s'});
+    dosing = sources.constant_volume_flow(q0 = {0.2, 'l/s'});
+    command = foundation.signal.sources.constant(c = {50, 'ml/s'});
+    follower = sources.volume_flow;
+    plug = elements.cap;
+    frame = foundation.mechanical.rotational.reference;
+  end
+  connections
+    connect(supply.A, pump.A, dosing.A, follower.A, plug.A);
+    connect(command.y, follower.S);
+    connect(pump.B, boiler.A, dosing.B, follower.B);
+    connect(motor.R, pump.R);
+    connect(motor.C, pump.C, frame.W);
+  end
+end

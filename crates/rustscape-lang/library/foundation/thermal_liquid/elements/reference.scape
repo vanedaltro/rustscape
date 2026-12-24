@@ -1,0 +1,16 @@
+component reference
+% Absolute zero of pressure and temperature
+% Gives sensors a port at 0 Pa and 0 K, so that they show absolute values.
+%
+% Assumptions: none.
+% Equations: p = 0 and T = 0.
+% Mass and energy: takes whatever arrives. Connect it to sensors, not to vessels or pipes.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:top
+  end
+
+  connections
+    connect(A, *);
+  end
+end

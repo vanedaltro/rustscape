@@ -58,6 +58,9 @@ pub(crate) struct Constrained {
     rows: usize,
     /// How far a step may go, if the model has a say in it.
     pub limits: Option<Limits>,
+    /// Columns whose typical size is only a guess, because they are rates of
+    /// change. In a stiff model they can be larger by many orders of magnitude.
+    pub rates: Vec<usize>,
 }
 
 /// How to weigh a step.
@@ -120,6 +123,7 @@ impl Constrained {
             solver: solver(Pattern::new(&shape)).ok(),
             rows,
             limits: None,
+            rates: Vec::new(),
         })
     }
 
@@ -207,9 +211,25 @@ impl Constrained {
     }
 
     /// Improves `values` until the equations hold. `shift` is subtracted from
-    /// the residuals.
+    /// the residuals. Rates of change are measured by their own size, or a fast
+    /// one would excuse errors everywhere else.
     pub fn solve(
         &mut self,
+        context: &Context,
+        values: &mut Vec<f64>,
+        goals: &[Goal],
+        bounds: &[(f64, f64)],
+        shift: &[f64],
+    ) -> Result<(), Stuck> {
+        let sizes = self.sizes.clone();
+        let result = self.iterate(&sizes, context, values, goals, bounds, shift);
+        self.sizes = sizes;
+        result
+    }
+
+    fn iterate(
+        &mut self,
+        typical: &[f64],
         context: &Context,
         values: &mut Vec<f64>,
         goals: &[Goal],
@@ -223,6 +243,9 @@ impl Constrained {
         let mut errors = self.errors(context, values, shift).ok_or(Stuck(Vec::new()))?;
         let (mut iterations, mut limited) = (0, 0);
         while iterations < ITERATIONS && limited < LIMITED {
+            for &column in &self.rates {
+                self.sizes[column] = typical[column].max(values[self.columns[column]].abs());
+            }
             let pace = Pace::Newton(goals);
             let Some((step, factors)) =
                 self.direction(context, values, &errors, &mut multipliers, &pace)

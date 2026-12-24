@@ -5,6 +5,7 @@
 //! advances it and holds the values in columns with hierarchical names and
 //! units. [`summary()`] tells what a run cost. [`EnergyMeter`] keeps an energy
 //! account for each component, and [`Audit`] uses it to test components.
+//! [`FluidMeter`] accounts for the mass and energy in networks of fluids.
 //!
 //! # Example
 //!
@@ -97,6 +98,7 @@
 mod columnar;
 mod energy;
 mod export;
+mod fluid;
 mod names;
 mod recorded;
 mod store;
@@ -106,6 +108,7 @@ mod summary;
 pub use columnar::{Frame, FrameColumn, FrameValues};
 pub use energy::{Audit, EnergyAccount, EnergyMeter, EnergyReport, LeftOut};
 pub use export::ExportUnits;
+pub use fluid::{FluidAccount, FluidMeter, FluidReport};
 pub use names::Selection;
 pub use recorded::{Column, Mark, Recording, Results, Series, summary};
 pub use summary::Summary;

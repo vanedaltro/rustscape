@@ -1,0 +1,18 @@
+component constant_mass_flow < foundation.gas.source
+% Constant mass flow source
+% Moves a fixed mass flow from A to B.
+%
+% Assumptions: the source is strong enough for any load and holds no gas. With
+% work_model = isentropic it is an ideal compressor or turbine without losses.
+% Equations: mdot = mdot0.
+% Mass: passes on all of it.
+% Energy: adds the work of a change without heat exchange or friction, or nothing.
+
+  parameters
+    mdot0 = {1e-3, 'kg/s'};   % Mass flow from A to B
+  end
+
+  equations
+    mdot == mdot0;
+  end
+end

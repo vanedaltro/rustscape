@@ -1,0 +1,16 @@
+component constant_mass_flow < foundation.isothermal_liquid.branch
+% Constant mass flow source
+% Moves a fixed mass flow from A to B.
+%
+% Assumptions: the source is strong enough for any load and holds no liquid.
+% Equations: mdot = mdot0.
+% Mass: passes on all of it.
+
+  parameters
+    mdot0 = {0.1, 'kg/s'};   % Mass flow from A to B
+  end
+
+  equations
+    mdot == mdot0;
+  end
+end

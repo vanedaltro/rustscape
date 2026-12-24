@@ -1,0 +1,26 @@
+component (Hidden = true) throttle < foundation.two_phase_fluid.branch
+% Two-phase fluid restriction
+% Base for restrictions. A component that extends this one gives `opening`, the area
+% of the narrowest place.
+
+  parameters
+    Cd = 0.64;                    % Discharge coefficient
+    dp_laminar = {100, 'Pa'};     % Pressure difference below which the flow is proportional to it
+  end
+
+  variables
+    opening = {value = {1e-6, 'm^2'}, nominal = {1e-6, 'm^2'}};   % Area of the narrowest place
+  end
+
+  intermediates
+    % dp = resistance * v * mdot^2
+    resistance = (1 - nozc(min(opening/port_area, 1))^2)/(2*Cd^2*opening^2);
+    slow = sqrt(dp_laminar/(resistance*(v_A + v_B)/2));
+  end
+
+  equations
+    assert(Cd > 0 && Cd <= 1, 'Cd must be above 0 and not above 1');
+    assert(dp_laminar > {0, 'Pa'}, 'dp_laminar must be greater than 0 Pa');
+    dp == resistance*foundation.two_phase_fluid.upstream(mdot, v_A, v_B, slow)*mdot*sqrt(mdot^2 + slow^2);
+  end
+end

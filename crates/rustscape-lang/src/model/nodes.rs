@@ -2,11 +2,15 @@
 
 use std::rc::Rc;
 
+use rustscape_ir::NumberArray;
+use rustscape_units::Unit;
+
 use super::elaborate::{Declaration, Elaborator};
 use super::parts::Arrangement;
 use super::plan::End;
 use super::report::{Outcome, Reported};
 use super::scope::{Binding, DomainMember, NodeValue, Nodes, element_names};
+use super::term::Term;
 use crate::spelling::closest;
 use crate::syntax::Span;
 use crate::syntax::ast::{self, Argument, MemberClass};
@@ -81,12 +85,36 @@ impl<'p> Elaborator<'_, 'p> {
             }));
         };
         let value = self.expr(&argument.value)?;
+        if super::tables::is_shared(&parameter) {
+            let value = self.shared_value(&value, argument.value.span, &parameter)?;
+            let origin = self.origin(argument.span);
+            self.plan.network_data.push((at, name.text.clone(), value, origin));
+            return Ok(());
+        }
         let (items, dims) = self.initial_values(&value, argument.value.span, &parameter)?;
         for (name, item) in element_names(&name.text, &dims).into_iter().zip(items) {
             let origin = self.origin(argument.span);
             self.plan.network_values.push((at, name, item, origin));
         }
         Ok(())
+    }
+
+    /// The numbers for an array of a domain. They may have another size.
+    fn shared_value(&mut self, value: &Term, span: Span, declared: &Term) -> Outcome<NumberArray> {
+        let known = self.known(value, span)?;
+        let Some(quantity) = known.to_quantity() else {
+            let label = format!("is {}", known.describe());
+            return Err(self.fail("type-mismatch", span, "expected numbers", label));
+        };
+        let unit = quantity.measure.unit();
+        let wanted = declared.run.as_ref().and_then(|run| run.unit.clone());
+        let wanted = wanted.unwrap_or_else(Unit::one);
+        if !unit.is_commensurate(&wanted) {
+            let message = format!("cannot give data in `{unit}` to an array in `{wanted}`");
+            return Err(self.fail("unit-mismatch", span, message, format!("has unit {unit}")));
+        }
+        let dims = quantity.values.dims().to_vec();
+        Ok(NumberArray { dims, data: quantity.to_si().into_items() })
     }
 
     /// `node.flow` for each element of an array of nodes.

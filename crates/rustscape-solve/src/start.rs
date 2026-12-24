@@ -244,11 +244,11 @@ impl Simulator {
         let mut strict = build(&mut graph, &rows)?;
         let mut loose = build(&mut problem.graph.clone(), &problem.rows)?;
         let runtime = self.model().runtime();
-        let limits = || {
+        for equations in [&mut strict, &mut loose] {
             let (graph, conditions) = (&problem.graph, &problem.conditions);
-            Limits::new(graph, runtime, &problem.limits, counts, conditions)
-        };
-        (strict.limits, loose.limits) = (limits(), limits());
+            equations.limits = Limits::new(graph, runtime, &problem.limits, counts, conditions);
+            equations.rates = self.rates_among(&problem.columns);
+        }
         let shift = vec![0.0; rows.len()];
         let context = self.context();
         let mut stuck = Stuck(Vec::new());
@@ -437,6 +437,15 @@ impl Simulator {
         };
         self.add_trim(plan, &mut problem)?;
         Ok(problem)
+    }
+
+    /// Positions of the columns that are derivatives.
+    fn rates_among(&self, columns: &[(usize, f64)]) -> Vec<usize> {
+        let model = self.model();
+        let rate = |symbol: usize| {
+            symbol < model.symbol_count() && model.symbol_info(model.symbol_at(symbol)).order > 0
+        };
+        (0..columns.len()).filter(|column| rate(columns[*column].0)).collect()
     }
 
     /// Warns about strong wishes that were not met.

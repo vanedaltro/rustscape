@@ -1,0 +1,13 @@
+component cap
+% Cap
+% Closes a port. Nothing flows through it.
+%
+% Assumptions: tight, and a perfect insulator.
+% Equations: mass flow and energy flow are zero, as at every port without connection.
+% Mass: none passes through it.
+% Energy: none passes through it.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+  end
+end

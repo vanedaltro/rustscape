@@ -1,0 +1,13 @@
+function Phi = stream(mdot, h_A, h_B, exchange, heat)
+% Energy flow of a fluid that streams from A to B
+% The fluid brings the enthalpy of the side it comes from. `heat` is what passes at
+% rest by conduction alone, in proportion to the difference of the temperatures, so
+% fluids of one temperature exchange none, whatever their enthalpies are. It fades
+% where the mass flow is large compared with `exchange`, the conductivity over the specific
+% heat times area over distance. The result is smooth. Works on each element of arrays.
+  definitions
+    % The amount of the flow, which stays above that of conduction at rest
+    spread = sqrt(mdot.^2 + 4*exchange.^2);
+    Phi = mdot.*(h_A + h_B)/2 + mdot.^2./spread.*(h_A - h_B)/2 + 2*exchange.*heat./spread;
+  end
+end

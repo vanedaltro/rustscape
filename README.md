@@ -315,9 +315,10 @@ The [architecture](docs/architecture.md) has the full picture, and the [conforma
 
 [Verilog-A](docs/language/verilog-a.md) works now: compact models of transistors, noise, and modules mixed with Scape in one circuit. The [tutorial](docs/tutorial/verilog-a.md) shows how.
 
+Fluids work too: liquids, gases, moist air, and fluids that boil and condense, from a hydraulic actuator to a refrigeration cycle. The [library](docs/library/README.md) lists the parts.
+
 In development now:
 
-- **Fluids**: liquids, gases, moist air, and fluids that boil and condense
 - **Exchange**: FMI units for other tools, and SPICE netlists
 
 Later come mixed-signal Verilog-AMS and support in editors. The [roadmap](ROADMAP.md) has the order and what each release must show.

@@ -1,0 +1,16 @@
+component fixed_displacement_pump < foundation.thermal_liquid.displacement_machine(slip = 1 - efficiency_volumetric, rub = 1/efficiency_mechanical - 1)
+% Fixed-displacement pump
+% Moves the same volume from A to B with each forward turn of R against C.
+%
+% Assumptions: the leak is laminar and does not depend on the viscosity; the
+% machine holds no liquid and has no inertia. The density is that at the mean
+% pressure.
+% Equations: mdot = density * displacement * (w + slip * w_nominal * dp / dp_nominal)
+% and t = friction - displacement * dp, where dp is the pressure of A above B, w the
+% speed of R relative to C and t the torque from R to C. The friction consists of
+% no_load_torque and a share in proportion to the pressure.
+% Slip is 1 - efficiency_volumetric, and friction at the nominal point is
+% (1 / efficiency_mechanical - 1) * displacement * dp_nominal.
+% Mass: passes on all of it.
+% Energy: gives the liquid the power t * w of the shaft, so all losses warm it.
+end

@@ -195,7 +195,7 @@ impl<'p> Session<'p> {
     /// when it is first used.
     pub fn definition(&mut self, file: usize) -> Outcome<(&'p SourceFile, &'p Definition)> {
         let index: &'p Index = self.index;
-        let source = &index.files[file];
+        let source: &SourceFile = &index.files[file];
         if self.reports.attention() == Attention::Nothing && !self.used.contains_key(&file) {
             // What is wrong is reported when the file is used in earnest.
             let definition = source.ast.definition.as_ref().filter(|_| source.parse.is_valid());

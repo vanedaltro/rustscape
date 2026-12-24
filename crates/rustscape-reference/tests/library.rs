@@ -9,6 +9,18 @@ fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The domain of a port that gives data to its network goes over many lines.
+#[test]
+fn tables_keep_to_their_lines() {
+    let made = reference(&repository().join(LIBRARY)).unwrap();
+    assert!(made.pages["gas.md"].contains("| `A` | node | `foundation.gas.gas` |"));
+    for (name, page) in &made.pages {
+        for row in page.lines().filter(|line| line.starts_with("| `")) {
+            assert!(row.ends_with(" |"), "{name}: {row}");
+        }
+    }
+}
+
 #[test]
 fn every_example_builds_runs_and_gives_its_results() {
     let examples = examples(&repository().join(LIBRARY)).unwrap();

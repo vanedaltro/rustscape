@@ -1,0 +1,10 @@
+function s = entropy(p, T, gas_spec, R_gas, T_ref, cp_ref, p_TLU, T_TLU, s_T, sigma_pT)
+% Specific entropy of the gas of a network
+% The part -R_gas*log(p/1 atm) of an ideal gas is not in the tables, which are
+% smoother without it.
+  definitions
+    s = -R_gas*log(p/{101325, 'Pa'}) + (if gas_spec == 1, cp_ref*log(T/T_ref) ...
+        elseif gas_spec == 2, tablelookup(T_TLU, s_T, T, interpolation = smooth) ...
+        else tablelookup(p_TLU, T_TLU, sigma_pT, p, T, interpolation = smooth) end);
+  end
+end

@@ -50,6 +50,8 @@ At least one model below `library/examples` uses each public component. It says 
 
 The pages in `docs/library` are made from these files and the introductions in `library/about`. `cargo xtask library update` writes them, and `cargo xtask library` fails if something is missing or out of date.
 
+The tables of fluids below `library/foundation/two_phase_fluid/media` are made from published equations in `xtask/src/fluids`. `cargo xtask fluids update` writes them.
+
 ## The public interface
 
 `cargo xtask api` fails if a program that uses the last release might not compile any more. Undo the change, or declare it in `docs/api/breaking.md` with a reason. [docs/api-stability.md](docs/api-stability.md) has the rules.

@@ -1,0 +1,18 @@
+component pressure < foundation.thermal_liquid.branch(power = -mdot*dp/rho)
+% Pressure source
+% Holds B above A by a pressure that follows a signal.
+%
+% Assumptions: the source is strong enough for any load and holds no liquid. It
+% warms the liquid no more than an ideal pump, whose losses are zero.
+% Equations: p_B - p_A = S.
+% Mass: passes on all of it.
+% Energy: gives the liquid the work of moving it, mdot * (p_B - p_A) / density.
+
+  inputs
+    S = {0, 'Pa'};   % S:top
+  end
+
+  equations
+    dp == -S;
+  end
+end

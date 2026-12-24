@@ -7,7 +7,7 @@
 
 use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_compile::{Check, CompiledModel, Stage, Subject};
-use rustscape_ir::{Action, Diagnostic, ExprId, Severity};
+use rustscape_ir::{Action, BinaryOp, Diagnostic, ExprId, Op, Severity};
 
 use super::{Outcome, PROBES, Simulator};
 use crate::tape::Tape;
@@ -80,16 +80,17 @@ impl Simulator {
                 if let Some(condition) = model.expression_text(assertion.condition) {
                     place = format!("`{}` requires {condition}", owner(&assertion.owner));
                 }
-                let violated = Diagnostic::error("assertion", text).at(&assertion.origin, place);
+                let mut violated =
+                    Diagnostic::error("assertion", text).at(&assertion.origin, place);
+                let broken = self.broken(check.condition, moment, values);
+                if !broken.is_empty() {
+                    violated = violated.help(broken.join("; "));
+                }
                 Diagnostic { severity, ..violated }
             }
             Subject::Query { index, table, point } => {
                 let query = &model.queries[*index];
-                let time = match moment {
-                    Moment::BeforeStart => self.state.time,
-                    Moment::At(time) => time,
-                };
-                let point = self.evaluate_at(point, time, values);
+                let point = self.evaluate_at(point, self.time_of(moment), values);
                 Diagnostic::error(
                     "outside-table",
                     format!("a table was used outside its data {moment}"),
@@ -98,6 +99,72 @@ impl Simulator {
                 .help("extend the data, or choose linear or nearest extrapolation")
             }
         }
+    }
+
+    fn time_of(&self, moment: Moment) -> f64 {
+        match moment {
+            Moment::BeforeStart => self.state.time,
+            Moment::At(time) => time,
+        }
+    }
+
+    /// Tells value and limit of each quantity in a condition that is on the
+    /// wrong side.
+    fn broken(&self, condition: ExprId, moment: Moment, values: &[f64]) -> Vec<String> {
+        let graph = self.model.graph();
+        let (mut open, mut found) = (vec![condition], Vec::new());
+        while let Some(id) = open.pop() {
+            let Op::Binary(operation, left, right) = *graph.op(id) else { continue };
+            match operation {
+                // A part that holds is not to blame, whatever is in it.
+                BinaryOp::And | BinaryOp::Or => {
+                    let sides = self.evaluate_at(&[right, left], self.time_of(moment), values);
+                    let failed = [right, left].into_iter().zip(sides);
+                    open.extend(failed.filter(|(_, holds)| *holds == 0.0).map(|(side, _)| side));
+                }
+                BinaryOp::Less
+                | BinaryOp::LessEqual
+                | BinaryOp::Greater
+                | BinaryOp::GreaterEqual => {
+                    let sides = self.evaluate_at(&[id, left, right], self.time_of(moment), values);
+                    if let [0.0, a, b] = sides[..] {
+                        found.extend(self.compared((left, a), (right, b)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
+    /// Describes a quantity and the limit that it does not keep. Nothing is
+    /// said if neither side is a variable.
+    fn compared(&self, left: (ExprId, f64), right: (ExprId, f64)) -> Option<String> {
+        let variable = |side: (ExprId, f64)| match self.model.graph().op(side.0) {
+            Op::Variable(id) => Some(self.model.symbol_at(id.index())),
+            _ => None,
+        };
+        let (symbol, value, limit) = match (variable(left), variable(right)) {
+            (Some(symbol), _) => (symbol, left.1, right.1),
+            (None, Some(symbol)) => (symbol, right.1, left.1),
+            (None, None) => return None,
+        };
+        let info = self.model.symbol_info(symbol);
+        if info.order > 0 {
+            return None;
+        }
+        let declared = &self.model.model().variables[info.variable.index()];
+        // A temperature is shown in kelvin, because one in another unit may be
+        // meant as a difference.
+        let shifted = declared.unit.offset() != 0.0;
+        let scale = if shifted { 1.0 } else { declared.unit.scale() };
+        let unit = if shifted { "K".to_owned() } else { declared.unit.to_string() };
+        let unit = if unit == "1" { String::new() } else { format!(" {unit}") };
+        // Seven digits say enough.
+        let show = |value: f64| format!("{:.6e}", value / scale).parse().unwrap_or(value);
+        let name = self.model.name(symbol);
+        let (value, limit): (f64, f64) = (show(value), show(limit));
+        Some(format!("`{name}` reached {value}{unit}, and the limit is {limit}{unit}"))
     }
 
     /// Evaluates chosen checks at the current moment and reports those that

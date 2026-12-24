@@ -1,0 +1,31 @@
+component flow_resistance < foundation.gas.branch
+% Flow resistance
+% A pressure loss given by one measured point. It grows with the square of the
+% flow, and in proportion to it near zero.
+%
+% Assumptions: the loss does not depend on the density, the flow is far from the
+% speed of sound, no heat enters, and the gas in the element is part of the
+% volumes next to it.
+% Equations: dp = K * mdot * sqrt(mdot^2 + (laminar_fraction * mdot_nominal)^2),
+% with K such that delta_p_nominal belongs to mdot_nominal; the energy flow is the
+% mass flow times the enthalpy upstream, and heat conduction near zero flow.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+
+  parameters
+    mdot_nominal = {1e-3, 'kg/s'};       % Mass flow of the known point
+    delta_p_nominal = {1e4, 'Pa'};       % Pressure loss of the known point
+    laminar_fraction = 0.01;             % Share of mdot_nominal below which the loss is linear
+  end
+
+  equations
+    assert(mdot_nominal > {0, 'kg/s'}, 'mdot_nominal must be greater than 0 kg/s');
+    assert(delta_p_nominal > {0, 'Pa'}, 'delta_p_nominal must be greater than 0 Pa');
+    assert(laminar_fraction > 0, 'laminar_fraction must be greater than 0');
+    let
+      x = mdot/mdot_nominal;
+    in
+      dp == delta_p_nominal*x*sqrt((x^2 + laminar_fraction^2)/(1 + laminar_fraction^2));
+    end
+  end
+end

@@ -7,7 +7,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use super::generator::{Code, Number, Options, generate};
-use super::realtime::{Role, StepPlan, Stepper};
+use super::realtime::{Role, StepPlan, Stepper, SymbolEntry};
 
 /// Warnings that generated code must not cause.
 pub const WARNINGS: [&str; 7] =
@@ -259,13 +259,22 @@ pub fn rough_difference(plan: &StepPlan, expected: &[Row], actual: &[Row]) -> Di
     found
 }
 
-/// The difference in double precision.
+/// How much less a difference counts after a step that both runs marked as not
+/// good. Such a run is not to be relied on, and rounding can grow in it.
+const AFTER_MARK: f64 = 1e-3;
+
+/// The difference in double precision. It is relative to the largest size that a
+/// value has had so far, or to a thousandth of its typical size if that is more.
 pub fn difference(plan: &StepPlan, expected: &[Row], actual: &[Row]) -> Difference {
     assert_eq!(expected.len(), actual.len());
     let mut found = Difference { identical: true, ..Difference::default() };
-    let mut sizes: Vec<f64> = plan.symbols.iter().map(|symbol| symbol.first.abs()).collect();
+    let first = |symbol: &SymbolEntry| symbol.first.abs().max(symbol.nominal * 1e-3);
+    let mut sizes: Vec<f64> = plan.symbols.iter().map(first).collect();
+    let mut marked = false;
     for (step, (one, other)) in expected.iter().zip(actual).enumerate() {
+        marked |= one.flags != 0 && one.flags == other.flags;
         let status = |row: &Row| (row.flags, row.violated);
+        let weight = if marked { AFTER_MARK } else { 1.0 };
         if status(one) != status(other) && found.status.is_none() {
             found.status = Some(format!("step {step}: {:?} and {:?}", status(one), status(other)));
         }
@@ -279,7 +288,8 @@ pub fn difference(plan: &StepPlan, expected: &[Row], actual: &[Row]) -> Differen
             }
             found.identical = false;
             // Not a number if only one of them is, or infinite.
-            let share = if expected == actual { 0.0 } else { (expected - actual).abs() / *size };
+            let off = (expected - actual).abs() / *size * weight;
+            let share = if expected == actual { 0.0 } else { off };
             if share > found.largest || share.is_nan() {
                 let name = &plan.symbols[k].name;
                 found.largest = if share.is_nan() { f64::INFINITY } else { share };

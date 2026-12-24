@@ -10,7 +10,7 @@ use rustscape_units::{Dimension, Registry};
 
 /// A flow into a component at a port, times the across variable there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Flow {
+pub(crate) struct Flow {
     /// Positions of the symbols.
     pub through: usize,
     pub across: usize,
@@ -50,7 +50,7 @@ impl std::fmt::Display for LeftOut {
 
 /// The ports of all components.
 #[derive(Debug, Default)]
-pub(super) struct Ports {
+pub(crate) struct Ports {
     /// The flows of each component, by its path. The outermost has none.
     pub flows: BTreeMap<String, Vec<Flow>>,
     /// Where the first flow of each component was declared.
@@ -59,15 +59,15 @@ pub(super) struct Ports {
 }
 
 /// One conservation equation.
-struct Balance<'a> {
+pub(crate) struct Balance<'a> {
     point: &'a str,
-    through: &'a str,
+    pub through: &'a str,
     /// Flow variables and whether they count the flow out of a component.
-    terms: Vec<(VariableId, bool)>,
+    pub terms: Vec<(VariableId, bool)>,
 }
 
 /// The path of the component that a variable belongs to.
-pub(super) fn owner(name: &str) -> &str {
+pub(crate) fn owner(name: &str) -> &str {
     name.rsplit_once('.').map_or("", |(path, _)| path)
 }
 
@@ -86,7 +86,7 @@ fn terms(model: &Model, id: ExprId, outward: bool, list: &mut Vec<(VariableId, b
 
 /// The conservation equations and the flows into references, by connection
 /// point.
-fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
+pub(crate) fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
     let mut points: BTreeMap<&str, Vec<Balance>> = BTreeMap::new();
     for equation in &model.equations {
         let Origin::Generated { reason, .. } = &equation.origin else { continue };
@@ -107,17 +107,22 @@ fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
     points
 }
 
+/// The first symbol of each variable; its elements follow.
+pub(crate) fn first_symbols(compiled: &CompiledModel) -> Vec<usize> {
+    let mut first = vec![0; compiled.model().variables.len()];
+    for k in (0..compiled.symbol_count()).rev() {
+        let symbol = compiled.symbol_info(compiled.symbol_at(k));
+        if symbol.order == 0 && symbol.element == 0 {
+            first[symbol.variable.index()] = k;
+        }
+    }
+    first
+}
+
 impl Ports {
     pub fn find(compiled: &CompiledModel) -> Self {
         let model = compiled.model();
-        // The first symbol of each variable; its elements follow.
-        let mut first = vec![0; model.variables.len()];
-        for k in (0..compiled.symbol_count()).rev() {
-            let symbol = compiled.symbol_info(compiled.symbol_at(k));
-            if symbol.order == 0 && symbol.element == 0 {
-                first[symbol.variable.index()] = k;
-            }
-        }
+        let first = first_symbols(compiled);
         let mut across: HashMap<&str, Vec<usize>> = HashMap::new();
         let points = balances(model);
         for (index, variable) in model.variables.iter().enumerate() {
@@ -133,7 +138,7 @@ impl Ports {
             for (position, balance) in list.iter().enumerate() {
                 match partner(model, list, position, across, watt) {
                     Some(partner) => ports.add(model, &first, balance, partner),
-                    None => ports.leave_out(model, balance, across),
+                    None => ports.leave_out(model, balance, across, watt),
                 }
             }
         }
@@ -156,8 +161,19 @@ impl Ports {
         }
     }
 
-    fn leave_out(&mut self, model: &Model, balance: &Balance, across: &[usize]) {
+    fn leave_out(
+        &mut self,
+        model: &Model,
+        balance: &Balance,
+        across: &[usize],
+        watt: Option<Dimension>,
+    ) {
         let Some((id, _)) = balance.terms.first() else { return };
+        let own = model.variables[id.index()].unit.dimension();
+        let power = |k: &&usize| {
+            let other = model.variables[**k].unit.dimension();
+            other.multiply(&own) == watt
+        };
         let short = |name: &str| name.rsplit('.').next().unwrap_or_default().to_owned();
         let entry = LeftOut {
             domain: None,
@@ -165,6 +181,7 @@ impl Ports {
             unit: model.variables[id.index()].unit.to_string(),
             across: across
                 .iter()
+                .filter(|k| !power(k))
                 .map(|k| (short(&model.variables[*k].name), model.variables[*k].unit.to_string()))
                 .collect(),
             points: Vec::new(),
@@ -232,6 +249,10 @@ fn collect_domains(
 /// The across variable whose product with a flow is a power. If a domain has
 /// several such pairs, they belong together in their order, which is known only
 /// if all of them are present.
+///
+/// Where a fluid has a flow that is itself a power, that one carries all energy
+/// already. A mass flow times a specific energy would count a part of it again.
+/// Other pairs count: a warm wire has a flow of heat and still an electrical power.
 fn partner(
     model: &Model,
     balances: &[Balance],
@@ -242,6 +263,14 @@ fn partner(
     let flow =
         |balance: &Balance| balance.terms.first().map(|(id, _)| &model.variables[id.index()]);
     let own = flow(&balances[position])?;
+    let moves_matter = ["kg/s", "mol/s"].iter().any(|unit| {
+        let unit = Registry::standard().parse(unit);
+        unit.is_ok_and(|unit| unit.dimension() == own.unit.dimension())
+    });
+    let power = |other: &rustscape_ir::Variable| Some(other.unit.dimension()) == watt;
+    if moves_matter && balances.iter().filter_map(flow).any(power) {
+        return None;
+    }
     let like_own = |other: &rustscape_ir::Variable| {
         other.unit.is_commensurate(&own.unit) && other.shape == own.shape
     };

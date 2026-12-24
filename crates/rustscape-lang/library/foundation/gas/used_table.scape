@@ -1,0 +1,11 @@
+function values = used_table(used, table, rows, columns)
+% A table if the chosen kind of gas uses it, otherwise numbers of the wanted size
+% The numbers rise along rows and columns, so that they pass every check.
+  definitions
+    height = if used, size(table, 1) else rows end;
+    width = if used, size(table, 2) else columns end;
+    filler = ((1:height)'*ones(1, width) + ones(height, 1)*(1:width))*unit(table);
+    own = table(min(1:height, size(table, 1)), min(1:width, size(table, 2)));
+    values = if used, own else filler end;
+  end
+end

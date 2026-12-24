@@ -1,0 +1,37 @@
+function k_Nu = heat_transfer(Re_l, Re_v, quality, density_ratio, f_l, f_v, k_l, k_v, Pr_l, Pr_v)
+% Conductivity times the Nusselt number of a flow in a pipe
+% One phase: 3.66 in laminar flow with a wall of constant temperature, and the equation
+% of V. Gnielinski, Int. Chem. Eng. 16, 359 (1976), in turbulent flow, with a passage
+% between Reynolds numbers of 2300 and 4000. A mixture: the equation of A. Cavallini
+% and R. Zecchin, Proc. 5th Int. Heat Transfer Conf. 3, 309 (1974), with a passage to
+% the liquid below a quality of 0.05 and to the vapour above 0.9. Both Reynolds numbers
+% belong to the whole mass flow, `f_l` and `f_v` are the friction factors, and
+% `density_ratio` is that of the liquid to the vapour.
+  definitions
+    liquid = k_l*single(Re_l, f_l, Pr_l);
+    vapour = k_v*single(Re_v, f_v, Pr_v);
+    Re = Re_l*(1 - quality + quality*sqrt(density_ratio));
+    % A slow mixture transfers no less than a laminar flow: 0.05 * 215^0.8 = 3.66.
+    mixture = k_l*0.05*(Re^2 + 215^2)^0.4*Pr_l^0.33;
+    wet = passage((quality - 0)/0.05);
+    dry = passage((quality - 0.9)/0.1);
+    k_Nu = (1 - wet)*liquid + (wet - dry)*mixture + dry*vapour;
+  end
+end
+
+function Nu = single(Re, f, Pr)
+  definitions
+    turbulent = passage((Re - 2300)/1700);
+    % Below the range of the equation its value does not count.
+    fast = nozc(max(Re, 2300));
+    Nu = (1 - turbulent)*3.66 + ...
+        turbulent*(f/8)*(fast - 1000)*Pr/(1 + 12.7*sqrt(f/8)*(Pr^(2/3) - 1));
+  end
+end
+
+function s = passage(x)
+  definitions
+    t = nozc(min(max(x, 0), 1));
+    s = t^2*(3 - 2*t);
+  end
+end

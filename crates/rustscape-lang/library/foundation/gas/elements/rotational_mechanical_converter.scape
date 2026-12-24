@@ -1,0 +1,44 @@
+component rotational_mechanical_converter < foundation.gas.volume(space = dead_volume + displacement*angle, growth = displacement*w)
+% Rotational mechanical converter
+% A chamber with a vane. Pressure turns R forward against C, and the volume grows
+% as R turns forward. Exchange R and C for a chamber on the other side.
+%
+% Assumptions: no friction and no leak at the vane, which has no inertia. Nothing
+% stops it; use a hard stop. The vane must not use up the volume.
+% Equations: volume = dead_volume + displacement * angle; mass = volume * density;
+% t = -(p - p_environment) * displacement is the torque from R through the converter
+% to C.
+% Mass: stores volume * density.
+% Energy: stores mass * h - p * volume, and gives p * the rate of the volume to the vane
+% and the environment.
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;   % R:right
+    C = foundation.mechanical.rotational.rotational;   % C:right
+  end
+
+  parameters
+    displacement = {1e-4, 'm^3/rad'};  % Volume swept for each radian
+    dead_volume = {1e-5, 'm^3'};       % Volume at an angle of zero
+    p_environment = {101325, 'Pa'};    % Pressure behind the vane
+  end
+
+  variables
+    angle = {value = {0, 'rad'}, priority = priority.high};   % Angle of R relative to C
+    w = {0, 'rad/s'};   % Speed of R relative to C
+    t = {0, 'N*m'};     % Torque from R to C
+  end
+
+  branches
+    t : R.t -> C.t;
+  end
+
+  equations
+    assert(displacement > {0, 'm^3/rad'}, 'displacement must be greater than 0 m^3/rad');
+    assert(dead_volume > {0, 'm^3'}, 'dead_volume must be greater than 0 m^3');
+    T == H.T;
+    w == R.w - C.w;
+    der(angle) == w;
+    t == -(p - p_environment)*displacement;
+  end
+end

@@ -1,0 +1,34 @@
+component (Hidden = true) source < foundation.moist_air.branch(power = given)
+% Moist air source
+% Base for sources that move air from A to B. An ideal compressor, or for falling
+% pressure an ideal turbine, changes the enthalpy without a change of the entropy. Nothing condenses in
+% it, and droplets pass unchanged.
+
+  parameters
+    work_model = foundation.enum.source_work.isentropic;   % Whether the source does work on the air
+  end
+
+  if work_model == foundation.enum.source_work.isentropic
+    variables (Access = private)
+      T_AB = {value = {293.15, 'K'}, nominal = {300, 'K'}};   % Temperature behind the source for a flow from A to B
+      T_BA = {value = {293.15, 'K'}, nominal = {300, 'K'}};   % The same for a flow from B to A
+    end
+    intermediates
+      % Zero at rest, and the size of the flow elsewhere
+      size = mdot^2/sqrt(mdot^2 + exchange^2);
+      rise_AB = foundation.moist_air.species_mean(T_AB, A.x_w, A.x_g, A.own, A.T_TLU, A.h_a_T, A.h_w_T, A.h_g_T) - A.h;
+      rise_BA = foundation.moist_air.species_mean(T_BA, B.x_w, B.x_g, B.own, A.T_TLU, A.h_a_T, A.h_w_T, A.h_g_T) - B.h;
+      given = size*((1 - returning)*rise_AB + returning*rise_BA);
+    end
+    equations
+      foundation.moist_air.species_mean(T_AB, A.x_w, A.x_g, A.own, A.T_TLU, A.s_a_T, A.s_w_T, A.s_g_T) ...
+          - foundation.moist_air.species_mean(A.T, A.x_w, A.x_g, A.own, A.T_TLU, A.s_a_T, A.s_w_T, A.s_g_T) == A.R*log(B.p/A.p);
+      foundation.moist_air.species_mean(T_BA, B.x_w, B.x_g, B.own, A.T_TLU, A.s_a_T, A.s_w_T, A.s_g_T) ...
+          - foundation.moist_air.species_mean(B.T, B.x_w, B.x_g, B.own, A.T_TLU, A.s_a_T, A.s_w_T, A.s_g_T) == B.R*log(A.p/B.p);
+    end
+  else
+    intermediates
+      given = {0, 'W'};
+    end
+  end
+end

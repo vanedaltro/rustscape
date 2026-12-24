@@ -1,0 +1,63 @@
+component constant_properties
+% Simple thermal liquid
+% Gives the network that it is connected to a liquid with constant properties, whose
+% density changes in proportion to pressure and temperature.
+%
+% Assumptions: viscosity, specific heat and conductivity are constant; the liquid
+% does not boil.
+% Equations: density = rho_ref * (1 + (p - p_ref) / beta_ref - alpha_ref * (T - T_ref));
+% enthalpy = cp_ref * (T - T_ref) + (1 - alpha_ref * T_ref) * (p - p_ref) / rho_ref.
+% Mass and energy: none pass through it.
+
+  parameters
+    rho_ref = {998.21, 'kg/m^3'};          % Density at T_ref and p_ref
+    beta_ref = {2.179e9, 'Pa'};            % Bulk modulus
+    alpha_ref = {2.07e-4, '1/K'};          % Thermal expansion
+    nu_ref = {1.0034e-6, 'm^2/s'};         % Kinematic viscosity
+    cp_ref = {4184, 'J/(kg*K)'};           % Specific heat at constant pressure
+    k_ref = {0.598, 'W/(m*K)'};            % Thermal conductivity
+    T_ref = {293.15, 'K'};                 % Temperature at which the density holds
+    p_ref = {101325, 'Pa'};                % Pressure at which the density holds
+    T_min = {273.16, 'K'};                 % Lowest temperature of the range
+    T_max = {373.16, 'K'};                 % Highest temperature of the range
+    p_min = {1e4, 'Pa'};                   % Lowest pressure of the range
+    p_max = {5e7, 'Pa'};                   % Highest pressure of the range
+    range_check = foundation.enum.range_check.error;   % What happens outside the range
+  end
+
+  parameters (Access = private)
+    T_TLU = T_min + (T_max - T_min)*[0; 0.25; 0.5; 0.75; 1];   % Temperatures
+    p_TLU = p_min + (p_max - p_min)*[0, 0.25, 0.5, 0.75, 1];   % Pressures
+    rho_TLU = rho_ref*(1 + ones(5, 1)*(p_TLU - p_ref)/beta_ref - alpha_ref*(T_TLU - T_ref)*ones(1, 5));   % Density
+    u_TLU = cp_ref*(T_TLU - T_ref)*ones(1, 5) + (1 - alpha_ref*T_ref)*ones(5, 1)*(p_TLU - p_ref)/rho_ref ...
+        - ones(5, 1)*p_TLU./rho_TLU;           % Specific internal energy
+    nu_TLU = nu_ref*ones(5, 5);              % Kinematic viscosity
+    cp_TLU = cp_ref*ones(5, 5);              % Specific heat
+    k_TLU = k_ref*ones(5, 5);                % Conductivity
+    p_vapor_TLU = {0, 'Pa'}*ones(5, 1);      % Vapour pressure
+    [beta_TLU, alpha_TLU] = foundation.thermal_liquid.slopes(T_TLU, p_TLU, rho_TLU);   % Bulk modulus and expansion
+    mu_TLU = rho_TLU.*nu_TLU;                % Dynamic viscosity
+    Pr_TLU = mu_TLU.*cp_TLU./k_TLU;          % Prandtl number
+  end
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid(T_TLU = T_TLU, p_TLU = p_TLU, rho_TLU = rho_TLU, ...
+        u_TLU = u_TLU, nu_TLU = nu_TLU, cp_TLU = cp_TLU, k_TLU = k_TLU, p_vapor_TLU = p_vapor_TLU, ...
+        beta_TLU = beta_TLU, alpha_TLU = alpha_TLU, mu_TLU = mu_TLU, Pr_TLU = Pr_TLU, ...
+        T_min = T_min, T_max = T_max, p_min = p_min, p_max = p_max, ...
+        properties_range_check = double(range_check));   % A:left
+  end
+
+  equations
+    assert(rho_ref > {0, 'kg/m^3'}, 'rho_ref must be greater than 0 kg/m^3');
+    assert(beta_ref > {0, 'Pa'}, 'beta_ref must be greater than 0 Pa');
+    assert(all(rho_TLU > {0, 'kg/m^3'}, 'all'), 'the density must stay above 0 kg/m^3 in the whole range');
+    assert(all(diff(u_TLU, 1, 1) > {0, 'J/kg'}, 'all'), 'the internal energy must rise with the temperature');
+    assert(nu_ref > {0, 'm^2/s'}, 'nu_ref must be greater than 0 m^2/s');
+    assert(cp_ref > {0, 'J/(kg*K)'}, 'cp_ref must be greater than 0 J/(kg*K)');
+    assert(k_ref > {0, 'W/(m*K)'}, 'k_ref must be greater than 0 W/(m*K)');
+    assert(T_ref > {0, 'K'}, 'T_ref must be greater than 0 K');
+    assert(T_min > {0, 'K'} && T_min < T_max, 'T_min must be above 0 K and below T_max');
+    assert(p_min > {0, 'Pa'} && p_min < p_max, 'p_min must be above 0 Pa and below p_max');
+  end
+end

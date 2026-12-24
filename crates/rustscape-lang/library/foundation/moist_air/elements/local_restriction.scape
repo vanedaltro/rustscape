@@ -1,0 +1,30 @@
+component local_restriction < foundation.moist_air.branch
+% Local restriction
+% A fixed opening, such as an orifice or a nozzle. If the pressure behind it is
+% below about half of that in front, the flow is choked: it no longer depends on the
+% pressure behind.
+%
+% Assumptions: the air reaches the opening without loss or heat exchange, its speed at
+% the ports is negligible, and its kinetic energy behind the opening turns into heat.
+% The isentropic exponent stays that of the air in front. Nothing condenses on the
+% way, droplets travel along without a share in the pressure loss, and the element
+% holds no air.
+% Equations: mdot = Cd * area * sqrt(2 * kappa / (kappa - 1) * p * rho *
+% (r^(2/kappa) - r^((kappa+1)/kappa))) with p and rho in front and r the ratio of the
+% pressures, but at least (2/(kappa+1))^(kappa/(kappa-1)); see `foundation.fluid.nozzle`.
+% Mass: passes on all of it, water, trace gas and droplets included.
+% Energy: passes on all of it.
+
+  parameters
+    area = {1e-5, 'm^2'};              % Area of the opening
+    Cd = 0.64;                         % Discharge coefficient
+    laminar_ratio = 0.999;             % Ratio of the pressures above which the flow is linear
+  end
+
+  equations
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(Cd > 0, 'Cd must be greater than 0');
+    assert(laminar_ratio > 0 && laminar_ratio < 1, 'laminar_ratio must be between 0 and 1');
+    mdot == foundation.fluid.nozzle(A.p, B.p, A.rho, B.rho, A.kappa, B.kappa, Cd*area, laminar_ratio);
+  end
+end

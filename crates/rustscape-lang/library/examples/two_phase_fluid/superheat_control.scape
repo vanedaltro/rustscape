@@ -1,0 +1,26 @@
+import foundation.two_phase_fluid.*;
+
+component superheat_control
+% Superheat control
+% A valve feels a superheat of 6 K, which is half of its range from 3 to 9 K, and opens to
+% half of its area. Liquid of 1170.9 kg/m^3 flows through it with 25.93 g/s.
+%
+% Run: 20 s
+% Expect: valve.superheat = 6 K
+% Expect: valve.mdot = 0.02593 kg/s
+  components
+    condenser = elements.reservoir(p0 = {10, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {-5, 'K'});
+    refrigerant = utilities.r134a;
+    valve = elements.thermostatic_expansion_valve;
+    evaporator = elements.reservoir(p0 = {3, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.quality);
+    suction = elements.reservoir(p0 = {3, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {6, 'K'});
+  end
+  connections
+    connect(condenser.A, refrigerant.A, valve.A);
+    connect(valve.B, evaporator.A);
+    connect(suction.A, valve.S);
+  end
+end

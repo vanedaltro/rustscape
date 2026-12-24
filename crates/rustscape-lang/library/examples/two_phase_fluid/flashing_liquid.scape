@@ -1,0 +1,28 @@
+import foundation.two_phase_fluid.*;
+
+component flashing_liquid
+% Flashing liquid
+% Liquid R134a, 5 K below saturation at 10 bar, drops to 3 bar without heat or work. It keeps
+% its enthalpy, so a share of 0.2382 evaporates and the rest cools down to 273.82 K.
+%
+% Run: 1 s
+% Expect: state.X = 0.2382 1
+% Expect: state.T = 273.82 K
+% Expect: difference.S = 700000 Pa
+  components
+    supply = elements.reservoir(p0 = {10, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {-5, 'K'});
+    refrigerant = utilities.r134a;
+    drop = sources.constant_pressure(p0 = {-7, 'bar'});
+    state = sensors.state;
+    difference = sensors.pressure;
+    flow = sources.constant_mass_flow(mdot0 = {10, 'g/s'});
+    drain = elements.reservoir(p0 = {3, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.quality);
+  end
+  connections
+    connect(supply.A, refrigerant.A, drop.A, difference.A);
+    connect(drop.B, state.A, difference.B, flow.A);
+    connect(flow.B, drain.A);
+  end
+end

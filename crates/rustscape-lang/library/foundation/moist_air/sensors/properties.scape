@@ -1,0 +1,30 @@
+component properties
+% Moist air properties sensor
+% Shows the properties of the mixture of gases at a port, without droplets.
+%
+% Assumptions: nothing flows into the sensor.
+% Equations: those of the air in the network; see `foundation.moist_air.utilities.properties`.
+% Mass and energy: exchanges none.
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:left
+  end
+
+  outputs
+    RHO = {1, 'kg/m^3'};        % RHO:right
+    H = {0, 'J/kg'};            % H:right
+    CP = {1000, 'J/(kg*K)'};    % CP:right
+    C = {340, 'm/s'};           % C:right
+    MU = {1.8e-5, 'Pa*s'};      % MU:right
+    K = {0.026, 'W/(m*K)'};     % K:right
+  end
+
+  equations
+    RHO == A.rho;
+    H == A.h;
+    CP == A.cp;
+    C == sqrt(A.kappa*A.p/A.rho);
+    MU == A.mu;
+    K == A.k;
+  end
+end
