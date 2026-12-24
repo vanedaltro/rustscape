@@ -4,7 +4,11 @@ domain thermal_liquid
 % energy flows into a junction add up to zero. An energy flow is the enthalpy that
 % the liquid carries plus the heat it conducts; it is itself a power, and pressure
 % times mass flow is not one. Properties are tables with a row for each temperature
-% and a column for each pressure. They describe water until a component below
+% and a column for each pressure: density rho_TLU, specific internal energy u_TLU,
+% kinematic viscosity nu_TLU, specific heat cp_TLU and conductivity k_TLU at the
+% temperatures T_TLU and pressures p_TLU, and the vapour pressure p_vapor_TLU at the
+% temperatures. For components of users there are also bulk modulus beta_TLU, thermal
+% expansion alpha_TLU, dynamic viscosity mu_TLU and Prandtl number Pr_TLU. They describe water until a component below
 % `foundation.thermal_liquid.utilities` in the same network gives others.
 
   parameters

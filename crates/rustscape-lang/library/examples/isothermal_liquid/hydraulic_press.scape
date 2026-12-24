@@ -1,0 +1,31 @@
+import foundation.isothermal_liquid.elements.*;
+
+component hydraulic_press
+% A small force that makes a large one
+% A force of 200 N on a piston of 1 cm^2 puts the water 20 bar above the air around.
+% A piston of 20 cm^2 presses with 4 kN on a spring.
+%
+% Run: 5 s
+% Expect: gauge.S = 21.013 bar
+% Expect: work.f = 4.000 kN
+% Expect: work.x = 2.000 mm
+  components
+    hand = foundation.mechanical.sources.constant_force(f0 = {-200, 'N'});
+    slow = foundation.mechanical.translational.damper(D = {1000, 'N*s/m'});
+    small = translational_mechanical_converter(area = {1, 'cm^2'}, dead_volume = {50, 'ml'});
+    hose = flow_resistance;
+    large = translational_mechanical_converter(area = {20, 'cm^2'});
+    work = foundation.mechanical.translational.spring(spr_rate = {2e6, 'N/m'});
+    wall = foundation.mechanical.translational.reference;
+    gauge = foundation.isothermal_liquid.sensors.pressure;
+    zero = reference;
+  end
+  connections
+    connect(hand.R, slow.R, small.R);
+    connect(small.A, hose.A);
+    connect(hose.B, large.A, gauge.A);
+    connect(gauge.B, zero.A);
+    connect(large.R, work.R);
+    connect(hand.C, slow.C, small.C, large.C, work.C, wall.V);
+  end
+end

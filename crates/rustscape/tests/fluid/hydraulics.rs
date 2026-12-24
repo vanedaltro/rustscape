@@ -126,12 +126,12 @@ fn openings_follow_bernoulli() {
     let slope = 0.64 * 1e-5 * (2.0 * RHO / (1.0 - 1e-4) / turning).sqrt();
     close(through("local_restriction", 1e-3), slope * 1e-3, 1e-6);
     // Half open between 0.1 and 0.5 bar, open, and closed.
-    close(through("check_valve", 3e4), flow(0.5 * (1e-4 + 1e-10), 3e4), 2e-5);
+    close(through("check_valve", 3e4), flow(f64::midpoint(1e-4, 1e-10), 3e4), 2e-5);
     close(through("check_valve", 1e5), flow(1e-4, 1e5), 2e-5);
     let leak = through("check_valve", -1e6);
     assert!(leak < 0.0 && leak > -flow(1e-10, 1e6), "{leak}");
     let relief = "pressure_relief_valve(dp_set = {10, 'bar'}, dp_range = {2, 'bar'})";
-    close(through(relief, 11e5), flow(0.5 * (1e-4 + 1e-10), 11e5), 3e-4);
+    close(through(relief, 11e5), flow(f64::midpoint(1e-4, 1e-10), 11e5), 3e-4);
     assert!(through(relief, 9.9e5) < 1e-5);
 }
 
@@ -387,7 +387,7 @@ fn signals_drive_and_show_flows() {
     let mut run = run(&[], &sections);
     advance(&mut run, 5.0);
     let rho = |p: f64| RHO * ((p - ATM) / BETA).exp();
-    close(value(&run, "flow.M"), 2e-4 * rho(0.5 * (2e5 + ATM)), 1e-9);
+    close(value(&run, "flow.M"), 2e-4 * rho(f64::midpoint(2e5, ATM)), 1e-9);
     close(value(&run, "flow.V"), 2e-4, 1e-4);
     close(value(&run, "mass.mdot"), 0.05, 1e-12);
     close(value(&run, "gauge.S"), ATM + 3e5, 1e-6);

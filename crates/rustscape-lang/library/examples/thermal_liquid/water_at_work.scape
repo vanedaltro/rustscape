@@ -1,0 +1,50 @@
+import foundation.thermal_liquid.*;
+
+component water_at_work
+% A cylinder, a piston, a vane and a motor
+% The cylinder moves by 0.1 l/s over 10 cm^2. A piston and a vane move until 5 bar
+% balance a spring. The motor has no leak and swallows 30 ml with each turn, so
+% 0.1 l/s give 3.33 turns per second. A small vessel softens the start.
+%
+% Run: 1 s
+% Expect: cylinder.ends.x = 100.0 mm
+% Expect: piston.x = 5.00 mm
+% Expect: vane.angle = 0.500 rad
+% Expect: motor.w = 20.94 rad/s
+  components
+    tank = elements.reservoir;
+    pump = sources.volume_flow;
+    flow = foundation.signal.sources.constant(c = {0.1, 'l/s'});
+    cylinder = elements.double_acting_cylinder;
+    body = foundation.mechanical.translational.mass(v.value = {0.1, 'm/s'});
+    frame = foundation.mechanical.translational.reference;
+    push = sources.constant_pressure(p0 = {5, 'bar'});
+    hose = elements.flow_resistance;
+    tube = elements.flow_resistance;
+    piston = elements.translational_mechanical_converter;
+    coil = foundation.mechanical.translational.spring(spr_rate = {1e5, 'N/m'});
+    vane = elements.rotational_mechanical_converter;
+    spring = foundation.mechanical.rotational.spring(spr_rate = {100, 'N*m/rad'});
+    ground = foundation.mechanical.rotational.reference;
+    feed = sources.constant_volume_flow(q0 = {0.1, 'l/s'});
+    motor = elements.fixed_displacement_motor(efficiency_volumetric = 1, efficiency_mechanical = 1);
+    wheel = foundation.mechanical.rotational.inertia(inertia = {1e-3, 'kg*m^2'});
+    brake = foundation.mechanical.rotational.damper(D = {0.1, 'N*m*s/rad'});
+    vessel = elements.constant_volume_chamber;
+  end
+  connections
+    connect(flow.y, pump.S);
+    connect(tank.A, pump.A, cylinder.B, push.A, feed.A, motor.B);
+    connect(pump.B, cylinder.A);
+    connect(cylinder.R, body.M);
+    connect(cylinder.C, piston.C, coil.C, frame.V);
+    connect(push.B, hose.A, tube.A);
+    connect(hose.B, vane.A);
+    connect(tube.B, piston.A);
+    connect(piston.R, coil.R);
+    connect(vane.R, spring.R);
+    connect(vane.C, spring.C, motor.C, brake.C, ground.W);
+    connect(feed.B, vessel.A, motor.A);
+    connect(motor.R, wheel.I, brake.R);
+  end
+end

@@ -90,10 +90,9 @@ fn vapour_pressure(temperature: f64) -> f64 {
         -0.238_555_575_678_49,
         650.175_348_447_98,
     ];
-    let x = temperature + n[8] / (temperature - n[9]);
-    let a = x * x + n[0] * x + n[1];
-    let b = n[2] * x * x + n[3] * x + n[4];
-    let c = n[5] * x * x + n[6] * x + n[7];
+    let shifted = temperature + n[8] / (temperature - n[9]);
+    let quadratic = |k: usize, first: f64| first * shifted * shifted + n[k] * shifted + n[k + 1];
+    let (a, b, c) = (quadratic(0, 1.0), quadratic(3, n[2]), quadratic(6, n[5]));
     1e6 * (2.0 * c / (-b + (b * b - 4.0 * a * c).sqrt())).powi(4)
 }
 
@@ -243,8 +242,8 @@ fn the_library_has_the_table_of_these_equations() {
     assert!(found == file(), "run `UPDATE_WATER=1 cargo test -p rustscape --test fluid water`");
 }
 
-/// Between the points of the table, against the equations. The largest errors are
-/// stated on the page of the library.
+/// Between the points of the table, against the equations. The page of the library
+/// states the largest errors at 1500 such points.
 #[test]
 fn the_table_is_exact_enough_between_its_points() {
     let mut state = 11_u64;
@@ -253,7 +252,7 @@ fn the_table_is_exact_enough_between_its_points() {
             state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         low + (high - low) * f64::from(u32::try_from(state >> 32).unwrap()) / f64::from(u32::MAX)
     };
-    for case in 0..24 {
+    for case in 0..100 {
         let (t, p) = if case == 0 {
             (298.15, 101_325.0)
         } else {
@@ -276,13 +275,13 @@ fn the_table_is_exact_enough_between_its_points() {
         advance(&mut run, 0.0);
         let value = |name: &str| run.value(name).unwrap();
         let expected = water(t, p);
-        close(value("x.mass") / 1e-3, expected.density, 2e-5);
+        close(value("x.mass") / 1e-3, expected.density, 4e-5);
         // Over 100 K, the energy grows by 419 kJ/kg.
         let error = value("x.energy") / value("x.mass") - expected.energy;
-        assert!(error.abs() < 20.0, "{t} K, {p} Pa: {error} J/kg");
-        close(value("nu"), viscosity(t, expected.density) / expected.density, 5e-3);
-        close(value("cp"), expected.heat_capacity, 5e-4);
-        close(value("k"), conductivity(t, expected.density), 5e-4);
+        assert!(error.abs() < 2.0, "{t} K, {p} Pa: {error} J/kg");
+        close(value("nu"), viscosity(t, expected.density) / expected.density, 1.5e-3);
+        close(value("cp"), expected.heat_capacity, 1e-4);
+        close(value("k"), conductivity(t, expected.density), 1e-4);
         if case == 0 {
             // The value that the specification asks for.
             close(value("x.mass") / 1e-3, 997.05, 1e-3);
