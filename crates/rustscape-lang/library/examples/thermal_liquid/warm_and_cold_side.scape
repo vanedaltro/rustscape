@@ -1,0 +1,33 @@
+import foundation.thermal_liquid.*;
+
+component warm_and_cold_side
+% A heat exchanger with opposite flows
+% 10 g/s enter at 80 degC and 20 g/s at 20 degC. Both flows are laminar, so the
+% heat transfer coefficient is 3.66 * conductivity / diameter on each side. The
+% result is that of five stirred vessels in a row on both sides.
+%
+% Run: 3600 s
+% Expect: exchanger.side1.cell(5).T = 40.84 degC
+% Expect: exchanger.side2.cell(5).T = 39.58 degC
+  components
+    simple1 = utilities.constant_properties(nu_ref = {1e-5, 'm^2/s'}, alpha_ref = {0, '1/K'}, ...
+        cp_ref = {4180, 'J/(kg*K)'}, k_ref = {0.6, 'W/(m*K)'});
+    simple2 = utilities.constant_properties(nu_ref = {1e-5, 'm^2/s'}, alpha_ref = {0, '1/K'}, ...
+        cp_ref = {4180, 'J/(kg*K)'}, k_ref = {0.6, 'W/(m*K)'});
+    warm = elements.reservoir(T0 = {80, 'degC'});
+    pump1 = sources.constant_mass_flow(mdot0 = {10, 'g/s'});
+    drain1 = elements.reservoir;
+    cold = elements.reservoir;
+    pump2 = sources.constant_mass_flow(mdot0 = {20, 'g/s'});
+    drain2 = elements.reservoir;
+    exchanger = elements.heat_exchanger(length = {20, 'm'}, segments = 5);
+  end
+  connections
+    connect(warm.A, pump1.A, simple1.A);
+    connect(pump1.B, exchanger.A1);
+    connect(exchanger.B1, drain1.A);
+    connect(cold.A, pump2.A, simple2.A);
+    connect(pump2.B, exchanger.A2);
+    connect(exchanger.B2, drain2.A);
+  end
+end

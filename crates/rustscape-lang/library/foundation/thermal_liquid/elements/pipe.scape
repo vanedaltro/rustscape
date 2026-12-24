@@ -1,0 +1,27 @@
+component pipe < foundation.thermal_liquid.pipe_core
+% Pipe
+% A rigid pipe of constant section with friction, compressible liquid and heat
+% exchange with its wall at H.
+%
+% Assumptions: horizontal pipe, developed flow, rigid walls, one temperature of the
+% wall. Without inertia, the flow follows the pressure at once; with it, pressure
+% waves travel. More segments resolve waves and temperatures better.
+% Equations: each segment has a volume in its middle, and the flow between two
+% middles follows from the loss of `foundation.fluid.wall_friction`: Darcy and
+% Weisbach with shape_factor / Re in laminar and Haaland's factor in turbulent
+% flow. Inertia adds length / area * rate of the mass flow. The heat flow of a
+% segment is Nu * k / diameter * its share of wall_area * (T_H - T), where Nu is
+% Nu_laminar or follows from Gnielinski; see `foundation.fluid.wall_heat_transfer`.
+% Mass: stores area * length * density.
+% Energy: stores the mass times u. Friction warms the liquid.
+
+  nodes
+    H = foundation.thermal.thermal;   % H:top
+  end
+
+  for k = 1:segments
+    connections
+      connect(H, W(k));
+    end
+  end
+end

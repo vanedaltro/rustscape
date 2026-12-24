@@ -1,0 +1,55 @@
+import foundation.isothermal_liquid.*;
+
+component moved_by_water
+% A cylinder, a vane and four kinds of sources
+% The cylinder moves by 0.1 l/s over 10 cm^2. The vane turns until 5 bar on 100 ml
+% for each radian balance a spring. The other sources move water in a ring.
+%
+% Run: 1 s
+% Expect: cylinder.ends.x = 100.00 mm
+% Expect: vane.angle = 0.500 rad
+% Expect: total = 80.0 g/s
+% Expect: lift.dp = -2.00 bar
+  components
+    tank = elements.reservoir;
+    pump = sources.volume_flow;
+    flow = foundation.signal.sources.constant(c = {0.1, 'l/s'});
+    cylinder = elements.double_acting_cylinder;
+    body = foundation.mechanical.translational.mass(v.value = {0.1, 'm/s'});
+    frame = foundation.mechanical.translational.reference;
+    push = sources.constant_pressure(p0 = {5, 'bar'});
+    hose = elements.flow_resistance;
+    vane = elements.rotational_mechanical_converter;
+    spring = foundation.mechanical.rotational.spring(spr_rate = {100, 'N*m/rad'});
+    ground = foundation.mechanical.rotational.reference;
+    lift = sources.pressure;
+    height = foundation.signal.sources.constant(c = {2, 'bar'});
+    vessel = elements.constant_volume_chamber(p.value = {301325, 'Pa'});
+    ring = sources.constant_mass_flow(mdot0 = {50, 'g/s'});
+    more = sources.mass_flow;
+    share = foundation.signal.sources.constant(c = {30, 'g/s'});
+    pipe = elements.flow_resistance;
+  end
+  variables
+    total = {0, 'kg/s'};
+  end
+  equations
+    total == ring.mdot + more.mdot;
+  end
+  connections
+    connect(flow.y, pump.S);
+    connect(tank.A, pump.A, cylinder.B, push.A);
+    connect(pump.B, cylinder.A);
+    connect(cylinder.R, body.M);
+    connect(cylinder.C, frame.V);
+    connect(push.B, hose.A);
+    connect(hose.B, vane.A);
+    connect(vane.R, spring.R);
+    connect(vane.C, spring.C, ground.W);
+    connect(height.y, lift.S);
+    connect(tank.A, lift.A);
+    connect(lift.B, vessel.A, ring.A, more.A, pipe.B);
+    connect(ring.B, more.B, pipe.A);
+    connect(share.y, more.S);
+  end
+end

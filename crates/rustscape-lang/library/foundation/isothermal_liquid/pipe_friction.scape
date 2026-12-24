@@ -1,0 +1,37 @@
+component (Hidden = true) pipe_friction < foundation.isothermal_liquid.branch
+% Friction in a piece of pipe
+% Used by `foundation.isothermal_liquid.elements.pipe`.
+
+  parameters
+    length = {1, 'm'};                 % Length
+    area = {1e-4, 'm^2'};              % Area of the flow
+    diameter = {0.01, 'm'};            % Hydraulic diameter
+    roughness = {15e-6, 'm'};          % Height of the roughness
+    shape_factor = 64;                 % Friction factor times Reynolds number in laminar flow
+    Re_laminar = 2000;                 % Largest Reynolds number of laminar flow
+    Re_turbulent = 4000;               % Smallest Reynolds number of turbulent flow
+    inertia = false;                   % Whether the liquid resists acceleration
+    mdot_start = {0, 'kg/s'};          % Mass flow at the start (inertia)
+  end
+
+  intermediates
+    [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p)/2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+  end
+
+  if inertia
+    variables
+      moving = {value = mdot_start, priority = priority.high, nominal = {0.1, 'kg/s'}};   % The mass flow as a state
+    end
+    equations
+      moving == mdot;
+      dp == foundation.fluid.wall_friction(mdot, rho, A.nu_atm, length, area, diameter, ...
+          roughness, shape_factor, Re_laminar, Re_turbulent) + length/area*der(moving);
+    end
+  else
+    equations
+      dp == foundation.fluid.wall_friction(mdot, rho, A.nu_atm, length, area, diameter, ...
+          roughness, shape_factor, Re_laminar, Re_turbulent);
+    end
+  end
+end

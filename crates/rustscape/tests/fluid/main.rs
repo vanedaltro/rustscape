@@ -4,4 +4,7 @@
 mod bench;
 
 mod gas;
+mod hydraulics;
 mod isothermal_liquid;
+mod thermal_liquid;
+mod water;

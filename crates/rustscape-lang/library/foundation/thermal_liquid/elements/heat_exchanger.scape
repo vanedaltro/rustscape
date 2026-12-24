@@ -1,0 +1,81 @@
+component heat_exchanger
+% Heat exchanger
+% Two liquids that flow along both sides of a wall. They may belong to different
+% networks, and to different liquids.
+%
+% Assumptions: those of `pipe` on both sides; the wall conducts no heat along the
+% flow, has no resistance across it, and loses none to the surroundings.
+% Equations: those of `pipe` on both sides. Segment k of liquid 1 exchanges heat
+% with a piece of the wall, and this with segment segments + 1 - k of liquid 2, or
+% with segment k if opposite is false. With opposite, liquids that both flow from A
+% to B move in opposite directions.
+% Mass: stores the liquid on both sides.
+% Energy: stores that of both liquids and of the wall.
+
+  nodes
+    A1 = foundation.thermal_liquid.thermal_liquid;   % A1:left
+    B1 = foundation.thermal_liquid.thermal_liquid;   % B1:right
+    A2 = foundation.thermal_liquid.thermal_liquid;   % A2:right
+    B2 = foundation.thermal_liquid.thermal_liquid;   % B2:left
+  end
+
+  parameters
+    length = {5, 'm'};                         % Length of both channels
+    diameter_1 = {0.01, 'm'};                 % Hydraulic diameter for liquid 1
+    area_1 = pi*diameter_1^2/4;               % Area of the flow of liquid 1
+    wall_area_1 = 4*area_1/diameter_1*length;   % Area that exchanges heat with liquid 1
+    p_start_1 = {101325, 'Pa'};               % Pressure of liquid 1 at the start
+    T_start_1 = {293.15, 'K'};                % Temperature of liquid 1 at the start
+    diameter_2 = {0.01, 'm'};                 % Hydraulic diameter for liquid 2
+    area_2 = pi*diameter_2^2/4;               % Area of the flow of liquid 2
+    wall_area_2 = 4*area_2/diameter_2*length;   % Area that exchanges heat with liquid 2
+    p_start_2 = {101325, 'Pa'};               % Pressure of liquid 2 at the start
+    T_start_2 = {293.15, 'K'};                % Temperature of liquid 2 at the start
+    roughness = {15e-6, 'm'};                  % Height of the roughness of the wall
+    Nu_laminar = 3.66;                         % Nusselt number in laminar flow
+    shape_factor = 64;                         % Friction factor times Reynolds number in laminar flow
+    segments = 5;                              % Number of segments
+    opposite = true;                           % Whether the liquids flow in opposite directions
+    wall_mass = {1, 'kg'};                     % Mass of the wall
+    wall_cp = {385, 'J/(kg*K)'};               % Specific heat of the wall
+    wall_T_start = (T_start_1 + T_start_2)/2;  % Temperature of the wall at the start
+  end
+
+  components (ExternalAccess = observe)
+    side1 = foundation.thermal_liquid.pipe_core(length = length, diameter = diameter_1, area = area_1, ...
+        wall_area = wall_area_1, roughness = roughness, Nu_laminar = Nu_laminar, ...
+        shape_factor = shape_factor, segments = segments, p_start = p_start_1, T_start = T_start_1);
+    side2 = foundation.thermal_liquid.pipe_core(length = length, diameter = diameter_2, area = area_2, ...
+        wall_area = wall_area_2, roughness = roughness, Nu_laminar = Nu_laminar, ...
+        shape_factor = shape_factor, segments = segments, p_start = p_start_2, T_start = T_start_2);
+  end
+
+  for k = 1:segments
+    components (ExternalAccess = observe)
+      wall(k) = foundation.thermal.elements.mass(mass = wall_mass/segments, sp_heat = wall_cp, T.value = wall_T_start);
+    end
+    connections
+      connect(side1.W(k), wall(k).M);
+    end
+  end
+  if opposite
+    for k = 1:segments
+      connections
+        connect(side2.W(segments+1-k), wall(k).M);
+      end
+    end
+  else
+    for k = 1:segments
+      connections
+        connect(side2.W(k), wall(k).M);
+      end
+    end
+  end
+
+  connections
+    connect(A1, side1.A);
+    connect(B1, side1.B);
+    connect(A2, side2.A);
+    connect(B2, side2.B);
+  end
+end

@@ -1,0 +1,42 @@
+import foundation.thermal_liquid.elements.*;
+
+component cooling_loop
+% A pump, a heater and a radiator
+% A machine gives 1 kW to the water in a pipe. The radiator gives it off to air at
+% 20 degC through fins with 100 W/K, so they are 10 K warmer than the air, and a
+% little more because of the work of the pump. The reservoir takes up the water
+% that expands.
+%
+% Run: 3600 s
+% Expect: fins.Q = 1.01 kW
+% Expect: radiator.H.T = 30.1 degC
+  components
+    pump = fixed_displacement_pump(displacement = {10, 'cm^3/rev'}, dp_nominal = {1, 'bar'});
+    engine = foundation.mechanical.sources.constant_angular_velocity(w0 = {1500, 'rpm'});
+    ground = foundation.mechanical.rotational.reference;
+    machine = foundation.thermal.sources.constant_heat_flow(Q0 = {1, 'kW'});
+    jacket = pipe(length = {2, 'm'}, diameter = {15, 'mm'});
+    radiator = pipe(length = {10, 'm'}, diameter = {15, 'mm'}, segments = 3);
+    fins = foundation.thermal.elements.convection(area = {2, 'm^2'}, heat_tr_coeff = {50, 'W/(m^2*K)'});
+    air = foundation.thermal.sources.constant_temperature(T0 = {20, 'degC'});
+    zero = foundation.thermal.elements.reference;
+    tank = constant_volume_chamber(volume = {2, 'l'});
+    expansion = reservoir;
+    neck = flow_resistance;
+    hot = foundation.thermal_liquid.sensors.temperature;
+    water = foundation.thermal_liquid.utilities.properties;
+  end
+  connections
+    connect(tank.A, pump.A, neck.A, water.A);
+    connect(neck.B, expansion.A);
+    connect(pump.B, jacket.A);
+    connect(jacket.B, radiator.A, hot.A);
+    connect(radiator.B, tank.A);
+    connect(engine.R, pump.R);
+    connect(engine.C, pump.C, ground.W);
+    connect(zero.H, machine.A, air.A);
+    connect(machine.B, jacket.H);
+    connect(radiator.H, fins.A);
+    connect(fins.B, air.B);
+  end
+end

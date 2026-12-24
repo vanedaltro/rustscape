@@ -302,12 +302,29 @@ impl TreeBuilder {
 
     /// Turns the node closed last into an error without inner nodes.
     pub(crate) fn flatten_last(&mut self) {
-        if let Some(node) = self.nodes.last_mut() {
-            let start = self.children.len();
-            self.children.extend(node.tokens.clone().map(Child::Token));
-            node.kind = SyntaxKind::Error;
-            node.children = start..self.children.len();
-            node.height = 1;
+        let Some(mut first) = self.nodes.len().checked_sub(1) else { return };
+        let tokens = self.nodes[first].tokens.clone();
+        // Inner nodes are closed before outer ones, so all that is below this
+        // node, and nothing else, follows its first innermost node.
+        while let Some(below) = self.nodes_below(first).next() {
+            first = below;
+        }
+        // The innermost node has only tokens. If it starts where this node
+        // does, its list can go on.
+        let inner = &self.nodes[first];
+        let (kept, next) = if inner.tokens.start == tokens.start {
+            (inner.children.end, inner.tokens.end)
+        } else {
+            (inner.children.start, tokens.start)
+        };
+        let start = inner.children.start;
+        self.children.truncate(kept);
+        self.children.extend((next..tokens.end).map(Child::Token));
+        self.nodes.truncate(first);
+        let children = start..self.children.len();
+        self.nodes.push(NodeData { kind: SyntaxKind::Error, tokens, children, height: 1 });
+        if let Some(last) = self.open.last_mut().and_then(|parent| parent.children.last_mut()) {
+            *last = Child::Node(first);
         }
     }
 
@@ -351,5 +368,25 @@ impl TreeBuilder {
         }
         let root = self.nodes.len().saturating_sub(1);
         SyntaxTree { source, tokens, nodes: self.nodes, children: self.children, root }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Profile, parse};
+
+    /// A chain that is given up again and again must not leave its earlier
+    /// tokens behind each time: memory would grow with the square of its length.
+    #[test]
+    fn long_chains_take_memory_in_proportion_to_their_length() {
+        for link in [" + 1", "^-1", ".b", "'"] {
+            let text = format!("component c\nequations\nx == a{}\nend\nend\n", link.repeat(5000));
+            let file = parse("long.scape", &text, Profile::Compatible);
+            let tree = file.tree();
+            assert_eq!(tree.to_string(), text);
+            let (children, tokens) = (tree.children.len(), tree.tokens.len());
+            assert!(children < 2 * tokens, "`{link}`: {children} children of {tokens} tokens");
+            assert!(tree.nodes.len() < 2000, "`{link}`: {} nodes", tree.nodes.len());
+        }
     }
 }

@@ -1,0 +1,13 @@
+function mdot = liquid_orifice(dp, rho, nu, area, port_area, Cd, Re_critical)
+% Mass flow of a liquid through a sharp opening
+% Bernoulli's equation with a discharge coefficient and the speed of approach, as
+% in H. E. Merritt, Hydraulic Control Systems, Wiley (1967). Near the pressure
+% difference that belongs to Re_critical in the opening, the flow turns from the
+% square root to a proportional law, so its slope stays finite at rest.
+  definitions
+    share = 1 - (area/port_area)^2;
+    bore = sqrt(4*area/pi);
+    turning = rho/2*share*(Re_critical*nu/(Cd*bore))^2;
+    mdot = Cd*area*sqrt(2*rho/share)*dp/sqrt(sqrt(dp^2 + turning^2));
+  end
+end

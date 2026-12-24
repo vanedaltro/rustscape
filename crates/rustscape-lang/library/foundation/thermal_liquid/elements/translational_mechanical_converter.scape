@@ -1,0 +1,44 @@
+component translational_mechanical_converter < foundation.thermal_liquid.volume(space = dead_volume + area*x, growth = area*v)
+% Translational mechanical converter
+% A cylinder with a piston. Pressure pushes R forward against C, and the volume
+% grows as R moves forward. Exchange R and C for a chamber on the other side.
+%
+% Assumptions: no friction and no leak at the piston, which has no
+% mass. Heat enters at H without resistance. Nothing
+% stops it; use a hard stop. The piston must not use up the volume.
+% Equations: volume = dead_volume + area * x; mass flow = rate of density * volume;
+% f = -(p - p_environment) * area is the force from R through the converter to C.
+% Mass: stores volume * density(p).
+% Energy: stores mass * u; gives p * rate of the volume to the piston and what is
+% behind it.
+
+  nodes
+    R = foundation.mechanical.translational.translational;   % R:right
+    C = foundation.mechanical.translational.translational;   % C:right
+  end
+
+  parameters
+    area = {1e-3, 'm^2'};              % Area of the piston
+    dead_volume = {1e-5, 'm^3'};       % Volume at x = 0
+    p_environment = {101325, 'Pa'};    % Pressure behind the piston
+  end
+
+  variables
+    x = {value = {0, 'm'}, priority = priority.high, nominal = {0.1, 'm'}};   % Position of R relative to C
+    v = {0, 'm/s'};   % Velocity of R relative to C
+    f = {0, 'N'};     % Force from R to C
+  end
+
+  branches
+    f : R.f -> C.f;
+  end
+
+  equations
+    T == H.T;
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(dead_volume > {0, 'm^3'}, 'dead_volume must be greater than 0 m^3');
+    v == R.v - C.v;
+    der(x) == v;
+    f == -(p - p_environment)*area;
+  end
+end

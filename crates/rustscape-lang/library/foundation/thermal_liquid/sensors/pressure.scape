@@ -1,0 +1,22 @@
+component pressure
+% Pressure sensor
+% Shows how far the pressure of A is above that of B.
+%
+% Assumptions: nothing flows through the sensor.
+% Equations: S = p_A - p_B. If B is at a `foundation.thermal_liquid.elements.reference`,
+% this is the absolute pressure of A.
+% Mass and energy: exchanges none.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+    B = foundation.thermal_liquid.thermal_liquid;   % B:right
+  end
+
+  outputs
+    S = {0, 'Pa'};   % S:right
+  end
+
+  equations
+    S == A.p - B.p;
+  end
+end

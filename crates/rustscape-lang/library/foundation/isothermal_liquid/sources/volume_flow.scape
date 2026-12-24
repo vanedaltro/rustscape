@@ -1,0 +1,21 @@
+component volume_flow < foundation.isothermal_liquid.branch
+% Volume flow source
+% Moves a volume flow that follows a signal from A to B.
+%
+% Assumptions: the source is strong enough for any load and holds no liquid.
+% Equations: mdot = density * S, with the density at the mean pressure.
+% Mass: passes on all of it.
+
+  inputs
+    S = {0, 'm^3/s'};   % S:top
+  end
+
+  intermediates
+    [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p)/2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+  end
+
+  equations
+    mdot == rho*S;
+  end
+end

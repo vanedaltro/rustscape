@@ -1,0 +1,18 @@
+component constant_pressure < foundation.thermal_liquid.branch(power = -mdot*dp/rho)
+% Constant pressure source
+% Holds B above A by a fixed pressure.
+%
+% Assumptions: the source is strong enough for any load and holds no liquid. It
+% warms the liquid no more than an ideal pump, whose losses are zero.
+% Equations: p_B - p_A = p0.
+% Mass: passes on all of it.
+% Energy: gives the liquid the work of moving it, mdot * (p_B - p_A) / density.
+
+  parameters
+    p0 = {1e5, 'Pa'};   % Pressure of B above A
+  end
+
+  equations
+    dp == -p0;
+  end
+end

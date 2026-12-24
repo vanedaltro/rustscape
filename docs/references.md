@@ -46,3 +46,14 @@ Default values of the fluid domains:
 
 - Water at 20 degC and 101325 Pa: density and bulk modulus from IAPWS R6-95(2018), viscosity from IAPWS R12-08. The three values agree with CoolProp 8.1.0.
 - Dry air: gas constant and specific heat at 293.15 K from E. W. Lemmon et al., J. Phys. Chem. Ref. Data 29, 331 (2000); viscosity and conductivity at the same temperature and 101325 Pa from the equations of K. Kadoya et al., J. Phys. Chem. Ref. Data 14, 947 (1985).
+
+Tables of water for the thermal liquid, made by the test `water` of the crate `rustscape` from these releases:
+
+- [IAPWS R7-97(2012)](https://iapws.org/relguide/IF97-Rev.html): density, internal energy, heat capacity and vapour pressure.
+- [IAPWS R12-08](https://iapws.org/relguide/visc.html) and [IAPWS R15-11](https://iapws.org/relguide/ThCond.html): viscosity and conductivity, both without the enhancement near the critical point.
+
+Correlations for liquids in pipes and openings:
+
+- Friction factor: S. E. Haaland, J. Fluids Eng. 105, 89 (1983), for turbulent flow; Hagen and Poiseuille's law for laminar flow.
+- Heat transfer: V. Gnielinski, Int. Chem. Eng. 16, 359 (1976), for turbulent flow.
+- Openings: H. E. Merritt, *Hydraulic Control Systems*, Wiley (1967).
