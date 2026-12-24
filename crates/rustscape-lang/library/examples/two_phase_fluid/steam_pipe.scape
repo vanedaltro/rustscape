@@ -1,0 +1,30 @@
+import foundation.two_phase_fluid.*;
+
+component steam_pipe
+% Steam pipe
+% 10 g/s of water at 4 bar and 400 K take up 15 kW in a pipe with 2 segments. The energy
+% flow at the outlet is that at the inlet, 5330.6 W, plus the heat.
+%
+% Run: 60 s
+% Expect: flow.M = 0.01 kg/s
+% Expect: flow.E = 20330.6 W
+  components
+    supply = elements.reservoir(reservoir_pressure = {4, 'bar'}, reservoir_temperature = {400, 'K'});
+    pump = sources.constant_mass_flow(mdot0 = {10, 'g/s'});
+    pipe = elements.pipe(segments = 2, p_start = {4, 'bar'}, ...
+        start = foundation.enum.start_of_fluid.quality, quality_start = 0.3);
+    flow = sensors.flow;
+    drain = elements.reservoir(reservoir_pressure = {4, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.quality);
+    heater = foundation.thermal.sources.constant_heat_flow(Q0 = {15000, 'W'});
+    cold = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(supply.A, pump.A);
+    connect(pump.B, pipe.A);
+    connect(pipe.B, flow.A);
+    connect(flow.B, drain.A);
+    connect(cold.H, heater.A);
+    connect(heater.B, pipe.H);
+  end
+end

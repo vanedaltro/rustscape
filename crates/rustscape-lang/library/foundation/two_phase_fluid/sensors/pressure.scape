@@ -1,0 +1,23 @@
+component pressure
+% Pressure sensor
+% Shows how much higher the pressure of A is than that of B. Use `sensors.state` for an
+% absolute pressure.
+%
+% Assumptions: the sensor takes no fluid.
+% Equations: P = p_A - p_B.
+% Mass: exchanges none.
+% Energy: exchanges none.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
+    B = foundation.two_phase_fluid.two_phase_fluid;   % B:right
+  end
+
+  outputs
+    P = {0, 'Pa'};   % P:top
+  end
+
+  equations
+    P == A.p - B.p;
+  end
+end

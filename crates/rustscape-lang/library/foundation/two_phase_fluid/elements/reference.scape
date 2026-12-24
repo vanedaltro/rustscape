@@ -1,0 +1,17 @@
+component reference
+% Absolute zero of pressure
+% Gives sensors a port at 0 Pa, so that they show absolute pressures.
+%
+% Assumptions: none.
+% Equations: p = 0 and u = 0.
+% Mass: takes whatever arrives. Connect it to sensors, not to vessels or pipes.
+% Energy: takes whatever arrives.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:top
+  end
+
+  connections
+    connect(A, *);
+  end
+end

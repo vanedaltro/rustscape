@@ -1,0 +1,10 @@
+component (Hidden = true) same_fluid
+% One fluid on both sides
+% Nothing flows through it. A component made of parts hands on the fluid of its network
+% only through a part that touches both sides, and this one does so for a pipe.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
+    B = foundation.two_phase_fluid.two_phase_fluid;   % B:right
+  end
+end

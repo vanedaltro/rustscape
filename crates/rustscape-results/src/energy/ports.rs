@@ -138,7 +138,7 @@ impl Ports {
             for (position, balance) in list.iter().enumerate() {
                 match partner(model, list, position, across, watt) {
                     Some(partner) => ports.add(model, &first, balance, partner),
-                    None => ports.leave_out(model, balance, across),
+                    None => ports.leave_out(model, balance, across, watt),
                 }
             }
         }
@@ -161,8 +161,19 @@ impl Ports {
         }
     }
 
-    fn leave_out(&mut self, model: &Model, balance: &Balance, across: &[usize]) {
+    fn leave_out(
+        &mut self,
+        model: &Model,
+        balance: &Balance,
+        across: &[usize],
+        watt: Option<Dimension>,
+    ) {
         let Some((id, _)) = balance.terms.first() else { return };
+        let own = model.variables[id.index()].unit.dimension();
+        let power = |k: &&usize| {
+            let other = model.variables[**k].unit.dimension();
+            other.multiply(&own) == watt
+        };
         let short = |name: &str| name.rsplit('.').next().unwrap_or_default().to_owned();
         let entry = LeftOut {
             domain: None,
@@ -170,6 +181,7 @@ impl Ports {
             unit: model.variables[id.index()].unit.to_string(),
             across: across
                 .iter()
+                .filter(|k| !power(k))
                 .map(|k| (short(&model.variables[*k].name), model.variables[*k].unit.to_string()))
                 .collect(),
             points: Vec::new(),
@@ -237,6 +249,10 @@ fn collect_domains(
 /// The across variable whose product with a flow is a power. If a domain has
 /// several such pairs, they belong together in their order, which is known only
 /// if all of them are present.
+///
+/// Where a fluid has a flow that is itself a power, that one carries all energy
+/// already. A mass flow times a specific energy would count a part of it again.
+/// Other pairs count: a warm wire has a flow of heat and still an electrical power.
 fn partner(
     model: &Model,
     balances: &[Balance],
@@ -247,6 +263,14 @@ fn partner(
     let flow =
         |balance: &Balance| balance.terms.first().map(|(id, _)| &model.variables[id.index()]);
     let own = flow(&balances[position])?;
+    let moves_matter = ["kg/s", "mol/s"].iter().any(|unit| {
+        let unit = Registry::standard().parse(unit);
+        unit.is_ok_and(|unit| unit.dimension() == own.unit.dimension())
+    });
+    let power = |other: &rustscape_ir::Variable| Some(other.unit.dimension()) == watt;
+    if moves_matter && balances.iter().filter_map(flow).any(power) {
+        return None;
+    }
     let like_own = |other: &rustscape_ir::Variable| {
         other.unit.is_commensurate(&own.unit) && other.shape == own.shape
     };

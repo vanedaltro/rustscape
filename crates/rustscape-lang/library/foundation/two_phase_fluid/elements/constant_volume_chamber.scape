@@ -1,0 +1,45 @@
+component constant_volume_chamber < foundation.two_phase_fluid.volume
+% Constant volume chamber
+% A rigid vessel with liquid, vapour or both, such as a boiler. Its wall can take up
+% or give off heat.
+%
+% Assumptions: the phases are in equilibrium and evenly mixed, so what leaves has the
+% energy of the whole content; the speed of the fluid is negligible; the heat transfer
+% does not depend on the state.
+% Equations: mass = volume / v(p, u); rate of the mass = mass flow at A; rate of
+% mass * u = energy flow at A + Q; Q = conductance * (T_H - T).
+% Mass: stores volume / v(p, u).
+% Energy: stores mass * u.
+
+  nodes
+    H = foundation.thermal.thermal;   % H:top
+  end
+
+  parameters
+    volume = {1e-3, 'm^3'};           % Volume
+    conductance = {1e3, 'W/K'};       % Heat flow into the fluid for each kelvin
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};   % Mass flow into the chamber
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};           % Energy flow into the chamber
+    Q = {value = {0, 'W'}, nominal = {1e4, 'W'}};             % Heat flow into the fluid
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+    Q : H.Q -> *;
+  end
+
+  equations
+    assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
+    assert(conductance > {0, 'W/K'}, 'conductance must be greater than 0 W/K');
+    p == A.p;
+    u == A.u;
+    volume_now == volume;
+    mdot_in == mdot;
+    Phi_in == Phi + Q;
+    Q == conductance*(H.T - T);
+  end
+end

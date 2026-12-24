@@ -1,0 +1,24 @@
+component local_restriction < foundation.two_phase_fluid.throttle
+% Local restriction
+% An orifice or nozzle, such as a fixed expansion device. Liquid that loses enough
+% pressure in it leaves as a mixture.
+%
+% Assumptions: the density upstream holds for the whole restriction, and the flow never
+% chokes, so flows with much evaporation inside are too large; pressure behind the
+% narrowest place is not recovered; no heat enters.
+% Equations: mdot = Cd * restriction_area * sqrt(2 * dp / (v * (1 - (restriction_area /
+% area)^2))) with the specific volume v upstream, and in proportion to dp below
+% dp_laminar; the energy flow is the mass flow times the enthalpy upstream.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+
+  parameters
+    restriction_area = {1e-6, 'm^2'};    % Area of the narrowest place
+  end
+
+  equations
+    assert(restriction_area > {0, 'm^2'} && restriction_area < area, ...
+        'restriction_area must be above 0 m^2 and below area');
+    opening == restriction_area;
+  end
+end

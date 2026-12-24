@@ -1,0 +1,36 @@
+domain two_phase_fluid
+% Two-phase fluid
+% A fluid that is liquid, vapour or a mixture of both. Connected ports have one
+% absolute pressure and one specific internal energy, and the mass flows and the
+% energy flows into a junction add up to zero. An energy flow is the enthalpy that
+% the fluid carries plus the heat it conducts; it is itself a power, and pressure
+% times mass flow is not one. The values describe water until something below
+% `foundation.two_phase_fluid.utilities` in the same network gives others.
+%
+% The properties are tables over `log_p`, the natural logarithm of the pressure in
+% Pa, and a normalised energy. It is x_liquid = (u - u_liquid)/(u_liquid - u_min) in the liquid, from -1 to
+% 0, and x_vapour = 1 + (u - u_vapour)/(u_max - u_vapour) in the vapour, from 1 to 2.
+% The table of `pv_vapour` is the pressure times the specific volume. The volume of the
+% liquid is `v_curve`, that of boiling liquid with the same energy, less `c_liquid` for
+% each pascal above its pressure exp(log_p_curve). Mixtures follow from the states of
+% saturation.
+
+  parameters
+    [p_min, p_max, u_min, u_max, p_critical, log_p, ...
+        x_liquid, x_vapour, u_liquid, u_vapour, u_curve, v_curve, log_p_curve, c_liquid, pv_vapour, ...
+        T_liquid, T_vapour, mu_liquid, mu_vapour, k_liquid, k_vapour, ...
+        Pr_liquid, Pr_vapour] = foundation.two_phase_fluid.media.water();
+    smoothing = 1e-4;                   % Share of vapour over which properties pass smoothly into another phase
+    properties_range_check = 1;         % 1 stops outside the range, 2 warns, 3 does neither
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};
+    u = {value = {5e5, 'J/kg'}, nominal = {1e6, 'J/kg'}};
+  end
+
+  variables (Balancing = true)
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};
+  end
+end

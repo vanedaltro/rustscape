@@ -1,0 +1,11 @@
+function [Phi_A, Phi_B] = carried(mdot, h_A, h_B, exchange, power)
+% Energy flows into A and out of B of a part that passes on fluid
+% The fluid brings the enthalpy from the side it comes from, and `power` is added to
+% it before it leaves on the other side. `exchange` is as in `foundation.fluid.upwind`.
+  definitions
+    passed = foundation.fluid.upwind(mdot, h_A, h_B, exchange);
+    forward = (1 + mdot/sqrt(mdot^2 + 4*exchange^2))/2;
+    Phi_A = passed - (1 - forward)*power;
+    Phi_B = passed + forward*power;
+  end
+end

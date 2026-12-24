@@ -1,0 +1,106 @@
+component (Hidden = true) volume
+% Two-phase fluid volume
+% Base for components that store fluid. A component that extends this one gives
+% `volume_now`, the volume at this moment, and the sums `mdot_in` and `Phi_in` of
+% everything that enters, where Phi_in includes heat but not the work of moving walls.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
+  end
+
+  parameters
+    start = foundation.enum.start_of_fluid.temperature;   % Which of the next four values holds at the start
+    T_start = {293.15, 'K'};                              % Temperature at the start
+    quality_start = 0.5;                                  % Share of vapour in the mass at the start
+    superheat_start = {5, 'K'};                           % Temperature above saturation at the start; liquid if negative
+    u_start = {5e5, 'J/kg'};                              % Specific internal energy at the start
+  end
+
+  parameters (Access = protected)
+    settling = {1, 's'};   % Time in which errors of mass and energy fade
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
+    u = {value = {5e5, 'J/kg'}, priority = priority.none, nominal = {1e6, 'J/kg'}};  % Specific internal energy
+    T = {value = {300, 'K'}, nominal = {300, 'K'}};                                  % Temperature
+    v = {value = {1e-3, 'm^3/kg'}, nominal = {1e-3, 'm^3/kg'}};                      % Specific volume
+    quality = {value = 0, nominal = 1};                                              % Share of vapour in the mass
+    mass = {value = {1, 'kg'}, nominal = {1, 'kg'}};                                 % Mass of the fluid
+    energy = {value = {5e5, 'J'}, nominal = {1e6, 'J'}};                             % Internal energy of the fluid
+    volume_now = {value = {1e-3, 'm^3'}, nominal = {1e-3, 'm^3'}};                   % Volume of the fluid
+    mdot_in = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};                       % All mass that enters
+    Phi_in = {value = {0, 'W'}, nominal = {1e4, 'W'}};                               % All energy that enters, except work
+    mass_kept = {value = {1, 'kg'}, nominal = {1, 'kg'}};                            % Mass at the start and all that entered
+    energy_kept = {value = {5e5, 'J'}, nominal = {1e6, 'J'}};                        % Energy at the start and all that entered
+  end
+
+  intermediates
+    [v_state, T_state, quality_state, u_l, u_v] = foundation.two_phase_fluid.state(p, u, A.log_p, ...
+        A.x_liquid, A.x_vapour, A.u_liquid, A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, ...
+        A.T_vapour, A.u_min, A.u_max, A.smoothing);
+    [v_p, v_u] = foundation.two_phase_fluid.slopes(p, u, A.log_p, A.x_liquid, A.x_vapour, ...
+        A.u_liquid, A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, ...
+        A.u_max, A.smoothing);
+    [T_s, T_l, T_v] = foundation.two_phase_fluid.temperatures(p, u, A.log_p, A.x_liquid, ...
+        A.x_vapour, A.u_liquid, A.u_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max);
+  end
+
+  equations
+    assert(p >= A.p_min || A.properties_range_check ~= 1, 'the pressure is below the range of the fluid');
+    assert(p <= A.p_max || A.properties_range_check ~= 1, 'the pressure is above the range of the fluid');
+    assert(u >= A.u_min || A.properties_range_check ~= 1, 'the energy is below the range of the fluid');
+    assert(u <= A.u_max || A.properties_range_check ~= 1, 'the energy is above the range of the fluid');
+    assert(p >= A.p_min || A.properties_range_check ~= 2, ...
+        'the pressure is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(p <= A.p_max || A.properties_range_check ~= 2, ...
+        'the pressure is above the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(u >= A.u_min || A.properties_range_check ~= 2, ...
+        'the energy is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(u <= A.u_max || A.properties_range_check ~= 2, ...
+        'the energy is above the range of the fluid', Action = simscape.enum.assert.action.warn);
+    v == v_state;
+    T == T_state;
+    quality == quality_state;
+    mass == volume_now/v;
+    energy == mass*u;
+    der(mass_kept) == mdot_in;
+    der(energy_kept) == Phi_in - p*der(volume_now);
+    % The rate of the mass follows from those of pressure and energy. As a difference
+    % of masses it would be lost in rounding for a liquid. The errors of all steps would
+    % add up, so the state follows what is kept.
+    let
+      mdot_all = mdot_in + (mass_kept - mass)/settling;
+      Phi_all = Phi_in + (energy_kept - energy)/settling;
+    in
+      mdot_all == (der(volume_now) - mass*(v_p*der(p) + v_u*der(u)))/v;
+      Phi_all - p*der(volume_now) == mass*der(u) + u*mdot_all;
+    end
+  end
+
+  equations (Initial = true)
+    mass_kept == mass;
+    energy_kept == energy;
+  end
+
+  if start == foundation.enum.start_of_fluid.temperature
+    equations (Initial = true)
+      T_start == if T_start < T_s, T_l else T_v end;
+    end
+  elseif start == foundation.enum.start_of_fluid.quality
+    equations
+      assert(quality_start >= 0 && quality_start <= 1, 'quality_start must be from 0 to 1');
+    end
+    equations (Initial = true)
+      u == u_l + quality_start*(u_v - u_l);
+    end
+  elseif start == foundation.enum.start_of_fluid.superheat
+    equations (Initial = true)
+      superheat_start == if superheat_start < {0, 'K'}, T_l - T_s else T_v - T_s end;
+    end
+  else
+    equations (Initial = true)
+      u == u_start;
+    end
+  end
+end

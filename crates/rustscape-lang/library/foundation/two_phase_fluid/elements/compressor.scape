@@ -1,0 +1,44 @@
+component compressor < foundation.two_phase_fluid.machine
+% Compressor
+% A reciprocating compressor with valves, which moves vapour from A to B in whichever
+% direction it turns.
+%
+% Assumptions: the valves have no losses and never leak; the clearance expands and the
+% vapour is compressed along p * v^n = constant with the same n; all losses heat the
+% fluid; the pulses of single strokes are averaged; the compressor stores no fluid, and
+% does not work as an engine if p_B is below p_A.
+% Equations: with r = p_B / p_A, but not below 1, the volumetric efficiency is eta = 1 -
+% clearance * (r^(1/n) - 1), but not below 0; mdot = eta * displacement * |w| / v_A;
+% the torque is eta * displacement * p_A * n / (n - 1) * (r^((n - 1)/n) - 1) / efficiency;
+% the energy flow out of B is that into A plus torque * w.
+% Mass: passes on all of it.
+% Energy: passes on all of it, and adds the work of the shaft.
+
+  parameters
+    displacement = {5e-6, 'm^3/rad'};   % Volume swept for each radian
+    clearance = 0.04;                   % Volume left at the end of a stroke over the swept volume
+    polytropic_index = 1.1;             % Polytropic index n
+    efficiency = 0.8;                   % Work of the ideal compression over the work of the shaft
+  end
+
+  variables
+    volumetric_efficiency = {value = 0.8, nominal = 1};   % Share of the swept volume that is filled
+  end
+
+  intermediates
+    n = polytropic_index;
+    r = 1 + foundation.fluid.ease(B.p/A.p - 1, 0.01);
+    % Tends to w^2/|w|, so that power and mass flow vanish together at rest.
+    turning = w/sqrt(w^2 + w_slow^2);
+  end
+
+  equations
+    assert(displacement > {0, 'm^3/rad'}, 'displacement must be greater than 0 m^3/rad');
+    assert(clearance >= 0 && clearance < 1, 'clearance must be at least 0 and below 1');
+    assert(polytropic_index > 1, 'polytropic_index must be greater than 1');
+    assert(efficiency > 0 && efficiency <= 1, 'efficiency must be above 0 and not above 1');
+    volumetric_efficiency == foundation.fluid.ease(1 - clearance*(r^(1/n) - 1), 0.01);
+    mdot == volumetric_efficiency*displacement*w*turning/v_A;
+    t == volumetric_efficiency*displacement*turning*A.p*n/(n - 1)*(r^((n - 1)/n) - 1)/efficiency;
+  end
+end

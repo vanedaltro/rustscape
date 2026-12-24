@@ -179,13 +179,10 @@ fn missing_library_items_are_named() {
             && message.contains("user.ssc:4:"),
         "{message}"
     );
-    let import = self::user(
-        "import foundation.two_phase_fluid.two_phase_fluid;",
-        "foundation.electrical.electrical",
-    );
+    let import = self::user("import foundation.plasma.plasma;", "foundation.electrical.electrical");
     let import = import.replace("components", "nodes");
     let message = error_of("not-available", &[("user.ssc", &import)], "user", &[]);
-    assert!(message.contains("`foundation.two_phase_fluid` is not available yet"), "{message}");
+    assert!(message.contains("`foundation.plasma` is not available yet"), "{message}");
 
     let user = self::user("import foundation.electrical.elements.*;", "memristor");
     let message = error_of("unknown-name", &[("user.ssc", &user)], "user", &[]);

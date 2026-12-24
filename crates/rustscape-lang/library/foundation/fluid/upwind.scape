@@ -3,8 +3,8 @@ function carried = upwind(flow, a, b, exchange)
 % `a` and `b` are amounts per mass on both sides, `flow` is positive from a to b,
 % and `exchange` is the mass flow that diffusion alone would swap. The result is
 % smooth, tends to flow*a or flow*b for a large flow, and to exchange*(a - b)
-% without any.
+% without any. Works on each element of arrays.
   definitions
-    carried = flow*(a + b)/2 + sqrt(flow^2 + 4*exchange^2)*(a - b)/2;
+    carried = flow.*(a + b)/2 + sqrt(flow.^2 + 4*exchange.^2).*(a - b)/2;
   end
 end

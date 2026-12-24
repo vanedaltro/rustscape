@@ -1,0 +1,38 @@
+component state
+% State sensor
+% Shows the state of the fluid at a point.
+%
+% Assumptions: the sensor takes no fluid and no heat.
+% Equations: P = p; T = T(p, u); X = (u - u_liquid)/(u_vapour - u_liquid), from 0 to 1;
+% S = T - T_sat(p), which is negative in the liquid; U = u.
+% Mass: exchanges none.
+% Energy: exchanges none.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
+  end
+
+  outputs
+    P = {101325, 'Pa'};   % P:right
+    T = {300, 'K'};       % T:right
+    X = 0;                % X:right
+    S = {0, 'K'};         % S:right
+    U = {5e5, 'J/kg'};    % U:right
+  end
+
+  intermediates
+    [v, T_state, quality] = foundation.two_phase_fluid.state(A.p, A.u, A.log_p, A.x_liquid, A.x_vapour, ...
+        A.u_liquid, A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, A.u_min, ...
+        A.u_max, A.smoothing);
+    T_saturated = foundation.two_phase_fluid.temperatures(A.p, A.u, A.log_p, A.x_liquid, ...
+        A.x_vapour, A.u_liquid, A.u_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max);
+  end
+
+  equations
+    P == A.p;
+    T == T_state;
+    X == quality;
+    S == T - T_saturated;
+    U == A.u;
+  end
+end

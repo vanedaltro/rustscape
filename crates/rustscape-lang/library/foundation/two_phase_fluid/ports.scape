@@ -1,0 +1,68 @@
+component (Hidden = true) ports
+% Two-phase fluid between two ports
+% Base for elements that pass on fluid without storing it. Flows are positive from A
+% to B. A component that extends this one gives the flows of energy. The range is checked
+% here as well, because a point between two such elements belongs to no volume.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
+    B = foundation.two_phase_fluid.two_phase_fluid;   % B:right
+  end
+
+  parameters
+    area = {1e-4, 'm^2'};     % Area of the flow at the ports
+    length = {0.1, 'm'};      % Distance over which energy diffuses between the ports
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};   % Mass flow from A to B
+    dp = {value = {0, 'Pa'}, nominal = {1e5, 'Pa'}};          % Pressure of A above B
+  end
+
+  branches
+    mdot : A.mdot -> B.mdot;
+  end
+
+  intermediates
+    [v_A, T_A, quality_A] = foundation.two_phase_fluid.state(A.p, A.u, A.log_p, A.x_liquid, ...
+        A.x_vapour, A.u_liquid, A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, ...
+        A.u_min, A.u_max, A.smoothing);
+    [v_B, T_B, quality_B] = foundation.two_phase_fluid.state(B.p, B.u, A.log_p, A.x_liquid, ...
+        A.x_vapour, A.u_liquid, A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, ...
+        A.u_min, A.u_max, A.smoothing);
+    h_A = A.u + A.p*v_A;
+    h_B = B.u + B.p*v_B;
+    % Conductivity over specific heat of the vapour at the lowest pressure
+    exchange = A.mu_vapour(1, 1)/A.Pr_vapour(1, 1)*area/length;
+  end
+
+  equations
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(length > {0, 'm'}, 'length must be greater than 0 m');
+    dp == A.p - B.p;
+    assert(A.p >= A.p_min || A.properties_range_check ~= 1, 'the pressure at A is below the range of the fluid');
+    assert(A.p <= A.p_max || A.properties_range_check ~= 1, 'the pressure at A is above the range of the fluid');
+    assert(A.u >= A.u_min || A.properties_range_check ~= 1, 'the energy at A is below the range of the fluid');
+    assert(A.u <= A.u_max || A.properties_range_check ~= 1, 'the energy at A is above the range of the fluid');
+    assert(A.p >= A.p_min || A.properties_range_check ~= 2, ...
+        'the pressure at A is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(A.p <= A.p_max || A.properties_range_check ~= 2, ...
+        'the pressure at A is above the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(A.u >= A.u_min || A.properties_range_check ~= 2, ...
+        'the energy at A is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(A.u <= A.u_max || A.properties_range_check ~= 2, ...
+        'the energy at A is above the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(B.p >= A.p_min || A.properties_range_check ~= 1, 'the pressure at B is below the range of the fluid');
+    assert(B.p <= A.p_max || A.properties_range_check ~= 1, 'the pressure at B is above the range of the fluid');
+    assert(B.u >= A.u_min || A.properties_range_check ~= 1, 'the energy at B is below the range of the fluid');
+    assert(B.u <= A.u_max || A.properties_range_check ~= 1, 'the energy at B is above the range of the fluid');
+    assert(B.p >= A.p_min || A.properties_range_check ~= 2, ...
+        'the pressure at B is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(B.p <= A.p_max || A.properties_range_check ~= 2, ...
+        'the pressure at B is above the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(B.u >= A.u_min || A.properties_range_check ~= 2, ...
+        'the energy at B is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(B.u <= A.u_max || A.properties_range_check ~= 2, ...
+        'the energy at B is above the range of the fluid', Action = simscape.enum.assert.action.warn);
+  end
+end
