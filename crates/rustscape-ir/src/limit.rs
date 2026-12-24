@@ -4,8 +4,10 @@ use rustscape_units::Unit;
 
 use crate::analog::Limit;
 use crate::builder::{Built, ComponentBuilder};
+use crate::diagnostic::Origin;
 use crate::expr::Expr;
 use crate::graph::{BinaryOp, UnaryOp};
+use crate::lower::Term;
 use crate::moment::{larger, zero_like};
 
 impl ComponentBuilder<'_> {
@@ -32,12 +34,42 @@ impl ComponentBuilder<'_> {
         let count = self.component.analog.limits.len();
         let proposed = self.hidden_discrete(&format!("proposed#{count}"), unit.clone(), &origin);
         let before = self.hidden_discrete(&format!("before#{count}"), unit.clone(), &origin);
-        let limited = self.number(&limited(&proposed, &before))?;
-        self.component.expect_unit("limit to", &unit, &argument.origin, &limited)?;
+        let limited = limited(&proposed, &before);
+        self.push_limit(argument, (&proposed, &before), &limited, origin)
+    }
+
+    /// Like [`ComponentBuilder::limit`] for a value to go to that was made
+    /// before, from two discrete variables that stand for the proposed value
+    /// and the one before. No event may assign them.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`ComponentBuilder::limit`], or if the two are no variables.
+    #[track_caller]
+    pub fn limit_with(
+        &mut self,
+        argument: &Expr,
+        (proposed, before): (&Expr, &Expr),
+        limited: &Expr,
+    ) -> Built<()> {
+        let origin = self.here();
+        let argument = self.number(argument)?;
+        self.push_limit(argument, (proposed, before), limited, origin)
+    }
+
+    fn push_limit(
+        &mut self,
+        argument: Term,
+        (proposed, before): (&Expr, &Expr),
+        limited: &Expr,
+        origin: Origin,
+    ) -> Built<()> {
+        let limited = self.number(limited)?;
+        self.component.expect_unit("limit to", &argument.unit, &argument.origin, &limited)?;
         let limit = Limit {
             argument: argument.id,
-            proposed: self.variable_id(&proposed)?,
-            before: self.variable_id(&before)?,
+            proposed: self.variable_id(proposed)?,
+            before: self.variable_id(before)?,
             limited: limited.id,
             origin,
         };

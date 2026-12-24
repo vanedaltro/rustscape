@@ -350,6 +350,16 @@ impl Simulator {
                 continue;
             }
             let level = slew.value(time);
+            // The moment at which the signal meets its input is only known with
+            // a tolerance, so it may have gone a little too far. Without this
+            // it would turn back, and go too far again.
+            let passed = match slew.pace {
+                Pace::Up => input < level,
+                Pace::Down => input > level,
+                Pace::Free | Pace::Held => false,
+            };
+            let past = 2.0 * slew.rate.abs() * self.settings.event_tolerance;
+            let small = if passed { small.max(past) } else { small };
             let near = (input - level).abs() <= small;
             if near && slopes.is_empty() && slew.pace != Pace::Held {
                 // Another signal changed at this moment. How this one goes on

@@ -37,6 +37,8 @@ struct Point {
 /// The events that happen at each solution, and prepared messages.
 pub(crate) struct Points {
     list: Vec<Point>,
+    /// Everything that reads a variable which such an event assigns.
+    readers: Tape,
     /// For each event, one for each of its messages.
     messages: Vec<Vec<Tape>>,
 }
@@ -77,8 +79,16 @@ impl Points {
             runtime.events.retain(|event| !has_point(&event.trigger));
             others.extend(runtime.expressions());
         }
+        others.extend(model.conditions());
+        let assigned: BTreeSet<usize> = own
+            .iter()
+            .flat_map(|event| runtime.events[*event].updates.iter().map(|(id, _)| id.index()))
+            .collect();
+        others.retain(|root| symbols_in(graph, *root).iter().any(|k| assigned.contains(k)));
+        others.sort_unstable();
+        others.dedup();
         let read: BTreeSet<usize> =
-            others.into_iter().flat_map(|root| symbols_in(graph, root)).collect();
+            others.iter().flat_map(|root| symbols_in(graph, *root)).collect();
         let list = own
             .into_iter()
             .map(|event| {
@@ -90,7 +100,7 @@ impl Points {
                 }
             })
             .collect();
-        Self { list, messages }
+        Self { list, readers: tape(&others), messages }
     }
 
     /// Whether something happens at each solution.
@@ -114,8 +124,9 @@ impl Simulator {
     }
 
     /// Lets the events happen that belong to each solution. The equations are
-    /// solved again only before the next step, and only if something they use
-    /// has changed.
+    /// solved again only before the next step, and only if that makes a
+    /// difference. It makes none if a variable takes over a value that the
+    /// equations had calculated from the one before.
     pub(crate) fn finish_point(&mut self) {
         let now = self.state.time;
         if self.points.is_empty() || self.state.point == Some(now.to_bits()) {
@@ -125,6 +136,7 @@ impl Simulator {
         let model = Arc::clone(&self.model);
         let events = &model.runtime().events;
         let truth = self.read_signals(now, &self.state.values);
+        let mut before = None;
         let rising = vec![false; truth.len()];
         for k in 0..self.points.list.len() {
             let index = self.points.list[k].event;
@@ -144,6 +156,9 @@ impl Simulator {
                 updates.iter().zip(&point.read).zip(&values).any(|(((id, _), read), v)| {
                     *read && self.state.values[id.index()].to_bits() != v.to_bits()
                 });
+            if changed && before.is_none() {
+                before = Some(self.run_base(&self.points.readers, now, &self.state.values));
+            }
             if self.state.slopes.is_empty() {
                 for ((id, _), value) in updates.iter().zip(values) {
                     self.state.values[id.index()] = value;
@@ -151,7 +166,11 @@ impl Simulator {
             } else {
                 self.assign(updates);
             }
-            self.state.disturbed |= changed;
+        }
+        if let Some(before) = before {
+            let after = self.run_base(&self.points.readers, now, &self.state.values);
+            let same = before.iter().zip(&after).all(|(a, b)| a.to_bits() == b.to_bits());
+            self.state.disturbed |= !same;
         }
     }
 

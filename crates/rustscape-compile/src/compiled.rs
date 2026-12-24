@@ -97,14 +97,26 @@ pub fn compile(model: &Model, options: &Options) -> Result<CompiledModel, Vec<Di
 
 /// Conditions that choose between expressions with different unknowns. Other
 /// conditionals can stay in the equations.
+///
+/// So can those with a quiet condition where the equation gives the value of an
+/// unknown: it has this unknown in either case. A model of a transistor has
+/// many, and a system for every combination would take too long.
 fn structural_conditions(base: &Base) -> Vec<ExprId> {
-    let roots: Vec<ExprId> = base.equations.iter().map(|e| e.residual).collect();
+    let graph = &base.graph;
+    let (explicit, others): (Vec<ExprId>, Vec<ExprId>) =
+        base.equations.iter().map(|e| e.residual).partition(|root| is_explicit(base, *root));
     let mut conditions = Vec::new();
-    for id in base.graph.reachable(&roots) {
-        if let Op::Select(condition, yes, no) = *base.graph.op(id) {
-            let unknowns = |side| base.symbols.unknowns(&base.graph, side);
-            if unknowns(yes) != unknowns(no) && !conditions.contains(&condition) {
-                conditions.push(condition);
+    for (roots, calm) in [(others, false), (explicit, true)] {
+        for id in graph.reachable(&roots) {
+            if let Op::Select(condition, yes, no) = *graph.op(id) {
+                let unknowns = |side| base.symbols.unknowns(graph, side);
+                let quiet = matches!(graph.op(condition), Op::Unary(UnaryOp::Quiet, _));
+                if !(calm && quiet)
+                    && unknowns(yes) != unknowns(no)
+                    && !conditions.contains(&condition)
+                {
+                    conditions.push(condition);
+                }
             }
         }
     }
@@ -115,6 +127,19 @@ fn structural_conditions(base: &Base) -> Vec<ExprId> {
         }
     }
     conditions
+}
+
+/// Whether an equation has an unknown alone on one side.
+fn is_explicit(base: &Base, residual: ExprId) -> bool {
+    let graph = &base.graph;
+    let Op::Binary(BinaryOp::Subtract, left, right) = *graph.op(residual) else { return false };
+    let mut sides = [(left, right), (right, left)].into_iter();
+    sides.any(|(alone, other)| {
+        let own = base.symbols.unknowns(graph, alone);
+        graph.op(alone).is_atom()
+            && !own.is_empty()
+            && !base.symbols.unknowns(graph, other).iter().any(|other| own.contains(other))
+    })
 }
 
 impl Base {

@@ -172,3 +172,25 @@ fn a_message_can_stop_the_run() {
     assert_eq!(run.advance(1.0).unwrap(), Progress::Paused);
     assert_eq!(texts(&run), [""; 0]);
 }
+
+/// The largest value so far. After each solution it is the new one, which
+/// changes nothing, so the integration goes on with long steps.
+#[test]
+fn a_latch_does_not_restart_the_integration() {
+    let model = single(|c| {
+        let x = c.variable("x", "1")?;
+        c.initial(&x, 0.0, rustscape_ir::Priority::High)?;
+        c.equation(x.der(), (1.0 - &x) / seconds(1.0))?;
+        let held = c.discrete("held", "1", 0.0)?;
+        let above = x.combine(BinaryOp::Greater, &held).apply(rustscape_ir::UnaryOp::Quiet);
+        let largest = c.variable("largest", "1")?;
+        let now = above.select(&x, &held);
+        c.equation(&largest, &now)?;
+        c.clause(&[(Trigger::Point, &[(&held, now)])])
+    });
+    let mut run = simulator(&model, tight(1e-6));
+    run.advance(5.0).unwrap();
+    close(run.value("largest").unwrap(), 1.0 - (-5.0_f64).exp(), 1e-5);
+    let counts = run.statistics();
+    assert!(counts.events <= 2 && counts.steps < 200, "{counts:?}");
+}

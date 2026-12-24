@@ -1156,3 +1156,20 @@ fn instances_do_not_share_their_past() {
         close(run.value(name).unwrap(), expected, 1e-7);
     }
 }
+
+/// A steep limit passes its goal by more than the tolerance until the moment is
+/// found. It must not turn back for that again and again.
+#[test]
+fn a_steep_slope_ends_where_its_input_is() {
+    let model = single(|c| {
+        let per_second = |rate| Expr::quantity(rate, "1/s");
+        let pulse = after(1e-4).select(after(1.3e-3).select(0.0, 1.0), 0.0);
+        c.limited_slope("y", &pulse, &per_second(1e3), Some(&per_second(-4e3)))?;
+        Ok(())
+    });
+    let mut run = simulator(&model, tight(1e-9));
+    for (time, expected) in [(0.6e-3, 0.5), (1.2e-3, 1.0), (1.4e-3, 0.6), (1.7e-3, 0.0)] {
+        run.advance(time).unwrap();
+        close(run.value("y").unwrap(), expected, 1e-5);
+    }
+}
