@@ -37,13 +37,6 @@ component constant_volume_chamber
 
   equations
     assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
-    assert(p >= A.p_min || A.properties_range_check ~= 1, ...
-        'the pressure is below the range of the liquid');
-    assert(p >= A.p_min || A.properties_range_check ~= 2, ...
-        'the pressure is below the range of the liquid', Action = simscape.enum.assert.action.warn);
-    % This holds for every choice of the range check: gas would fill any volume at
-    % 0 Pa, and below it the mass would turn negative.
-    assert(p > {0, 'Pa'}, 'the absolute pressure must stay above 0 Pa');
     p == A.p;
     mass == volume*rho;
     % The rate of the mass itself would be the difference of nearly equal numbers.

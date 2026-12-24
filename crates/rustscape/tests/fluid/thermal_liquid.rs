@@ -564,7 +564,7 @@ fn leaving_the_range_is_explained() {
     };
     let mut stopped = run(&[], &heated("error", ""));
     let message = text(&stopped.advance(60.0).unwrap_err());
-    for part in ["above the range of the liquid", "`v`", "370 K"] {
+    for part in ["above the range of the liquid", "`v.A` requires", "370 K"] {
         assert!(message.contains(part), "`{part}` is not in {message}");
     }
     // At 2 kPa, water boils at 290.6 K already.
@@ -590,4 +590,294 @@ fn leaving_the_range_is_explained() {
     assert!(message.contains("properties.scape"), "{message}");
     let falling = "p_vapor_TLU = {0, 'Pa'}*ones(20, 1)";
     assert!(tables(falling).contains("has size 20x1"), "{}", tables(falling));
+}
+
+/// Liquids of one temperature exchange no heat through a closed element, whatever
+/// their pressures are. Once, the enthalpy that pressure alone adds was conducted
+/// too, until the vessels were 8 K apart.
+#[test]
+fn pressure_alone_conducts_no_heat() {
+    let sections = bench(
+        "    a = E.constant_volume_chamber(volume = {1, 'cm^3'}, p.value = {40, 'MPa'});
+    b = E.constant_volume_chamber(volume = {1, 'cm^3'});
+    q = S.constant_mass_flow(mdot0 = {0, 'kg/s'});",
+        "    connect(a.A, q.A);\n    connect(q.B, b.A);",
+    );
+    let mut run = run(&[], &sections);
+    advance(&mut run, 20_000.0);
+    for vessel in ["a.T", "b.T"] {
+        assert!((value(&run, vessel) - 293.15).abs() < 1e-6, "{}", value(&run, vessel));
+    }
+}
+
+/// The range counts at every junction, also where nothing stores liquid.
+#[test]
+fn the_range_counts_without_a_volume() {
+    let start = |parts: &str, joins: &str| {
+        let mut run = run(&[], &bench(parts, joins));
+        run.advance(0.1).err().map_or_else(String::new, |errors| text(&errors))
+    };
+    let hot = start(
+        "    a = E.reservoir(p0 = {2, 'bar'}, T0 = {600, 'K'});\n    r = E.local_restriction;\n    b = E.reservoir;",
+        "    connect(a.A, r.A);\n    connect(r.B, b.A);",
+    );
+    for part in ["above the range", "`a.A` requires", "reached 600 K", "limit is 373.16 K"] {
+        assert!(hot.contains(part), "`{part}` is not in {hot}");
+    }
+    let pump = |supply: &str, neck: &str| {
+        start(
+            &format!(
+                "    a = E.reservoir({supply});
+    r = E.local_restriction(area = {neck});
+    q = E.fixed_displacement_pump;
+    b = E.reservoir(p0 = {{5, 'bar'}});
+    drive = M.sources.constant_angular_velocity(w0 = {{1500, 'rpm'}});
+    ground = M.rotational.reference;"
+            ),
+            "    connect(a.A, r.A);
+    connect(r.B, q.A);
+    connect(q.B, b.A);
+    connect(drive.R, q.R);
+    connect(drive.C, q.C, ground.W);",
+        )
+    };
+    let starved = pump("T0 = {293.15, 'K'}", "{10, 'mm^2'}");
+    assert!(starved.contains("`r.B` requires") && starved.contains("above 0 Pa"), "{starved}");
+    // At 363 K, water boils at 70 kPa, which is well inside the range of pressures.
+    let boiling = pump("p0 = {60, 'kPa'}, T0 = {363, 'K'}", "{9, 'cm^2'}");
+    assert!(boiling.contains("boils at port A") && boiling.contains("`q` requires"), "{boiling}");
+}
+
+/// A mistake in a table is shown with its place, not with the whole table.
+#[test]
+fn a_wrong_entry_of_a_table_is_shown() {
+    let sections = bench(
+        "    v = E.constant_volume_chamber;
+    w = foundation.thermal_liquid.utilities.properties(T_TLU = {[280, 300, 320], 'K'}, ...
+        p_TLU = {[1, 2, 3], 'MPa'}, ...
+        rho_TLU = {[1000, 1001, 1002; 990, 991, 990.5; 980, 981, 982], 'kg/m^3'}, ...
+        u_TLU = {[0; 1e5; 2e5]*ones(1, 3), 'J/kg'}, nu_TLU = {1, 'mm^2/s'}*ones(3, 3), ...
+        cp_TLU = {4000, 'J/(kg*K)'}*ones(3, 3), k_TLU = {0.6, 'W/(m*K)'}*ones(3, 3), ...
+        p_vapor_TLU = {[0; 0; 0], 'Pa'});",
+        "    connect(v.A, w.A);",
+    );
+    let message = try_run(&[], &sections).err().unwrap_or_default();
+    assert!(message.contains("rho_TLU must rise"), "{message}");
+    assert!(message.contains("rho_TLU(2,2)") && message.contains("rho_TLU(2,3)"), "{message}");
+    assert!(!message.contains("rho_TLU(1,"), "{message}");
+}
+
+/// Gnielinski's formula is negative below a Reynolds number of 1000. Heat would
+/// then flow from cold to warm.
+#[test]
+fn heat_never_flows_from_cold_to_warm() {
+    let sections = "  variables
+    c = {1, 'W/(m^2*K)'};
+  end
+  equations
+    c == foundation.fluid.wall_heat_transfer({6e-4, 'kg/s'}, {1000, 'kg/m^3'}, {1e-7, 'm^2/s'}, ...
+        {0.1, 'W/(m*K)'}, {4000, 'J/(kg*K)'}, {1, 'cm^2'}, {1, 'cm'}, {0, 'm'}, 3.66, 100, 500);
+  end";
+    let mut run = run(&[], sections);
+    advance(&mut run, 0.0);
+    // Re = 6e-4*0.01/(1000*1e-7*1e-4) = 600
+    assert!(value(&run, "c") >= 0.0, "{}", value(&run, "c"));
+    for (wrong, message) in [
+        ("Re_laminar = 100, Re_turbulent = 500", "Re_turbulent must be 2300 or greater"),
+        ("roughness = {37, 'mm'}", "below half the diameter"),
+    ] {
+        let parts = format!("    a = E.reservoir;\n    x = E.pipe({wrong});");
+        let errors = try_run(&[], &bench(&parts, "    connect(a.A, x.A);")).err();
+        let errors = errors.unwrap_or_default();
+        assert!(errors.contains(message), "{errors}");
+    }
+}
+
+/// The start values of small volumes are met, although their pressures change by
+/// 1e12 Pa/s and more. The first case once started at 3107 K.
+#[test]
+fn small_volumes_start_where_they_should() {
+    for volume in ["1e-7", "1e-9"] {
+        let sections = bench(
+            &format!(
+                "    a = E.reservoir(p0 = {{300, 'bar'}});
+    b = E.reservoir;
+    v = E.constant_volume_chamber(volume = {{{volume}, 'm^3'}});
+    x = E.local_restriction;
+    y = E.local_restriction(area = {{20, 'mm^2'}});"
+            ),
+            "    connect(a.A, x.A);\n    connect(x.B, v.A, y.A);\n    connect(y.B, b.A);",
+        );
+        let mut run = try_run_within(1e-6, 1e-9, &[], &sections).unwrap();
+        advance(&mut run, 0.0);
+        assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
+        close(value(&run, "v.p"), ATM, 1e-9);
+        close(value(&run, "v.T"), 293.15, 1e-9);
+        advance(&mut run, 1.0);
+        // Bernoulli in both holes: the flows are equal, so A^2*rho*dp/(1 - (A/Ap)^2)
+        // is. Densities differ by less than 1.5 %.
+        let drop = 0.25 * (1.0 - 4e-4) / (1.0 - 1e-4);
+        close(value(&run, "v.p") - ATM, (3e7 - ATM) * drop / (1.0 + drop), 0.02);
+    }
+}
+
+/// A pump that turns back five times a second between two ports of one reservoir.
+/// What the reservoir gains is the small difference of two large flows. Its last
+/// digits once decided the length of the steps, 36,000 of them for 50 ms.
+#[test]
+fn a_reservoir_does_not_shorten_the_steps() {
+    for family in ["isothermal_liquid", "thermal_liquid"] {
+        let sections = bench(
+            "    t = E.reservoir(p0 = {5, 'bar'});
+    q = E.fixed_displacement_pump;
+    x = E.pipe(p_start = {5, 'bar'});
+    drive = M.sources.angular_velocity;
+    turn = foundation.signal.sources.sine(amp = {100, 'rad/s'}, frequency = {5, 'Hz'});
+    ground = M.rotational.reference;",
+            "    connect(t.A, q.A, x.B);
+    connect(q.B, x.A);
+    connect(turn.y, drive.S);
+    connect(drive.R, q.R);
+    connect(drive.C, q.C, ground.W);",
+        )
+        .replace("thermal_liquid", family)
+        .replace("isoisothermal", "isothermal");
+        let mut run = try_run_within(1e-6, 1e-9, &[], &sections).unwrap();
+        advance(&mut run, 0.05);
+        assert!(run.statistics().steps < 2000, "{family}: {:?}", run.statistics());
+    }
+}
+
+/// Flow of the test liquid through a sharp opening after Bernoulli, less what
+/// friction takes near the Reynolds number of 150.
+fn opening(area: f64, dp: f64) -> f64 {
+    let share = 1.0 - (area / 1e-3).powi(2);
+    let turning = 500.0 * share * (150.0 * 1e-5 / (0.64 * (4.0 * area / PI).sqrt())).powi(2);
+    let bernoulli = 0.64 * area * (2.0 * 1000.0 * dp / share).sqrt();
+    bernoulli / (1.0 + (turning / dp).powi(2)).powf(0.25)
+}
+
+/// Valves a quarter open, where a straight line and the polynomial differ, in both
+/// families, and a throttle beyond its largest area.
+#[test]
+fn valves_open_along_their_curve() {
+    let share = 0.25_f64.powi(2) * (3.0 - 0.5);
+    let area = 1e-10 + (1e-4 - 1e-10) * share;
+    let thermal = SIMPLE;
+    let isothermal = "    w = foundation.isothermal_liquid.utilities.properties(rho_L_atm = {1000, 'kg/m^3'}, ...
+        beta_L_atm = {1e11, 'Pa'}, nu_atm = {1e-5, 'm^2/s'});";
+    for (family, liquid) in [("thermal", thermal), ("isothermal", isothermal)] {
+        for (part, dp, area) in [
+            ("check_valve", 2e4, area),
+            ("pressure_relief_valve(dp_set = {10, 'bar'}, dp_range = {2, 'bar'})", 1.05e6, area),
+            ("variable_local_restriction", 1e6, 1e-5),
+        ] {
+            let parts = format!(
+                "{liquid}
+    a = foundation.{family}_liquid.elements.reservoir(p0 = {{{}, 'Pa'}});
+    b = foundation.{family}_liquid.elements.reservoir;
+    x = foundation.{family}_liquid.elements.{part};
+    wide = foundation.signal.sources.constant(c = {{30, 'mm^2'}});",
+                ATM + dp
+            );
+            let mut joins = "    connect(a.A, x.A, w.A);\n    connect(x.B, b.A);".to_owned();
+            if part.starts_with("variable") {
+                joins += "\n    connect(wide.y, x.S);";
+            }
+            let mut run = run(&[], &bench(&parts, &joins));
+            advance(&mut run, 0.0);
+            // The density at the mean pressure differs by 5e-6.
+            close(value(&run, "x.mdot"), opening(area, dp), 1e-5);
+        }
+    }
+}
+
+/// Machines of this family have their efficiencies at the nominal point too, and
+/// every source gives the liquid the work of an ideal pump.
+#[test]
+fn machines_and_sources_do_their_work() {
+    let parts = format!(
+        "{SIMPLE}
+    low = E.reservoir;
+    high = E.reservoir(p0 = {{101.01325, 'bar'}});
+    pump = E.fixed_displacement_pump;
+    motor = E.fixed_displacement_motor;
+    drive = M.sources.constant_angular_velocity(w0 = {{1500, 'rpm'}});
+    ground = M.rotational.reference;
+    m = foundation.signal.sources.constant(c = {{0.3, 'kg/s'}});
+    v = foundation.signal.sources.constant(c = {{2e-4, 'm^3/s'}});
+    s1 = S.mass_flow;
+    s2 = S.constant_mass_flow(mdot0 = {{0.3, 'kg/s'}});
+    s3 = S.volume_flow;
+    s4 = S.constant_volume_flow(q0 = {{2e-4, 'm^3/s'}});"
+    );
+    let sections = bench(
+        &parts,
+        "    connect(low.A, pump.A, motor.B, s1.A, s2.A, s3.A, s4.A, w.A);
+    connect(pump.B, high.A, motor.A, s1.B, s2.B, s3.B, s4.B);
+    connect(m.y, s1.S);
+    connect(v.y, s3.S);
+    connect(drive.R, pump.R, motor.R);
+    connect(drive.C, pump.C, motor.C, ground.W);",
+    );
+    let mut run = run(&[], &sections);
+    advance(&mut run, 0.0);
+    // At the mean of both pressures
+    let rho = 1000.0 * (1.0 + 0.5 * 1e7 / 1e11);
+    let (displaced, speed) = (30e-6 / (2.0 * PI), 50.0 * PI);
+    close(value(&run, "pump.mdot"), 0.95 * rho * displaced * speed, 1e-8);
+    close(value(&run, "pump.t"), displaced * 1e7 / 0.9, 1e-6);
+    close(value(&run, "motor.mdot"), rho * displaced * speed / 0.95, 1e-8);
+    close(value(&run, "motor.t"), -0.9 * displaced * 1e7, 1e-6);
+    // Mass flow times pressure difference over density
+    for (source, volume) in [("s1", 0.3 / rho), ("s2", 0.3 / rho), ("s3", 2e-4), ("s4", 2e-4)] {
+        close(value(&run, &format!("{source}.work")), volume * 1e7, 1e-7);
+    }
+}
+
+/// One segment of a closed pipe is a mass on a spring: 50 m of liquid move into
+/// 100 m that give way. After half a period the pressure is as far below that of
+/// the reservoir as it was above it.
+#[test]
+fn a_pipe_with_inertia_swings() {
+    let sections = bench(
+        &format!(
+            "{SIMPLE}
+    r = E.reservoir;
+    x = E.pipe(length = {{100, 'm'}}, diameter = {{20, 'cm'}}, inertia = true, ...
+        p_start = {{101825, 'Pa'}});"
+        ),
+        "    connect(r.A, x.A, w.A);",
+    );
+    let mut run = run(&[], &sections);
+    let rate = (2.0 * 1e11_f64 / 1000.0).sqrt() / 100.0;
+    for (part, expected) in [(1.0 / 3.0, 250.0), (1.0, -500.0)] {
+        advance(&mut run, part * PI / rate);
+        let found = value(&run, "x.cell.p") - ATM;
+        // Friction takes away less than 2e-4 of it.
+        assert!((found - expected).abs() < 1.0, "{found} instead of {expected}");
+    }
+}
+
+/// Both sides of a cylinder that starts part of the way out.
+#[test]
+fn a_cylinder_starts_where_it_should() {
+    let sections = bench(
+        &format!(
+            "{SIMPLE}
+    v = {}
+    x = E.double_acting_cylinder(x_start = {{5, 'cm'}});
+    y = foundation.isothermal_liquid.elements.double_acting_cylinder(x_start = {{5, 'cm'}});
+    wall = M.translational.reference;",
+            SIMPLE.trim_start().trim_start_matches("w = ")
+        ),
+        "    connect(x.A, w.A);\n    connect(x.B, v.A);\n    connect(x.C, y.C, wall.V);",
+    );
+    let mut run = run(&[], &sections);
+    advance(&mut run, 0.0);
+    // 10 ml at the end, and the area times the way to it
+    for (part, rho) in [("x", 1000.0), ("y", 998.21)] {
+        close(value(&run, &format!("{part}.a.mass")), rho * (1e-5 + 1e-3 * 0.05), 1e-7);
+        close(value(&run, &format!("{part}.b.mass")), rho * (1e-5 + 7e-4 * 0.15), 1e-7);
+    }
 }

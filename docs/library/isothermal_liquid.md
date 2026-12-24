@@ -9,6 +9,7 @@ Liquids whose temperature does not matter, as in hydraulics.
 - A network contains water at 20 degC unless `utilities.properties` is connected to it.
 - Pressure times mass flow is not a power, so energy accounts leave these ports out. `FluidMeter` accounts for the mass.
 - Pumps and motors turn forward if `R` turns forward against `C`. Pistons push `R` away from `C`; exchange the two for the other side of a piston.
+- A pressure below the range of the liquid stops the run at every junction, also between parts that store nothing, such as at the inlet of a pump. `range_check` of `utilities.properties` changes this. No choice allows an absolute pressure of 0 Pa or less.
 
 ## `foundation.isothermal_liquid`
 

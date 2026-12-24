@@ -28,11 +28,6 @@ component (Hidden = true) volume
 
   equations
     assert(space > {0, 'm^3'}, 'the volume of the liquid must stay above 0 m^3');
-    assert(p >= A.p_min || A.properties_range_check ~= 1, ...
-        'the pressure is below the range of the liquid');
-    assert(p >= A.p_min || A.properties_range_check ~= 2, ...
-        'the pressure is below the range of the liquid', Action = simscape.enum.assert.action.warn);
-    assert(p > {0, 'Pa'}, 'the absolute pressure must stay above 0 Pa');
     p == A.p;
     mass == space*rho;
     mdot == space*softness*der(p) + rho*growth;

@@ -61,11 +61,12 @@ component (Hidden = true) pipe_core
     assert(length > {0, 'm'}, 'length must be greater than 0 m');
     assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
     assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
-    assert(roughness >= {0, 'm'}, 'roughness must be 0 m or greater');
+    assert(roughness >= {0, 'm'} && roughness < diameter/2, 'roughness must be at least 0 m and below half the diameter');
     assert(wall_area > {0, 'm^2'}, 'wall_area must be greater than 0 m^2');
     assert(Nu_laminar > 0, 'Nu_laminar must be greater than 0');
     assert(shape_factor > 0, 'shape_factor must be greater than 0');
     assert(Re_laminar > 1 && Re_laminar < Re_turbulent, 'Re_laminar must be above 1 and below Re_turbulent');
+    assert(Re_turbulent >= 2300, 'Re_turbulent must be 2300 or greater, where the formula for the heat transfer begins');
     assert(segments >= 1 && segments == round(segments), 'segments must be a whole number from 1 on');
   end
 end

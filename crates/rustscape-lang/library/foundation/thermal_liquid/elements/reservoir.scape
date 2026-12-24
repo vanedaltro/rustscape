@@ -17,8 +17,10 @@ component reservoir
   end
 
   variables
-    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow into the reservoir
-    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};          % Energy flow into the reservoir
+    % As in a volume, a net flow can be a small difference of large ones, whose last
+    % digits must not decide the length of the steps.
+    mdot = {value = {0, 'kg/s'}, nominal = {10, 'kg/s'}};    % Mass flow into the reservoir
+    Phi = {value = {0, 'W'}, nominal = {1e6, 'W'}};          % Energy flow into the reservoir
   end
 
   branches

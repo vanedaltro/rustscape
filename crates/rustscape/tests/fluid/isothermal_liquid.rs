@@ -259,7 +259,7 @@ end";
         );
         let mut run = try_run_within(1e-6, 1e-9, &[("pull.scape", pull)], &sections).unwrap();
         let message = text(&run.advance(1200.0).unwrap_err());
-        for part in ["`x` requires", "must stay above 0 Pa"] {
+        for part in ["`x.A` requires", "must stay above 0 Pa"] {
             assert!(message.contains(part), "{policy} {gas}: {message}");
         }
         let mass = run.value("x.mass").unwrap();

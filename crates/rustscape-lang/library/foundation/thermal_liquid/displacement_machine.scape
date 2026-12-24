@@ -31,6 +31,8 @@ component (Hidden = true) displacement_machine < foundation.thermal_liquid.branc
   intermediates
     slip = 0;
     rub = 0;
+    p_vapor_A = tablelookup(A.T_TLU, A.p_vapor_TLU, A.T, interpolation = smooth, extrapolation = nearest);
+    p_vapor_B = tablelookup(A.T_TLU, A.p_vapor_TLU, B.T, interpolation = smooth, extrapolation = nearest);
     load = sqrt(dp^2 + (1e-3*dp_nominal)^2);
   end
 
@@ -44,6 +46,14 @@ component (Hidden = true) displacement_machine < foundation.thermal_liquid.branc
     assert(no_load_torque <= rub*displacement*dp_nominal, ...
         'no_load_torque must not exceed the friction that efficiency_mechanical allows');
     assert(w_transition > {0, 'rad/s'}, 'w_transition must be greater than 0 rad/s');
+    assert(A.p >= p_vapor_A || A.properties_range_check ~= 1, ...
+        'the liquid boils at port A, so the machine would cavitate');
+    assert(B.p >= p_vapor_B || A.properties_range_check ~= 1, ...
+        'the liquid boils at port B, so the machine would cavitate');
+    assert(A.p >= p_vapor_A || A.properties_range_check ~= 2, ...
+        'the liquid boils at port A, so the machine would cavitate', Action = simscape.enum.assert.action.warn);
+    assert(B.p >= p_vapor_B || A.properties_range_check ~= 2, ...
+        'the liquid boils at port B, so the machine would cavitate', Action = simscape.enum.assert.action.warn);
     w == R.w - C.w;
     mdot == rho*displacement*(w + slip*w_nominal*dp/dp_nominal);
     t == (no_load_torque + (rub*displacement*dp_nominal - no_load_torque)*load/dp_nominal) ...
