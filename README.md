@@ -329,7 +329,7 @@ Later come models that mix both parts of Verilog-AMS. The [roadmap](ROADMAP.md) 
 ## Documentation
 
 - **Start here:** the [tutorial](docs/tutorial/README.md) goes from a circuit to a domain of your own
-- **Look it up:** [command line](docs/command-line.md), [language](docs/language/reference.md), [library](docs/library/README.md), [editors](docs/editors.md), and [what all languages share](docs/bindings.md)
+- **Look it up:** [command line](docs/command-line.md), [language](docs/language/reference.md), [library](docs/library/README.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), and [what all languages share](docs/bindings.md)
 - **Before you depend on it:** [stability of the interface](docs/api-stability.md), [compatibility](docs/compatibility.md) with the Simscape language and Verilog-AMS, and [references](docs/references.md)
 - **Take part:** [contributing](CONTRIBUTING.md) has the setup, checks and independence rules; `openspec/changes/` has requirements, design and tasks for each step
 

@@ -5,10 +5,14 @@
 
 mod arguments;
 mod check;
+mod diagram;
 mod digital;
+mod doc;
+mod explain;
 mod files;
 mod fmt;
 mod generate;
+mod package;
 mod quantity;
 mod realtime;
 mod report;
@@ -42,15 +46,25 @@ fn refuse<T>(reason: impl Into<String>) -> Outcome<T> {
 /// What the engine says about a wrong path or option.
 impl From<rustscape::session::Error> for Refusal {
     fn from(error: rustscape::session::Error) -> Self {
-        Self(error.message().to_owned())
+        let help = error.help().map_or_else(String::new, |help| format!("; {help}"));
+        Self(format!("{}{help}", error.message()))
     }
 }
 
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 5] =
-    [&check::COMMAND, &run::COMMAND, &realtime::COMMAND, &generate::COMMAND, &fmt::COMMAND];
+const COMMANDS: [&Command; 9] = [
+    &check::COMMAND,
+    &run::COMMAND,
+    &explain::COMMAND,
+    &realtime::COMMAND,
+    &generate::COMMAND,
+    &fmt::COMMAND,
+    &package::COMMAND,
+    &doc::COMMAND,
+    &diagram::COMMAND,
+];
 
 fn main() -> ExitCode {
     let work = || {
@@ -103,10 +117,8 @@ fn dispatch(arguments: &[OsString]) -> (Option<&'static Command>, Outcome<Verdic
         ("--version" | "-V" | "--help" | "-h" | "help", _) => refuse("too many arguments"),
         _ => {
             let kind = if first.starts_with('-') { "option" } else { "command" };
-            refuse(format!(
-                "there is no {kind} `{first}`; the commands are `check`, `run`, `realtime`, \
-                 `generate`, `fmt`"
-            ))
+            let names = COMMANDS.map(|command| format!("`{}`", command.name)).join(", ");
+            refuse(format!("there is no {kind} `{first}`; the commands are {names}"))
         }
     };
     (None, result)

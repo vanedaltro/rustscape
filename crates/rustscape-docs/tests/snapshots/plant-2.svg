@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 779 506" width="779" height="506" role="img">
+<title>plant</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="779" height="506" fill="#fff"/>
+<g class="net" data-carrier="water"><title>tank.a - hall.inlet</title><path class="wire" stroke="#6b4fb3" d="M14 76H38M142 76H166M14 438H142M14 76V438M142 76V438"/></g>
+<g class="net" data-carrier="water"><title>hall.outlet - *</title><path class="wire" stroke="#6b4fb3" d="M687 76H701M701 40H727M701 40V76"/></g>
+<g class="net" data-carrier="signal"><title>tank.level - hall.opening</title><path class="wire" stroke="#444444" d="M118 76H132M132 96H166M132 76V96"/></g>
+<g class="part" data-name="tank"><title>source</title><rect class="block" x="38" y="28" width="80" height="60" rx="4"/><text class="name" x="78" y="46">tank</text><text class="kind" x="78" y="60">source</text><circle cx="38" cy="76" r="3" fill="#6b4fb3"/><text class="label" x="44" y="79">a</text><circle cx="118" cy="76" r="3" fill="#444444"/><text class="label end" x="112" y="79">level</text></g>
+<g class="part" data-name="hall"><title>station</title><rect class="block" x="166" y="28" width="521" height="388" rx="4"/><rect fill="none" stroke="#999" x="169" y="31" width="515" height="382" rx="2"/><text class="name" x="426" y="46">hall</text><text class="kind" x="426" y="60">station</text><circle cx="166" cy="76" r="3" fill="#6b4fb3"/><text class="label" x="172" y="79">inlet</text><circle cx="687" cy="76" r="3" fill="#6b4fb3"/><text class="label end" x="681" y="79">outlet</text><circle cx="166" cy="96" r="3" fill="#444444"/><text class="label" x="172" y="99">opening</text><circle cx="687" cy="96" r="3" fill="#444444"/><text class="label end" x="681" y="99">shown</text><g transform="translate(229 68)">
+<g class="net" data-carrier="water"><title>first.a - inlet</title><path class="wire" stroke="#6b4fb3" d="M118 212H132M105 40H132M132 40V212"/></g>
+<g class="net" data-carrier="water"><title>first.b - second.a</title><path class="wire" stroke="#6b4fb3" d="M14 212H38M142 76H176M14 130H142M14 130V212M142 76V130"/></g>
+<g class="net" data-carrier="water"><title>second.b - outlet</title><path class="wire" stroke="#6b4fb3" d="M256 76H270M270 292H304M270 76V292"/></g>
+<g class="net" data-carrier="signal"><title>opening - first.s - second.s</title><path class="wire" stroke="#444444" d="M250 176H280M118 232H152M152 96H176M152 140H280M152 96V232M280 140V176"/><circle cx="152" cy="140" r="3" fill="#444444"/></g>
+<g class="part" data-name="first"><title>valve</title><rect class="block" x="38" y="164" width="80" height="80" rx="4"/><text class="name" x="78" y="182">first</text><text class="kind" x="78" y="196">valve</text><circle cx="118" cy="212" r="3" fill="#6b4fb3"/><text class="label end" x="112" y="215">A</text><circle cx="38" cy="212" r="3" fill="#6b4fb3"/><text class="label" x="44" y="215">B</text><circle cx="118" cy="232" r="3" fill="#444444"/><text class="label end" x="112" y="235">s</text></g>
+<g class="part" data-name="second"><title>valve</title><rect class="block" x="176" y="28" width="80" height="80" rx="4"/><text class="name" x="216" y="46">second</text><text class="kind" x="216" y="60">valve</text><circle cx="176" cy="76" r="3" fill="#6b4fb3"/><text class="label" x="182" y="79">A</text><circle cx="256" cy="76" r="3" fill="#6b4fb3"/><text class="label end" x="250" y="79">B</text><circle cx="176" cy="96" r="3" fill="#444444"/><text class="label" x="182" y="99">s</text></g>
+<g class="port" data-name="inlet"><rect class="block" x="50" y="28" width="55" height="24" rx="12"/><text class="name" x="77" y="44">inlet</text><circle cx="105" cy="40" r="3" fill="#6b4fb3"/></g>
+<g class="port" data-name="outlet"><rect class="block" x="304" y="280" width="62" height="24" rx="12"/><text class="name" x="335" y="296">outlet</text><circle cx="304" cy="292" r="3" fill="#6b4fb3"/></g>
+<g class="port" data-name="opening"><rect class="block" x="181" y="164" width="69" height="24" rx="12"/><text class="name" x="215" y="180">opening</text><circle cx="250" cy="176" r="3" fill="#444444"/></g>
+</g></g>
+<g class="reference" data-name="*"><title>reference</title><path class="block" d="M727 30V50M732 34V46M737 38V42"/></g>
+<path class="wire" stroke="#6b4fb3" d="M14 472H34"/><text class="label" x="40" y="476">water</text>
+<path class="wire" stroke="#444444" d="M14 488H34"/><text class="label" x="40" y="492">signal</text>
+</svg>

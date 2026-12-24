@@ -6,6 +6,7 @@ use std::time::Duration;
 use rustscape_ir::{ExprId, Model, Op, Origin};
 
 use crate::event::Cause;
+use crate::profile::Shared;
 use crate::signals::{Role, operands};
 use crate::simulator::Simulator;
 
@@ -61,16 +62,27 @@ pub(crate) struct Counts {
     pub events: u64,
     pub elapsed: Duration,
     pub sources: BTreeMap<Counted, u64>,
+    /// To whom all of this belongs, if somebody asked.
+    pub shared: Option<Shared>,
 }
 
 impl Counts {
     pub fn add(&mut self, source: Counted) {
         *self.sources.entry(source).or_insert(0) += 1;
+        if let Some(shared) = &mut self.shared {
+            shared.cause(source);
+        }
+    }
+
+    /// Begins to count again.
+    pub fn restart(&mut self) {
+        let shared = self.shared.as_ref().map(|_| Shared::default());
+        *self = Self { shared, ..Self::default() };
     }
 }
 
 /// The component that something with a hierarchical name is part of.
-fn component(model: &Model, name: &str) -> String {
+pub(crate) fn component(model: &Model, name: &str) -> String {
     name.rsplit_once('.').map_or_else(|| model.name.clone(), |(path, _)| path.to_owned())
 }
 
@@ -157,7 +169,7 @@ impl Simulator {
         }
     }
 
-    fn describe_source(&self, source: Counted) -> (String, String, Origin) {
+    pub(crate) fn describe_source(&self, source: Counted) -> (String, String, Origin) {
         let model = self.model.model();
         let equation = |equation: &rustscape_ir::Equation| {
             let owner = &equation.owner;

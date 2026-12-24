@@ -18,6 +18,7 @@ arrow-schema = { version = "60", default-features = false }
 csv = "1.4"
 fst-reader = "0.17.1"
 fst-writer = "0.3.2"
+flate2 = "1.1"
 parquet = { version = "60", default-features = false, features = ["arrow"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 rustscape = { version = "0.0.0", path = "crates/rustscape", default-features = false }
@@ -25,16 +26,21 @@ rustscape-analysis = { version = "0.0.0", path = "crates/rustscape-analysis" }
 rustscape-codegen-c = { version = "0.0.0", path = "crates/rustscape-codegen-c" }
 rustscape-compile = { version = "0.0.0", path = "crates/rustscape-compile" }
 rustscape-digital = { version = "0.0.0", path = "crates/rustscape-digital" }
+rustscape-docs = { version = "0.0.0", path = "crates/rustscape-docs" }
 rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-jit = { version = "0.0.0", path = "crates/rustscape-jit" }
 rustscape-lang = { version = "0.0.0", path = "crates/rustscape-lang" }
+rustscape-pkg = { version = "0.0.0", path = "crates/rustscape-pkg" }
 rustscape-realtime = { version = "0.0.0", path = "crates/rustscape-realtime" }
 rustscape-results = { version = "0.0.0", path = "crates/rustscape-results", default-features = false }
 rustscape-solve = { version = "0.0.0", path = "crates/rustscape-solve" }
 rustscape-units = { version = "0.0.0", path = "crates/rustscape-units" }
 rustscape-vams = { version = "0.0.0", path = "crates/rustscape-vams" }
+semver = { version = "1.0", features = ["serde"] }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
+sha2 = { version = "0.11", default-features = false }
+tar = { version = "0.4", default-features = false }
 toml = "1.1"
 
 [workspace.lints.rust]

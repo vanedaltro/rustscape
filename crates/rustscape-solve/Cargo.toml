@@ -11,9 +11,9 @@ repository.workspace = true
 amd.workspace = true
 rustscape-compile.workspace = true
 rustscape-ir.workspace = true
+rustscape-units.workspace = true
 
 [dev-dependencies]
-rustscape-units.workspace = true
 proptest.workspace = true
 
 [lints]

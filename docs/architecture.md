@@ -37,11 +37,13 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |
 | `rustscape-media`, `rustscape-multibody` | Fluid properties, 3-D mechanics | ir |
 | `rustscape-spice`, `rustscape-osdi`, `rustscape-fmi` | Exchange formats | ir, solve |
+| `rustscape-pkg` | Manifest, versions, lock file and sources of packages; the only crate that starts programs (`git`, `curl`) | ir |
+| `rustscape-docs` | Reference pages and diagrams of packages | ir, lang, compile, solve |
 | `rustscape` | Public facade; `session` is the interface with few types that the command line and all bindings use | all engine crates |
 | `rustscape-conformance` | Reference cases and compatibility report (not published) | facade |
 | `rustscape-reference` | Reference pages and examples of the library (not published) | facade |
 | `xtask` | Development checks (not published) | none |
-| `rustscape-capi`, `-python`, `-lua`, `-cli`, `-lsp`, `-pkg` | Interfaces and tools | facade |
+| `rustscape-capi`, `-python`, `-lua`, `-cli`, `-lsp` | Interfaces and tools | facade |
 
 Front ends never depend on the solver, and the solver never depends on a language. The front end for Verilog uses the digital engine to calculate constant functions, so both follow the same rules. The engine knows neither the solver nor a language; what couples it to a solver stands above both.
 
@@ -88,7 +90,7 @@ Over all 20 the own solver repeats as fast as KLU (geometric mean within 1 perce
 - Diagnostics name components and source locations, never matrix rows.
 - The same input gives the same result on the same platform, whatever the thread count.
 - Compiled models are immutable and shareable; simulations are independent.
-- No network access and no telemetry.
+- No telemetry, and no network access except when a user asks to install packages. Nothing in a package is run.
 - Internal values are SI; units are checked at every boundary.
 
 ## Mapping Verilog disciplines to domains

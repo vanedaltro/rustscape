@@ -56,6 +56,7 @@ pub const COMMAND: Command = Command {
         Flag::switch("--si", "write values in SI units, not in those of the declarations"),
         Flag::switch("--energy", "show which components supplied, stored and lost energy"),
         Flag::switch("--summary", "show steps, iterations, events and elapsed time"),
+        Flag::switch("--profile", "show which components caused steps, iterations and events"),
         Flag::with(
             "--rtol",
             "NUMBER",
@@ -98,7 +99,7 @@ given with `--verilog`. COMPONENT is the uppermost module; without it, these are
 all modules that no other one uses.
 
 Results go to the file or to standard output, messages to standard error. The
-tables of `--energy` and `--summary` go to standard output if the results do not,
+tables of `--energy`, `--summary` and `--profile` go to standard output if the results do not,
 otherwise to standard error. If a run fails, the results up to then are written,
 and the exit code is 1.
 
@@ -183,6 +184,12 @@ fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> Vec
             Err(error) => *verdict = fail(&error),
         }
     }
+    if arguments.has("--profile") {
+        match run.profile() {
+            Ok(profile) => tables.push(profile.to_string()),
+            Err(error) => *verdict = fail(&error),
+        }
+    }
     tables
 }
 
@@ -246,6 +253,7 @@ fn options(arguments: &Arguments) -> Outcome<Options> {
         events: arguments.has("--events"),
         conserve_impulses: arguments.has("--conserve-impulses"),
         energy: arguments.has("--energy"),
+        profile: arguments.has("--profile"),
         memory_limit: Some(MEMORY),
         ..Options::default()
     };

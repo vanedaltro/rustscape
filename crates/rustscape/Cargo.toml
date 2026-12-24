@@ -19,9 +19,11 @@ rustscape-analysis.workspace = true
 rustscape-codegen-c.workspace = true
 rustscape-compile.workspace = true
 rustscape-digital.workspace = true
+rustscape-docs.workspace = true
 rustscape-ir.workspace = true
 rustscape-jit = { workspace = true, optional = true }
 rustscape-lang.workspace = true
+rustscape-pkg.workspace = true
 rustscape-realtime.workspace = true
 rustscape-results.workspace = true
 rustscape-solve.workspace = true

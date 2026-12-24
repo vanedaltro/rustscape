@@ -192,7 +192,7 @@ impl Project {
     }
 
     /// Whether the project is a program in Verilog, digital or not.
-    fn is_program(&self) -> bool {
+    pub(super) fn is_program(&self) -> bool {
         self.paths.first().is_some_and(|path| is_verilog(path))
     }
 

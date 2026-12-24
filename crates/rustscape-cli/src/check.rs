@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::report::{complain, is_error, machine_readable, print};
-use crate::{Outcome, Verdict, files, refuse};
+use crate::{Outcome, Verdict, files, package, refuse};
 
 pub const COMMAND: Command = Command {
     name: "check",
@@ -74,8 +74,9 @@ pub const DISCIPLINE: Flag = Flag::list(
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
     for root in roots {
-        project.add_path(root)?;
+        project.add_path(files::models(root)?)?;
     }
+    package::add(&mut project, roots)?;
     for library in arguments.texts("--library")? {
         project.add_library(library)?;
     }
@@ -122,6 +123,8 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         arguments.free.iter().cloned().partition(|path| files::is_verilog(path.as_ref()));
     let scape = programs.is_empty() || !others.is_empty();
     let roots = if scape { files::roots(&others)? } else { Vec::new() };
+    let roots: Vec<PathBuf> =
+        roots.iter().map(|root| files::models(root)).collect::<Outcome<_>>()?;
     let paths = if scape { files::collect(&roots)? } else { Vec::new() };
     let modules = arguments.texts("--verilog")?;
     let mut own: BTreeSet<String> = paths.iter().map(|path| path.display().to_string()).collect();

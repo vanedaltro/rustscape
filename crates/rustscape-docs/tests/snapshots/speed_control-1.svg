@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 562 182" width="562" height="182" role="img">
+<title>speed_control</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="562" height="182" fill="#fff"/>
+<g class="net" data-carrier="signal"><title>wanted.y - error.u1</title><path class="wire" stroke="#444444" d="M108 76H122M122 76H156"/></g>
+<g class="net" data-carrier="signal"><title>drive.y - error.u2</title><path class="wire" stroke="#444444" d="M524 76H538M132 96H156M132 130H538M132 96V130M538 76V130"/></g>
+<g class="net" data-carrier="signal"><title>error.y - control.u</title><path class="wire" stroke="#444444" d="M236 76H250M250 76H276"/></g>
+<g class="net" data-carrier="signal"><title>control.y - drive.u</title><path class="wire" stroke="#444444" d="M387 76H401M401 76H427"/></g>
+<g class="part" data-name="wanted"><title>foundation.signal.sources.step</title><rect class="block" x="28" y="28" width="80" height="60" rx="4"/><text class="name" x="68" y="46">wanted</text><text class="kind" x="68" y="60">step</text><circle cx="108" cy="76" r="3" fill="#444444"/><text class="label end" x="102" y="79">y</text></g>
+<g class="part" data-name="error"><title>foundation.signal.arithmetic.subtract</title><rect class="block" x="156" y="28" width="80" height="80" rx="4"/><text class="name" x="196" y="46">error</text><text class="kind" x="196" y="60">subtract</text><circle cx="156" cy="76" r="3" fill="#444444"/><text class="label" x="162" y="79">u1</text><circle cx="156" cy="96" r="3" fill="#444444"/><text class="label" x="162" y="99">u2</text><circle cx="236" cy="76" r="3" fill="#444444"/><text class="label end" x="230" y="79">y</text></g>
+<g class="part" data-name="control"><title>foundation.signal.continuous.pi_controller</title><rect class="block" x="276" y="28" width="111" height="60" rx="4"/><text class="name" x="331" y="46">control</text><text class="kind" x="331" y="60">pi_controller</text><circle cx="276" cy="76" r="3" fill="#444444"/><text class="label" x="282" y="79">u</text><circle cx="387" cy="76" r="3" fill="#444444"/><text class="label end" x="381" y="79">y</text></g>
+<g class="part" data-name="drive"><title>foundation.signal.continuous.first_order</title><rect class="block" x="427" y="28" width="97" height="60" rx="4"/><text class="name" x="475" y="46">drive</text><text class="kind" x="475" y="60">first_order</text><circle cx="427" cy="76" r="3" fill="#444444"/><text class="label" x="433" y="79">u</text><circle cx="524" cy="76" r="3" fill="#444444"/><text class="label end" x="518" y="79">y</text></g>
+<path class="wire" stroke="#444444" d="M14 164H34"/><text class="label" x="40" y="168">signal</text>
+</svg>

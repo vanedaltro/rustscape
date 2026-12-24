@@ -36,6 +36,8 @@ impl CompileOptions {
 
 /// How to run a model and what to record. The names and defaults are those of
 /// `rustscape run`; all times are in seconds.
+// Each is a choice of its own, as on the command line.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {
     /// How long a complete run is.
@@ -61,6 +63,8 @@ pub struct Options {
     pub conserve_impulses: bool,
     /// Keep energy accounts.
     pub energy: bool,
+    /// Note which components the work of the run belongs to.
+    pub profile: bool,
     /// How many bytes of memory the recorded values may use before older ones
     /// move to a temporary file, from where they can only be copied. Without a
     /// limit, everything stays in memory.
@@ -82,6 +86,7 @@ impl Default for Options {
             events: false,
             conserve_impulses: false,
             energy: false,
+            profile: false,
             memory_limit: None,
         }
     }

@@ -103,10 +103,12 @@ pub use rustscape_analysis as analysis;
 pub use rustscape_codegen_c as codegen_c;
 pub use rustscape_compile as compiler;
 pub use rustscape_digital as digital;
+pub use rustscape_docs as documentation;
 pub use rustscape_ir::*;
 #[cfg(feature = "jit")]
 pub use rustscape_jit as jit;
 pub use rustscape_lang as language;
+pub use rustscape_pkg as packages;
 pub use rustscape_realtime as realtime;
 pub use rustscape_results as results;
 pub use rustscape_solve as solver;

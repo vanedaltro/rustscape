@@ -65,6 +65,8 @@ Results never change once they were given out. If the simulation goes on, it con
 
 After `restore`, results that were recorded later are dropped. If the snapshot belongs to another simulation or to a branch that was left, the results begin anew at the snapshot. Functions in equations are not part of a snapshot; those of the simulation stay.
 
+So far only Rust and the command line [install and describe packages](packages.md), draw diagrams, [explain a start and profile a run](debugging.md) (`explain_start`, `profile`).
+
 ## Options
 
 Names, meanings and defaults are the same everywhere. Languages with keyword arguments or tables use the names as they are; the command line has `-` for `_`. Times are in seconds.

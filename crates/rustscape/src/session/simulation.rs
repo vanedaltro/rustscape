@@ -8,7 +8,9 @@ use super::quantity::{from_si, rate_to_si, to_si};
 use super::{CompiledModel, Error, HostFunction, InputFunction, Options, Outcome, Results};
 use crate::analysis::Experiment;
 use crate::results::{EnergyReport, Mark, Recording, Results as Recorded, Summary, summary};
-use crate::solver::{Cancel, ModelMessage, Progress, Simulator, Snapshot as State, Start};
+use crate::solver::{
+    Cancel, ModelMessage, Progress, RunProfile, Simulator, Snapshot as State, Start,
+};
 use crate::units::Unit;
 use crate::{Diagnostic, HostError};
 
@@ -130,6 +132,9 @@ impl Simulation {
         let results = Arc::new(recording.attach(&mut run)?);
         if options.energy {
             model.meter().attach(&mut run).map_err(one)?;
+        }
+        if options.profile {
+            run.enable_profile();
         }
         Ok(Self {
             model,
@@ -517,6 +522,19 @@ impl Simulation {
                 .into());
         }
         Ok(self.model.meter().report(&self.run)?)
+    }
+
+    /// Which components the steps, iterations and events so far belong to.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the option `profile` was not chosen.
+    pub fn profile(&self) -> Outcome<RunProfile> {
+        self.run.profile().ok_or_else(|| {
+            Diagnostic::error("invalid-request", "this simulation keeps no profile")
+                .help("choose the option `profile`")
+                .into()
+        })
     }
 
     // --- Copies for analyses
