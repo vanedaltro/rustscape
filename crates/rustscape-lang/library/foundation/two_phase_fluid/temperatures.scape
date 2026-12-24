@@ -5,8 +5,8 @@ function [T_s, T_l, T_v] = temperatures(p, u, log_p, x_liquid, x_vapour, u_liqui
 % energy everywhere, so that an energy can be found for each temperature.
   definitions
     lp = log(p/{1, 'Pa'});
-    u_l = tablelookup(log_p, u_liquid, lp, interpolation = smooth, extrapolation = linear);
-    u_v = tablelookup(log_p, u_vapour, lp, interpolation = smooth, extrapolation = linear);
+    u_l = tablelookup(log_p, u_liquid, lp, interpolation = smooth, extrapolation = nearest);
+    u_v = tablelookup(log_p, u_vapour, lp, interpolation = smooth, extrapolation = nearest);
     below = (u - u_l)/(u_l - u_min);
     above = 1 + (u - u_v)/(u_max - u_v);
     T_s = tablelookup(log_p, x_liquid, T_liquid, lp, 0, interpolation = smooth, extrapolation = linear);

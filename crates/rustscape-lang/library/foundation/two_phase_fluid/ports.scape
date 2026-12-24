@@ -1,7 +1,8 @@
 component (Hidden = true) ports
 % Two-phase fluid between two ports
 % Base for elements that pass on fluid without storing it. Flows are positive from A
-% to B. A component that extends this one gives the flows of energy.
+% to B. A component that extends this one gives the flows of energy. The range is checked
+% here as well, because a point between two such elements belongs to no volume.
 
   nodes
     A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
@@ -39,5 +40,29 @@ component (Hidden = true) ports
     assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
     assert(length > {0, 'm'}, 'length must be greater than 0 m');
     dp == A.p - B.p;
+    assert(A.p >= A.p_min || A.properties_range_check ~= 1, 'the pressure at A is below the range of the fluid');
+    assert(A.p <= A.p_max || A.properties_range_check ~= 1, 'the pressure at A is above the range of the fluid');
+    assert(A.u >= A.u_min || A.properties_range_check ~= 1, 'the energy at A is below the range of the fluid');
+    assert(A.u <= A.u_max || A.properties_range_check ~= 1, 'the energy at A is above the range of the fluid');
+    assert(A.p >= A.p_min || A.properties_range_check ~= 2, ...
+        'the pressure at A is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(A.p <= A.p_max || A.properties_range_check ~= 2, ...
+        'the pressure at A is above the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(A.u >= A.u_min || A.properties_range_check ~= 2, ...
+        'the energy at A is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(A.u <= A.u_max || A.properties_range_check ~= 2, ...
+        'the energy at A is above the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(B.p >= A.p_min || A.properties_range_check ~= 1, 'the pressure at B is below the range of the fluid');
+    assert(B.p <= A.p_max || A.properties_range_check ~= 1, 'the pressure at B is above the range of the fluid');
+    assert(B.u >= A.u_min || A.properties_range_check ~= 1, 'the energy at B is below the range of the fluid');
+    assert(B.u <= A.u_max || A.properties_range_check ~= 1, 'the energy at B is above the range of the fluid');
+    assert(B.p >= A.p_min || A.properties_range_check ~= 2, ...
+        'the pressure at B is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(B.p <= A.p_max || A.properties_range_check ~= 2, ...
+        'the pressure at B is above the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(B.u >= A.u_min || A.properties_range_check ~= 2, ...
+        'the energy at B is below the range of the fluid', Action = simscape.enum.assert.action.warn);
+    assert(B.u <= A.u_max || A.properties_range_check ~= 2, ...
+        'the energy at B is above the range of the fluid', Action = simscape.enum.assert.action.warn);
   end
 end

@@ -1,5 +1,6 @@
 //! Tables of a fluid that evaporates, as a library function.
 
+use std::f64::consts::PI;
 use std::fmt::Write;
 
 use super::equation::{Fluid, State};
@@ -21,7 +22,7 @@ pub struct Plan {
 
 /// Points along the pressure and in both phases.
 const PRESSURES: usize = 36;
-const LIQUID: usize = 13;
+const LIQUID: usize = 19;
 const VAPOUR: usize = 16;
 
 /// `count` numbers from 0 to 1.
@@ -53,7 +54,11 @@ impl Tables {
         let pressures: Vec<f64> = steps(PRESSURES)
             .map(|s| (low + (high - low) * (1.0 - (1.0 - s).powf(1.5))).exp())
             .collect();
-        let liquid: Vec<f64> = steps(LIQUID).map(|s| 0.0 - (1.0 - s).powf(1.5)).collect();
+        // Close together at both ends: near saturation, and in the cold, where the
+        // viscosity falls fastest.
+        let liquid: Vec<f64> = steps(LIQUID)
+            .map(|s| if s < 1.0 { -f64::midpoint(1.0, (PI * s).cos()) } else { 0.0 })
+            .collect();
         let vapour: Vec<f64> = steps(VAPOUR).map(|s| 1.0 + s.powf(1.5)).collect();
         let (temperature, density) = plan.start;
         let gas = plan.pressures.0 / (fluid.gas_constant * temperature);

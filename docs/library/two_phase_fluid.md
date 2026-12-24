@@ -30,7 +30,7 @@ The properties are tables over \`log\_p\`, the natural logarithm of the pressure
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `smoothing` | `0.01` |  | Share of vapour over which properties pass smoothly into another phase |
+| `smoothing` | `1e-4` |  | Share of vapour over which properties pass smoothly into another phase |
 | `properties_range_check` | `1` |  | 1 stops outside the range, 2 warns, 3 does neither |
 
 ## `foundation.two_phase_fluid.elements`
@@ -220,7 +220,7 @@ Example: [Controlled sources](#controlled-sources)
 | `dp_laminar` | `100` | `Pa` | Pressure difference below which the flow is proportional to it |
 | `restriction_area` | `1e-6` | `m^2` | Area of the narrowest place |
 
-Example: [Controlled supply](#controlled-supply)
+Example: [Absolute pressure](#absolute-pressure)
 
 ### `elements.pipe`
 
@@ -276,6 +276,20 @@ Example: [Steam pipe](#steam-pipe)
 
 Example: [Feed pump](#feed-pump)
 
+### `elements.reference`
+
+**Absolute zero of pressure.** Gives sensors a port at 0 Pa, so that they show absolute pressures.
+
+**Assumptions:** none.
+
+**Equations:** p = 0 and u = 0. Mass: takes whatever arrives. Connect it to sensors, not to vessels or pipes. Energy: takes whatever arrives.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
+
+Example: [Absolute pressure](#absolute-pressure)
+
 ### `elements.reservoir`
 
 **Reservoir.** A supply so large that its state does not change, whatever flows.
@@ -297,13 +311,13 @@ Example: [Feed pump](#feed-pump)
 | `reservoir_superheat` | `5` | `K` | Temperature above saturation; liquid if negative |
 | `reservoir_energy` | `5e5` | `J/kg` | Specific internal energy |
 
-Example: [Controlled sources](#controlled-sources)
+Example: [Absolute pressure](#absolute-pressure)
 
 ### `elements.rotational_converter`
 
-**Rotational converter.** A chamber whose fluid moves a shaft of a vane or gear, and is moved by it. A pressure above that of the environment pushes R in positive direction.
+**Rotational converter.** A chamber whose fluid turns a shaft with a vane or gear, and is moved by it. A pressure above that of the environment pushes R in positive direction.
 
-**Assumptions:** the fluid has one state and its phases are in equilibrium; the shaft of a vane or gear does not leak and has no friction; the heat transfer does not depend on the state.
+**Assumptions:** the fluid has one state and its phases are in equilibrium; the vane does not leak and has no friction; the heat transfer does not depend on the state.
 
 **Equations:** volume = dead\_volume + displacement \* angle; t = -(p - p\_env) \* displacement; rate of the mass = mass flow at A; rate of mass \* u = energy flow at A + Q - p \* rate of the volume; Q = conductance \* (T\_H - T). Mass: stores volume / v(p, u). Energy: stores mass \* u, and p\_env \* volume in the environment.
 
@@ -443,7 +457,7 @@ Example: [Controlled sources](#controlled-sources)
 | `B` | node | `foundation.two_phase_fluid.two_phase_fluid` |
 | `P` | output | `Pa` |
 
-Example: [Flashing liquid](#flashing-liquid)
+Example: [Absolute pressure](#absolute-pressure)
 
 ### `sensors.state`
 
@@ -556,7 +570,7 @@ Example: [Controlled sources](#controlled-sources)
 
 **Two-phase fluid properties.** Makes a fluid with your own tables the fluid of the network that it is connected to. Other networks keep theirs. Every table that you do not give is that of water, so give all of them.
 
-**Assumptions:** the tables are over \`log\_p\`, the natural logarithm of the pressure in Pa, and over \`x\_liquid\` from -1 at u\_min to 0 at saturation or \`x\_vapour\` from 1 at saturation to 2 at u\_max. Each row belongs to one pressure. \`v\_curve\` and \`log\_p\_curve\` are the specific volume and the logarithm of the pressure of the liquid that boils with the energies \`u\_curve\`, and \`c\_liquid\` says by how much less volume the liquid has for each pascal above that pressure. The tables have to be consistent: the slopes of the saturation energies must match the volumes, or evaporation takes up another heat than the enthalpies say.
+**Assumptions:** the tables are over \`log\_p\`, the natural logarithm of the pressure in Pa, and over \`x\_liquid\` from -1 at u\_min to 0 at saturation or \`x\_vapour\` from 1 at saturation to 2 at u\_max. Each row belongs to one pressure. \`v\_curve\` and \`log\_p\_curve\` are the specific volume and the logarithm of the pressure of the liquid that boils with the energies \`u\_curve\`, and \`c\_liquid\` says by how much less volume the liquid has for each pascal above that pressure. The tables have to be consistent: the slopes of the saturation energies must match the volumes, or evaporation takes up another heat than the enthalpies say. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 13 % more at 0.1 bar.
 
 **Equations:** none; see \`foundation.two\_phase\_fluid.state\`. Mass: none passes through it. Energy: none passes through it.
 
@@ -566,7 +580,7 @@ Example: [Controlled sources](#controlled-sources)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `smoothing` | `0.01` |  | Share of vapour over which properties pass smoothly into another phase |
+| `smoothing` | `1e-4` |  | Share of vapour over which properties pass smoothly into another phase |
 | `range_check` | `foundation.enum.range_check.error` |  | What happens outside the range |
 
 Example: [Fluid with your own tables](#fluid-with-your-own-tables)
@@ -575,7 +589,7 @@ Example: [Fluid with your own tables](#fluid-with-your-own-tables)
 
 **R134a properties.** Makes the refrigerant R134a the fluid of the network that it is connected to. Other networks keep theirs.
 
-**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.r134a\`; outside them the tables go on in a straight line.
+**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.r134a\`; outside them the tables go on in a straight line. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 13 % more at 0.1 bar.
 
 **Equations:** none; see \`foundation.two\_phase\_fluid.state\`. Mass: none passes through it. Energy: none passes through it.
 
@@ -585,7 +599,7 @@ Example: [Fluid with your own tables](#fluid-with-your-own-tables)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `smoothing` | `0.01` |  | Share of vapour over which properties pass smoothly into another phase |
+| `smoothing` | `1e-4` |  | Share of vapour over which properties pass smoothly into another phase |
 | `range_check` | `foundation.enum.range_check.error` |  | What happens outside the range |
 
 Example: [Flashing liquid](#flashing-liquid)
@@ -594,7 +608,7 @@ Example: [Flashing liquid](#flashing-liquid)
 
 **Water properties.** Makes water the fluid of the network that it is connected to. Other networks keep theirs.
 
-**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.water\`; outside them the tables go on in a straight line.
+**Assumptions:** the ranges and sources are those of the tables, \`foundation.two\_phase\_fluid.media.water\`; outside them the tables go on in a straight line. Boiling liquid counts as holding 3/32 \* smoothing of vapour, and dry vapour just as much liquid. At low pressures a little vapour takes much room: with the default, water boiling at 1 bar has 1.5 % more volume than its liquid, and 13 % more at 0.1 bar.
 
 **Equations:** none; see \`foundation.two\_phase\_fluid.state\`. Mass: none passes through it. Energy: none passes through it.
 
@@ -604,12 +618,38 @@ Example: [Flashing liquid](#flashing-liquid)
 
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
-| `smoothing` | `0.01` |  | Share of vapour over which properties pass smoothly into another phase |
+| `smoothing` | `1e-4` |  | Share of vapour over which properties pass smoothly into another phase |
 | `range_check` | `foundation.enum.range_check.error` |  | What happens outside the range |
 
 Example: [Boiling at constant pressure](#boiling-at-constant-pressure)
 
 ## Examples
+
+### Absolute pressure
+
+```scape
+import foundation.two_phase_fluid.*;
+
+component absolute_pressure
+% Absolute pressure
+% The pressure of a reservoir above that of another one, and above zero.
+  components
+    high = elements.reservoir(reservoir_pressure = {3, 'bar'});
+    low = elements.reservoir(reservoir_pressure = {1, 'bar'});
+    orifice = elements.local_restriction;
+    difference = sensors.pressure;
+    absolute = sensors.pressure;
+    zero = elements.reference;
+  end
+  connections
+    connect(high.A, orifice.A, difference.A, absolute.A);
+    connect(low.A, orifice.B, difference.B);
+    connect(absolute.B, zero.A);
+  end
+end
+```
+
+After 1 s, `difference.P` is 2 bar and `absolute.P` is 3 bar.
 
 ### Boiling at constant pressure
 

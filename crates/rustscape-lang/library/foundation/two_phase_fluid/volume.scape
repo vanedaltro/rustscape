@@ -16,6 +16,10 @@ component (Hidden = true) volume
     u_start = {5e5, 'J/kg'};                              % Specific internal energy at the start
   end
 
+  parameters (Access = protected)
+    settling = {1, 's'};   % Time in which errors of mass and energy fade
+  end
+
   variables
     p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
     u = {value = {5e5, 'J/kg'}, priority = priority.none, nominal = {1e6, 'J/kg'}};  % Specific internal energy
@@ -27,6 +31,8 @@ component (Hidden = true) volume
     volume_now = {value = {1e-3, 'm^3'}, nominal = {1e-3, 'm^3'}};                   % Volume of the fluid
     mdot_in = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};                       % All mass that enters
     Phi_in = {value = {0, 'W'}, nominal = {1e4, 'W'}};                               % All energy that enters, except work
+    mass_kept = {value = {1, 'kg'}, nominal = {1, 'kg'}};                            % Mass at the start and all that entered
+    energy_kept = {value = {5e5, 'J'}, nominal = {1e6, 'J'}};                        % Energy at the start and all that entered
   end
 
   intermediates
@@ -58,10 +64,23 @@ component (Hidden = true) volume
     quality == quality_state;
     mass == volume_now/v;
     energy == mass*u;
+    der(mass_kept) == mdot_in;
+    der(energy_kept) == Phi_in - p*der(volume_now);
     % The rate of the mass follows from those of pressure and energy. As a difference
-    % of masses it would be lost in rounding for a liquid.
-    mdot_in == (der(volume_now) - mass*(v_p*der(p) + v_u*der(u)))/v;
-    Phi_in - p*der(volume_now) == mass*der(u) + u*mdot_in;
+    % of masses it would be lost in rounding for a liquid. The errors of all steps would
+    % add up, so the state follows what is kept.
+    let
+      mdot_all = mdot_in + (mass_kept - mass)/settling;
+      Phi_all = Phi_in + (energy_kept - energy)/settling;
+    in
+      mdot_all == (der(volume_now) - mass*(v_p*der(p) + v_u*der(u)))/v;
+      Phi_all - p*der(volume_now) == mass*der(u) + u*mdot_all;
+    end
+  end
+
+  equations (Initial = true)
+    mass_kept == mass;
+    energy_kept == energy;
   end
 
   if start == foundation.enum.start_of_fluid.temperature

@@ -5,12 +5,15 @@ component r134a
 %
 % Assumptions: the ranges and sources are those of the tables,
 % `foundation.two_phase_fluid.media.r134a`; outside them the tables go on in a straight line.
+% Boiling liquid counts as holding 3/32 * smoothing of vapour, and dry vapour just as
+% much liquid. At low pressures a little vapour takes much room: with the default, water
+% boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.
 % Equations: none; see `foundation.two_phase_fluid.state`.
 % Mass: none passes through it.
 % Energy: none passes through it.
 
   parameters
-    smoothing = 0.01;     % Share of vapour over which properties pass smoothly into another phase
+    smoothing = 1e-4;     % Share of vapour over which properties pass smoothly into another phase
     range_check = foundation.enum.range_check.error;   % What happens outside the range
   end
 

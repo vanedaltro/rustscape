@@ -1,5 +1,7 @@
 use std::f64::consts::PI;
 
+use rustscape::compiler::{Options, compile};
+use rustscape::language::model::Project;
 use rustscape::results::FluidMeter;
 use rustscape::solver::Simulator;
 
@@ -285,11 +287,8 @@ fn a_network_at_rest_stays_at_rest() {
     assert!(value(&run, "s.mdot").abs() < 1e-9);
 }
 
-/// A sealed loop of a boiler, a pipe and a cooler that a pump drives for one hour.
-#[test]
-fn a_sealed_loop_keeps_its_mass_for_an_hour() {
-    let sections = expand(
-        "  components
+/// A sealed loop of a boiler, a pipe and a cooler that a pump drives.
+const SEALED: &str = "  components
     boiler = @.elements.constant_volume_chamber(p.value = {2e5, 'Pa'}, start = #.quality, quality_start = 0.02);
     cooler = @.elements.constant_volume_chamber(p.value = {2e5, 'Pa'}, start = #.quality, quality_start = 0.01, ...
         conductance = {20, 'W/K'});
@@ -309,19 +308,32 @@ fn a_sealed_loop_keeps_its_mass_for_an_hour() {
     connect(zero.H, q.A, cold.A);
     connect(q.B, boiler.H);
     connect(cold.B, cooler.H);
-  end",
-    );
-    let mut run = run(&[], &sections);
-    let mass = |run: &Simulator| {
-        ["boiler", "cooler", "r.s"].iter().map(|v| value(run, &format!("{v}.mass"))).sum::<f64>()
-    };
+  end";
+
+fn mass_of_the_loop(run: &Simulator) -> f64 {
+    ["boiler", "cooler", "r.s"].iter().map(|v| value(run, &format!("{v}.mass"))).sum()
+}
+
+/// The same with the tolerances that every user gets.
+#[test]
+fn a_sealed_loop_keeps_its_mass_with_the_usual_tolerances() {
+    let mut run = try_run_within(1e-6, 1e-9, &[], &expand(SEALED)).unwrap();
+    advance(&mut run, 0.0);
+    let before = mass_of_the_loop(&run);
+    advance(&mut run, 3600.0);
+    close(mass_of_the_loop(&run), before, 1e-6);
+}
+
+#[test]
+fn a_sealed_loop_keeps_its_mass_for_an_hour() {
+    let mut run = run(&[], &expand(SEALED));
     let mut meter = FluidMeter::new(run.model());
     contents(&mut meter, &[("boiler", &["boiler"]), ("cooler", &["cooler"]), ("r", &["r.s"])]);
     meter.attach(&mut run).unwrap();
     advance(&mut run, 0.0);
-    let before = mass(&run);
+    let before = mass_of_the_loop(&run);
     advance(&mut run, 3600.0);
-    close(mass(&run), before, 1e-6);
+    close(mass_of_the_loop(&run), before, 1e-6);
     // At last the cooler gives off all heat and the work of the pump.
     let work = value(&run, "m.power");
     close(-value(&run, "cooler.Q"), 500.0 + work, 1e-4);
@@ -653,4 +665,170 @@ fn heat_transfer_agrees_with_the_books() {
     close(nusselt(&format!("1e5, 1e5, 0, 100, 0.018, 0.018, {units}, 5, 1")), 504.7, 0.05);
     // Cavallini and Zecchin: 0.05 * (1e4 * (0.5 + 0.5 * 10))^0.8 * 2^0.33 = 389.6.
     close(nusselt(&format!("1e4, 1e5, 0.5, 100, 0.03, 0.02, {units}, 2, 1")), 389.6, 1e-3);
+}
+
+/// With the tolerances that every user gets, the charge does not drift while the
+/// refrigerant boils and condenses completely ten times. Without a hold on the balance
+/// it gained 2.5e-5 of its mass here.
+#[test]
+fn nothing_drifts_over_many_phase_changes() {
+    let sections = expand(
+        "  components
+    c = @.elements.translational_converter(p_env = {3.2e6, 'Pa'}, dead_volume = {1e-5, 'm^3'}, ...
+        interface_area = {0.01, 'm^2'}, p.value = {3.2e6, 'Pa'}, start = #.superheat, superheat_start = {-8, 'K'});
+    f = @.utilities.r134a;
+    w = foundation.signal.sources.sine(amp = {194, 'W'}, frequency = {0.05, 'Hz'});
+    q = foundation.thermal.sources.heat_flow;
+    zero = foundation.thermal.elements.reference;
+    d = foundation.mechanical.translational.damper(D = {100, 'N*s/m'});
+    wall = foundation.mechanical.translational.reference;
+  end
+  connections
+    connect(c.A, f.A);
+    connect(c.R, d.R);
+    connect(c.C, d.C, wall.V);
+    connect(w.y, q.S);
+    connect(zero.H, q.A);
+    connect(q.B, c.H);
+  end",
+    );
+    let mut run = try_run_within(1e-6, 1e-9, &[], &sections).unwrap();
+    advance(&mut run, 0.0);
+    let (mass, energy) = (value(&run, "c.mass"), value(&run, "c.energy"));
+    for cycle in 0..10 {
+        advance(&mut run, f64::from(cycle) * 20.0 + 10.0);
+        assert!(value(&run, "c.quality") > 0.999, "all of it is vapour after half a cycle");
+        advance(&mut run, f64::from(cycle) * 20.0 + 20.0);
+        assert!(value(&run, "c.quality") < 0.001, "and liquid after a whole one");
+        close(value(&run, "c.mass"), mass, 1e-6);
+        close(value(&run, "c.energy"), energy, 1e-5);
+    }
+}
+
+/// A point between a source and a valve belongs to no volume, but has to stay within the
+/// range as well. At 30.5 MPa there is no boiling, and the tables must not break down.
+#[test]
+fn leaving_the_range_between_two_elements_is_reported() {
+    let sections = |rise: f64, policy: &str| {
+        expand(&format!(
+            "  components
+    a = @.elements.reservoir(reservoir_pressure = {{5e5, 'Pa'}});
+    s = @.sources.constant_pressure(p0 = {{{rise}, 'Pa'}});
+    r = @.elements.local_restriction;
+    b = @.elements.reservoir(reservoir_pressure = {{2e5, 'Pa'}});
+    f = @.utilities.water(range_check = foundation.enum.range_check.{policy});
+  end
+  connections
+    connect(a.A, s.A, f.A);
+    connect(s.B, r.A);
+    connect(r.B, b.A);
+  end"
+        ))
+    };
+    for rise in [2e7, 3e7] {
+        let message = match try_run(&[], &sections(rise, "error")) {
+            Err(message) => message,
+            Ok(mut run) => text(&run.advance(1.0).unwrap_err()),
+        };
+        let found = format!("{} Pa", rise + 5e5);
+        for part in ["pressure at B is above the range", "`s`", &found, "20000000 Pa"] {
+            assert!(message.contains(part), "`{part}` is not in {message}");
+        }
+        let mut warned = run(&[], &sections(rise, "warn"));
+        advance(&mut warned, 1.0);
+        assert!(text(warned.warnings()).contains("above the range"));
+        let mut silent = run(&[], &sections(rise, "limit"));
+        advance(&mut silent, 1.0);
+        assert!(silent.warnings().is_empty(), "{}", text(silent.warnings()));
+    }
+    let mut inside = run(&[], &sections(1.9e7, "error"));
+    advance(&mut inside, 1.0);
+}
+
+/// Smoothing must not fill a pump with vapour. The liquid that boils at 1 bar has
+/// 958.63 kg/m^3 according to `CoolProp` 8.1.0.
+#[test]
+fn a_pump_moves_boiling_water_as_a_liquid() {
+    let mut run = run(
+        &[],
+        &expand(
+            "  components
+    a = @.elements.reservoir(reservoir_pressure = {1e5, 'Pa'}, given = #.quality, reservoir_quality = 0);
+    b = @.elements.reservoir(reservoir_pressure = {5e5, 'Pa'});
+    m = @.elements.pump(displacement = {1e-5, 'm^3/rad'});
+    motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {100, 'rad/s'});
+    frame = foundation.mechanical.rotational.reference;
+  end
+  connections
+    connect(a.A, m.A);
+    connect(m.B, b.A);
+    connect(motor.R, m.R);
+    connect(motor.C, m.C, frame.W);
+  end",
+        ),
+    );
+    advance(&mut run, 1.0);
+    close(value(&run, "m.mdot"), 0.958_63, 2e-2);
+}
+
+/// Cold liquid under high pressure, where the viscosity changes fastest along the tables,
+/// against `CoolProp` 8.1.0.
+#[test]
+fn the_viscosity_of_cold_liquids_is_right() {
+    for (fluid, p, u, viscosity) in [
+        ("water", 19.8e6, 9e4, 9.557_793e-4),
+        ("water", 5e6, 6e4, 1.154_985e-3),
+        ("r134a", 3.4e6, 1.1e5, 8.444_091e-4),
+    ] {
+        let mut run = run(
+            &[],
+            &expand(&format!(
+                "  nodes
+    A = @.two_phase_fluid;
+  end
+  components
+    f = @.utilities.{fluid};
+    r = @.elements.reservoir(reservoir_pressure = {{{p}, 'Pa'}}, given = #.energy, reservoir_energy = {{{u}, 'J/kg'}});
+  end
+  connections
+    connect(A, f.A, r.A);
+  end
+  variables
+    mu = {{1e-3, 'Pa*s'}};
+  end
+  equations
+    mu == @.transport(A.p, A.u, A.log_p, A.x_liquid, A.x_vapour, A.u_liquid, A.u_vapour, ...
+        A.mu_liquid, A.mu_vapour, A.k_liquid, A.k_vapour, A.Pr_liquid, A.Pr_vapour, ...
+        A.u_min, A.u_max, A.smoothing);
+  end"
+            )),
+        );
+        advance(&mut run, 0.0);
+        close(value(&run, "mu"), viscosity, 1e-2);
+    }
+}
+
+/// Each contradiction in a table is reported with the row that has it.
+#[test]
+fn contradictions_in_tables_show_their_row() {
+    let example =
+        include_str!("../../../rustscape-lang/library/examples/two_phase_fluid/own_fluid.scape");
+    let attempt = |old: &str, new: &str| {
+        assert!(example.contains(old), "{old}");
+        let project = Project::new().source("own_fluid.scape", example.replace(old, new));
+        let model = project.model("own_fluid", &[]).map_err(|errors| text(&errors))?;
+        compile(&model, &Options::default()).map(|_| ()).map_err(|errors| text(&errors))
+    };
+    attempt("1 litre", "1 litre").unwrap();
+    for (old, new, row, part) in [
+        ("290, 320, 350", "290, 400, 350", "row(2)", "T_liquid must rise"),
+        ("[330, 380, 430", "[330, 320, 430", "row(1)", "T_vapour must rise"),
+        ("{ones(3, 3)*5e4", "{[1; 1; 3]*[1, 1, 1]*5e4", "row(3)", "must be less than in the row"),
+        ("mu_vapour = {ones", "mu_vapour = {-ones", "row(1)", "above 0 Pa*s"),
+        ("k_liquid = {ones", "k_liquid = {-ones", "row(1)", "above 0 W/(m*K)"),
+        ("log([1e4, 1e5, 2e5", "log([1e4, 3e5, 2e5", "fluid", "log_p_curve must rise"),
+    ] {
+        let message = attempt(old, new).unwrap_err();
+        assert!(message.contains(part) && message.contains(row), "{new}: {message}");
+    }
 }

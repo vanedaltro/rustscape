@@ -8,8 +8,8 @@ function [v, T, quality, u_l, u_v] = state(p, u, log_p, x_liquid, x_vapour, u_li
 % saturation and all properties outside these ranges are those of the tables.
   definitions
     lp = log(p/{1, 'Pa'});
-    u_l = tablelookup(log_p, u_liquid, lp, interpolation = smooth, extrapolation = linear);
-    u_v = tablelookup(log_p, u_vapour, lp, interpolation = smooth, extrapolation = linear);
+    u_l = tablelookup(log_p, u_liquid, lp, interpolation = smooth, extrapolation = nearest);
+    u_v = tablelookup(log_p, u_vapour, lp, interpolation = smooth, extrapolation = nearest);
     width = smoothing*(u_v - u_l);
     below = -foundation.fluid.ease(u_l - u, width)/(u_l - u_min);
     above = 1 + foundation.fluid.ease(u - u_v, width)/(u_max - u_v);

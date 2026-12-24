@@ -4,8 +4,8 @@ function [mu_l, k_l, Pr_l, mu_v, k_v, Pr_v] = transport(p, u, log_p, x_liquid, x
 % Where only one phase exists, the values of the other are those at saturation.
   definitions
     lp = log(p/{1, 'Pa'});
-    u_l = tablelookup(log_p, u_liquid, lp, interpolation = smooth, extrapolation = linear);
-    u_v = tablelookup(log_p, u_vapour, lp, interpolation = smooth, extrapolation = linear);
+    u_l = tablelookup(log_p, u_liquid, lp, interpolation = smooth, extrapolation = nearest);
+    u_v = tablelookup(log_p, u_vapour, lp, interpolation = smooth, extrapolation = nearest);
     width = smoothing*(u_v - u_l);
     below = -foundation.fluid.ease(u_l - u, width)/(u_l - u_min);
     above = 1 + foundation.fluid.ease(u - u_v, width)/(u_max - u_v);

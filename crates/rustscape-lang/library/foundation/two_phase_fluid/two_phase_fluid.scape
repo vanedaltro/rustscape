@@ -20,7 +20,7 @@ domain two_phase_fluid
         x_liquid, x_vapour, u_liquid, u_vapour, u_curve, v_curve, log_p_curve, c_liquid, pv_vapour, ...
         T_liquid, T_vapour, mu_liquid, mu_vapour, k_liquid, k_vapour, ...
         Pr_liquid, Pr_vapour] = foundation.two_phase_fluid.media.water();
-    smoothing = 0.01;                   % Share of vapour over which properties pass smoothly into another phase
+    smoothing = 1e-4;                   % Share of vapour over which properties pass smoothly into another phase
     properties_range_check = 1;         % 1 stops outside the range, 2 warns, 3 does neither
   end
 

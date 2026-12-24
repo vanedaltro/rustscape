@@ -12,12 +12,15 @@ component properties
 % each pascal above that pressure. The tables have to be consistent:
 % the slopes of the saturation energies must match the volumes, or evaporation takes up
 % another heat than the enthalpies say.
+% Boiling liquid counts as holding 3/32 * smoothing of vapour, and dry vapour just as
+% much liquid. At low pressures a little vapour takes much room: with the default, water
+% boiling at 1 bar has 1.5 % more volume than its liquid, and 14 % more at 0.1 bar.
 % Equations: none; see `foundation.two_phase_fluid.state`.
 % Mass: none passes through it.
 % Energy: none passes through it.
 
   parameters
-    smoothing = 0.01;     % Share of vapour over which properties pass smoothly into another phase
+    smoothing = 1e-4;     % Share of vapour over which properties pass smoothly into another phase
     range_check = foundation.enum.range_check.error;   % What happens outside the range
   end
 
@@ -51,11 +54,26 @@ component properties
     assert(all(u_vapour < u_max), 'u_vapour must be below u_max');
     assert(u_curve(1) <= u_min, 'u_curve must begin at u_min or below');
     assert(abs(u_curve(end)/u_liquid(end) - 1) < 1e-6, 'u_curve must end with the last value of u_liquid');
+    assert(all(log_p_curve(2:end) > log_p_curve(1:end-1)), 'log_p_curve must rise');
+    assert(abs(log_p_curve(end) - log_p(end)) < 1e-3, 'log_p_curve must end with the last value of log_p');
+    assert(all(u_liquid(2:end) > u_liquid(1:end-1)), 'u_liquid must rise with the pressure');
     assert(all(v_curve > {0, 'm^3/kg'}), 'v_curve must be greater than 0 m^3/kg');
     assert(all(all(c_liquid > {0, 'm^3/(kg*Pa)'})), 'c_liquid must be greater than 0 m^3/(kg*Pa)');
     assert(all(all(pv_vapour > {0, 'J/kg'})), 'pv_vapour must be greater than 0 J/kg');
     assert(all(all(T_liquid > {0, 'K'})), 'T_liquid must be greater than 0 K');
     assert(all(all(T_vapour > {0, 'K'})), 'T_vapour must be greater than 0 K');
     assert(smoothing > 0 && smoothing <= 0.1, 'smoothing must be above 0 and not above 0.1');
+  end
+
+  for n = 1:length(log_p)
+    components (ExternalAccess = none)
+      row(n) = foundation.two_phase_fluid.table_row(first = double(n == 1), ...
+          v_liquid = v_curve(end), ...
+          v_vapour = pv_vapour(n, :)*exp(-log_p(n))/{1, 'Pa'}, ...
+          v_before = pv_vapour(max(n - 1, 1), :)*exp(-log_p(max(n - 1, 1)))/{1, 'Pa'}, ...
+          T_liquid = T_liquid(n, :), T_vapour = T_vapour(n, :), ...
+          T_before = T_liquid(max(n - 1, 1), end), mu = [mu_liquid(n, :), mu_vapour(n, :)], ...
+          k = [k_liquid(n, :), k_vapour(n, :)], Pr = [Pr_liquid(n, :), Pr_vapour(n, :)]);
+    end
   end
 end
