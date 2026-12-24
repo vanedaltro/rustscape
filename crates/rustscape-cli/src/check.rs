@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::report::{complain, is_error, machine_readable, print};
-use crate::{Outcome, Verdict, files, refuse};
+use crate::{Outcome, Verdict, files, refuse, unit};
 
 pub const COMMAND: Command = Command {
     name: "check",
@@ -24,6 +24,11 @@ pub const COMMAND: Command = Command {
              finds missing equations and references; can be given several times",
         ),
         LIBRARY,
+        unit::FLAGS[0],
+        unit::FLAGS[1],
+        unit::FLAGS[2],
+        unit::FLAGS[3],
+        unit::FLAGS[4],
     ],
     notes: "\
 Each PATH is a model file or a directory with model files, which are checked
@@ -52,11 +57,16 @@ pub const LIBRARY: Flag = Flag::list(
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
     for root in roots {
-        project.add_path(root)?;
+        if unit::is_unit(root) {
+            project.add_unit(root, None, unit::options(arguments)?)?;
+        } else {
+            project.add_path(root)?;
+        }
     }
     for library in arguments.texts("--library")? {
         project.add_library(library)?;
     }
+    unit::add(arguments, &mut project)?;
     Ok(project)
 }
 

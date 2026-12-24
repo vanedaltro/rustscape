@@ -1,6 +1,6 @@
 //! Analyses that begin from a simulation.
 
-use super::{Channel, CompiledModel, Error, Options, Outcome, Results, Simulation};
+use super::{Channel, CompiledModel, Error, Options, Outcome, Results, Simulation, UnitKind};
 use crate::Diagnostic;
 use crate::analysis::{
     self, Completion, Design, FitOptions, Measurement, Progress, Residual, Stop, Trial, Trim,
@@ -488,8 +488,25 @@ impl Simulation {
     /// parameter was changed, a name is unknown, or an equation has no finite
     /// slope at this point.
     pub fn linearise(&self, inputs: &[&str], outputs: &[&str]) -> Outcome<Linear> {
+        let units = self.model().source().units();
+        if let Some(name) = inputs.iter().find(|name| units.takes(name)) {
+            let text =
+                format!("`{name}` acts through a simulation unit, which gives no slopes for it");
+            return Err(Diagnostic::error("no-linear-equivalent", text)
+                .help("sensitivities or a sweep compare several runs instead")
+                .into());
+        }
         let linear = analysis::linearise(&self.run, inputs, outputs);
-        let linear = linear.map_err(|errors| self.explain(errors))?;
+        let mut linear = linear.map_err(|errors| self.explain(errors))?;
+        let simulations = units.members().filter(|(unit, _)| unit.kind() == UnitKind::CoSimulation);
+        linear.warnings.extend(simulations.map(|(unit, path)| {
+            let name = if path.is_empty() { unit.name() } else { path };
+            let text = format!(
+                "the outputs of `{name}`, a unit for Co-Simulation, are constant between two \
+                 exchanges, so small changes do not act through it"
+            );
+            Diagnostic::warning("no-linear-equivalent", text)
+        }));
         Ok(Linear { linear, model: self.model().clone() })
     }
 

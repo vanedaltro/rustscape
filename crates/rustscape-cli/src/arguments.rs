@@ -9,7 +9,7 @@ use std::fmt::Write;
 use crate::{Outcome, Verdict, refuse};
 
 /// One option of a command.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct Flag {
     /// With its dashes, such as `--set`.
     pub name: &'static str,

@@ -10,13 +10,15 @@ publish = false
 
 [lib]
 name = "rustscape_fmu"
-crate-type = ["cdylib"]
+# The rlib makes cargo build the library before the tests that load it.
+crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
 rustscape-fmi.workspace = true
 
 [dev-dependencies]
+rustscape = { workspace = true, default-features = false }
 rustscape-compile.workspace = true
 rustscape-ir.workspace = true
 zip.workspace = true

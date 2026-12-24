@@ -75,6 +75,13 @@ impl Library {
     }
 }
 
+/// The platforms on which any shared library runs, from its header.
+#[cfg(feature = "import")]
+pub fn platforms(path: &Path) -> Result<Vec<String>, String> {
+    let contents = std::fs::read(path).map_err(|problem| problem.to_string())?;
+    Ok(recognise(&contents).map(|(platforms, _)| platforms).unwrap_or_default())
+}
+
 fn contains(contents: &[u8], part: &[u8]) -> bool {
     let Some(first) = part.first() else { return true };
     let mut rest = contents;

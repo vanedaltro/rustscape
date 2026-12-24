@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::compiled::{Channel, CompiledModel};
 use super::{CompileOptions, Error, Outcome};
+use crate::fmi::import::{Imported, UnitOptions, Units};
 use crate::language::model::Project as Files;
 use crate::language::syntax::Profile;
 use crate::{Diagnostic, Origin};
@@ -21,6 +22,7 @@ pub struct Project {
     paths: Vec<PathBuf>,
     libraries: Vec<PathBuf>,
     texts: Vec<(String, String)>,
+    units: Vec<Arc<Imported>>,
     files: OnceLock<Arc<Files>>,
 }
 
@@ -64,13 +66,17 @@ impl Project {
         project
     }
 
-    /// Adds a model file or a directory.
+    /// Adds a model file or a directory. A simulation unit, whose name ends in
+    /// `.fmu`, is added as by [`add_unit`](Self::add_unit) without options.
     ///
     /// # Errors
     ///
     /// Fails if it does not exist or is another kind of file.
     pub fn add_path(&mut self, path: impl Into<PathBuf>) -> Outcome<()> {
         let path = path.into();
+        if path.extension().is_some_and(|own| own.eq_ignore_ascii_case("fmu")) {
+            return self.add_unit(path, None, UnitOptions::default()).map(|_| ());
+        }
         check_path(&path)?;
         self.paths.push(path);
         self.files = OnceLock::new();
@@ -96,9 +102,49 @@ impl Project {
         self.files = OnceLock::new();
     }
 
+    /// Adds a simulation unit of FMI 2.0 or 3.0 as a component, which gets the
+    /// given name or that of the file. It can be used alone or as a part of
+    /// others. Its variables become inputs, outputs and parameters.
+    ///
+    /// The file is read now, but nothing of it runs. Each run then loads the
+    /// library in it, which is code of others with all rights of this program.
+    /// `docs/fmi.md` describes how a unit and the solver work together.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the unit cannot be read or used, or another one has this name.
+    pub fn add_unit(
+        &mut self,
+        path: impl AsRef<Path>,
+        name: Option<&str>,
+        options: UnitOptions,
+    ) -> Outcome<Arc<Imported>> {
+        let unit = Arc::new(Imported::open(path.as_ref(), name, options)?);
+        if self.units.iter().any(|own| own.name() == unit.name()) {
+            let text = format!("there are two units with the name `{}`", unit.name());
+            return Err(Diagnostic::error("duplicate-name", text)
+                .help("give one another name")
+                .into());
+        }
+        self.units.push(Arc::clone(&unit));
+        self.files = OnceLock::new();
+        Ok(unit)
+    }
+
+    /// The simulation units, in the order in which they were added.
+    #[must_use]
+    pub fn units(&self) -> &[Arc<Imported>] {
+        &self.units
+    }
+
     fn read(&self, libraries: &[PathBuf]) -> Files {
         let files = self.paths.iter().chain(libraries).fold(Files::new(), Files::root);
-        self.texts.iter().fold(files, |files, (path, text)| files.source(path, text))
+        let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
+        self.units.iter().fold(files, |files, unit| {
+            // The place in messages.
+            let path = format!("{} as {}", unit.path().display(), unit.name());
+            files.external(unit.name(), path, unit.source(), unit.functions().to_vec())
+        })
     }
 
     /// The files as the language front end sees them.
@@ -125,7 +171,8 @@ impl Project {
     /// Returns errors, warnings and notes in the order of files and lines.
     #[must_use]
     pub fn check(&self) -> Vec<Diagnostic> {
-        self.files().check()
+        let notes = self.units.iter().flat_map(|unit| unit.notes().iter().cloned());
+        notes.chain(self.files().check()).collect()
     }
 
     /// Builds a component with everything it contains.
@@ -144,9 +191,18 @@ impl Project {
             None => self.only_component()?,
         };
         let given = overrides.iter().map(|(name, value)| ((*name).into(), (*value).into()));
-        let source = Source { files: Some(Arc::clone(self.shared())), given: given.collect() };
+        let files = Some(Arc::clone(self.shared()));
+        let mut source = Source { files, given: given.collect(), units: Units::default() };
         match self.files().model(&name, overrides) {
-            Ok(model) => Ok(Model { model: Arc::new(model), source: Arc::new(source) }),
+            Ok(mut model) => {
+                source.units = Units::find(&mut model, &self.units);
+                for (unit, _) in source.units.members() {
+                    let new = unit.notes().iter().filter(|note| !model.warnings.contains(note));
+                    let new: Vec<Diagnostic> = new.cloned().collect();
+                    model.warnings.extend(new);
+                }
+                Ok(Model { model: Arc::new(model), source: Arc::new(source) })
+            }
             Err(errors) => Err(source.explain(errors)),
         }
     }
@@ -170,6 +226,11 @@ impl Project {
             _ => format!("`{}`", places.join("`, `")),
         };
         let mut names = self.components();
+        let is_unit = |name: &String| self.units.iter().any(|unit| unit.name() == name);
+        if !names.iter().all(is_unit) {
+            // They are meant to be parts of the others.
+            names.retain(|name| !is_unit(name));
+        }
         let text = match names.len() {
             1 => return Ok(names.remove(0)),
             0 => format!("there is no component in {place}"),
@@ -188,9 +249,15 @@ pub(super) struct Source {
     files: Option<Arc<Files>>,
     /// Names and texts of overrides.
     given: Vec<(String, String)>,
+    /// The simulation units in the model.
+    units: Units,
 }
 
 impl Source {
+    pub fn units(&self) -> &Units {
+        &self.units
+    }
+
     /// Adds the source line to a message, if it is known.
     pub fn with_line(&self, message: Diagnostic) -> Diagnostic {
         let mut message = match &self.files {

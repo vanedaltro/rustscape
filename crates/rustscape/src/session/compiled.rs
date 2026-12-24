@@ -120,12 +120,15 @@ impl CompiledModel {
         shown.map(|(name, unit)| Channel::new(&name, &unit)).collect()
     }
 
-    /// The functions that the program must supply.
+    /// The functions that the program must supply. Those of simulation units
+    /// are not among them.
     #[must_use]
     pub fn functions(&self) -> Vec<Signature> {
         let text = |unit: &Unit| si_unit(unit, 0).to_string();
-        let hosts = self.0.compiled.model().hosts.iter();
+        let hosts = self.0.compiled.model().hosts.iter().enumerate();
         hosts
+            .filter(|(k, _)| !self.source().units().supplies(*k))
+            .map(|(_, host)| host)
             .map(|host| Signature {
                 name: host.name.clone(),
                 arguments: host.arguments.iter().map(text).collect(),
@@ -198,6 +201,9 @@ impl CompiledModel {
         let explain = |errors: Vec<Diagnostic>| self.source().explain(errors);
         let run = Simulator::new(Arc::clone(&self.0.compiled), Settings::default());
         let mut run = run.map_err(explain)?;
+        if self.functions().is_empty() && !self.source().units().is_empty() {
+            self.source().units().attach(&mut run, None);
+        }
         run.start(&Start::Targets).map_err(explain)?;
         let warnings = run.warnings().iter();
         Ok(warnings.map(|message| self.source().with_line(message.clone())).collect())

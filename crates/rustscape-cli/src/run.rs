@@ -15,7 +15,7 @@ use rustscape::session::{
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
 use crate::report::{complain, print};
-use crate::{Outcome, Verdict, check, refuse};
+use crate::{Outcome, Verdict, check, refuse, unit};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -79,10 +79,15 @@ pub const COMMAND: Command = Command {
             "keep momentum and charge when a change of mode makes states jump",
         ),
         check::LIBRARY,
+        unit::FLAGS[0],
+        unit::FLAGS[1],
+        unit::FLAGS[2],
+        unit::FLAGS[3],
+        unit::FLAGS[4],
     ],
     notes: "\
-PATH is a model file or a directory. A file with one component needs no name; in
-a directory, COMPONENT is the name with its namespace, such as `pumps.gear`.
+PATH is a model file, a directory or a simulation unit (`.fmu`). A file with one
+component needs no name; in a directory, COMPONENT is the name with its namespace, such as `pumps.gear`.
 Times without a unit are in seconds.
 
 Results go to the file or to standard output, messages to standard error. The
@@ -93,6 +98,7 @@ and the exit code is 1.
 examples:
   rustscape run bench.scape --stop \"5 ms\"
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
+  rustscape run car.scape --unit engine=vendor/engine.fmu --isolate
 ",
     work,
 };

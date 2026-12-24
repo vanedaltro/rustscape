@@ -21,10 +21,18 @@
 //!
 //! [`Unit`] and [`Instance`] are what this library does, without its C
 //! interface. They contain no `unsafe` code.
+//!
+//! # Import
+//!
+//! With the feature `import`, units of other tools become components; see the
+//! module `import`. Its submodule `native`, which loads their libraries and
+//! calls them, is the only one in this crate with `unsafe` code.
 
 mod archive;
 mod description;
 mod export;
+#[cfg(feature = "import")]
+pub mod import;
 mod instance;
 mod interface;
 mod package;
