@@ -104,11 +104,14 @@ proptest! {
 
     #[test]
     fn finds_after_any_changes_what_a_new_project_finds(
-        steps in proptest::collection::vec((0..FILES.len(), 0..6_usize), 1..14),
+        steps in proptest::collection::vec((0..FILES.len(), 0..6_usize, 0..3_usize), 1..14),
     ) {
         let mut workspace = Workspace::new();
         let mut texts: BTreeMap<&str, &str> = BTreeMap::new();
-        for (file, choice) in steps {
+        for (file, choice, late) in steps {
+            // Looks that begin before the change and end after it.
+            let begun = workspace.pending().into_iter().take(late);
+            let begun: Vec<_> = begun.filter_map(|file| workspace.check(&file)).collect();
             let (path, variants) = FILES[file];
             if let Some(text) = variants.get(choice % (variants.len() + 1)) {
                 prop_assert!(workspace.set(path, text));
@@ -116,6 +119,12 @@ proptest! {
             } else {
                 workspace.remove(path);
                 texts.remove(path);
+            }
+            for look in begun {
+                workspace.accept(look.run());
+            }
+            if late > 0 {
+                continue;
             }
             settle(&mut workspace);
             let (found, expected) = (workspace.messages(), afresh(&texts));
@@ -155,6 +164,22 @@ fn refuses_results_that_are_out_of_date() {
     assert!(!workspace.accept(old));
     settle(&mut workspace);
     assert_eq!(workspace.messages(), []);
+}
+
+/// A look at a file that has never been looked at can end after another file
+/// changed.
+#[test]
+fn refuses_first_results_from_before_a_change_elsewhere() {
+    let mut workspace = Workspace::new();
+    workspace.set("tools/twice.scape", TWICE[0]);
+    workspace.set("call.scape", CALL[1]);
+    let old = workspace.check("call.scape").unwrap().run();
+    workspace.set("tools/twice.scape", "function y = twice(x, z)\n definitions\n y = x*z;\n end\nend\n");
+    workspace.accept(old);
+    settle(&mut workspace);
+    let messages = workspace.messages();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].code.as_deref(), Some("argument-count"));
 }
 
 #[test]

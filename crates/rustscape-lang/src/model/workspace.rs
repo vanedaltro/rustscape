@@ -381,6 +381,9 @@ impl Workspace {
         for subject in found {
             self.ask_for(subject);
         }
+        // What a look that has not ended yet depends on is not known, so its
+        // result must not count.
+        self.pending.values_mut().for_each(|revision| *revision = self.revision);
     }
 
     /// What has to be looked at, for [`Workspace::check`]: first the files that
