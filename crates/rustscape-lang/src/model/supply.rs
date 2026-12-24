@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::{Debug, Write};
+use std::panic::RefUnwindSafe;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -25,7 +26,7 @@ use crate::syntax::ast::MemberClass;
 pub(super) const DOMAIN: &str = "foundation.electrical.electrical";
 
 /// Reads files in another language.
-pub trait Supplier: Debug + Send + Sync {
+pub trait Supplier: Debug + Send + Sync + RefUnwindSafe {
     /// Whether files with this path are in this language, by their ending.
     fn reads(&self, path: &Path) -> bool;
 
@@ -45,7 +46,7 @@ pub trait Supplier: Debug + Send + Sync {
 }
 
 /// The file that a supplied component came from.
-pub trait Supply: Debug + Send + Sync {
+pub trait Supply: Debug + Send + Sync + RefUnwindSafe {
     /// Adds the component with a name to the library. Its first nodes are those
     /// of [`Supplied::nodes`]; it has a parameter for each of
     /// [`Supplied::parameters`], in any order. `network` is the domain of the
