@@ -148,6 +148,21 @@ impl Modules {
         Arc::clone(known.entry(key).or_insert_with(|| Arc::new(make())))
     }
 
+    /// Finds names of disciplines that got a domain but do not exist.
+    fn check_disciplines(&self, design: &Design) -> Found<()> {
+        let known = |name: &str| design.natures.disciplines().iter().any(|d| *d.name == *name);
+        let unknown = self.disciplines.iter().filter(|(name, _)| !known(name));
+        let errors: Vec<Diagnostic> = unknown
+            .map(|(name, domain)| {
+                let message = format!(
+                    "there is no discipline `{name}`, which should stand for the domain `{domain}`"
+                );
+                Diagnostic::error("unknown-discipline", message)
+            })
+            .collect();
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
+    }
+
     /// The domain that a discipline stands for.
     fn domain_name(&self, library: &Library, design: &Design, id: DisciplineId) -> Option<String> {
         let discipline = &design.natures.disciplines()[id.0 as usize];
@@ -577,6 +592,7 @@ impl Guest for Modules {
         let design = prepared.program.design_with(&[&order.name], &given, &inside);
         let mut design = design.map_err(|errors| prepared.all_translated(errors))?;
         design.warnings = prepared.all_translated(std::mem::take(&mut design.warnings));
+        self.check_disciplines(&design)?;
         let top = &design.instances[0];
         let parts = prepared.parts(&design, host)?;
         let composed = !order.whole || !parts.is_empty();

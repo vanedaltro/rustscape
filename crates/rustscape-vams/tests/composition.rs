@@ -416,6 +416,16 @@ endmodule
     close(&run, "a.p", 600.0, 1e-9);
     close(&run, "u.q", 3e-3, 1e-15);
     close(&run, "pressure", 0.6, 1e-12);
+    let wrong = scape.iter().fold(
+        Scape::new().foreign(
+            modules(text)
+                .discipline("hydraulic", "flow.fluid")
+                .discipline("hydralic", "flow.fluid"),
+        ),
+        |project, (path, text)| project.source(*path, *text),
+    );
+    let message = failure(wrong.model("top", &[]), "unknown-discipline");
+    assert!(message.contains("`hydralic`"), "{message}");
     let without = both(&scape, text);
     let message = failure(without.model("top", &[]), "no-domain");
     assert!(message.contains("the discipline `hydraulic` of `top.a`"), "{message}");
