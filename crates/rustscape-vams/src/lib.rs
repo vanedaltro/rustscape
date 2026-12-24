@@ -28,6 +28,7 @@
 //! Which part of the language is supported is described in
 //! `docs/language/verilog-a.md`.
 
+mod build;
 mod lexer;
 mod literal;
 pub mod model;
@@ -37,6 +38,7 @@ mod source;
 pub mod syntax;
 mod token;
 
+pub use build::Conditions;
 pub use model::{Program, Project};
 pub use preprocess::{MAX_INCLUDE_DEPTH, MAX_MACRO_DEPTH};
 pub use source::{FileId, Sources, Span};

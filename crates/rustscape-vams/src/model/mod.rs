@@ -71,7 +71,7 @@ pub struct Project {
 pub struct Program {
     tree: Arc<SyntaxTree>,
     settings: Vec<(usize, Settings)>,
-    simulator: BTreeMap<String, f64>,
+    input: Arc<Input>,
     reports: Reports,
 }
 
@@ -138,13 +138,17 @@ impl Project {
             let mut preprocessed = preprocess(&self.input);
             let settings = std::mem::take(&mut preprocessed.settings);
             let (tree, reports) = parse(preprocessed);
-            let simulator = self.input.simulator.clone();
-            Program { tree: Arc::new(tree), settings, simulator, reports }
+            Program { tree: Arc::new(tree), settings, input: Arc::new(self.input.clone()), reports }
         })
     }
 }
 
 impl Program {
+    /// What the model is built from besides the design.
+    pub(crate) fn sources_of(&self) -> (&SyntaxTree, &Input) {
+        (&self.tree, &self.input)
+    }
+
     /// The syntax tree, which also turns a [`crate::Place`] into a file and
     /// line.
     #[must_use]
@@ -155,8 +159,8 @@ impl Program {
     /// The values from [`Project::simulator_value`]. Constant expressions
     /// already contain them.
     #[must_use]
-    pub const fn simulator_values(&self) -> &BTreeMap<String, f64> {
-        &self.simulator
+    pub fn simulator_values(&self) -> &BTreeMap<String, f64> {
+        &self.input.simulator
     }
 
     /// The names of all modules in the order of the program.
@@ -182,7 +186,7 @@ impl Program {
             return self.reports.clone().into_list();
         }
         with_stack(|| {
-            let session = Session::new(&self.tree, &self.settings, &self.simulator);
+            let session = Session::new(&self.tree, &self.settings, &self.input.simulator);
             check(&session);
             let mut reports = self.reports.clone();
             reports.extend(session.into_reports().into_list());
@@ -206,7 +210,7 @@ impl Program {
             return Err(self.reports.clone().into_list());
         }
         with_stack(|| {
-            let session = Session::new(&self.tree, &self.settings, &self.simulator);
+            let session = Session::new(&self.tree, &self.settings, &self.input.simulator);
             let design =
                 tops_of(&session, tops, overrides).and_then(|tops| elaborate(&session, &tops));
             let failed = session.has_errors();
@@ -314,7 +318,7 @@ fn check(session: &Session<'_>) {
 
 /// Runs a step on a thread with enough stack for programs that are nested as
 /// deep as the parser permits.
-fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
+pub(crate) fn with_stack<T: Send>(step: impl Fn() -> T + Sync) -> T {
     std::thread::scope(|scope| {
         let builder = std::thread::Builder::new().name("verilog".to_owned()).stack_size(STACK);
         match builder.spawn_scoped(scope, &step) {
