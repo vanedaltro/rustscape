@@ -336,7 +336,7 @@ impl Study {
         stop: Option<&Bound<'_, Stop>>,
         progress: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
-        let stop = stop.map(|own| own.get().0.clone()).unwrap_or_default();
+        let stop = stop.map_or_else(Default::default, |own| own.get().0.clone());
         let failed = Arc::new(Mutex::new(None));
         let mut options = SweepOptions { threads, keep, stop: stop.clone(), progress: None };
         if let Some(function) = progress {

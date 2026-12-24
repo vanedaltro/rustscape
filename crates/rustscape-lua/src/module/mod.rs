@@ -18,7 +18,7 @@ use rustscape::session::{Project, seconds};
 
 use arguments::Arguments;
 use call::{function, prelude, prepare};
-use failure::{Answer, wrong};
+use failure::Answer;
 use object::create;
 use study::StopHandle;
 

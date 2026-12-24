@@ -3,14 +3,14 @@
 ## 1. Rust facade
 
 - [ ] 1.1 Define the public API and semver policy and verify an API-diff job fails on an undeclared breaking change
-- [ ] 1.2 Add documentation examples for build, compile, run and sweep and verify they pass as tests
+- [x] 1.2 Add documentation examples for build, compile, run and sweep and verify they pass as tests
 
 ## 2. C and C++
 
 - [ ] 2.1 Implement the C ABI and generated header and verify a C11 example compiles with warnings as errors on GCC, Clang and MSVC
-- [ ] 2.2 Verify the C ABI under address and undefined-behaviour sanitizers, including misuse such as null and repeated free
-- [ ] 2.3 Implement the C++ wrapper and verify exceptions, moves and iteration in a C++17 test suite
-- [ ] 2.4 Add CMake and pkg-config files and verify an external sample project finds and links the library
+- [x] 2.2 Verify the C ABI under address and undefined-behaviour sanitizers, including misuse such as null and repeated free
+- [x] 2.3 Implement the C++ wrapper and verify exceptions, moves and iteration in a C++17 test suite
+- [x] 2.4 Add CMake and pkg-config files and verify an external sample project finds and links the library
 
 ## 3. Python
 
@@ -20,7 +20,7 @@
 
 ## 4. Lua
 
-- [ ] 4.1 Implement the Lua module and verify the shared scenario on Lua 5.4 and LuaJIT
+- [x] 4.1 Implement the Lua module and verify the shared scenario on Lua 5.4 and LuaJIT
 - [ ] 4.2 Publish a LuaRocks package and verify installation in a clean container
 
 ## 5. Consistency

@@ -626,8 +626,8 @@ static void linear_models(void) {
   CHECK(count == 5);
   CLOSE(many[1], sqrt(10.0), 1e-12);
   CLOSE(many[4], 100.0, 1e-12);
-  WRONG_MODEL(rustscape_logarithmic(0.0, 100.0, 2, many, 64, &count), "no frequencies");
-  WRONG_MODEL(rustscape_logarithmic(1.0, 1e300, 4000000000u, many, 64, &count), "too many frequencies");
+  REFUSED(rustscape_logarithmic(0.0, 100.0, 2, many, 64, &count), "no frequencies");
+  REFUSED(rustscape_logarithmic(1.0, 1e300, 4000000000u, many, 64, &count), "too many frequencies");
 }
 
 static int32_t count_samples(void *user, size_t finished, size_t count) {

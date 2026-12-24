@@ -278,7 +278,7 @@ fn add_struct(output: &mut Output, own: &syn::ItemStruct) -> Outcome<()> {
     let Fields::Named(fields) = &own.fields else { return Err(unknown(name)) };
     let (mut lines, mut listing) = (String::new(), Vec::new());
     for field in &fields.named {
-        let own = field.ident.as_ref().map(ToString::to_string).unwrap_or_default();
+        let own = field.ident.as_ref().map_or_else(String::new, ToString::to_string);
         let declaration = declare(&field.ty, &own)?;
         let _ = writeln!(lines, "{}  {declaration};", comment(&field.attrs, "  ")?);
         listing.push(declaration);

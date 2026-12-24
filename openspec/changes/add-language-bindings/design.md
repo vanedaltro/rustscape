@@ -21,7 +21,7 @@ Depends on `add-simulation-kernel` and, for useful examples, `add-foundation-lib
 - **C++ is a header-only C++17 wrapper over the C ABI,** so there is no C++ ABI to maintain.
 - **Python uses PyO3 with the stable ABI** (one wheel per platform) and releases the GIL while simulating.
 - **Lua uses `mlua` in module mode over the Rust API.** A pure LuaJIT FFI binding would exclude standard Lua.
-- **Host callbacks are batched per solver evaluation where possible,** because a Python call per equation is too slow.
+- **Host callbacks are sampled, not batched.** An input function is asked at fixed times, by default a hundred during a run, so a Python call per solver evaluation is avoided. Only functions declared continuous, and functions in equations, are called at every evaluation.
 
 ## Risks / Trade-offs
 
