@@ -1,0 +1,57 @@
+component translational_mechanical_converter < foundation.two_phase_fluid.volume
+% Translational mechanical converter
+% A chamber whose fluid moves a piston, and is moved by it. A pressure above that of
+% the environment pushes R in positive direction.
+%
+% Assumptions: the fluid has one state and its phases are in equilibrium; the piston does
+% not leak and has no friction; the heat transfer does not depend on the state.
+% Equations: volume = dead_volume + area * x; f = -(p - p_environment) * area;
+% rate of the mass = mass flow at A; rate of mass * u = energy flow at A + Q - p * rate of
+% the volume; Q = conductance * (T_H - T).
+% Mass: stores volume / v(p, u).
+% Energy: stores mass * u, and p_environment * volume in the environment.
+
+  nodes
+    H = foundation.thermal.thermal;   % H:top
+    R = foundation.mechanical.translational.translational;   % R:right
+    C = foundation.mechanical.translational.translational;   % C:right
+  end
+
+  parameters
+    area = {1e-3, 'm^2'};   % Area of the piston
+    dead_volume = {1e-4, 'm^3'};       % Volume at x = 0
+    p_environment = {101325, 'Pa'};            % Pressure of the environment on the other side
+    conductance = {1, 'W/K'};          % Heat flow into the fluid for each kelvin
+  end
+
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};     % Position of R relative to C
+    f = {0, 'N'};                                      % Force from R to C
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};   % Mass flow into the chamber
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};           % Energy flow into the chamber
+    Q = {value = {0, 'W'}, nominal = {1e4, 'W'}};             % Heat flow into the fluid
+  end
+
+  branches
+    f : R.f -> C.f;
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+    Q : H.Q -> *;
+  end
+
+  equations
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(dead_volume > {0, 'm^3'}, 'dead_volume must be greater than 0 m^3');
+    assert(p_environment >= {0, 'Pa'}, 'p_environment must be 0 Pa or greater');
+    assert(conductance > {0, 'W/K'}, 'conductance must be greater than 0 W/K');
+    assert(volume_now > {0, 'm^3'}, 'the piston has pressed all fluid out of the chamber');
+    p == A.p;
+    u == A.u;
+    der(x) == R.v - C.v;
+    volume_now == dead_volume + area*x;
+    f == (p_environment - p)*area;
+    mdot_in == mdot;
+    Phi_in == Phi + Q;
+    Q == conductance*(H.T - T);
+  end
+end

@@ -31,7 +31,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-vams` | Verilog-A, Verilog-AMS and digital Verilog | units, ir, digital |
 | `rustscape-digital` | Digital event engine, waveform files | ir |
 | `rustscape-jit` | Native output | compile |
-| `rustscape-results` | Recorded results, export, run summary, energy accounts | units, ir, compile, solve |
+| `rustscape-results` | Recorded results, export, run summary, accounts of energy and of fluids | units, ir, compile, solve |
 | `rustscape-analysis` | Operating points, sweeps, linearisation, noise, sensitivities, fitting | units, ir, compile, solve |
 | `rustscape-realtime` | Steps with a fixed cost as plain data, splitting into parts, recommended settings | ir, compile, solve |
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |

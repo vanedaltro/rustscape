@@ -255,7 +255,7 @@ mod tests {
 
     impl Provider for Shelf {
         fn versions(&mut self, name: &str, _: &Located) -> Outcome<Vec<Version>> {
-            Ok(self.0.get(name).map(|own| own.keys().cloned().collect()).unwrap_or_default())
+            Ok(self.0.get(name).map_or_default(|own| own.keys().cloned().collect()))
         }
 
         fn needs(&mut self, name: &str, _: &Located, version: &Version) -> Outcome<Vec<Need>> {

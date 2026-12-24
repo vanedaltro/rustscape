@@ -1,0 +1,25 @@
+import foundation.isothermal_liquid.*;
+
+component oil_in_a_pipe
+% Oil that flows through a pipe
+% The flow is laminar, with a Reynolds number of 692, so Hagen and Poiseuille's law
+% gives the loss: 128 * viscosity * length * volume flow / (pi * diameter^4).
+%
+% Run: 1 s
+% Expect: gauge.S = 0.5096 bar
+% Expect: meter.M = 0.4350 kg/s
+% Expect: meter.V = 0.500 l/s
+  components
+    oil = utilities.properties(rho_L_atm = {870, 'kg/m^3'}, beta_L_atm = {1.5e9, 'Pa'}, nu_atm = {46, 'mm^2/s'});
+    tank = elements.reservoir;
+    pump = sources.constant_volume_flow(q0 = {0.5, 'l/s'});
+    line = elements.pipe(length = {10, 'm'}, diameter = {20, 'mm'}, segments = 4);
+    meter = sensors.flow;
+    gauge = sensors.pressure;
+  end
+  connections
+    connect(tank.A, pump.A, meter.B, gauge.B, oil.A);
+    connect(pump.B, line.A, gauge.A);
+    connect(line.B, meter.A);
+  end
+end

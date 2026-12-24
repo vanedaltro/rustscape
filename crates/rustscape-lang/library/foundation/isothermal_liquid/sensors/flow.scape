@@ -1,0 +1,24 @@
+component flow < foundation.isothermal_liquid.branch
+% Flow sensor
+% Shows the flow from A to B.
+%
+% Assumptions: the sensor causes no loss.
+% Equations: M is the mass flow and V = M / density the volume flow.
+% Mass: passes on all of it.
+
+  outputs
+    M = {0, 'kg/s'};    % M:right
+    V = {0, 'm^3/s'};   % V:right
+  end
+
+  intermediates
+    [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p)/2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+  end
+
+  equations
+    dp == {0, 'Pa'};
+    M == mdot;
+    V == mdot/rho;
+  end
+end

@@ -1,0 +1,31 @@
+component reservoir
+% Reservoir
+% A supply so large that its pressure stays the same.
+%
+% Assumptions: any amount of liquid can enter or leave.
+% Equations: p = p0.
+% Mass: supplies or takes whatever flows.
+
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid;   % A:left
+  end
+
+  parameters
+    p0 = {101325, 'Pa'};   % Absolute pressure
+  end
+
+  variables
+    % As in a volume, a net flow can be a small difference of large ones, whose last
+    % digits must not decide the length of the steps.
+    mdot = {value = {0, 'kg/s'}, nominal = {10, 'kg/s'}};    % Mass flow into the reservoir
+  end
+
+  branches
+    mdot : A.mdot -> *;
+  end
+
+  equations
+    assert(p0 > {0, 'Pa'}, 'p0 must be greater than 0 Pa');
+    A.p == p0;
+  end
+end

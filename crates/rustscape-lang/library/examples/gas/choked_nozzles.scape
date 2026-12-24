@@ -1,0 +1,29 @@
+import foundation.gas.elements.*;
+
+component choked_nozzles
+% Two nozzles that blow compressed air into the room
+% The room is far below half of the pressure in the line, so the flow depends only on
+% the line and the opening. One nozzle is a valve that is half open.
+%
+% Run: 1 s
+% Expect: meter.M = 0.0011329 kg/s
+% Expect: valve.mdot = 0.00056646 kg/s
+% Expect: gauge.S = 600000 Pa
+  components
+    line = reservoir(p0 = {6, 'bar'});
+    meter = foundation.gas.sensors.flow;
+    nozzle = local_restriction(area = {1, 'mm^2'}, Cd = 0.8);
+    command = foundation.signal.sources.constant(c = {0.5, 'mm^2'});
+    valve = variable_local_restriction(Cd = 0.8);
+    room = reservoir;
+    gauge = foundation.gas.sensors.pressure;
+    vacuum = reference;
+  end
+  connections
+    connect(line.A, meter.A, valve.A, gauge.A);
+    connect(gauge.B, vacuum.A);
+    connect(meter.B, nozzle.A);
+    connect(command.y, valve.S);
+    connect(nozzle.B, valve.B, room.A);
+  end
+end

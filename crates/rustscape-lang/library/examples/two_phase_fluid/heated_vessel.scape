@@ -1,0 +1,24 @@
+import foundation.two_phase_fluid.*;
+
+component heated_vessel
+% Heated vessel
+% A closed vessel of 1 litre holds 5.871 g of water at 1 bar, a tenth of it vapour. With
+% 3 kJ more, energy and density belong to 3.101 bar, 407.8 K and a quality of 0.2888.
+%
+% Run: 30 s
+% Expect: vessel.p = 3.101 bar
+% Expect: vessel.T = 407.8 K
+% Expect: state.X = 0.2888 1
+  components
+    vessel = elements.constant_volume_chamber(p.value = {1, 'bar'}, ...
+        start = foundation.enum.start_of_fluid.quality, quality_start = 0.1);
+    state = sensors.state;
+    heater = foundation.thermal.sources.constant_heat_flow(Q0 = {100, 'W'});
+    cold = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(vessel.A, state.A);
+    connect(cold.H, heater.A);
+    connect(heater.B, vessel.H);
+  end
+end

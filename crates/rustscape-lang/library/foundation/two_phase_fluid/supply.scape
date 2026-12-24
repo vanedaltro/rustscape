@@ -1,0 +1,34 @@
+component (Hidden = true) supply
+% Two-phase fluid supply
+% Base for reservoirs. A component that extends this one gives the pressure and
+% one more equation for the energy.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};      % Pressure
+    u = {value = {5e5, 'J/kg'}, nominal = {1e6, 'J/kg'}};     % Specific internal energy
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-2, 'kg/s'}};   % Mass flow into the reservoir
+    Phi = {value = {0, 'W'}, nominal = {1e4, 'W'}};           % Energy flow into the reservoir
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+  end
+
+  intermediates
+    [v, T, quality, u_l, u_v] = foundation.two_phase_fluid.state(p, u, A.log_p, A.x_liquid, ...
+        A.x_vapour, A.u_liquid, A.u_vapour, A.u_curve, A.v_curve, A.log_p_curve, A.c_liquid, A.pv_vapour, A.T_liquid, A.T_vapour, ...
+        A.u_min, A.u_max, A.smoothing);
+    [T_s, T_l, T_v] = foundation.two_phase_fluid.temperatures(p, u, A.log_p, A.x_liquid, ...
+        A.x_vapour, A.u_liquid, A.u_vapour, A.T_liquid, A.T_vapour, A.u_min, A.u_max);
+  end
+
+  equations
+    p == A.p;
+    u == A.u;
+  end
+end

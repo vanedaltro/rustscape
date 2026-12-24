@@ -1,0 +1,42 @@
+import foundation.thermal_liquid.*;
+
+component two_streams
+% Warm and cold water that mix
+% 100 g/s at 20 degC and 50 g/s at 80 degC. The enthalpy of the mixture is their
+% mean by mass. A hydraulic circuit without temperatures supplies the cold water.
+%
+% Run: 5 min
+% Expect: mixed.S = 40.01 degC
+% Expect: meter.M = 150.0 g/s
+% Expect: meter.E = 25.15 kW
+% Expect: gauge.S = 1.113 bar
+  components
+    circuit = foundation.isothermal_liquid.elements.reservoir;
+    pump = foundation.isothermal_liquid.sources.constant_mass_flow(mdot0 = {100, 'g/s'});
+    border = elements.isothermal_interface(T0 = {20, 'degC'});
+    level = foundation.signal.sources.constant(c = {1, 'atm'});
+    warmth = foundation.signal.sources.constant(c = {353.15, 'K'});
+    boiler = elements.controlled_reservoir;
+    feed = sources.mass_flow;
+    share = foundation.signal.sources.constant(c = {50, 'g/s'});
+    mixer = elements.constant_volume_chamber;
+    mixed = sensors.temperature;
+    meter = sensors.flow;
+    gauge = sensors.pressure;
+    zero = elements.reference;
+    line = elements.flow_resistance(mdot_nominal = {150, 'g/s'}, delta_p_nominal = {0.1, 'bar'});
+    drain = elements.reservoir;
+  end
+  connections
+    connect(circuit.A, pump.A);
+    connect(pump.B, border.A);
+    connect(level.y, boiler.P);
+    connect(warmth.y, boiler.S);
+    connect(share.y, feed.S);
+    connect(boiler.A, feed.A);
+    connect(border.B, feed.B, mixer.A, meter.A, mixed.A, gauge.A);
+    connect(gauge.B, zero.A);
+    connect(meter.B, line.A);
+    connect(line.B, drain.A);
+  end
+end

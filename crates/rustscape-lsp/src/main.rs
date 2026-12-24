@@ -1,6 +1,6 @@
 //! The program that an editor starts.
 
-use std::io::{self, BufReader, Write};
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 const HELP: &str = "\
@@ -33,7 +33,7 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         };
     }
-    match rustscape_lsp::serve(BufReader::new(io::stdin()), &mut io::stdout()) {
+    match rustscape_lsp::serve(io::stdin(), &mut io::stdout()) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(problem) => {

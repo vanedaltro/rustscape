@@ -1,0 +1,18 @@
+component mass_flow < foundation.gas.source
+% Mass flow source
+% Moves a mass flow that follows a signal from A to B.
+%
+% Assumptions: the source is strong enough for any load and holds no gas. With
+% work_model = isentropic it is an ideal compressor or turbine without losses.
+% Equations: mdot = S.
+% Mass: passes on all of it.
+% Energy: adds the work of a change without heat exchange or friction, or nothing.
+
+  inputs
+    S = {0, 'kg/s'};   % S:top
+  end
+
+  equations
+    mdot == S;
+  end
+end

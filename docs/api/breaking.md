@@ -34,3 +34,10 @@ rules are in [api-stability.md](../api-stability.md).
 - `+ pub rustscape_ir::Trigger::Timer(E, core::option::Option<E>)`: a cause of events in Verilog-A. Add a case for it, or `_`; models in Scape never have it.
 - `+ pub rustscape_solve::Progress::Finished`: a program in Verilog-A can stop its run with `$finish` or `$stop`. Add a case for it; runs of models in Scape never end this way.
 - `+ pub rustscape_solve::Progress::Paused`: a program in Verilog-A can stop its run with `$finish` or `$stop`. Add a case for it; runs of models in Scape never end this way.
+- `+ pub rustscape_ir::Component::data_sources: alloc::vec::Vec<rustscape_ir::DataSource>`: data that a fluid brings to its network, and what stores it. Use the builders, or give the default: `None` or an empty list.
+- `+ pub rustscape_ir::Domain::data: alloc::vec::Vec<rustscape_ir::DomainData>`: data that a fluid brings to its network, and what stores it. Use the builders, or give the default: `None` or an empty list.
+- `+ pub rustscape_ir::Domain::storage: core::option::Option<rustscape_ir::Storage>`: data that a fluid brings to its network, and what stores it. Use the builders, or give the default: `None` or an empty list.
+- `+ pub rustscape_ir::ExprKind::DomainData(rustscape_ir::NodeRef, u32)`: tables whose data belong to the network of a fluid. Add a case for it, or `_`; no compiled model has it.
+- `+ pub rustscape_ir::ExprKind::NetworkLookup(rustscape_ir::NetworkLookup)`: tables whose data belong to the network of a fluid. Add a case for it, or `_`; no compiled model has it.
+- `+ pub rustscape_ir::Op::DomainData(rustscape_ir::NodeRef, u32)`: tables whose data belong to the network of a fluid. Add a case for it, or `_`; no compiled model has it.
+- `+ pub rustscape_ir::Op::NetworkLookup(rustscape_ir::Interpolation, rustscape_ir::Extrapolation, alloc::vec::Vec<rustscape_ir::ExprId>, alloc::vec::Vec<rustscape_ir::ExprId>)`: tables whose data belong to the network of a fluid. Add a case for it, or `_`; no compiled model has it.

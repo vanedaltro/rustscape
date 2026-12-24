@@ -1,0 +1,23 @@
+import foundation.gas.elements.*;
+
+component hot_compressor
+% An ideal compressor that feeds a nozzle
+% It raises the pressure from 1 to 5 bar, which heats the air from 300 K to 475 K. A
+% fan moves a fixed volume of the same air.
+%
+% Run: 1 s
+% Expect: outlet.S = 475.19 K
+% Expect: compressor.work = 208.8 W
+% Expect: fan.mdot = 0.0023219 kg/s
+  components
+    room = reservoir(p0 = {1, 'bar'}, T0 = {300, 'K'});
+    compressor = foundation.gas.sources.constant_pressure(p0 = {4, 'bar'});
+    outlet = foundation.gas.sensors.temperature;
+    nozzle = local_restriction(area = {2, 'mm^2'}, Cd = 0.64);
+    fan = foundation.gas.sources.constant_volume_flow(q0 = {2, 'l/s'});
+  end
+  connections
+    connect(room.A, compressor.A, nozzle.B, fan.A, fan.B);
+    connect(compressor.B, outlet.A, nozzle.A);
+  end
+end

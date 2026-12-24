@@ -1,0 +1,35 @@
+component controlled_reservoir
+% Controlled reservoir
+% A supply of any size whose pressure and temperature follow signals.
+%
+% Assumptions: any amount of gas can enter or leave.
+% Equations: p = P and T = S.
+% Mass: supplies or takes whatever flows.
+% Energy: supplies or takes whatever flows.
+
+  nodes
+    A = foundation.gas.gas;   % A:left
+  end
+
+  inputs
+    P = {101325, 'Pa'};   % P:left
+    S = {293.15, 'K'};    % T:left
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow into the reservoir
+    Phi = {value = {0, 'W'}, nominal = {300, 'W'}};           % Energy flow into the reservoir
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+  end
+
+  equations
+    assert(P > {0, 'Pa'}, 'the signal P must stay above 0 Pa');
+    assert(S > {0, 'K'}, 'the signal S must stay above 0 K');
+    A.p == P;
+    A.T == S;
+  end
+end

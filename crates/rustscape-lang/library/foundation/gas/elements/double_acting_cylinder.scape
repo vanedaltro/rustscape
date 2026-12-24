@@ -1,0 +1,58 @@
+component double_acting_cylinder
+% Double-acting cylinder
+% A cylinder with gas on both sides of its piston. Pressure at A pushes the rod
+% R out against the case C, and pressure at B pulls it in.
+%
+% Assumptions: no friction and no leak; add them outside. The piston has no mass.
+% Equations: two `translational_mechanical_converter` and a smooth hard stop at
+% both ends of the stroke.
+% Mass: stores what is in both chambers.
+% Energy: stores that of both chambers; heat enters them at HA and HB.
+
+  nodes
+    A = foundation.gas.gas;   % A:left
+    B = foundation.gas.gas;   % B:left
+    R = foundation.mechanical.translational.translational;   % R:right
+    C = foundation.mechanical.translational.translational;   % C:right
+    HA = foundation.thermal.thermal;   % HA:top
+    HB = foundation.thermal.thermal;   % HB:top
+  end
+
+  parameters
+    area_A = {1e-3, 'm^2'};            % Area of the piston on the side of A
+    area_B = {7e-4, 'm^2'};            % Area on the side of B, less that of the rod
+    stroke = {0.2, 'm'};               % Distance between the ends
+    dead_volume = {1e-5, 'm^3'};       % Volume left on each side at its end
+    p_environment = {101325, 'Pa'};    % Pressure around the rod
+    stiffness = {1e8, 'N/m'};          % Stiffness of the ends
+    damping = {1e4, 'N*s/m'};          % Damping of the ends
+    p_A_start = {101325, 'Pa'};        % Pressure on the side of A at the start
+    p_B_start = {101325, 'Pa'};        % Pressure on the side of B at the start
+    T_start = {293.15, 'K'};           % Temperature at the start
+    x_start = {0, 'm'};                % Position at the start, 0 with A empty
+  end
+
+  components (ExternalAccess = observe)
+    a = foundation.gas.elements.translational_mechanical_converter(area = area_A, ...
+        dead_volume = dead_volume, p_environment = p_environment, p.value = p_A_start, T.value = T_start, x.value = x_start);
+    b = foundation.gas.elements.translational_mechanical_converter(area = area_B, ...
+        dead_volume = dead_volume + area_B*stroke, p_environment = p_environment, ...
+        p.value = p_B_start, T.value = T_start, x.value = -x_start);
+    ends = foundation.mechanical.translational.hard_stop(upper_bnd = stroke, lower_bnd = {0, 'm'}, ...
+        stiff_up = stiffness, stiff_low = stiffness, D_up = damping, D_low = damping, x.value = x_start);
+  end
+
+  connections
+    connect(A, a.A);
+    connect(B, b.A);
+    connect(HA, a.H);
+    connect(HB, b.H);
+    connect(R, a.R, b.C, ends.R);
+    connect(C, a.C, b.R, ends.C);
+  end
+
+  equations
+    assert(stroke > {0, 'm'}, 'stroke must be greater than 0 m');
+    assert(x_start >= {0, 'm'} && x_start <= stroke, 'x_start must be between 0 m and stroke');
+  end
+end

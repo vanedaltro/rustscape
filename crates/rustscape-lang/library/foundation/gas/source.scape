@@ -1,0 +1,31 @@
+component (Hidden = true) source < foundation.gas.branch(power = given)
+% Gas source
+% Base for sources that move gas from A to B. An ideal compressor, or for falling
+% pressure an ideal turbine, changes the enthalpy without a change of the entropy.
+
+  parameters
+    work_model = foundation.enum.source_work.isentropic;   % Whether the source does work on the gas
+  end
+
+  if work_model == foundation.enum.source_work.isentropic
+    variables (Access = private)
+      T_AB = {value = {293.15, 'K'}, nominal = {300, 'K'}};   % Temperature behind the source for a flow from A to B
+      T_BA = {value = {293.15, 'K'}, nominal = {300, 'K'}};   % The same for a flow from B to A
+    end
+    intermediates
+      % Zero at rest, and the size of the flow elsewhere
+      size = mdot^2/sqrt(mdot^2 + exchange^2);
+      rise_AB = foundation.gas.enthalpy(B.p, T_AB, A.gas_spec, A.T_ref, A.h_ref, A.cp_ref, A.p_TLU, A.T_TLU, A.h_T, A.h_pT) - A.h;
+      rise_BA = foundation.gas.enthalpy(A.p, T_BA, A.gas_spec, A.T_ref, A.h_ref, A.cp_ref, A.p_TLU, A.T_TLU, A.h_T, A.h_pT) - B.h;
+      given = size*((1 - returning)*rise_AB + returning*rise_BA);
+    end
+    equations
+      A.s == foundation.gas.entropy(B.p, T_AB, A.gas_spec, A.R_gas, A.T_ref, A.cp_ref, A.p_TLU, A.T_TLU, A.s_T, A.sigma_pT);
+      B.s == foundation.gas.entropy(A.p, T_BA, A.gas_spec, A.R_gas, A.T_ref, A.cp_ref, A.p_TLU, A.T_TLU, A.s_T, A.sigma_pT);
+    end
+  else
+    intermediates
+      given = {0, 'W'};
+    end
+  end
+end

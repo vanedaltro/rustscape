@@ -1,0 +1,43 @@
+import foundation.two_phase_fluid.*;
+
+component refrigeration_cycle
+% A refrigerator with R134a
+% A compressor, a condenser, an expansion valve and an evaporator in a closed circuit. It
+% takes heat from a room at 20 degC and gives it to the outside at 30 degC. The valve keeps
+% the vapour behind the evaporator superheated. What the condenser gives off is the heat from
+% the room and the work of the compressor. The results are the steady state that another
+% program finds with the state of R134a of CoolProp and the same mass in the circuit.
+%
+% Run: 600 s
+% Expect: evaporator.tube.Q = 1.02 kW
+% Expect: compressor.work = 216 W
+% Expect: condenser.tube.Q = -1.234 kW
+% Expect: valve.superheat = 4.44 K
+  components
+    compressor = elements.compressor(displacement = {3, 'cm^3/rad'});
+    condenser = elements.condenser(segments = 2, outside_conductance = {150, 'W/K'}, ...
+        T_wall_start = {32, 'degC'}, p_start = {8, 'bar'}, ...
+        start = foundation.enum.start_of_fluid.quality, quality_start = 0.12);
+    valve = elements.thermostatic_expansion_valve;
+    evaporator = elements.evaporator(segments = 2, outside_conductance = {150, 'W/K'}, ...
+        T_wall_start = {12, 'degC'}, p_start = {3.5, 'bar'}, ...
+        start = foundation.enum.start_of_fluid.quality, quality_start = 0.5);
+    refrigerant = utilities.r134a;
+    motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {150, 'rad/s'});
+    frame = foundation.mechanical.rotational.reference;
+    room = foundation.thermal.sources.constant_temperature(T0 = {20, 'degC'});
+    outside = foundation.thermal.sources.constant_temperature(T0 = {30, 'degC'});
+    zero = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(compressor.B, condenser.A, refrigerant.A);
+    connect(condenser.B, valve.A);
+    connect(valve.B, evaporator.A);
+    connect(evaporator.B, compressor.A, valve.S);
+    connect(motor.R, compressor.R);
+    connect(motor.C, compressor.C, frame.W);
+    connect(zero.H, room.A, outside.A);
+    connect(room.B, evaporator.H);
+    connect(outside.B, condenser.H);
+  end
+end

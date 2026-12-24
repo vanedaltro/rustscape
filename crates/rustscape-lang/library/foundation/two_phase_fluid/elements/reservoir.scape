@@ -1,0 +1,34 @@
+component reservoir < foundation.two_phase_fluid.supply
+% Reservoir
+% A supply so large that its state does not change, whatever flows.
+%
+% Assumptions: the state is constant.
+% Equations: p = p0; the energy follows from the temperature, the share
+% of vapour, the superheat or the energy itself.
+% Mass: gives and takes any amount.
+% Energy: gives and takes any amount.
+
+  parameters
+    p0 = {101325, 'Pa'};                   % Pressure
+    given = foundation.enum.start_of_fluid.temperature;    % Which of the next four values holds
+    T0 = {293.15, 'K'};                 % Temperature
+    quality0 = 0.5;                               % Share of vapour in the mass
+    superheat0 = {5, 'K'};                        % Temperature above saturation; liquid if negative
+    u0 = {5e5, 'J/kg'};                      % Specific internal energy
+  end
+
+  equations
+    assert(quality0 >= 0 && quality0 <= 1, 'quality0 must be from 0 to 1');
+    assert(p0 > {0, 'Pa'}, 'p0 must be greater than 0 Pa');
+    p == p0;
+    if given == foundation.enum.start_of_fluid.temperature
+      T0 == if T0 < T_s, T_l else T_v end;
+    elseif given == foundation.enum.start_of_fluid.quality
+      u == u_l + quality0*(u_v - u_l);
+    elseif given == foundation.enum.start_of_fluid.superheat
+      superheat0 == if superheat0 < {0, 'K'}, T_l - T_s else T_v - T_s end;
+    else
+      u == u0;
+    end
+  end
+end

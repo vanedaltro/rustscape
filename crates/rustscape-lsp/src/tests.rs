@@ -14,8 +14,9 @@ use crate::verilog::Verilog;
 use crate::{complete, format, hover, rename};
 
 /// Words of the language and of its options, which are no names.
-const WORDS: [&str; 56] = [
+const WORDS: [&str; 60] = [
     "Access",
+    "Action",
     "Balancing",
     "Conversion",
     "Event",
@@ -29,6 +30,7 @@ const WORDS: [&str; 56] = [
     "assert",
     "branches",
     "component",
+    "components",
     "connect",
     "connections",
     "definitions",
@@ -45,6 +47,7 @@ const WORDS: [&str; 56] = [
     "inputs",
     "intermediates",
     "interpolation",
+    "linear",
     "low",
     "modecharts",
     "modechart",
@@ -63,6 +66,7 @@ const WORDS: [&str; 56] = [
     "protected",
     "public",
     "relative",
+    "smooth",
     "transitions",
     "true",
     "value",

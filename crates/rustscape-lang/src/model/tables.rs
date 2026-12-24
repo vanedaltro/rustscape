@@ -2,9 +2,14 @@
 //!
 //! The data become part of the model, so the parameters behind them cannot be
 //! adjusted during a run. The query can be anything.
+//!
+//! The data can also be arrays of a domain. They are known only once it is
+//! known which component gives them to the network, so the table is made when
+//! the whole model is put together.
 
 use rustscape_ir::{
-    Diagnostic, Expr, ExprKind, Extrapolation, Interpolation, MAX_AXES, Origin, Partial, Table,
+    Diagnostic, Expr, ExprKind, Extrapolation, Interpolation, MAX_AXES, NetworkLookup, Origin,
+    Partial, Table,
 };
 use rustscape_units::Unit;
 
@@ -49,6 +54,56 @@ struct Content {
     needs: Needs,
 }
 
+/// Where the data of a table come from.
+enum Source {
+    /// They are known.
+    Known(Table),
+    /// They belong to a network, whose data are known only in a whole model:
+    /// the breakpoints of each coordinate and the values.
+    Network(Vec<Expr>, Expr, Interpolation, Extrapolation),
+}
+
+/// Units and places of shared arrays, and the arrays.
+type Shared = (Vec<(Unit, Origin)>, Vec<Expr>);
+
+/// The elements of a shared array.
+pub(super) fn elements_of(whole: &Expr, dims: &[usize]) -> Array<Expr> {
+    let rows = dims.first().copied().unwrap_or(1).max(1);
+    let count: usize = dims.iter().product();
+    let number = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
+    let element = |position: usize| {
+        let kind =
+            ExprKind::Element(whole.clone(), number(position % rows), number(position / rows));
+        Expr::new(kind, whole.origin().clone())
+    };
+    Array::build(dims.to_vec(), (0..count).map(element).collect())
+}
+
+/// The shared array that an expression is an element of, with the element.
+fn shared_part(expr: &Expr) -> Option<(&Expr, u32, u32)> {
+    let ExprKind::Element(whole, row, column) = expr.kind() else { return None };
+    let mut name = whole;
+    while let ExprKind::Member(_, inner) = name.kind() {
+        name = inner;
+    }
+    matches!(name.kind(), ExprKind::DomainData(..)).then_some((whole, *row, *column))
+}
+
+/// Whether two expressions name the same shared array.
+fn same_array(a: &Expr, b: &Expr) -> bool {
+    match (a.kind(), b.kind()) {
+        (ExprKind::DomainData(a, i), ExprKind::DomainData(b, j)) => a == b && i == j,
+        (ExprKind::Member(a, i), ExprKind::Member(b, j)) => a == b && same_array(i, j),
+        _ => false,
+    }
+}
+
+/// Whether a parameter of a domain is an array of data.
+pub(super) fn is_shared(term: &Term) -> bool {
+    let run = term.run.as_ref();
+    run.and_then(|run| run.items.items().first()).is_some_and(|item| shared_part(item).is_some())
+}
+
 impl<'p> Elaborator<'_, 'p> {
     /// `tablelookup(x1, ..., values, at1, ..., interpolation = ...,
     /// extrapolation = ...)`
@@ -70,7 +125,15 @@ impl<'p> Elaborator<'_, 'p> {
         let inside = [("linear", Interpolation::Linear), ("smooth", Interpolation::Smooth)];
         let interpolation = self.choice(&options, "interpolation", &inside)?;
         let extrapolation = self.choice(&options, "extrapolation", &outside)?;
-        let content = self.content(&values[..=count])?;
+        let terms = self.terms(&values[..=count])?;
+        if let Some((mut axes, mut data)) = self.shared_content(&values[..=count], &terms)? {
+            let (unit, _) = axes.pop().ok_or(Reported)?;
+            let whole = data.pop().ok_or(Reported)?;
+            let source = Source::Network(data, whole, interpolation, extrapolation);
+            let needs = Needs::default();
+            return self.looked_up(&source, &axes, unit, &needs, &values[count + 1..], span);
+        }
+        let content = self.content(&values[..=count], terms)?;
         self.check_grid(&content)?;
         let values_in_order = last_fastest(&content);
         let axes: Vec<_> = content.axes.iter().map(Data::samples).collect();
@@ -83,7 +146,7 @@ impl<'p> Elaborator<'_, 'p> {
             extrapolation,
             &content.values.origin,
         );
-        self.looked_up(table, &content, &values[count + 1..], span)
+        self.known_table(table, &content, &values[count + 1..], span)
     }
 
     /// `scatteredlookup(x1, x2, values, at1, at2, extrapolation = ...)`
@@ -115,7 +178,8 @@ impl<'p> Elaborator<'_, 'p> {
                 error.help("rename the file to `.scape`, or choose `linear` or `nearest`"),
             ));
         }
-        let content = self.content(&values[..=count])?;
+        let terms = self.terms(&values[..=count])?;
+        let content = self.content(&values[..=count], terms)?;
         for axis in &content.axes {
             if !axis.values.is_vector() || axis.values.len() != content.values.values.len() {
                 let message = "scattered data need one coordinate for each value";
@@ -136,7 +200,7 @@ impl<'p> Elaborator<'_, 'p> {
             extrapolation,
             origin,
         );
-        self.looked_up(table, &content, &values[count + 1..], span)
+        self.known_table(table, &content, &values[count + 1..], span)
     }
 
     fn wrong_count(&mut self, name: &str, given: usize, span: Span, help: &str) -> Reported {
@@ -188,12 +252,15 @@ impl<'p> Elaborator<'_, 'p> {
         Err(self.report(error.help(help)))
     }
 
+    fn terms(&mut self, arguments: &[&'p Argument]) -> Outcome<Vec<Term>> {
+        arguments.iter().map(|argument| self.expr(&argument.value)).collect()
+    }
+
     /// The data of a table: its coordinates, then its values.
-    fn content(&mut self, arguments: &[&'p Argument]) -> Outcome<Content> {
+    fn content(&mut self, arguments: &[&'p Argument], terms: Vec<Term>) -> Outcome<Content> {
         let mut needs = Needs::default();
         let mut data = Vec::with_capacity(arguments.len());
-        for argument in arguments {
-            let term = self.expr(&argument.value)?;
+        for (argument, term) in arguments.iter().zip(terms) {
             needs = union(&needs, &term.needs);
             let span = argument.value.span;
             let declared = self.declaration_of(&argument.value);
@@ -281,8 +348,87 @@ impl<'p> Elaborator<'_, 'p> {
         Err(self.report(values.at(Diagnostic::error("invalid-table", message), label)))
     }
 
-    /// The value of a table at a point, element by element.
-    fn looked_up(
+    /// The shared arrays that are the data of a table, with their units and
+    /// places; nothing if the data are something else.
+    fn shared_content(
+        &mut self,
+        arguments: &[&'p Argument],
+        terms: &[Term],
+    ) -> Outcome<Option<Shared>> {
+        let mut places = Vec::new();
+        let mut arrays = Vec::new();
+        let mut other = None;
+        for (argument, term) in arguments.iter().zip(terms) {
+            let run = term.run.as_ref().filter(|_| term.known.is_none());
+            if let Some(whole) = run.and_then(|run| self.whole_array(run)) {
+                let unit = run.and_then(|run| run.unit.clone()).unwrap_or_else(Unit::one);
+                places.push((unit, self.origin(argument.value.span)));
+                arrays.push(whole);
+            } else {
+                other = Some(argument.value.span);
+            }
+        }
+        match other {
+            None => Ok(Some((places, arrays))),
+            Some(_) if arrays.is_empty() => Ok(None),
+            Some(span) => {
+                let message =
+                    "the data of a table must all come from the domain of a node, or none";
+                let error = self.error("not-fixed", span, message, "is no array of a domain");
+                Err(self.report(error.at(&places[0].1, "is an array of a domain")))
+            }
+        }
+    }
+
+    /// The shared array that expressions are all the elements of, in order.
+    fn whole_array(&self, run: &Run) -> Option<Expr> {
+        let items = run.items.items();
+        let (whole, ..) = shared_part(items.first()?)?;
+        let dims = self.shared_dims(whole)?;
+        let rows = dims.first().copied()?;
+        let fits = items.len() == dims.iter().product::<usize>()
+            && items.iter().enumerate().all(|(position, item)| {
+                shared_part(item).is_some_and(|(array, row, column)| {
+                    (row as usize, column as usize) == (position % rows, position / rows)
+                        && same_array(array, whole)
+                })
+            });
+        fits.then(|| whole.clone())
+    }
+
+    /// The declared size of a shared array.
+    fn shared_dims(&self, whole: &Expr) -> Option<Vec<usize>> {
+        let library = &self.session.library;
+        let mut inside: Option<&rustscape_ir::Component> = None;
+        let mut name = whole;
+        while let ExprKind::Member(child, inner) = name.kind() {
+            let child = child.index();
+            let component = match inside {
+                None => self.plan.children.get(child)?.component,
+                Some(outer) => outer.children.get(child)?.component,
+            };
+            inside = Some(library.component(component));
+            name = inner;
+        }
+        let ExprKind::DomainData(at, index) = name.kind() else { return None };
+        // Only a domain has such arrays itself. Its intermediates use them.
+        if let Some((_, _, value, _)) = self.plan.shared.get(*index as usize) {
+            return Some(value.dims.clone());
+        }
+        let node = at.node.index();
+        let domain = match inside {
+            None => self.plan.nodes.get(node)?.1,
+            Some(component) => component.nodes.get(node)?.domain,
+        };
+        let member = at.member.map(|member| member as usize);
+        let domain = match member {
+            None => domain,
+            Some(member) => library.domain(domain).members.get(member)?.1,
+        };
+        Some(library.domain(domain).data.get(*index as usize)?.default.dims.clone())
+    }
+
+    fn known_table(
         &mut self,
         table: Result<Table, Diagnostic>,
         content: &Content,
@@ -295,23 +441,39 @@ impl<'p> Elaborator<'_, 'p> {
                 None => error,
             })
         })?;
+        let axes: Vec<(Unit, Origin)> =
+            content.axes.iter().map(|axis| (axis.unit.clone(), axis.origin.clone())).collect();
+        let unit = content.values.unit.clone();
+        self.looked_up(&Source::Known(table), &axes, unit, &content.needs, query, span)
+    }
+
+    /// The value of a table at a point, element by element.
+    fn looked_up(
+        &mut self,
+        source: &Source,
+        axes: &[(Unit, Origin)],
+        unit: Unit,
+        data_needs: &Needs,
+        query: &[&'p Argument],
+        span: Span,
+    ) -> Outcome<Term> {
         let origin = self.origin(span);
         let mut varies = Varies::Never;
-        let mut needs = std::rc::Rc::clone(&content.needs);
+        let mut needs = std::rc::Rc::clone(data_needs);
         let mut points: Option<Array<Vec<Expr>>> = None;
         let mut known: Option<Vec<Value>> = Some(Vec::new());
-        for (argument, axis) in query.iter().zip(&content.axes) {
+        for (argument, (axis, declared)) in query.iter().zip(axes) {
             let at = argument.value.span;
             let term = self.expr(&argument.value)?;
             let run = self.run(&term, at)?;
             varies = varies.max(term.varies);
             needs = union(&needs, &term.needs);
             let (items, unit) = Run::clone(&run).into_numbers(&self.origin(at));
-            if !unit.is_commensurate(&axis.unit) {
+            if !unit.is_commensurate(axis) {
                 let message = "a table must be asked in the unit of its coordinate";
                 let error = self
                     .error("unit-mismatch", at, message, format!("has unit {unit}"))
-                    .at(&axis.origin, format!("has unit {}", axis.unit));
+                    .at(declared, format!("has unit {axis}"));
                 return Err(self.report(error));
             }
             known = known.zip(term.known).map(|(mut all, value)| {
@@ -329,20 +491,33 @@ impl<'p> Elaborator<'_, 'p> {
             });
         }
         let points = points.ok_or(Reported)?;
-        let items = points
-            .map(|point| Expr::new(ExprKind::Lookup(table.clone(), point.clone()), origin.clone()));
-        let unit = Some(content.values.unit.clone());
-        let value = known.and_then(|known| evaluated(&table, &known, items.dims()));
-        let value = value.map(|values| {
-            Value::quantity(
-                values.map(|si| {
-                    content.values.unit.from_si(*si, rustscape_units::Temperature::Absolute)
-                }),
-                content.values.unit.clone(),
-            )
+        let items = points.map(|point| {
+            let kind = match source {
+                Source::Known(table) => ExprKind::Lookup(table.clone(), point.clone()),
+                Source::Network(axes, values, interpolation, extrapolation) => {
+                    ExprKind::NetworkLookup(NetworkLookup {
+                        interpolation: *interpolation,
+                        extrapolation: *extrapolation,
+                        axes: axes.clone(),
+                        values: values.clone(),
+                        point: point.clone(),
+                    })
+                }
+            };
+            Expr::new(kind, origin.clone())
         });
+        let value = match source {
+            Source::Known(table) => {
+                known.and_then(|known| evaluated(table, &known, items.dims())).map(|values| {
+                    let shown =
+                        |si: &f64| unit.from_si(*si, rustscape_units::Temperature::Absolute);
+                    Value::quantity(values.map(shown), unit.clone())
+                })
+            }
+            Source::Network(..) => None,
+        };
         let needs = if value.is_some() { needs } else { Needs::default() };
-        let run = Some(std::rc::Rc::new(Run { items, unit }));
+        let run = Some(std::rc::Rc::new(Run { items, unit: Some(unit) }));
         Ok(Term { known: value, needs, run, varies })
     }
 }

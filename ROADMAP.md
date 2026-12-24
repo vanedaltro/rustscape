@@ -16,7 +16,7 @@ Each step is an OpenSpec change in `openspec/changes/`, holding its requirements
 | **0.8 Fluids** | Liquid, gas, two-phase and moist air | `add-fluid-library` | XL |
 | **0.9 Tooling** | Editor support, packages, documentation, debugging | `add-developer-tooling` | L |
 | **1.0 Stable** | Frozen APIs, C ABI and language edition | No new scope | M |
-| **After 1.0** | Application packs, then 3-D mechanics | `add-domain-packs` (XL), `add-multibody` (XL) | |
+| **After 1.0** | Application packs and 3-D mechanics, of which the mechanics are started early | `add-domain-packs` (XL), `add-multibody` (XL) | |
 
 ## Dependencies
 

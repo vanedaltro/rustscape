@@ -1,0 +1,18 @@
+component pressure < foundation.isothermal_liquid.branch
+% Pressure sensor
+% Shows how far the pressure of A is above that of B.
+%
+% Assumptions: no liquid flows through the sensor.
+% Equations: S = p_A - p_B. If B is at a `foundation.isothermal_liquid.elements.reference`,
+% this is the absolute pressure of A.
+% Mass: exchanges none.
+
+  outputs
+    S = {0, 'Pa'};   % S:right
+  end
+
+  equations
+    mdot == {0, 'kg/s'};
+    S == dp;
+  end
+end

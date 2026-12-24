@@ -1,0 +1,29 @@
+import foundation.two_phase_fluid.*;
+
+component refrigerant_compressor
+% Refrigerant compressor
+% Vapour of R134a is compressed from 3 to 8 bar. The specific volume of 0.071165 m^3/kg at
+% 10 K of superheat, a volumetric efficiency of 0.94243 and the work of a polytropic
+% compression give 9.933 g/s and 271.92 W.
+%
+% Run: 1 s
+% Expect: compressor.volumetric_efficiency = 0.94243 1
+% Expect: compressor.mdot = 0.009933 kg/s
+% Expect: compressor.work = 271.9 W
+  components
+    suction = elements.reservoir(p0 = {3, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {10, 'K'});
+    refrigerant = utilities.r134a;
+    compressor = elements.compressor;
+    discharge = elements.reservoir(p0 = {8, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {30, 'K'});
+    motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {150, 'rad/s'});
+    frame = foundation.mechanical.rotational.reference;
+  end
+  connections
+    connect(suction.A, refrigerant.A, compressor.A);
+    connect(compressor.B, discharge.A);
+    connect(motor.R, compressor.R);
+    connect(motor.C, compressor.C, frame.W);
+  end
+end

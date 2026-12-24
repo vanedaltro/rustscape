@@ -1,0 +1,23 @@
+component (Hidden = true) branch
+% Isothermal liquid two-port element
+% Base for elements that pass on liquid without storing it. The flow is positive
+% from A to B, and the pressure difference is that of A above B.
+
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid;   % A:left
+    B = foundation.isothermal_liquid.isothermal_liquid;   % B:right
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow from A to B
+    dp = {value = {0, 'Pa'}, nominal = {1e5, 'Pa'}};       % Pressure of A above B
+  end
+
+  branches
+    mdot : A.mdot -> B.mdot;
+  end
+
+  equations
+    dp == A.p - B.p;
+  end
+end

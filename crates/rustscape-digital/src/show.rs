@@ -334,8 +334,8 @@ fn formatted(shown: &Shown, directive: &Directive, context: &Context<'_>) -> Str
     };
     match (directive.letter, value) {
         ('t', _) => time_text(value, *unit, directive, context),
-        ('e' | 'f' | 'g', Value::Real(value)) => real(*value, notation, directive),
-        ('e' | 'f' | 'g', Value::Bits(bits)) => real(to_real(bits, *signed), notation, directive),
+        ('e'..='g', Value::Real(value)) => real(*value, notation, directive),
+        ('e'..='g', Value::Bits(bits)) => real(to_real(bits, *signed), notation, directive),
         ('v', _) => strength.clone().unwrap_or_else(|| "?".to_owned()),
         ('c', Value::Bits(bits)) => {
             let code = bits.resize(8, false).to_u64().and_then(|code| u8::try_from(code).ok());

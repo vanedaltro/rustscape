@@ -1,0 +1,47 @@
+component properties
+% Thermal liquid properties
+% Sets the tables of the network that it is connected to. Other networks keep
+% theirs. The parameters T_TLU and p_TLU are the temperatures and pressures of the
+% tables. rho_TLU (density), u_TLU (specific internal energy), nu_TLU (kinematic
+% viscosity), cp_TLU (specific heat) and k_TLU (conductivity) have a row for each
+% temperature and a column for each pressure, and p_vapor_TLU has the vapour pressure
+% for each temperature. Give all of them together, because their sizes belong
+% together. beta_TLU (bulk modulus) and alpha_TLU (thermal expansion) follow from the
+% density.
+%
+% Assumptions: the tables describe one liquid. A density that does not rise with the
+% pressure is refused, because such a liquid would not be stable.
+% Equations: smooth interpolation. The enthalpy is u + p / density.
+% Mass and energy: none pass through it.
+
+  parameters
+    [T_TLU, p_TLU, rho_TLU, u_TLU, nu_TLU, cp_TLU, k_TLU, p_vapor_TLU] = foundation.thermal_liquid.water();   % Table for each temperature (rows) and pressure (columns)
+    [beta_TLU, alpha_TLU] = foundation.thermal_liquid.slopes(T_TLU, p_TLU, rho_TLU);   % Only for components of your own
+    mu_TLU = rho_TLU.*nu_TLU;              % Dynamic viscosity, only for components of your own
+    Pr_TLU = mu_TLU.*cp_TLU./k_TLU;        % Prandtl number, only for components of your own
+    T_min = {273.16, 'K'};                 % Lowest temperature of the range
+    T_max = {373.16, 'K'};                 % Highest temperature of the range
+    p_min = {1e4, 'Pa'};                   % Lowest pressure of the range
+    p_max = {5e7, 'Pa'};                   % Highest pressure of the range
+    range_check = foundation.enum.range_check.error;   % What happens outside the range
+  end
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid(T_TLU = T_TLU, p_TLU = p_TLU, rho_TLU = rho_TLU, ...
+        u_TLU = u_TLU, nu_TLU = nu_TLU, cp_TLU = cp_TLU, k_TLU = k_TLU, p_vapor_TLU = p_vapor_TLU, ...
+        beta_TLU = beta_TLU, alpha_TLU = alpha_TLU, mu_TLU = mu_TLU, Pr_TLU = Pr_TLU, ...
+        T_min = T_min, T_max = T_max, p_min = p_min, p_max = p_max, ...
+        properties_range_check = double(range_check));   % A:left
+  end
+
+  equations
+    assert(all(diff(rho_TLU, 1, 2) > {0, 'kg/m^3'}, 'all'), 'rho_TLU must rise with the pressure in every row');
+    assert(all(rho_TLU > {0, 'kg/m^3'}, 'all'), 'rho_TLU must be greater than 0 kg/m^3');
+    assert(all(diff(u_TLU, 1, 1) > {0, 'J/kg'}, 'all'), 'u_TLU must rise with the temperature in every column');
+    assert(all(nu_TLU > {0, 'm^2/s'}, 'all'), 'nu_TLU must be greater than 0 m^2/s');
+    assert(all(cp_TLU > {0, 'J/(kg*K)'}, 'all'), 'cp_TLU must be greater than 0 J/(kg*K)');
+    assert(all(k_TLU > {0, 'W/(m*K)'}, 'all'), 'k_TLU must be greater than 0 W/(m*K)');
+    assert(T_min > {0, 'K'} && T_min < T_max, 'T_min must be above 0 K and below T_max');
+    assert(p_min > {0, 'Pa'} && p_min < p_max, 'p_min must be above 0 Pa and below p_max');
+  end
+end

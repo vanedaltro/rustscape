@@ -1,7 +1,7 @@
 //! The conversation with an editor.
 
 use std::collections::BTreeMap;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
@@ -85,12 +85,12 @@ struct Server<'o> {
 ///
 /// Fails if the input or output fails, if the input does not follow the
 /// protocol, or if no thread can be started.
-pub fn serve(input: impl BufRead + Send + 'static, output: &mut dyn Write) -> io::Result<bool> {
+pub fn serve(input: impl Read + Send + 'static, output: &mut dyn Write) -> io::Result<bool> {
     let (events, incoming) = channel();
     let done = |done| Event::Done(Box::new(done));
     let workers = [Worker::new(events.clone(), done)?, Worker::new(events.clone(), done)?];
     std::thread::Builder::new().name("input".to_owned()).spawn(move || {
-        let mut input = input;
+        let mut input = BufReader::new(input);
         loop {
             let event = match rpc::read(&mut input) {
                 Ok(Some(message)) => Event::Message(message),

@@ -1,0 +1,64 @@
+component evaporator
+% Evaporator
+% A tube with a wall that takes heat from H and evaporates the fluid that flows from A to B.
+%
+% Assumptions: those of `elements.pipe`; the wall has one temperature and one heat
+% capacity; the heat transfer outside does not depend on the temperature.
+% Equations: those of `elements.pipe` and, for the wall, wall_mass * wall_sp_heat *
+% rate of T = outside_conductance * (T_H - T) - Q, where Q is the heat into the fluid.
+% The output `superheat` is how much warmer the fluid in the last segment is than
+% saturation; it is 0 for a mixture.
+% Mass: stores the fluid in the segments.
+% Energy: stores the energy of the fluid and the heat of the wall.
+
+  nodes
+    A = foundation.two_phase_fluid.two_phase_fluid;   % A:left
+    B = foundation.two_phase_fluid.two_phase_fluid;   % B:right
+    H = foundation.thermal.thermal;                   % H:top
+  end
+
+  parameters
+    segments = 3;                            % Number of segments
+    length = {10, 'm'};                      % Length of the tube
+    diameter = {8, 'mm'};                    % Inner diameter
+    roughness = {1.5e-6, 'm'};               % Height of the roughness of the wall
+    added_length = {0, 'm'};                 % Length of straight tube with the friction of bends
+    wall_mass = {1, 'kg'};                   % Mass of the wall and its fins
+    wall_sp_heat = {385, 'J/(kg*K)'};        % Specific heat of the wall
+    outside_conductance = {200, 'W/K'};      % Heat flow from H to the wall for each kelvin
+    T_wall_start = {293.15, 'K'};            % Temperature of the wall at the start
+    p_start = {101325, 'Pa'};                % Pressure at the start
+    start = foundation.enum.start_of_fluid.temperature;   % Which of the next four values holds at the start
+    T_start = {293.15, 'K'};                 % Temperature at the start
+    quality_start = 0.5;                     % Share of vapour in the mass at the start
+    superheat_start = {5, 'K'};              % Temperature above saturation at the start; liquid if negative
+    u_start = {5e5, 'J/kg'};                 % Specific internal energy at the start
+  end
+
+  outputs
+    superheat = {0, 'K'};   % superheat:bottom
+  end
+
+  components (ExternalAccess = observe)
+    tube = foundation.two_phase_fluid.elements.pipe(segments = segments, length = length, ...
+        diameter = diameter, roughness = roughness, added_length = added_length, ...
+        p_start = p_start, start = start, T_start = T_start, quality_start = quality_start, ...
+        superheat_start = superheat_start, u_start = u_start);
+    wall = foundation.thermal.elements.mass(mass = wall_mass, sp_heat = wall_sp_heat, ...
+        T.value = T_wall_start, Q.nominal = {1e3, 'W'});
+    outside = foundation.thermal.elements.resistance(resistance = 1/outside_conductance, ...
+        Q.nominal = {1e3, 'W'});
+  end
+
+  connections
+    connect(A, tube.A);
+    connect(B, tube.B);
+    connect(H, outside.A);
+    connect(outside.B, wall.M, tube.H);
+  end
+
+  equations
+    assert(outside_conductance > {0, 'W/K'}, 'outside_conductance must be greater than 0 W/K');
+    superheat == tube.superheat;
+  end
+end

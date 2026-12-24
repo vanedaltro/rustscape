@@ -44,6 +44,29 @@ pub struct DomainParameter {
     pub default: f64,
 }
 
+/// An array of numbers, such as the breakpoints or values of a table.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NumberArray {
+    /// The size of each dimension; at least two.
+    pub dims: Vec<usize>,
+    /// The numbers in SI units, with the first dimension changing fastest.
+    pub data: Vec<f64>,
+}
+
+/// An array of data shared by everything on one network.
+///
+/// Unlike a [`DomainParameter`] it is fixed when the model is built, and the
+/// component that sets it may choose another size.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DomainData {
+    /// Name.
+    pub name: String,
+    /// Declared unit.
+    pub unit: Unit,
+    /// The numbers if no component sets them.
+    pub default: NumberArray,
+}
+
 /// A kind of physical connection.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Domain {
@@ -55,6 +78,9 @@ pub struct Domain {
     pub through: Vec<DomainVariable>,
     /// Shared parameters.
     pub parameters: Vec<DomainParameter>,
+    /// Shared arrays of data.
+    #[serde(default)]
+    pub data: Vec<DomainData>,
     /// Expressions of the domain equations. `Variable` and `Parameter` entries
     /// index `across` and `parameters`.
     pub graph: Graph,
@@ -68,6 +94,10 @@ pub struct Domain {
     pub queries: Vec<Query>,
     /// If a network needs a path to a reference, advice on how to provide one.
     pub reference: Option<String>,
+    /// If a network needs a place that can store what flows, such as a volume
+    /// of fluid.
+    #[serde(default)]
+    pub storage: Option<Storage>,
     /// Named domains that one connection joins together. A bundle has no
     /// variables of its own.
     pub members: Vec<(String, DomainId)>,
@@ -661,6 +691,29 @@ pub struct ParameterSource {
     pub origin: Origin,
 }
 
+/// A component giving data to the networks it is connected to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataSource {
+    /// Node on the network.
+    pub node: NodeRef,
+    /// Which array of the domain.
+    pub data: u32,
+    /// The numbers.
+    pub value: NumberArray,
+    /// Where it was written.
+    pub origin: Origin,
+}
+
+/// What the networks of a domain need so that the amount of something, such as
+/// the mass of a fluid, can change somewhere.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Storage {
+    /// The through variable that must be able to reach a store.
+    pub through: u32,
+    /// Advice on how to provide one.
+    pub advice: String,
+}
+
 /// The definition of a component.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[allow(missing_docs)]
@@ -694,6 +747,9 @@ pub struct Component {
     #[serde(default)]
     pub supplied: Vec<(ExprId, Origin)>,
     pub parameter_sources: Vec<ParameterSource>,
+    /// Arrays of data that this component gives to its networks.
+    #[serde(default)]
+    pub data_sources: Vec<DataSource>,
     /// Whether networks on its nodes keep separate domain parameters.
     pub blocks_domain_parameters: bool,
     pub warnings: Vec<Diagnostic>,
@@ -722,6 +778,7 @@ impl Component {
             grounds: Vec::new(),
             supplied: Vec::new(),
             parameter_sources: Vec::new(),
+            data_sources: Vec::new(),
             blocks_domain_parameters: false,
             warnings: Vec::new(),
             origin,

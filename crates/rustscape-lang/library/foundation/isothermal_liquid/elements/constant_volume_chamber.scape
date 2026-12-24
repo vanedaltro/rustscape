@@ -1,0 +1,45 @@
+component constant_volume_chamber
+% Constant volume chamber
+% A rigid vessel full of liquid. More liquid in the same volume raises the
+% pressure.
+%
+% Assumptions: the walls are rigid, the pressure is the same everywhere in the
+% chamber, and the liquid keeps its temperature. At an absolute pressure of 0 Pa the
+% simulation stops, whatever the range check is.
+% Equations: mass = volume * density(p); mass flow at A = volume * derivative of
+% the density by the pressure * rate of the pressure.
+% Mass: stores volume * density(p).
+
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid;   % A:left
+  end
+
+  parameters
+    volume = {1e-3, 'm^3'};      % Volume
+  end
+
+  variables
+    p = {value = {101325, 'Pa'}, priority = priority.high, nominal = {1e5, 'Pa'}};   % Pressure
+    % The net flow is a small difference of large ones. With a smaller typical size,
+    % its last digits would decide the length of the steps.
+    mdot = {value = {0, 'kg/s'}, nominal = {10, 'kg/s'}};    % Mass flow into the chamber
+    mass = {1, 'kg'};                                         % Mass of the liquid
+  end
+
+  branches
+    mdot : A.mdot -> *;
+  end
+
+  intermediates
+    [rho, softness] = foundation.isothermal_liquid.density(p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+  end
+
+  equations
+    assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
+    p == A.p;
+    mass == volume*rho;
+    % The rate of the mass itself would be the difference of nearly equal numbers.
+    mdot == volume*softness*der(p);
+  end
+end

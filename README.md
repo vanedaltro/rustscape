@@ -315,11 +315,10 @@ The [architecture](docs/architecture.md) has the full picture, and the [conforma
 
 [Verilog-A](docs/language/verilog-a.md) works now: compact models of transistors, noise, and modules mixed with Scape in one circuit. The [tutorial](docs/tutorial/verilog-a.md) shows how.
 
-[Digital Verilog](docs/language/verilog.md) runs, too: test benches with modules, processes, gates and primitives, and waveforms as VCD or FST.
+Fluids work too: liquids, gases, moist air, and fluids that boil and condense, from a hydraulic actuator to a refrigeration cycle. The [library](docs/library/README.md) lists the parts.
 
 In development now:
 
-- **Fluids**: liquids, gases, moist air, and fluids that boil and condense
 - **Exchange**: FMI units for other tools, and SPICE netlists
 
 [Digital Verilog](docs/language/verilog.md) runs too, with waveforms as VCD and FST. [Editors](docs/editors.md) can show mistakes while you type, complete names and rename them; an extension for Visual Studio Code is in this repository.

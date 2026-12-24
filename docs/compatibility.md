@@ -1,6 +1,6 @@
 # Compatibility plan
 
-The Simscape language rows are implemented, except where a note says otherwise. Each has cases in the conformance suite, which tracks these rows in `conformance/features.toml` and reports their status. The analog part of Verilog-AMS is implemented; [its page](language/verilog-a.md#coverage-by-clause) has the status of each clause. The digital part is planned. The electrical, three-phase, magnetic, mechanical and thermal parts of the foundation library exist, with signal blocks; [the library](library/README.md) lists them. The two guides do not list every name in it, so most names of parts, ports and parameters are unconfirmed, and models may need them changed. The fluid domains are planned.
+The Simscape language rows are implemented, except where a note says otherwise. Each has cases in the conformance suite, which tracks these rows in `conformance/features.toml` and reports their status. The analog part of Verilog-AMS is implemented; [its page](language/verilog-a.md#coverage-by-clause) has the status of each clause. Digital Verilog runs on its own; [its page](language/verilog.md) has what is supported. Models that mix both parts are planned. The electrical, three-phase, magnetic, mechanical, thermal and fluid parts of the foundation library exist, with signal blocks; [the library](library/README.md) lists them. The two guides do not list every name in it, so most names of parts, ports and parameters are unconfirmed, and models may need them changed.
 
 "Unverified" means the documentation we read does not settle the behaviour. We will document our own rule and will not claim it matches. Everything else below is based on the R2026b guides.
 
@@ -60,7 +60,7 @@ Constructs with no change produce an error, never a silent difference.
 | Gas | pressure, temperature | mass flow, energy flow | `add-fluid-library` |
 | Two-phase fluid | pressure, specific internal energy | mass flow, energy flow | `add-fluid-library` |
 | Moist air | pressure, temperature, moisture, trace gas, droplets | matching flows | `add-fluid-library` |
-| Moist air source | temperature, moisture, trace gas | matching flows | `add-fluid-library` |
+| Moist air source | temperature, moisture, trace gas | matching flows | Not a domain of its own: sources of moisture and trace gas connect to port A of a volume |
 | Pneumatic (legacy) | | | Not planned; use gas |
 
 ## Verilog-AMS 2023
@@ -74,7 +74,7 @@ Constructs with no change produce an error, never a silent difference.
 | 6 | Hierarchy, paramsets, generate | `add-verilog-a` |
 | 7 | Mixed signal, connect modules | `add-verilog-ams` |
 | 8 | Scheduling | Analog part in `add-verilog-a`; the rest in `add-verilog-ams` |
-| 9 | System tasks | Analog in `add-verilog-a`; digital subset in `add-verilog-ams` |
+| 9 | System tasks | Analog in `add-verilog-a`; digital subset in `add-verilog-ams`, see [digital Verilog](language/verilog.md) |
 | 11, 12 | VPI | Not planned |
 | Annex C | Analog subset | `add-verilog-a` |
 | Annex E | SPICE compatibility | `add-interoperability` |

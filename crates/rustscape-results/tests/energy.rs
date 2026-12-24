@@ -512,6 +512,47 @@ fn flows_that_are_no_power_are_left_out() {
     assert!(text.contains(line), "{text}");
 }
 
+/// A flow of heat beside another flow hides its power only where matter flows: a warm
+/// wire at 10 V and 2 ohm takes 50 W, but the enthalpy of a fluid is in its energy flow.
+#[test]
+fn a_flow_of_heat_hides_only_what_a_fluid_carries() {
+    for (across, through, resistance, power) in [
+        (("v", "V"), ("i", "A"), q(2.0, "Ohm"), Some(50.0)),
+        (("u", "J/kg"), ("mdot", "kg/s"), q(2.0, "J*s/kg^2"), None),
+    ] {
+        let mut kit = Kit::new();
+        let mut warm = DomainBuilder::new(&kit.library, "warm");
+        warm.across(across.0, across.1, Shape::SCALAR).unwrap();
+        warm.across("T", "K", Shape::SCALAR).unwrap();
+        warm.through(through.0, through.1, Shape::SCALAR).unwrap();
+        warm.through("Q", "W", Shape::SCALAR).unwrap();
+        let warm = warm.finish().unwrap();
+        let warm = kit.library.add_domain(warm);
+        let source = kit.add("Source", |c| {
+            let p = c.node("p", warm)?;
+            c.branch("flow", through.0, p, None)?;
+            c.branch("heat", "Q", p, None)?;
+            c.equation(c.across(p, across.0)?, q(10.0, across.1))?;
+            c.equation(c.across(p, "T")?, q(300.0, "K"))
+        });
+        let load = kit.add("Load", |c| {
+            let p = c.node("p", warm)?;
+            let flow = c.branch("flow", through.0, p, None)?;
+            let heat = c.branch("heat", "Q", p, None)?;
+            c.equation(resistance * flow, c.across(p, across.0)?)?;
+            c.equation(q(3.0, "K/W") * heat, c.across(p, "T")?)
+        });
+        let id = kit.assemble("Bench", &[("source", source), ("load", load)], &["source.p load.p"]);
+        let report = measure(&mut kit.simulator(id, 1e-8), 1.0);
+        if let Some(power) = power {
+            account(&report, "source", [power, 0.0, 0.0], 1e-6);
+            account(&report, "load", [0.0, 0.0, power], 1e-6);
+        } else {
+            assert!(report.accounts.is_empty(), "{report}");
+        }
+    }
+}
+
 #[test]
 fn accounts_go_through_events_and_snapshots() {
     let mut kit = Kit::new();

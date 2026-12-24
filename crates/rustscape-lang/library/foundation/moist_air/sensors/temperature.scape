@@ -1,0 +1,21 @@
+component temperature
+% Temperature sensor
+% Shows the absolute temperature at a port.
+%
+% Assumptions: nothing flows into the sensor. Between elements without volume, it
+% shows the temperature of the mixture that flows by.
+% Equations: S = T_A.
+% Mass and energy: exchanges none.
+
+  nodes
+    A = foundation.moist_air.moist_air;   % A:left
+  end
+
+  outputs
+    S = {293.15, 'K'};   % S:right
+  end
+
+  equations
+    S == A.T;
+  end
+end

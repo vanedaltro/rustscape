@@ -1,0 +1,32 @@
+import foundation.thermal_liquid.elements.*;
+
+component water_through_valves_warms
+% Water that becomes warmer as it loses pressure
+% An ideal pump raises water from 20 degC by 200 bar, which warms it by 0.31 K. A
+% throttle, a check valve and a relief valve let it out again. There, all the work
+% of the pump becomes heat.
+%
+% Run: 10 min
+% Expect: high.T = 20.31 degC
+% Expect: low.T = 24.77 degC
+  components
+    tank = reservoir;
+    lift = foundation.thermal_liquid.sources.pressure;
+    height = foundation.signal.sources.constant(c = {200, 'bar'});
+    high = constant_volume_chamber(p.value = {20101325, 'Pa'});
+    opening = foundation.signal.sources.constant(c = {5, 'mm^2'});
+    throttle = variable_local_restriction;
+    check = check_valve(area_max = {5, 'mm^2'});
+    relief = pressure_relief_valve(area_max = {5, 'mm^2'});
+    low = constant_volume_chamber;
+    plug = cap;
+    drain = local_restriction(area = {9, 'cm^2'});
+  end
+  connections
+    connect(height.y, lift.S);
+    connect(opening.y, throttle.S);
+    connect(tank.A, lift.A, drain.B);
+    connect(lift.B, high.A, throttle.A, check.A, relief.A);
+    connect(low.A, throttle.B, check.B, relief.B, drain.A, plug.A);
+  end
+end

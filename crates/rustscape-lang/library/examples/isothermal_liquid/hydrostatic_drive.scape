@@ -1,0 +1,31 @@
+import foundation.isothermal_liquid.elements.*;
+
+component hydrostatic_drive
+% A pump that turns a motor
+% Pump and motor have the same size. The motor turns a brake that takes 0.5 N*m for
+% each radian per second. Leaks make it slower than the pump, and friction makes
+% its torque smaller.
+%
+% Run: 10 s
+% Expect: line.p = 154.915 bar
+% Expect: motor.w = 132.27 rad/s
+% Expect: brake.t = 66.13 N*m
+% Expect: pump.t = 81.65 N*m
+  components
+    tank = reservoir;
+    pump = fixed_displacement_pump;
+    line = constant_volume_chamber;
+    motor = fixed_displacement_motor;
+    engine = foundation.mechanical.sources.constant_angular_velocity(w0 = {1500, 'rpm'});
+    brake = foundation.mechanical.rotational.damper(D = {0.5, 'N*m*s/rad'});
+    wheel = foundation.mechanical.rotational.inertia(inertia = {0.1, 'kg*m^2'});
+    ground = foundation.mechanical.rotational.reference;
+  end
+  connections
+    connect(tank.A, pump.A, motor.B);
+    connect(pump.B, line.A, motor.A);
+    connect(engine.R, pump.R);
+    connect(motor.R, brake.R, wheel.I);
+    connect(engine.C, pump.C, motor.C, brake.C, ground.W);
+  end
+end

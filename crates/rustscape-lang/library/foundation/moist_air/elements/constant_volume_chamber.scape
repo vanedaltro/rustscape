@@ -1,0 +1,23 @@
+component constant_volume_chamber < foundation.moist_air.volume(space = volume, usual_volume = volume)
+% Constant volume chamber
+% A rigid vessel with moist air that exchanges heat with a wall at H. W is the water
+% that drains out of it.
+%
+% Assumptions: the air is well mixed, the wall has the temperature of the air, and
+% liquid water takes no space. Vapour above the relative humidity RH_ws condenses
+% within a time of tau; a shorter one takes longer to simulate. Without droplets all of it leaves at once through W. With them
+% the share `fraction` stays in the air, and evaporates again below RH_ws. Water is
+% liquid also below 0 degC.
+% Equations: mass = volume * density. fog = volume * (p_w - RH_ws * p_ws) / (R_w * T) / tau
+% if that is positive. The heat of condensation is h_w - h_d.
+% Mass: stores volume * density, and the droplets. W takes water out.
+% Energy: stores mass * h + mass_d * h_d - p * volume. W takes W * h_d out.
+
+  parameters
+    volume = {1e-3, 'm^3'};            % Volume
+  end
+
+  equations
+    T == H.T;
+  end
+end

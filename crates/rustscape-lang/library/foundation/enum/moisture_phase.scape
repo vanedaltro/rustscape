@@ -1,0 +1,5 @@
+enumeration moisture_phase
+% What a source of moisture adds
+  vapour = 1   % Water vapour, such as steam
+  liquid = 2   % Liquid water that evaporates with heat from the air
+end

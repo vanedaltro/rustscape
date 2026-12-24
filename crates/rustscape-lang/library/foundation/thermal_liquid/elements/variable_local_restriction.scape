@@ -1,0 +1,36 @@
+component variable_local_restriction < foundation.thermal_liquid.branch
+% Variable local restriction
+% An opening whose area follows a signal, such as a throttle valve.
+%
+% Assumptions: the kinetic energy of the jet is lost, and the element holds no
+% liquid. The density is that at the mean pressure and temperature. The signal
+% is held between area_min and area_max.
+% Equations: mdot = Cd * area * sqrt(2 * rho * dp / (1 - (area/port_area)^2)), and
+% in proportion to dp below Re_critical; see `foundation.fluid.liquid_orifice`.
+% Mass: passes on all of it.
+% Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+
+  inputs
+    S = {0, 'm^2'};   % S:top
+  end
+
+  parameters
+    area_min = {1e-10, 'm^2'};         % Area of the leak when closed
+    area_max = {1e-5, 'm^2'};          % Area when fully open
+    Cd = 0.64;                         % Discharge coefficient
+    Re_critical = 150;                 % Reynolds number at which the flow turns laminar
+  end
+
+  intermediates
+    % Without events, because a signal that rests at a limit would cause many.
+    area = nozc(min(max(S, area_min), area_max));
+  end
+
+  equations
+    assert(area_min > {0, 'm^2'} && area_min < area_max, 'area_min must be above 0 m^2 and below area_max');
+    assert(area_max < port_area, 'area_max must be below port_area');
+    assert(Cd > 0, 'Cd must be greater than 0');
+    assert(Re_critical > 0, 'Re_critical must be greater than 0');
+    mdot == foundation.fluid.liquid_orifice(dp, rho, nu, area, port_area, Cd, Re_critical);
+  end
+end

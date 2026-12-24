@@ -1,0 +1,28 @@
+import foundation.two_phase_fluid.*;
+
+component controlled_supply
+% Controlled supply
+% Signals set a supply to 5 bar and 300 K and a valve to 2 mm^2. Water of 996.74 kg/m^3
+% leaves through the valve and through a fixed orifice of the same size, 0.03131 kg/s in
+% each.
+%
+% Run: 1 s
+% Expect: valve.mdot = 0.03131 kg/s
+% Expect: orifice.mdot = 0.03131 kg/s
+  components
+    supply = elements.controlled_reservoir;
+    valve = elements.variable_local_restriction;
+    orifice = elements.local_restriction(area = {2, 'mm^2'});
+    drain = elements.reservoir(p0 = {2, 'bar'});
+    pressure = foundation.signal.sources.constant(c = {5, 'bar'});
+    temperature = foundation.signal.sources.constant(c = {300, 'K'});
+    opening = foundation.signal.sources.constant(c = {2, 'mm^2'});
+  end
+  connections
+    connect(pressure.y, supply.P);
+    connect(temperature.y, supply.S);
+    connect(opening.y, valve.S);
+    connect(supply.A, valve.A, orifice.A);
+    connect(valve.B, orifice.B, drain.A);
+  end
+end

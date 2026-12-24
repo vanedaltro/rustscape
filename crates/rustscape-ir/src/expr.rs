@@ -9,7 +9,7 @@ use rustscape_units::Unit;
 use crate::diagnostic::Origin;
 use crate::draw::Draw;
 use crate::graph::{BinaryOp, ChildId, ExprId, HostId, NodeRef, ParameterId, UnaryOp, VariableId};
-use crate::table::Table;
+use crate::table::{Extrapolation, Interpolation, Table};
 
 /// An expression with the place each part was written.
 ///
@@ -42,7 +42,10 @@ pub enum ExprKind {
     Across(NodeRef, u32),
     /// A parameter of the network at a node.
     DomainParameter(NodeRef, u32),
-    /// A name that belongs to a child: one of the four kinds above, or a
+    /// An array of data shared by the network at a node. Only its elements
+    /// have values; a [`NetworkLookup`](Self::NetworkLookup) takes the whole.
+    DomainData(NodeRef, u32),
+    /// A name that belongs to a child: one of the five kinds above, or a
     /// member of one of its children.
     Member(ChildId, Expr),
     /// A time derivative.
@@ -75,6 +78,24 @@ pub enum ExprKind {
     /// Something that a component has already, with its unit and whether it is
     /// a condition; see [`ComponentBuilder::keep`](crate::ComponentBuilder::keep).
     Kept(ExprId, Unit, bool),
+    /// The value at a point of a table whose data belong to a network.
+    NetworkLookup(NetworkLookup),
+}
+
+/// A table that is made from [`DomainData`](ExprKind::DomainData) once it is
+/// known which component supplies the data of the network.
+#[derive(Debug, Clone)]
+pub struct NetworkLookup {
+    /// How values between the data points are found.
+    pub interpolation: Interpolation,
+    /// What happens outside the data.
+    pub extrapolation: Extrapolation,
+    /// The breakpoints of each coordinate.
+    pub axes: Vec<Expr>,
+    /// The values, with the first coordinate changing fastest.
+    pub values: Expr,
+    /// The point, with one expression for each coordinate.
+    pub point: Vec<Expr>,
 }
 
 impl Expr {
@@ -116,7 +137,8 @@ impl Expr {
             | ExprKind::Variable(_)
             | ExprKind::Parameter(_)
             | ExprKind::Across(..)
-            | ExprKind::DomainParameter(..) => Vec::new(),
+            | ExprKind::DomainParameter(..)
+            | ExprKind::DomainData(..) => Vec::new(),
             ExprKind::Derivative(a)
             | ExprKind::Previous(a)
             | ExprKind::Unary(_, a)
@@ -130,6 +152,9 @@ impl Expr {
             ExprKind::Call(_, arguments)
             | ExprKind::Lookup(_, arguments)
             | ExprKind::Draw(_, arguments) => arguments.iter().collect(),
+            ExprKind::NetworkLookup(NetworkLookup { axes, values, point, .. }) => {
+                axes.iter().chain([values]).chain(point).collect()
+            }
         }
     }
 
@@ -192,6 +217,7 @@ impl Expr {
             | ExprKind::Parameter(_)
             | ExprKind::Across(..)
             | ExprKind::DomainParameter(..)
+            | ExprKind::DomainData(..)
             | ExprKind::Member(..) => return replace(self),
             ExprKind::Derivative(a) => ExprKind::Derivative(part(a)),
             ExprKind::Previous(a) => ExprKind::Previous(part(a)),
@@ -206,6 +232,12 @@ impl Expr {
             ExprKind::Lookup(table, point) => ExprKind::Lookup(table.clone(), parts(point)),
             ExprKind::Draw(draw, operands) => ExprKind::Draw(*draw, parts(operands)),
             ExprKind::Partial(a, b) => ExprKind::Partial(part(a), part(b)),
+            ExprKind::NetworkLookup(lookup) => ExprKind::NetworkLookup(NetworkLookup {
+                axes: parts(&lookup.axes),
+                values: part(&lookup.values),
+                point: parts(&lookup.point),
+                ..*lookup
+            }),
         };
         Self::new(kind, self.origin().clone())
     }
@@ -429,6 +461,9 @@ impl Drop for Expr {
                     | ExprKind::Lookup(_, arguments)
                     | ExprKind::Draw(_, arguments) => {
                         pending.extend(arguments);
+                    }
+                    ExprKind::NetworkLookup(NetworkLookup { axes, values, point, .. }) => {
+                        pending.extend(axes.into_iter().chain([values]).chain(point));
                     }
                     _ => {}
                 }

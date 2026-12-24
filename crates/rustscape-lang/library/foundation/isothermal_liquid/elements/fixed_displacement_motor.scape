@@ -1,0 +1,15 @@
+component fixed_displacement_motor < foundation.isothermal_liquid.displacement_machine(slip = 1/efficiency_volumetric - 1, rub = 1 - efficiency_mechanical)
+% Fixed-displacement motor
+% Liquid that flows from A to B turns R forward against C.
+%
+% Assumptions: the leak is laminar and does not depend on the viscosity; the
+% machine holds no liquid and has no inertia. The density is that at the mean
+% pressure.
+% Equations: mdot = density * displacement * (w + slip * w_nominal * dp / dp_nominal)
+% and t = friction - displacement * dp, where dp is the pressure of A above B, w the
+% speed of R relative to C and t the torque from R to C. The friction consists of
+% no_load_torque and a share in proportion to the pressure.
+% Slip is 1 / efficiency_volumetric - 1, and friction at the nominal point is
+% (1 - efficiency_mechanical) * displacement * dp_nominal.
+% Mass: passes on all of it.
+end

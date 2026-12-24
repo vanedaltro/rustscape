@@ -33,7 +33,7 @@ Directories are namespaces. With the root `models`, the file `models/pumps/gear.
 | `.scape` | The whole language |
 | `.ssc` | Only what Simscape files may contain; native additions are an error |
 
-Names below `foundation` belong to the built-in library, which is this project's own work: electrical, three-phase, magnetic, mechanical and thermal domains with their elements, sources, sensors and converters, and signal blocks. [The library](../library/README.md) describes every part. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
+Names below `foundation` belong to the built-in library, which is this project's own work: electrical, three-phase, magnetic, mechanical and thermal domains with their elements, sources, sensors and converters, signal blocks, parts for isothermal and thermal liquids, and the first parts for gases. [The library](../library/README.md) describes every part. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
 
 A file refers to other definitions by their full names, or imports them:
 
@@ -253,6 +253,8 @@ end
 
 A domain parameter has one value in each network. A node supplies another value than the default with `rim = shaft(grease = {0.3, 'N*m*s'})`. The value passes through all components, except those with `Propagation = blocks`.
 
+A domain parameter that is an array of numbers holds data of the network, such as a table of a fluid. Components use it whole in `tablelookup`, or one element at a time. A table takes all its coordinates and values from one network, or none of them. A node may supply arrays of another size. Their values are fixed when the model is built, and they are not adjustable afterwards. The equations of a domain cannot use its arrays, but its intermediates can.
+
 ## Equations
 
 `==` states that two sides are equal. `v == i*R` and `i == v/R` mean the same. If one side is an array, the equation holds for each element, and a single value on the other side counts for all.
@@ -365,7 +367,7 @@ component leaking_tank
 end
 ```
 
-`Action` is a member of `simscape.enum.assert.action`: `error` stops the run, `warn` adds a warning to the results and goes on, `none` switches the check off. `Warn = true` means the same as `warn`. Without a message, the text shows the condition. The condition is a single truth value; `all` and `any` join the elements of an array.
+`Action` is a member of `simscape.enum.assert.action`: `error` stops the run, `warn` adds a warning to the results and goes on, `none` switches the check off. `Warn = true` means the same as `warn`. Without a message, the text shows the condition. A run that stops also tells the value and the limit of a variable that is compared. The condition is a single truth value; `all` and `any` join the elements of an array.
 
 A check in a branch of `if` or in a mode counts only while that part is active. One under `equations (Initial = true)` is made once, at the start. A domain can have checks too; they apply to every node of a network.
 
@@ -402,7 +404,7 @@ First come the points of each coordinate, then the values, then the place to loo
 
 `error` stops a run that leaves the data. For `scatteredlookup` it is a native addition, so `.ssc` files cannot use it. An option can also be a parameter with a member of `simscape.enum.interpolation` or `simscape.enum.extrapolation`.
 
-The data become part of the model when it is built. They may be computed from parameters, which are then fixed. A mistake in the data is reported where they are declared.
+The data become part of the model when it is built. They may be computed from parameters, which are then fixed. A mistake in the data is reported where they are declared. They can also be [arrays of a domain](#domains-branches-and-references).
 
 ## Functions
 

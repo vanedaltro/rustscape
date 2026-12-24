@@ -57,12 +57,34 @@ fn a_tank_below_its_minimum_stops_the_run() {
     {
         assert!(message.contains(part), "{part} is not in {message}");
     }
+    let reached = "`tank.gauge` reached 0.3 m, and the limit is 0.3 m";
+    assert!(message.contains(reached), "{message}");
     // The results reach up to the violation.
     close(run.time(), 7.0, 1e-6);
     close(run.value("tank.level").unwrap(), 0.3, 1e-6);
     assert!(run.value("tank.gauge").unwrap() > 0.3);
     close(*run.trace().times.last().unwrap(), 7.0, 1e-6);
     assert_eq!(text(&run.advance(20.0).unwrap_err()), message);
+}
+
+/// `(level > 5 or level > 0.1) and gauge > 0.3` fails because of the last part
+/// alone, so the limit of 5 m is not to blame.
+#[test]
+fn only_the_part_that_failed_is_blamed() {
+    let mut library = Library::new();
+    let mut c = ComponentBuilder::new(&library, "Tank");
+    let level = c.variable("level", "m").unwrap();
+    c.initial(&level, metres(1.0), Priority::High).unwrap();
+    c.equation(level.der(), Expr::quantity(-0.1, "m/s")).unwrap();
+    let either = above(&level, metres(5.0)).combine(BinaryOp::Or, above(&level, metres(0.1)));
+    let both = either.combine(BinaryOp::And, above(&level, metres(0.3)));
+    c.assert(both, "the tank runs dry", Action::Error).unwrap();
+    let tank = c.finish().unwrap();
+    let tank = library.add(tank);
+    let mut run = simulator(&library.flatten(tank).unwrap(), Settings::default());
+    let message = text(&run.advance(20.0).unwrap_err());
+    assert!(message.contains("`level` reached 0.3 m, and the limit is 0.3 m"), "{message}");
+    assert!(!message.contains("limit is 5 m"), "{message}");
 }
 
 #[test]

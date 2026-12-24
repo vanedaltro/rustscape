@@ -1,0 +1,15 @@
+function change = rate(T_TLU, p_TLU, table, T, p, dT, dp)
+% Rate of a property from the rates dT and dp of temperature and pressure
+% The derivative of the property itself would be the small difference of large
+% numbers, which stops the solver in a stiff liquid. The slopes are differences over
+% so little that they equal those of the smooth table to about eight digits.
+  definitions
+    step_T = {0.01, 'K'};
+    step_p = {1, 'kPa'};
+    by_T = (foundation.thermal_liquid.property(T_TLU, p_TLU, table, T + step_T, p) ...
+        - foundation.thermal_liquid.property(T_TLU, p_TLU, table, T - step_T, p))/(2*step_T);
+    by_p = (foundation.thermal_liquid.property(T_TLU, p_TLU, table, T, p + step_p) ...
+        - foundation.thermal_liquid.property(T_TLU, p_TLU, table, T, p - step_p))/(2*step_p);
+    change = by_T*dT + by_p*dp;
+  end
+end

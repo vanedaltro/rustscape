@@ -1,0 +1,7 @@
+function x = property(T_TLU, p_TLU, table, T, p)
+% A property of a thermal liquid from the table of its network
+% Smooth in both directions, so that the rates in volumes have no jumps.
+  definitions
+    x = tablelookup(T_TLU, p_TLU, table, T, p, interpolation = smooth, extrapolation = linear);
+  end
+end

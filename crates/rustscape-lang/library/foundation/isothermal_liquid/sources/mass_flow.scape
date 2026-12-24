@@ -1,0 +1,16 @@
+component mass_flow < foundation.isothermal_liquid.branch
+% Mass flow source
+% Moves a mass flow that follows a signal from A to B.
+%
+% Assumptions: the source is strong enough for any load and holds no liquid.
+% Equations: mdot = S.
+% Mass: passes on all of it.
+
+  inputs
+    S = {0, 'kg/s'};   % S:top
+  end
+
+  equations
+    mdot == S;
+  end
+end

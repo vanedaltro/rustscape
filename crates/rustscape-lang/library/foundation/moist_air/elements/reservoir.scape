@@ -1,0 +1,41 @@
+component reservoir < foundation.moist_air.contents
+% Reservoir
+% A supply of moist air so large that nothing in it changes, such as the atmosphere.
+%
+% Assumptions: any amount of air can enter or leave.
+% Equations: p = p0 and T = T0. The shares of water vapour, trace gas and droplets
+% are those of the parameters; see `foundation.moist_air.specific_humidity`.
+% Mass: supplies or takes whatever flows.
+% Energy: supplies or takes whatever flows.
+
+  parameters
+    p0 = {101325, 'Pa'};   % Absolute pressure
+    T0 = {293.15, 'K'};    % Temperature
+  end
+
+  variables
+    mdot = {value = {0, 'kg/s'}, nominal = {0.01, 'kg/s'}};     % Mass flow into the reservoir
+    Phi = {value = {0, 'W'}, nominal = {3000, 'W'}};             % Energy flow into the reservoir
+    mdot_w = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of water vapour into it
+    mdot_g = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of the trace gas into it
+    mdot_d = {value = {0, 'kg/s'}, nominal = {1e-3, 'kg/s'}};   % Mass flow of droplets into it
+  end
+
+  branches
+    mdot : A.mdot -> *;
+    Phi : A.Phi -> *;
+    mdot_w : A.mdot_w -> *;
+    mdot_g : A.mdot_g -> *;
+    mdot_d : A.mdot_d -> *;
+  end
+
+  equations
+    assert(p0 > {0, 'Pa'}, 'p0 must be greater than 0 Pa');
+    assert(T0 > {0, 'K'}, 'T0 must be greater than 0 K');
+    A.p == p0;
+    A.T == T0;
+    A.x_w == x_given;
+    A.x_g == x_g0;
+    A.r_d == r_d0;
+  end
+end

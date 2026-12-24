@@ -150,6 +150,7 @@ An event happens at the end of the step in which its condition becomes true.
 - Bounces that become shorter than a step cannot be followed. A chart needs a mode for resting contact, as the `modechart` model of the library's hard stops has.
 - Jumps keep momentum and charge, as with `--conserve-impulses`.
 - An exponential without limit, such as `exp(v/{30, 'mV'})` for a diode, overflows when an event hands it the current of a coil, and more iterations do not help. The status then has `JUMP_NOT_CONVERGED` and `NOT_FINITE`, and the coil has lost its current. Continue the exponential as a straight line above some voltage, as `exponential_diode` of the library does.
+- Liquids and fluids that boil or condense can be too stiff for the few iterations of a step. Of the examples in the library, this concerns a cooling loop, water through valves, condensers, evaporators and a steam pipe. The status of the steps says so, and the values can then be far off: check the status, and use variable steps for these models. Many models with fluids also need double precision.
 - Where a constraint limits positions, as in a pendulum or a rigid stop, forces can be wrong in the first two steps after a jump and after the start.
 
 ## What cannot run at a fixed cost

@@ -1,0 +1,30 @@
+import foundation.two_phase_fluid.*;
+
+component cooled_condenser
+% Cooled condenser
+% 5 g/s of R134a enter at 10 bar with 20 K of superheat. They condense at 312.5 K and leave
+% after 20 m almost as cold as the outside with 300 K, so with a subcooling of 12 K. Down to
+% 300 K they would give off 1.019 kW.
+%
+% Run: 150 s
+% Expect: condenser.subcooling = 12 K
+% Expect: condenser.tube.Q = -1.02 kW
+  components
+    supply = elements.reservoir(p0 = {10, 'bar'}, ...
+        given = foundation.enum.start_of_fluid.superheat, superheat0 = {20, 'K'});
+    refrigerant = utilities.r134a;
+    flow = sources.constant_mass_flow(mdot0 = {5, 'g/s'});
+    condenser = elements.condenser(segments = 3, length = {20, 'm'}, p_start = {10, 'bar'}, ...
+        T_start = {300, 'K'}, T_wall_start = {300, 'K'}, outside_conductance = {1e4, 'W/K'});
+    drain = elements.reservoir(p0 = {10, 'bar'}, T0 = {300, 'K'});
+    outside = foundation.thermal.sources.constant_temperature(T0 = {300, 'K'});
+    zero = foundation.thermal.elements.reference;
+  end
+  connections
+    connect(supply.A, refrigerant.A, flow.A);
+    connect(flow.B, condenser.A);
+    connect(condenser.B, drain.A);
+    connect(zero.H, outside.A);
+    connect(outside.B, condenser.H);
+  end
+end

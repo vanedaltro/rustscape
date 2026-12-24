@@ -27,6 +27,10 @@ const STEPS: u32 = 2000;
 /// Compilers that run at the same time.
 const THREADS: usize = 4;
 
+/// Oil is too stiff for the trapezoidal rule, which does not damp it: the run
+/// swings ever more and is marked as not good, and then every digit matters.
+const UNDAMPED: &str = "example hydraulic_actuator";
+
 /// Something to run: a name, and how to prepare it.
 struct Subject {
     name: String,
@@ -166,6 +170,10 @@ fn compare(compiler: &str, output: &Path, subject: &Subject) -> Outcome {
     for (method, limit) in [(Method::BackwardEuler, usize::MAX), (Method::Trapezoidal, 0)] {
         let euler = method == Method::BackwardEuler;
         let name = if euler { "euler" } else { "trapezoidal" };
+        if !euler && subject.name == UNDAMPED {
+            texts.push(format!("{name}: left out, because it does not damp this model"));
+            continue;
+        }
         let plan = match prepare(model, &Settings { method, ..Settings::new(step) }, initial) {
             Ok(plan) => plan,
             Err(errors) if euler => return Outcome::Refused(first(&errors)),

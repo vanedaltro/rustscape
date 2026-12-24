@@ -452,7 +452,7 @@ impl Package {
             .collect();
         for (path, _, bytes) in guides {
             let text = std::str::from_utf8(bytes).ok().filter(|_| is_guide(path));
-            places.files.insert(path.clone(), text.map(headings).unwrap_or_default());
+            places.files.insert(path.clone(), text.map_or_default(headings));
         }
         places
     }

@@ -1,0 +1,19 @@
+component pressure < foundation.two_phase_fluid.branch
+% Pressure source
+% Holds the pressure of B above that of A by a signal at any flow.
+%
+% Assumptions: the source leaves the enthalpy of the fluid as it is, so it adds no work;
+% use `elements.pump` or `elements.compressor` where the work counts.
+% Equations: p_B - p_A = S; the energy flow is the mass flow times
+% the enthalpy upstream, and diffusion near zero flow.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+
+  inputs
+    S = {0, 'Pa'};   % S:top
+  end
+
+  equations
+    dp == -S;
+  end
+end

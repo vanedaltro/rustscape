@@ -2,10 +2,10 @@
 
 ## 1. Digital engine
 
-- [ ] 1.1 Implement four-state values, vectors and strengths needed for net resolution and verify truth tables
-- [ ] 1.2 Implement the scheduler with ordered regions and verify blocking and non-blocking assignment cases
-- [ ] 1.3 Implement procedural blocks, timing controls, tasks, functions and continuous assignment and verify counters, state machines and FIFOs
-- [ ] 1.4 Implement gate and user-defined primitives and generate constructs and verify an adder in three styles
+- [x] 1.1 Implement four-state values, vectors and strengths needed for net resolution and verify truth tables
+- [x] 1.2 Implement the scheduler with ordered regions and verify blocking and non-blocking assignment cases
+- [x] 1.3 Implement procedural blocks, timing controls, tasks, functions and continuous assignment and verify counters, state machines and FIFOs
+- [x] 1.4 Implement gate and user-defined primitives and generate constructs and verify an adder in three styles
 - [ ] 1.5 Implement waveform output in VCD and FST and verify files open in GTKWave
 
 ## 2. Mixed signal

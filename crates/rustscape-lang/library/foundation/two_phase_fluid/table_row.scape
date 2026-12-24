@@ -1,0 +1,34 @@
+component (Hidden = true) table_row
+% Row of the tables of a fluid
+% Checks what the user gives for one pressure, so that a message shows by the number
+% of the row which entries are wrong. All arrays are rows over the energy.
+
+  parameters
+    first = 0;                                   % 1 for the lowest pressure, 0 for the others
+    v_liquid = {1e-3, 'm^3/kg'};                 % Largest specific volume of the boiling liquid
+    v_vapour = {[1, 2], 'm^3/kg'};               % Specific volume of the vapour
+    v_before = {[2, 4], 'm^3/kg'};               % The same at the pressure before
+    T_liquid = {[300, 310], 'K'};                % Temperature of the liquid
+    T_vapour = {[310, 320], 'K'};                % Temperature of the vapour
+    T_before = {300, 'K'};                       % Temperature of saturation at the pressure before
+    mu = {[1e-3, 1e-5], 'Pa*s'};                 % Viscosities of the liquid and the vapour
+    k = {[0.1, 0.01], 'W/(m*K)'};                % Conductivities of the liquid and the vapour
+    Pr = [1, 1];                                 % Prandtl numbers of the liquid and the vapour
+  end
+
+  equations
+    assert(all(T_liquid(2:end) > T_liquid(1:end-1)), 'this row of T_liquid must rise');
+    assert(all(T_vapour(2:end) > T_vapour(1:end-1)), 'this row of T_vapour must rise');
+    assert(abs(T_vapour(1) - T_liquid(end)) < {0.01, 'K'}, ...
+        'this row of T_vapour must begin with the last value of T_liquid');
+    assert(first == 1 || T_liquid(end) > T_before, ...
+        'the last value of T_liquid must be above that in the row before');
+    assert(all(v_vapour(2:end) >= v_vapour(1:end-1)), 'this row of pv_vapour must not fall');
+    assert(v_vapour(1) > v_liquid, 'the vapour must have more volume than the liquid; see pv_vapour');
+    assert(first == 1 || all(v_vapour < v_before), ...
+        'the volume pv_vapour/p must be less than in the row before');
+    assert(all(mu > {0, 'Pa*s'}), 'this row of mu_liquid and mu_vapour must be above 0 Pa*s');
+    assert(all(k > {0, 'W/(m*K)'}), 'this row of k_liquid and k_vapour must be above 0 W/(m*K)');
+    assert(all(Pr > 0), 'this row of Pr_liquid and Pr_vapour must be above 0');
+  end
+end

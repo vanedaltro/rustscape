@@ -1,0 +1,23 @@
+import foundation.two_phase_fluid.*;
+
+component absolute_pressure
+% Absolute pressure
+% The pressure of a reservoir above that of another one, and above zero.
+%
+% Run: 1 s
+% Expect: difference.S = 2 bar
+% Expect: absolute.S = 3 bar
+  components
+    high = elements.reservoir(p0 = {3, 'bar'});
+    low = elements.reservoir(p0 = {1, 'bar'});
+    orifice = elements.local_restriction;
+    difference = sensors.pressure;
+    absolute = sensors.pressure;
+    zero = elements.reference;
+  end
+  connections
+    connect(high.A, orifice.A, difference.A, absolute.A);
+    connect(low.A, orifice.B, difference.B);
+    connect(absolute.B, zero.A);
+  end
+end

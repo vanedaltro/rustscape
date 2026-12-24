@@ -1,0 +1,32 @@
+component (Hidden = true) pipe_cell < foundation.thermal_liquid.volume(space = volume)
+% Liquid in a piece of pipe
+% Used by `foundation.thermal_liquid.elements.pipe`. The inputs are the flows on both sides.
+
+  parameters
+    volume = {1e-4, 'm^3'};            % Volume
+    wall_area = {0.03, 'm^2'};         % Area that exchanges heat
+    area = {1e-4, 'm^2'};              % Area of the flow
+    diameter = {0.01, 'm'};            % Hydraulic diameter
+    roughness = {15e-6, 'm'};          % Height of the roughness
+    Nu_laminar = 3.66;                 % Nusselt number in laminar flow
+    Re_laminar = 2000;                 % Largest Reynolds number of laminar flow
+    Re_turbulent = 4000;               % Smallest Reynolds number of turbulent flow
+  end
+
+  inputs
+    MA = {0, 'kg/s'};   % MA:left
+    MB = {0, 'kg/s'};   % MB:right
+  end
+
+  intermediates
+    nu = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.nu_TLU, T, p);
+    k = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.k_TLU, T, p);
+    cp = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.cp_TLU, T, p);
+    coefficient = foundation.fluid.wall_heat_transfer((MA + MB)/2, rho*nu, k, cp, area, diameter, ...
+        roughness, Nu_laminar, Re_laminar, Re_turbulent);
+  end
+
+  equations
+    Q == coefficient*wall_area*(H.T - T);
+  end
+end

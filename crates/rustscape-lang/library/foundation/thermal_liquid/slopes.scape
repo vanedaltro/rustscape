@@ -1,0 +1,12 @@
+function [beta, alpha] = slopes(T, p, rho)
+% Isothermal bulk modulus and thermal expansion from a table of the density
+% Slopes at a point are the means of those of the cells next to it. The library
+% does not use these values, but components of users can.
+  definitions
+    [rows, columns] = size(rho);
+    across = diff(rho, 1, 2)./(ones(rows, 1)*reshape(diff(p), 1, columns - 1));
+    down = diff(rho, 1, 1)./(reshape(diff(T), rows - 1, 1)*ones(1, columns));
+    beta = rho./([across(:, 1), across] + [across, across(:, columns - 1)])*2;
+    alpha = -([down(1, :); down] + [down; down(rows - 1, :)])./rho/2;
+  end
+end
