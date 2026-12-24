@@ -952,12 +952,31 @@ impl Simulator {
                 from_model: false,
             }));
             self.solve_start(current, &wishes, rules)?;
+            let current = self.suit_states(current)?;
             self.settle(current)?;
             if !self.choose_mode()? {
                 return Ok(());
             }
         }
         Err(vec![self.undecided()])
+    }
+
+    /// Chooses other states if the first ones do not determine the rest at the
+    /// values of the start. Until then, only the wishes were known.
+    fn suit_states(&mut self, index: usize) -> Outcome<usize> {
+        let system = Arc::clone(&self.plan(index).system);
+        let time = self.state.time;
+        match self.reselect(&system, time, &self.state.values)? {
+            Some(better) if system.has_choice() => {
+                let values = self.state.values.clone();
+                let index = self.use_system(&better)?;
+                self.state.values = values;
+                let live = Context { fixed: &[], ..self.context() };
+                self.state.held = live.run(&self.plan(index).watch, &self.state.values);
+                Ok(index)
+            }
+            _ => Ok(index),
+        }
     }
 
     /// Finds the variables of a saved point and reports those that are missing.

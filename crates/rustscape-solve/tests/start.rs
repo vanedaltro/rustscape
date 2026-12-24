@@ -330,3 +330,41 @@ fn outputs_do_not_hinder_the_search() {
     close(run.value("sign").unwrap(), 1.0, 0.0);
     close(run.value("gain").unwrap() / (1e9 / (x + 1e-3)), 1.0, 1e-9);
 }
+
+/// A pendulum in the coordinates x and y whose third coordinate s stays zero.
+/// Both constraints are the same there, so that s says nothing about the other
+/// two, although it is wanted more.
+#[test]
+fn states_suit_the_values_of_the_start() {
+    let model = single(|c| {
+        let mut all = Vec::new();
+        for (name, place, priority) in
+            [("x", 0.6, Priority::Low), ("y", -0.8, Priority::Low), ("s", 0.0, Priority::High)]
+        {
+            let place_of = c.variable(name, "1")?;
+            c.initial(&place_of, place, priority)?;
+            let speed = c.variable(&format!("v{name}"), "1/s")?;
+            c.initial(&speed, Expr::quantity(0.0, "1/s"), priority)?;
+            c.equation(place_of.der(), &speed)?;
+            all.push((place_of, speed));
+        }
+        let (a, b) = (c.variable("a", "1/s^2")?, c.variable("b", "1/s^2")?);
+        let [(x, vx), (y, vy), (s, vs)] = &all[..] else { unreachable!() };
+        let square = x.pow(2.0) + y.pow(2.0);
+        c.equation(&square + s * x, 1.0)?;
+        c.equation(&square + s * y, 1.0)?;
+        c.equation(vx.der(), -(&a * (2.0 * x + s)) - 2.0 * &b * x)?;
+        c.equation(vy.der(), -(2.0 * &a * y) - &b * (2.0 * y + s) - Expr::quantity(9.0, "1/s^2"))?;
+        c.equation(vs.der(), -(&a * x) - &b * y)
+    });
+    let mut run = started(&model);
+    let value = |run: &Simulator, name: &str| run.value(name).unwrap();
+    close(value(&run, "x"), 0.6, 1e-9);
+    close(value(&run, "y"), -0.8, 1e-9);
+    // The rod pulls with 2 (a + b) = 9 cos(angle).
+    close(value(&run, "a") + value(&run, "b"), 9.0 * 0.8 / 2.0, 1e-8);
+    run.advance(0.5).unwrap_or_else(|errors| panic!("{}", text(&errors)));
+    let speed = value(&run, "vx").hypot(value(&run, "vy"));
+    close(speed * speed / 2.0 + 9.0 * value(&run, "y"), -7.2, 1e-4);
+    close(value(&run, "s"), 0.0, 1e-9);
+}
