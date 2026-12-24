@@ -16,7 +16,7 @@ use rustscape_ir::{
 
 use crate::deck::{Assignment, Deck, Element, Function, Parsed, ground};
 use crate::devices::Maker;
-use crate::elements::{Coupling, Decision, Mode, Part, Plan, Reader, plan};
+use crate::elements::{Coupling, Decision, Mode, Part, Plan, Reader, Start, plan};
 use crate::evaluate::{Effort, Names, Value, along, binary, evaluate, quantity};
 use crate::expression::{Node, Tree};
 use crate::scope::{Env, constant};
@@ -60,7 +60,7 @@ struct Piece {
     name: String,
     ident: String,
     nodes: Vec<String>,
-    start: Option<(&'static str, Option<Tree>)>,
+    starts: Vec<Start>,
     signal: Option<(Tree, Tree)>,
     switches: bool,
     /// The definition of a subcircuit, and values for its parameters.
@@ -98,7 +98,7 @@ pub(crate) struct Found {
     /// Inputs of sources with a signal for `.ac`: size and phase in degrees.
     pub signals: Vec<(String, f64, f64)>,
     /// Variables that begin with a value if no operating point is wanted.
-    pub starts: Vec<(String, f64)>,
+    pub starts: Vec<(String, f64, bool)>,
     /// The components of switches with two states.
     pub switches: Vec<String>,
     /// The parameters of the component.
@@ -419,7 +419,7 @@ impl<'t> Translator<'t> {
             name: element.name.clone(),
             ident,
             nodes: plan.nodes.iter().map(|(_, node)| node.clone()).collect(),
-            start: plan.start.clone(),
+            starts: plan.starts.clone(),
             signal: plan.signal.clone(),
             switches: plan.switches,
             sub,
@@ -526,19 +526,20 @@ impl<'t> Translator<'t> {
             if piece.switches {
                 found.switches.push(own.clone());
             }
-            if let Some((variable, start)) = &piece.start {
-                let value = match start {
-                    Some(tree) => env.number(tree)?,
-                    None if *variable == "v" => {
+            for start in &piece.starts {
+                let value = match (&start.own, start.nodes) {
+                    (Some(tree), _) => env.number(tree)?,
+                    (None, Some((from, to))) => {
                         let at = |k: usize| {
                             let node = piece.nodes.get(k).and_then(|node| nodes.get(node));
                             node.map_or(Ok(0.0), |node| self.condition(node, found))
                         };
-                        at(0)? - at(1)?
+                        at(from)? - at(to)?
                     }
-                    None => 0.0,
+                    (None, None) => 0.0,
                 };
-                found.starts.push((format!("{own}.{variable}"), value));
+                let firm = start.own.is_some() || !start.guess;
+                found.starts.push((format!("{own}.{}", start.variable), value, firm));
             }
             if let Some((inner, given)) = &piece.sub {
                 let env = Env::new(self.deck, inner.scope, Some(env), given.clone(), self.effort);

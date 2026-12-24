@@ -69,7 +69,7 @@ struct Branch<'a> {
 }
 
 impl<'a> Maker<'a> {
-    fn begin(&self, name: &str) -> ComponentBuilder<'a> {
+    pub fn begin(&self, name: &str) -> ComponentBuilder<'a> {
         let mut c = ComponentBuilder::new(self.library, name);
         c.locate(self.at);
         c

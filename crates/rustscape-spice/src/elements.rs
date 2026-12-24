@@ -49,6 +49,19 @@ pub(crate) enum Part {
 /// A value for a parameter or an input, and the unit of the number.
 pub(crate) type Setting = (&'static str, Tree, &'static str);
 
+/// How a variable begins in a run without an operating point.
+#[derive(Debug, Clone)]
+pub(crate) struct Start {
+    pub variable: &'static str,
+    /// The value that the element asks for.
+    pub own: Option<Tree>,
+    /// The nodes between which the variable is the voltage, by position. Without
+    /// a value of its own, it begins with what `.ic` gives them.
+    pub nodes: Option<(usize, usize)>,
+    /// Whether a value that the element does not ask for is only where to begin.
+    pub guess: bool,
+}
+
 /// An element, ready to become a part of a model.
 #[derive(Debug)]
 pub(crate) struct Plan {
@@ -60,8 +73,8 @@ pub(crate) struct Plan {
     pub sets: Vec<Setting>,
     /// Values of inputs, which can.
     pub supplies: Vec<Setting>,
-    /// The value of a variable when a run begins with given values.
-    pub start: Option<(&'static str, Option<Tree>)>,
+    /// Values of variables when a run begins with given values.
+    pub starts: Vec<Start>,
     /// Size and phase in degrees of the signal in an `.ac` analysis.
     pub signal: Option<(Tree, Tree)>,
     /// Whether it has two states, which depend on what was before. Its
@@ -76,7 +89,7 @@ impl Plan {
             nodes: nodes.iter().map(|(own, node)| (*own, (*node).to_owned())).collect(),
             sets: Vec::new(),
             supplies: Vec::new(),
-            start: None,
+            starts: Vec::new(),
             signal: None,
             switches: false,
         }
@@ -117,17 +130,17 @@ pub(crate) struct Reader<'r, 'a> {
 }
 
 /// Values with names in the statement of an element.
-struct Options {
-    list: Vec<Assignment>,
+pub(crate) struct Options {
+    pub list: Vec<Assignment>,
 }
 
 impl Options {
-    fn get(&self, name: &str) -> Option<Tree> {
+    pub fn get(&self, name: &str) -> Option<Tree> {
         self.list.iter().rev().find(|own| own.name == name).map(|own| own.value.clone())
     }
 
     /// An option that would be ignored could change the circuit.
-    fn only(&self, known: &[&str], element: &Element) -> Parsed<()> {
+    pub fn only(&self, known: &[&str], element: &Element) -> Parsed<()> {
         let Some(own) = self.list.iter().find(|own| !known.contains(&own.name.as_str())) else {
             return Ok(());
         };
@@ -153,12 +166,12 @@ pub(crate) fn plan(reader: &mut Reader, element: &Element) -> Parsed<Plan> {
         'w' => reader.switch(element, Supply::Current),
         't' => reader.line(element),
         'x' => reader.subcircuit(element),
+        'd' => reader.diode(element),
+        'q' => reader.bipolar(element),
+        'j' => reader.junction_transistor(element),
+        'm' => reader.transistor(element),
         letter => {
             let what = match letter {
-                'd' => "diodes",
-                'q' => "bipolar transistors",
-                'j' => "junction field effect transistors",
-                'm' => "field effect transistors",
                 'z' => "MESFET and IGBT devices",
                 'o' => "lines with losses",
                 'u' => "distributed RC lines and digital devices",
@@ -174,7 +187,7 @@ pub(crate) fn plan(reader: &mut Reader, element: &Element) -> Parsed<Plan> {
 }
 
 /// Whether a value can come next, and not a name with `=`.
-fn at_value(cursor: &Cursor) -> bool {
+pub(crate) fn at_value(cursor: &Cursor) -> bool {
     let is_value = |kind| matches!(kind, Kind::Word | Kind::Expression);
     cursor.peek().is_some_and(|token| is_value(token.kind)) && !cursor.at_assignment()
 }
@@ -185,7 +198,7 @@ fn pair(cursor: &mut Cursor) -> Parsed<(String, String)> {
 }
 
 impl Reader<'_, '_> {
-    fn dialect(&self) -> Dialect {
+    pub fn dialect(&self) -> Dialect {
         self.env.deck.dialect
     }
 
@@ -201,7 +214,7 @@ impl Reader<'_, '_> {
         self.swept.map(|name| Tree::new(Node::Name(name.clone()), at.clone()))
     }
 
-    fn is_zero(&mut self, tree: &Tree) -> Parsed<bool> {
+    pub fn is_zero(&mut self, tree: &Tree) -> Parsed<bool> {
         let zero = self.env.number(tree)? == 0.0;
         if zero {
             self.env.fix(tree);
@@ -211,12 +224,12 @@ impl Reader<'_, '_> {
     }
 
     /// The first word, and a model card if it names one of these types.
-    fn card(&self, name: &str, kinds: &[&str]) -> Option<Card> {
+    pub fn card(&self, name: &str, kinds: &[&str]) -> Option<Card> {
         self.env.model(name).filter(|card| kinds.contains(&card.kind.as_str()))
     }
 
     /// A model card that must exist.
-    fn needed_card(&self, cursor: &mut Cursor, kinds: &[&str]) -> Parsed<Card> {
+    pub fn needed_card(&self, cursor: &mut Cursor, kinds: &[&str]) -> Parsed<Card> {
         let token = cursor.name("the name of a model")?;
         let at = cursor.statement.place(token.start);
         let Some(card) = self.env.model(&token.text) else {
@@ -334,7 +347,7 @@ impl Reader<'_, '_> {
         Ok(Plan::new(self.maker.resistor()?, &nodes).set("r", &resistance, "Ohm"))
     }
 
-    fn warn_unused(&mut self, card: Option<&Card>, known: &[&str]) {
+    pub fn warn_unused(&mut self, card: Option<&Card>, known: &[&str]) {
         if let Some(card) = card {
             self.messages.extend(card.unused(known));
         }
@@ -377,7 +390,12 @@ impl Reader<'_, '_> {
             return Ok(Plan::new(self.maker.nothing(true)?, &nodes));
         }
         let mut plan = Plan::new(self.maker.capacitor()?, &nodes).set("c", &capacitance, "F");
-        plan.start = Some(("v", options.get("ic")));
+        plan.starts.push(Start {
+            variable: "v",
+            own: options.get("ic"),
+            nodes: Some((0, 1)),
+            guess: false,
+        });
         Ok(plan)
     }
 
@@ -417,7 +435,12 @@ impl Reader<'_, '_> {
         }
         let component = self.maker.inductor(self.coupling == Coupling::Loose)?;
         let mut plan = Plan::new(component, &nodes).set("l", &inductance, "H");
-        plan.start = Some(("i", options.get("ic")));
+        plan.starts.push(Start {
+            variable: "i",
+            own: options.get("ic"),
+            nodes: None,
+            guess: false,
+        });
         Ok(plan)
     }
 
@@ -726,7 +749,7 @@ impl Reader<'_, '_> {
             nodes: names.into_iter().map(|token| ("", node_name(token))).collect(),
             sets: Vec::new(),
             supplies: Vec::new(),
-            start: None,
+            starts: Vec::new(),
             signal: None,
             switches: false,
         })

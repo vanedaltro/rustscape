@@ -109,6 +109,10 @@ pub(crate) trait Names {
     /// Whether the expression describes how the circuit behaves, and not a
     /// parameter. Powers of negative numbers differ.
     fn behaves(&self) -> bool;
+    /// Whether conditions cause no events, because nothing jumps with them.
+    fn quiet(&self) -> bool {
+        false
+    }
     fn name(&mut self, name: &str, at: &Origin) -> Parsed<Value>;
     fn function(&self, name: &str) -> Option<Function>;
     /// The voltage between two nodes, or of one.
@@ -269,7 +273,11 @@ impl Evaluator<'_> {
             return self.value(if condition == 0.0 { no } else { yes });
         }
         let (yes, no) = (self.value(yes)?.expr(at), self.value(no)?.expr(at));
-        Ok(Value::Expr(select(condition.truth(at), yes, no, at)))
+        let mut condition = condition.truth(at);
+        if self.names.quiet() {
+            condition = unary(UnaryOp::Quiet, condition, at);
+        }
+        Ok(Value::Expr(select(condition, yes, no, at)))
     }
 
     fn binary(&mut self, op: Binary, a: Value, b: Value, at: &Origin) -> Parsed<Value> {

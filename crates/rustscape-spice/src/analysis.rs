@@ -125,6 +125,8 @@ pub struct Settings {
     pub nominal_temperature: Option<f64>,
     /// The relative tolerance of the solver.
     pub relative_tolerance: Option<f64>,
+    /// The conductance in siemens that every junction has besides its own.
+    pub least_conductance: Option<f64>,
 }
 
 /// A number with its place.
@@ -338,6 +340,13 @@ fn options(
                 let value = read()?;
                 check_temperature(value, &own.origin)?;
                 settings.nominal_temperature = Some(value);
+            }
+            "gmin" => {
+                let value = read()?;
+                if value < 0.0 {
+                    return Err(invalid("`gmin` cannot be negative", value, &at));
+                }
+                settings.least_conductance = Some(value);
             }
             "reltol" => {
                 let value = read()?;

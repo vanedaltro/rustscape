@@ -270,8 +270,8 @@ impl Netlist {
             want(name, *value, Priority::Low);
         }
         if matches!(analysis, Analysis::Transient { given: true, .. }) {
-            for (name, value) in &circuit.starts {
-                want(name, *value, Priority::High);
+            for (name, value, firm) in &circuit.starts {
+                want(name, *value, if *firm { Priority::High } else { Priority::Low });
             }
         }
         let source = Source::from(Arc::clone(&self.netlist));

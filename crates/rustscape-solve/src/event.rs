@@ -625,11 +625,15 @@ impl Simulator {
 
     /// States jumped to values that no impulse explains.
     fn warn_guessed(&mut self, before: &[f64], states: &[usize]) {
-        // Small changes only correct the error with which the event was found.
+        // Small changes only correct the error with which the event was found:
+        // until then a state moved at the old rate, although the new one counts.
         let late = 10.0 * self.settings.event_tolerance;
         let sudden = |k: &usize| {
-            let rate = self.rate_of(*k).and_then(|rate| before.get(rate)).copied();
-            (self.state.values[*k] - before[*k]).abs() > late * rate.unwrap_or(0.0).abs()
+            let rate = self.rate_of(*k);
+            let old = rate.and_then(|rate| before.get(rate)).map_or(0.0, |rate| rate.abs());
+            let new = rate.and_then(|rate| self.state.values.get(rate));
+            let fastest = new.map_or(old, |rate| old.max(rate.abs()));
+            (self.state.values[*k] - before[*k]).abs() > late * fastest
         };
         if !states.iter().any(sudden) {
             return;

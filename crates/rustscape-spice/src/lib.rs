@@ -47,6 +47,7 @@ mod evaluate;
 mod expression;
 mod number;
 mod scope;
+mod semiconductors;
 mod text;
 mod token;
 mod translate;
@@ -124,8 +125,10 @@ pub struct Circuit {
     /// phase in degrees.
     pub signals: Vec<(String, f64, f64)>,
     /// The values of variables at the begin of a run that skips the operating
-    /// point: voltages of capacitors and currents of inductors.
-    pub starts: Vec<(String, f64)>,
+    /// point: voltages of capacitors and junctions, and currents of inductors. The
+    /// last part tells whether the value must be met; that of a junction without
+    /// a value of its own is only where to begin.
+    pub starts: Vec<(String, f64, bool)>,
     /// First guesses for the search of an operating point, from `.nodeset`.
     pub guesses: Vec<(String, f64)>,
     /// The components of the switches with two thresholds. In each, `closed` is
@@ -232,7 +235,12 @@ impl Netlist {
             value: Tree::number(27.0, &place),
             origin: place.clone(),
         });
-        circuit.parameters.splice(0..0, nominal);
+        let least = Assignment {
+            name: semiconductors::LEAST.to_owned(),
+            value: Tree::number(1e-12, &place),
+            origin: place.clone(),
+        };
+        circuit.parameters.splice(0..0, nominal.into_iter().chain([least]));
         for (name, text) in given {
             let mut own = name.to_ascii_lowercase();
             if own == "temp" && !circuit.parameters.iter().any(|other| other.name == own) {
@@ -264,8 +272,12 @@ impl Netlist {
 
     /// Gives the parameters for temperatures the values of the settings.
     fn temperatures(&mut self, given: &[(String, String)]) {
-        let settings = [self.settings.temperature, self.settings.nominal_temperature];
-        for (name, value) in TEMPERATURES.into_iter().zip(settings) {
+        let settings = [
+            (TEMPERATURES[0], self.settings.temperature),
+            (TEMPERATURES[1], self.settings.nominal_temperature),
+            (semiconductors::LEAST, self.settings.least_conductance),
+        ];
+        for (name, value) in settings {
             // The first of this name is the one that was added here.
             let first = self.deck.scopes[0].parameters.iter_mut().find(|own| own.name == name);
             if let (Some(own), Some(value)) = (first, value) {
