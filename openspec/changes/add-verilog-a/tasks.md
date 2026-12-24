@@ -22,5 +22,5 @@
 
 ## 4. Validation
 
-- [ ] 4.1 Verify diode, BJT, BSIM4 and PSP DC, AC and transient results against ngspice within 0.1 percent
+- [x] 4.1 Verify diode, BJT, BSIM4 and PSP DC, AC and transient results against ngspice within 0.1 percent
 - [x] 4.2 Publish the clause-by-clause coverage table and verify each supported row has a passing case
