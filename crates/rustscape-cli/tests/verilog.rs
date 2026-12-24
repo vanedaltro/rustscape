@@ -76,3 +76,80 @@ fn programs_are_checked() {
     let done = here.run(&["fmt", "rc.va"]).with(2);
     assert!(done.errors.contains("not a model file"), "{done:?}");
 }
+
+const BENCH: &str = "component bench
+    components
+        s = foundation.electrical.sources.dc_voltage(v0 = {6, 'V'});
+        r = resistor(r = 2000);
+        g = foundation.electrical.elements.reference;
+    end
+    connections
+        connect(s.p, r.p);
+        connect(s.n, r.n, g.V);
+    end
+end
+";
+
+#[test]
+fn modules_are_parts_of_a_project() {
+    let here = files();
+    here.write("models/bench.scape", BENCH);
+    let parts = ["--verilog", "library/parts.va"];
+    // The standard files are included by the program itself.
+    here.write("library/parts.va", format!("`include \"disciplines.vams\"\n{PARTS}"));
+    let base = ["run", "models", "bench", "--stop", "1 ms", "--record", "s.i"];
+    let done = here.run(&[&base[..], &parts].concat()).with(0);
+    assert!((done.last("s.i [A]") + 3e-3).abs() < 1e-9, "{done:?}");
+    let done = here.run(&[&["check", "models", "--model", "bench"][..], &parts].concat()).with(0);
+    assert_eq!(done.errors, "2 files, 0 errors, 0 warnings or notes\n");
+    here.run(&["check", "models", "--model", "bench"]).with(1);
+    let wrong = here.run(&[&base[..], &parts, &["--set", "r.r=-1"]].concat()).with(1);
+    assert!(wrong.errors.contains("library/parts.va:"), "{wrong:?}");
+}
+
+#[test]
+fn disciplines_have_a_domain() {
+    let here = files();
+    let own = "nature Pressure; units = \"kPa\"; access = P; abstol = 1u; endnature
+nature Flow; units = \"m^3/s\"; access = Q; abstol = 1u; endnature
+discipline hydraulic; potential Pressure; flow Flow; enddiscipline
+module tank(p); inout p; hydraulic p; analog P(p) <+ 3; endmodule";
+    here.write("tank.va", own);
+    let domain = "domain fluid
+    variables
+        p = {0, 'Pa'};
+    end
+    variables(Balancing = true)
+        q = {0, 'm^3/s'};
+    end
+end
+";
+    here.write("models/fluid.scape", domain);
+    let gauge = "component gauge
+    components
+        t = tank;
+    end
+    nodes
+        n = fluid;
+    end
+    connections
+        connect(t.p, n);
+    end
+end
+";
+    here.write("models/gauge.scape", gauge);
+    let base = ["run", "models", "gauge", "--verilog", "tank.va", "--stop", "1 ms"];
+    let done = here.run(&base).with(1);
+    assert!(done.errors.contains("error[no-domain]"), "{done:?}");
+    let done = here.run(&[&base[..], &["--discipline", "hydraulic=fluid"]].concat()).with(0);
+    assert!((done.last("n.p [Pa]") - 3000.0).abs() < 1e-6, "{done:?}");
+    for wrong in [
+        &["run", "models", "--verilog", "models/fluid.scape"][..],
+        &["run", "models", "--verilog", "missing.va"],
+        &["run", "models", "gauge", "--discipline", "hydraulic=fluid"],
+        &["run", "models", "gauge", "--verilog", "tank.va", "--discipline", "hydraulic"],
+        &["run", "tank.va", "--verilog", "tank.va"],
+    ] {
+        here.run(wrong).with(2);
+    }
+}

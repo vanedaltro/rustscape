@@ -41,7 +41,7 @@ mod source;
 pub mod syntax;
 mod token;
 
-pub use build::Conditions;
+pub use build::{Conditions, Modules};
 pub use model::{Program, Project};
 pub use preprocess::{MAX_INCLUDE_DEPTH, MAX_MACRO_DEPTH};
 pub use source::{FileId, Sources, Span};

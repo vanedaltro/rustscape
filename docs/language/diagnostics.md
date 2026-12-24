@@ -182,6 +182,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `ambiguous-paramset` | Several paramsets with one name fit an instance equally well |
 | `conflicting-contributions` | A branch has a direct and an indirect contribution, or several indirect ones |
 | `continued-text` | A text goes on in the next line after a backslash, which is not standard; a warning |
+| `domain-mismatch` | A net is connected to a node with another domain |
 | `double-scaling` | A flow is multiplied by `$mfactor`, which happens by itself; a warning |
 | `duplicate-name` | A name is declared twice |
 | `duplicate-value` | A parameter or port is given twice, or `case` has two `default`s |
@@ -207,6 +208,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `needs-mixed-signal` | Only the digital part of the language has this, which release 0.7 will bring |
 | `no-direction` | A port has no direction |
 | `no-discipline` | A net has no discipline, so it has neither potential nor flow |
+| `no-domain` | A net that meets a component in Scape has a discipline without a domain |
 | `no-paramset` | None of the paramsets with one name fits an instance |
 | `not-available` | A later release will bring this |
 | `not-constant` | A value must be known before the simulation |

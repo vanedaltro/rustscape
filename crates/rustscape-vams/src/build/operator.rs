@@ -205,8 +205,9 @@ impl<'a> Lowering<'a> {
         match terms.as_deref() {
             Some([]) => return Ok(Num::Known(0.0)),
             Some([(atom, factor)]) => {
-                let rate = Num::Id(self.c.graph_mut().derivative(*atom));
-                return Ok(self.multiply(Num::Known(*factor), rate));
+                let rate = self.c.graph_mut().derivative(*atom);
+                self.at_rest(rate, place)?;
+                return Ok(self.multiply(Num::Known(*factor), Num::Id(rate)));
             }
             _ => {}
         }
@@ -223,7 +224,26 @@ impl<'a> Lowering<'a> {
         let made = self.c.equation(&store, &input);
         self.built(place, made)?;
         let store = self.kept(&store);
-        Ok(Num::Id(self.c.graph_mut().derivative(store)))
+        let rate = self.c.graph_mut().derivative(store);
+        self.at_rest(rate, place)?;
+        Ok(Num::Id(rate))
+    }
+
+    /// Lets a derivative start at zero, unless something in another language
+    /// asks for more. A program alone starts from its operating point without
+    /// this, but what starts together with others needs a wish of its own.
+    fn at_rest(&mut self, rate: ExprId, place: Place) -> Outcome {
+        if !self.outside.composed || !self.resting.insert(rate) {
+            return Ok(());
+        }
+        let name = self.fresh("rate");
+        let made = self.c.variable(&name, "1");
+        let own = self.built(place, made)?;
+        let rate = self.plain(Num::Id(rate));
+        let made = self.c.equation(&own, &rate);
+        self.built(place, made)?;
+        let made = self.c.initial(&own, 0.0, rustscape_ir::Priority::Low);
+        self.built(place, made)
     }
 
     /// The factors of variables in a sum of them, if it is one.

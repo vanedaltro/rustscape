@@ -1,0 +1,32 @@
+`include "disciplines.vams"
+`include "constants.vams"
+
+module junction(a, c);
+    inout a, c;
+    electrical a, c;
+    (* desc = "saturation current", units = "A" *)
+    parameter real is = 10f from (0:inf);
+    (* desc = "emission coefficient" *)
+    parameter real n = 1 from [0.5:10];
+    (* desc = "capacitance without a voltage", units = "F" *)
+    parameter real cj = 5p from [0:inf);
+
+    analog begin
+        I(a, c) <+ is * (limexp(V(a, c) / (n * $vt)) - 1);
+        I(a, c) <+ ddt(cj * V(a, c));
+    end
+endmodule
+
+module rectifier;
+    electrical in, out, gnd;
+    ground gnd;
+    parameter real height = 5;
+    parameter real load = 1k from (0:inf);
+
+    junction d(in, out);
+    analog begin
+        V(in, gnd) <+ height * sin(2 * `M_PI * 50 * $abstime);
+        I(out, gnd) <+ V(out, gnd) / load;
+        I(out, gnd) <+ ddt(100u * V(out, gnd));
+    end
+endmodule

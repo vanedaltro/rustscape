@@ -79,6 +79,8 @@ pub const COMMAND: Command = Command {
             "keep momentum and charge when a change of mode makes states jump",
         ),
         check::LIBRARY,
+        check::VERILOG,
+        check::DISCIPLINE,
     ],
     notes: "\
 PATH is a model file or a directory. A file with one component needs no name; in
@@ -87,7 +89,8 @@ Times without a unit are in seconds.
 
 A file in Verilog-A ends in `.va`. COMPONENT is then a module, and values are
 written as in the language: `--set \"amplifier.r1.r=4.7k\"`. The run starts from
-rest, and what the program displays goes to standard error.
+rest, and what the program displays goes to standard error. To use its modules
+together with components, give it with `--verilog` instead.
 
 Results go to the file or to standard output, messages to standard error. The
 tables of `--energy` and `--summary` go to standard output if the results do not,

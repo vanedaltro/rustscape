@@ -13,6 +13,7 @@ mod elaborate;
 mod evaluate;
 mod expression;
 mod instance;
+mod interface;
 mod limits;
 mod lower;
 mod module;
@@ -49,9 +50,12 @@ pub use statement::{BlockId, Event, EventId, Statement, StatementKind};
 pub use system::{SystemFunction, SystemParameter, SystemTask, SystemValues};
 pub use value::{Range, Type, Value};
 
+pub(crate) use interface::{constant, interface, unit};
+pub(crate) use value::round as whole;
+
 use crate::preprocess::{Input, Settings, preprocess};
 use crate::report::{Outcome, Reports, closest};
-use crate::syntax::{Kind, Leaf, SyntaxTree, parse};
+use crate::syntax::{Kind, Leaf, Place, SyntaxTree, parse};
 use elaborate::{Top, elaborate};
 use instance::{Given, Target as Instantiated};
 use session::Session;
@@ -88,6 +92,12 @@ impl Project {
     #[must_use]
     pub fn source(mut self, name: impl Into<String>, text: impl Into<String>) -> Self {
         self.input.texts.push((name.into(), text.into()));
+        self
+    }
+
+    /// Adds a text before all others.
+    pub(crate) fn source_first(mut self, name: &str, text: String) -> Self {
+        self.input.texts.insert(0, (name.to_owned(), text));
         self
     }
 
@@ -226,13 +236,27 @@ impl Program {
         tops: &[&str],
         overrides: &[(&str, Vec<Value>)],
     ) -> Result<Design, Vec<Diagnostic>> {
+        self.design_with(tops, overrides, &[])
+    }
+
+    /// Like [`Program::design`], with values for parameters below the first of
+    /// the uppermost modules, by their path from there.
+    pub(crate) fn design_with(
+        &self,
+        tops: &[&str],
+        overrides: &[(&str, Vec<Value>)],
+        inside: &[(&str, Vec<Value>)],
+    ) -> Result<Design, Vec<Diagnostic>> {
         if self.reports.has_errors() {
             return Err(self.reports.clone().into_list());
         }
         with_stack(|| {
             let session = Session::new(&self.tree, &self.settings, &self.input.simulator);
-            let design =
-                tops_of(&session, tops, overrides).and_then(|tops| elaborate(&session, &tops));
+            let design = tops_of(&session, tops, overrides).and_then(|list| {
+                let given = given_values(inside, list[0].place);
+                let named = |given: Given| (format!("{}.{}", tops[0], given.name), given);
+                elaborate(&session, &list, &given.map(named).collect())
+            });
             let failed = session.has_errors();
             let mut reports = self.reports.clone();
             reports.extend(session.into_reports().into_list());
@@ -245,6 +269,18 @@ impl Program {
             }
         })
     }
+}
+
+/// Values from outside the program.
+fn given_values(values: &[(&str, Vec<Value>)], place: Place) -> impl Iterator<Item = Given> {
+    values.iter().map(move |(name, values)| Given {
+        name: (*name).to_owned(),
+        values: values.clone(),
+        sizes: if values.len() == 1 { Vec::new() } else { vec![values.len()] },
+        flat: true,
+        fixed: true,
+        place,
+    })
 }
 
 /// The uppermost modules with their parameters.
@@ -264,14 +300,7 @@ fn tops_of<'t>(
             return Err(session.push(error));
         };
         let place = module.name().map_or(module.place(), Leaf::place);
-        let given = overrides.iter().filter(|_| index == 0).map(|(name, values)| Given {
-            name: (*name).to_owned(),
-            values: values.clone(),
-            sizes: if values.len() == 1 { Vec::new() } else { vec![values.len()] },
-            flat: true,
-            fixed: true,
-            place,
-        });
+        let given = given_values(if index == 0 { overrides } else { &[] }, place);
         tops.push(Top {
             name: (*name).to_owned(),
             target: Instantiated::Module(*module),
@@ -290,6 +319,7 @@ fn tops_of<'t>(
 /// Checks every module and paramset at least once.
 fn check(session: &Session<'_>) {
     let mut used = std::collections::HashSet::new();
+    let outside = BTreeMap::new();
     let root = session.tree.root();
     let mut waiting: Vec<_> = root.nodes().collect();
     while let Some(node) = waiting.pop() {
@@ -325,13 +355,13 @@ fn check(session: &Session<'_>) {
                 continue;
             }
             let target = Instantiated::Module(*module);
-            let _ = elaborate(session, &[top(target, name.text(), name.place())]);
+            let _ = elaborate(session, &[top(target, name.text(), name.place())], &outside);
         }
     }
     for node in session.tree.root().all(Kind::Paramset) {
         if let Some(name) = node.name() {
             let target = Instantiated::Paramset(vec![node]);
-            let _ = elaborate(session, &[top(target, name.text(), name.place())]);
+            let _ = elaborate(session, &[top(target, name.text(), name.place())], &outside);
         }
     }
 }

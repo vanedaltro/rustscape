@@ -12,6 +12,8 @@ A path is a model file or a directory. A directory is the root of the names in i
 
 `check` and `run` also take files in [Verilog-A](language/verilog-a.md), which end in `.va`. Each is a program of its own. `COMPONENT` is then a module, `--library` a directory for included files, and what the program displays goes to standard error.
 
+Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`, also several times. Then components can use them, and `COMPONENT` can be a module. `--discipline NAME=DOMAIN` names the domain for a discipline that has none of its own. [Both languages in one project](language/verilog-a.md#both-languages-in-one-project) has the rules.
+
 The command never uses the network.
 
 ## Exit codes

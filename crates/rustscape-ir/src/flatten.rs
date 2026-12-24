@@ -532,7 +532,7 @@ impl<'a> Flattener<'a> {
         self.model.initial_equations.extend(component.initial_equations.iter().map(equation));
         let message = |message: &Message| {
             let Ok(message) = message.try_map(|id| Ok::<_, std::convert::Infallible>(expr(*id)));
-            message
+            message.placed(&instance.path)
         };
         self.model.events.extend(component.events.iter().map(|event| {
             let Ok(trigger) =

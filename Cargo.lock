@@ -686,6 +686,7 @@ dependencies = [
  "rustscape-analysis",
  "rustscape-compile",
  "rustscape-ir",
+ "rustscape-lang",
  "rustscape-solve",
  "rustscape-units",
 ]

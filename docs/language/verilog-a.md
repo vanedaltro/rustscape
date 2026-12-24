@@ -39,6 +39,52 @@ A run starts from rest. All other analyses work as with Scape, with `ac_stim` an
 
 A variable of type `string` is no result.
 
+## Both languages in one project
+
+```text
+rustscape run bench.scape --verilog devices.va
+```
+
+Modules are components with the same name, and components are modules. Each can contain the other, to any depth. In Rust, `Project::foreign` of the Scape front end takes the `Modules` of a program:
+
+```rust
+let devices = rustscape::verilog::Project::new().file("devices.va");
+let project = rustscape::language::model::Project::new()
+    .root("models")
+    .foreign(Modules::new(devices));
+```
+
+**Disciplines.** A net that meets a component stands for a node of a domain. The units of potential and flow must have the same dimensions as those of the domain; other multiples, such as mV, are converted.
+
+| Discipline | Domain |
+|---|---|
+| `electrical` | `foundation.electrical.electrical` |
+| `magnetic` | `foundation.magnetic.magnetic` |
+| `thermal` | `foundation.thermal.thermal` |
+| `kinematic` | `foundation.translational.translational` |
+| `kinematic_v` | `foundation.mechanical.translational.translational` |
+| `rotational` | `foundation.rotational.rotational` |
+| `rotational_omega` | `foundation.mechanical.rotational.rotational` |
+
+A discipline of your own with the same units has the same domain. For others, `--discipline NAME=DOMAIN` or `Modules::discipline` names the domain, also in place of one above. Without a match, there is the error `no-domain`. A signal such as `voltage` or `current` has no flow or no potential, so it has no domain. `kinematic` counts positions and `kinematic_v` speeds; `foundation.translational.interface` and `foundation.rotational.interface` connect them.
+
+**Parameters.** In Scape, a value for a module is converted to the unit in the attribute `units` of the parameter; a plain number is taken in that unit. If there is none, or none that is known, only plain numbers are possible. The value must be known before the run. In Verilog-A, a value for a component is in SI units. Values from outside, as with `--set`, are written as in the language of the component they belong to, so `d.r1.r=4.7k` sets a parameter of an instance in the module `d`.
+
+**Names.** A bus is a row of nodes, numbered from one in the order of its declaration. A name with a point, as in the library, needs an escaped name: `\foundation.electrical.elements.resistor #(.R(50)) load(.p(a), .n(b));`. `%m` shows the whole path.
+
+**Start.** The run starts as one in Scape. Derivatives of the modules are zero at the start if no component asks for something else with a priority.
+
+These are missing:
+
+| | |
+|---|---|
+| Domains with bundles, enumerations and signals as inputs of a component in a module | An error |
+| `$mfactor` on a component, and the flow of a port that leads into one | An error |
+| `aliasparam` names and parameters of generate blocks in Scape | Use the name itself, or `--set` with its path |
+| Lists for a component with another size than its default | An error |
+| Nodes of a component that exist only with certain values | Not visible in a module |
+| A module as the base of a component | An error |
+
 ## Reading a program
 
 All files are one text for the language: a macro or module of an earlier file is known in the later ones. Included files are searched next to the file that includes them, then in the given directories, then among the standard files. `disciplines.vams`, `constants.vams` and `driver_access.vams` are always there. Files with the old ending `.h` instead of `.vams` are found as well.

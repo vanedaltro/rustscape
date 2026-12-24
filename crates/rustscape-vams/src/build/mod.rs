@@ -7,6 +7,7 @@
 mod event;
 mod expression;
 mod finish;
+mod foreign;
 mod frame;
 mod integer;
 mod message;
@@ -32,7 +33,10 @@ use crate::model::{Body, Design, Instance, Module, Program, Project, Range, Syst
 use crate::preprocess::Input;
 use crate::report::{Outcome, Reported, Reports, locate};
 use crate::syntax::{Place, SyntaxTree};
+pub use foreign::Modules;
+
 use event::{Assigned, Named, Reaction, Retained};
+use foreign::Outside;
 use frame::Env;
 use network::{Branches, Wire};
 use number::{Lazy, Num, Truth};
@@ -123,6 +127,10 @@ struct Lowering<'a> {
     library: &'a Library,
     tree: &'a SyntaxTree,
     design: &'a Design,
+    /// What the parts and nets of another language are.
+    outside: &'a Outside,
+    /// The name of the whole model, if this is it.
+    whole: String,
     input: &'a Input,
     conditions_of_use: Conditions,
     reports: Reports,
@@ -146,6 +154,8 @@ struct Lowering<'a> {
     ranges: HashMap<ExprId, (f64, f64)>,
     /// How large potentials and flows typically are.
     sizes: HashMap<ExprId, f64>,
+    /// Derivatives that start at zero if nothing else is asked for.
+    resting: HashSet<ExprId>,
     /// Variables that change only at events.
     still: HashSet<VariableId>,
     /// Those that tell which analysis runs.
@@ -228,10 +238,7 @@ impl Program {
         conditions: Conditions,
         wrapped: bool,
     ) -> Result<Model, Vec<Diagnostic>> {
-        if !(conditions.temperature.is_finite() && conditions.temperature > 0.0) {
-            let message = "the temperature must be positive and finite, in kelvin";
-            return Err(vec![Diagnostic::error("invalid-value", message)]);
-        }
+        check_conditions(conditions)?;
         crate::model::with_stack(|| build(self, design, conditions, wrapped))
     }
 }
@@ -277,6 +284,14 @@ impl Project {
     }
 }
 
+fn check_conditions(conditions: Conditions) -> Result<(), Vec<Diagnostic>> {
+    if conditions.temperature.is_finite() && conditions.temperature > 0.0 {
+        return Ok(());
+    }
+    let message = "the temperature must be positive and finite, in kelvin";
+    Err(vec![Diagnostic::error("invalid-value", message)])
+}
+
 fn build(
     program: &Program,
     design: &Design,
@@ -287,7 +302,8 @@ fn build(
     let domains = network::domains(&mut library, design).map_err(|error| vec![error])?;
     let name = design.instances.get(usize::from(wrapped)).map_or("", |top| &*top.module.name);
     let (component, mut reports) = {
-        let mut lowering = Lowering::new(program, design, &library, name, conditions);
+        let outside = Outside::default();
+        let mut lowering = Lowering::new(program, design, &library, name, conditions, &outside);
         lowering.reports.extend(design.warnings.iter().cloned());
         let done = lowering.everything(&domains, wrapped);
         let Lowering { c, mut reports, .. } = lowering;
@@ -318,6 +334,7 @@ impl<'a> Lowering<'a> {
         library: &'a Library,
         name: &str,
         conditions: Conditions,
+        outside: &'a Outside,
     ) -> Self {
         let mut c = ComponentBuilder::new(library, name);
         c.permit_any_names();
@@ -327,6 +344,8 @@ impl<'a> Lowering<'a> {
             library,
             tree,
             design,
+            outside,
+            whole: name.to_owned(),
             input,
             conditions_of_use: conditions,
             reports: Reports::default(),
@@ -344,6 +363,7 @@ impl<'a> Lowering<'a> {
             conditions: HashMap::new(),
             ranges: HashMap::new(),
             sizes: HashMap::new(),
+            resting: HashSet::new(),
             still: HashSet::new(),
             phases: HashSet::new(),
             moving: Vec::new(),

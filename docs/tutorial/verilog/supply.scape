@@ -1,0 +1,21 @@
+import foundation.electrical.elements.*;
+
+component supply
+    % The same circuit with the parts of the library
+    parameters
+        height = {5, 'V'};
+        load = {1, 'kOhm'};
+    end
+    components
+        source = foundation.electrical.sources.ac_voltage(amp = height, frequency = {50, 'Hz'});
+        d = junction(is = {1e-14, 'A'}, cj = {5, 'pF'});
+        store = capacitor(c = {100, 'uF'});
+        lamp = resistor(R = load);
+        ground = reference;
+    end
+    connections
+        connect(source.p, d.a);
+        connect(d.c, store.p, lamp.p);
+        connect(source.n, store.n, lamp.n, ground.V);
+    end
+end

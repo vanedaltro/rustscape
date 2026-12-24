@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 use std::rc::Rc;
 
-use rustscape_ir::{Diagnostic, Expr, Library, Origin, Priority};
+use rustscape_ir::{Diagnostic, DomainId, Expr, Interface, Library, Origin, Priority};
 use rustscape_units::Unit;
 
 use super::elaborate;
@@ -158,6 +158,8 @@ pub(super) struct Session<'p> {
     used: HashMap<usize, Outcome>,
     outlines: HashMap<usize, Rc<Outline<'p>>>,
     domains: HashMap<usize, Outcome<Rc<CompiledDomain>>>,
+    /// Components as other languages see them.
+    pub described: HashMap<usize, Rc<Interface>>,
     /// Compiled components by file and kind of arguments. Most parameters do
     /// not matter for what is compiled, so many instances share one result.
     components: HashMap<(usize, String), Vec<Group>>,
@@ -179,6 +181,7 @@ impl<'p> Session<'p> {
             used: HashMap::new(),
             outlines: HashMap::new(),
             domains: HashMap::new(),
+            described: HashMap::new(),
             components: HashMap::new(),
         }
     }
@@ -274,7 +277,11 @@ impl<'p> Session<'p> {
         let outer = std::mem::replace(&mut self.reports.base, base);
         let attention = self.reports.attend_base();
         self.stack.push(file);
-        let (consulted, result) = elaborate::component(self, file, given);
+        let (consulted, result) = if self.index.files[file].outer.is_some() {
+            self.outer(file, given)
+        } else {
+            elaborate::component(self, file, given)
+        };
         self.stack.pop();
         self.reports.attend(attention);
         self.reports.base = outer;
@@ -321,6 +328,11 @@ impl<'p> Session<'p> {
         self.reports.base = outer;
         self.probing = probing;
         found
+    }
+
+    /// A compiled domain by its place in the library.
+    pub fn domain_with(&self, id: DomainId) -> Option<Rc<CompiledDomain>> {
+        self.domains.values().flatten().find(|domain| domain.id == id).cloned()
     }
 
     /// Compiles a domain once.

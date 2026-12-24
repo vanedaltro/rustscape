@@ -409,7 +409,11 @@ impl<'p> Elaborator<'_, 'p> {
                         format!("has domain `{}`", describe(other)),
                     )
                     .at(&self.origin(*first_span), format!("has domain `{}`", describe(first)));
-                return Err(self.report(error));
+                let names = [first.domain.name.as_str(), &other.domain.name];
+                return Err(self.report(match super::foreign::converter(names) {
+                    Some(help) => error.help(help),
+                    None => error,
+                }));
             }
             for ((_, left, _), (_, right, _)) in leaves.iter().zip(&matching) {
                 self.plan.connections.push((*left, *right, origin.clone()));

@@ -1,5 +1,5 @@
-//! Follows `docs/tutorial/README.md`: runs every command in it and compares
-//! what it shows.
+//! Follows the pages in `docs/tutorial`: runs every command in them and compares
+//! what they show.
 
 mod common;
 
@@ -89,8 +89,13 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-fn page() -> String {
-    std::fs::read_to_string(repository().join("docs/tutorial/README.md")).unwrap()
+/// Each page with the directories of its files.
+const PAGES: [(&str, &[&str]); 2] =
+    [("README.md", &["circuit", "charger", "cooling"]), ("verilog-a.md", &["verilog"])];
+
+fn page(name: &str) -> String {
+    let path = repository().join("docs/tutorial").join(name);
+    std::fs::read_to_string(path).unwrap().replace("\r\n", "\n")
 }
 
 #[test]
@@ -98,7 +103,8 @@ fn every_command_does_what_is_shown() {
     let here = Directory::new();
     copy(&repository().join("docs/tutorial"), &here.0);
     let mut count = 0;
-    for (line, block) in blocks(&page(), "console") {
+    let all = PAGES.iter().flat_map(|(name, _)| blocks(&page(name), "console"));
+    for (line, block) in all {
         assert!(block.starts_with("$ "), "line {line}: a command is missing");
         for step in block.split("$ ").skip(1) {
             let mut lines = step.trim_end().lines();
@@ -116,26 +122,28 @@ fn every_command_does_what_is_shown() {
             count += 1;
         }
     }
-    assert!(count >= 14, "only {count} commands were found");
+    assert!(count >= 20, "only {count} commands were found");
 }
 
 #[test]
 fn the_files_are_those_of_the_text() {
-    let page = page();
-    let shown = blocks(&page, "scape");
-    let mut count = 0;
-    for directory in ["circuit", "charger", "cooling"] {
-        for entry in std::fs::read_dir(repository().join("docs/tutorial").join(directory)).unwrap()
-        {
-            let path = entry.unwrap().path();
-            let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
-            let name = format!("{directory}/{}", path.file_name().unwrap().to_str().unwrap());
-            assert!(shown.iter().any(|(_, block)| *block == text), "{name} is not shown as it is");
-            assert!(page.contains(&format!("`{name}`")), "{name} is not named");
-            count += 1;
+    for (name, directories) in PAGES {
+        let page = page(name);
+        let shown = [blocks(&page, "scape"), blocks(&page, "verilog")].concat();
+        let mut count = 0;
+        for directory in directories {
+            let files = repository().join("docs/tutorial").join(directory);
+            for entry in std::fs::read_dir(files).unwrap() {
+                let path = entry.unwrap().path();
+                let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                let name = format!("{directory}/{}", path.file_name().unwrap().to_str().unwrap());
+                assert!(shown.iter().any(|(_, block)| *block == text), "{name} is not shown");
+                assert!(page.contains(&format!("`{name}`")), "{name} is not named");
+                count += 1;
+            }
         }
+        assert_eq!(count, shown.len(), "a block of {name} has no file");
     }
-    assert_eq!(count, shown.len(), "a block has no file");
 }
 
 #[test]

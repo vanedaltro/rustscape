@@ -3,7 +3,9 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use rustscape_ir::{Diagnostic, DomainBuilder, DomainId, Expr, ExprId, Library, NodeRef, Shape};
+use rustscape_ir::{
+    Diagnostic, DomainBuilder, DomainId, Expr, ExprId, ExprKind, Library, NodeRef, Port, Shape,
+};
 
 use super::frame::Frame;
 use super::number::{Num, Truth};
@@ -19,12 +21,18 @@ use crate::syntax::Place;
 /// Names in one discipline.
 #[derive(Debug, Clone)]
 pub(super) struct Kind {
-    domain: DomainId,
-    potential: String,
-    flow: String,
-    flow_unit: String,
+    pub domain: DomainId,
+    pub potential: String,
+    pub potential_unit: String,
+    /// The size and zero of the unit that the program uses for the potential,
+    /// in SI units.
+    pub potential_scale: (f64, f64),
+    pub flow: String,
+    pub flow_unit: String,
+    /// The size of the unit that the program uses for the flow.
+    pub flow_scale: f64,
     /// How large its potential typically is.
-    size: Option<f64>,
+    pub size: Option<f64>,
 }
 
 pub(super) type Domains = HashMap<DisciplineId, Kind>;
@@ -61,7 +69,7 @@ pub(super) fn prefix(path: &str) -> String {
 }
 
 /// The unit of a nature, if quantities in it need no conversion.
-fn unit_of(library: &Library, design: &Design, nature: Option<NatureId>) -> String {
+pub(super) fn unit_of(library: &Library, design: &Design, nature: Option<NatureId>) -> String {
     let Some(nature) = nature else { return "1".to_owned() };
     let units = &design.natures[nature].units;
     match library.units.parse(units) {
@@ -117,10 +125,35 @@ pub(super) fn domains(library: &mut Library, design: &Design) -> Result<Domains,
         builder.through(&second, &units[1], Shape::SCALAR)?;
         let domain = builder.finish()?;
         let domain = library.add_domain(domain);
-        let [_, flow_unit] = units;
-        result.insert(id, Kind { domain, potential: first, flow: second, flow_unit, size });
+        let [potential_unit, flow_unit] = units;
+        let kind = Kind {
+            domain,
+            potential: first,
+            potential_unit,
+            potential_scale: (1.0, 0.0),
+            flow: second,
+            flow_unit,
+            flow_scale: 1.0,
+            size,
+        };
+        result.insert(id, kind);
     }
     Ok(result)
+}
+
+/// The discipline of each node. A net without one can still be the end of a
+/// branch.
+pub(super) fn disciplines(design: &Design) -> Vec<Option<DisciplineId>> {
+    let mut result: Vec<_> = design.nodes.iter().map(|node| node.discipline).collect();
+    for instance in &design.instances {
+        for branch in &instance.module.branches {
+            for node in std::iter::once(branch.positive).chain(branch.negative) {
+                let node = instance.nodes[node.index()];
+                result[node] = result[node].or(Some(branch.discipline));
+            }
+        }
+    }
+    result
 }
 
 impl<'a> Lowering<'a> {
@@ -194,26 +227,22 @@ impl<'a> Lowering<'a> {
 
     fn nodes(&mut self, domains: &Domains, wrapped: bool) -> Outcome {
         let design = self.design;
-        // A net without a discipline can still be the end of a branch.
-        let mut disciplines: Vec<_> = design.nodes.iter().map(|node| node.discipline).collect();
+        let disciplines = disciplines(design);
         let mut places = vec![None; design.nodes.len()];
         for instance in &design.instances {
             for net in &instance.module.nets {
                 let node = instance.nodes[net.first.index()];
                 places[node] = places[node].or(Some(net.place));
             }
-            for branch in &instance.module.branches {
-                for node in std::iter::once(branch.positive).chain(branch.negative) {
-                    let node = instance.nodes[node.index()];
-                    disciplines[node] = disciplines[node].or(Some(branch.discipline));
-                }
-            }
         }
         for (index, node) in design.nodes.iter().enumerate() {
-            let kind = disciplines[index].and_then(|id| domains.get(&id)).cloned();
+            let outer = self.outside.kinds.get(&index);
+            let kind = outer.or_else(|| domains.get(&disciplines[index]?)).cloned();
             let place = places[index];
-            let mut wire = Wire { kind, place, ..Wire::default() };
-            if let (Some(kind), false) = (&wire.kind, node.ground) {
+            let mut wire = Wire { kind, place, used: outer.is_some(), ..Wire::default() };
+            // A port exists for others even if the module grounds it.
+            let hidden = node.ground && !self.outside.ports.contains(&index);
+            if let (Some(kind), false) = (&wire.kind, hidden) {
                 let (path, net) = node.name.rsplit_once('.').unwrap_or(("", &node.name));
                 // The name of an escaped net can contain points.
                 let (path, net) = design
@@ -237,33 +266,69 @@ impl<'a> Lowering<'a> {
                     let kind = kind.clone();
                     self.start(&across, start, &kind, at)?;
                 }
-                let id = self.kept(&across);
-                self.sizes.extend(kind.size.map(|size| (id, size)));
-                wire.potential = Some(id);
                 wire.node = Some(made);
+                if node.ground {
+                    self.c.connect_reference(made);
+                } else {
+                    let (scale, zero) = kind.potential_scale;
+                    let id = Num::Id(self.kept(&across));
+                    let id = self.subtract(id, Num::Known(zero));
+                    let id = self.divide(id, Num::Known(scale));
+                    let id = self.id(id);
+                    self.sizes.extend(kind.size.map(|size| (id, size)));
+                    wire.potential = Some(id);
+                }
             }
             self.wires.push(wire);
         }
+        self.outer_parts(wrapped)
+    }
+
+    /// Makes the parts that are written in another language.
+    fn outer_parts(&mut self, wrapped: bool) -> Outcome {
+        for part in &self.outside.parts {
+            let instance = &self.design.instances[part.instance];
+            self.locate(instance.place);
+            let name = short_path(self.design, &instance.path, wrapped);
+            let made = self.c.child(&name, part.component);
+            let child = self.built(instance.place, made)?;
+            for (name, value, unit) in &part.settings {
+                let origin = self.present.clone();
+                let value = Expr::new(ExprKind::Quantity(*value, unit.clone()), origin);
+                let made = self.c.set(child, name, value);
+                self.built(instance.place, made)?;
+            }
+            for (node, index) in &part.nodes {
+                let port = Port { child: Some(child), node: *node };
+                if self.design.nodes[*index].ground {
+                    self.c.connect_reference(port);
+                } else if let Some(own) = self.wires[*index].node {
+                    let made = self.c.connect(own, port);
+                    self.built(instance.place, made)?;
+                }
+            }
+        }
         Ok(())
+    }
+
+    /// The connection point of a node.
+    pub(super) fn node_of(&self, index: usize) -> Option<NodeRef> {
+        self.wires[index].node
     }
 
     /// Begins the search for a solution at a potential.
     fn start(&mut self, across: &Expr, start: f64, kind: &Kind, place: Place) -> Outcome {
         // Only own variables have starting values, so there is one that equals
         // the potential.
-        let unit = self.design.natures.disciplines().iter().enumerate().find_map(|(index, _)| {
-            let id = DisciplineId(crate::source::to_u32(index));
-            let nature = self.design.natures.bound(id, false)?;
-            (*self.design.natures[nature].access == *kind.potential)
-                .then(|| unit_of(self.library, self.design, Some(nature)))
-        });
-        let unit = unit.unwrap_or_else(|| "1".to_owned());
+        let unit = kind.potential_unit.as_str();
+        let (scale, zero) = kind.potential_scale;
+        let start = start * scale + zero;
         let name = self.fresh("start");
-        let made = self.c.variable(&name, &unit);
+        let made = self.c.variable(&name, unit);
         let own = self.built(place, made)?;
         let made = self.c.equation(&own, across);
         self.built(place, made)?;
-        let start = if unit == "1" { Expr::from(start) } else { Expr::quantity(start, &unit) };
+        let start = if unit == "1" { Expr::from(start) } else { Expr::quantity(start, unit) };
         let made = self.c.hint(&own, start);
         self.built(place, made)
     }
@@ -312,12 +377,15 @@ impl<'a> Lowering<'a> {
                 continue;
             };
             let made = self.c.flow_end(node, &kind.flow);
-            flows.push(Some((self.built(branch.place, made)?, kind.flow_unit)));
+            flows.push(Some((self.built(branch.place, made)?, kind.flow_unit, kind.flow_scale)));
         }
         let place = branch.place;
-        let same = |end: &Option<(_, String)>| end.as_ref().is_none_or(|(_, u)| u == unit);
+        #[expect(clippy::float_cmp, reason = "the unit is exactly the one of the system")]
+        let same = |end: &Option<(_, String, f64)>| {
+            end.as_ref().is_none_or(|(_, other, scale)| other == unit && *scale == 1.0)
+        };
         if flows.iter().all(same) {
-            let mut flows = flows.into_iter().map(|end| end.map(|(end, _)| end));
+            let mut flows = flows.into_iter().map(|end| end.map(|(end, ..)| end));
             let (from, to) = (flows.next().flatten(), flows.next().flatten());
             if from.is_some() || to.is_some() {
                 let made = self.c.flow(&variable, from, to);
@@ -325,14 +393,15 @@ impl<'a> Lowering<'a> {
             }
         } else {
             for (side, end) in flows.into_iter().enumerate() {
-                let Some((end, other)) = end else { continue };
+                let Some((end, other, scale)) = end else { continue };
                 variable = flow.clone();
-                if other != unit {
+                if !same(&Some((end, other.clone(), scale))) {
                     let name = self.fresh("flow");
                     let made = self.c.variable(&name, &other);
                     variable = self.built(place, made)?;
                     let ids = [&variable, &flow].map(|v| self.kept(v));
-                    let [a, b] = ids.map(|id| self.plain(Num::Id(id)));
+                    let own = self.multiply(Num::Id(ids[1]), Num::Known(scale));
+                    let [a, b] = [Num::Id(ids[0]), own].map(|value| self.plain(value));
                     let made = self.c.equation(&a, &b);
                     self.built(place, made)?;
                 }
@@ -413,6 +482,15 @@ impl<'a> Lowering<'a> {
             inside[k] = k == index || other.parent.is_some_and(|parent| inside[parent.index()]);
             if !inside[k] {
                 continue;
+            }
+            if self.outside.parts.iter().any(|p| p.instance == k) && other.nodes.contains(&node) {
+                let message = format!(
+                    "the flow through the port goes into `{}`, which is written in another \
+                     language",
+                    other.path
+                );
+                let help = "read the flow of a branch in series with the port instead";
+                return Err(self.error_help(place, "unsupported", message, help));
             }
             for number in 0..other.module.branches.len() {
                 let Some((_, flow)) = self.branches[k].flows[number] else { continue };

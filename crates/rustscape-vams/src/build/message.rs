@@ -195,11 +195,17 @@ impl<'a> Lowering<'a> {
         let (level, parts) = if level.known() == Some(0.0) {
             (Level::Output, Vec::new())
         } else {
-            let path = self.instance_now().path.clone();
-            (Level::Info, vec![Part::Text(format!("{name} in `{path}`"))])
+            let parts = [Part::Text(format!("{name} in `")), self.path_part()];
+            (Level::Info, parts.into_iter().chain([Part::Text("`".to_owned())]).collect())
         };
         self.write(level, parts, (false, Some(stop)), place);
         Ok(())
+    }
+
+    /// The path of the instance in the whole model.
+    fn path_part(&self) -> Part<Expr> {
+        let inside = self.own.prefix.strip_suffix('.').unwrap_or_default().to_owned();
+        Part::Path { whole: self.whole.clone(), inside }
     }
 
     // --- Formats
@@ -246,7 +252,7 @@ impl<'a> Lowering<'a> {
             for piece in pieces(text) {
                 let part = match piece {
                     Piece::Text(text) => Part::Text(text),
-                    Piece::Path => Part::Text(self.instance_now().path.clone()),
+                    Piece::Path => self.path_part(),
                     Piece::Module => Part::Text(format!("work.{}", self.module().name)),
                     Piece::Wrong(text) => {
                         let message = format!("`{text}` is no format");

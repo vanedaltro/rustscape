@@ -16,6 +16,7 @@ mod evaluate;
 mod expr;
 mod filter;
 mod flatten;
+mod foreign;
 mod graph;
 mod limit;
 mod lower;
@@ -35,6 +36,10 @@ pub use draw::{Draw, Law};
 pub use evaluate::{Environment, Number, compare};
 pub use expr::{Expr, ExprKind};
 pub use filter::Polynomial;
+pub use foreign::{
+    Assignment, Constant, ConstantKind, ForeignParameter, ForeignPort, Guest, Host, Interface,
+    Made, Order,
+};
 pub use graph::{
     BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, ModeId, NodeId, NodeRef, Op,
     ParameterId, Shape, TableId, UnaryOp, VariableId,

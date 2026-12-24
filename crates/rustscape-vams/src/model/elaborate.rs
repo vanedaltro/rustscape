@@ -135,7 +135,7 @@ struct Pending<'t> {
 }
 
 /// Values from `defparam`, by the path of the parameter.
-type Defparams = BTreeMap<String, Given>;
+pub(crate) type Defparams = BTreeMap<String, Given>;
 
 /// The tree of instances while it grows.
 pub(crate) struct Tree<'s, 't> {
@@ -156,14 +156,19 @@ pub(crate) struct Tree<'s, 't> {
     aborted: bool,
 }
 
-/// Builds a design. Mistakes are in the reports of the session.
-pub(crate) fn elaborate<'t>(session: &Session<'t>, tops: &[Top<'t>]) -> Outcome<Design> {
+/// Builds a design. `outside` has values from outside the program, which win
+/// over those of a `defparam`. Mistakes are in the reports of the session.
+pub(crate) fn elaborate<'t>(
+    session: &Session<'t>,
+    tops: &[Top<'t>],
+    outside: &Defparams,
+) -> Outcome<Design> {
     if session.aborted.get() {
         return Err(Reported);
     }
     session.static_uses.borrow_mut().clear();
     let saved = session.saved();
-    let mut defparams = Defparams::new();
+    let mut defparams = outside.clone();
     let mut tree = None;
     let mut grown = Ok(());
     for _ in 0..MAX_ROUNDS {
@@ -174,7 +179,8 @@ pub(crate) fn elaborate<'t>(session: &Session<'t>, tops: &[Top<'t>]) -> Outcome<
         if next.aborted || session.aborted.get() {
             return Err(Reported);
         }
-        let found = next.defparams();
+        let mut found = next.defparams();
+        found.extend(outside.iter().map(|(path, given)| (path.clone(), given.clone())));
         if found == defparams {
             tree = Some(next);
             break;

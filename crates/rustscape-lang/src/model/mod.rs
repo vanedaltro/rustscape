@@ -38,7 +38,8 @@
 //! lookup tables mean. `events`, `charts` and `assertions` are about moments,
 //! `changes` is about what a component changes in its base, `inside` about what
 //! a user changes in the parts of a model, and `propagation` about the units of
-//! signals in loops.
+//! signals in loops. `foreign` is
+//! about components in other languages.
 
 mod access;
 mod annotations;
@@ -55,6 +56,7 @@ mod elementwise;
 mod equations;
 mod events;
 mod expression;
+mod foreign;
 mod foundation;
 mod functions;
 mod index;

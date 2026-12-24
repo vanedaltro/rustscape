@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rustscape_ir::{Diagnostic, Expr, Origin, Severity};
+use rustscape_ir::{Diagnostic, Expr, ForeignParameter, ForeignPort, Origin, Severity};
 use rustscape_units::Unit;
 
 use super::attributes::{self, Access, Attributes, External, Place};
@@ -175,6 +175,17 @@ pub(super) fn outputs(
         }
     }
     found
+}
+
+/// The nodes and parameters of a component as other languages see them.
+pub(super) fn outside(
+    session: &mut Session<'_>,
+    file: usize,
+) -> Outcome<(Vec<ForeignPort>, Vec<ForeignParameter>)> {
+    let given = Given::default();
+    let mut elaborator = Elaborator::new(session, &given, false);
+    elaborator.collect(file)?;
+    elaborator.outside()
 }
 
 /// Compiles a component. Also returns the parameters that were consulted.
@@ -500,8 +511,13 @@ impl<'s, 'p> Elaborator<'s, 'p> {
                 return Err(self.report(error));
             }
             let (_, definition) = self.session.definition(next)?;
-            if !matches!(definition, Definition::Component(_)) {
-                let label = format!("is {}", super::index::kind(definition));
+            let outer = self.session.index.files[next].outer.is_some();
+            if outer || !matches!(definition, Definition::Component(_)) {
+                let label = if outer {
+                    "is written in another language".to_owned()
+                } else {
+                    format!("is {}", super::index::kind(definition))
+                };
                 let message = "only a component can be extended";
                 let error = source.error("type-mismatch", base.path.span, message, label);
                 return Err(self.report(error));

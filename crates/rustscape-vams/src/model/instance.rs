@@ -97,6 +97,11 @@ impl<'t> Session<'t> {
         let message = format!("there is no module `{text}`");
         let known = self.library.by_name.keys().chain(self.library.paramsets.keys());
         Err(match closest(text, known.copied()) {
+            _ if text.starts_with("foundation.") => {
+                let help = "components in Scape can be used if the program is a part of a project \
+                            with them, as with `--verilog` of the command line";
+                self.error_help(name.place(), "unknown-module", message, help)
+            }
             Some(near) => {
                 let help = format!("did you mean `{near}`?");
                 self.error_help(name.place(), "unknown-module", message, help)

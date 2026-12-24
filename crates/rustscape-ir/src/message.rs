@@ -50,6 +50,16 @@ pub enum Part<E = ExprId> {
     Number(E, Format),
     /// The text at the position that a value gives, counted from zero.
     Choice(E, Vec<String>),
+    /// The path of something in the component: its name within the component,
+    /// after the name of the component itself if that is the whole model, or
+    /// after its path if it is a part of another one. In a
+    /// [`Model`](crate::Model), it is a [`Part::Text`].
+    Path {
+        /// The name of the component.
+        whole: String,
+        /// The name within it; empty for the component itself.
+        inside: String,
+    },
 }
 
 /// How a number is written.
@@ -223,11 +233,29 @@ fn scaled(size: f64, precision: usize) -> String {
     format!("{:.precision$}{letter}", size / scale)
 }
 
+/// Two names with a point between them, unless one is empty.
+fn joined(outer: &str, inner: &str) -> String {
+    let point = if outer.is_empty() || inner.is_empty() { "" } else { "." };
+    format!("{outer}{point}{inner}")
+}
+
 impl<E> Message<E> {
+    /// The same message in a component with this path, which is empty for the
+    /// whole model.
+    pub(crate) fn placed(mut self, path: &str) -> Self {
+        for part in &mut self.parts {
+            if let Part::Path { whole, inside } = part {
+                let outer = if path.is_empty() { whole } else { path };
+                *part = Part::Text(joined(outer, inside));
+            }
+        }
+        self
+    }
+
     /// Every expression, in order.
     pub fn operands(&self) -> Vec<&E> {
         let parts = self.parts.iter().filter_map(|part| match part {
-            Part::Text(_) => None,
+            Part::Text(_) | Part::Path { .. } => None,
             Part::Number(value, _) | Part::Choice(value, _) => Some(value),
         });
         std::iter::once(&self.when).chain(parts).collect()
@@ -243,6 +271,9 @@ impl<E> Message<E> {
         let part = |part: &Part<E>| {
             Ok(match part {
                 Part::Text(text) => Part::Text(text.clone()),
+                Part::Path { whole, inside } => {
+                    Part::Path { whole: whole.clone(), inside: inside.clone() }
+                }
                 Part::Number(value, format) => Part::Number(map(value)?, *format),
                 Part::Choice(value, texts) => Part::Choice(map(value)?, texts.clone()),
             })
@@ -260,6 +291,7 @@ impl<E> Message<E> {
         for part in &self.parts {
             match part {
                 Part::Text(own) => text.push_str(own),
+                Part::Path { whole, inside } => text += &joined(whole, inside),
                 Part::Number(_, format) => {
                     text.push_str(&format.write(values.next().unwrap_or(f64::NAN)));
                 }

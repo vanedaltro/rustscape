@@ -117,7 +117,7 @@ pub(super) fn wrapper(
 }
 
 /// Writes a value as in a program.
-fn write(value: &Value) -> String {
+pub(super) fn write(value: &Value) -> String {
     match value {
         Value::Integer(value) => value.to_string(),
         Value::Real(value) => format!("{value:e}"),

@@ -392,6 +392,7 @@ impl Printer<'_> {
     fn message(&self, message: &Message) -> String {
         let part = |part: &Part| match part {
             Part::Text(text) => format!("{text:?}"),
+            Part::Path { whole, inside } => format!("path({whole:?}, {inside:?})"),
             Part::Number(value, _) => self.text(*value),
             Part::Choice(value, texts) => format!("choose({}, {texts:?})", self.text(*value)),
         };

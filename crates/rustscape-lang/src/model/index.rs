@@ -6,10 +6,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use rustscape_ir::{Diagnostic, Origin, Severity};
+use rustscape_ir::{Diagnostic, Guest, Interface, Origin, Severity};
 
-use super::foundation;
+use super::{foreign, foundation};
 use crate::spelling::closest;
 use crate::syntax::ast::{self, Definition, Name};
 use crate::syntax::{Parse, Profile, Span, decode, parse};
@@ -28,6 +29,17 @@ pub(super) struct SourceFile {
     pub path: String,
     /// Whether it belongs to the built-in library.
     pub builtin: bool,
+    /// Which component from outside it stands for.
+    pub outer: Option<Outer>,
+}
+
+/// A component that is written in another language.
+#[derive(Debug)]
+pub(super) struct Outer {
+    /// Its front end in [`Index::guests`].
+    pub guest: usize,
+    /// What it looks like with default values.
+    pub interface: Interface,
 }
 
 impl SourceFile {
@@ -39,6 +51,15 @@ impl SourceFile {
     /// The last part of the qualified name.
     pub fn short_name(&self) -> &str {
         self.name.rsplit('.').next().unwrap_or(&self.name)
+    }
+
+    /// Where its definition is.
+    pub fn defined_at(&self) -> Origin {
+        if let Some(outer) = &self.outer {
+            return outer.interface.origin.clone();
+        }
+        let span = self.ast.definition.as_ref().map_or(self.ast.span, |d| d.name().span);
+        self.parse.origin(span)
     }
 
     /// An error that points at a part of this file.
@@ -79,6 +100,8 @@ pub(super) struct Found {
 #[derive(Debug, Default)]
 pub(super) struct Index {
     pub files: Vec<SourceFile>,
+    /// The front ends for other languages.
+    pub guests: Vec<Arc<dyn Guest>>,
     names: BTreeMap<String, Vec<usize>>,
     namespaces: BTreeSet<String>,
     /// Files of other tools that cannot be used here, by qualified name.
@@ -103,8 +126,9 @@ fn unreadable(path: &str, error: &std::io::Error) -> Diagnostic {
 }
 
 impl Index {
-    /// Reads all roots, then the given texts, then the built-in library.
-    pub fn new(roots: &[PathBuf], texts: &[(String, String)]) -> Self {
+    /// Reads all roots, then the given texts, then the built-in library, then
+    /// what other languages supply.
+    pub fn new(roots: &[PathBuf], texts: &[(String, String)], guests: &[Arc<dyn Guest>]) -> Self {
         let mut index = Self::default();
         for root in roots {
             index.root(root);
@@ -116,7 +140,33 @@ impl Index {
             index.text(name, text, true);
         }
         index.namespaces.insert(foundation::ROOT.to_owned());
+        for guest in guests {
+            index.guest(guest);
+        }
         index
+    }
+
+    /// Adds the components of another language, whose names are at the root.
+    fn guest(&mut self, guest: &Arc<dyn Guest>) {
+        self.guests.push(Arc::clone(guest));
+        let interfaces = match guest.interfaces() {
+            Ok(interfaces) => interfaces,
+            Err(problems) => {
+                self.problems.extend(problems);
+                return;
+            }
+        };
+        for interface in interfaces {
+            // Others can still be the whole model.
+            let text = foreign::stand_in(&interface).unwrap_or_default();
+            // No file has this name, so no message is about this text.
+            let path = format!("<{}>", interface.name);
+            let parse = parse(&path, &text, Profile::Native);
+            let (ast, name) = (parse.ast(), interface.name.clone());
+            self.names.entry(name.clone()).or_default().push(self.files.len());
+            let outer = Some(Outer { guest: self.guests.len() - 1, interface });
+            self.files.push(SourceFile { parse, ast, name, path, builtin: false, outer });
+        }
     }
 
     /// One text without a library around it.
@@ -223,7 +273,14 @@ impl Index {
         let parse = parse(path, text, profile);
         let ast = parse.ast();
         self.names.entry(qualified.clone()).or_default().push(self.files.len());
-        self.files.push(SourceFile { parse, ast, name: qualified, path: path.to_owned(), builtin });
+        self.files.push(SourceFile {
+            parse,
+            ast,
+            name: qualified,
+            path: path.to_owned(),
+            builtin,
+            outer: None,
+        });
     }
 
     /// Remembers a file that cannot be used. Its directories count as
@@ -270,7 +327,7 @@ impl Index {
         let source = self.files.iter().find(|source| *source.path == **file);
         match source.map(|source| source.parse.line_number(*line).to_owned()) {
             Some(text) => diagnostic.with_excerpt(text),
-            None => diagnostic,
+            None => self.guests.iter().fold(diagnostic, |message, guest| guest.with_line(message)),
         }
     }
 
@@ -351,10 +408,7 @@ impl Index {
                 let message = format!("`{name}` is defined in several files");
                 let mut error = source.error("ambiguous-name", path.span, message, "used here");
                 for file in several {
-                    let file = &self.files[*file];
-                    let span =
-                        file.ast.definition.as_ref().map_or(file.ast.span, |d| d.name().span);
-                    error = error.at(&file.parse.origin(span), "defined here");
+                    error = error.at(&self.files[*file].defined_at(), "defined here");
                 }
                 Err(error.help("rename one of them, or remove one of the roots"))
             }
