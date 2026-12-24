@@ -62,10 +62,22 @@ fn closing(text: &[char], start: usize, open: char, close: char) -> usize {
     text.len()
 }
 
-/// Divides a statement into tokens. Brackets that are never closed reach to the
-/// end; the expression in them will say so.
+/// Divides a statement into tokens. Brackets and quotes that are never closed
+/// reach to the end; see [`check_closed`].
 pub(crate) fn tokenize(statement: &Statement) -> Vec<Token> {
     tokens(&statement.text, 0)
+}
+
+/// Refuses brackets and quotes that are never closed.
+pub(crate) fn check_closed(statement: &Statement, tokens: &[Token]) -> Result<(), Diagnostic> {
+    let Some(last) = tokens.last() else { return Ok(()) };
+    let begins = matches!(last.kind, Kind::Expression | Kind::Quoted);
+    if !begins || last.end < statement.text.len() {
+        return Ok(());
+    }
+    let text = "this bracket or quote is never closed";
+    let place = statement.place(last.start - 1);
+    Err(Diagnostic::error("unclosed-bracket", text).at(&place, "opened here"))
 }
 
 /// The tokens of a text from a position on.

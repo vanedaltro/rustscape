@@ -459,6 +459,8 @@ impl<'t> Translator<'t> {
     fn groups(&mut self, env: &Env, decisions: &mut Vec<(Tree, Decision)>) -> Parsed<Vec<Group>> {
         let scope = env.scope();
         let mut groups: Vec<Group> = Vec::new();
+        let inductors = scope.elements.iter().filter(|own| own.letter() == 'l');
+        let inductors: BTreeSet<&str> = inductors.map(|own| own.name.as_str()).collect();
         for element in scope.elements.iter().filter(|element| element.letter() == 'k') {
             let mut cursor = element.cursor();
             let mut names: Vec<String> = Vec::new();
@@ -467,7 +469,7 @@ impl<'t> Translator<'t> {
                 let Some(token) = cursor.peek().filter(|token| token.text.starts_with('l')) else {
                     break;
                 };
-                let known = scope.elements.iter().any(|own| own.name == token.text);
+                let known = inductors.contains(token.text.as_str());
                 if !known || names.contains(&token.text) {
                     let text = "expected the name of another inductor here";
                     return Err(
@@ -617,6 +619,10 @@ fn join<'g>(groups: &'g mut Vec<Group>, names: &[String], origin: &Origin) -> &'
     let (old, rest): (Vec<Group>, Vec<Group>) = groups.drain(..).partition(touched);
     *groups = rest;
     for group in old {
+        if joined.members.is_empty() {
+            (joined.members, joined.factors) = (group.members, group.factors);
+            continue;
+        }
         let shift = joined.members.len();
         joined.members.extend(group.members);
         let moved = group.factors.into_iter();

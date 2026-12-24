@@ -12,6 +12,8 @@
 
 A path is a model file or a directory. A directory is the root of the names in it: with `rustscape run models pumps.gear`, the model is in `models/pumps/gear.scape`. Definitions elsewhere are found with `--library DIRECTORY`.
 
+`rustscape run` also takes a [SPICE netlist](spice.md): a file that ends in `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice` or `.cki`. It runs the analysis of the netlist, or the one that `--analysis` names, by its kind (`op`, `dc`, `ac`, `tran`) or its number. `--dialect` says which program it was written for, `--set load=4k7` changes a parameter of `.param` or the temperature `temp`, and `--library` allows including files from a directory. The other commands do not read netlists.
+
 The command never uses the network. Programs can do the same with the same options from [several languages](bindings.md).
 
 ## Exit codes
@@ -36,6 +38,8 @@ With code 2, the reason is on standard error.
 | `fmt` | The files that were changed, or would be with `--check` | Errors |
 
 If a run fails, the results up to that moment are written. It is no error if the reader of standard output stops early, as with `| head`.
+
+The results of a netlist have one row for `.op`, one for each value for `.dc`, and one for each frequency for `.ac`. These three can be written only as CSV.
 
 In CSV, the first line has the names of the variables with their units, as in `time [s],motor.i [A]`. Times are in seconds. Numbers have all their digits. Without `--interval`, there is a row for each step of the solver, and at an event one just before and one just after it.
 

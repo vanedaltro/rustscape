@@ -8,7 +8,7 @@ use rustscape_ir::{Diagnostic, Origin};
 use crate::Dialect;
 use crate::expression::{Node, Tree, parse};
 use crate::text::Statement;
-use crate::token::{Cursor, Kind, Token, tokenize, tokens};
+use crate::token::{Cursor, Kind, Token, check_closed, tokenize, tokens};
 
 /// How deeply definitions of subcircuits can be nested.
 const NESTED: usize = 20;
@@ -271,7 +271,9 @@ pub(crate) fn assignments(
         let name = cursor.take().map_or_else(String::new, |token| token.text.clone());
         cursor.next += 1;
         if name != "tc" {
-            let value = raw(cursor, dialect)?;
+            // Before a flag, a value ends with its word.
+            let value =
+                if flags.is_empty() { raw(cursor, dialect)? } else { value(cursor, dialect)? };
             list.push(Assignment { name, value, origin });
             continue;
         }
@@ -372,6 +374,7 @@ impl Parser {
             }
             return Ok(());
         }
+        check_closed(&statement, &tokens)?;
         if !first.starts_with('.') {
             return self.element(statement, tokens);
         }

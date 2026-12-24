@@ -148,6 +148,9 @@ pub struct Netlist {
     settings: Settings,
 }
 
+/// How many errors and how many warnings are shown.
+const MESSAGES: usize = 100;
+
 /// The parameters that hold the temperature of the circuit and that of models.
 const TEMPERATURES: [&str; 2] = ["temper", "tnom"];
 
@@ -211,8 +214,7 @@ impl Netlist {
             netlist.commands(&mut messages);
         }
         netlist.temperatures(&options.parameters);
-        let messages: Vec<Diagnostic> =
-            messages.into_iter().map(|own| netlist.explain(own)).collect();
+        let messages = netlist.report(messages);
         if failed(&messages) {
             return Err(messages);
         }
@@ -317,6 +319,26 @@ impl Netlist {
         self.texts.explain(message)
     }
 
+    /// Messages with their lines. Of very many, only some are kept.
+    fn report(&self, list: Vec<Diagnostic>) -> Vec<Diagnostic> {
+        let mut counts = [0; 2];
+        let mut kept = Vec::new();
+        for own in list {
+            let count = &mut counts[usize::from(own.severity != Severity::Error)];
+            *count += 1;
+            if *count <= MESSAGES {
+                kept.push(self.explain(own));
+            }
+        }
+        for (count, what) in counts.into_iter().zip(["errors", "warnings"]) {
+            if count > MESSAGES {
+                let text = format!("only {MESSAGES} of {count} {what} are shown");
+                kept.push(Diagnostic::note("more-messages", text));
+            }
+        }
+        kept
+    }
+
     /// Makes the circuit as a component, for one analysis.
     ///
     /// The analysis decides which value of a source counts: `.tran` uses its
@@ -357,9 +379,7 @@ impl Netlist {
         analysis: &Analysis,
         hold: bool,
     ) -> Result<Circuit, Vec<Diagnostic>> {
-        let explained = |list: Vec<Diagnostic>| -> Vec<Diagnostic> {
-            list.into_iter().map(|own| self.explain(own)).collect()
-        };
+        let explained = |list: Vec<Diagnostic>| self.report(list);
         let mode = match analysis {
             Analysis::Transient { step, stop, .. } => Mode::Run { step: *step, stop: *stop },
             Analysis::Frequency { .. } => Mode::Signals,
@@ -370,7 +390,8 @@ impl Netlist {
         let mut names = Vec::new();
         if let Analysis::Sweep(sweeps) = analysis {
             for sweep in sweeps {
-                let name = quantity(&mut deck, sweep, &mut swept).map_err(|e| vec![e])?;
+                let name = quantity(&mut deck, sweep, &mut swept);
+                let name = name.map_err(|error| explained(vec![error]))?;
                 names.push(name);
             }
         }
@@ -441,7 +462,7 @@ impl Netlist {
         let mut translator = Translator::new(&self.deck, library, electrical, wanted, &effort);
         let result = translator.alone(*scope);
         let messages = translator.messages;
-        result.ok_or_else(|| messages.into_iter().map(|own| self.explain(own)).collect())
+        result.ok_or_else(|| self.report(messages))
     }
 }
 

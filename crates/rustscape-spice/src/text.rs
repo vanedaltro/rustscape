@@ -13,7 +13,7 @@ use std::sync::Arc;
 use rustscape_ir::{Diagnostic, Origin};
 
 use crate::Dialect;
-use crate::token::{Kind, Token, tokenize};
+use crate::token::{Kind, Token, check_closed, tokenize};
 
 /// How many bytes all files may have together, each as often as it is read.
 const BYTES: usize = 16 << 20;
@@ -347,7 +347,9 @@ impl<'a> Reader<'a> {
             ".include" | ".inc" | ".incl" => {
                 let tokens = tokenize(&statement);
                 let place = statement.place(0);
-                if let [_, name] = tokens.as_slice() {
+                if let Err(error) = check_closed(&statement, &tokens) {
+                    self.errors.push(error);
+                } else if let [_, name] = tokens.as_slice() {
                     self.include(&name.original(&statement), None, &place, job);
                 } else {
                     let error = Diagnostic::error("argument-count", "`.include` needs one file");

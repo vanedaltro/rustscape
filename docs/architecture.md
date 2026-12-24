@@ -35,7 +35,8 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-realtime` | Steps with a fixed cost as plain data, splitting into parts, recommended settings | ir, compile, solve |
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |
 | `rustscape-media`, `rustscape-multibody` | Fluid properties, 3-D mechanics | ir |
-| `rustscape-spice`, `rustscape-osdi`, `rustscape-fmi` | Exchange formats | ir, solve |
+| `rustscape-spice` | [SPICE netlists](spice.md) as components; `session` runs them | ir |
+| `rustscape-osdi`, `rustscape-fmi` | Exchange formats | ir, solve |
 | `rustscape` | Public facade; `session` is the interface with few types that the command line and all bindings use | all engine crates |
 | `rustscape-conformance` | Reference cases and compatibility report (not published) | facade |
 | `rustscape-reference` | Reference pages and examples of the library (not published) | facade |

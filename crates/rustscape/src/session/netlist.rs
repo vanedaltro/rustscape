@@ -265,7 +265,9 @@ impl Netlist {
             }
         };
         for (name, value) in &circuit.guesses {
-            want(name, *value, Priority::None);
+            // With no priority, a guess would be lost if the compiler replaces
+            // the variable by another one. An operating point ignores it anyway.
+            want(name, *value, Priority::Low);
         }
         if matches!(analysis, Analysis::Transient { given: true, .. }) {
             for (name, value) in &circuit.starts {
@@ -409,6 +411,20 @@ fn chosen(prepared: &Prepared, options: &Options) -> Outcome<Vec<Column>> {
     Ok(results.columns().into_iter().map(made).collect())
 }
 
+/// How many numbers a table may have.
+const NUMBERS: usize = 50_000_000;
+
+/// Refuses a table that would need too much memory. Each row has `width`
+/// numbers.
+fn check_size(rows: usize, width: usize) -> Outcome<()> {
+    if rows.saturating_mul(width) <= NUMBERS {
+        return Ok(());
+    }
+    let text = format!("a table with {rows} rows of {width} numbers is too large");
+    let error = Diagnostic::error("too-large", text);
+    Err(error.help("record fewer variables or use fewer points").into())
+}
+
 /// Operating points for all values. A switch with hysteresis begins each one in
 /// the state that it had in the one before.
 fn sweep(prepared: &Prepared, sweeps: &[spice::Sweep], options: &Options) -> Outcome<Table> {
@@ -429,6 +445,7 @@ fn sweep(prepared: &Prepared, sweeps: &[spice::Sweep], options: &Options) -> Out
     let mut heads: Vec<Column> = heads.collect();
     let inner = sweeps.first().map(spice::Sweep::values).unwrap_or_default();
     let outer = sweeps.get(1).map_or_else(|| vec![0.0], spice::Sweep::values);
+    check_size(inner.len().saturating_mul(outer.len()), heads.len() + found.len())?;
     let mut warnings: Vec<Diagnostic> = Vec::new();
     for second in &outer {
         for first in &inner {
@@ -475,6 +492,8 @@ fn respond(prepared: &Prepared, frequencies: &[f64], options: &Options) -> Outco
         return Err(error.help("write one as in `v1 in 0 dc 0 ac 1`").into());
     }
     let found = chosen(prepared, options)?;
+    // While it is computed, the response to each source is kept separately.
+    check_size(frequencies.len(), 1 + 2 * found.len() * (1 + signals.len()))?;
     let run = at_rest(prepared, options)?;
     let inputs: Vec<&str> = signals.iter().map(|(name, ..)| name.as_str()).collect();
     let outputs: Vec<&str> = found.iter().map(|own| own.name.as_str()).collect();

@@ -3,8 +3,11 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::{close, compiled, simulator, single, text};
-use rustscape_ir::{Expr, Model, Priority, UnaryOp};
+use rustscape_compile::{Options, compile};
+use rustscape_ir::{ComponentBuilder, Expr, Library, Model, Priority, UnaryOp};
 use rustscape_solve::{Sampling, Settings, Simulator, Start};
 
 fn volts(value: f64) -> Expr {
@@ -315,28 +318,33 @@ fn a_saved_speed_is_used_although_the_state_is_a_derivative() {
 /// the tolerance. That must not prevent a start.
 #[test]
 fn small_capacitances_do_not_prevent_a_start() {
-    let mut library = rustscape_ir::Library::new();
-    let mut c = rustscape_ir::ComponentBuilder::new(&library, "divider");
+    let mut library = Library::new();
+    let mut c = ComponentBuilder::new(&library, "divider");
     let low = c.parameter("low", 1.0, "Ohm").unwrap();
-    let v = c.variable("v", "V").unwrap();
-    let i = c.variable("i", "A").unwrap();
-    let below = c.variable("below", "A").unwrap();
-    c.equation(volts(1.0) - &v, Expr::quantity(1.0, "Ohm") * &i).unwrap();
+    let size = c.parameter("size", 1.0, "nF").unwrap();
+    let mut new = |name: &str, unit: &str| c.variable(name, unit).unwrap();
+    let (v, across) = (new("v", "V"), new("across", "V"));
+    let (i, below, through) = (new("i", "A"), new("below", "A"), new("through", "A"));
+    c.equation(&across, volts(1.0) - &v).unwrap();
+    c.equation(&across, Expr::quantity(1.0, "Ohm") * &i).unwrap();
     c.equation(&v, &low * &below).unwrap();
-    c.equation(&i - &below, Expr::quantity(1.0, "pF") * v.der()).unwrap();
+    c.equation(&through, &size * v.der()).unwrap();
+    c.equation(&i, &below + &through).unwrap();
     let c = c.finish().unwrap();
     let id = library.add(c);
     let model = library.flatten(id).unwrap();
-    let options = rustscape_compile::Options {
-        adjustable: vec!["low".to_owned()],
-        ..rustscape_compile::Options::default()
-    };
-    let compiled = std::sync::Arc::new(rustscape_compile::compile(&model, &options).unwrap());
-    let mut run = Simulator::new(compiled, Settings::default()).unwrap();
-    for k in 1..200 {
-        let low = 0.1 * f64::from(k);
-        run.set_parameter("low", low).unwrap();
-        run.start(&Start::Steady).unwrap_or_else(|errors| panic!("{low}: {}", text(&errors)));
-        close(run.value("v").unwrap(), low / (1.0 + low), 1e-9);
+    let adjustable = vec!["low".to_owned(), "size".to_owned()];
+    let options = Options { adjustable, ..Options::default() };
+    let mut run = Simulator::new(Arc::new(compile(&model, &options).unwrap()), Settings::default());
+    let run = run.as_mut().unwrap();
+    for size in [1e-6, 1e-9, 1e-12, 1e-15] {
+        run.set_parameter("size", size).unwrap();
+        for k in 1..200 {
+            let low = 0.1 * f64::from(k);
+            run.set_parameter("low", low).unwrap();
+            run.start(&Start::Steady)
+                .unwrap_or_else(|errors| panic!("{low} Ohm, {size} F: {}", text(&errors)));
+            close(run.value("v").unwrap(), low / (1.0 + low), 1e-9);
+        }
     }
 }
