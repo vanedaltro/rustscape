@@ -77,7 +77,7 @@ Nothing is left out silently. These give an error:
 | Functions of other instances | `unknown-function` | Missing so far |
 | Start potentials for nets of other instances, arrays of events | `misplaced` | Missing so far |
 | A row of an array with several ranges as a value, as in `row = grid[1]` | `wrong-size` | Missing so far |
-| Files: `$fopen`, `$fstrobe` and the like. `$table_model` and `noise_table` read their data | `unsupported` | Not planned |
+| Files: `$fopen`, `$fstrobe` and the like. `$table_model` and `noise_table` read their data. `$sscanf` | `unsupported` | Not planned |
 | `$analog_node_alias`, `$analog_port_alias` | `unsupported` | Not planned |
 | `$monitor` in the statement of an event, `->` outside of events | `unsupported` | Not planned |
 | The flow of a port that shares its net with another port of the instance | `unsupported` | Not planned |

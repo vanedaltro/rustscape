@@ -92,6 +92,10 @@ impl<'a> Lowering<'a> {
                 let message = "nodes cannot be joined while the program runs";
                 Err(self.unsupported(place, message, "connect the nets by ports"))
             }
+            F::Sscanf => {
+                let message = "texts cannot be taken apart";
+                Err(self.unsupported(place, message, "use parameters for the values"))
+            }
             _ => {
                 let help = "models cannot use files; `$table_model` reads tables";
                 Err(self.unsupported(place, "files are not supported", help))

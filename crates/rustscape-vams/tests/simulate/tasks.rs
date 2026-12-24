@@ -276,12 +276,12 @@ fn paramsets_replace_outputs() {
 #[test]
 fn warnings_do_not_stop_a_model() {
     for (body, code) in [
-        ("x = 2 * $abstime; @(timer(1m)) x = 5;", "lost-assignment"),
-        ("x = $limit(V(a), \"other\", 1);", "unknown-limiter"),
+        ("V(a) <+ 1; x = 2 * $abstime; @(timer(1m)) x = 5;", "lost-assignment"),
+        ("V(a) <+ 1; x = $limit(V(a), \"other\", 1);", "unknown-limiter"),
     ] {
         let model = model(
             &format!(
-                "module top; electrical a; ground a; (* desc = \"\" *) real x;
+                "module top; electrical a; (* desc = \"\" *) real x;
                    analog begin {body} end endmodule"
             ),
             &[],
@@ -290,4 +290,107 @@ fn warnings_do_not_stop_a_model() {
         assert_eq!(codes, [code]);
         ready(&model);
     }
+}
+
+/// The mean and variance of many numbers of each kind. The bounds are five
+/// standard deviations of such an estimate, those of the variance more.
+#[test]
+fn random_numbers_follow_their_laws() {
+    const COUNT: u32 = 4000;
+    let huge = 2.0_f64.powi(64) / 12.0;
+    for (call, mean, variance) in [
+        ("$rdist_uniform(seed, 2, 5)", 3.5, 0.75),
+        ("$rdist_normal(seed, 1, 2)", 1.0, 4.0),
+        ("$rdist_exponential(seed, 3)", 3.0, 9.0),
+        ("$rdist_poisson(seed, 4)", 4.0, 4.0),
+        ("$rdist_chi_square(seed, 5)", 5.0, 10.0),
+        ("$rdist_t(seed, 8)", 0.0, 8.0 / 6.0),
+        ("$rdist_erlang(seed, 3, 6)", 6.0, 12.0),
+        // Rounding to whole numbers adds 1/12 to the variance.
+        ("$dist_uniform(seed, 1, 6)", 3.5, 35.0 / 12.0),
+        ("$dist_normal(seed, 10, 5)", 10.0, 25.0 + 1.0 / 12.0),
+        ("$dist_exponential(seed, 40)", 40.0, 1600.0),
+        ("$dist_poisson(seed, 4)", 4.0, 4.0),
+        ("$dist_chi_square(seed, 20)", 20.0, 40.0),
+        ("$dist_t(seed, 8)", 0.0, 8.0 / 6.0 + 1.0 / 12.0),
+        ("$dist_erlang(seed, 3, 60)", 60.0, 1200.0),
+        ("$random(seed)", -0.5, huge),
+        ("$random", -0.5, huge),
+        ("$arandom(seed)", -0.5, huge),
+    ] {
+        let mut run = started(&format!(
+            "module top; integer seed = 11; real x; (* desc = \"\" *) real sum, squares;
+               analog @(timer(1u, 1u)) begin
+                 x = {call}; sum = sum + x; squares = squares + x * x;
+               end endmodule"
+        ));
+        run.advance((f64::from(COUNT) + 0.5) * 1e-6).unwrap();
+        let [sum, squares] = ["sum", "squares"].map(|name| run.value(name).unwrap());
+        let count = f64::from(COUNT);
+        let found = sum / count;
+        let spread = squares / count - found * found;
+        let within = 5.0 * (variance / count).sqrt();
+        assert!((found - mean).abs() < within, "{call}: mean {found}, not {mean}");
+        assert!(
+            (spread / variance - 1.0).abs() < 0.25,
+            "{call}: variance {spread}, not {variance}"
+        );
+    }
+}
+
+#[test]
+fn levels_and_the_other_tasks_for_output() {
+    let mut run = started(
+        "module part(p); inout p; electrical p; parameter real gain = 3; endmodule
+         module top; electrical a; ground a; string s; integer n; part x1(a);
+           analog @(timer(1m)) begin
+             n = -5;
+             $debug(\"debug\"); $info(\"info %0d\", n); $error(\"error\");
+             $swrite(s, \"n=\", n); $display(s);
+             $sformat(s, \"%o %c\", 8, 65); $display(\"%s\", s);
+             $display(\"%s in %s\", $simparam$str(\"module\"), $simparam$str(\"path\"));
+             $display(\"%g %g\", $simprobe(\"x1\", \"gain\"), $simprobe(\"x1\", \"loss\", 7));
+           end endmodule",
+    );
+    run.advance(2e-3).unwrap();
+    let expected = ["debug\n", "info -5", "error", "n=-5\n", "10 A\n", "top in top\n", "3 7\n"];
+    assert_eq!(texts(&run), expected);
+    let levels: Vec<Level> = run.messages()[1..3].iter().map(|message| message.level).collect();
+    assert_eq!(levels, [Level::Info, Level::Error]);
+}
+
+#[test]
+fn functions_for_numbers() {
+    let run = started(
+        "module top; (* desc = \"\" *) integer n[0:5]; (* desc = \"\" *) real x[0:5]; real one;
+           analog begin
+             one = 1 + $abstime * 0;
+             n[0] = $clog2(1000 * one); n[1] = $clog2(1024 * one); n[2] = $rtoi(-2.9 * one);
+             n[3] = $test$plusargs(\"x\"); n[4] = -2.5 * one; n[5] = $clog2(one);
+             x[0] = $itor(n[2]); x[1] = hypot(3 * one, 4); x[2] = expm1(1e-12 * one);
+             x[3] = ln1p(1e-12 * one); x[4] = atan2(one, -one); x[5] = pow(2 * one, 10);
+           end endmodule",
+    );
+    for (k, expected) in [10.0, 10.0, -2.0, 0.0, -3.0, 0.0].into_iter().enumerate() {
+        close(&run, &format!("n[{k}]"), expected, 0.0);
+    }
+    let pi = std::f64::consts::PI;
+    for (k, expected) in [-2.0, 5.0, 1e-12, 1e-12, 0.75 * pi, 1024.0].into_iter().enumerate() {
+        close(&run, &format!("x[{k}]"), expected, 1e-15 * f64::max(expected, 1.0) + 1e-24);
+    }
+}
+
+#[test]
+fn a_pause_returns_and_the_run_goes_on() {
+    let mut run = started(
+        "module top; (* desc = \"\" *) integer n;
+           analog begin
+             @(timer(1m, 1m)) n = n + 1;
+             @(timer(1.5m)) begin $discontinuity(0); $stop; end
+           end endmodule",
+    );
+    run.advance(4e-3).unwrap();
+    assert!((run.time() - 1.5e-3).abs() < 1e-12, "{}", run.time());
+    run.advance(3.5e-3).unwrap();
+    close(&run, "n", 3.0, 0.0);
 }

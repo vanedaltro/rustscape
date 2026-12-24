@@ -279,7 +279,12 @@ impl<'t> Unit<'_, 't> {
             Kind::Wait => "`wait`",
             Kind::AfterDelay => "a delay before a statement",
             Kind::Force => "`assign`, `deassign`, `force` or `release` in a procedure",
-            _ => return Err(Reported),
+            // The parser has a message about it.
+            Kind::Error => return Err(Reported),
+            _ => {
+                let message = "this can only be declared in the module";
+                return Err(self.error(place, "misplaced", message));
+            }
         };
         Err(self.session.digital(place, digital))
     }

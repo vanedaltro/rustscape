@@ -6,7 +6,9 @@ pub mod generate;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
+use rustscape_compile::Options;
 use rustscape_ir::{Diagnostic, Origin, Severity};
+use rustscape_solve::{Settings, Simulator, Start};
 use rustscape_vams::Project;
 use rustscape_vams::model::Value;
 
@@ -68,7 +70,13 @@ pub fn check(text: &str) {
         match program.model(top, &[], &rustscape_vams::Conditions::default()) {
             Ok(model) => {
                 // Whether it can be solved is another question.
-                let _ = rustscape_compile::compile(&model, &rustscape_compile::Options::default());
+                let compiled = rustscape_compile::compile(&model, &Options::default());
+                if let Ok(compiled) = compiled
+                    && let Ok(mut run) = Simulator::new(compiled.into(), Settings::default())
+                    && run.start(&Start::Steady).is_ok()
+                {
+                    let _ = run.step(1e-6);
+                }
             }
             Err(errors) => assert!(complete(&errors) > 0, "an error without a reason"),
         }

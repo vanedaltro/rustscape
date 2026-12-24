@@ -17,6 +17,13 @@ module expressions(p);
         real a;
         loops = loops(a); //~ recursive-function
     endfunction
+    analog function real declares;
+        input a;
+        genvar g; //~ misplaced
+        real a;
+        event happens; //~ misplaced
+        declares = a;
+    endfunction
     analog function real no_type;
         input a; //~ type-mismatch
         no_type = a;

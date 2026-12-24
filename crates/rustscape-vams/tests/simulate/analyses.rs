@@ -3,7 +3,7 @@
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
-use rustscape_analysis::{Analysis, Experiment, noise, small_signal_point, stimulated};
+use rustscape_analysis::{Analysis, Complex, Experiment, noise, small_signal_point, stimulated};
 use rustscape_compile::{Options, compile};
 use rustscape_solve::Simulator;
 
@@ -115,4 +115,52 @@ fn programs_know_the_analysis() {
     let run = point(text, Analysis::Noise);
     let first = run.value("a.V").unwrap();
     assert!([25.0, 125.0].contains(&first), "{first}");
+}
+
+type Law<'a> = Box<dyn Fn(f64) -> Complex + 'a>;
+
+/// Each operator with a memory between a source and an output, against its
+/// function of the frequency.
+#[test]
+fn operators_have_their_frequency_response() {
+    let one = Complex { re: 1.0, im: 0.0 };
+    let turn = |angle: f64| Complex { re: angle.cos(), im: angle.sin() };
+    let j = |w: f64| Complex { re: 0.0, im: w };
+    let real = |x: f64| Complex { re: x, im: 0.0 };
+    let laws: [(&str, Law<'_>); 9] = [
+        ("1m * ddt(V(a))", Box::new(|w| j(1e-3 * w))),
+        ("absdelay(V(a), 0.1m)", Box::new(|w| turn(-1e-4 * w))),
+        ("laplace_nd(V(a), '{1, 1m}, '{1, 2m, 1u})", {
+            Box::new(|w| (one + j(1e-3 * w)) / (one + j(2e-3 * w) - real(1e-6 * w * w)))
+        }),
+        ("laplace_zp(V(a), '{-500, 0}, '{-1000, 2000, -1000, -2000})", {
+            // Each factor is 1 - s / root.
+            Box::new(|w| {
+                let root = |re, im| one - j(w) / Complex { re, im };
+                root(-500.0, 0.0) / (root(-1000.0, 2000.0) * root(-1000.0, -2000.0))
+            })
+        }),
+        ("laplace_np(V(a), '{3}, '{-1k, 0})", Box::new(|w| real(3.0) / (one + j(1e-3 * w)))),
+        ("zi_nd(V(a), '{0.5}, '{1, -0.5}, 0.1m)", {
+            Box::new(|w| real(0.5) / (one - real(0.5) * turn(-1e-4 * w)))
+        }),
+        ("zi_zd(V(a), '{0.2, 0}, '{2}, 0.1m)", {
+            Box::new(|w| (one - real(0.2) * turn(-1e-4 * w)) / real(2.0))
+        }),
+        ("slew(V(a), 1, -1)", Box::new(|_| one)),
+        ("limexp(V(a))", Box::new(|_| one)),
+    ];
+    for (operator, law) in &laws {
+        let text = format!(
+            "module top; electrical a, y, gnd; ground gnd;
+               analog begin V(a, gnd) <+ ac_stim(); V(y, gnd) <+ {operator}; end endmodule"
+        );
+        let run = point(&text, Analysis::Frequency);
+        for frequency in [10.0, 300.0, 4000.0] {
+            let found = stimulated(&run, "ac", &["y.V"], &[frequency]).unwrap()[0][0];
+            let expected = law(TAU * frequency);
+            let away = (found - expected).abs();
+            assert!(away < 1e-9 * expected.abs(), "{operator}: {found:?}, not {expected:?}");
+        }
+    }
 }

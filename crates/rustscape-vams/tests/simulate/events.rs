@@ -137,3 +137,16 @@ fn bound_step_limits_steps() {
     let first = steps.iter().find(|(t, _)| *t >= 2e-3 - 1e-12).unwrap();
     assert!(first.1 <= 0.01e-3 * (1.0 + 1e-9), "{first:?}");
 }
+
+#[test]
+fn either_of_two_events() {
+    let mut run = started(
+        "module top; (* desc = \"\" *) integer n; real x;
+           analog begin
+             x = sin(6.283185307179586 * 1k * $abstime);
+             @(cross(x - 0.5, +1) or timer(0.5m, 1m)) n = n + 1;
+           end endmodule",
+    );
+    run.advance(3e-3).unwrap();
+    close(&run, "n", 6.0, 0.0);
+}
