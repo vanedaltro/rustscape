@@ -327,3 +327,70 @@ fn units_take_part_in_studies() {
     let poles = linear.poles().unwrap();
     assert!(poles.len() == 1 && (poles[0].0 + 1.0).abs() < 1e-6, "{poles:?}");
 }
+
+const CONTROLLER: &str = "component controller
+  inputs
+    wanted = 1;
+    level = 0;
+  end
+  outputs
+    drive = 0;
+  end
+  variables
+    sum = {value = 0, priority = priority.high};
+  end
+  equations
+    der(sum) == (wanted - level)*{1, '1/s'};
+    drive == 2*(wanted - level) + sum;
+  end
+end";
+
+const PLANT: &str = "component tank
+  inputs
+    flow = 0;
+  end
+  outputs
+    level = {value = 0, priority = priority.high};
+  end
+  equations
+    der(level) == flow*{1, '1/s'};
+  end
+end";
+
+const LOOP: &str = "component plant
+  components
+    controller = regulator;
+    store = tank;
+  end
+  connections
+    connect(controller.drive, store.flow);
+    connect(store.level, controller.level);
+  end
+end";
+
+#[test]
+fn a_controller_and_a_plant_run_together() {
+    let file = export("controller", CONTROLLER, &[]);
+    // The level follows 1 with (2 s + 1)/(s + 1)^2, so it is
+    // 1 - e^-t + t e^-t. An exchange every h causes an error near h.
+    let level = |time: f64| 1.0 + (time - 1.0) * (-time).exp();
+    for (kind, step, tolerance) in [
+        (UnitKind::ModelExchange, 1.0, 1e-6),
+        (UnitKind::CoSimulation, 1.0 / 128.0, 1e-2),
+        (UnitKind::CoSimulation, 1.0 / 1024.0, 1.25e-3),
+    ] {
+        let mut project = Project::from_text("tank.scape", PLANT);
+        project.add_text("plant.scape", LOOP);
+        let own = UnitOptions { kind: Some(kind), step: Some(step), ..UnitOptions::default() };
+        project.add_unit(&file.0, Some("regulator"), own).unwrap();
+        let compiled =
+            project.model(Some("plant"), &[]).unwrap().compile(&CompileOptions::default()).unwrap();
+        let mut run = compiled.simulate(&options()).unwrap();
+        for time in [0.5, 1.0, 3.0] {
+            run.advance_to(time).unwrap();
+            let found = run.value("store.level", None).unwrap();
+            let wrong = (found - level(time)).abs();
+            assert!(wrong < tolerance, "{found} for {} at {time} s", level(time));
+        }
+    }
+}

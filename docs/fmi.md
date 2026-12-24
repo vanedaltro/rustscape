@@ -83,7 +83,7 @@ A unit is a component like any other. Its name is that of the file, or one that 
 
 ```sh
 rustscape unit engine.fmu                      # what it offers; nothing in it is run
-rustscape run car.scape --unit engine.fmu      # `car.scape` contains a part `engine`
+rustscape run car.scape --unit engine.fmu      # `car.scape` uses the component `engine`
 rustscape run car.scape --unit engine=v2.fmu   # the same with another file
 rustscape run engine.fmu --stop 5              # the unit alone
 ```
@@ -91,12 +91,12 @@ rustscape run engine.fmu --stop 5              # the unit alone
 ```text
 component car
   components
-    engine = engine(displacement = {1.6, 'l'});
-    body = body;
+    drive = engine(displacement = {1.6, 'l'});
+    chassis = body;
   end
   connections
-    connect(engine.torque, body.drive);
-    connect(body.speed, engine.speed);
+    connect(drive.torque, chassis.torque);
+    connect(chassis.speed, drive.speed);
   end
 end
 ```
