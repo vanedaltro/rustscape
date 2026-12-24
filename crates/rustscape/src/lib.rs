@@ -108,4 +108,5 @@ pub use rustscape_lang as language;
 pub use rustscape_realtime as realtime;
 pub use rustscape_results as results;
 pub use rustscape_solve as solver;
+pub use rustscape_spice as spice;
 pub use rustscape_units as units;

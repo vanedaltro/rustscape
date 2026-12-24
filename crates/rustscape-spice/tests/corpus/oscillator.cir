@@ -1,0 +1,8 @@
+Van der Pol's oscillator as an electrical circuit
+.param mu=1.5
+c1 v 0 1
+l1 v 0 1
+b1 v 0 i={-mu*(v(v) - v(v)^3/3)}
+.ic v(v)=0.5
+.tran 20m 25 0 5m uic
+.end

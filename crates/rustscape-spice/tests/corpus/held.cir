@@ -1,0 +1,9 @@
+A run from voltages that are held at first
+v1 in 0 1
+r1 in a 1k
+c1 a 0 1u
+c2 a b 1u
+r2 b 0 2k
+.ic v(a)=0.2 v(b)=-0.3
+.tran 10u 5m 0 5u
+.end

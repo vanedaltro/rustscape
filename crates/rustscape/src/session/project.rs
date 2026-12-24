@@ -144,7 +144,11 @@ impl Project {
             None => self.only_component()?,
         };
         let given = overrides.iter().map(|(name, value)| ((*name).into(), (*value).into()));
-        let source = Source { files: Some(Arc::clone(self.shared())), given: given.collect() };
+        let source = Source {
+            files: Some(Arc::clone(self.shared())),
+            given: given.collect(),
+            netlist: None,
+        };
         match self.files().model(&name, overrides) {
             Ok(model) => Ok(Model { model: Arc::new(model), source: Arc::new(source) }),
             Err(errors) => Err(source.explain(errors)),
@@ -188,11 +192,22 @@ pub(super) struct Source {
     files: Option<Arc<Files>>,
     /// Names and texts of overrides.
     given: Vec<(String, String)>,
+    netlist: Option<Arc<crate::spice::Netlist>>,
+}
+
+impl From<Arc<crate::spice::Netlist>> for Source {
+    fn from(netlist: Arc<crate::spice::Netlist>) -> Self {
+        Self { netlist: Some(netlist), ..Self::default() }
+    }
 }
 
 impl Source {
     /// Adds the source line to a message, if it is known.
     pub fn with_line(&self, message: Diagnostic) -> Diagnostic {
+        let message = match &self.netlist {
+            Some(netlist) => netlist.explain(message),
+            None => message,
+        };
         let mut message = match &self.files {
             Some(files) => files.with_line(message),
             None => message,
@@ -230,6 +245,10 @@ impl From<crate::Model> for Model {
 }
 
 impl Model {
+    pub(super) fn new(model: crate::Model, source: Source) -> Self {
+        Self { model: Arc::new(model), source: Arc::new(source) }
+    }
+
     /// The name of the component.
     #[must_use]
     pub fn name(&self) -> &str {

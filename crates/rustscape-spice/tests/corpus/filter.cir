@@ -1,0 +1,15 @@
+A band-pass filter with a lossy coil
+* The coil has a winding resistance that depends on the temperature.
+.param rcoil=12 c0=220n
+.temp 60
+vin in 0 dc 0 ac 1 0
+rs in a 600
+l1 a b 10m
+rw b out rwire l=2m w=0.2m
+.model rwire r(rsh={rcoil/10} tc1=3.9m tnom=27)
+c1 out 0 {c0}
+c2 out tail 1u
+rd tail 0 2.2k
+rl out 0 10k
+.ac dec 8 10 100k
+.end

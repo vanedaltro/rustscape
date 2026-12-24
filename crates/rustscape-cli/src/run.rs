@@ -8,13 +8,14 @@ use std::path::PathBuf;
 use rustscape::Diagnostic;
 use rustscape::results::ExportUnits;
 use rustscape::session::{
-    CompileOptions, CompiledModel, Error, Format, Options, Results, Simulation, method, readable,
+    CompileOptions, CompiledModel, Error, Format, Netlist, Options, Results, Simulation, method,
+    readable,
 };
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
 use crate::report::{complain, print};
-use crate::{Outcome, Verdict, check, refuse};
+use crate::{Outcome, Verdict, check, netlist, refuse};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -78,11 +79,26 @@ pub const COMMAND: Command = Command {
             "keep momentum and charge when a change of mode makes states jump",
         ),
         check::LIBRARY,
+        Flag::with(
+            "--analysis",
+            "NAME",
+            "for a SPICE netlist with several: `op`, `dc`, `ac` or `tran`, or its number\n\
+             in the order of the netlist",
+        ),
+        Flag::with(
+            "--dialect",
+            "NAME",
+            "for a SPICE netlist: `ngspice` (default), `ltspice` or `pspice`",
+        ),
     ],
     notes: "\
 PATH is a model file or a directory. A file with one component needs no name; in
 a directory, COMPONENT is the name with its namespace, such as `pumps.gear`.
 Times without a unit are in seconds.
+
+A SPICE netlist (`.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice`, `.cki`) runs its
+own analysis. `--set` then changes a parameter of `.param` or `temp`, as in
+`--set load=4k7`.
 
 Results go to the file or to standard output, messages to standard error. The
 tables of `--energy` and `--summary` go to standard output if the results do not,
@@ -92,6 +108,7 @@ and the exit code is 1.
 examples:
   rustscape run bench.scape --stop \"5 ms\"
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
+  rustscape run filter.cir --analysis ac --record \"v(out)\"
 ",
     work,
 };
@@ -113,6 +130,14 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let overrides = overrides(arguments)?;
     let options = options(arguments)?;
     let target = target(arguments.raw("--output"))?;
+    if Netlist::is_netlist(path) {
+        return netlist::work(arguments, path.as_ref(), overrides, options, target.as_ref());
+    }
+    for name in ["--analysis", "--dialect"] {
+        if arguments.has(name) {
+            return refuse(format!("`{name}` has a meaning only for a SPICE netlist"));
+        }
+    }
     let project = check::project(arguments, &[PathBuf::from(path)])?;
     let name = match component {
         Some(name) => name.into_owned(),
@@ -127,12 +152,22 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let known = model.warnings();
     tell(&known);
     let compiled = model.compile(&CompileOptions::default());
-    let mut run = match compiled.and_then(|compiled| compiled.simulate(&options)) {
-        Ok(run) => run,
-        Err(error) => return Ok(fail(&error)),
-    };
+    match compiled.and_then(|compiled| compiled.simulate(&options)) {
+        Ok(run) => finish(arguments, run, target.as_ref(), &known),
+        Err(error) => Ok(fail(&error)),
+    }
+}
+
+/// Completes a run and writes what was asked for. `known` are warnings that
+/// were shown already.
+pub fn finish(
+    arguments: &Arguments,
+    mut run: Simulation,
+    target: Option<&(PathBuf, Format)>,
+    known: &[Diagnostic],
+) -> Outcome<Verdict> {
     // Before the run, so that a wrong name costs no time.
-    let output = target.as_ref().map(open).transpose()?;
+    let output = target.map(open).transpose()?;
     let ended = run.run();
     tell(run.warnings().iter().filter(|warning| !known.contains(warning)));
     let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
@@ -165,7 +200,7 @@ fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> Vec
     tables
 }
 
-fn tell<'m>(messages: impl IntoIterator<Item = &'m Diagnostic>) {
+pub fn tell<'m>(messages: impl IntoIterator<Item = &'m Diagnostic>) {
     for message in messages {
         complain(&(readable(message) + "\n"));
     }
@@ -252,7 +287,7 @@ fn target(output: Option<&OsStr>) -> Outcome<Target> {
 }
 
 /// Creates the file for the results.
-fn open((path, format): &(PathBuf, Format)) -> Outcome<(File, Format)> {
+pub fn open((path, format): &(PathBuf, Format)) -> Outcome<(File, Format)> {
     match File::create(path) {
         Ok(file) => Ok((file, *format)),
         Err(problem) => refuse(format!("cannot write `{}`: {problem}", path.display())),
@@ -261,7 +296,7 @@ fn open((path, format): &(PathBuf, Format)) -> Outcome<(File, Format)> {
 
 /// Standard output that remembers whether its reader has gone.
 #[derive(Default)]
-struct Screen {
+pub struct Screen {
     closed: bool,
 }
 
@@ -281,7 +316,12 @@ impl Write for Screen {
 
 /// Writes a table to standard output, whose reader may leave early.
 fn show(results: &Results, units: ExportUnits) -> Outcome<()> {
+    on_screen(|screen| results.write(screen, Format::Csv, units))
+}
+
+/// Writes to standard output, whose reader may leave early.
+pub fn on_screen(write: impl FnOnce(&mut Screen) -> Result<(), Error>) -> Outcome<()> {
     let mut screen = Screen::default();
-    let result = results.write(&mut screen, Format::Csv, units);
+    let result = write(&mut screen);
     if screen.closed { Ok(()) } else { Ok(result?) }
 }

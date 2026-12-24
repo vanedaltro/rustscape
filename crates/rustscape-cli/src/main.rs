@@ -8,6 +8,7 @@ mod check;
 mod files;
 mod fmt;
 mod generate;
+mod netlist;
 mod quantity;
 mod realtime;
 mod report;

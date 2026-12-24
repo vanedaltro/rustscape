@@ -1,0 +1,15 @@
+A transformer with three windings
+v1 in 0 sin(0 10 50)
+r1 in a 1
+l1 a 0 0.1
+l2 b 0 0.4
+l3 c d 0.05
+k12 l1 l2 0.95
+k13 l1 l3 0.8
+k23 l2 l3 0.7
+r2 b 0 100
+r3 c d 10
+* The third winding has no other connection to the rest.
+r4 d 0 1k
+.tran 0.1m 60m 0 20u
+.end

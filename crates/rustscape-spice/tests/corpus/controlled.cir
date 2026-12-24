@@ -1,0 +1,23 @@
+Controlled sources of all kinds
+v1 a 0 2
+v2 b 0 3
+ra a 0 1k
+rb b 0 2k
+e1 c 0 a b 2.5
+rc c 0 1k
+g1 0 d (a,b) 1m
+rd d 0 1k
+f1 0 e v1 5
+re e 0 100
+h1 f 0 v2 2k
+rf f 0 1k
+e2 g 0 poly(2) (a,0) (b,0) 0.1 0.2 0.3 0.4 0.5 0.6
+rg g 0 1k
+f2 0 h poly(1) v1 1m 2 300
+rh h 0 1k
+e3 i 0 value={v(a)*v(b) - 1k*i(v1)}
+ri i 0 1k
+g2 0 j cur='1m*v(a)^2'
+rj j 0 1k
+.dc v1 -2 2 0.25
+.end

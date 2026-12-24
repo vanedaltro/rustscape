@@ -1,0 +1,14 @@
+A bridge that measures temperature
+.param r0=1k
+.options tnom=25
+vs top 0 5
+r1 top left {r0}
+r2 left 0 {r0} tc1=3.85m tc2=-0.6u
+r3 top right {r0}
+r4 right 0 {r0*1.05}
+eout out 0 left right 10
+rout out 0 1k
+b1 t 0 v=temper/100
+rt t 0 1k
+.dc temp -40 125 15
+.end

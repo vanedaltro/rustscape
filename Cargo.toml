@@ -27,6 +27,7 @@ rustscape-jit = { version = "0.0.0", path = "crates/rustscape-jit" }
 rustscape-lang = { version = "0.0.0", path = "crates/rustscape-lang" }
 rustscape-realtime = { version = "0.0.0", path = "crates/rustscape-realtime" }
 rustscape-results = { version = "0.0.0", path = "crates/rustscape-results", default-features = false }
+rustscape-spice = { version = "0.0.0", path = "crates/rustscape-spice" }
 rustscape-solve = { version = "0.0.0", path = "crates/rustscape-solve" }
 rustscape-units = { version = "0.0.0", path = "crates/rustscape-units" }
 serde = { version = "1.0", features = ["derive", "rc"] }

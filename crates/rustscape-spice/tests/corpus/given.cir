@@ -1,0 +1,11 @@
+A run from given states
+v1 in 0 1
+r1 in a 1k
+c1 a 0 1u ic=0.5
+c2 a b 1u
+r2 b 0 2k
+l1 a d 10m ic=1m
+r3 d 0 1k
+.ic v(a)=0.5 v(b)=0.1
+.tran 10u 5m 0 5u uic
+.end

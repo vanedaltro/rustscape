@@ -1,0 +1,15 @@
+* What LTspice writes differently
+.param half=0.5
+V1 in 0 10
+R1 in out 4k7
+R2 out 0 {limit(half*10k, 1k, 4k)}
+B1 t 0 V=table(V(out), 0, 0, 2, 4, 6, 5) + if(V(in) > 5 ^ V(out) > 100, 1, 0)
+R3 t 0 1k
+V2 p 0 PULSE(0 1 0 1u 1u 0.2m 0.5m)
+R4 p q 1k
+C1 q 0 100n IC=0
+B2 w 0 V=temp/10
+R5 w 0 1k
+.tran 1m
+.backanno
+.end

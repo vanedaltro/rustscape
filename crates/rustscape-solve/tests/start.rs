@@ -309,3 +309,34 @@ fn a_saved_speed_is_used_although_the_state_is_a_derivative() {
     close(other.value("v").unwrap(), speed, 1e-9);
     close(other.value("x").unwrap(), run.value("x").unwrap(), 1e-9);
 }
+
+/// The slope of the voltage at a small capacitance is known only as well as the
+/// current through it divided by the capacitance, which can be far worse than
+/// the tolerance. That must not prevent a start.
+#[test]
+fn small_capacitances_do_not_prevent_a_start() {
+    let mut library = rustscape_ir::Library::new();
+    let mut c = rustscape_ir::ComponentBuilder::new(&library, "divider");
+    let low = c.parameter("low", 1.0, "Ohm").unwrap();
+    let v = c.variable("v", "V").unwrap();
+    let i = c.variable("i", "A").unwrap();
+    let below = c.variable("below", "A").unwrap();
+    c.equation(volts(1.0) - &v, Expr::quantity(1.0, "Ohm") * &i).unwrap();
+    c.equation(&v, &low * &below).unwrap();
+    c.equation(&i - &below, Expr::quantity(1.0, "pF") * v.der()).unwrap();
+    let c = c.finish().unwrap();
+    let id = library.add(c);
+    let model = library.flatten(id).unwrap();
+    let options = rustscape_compile::Options {
+        adjustable: vec!["low".to_owned()],
+        ..rustscape_compile::Options::default()
+    };
+    let compiled = std::sync::Arc::new(rustscape_compile::compile(&model, &options).unwrap());
+    let mut run = Simulator::new(compiled, Settings::default()).unwrap();
+    for k in 1..200 {
+        let low = 0.1 * f64::from(k);
+        run.set_parameter("low", low).unwrap();
+        run.start(&Start::Steady).unwrap_or_else(|errors| panic!("{low}: {}", text(&errors)));
+        close(run.value("v").unwrap(), low / (1.0 + low), 1e-9);
+    }
+}

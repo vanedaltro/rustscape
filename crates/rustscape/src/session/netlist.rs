@@ -1,0 +1,503 @@
+//! Circuits from SPICE netlists.
+
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::path::Path;
+use std::sync::Arc;
+
+use super::project::Source;
+use super::{CompileOptions, CompiledModel, Error, Model, Options, Outcome, Results, Simulation};
+use crate::compiler::InputDerivative;
+use crate::solver::{Simulator, Start};
+use crate::spice::{self, Analysis, Circuit};
+use crate::{Diagnostic, Initial, Library, Priority};
+
+/// A circuit that was read from a SPICE netlist.
+///
+/// Every voltage, current and parameter has a name as in other models: the
+/// voltage of the node `out` is `out.v`, the current through `r1` inside the
+/// subcircuit `x1` is `x1.r1.i`, and its resistance `x1.r1.r`. `docs/spice.md`
+/// says what is read.
+///
+/// ```
+/// use rustscape::session::{Computed, Netlist};
+///
+/// let text = "A filter
+/// v1 in 0 dc 0 ac 1
+/// r1 in out 1k
+/// c1 out 0 1u
+/// .ac dec 10 1 1meg
+/// .end";
+/// let netlist = Netlist::from_text("filter.cir", text, &Default::default())?;
+/// let analysis = &netlist.analyses()[0];
+/// let Computed::Table(table) = netlist.run(analysis, &netlist.options(analysis))? else {
+///     unreachable!("only `.tran` has another kind of result");
+/// };
+/// let (frequencies, real) = (table.column("frequency")?, table.column("out.v.re")?);
+/// for (frequency, real) in frequencies.iter().zip(real) {
+///     let ratio = std::f64::consts::TAU * frequency * 1e-3;
+///     assert!((real - 1.0 / (1.0 + ratio * ratio)).abs() < 1e-9);
+/// }
+/// # Ok::<(), rustscape::session::Error>(())
+/// ```
+#[derive(Debug, Clone)]
+pub struct Netlist {
+    netlist: Arc<spice::Netlist>,
+}
+
+/// The result of an analysis.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum Computed {
+    /// Values without a time: one row for `.op`, one for each value for `.dc` and
+    /// one for each frequency for `.ac`.
+    Table(Table),
+    /// The recorded values of `.tran`.
+    Run(Results),
+}
+
+/// Values with a name.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Column {
+    /// The name of a variable, of a quantity that was swept, or `frequency`. For
+    /// `.ac`, the real part of a variable has the ending `.re` and the imaginary
+    /// part `.im`.
+    pub name: String,
+    /// The unit of the values.
+    pub unit: String,
+    /// One value for each row.
+    pub values: Vec<f64>,
+}
+
+/// The results of an analysis that has no time.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
+pub struct Table {
+    /// The columns, beginning with the quantities that were changed.
+    pub columns: Vec<Column>,
+    /// Problems that did not prevent the analysis.
+    pub warnings: Vec<Diagnostic>,
+}
+
+impl Table {
+    /// The number of rows.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.columns.first().map_or(0, |column| column.values.len())
+    }
+
+    /// Whether there are no rows.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The values of a column.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such column.
+    pub fn column(&self, name: &str) -> Outcome<&[f64]> {
+        let found = self.columns.iter().find(|column| column.name == name);
+        let found = found.ok_or_else(|| {
+            let text = format!("there is no column `{name}`");
+            Diagnostic::error("unknown-name", text)
+        })?;
+        Ok(&found.values)
+    }
+
+    /// Writes the table with comma-separated values, in the form that
+    /// [`Results::write`] has too: the first line has the names and units, and
+    /// numbers have all their digits.
+    ///
+    /// # Errors
+    ///
+    /// Fails if writing fails.
+    pub fn write_csv(&self, writer: impl Write) -> Outcome<()> {
+        let write = || -> std::io::Result<()> {
+            let mut writer = BufWriter::new(writer);
+            for (k, column) in self.columns.iter().enumerate() {
+                let comma = if k == 0 { "" } else { "," };
+                write!(writer, "{comma}{} [{}]", column.name, column.unit)?;
+            }
+            writeln!(writer)?;
+            for row in 0..self.len() {
+                for (k, column) in self.columns.iter().enumerate() {
+                    let comma = if k == 0 { "" } else { "," };
+                    write!(writer, "{comma}{:?}", column.values[row])?;
+                }
+                writeln!(writer)?;
+            }
+            writer.flush()
+        };
+        write().map_err(|problem| {
+            let text = format!("cannot write the results: {problem}");
+            Diagnostic::error("unwritable", text).into()
+        })
+    }
+
+    /// Writes the table to a file, which must end in `.csv`.
+    ///
+    /// # Errors
+    ///
+    /// Fails for another ending or if the file cannot be written.
+    pub fn save(&self, path: impl AsRef<Path>) -> Outcome<()> {
+        let path = path.as_ref();
+        if super::Format::of(path)? != super::Format::Csv {
+            let text = "a table without time can be written only as CSV";
+            return Err(Diagnostic::error("not-supported", text).into());
+        }
+        let file = File::create(path).map_err(|problem| {
+            let text = format!("cannot write `{}`: {problem}", path.display());
+            Diagnostic::error("unwritable", text)
+        })?;
+        self.write_csv(file)
+    }
+}
+
+/// A circuit that is ready to be computed.
+struct Prepared {
+    circuit: Circuit,
+    model: CompiledModel,
+}
+
+impl Netlist {
+    /// Reads a file. It can include files of its directory and of those that the
+    /// options name.
+    ///
+    /// # Errors
+    ///
+    /// Fails with all mistakes that were found.
+    pub fn open(path: impl AsRef<Path>, options: &spice::Options) -> Outcome<Self> {
+        let netlist = spice::Netlist::open(path, options)?;
+        Ok(Self { netlist: Arc::new(netlist) })
+    }
+
+    /// Reads a text. `name` stands for its file in messages.
+    ///
+    /// # Errors
+    ///
+    /// Fails with all mistakes that were found.
+    pub fn from_text(name: &str, text: &str, options: &spice::Options) -> Outcome<Self> {
+        let netlist = spice::Netlist::parse(name, text, options)?;
+        Ok(Self { netlist: Arc::new(netlist) })
+    }
+
+    /// Whether a file has an ending that netlists usually have.
+    #[must_use]
+    pub fn is_netlist(path: impl AsRef<Path>) -> bool {
+        let endings = ["cir", "ckt", "net", "sp", "spi", "spice", "cki"];
+        let ending = path.as_ref().extension();
+        ending.is_some_and(|own| endings.iter().any(|other| own.eq_ignore_ascii_case(other)))
+    }
+
+    /// The netlist for functions of the front end.
+    #[must_use]
+    pub fn inner(&self) -> &spice::Netlist {
+        &self.netlist
+    }
+
+    /// The title.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        self.netlist.title()
+    }
+
+    /// What was ignored or is probably wrong.
+    #[must_use]
+    pub fn warnings(&self) -> Vec<Diagnostic> {
+        self.netlist.warnings().to_vec()
+    }
+
+    /// What the netlist asks to compute, in its order.
+    #[must_use]
+    pub fn analyses(&self) -> &[Analysis] {
+        self.netlist.analyses()
+    }
+
+    /// The options that the netlist asks for with an analysis. They can be
+    /// changed before [`run`](Self::run); `stop` always comes from the analysis.
+    ///
+    /// Everything is recorded except the inputs for the small signals of `.ac`
+    /// and the voltage of node 0.
+    #[must_use]
+    pub fn options(&self, analysis: &Analysis) -> Options {
+        let mut options = Options::default();
+        options.without = vec!["**.ac".to_owned(), "**.gnd.v".to_owned()];
+        options.rtol = self.netlist.settings().relative_tolerance.unwrap_or(options.rtol);
+        if let Analysis::Transient { step, stop, start, max_step, .. } = analysis {
+            options.stop = *stop;
+            options.max_step = Some(max_step.unwrap_or_else(|| step.min((stop - start) / 50.0)));
+        }
+        options
+    }
+
+    /// The circuit as a model, for other uses than the analyses of the netlist.
+    /// `analysis` decides which values of the sources count: their waveforms
+    /// for [`Analysis::Transient`], otherwise their constant values.
+    ///
+    /// # Errors
+    ///
+    /// Fails with all mistakes that were found.
+    pub fn model(&self, analysis: &Analysis) -> Outcome<Model> {
+        self.build(analysis, false).map(|(model, _)| model)
+    }
+
+    fn explain(&self, errors: Vec<Diagnostic>) -> Error {
+        errors.into_iter().map(|own| self.netlist.explain(own)).collect::<Vec<_>>().into()
+    }
+
+    fn build(&self, analysis: &Analysis, held: bool) -> Outcome<(Model, Circuit)> {
+        let mut library = Library::new();
+        let electrical = spice::electrical(&mut library);
+        let circuit = if held {
+            self.netlist.held_circuit(&mut library, electrical, analysis)?
+        } else {
+            self.netlist.circuit(&mut library, electrical, analysis)?
+        };
+        let mut model = library.flatten(circuit.component).map_err(|e| self.explain(e))?;
+        model.warnings.extend(circuit.warnings.iter().cloned());
+        let mut want = |name: &str, value: f64, priority: Priority| {
+            let value = model.graph.constant(value);
+            if let Some(own) = model.variables.iter_mut().find(|own| own.name == name) {
+                own.initial = Some(Initial { value, priority });
+            }
+        };
+        for (name, value) in &circuit.guesses {
+            want(name, *value, Priority::None);
+        }
+        if matches!(analysis, Analysis::Transient { given: true, .. }) {
+            for (name, value) in &circuit.starts {
+                want(name, *value, Priority::High);
+            }
+        }
+        let source = Source::from(Arc::clone(&self.netlist));
+        Ok((Model::new(model, source), circuit))
+    }
+
+    fn prepare(&self, analysis: &Analysis, held: bool) -> Outcome<Prepared> {
+        let (model, circuit) = self.build(analysis, held)?;
+        let mut adjustable = circuit.swept.clone();
+        if matches!(analysis, Analysis::Sweep(_)) {
+            adjustable.extend(circuit.switches.iter().map(|own| format!("{own}.closed")));
+        }
+        adjustable.dedup();
+        // Of a sinusoidal signal, the rate of change is known too.
+        let signals = circuit.signals.iter();
+        let input_derivatives =
+            signals.map(|(name, ..)| (name.clone(), InputDerivative::Supplied)).collect();
+        let model = model.compile(&CompileOptions { adjustable, input_derivatives })?;
+        Ok(Prepared { circuit, model })
+    }
+
+    /// Computes an analysis, one of the netlist or another.
+    ///
+    /// Of the options, `.op`, `.dc` and `.ac` use only the tolerances and the
+    /// selections. In these, `v(out)` and `i(r1)` can also stand for `out.v` and
+    /// `r1.i`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the circuit has mistakes or the analysis finds no result.
+    pub fn run(&self, analysis: &Analysis, options: &Options) -> Outcome<Computed> {
+        if matches!(analysis, Analysis::Transient { .. }) {
+            let mut run = self.simulate(analysis, options)?;
+            run.run()?;
+            return Ok(Computed::Run(run.results()));
+        }
+        let prepared = self.prepare(analysis, false)?;
+        let options = with_names(options, &prepared.circuit);
+        match analysis {
+            Analysis::Sweep(sweeps) => sweep(&prepared, sweeps, &options).map(Computed::Table),
+            Analysis::Frequency { .. } => {
+                let frequencies = analysis.frequencies();
+                respond(&prepared, &frequencies, &options).map(Computed::Table)
+            }
+            _ => {
+                let run = at_rest(&prepared, &options)?;
+                let results = run.results();
+                let mut table = Table { warnings: run.warnings(), ..Table::default() };
+                for (k, own) in results.columns().into_iter().enumerate() {
+                    let values = results.column_at(k)?.to_vec();
+                    table.columns.push(Column { name: own.name, unit: own.si_unit, values });
+                }
+                Ok(Computed::Table(table))
+            }
+        }
+    }
+
+    /// Prepares a run for `.tran`, which [`Simulation::run`] completes. It stands
+    /// where its results begin.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the analysis is another one, the circuit has mistakes, or no
+    /// start is found.
+    pub fn simulate(&self, analysis: &Analysis, options: &Options) -> Outcome<Simulation> {
+        let Analysis::Transient { stop, start, given, .. } = analysis else {
+            let text = format!("`.{}` is not a run over time", analysis.name());
+            return Err(Diagnostic::error("invalid-request", text).into());
+        };
+        let prepared = self.prepare(analysis, false)?;
+        let mut options = with_names(options, &prepared.circuit);
+        options.stop = *stop;
+        let mut run = prepared.model.simulate(&options)?;
+        if *given {
+            run.start()?;
+        } else {
+            let from = self.beginning(analysis, &options)?;
+            run.start_from(&from)?;
+        }
+        if *start > 0.0 {
+            run.advance_to(*start)?;
+            // Results begin again in another run.
+            let point = run.snapshot();
+            run = prepared.model.simulate(&options)?;
+            run.restore(&point)?;
+        }
+        Ok(run)
+    }
+
+    /// Where a run begins that finds its operating point first.
+    fn beginning(&self, analysis: &Analysis, options: &Options) -> Outcome<Start> {
+        if !self.netlist.has_conditions() {
+            return Ok(Start::Steady);
+        }
+        let held = self.prepare(analysis, true)?;
+        let mut options = options.clone();
+        (options.record, options.without) = (vec!["**".to_owned()], Vec::new());
+        let mut point = at_rest(&held, &options)?.inner().operating_point();
+        // The sources that held the voltages are gone now.
+        point.retain(|name, _| !name.starts_with("hold_"));
+        Ok(Start::From(point))
+    }
+}
+
+/// Options whose patterns have the names of the model.
+fn with_names(options: &Options, circuit: &Circuit) -> Options {
+    let mut options = options.clone();
+    for name in options.record.iter_mut().chain(&mut options.without) {
+        *name = native(name, circuit);
+    }
+    options
+}
+
+/// The name of a variable that is written as in SPICE.
+fn native(name: &str, circuit: &Circuit) -> String {
+    let lower = name.to_ascii_lowercase();
+    let inner = |what: &str| lower.strip_prefix(what)?.strip_suffix(')').map(str::trim);
+    if let Some(variable) = inner("v(").and_then(|node| circuit.nodes.get(node)) {
+        return variable.clone();
+    }
+    if let Some(element) = inner("i(").and_then(|own| circuit.elements.get(own)) {
+        return format!("{element}.i");
+    }
+    name.to_owned()
+}
+
+fn at_rest(prepared: &Prepared, options: &Options) -> Outcome<Simulation> {
+    let mut run = prepared.model.simulate(options)?;
+    run.start_from(&Start::Steady)?;
+    Ok(run)
+}
+
+/// The variables that the options choose, with their units.
+fn chosen(prepared: &Prepared, options: &Options) -> Outcome<Vec<Column>> {
+    let results = prepared.model.simulate(options)?.results();
+    let made = |own: super::Channel| Column { name: own.name, unit: own.si_unit, values: vec![] };
+    Ok(results.columns().into_iter().map(made).collect())
+}
+
+/// Operating points for all values. A switch with hysteresis begins each one in
+/// the state that it had in the one before.
+fn sweep(prepared: &Prepared, sweeps: &[spice::Sweep], options: &Options) -> Outcome<Table> {
+    let Prepared { circuit, model } = prepared;
+    let mut found = chosen(prepared, options)?;
+    let failed = |errors: Vec<Diagnostic>| model.source().explain(errors);
+    let mut run = Simulator::new(Arc::clone(model.inner()), options.settings()).map_err(failed)?;
+    let unit = |name: &str| match name.chars().next() {
+        _ if !circuit.elements.contains_key(name) => "1",
+        Some('v') => "V",
+        Some('i') => "A",
+        _ => "Ohm",
+    };
+    let heads = sweeps.iter().map(|own| {
+        let (name, unit) = (own.quantity.clone(), unit(&own.quantity).to_owned());
+        Column { name, unit, values: Vec::new() }
+    });
+    let mut heads: Vec<Column> = heads.collect();
+    let inner = sweeps.first().map(spice::Sweep::values).unwrap_or_default();
+    let outer = sweeps.get(1).map_or_else(|| vec![0.0], spice::Sweep::values);
+    let mut warnings: Vec<Diagnostic> = Vec::new();
+    for second in &outer {
+        for first in &inner {
+            let place = |error: Error| {
+                let names = sweeps.iter().zip([first, second]);
+                let at: Vec<String> =
+                    names.map(|(own, value)| format!("{} = {value}", own.quantity)).collect();
+                let text = format!("this is the operating point at {}", at.join(", "));
+                let mut messages = error.messages().to_vec();
+                messages.push(Diagnostic::note("sweep-value", text));
+                Error::from(messages)
+            };
+            for ((name, value), head) in circuit.swept.iter().zip([first, second]).zip(&mut heads) {
+                run.set_parameter(name, *value).map_err(|error| failed(vec![error]))?;
+                head.values.push(*value);
+            }
+            run.start(&Start::Steady).map_err(|errors| place(failed(errors)))?;
+            for column in &mut found {
+                column.values.push(run.value(&column.name).unwrap_or(f64::NAN));
+            }
+            for own in &circuit.switches {
+                let closed = run.value(&format!("{own}.state")).unwrap_or(0.0);
+                let name = format!("{own}.closed");
+                run.set_parameter(&name, closed).map_err(|error| failed(vec![error]))?;
+            }
+            for own in run.warnings() {
+                if !warnings.contains(own) {
+                    warnings.push(own.clone());
+                }
+            }
+        }
+    }
+    heads.append(&mut found);
+    let warnings = warnings.into_iter().map(|own| model.source().with_line(own)).collect();
+    Ok(Table { columns: heads, warnings })
+}
+
+/// The response of all variables to the signals of all sources together.
+fn respond(prepared: &Prepared, frequencies: &[f64], options: &Options) -> Outcome<Table> {
+    let signals = &prepared.circuit.signals;
+    if signals.is_empty() {
+        let text = "no source has a signal for `.ac`";
+        let error = Diagnostic::error("missing-value", text);
+        return Err(error.help("write one as in `v1 in 0 dc 0 ac 1`").into());
+    }
+    let found = chosen(prepared, options)?;
+    let run = at_rest(prepared, options)?;
+    let inputs: Vec<&str> = signals.iter().map(|(name, ..)| name.as_str()).collect();
+    let outputs: Vec<&str> = found.iter().map(|own| own.name.as_str()).collect();
+    let linear = run.linearise(&inputs, &outputs)?;
+    let response = linear.inner().frequency_response(frequencies);
+    let response = response.map_err(|errors| run.explain(errors))?;
+    let values = frequencies.to_vec();
+    let mut columns = vec![Column { name: "frequency".to_owned(), unit: "Hz".to_owned(), values }];
+    for (output, own) in found.iter().enumerate() {
+        let (mut real, mut imaginary) =
+            (vec![0.0; frequencies.len()], vec![0.0; frequencies.len()]);
+        for (input, (_, size, phase)) in signals.iter().enumerate() {
+            let (sine, cosine) = phase.to_radians().sin_cos();
+            for (k, value) in response.values(output, input).into_iter().enumerate() {
+                real[k] += size * (value.re * cosine - value.im * sine);
+                imaginary[k] += size * (value.re * sine + value.im * cosine);
+            }
+        }
+        for (ending, values) in [("re", real), ("im", imaginary)] {
+            let (name, unit) = (format!("{}.{ending}", own.name), own.unit.clone());
+            columns.push(Column { name, unit, values });
+        }
+    }
+    let warnings = run.warnings().into_iter().chain(linear.warnings().iter().cloned()).collect();
+    Ok(Table { columns, warnings })
+}

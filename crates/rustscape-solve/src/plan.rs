@@ -508,6 +508,30 @@ impl Plan {
         }
     }
 
+    /// Whether each equation is satisfied as well as rounding allows. The error
+    /// of an unknown can still be large then, if it matters little to the
+    /// equations, as the slope of the voltage at a small capacitance.
+    fn is_exact(
+        &self,
+        context: &Context,
+        values: &[f64],
+        coefficient: f64,
+        errors: &[f64],
+    ) -> bool {
+        let slopes = context.run(&self.slopes, values);
+        let mut terms = vec![0.0_f64; errors.len()];
+        for part in &self.parts {
+            let weight = if part.power == 0 { 1.0 } else { coefficient.powi(part.power) };
+            if weight != 0.0 {
+                let (row, column) = self.pattern.place(part.entry);
+                let value = values[self.unknowns[column].index()];
+                terms[row] += (slopes[part.slope] * weight * value).abs();
+            }
+        }
+        let allowed = |term: f64| 8.0 * f64::EPSILON * term;
+        errors.iter().zip(terms).all(|(error, term)| error.abs() <= allowed(term))
+    }
+
     /// Solves for the unknowns by Newton's method. Each state is its offset
     /// plus the coefficient times its derivative. `weights` gives the size of
     /// change that is still acceptable for each unknown.
@@ -521,6 +545,7 @@ impl Plan {
         factors: &mut Factors,
     ) -> Result<(), Diverged> {
         let mut fresh = false;
+        let mut stalled = false;
         if factors.coefficient != Some(coefficient) || factors.uses > 20 {
             self.factor(context, values, coefficient, factors)?;
             fresh = true;
@@ -536,6 +561,9 @@ impl Plan {
                 break;
             }
             if change.iter().all(|error| *error == 0.0) {
+                return Ok(());
+            }
+            if stalled && self.is_exact(context, values, coefficient, &change) {
                 return Ok(());
             }
             factors.solver.solve(&mut change);
@@ -561,6 +589,7 @@ impl Plan {
                 return Ok(());
             }
             before = size;
+            stalled = rate > 0.2;
             if (iteration == 0 && !fresh) || rate > 0.2 {
                 self.factor(context, values, coefficient, factors)?;
                 fresh = true;

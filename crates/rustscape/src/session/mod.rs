@@ -139,6 +139,7 @@ mod analysis;
 mod compiled;
 mod error;
 mod functions;
+mod netlist;
 mod options;
 mod project;
 mod quantity;
@@ -152,6 +153,7 @@ pub use analysis::{
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use error::{Error, Outcome, readable, severity};
 pub use functions::{HostFunction, InputFunction};
+pub use netlist::{Column, Computed, Netlist, Table};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use project::{Model, Project};
 pub use quantity::seconds;
