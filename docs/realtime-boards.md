@@ -45,7 +45,7 @@ Use `single` where the processor calculates only with 32-bit numbers in hardware
 
 ## ESP32 and ESP32-S3
 
-This needs ESP-IDF 5.1 or later in version 5. The project has not been built with ESP-IDF yet.
+This needs ESP-IDF 5.1 or later in version 5. It was built with 5.5.7 for the ESP32. On macOS, keep ESP-IDF and the project out of `/tmp`: that is a link, and the build then fails to find its own files.
 
 ```sh
 cd boards/esp32
