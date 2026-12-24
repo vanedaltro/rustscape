@@ -1,0 +1,133 @@
+name: Lua
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Version to upload to LuaRocks, such as 0.4.0, with a tag v0.4.0. Empty for tests only
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+  LUA_VERSION: 5.4.8
+  LUA_SHA256: 4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae
+  # Version 2.1 has no numbered releases.
+  LUAJIT_COMMIT: b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+
+jobs:
+  # macOS is tested locally with `just lua` and `just lua luajit`.
+  linux:
+    name: linux (${{ matrix.lua }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        lua: [lua5.4, luajit]
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install --yes ${{ matrix.lua }}
+      - run: cargo clippy --package rustscape-lua --all-targets --features ${{ matrix.lua == 'luajit' && 'luajit' || 'lua54' }} --locked -- -D warnings
+      - run: ${{ matrix.lua }} crates/rustscape-lua/build.lua target/lua test
+      - run: ${{ matrix.lua }} crates/rustscape-lua/tests/run.lua
+        env:
+          LUA_CPATH: target/lua/?.so
+      - run: cargo run --locked --package rustscape --example scenario -- target/scenario/rust.txt
+      - run: ${{ matrix.lua }} crates/rustscape-lua/examples/scenario.lua target/scenario/lua.txt
+        env:
+          LUA_CPATH: target/lua/?.so
+      - run: cargo xtask scenario
+
+  windows:
+    name: windows (${{ matrix.lua }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lua: [lua, luajit]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Get the source of Lua
+        if: matrix.lua == 'lua'
+        run: |
+          mkdir -p target/runtime
+          curl --fail --silent --show-error --location --output lua.tar.gz "https://www.lua.org/ftp/lua-$LUA_VERSION.tar.gz"
+          echo "$LUA_SHA256  lua.tar.gz" | sha256sum --check
+          tar --extract --gzip --file lua.tar.gz --directory target/runtime --strip-components 1
+      - name: Get the source of LuaJIT
+        if: matrix.lua == 'luajit'
+        run: |
+          git clone --quiet https://github.com/LuaJIT/LuaJIT target/runtime
+          git -C target/runtime checkout --quiet "$LUAJIT_COMMIT"
+      - name: Build it with the compiler that Rust uses
+        shell: cmd
+        working-directory: target/runtime/src
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          if "${{ matrix.lua }}" == "luajit" (
+            call msvcbuild.bat || exit /b 1
+          ) else (
+            mkdir main
+            move lua.c main\ || exit /b 1
+            del luac.c
+            cl /nologo /O2 /MD /DLUA_BUILD_AS_DLL /LD *.c /Fe:lua54.dll || exit /b 1
+            cl /nologo /O2 /MD /DLUA_BUILD_AS_DLL /I. main\lua.c lua54.lib /Fe:lua.exe || exit /b 1
+          )
+      - run: echo "$(cygpath --windows "$PWD/target/runtime/src")" >> "$GITHUB_PATH"
+      - run: ${{ matrix.lua }} crates/rustscape-lua/build.lua target/lua test
+      - run: ${{ matrix.lua }} crates/rustscape-lua/tests/run.lua
+        env:
+          LUA_CPATH: target/lua/?.dll
+      - run: cargo run --locked --package rustscape --example scenario -- target/scenario/rust.txt
+      - run: ${{ matrix.lua }} crates/rustscape-lua/examples/scenario.lua target/scenario/lua.txt
+        env:
+          LUA_CPATH: target/lua/?.dll
+      - run: cargo xtask scenario
+
+  # A user has none of what the runners bring along.
+  package:
+    name: package in a clean container
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      - run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends ca-certificates curl gcc git libc6-dev lua5.4 luarocks unzip
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: luarocks --lua-version=5.4 lint crates/rustscape-lua/rustscape-dev-1.rockspec
+      - run: luarocks --lua-version=5.4 make crates/rustscape-lua/rustscape-dev-1.rockspec
+      # Without a path, Lua finds only the installed module.
+      - run: rm -rf target && lua5.4 crates/rustscape-lua/tests/run.lua
+
+  # Runs only by hand, with a version.
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish != ''
+    needs: [linux, windows, package]
+    runs-on: ubuntu-24.04
+    environment: luarocks
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install --yes luarocks lua-dkjson
+      - name: Upload the package description
+        run: |
+          luarocks new_version crates/rustscape-lua/rustscape-dev-1.rockspec "$VERSION-1" --tag="v$VERSION" --dir .
+          luarocks upload "rustscape-$VERSION-1.rockspec" --api-key="$KEY" --skip-pack
+        env:
+          VERSION: ${{ inputs.publish }}
+          KEY: ${{ secrets.LUAROCKS_API_KEY }}

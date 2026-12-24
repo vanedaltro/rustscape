@@ -1,0 +1,26 @@
+[package]
+name = "rustscape-lua"
+description = "Lua module of the rustscape simulation engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+# It is distributed as a LuaRocks package.
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# One feature selects the Lua version. Without one the crate is empty, so that
+# the workspace needs no Lua. `build.lua` chooses the feature.
+[features]
+lua54 = ["dep:mlua", "dep:rustscape", "mlua/lua54"]
+luajit = ["dep:mlua", "dep:rustscape", "mlua/luajit"]
+
+[dependencies]
+mlua = { version = "0.12.3", default-features = false, features = ["module"], optional = true }
+rustscape = { workspace = true, features = ["arrow"], optional = true }
+
+[lints]
+workspace = true
