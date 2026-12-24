@@ -168,6 +168,24 @@ impl Reduced {
                     .help("the descriptor form and the frequency response include the delay"),
             ]);
         }
+        let runtime = run.model().runtime();
+        if let Some(sampler) = runtime.samplers.first() {
+            let name = run.model().name(sampler.output);
+            return Err(vec![
+                error(format!("`{name}` is sampled, which has no finite number of states"))
+                    .at(&sampler.origin, "sampled here")
+                    .help("the descriptor form and the frequency response include it"),
+            ]);
+        }
+        let ramp = runtime.ramps.iter().find(|ramp| ramp.proportional);
+        if let Some(ramp) = ramp {
+            let name = run.model().name(ramp.output);
+            return Err(vec![
+                error(format!("`{name}` follows its input at once only for small signals"))
+                    .at(&ramp.origin, "this transition")
+                    .help("the descriptor form and the frequency response include it"),
+            ]);
+        }
         let system = moment.system();
         let roles = Roles::new(system, drives);
         let wanted = |atom: Atom| roles.of(atom).is_some();

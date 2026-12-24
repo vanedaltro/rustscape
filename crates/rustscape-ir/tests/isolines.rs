@@ -1,6 +1,8 @@
 //! Tables on isolines, against values worked out by hand.
 #![allow(clippy::unwrap_used)]
 
+use std::fmt::Write;
+
 use rustscape_ir::{Ending, Line, Origin, Partial, Style, Table};
 use rustscape_units::Registry;
 
@@ -121,7 +123,8 @@ fn derivatives_match_the_curve() {
     for u in [0.0, 0.7, 1.5, 2.0] {
         for k in 0..6 {
             let v = f64::from(k) * 0.5 + 0.1 * u;
-            rows += &format!("{u} {v} {}\n", (u * v).sin() + 0.1 * u * f64::from(k % 3) * v);
+            let value = (u * v).sin() + 0.1 * u * f64::from(k % 3) * v;
+            writeln!(rows, "{u} {v} {value}").unwrap();
         }
     }
     for control in ["1,3", "3,2CL", "2,3C", "3C,1", "3,3"] {

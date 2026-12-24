@@ -327,14 +327,12 @@ impl Simulator {
         wishes: &[Wish],
         rules: Rules,
     ) -> Result<Problem, Vec<Diagnostic>> {
-        let steady = rules == Rules::Steady;
         let plan: &Plan = self.plan(plan);
         let system = &plan.system;
-        let model = self.model().model();
-        let runtime: &Runtime = self.model().runtime();
+        let (model, runtime) = (self.model().model(), self.model().runtime());
         // Rest and saved values both take the place of the model's own start.
-        let own = rules == Rules::Model;
-        let equations = if own { &runtime.initial_equations[..] } else { &[] };
+        let count = if rules == Rules::Model { runtime.initial_equations.len() } else { 0 };
+        let equations = &runtime.initial_equations[..count];
         let integrals = started_integrals(runtime, rules);
         let same = copies(runtime);
         let mut roots: Vec<ExprId> = equations.iter().map(|(residual, _)| *residual).collect();
@@ -367,14 +365,13 @@ impl Simulator {
         }
         let anchored = anchored(system, &integrals);
         let mut trimmed = Trimmed::default();
-        if steady {
-            for state in system.states() {
-                let id = state.symbol;
-                if !self.may_move(system, id) && !anchored.contains(&id) {
-                    trimmed.resting.push((rows.len(), id));
-                    rows.push(variable(&mut graph, state.derivative.index()));
-                    labels.push((system.name(id), declared(system, model, id)));
-                }
+        let states = system.states().iter().filter(|_| rules == Rules::Steady);
+        for state in states.filter(|state| !anchored.contains(&state.symbol)) {
+            let id = state.symbol;
+            if !self.may_move(system, id) {
+                trimmed.resting.push((rows.len(), id));
+                rows.push(variable(&mut graph, state.derivative.index()));
+                labels.push((system.name(id), declared(system, model, id)));
             }
         }
 
@@ -409,8 +406,7 @@ impl Simulator {
         for (&id, &definition) in &eliminated {
             let symbol = system.symbol(id);
             let limited = model.variables[symbol.variable.index()].bounds.is_some();
-            let named = wishes.iter().any(|wish| wish.symbol == id);
-            if symbol.order == 0 && (limited || named) {
+            if symbol.order == 0 && (limited || wishes.iter().any(|wish| wish.symbol == id)) {
                 own_column(&mut graph, id, definition);
             }
         }

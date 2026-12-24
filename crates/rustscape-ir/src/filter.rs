@@ -536,6 +536,8 @@ impl ComponentBuilder<'_> {
         };
         let result = self.hidden_continuous(name, unit, &origin);
         self.operator_for(&result, &operator)?;
+        let own = self.variable_id(&result)?;
+        self.component.analog.proportional.push(own);
         Ok(result)
     }
 
