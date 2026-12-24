@@ -97,6 +97,10 @@ pub enum VariableKind {
     Input,
 }
 
+/// How the names of factors begin that
+/// [`start_aid`](crate::ComponentBuilder::start_aid) adds.
+pub const START_AID: &str = "aid#";
+
 /// How strongly an initial value is wanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs)]

@@ -55,6 +55,8 @@ pub(crate) struct Constrained {
     entries: Vec<Entry>,
     solver: Option<Box<dyn LinearSolver>>,
     rows: usize,
+    /// Weight of the multipliers in Newton steps.
+    slack: f64,
 }
 
 /// How to weigh a step.
@@ -116,7 +118,15 @@ impl Constrained {
             // The diagonal is always present, so the pattern is regular.
             solver: solver(Pattern::new(&shape)).ok(),
             rows,
+            slack: SLACK,
         })
+    }
+
+    /// Sets how much Newton steps may miss an equation to stay possible where
+    /// equations repeat each other. Equations that surely do not can have much
+    /// less, and then unknowns count that hardly matter to them.
+    pub fn sharpen(&mut self, sharp: bool) {
+        self.slack = if sharp { 1e-4 * SLACK } else { SLACK };
     }
 
     /// Runs equations and slopes as native code where possible.
@@ -150,7 +160,7 @@ impl Constrained {
         for factor in &mut factors {
             *factor = if *factor > 0.0 { factor.recip() } else { 1.0 };
         }
-        let slack = if let Pace::Flow(slack) = pace { *slack } else { SLACK };
+        let slack = if let Pace::Flow(slack) = pace { *slack } else { self.slack };
         let matrix: Vec<f64> = self
             .entries
             .iter()

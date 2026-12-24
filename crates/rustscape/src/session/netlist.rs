@@ -462,7 +462,8 @@ fn sweep(prepared: &Prepared, sweeps: &[spice::Sweep], options: &Options) -> Out
                 run.set_parameter(name, *value).map_err(|error| failed(vec![error]))?;
                 head.values.push(*value);
             }
-            run.start(&Start::Steady).map_err(|errors| place(failed(errors)))?;
+            // As in SPICE, one point leads to the next.
+            run.rest_again().map_err(|errors| place(failed(errors)))?;
             for column in &mut found {
                 column.values.push(run.value(&column.name).unwrap_or(f64::NAN));
             }

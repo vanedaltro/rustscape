@@ -311,7 +311,7 @@ impl Device<'_, '_, '_> {
 
     fn connect(&mut self, inner: &Inner) -> Parsed<()> {
         let Inner { d, g, s, b } = *inner;
-        self.sheet.flow("i_ds", (d, s), "mult*s*channel*if(gs >= gd, 1, -1)")?;
+        self.sheet.flow("i_ds", (d, s), "mult*s*channel*if(gs >= gd, 1, -1) + aid*(vgs - vgd)")?;
         self.sheet.flow("i_bd", (b, d), "mult*s*(jbd + least_g*bd + ibd)")?;
         self.sheet.flow("i_bs", (b, s), "mult*s*(jbs + least_g*bs + ibs)")?;
         self.sheet.flow("i_gs", (g, s), "mult*s*igs")?;

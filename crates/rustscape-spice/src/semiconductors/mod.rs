@@ -153,12 +153,18 @@ impl<'d, 'r, 'a> Device<'d, 'r, 'a> {
         self.set("mult", "1", &count)?;
         self.set("gmin", "S", &least)?;
         self.require("mult", Range::Positive)?;
+        let aid = self.sheet.c.start_aid();
+        self.sheet.know("aid", aid, "1");
         self.sheet.defines(&[
             ("t", "temp + 273.15"),
             ("tn", "tnom + 273.15"),
             ("ratio", "t/tn"),
             ("rise", "temp - tnom"),
             ("vt", "thermal(t)"),
+            // While a start is sought, junctions can conduct much more, so that
+            // no node is left alone.
+            ("aid", "0.01*aid"),
+            ("gmin", "gmin + aid"),
             // Only once, however many devices the element stands for.
             ("least_g", "gmin/mult"),
         ])?;

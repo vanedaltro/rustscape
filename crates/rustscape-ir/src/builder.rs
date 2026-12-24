@@ -14,7 +14,7 @@ use crate::lower::{Term, commensurate, second};
 use crate::model::{
     Action, Assertion, Branch, Child, Component, Connection, Domain, DomainParameter,
     DomainVariable, Equation, Event, FlowEnd, Initial, Library, Node, Operator, OperatorInstance,
-    Parameter, ParameterSource, Port, Priority, Target, Trigger, Variable, VariableKind,
+    Parameter, ParameterSource, Port, Priority, START_AID, Target, Trigger, Variable, VariableKind,
 };
 
 pub(crate) type Built<T> = Result<T, Diagnostic>;
@@ -652,6 +652,24 @@ impl<'a> ComponentBuilder<'a> {
     #[track_caller]
     pub fn discrete(&mut self, name: &str, unit: &str, initial: impl Into<Expr>) -> Built<Expr> {
         self.discrete_at(name, unit, &initial.into(), self.here())
+    }
+
+    /// Adds a factor that helps to find values to start from: it is always zero,
+    /// but if the search for a start fails, the solver tries again with one and
+    /// lets it shrink to zero.
+    ///
+    /// Equations that are hard to solve from far away can use it to add a term
+    /// that makes them easy, such as a conductance in parallel with a junction.
+    /// It has no name that a user could see.
+    #[track_caller]
+    pub fn start_aid(&mut self) -> Expr {
+        let (id, origin) = (self.component.variables.len(), self.here());
+        let (name, kind) = (format!("{START_AID}{id}"), VariableKind::Discrete);
+        let zero = self.component.graph.constant(0.0);
+        let own = declare(&mut self.component, &name, Unit::one(), Shape::SCALAR, kind, origin);
+        self.component.variables[id].initial =
+            Some(Initial { value: zero, priority: Priority::High });
+        own
     }
 
     pub(crate) fn discrete_at(

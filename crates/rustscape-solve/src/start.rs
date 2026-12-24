@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use rustscape_compile::{IntegralPlan, Runtime, SymbolId, SymbolKind, System};
-use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority};
+use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Graph, Origin, Priority, START_AID};
 
 use crate::constrained::{Constrained, Goal, Stuck, symbols_in, variable};
-use crate::plan::Plan;
+use crate::plan::{Context, Plan};
 use crate::simulator::{Simulator, StartSolution};
 use crate::trim::Trimmed;
 
@@ -35,6 +35,9 @@ pub enum Start {
 const STRONG: f64 = 1.0;
 const WEAK: f64 = 1e-4;
 const HINT: f64 = 1e-9;
+
+/// Below this, the factors that help to find a start become zero.
+const LEAST_AID: f64 = 1e-10;
 
 /// What takes the place of missing starting values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,8 +223,12 @@ impl Simulator {
         let mut stuck = Stuck(Vec::new());
         let (mut solution, mut last_trial) = (None, Vec::new());
         let elsewhere = perturbed(&values, &problem);
+        let aids = self.start_aids();
         // Homotopy and pseudo time are slower, so they come last.
-        'search: for method in 0..3 {
+        'search: for method in 0..4 {
+            if method == 1 && aids.is_empty() {
+                continue;
+            }
             for (insist, equations) in [(true, &mut strict), (false, &mut loose)] {
                 let goals = problem.goals(&values, if insist { HINT } else { STRONG });
                 for begin in [&values, &elsewhere] {
@@ -230,7 +237,16 @@ impl Simulator {
                     let shift = &shift[..if insist { rows.len() } else { problem.rows.len() }];
                     let result = match method {
                         0 => equations.solve(&context, &mut trial, &goals, bounds, shift),
-                        1 => equations.follow(&context, &mut trial, &goals, bounds),
+                        1 => {
+                            let goals = |trial: &[f64]| faint(problem.goals(trial, HINT));
+                            let given = (bounds.as_slice(), shift);
+                            equations.sharpen(true);
+                            let result =
+                                aided(equations, &context, &mut trial, &aids, goals, given);
+                            equations.sharpen(false);
+                            result
+                        }
+                        2 => equations.follow(&context, &mut trial, &goals, bounds),
                         _ => equations.flow(&context, &mut trial, &goals, bounds),
                     };
                     match result {
@@ -289,6 +305,14 @@ impl Simulator {
         found.truncate(count);
         self.values_mut().copy_from_slice(&found);
         Ok(())
+    }
+
+    /// The factors of the model that only help to find a start.
+    fn start_aids(&self) -> Vec<usize> {
+        let name = |k: &usize| self.model().name(self.model().symbol_at(*k));
+        let own =
+            |name: &str| name.rsplit('.').next().is_some_and(|own| own.starts_with(START_AID));
+        (0..self.model().symbol_count()).filter(|k| own(&name(k))).collect()
     }
 
     fn start_problem(
@@ -462,6 +486,44 @@ impl Simulator {
 fn model_origin(model: &rustscape_ir::Model) -> Origin {
     let first = model.equations.first().map(|equation| equation.origin.clone());
     first.unwrap_or_else(|| Origin::Generated { reason: model.name.clone(), from: Vec::new() })
+}
+
+/// Hints that leave even unknowns alone that hardly matter.
+fn faint(mut goals: Vec<Goal>) -> Vec<Goal> {
+    goals.iter_mut().filter(|goal| goal.weight <= HINT).for_each(|goal| goal.weight *= 1e-4);
+    goals
+}
+
+/// Solves equations with the help of factors that they have for this purpose.
+/// From one, the factors shrink to zero, and each solution is where the search
+/// for the next one begins.
+fn aided(
+    equations: &mut Constrained,
+    context: &Context,
+    values: &mut Vec<f64>,
+    aids: &[usize],
+    goals: impl Fn(&[f64]) -> Vec<Goal>,
+    (bounds, shift): (&[(f64, f64)], &[f64]),
+) -> Result<(), Stuck> {
+    let mut solve = |from: &[f64], factor: f64| {
+        let mut trial = from.to_vec();
+        aids.iter().for_each(|aid| trial[*aid] = factor);
+        let goals = goals(&trial);
+        equations.solve(context, &mut trial, &goals, bounds, shift).map(|()| trial)
+    };
+    let (mut found, mut factor, mut ratio) = (solve(values, 1.0)?, 1.0, 0.1_f64);
+    loop {
+        let next = if factor * ratio < LEAST_AID { 0.0 } else { factor * ratio };
+        match solve(&found, next) {
+            Ok(trial) => (found, factor, ratio) = (trial, next, (ratio * ratio).max(1e-3)),
+            Err(stuck) if ratio > 0.9 => return Err(stuck),
+            Err(_) => ratio = ratio.sqrt(),
+        }
+        if factor == 0.0 {
+            *values = found;
+            return Ok(());
+        }
+    }
 }
 
 /// Other values to begin from, for equations that are singular at the first

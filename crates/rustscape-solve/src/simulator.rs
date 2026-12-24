@@ -769,15 +769,33 @@ impl Simulator {
     ///
     /// Fails if no consistent values can be found.
     pub fn start(&mut self, start: &Start) -> Outcome<()> {
+        self.start_with(start, false)
+    }
+
+    /// Like [`Simulator::start`] with [`Start::Steady`], but looks for the point of
+    /// rest near the current values first. After a small change of a parameter,
+    /// this is faster, and of several points of rest it finds the one that the
+    /// model would stay at.
+    ///
+    /// # Errors
+    ///
+    /// Fails if no consistent values can be found.
+    pub fn rest_again(&mut self) -> Outcome<()> {
+        let near = self.state.started && self.start_with(&Start::Steady, true).is_ok();
+        if near { Ok(()) } else { self.start(&Start::Steady) }
+    }
+
+    fn start_with(&mut self, start: &Start, near: bool) -> Outcome<()> {
         poll(self.state.time)?;
         self.faults.clear();
-        let result = self.start_from(start);
+        let result = self.start_from(start, near);
         // This explains everything that went wrong afterwards.
         self.faults.check().inspect_err(|_| self.state.started = false)?;
         result
     }
 
-    fn start_from(&mut self, start: &Start) -> Outcome<()> {
+    /// With `near`, the search begins with the current values.
+    fn start_from(&mut self, start: &Start, near: bool) -> Outcome<()> {
         let clock = Instant::now();
         let model = Arc::clone(&self.model);
         if !model.model().hosts.is_empty() && self.host.is_none() {
@@ -797,7 +815,9 @@ impl Simulator {
         self.state.cursors.clear();
         self.state.held_back.clear();
         self.delays.buffers.clear();
-        self.state.values = vec![0.0; model.symbol_count()];
+        if !near {
+            self.state.values = vec![0.0; model.symbol_count()];
+        }
         self.warnings.clear();
         for warning in &model.model().warnings {
             self.warn(warning.clone());
@@ -807,7 +827,7 @@ impl Simulator {
         self.warn_of_bytecode();
         self.begin_checks()?;
         let targets = self.targets();
-        for wish in &targets {
+        for wish in targets.iter().filter(|_| !near) {
             self.state.values[wish.symbol.index()] = wish.value;
         }
         let mut saved = Saved::new();

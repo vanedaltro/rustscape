@@ -33,20 +33,29 @@ use crate::scope::constant;
 ///   `n`, and `widened`: the same for a capacitance. (Vladimirescu and Liu, "The
 ///   simulation of MOS integrated circuits using SPICE2", Memorandum ERL-M80/7,
 ///   Berkeley, 1980.)
-const FUNCTIONS: [(&str, &[&str], &str); 12] = [
+const FUNCTIONS: [(&str, &[&str], &str); 19] = [
     ("square", &["x"], "x*x"),
     ("cube", &["x"], "x*x*x"),
     ("limexp", &["x"], "exp(min(x, 100))*(1 + max(x - 100, 0))"),
     ("raised", &["a", "b"], "exp(b*ln(max(a, 1e-30)))"),
     ("reverse", &["v", "vt"], "-1 - cube(3*vt/(min(v, -vt)*2.718281828459045))"),
     ("junction", &["v", "i", "vt"], "i*if(v >= -3*vt, limexp(v/vt) - 1, reverse(v, vt))"),
+    // 1 - (1 - x)^k, without the difference that would lose all digits of a small x.
+    ("part", &["w"], "2*w/(1 + w)"),
+    ("fallen", &["x", "k"], "part(tanh(k*atanh(x/(2 - x))))"),
     (
-        "depletion",
-        &["v", "c", "p", "m", "f"],
-        "c*if(v < f*p, p*(1 - raised(1 - v/p, 1 - m))/(1 - m), \
-         p*(1 - raised(1 - f, 1 - m))/(1 - m) + ((1 - f*(1 + m))*(v - f*p) \
-         + m/(2*p)*(v*v - f*p*f*p))/raised(1 - f, 1 + m))",
+        "beyond_f",
+        &["d", "p", "m", "f"],
+        "d*(1 - f*(1 + m) + m/(2*p)*(d + 2*f*p))/raised(1 - f, 1 + m)",
     ),
+    // Here, `d` is how far the voltage is beyond the point where the line begins,
+    // which is at 0.95 of `p` at most. While the solver holds the side, a voltage
+    // can be on the wrong one, and the charge must still rise with it.
+    ("wrong", &["x"], "max(x - 0.96, 0)"),
+    ("rising", &["x", "e", "k"], "fallen(x - e, k)/k + 5*e"),
+    ("stored", &["x", "d", "p", "m", "f"], "p*rising(x, wrong(x), 1 - m) + beyond_f(d, p, m, f)"),
+    ("parted", &["v", "d", "p", "m", "f"], "stored((v - d)/p, d, p, m, f)"),
+    ("depletion", &["v", "c", "p", "m", "f"], "c*parted(v, if(v > f*p, v - f*p, 0), p, m, f)"),
     ("thermal", &["t"], "8.617333262e-5*t"),
     ("gap", &["t"], "1.16 - 7.02e-4*t*t/(t + 1108)"),
     ("bend", &["t"], "gap(t) - 3*thermal(t)*ln(t/300.15) - 1.1150877*t/300.15"),

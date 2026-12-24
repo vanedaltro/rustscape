@@ -1,6 +1,6 @@
 //! One system of a model, translated for repeated solving.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::native::{Acceleration, Accelerator};
@@ -520,14 +520,28 @@ impl Plan {
     ) -> bool {
         let slopes = context.run(&self.slopes, values);
         let mut terms = vec![0.0_f64; errors.len()];
+        // What is left of an equation without its variables, such as a constant.
+        let mut rest: Vec<f64> = errors.iter().map(|error| -error).collect();
+        let states: HashMap<usize, usize> =
+            self.states.iter().map(|state| (state.derivative, state.symbol)).collect();
         for part in &self.parts {
-            let weight = if part.power == 0 { 1.0 } else { coefficient.powi(part.power) };
-            if weight != 0.0 {
-                let (row, column) = self.pattern.place(part.entry);
-                let value = values[self.unknowns[column].index()];
-                terms[row] += (slopes[part.slope] * weight * value).abs();
+            // A state is not solved for, but its value is rounded too.
+            let (row, column) = self.pattern.place(part.entry);
+            let own = self.unknowns[column].index();
+            let (mut symbol, mut order) = (Some(own), part.power);
+            while let (Some(own), true) = (symbol, order > 0) {
+                symbol = states.get(&own).copied();
+                order -= 1;
+            }
+            let term = symbol.map_or(0.0, |own| slopes[part.slope] * values[own]);
+            terms[row] += term.abs();
+            rest[row] += term;
+            if part.power != 0 && coefficient != 0.0 {
+                let weight = coefficient.powi(part.power);
+                terms[row] += (slopes[part.slope] * weight * values[own]).abs();
             }
         }
+        terms.iter_mut().zip(rest).for_each(|(term, rest)| *term += rest.abs());
         let allowed = |term: f64| 8.0 * f64::EPSILON * term;
         errors.iter().zip(terms).all(|(error, term)| error.abs() <= allowed(term))
     }
