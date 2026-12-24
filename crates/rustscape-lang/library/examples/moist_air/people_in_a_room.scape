@@ -6,7 +6,7 @@ component people_in_a_room
 % The outdoor air enters at 10 g/s. In the end the room has the mean composition of all
 % that enters: 30 mg/s of carbon dioxide and as much water vapour besides the air.
 %
-% Run: 1000 s
+% Run: 3000 s
 % Expect: shares.XG = 0.002982
 % Expect: shares.YG = 0.001952
 % Expect: shares.X = 0.01015

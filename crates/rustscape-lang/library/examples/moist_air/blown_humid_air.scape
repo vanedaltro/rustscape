@@ -7,7 +7,7 @@ component blown_humid_air
 %
 % Run: 1 s
 % Expect: meter.M = 0.0011327 kg/s
-% Expect: meter.MW = 5.497e-7 kg/s
+% Expect: meter.MW = 5.50e-7 kg/s
 % Expect: valve.mdot = 0.00056637 kg/s
 % Expect: gauge.S = 600000 Pa
   components

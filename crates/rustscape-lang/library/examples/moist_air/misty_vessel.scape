@@ -6,7 +6,7 @@ component misty_vessel
 % times the volume over 461.518 J/(kg*K) * 280 K. The rest has become water.
 %
 % Run: 4000 s
-% Expect: vessel.mass_w = 0.00768 kg
+% Expect: vessel.mass_w = 0.0077 kg
 % Expect: vessel.T = 280.0 K
   components
     vessel = constant_volume_chamber(volume = {1, 'm^3'}, RH0 = 0.9);

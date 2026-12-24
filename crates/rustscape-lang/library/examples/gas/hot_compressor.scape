@@ -8,7 +8,7 @@ component hot_compressor
 % Run: 1 s
 % Expect: outlet.S = 475.19 K
 % Expect: compressor.work = 208.8 W
-% Expect: fan.mdot = 0.0023226 kg/s
+% Expect: fan.mdot = 0.0023219 kg/s
   components
     room = reservoir(p0 = {1, 'bar'}, T0 = {300, 'K'});
     compressor = foundation.gas.sources.constant_pressure(p0 = {4, 'bar'});

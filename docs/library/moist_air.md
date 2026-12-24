@@ -744,7 +744,7 @@ component blown_humid_air
 end
 ```
 
-After 1 s, `meter.M` is 0.0011327 kg/s and `meter.MW` is 5.497e-7 kg/s and `valve.mdot` is 0.00056637 kg/s and `gauge.S` is 600000 Pa.
+After 1 s, `meter.M` is 0.0011327 kg/s and `meter.MW` is 5.50e-7 kg/s and `valve.mdot` is 0.00056637 kg/s and `gauge.S` is 600000 Pa.
 
 ### A cold pipe that takes water out of humid air
 
@@ -774,7 +774,7 @@ component cooling_coil
 end
 ```
 
-After 200 s, `coil.cell.T` is 301.29 K and `coil.W` is 2.838e-7 kg/s and `cold.Q` is -0.937 J/s.
+After 200 s, `coil.cell.T` is 301.32 K and `coil.W` is 2.836e-7 kg/s and `cold.Q` is -0.936 J/s.
 
 ### A closed vessel of humid air that cools down
 
@@ -799,7 +799,7 @@ component misty_vessel
 end
 ```
 
-After 4000 s, `vessel.mass_w` is 0.00768 kg and `vessel.T` is 280.0 K.
+After 4000 s, `vessel.mass_w` is 0.0077 kg and `vessel.T` is 280.0 K.
 
 ### A humid pneumatic cylinder and a vane that press against springs
 
@@ -836,7 +836,7 @@ component moist_drives
 end
 ```
 
-After 5 s, `cylinder.x` is 0.03987 m and `vane.angle` is 0.7974 rad.
+After 5 s, `cylinder.x` is 0.03987 m and `vane.angle` is 0.797 rad.
 
 ### Water and carbon dioxide that people add to the air of a small room
 
@@ -872,4 +872,4 @@ component people_in_a_room
 end
 ```
 
-After 1000 s, `shares.XG` is 0.002982 and `shares.YG` is 0.001952 and `shares.X` is 0.01015.
+After 3000 s, `shares.XG` is 0.002982 and `shares.YG` is 0.001952 and `shares.X` is 0.01015.

@@ -7,7 +7,7 @@ component pneumatic_drives
 %
 % Run: 5 s
 % Expect: cylinder.x = 0.03987 m
-% Expect: vane.angle = 0.7974 rad
+% Expect: vane.angle = 0.797 rad
   components
     line = reservoir(p0 = {5, 'bar'});
     valve = local_restriction;

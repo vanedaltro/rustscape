@@ -671,7 +671,7 @@ component hot_compressor
 end
 ```
 
-After 1 s, `outlet.S` is 475.19 K and `compressor.work` is 208.8 W and `fan.mdot` is 0.0023226 kg/s.
+After 1 s, `outlet.S` is 475.19 K and `compressor.work` is 208.8 W and `fan.mdot` is 0.0023219 kg/s.
 
 ### A pneumatic cylinder and a vane that press against springs
 
@@ -708,4 +708,4 @@ component pneumatic_drives
 end
 ```
 
-After 5 s, `cylinder.x` is 0.03987 m and `vane.angle` is 0.7974 rad.
+After 5 s, `cylinder.x` is 0.03987 m and `vane.angle` is 0.797 rad.
