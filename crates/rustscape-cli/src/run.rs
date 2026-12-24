@@ -8,13 +8,14 @@ use std::path::PathBuf;
 use rustscape::Diagnostic;
 use rustscape::results::ExportUnits;
 use rustscape::session::{
-    CompileOptions, CompiledModel, Error, Format, Options, Results, Simulation, method, readable,
+    CompileOptions, CompiledModel, Error, Format, Model, Options, Results, Simulation, method,
+    readable,
 };
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
 use crate::report::{complain, print};
-use crate::{Outcome, Verdict, check, digital, files, refuse};
+use crate::{Outcome, Verdict, check, digital, files, refuse, unit};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -81,10 +82,16 @@ pub const COMMAND: Command = Command {
         check::LIBRARY,
         check::VERILOG,
         check::DISCIPLINE,
+        unit::FLAGS[0],
+        unit::FLAGS[1],
+        unit::FLAGS[2],
+        unit::FLAGS[3],
+        unit::FLAGS[4],
     ],
     notes: "\
-PATH is a model file or a directory. A file with one component needs no name; in
-a directory, COMPONENT is the name with its namespace, such as `pumps.gear`.
+PATH is a model file, a directory or a simulation unit (`.fmu`). A file with one
+component needs no name; in a directory, COMPONENT is the name with its namespace,
+such as `pumps.gear`.
 Times without a unit are in seconds.
 
 A file in Verilog-A ends in `.va`. COMPONENT is then a module, and values are
@@ -107,6 +114,7 @@ examples:
   rustscape run bench.scape --stop \"5 ms\"
   rustscape run bench.v --verilog counter.v -o bench.fst
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
+  rustscape run car.scape --unit engine=vendor/engine.fmu --isolate
 ",
     work,
 };
@@ -199,8 +207,8 @@ pub fn tell<'m>(messages: impl IntoIterator<Item = &'m Diagnostic>) {
     }
 }
 
-/// The compiled model that the arguments name, or none after its errors were shown.
-pub fn compiled(arguments: &Arguments, adjustable: Vec<String>) -> Outcome<Option<CompiledModel>> {
+/// The model that the arguments name, or none after its errors were shown.
+pub fn model(arguments: &Arguments) -> Outcome<Option<Model>> {
     let (path, component) = match arguments.free.as_slice() {
         [] => return refuse("name a model file or a directory"),
         [path] => (path, None),
@@ -214,11 +222,22 @@ pub fn compiled(arguments: &Arguments, adjustable: Vec<String>) -> Outcome<Optio
         None => project.only_component()?,
     };
     let given: Vec<(&str, &str)> = overrides.iter().map(|(n, v)| (&**n, &**v)).collect();
-    let compiled = project.model(Some(&name), &given).and_then(|model| {
-        tell(&model.warnings());
-        model.compile(&CompileOptions { adjustable, ..CompileOptions::default() })
-    });
-    match compiled {
+    match project.model(Some(&name), &given) {
+        Ok(model) => {
+            tell(&model.warnings());
+            Ok(Some(model))
+        }
+        Err(error) => {
+            fail(&error);
+            Ok(None)
+        }
+    }
+}
+
+/// The compiled model that the arguments name, or none after its errors were shown.
+pub fn compiled(arguments: &Arguments, adjustable: Vec<String>) -> Outcome<Option<CompiledModel>> {
+    let Some(model) = model(arguments)? else { return Ok(None) };
+    match model.compile(&CompileOptions { adjustable, ..CompileOptions::default() }) {
         Ok(compiled) => Ok(Some(compiled)),
         Err(error) => {
             fail(&error);

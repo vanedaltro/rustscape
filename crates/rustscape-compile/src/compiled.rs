@@ -420,6 +420,12 @@ impl CompiledModel {
         base.equations.iter().enumerate().map(source).collect()
     }
 
+    /// The chart whose active mode a condition asks for.
+    pub(crate) fn chart_of_conditions(&self) -> HashMap<ExprId, usize> {
+        let charts = self.base.chart_conditions.iter().enumerate();
+        charts.flat_map(|(chart, list)| list.iter().map(move |id| (*id, chart))).collect()
+    }
+
     fn analyse(&self, mode: &Mode) -> Outcome {
         let base = &self.base;
         let (graph, roots) = self.equations(mode);

@@ -20,6 +20,7 @@ rustscape-codegen-c.workspace = true
 rustscape-compile.workspace = true
 rustscape-digital.workspace = true
 rustscape-docs.workspace = true
+rustscape-fmi = { workspace = true, features = ["import"] }
 rustscape-ir.workspace = true
 rustscape-jit = { workspace = true, optional = true }
 rustscape-lang.workspace = true

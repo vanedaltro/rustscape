@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use rustscape::analysis::Design;
 use rustscape::realtime::{Initial, Settings, Stepper, prepare};
-use rustscape::session::{CompileOptions, Options, Project, SweepOptions};
+use rustscape::session::{
+    CompileOptions, ExportOptions, Options, Project, SweepOptions, UnitOptions,
+};
 use rustscape::solver::Progress;
 
 use crate::{Directory, close, fails};
@@ -37,6 +39,19 @@ fn files(name: &str) -> Directory {
     here.write("rc.va", RC);
     here.write("library/parts.va", PARTS);
     here
+}
+
+/// A unit would begin elsewhere than the program.
+#[test]
+fn a_program_alone_is_no_unit() {
+    let here = files("program-unit");
+    let mut project = Project::open(here.0.join("library/parts.va")).unwrap();
+    let error = project.add_unit("engine.fmu", None, UnitOptions::default()).unwrap_err();
+    assert_eq!(error.code(), "invalid-request");
+    let model = project.model(None, &[]).unwrap();
+    assert_eq!(model.outputs(), Vec::<String>::new());
+    let error = model.export_unit(&ExportOptions::default()).unwrap_err();
+    assert_eq!(error.code(), "not-exportable");
 }
 
 #[test]

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use super::error::{ErrorCode, SyntaxError};
 use super::kind::SyntaxKind;
-use super::lexer::{Token, tokenize};
+use super::lexer::{Token, split};
 use super::span::{LineIndex, Span};
 use super::tree::{Checkpoint, SyntaxTree, TreeBuilder};
 use super::{MAX_CHAIN, MAX_HEIGHT, Profile};
@@ -28,8 +28,9 @@ pub(super) fn parse(
     source: &Arc<str>,
     lines: &LineIndex,
     profile: Profile,
+    generated: bool,
 ) -> (SyntaxTree, Vec<SyntaxError>) {
-    let (tokens, mut errors) = tokenize(source);
+    let (tokens, mut errors) = split(source, generated);
     let (builder, parser_errors) = {
         let mut parser = Parser::new(source, &tokens, lines, profile);
         parser.file();

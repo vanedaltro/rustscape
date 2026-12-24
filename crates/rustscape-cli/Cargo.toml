@@ -17,5 +17,8 @@ doc = false
 rustscape = { workspace = true, features = ["arrow"] }
 serde_json.workspace = true
 
+[dev-dependencies]
+zip.workspace = true
+
 [lints]
 workspace = true

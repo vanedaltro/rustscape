@@ -188,6 +188,29 @@ These occur while a model is simulated, and name the time.
 | `not-representable` | Generated code in single precision cannot hold a number of the model |
 | `not-split` | Why a model stays in one part; a note |
 
+## Units for other tools
+
+| Code | Meaning |
+|---|---|
+| `no-runtime` | No runtime library for units is installed or named |
+| `not-exchangeable` | A model cannot be used with the solver of another tool |
+| `not-exportable` | A model calls functions of the program, which a unit cannot contain |
+| `unsuitable-runtime` | A file is not the runtime library of this version, is there twice for a platform, or contains personal paths |
+
+## Units of other tools
+
+| Code | Meaning |
+|---|---|
+| `invalid-fmu` | A unit is damaged or does not follow the standard |
+| `needs-other-tool` | A unit works only if the tool that made it is installed; a warning |
+| `no-linear-equivalent` | A linear model cannot contain an influence that acts through a unit; a warning for the outputs of units with a solver inside |
+| `unit-cannot-return` | A run should go back, but a unit in it cannot save its state |
+| `unit-ended` | A unit asked for the end of the run |
+| `unit-failed` | A unit reported an error, crashed or gave no answer |
+| `unknown-unit` | A unit of measurement in a description cannot be read; a warning |
+| `unsupported-fmu` | A unit needs something that rustscape does not have |
+| `unused-port` | A port of a unit has a type that equations cannot use; a warning |
+
 ## Results
 
 | Code | Meaning |

@@ -103,7 +103,8 @@ impl Graph {
                                 index + 1
                             ),
                         );
-                        if !notes.contains(&note) {
+                        // Whoever wrote such a name knows it already.
+                        if !function.name.contains('#') && !notes.contains(&note) {
                             notes.push(note);
                         }
                         self.call_difference(*host, compact(index), arguments.clone())

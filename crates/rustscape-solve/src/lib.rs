@@ -6,6 +6,7 @@
 
 mod analog;
 mod buffer;
+mod companion;
 mod complex;
 mod constrained;
 mod count;
@@ -35,6 +36,7 @@ mod trace;
 mod trim;
 
 pub use analog::Analysis;
+pub use companion::{Companion, Failure, Place, Read};
 pub use complex::Complex;
 pub use count::{EventSource, RunStatistics};
 pub use explain::{LinkingEquation, MissedTarget, StartCause, StartProblem};
@@ -43,7 +45,10 @@ pub use inspect::Moment;
 pub use interrupt::{interruptible, is_interrupted, is_interruptible};
 pub use point::ModelMessage;
 pub use profile::{ComponentProfile, RunProfile, Work};
-pub use simulator::{Cancel, Method, Progress, Receive, Settings, Simulator, Snapshot};
+pub use simulator::{
+    Cancel, EventOutcome, Exchange, Layout, Method, Progress, Receive, SavedExchange, Settings,
+    Simulator, Snapshot,
+};
 pub use start::{OperatingPoint, Start};
 pub use tally::{Sample, Tally};
 pub use trace::{ModeChange, Sampling, Trace};

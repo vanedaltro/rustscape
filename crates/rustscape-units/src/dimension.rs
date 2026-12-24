@@ -160,6 +160,12 @@ impl Dimension {
         Self(exponents)
     }
 
+    /// The power of a base unit.
+    #[must_use]
+    pub fn exponent(&self, base: Base) -> Ratio {
+        self.0[base as usize]
+    }
+
     /// Whether this is a pure number.
     #[must_use]
     pub fn is_none(&self) -> bool {

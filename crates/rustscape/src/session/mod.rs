@@ -143,6 +143,7 @@ mod compiled;
 mod digital;
 mod error;
 mod explain;
+mod export;
 mod functions;
 mod options;
 mod packages;
@@ -158,6 +159,7 @@ pub use analysis::{
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;
 pub use error::{Error, Outcome, readable, severity};
+pub use export::{ExportOptions, export_kinds};
 pub use functions::{HostFunction, InputFunction};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
@@ -167,5 +169,9 @@ pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 
 pub use crate::documentation::{Diagram, Pages};
+pub use crate::fmi::import::{
+    Imported as Unit, Isolation, Kind as UnitKind, UnitOptions, UnitPort,
+};
+pub use crate::fmi::{Export, Kinds};
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
 pub use crate::solver::{RunProfile, StartCause, StartProblem, interruptible};

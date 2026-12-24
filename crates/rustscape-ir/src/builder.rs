@@ -29,7 +29,12 @@ fn parse_unit(library: &Library, text: &str, origin: &Origin) -> Built<Unit> {
 }
 
 /// Whether this is a name, or an element of an array such as `cell(2,3)`.
+///
+/// A program that writes components can end a name with `#`. No person can
+/// write such a name in a model file, and results do not show the variable. The
+/// compiler makes names of its own, which have something after the `#`.
 fn is_name(name: &str) -> bool {
+    let name = name.strip_suffix('#').unwrap_or(name);
     let (name, index) = match name.strip_suffix(')').and_then(|rest| rest.split_once('(')) {
         Some((name, index)) => (name, Some(index)),
         None => (name, None),

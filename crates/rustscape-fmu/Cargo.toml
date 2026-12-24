@@ -1,0 +1,27 @@
+[package]
+name = "rustscape-fmu"
+description = "Runtime library inside exported FMI units"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "rustscape_fmu"
+# The rlib makes cargo build the library before the tests that load it.
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+rustscape-fmi.workspace = true
+
+[dev-dependencies]
+rustscape = { workspace = true, default-features = false }
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

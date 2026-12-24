@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rustscape_ir::{Diagnostic, HostError, HostId};
 
+use crate::companion::Failure;
 use crate::simulator::{Outcome, Simulator};
 
 /// Evaluates the host functions of a model for some arguments at a time in
@@ -92,6 +93,11 @@ impl Faults {
             return f64::NAN;
         }
         call().unwrap_or_else(|error| {
+            let complete = Failure::within(&error).map(|own| own.caused_by(error.clone(), time));
+            if let Some(message) = complete {
+                self.record(message);
+                return f64::NAN;
+            }
             let text = format!("the function `{name}` failed at {time} s: {}", error.message());
             self.record(Diagnostic::error("host-function-failed", text).caused_by(error, time));
             f64::NAN

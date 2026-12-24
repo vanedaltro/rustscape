@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::report::{complain, is_error, machine_readable, print};
-use crate::{Outcome, Verdict, files, package, refuse};
+use crate::{Outcome, Verdict, files, package, refuse, unit};
 
 pub const COMMAND: Command = Command {
     name: "check",
@@ -26,6 +26,11 @@ pub const COMMAND: Command = Command {
         LIBRARY,
         VERILOG,
         DISCIPLINE,
+        unit::FLAGS[0],
+        unit::FLAGS[1],
+        unit::FLAGS[2],
+        unit::FLAGS[3],
+        unit::FLAGS[4],
     ],
     notes: "\
 Each PATH is a model file or a directory with model files, which are checked
@@ -74,7 +79,11 @@ pub const DISCIPLINE: Flag = Flag::list(
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
     for root in roots {
-        project.add_path(files::models(root)?)?;
+        if unit::is_unit(root) {
+            project.add_unit(root, None, unit::options(arguments)?)?;
+        } else {
+            project.add_path(files::models(root)?)?;
+        }
     }
     package::add(&mut project, roots)?;
     for library in arguments.texts("--library")? {
@@ -108,6 +117,7 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
             _ => return refuse(format!("`--discipline` needs NAME=DOMAIN, not `{text}`")),
         }
     }
+    unit::add(arguments, &mut project)?;
     Ok(project)
 }
 

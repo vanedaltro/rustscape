@@ -4,6 +4,7 @@ mod api;
 mod c;
 mod declaration;
 mod fluids;
+mod fmu;
 mod gases;
 mod header;
 mod provenance;
@@ -51,6 +52,7 @@ fn main() -> ExitCode {
         ["library", "update"] => finish("library", library("update")),
         ["c", "install", prefix] => finish("c", c::install(prefix)),
         ["c", "test"] => finish("c", c::test()),
+        ["fmu", "install", prefix] => finish("fmu", fmu::install(prefix)),
         ["header", "update"] => finish("header", header::update()),
         ["api", "release"] => finish("api", api::release().and_then(|()| header::release())),
         ["scenario", files @ ..] => finish("scenario", scenario::compare(files)),
@@ -69,6 +71,7 @@ fn main() -> ExitCode {
             eprintln!("  c test          install it below target/c and test it with CMake");
             eprintln!("  fluids update   compute the property tables of two-phase fluids again");
             eprintln!("  gases update    compute the property tables of gases again");
+            eprintln!("  fmu install DIR build and install the runtime of exported FMI units");
             eprintln!("  header update   write the header of the C interface again");
             eprintln!("  library update  write the reference pages again");
             eprintln!("  scenario [FILE ...]  compare what several languages computed");

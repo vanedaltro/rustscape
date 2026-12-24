@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::compiled::{Channel, CompiledModel};
 use super::{CompileOptions, Error, Outcome};
+use crate::fmi::import::{Imported, UnitOptions, Units};
 use crate::language::model::Project as Files;
 use crate::language::syntax::Profile;
 use crate::solver::Start;
@@ -32,6 +33,7 @@ pub struct Project {
     modules: Vec<PathBuf>,
     /// Disciplines with their domains.
     disciplines: Vec<(String, String)>,
+    units: Vec<Arc<Imported>>,
     files: OnceLock<Arc<Files>>,
     program: OnceLock<Arc<verilog::Program>>,
 }
@@ -96,14 +98,19 @@ impl Project {
         project
     }
 
-    /// Adds a model file or a directory.
+    /// Adds a model file or a directory. A simulation unit, whose name ends in
+    /// `.fmu`, is added as by [`add_unit`](Self::add_unit) without options.
     ///
     /// # Errors
     ///
     /// Fails if it does not exist or is another kind of file.
     pub fn add_path(&mut self, path: impl Into<PathBuf>) -> Outcome<()> {
         let path = path.into();
+        if path.extension().is_some_and(|own| own.eq_ignore_ascii_case("fmu")) {
+            return self.add_unit(path, None, UnitOptions::default()).map(|_| ());
+        }
         let others = !(self.paths.is_empty() && self.texts.is_empty() && self.modules.is_empty());
+        let others = others || !self.units.is_empty();
         if self.is_program() || is_verilog(&path) && others {
             let text = "a program in Verilog is a project of its own";
             return Err(Diagnostic::error("invalid-request", text)
@@ -228,9 +235,53 @@ impl Project {
         self.forget();
     }
 
+    /// Adds a simulation unit of FMI 2.0 or 3.0 as a component, which gets the
+    /// given name or that of the file. It can be used alone or as a part of
+    /// others. Its variables become inputs, outputs and parameters.
+    ///
+    /// The file is read now, but nothing of it runs. Each run then loads the
+    /// library in it, which is code of others with all rights of this program.
+    /// `docs/fmi.md` describes how a unit and the solver work together.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the unit cannot be read or used, or another one has this name.
+    pub fn add_unit(
+        &mut self,
+        path: impl AsRef<Path>,
+        name: Option<&str>,
+        options: UnitOptions,
+    ) -> Outcome<Arc<Imported>> {
+        if self.is_program() {
+            let text = "a program in Verilog is a project of its own and cannot use units";
+            return Err(Diagnostic::error("invalid-request", text).into());
+        }
+        let unit = Arc::new(Imported::open(path.as_ref(), name, options)?);
+        if self.units.iter().any(|own| own.name() == unit.name()) {
+            let text = format!("there are two units with the name `{}`", unit.name());
+            return Err(Diagnostic::error("duplicate-name", text)
+                .help("give one another name")
+                .into());
+        }
+        self.units.push(Arc::clone(&unit));
+        self.forget();
+        Ok(unit)
+    }
+
+    /// The simulation units, in the order in which they were added.
+    #[must_use]
+    pub fn units(&self) -> &[Arc<Imported>] {
+        &self.units
+    }
+
     fn read(&self, libraries: &[PathBuf], modules: &[PathBuf]) -> Files {
         let files = self.paths.iter().chain(libraries).fold(Files::new(), Files::root);
         let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
+        let files = self.units.iter().fold(files, |files, unit| {
+            // The place in messages.
+            let path = format!("{} as {}", unit.path().display(), unit.name());
+            files.external(unit.name(), path, unit.source(), unit.functions().to_vec())
+        });
         if modules.is_empty() {
             return files;
         }
@@ -269,7 +320,9 @@ impl Project {
     /// Returns errors, warnings and notes in the order of files and lines.
     #[must_use]
     pub fn check(&self) -> Vec<Diagnostic> {
-        self.program().map_or_else(|| self.files().check(), |program| program.check())
+        let notes = self.units.iter().flat_map(|unit| unit.notes().iter().cloned());
+        let found = self.program().map_or_else(|| self.files().check(), |program| program.check());
+        notes.chain(found).collect()
     }
 
     /// Builds a component with everything it contains.
@@ -309,9 +362,17 @@ impl Project {
         };
         // Programs in Verilog-A begin at their operating point.
         let start = if self.is_program() { Start::Steady } else { Start::Targets };
-        let source = Source { text, given, start };
+        let mut source = Source { text, given, start, units: Units::default() };
         match made {
-            Ok(model) => Ok(Model { model: Arc::new(model), source: Arc::new(source) }),
+            Ok(mut model) => {
+                source.units = Units::find(&mut model, &self.units);
+                for (unit, _) in source.units.members() {
+                    let new = unit.notes().iter().filter(|note| !model.warnings.contains(note));
+                    let new: Vec<Diagnostic> = new.cloned().collect();
+                    model.warnings.extend(new);
+                }
+                Ok(Model { model: Arc::new(model), source: Arc::new(source) })
+            }
             Err(errors) => Err(source.explain(errors)),
         }
     }
@@ -345,6 +406,11 @@ impl Project {
             }
         }
         let kind = if self.is_program() { "module" } else { "component" };
+        let is_unit = |name: &String| self.units.iter().any(|unit| unit.name() == name);
+        if !names.iter().all(is_unit) {
+            // They are meant to be parts of the others.
+            names.retain(|name| !is_unit(name));
+        }
         let text = match names.len() {
             1 => return Ok(names.remove(0)),
             0 => format!("there is no {kind} in {place}"),
@@ -363,7 +429,9 @@ pub(super) struct Source {
     /// Names and texts of overrides.
     given: Vec<(String, String)>,
     /// How runs begin.
-    pub start: Start,
+    start: Start,
+    /// The simulation units in the model.
+    units: Units,
 }
 
 #[derive(Debug)]
@@ -376,11 +444,19 @@ enum Text {
 
 impl Default for Source {
     fn default() -> Self {
-        Self { text: Text::None, given: Vec::new(), start: Start::Targets }
+        Self { text: Text::None, given: Vec::new(), start: Start::Targets, units: Units::default() }
     }
 }
 
 impl Source {
+    pub fn start(&self) -> &Start {
+        &self.start
+    }
+
+    pub fn units(&self) -> &Units {
+        &self.units
+    }
+
     /// Adds the source line to a message, if it is known.
     pub fn with_line(&self, message: Diagnostic) -> Diagnostic {
         let mut message = match &self.text {
@@ -441,10 +517,24 @@ impl Model {
         own.map(|own| Channel::new(&own.name, &own.unit)).collect()
     }
 
+    /// The names of the declared outputs of the component, in alphabetical order.
+    /// A model that was built in Rust or is a program in Verilog-A declares none.
+    #[must_use]
+    pub fn outputs(&self) -> Vec<String> {
+        let Text::Scape(files) = &self.source.text else { return Vec::new() };
+        let given = self.source.given.iter();
+        let given: Vec<(&str, &str)> = given.map(|(name, value)| (&**name, &**value)).collect();
+        files.outputs(self.name(), &given)
+    }
+
     /// The equations.
     #[must_use]
     pub fn equations(&self) -> &crate::Model {
         &self.model
+    }
+
+    pub(super) fn source(&self) -> &Source {
+        &self.source
     }
 
     /// Prepares the model for running.

@@ -10,10 +10,11 @@ use std::sync::{Arc, LazyLock, OnceLock};
 
 use rustscape_ir::{Diagnostic, Guest, Interface, Origin, Severity};
 
+use super::external::{External, ExternalFunction};
 use super::{foreign, foundation};
 use crate::spelling::closest;
 use crate::syntax::ast::{self, Definition, Name};
-use crate::syntax::{Parse, Profile, Span, SyntaxKind, decode, parse};
+use crate::syntax::{Parse, Profile, Span, SyntaxKind, decode, parse, parse_generated};
 
 /// Directories below a root that are searched at most.
 const DEPTH_LIMIT: usize = 64;
@@ -31,6 +32,8 @@ pub(super) struct SourceFile {
     pub builtin: bool,
     /// Which component from outside it stands for.
     pub outer: Option<Outer>,
+    /// The functions of an external component.
+    pub functions: Arc<[ExternalFunction]>,
     words: OnceLock<HashSet<Box<str>>>,
 }
 
@@ -45,9 +48,13 @@ pub(super) struct Outer {
 
 impl SourceFile {
     fn new(path: &str, name: String, text: &str, profile: Profile) -> Self {
-        let parse = parse(path, text, profile);
+        Self::parsed(path, name, parse(path, text, profile))
+    }
+
+    fn parsed(path: &str, name: String, parse: Parse) -> Self {
         let (ast, path) = (parse.ast(), path.to_owned());
-        Self { parse, ast, name, path, builtin: false, outer: None, words: OnceLock::new() }
+        let (functions, words) = (Arc::default(), OnceLock::new());
+        Self { parse, ast, name, path, builtin: false, outer: None, functions, words }
     }
 
     /// All names in the text, whatever they stand for.
@@ -192,9 +199,14 @@ fn unreadable(path: &str, error: &std::io::Error) -> Diagnostic {
 }
 
 impl Index {
-    /// Reads all roots, then the given texts, then the built-in library, then
-    /// what other languages supply.
-    pub fn new(roots: &[PathBuf], texts: &[(String, String)], guests: &[Arc<dyn Guest>]) -> Self {
+    /// Reads all roots, then the given texts and external components, then the
+    /// built-in library, then what other languages supply.
+    pub fn new(
+        roots: &[PathBuf],
+        texts: &[(String, String)],
+        externals: &[External],
+        guests: &[Arc<dyn Guest>],
+    ) -> Self {
         let mut index = Self::default();
         for root in roots {
             index.root(root);
@@ -202,6 +214,12 @@ impl Index {
         for (name, text) in texts {
             let (parts, profile) = place(name);
             index.add(name, &parts, text, profile);
+        }
+        for External { name, path, text, functions } in externals {
+            let parts: Vec<String> = name.split('.').map(str::to_owned).collect();
+            let parse = parse_generated(path, text);
+            let file = SourceFile::parsed(path, name.clone(), parse);
+            index.push(&parts, Arc::new(SourceFile { functions: Arc::clone(functions), ..file }));
         }
         index.builtin();
         for guest in guests {

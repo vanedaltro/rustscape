@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 use rustscape_ir::{ComponentId, Diagnostic, Guest, Model, Order, Origin, Severity};
 
 use super::elaborate::DEPTH_LIMIT;
+use super::external::{External, ExternalFunction};
 use super::index::{self, Index};
 use super::report::{Outcome, Reported};
 use super::scope::Compiled;
@@ -29,6 +30,7 @@ const STEP_SIZE: usize = 128 * 1024;
 pub struct Project {
     roots: Vec<PathBuf>,
     texts: Vec<(String, String)>,
+    externals: Vec<External>,
     guests: Vec<Arc<dyn Guest>>,
     index: OnceLock<Index>,
 }
@@ -68,8 +70,29 @@ impl Project {
         self
     }
 
+    /// Adds a component that a program describes by a text in Scape, whose
+    /// equations call its functions. `name` is its qualified name, and `path`
+    /// stands for the text in messages.
+    ///
+    /// Names in the text can contain `#`. They differ from all names in files,
+    /// and variables with such names are not recorded.
+    #[must_use]
+    pub fn external(
+        mut self,
+        name: impl Into<String>,
+        path: impl Into<String>,
+        text: impl Into<String>,
+        functions: Vec<ExternalFunction>,
+    ) -> Self {
+        let (name, path, text) = (name.into(), path.into(), text.into());
+        self.externals.push(External { name, path, text, functions: functions.into() });
+        self.index = OnceLock::new();
+        self
+    }
+
     pub(super) fn index(&self) -> &Index {
-        self.index.get_or_init(|| Index::new(&self.roots, &self.texts, &self.guests))
+        let new = || Index::new(&self.roots, &self.texts, &self.externals, &self.guests);
+        self.index.get_or_init(new)
     }
 
     /// The qualified names of all components that can be built, in
@@ -164,6 +187,23 @@ impl Project {
     /// Returns all errors, and the warnings, in the order of files and lines.
     pub fn model(&self, name: &str, overrides: &[(&str, &str)]) -> Result<Model, Vec<Diagnostic>> {
         model(self.index(), name, overrides, usize::MAX)
+    }
+
+    /// The names of the declared outputs of a component, in alphabetical order.
+    /// In its model, the variables with these names hold their values. A
+    /// component that cannot be built has none.
+    #[must_use]
+    pub fn outputs(&self, name: &str, overrides: &[(&str, &str)]) -> Vec<String> {
+        let index = self.index();
+        with_stack(|| {
+            let mut session = Session::new(index);
+            let Ok(file) = find(&mut session, name) else { return Vec::new() };
+            if index.files[file].outer.is_some() {
+                return Vec::new();
+            }
+            let given = session.overrides(file, overrides).unwrap_or_default();
+            super::elaborate::outputs(&mut session, file, &given).into_keys().collect()
+        })
     }
 }
 

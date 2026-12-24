@@ -13,6 +13,28 @@ use crate::graph::{
 use crate::message::Message;
 use crate::table::{Extrapolation, Interpolation, Table};
 
+/// Stores bounds. Formats such as JSON have no infinity, so a side without a
+/// limit is stored as nothing.
+mod limits {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    type Bounds = Option<(f64, f64)>;
+
+    #[allow(clippy::ref_option)]
+    pub fn serialize<S: Serializer>(bounds: &Bounds, to: S) -> Result<S::Ok, S::Error> {
+        let finite = |limit: f64| limit.is_finite().then_some(limit);
+        bounds.map(|(low, high)| (finite(low), finite(high))).serialize(to)
+    }
+
+    pub fn deserialize<'a, D: Deserializer<'a>>(from: D) -> Result<Bounds, D::Error> {
+        let stored = Option::<(Option<f64>, Option<f64>)>::deserialize(from)?;
+        let limits = |(low, high): (Option<f64>, Option<f64>)| {
+            (low.unwrap_or(f64::NEG_INFINITY), high.unwrap_or(f64::INFINITY))
+        };
+        Ok(stored.map(limits))
+    }
+}
+
 /// An across or through variable of a domain.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DomainVariable {
@@ -26,7 +48,7 @@ pub struct DomainVariable {
     #[serde(default)]
     pub nominal: Option<f64>,
     /// Lowest and highest value allowed at the start, in SI units.
-    #[serde(default)]
+    #[serde(default, with = "limits")]
     pub bounds: Option<(f64, f64)>,
     /// Value in SI units from which the search for a start begins.
     #[serde(default)]
@@ -162,6 +184,7 @@ pub struct Variable {
     /// Typical size in SI units, used for scaling, if one was declared.
     pub nominal: Option<f64>,
     /// Lowest and highest value allowed at the start, in SI units.
+    #[serde(with = "limits")]
     pub bounds: Option<(f64, f64)>,
     /// Wanted initial value.
     pub initial: Option<Initial>,

@@ -104,6 +104,7 @@ pub use rustscape_codegen_c as codegen_c;
 pub use rustscape_compile as compiler;
 pub use rustscape_digital as digital;
 pub use rustscape_docs as documentation;
+pub use rustscape_fmi as fmi;
 pub use rustscape_ir::*;
 #[cfg(feature = "jit")]
 pub use rustscape_jit as jit;

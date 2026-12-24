@@ -12,6 +12,7 @@ mod alias;
 mod checks;
 mod compiled;
 mod diagnose;
+mod explore;
 mod fold;
 mod hybrid;
 pub mod native;

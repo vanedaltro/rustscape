@@ -337,6 +337,6 @@ impl Simulator {
     }
 }
 
-fn stop(errors: Vec<Diagnostic>) -> Outcome<()> {
+pub(super) fn stop(errors: Vec<Diagnostic>) -> Outcome<()> {
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }

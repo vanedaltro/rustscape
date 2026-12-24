@@ -1,6 +1,8 @@
 //! One run of a model.
 
 mod accelerate;
+mod crossings;
+mod exchange;
 mod monitor;
 mod sensitivity;
 
@@ -16,6 +18,7 @@ use rustscape_ir::{Diagnostic, ExprId, Priority, Stop};
 
 use crate::analog::{Analysis, Clocks, End};
 use crate::buffer::{Buffer, Mark};
+use crate::companion::{Companion, Place};
 use crate::constrained::{Constrained, Goal};
 use crate::count::Counts;
 use crate::delay::{Cursor, Delays, Overshoot, REPEATS};
@@ -38,6 +41,7 @@ use crate::trace::{Sampling, Trace};
 use crate::trim::{Trimming, states_behind};
 
 use accelerate::Boost;
+pub use exchange::{EventOutcome, Exchange, Layout, SavedExchange};
 use monitor::Monitor;
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
@@ -216,6 +220,7 @@ pub struct Snapshot {
     series: Arc<()>,
     /// What sensitivities were followed.
     followed: Vec<String>,
+    place: Option<Place>,
 }
 
 /// Runs a compiled model.
@@ -226,9 +231,12 @@ pub struct Simulator {
     pub(crate) model: Arc<CompiledModel>,
     pub(crate) settings: Settings,
     host: Option<Caller>,
+    pub(crate) companion: Option<Arc<dyn Companion>>,
     /// What went wrong in the host program.
     pub(crate) faults: Arc<Faults>,
     names: HashMap<String, SymbolId>,
+    /// Initial values that were given instead of those of the model, by symbol.
+    given_starts: HashMap<SymbolId, f64>,
     pub(crate) signals: Signals,
     monitor: Monitor,
     pub(crate) clocks: Clocks,
@@ -356,8 +364,10 @@ impl Simulator {
             recent: VecDeque::new(),
             settings,
             host: None,
+            companion: None,
             faults: Arc::default(),
             names,
+            given_starts: HashMap::new(),
             plans: Vec::new(),
             state,
             cancel: Cancel::default(),
@@ -441,6 +451,41 @@ impl Simulator {
         Ok(())
     }
 
+    /// Uses another initial value, in SI units, for a variable that has one. Its
+    /// priority stays. It counts from the next start on.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the variable has no initial value or the number is not finite.
+    pub fn set_initial(&mut self, name: &str, value: f64) -> Result<(), Diagnostic> {
+        finite(name, value)?;
+        let symbol = self.symbol_named(name).filter(|symbol| {
+            let targets = &self.model.runtime().targets;
+            targets.iter().any(|target| target.symbol == *symbol)
+        });
+        let Some(symbol) = symbol else {
+            let text = format!("`{name}` has no initial value that could be replaced");
+            return Err(Diagnostic::error("unknown-name", text));
+        };
+        self.given_starts.insert(symbol, value);
+        Ok(())
+    }
+
+    /// Lets a run that has not started begin at a time other than zero, in
+    /// seconds.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the run has started or the time is not finite.
+    pub fn begin_at(&mut self, time: f64) -> Result<(), Diagnostic> {
+        finite("the time of the start", time)?;
+        if self.state.started {
+            return Err(Diagnostic::error("invalid-request", "the run has started already"));
+        }
+        self.state.time = time;
+        Ok(())
+    }
+
     /// The current time in seconds.
     #[must_use]
     pub fn time(&self) -> f64 {
@@ -452,6 +497,12 @@ impl Simulator {
     #[must_use]
     pub fn value(&self, name: &str) -> Option<f64> {
         self.symbol_named(name).map(|id| self.state.values[id.index()])
+    }
+
+    /// The current value of a symbol of the compiled model, in SI units.
+    #[must_use]
+    pub fn value_at(&self, symbol: SymbolId) -> f64 {
+        self.state.values.get(symbol.index()).copied().unwrap_or(f64::NAN)
     }
 
     /// Chooses what to record, for all variables if `names` is empty. Earlier
@@ -534,6 +585,7 @@ impl Simulator {
             recording,
             series: Arc::clone(&self.series),
             followed: self.followed(),
+            place: self.companion_place(),
         }
     }
 
@@ -542,7 +594,8 @@ impl Simulator {
     ///
     /// # Errors
     ///
-    /// Fails if the snapshot belongs to another model.
+    /// Fails if the snapshot belongs to another model, or a companion cannot go
+    /// back.
     pub fn restore(&mut self, snapshot: &Snapshot) -> Outcome<()> {
         if !Arc::ptr_eq(&self.model, &snapshot.model) {
             return Err(vec![Diagnostic::error(
@@ -559,6 +612,7 @@ impl Simulator {
         if let Some(system) = &snapshot.state.system {
             self.prepare(system)?;
         }
+        self.companion_returns(snapshot.place.as_ref())?;
         let totals = self.state.totals.len();
         self.state = snapshot.state.clone();
         self.delays.buffers.clone_from(&snapshot.past);
@@ -801,7 +855,7 @@ impl Simulator {
         let values = self.evaluate_base(&roots);
         let wish = |(target, value): (&rustscape_compile::Target, f64)| Wish {
             symbol: target.symbol,
-            value,
+            value: self.given_starts.get(&target.symbol).copied().unwrap_or(value),
             priority: target.priority,
             from_model: true,
         };
@@ -830,6 +884,9 @@ impl Simulator {
             let names: Vec<&str> = model.model().hosts.iter().map(|h| h.name.as_str()).collect();
             let text = format!("this model needs host functions: {}", names.join(", "));
             return Err(vec![Diagnostic::error("missing-host-function", text)]);
+        }
+        if let Some(companion) = &self.companion {
+            companion.begin();
         }
         self.state.started = false;
         self.state.totals.fill(0.0);
@@ -1227,6 +1284,7 @@ impl Simulator {
         let clock = Instant::now();
         self.tidy_past();
         let saved = self.state.clone();
+        let place = self.companion_place();
         let steps = self.counts.steps;
         let marks: Vec<Mark> = self.delays.buffers.iter().map(Buffer::mark).collect();
         let (rows, changes) = (self.trace.times.len(), self.trace.changes.len());
@@ -1246,6 +1304,8 @@ impl Simulator {
             self.trace.truncate(rows, changes);
             self.written.truncate(written);
             self.counts.steps = steps;
+            // If this fails, the next attempt says so. The first error matters.
+            let _ = self.companion_returns(place.as_ref());
         }
         self.counts.elapsed += clock.elapsed();
         result
@@ -1334,8 +1394,16 @@ impl Simulator {
             // A shorter one would hardly change the time, which has its rounding.
             length.max(2.0 * self.smallest_step(limit))
         });
+        self.begin_with(length);
+        length
+    }
+
+    /// Prepares a step of this length after a restart.
+    fn begin_with(&mut self, length: f64) {
         // A point before the start, from the derivatives, allows an estimate of
         // the error of the first step.
+        let plan = self.plan(self.current());
+        let values = &self.state.values;
         let mut before = values.clone();
         for rate in &plan.rates {
             before[rate.symbol] -= length * values[rate.derivative];
@@ -1345,13 +1413,13 @@ impl Simulator {
         self.state.history.points.push_back(Past { time, values: Arc::new(before) });
         self.state.history.made_up = true;
         self.first_slopes(length);
-        length
     }
 
     /// The next jump that is known beforehand, which no step may pass.
     fn next_jump(&mut self) -> Outcome<f64> {
         let shapes = self.delay_horizon().min(self.shape_horizon());
-        Ok(shapes.min(self.sample_horizon()).min(self.timer_horizon()?))
+        let clocks = self.sample_horizon().min(self.timer_horizon()?);
+        Ok(shapes.min(clocks).min(self.companion_horizon()?))
     }
 
     /// Says that no step leads on from a time.
@@ -1778,6 +1846,7 @@ impl Simulator {
             self.record_samples()?;
             self.record_before_event();
             self.count_conditions();
+            self.companion_accepts()?;
             self.handle_event(None)?;
             self.check_now();
             return Ok(self.state.time);
@@ -1790,12 +1859,20 @@ impl Simulator {
             self.record_row();
         }
         let level = self.delay_break();
+        let asked = self.companion_accepts()?;
         let due = self.timer_is_due();
-        if self.ramp_is_due(start) || due || level.is_some() {
+        if asked || self.ramp_is_due(start) || due || level.is_some() {
             if self.sampling != Sampling::Steps {
                 self.record_before_event();
             }
+            let wished = self.state.step.filter(|_| asked && level.is_none());
             self.handle_event(level)?;
+            // A companion can ask for an event after every step. If each began
+            // with a small part of the rest, the run would never end.
+            if let (Some(length), None) = (wished, self.state.step) {
+                self.begin_with(length);
+                self.state.step = Some(length);
+            }
             self.check_now();
             return Ok(end);
         }
@@ -1842,6 +1919,17 @@ impl Simulator {
         }
         let tolerance = self.settings.event_tolerance.min(1e-3 * length);
         let tolerance = self.crossing_tolerance(right, &values, tolerance);
+        // Companions announce most of their events, which are then exactly at
+        // the end of a step, and their functions can take long.
+        if self.companion.is_some() && right - left > tolerance {
+            let before = right - tolerance;
+            let there = self.interpolate(before);
+            if self.interrupts(before, &there, truth, false) {
+                (right, values) = (before, there);
+            } else {
+                left = before;
+            }
+        }
         while right - left > tolerance || self.is_far(right, &values, truth) {
             let middle = f64::midpoint(left, right);
             if middle <= left || middle >= right {

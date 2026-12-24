@@ -91,9 +91,18 @@ pub struct Parse {
 /// Parses the text of a file. The name is used only in messages.
 #[must_use]
 pub fn parse(file: &str, source: &str, profile: Profile) -> Parse {
+    parse_as(file, source, profile, false)
+}
+
+/// Parses a text that a program made, in which names can contain `#`.
+pub(crate) fn parse_generated(file: &str, source: &str) -> Parse {
+    parse_as(file, source, Profile::Native, true)
+}
+
+fn parse_as(file: &str, source: &str, profile: Profile, generated: bool) -> Parse {
     let source: Arc<str> = source.into();
     let lines = LineIndex::new(&source);
-    let (tree, errors) = parser::parse(&source, &lines, profile);
+    let (tree, errors) = parser::parse(&source, &lines, profile, generated);
     Parse { file: file.into(), profile, tree, errors, lines }
 }
 

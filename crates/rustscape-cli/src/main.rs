@@ -9,6 +9,7 @@ mod diagram;
 mod digital;
 mod doc;
 mod explain;
+mod export;
 mod files;
 mod fmt;
 mod generate;
@@ -17,11 +18,13 @@ mod quantity;
 mod realtime;
 mod report;
 mod run;
+mod unit;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
 
 use arguments::{Command, Request};
+use rustscape::fmi::import::{HOST_ARGUMENT, host};
 
 /// How a command ended, without a mistake in its use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,12 +57,14 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 9] = [
+const COMMANDS: [&Command; 11] = [
     &check::COMMAND,
     &run::COMMAND,
     &explain::COMMAND,
     &realtime::COMMAND,
     &generate::COMMAND,
+    &export::COMMAND,
+    &unit::COMMAND,
     &fmt::COMMAND,
     &package::COMMAND,
     &doc::COMMAND,
@@ -67,6 +72,10 @@ const COMMANDS: [&Command; 9] = [
 ];
 
 fn main() -> ExitCode {
+    // Another rustscape wants a simulation unit in a process of its own.
+    if std::env::args_os().nth(1).is_some_and(|first| first == HOST_ARGUMENT) {
+        return host();
+    }
     let work = || {
         let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
         start(&arguments)

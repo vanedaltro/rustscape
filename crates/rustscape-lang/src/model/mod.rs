@@ -58,6 +58,7 @@ mod elementwise;
 mod equations;
 mod events;
 mod expression;
+mod external;
 mod foreign;
 mod foundation;
 mod functions;
@@ -87,6 +88,7 @@ use std::sync::LazyLock;
 
 use rustscape_units::Registry;
 
+pub use external::ExternalFunction;
 pub use inspect::{Built, Described, Listing, Nature};
 pub use project::Project;
 pub use workspace::{Check, Checked, Fact, Facts, File, Reference, Shape, Workspace};

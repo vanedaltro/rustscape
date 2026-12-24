@@ -1,6 +1,6 @@
 # The command line
 
-`rustscape` checks, runs, explains and formats models, recommends settings for steps with a fixed cost, and installs and describes packages of models. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
+`rustscape` checks, runs, explains, exports and formats models, shows simulation units, recommends settings for steps with a fixed cost, and installs and describes packages of models. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
 
 | Command | Does |
 |---|---|
@@ -9,6 +9,8 @@
 | `rustscape explain PATH [COMPONENT]` | Says [why a model does not start](debugging.md#why-a-model-does-not-start) from the wanted values |
 | `rustscape realtime PATH [COMPONENT]` | Recommends step size and iterations for [steps with a fixed cost](realtime.md) |
 | `rustscape generate PATH [COMPONENT]` | Writes [C source](realtime.md#c-source) for steps with a fixed cost |
+| `rustscape export PATH [COMPONENT]` | Writes an [FMI 3.0 unit](fmi.md) for other simulation tools |
+| `rustscape unit FILE` | Shows the inputs, outputs and parameters of an [FMI unit](fmi.md#import) |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
 | `rustscape package install\|update\|list` | Installs and lists the [packages](packages.md) that a project uses |
 | `rustscape doc [DIRECTORY]` | Writes [reference pages](packages.md#reference-pages) for a package |
@@ -24,6 +26,8 @@ Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`
 
 `check` and `run` also take programs in [digital Verilog](language/verilog.md), which end in `.v`. Further files of the program are given with `--verilog FILE.v`. A run goes on until the program ends it, nothing is left to do, or `--stop` is reached. `--output` ends in `.vcd` or `.fst` and gets the nets and variables that `--record` and `--without` choose; without it, the program itself can write such files below the current directory. Options about equations and tables are refused.
 
+`run` and `check` use simulation units of other tools with `--unit [NAME=]FILE`, as described in [fmi.md](fmi.md#import).
+
 Only `rustscape package install` and `update` use the network, and only if a package is on it; `--offline` prevents that. Programs can do the same with the same options from [several languages](bindings.md).
 
 ## Exit codes
@@ -31,8 +35,8 @@ Only `rustscape package install` and `update` use the network, and only if a pac
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
-| 2 | The command could not do its work: wrong arguments, a missing file, or an output that cannot be written |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 2 | The command could not do its work: wrong arguments, a missing file, no installed library for `export`, or an output that cannot be written |
 
 With code 2, the reason is on standard error.
 
@@ -47,6 +51,8 @@ With code 2, the reason is on standard error.
 | `explain` | The explanation | Mistakes that prevent any run |
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `generate` | The files that were written | Errors and warnings |
+| `export` | The file that was written, what it is for, the platforms on which it runs, and the states for Model Exchange | Errors, warnings and notes |
+| `unit` | What the unit offers, or its component with `--source` | Errors and warnings |
 | `fmt` | The files that were changed, or would be with `--check` | Errors |
 | `package` | The packages with versions and sources | Errors; packages with native code |
 | `doc` | The number of files, or with `--check` those not up to date | Errors, warnings and links to the web |

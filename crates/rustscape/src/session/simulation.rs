@@ -7,6 +7,7 @@ use super::functions::join;
 use super::quantity::{from_si, rate_to_si, to_si};
 use super::{CompiledModel, Error, HostFunction, InputFunction, Options, Outcome, Results};
 use crate::analysis::Experiment;
+use crate::fmi::import::Attached;
 use crate::results::{EnergyReport, Mark, Recording, Results as Recorded, Summary, summary};
 use crate::solver::{
     Cancel, ModelMessage, Progress, RunProfile, Simulator, Snapshot as State, Start,
@@ -35,6 +36,8 @@ pub struct Simulation {
     recording: Recording,
     results: Arc<Recorded>,
     pub(super) supplied: Supplied,
+    /// The simulation units of this run.
+    units: Option<Attached>,
     lineage: Lineage,
 }
 
@@ -136,6 +139,8 @@ impl Simulation {
         if options.profile {
             run.enable_profile();
         }
+        let units = model.source().units();
+        let units = (!units.is_empty()).then(|| units.attach(&mut run, None));
         Ok(Self {
             model,
             options,
@@ -143,6 +148,7 @@ impl Simulation {
             recording,
             results,
             supplied: Supplied::default(),
+            units,
             lineage: Lineage { earlier: Vec::new(), present: Arc::new(()) },
         })
     }
@@ -150,6 +156,9 @@ impl Simulation {
     /// Notes the functions that the simulator has already.
     pub(super) fn with_functions(mut self, supplied: &Supplied) -> Self {
         self.supplied = supplied.clone();
+        if self.units.is_some() {
+            self.connect();
+        }
         self
     }
 
@@ -268,15 +277,23 @@ impl Simulation {
     ///
     /// Fails if the model calls no such function.
     pub fn set_function(&mut self, name: &str, function: HostFunction) -> Outcome<()> {
-        if !self.model.inner().model().hosts.iter().any(|host| host.name == name) {
+        if !self.model.functions().iter().any(|own| own.name == name) {
             let text = format!("the model calls no function `{name}`");
             return Err(Diagnostic::error("unknown-name", text).into());
         }
         self.supplied.functions.insert(name.to_owned(), function);
-        if let Ok(Some(functions)) = self.host_functions() {
-            self.run.set_host_functions(functions);
-        }
+        self.connect();
         Ok(())
+    }
+
+    /// Gives the functions to the solver if none is missing.
+    fn connect(&mut self) {
+        if let Ok(Some(functions)) = self.host_functions() {
+            self.run.set_host_functions(match &self.units {
+                Some(units) => units.functions(Some(functions)),
+                None => functions,
+            });
+        }
     }
 
     /// The functions in the order of the model, if it calls any.
@@ -285,12 +302,22 @@ impl Simulation {
         if hosts.is_empty() {
             return Ok(None);
         }
-        let own = hosts.iter().map(|host| self.supplied.functions.get(&host.name));
-        if let Some(functions) = own.map(Option::<&_>::cloned).collect::<Option<Vec<_>>>() {
+        let units = self.model.source().units();
+        let mut missing = Vec::new();
+        let mut functions = Vec::new();
+        for (k, host) in hosts.iter().enumerate() {
+            match self.supplied.functions.get(&host.name) {
+                Some(function) => functions.push(function.clone()),
+                // Never called, because the unit has its own.
+                None if units.supplies(k) => {
+                    functions.push(HostFunction::new(|_| Ok::<_, HostError>(f64::NAN)));
+                }
+                None => missing.push(format!("`{}`", host.name)),
+            }
+        }
+        if missing.is_empty() {
             return Ok(Some(join(functions)));
         }
-        let missing = hosts.iter().filter(|host| !self.supplied.functions.contains_key(&host.name));
-        let missing: Vec<String> = missing.map(|host| format!("`{}`", host.name)).collect();
         let text = format!("this model needs functions of the program: {}", missing.join(", "));
         Err(Diagnostic::error("missing-host-function", text))
     }
@@ -457,7 +484,8 @@ impl Simulation {
     ///
     /// # Errors
     ///
-    /// Fails if the snapshot belongs to another compiled model.
+    /// Fails if the snapshot belongs to another compiled model, or a simulation
+    /// unit cannot return because it cannot save its state.
     pub fn restore(&mut self, snapshot: &Snapshot) -> Outcome<()> {
         if !self.model.is_same(&snapshot.model) {
             let text = "this snapshot belongs to another compiled model";
@@ -476,11 +504,9 @@ impl Simulation {
             Ok(())
         })();
         result.map_err(|errors: Vec<Diagnostic>| self.explain(errors))?;
-        if !self.supplied.has_functions_of(&snapshot.supplied)
-            && let Ok(Some(functions)) = self.host_functions()
-        {
+        if !self.supplied.has_functions_of(&snapshot.supplied) {
             // The values of the snapshot come from other functions.
-            self.run.set_host_functions(functions);
+            self.connect();
         }
         Ok(())
     }
@@ -546,6 +572,13 @@ impl Simulation {
             .from_start(self.model.start().clone())
             .with_settings(self.options.settings());
         experiment.hosts = self.host_functions().map_err(one)?;
+        if self.units.is_some() {
+            let (model, others) = (self.model.clone(), experiment.hosts.clone());
+            experiment.prepare = Some(Arc::new(move |run| {
+                model.source().units().attach(run, others.clone());
+                Ok(())
+            }));
+        }
         for (name, function) in &self.supplied.inputs {
             let own = self.model.known_unit(name).map_err(one)?;
             let function = function.for_solver(name, &own, self.options.stop).map_err(one)?;

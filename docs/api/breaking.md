@@ -41,3 +41,4 @@ rules are in [api-stability.md](../api-stability.md).
 - `+ pub rustscape_ir::ExprKind::NetworkLookup(rustscape_ir::NetworkLookup)`: tables whose data belong to the network of a fluid. Add a case for it, or `_`; no compiled model has it.
 - `+ pub rustscape_ir::Op::DomainData(rustscape_ir::NodeRef, u32)`: tables whose data belong to the network of a fluid. Add a case for it, or `_`; no compiled model has it.
 - `+ pub rustscape_ir::Op::NetworkLookup(rustscape_ir::Interpolation, rustscape_ir::Extrapolation, alloc::vec::Vec<rustscape_ir::ExprId>, alloc::vec::Vec<rustscape_ir::ExprId>)`: tables whose data belong to the network of a fluid. Add a case for it, or `_`; no compiled model has it.
+- `+ pub rustscape_analysis::Experiment::prepare: core::option::Option<rustscape_analysis::Prepare>`: simulation units need a companion in every run of a study. Make an experiment with `Experiment::new`, or add `prepare: None`.

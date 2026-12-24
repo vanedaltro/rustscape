@@ -188,6 +188,15 @@ impl Index {
         !self.constraints.is_empty()
     }
 
+    /// Whether the slopes that decide the choice of states depend on time or
+    /// on anything that is computed.
+    pub fn slopes_vary(&self, graph: &Graph) -> bool {
+        let entries = self.constraints.iter().flatten().flat_map(|row| &row.entries);
+        let slopes: Vec<ExprId> = entries.map(|(_, slope)| *slope).collect();
+        let mut parts = graph.reachable(&slopes).into_iter();
+        parts.any(|id| matches!(graph.op(id), Op::Time | Op::Variable(_)))
+    }
+
     /// Positions of the equations that determine the highest derivatives.
     pub fn top(&self) -> Vec<usize> {
         (0..self.equations.len()).filter(|e| self.equations[*e].next.is_none()).collect()

@@ -15,7 +15,7 @@ use crate::run::{fail, overrides, tell};
 use crate::{Outcome, Verdict, check, refuse};
 
 /// Options that are about equations.
-const OTHERS: [&str; 11] = [
+const OTHERS: [&str; 16] = [
     "--interval",
     "--events",
     "--si",
@@ -27,6 +27,11 @@ const OTHERS: [&str; 11] = [
     "--max-step",
     "--conserve-impulses",
     "--discipline",
+    "--unit",
+    "--unit-kind",
+    "--unit-step",
+    "--isolate",
+    "--unit-timeout",
 ];
 
 /// The name of the file if the program does not choose one.

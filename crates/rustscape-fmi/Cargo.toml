@@ -1,0 +1,36 @@
+[package]
+name = "rustscape-fmi"
+description = "Exchange of models with other tools as FMI units"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Loading units of other tools. The runtime inside exported units has no use for
+# it.
+import = ["dep:libloading", "dep:roxmltree", "dep:rustix", "dep:rustscape-lang"]
+
+[dependencies]
+# Only chooses the compressor written in Rust for `zip`.
+flate2.workspace = true
+libloading = { workspace = true, optional = true }
+roxmltree = { workspace = true, optional = true }
+rustscape-analysis.workspace = true
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+rustscape-lang = { workspace = true, optional = true }
+rustscape-solve.workspace = true
+rustscape-units.workspace = true
+serde.workspace = true
+# Numbers must come back exactly.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+zip.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# Ends the whole group of processes of a unit that has one of its own.
+rustix = { workspace = true, optional = true }
+
+[lints]
+workspace = true
