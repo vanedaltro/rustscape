@@ -16,7 +16,7 @@ Each step is an OpenSpec change in `openspec/changes/`, holding its requirements
 | **0.8 Fluids** | Liquid, gas, two-phase and moist air | `add-fluid-library` | XL |
 | **0.9 Tooling** | Editor support, packages, documentation, debugging | `add-developer-tooling` | L |
 | **1.0 Stable** | Frozen APIs, C ABI and language edition | No new scope | M |
-| **After 1.0** | Application packs and 3-D mechanics. The [mechanics](docs/multibody.md), [phasors](docs/phasors.md) and the first packs in `packs/` are built early | `add-domain-packs` (XL), `add-multibody` (XL) | |
+| **After 1.0** | Application packs and 3-D mechanics. The [mechanics](docs/multibody.md), [phasors](docs/phasors.md) and the first packs in `packs/` are built early | `add-domain-packs` (XL), `add-multibody` (XL), `extend-multibody` (XL), `add-part-packs` (XL) | |
 
 ## Dependencies
 
@@ -42,6 +42,8 @@ graph TD
   tool --> packs[add-domain-packs]
   lib --> packs
   tool --> mb[add-multibody]
+  packs --> parts[add-part-packs]
+  mb --> mb2[extend-multibody]
 ```
 
 Bindings come before Verilog-A by decision, so every host language is served early.
