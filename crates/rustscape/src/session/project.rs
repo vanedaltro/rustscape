@@ -327,10 +327,14 @@ impl Project {
         }
         let library = Devices::load(path)?;
         for model in library.models() {
-            let known = self.devices.libraries().iter().flat_map(|own| own.models());
-            if known.into_iter().any(|own| own.name() == model.name()) {
-                let text =
-                    format!("there are two compiled models with the name `{}`", model.name());
+            let is_same = |own: &&Arc<Library>| own.models().any(|own| own.name() == model.name());
+            if let Some(other) = self.devices.libraries().iter().find(is_same) {
+                let text = format!(
+                    "there are two compiled models with the name `{}`, in `{}` and in `{}`",
+                    model.name(),
+                    other.path().display(),
+                    library.path().display()
+                );
                 return Err(Diagnostic::error("duplicate-name", text).into());
             }
         }

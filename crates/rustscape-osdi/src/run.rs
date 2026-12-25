@@ -384,7 +384,7 @@ fn check_charges(plan: &Plan, known: &Evaluated, name: &str) -> Result<(), Diagn
             }
             (own - sum).abs() <= 1e-6 * size || !size.is_finite()
         });
-        if !holds {
+        if !holds || !plan.keeps_offset(row, &known.residuals[Part::Reactive as usize]) {
             let node = &plan.model.description.nodes[plan.groups[row].nodes[0]].name;
             let text = format!(
                 "the charge of `{name}` at `{node}` changes here, but it did not when the device \

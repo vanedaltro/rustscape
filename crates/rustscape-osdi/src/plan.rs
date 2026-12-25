@@ -80,9 +80,10 @@ pub struct Plan {
     pub needs: [Vec<BTreeSet<usize>>; 2],
     /// The derivatives that belong to a group and an unknown.
     pub slopes: HashMap<(usize, usize), Vec<usize>>,
-    /// Groups to which something flows that is not reactive.
-    pub conducts: Vec<bool>,
     pub charges: Vec<Charge>,
+    /// For each group, what its charge has beyond the sum of others that
+    /// `charges` names. It is the same at all points that were tried.
+    pub offsets: Vec<f64>,
     pub limits: Vec<Limit>,
     pub delays: Vec<DelayPlan>,
     /// The results that the user wants to see.
@@ -233,8 +234,8 @@ impl Plan {
         Self {
             key: format!("{name}#{:016x}", fingerprint(&text)),
             model: model.clone(),
-            conducts: vec![false; groups.len()],
             charges: vec![Charge::None; groups.len()],
+            offsets: vec![0.0; groups.len()],
             settings,
             groups,
             grounded,
@@ -284,11 +285,6 @@ impl Plan {
         let samples: Vec<Sample> = samples.into_iter().filter(Sample::is_finite).collect();
         self.explore_slopes(&samples);
         self.explore_charges(&samples);
-        for row in 0..self.groups.len() {
-            let flows = samples.iter().any(|sample| sample.flows[row] != 0.0);
-            let is_known = samples.len() == POINTS;
-            self.conducts[row] = flows || !is_known || !self.needs[0][row].is_empty();
-        }
         self.explore_limits(device, notes);
         self.name_functions();
         Ok(())
@@ -338,13 +334,41 @@ impl Plan {
             self.groups.iter().map(|group| nodes[group.nodes[0]].residual_unit.as_str()).collect();
         self.charges = sort(&rows, &kinds);
         for row in 0..count {
-            // It can also depend on the time alone.
-            let first = samples[0].charges[row].to_bits();
-            let moves = samples.iter().any(|sample| sample.charges[row].to_bits() != first);
-            if self.charges[row] == Charge::None && moves {
+            // It can also depend on the time alone. The smallest charge has the
+            // least rounding.
+            let rests: Vec<(f64, f64)> =
+                samples.iter().map(|sample| self.beyond(row, &sample.charges)).collect();
+            let least = rests.iter().copied().min_by(|a, b| a.1.total_cmp(&b.1));
+            self.offsets[row] = least.map_or(0.0, |(rest, _)| rest);
+            if !rests.iter().all(|rest| self.is_offset(row, *rest)) {
                 self.charges[row] = Charge::Own;
             }
         }
+    }
+
+    /// What the charge of a group has beyond the sum of others, and the size of
+    /// the numbers that this comes from.
+    fn beyond(&self, row: usize, charges: &[f64]) -> (f64, f64) {
+        let parts: &[(usize, f64)] = match &self.charges[row] {
+            Charge::Own => return (0.0, 0.0),
+            Charge::None => &[],
+            Charge::Sum(parts) => parts,
+        };
+        let terms = parts.iter().map(|(other, factor)| factor * charges[*other]);
+        terms.fold((charges[row], charges[row].abs()), |(rest, size), term| {
+            (rest - term, size + term.abs())
+        })
+    }
+
+    fn is_offset(&self, row: usize, (rest, size): (f64, f64)) -> bool {
+        let offset = self.offsets[row];
+        (rest - offset).abs() <= 1e-6 * (size + offset.abs()) || !size.is_finite()
+    }
+
+    /// Whether the charge of a group is still what `charges` says, except for
+    /// the same constant as at the points that were tried.
+    pub fn keeps_offset(&self, row: usize, charges: &[f64]) -> bool {
+        self.is_offset(row, self.beyond(row, charges))
     }
 
     fn explore_delays(&mut self, samples: &[Sample]) -> Result<(), String> {
@@ -409,11 +433,9 @@ impl Plan {
         let mut list = Vec::new();
         for (part, letter) in [(Part::Resistive, 'i'), (Part::Reactive, 'q')] {
             for row in 0..self.groups.len() {
-                let is_needed = match part {
-                    Part::Resistive => self.conducts[row],
-                    Part::Reactive => self.charges[row] == Charge::Own,
-                };
-                if !is_needed {
+                // A flow can begin at some time or in some analysis only, so that
+                // none at the points that were tried says nothing.
+                if part == Part::Reactive && self.charges[row] != Charge::Own {
                     continue;
                 }
                 // The derivatives come first, because the function names them.

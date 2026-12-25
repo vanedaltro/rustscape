@@ -102,6 +102,7 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
     project.set_dialect(dialect(arguments)?);
     for root in roots {
+        files::refuse_compiled(root)?;
         if unit::is_unit(root) {
             project.add_unit(root, None, unit::options(arguments)?)?;
         } else {

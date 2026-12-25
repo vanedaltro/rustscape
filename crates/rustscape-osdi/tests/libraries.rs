@@ -93,6 +93,7 @@ fn libraries_that_make_no_sense_are_refused() {
         (4, 16, "`diode`"),
         (5, 17, "flags 0x6"),
         (4, 18, "0 models"),
+        (4, 19, "do not fit into the memory"),
     ];
     for (minor, flaw, expected) in cases {
         let error = problem(minor, &[&format!("-DFLAW={flaw}")]);
@@ -114,9 +115,25 @@ fn files_that_are_no_libraries_are_refused() {
         let error = Devices::load(&file).err().unwrap();
         assert_eq!(error.code.as_deref(), Some(expected), "{error}");
     }
+    // The reason comes from the system, which names the file.
+    let error = Devices::load(common::source("models.c")).err().unwrap().message;
+    let (_, reason) = error.split_once("cannot be loaded: ").unwrap();
+    assert!(reason.contains("models.c"), "{error}");
     let other = common::compiled("other", "other.c", &[]);
     let error = Devices::load(other).err().unwrap().to_string();
     assert!(error.contains("no library of compiled models"), "{error}");
+}
+
+/// A model can want a value for a parameter by a default that it refuses.
+#[test]
+fn a_refused_default_does_not_hide_the_others() {
+    let library = Devices::load(path(4, &["-DFLAW=20"])).unwrap();
+    let interface = library.interface("diode").unwrap();
+    let value = |name: &str| {
+        let own = interface.parameters.iter().find(|own| own.name == name).unwrap();
+        own.values[0].clone()
+    };
+    assert_eq!([value("n"), value("m")], [Constant::Number(20.0), Constant::Number(1.0)]);
 }
 
 /// Flaws that show only when a device is made.

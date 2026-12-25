@@ -82,7 +82,7 @@ static uint32_t given_device(void *device, uint32_t id) {
     return ((Device *)device)->own.given >> id & 1;
 }
 static void number(Values *own, uint32_t id, double usual) {
-    if (!(own->given >> id & 1)) own->number[id] = usual;
+    if (!(own->given >> id & 1) && own->number[id] == 0) own->number[id] = usual;
 }
 static void wrong(Answer *answer, uint32_t id) {
     answer->errors = realloc(answer->errors, (answer->count + 1) * sizeof(Error));
@@ -188,6 +188,9 @@ static Pair pairs_of_nothing[] = {{7, 0}};
 static void prepare_diode(void *handle, void *shared, Simulator *simulator, Answer *answer) {
     (void)handle, (void)simulator;
     Values *own = &((Shared *)shared)->own;
+#if FLAW == 20
+    number(own, 2, 20);
+#endif
     number(own, 1, 1e-14), number(own, 2, 1), number(own, 3, 0);
     number(own, 4, 0), number(own, 5, 0), number(own, 6, 0);
     if (!(own->number[1] > 0)) wrong(answer, 1);
@@ -395,7 +398,11 @@ static Value values_talker[] = {{NAME("g"), 0, "", "S", REAL, 0},
                                 {NAME("step"), 0, "", "s", REAL, 0},
                                 {NAME("ends"), 0, "", "", WHOLE, 0},
                                 {NAME("mode"), 0, "", "", TEXT, 0},
+#if FLAW == 19
+                                {NAME("factors"), 0, "", "", REAL, 1 << 20}};
+#else
                                 {NAME("factors"), 0, "", "", REAL, 3}};
+#endif
 enum { INSTANCES_talker = 0, RESULTS_talker = 0, TERMINALS_talker = 2 };
 static void prepare_talker(void *handle, void *shared, Simulator *simulator, Answer *answer) {
     (void)handle;
@@ -461,6 +468,36 @@ static uint32_t eval_line(void *handle, void *device, void *shared, Question *qu
     return 0;
 }
 FUNCTIONS(line)
+#endif
+
+#ifdef MORE
+/* --- A source of current, for which there are no derivatives. By `kind`, a
+ * current or a charge begins to flow after a time, or a current flows in a
+ * transient only. */
+
+static Node nodes_late[] = {NODE("p", "V", "A"), NODE("n", "V", "A")};
+static Slope slopes_late[] = {{{0, 0}, NONE, 0}};
+static Value values_late[] = {{NAME("i"), 0, "", "A", REAL, 0},
+                              {NAME("after"), 0, "", "s", REAL, 0},
+                              {NAME("kind"), 0, "", "", WHOLE, 0}};
+enum { INSTANCES_late = 0, RESULTS_late = 0, TERMINALS_late = 2 };
+static void prepare_late(void *handle, void *shared, Simulator *simulator, Answer *answer) {
+    (void)handle, (void)simulator, (void)answer;
+    number(&((Shared *)shared)->own, 0, 1e-3), number(&((Shared *)shared)->own, 1, 5);
+}
+#define start_late start_heater
+static uint32_t eval_late(void *handle, void *device, void *shared, Question *question) {
+    (void)handle;
+    Device *own = device;
+    Values *p = &((Shared *)shared)->own;
+    double since = question->time - p->number[1], i = 0, q = 0;
+    if (p->whole == 0 && since > 0) i = p->number[0];
+    if (p->whole == 1 && question->flags & FOR_TRANSIENT) i = p->number[0];
+    if (p->whole == 2 && since > 0) q = p->number[0] * since;
+    own->flow[0] = i, own->flow[1] = -i, own->charge[0] = q, own->charge[1] = -q;
+    return 0;
+}
+FUNCTIONS(late)
 #endif
 
 PUBLIC uint32_t OSDI_VERSION_MAJOR = MAJOR;
@@ -529,6 +566,15 @@ PUBLIC Descriptor OSDI_DESCRIPTORS[] = {
      .is_given_in_instance = given_device,
      .delay_count = 1,
      .delays = delays_line},
+#endif
+#ifdef MORE
+    {.old = {COMMON(late), .step_bound = NONE},
+     .is_given_in_model = given_shared,
+     .is_given_in_instance = given_device,
+#if MINOR >= 5
+     .flags = 1,
+#endif
+    },
 #endif
 };
 #if FLAW == 18

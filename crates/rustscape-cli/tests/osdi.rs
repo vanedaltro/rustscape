@@ -53,6 +53,29 @@ fn a_library_is_loaded_only_when_it_is_named() {
     assert!(wrong.code == Some(2) && wrong.errors.contains("NAME=NUMBER"), "{}", wrong.errors);
 }
 
+/// Neither a package nor a pattern such as `*` names a library.
+#[test]
+fn packages_and_patterns_load_no_library() {
+    let here = models();
+    let manifest = "[package]\nname = \"bench\"\nversion = \"1.0.0\"\nmodels = \"parts.osdi\"\n";
+    here.write("rustscape.toml", manifest);
+    for command in [&["check", "."][..], &["run", ".", "bench", "--stop", "1"], &["doc", "."]] {
+        let refused = here.run(command);
+        assert!(refused.errors.contains("it is a file"), "{command:?}: {}", refused.errors);
+    }
+    std::fs::remove_file(here.0.join("rustscape.toml")).unwrap();
+    for command in [
+        &["check", "bench.scape", "parts.osdi"][..],
+        &["fmt", "--check", "bench.scape", "parts.osdi"],
+        &["run", "parts.osdi", "--stop", "1"],
+    ] {
+        let refused = here.run(command);
+        assert_eq!(refused.code, Some(2), "{command:?}: {}", refused.errors);
+        assert!(refused.errors.contains("--osdi parts.osdi"), "{}", refused.errors);
+    }
+    assert!(!here.0.join("loaded").exists());
+}
+
 #[test]
 fn a_command_shows_the_models() {
     let here = models();

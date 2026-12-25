@@ -205,7 +205,8 @@ pub fn load(path: &Path, shown: &Path) -> Result<Vec<Model>, Refusal> {
     // SAFETY: loading runs code of the library, whose behaviour nobody can
     // check. The user asked for this by naming the file.
     let library = unsafe { libloading::Library::new(path) };
-    let library = library.map_err(|problem| format!("it cannot be loaded: {problem}"))?;
+    let library =
+        library.map_err(|problem| format!("it cannot be loaded: {}", reason(&problem)))?;
     let _alone = PREPARING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut loaded = Loaded {
         library,
@@ -230,6 +231,12 @@ pub fn load(path: &Path, shown: &Path) -> Result<Vec<Model>, Refusal> {
         models.push(model);
     }
     Ok(models)
+}
+
+/// What the system says about a library that it does not load.
+fn reason(problem: &libloading::Error) -> String {
+    let inner = std::error::Error::source(problem);
+    inner.map_or_else(|| problem.to_string(), ToString::to_string)
 }
 
 /// Copies a table of the library.
@@ -474,6 +481,14 @@ fn quantities(own: &raw::Descriptor) -> Read<(Vec<Quantity>, Vec<Quantity>)> {
         });
     }
     let results = found.split_off(own.parameter_count as usize);
+    // Each parameter has a place of its own.
+    let needed: usize =
+        found.iter().map(|own| own.length.unwrap_or(1).saturating_mul(size_of::<i32>())).sum();
+    if needed > own.instance_size as usize + own.model_size as usize {
+        return Err(
+            "its parameters do not fit into the memory of a device and its model".to_owned()
+        );
+    }
     Ok((found, results))
 }
 

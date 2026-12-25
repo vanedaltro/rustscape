@@ -61,7 +61,7 @@ Before you load a library from somebody else:
 2. Otherwise, take the library from its author, and compare its checksum with a published one.
 3. If you do not know the author, load it only where nothing can be lost: in a virtual machine or a container without your files and without a network. `rustscape osdi` is no safe look at a file, because it loads it, too.
 
-Do not name a library in a script that others run without telling them. A package cannot make rustscape load one.
+Do not name a library in a script that others run without telling them. A package cannot make rustscape load one, and a library among the files of `check`, `run` or `fmt`, as from the pattern `*`, is refused.
 
 There is no process of its own for a library, as there is for [simulation units](fmi.md#a-process-of-its-own). If the code of a model crashes, rustscape crashes with it.
 
@@ -119,7 +119,7 @@ These are errors, never silent:
 
 - Noise from a table, in an analysis of noise. Other analyses work.
 - A terminal whose units fit no domain.
-- A charge that depends on others only at some voltages.
+- A charge that depends on others only at some voltages, or that begins to change only later in a run.
 
 # What was compared
 

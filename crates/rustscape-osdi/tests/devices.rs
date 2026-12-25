@@ -297,7 +297,8 @@ fn lists_texts_and_values_of_the_simulator_reach_the_model() {
     let devices = devices(5);
     close(current(&devices, ""), 2e-3, 1e-9);
     close(current(&devices, "g = {0.5, 'S'}, factors = [2 3 0.5]"), 3.0, 1e-9);
-    let known = vec![("gmin".to_owned(), 0.25)];
+    // No model can ask for the first name.
+    let known = vec![("a\0b".to_owned(), 7.0), ("gmin".to_owned(), 0.25)];
     let known = Devices::with_simulator_values(vec![library(5)], known);
     close(current(&known, "mode = 'ask'"), 0.5, 1e-9);
 }
@@ -337,6 +338,30 @@ fn a_conductance_can_follow_the_time() {
         for (value, time) in over_time(&mut run, "r.v", &[0.5, 3.0]).iter().zip([0.5, 3.0]) {
             close(*value, time / (1.0 + time), 1e-6);
         }
+    }
+}
+
+/// When a device is examined, it does not show what it does later or in another
+/// analysis.
+#[test]
+fn what_begins_later_is_not_lost() {
+    for minor in [4, 5] {
+        let devices = Devices::new(vec![Devices::load(path(minor, &["-DMORE"])).unwrap()]);
+        let run = |kind: u32| {
+            let parts =
+                format!("s = source(1); r = resistor(1000); x = late(kind = {kind}); g = ground");
+            started(&devices, &parts, "s.p, r.p; r.n, x.p; x.n, g.V; s.n, g.V")
+        };
+        let mut later = run(0);
+        assert_eq!(over_time(&mut later, "r.i", &[1.0, 4.0]), [0.0, 0.0]);
+        close(over_time(&mut later, "r.i", &[6.0])[0], 1e-3, 1e-9);
+        let mut moving = run(1);
+        close(over_time(&mut moving, "r.i", &[1.0])[0], 1e-3, 1e-9);
+        // A charge was taken for a constant. That is said, not ignored.
+        let mut charge = run(2);
+        good(charge.advance(4.0));
+        let error = show(&charge.advance(6.0).err().unwrap());
+        assert!(error.contains("the charge of `x` at `p` changes here"), "{error}");
     }
 }
 

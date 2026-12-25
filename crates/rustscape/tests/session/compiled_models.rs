@@ -93,6 +93,14 @@ fn a_library_that_nobody_names_is_never_loaded() {
     assert!(warnings[0].to_string().contains("parts.osdi` are not loaded"));
     assert!(!place.trace().exists());
 
+    // A package cannot name a library as its models.
+    let manifest = "[package]\nname = \"p\"\nversion = \"1.0.0\"\nmodels = \"vendor/parts.osdi\"\n";
+    std::fs::write(place.0.join("models/rustscape.toml"), manifest).unwrap();
+    let error = Project::open_package(place.0.join("models")).err().unwrap();
+    assert_eq!(error.code(), "invalid-manifest");
+    assert!(!place.trace().exists());
+    std::fs::remove_file(place.0.join("models/rustscape.toml")).unwrap();
+
     // Only its own name does it.
     let mut project = Project::open(place.0.join("models")).unwrap();
     project.add_compiled_models(place.library()).unwrap();
@@ -147,8 +155,12 @@ fn mistakes_with_compiled_models_have_messages() {
     let place = Place::new("mistakes");
     let mut project = Project::new();
     project.add_compiled_models(place.library()).unwrap();
-    let error = project.add_compiled_models(place.library()).unwrap_err();
+    let copy = place.0.join("copy.osdi");
+    std::fs::copy(place.library(), &copy).unwrap();
+    let error = project.add_compiled_models(copy).unwrap_err();
     assert_eq!(error.code(), "duplicate-name");
+    let message = error.message();
+    assert!(message.contains("parts.osdi") && message.contains("copy.osdi"), "{message}");
     let program = place.0.join("program.va");
     std::fs::write(&program, "module m; endmodule\n").unwrap();
     assert_eq!(project.add_path(&program).unwrap_err().code(), "invalid-request");

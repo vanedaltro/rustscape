@@ -57,12 +57,15 @@ struct Simulator {
 
 impl Simulator {
     fn new(values: &[(String, f64)]) -> Self {
-        let texts: Vec<CString> =
-            values.iter().filter_map(|(name, _)| CString::new(name.as_str()).ok()).collect();
+        // A model cannot ask for a name with a zero in it.
+        let known = values.iter().filter_map(|(name, value)| {
+            CString::new(name.as_str()).ok().map(|name| (name, *value))
+        });
+        let (texts, values): (Vec<CString>, Vec<f64>) = known.unzip();
         // One more, which stays null, ends the list.
         let names = Memory::new((values.len() + 1) * size_of::<*const c_char>());
         let numbers = Memory::numbers(values.len() + 1);
-        for (index, (text, (_, value))) in texts.iter().zip(values).enumerate() {
+        for (index, (text, value)) in texts.iter().zip(&values).enumerate() {
             names.write(index * size_of::<*const c_char>(), text.as_ptr());
             numbers.set_number(index, *value);
         }
@@ -133,7 +136,14 @@ impl Instance {
     /// or not, so that the defaults can be read.
     pub fn with_defaults(model: &Model, settings: &Settings) -> Self {
         let own = Self::empty(model, settings);
-        let _ = callback::listen(|| own.call_setup(settings));
+        let _ = callback::listen(|| {
+            let mut problems = Problems::default();
+            own.set_up_model(&mut problems);
+            // A default outside of its range does not hide the other defaults.
+            if problems.others.is_empty() {
+                own.set_up_device(settings, &mut problems);
+            }
+        });
         own
     }
 
@@ -171,9 +181,20 @@ impl Instance {
 
     fn call_setup(&self, settings: &Settings) -> Problems {
         let mut problems = Problems::default();
+        self.set_up_model(&mut problems);
+        if problems.is_empty() {
+            self.set_up_device(settings, &mut problems);
+        }
+        if !self.is_intact() {
+            problems.others.push("it wrote to memory that is not its own".to_owned());
+        }
+        problems
+    }
+
+    fn set_up_model(&self, problems: &mut Problems) {
         let mut simulator = self.simulator.raw();
         let calls = self.model.calls;
-        self.answer(&mut problems, |answer| {
+        self.answer(problems, |answer| {
             // SAFETY: the memory of the model has the size that the library asks
             // for, the lists of the simulator end as the interface wants, and
             // both live as long as the device.
@@ -181,12 +202,14 @@ impl Instance {
                 (calls.setup_model)(handle(), self.shared.address(), &raw mut simulator, answer);
             }
         });
-        if !problems.is_empty() {
-            return problems;
-        }
+    }
+
+    fn set_up_device(&self, settings: &Settings, problems: &mut Problems) {
+        let mut simulator = self.simulator.raw();
+        let calls = self.model.calls;
         let terminals = u32::try_from(settings.terminals).unwrap_or(raw::NONE);
-        self.answer(&mut problems, |answer| {
-            // SAFETY: as above, and the same holds for the memory of the device.
+        self.answer(problems, |answer| {
+            // SAFETY: as in `set_up_model`, and the same holds for the memory of the device.
             unsafe {
                 (calls.setup_instance)(
                     handle(),
@@ -199,10 +222,6 @@ impl Instance {
                 );
             }
         });
-        if !self.is_intact() {
-            problems.others.push("it wrote to memory that is not its own".to_owned());
-        }
-        problems
     }
 
     /// Calls a part of the setup and reads what is wrong.
