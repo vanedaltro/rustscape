@@ -149,7 +149,7 @@ for edge in edges {
 | Construct | Code |
 |---|---|
 | `absdelta`, `driver_update` and the functions for drivers of clause 9.22 | `unsupported` |
-| Instances within a `connectmodule`; values from a rule or `defparam` for a converter with parameters that are texts or arrays | `unsupported` |
+| An instance of a `connectmodule` that the program places itself; instances within a `connectmodule`; values from a rule or `defparam` for a converter with parameters that are texts or arrays | `unsupported` |
 | A digital array with a varying index in an analog block | `not-constant` |
 | `assign` to an analog net | `type-mismatch` |
 | Switches such as `nmos` and `tran`, `specify`, SystemVerilog, programs in C | as in [digital Verilog](verilog.md) |
@@ -189,7 +189,7 @@ The numbers are those of the manual, for what a program with both parts adds to 
 | 7.4.4.2 | Detailed resolution | supported | 1 |  |
 | 7.4.4.3 | Declarations against both | supported | 1 |  |
 | 7.4.5 | Disciplines of analog nets | supported | 2 |  |
-| 7.5 | Connect modules | partly | 2 | Without instances in them |
+| 7.5 | Connect modules | partly | 3 | Only inserted by rules, and without instances in them |
 | 7.6 | Description of connect modules | partly | 2 | Without new values if a parameter is a text or an array |
 | 7.7.1 | Rules for insertion | supported | 1 |  |
 | 7.7.2 | Rules for disciplines | supported | 1 |  |

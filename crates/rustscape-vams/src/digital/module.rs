@@ -103,6 +103,10 @@ impl<'t> Elaborator<'_, 't> {
                 None => self.error(name.place(), "unknown-module", message),
             });
         };
+        if module.has("connectmodule") && self.mixed.is_some() {
+            let what = "converters that a program places itself; `connectrules` insert them";
+            return Err(self.refuse_mixed(name.place(), what, "7.5"));
+        }
         for part in [Kind::Strength, Kind::Delay] {
             if let Some(part) = node.child(part) {
                 let message = "an instance of a module has neither strengths nor delays";

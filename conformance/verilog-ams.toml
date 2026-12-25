@@ -152,7 +152,7 @@ coverage = "supported"
 number = "7.5"
 title = "Connect modules"
 coverage = "partly"
-note = "Without instances in them"
+note = "Only inserted by rules, and without instances in them"
 
 [[clause]]
 number = "7.6"

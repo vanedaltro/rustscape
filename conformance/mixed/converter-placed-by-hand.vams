@@ -1,0 +1,8 @@
+// clauses: 7.5
+// Only rules insert converters.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; electrical x; wire q; analog V(x) <+ 1;
+  electrical_to_logic c(x, q);
+endmodule
+//! unsupported 6
