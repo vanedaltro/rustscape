@@ -182,7 +182,7 @@ These occur while a model is simulated, and name the time.
 | `never-settles` | Conditions, delays or event variables that depend on each other keep changing at one moment |
 | `no-operating-point` | No operating point with the wanted values was found |
 | `no-sensitivity` | The influence of a parameter cannot be computed here |
-| `no-solution` | The equations have no solution that the solver can find at this time |
+| `no-solution` | The equations have no solution that the solver can find at this time. At the start, the message says so if an equation has no value because of something that is certain, as for `no-start` |
 | `no-start` | No consistent values were found to start from. If an equation divides by something that has to be zero, such as the voltage of a source, the message says so |
 | `not-started` | A variable was asked for before the run started |
 | `not-supported` | Sensitivities cannot be followed in this model or from this start |

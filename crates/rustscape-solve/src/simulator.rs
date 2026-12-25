@@ -1198,7 +1198,9 @@ impl Simulator {
         self.state.values = values;
         let Some(diverged) = failure else { return Ok(moved) };
         let text = format!("no solution was found for the state reached at {time} s");
-        Err(vec![self.blame(Diagnostic::error("no-solution", text), &diverged)])
+        let message = self.blame(Diagnostic::error("no-solution", text), &diverged);
+        // Later, what a source gives may have led to a state without a solution.
+        Err(vec![if self.state.started { message } else { self.with_certain_reason(message) }])
     }
 
     /// Adds the culprits of a failed solution to a message.

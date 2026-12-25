@@ -6,21 +6,47 @@
 //! equation with a single unknown, linear in it, gives its value, and this may
 //! leave a single unknown in the next equation.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use rustscape_compile::SymbolKind;
-use rustscape_ir::{BinaryOp, Diagnostic, Equation, ExprId, Graph, Op};
+use rustscape_ir::{BinaryOp, Diagnostic, Equation, ExprId, Graph, Op, UnaryOp};
 
 use crate::constrained::symbols_in;
 use crate::plan::Context;
 use crate::simulator::Simulator;
 use crate::tape::Tape;
 
-/// Values at which an equation shows whether it is linear.
-const TRIALS: [f64; 4] = [0.0, 1.0, 2.0, -3.0];
-
 /// How many variables and origins of their values a message names.
 const NAMED: usize = 3;
+
+/// Whether an expression is a multiple of a symbol plus something without it.
+/// Only its form counts: a limit or an absolute value also looks like a line
+/// where it is tried, but may have another solution elsewhere, or none.
+fn linear(graph: &Graph, root: ExprId, symbol: usize) -> bool {
+    // For each part, whether it contains the symbol. Operands come first.
+    let mut contains: HashMap<ExprId, bool> = HashMap::new();
+    for id in graph.reachable(&[root]) {
+        let op = graph.op(id);
+        let has = |id: &ExprId| contains.get(id).copied().unwrap_or(false);
+        let any = match op {
+            Op::Variable(own) => own.index() == symbol,
+            _ => op.operands().iter().any(has),
+        };
+        let fine = match op {
+            Op::Variable(_)
+            | Op::Unary(UnaryOp::Negate, _)
+            | Op::Binary(BinaryOp::Add | BinaryOp::Subtract, ..) => true,
+            Op::Binary(BinaryOp::Multiply, a, b) => !(has(a) && has(b)),
+            Op::Binary(BinaryOp::Divide, _, divisor) => !has(divisor),
+            _ => false,
+        };
+        if any && !fine {
+            return false;
+        }
+        contains.insert(id, any);
+    }
+    true
+}
 
 /// The equations of the present mode, with what follows from them alone.
 struct Certain {
@@ -40,50 +66,53 @@ impl Certain {
         Tape::new(&self.graph, roots, self.values.len(), parameters, &[])
     }
 
-    /// Follows values from equation to equation.
+    /// Follows values from equation to equation. Each equation is computed once,
+    /// when a single unknown is left in it, so that long chains take no time.
     fn follow(&mut self, context: &Context) {
-        let roots: Vec<ExprId> = self.rows.iter().map(|(_, root)| *root).collect();
-        let tape = self.tape(&roots, context.parameters.len());
-        let symbols: Vec<Vec<usize>> =
-            roots.iter().map(|root| symbols_in(&self.graph, *root)).collect();
-        loop {
-            let mut open = BTreeMap::new();
-            for (row, symbols) in symbols.iter().enumerate() {
-                let mut unknown = symbols.iter().filter(|symbol| !self.known[**symbol]);
-                if let (Some(only), None) = (unknown.next(), unknown.next()) {
-                    open.entry(*only).or_insert(row);
+        let mut uses: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        let mut open = Vec::new();
+        for (row, (_, root)) in self.rows.iter().enumerate() {
+            let mut unknown = symbols_in(&self.graph, *root);
+            unknown.retain(|symbol| !self.known[*symbol]);
+            for symbol in &unknown {
+                uses.entry(*symbol).or_default().push(row);
+            }
+            open.push(unknown);
+        }
+        let mut ready: VecDeque<usize> =
+            (0..open.len()).filter(|row| open[*row].len() == 1).collect();
+        while let Some(row) = ready.pop_front() {
+            // Another equation may have given the value since.
+            let Some(&symbol) = open[row].first() else { continue };
+            let Some(value) = self.solved(row, symbol, context) else { continue };
+            self.values[symbol] = value;
+            self.known[symbol] = true;
+            self.from.insert(symbol, row);
+            for other in uses.remove(&symbol).unwrap_or_default() {
+                open[other].retain(|own| *own != symbol);
+                if open[other].len() == 1 {
+                    ready.push_back(other);
                 }
-            }
-            if open.is_empty() {
-                return;
-            }
-            let runs = TRIALS.map(|trial| {
-                let values = self.values.iter().zip(&self.known);
-                let values: Vec<f64> =
-                    values.map(|(value, known)| if *known { *value } else { trial }).collect();
-                context.run(&tape, &values)
-            });
-            let before = self.from.len();
-            for (symbol, row) in open {
-                let at = |trial: usize| runs[trial][row];
-                let (constant, slope) = (at(0), at(1) - at(0));
-                let size = constant.abs() + slope.abs();
-                let linear = TRIALS
-                    .iter()
-                    .enumerate()
-                    .all(|(k, trial)| (at(k) - (constant + slope * trial)).abs() <= 1e-9 * size);
-                let value = -constant / slope;
-                if linear && value.is_finite() {
-                    // No negative zero, which would be shown.
-                    self.values[symbol] = value + 0.0;
-                    self.known[symbol] = true;
-                    self.from.insert(symbol, row);
-                }
-            }
-            if self.from.len() == before {
-                return;
             }
         }
+    }
+
+    /// The value that a row gives its only unknown, if it is linear in it.
+    fn solved(&mut self, row: usize, symbol: usize, context: &Context) -> Option<f64> {
+        let root = self.rows[row].1;
+        if !linear(&self.graph, root, symbol) {
+            return None;
+        }
+        let tape = self.tape(&[root], context.parameters.len());
+        let before = self.values[symbol];
+        let [constant, other] = [0.0, 1.0].map(|trial| {
+            self.values[symbol] = trial;
+            context.run(&tape, &self.values)[0]
+        });
+        self.values[symbol] = before;
+        let value = -constant / (other - constant);
+        // No negative zero, which would be shown.
+        value.is_finite().then_some(value + 0.0)
     }
 
     /// The rows without a value for any of a few values of the unknowns.
