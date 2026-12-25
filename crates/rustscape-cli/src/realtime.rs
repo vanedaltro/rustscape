@@ -52,6 +52,7 @@ pub const COMMAND: Command = Command {
         check::VERILOG,
         check::DISCIPLINE,
         check::DIALECT,
+        check::ROBOT,
     ],
     notes: "\
 Runs the model with variable steps and tight tolerances and compares constant

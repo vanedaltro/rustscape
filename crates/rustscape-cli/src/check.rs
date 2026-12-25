@@ -33,6 +33,7 @@ pub const COMMAND: Command = Command {
         unit::FLAGS[3],
         unit::FLAGS[4],
         DIALECT,
+        ROBOT,
     ],
     notes: "\
 Each PATH is a model file or a directory with model files, which are checked
@@ -95,7 +96,15 @@ pub const DISCIPLINE: Flag = Flag::list(
      `hydraulic=pumps.fluid`; the usual disciplines have one",
 );
 
-/// A project with the paths, libraries and modules of a command.
+/// Also an option of `run`, `realtime` and `generate`.
+pub const ROBOT: Flag = Flag::list(
+    "--robot",
+    "FILE",
+    "a robot in URDF that the models use as a component with the name of the robot\n\
+     and a port for each driven joint; can be given several times",
+);
+
+/// A project with the paths, libraries, modules and robots of a command.
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
     project.set_dialect(dialect(arguments)?);
@@ -112,12 +121,14 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     }
     let modules = arguments.texts("--verilog")?;
     let disciplines = arguments.texts("--discipline")?;
+    let machines = arguments.texts("--robot")?;
     if let [program] = roots
         && files::is_verilog(program)
-        && let Some(name) = [(&modules, "--verilog"), (&disciplines, "--discipline")]
-            .iter()
-            .filter(|(_, name)| *name != "--verilog" || !files::is_digital(program))
-            .find_map(|(given, name)| (!given.is_empty()).then_some(name))
+        && let Some(name) =
+            [(&modules, "--verilog"), (&disciplines, "--discipline"), (&machines, "--robot")]
+                .iter()
+                .filter(|(_, name)| *name != "--verilog" || !files::is_digital(program))
+                .find_map(|(given, name)| (!given.is_empty()).then_some(name))
     {
         return refuse(format!(
             "`{name}` is for models in Scape; give their file or directory instead of `{}`",
@@ -129,6 +140,13 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     }
     for file in modules {
         project.add_verilog(file)?;
+    }
+    for file in machines {
+        if let Err(error) = project.add_robot(file) {
+            let place = error.file().zip(error.line());
+            let place = place.map_or_else(String::new, |(file, line)| format!("{file}:{line}: "));
+            return refuse(format!("{place}{}", error.message()));
+        }
     }
     for text in disciplines {
         match text.split_once('=').map(|(name, domain)| (name.trim(), domain.trim())) {
@@ -158,10 +176,11 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         roots.iter().map(|root| files::models(root)).collect::<Outcome<_>>()?;
     let paths = if scape { files::collect(&roots)? } else { Vec::new() };
     let netlists = if scape { files::netlists(&roots)? } else { Vec::new() };
-    let modules = arguments.texts("--verilog")?;
+    let mut added = arguments.texts("--verilog")?;
+    added.extend(arguments.texts("--robot")?);
     let mut own: BTreeSet<String> =
         paths.iter().chain(&netlists).map(|path| path.display().to_string()).collect();
-    own.extend(modules.iter().map(ToString::to_string));
+    own.extend(added.iter().map(ToString::to_string));
     let mut found = Vec::new();
     let mut names = arguments.texts("--model")?;
     let mut wanted = Vec::new();
@@ -204,7 +223,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         let text: String = found.iter().map(|message| readable(message) + "\n\n").collect();
         print(&text)?;
         let counts = [
-            count(paths.len() + netlists.len() + checked + modules.len(), "file"),
+            count(paths.len() + netlists.len() + checked + added.len(), "file"),
             count(errors, "error"),
             count(found.len() - errors, "warning or note"),
         ];

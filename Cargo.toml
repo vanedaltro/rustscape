@@ -22,7 +22,7 @@ parquet = { version = "60", default-features = false, features = ["arrow"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 libloading = "0.9"
 proptest = { version = "1", default-features = false, features = ["std"] }
-roxmltree = { version = "0.21", default-features = false, features = ["std", "positions"] }
+roxmltree = { version = "0.21.3", default-features = false, features = ["positions", "std"] }
 rustscape = { version = "0.0.0", path = "crates/rustscape", default-features = false }
 rustscape-analysis = { version = "0.0.0", path = "crates/rustscape-analysis" }
 rustscape-codegen-c = { version = "0.0.0", path = "crates/rustscape-codegen-c" }
@@ -33,6 +33,7 @@ rustscape-fmi = { version = "0.0.0", path = "crates/rustscape-fmi" }
 rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-jit = { version = "0.0.0", path = "crates/rustscape-jit" }
 rustscape-lang = { version = "0.0.0", path = "crates/rustscape-lang" }
+rustscape-multibody = { version = "0.0.0", path = "crates/rustscape-multibody" }
 rustscape-pkg = { version = "0.0.0", path = "crates/rustscape-pkg" }
 rustscape-realtime = { version = "0.0.0", path = "crates/rustscape-realtime" }
 rustscape-results = { version = "0.0.0", path = "crates/rustscape-results", default-features = false }

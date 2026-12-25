@@ -1204,6 +1204,7 @@ dependencies = [
  "rustscape-ir",
  "rustscape-jit",
  "rustscape-lang",
+ "rustscape-multibody",
  "rustscape-pkg",
  "rustscape-realtime",
  "rustscape-results",
@@ -1370,6 +1371,18 @@ version = "0.0.0"
 dependencies = [
  "mlua",
  "rustscape",
+]
+
+[[package]]
+name = "rustscape-multibody"
+version = "0.0.0"
+dependencies = [
+ "roxmltree",
+ "rustscape-compile",
+ "rustscape-ir",
+ "rustscape-solve",
+ "rustscape-units",
+ "serde_json",
 ]
 
 [[package]]

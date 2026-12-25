@@ -127,6 +127,7 @@ pub const COMMAND: Command = Command {
              in the order of the netlist",
         ),
         check::DIALECT,
+        check::ROBOT,
     ],
     notes: "\
 PATH is a model file, a directory or a simulation unit (`.fmu`). A file with one

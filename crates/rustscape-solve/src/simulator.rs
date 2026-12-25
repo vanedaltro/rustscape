@@ -1057,12 +1057,31 @@ impl Simulator {
                 from_model: false,
             }));
             self.solve_start(current, &wishes, rules)?;
+            let current = self.suit_states(current)?;
             self.settle(current)?;
             if !self.choose_mode()? {
                 return Ok(());
             }
         }
         Err(vec![self.undecided()])
+    }
+
+    /// Chooses other states if the first ones do not determine the rest at the
+    /// values of the start. Until then, only the wishes were known.
+    fn suit_states(&mut self, index: usize) -> Outcome<usize> {
+        let system = Arc::clone(&self.plan(index).system);
+        let time = self.state.time;
+        match self.reselect(&system, time, &self.state.values)? {
+            Some(better) if system.has_choice() => {
+                let values = self.state.values.clone();
+                let index = self.use_system(&better)?;
+                self.state.values = values;
+                let live = Context { fixed: &[], ..self.context() };
+                self.state.held = live.run(&self.plan(index).watch, &self.state.values);
+                Ok(index)
+            }
+            _ => Ok(index),
+        }
     }
 
     /// Finds the variables of a saved point and reports those that are missing.
@@ -1426,6 +1445,11 @@ impl Simulator {
         (16.0 * f64::EPSILON * time).max(f64::MIN_POSITIVE)
     }
 
+    /// A length that surely changes the present time, which has its rounding.
+    fn least_change(&self) -> f64 {
+        4.0 * f64::EPSILON * self.state.time.abs()
+    }
+
     /// Prepares the first step after a restart, which is not below `smallest`.
     fn first_step(&mut self, limit: f64, smallest: f64) -> f64 {
         let plan = self.plan(self.current());
@@ -1438,7 +1462,13 @@ impl Simulator {
                 fastest = fastest.max((values[rate.derivative] / size).abs());
             }
             let length = (1e-3 * distance).min(self.longest(limit));
-            if fastest * length > 0.5 { (0.5 / fastest).max(smallest).min(length) } else { length }
+            let length = if fastest * length > 0.5 {
+                (0.5 / fastest).max(smallest).min(length)
+            } else {
+                length
+            };
+            // The next stop can be so close that a part of the way is no time at all.
+            length.max(self.least_change())
         });
         self.begin_with(length);
         length
@@ -1493,7 +1523,8 @@ impl Simulator {
             && smallest > f64::MIN_POSITIVE
             && self.state.history.made_up
             && self.state.order == 1;
-        let least = smallest.min(1e-3 * (limit - start));
+        let least = smallest.min((1e-3 * (limit - start)).max(self.least_change()));
+        let shortest_tried = if first { least } else { smallest };
         let stop = limit.min(self.next_jump()?);
         let bound = self.step_bound()?.max(2.0 * smallest);
         let (mut failures, mut cuts) = (0, 0);
@@ -1571,7 +1602,7 @@ impl Simulator {
             if !fixed && end - start <= near.max(smallest) && self.pass_jump(end)? {
                 return Ok(self.state.time);
             }
-            if fixed || length < smallest {
+            if fixed || length < shortest_tried {
                 return Err(vec![self.no_step(start, &problem)]);
             }
         }

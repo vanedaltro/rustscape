@@ -10,6 +10,7 @@ use super::{CompileOptions, Error, Outcome};
 use crate::fmi::import::{Imported, UnitOptions, Units};
 use crate::language::model::Project as Files;
 use crate::language::syntax::Profile;
+use crate::multibody::{Import, Mechanism, Mechanisms, Robot};
 use crate::solver::Start;
 use crate::spice::{self, Dialect};
 use crate::verilog;
@@ -44,6 +45,8 @@ pub struct Project {
     disciplines: Vec<(String, String)>,
     units: Vec<Arc<Imported>>,
     dialect: Dialect,
+    /// Mechanisms that the components use.
+    mechanisms: Vec<Mechanism>,
     files: OnceLock<Arc<Files>>,
     program: OnceLock<Arc<verilog::Program>>,
 }
@@ -202,6 +205,26 @@ impl Project {
         self.forget();
     }
 
+    /// Adds a mechanism that components use under its name. Its ports are nodes
+    /// of `foundation.mechanical`, and for each joint with one motion there is a
+    /// parameter for its position at the start, such as `elbow_start`.
+    pub fn add_mechanism(&mut self, mechanism: Mechanism) {
+        self.mechanisms.push(mechanism);
+        self.forget();
+    }
+
+    /// Adds a robot from a file in URDF as a mechanism with the name of the
+    /// robot. Its first link is fixed to the ground, and each driven joint has a
+    /// port with its name. [`Robot::open`] has more choices.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be read or has mistakes.
+    pub fn add_robot(&mut self, path: impl AsRef<Path>) -> Outcome<()> {
+        self.add_mechanism(Robot::open(path, &Import::default())?.mechanism);
+        Ok(())
+    }
+
     /// After a change, everything is read again.
     fn forget(&mut self) {
         self.files = OnceLock::new();
@@ -311,7 +334,7 @@ impl Project {
         self.forget();
     }
 
-    fn read(&self, libraries: &[PathBuf], modules: &[PathBuf]) -> Files {
+    fn read(&self, libraries: &[PathBuf], modules: &[PathBuf], mechanisms: &[Mechanism]) -> Files {
         let roots = self.paths.iter().chain(&self.libraries).filter(|path| path.is_dir());
         let options = spice::Options {
             dialect: self.dialect,
@@ -326,6 +349,12 @@ impl Project {
             let path = format!("{} as {}", unit.path().display(), unit.name());
             files.external(unit.name(), path, unit.source(), unit.functions().to_vec())
         });
+        let files = if mechanisms.is_empty() {
+            files
+        } else {
+            let mechanisms = mechanisms.iter().cloned();
+            files.foreign(mechanisms.fold(Mechanisms::new(), Mechanisms::with))
+        };
         if modules.is_empty() {
             return files;
         }
@@ -342,11 +371,12 @@ impl Project {
     }
 
     fn shared(&self) -> &Arc<Files> {
-        self.files.get_or_init(|| Arc::new(self.read(&self.libraries, &self.modules)))
+        self.files
+            .get_or_init(|| Arc::new(self.read(&self.libraries, &self.modules, &self.mechanisms)))
     }
 
     /// The names of all components that can be built, in alphabetical order,
-    /// without those of libraries and modules that were added to them.
+    /// without those of libraries, modules and mechanisms that were added to them.
     #[must_use]
     pub fn components(&self) -> Vec<String> {
         if let Some(program) = self.program() {
@@ -354,10 +384,10 @@ impl Project {
             names.sort();
             return names;
         }
-        if self.libraries.is_empty() && self.modules.is_empty() {
+        if self.libraries.is_empty() && self.modules.is_empty() && self.mechanisms.is_empty() {
             return self.files().components();
         }
-        self.read(&[], &[]).components()
+        self.read(&[], &[], &[]).components()
     }
 
     /// Looks for mistakes in all files without building a complete model.

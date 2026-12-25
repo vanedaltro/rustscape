@@ -1,0 +1,617 @@
+//! A mechanism as a component of the equation model.
+//!
+//! The equations are those of Newton and Euler for each segment. The velocity,
+//! acceleration and load of a segment are variables of their own, which refer
+//! only to neighbours in the tree. The matrix that the solver factors is then
+//! sparse, and eliminating it from the ends of the tree towards the ground is
+//! what the articulated-body algorithm does. Its cost grows linearly with the
+//! number of bodies. Motors, springs and closed loops add entries to the same
+//! matrix, so everything is solved together.
+
+use std::collections::HashMap;
+
+use rustscape_ir::{
+    Component, ComponentBuilder, Diagnostic, DomainBuilder, DomainId, Expr, ExprKind, Library,
+    NodeRef, Origin, Priority, Shape,
+};
+use rustscape_units::Unit;
+
+use crate::assembled::{Assembled, State};
+use crate::dynamics::{Naming, Quantity, accelerations, frames, loads, velocities};
+use crate::joint::Motion;
+use crate::math::{Frame, Spatial, quaternion_product};
+use crate::mechanism::PortKind;
+use crate::symbol::Symbol;
+use crate::world::{self, Access};
+
+/// How fast the length of a quaternion returns to one, in 1/s. It has no
+/// influence on the orientation.
+const NORMALISING: f64 = 1.0;
+
+/// The domains of the ports of a mechanism, in a library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Domains {
+    /// A domain with an angular velocity as its first across variable and a
+    /// torque as its first through variable.
+    pub rotational: DomainId,
+    /// The same with a velocity and a force.
+    pub translational: DomainId,
+}
+
+impl Domains {
+    /// Adds two domains to a library that does not have them yet, for programs
+    /// without the built-in library.
+    ///
+    /// # Errors
+    ///
+    /// Never for a library with the standard units.
+    pub fn define(library: &mut Library) -> Result<Self, Diagnostic> {
+        let mut add = |name: &str, across: [&str; 2], through: [&str; 2]| {
+            let mut domain = DomainBuilder::new(library, name);
+            domain.across(across[0], across[1], Shape::SCALAR)?;
+            domain.through(through[0], through[1], Shape::SCALAR)?;
+            let domain = domain.finish()?;
+            Ok::<_, Diagnostic>(library.add_domain(domain))
+        };
+        Ok(Self {
+            rotational: add("rotational", ["w", "rad/s"], ["t", "N*m"])?,
+            translational: add("translational", ["v", "m/s"], ["f", "N"])?,
+        })
+    }
+}
+
+/// The unit and the typical size of a variable.
+#[derive(Debug, Clone, Copy)]
+struct Kind {
+    unit: &'static str,
+    nominal: f64,
+}
+
+/// Collects the values of all named results, as first guesses.
+struct Recorder<'a> {
+    names: &'a Names,
+    values: HashMap<String, f64>,
+}
+
+/// How the parts of a segment and of a contact are called.
+struct Names {
+    segments: Vec<String>,
+    contacts: Vec<String>,
+    /// How many points each contact has.
+    points: Vec<usize>,
+}
+
+const AXES: [&str; 3] = ["x", "y", "z"];
+
+impl Names {
+    fn new(own: &Assembled) -> Self {
+        let segments = own.layout.segments.iter().map(|segment| {
+            let joint = &own.mechanism.joints[segment.joint].name;
+            match own.layout.joints[segment.joint].len() {
+                1 => joint.clone(),
+                _ => format!("{joint}.{}", segment.index + 1),
+            }
+        });
+        let touches = &own.mechanism.touches;
+        let count = |touch: &crate::mechanism::Touch| {
+            crate::contact::count(&touch.solids[0].shape, &touch.solids[1].shape).unwrap_or(0)
+        };
+        Self {
+            segments: segments.collect(),
+            contacts: touches.iter().map(|touch| touch.name.clone()).collect(),
+            points: touches.iter().map(count).collect(),
+        }
+    }
+
+    /// Names with `#` are internal and do not appear in results.
+    fn spatial(&self, segment: usize, what: Quantity) -> [String; 6] {
+        let own = &self.segments[segment];
+        let [a, b] = match what {
+            Quantity::Velocity => ["w", "v"],
+            Quantity::Acceleration => ["dw", "dv"],
+            Quantity::Load => ["t", "f"],
+        };
+        std::array::from_fn(|k| format!("{own}.#{}{}", if k < 3 { a } else { b }, AXES[k % 3]))
+    }
+
+    fn pose(&self, segment: usize) -> ([String; 3], [[String; 3]; 3]) {
+        let own = &self.segments[segment];
+        let axis = |i: usize, k: usize| format!("{own}.#r{}{}", AXES[i], AXES[k]);
+        (
+            std::array::from_fn(|i| format!("{own}.#{}", AXES[i])),
+            std::array::from_fn(|i| std::array::from_fn(|k| axis(i, k))),
+        )
+    }
+
+    fn motion(&self, segment: usize) -> [String; 6] {
+        let own = &self.segments[segment];
+        std::array::from_fn(|k| format!("{own}.#g{}{}", if k < 3 { "w" } else { "v" }, AXES[k % 3]))
+    }
+
+    fn contact(&self, contact: usize, point: usize, what: &str) -> String {
+        let own = &self.contacts[contact];
+        if self.points[contact] == 1 {
+            format!("{own}.{what}")
+        } else {
+            format!("{own}.{what}{}", point + 1)
+        }
+    }
+}
+
+impl Naming<f64> for Recorder<'_> {
+    fn spatial(&mut self, segment: usize, what: Quantity, value: Spatial) -> Spatial {
+        self.values.extend(self.names.spatial(segment, what).into_iter().zip(value.to_array()));
+        value
+    }
+    fn pose(&mut self, segment: usize, value: Frame) -> Frame {
+        let (place, axes) = self.names.pose(segment);
+        self.values.extend(place.into_iter().zip(value.position));
+        let entries = axes.into_iter().flatten().zip(value.rotation.into_iter().flatten());
+        self.values.extend(entries);
+        value
+    }
+    fn motion(&mut self, segment: usize, value: Spatial) -> Spatial {
+        self.values.extend(self.names.motion(segment).into_iter().zip(value.to_array()));
+        value
+    }
+    fn contact(&mut self, contact: usize, point: usize, what: &str, value: f64) -> f64 {
+        self.values.insert(self.names.contact(contact, point, what), value);
+        value
+    }
+}
+
+/// Typical sizes in one mechanism.
+#[derive(Debug, Clone, Copy)]
+struct Sizes {
+    length: f64,
+    acceleration: f64,
+    force: f64,
+}
+
+/// Writes equations into a component.
+struct Writer<'a, 'l> {
+    c: ComponentBuilder<'l>,
+    library: &'l Library,
+    names: &'a Names,
+    /// For each segment, contact and so on, where it was described.
+    segments: Vec<Origin>,
+    contacts: Vec<Origin>,
+    first: HashMap<String, f64>,
+    /// Segments that only pass on what they get, which need no variables.
+    light: Vec<bool>,
+    sizes: Sizes,
+    failure: Option<Diagnostic>,
+}
+
+type Built<T> = Result<T, Diagnostic>;
+
+/// Something in the graph of a component as a plain number.
+fn plain(kept: &Expr, origin: &Origin) -> Expr {
+    match kept.kind() {
+        ExprKind::Kept(id, _, boolean) => {
+            Expr::new(ExprKind::Kept(*id, Unit::one(), *boolean), origin.clone())
+        }
+        _ => kept.clone(),
+    }
+}
+
+impl Writer<'_, '_> {
+    fn atom(&mut self, expr: &Expr, origin: &Origin) -> Built<Symbol> {
+        Ok(Symbol::Atom(plain(&self.c.keep(expr)?, origin)))
+    }
+
+    /// Declares a variable and gives it as a plain number.
+    fn variable(&mut self, name: &str, kind: Kind, origin: &Origin) -> Built<(Expr, Symbol)> {
+        self.c.locate(origin);
+        let variable = self.c.variable(name, kind.unit)?;
+        self.c.nominal(&variable, kind.nominal)?;
+        if let Some(value) = self.first.get(name).filter(|value| value.is_finite()) {
+            self.c.initial(&variable, Expr::quantity(*value, kind.unit), Priority::None)?;
+        }
+        let symbol = self.atom(&variable, origin)?;
+        Ok((variable, symbol))
+    }
+
+    fn equation(&mut self, left: &Symbol, right: &Symbol, origin: &Origin) -> Built<()> {
+        // Adding an expression to the graph also fixes the place of a message.
+        let left = self.c.keep(&left.expr())?;
+        let right = self.c.keep(&right.expr())?;
+        self.c.equation(plain(&left, origin), plain(&right, origin))
+    }
+
+    /// Gives an expression a variable of its own, unless it is one already.
+    fn define(&mut self, name: &str, kind: Kind, value: &Symbol, origin: &Origin) -> Built<Symbol> {
+        if !matches!(value, Symbol::Term(_)) {
+            return Ok(value.clone());
+        }
+        let (_, symbol) = self.variable(name, kind, origin)?;
+        self.equation(&symbol, value, origin)?;
+        Ok(symbol)
+    }
+
+    fn named(&mut self, name: &str, kind: Kind, value: Symbol, origin: &Origin) -> Symbol {
+        if self.failure.is_some() {
+            return value;
+        }
+        self.define(name, kind, &value, origin).unwrap_or_else(|error| {
+            self.failure = Some(error);
+            value
+        })
+    }
+
+    fn six(
+        &mut self,
+        names: &[String; 6],
+        kinds: [Kind; 2],
+        value: Spatial<Symbol>,
+        origin: &Origin,
+    ) -> Spatial<Symbol> {
+        let mut part = |first: usize, kind: Kind, list: [Symbol; 3]| {
+            let mut index = first;
+            list.map(|own| {
+                index += 1;
+                self.named(&names[index - 1], kind, own, origin)
+            })
+        };
+        Spatial {
+            angular: part(0, kinds[0], value.angular),
+            linear: part(3, kinds[1], value.linear),
+        }
+    }
+
+    fn done(&mut self) -> Built<()> {
+        self.failure.take().map_or(Ok(()), Err)
+    }
+
+    /// Kinds of a moment and a force, of angular and linear velocity.
+    fn load(&self) -> [Kind; 2] {
+        let Sizes { length, force, .. } = self.sizes;
+        [Kind { unit: "N*m", nominal: length * force }, Kind { unit: "N", nominal: force }]
+    }
+}
+
+const SPEED: [Kind; 2] = [Kind { unit: "rad/s", nominal: 1.0 }, Kind { unit: "m/s", nominal: 1.0 }];
+const LENGTH: Kind = Kind { unit: "m", nominal: 1.0 };
+const RATIO: Kind = Kind { unit: "1", nominal: 1.0 };
+
+impl Naming<Symbol> for Writer<'_, '_> {
+    fn spatial(
+        &mut self,
+        segment: usize,
+        what: Quantity,
+        value: Spatial<Symbol>,
+    ) -> Spatial<Symbol> {
+        if self.light[segment] {
+            return value;
+        }
+        let kinds = match what {
+            Quantity::Velocity => SPEED,
+            Quantity::Acceleration => {
+                let Sizes { length, acceleration, .. } = self.sizes;
+                [
+                    Kind { unit: "rad/s^2", nominal: acceleration / length },
+                    Kind { unit: "m/s^2", nominal: acceleration },
+                ]
+            }
+            Quantity::Load => self.load(),
+        };
+        let origin = self.segments[segment].clone();
+        self.six(&self.names.spatial(segment, what), kinds, value, &origin)
+    }
+
+    fn pose(&mut self, segment: usize, value: Frame<Symbol>) -> Frame<Symbol> {
+        let origin = self.segments[segment].clone();
+        let (place, axes) = self.names.pose(segment);
+        let mut place = place.iter();
+        let position = value.position.map(|own| {
+            let name = place.next().map_or("", String::as_str);
+            self.named(name, LENGTH, own, &origin)
+        });
+        let mut axes = axes.iter().flatten();
+        let rotation = value.rotation.map(|row| {
+            row.map(|own| {
+                let name = axes.next().map_or("", String::as_str);
+                self.named(name, RATIO, own, &origin)
+            })
+        });
+        Frame { position, rotation }
+    }
+
+    fn motion(&mut self, segment: usize, value: Spatial<Symbol>) -> Spatial<Symbol> {
+        let origin = self.segments[segment].clone();
+        self.six(&self.names.motion(segment), SPEED, value, &origin)
+    }
+
+    fn contact(&mut self, contact: usize, point: usize, what: &str, value: Symbol) -> Symbol {
+        let kind = if what == "gap" { LENGTH } else { self.load()[1] };
+        let origin = self.contacts[contact].clone();
+        self.named(&self.names.contact(contact, point, what), kind, value, &origin)
+    }
+}
+
+impl Assembled {
+    /// First guesses for the variables, from the start without efforts at the
+    /// ports.
+    fn guesses(&self, names: &Names) -> HashMap<String, f64> {
+        let State { positions, velocities: rates } = self.start();
+        let layout = &self.layout;
+        let gravity = &self.mechanism.gravity;
+        let changes = self.forward_dynamics(&self.start(), &vec![0.0; rates.len()]);
+        let changes = changes.unwrap_or_else(|_| vec![0.0; rates.len()]);
+        let mut naming = Recorder { names, values: HashMap::new() };
+        let frames = frames(layout, &positions);
+        let speeds = velocities(layout, &frames, &rates, &mut naming);
+        let needed = world::needed(&self.mechanism, layout);
+        let moving = world::moving(layout, &frames, &speeds, &needed, &mut naming);
+        let mut outside = vec![Spatial::zero(); layout.segments.len()];
+        for (index, touch) in self.mechanism.touches.iter().enumerate() {
+            for (segment, load) in world::touch(index, touch, layout, &moving, &mut naming) {
+                outside[segment] = outside[segment].plus(&load);
+            }
+        }
+        let rates = (&rates[..], &changes[..]);
+        let moved = accelerations(layout, &frames, &speeds, rates, gravity, &mut naming);
+        loads(layout, &frames, &speeds, &moved, &outside, &mut naming);
+        naming.values
+    }
+
+    fn sizes(&self) -> Sizes {
+        let mass: f64 = self.mechanism.bodies.iter().map(|body| body.mass.mass).sum();
+        let gravity = crate::math::length(&self.mechanism.gravity);
+        let mass = if mass > 0.0 { mass } else { 1.0 };
+        let touches = self.mechanism.touches.iter();
+        let stiffest = touches.fold(0.0_f64, |most, touch| most.max(touch.contact.stiffness));
+        // A stop from 1 m/s has a large acceleration. Measured with that of
+        // gravity, the rounding of velocities would look like an error where
+        // friction makes bodies stick.
+        let impact = (stiffest / mass).sqrt();
+        let acceleration = if gravity > 0.0 { gravity } else { 1.0 }.max(impact);
+        Sizes { length: self.size, acceleration, force: mass * acceleration }
+    }
+
+    /// The mechanism as a component of a library.
+    ///
+    /// The component has a node for each port. Its variables are positions and
+    /// velocities of the joints, such as `elbow.q` in rad and `elbow.w`, places
+    /// and velocities of observed points, gaps and forces of contacts, the
+    /// reactions in closed loops, and efforts at the ports.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a domain does not have a velocity and a force of the right
+    /// units.
+    pub fn component(&self, library: &Library, domains: &Domains) -> Built<Component> {
+        self.with_nodes(library, *domains).map(|(component, _)| component)
+    }
+
+    /// The component and the nodes of its ports.
+    pub(crate) fn with_nodes(
+        &self,
+        library: &Library,
+        domains: Domains,
+    ) -> Built<(Component, Vec<NodeRef>)> {
+        let mut nodes = Vec::new();
+        let names = Names::new(self);
+        let mechanism = &self.mechanism;
+        let mut c = ComponentBuilder::new(library, &mechanism.name);
+        c.locate(&mechanism.origin);
+        c.permit_any_names();
+        let joint_of = |segment: &crate::layout::Segment| &mechanism.joints[segment.joint];
+        let mut w = Writer {
+            c,
+            library,
+            names: &names,
+            segments: self.layout.segments.iter().map(|s| joint_of(s).origin.clone()).collect(),
+            contacts: mechanism.touches.iter().map(|touch| touch.origin.clone()).collect(),
+            first: self.guesses(&names),
+            light: self.layout.light(),
+            sizes: self.sizes(),
+            failure: None,
+        };
+        let (positions, rates, changes) = self.states(&mut w)?;
+        let layout = &self.layout;
+        let frames = frames(layout, &positions);
+        let speeds = velocities(layout, &frames, &rates, &mut w);
+        let needed = world::needed(mechanism, layout);
+        let moving = world::moving(layout, &frames, &speeds, &needed, &mut w);
+        let mut outside = vec![Spatial::zero(); layout.segments.len()];
+        let mut push = |loads: world::Loads<Symbol>| {
+            for (segment, load) in loads {
+                outside[segment] = outside[segment].plus(&load);
+            }
+        };
+        for (index, touch) in mechanism.touches.iter().enumerate() {
+            push(world::touch(index, touch, layout, &moving, &mut w));
+        }
+        w.done()?;
+        let mut efforts = world::efforts(layout, &positions, &rates);
+        for port in &mechanism.ports {
+            let access = access(&port.kind, self, &rates, &speeds, &moving);
+            let Access { speed, loads, effort } = access;
+            let (node, value) = self.port(&mut w, port, &speed, domains)?;
+            nodes.push(node);
+            push(scaled(loads, &value));
+            if let Some(effort) = effort {
+                efforts[effort] = efforts[effort].clone() + value;
+            }
+        }
+        self.close(&mut w, &frames, &positions, &mut push, &mut efforts)?;
+        self.probes(&mut w, &moving)?;
+        let gravity = &mechanism.gravity;
+        let moved = accelerations(layout, &frames, &speeds, (&rates, &changes), gravity, &mut w);
+        let loads = loads(layout, &frames, &speeds, &moved, &outside, &mut w);
+        w.done()?;
+        for (segment, load) in layout.segments.iter().zip(&loads) {
+            let origin = &joint_of(segment).origin;
+            for (own, velocity) in segment.along(load).iter().zip(segment.velocities()) {
+                w.equation(own, &efforts[velocity], origin)?;
+            }
+        }
+        let mut component = w.c.finish()?;
+        component.warnings.extend(self.warnings().iter().cloned());
+        Ok((component, nodes))
+    }
+
+    /// Positions, velocities and accelerations as variables.
+    #[allow(clippy::type_complexity)]
+    fn states(&self, w: &mut Writer) -> Built<(Vec<Symbol>, Vec<Symbol>, Vec<Symbol>)> {
+        let (position_names, velocity_names) = self.names();
+        let start = self.start();
+        let zero = Symbol::from(0.0);
+        let mut positions = vec![zero.clone(); position_names.len()];
+        let mut rates = vec![zero.clone(); velocity_names.len()];
+        let mut changes = rates.clone();
+        for segment in &self.layout.segments {
+            let joint = &self.mechanism.joints[segment.joint];
+            let origin = &joint.origin;
+            let (place, speed) = match segment.motion {
+                Motion::Turn(_) => (Kind { unit: "rad", nominal: 1.0 }, SPEED[0]),
+                Motion::Slide(_) => (LENGTH, SPEED[1]),
+                Motion::Ball => (RATIO, SPEED[0]),
+            };
+            // What follows from the loops must not compete with the rest.
+            let leading = segment.velocities().all(|k| self.leading[k]);
+            let priority = if leading { Priority::High } else { Priority::Low };
+            let mut slopes = Vec::new();
+            for k in segment.positions() {
+                let (own, symbol) = w.variable(&position_names[k], place, origin)?;
+                let value = Expr::quantity(start.positions[k], place.unit);
+                w.c.initial(&own, value, priority)?;
+                slopes.push(w.atom(&own.der(), origin)?);
+                positions[k] = symbol;
+            }
+            for k in segment.velocities() {
+                let (own, symbol) = w.variable(&velocity_names[k], speed, origin)?;
+                let value = Expr::quantity(start.velocities[k], speed.unit);
+                w.c.initial(&own, value, priority)?;
+                changes[k] = w.atom(&own.der(), origin)?;
+                rates[k] = symbol;
+            }
+            let own: Vec<Symbol> = if segment.motion == Motion::Ball {
+                let q = std::array::from_fn(|k| positions[segment.position + k].clone());
+                let half = |k: usize| Symbol::from(0.5) * rates[segment.velocity + k].clone();
+                let turning = quaternion_product(&q, &[zero.clone(), half(0), half(1), half(2)]);
+                let square = q.iter().fold(zero.clone(), |sum, x| sum + x.clone() * x.clone());
+                let back = Symbol::from(NORMALISING) * (Symbol::from(1.0) - square);
+                let parts = turning.into_iter().zip(q);
+                parts.map(|(turning, own)| turning + back.clone() * own).collect()
+            } else {
+                vec![rates[segment.velocity].clone()]
+            };
+            for (slope, value) in slopes.iter().zip(&own) {
+                w.equation(slope, value, origin)?;
+            }
+        }
+        Ok((positions, rates, changes))
+    }
+
+    /// Adds a port and returns its node and the effort that enters there.
+    fn port(
+        &self,
+        w: &mut Writer,
+        port: &crate::mechanism::Port,
+        speed: &Symbol,
+        domains: Domains,
+    ) -> Built<(NodeRef, Symbol)> {
+        let turns = match &port.kind {
+            PortKind::Joint { joint, motion } => {
+                let segment = self.layout.joints[*joint].start + motion;
+                matches!(self.layout.segments[segment].motion, Motion::Turn(_))
+            }
+            PortKind::Spin { .. } => true,
+            PortKind::Push { .. } | PortKind::Line { .. } => false,
+        };
+        let (domain, letter) =
+            if turns { (domains.rotational, "t") } else { (domains.translational, "f") };
+        w.c.locate(&port.origin);
+        let node: NodeRef = w.c.node(&port.name, domain)?;
+        let Kind { nominal, .. } = w.load()[usize::from(!turns)];
+        let [speed_kind, _] = if turns { SPEED } else { [SPEED[1], SPEED[0]] };
+        let effort_unit = if turns { "N*m" } else { "N" };
+        let shape = w.library.domain(domain);
+        let (Some(across), Some(through)) = (shape.across.first(), shape.through.first()) else {
+            let text = format!("the domain `{}` has no flow for a port", shape.name);
+            return Err(
+                Diagnostic::error("domain-mismatch", text).at(&port.origin, "is connected here")
+            );
+        };
+        let own = w.c.across(node, &across.name)?;
+        let effort = w.c.branch(&format!("{}.{letter}", port.name), &through.name, node, None)?;
+        w.c.nominal(&effort, nominal)?;
+        // The units of the domain are checked against those of the port.
+        let unit = |text: &str| Expr::quantity(1.0, text);
+        let seen = w.c.keep(&(own / unit(speed_kind.unit)))?;
+        let entered = w.c.keep(&(effort / unit(effort_unit)))?;
+        w.equation(&Symbol::Atom(seen), speed, &port.origin)?;
+        Ok((node, Symbol::Term(plain(&entered, &port.origin))))
+    }
+
+    /// Adds the needed conditions of loops with their reactions.
+    fn close(
+        &self,
+        w: &mut Writer,
+        frames: &[Frame<Symbol>],
+        positions: &[Symbol],
+        push: &mut impl FnMut(world::Loads<Symbol>),
+        efforts: &mut [Symbol],
+    ) -> Built<()> {
+        for (index, own) in self.loops.iter().enumerate() {
+            for (c, condition) in own.conditions(frames, positions).into_iter().enumerate() {
+                if !self.needed.contains(&(index, c)) {
+                    continue;
+                }
+                let (name, _) = condition.measure.name();
+                let turns = matches!(condition.measure, crate::loops::Measure::About(_));
+                let gear_turns = condition.efforts.first().is_some_and(|(velocity, _)| {
+                    let own = |s: &&crate::layout::Segment| s.velocity == *velocity;
+                    let segment = self.layout.segments.iter().find(own);
+                    segment.is_some_and(|s| matches!(s.motion, Motion::Turn(_)))
+                });
+                let kind = w.load()[usize::from(!(turns || gear_turns))];
+                let name = format!("{}.{name}", own.name);
+                let (_, reaction) = w.variable(&name, kind, &own.origin)?;
+                push(scaled(condition.forces, &reaction));
+                for (velocity, factor) in condition.efforts {
+                    let own = Symbol::from(factor) * reaction.clone();
+                    efforts[velocity] = efforts[velocity].clone() + own;
+                }
+                w.equation(&condition.gap, &Symbol::from(0.0), &own.origin)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds the places and velocities of observed points.
+    fn probes(&self, w: &mut Writer, moving: &[Option<world::Moving<Symbol>>]) -> Built<()> {
+        for probe in &self.mechanism.probes {
+            let seat = &self.layout.seats[probe.body];
+            let (place, speed) = world::observed(moving, seat, &probe.point);
+            for (kind, letter, values) in [(LENGTH, "", place), (SPEED[1], "v", speed)] {
+                for (value, axis) in values.iter().zip(AXES) {
+                    let name = format!("{}.{letter}{axis}", probe.name);
+                    let (_, symbol) = w.variable(&name, kind, &probe.origin)?;
+                    w.equation(&symbol, value, &probe.origin)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn access(
+    kind: &PortKind,
+    own: &Assembled,
+    rates: &[Symbol],
+    speeds: &[Spatial<Symbol>],
+    moving: &[Option<world::Moving<Symbol>>],
+) -> Access<Symbol> {
+    world::access(kind, &own.layout, rates, speeds, moving)
+}
+
+fn scaled(loads: world::Loads<Symbol>, by: &Symbol) -> world::Loads<Symbol> {
+    let times = |load: Spatial<Symbol>| Spatial {
+        angular: load.angular.map(|x| x * by.clone()),
+        linear: load.linear.map(|x| x * by.clone()),
+    };
+    loads.into_iter().map(|(segment, load)| (segment, times(load))).collect()
+}

@@ -129,3 +129,28 @@ fn a_value_can_settle_faster_than_time_can_tell() {
     close(run.value("x").unwrap(), 2.0, 1e-8);
     close(run.value("z").unwrap(), 3.0, 1e-7);
 }
+
+/// After an event, whoever steers a run can ask for a stop that is closer than
+/// a thousandth of any step that time has digits for.
+#[test]
+fn a_stop_right_after_an_event_is_reached() {
+    let model = single(|c| {
+        let push = c.parameter("push", 1.0, "1")?;
+        let x = c.variable("x", "1")?;
+        c.equation(x.der() * Expr::quantity(1e-3, "s"), push - x)
+    });
+    let options = Options { adjustable: vec!["push".to_owned()], ..Options::default() };
+    let compiled = Arc::new(compile(&model, &options).unwrap());
+    for gap in [2e-19, 1e-18, 1e-17, 1e-16, 1e-15, 1e-12] {
+        let mut run = Simulator::new(Arc::clone(&compiled), tight(1e-7)).unwrap();
+        run.advance(1e-3).unwrap();
+        run.set_parameter("push", 2.0).unwrap();
+        let close_by = 1e-3 + gap;
+        run.advance(close_by).unwrap_or_else(|errors| panic!("{gap}: {errors:?}"));
+        assert_eq!(run.time().to_bits(), close_by.to_bits(), "{gap}");
+        run.advance(2e-3).unwrap();
+        // From 1 - 1/e towards 2.
+        let end = 2.0 - (1.0 + (-1.0_f64).exp()) * (-1.0_f64).exp();
+        close(run.value("x").unwrap(), end, 1e-5);
+    }
+}
