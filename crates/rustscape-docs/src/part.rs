@@ -19,6 +19,8 @@ pub struct Row {
     pub value: String,
     /// The unit, domain or component.
     pub kind: String,
+    /// The values to choose from, if the kind is an enumeration.
+    pub choices: Vec<String>,
     pub text: String,
 }
 
@@ -116,7 +118,7 @@ fn nature(nature: &Nature, size: &[usize]) -> String {
         Nature::Number(unit) => unit_text(unit),
         Nature::Truth => "true or false".to_owned(),
         Nature::Text => "text".to_owned(),
-        Nature::Choice => "choice".to_owned(),
+        Nature::Choice(name) => name.clone(),
         Nature::Node(domain) => domain.clone(),
         Nature::Parts(components) => components.join(", "),
     };
@@ -145,7 +147,7 @@ impl<'p> Part<'p> {
         let (description, content) = match definition {
             Definition::Component(component) => (
                 component.description.as_slice(),
-                members(&chain(project, listing.name), built, &mut missing),
+                members(project, &chain(project, listing.name), built, &mut missing),
             ),
             Definition::Domain(own) => {
                 (own.description.as_slice(), domain(own, listing.parse, &mut missing))
@@ -198,6 +200,7 @@ fn choices(own: &Enumeration, parse: &Parse) -> Content {
         name: member.name.text.clone(),
         value: member.value.as_ref().map_or("", |value| parse.text(value.span)).to_owned(),
         kind: String::new(),
+        choices: Vec::new(),
         text: member.comment.as_ref().map_or("", |comment| comment.text.trim()).to_owned(),
     };
     Content::Enumeration(own.members.iter().map(row).collect())
@@ -230,6 +233,7 @@ fn domain(own: &Domain, parse: &Parse, missing: &mut Vec<Diagnostic>) -> Content
                 name: name.text.clone(),
                 value: parse.text(main_value(value).span).to_owned(),
                 kind: written_unit(value, parse),
+                choices: Vec::new(),
                 text: comment(member).to_owned(),
             };
             match section.class {
@@ -286,7 +290,15 @@ fn excerpts(from: &str, parse: &Parse, component: &Component) -> Option<Excerpt>
     (!texts.is_empty()).then(|| Excerpt { from, text: texts.join("\n\n") })
 }
 
+/// The names of the values of an enumeration.
+fn values(project: &Project, enumeration: &str) -> Vec<String> {
+    let definition = project.listing(enumeration).and_then(|own| own.file.definition.as_ref());
+    let Some(Definition::Enumeration(own)) = definition else { return Vec::new() };
+    own.members.iter().map(|member| member.name.text.clone()).collect()
+}
+
 fn members(
+    project: &Project,
     chain: &[(Listing<'_>, &Component)],
     built: Option<&Built>,
     missing: &mut Vec<Diagnostic>,
@@ -335,10 +347,15 @@ fn members(
                     Some(known) => nature(&known.nature, &known.size),
                     None => member.value.as_ref().map_or(String::new(), |v| written_unit(v, parse)),
                 };
+                let choices = match known.map(|known| &known.nature) {
+                    Some(Nature::Choice(name)) if !open => values(project, name),
+                    _ => Vec::new(),
+                };
                 let mut row = Row {
                     name: name.text.clone(),
                     value: changed.map_or_else(written, |(_, value)| value.clone()),
                     kind,
+                    choices,
                     text: comment(member).to_owned(),
                 };
                 match section.class {

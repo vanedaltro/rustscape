@@ -449,7 +449,7 @@ Limits: the voltage of p above n must not be negative.
 | `E_off` | `[0, 0; 1e-3, 1.5e-3; 4e-3, 6e-3; 8e-3, 12e-3; 16e-3, 23e-3; 31e-3, 44e-3]` | `6 by 2 array J` | Energy lost in turning off a switch, at V\_data |
 | `E_rec` | `[0, 0; 1.5e-3, 3e-3; 4e-3, 8e-3; 6.5e-3, 13e-3; 10e-3, 20e-3; 14e-3, 28e-3]` | `6 by 2 array J` | Recovery energy of a diode, at V\_data |
 | `V_data` | `600` | `V` | Voltage at which the energies were measured |
-| `model` | `electrical.converters.fidelity.switching` | `true or false` | Averages, pulses, or single devices with dead time |
+| `model` | `electrical.converters.fidelity.switching` | [`electrical.converters.fidelity`](electrical.converters.md#fidelity): `averaged`, `switching`, `detailed` | Averages, pulses, or single devices with dead time |
 | `t_dead` | `1` | `us` | Dead time, only with single devices |
 | `t_tail` | `0.5` | `us` | Time after turning off in which the switching losses occur, only with single devices |
 | `t_rec` | `0.5` | `us` | Duration of the recovery of a diode, only with single devices |
@@ -858,7 +858,7 @@ capacitors.
 | `E_off` | `[0, 0; 1e-3, 1.5e-3; 4e-3, 6e-3; 8e-3, 12e-3; 16e-3, 23e-3; 31e-3, 44e-3]` | `6 by 2 array J` | Energy lost in turning off a switch, at V\_data |
 | `E_rec` | `[0, 0; 1.5e-3, 3e-3; 4e-3, 8e-3; 6.5e-3, 13e-3; 10e-3, 20e-3; 14e-3, 28e-3]` | `6 by 2 array J` | Recovery energy of a diode, at V\_data |
 | `V_data` | `600` | `V` | Voltage at which the energies were measured |
-| `model` | `electrical.converters.fidelity.switching` | `true or false` | Averages, pulses, or single devices with dead time |
+| `model` | `electrical.converters.fidelity.switching` | [`electrical.converters.fidelity`](electrical.converters.md#fidelity): `averaged`, `switching`, `detailed` | Averages, pulses, or single devices with dead time |
 | `t_dead` | `1` | `us` | Dead time, only with single devices |
 | `t_tail` | `0.5` | `us` | Time after turning off in which the switching losses occur, only with single devices |
 | `t_rec` | `0.5` | `us` | Duration of the recovery of a diode, only with single devices |
@@ -950,7 +950,7 @@ phases stay at n or p, which distorts sine waves.
 | `E_off` | `[0, 0; 1e-3, 1.5e-3; 4e-3, 6e-3; 8e-3, 12e-3; 16e-3, 23e-3; 31e-3, 44e-3]` | `6 by 2 array J` | Energy lost in turning off a switch, at V\_data |
 | `E_rec` | `[0, 0; 1.5e-3, 3e-3; 4e-3, 8e-3; 6.5e-3, 13e-3; 10e-3, 20e-3; 14e-3, 28e-3]` | `6 by 2 array J` | Recovery energy of a diode, at V\_data |
 | `V_data` | `600` | `V` | Voltage at which the energies were measured |
-| `model` | `electrical.converters.fidelity.switching` | `true or false` | Averages, pulses, or single devices with dead time |
+| `model` | `electrical.converters.fidelity.switching` | [`electrical.converters.fidelity`](electrical.converters.md#fidelity): `averaged`, `switching`, `detailed` | Averages, pulses, or single devices with dead time |
 | `t_dead` | `1` | `us` | Dead time, only with single devices |
 | `t_tail` | `0.5` | `us` | Time after turning off in which the switching losses occur, only with single devices |
 | `t_rec` | `0.5` | `us` | Duration of the recovery of a diode, only with single devices |

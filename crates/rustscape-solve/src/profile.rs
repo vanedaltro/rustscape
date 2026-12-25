@@ -20,8 +20,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use rustscape_compile::SymbolId;
+use rustscape_ir::VariableId;
 
-use crate::count::{Counted, EventSource, component};
+use crate::count::{Counted, EventSource};
 use crate::plan::Diverged;
 use crate::simulator::Simulator;
 
@@ -255,6 +256,14 @@ impl Simulator {
         self.culprit(self.worst(end, values).first())
     }
 
+    /// The name of a variable, or that of the wave it is a part of.
+    fn profiled(&self, variable: usize) -> String {
+        let name = &self.model.model().variables[variable].name;
+        let id = VariableId::from_index(u32::try_from(variable).unwrap_or(u32::MAX));
+        let wave = self.model.phasors().and_then(|phasors| phasors.original_name(id, name));
+        wave.unwrap_or_else(|| name.clone())
+    }
+
     /// Which components the work since the start belongs to, or `None` unless
     /// [`enable_profile`](Self::enable_profile) was called before.
     #[must_use]
@@ -281,19 +290,19 @@ impl Simulator {
             for (culprit, number) in shares {
                 let variable = match culprit {
                     Culprit::Source(_) => None,
-                    Culprit::Variable(k) => Some(&model.variables[*k].name),
+                    Culprit::Variable(k) => Some(self.profiled(*k)),
                 };
                 let owner = match culprit {
                     Culprit::Source(source) => self.describe_source(*source).1,
-                    Culprit::Variable(k) => component(model, &model.variables[*k].name),
+                    Culprit::Variable(k) => model.component_of(&self.profiled(*k)),
                 };
                 let own = entry(&mut found, &owner);
                 own.work.change(kind, *number);
                 all.change(kind, *number);
                 if let Some(name) = variable {
-                    match own.variables.iter_mut().find(|(other, _)| other == name) {
+                    match own.variables.iter_mut().find(|(other, _)| *other == name) {
                         Some((_, count)) => *count += number,
-                        None => own.variables.push((name.clone(), *number)),
+                        None => own.variables.push((name, *number)),
                     }
                 }
             }
@@ -303,6 +312,9 @@ impl Simulator {
         }
         let mut components: Vec<ComponentProfile> = found.into_values().collect();
         for own in &mut components {
+            for (name, _) in own.variables.iter_mut().filter(|(name, _)| name.contains('#')) {
+                *name = model.in_words(name).replace('`', "");
+            }
             own.variables.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
         }
         let rank = |own: &ComponentProfile| {

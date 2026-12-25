@@ -40,8 +40,8 @@ pub enum Nature {
     Truth,
     /// Text.
     Text,
-    /// A choice from an enumeration.
-    Choice,
+    /// A choice from an enumeration, by its qualified name.
+    Choice(String),
     /// Nodes of a domain, by its qualified name.
     Node(String),
     /// Parts, by the qualified names of their components.
@@ -77,13 +77,15 @@ fn listing(source: &SourceFile) -> Listing<'_> {
     Listing { name, path, parse, file: ast, builtin: *builtin }
 }
 
-fn nature(term: &Term) -> Nature {
+fn nature(term: &Term, choice: Option<&str>) -> Nature {
+    if let Some(choice) = choice {
+        return Nature::Choice(choice.to_owned());
+    }
     match (&term.run, &term.known) {
         (Some(run), _) => run.unit.clone().map_or(Nature::Truth, Nature::Number),
         (None, Some(Value::Real(quantity))) => Nature::Number(quantity.measure.unit().clone()),
         (None, Some(Value::Characters(_) | Value::Strings(_))) => Nature::Text,
-        (None, Some(Value::Members(_))) => Nature::Choice,
-        (None, Some(Value::Logical(_)) | None) => Nature::Truth,
+        (None, Some(Value::Logical(_) | Value::Members(_)) | None) => Nature::Truth,
     }
 }
 
@@ -149,7 +151,9 @@ impl Project {
             let mut members = BTreeMap::new();
             for (name, member) in &made.members {
                 let (nature, size) = match &member.binding {
-                    Binding::Value(term) => (nature(term), term.dims().to_vec()),
+                    Binding::Value(term) => {
+                        (nature(term, member.choice.as_deref()), term.dims().to_vec())
+                    }
                     Binding::Node(node) => (Nature::Node(node.domain.name.clone()), vec![1, 1]),
                     Binding::Nodes(nodes) => {
                         let domain = nodes.items.first().map(|node| node.domain.name.clone());
@@ -187,11 +191,12 @@ mod tests {
             )
             .source(
                 "a/pair.scape",
-                "import a.base\ncomponent pair < base(n = 3)\n variables\n  \
+                "import a.base\ncomponent pair < base(n = 3)\n parameters\n  model = a.detail.fine;\n end\n variables\n  \
                  x = zeros(n, 1)*{1, 'm'};\n end\n components\n  r = foundation.electrical.\
                  elements.resistor;\n end\n connections\n  connect(p, r.p);\n end\n equations\n  \
                  x == zeros(n, 1)*{1, 'm'};\n end\nend",
             )
+            .source("a/detail.scape", "enumeration detail\n fine = 1\n coarse = 2\nend")
             .source(
                 "open.scape",
                 "component open\n inputs\n  u;\n end\n outputs\n  y;\n end\n \
@@ -207,6 +212,7 @@ mod tests {
             (&vec![3, 1], &Nature::Number(unit("m")))
         );
         assert_eq!((member("on").public, &member("on").nature), (false, &Nature::Truth));
+        assert_eq!(member("model").nature, Nature::Choice("a.detail".into()));
         assert_eq!(member("p").nature, Nature::Node("foundation.electrical.electrical".into()));
         let resistor = "foundation.electrical.elements.resistor".to_owned();
         assert_eq!(member("r").nature, Nature::Parts(vec![resistor]));
@@ -217,7 +223,7 @@ mod tests {
 
         let names: Vec<&str> =
             project.listings().filter(|own| !own.builtin).map(|own| own.name).collect();
-        assert_eq!(names, ["a.base", "a.pair", "open"]);
+        assert_eq!(names, ["a.base", "a.detail", "a.pair", "open"]);
         let pair = project.listing("a.pair").unwrap();
         let Some(crate::syntax::ast::Definition::Component(own)) = &pair.file.definition else {
             panic!("not a component")

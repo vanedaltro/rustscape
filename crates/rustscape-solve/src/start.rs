@@ -132,7 +132,7 @@ impl Problem {
 /// already.
 fn check_known(
     graph: &Graph,
-    system: &System,
+    (system, model): (&System, &rustscape_ir::Model),
     rows: &[ExprId],
     labels: &[(String, Origin)],
     solved: impl Fn(SymbolId) -> bool,
@@ -144,9 +144,9 @@ fn check_known(
                 return Err(vec![
                     Diagnostic::error(
                         "unknown-at-start",
-                        format!("`{}` is not known at the start", system.name(id)),
+                        format!("{} is not known at the start", model.in_words(&system.name(id))),
                     )
-                    .at(origin, format!("`{owner}` uses it here"))
+                    .at(origin, format!("{} uses it here", owner_in_words(model, owner)))
                     .help("only derivatives that the model itself determines can be used"),
                 ]);
             }
@@ -184,6 +184,19 @@ fn anchored(system: &System, integrals: &[&IntegralPlan]) -> BTreeSet<SymbolId> 
     integrals.iter().flat_map(states).collect()
 }
 
+/// The owners of rows that belong to no equation of the model.
+const SHARED: &str = "#shared";
+const CONSTRAINT: &str = "#constraint";
+
+/// How a message calls the owner of a row.
+fn owner_in_words(model: &rustscape_ir::Model, owner: &str) -> String {
+    match owner {
+        SHARED => "the balance of flows at a node".to_owned(),
+        CONSTRAINT => "a constraint between states".to_owned(),
+        _ => model.in_words(owner),
+    }
+}
+
 fn place(model: &rustscape_ir::Model, owner: &str) -> String {
     if owner.is_empty() { model.name.clone() } else { owner.to_owned() }
 }
@@ -192,12 +205,12 @@ fn place(model: &rustscape_ir::Model, owner: &str) -> String {
 fn own_rows(system: &System, model: &rustscape_ir::Model) -> (Vec<ExprId>, Vec<(String, Origin)>) {
     let sources = (0..system.equations().len()).map(|position| {
         system.source(position).map_or_else(
-            || ("shared flow".to_owned(), model_origin(model)),
+            || (SHARED.to_owned(), model_origin(model)),
             |source| (place(model, &source.owner), source.origin.clone()),
         )
     });
     let constraints =
-        system.constraints().iter().map(|_| ("constraint".to_owned(), model_origin(model)));
+        system.constraints().iter().map(|_| (CONSTRAINT.to_owned(), model_origin(model)));
     let rows = system.equations().iter().chain(system.constraints()).copied().collect();
     (rows, sources.chain(constraints).collect())
 }
@@ -292,7 +305,8 @@ impl Simulator {
             }
         }
         let Some((mut found, mut insisted)) = solution else {
-            let failure = start_failure(&problem, &stuck);
+            let failure = start_failure(self.model().model(), &problem, &stuck);
+            let failure = self.with_certain_reason(failure);
             return Err(vec![self.explain_trim(&problem, &last_trial, failure)]);
         };
         // A difficult model can fail with the wishes only because the way to
@@ -425,7 +439,7 @@ impl Simulator {
             columns.push((id.index(), plan.sizes[id.index()]));
             bounds.push(if symbol.order == 0 { limits.unwrap_or(whole()) } else { whole() });
         }
-        check_known(&graph, system, &rows, &labels, |id| position.contains_key(&id))?;
+        check_known(&graph, (system, model), &rows, &labels, |id| position.contains_key(&id))?;
         let mut wanted: Vec<Option<(f64, Priority)>> = vec![None; columns.len()];
         let mut sources = vec![None; columns.len()];
         // Wishes and bounds for replaced unknowns need an unknown of their own.
@@ -611,12 +625,15 @@ fn perturbed(values: &[f64], problem: &Problem) -> Vec<f64> {
     moved
 }
 
-fn start_failure(problem: &Problem, stuck: &Stuck) -> Diagnostic {
+fn start_failure(model: &rustscape_ir::Model, problem: &Problem, stuck: &Stuck) -> Diagnostic {
     let mut message =
         Diagnostic::error("no-start", "no consistent values were found to start from")
             .help("give initial values close to the expected ones, or bounds that exclude others");
     for (owner, origin) in stuck.0.iter().filter_map(|row| problem.labels.get(*row)) {
-        message = message.at(origin, format!("`{owner}` is not satisfied"));
+        let text = format!("{} is not satisfied", owner_in_words(model, owner));
+        if !message.labels.iter().any(|label| label.0 == *origin && label.1 == text) {
+            message = message.at(origin, text);
+        }
     }
     message
 }

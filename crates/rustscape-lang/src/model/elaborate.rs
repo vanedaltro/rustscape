@@ -196,8 +196,12 @@ pub(super) fn component(
     file: usize,
     given: &Given,
 ) -> (Vec<String>, Outcome<Rc<Compiled>>) {
+    let before = session.reports.count();
     let mut elaborator = Elaborator::new(session, given, false);
     let result = elaborator.component(file);
+    if result.is_err() {
+        elaborator.explain_failure(before);
+    }
     let settled = elaborator.settled.iter();
     let mut consulted: Vec<String> =
         settled.map(|id| elaborator.entries[*id].name.to_owned()).collect();
@@ -904,6 +908,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
                 relative: entry.attributes.relative,
                 origin: source.parse.origin(entry.declarations[0].span),
                 binding: exposed(binding),
+                choice: enumeration(binding),
             };
             if !hidden || !members.contains_key(entry.name) {
                 members.insert(entry.name.to_owned(), member);
@@ -919,11 +924,20 @@ impl<'s, 'p> Elaborator<'s, 'p> {
                 relative: false,
                 origin: origin.clone(),
                 binding: Binding::Value(term),
+                choice: None,
             });
         }
         let consulted = self.settled.iter().map(|id| self.entries[*id].name.to_owned()).collect();
         Ok(Rc::new(Compiled { id, file, members, consulted }))
     }
+}
+
+/// The enumeration that a value is from.
+fn enumeration(binding: &Binding) -> Option<Arc<str>> {
+    let Binding::Value(Term { known: Some(Value::Members(members)), .. }) = binding else {
+        return None;
+    };
+    members.items().first().map(|member| Arc::clone(&member.enumeration))
 }
 
 /// A value as others see it: they do not know it before the run, because it

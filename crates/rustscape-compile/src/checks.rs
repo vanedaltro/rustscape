@@ -62,6 +62,8 @@ impl Base {
         let mut always: Vec<ExprId> = equations.map(|(_, e)| e.residual).collect();
         always.extend(charts);
         always.extend(model.parameters.iter().filter_map(|parameter| parameter.value));
+        // Whoever adds up energies needs them at any time.
+        always.extend(model.energies.iter().map(|term| term.value));
         let mut start: Vec<ExprId> = model.initial_equations.iter().map(|e| e.residual).collect();
         start.extend(model.variables.iter().filter_map(|v| v.initial).map(|i| i.value));
         for assertion in model.assertions.iter().filter(|a| a.action != Action::Ignore) {
@@ -202,7 +204,11 @@ impl Base {
         // The first ones are enough to find the mistake.
         let shown: Option<Vec<String>> =
             parts.iter().take(3).map(|part| self.model.expression_text(*part)).collect();
-        let place = shown.filter(|shown| !shown.is_empty()).map_or_else(
+        // Without a name, the condition was computed before, as in `0 > 1`.
+        let named = |shown: &Vec<String>| {
+            !shown.is_empty() && shown.iter().all(|text| text.contains(char::is_alphabetic))
+        };
+        let place = shown.filter(named).map_or_else(
             || format!("in `{owner}`"),
             |shown| format!("`{owner}` requires {}", shown.join(" and ")),
         );

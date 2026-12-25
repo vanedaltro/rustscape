@@ -16,6 +16,18 @@ pub(super) struct Reported;
 /// The result of a step that reports its own errors.
 pub(super) type Outcome<T = ()> = Result<T, Reported>;
 
+/// The help of an error about a member that only exists with other values.
+pub(super) const NOT_CHOSEN: &str = "the condition of the section that declares it does not hold";
+
+/// Whether an error can be due to nothing but the value of a parameter.
+fn follows_from_values(error: &Diagnostic) -> bool {
+    match error.code.as_deref() {
+        Some("unknown-name") => error.help.as_deref() == Some(NOT_CHOSEN),
+        Some("index-out-of-range" | "size-mismatch" | "invalid-value" | "invalid-range") => true,
+        _ => false,
+    }
+}
+
 /// Which messages are kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Attention {
@@ -106,6 +118,26 @@ impl Reports {
 
     pub fn extend(&mut self, diagnostics: impl IntoIterator<Item = Diagnostic>) {
         diagnostics.into_iter().for_each(|diagnostic| self.push(diagnostic));
+    }
+
+    /// The number of messages so far, for [`Reports::explain`].
+    pub fn count(&self) -> usize {
+        self.list.len()
+    }
+
+    /// Puts messages before those since `mark` that they are the reason of.
+    /// Errors that only follow from the values of parameters are left out.
+    pub fn explain(&mut self, mark: usize, reasons: Vec<Diagnostic>) {
+        let later = self.list.split_off(mark.min(self.list.len()));
+        self.extend(reasons);
+        for (key, diagnostic) in later {
+            if diagnostic.severity == Severity::Error && follows_from_values(&diagnostic) {
+                self.found[0] -= 1;
+                self.seen.remove(&key);
+            } else {
+                self.list.push((key, diagnostic));
+            }
+        }
     }
 
     /// Reports for the members of a definition.

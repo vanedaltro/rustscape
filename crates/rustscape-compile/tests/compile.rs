@@ -828,3 +828,38 @@ fn unknown_functions_are_not_taken_for_equal_ones() {
     let system = compiled.system(&compiled.mode(|_, _| true)).unwrap();
     assert_eq!(system.states().len(), 3);
 }
+
+/// Three coils of 1 H that lead to a triangle of 3 Ohm resistors, which acts
+/// like a star of 1 Ohm. One of them begins at 1 V, and `more` connects the
+/// triangle to something else.
+fn coils_and_triangle(more: impl FnOnce(&mut Electrical) -> Option<ComponentId>) -> Simulation {
+    let e = &mut electrical().unwrap();
+    let (s, l, r) = (source(e, 1.0), inductor(e, 1.0), resistor(e, 3.0));
+    let mut parts = vec![
+        ("s", s, 1, 0),
+        ("la", l, 1, 2),
+        ("lb", l, 0, 3),
+        ("lc", l, 0, 4),
+        ("ra", r, 2, 3),
+        ("rb", r, 3, 4),
+        ("rc", r, 4, 2),
+    ];
+    parts.extend(more(e).map(|part| ("more", part, 2, 0)));
+    Simulation::new(&circuit(e, &parts), &Options::default(), &[])
+}
+
+#[test]
+fn currents_that_only_the_sum_of_all_balances_ties_are_found() {
+    let mut sim = coils_and_triangle(|_| None);
+    // The third current follows from the other two.
+    assert_eq!(sim.state_names().len(), 2);
+    sim.run(1.0, 1e-3);
+    let grown = 1.0 - f64::exp(-1.0);
+    close(sim.get("la.i"), 2.0 / 3.0 * grown, 1e-9);
+    close(sim.get("lb.i"), -grown / 3.0, 1e-9);
+    close(sim.get("lc.i"), -grown / 3.0, 1e-9);
+    assert!(sim.original_error() < 1e-9);
+    // With another way out, the currents have no such tie.
+    let sim = coils_and_triangle(|e| Some(resistor(e, 1.0)));
+    assert_eq!(sim.state_names().len(), 3);
+}

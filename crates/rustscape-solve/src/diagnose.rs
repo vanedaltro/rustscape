@@ -29,7 +29,8 @@ pub(crate) fn blame_symbols(
 ) -> Diagnostic {
     for &id in symbols {
         let variable = &model.variables[system.symbol(id).variable.index()];
-        message = message.at(&variable.origin, format!("`{}` changes the most", system.name(id)));
+        message = message
+            .at(&variable.origin, format!("{} changes the most", model.in_words(&system.name(id))));
     }
     message
 }
@@ -43,9 +44,10 @@ pub(crate) fn blame_equations(
 ) -> Diagnostic {
     for &position in equations {
         let Some(equation) = system.source(position) else { continue };
-        let owner = if equation.owner.is_empty() { &model.name } else { &equation.owner };
-        let text = model.equation_text(equation).map_or_else(String::new, |t| format!(": {t}"));
-        message = message.at(&equation.origin, format!("`{owner}` is not satisfied{text}"));
+        let owner = model.in_words(&equation.owner);
+        let text = model.equation_text(equation).filter(|text| !text.contains('#'));
+        let text = text.map_or_else(String::new, |t| format!(": {t}"));
+        message = message.at(&equation.origin, format!("{owner} is not satisfied{text}"));
     }
     message
 }

@@ -14,6 +14,7 @@ mod compiled;
 mod diagnose;
 mod explore;
 mod fold;
+mod hidden;
 mod hybrid;
 pub mod native;
 mod phasor;

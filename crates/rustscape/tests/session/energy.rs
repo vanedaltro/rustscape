@@ -255,3 +255,37 @@ fn a_store_that_a_signal_changes_suddenly_is_followed() {
     close(coil.dissipated, at_step / 2.0, 1e-6);
     close(report.account("r").unwrap().dissipated, 0.5 - at_step / 2.0 - at_end, 1e-6);
 }
+
+/// A table that ends at its data is an error also where only the energy needs
+/// it.
+#[test]
+fn a_table_that_only_the_energy_uses_ends_the_run() {
+    let run = |end: f64, energy: bool| {
+        let text = format!(
+            "component cools
+               variables
+                 x = {{value = {{1, 'V'}}, priority = priority.high}};
+               end
+               intermediates (Energy = stored)
+                 none = {{0, 'J'}};
+               end
+               intermediates (Energy = lost)
+                 warmth = tablelookup({{[{end}, 1], 'V'}}, {{[0, 0], 'W'}}, x, extrapolation = error);
+               end
+               equations
+                 der(x) == -x/{{1, 's'}};
+               end
+             end"
+        );
+        let model = Project::from_text("cools.scape", &text).model(None, &[]).unwrap();
+        let model = model.compile(&CompileOptions::default()).unwrap();
+        model.simulate(&Options { energy, ..precise(1.0) }).unwrap().run().map(|_| ())
+    };
+    for energy in [false, true] {
+        // exp(-1) = 0.368
+        run(0.3, energy).unwrap();
+        let error = run(0.5, energy).unwrap_err().to_string();
+        // exp(-t) = 0.5 at 0.693 s
+        assert!(error.contains("outside its data") && error.contains("0.693"), "{error}");
+    }
+}

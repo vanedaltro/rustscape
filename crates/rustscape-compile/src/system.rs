@@ -9,6 +9,7 @@ use rustscape_ir::{Diagnostic, Equation, ExprId, Graph, Origin, Priority};
 use crate::alias;
 use crate::diagnose::{Problem, incidence};
 use crate::fold::simplify;
+use crate::hidden;
 use crate::reduce::{Index, Selection, Typical, generic_point};
 use crate::scalar::{Base, Point, Scalar, Symbol, SymbolId, SymbolKind, Symbols};
 use crate::share::{Open, flows};
@@ -272,6 +273,14 @@ pub(crate) fn simplify_equations(
         };
         notes.push(note);
         reduced.equations.extend(added);
+    }
+    if !integrate {
+        let mut exposed = reduced.equations.clone();
+        if hidden::expose(graph, symbols, &mut exposed)
+            && incidence(graph, symbols, &exposed, &bases).matching().size() == bases.len()
+        {
+            reduced.equations = exposed;
+        }
     }
     Ok(Simplified { reduced, bases, notes })
 }

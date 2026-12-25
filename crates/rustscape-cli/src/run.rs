@@ -250,12 +250,16 @@ pub fn finish(
 ) -> Outcome<Verdict> {
     // Before the run, so that a wrong name costs no time.
     let output = target.map(open).transpose()?;
+    // What compiling found may explain why the run takes long.
+    let early = run.warnings();
+    tell(early.iter().filter(|warning| !known.contains(warning)));
     // Some models have something to do at the end.
     let ended = run.run().and_then(|_| run.finish());
     for message in run.take_messages() {
         complain(message.text.strip_suffix('\n').unwrap_or(&message.text));
     }
-    tell(run.warnings().iter().filter(|warning| !known.contains(warning)));
+    let shown = |warning: &&Diagnostic| known.contains(warning) || early.contains(warning);
+    tell(run.warnings().iter().filter(|warning| !shown(warning)));
     let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
     let mut verdict = ended.map_or_else(|error| fail(&error), |()| Verdict::Good);
     match output {

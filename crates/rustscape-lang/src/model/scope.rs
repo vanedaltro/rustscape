@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use rustscape_ir::{ChildId, ComponentId, DomainId, Expr, NodeId, NodeRef, Origin, Port};
 
@@ -109,6 +110,8 @@ pub(super) struct Member {
     pub origin: Origin,
     /// Its value in terms of its own component.
     pub binding: Binding,
+    /// The enumeration that its value is from.
+    pub choice: Option<Arc<str>>,
 }
 
 /// A domain that is ready for use.

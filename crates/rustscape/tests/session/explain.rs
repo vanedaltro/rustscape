@@ -427,3 +427,102 @@ end";
     assert_eq!(targets(&causes[19_999]), ["x(20000)"]);
     near(causes[19_999].targets[0].closest, 1.0);
 }
+
+/// A division by what a source makes zero, found through another part.
+#[test]
+fn a_division_by_a_voltage_that_is_zero() {
+    let text = "component broken
+  components
+    source = foundation.electrical.sources.dc_voltage(v0 = {0, 'V'});
+    r = foundation.electrical.elements.resistor;
+    g = foundation.electrical.elements.reference;
+  end
+  variables
+    v = {0, 'V'};
+    share = 0;
+    x = {value = 1, priority = priority.high};
+  end
+  equations
+    v == source.p.v - source.n.v;
+    der(x) == -x/{1, 's'};
+    share == {2, 'V'}*x/(2*v);
+  end
+  connections
+    connect(source.p, r.p);
+    connect(source.n, r.n, g.V);
+  end
+end";
+    let found = cause(text, StartProblem::Undefined);
+    let message = readable(&found.message);
+    for part in ["`broken` divides by zero: `v` is 0 V", "`source`: source.v = source.v0"] {
+        assert!(message.contains(part), "no {part} in {message}");
+    }
+    // With a voltage, or where the other side of a condition counts, it starts.
+    let fine = explained(&text.replace("{0, 'V'});", "{3, 'V'});")).unwrap();
+    assert_eq!(fine.len(), 0, "{fine:?}");
+    let guarded =
+        text.replace("{2, 'V'}*x/(2*v);", "if v > {1, 'V'}, {2, 'V'}*x/(2*v) else x end;");
+    let fine = explained(&guarded).unwrap();
+    assert_eq!(fine.len(), 0, "{fine:?}");
+}
+
+/// The message of a run that does not start.
+fn unstarted(text: &str) -> String {
+    let project = Project::from_text("broken.scape", text);
+    let model = project.model(None, &[]).unwrap().compile(&CompileOptions::default()).unwrap();
+    model.simulate(&Options::default()).unwrap().run().unwrap_err().to_string()
+}
+
+/// What a run says at once agrees with the explanation.
+#[test]
+fn a_run_names_the_value_that_cannot_be_used() {
+    let text = "component broken
+  parameters
+    p = {-3, 'V'};
+  end
+  variables
+    x = {1, 'V'};
+    y = 0;
+    z = {value = 1, priority = priority.high};
+  end
+  equations
+    x == p;
+    y == log(x/{1, 'V'});
+    der(z) == (y - z)/{1, 's'};
+  end
+end";
+    let message = unstarted(text);
+    for part in ["an equation of `broken` has no value: `x` is -3 V", "x = p"] {
+        assert!(message.contains(part), "no {part} in {message}");
+    }
+}
+
+/// An equation that looks like a line near zero is not certain to be one:
+/// `|x + 10| = 10` also has the solution -20, and `max(x, -10) = -20` has none.
+#[test]
+fn limits_and_absolute_values_give_no_certain_value() {
+    let model = |equations: &str| {
+        format!(
+            "component broken
+  variables
+    x = 1;
+    y = 0;
+    z = {{value = 1, priority = priority.high}};
+  end
+  equations
+    {equations}
+    der(z) == (y - z)/{{1, 's'}};
+  end
+end"
+        )
+    };
+    let two = model("abs(x + 10) == 10; y == 1/x;");
+    let message = unstarted(&two);
+    assert!(!message.contains("divides by zero"), "{message}");
+    let near = cause(&two, StartProblem::Search);
+    assert!(readable(&near.message).contains("`x` is -20"), "{}", readable(&near.message));
+    let none = model("max(x, -10) == -20; y == 1/(x + 20);");
+    let message = unstarted(&none);
+    assert!(!message.contains("divides by zero"), "{message}");
+    assert_ne!(explained(&none).unwrap()[0].problem, StartProblem::Undefined);
+}

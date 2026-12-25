@@ -294,6 +294,7 @@ impl Session<'_> {
             relative: false,
             origin: origin.clone(),
             binding,
+            choice: None,
         };
         for (port, nodes) in made.interface.ports.iter().zip(&made.nodes) {
             let nodes: Vec<NodeValue> =

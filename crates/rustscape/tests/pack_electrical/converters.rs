@@ -2,7 +2,7 @@
 
 use rustscape::solver::Settings;
 
-use crate::bench::{Bench, Run, close};
+use crate::bench::{Bench, Run, along, close};
 
 /// Tables of devices without losses.
 pub const PERFECT: &str = "V_switch = {zeros(6, 2), 'V'}, V_diode = {zeros(6, 2), 'V'}, \
@@ -308,11 +308,82 @@ fn a_direct_voltage_needs_no_ground() {
     close(pulsed[0], smooth[0], 5e-3);
     close(pulsed[1], smooth[1], 0.02);
     close(pulsed[2], smooth[2], 0.02);
-    // Single devices need a large resistance to ground.
-    let ground = "r = resistor(R = {1, 'MOhm'});";
-    let (single, pulsed) = (end("detailed", ground, 3e-3), end("switching", "", 3e-3));
+    let (single, pulsed) = (end("detailed", "", 3e-3), end("switching", "", 3e-3));
     close(single[0], pulsed[0], 5e-3);
     close(single[2], pulsed[2], 0.02);
+    // A large resistance to ground takes less than a milliampere.
+    let grounded = end("detailed", "r = resistor(R = {1, 'MOhm'});", 3e-3);
+    single.into_iter().zip(grounded).for_each(|(own, other)| close(own, other, 1e-4));
+}
+
+/// The balances of all nodes of the converter add up to zero for the currents
+/// of the grid, which no single one of them says.
+#[test]
+fn single_devices_between_coils_and_a_capacitor_need_no_ground() {
+    let coils = |part: &str, more: &str| {
+        Bench::new(&format!(
+            "components
+               s = foundation.electrical.sources.three_phase_voltage(amp = {{326.6, 'V'}});
+               x = phase_splitter; y = phase_splitter;
+               la = inductor(l = {{3, 'mH'}}); lb = inductor(l = {{3, 'mH'}}); lc = inductor(l = {{3, 'mH'}});
+               b = {part}(model = fidelity.detailed, f_sw = {{1, 'kHz'}});
+               u = three_phase_sine(amp = 0.8);
+               c = capacitor(c = {{1, 'mF'}}, vc = {{value = {{300, 'V'}}, priority = priority.high}});
+               e = capacitor(c = {{1, 'mF'}}, vc = {{value = {{300, 'V'}}, priority = priority.high}});
+               h = constant_temperature(T0 = {{25, 'degC'}});
+             end
+             connections
+               connect(u.y, b.u); connect(s.p, x.p); connect(s.n, *); connect(y.p, b.a);
+               connect(x.a, la.p); connect(x.b, lb.p); connect(x.c, lc.p);
+               connect(la.n, y.a); connect(lb.n, y.b); connect(lc.n, y.c);
+               connect(b.p, c.p); connect(c.n, e.p); connect(e.n, b.n); {more}
+               connect(h.A, *); connect(h.B, b.H);
+             end"
+        ))
+    };
+    for (part, more) in [("two_level", ""), ("three_level", "connect(b.o, c.n);")] {
+        let mut run = coils(part, more).start_metered(quick());
+        run.to(3e-3);
+        let [a, b, c] = ["la.i", "lb.i", "lc.i"].map(|name| run.value(name));
+        assert!(a.abs().max(b.abs()) > 10.0, "{part}: {a} A, {b} A");
+        assert!((a + b + c).abs() < 1e-6, "{part}: {a} A, {b} A and {c} A");
+        run.energy();
+    }
+}
+
+#[test]
+fn single_devices_start_with_any_given_current() {
+    // At first the upper switch is on. It takes a current out of a, and its
+    // diode one that flows into a.
+    let points = [0.0, 10.0, 50.0, 100.0, 200.0, 400.0];
+    let table = |values: [f64; 6], x| along(&points.into_iter().zip(values).collect::<Vec<_>>(), x);
+    let forward = |i: f64| {
+        if i > 0.0 {
+            table([0.0, 0.85, 1.15, 1.35, 1.7, 2.3], i)
+        } else {
+            -table([0.0, 0.85, 1.2, 1.45, 1.8, 2.35], -i)
+        }
+    };
+    for amperes in [1.0, 50.0, 150.0, 1000.0, -1.0, -50.0, -150.0, -1000.0] {
+        let bench = Bench::new(&format!(
+            "components
+               s = dc_voltage(v0 = {{600, 'V'}});
+               d = foundation.signal.sources.constant(c = 0.5);
+               b = detailed_half_bridge;
+               i = dc_current(i0 = {{{amperes}, 'A'}});
+               h = constant_temperature(T0 = {{25, 'degC'}});
+             end
+             connections
+               connect(d.y, b.d); connect(s.p, b.p); connect(b.a, i.p); connect(h.B, b.H);
+               connect(s.n, b.n, i.n, *); connect(h.A, *);
+             end"
+        ));
+        let mut run = bench.start_metered(quick());
+        run.to(1e-9);
+        let drop = 600.0 - run.value("i.v");
+        assert!((drop - forward(amperes)).abs() < 1e-3, "{amperes} A: {drop} V");
+        run.to(0.25e-3).energy();
+    }
 }
 
 #[test]

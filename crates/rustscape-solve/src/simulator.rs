@@ -1198,7 +1198,9 @@ impl Simulator {
         self.state.values = values;
         let Some(diverged) = failure else { return Ok(moved) };
         let text = format!("no solution was found for the state reached at {time} s");
-        Err(vec![self.blame(Diagnostic::error("no-solution", text), &diverged)])
+        let message = self.blame(Diagnostic::error("no-solution", text), &diverged);
+        // Later, what a source gives may have led to a state without a solution.
+        Err(vec![if self.state.started { message } else { self.with_certain_reason(message) }])
     }
 
     /// Adds the culprits of a failed solution to a message.
@@ -1889,7 +1891,7 @@ impl Simulator {
         let system = &self.plan(index).system;
         let tied = self.plan(index).states.iter().take(3);
         let tied: Vec<String> = tied
-            .map(|state| format!("`{}`", system.name(system.symbol_at(state.symbol))))
+            .map(|state| self.model.model().in_words(&system.name(system.symbol_at(state.symbol))))
             .collect();
         let text = format!(
             "the constraints between states such as {} cannot be met at {} s",
