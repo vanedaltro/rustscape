@@ -60,6 +60,7 @@ The default values are typical of a cylinder with a bore of 50 mm.
 | `model` | `foundation.enum.friction_model.smooth` | `true or false` | Behaviour of the friction at rest |
 | `leak` | `0` | `ml/(s*bar)` | Flow past the piston for each pressure difference |
 | `area_port` | `50` | `mm^2` | Area of each port |
+| `line_area` | `1e-3` | `m^2` | Area of the flow in the lines before the ports |
 | `cushion_length` | `20` | `mm` | Way before each end on which the cushion works |
 | `cushion_share` | `0.02` |  | Share of the area of the port that is left at the end; 1 is no cushion |
 | `p_environment` | `101325` | `Pa` | Pressure around the rod |
@@ -97,6 +98,7 @@ equations
     assert(rod > {0, 'm'} && rod < bore, 'rod must be above 0 m and below bore');
     assert(F_sliding >= {0, 'N'} && F_static >= F_sliding, 'F_sliding must be 0 N or more, and F_static not less');
     assert(leak >= {0, 'm^3/(s*Pa)'}, 'leak must be 0 or more');
+    assert(area_port > {0, 'm^2'} && area_port < line_area, 'area_port must be above 0 m^2 and below line_area');
     assert(cushion_length > {0, 'm'} && cushion_length < stroke / 2, 'cushion_length must be above 0 m and below half of stroke');
     assert(cushion_share > 0 && cushion_share <= 1, 'cushion_share must be above 0 and at most 1');
     heat == port_A.heat + port_B.heat + gap.heat + rub.f * rub.v;

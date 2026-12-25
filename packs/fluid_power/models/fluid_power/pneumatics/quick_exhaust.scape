@@ -8,7 +8,7 @@ component quick_exhaust
     % pressure of A above P rises from p_switch to 2 p_switch, and follows with the time constant tau. The flow is
     % the open share of the law of ISO 6358, see fluid_power.pneumatics.sonic_flow.
     % Energy: passes on the enthalpy of the gas unchanged.
-    % Limits: the pipe at P needs a chamber.
+    % Limits: the pipe at P needs a chamber. The seal closes when A is p_switch above P, so that pressure stays in A.
     % The default values are typical of a valve with threads of 1/8 inch.
 
     nodes

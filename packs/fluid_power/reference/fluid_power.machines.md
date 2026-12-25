@@ -107,6 +107,14 @@ end
 Equations:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    kept = {0, 'J'};
+end
+
+intermediates(Access = private, Energy = lost)
+    taken = t * w;
+end
+
 equations
     assert(p_range > {0, 'Pa'} && p_range < p_set, 'p_range must be above 0 Pa and below p_set');
     assert(tau > {0, 's'}, 'tau must be greater than 0 s');

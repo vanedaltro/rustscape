@@ -109,6 +109,12 @@ fn a_compensated_pump_holds_its_pressure() {
     let share = (200.0 * BAR - (p - ATM)) / (10.0 * BAR);
     assert!(share > 0.1 && share < 0.9, "{share}");
     run.is("x.y", share, 1e-5);
+    // Its compensator is a state, and still the pump keeps none of the work of the shaft.
+    let report = run.audit(&["shaft"]);
+    let account = report.account("x").unwrap();
+    let work = report.account("shaft").unwrap().supplied;
+    assert!(work > 1e4 && account.stored.abs() < 1e-9 * work, "{report}");
+    near(account.dissipated, work, 1e-6);
 }
 
 #[test]

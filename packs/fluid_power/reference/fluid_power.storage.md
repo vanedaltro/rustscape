@@ -15,7 +15,8 @@ constant. The neck does not throttle; put a fluid\_power.valves.throttle in fron
 So p V^kappa stays the same for changes much faster than tau, and p V for much slower ones. The liquid fills
 V\_gas - V besides dead\_volume. When all liquid is out, the bladder rests on the valve of the port, a stop with
 the stiffness 1/softness.
-Energy: stores that of the gas, m c\_v T; heat is what the gas gives to its surroundings.
+Energy: stores that of the gas, m c\_v T, and a little in the resting bladder; heat is what the gas gives to its
+surroundings.
 Limits: nitrogen above 200 bar is stiffer than a perfect gas. tau is typically 10 s to 100 s and grows
 with the size.
 The default values are typical of a bladder accumulator of 4 l.
@@ -47,6 +48,7 @@ The default values are typical of a bladder accumulator of 4 l.
 | `p_inside` | `p_gas` | `bar` | Pressure of the gas |
 | `mdot` | `0` | `kg/s` | Mass flow into the accumulator |
 | `mass` | `1` | `kg` | Mass of the liquid |
+| `rate` | `0` | `m^3/s` | Volume flow into the accumulator |
 
 Equations:
 
@@ -60,7 +62,10 @@ intermediates(Access = private)
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
     % m c_v of the gas
     capacity = p_gas * V_gas / (T_environment * (kappa - 1));
-    missing = fluid_power.storage.rest(V_liquid, {1, 'ml'});
+    [missing, resting] = fluid_power.storage.rest(V_liquid, {1, 'ml'});
+    warming = (p_inside * rate - heat) / capacity;
+    % The rate of p, written out: the solver would otherwise keep p on its equation by corrections.
+    p_rate = p_inside * (warming / T + rate / (V_gas - V_liquid)) + resting * rate / softness;
 end
 
 equations
@@ -71,13 +76,16 @@ equations
     assert(T_environment > {0, 'K'}, 'T_environment must be greater than 0 K');
     assert(V_start >= {0, 'm^3'} && V_start < V_gas, 'V_start must be at least 0 m^3 and below V_gas');
     assert(dead_volume > {0, 'm^3'} && softness > {0, 'm^3/Pa'}, 'dead_volume and softness must be greater than 0');
+    assert(dead_volume > softness * p_gas + {0.5, 'ml'}, ...
+        'dead_volume must be greater than softness times p_gas and 0.5 ml, by which the resting bladder gives way');
     assert(V_liquid < 0.98 * V_gas, 'the accumulator is full');
     p == A.p;
     p_inside * (V_gas - V_liquid) == p_gas * V_gas * T / T_environment;
     p == p_inside - missing / softness;
     mass == rho * (dead_volume + V_liquid);
-    mdot == (dead_volume + V_liquid) * density_slope * der(p) + rho * der(V_liquid);
-    capacity * der(T) == p_inside * der(V_liquid) - heat;
+    der(V_liquid) == rate;
+    mdot == (dead_volume + V_liquid) * density_slope * p_rate + rho * rate;
+    der(T) == warming;
     heat == capacity * (T - T_environment) / tau;
 end
 ```
@@ -124,6 +132,7 @@ The default values are typical of a return filter for 100 l/min.
 | `dp_alarm` | `2.2` | `bar` | Loss at which the indicator shows |
 | `dp_bypass` | `3` | `bar` | Loss at which the bypass begins to open |
 | `area_bypass` | `150` | `mm^2` | Area of the bypass when open |
+| `port_area` | `1e-3` | `m^2` | Area of the flow at the ports |
 
 | Variable | Start | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -169,6 +178,7 @@ equations
     assert(q_nominal > {0, 'm^3/s'} && dp_nominal > {0, 'Pa'}, 'q_nominal and dp_nominal must be greater than 0');
     assert(nu_nominal > {0, 'm^2/s'}, 'nu_nominal must be greater than 0 m^2/s');
     assert(laminar_share > 0 && laminar_share <= 1, 'laminar_share must be above 0 and at most 1');
+    assert(area_bypass > {0, 'm^2'} && area_bypass < port_area, 'area_bypass must be above 0 m^2 and below port_area');
     assert(dp_bypass > dp_alarm && dp_alarm > dp_nominal, 'dp_alarm must be above dp_nominal, and dp_bypass above dp_alarm');
     dp == dp_nominal * x * (laminar_share * A.nu_atm / nu_nominal / (1 - blocked) + (1 - laminar_share) * sqrt(x^2 + 1e-6));
     heat == mdot * (work_A - work_B) + bypass.heat;
@@ -179,9 +189,10 @@ end
 ## `rest`
 
 How far a volume is below zero, blended in over `soft`
+`share` is how fast `gone` grows as the volume falls, from 0 to 1.
 
 ```scape
-gone = rest(volume, soft)
+[gone, share] = rest(volume, soft)
 ```
 
 ## `tank`

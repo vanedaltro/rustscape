@@ -259,7 +259,7 @@ straight into the exhaust R, not through the valve and the pipe at P.
 pressure of A above P rises from p\_switch to 2 p\_switch, and follows with the time constant tau. The flow is
 the open share of the law of ISO 6358, see fluid\_power.pneumatics.sonic\_flow.
 Energy: passes on the enthalpy of the gas unchanged.
-Limits: the pipe at P needs a chamber.
+Limits: the pipe at P needs a chamber. The seal closes when A is p\_switch above P, so that pressure stays in A.
 The default values are typical of a valve with threads of 1/8 inch.
 
 ![Parts and connections of `quick_exhaust`](diagrams/fluid_power.pneumatics.quick_exhaust.svg)

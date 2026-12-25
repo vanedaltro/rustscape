@@ -2,7 +2,8 @@
 
 use std::fmt::Write as _;
 
-use crate::oil::{density, opening, work};
+use crate::bench::text;
+use crate::oil::{density, opening, slope, work};
 use crate::{ATM, BAR, Flows, bench, held, near, quick, root, step};
 
 /// Two litres go into the default accumulator within a time, and stay there.
@@ -130,6 +131,51 @@ fn an_empty_accumulator_rests_on_its_valve() {
     near(-run.value("x.V_liquid") * 1e6, gone, 1e-2);
 }
 
+/// One litre leaves through an opening of 10 mm^2 until the bladder rests on its valve.
+#[test]
+fn an_accumulator_runs_empty_without_a_jump() {
+    let mut run = quick(
+        "components
+           oil = F.liquids.oil;
+           tank = I.reservoir;
+           x = F.storage.accumulator(V_start = {1, 'l'});
+           neck = F.valves.throttle(area = {10, 'mm^2'});
+         end
+         connections
+           connect(oil.A, tank.A, neck.B); connect(x.A, neck.A);
+         end",
+    );
+    let (v0, t0) = (4e-3, 293.15);
+    let constant = 90.0 * BAR * v0 / t0;
+    // Volume of liquid and temperature of the gas. The dead volume of 50 ml expands too.
+    let rates = |&[v, t]: &[f64; 2]| {
+        let p = constant * t / (v0 - v);
+        let heat = constant / 0.4 * (t - t0) / 30.0;
+        let warming = |growth: f64| (p * growth - heat) / (constant / 0.4);
+        // mdot = space rho' dp/dt + rho growth is linear in the growth of the volume.
+        let mdot = |growth: f64| {
+            let rise = p * (warming(growth) / t + growth / (v0 - v));
+            (50e-6 + v) * slope(p) * rise + density(p) * growth
+        };
+        let growth = (-opening(10e-6, p, ATM) - mdot(0.0)) / (mdot(1.0) - mdot(0.0));
+        [growth, warming(growth)]
+    };
+    let mut state = [1e-3, t0];
+    for _ in 0..10_000 {
+        step(&mut state, 1e-4, rates);
+    }
+    run.to(1.0);
+    assert!(state[0] > 2e-5 && state[0] < 1e-4, "{state:?}");
+    assert!((run.value("x.V_liquid") - state[0]).abs() < 1e-9, "{state:?}");
+    near(run.value("x.T"), state[1], 1e-6);
+    // Then the pressure falls to that of the tank, and nothing jumps on the way.
+    run.to(5.0);
+    near(run.value("x.p"), ATM, 1e-4);
+    assert!(run.value("x.mass") > 0.0);
+    let warnings = run.run.warnings();
+    assert!(warnings.is_empty(), "{}", text(warnings));
+}
+
 #[test]
 fn a_tank_fills_and_keeps_the_mass() {
     let mut run = Flows::new(
@@ -200,4 +246,41 @@ fn a_filter_loses_pressure_as_its_data_sheet_says() {
     near(blocked.value("x.mdot"), x * rho / 600.0, 1e-4);
     near(blocked.value("x.bypass.mdot"), past, 1e-6);
     near(x + past / rho * 600.0, 1.0, 2e-3);
+}
+
+/// A bypass and a port larger than the usual line of 1000 mm^2 need a larger line.
+#[test]
+fn large_openings_fit_into_large_lines() {
+    let area = 1500e-6;
+    // The equation of the opening with a line of 4000 mm^2; the flow is turbulent.
+    let flow = |from: f64, to: f64| {
+        let rho = density(f64::midpoint(from, to));
+        0.64 * area * (2.0 * rho * (from - to) / (1.0 - (area / 4e-3_f64).powi(2))).sqrt()
+    };
+    let mut run = held(
+        "liquid",
+        "storage.filter(area_bypass = {1500, 'mm^2'}, port_area = {4000, 'mm^2'})",
+        "A=10 B=0 clogging:0",
+    );
+    run.to(1e-3);
+    near(run.value("x.bypass.mdot"), flow(ATM + 10.0 * BAR, ATM), 1e-6);
+    // The piston leaks so much that both ports lose pressure.
+    let mut run = bench(
+        "components
+           oil = F.liquids.oil;
+           tank = I.reservoir;
+           supply = I.reservoir(p0 = {21, 'bar'});
+           x = F.cylinders.cylinder(bore = {250, 'mm'}, rod = {180, 'mm'}, x_start = {0.15, 'm'}, ...
+               area_port = {1500, 'mm^2'}, line_area = {4000, 'mm^2'}, leak = {5, 'l/(s*bar)'});
+         end
+         connections
+           connect(oil.A, tank.A, x.B); connect(supply.A, x.A);
+           connect(x.R, x.C, *);
+         end",
+    );
+    run.to(1.0);
+    let (a, b) = (run.value("x.body.a.p"), run.value("x.body.b.p"));
+    assert!(21.0 * BAR - a > BAR && b - ATM > BAR, "{a} {b}");
+    near(run.value("x.port_A.mdot"), flow(21.0 * BAR, a), 1e-6);
+    near(-run.value("x.port_B.mdot"), flow(b, ATM), 1e-6);
 }

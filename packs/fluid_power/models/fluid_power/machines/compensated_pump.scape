@@ -40,6 +40,16 @@ component compensated_pump < fluid_power.machines.machine(leakage = k_leak, drag
         y = {value = y_start, priority = priority.high};  % Share of the displacement
     end
 
+    % The compensator is a state, so the account of energy cannot tell by itself that the pump stores nothing. It counts
+    % the ports of the shaft only, because a mass flow times a pressure is not a power.
+    intermediates(Access = private, Energy = stored)
+        kept = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        taken = t * w;
+    end
+
     equations
         assert(p_range > {0, 'Pa'} && p_range < p_set, 'p_range must be above 0 Pa and below p_set');
         assert(tau > {0, 's'}, 'tau must be greater than 0 s');

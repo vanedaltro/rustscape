@@ -40,6 +40,7 @@ component cylinder
         model = foundation.enum.friction_model.smooth;  % Behaviour of the friction at rest
         leak = {0, 'ml/(s*bar)'};                       % Flow past the piston for each pressure difference
         area_port = {50, 'mm^2'};                       % Area of each port
+        line_area = {1e-3, 'm^2'};                      % Area of the flow in the lines before the ports
         cushion_length = {20, 'mm'};                    % Way before each end on which the cushion works
         cushion_share = 0.02;                           % Share of the area of the port that is left at the end; 1 is no cushion
         p_environment = {101325, 'Pa'};                 % Pressure around the rod
@@ -59,9 +60,9 @@ component cylinder
         body = foundation.isothermal_liquid.elements.double_acting_cylinder(area_A = area_A, area_B = area_B, ...
             stroke = stroke, dead_volume = dead_volume, p_environment = p_environment, stiffness = stiffness, damping = damping, ...
             p_A_start = p_A_start, p_B_start = p_B_start, x_start = x_start);  % at(2, 2)
-        port_A = fluid_power.cylinders.cushioned_port(area = area_port, stroke = stroke, length = cushion_length, ...
+        port_A = fluid_power.cylinders.cushioned_port(area = area_port, port_area = line_area, stroke = stroke, length = cushion_length, ...
             share_closed = cushion_share);  % at(1, 1)
-        port_B = fluid_power.cylinders.cushioned_port(area = area_port, stroke = stroke, length = cushion_length, ...
+        port_B = fluid_power.cylinders.cushioned_port(area = area_port, port_area = line_area, stroke = stroke, length = cushion_length, ...
             share_closed = cushion_share, from_end = true);           % at(1, 3)
         gap = fluid_power.cylinders.piston_leak(conductance = leak);  % at(2, 3)
         rub = foundation.mechanical.translational.friction(brkwy_frc = F_static, Col_frc = F_sliding, brkwy_vel = v_static, ...
@@ -83,6 +84,7 @@ component cylinder
         assert(rod > {0, 'm'} && rod < bore, 'rod must be above 0 m and below bore');
         assert(F_sliding >= {0, 'N'} && F_static >= F_sliding, 'F_sliding must be 0 N or more, and F_static not less');
         assert(leak >= {0, 'm^3/(s*Pa)'}, 'leak must be 0 or more');
+        assert(area_port > {0, 'm^2'} && area_port < line_area, 'area_port must be above 0 m^2 and below line_area');
         assert(cushion_length > {0, 'm'} && cushion_length < stroke / 2, 'cushion_length must be above 0 m and below half of stroke');
         assert(cushion_share > 0 && cushion_share <= 1, 'cushion_share must be above 0 and at most 1');
         heat == port_A.heat + port_B.heat + gap.heat + rub.f * rub.v;

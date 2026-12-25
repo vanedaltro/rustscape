@@ -115,6 +115,8 @@ const LIQUID: &[Case] = &[
             ("T_environment = {0, 'K'}", "T_environment must be"),
             ("V_start = {5, 'l'}", "V_start must be"),
             ("dead_volume = {0, 'l'}", "dead_volume and softness"),
+            // The bladder with 90 bar gives way by 4.5 ml and 0.5 ml of blending.
+            ("dead_volume = {4.9, 'ml'}", "dead_volume must be greater than softness"),
         ],
     ),
     ("storage.tank", "", TANK),
@@ -126,6 +128,7 @@ const LIQUID: &[Case] = &[
             ("nu_nominal = {0, 'm^2/s'}", "nu_nominal must be"),
             ("laminar_share = 0", "laminar_share must be"),
             ("dp_alarm = {4, 'bar'}", "dp_alarm must be"),
+            ("area_bypass = {1200, 'mm^2'}", "area_bypass must be"),
         ],
     ),
     (
@@ -135,6 +138,7 @@ const LIQUID: &[Case] = &[
             ("rod = {60, 'mm'}", "rod must be"),
             ("F_static = {50, 'N'}", "F_static not less"),
             ("leak = {-1, 'ml/(s*bar)'}", "leak must be"),
+            ("area_port = {1200, 'mm^2'}", "area_port must be"),
             ("cushion_length = {0.2, 'm'}", "cushion_length must be"),
             ("cushion_share = 0", "cushion_share must be"),
             ("stroke = {0.3, 'm'}, x_start = {0.4, 'm'}", "x_start must be"),
