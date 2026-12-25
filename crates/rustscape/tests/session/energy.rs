@@ -140,6 +140,8 @@ fn what_does_not_match_the_equations_is_noticed() {
         assert!(warnings.contains("energy-mismatch: warning"), "{stored} {lost}: {warnings}");
         assert!(warnings.contains("what `s` says about its energy"), "{warnings}");
         assert!(warnings.contains("sledge.scape:"), "{warnings}");
+        let infinite = lost.contains("climb/climb");
+        assert_eq!(warnings.contains("infinite or not a number"), infinite, "{warnings}");
         // Without accounts nobody looks at it.
         assert_eq!(drive(&stored, &lost, false).0, "");
     }
@@ -220,4 +222,36 @@ fn a_statement_without_a_port_has_no_effect() {
     let warnings = run.warnings();
     assert_eq!(warnings.len(), 1);
     assert_eq!(warnings[0].code.as_deref(), Some("energy-unused"), "{}", warnings[0]);
+}
+
+/// A coil whose inductance doubles at 0.5 s keeps its flux and so loses half of
+/// its energy to whoever changes it.
+#[test]
+fn a_store_that_a_signal_changes_suddenly_is_followed() {
+    let bench = "component bench
+        components
+          k = foundation.electrical.elements.variable_inductor(
+            i_L = {value = {1, 'A'}, priority = priority.high});
+          r = foundation.electrical.elements.resistor(R = {1, 'Ohm'});
+          ground = foundation.electrical.elements.reference;
+          s = foundation.signal.sources.step(before = {1, 'H'}, after = {2, 'H'},
+            t_step = {0.5, 's'});
+        end
+        connections
+          connect(k.p, r.p); connect(r.n, k.n, ground.V); connect(s.y, k.L);
+        end
+      end";
+    let compiled = Project::from_text("bench.scape", bench).model(None, &[]).unwrap();
+    let compiled = compiled.compile(&CompileOptions::default()).unwrap();
+    let mut run = compiled.simulate(&Options { energy: true, ..precise(1.0) }).unwrap();
+    run.run().unwrap();
+    assert!(run.warnings().is_empty(), "{:?}", run.warnings());
+    // The flux falls by e^(-1/2) with 1 H, then by e^(-1/4) with 2 H.
+    let at_step = f64::exp(-1.0) / 2.0;
+    let at_end = f64::exp(-1.5) / 4.0;
+    let report = run.energy().unwrap();
+    let coil = report.account("k").unwrap();
+    close(coil.stored, at_end - 0.5, 1e-6);
+    close(coil.dissipated, at_step / 2.0, 1e-6);
+    close(report.account("r").unwrap().dissipated, 0.5 - at_step / 2.0 - at_end, 1e-6);
 }

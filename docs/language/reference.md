@@ -419,9 +419,10 @@ end
 - Everything in a section with `Energy = stored` is an energy, and everything with `Energy = lost` a power. Several members add up, with those of the components that are extended. Each is a single value. Otherwise they are ordinary intermediates, which equations can use.
 - A component says both or nothing (`incomplete-energy`). One that stores nothing says `{0, 'J'}`, one without losses `{0, 'W'}`.
 - A power counts as lost if it leaves in another way than through the ports. It is negative if it enters, like that of a source or of a signal that moves something. It can contain `der` of any variable or input, which the solver does not see; the stored energy cannot.
+- If a signal or an event changes the stored energy at once, the difference counts as lost or supplied. The lost power says nothing about this moment, so such a jump is not compared.
 - Only the ports that carry power count. Heat takes no part, and heat that a component gives off is a loss.
 
-Energy accounts compare this with the equations at every step. If what enters is not what is stored and lost, there is the warning `energy-mismatch` after the run, with the place in the file. It appears if more is missing than 1 % of the stored and lost amounts, 0.01 % of what passed the ports and a millionth of the largest store together. A mistake that has no effect in a run is not found by it. A component without such ports gets the warning `energy-unused`. Runs without energy accounts are not affected.
+Energy accounts compare this with the equations at every step. If what enters is not what is stored and lost, there is the warning `energy-mismatch` after the run, with the place in the file. It appears if more is missing than 1 % of the stored and lost amounts, 0.01 % of what passed the ports and a millionth of the largest store together. With a large `--rtol` or a method of low order, such as `backward-euler`, the errors of the solver can be that large although the statement is right; the warning then disappears with a smaller tolerance. A mistake that has no effect in a run is not found by it. A component without such ports gets the warning `energy-unused`. Runs without energy accounts are not affected.
 
 The attribute is a native addition.
 

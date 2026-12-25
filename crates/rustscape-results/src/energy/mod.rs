@@ -61,10 +61,14 @@ enum Slot {
     Varied,
     /// Largest size of the declared store. Not a sum.
     Level,
+    /// The declared store at the end of the last step. Not a sum.
+    Held,
+    /// Whether there was a last step.
+    Begun,
 }
 
 /// Number of slots. After those of all components follows the mark of the meter.
-const SLOTS: usize = 10;
+const SLOTS: usize = 12;
 
 /// How much of what is declared may be missing before it is doubted.
 const DOUBTFUL: f64 = 0.01;
@@ -119,23 +123,32 @@ enum Claim {
 /// The rate of change of a symbol at one sample of a step. The solver
 /// interpolates with polynomials of degree five at most, and the six samples of a
 /// step determine such a polynomial.
+///
+/// A step can be so short that rounding gives samples the same time. Only the
+/// first of them counts, or the last at the end of the step.
 fn rate(samples: &[Sample], position: usize, symbol: usize) -> f64 {
     let here = samples[position].time;
+    let end = samples.len() - 1;
+    let distinct = |k: &usize| {
+        let time = samples[*k].time;
+        *k == end || time < samples[end].time && samples[..*k].iter().all(|own| own.time < time)
+    };
+    let places: Vec<usize> = (0..=end).filter(distinct).collect();
     // The derivative of the polynomial through all samples, by Lagrange.
     let weight = |own: usize| {
         let others = |skipped: usize| {
-            let rest = samples.iter().enumerate();
-            rest.filter(move |(k, _)| *k != own && *k != skipped).map(|(_, sample)| sample.time)
+            let rest = places.iter().filter(move |k| **k != own && **k != skipped);
+            rest.map(|k| samples[*k].time)
         };
         let base: f64 = others(own).map(|time| samples[own].time - time).product();
-        let slopes = (0..samples.len()).filter(|k| *k != own);
-        let slopes = slopes.map(|k| others(k).map(|time| here - time).product::<f64>());
+        let slopes = places.iter().filter(|k| **k != own);
+        let slopes = slopes.map(|k| others(*k).map(|time| here - time).product::<f64>());
         slopes.sum::<f64>() / base
     };
     // Differences keep a constant from leaving anything but zero.
     let value = samples[position].values[symbol];
-    let parts = samples.iter().enumerate().filter(|(k, _)| *k != position);
-    parts.map(|(k, sample)| weight(k) * (sample.values[symbol] - value)).sum()
+    let change = |k: &usize| samples[*k].values[symbol] - value;
+    places.iter().filter(|k| **k != position).map(|k| weight(*k) * change(k)).sum()
 }
 
 impl Claim {
@@ -427,9 +440,10 @@ impl EnergyMeter {
     /// Together they must explain what passed the ports in every step, apart
     /// from the errors of the solver. There is a warning if more is missing than
     /// 1 % of the changes that are declared plus 0.01 % of all energy that
-    /// passed the ports plus a millionth of the most that was stored. A mistake
-    /// that made no difference in this run is not found. There is no warning
-    /// about a simulator that this meter does not measure.
+    /// passed the ports plus a millionth of the most that was stored. With a
+    /// large tolerance or a method of low order, the errors of the solver alone
+    /// can be larger. A mistake that made no difference in this run is not found.
+    /// There is no warning about a simulator that this meter does not measure.
     #[must_use]
     pub fn doubts(&self, simulator: &Simulator) -> Vec<Diagnostic> {
         let Ok(report) = self.report(simulator) else { return Vec::new() };
@@ -444,15 +458,26 @@ impl EnergyMeter {
             if mismatch.is_finite() && mismatch <= limit {
                 continue;
             }
-            let text = format!(
-                "what `{}` says about its energy does not agree with its equations: {mismatch:.4e} J \
-                 of the {:.4e} J that passed its ports are not explained",
-                account.component, account.exchanged
-            );
+            let name = &account.component;
+            let (text, help) = if mismatch.is_finite() {
+                let text = format!(
+                    "what `{name}` says about its energy does not agree with its equations: \
+                     {mismatch:.4e} J of the {:.4e} J that passed its ports are not explained",
+                    account.exchanged
+                );
+                let help = "what enters at the ports must be the increase of what is stored plus \
+                            what is lost; if it is, the steps of the solver are too coarse, so \
+                            lower the tolerance";
+                (text, help)
+            } else {
+                let text = format!(
+                    "what `{name}` says about its energy was infinite or not a number at some time"
+                );
+                (text, "look for a division by zero or a root of something negative")
+            };
             let place = part.stated.as_ref().unwrap_or(&part.origin);
-            doubts.push(Diagnostic::warning("energy-mismatch", text).at(place, "said here").help(
-                "what enters at the ports must be the increase of what is stored plus what is lost",
-            ));
+            let doubt = Diagnostic::warning("energy-mismatch", text);
+            doubts.push(doubt.at(place, "said here").help(help));
         }
         for (path, origin) in &self.idle {
             let name = if path.is_empty() { &self.model } else { path };
@@ -526,6 +551,16 @@ impl Part {
             let level = &mut totals[Slot::Level as usize];
             *level = level.max(before.abs()).max(after.abs());
             rounding = 4.0 * f64::EPSILON * (before.abs() + after.abs());
+            // Between two steps, a signal or a discrete variable can change the
+            // store without any motion of the states.
+            if totals[Slot::Begun as usize] > 0.0 {
+                let sudden = before - totals[Slot::Held as usize];
+                totals[Slot::Stored as usize] += sudden;
+                totals[Slot::Lost as usize] += (-sudden).max(0.0);
+                totals[Slot::Gained as usize] += sudden.max(0.0);
+            }
+            totals[Slot::Held as usize] = after;
+            totals[Slot::Begun as usize] = 1.0;
         }
         let rest = absorbed - stored;
         totals[Slot::Absorbed as usize] += absorbed;
@@ -565,6 +600,40 @@ impl Part {
             lowest: total(Slot::Lowest),
             mismatch: (resolved && self.lost.is_some()).then(|| total(Slot::Mismatch)),
             resolved,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Sample, rate};
+
+    /// The rate of `3 t` at each of six samples in a step of some rounding units.
+    fn rates(units: u32) -> Vec<f64> {
+        let start = 1000.0_f64;
+        let unit = start.next_up() - start;
+        let places = [0.0, 0.07, 0.33, 0.67, 0.93, 1.0];
+        let times = places.map(|place| start + place * f64::from(units) * unit);
+        let values = times.map(|time| [3.0 * (time - start)]);
+        let samples = times.iter().zip(&values);
+        let samples: Vec<Sample> = samples
+            .map(|(time, values)| Sample {
+                time: *time,
+                weight: 0.0,
+                values,
+                parameters: &[],
+                host: None,
+            })
+            .collect();
+        (0..samples.len()).map(|position| rate(&samples, position, 0)).collect()
+    }
+
+    #[test]
+    fn a_rate_is_a_number_in_the_shortest_steps() {
+        for units in [1, 2, 3, 4, 7, 16, 1 << 30] {
+            for rate in rates(units) {
+                assert!((rate - 3.0).abs() < 1e-9, "{rate} in {units} units");
+            }
         }
     }
 }
