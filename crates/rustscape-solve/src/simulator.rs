@@ -179,6 +179,8 @@ pub(crate) struct State {
     pub samples: f64,
     /// Events in immediate succession.
     pub crowded: usize,
+    /// How many of the last events had no measurable time between them.
+    pub stalled: usize,
     /// Which checks of the model are violated.
     pub violated: Vec<bool>,
     /// Why the run cannot go on.
@@ -329,6 +331,7 @@ impl Simulator {
             step: None,
             samples: 0.0,
             crowded: 0,
+            stalled: 0,
             violated: Vec::new(),
             failed: Vec::new(),
             passing: Vec::new(),
@@ -899,7 +902,7 @@ impl Simulator {
         self.state.started = true;
         self.state.disturbed = false;
         self.state.samples = 0.0;
-        self.state.crowded = 0;
+        (self.state.crowded, self.state.stalled) = (0, 0);
         self.restart();
         self.trace = Trace::new(std::mem::take(&mut self.trace.names));
         self.recording = Arc::new(());
@@ -1772,9 +1775,11 @@ impl Simulator {
         }
         if let Some((time, values)) = found {
             let near = 10.0 * self.settings.event_tolerance.min(1e-3 * (end - start));
-            let least = 16.0 * f64::EPSILON * time.abs();
-            let close = time - start <= near.max(least).max(2.0 * self.coarseness(time));
+            let least = (16.0 * f64::EPSILON * time.abs()).max(2.0 * self.coarseness(time));
+            let close = time - start <= near.max(least);
             self.state.crowded = if close { self.state.crowded + 1 } else { 0 };
+            let stalled = time - start <= least;
+            self.state.stalled = if stalled { self.state.stalled + 1 } else { 0 };
             if self.state.crowded > ROUNDS {
                 return Err(vec![self.undecided()]);
             }
@@ -1791,7 +1796,7 @@ impl Simulator {
             return Ok(self.state.time);
         }
         self.record_past(start, end)?;
-        self.state.crowded = 0;
+        (self.state.crowded, self.state.stalled) = (0, 0);
         self.tally_step(start);
         self.record_samples()?;
         if self.sampling == Sampling::Steps {
@@ -1866,11 +1871,12 @@ impl Simulator {
         (right, values)
     }
 
-    /// How exactly the time of an event can be known. After several events in
-    /// succession, a state may have too few digits to show what has just
-    /// happened, and only a later time makes a difference.
+    /// How exactly the time of an event can be known. After several events with
+    /// no measurable time between them, a state may have too few digits to show
+    /// what has just happened, and only a later time makes a difference. Events
+    /// that are merely close to each other keep their exact times.
     fn coarseness(&self, time: f64) -> f64 {
-        let doubled = i32::try_from(self.state.crowded.saturating_sub(8)).unwrap_or(0);
+        let doubled = i32::try_from(self.state.stalled.saturating_sub(8)).unwrap_or(0);
         f64::EPSILON * time.abs() * 2_f64.powi(doubled)
     }
 

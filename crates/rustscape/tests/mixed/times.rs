@@ -212,3 +212,28 @@ fn a_run_that_has_finished_stays_so_in_a_snapshot() {
         close(run.time(), 5e-8, 1e-18);
     }
 }
+
+#[test]
+fn many_events_close_to_each_other_keep_their_times() {
+    // Sixty crossings, each 200 ps after the last one, after a second.
+    let crossing = |k: usize| {
+        format!(
+            "@(cross($abstime - 1 - {k} * 200p, +1, 1f)) begin
+                x = x + 1; $display(\"%.3f\", ($abstime - 1 - {k} * 200p) * 1e12);
+            end\n"
+        )
+    };
+    let crossings: String = (0..60).map(crossing).collect();
+    let mut run = run(
+        &format!(
+            "module top; electrical a; real x;
+                analog begin @(initial_step) x = 0; {crossings} V(a) <+ x; end
+            endmodule"
+        ),
+        2.0,
+    );
+    let late = numbers(&mut run);
+    assert_eq!(late.len(), 60);
+    // Neighbouring numbers near a second are 2e-4 ps apart.
+    assert!(late.iter().all(|late| late.abs() < 0.01), "{late:?}");
+}
