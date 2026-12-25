@@ -159,7 +159,9 @@ pub(crate) fn transform(
 ) -> Result<(Model, Phasors), Vec<Diagnostic>> {
     let frequency = phasor.frequency;
     if !(frequency.is_finite() && frequency > 0.0 && (TAU * frequency).is_finite()) {
-        let text = format!("the nominal frequency must be greater than 0 Hz, not {frequency} Hz");
+        let text = format!(
+            "the nominal frequency must be a finite number greater than 0 Hz, not {frequency:?} Hz"
+        );
         return Err(vec![Diagnostic::error("invalid-setting", text)]);
     }
     refuse_analog(model)?;

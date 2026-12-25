@@ -182,4 +182,39 @@ r2 out 0 3k
             end)
         end)
     end },
+
+    { "everything that compiles takes a phasor", function()
+        local model = rustscape.from_text("coil.scape", [[
+component coil
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    P = {0, 'W'};
+  end
+  equations
+    {100, 'V'}*sin({100*pi, 'rad/s'}*time) == {10, 'mH'}*der(i) + {2, 'Ohm'}*i;
+    P == {2, 'Ohm'}*i^2;
+  end
+end
+]]):model()
+        local links = { { from = { threshold = "P", rising = 700 }, to = { pin = "hot" } } }
+        local run = model:coupled(nil, links, { phasor = "50 Hz" }):simulate { stop = 0.2 }
+        run:run()
+        -- The mean power of 26.85 A in 2 Ohm.
+        close(run:value("P"), 1e4 / (4 + math.pi ^ 2), 0.05)
+        equal(run:results():phasor_frequency(), 50)
+        local charge = rustscape.open(models .. "charge.vams")
+        fails("phasor-unsupported", "noise", charge.mixed, charge, "charge", nil, { phasor = 50 })
+        with_file(".so", function(runtime)
+            local file = assert(io.open(runtime, "wb"))
+            file:write("\127ELF\2\1\1", ("\0"):rep(9), "\3\0\62\0")
+            file:write("rustscape-fmu-runtime-format-1;")
+            file:close()
+            with_file(".fmu", function(path)
+                local options = { runtimes = { runtime }, outputs = { "i.re" }, phasor = 50 }
+                model:export_unit(path, options)
+                options.phasor = nil
+                fails("unknown-name", "i.re", model.export_unit, model, path, options)
+            end)
+        end)
+    end },
 }

@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::RwLock;
 use std::time::Duration;
 
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
+use pyo3::types::PyBool;
 use rustscape::session;
 use rustscape::session::{
     CompileOptions, Error, ExportOptions, Isolation, MixedOptions, Options, UnitOptions, dialect,
@@ -344,6 +346,11 @@ impl<'py> FromPyObject<'_, 'py> for Frequency {
     type Error = PyErr;
 
     fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        // It would count as 0 or 1 Hz.
+        if object.is_instance_of::<PyBool>() {
+            let text = "expected a frequency such as 50 or '50 Hz', not a bool";
+            return Err(PyTypeError::new_err(text));
+        }
         match object.extract::<String>() {
             Ok(text) => hertz(object.py(), &text).map(Self),
             Err(_) => object.extract().map(Self),

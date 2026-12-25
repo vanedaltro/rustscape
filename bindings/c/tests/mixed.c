@@ -5,6 +5,7 @@
 #include <stdlib.h>
 
 #include "check.h"
+#include "models.h"
 
 static const char CHARGE[] = SCENARIO "/charge.vams";
 
@@ -356,11 +357,63 @@ static void units(void) {
   OK(rustscape_project_release(project));
 }
 
+/* Everything that compiles takes the choice of amplitudes. */
+static void amplitudes(void) {
+  static const char *const theta = "theta", *const library = "fmu.so", *const output = "i.re";
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_mixed_model *mixed = NULL;
+  rustscape_mixed *run = NULL;
+  rustscape_links *links = NULL;
+  rustscape_compile_options compile;
+  rustscape_export_options export;
+  rustscape_options options;
+  rustscape_end power = {.size = sizeof power, .kind = "threshold", .name = "P", .low = 700.0,
+                         .high = 700.0};
+  rustscape_end pin = {.size = sizeof pin, .kind = "pin", .name = "hot"};
+  double value = 0.0;
+  runtime();
+  OK(rustscape_compile_options_init(&compile, sizeof compile));
+  compile.phasor = 50.0;
+  OK(rustscape_project_open(CHARGE, &project));
+  WRONG_MODEL(rustscape_project_mixed(project, "charge", NULL, NULL, 0, NULL, NULL, &compile,
+                                      &mixed),
+              "noise");
+  OK(rustscape_project_release(project));
+  OK(rustscape_project_from_text("coil.scape", COIL, &project));
+  OK(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  OK(rustscape_project_release(project));
+  compile.rotating = &theta;
+  compile.rotating_count = 1;
+  OK(rustscape_links_new(&links));
+  OK(rustscape_links_add(links, &power, &pin));
+  OK(rustscape_model_couple(model, NULL, links, &compile, &mixed));
+  OK(rustscape_links_release(links));
+  OK(rustscape_options_init(&options, sizeof options));
+  options.stop = 0.2;
+  OK(rustscape_mixed_model_simulate(mixed, &options, &run));
+  OK(rustscape_mixed_run(run, NULL));
+  OK(rustscape_mixed_value(run, "P", NULL, &value));
+  /* The mean power of 26.85 A in 2 Ohm. */
+  CLOSE(value, 1e4 / (4.0 + 9.869604401), 0.05);
+  OK(rustscape_mixed_release(run));
+  OK(rustscape_mixed_model_release(mixed));
+  OK(rustscape_export_options_init(&export, sizeof export));
+  export.runtimes = &library;
+  export.runtime_count = 1;
+  export.outputs = &output;
+  export.output_count = 1;
+  OK(rustscape_model_export_unit(model, "coil.fmu", &export, &compile, NULL, NULL));
+  WRONG_MODEL(rustscape_model_export_unit(model, "coil.fmu", &export, NULL, NULL, NULL), output);
+  OK(rustscape_model_release(model));
+}
+
 int main(void) {
   converters();
   runs();
   inputs();
   netlists();
   units();
+  amplitudes();
   return finish();
 }

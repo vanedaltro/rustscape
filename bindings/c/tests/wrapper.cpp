@@ -871,6 +871,17 @@ void units() {
   CHECK(project.components() == std::vector<std::string>{"part"});
   use.time_limit = 0.0;
   FAILS("invalid-setting", project.add_unit("tank.fmu", "other", use));
+
+  // Only a model with amplitudes has this output.
+  const Model coil = Project::from_text("coil.scape", COIL).model();
+  options.kinds = "cs";
+  options.outputs = {"i.re"};
+  FAILS("unknown-name", coil.export_unit("coil.fmu", options));
+  options.compile.phasor = "50 Hz";
+  options.compile.rotating = {"theta"};
+  static_cast<void>(coil.export_unit("coil.fmu", options));
+  CHECK(coil.coupled(nullptr, {{End::threshold("P", 700.0), End::pin("hot")}}, options.compile)
+            .simulate().results().phasor_frequency() == 50.0);
 }
 
 void threads() {
