@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 607 294" width="607" height="294" role="img">
+<title>arm</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="607" height="294" fill="#fff"/>
+<g class="net" data-carrier="mechanism"><title>ground.shoulder - shoulder.ground</title><path class="wire" stroke="#8c2f2f" d="M235 76H259M97 76H131M97 130H235M97 76V130M235 76V130"/></g>
+<g class="net" data-carrier="mechanism"><title>shoulder.upper - upper.shoulder</title><path class="wire" stroke="#8c2f2f" d="M211 76H225M225 202H259M225 76V202"/></g>
+<g class="net" data-carrier="mechanism"><title>upper.elbow - elbow.upper</title><path class="wire" stroke="#8c2f2f" d="M339 202H353M353 202H379"/></g>
+<g class="net" data-carrier="mechanism"><title>elbow.lower - lower.elbow</title><path class="wire" stroke="#8c2f2f" d="M459 202H473M473 202H499"/></g>
+<g class="net" data-carrier="foundation.mechanical.rotational.rotational"><title>motor - shoulder.motor</title><path class="wire" stroke="#6b4fb3" d="M83 40H107M107 96H131M107 40V96"/></g>
+<g class="part" data-name="ground"><title>world</title><rect class="block" x="259" y="28" width="80" height="60" rx="4"/><text class="name" x="299" y="46">ground</text><text class="kind" x="299" y="60">world</text><circle cx="259" cy="76" r="3" fill="#8c2f2f"/><text class="label" x="265" y="79"></text></g>
+<g class="part" data-name="upper"><title>block</title><rect class="block" x="259" y="154" width="80" height="60" rx="4"/><text class="name" x="299" y="172">upper</text><text class="kind" x="299" y="186">block</text><circle cx="259" cy="202" r="3" fill="#8c2f2f"/><text class="label" x="265" y="205"></text><circle cx="339" cy="202" r="3" fill="#8c2f2f"/><text class="label end" x="333" y="205"></text></g>
+<g class="part" data-name="lower"><title>block</title><rect class="block" x="499" y="154" width="80" height="60" rx="4"/><text class="name" x="539" y="172">lower</text><text class="kind" x="539" y="186">block</text><circle cx="499" cy="202" r="3" fill="#8c2f2f"/><text class="label" x="505" y="205"></text></g>
+<g class="part" data-name="shoulder"><title>revolute</title><rect class="block" x="131" y="28" width="80" height="80" rx="4"/><text class="name" x="171" y="46">shoulder</text><text class="kind" x="171" y="60">revolute</text><circle cx="131" cy="76" r="3" fill="#8c2f2f"/><text class="label" x="137" y="79"></text><circle cx="211" cy="76" r="3" fill="#8c2f2f"/><text class="label end" x="205" y="79"></text><circle cx="131" cy="96" r="3" fill="#6b4fb3"/><text class="label" x="137" y="99"></text></g>
+<g class="part" data-name="elbow"><title>revolute</title><rect class="block" x="379" y="154" width="80" height="60" rx="4"/><text class="name" x="419" y="172">elbow</text><text class="kind" x="419" y="186">revolute</text><circle cx="379" cy="202" r="3" fill="#8c2f2f"/><text class="label" x="385" y="205"></text><circle cx="459" cy="202" r="3" fill="#8c2f2f"/><text class="label end" x="453" y="205"></text></g>
+<g class="port" data-name="motor"><rect class="block" x="28" y="28" width="55" height="24" rx="12"/><text class="name" x="55" y="44">motor</text><circle cx="83" cy="40" r="3" fill="#6b4fb3"/></g>
+<path class="wire" stroke="#6b4fb3" d="M14 260H34"/><text class="label" x="40" y="264">foundation.mechanical.rotational.rotational</text>
+<path class="wire" stroke="#8c2f2f" d="M14 276H34"/><text class="label" x="40" y="280">mechanism</text>
+</svg>

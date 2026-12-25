@@ -317,7 +317,7 @@ The [architecture](docs/architecture.md) has the full picture, and the [conforma
 
 Fluids work too: liquids, gases, moist air, and fluids that boil and condense, from a hydraulic actuator to a refrigeration cycle. The [library](docs/library/README.md) lists the parts.
 
-[Three-dimensional mechanics](docs/multibody.md) joins them: robots with motors on their joints, closed loops, and wheels on the ground, also from URDF files and with films as glTF.
+[Three-dimensional mechanics](docs/multibody.md) joins them: robots with motors on their joints, written as text or built in Rust, closed loops, lead screws, belts and cables, and wheels on the ground, also from URDF files and with films as glTF.
 
 Models travel, too. [FMI units](docs/fmi.md) take a model to other simulation tools, and bring theirs into yours: export for FMI 3.0, import of 2.0 and 3.0. [SPICE netlists](docs/spice.md) run with their own analyses, and their subcircuits are parts for your models. [Compact models](docs/osdi.md) that a Verilog-A compiler wrote with the interface OSDI are components.
 
