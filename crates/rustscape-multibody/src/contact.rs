@@ -2,9 +2,11 @@
 
 use std::array::from_fn;
 
+use crate::convex::{Hold, Pair, nearest};
 use crate::math::{
     Frame, Scalar, Vector, add, column, constant, cross, dot, scale, sub, times_transposed,
 };
+use crate::polytope::Polytope;
 
 /// The most corners of a [`Shape::Hull`].
 const CORNERS: usize = 1000;
@@ -19,12 +21,7 @@ const FLAT: f64 = 2e-2;
 
 /// A simple shape, with lengths in m.
 ///
-/// These pairs can touch each other:
-///
-/// | | Plane | Sphere | Capsule | Block | Cylinder | Hull |
-/// |---|---|---|---|---|---|---|
-/// | Plane | | yes | yes | yes | yes | yes |
-/// | Sphere | yes | yes | yes | yes | yes | |
+/// All pairs can touch each other, except two planes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Shape {
     /// Everything below the plane through the origin whose normal is the axis z.
@@ -55,7 +52,9 @@ pub enum Shape {
         /// Its length.
         height: f64,
     },
-    /// The convex hull of points.
+    /// The convex hull of points. If it touches anything but a plane, the
+    /// points must not lie in one plane, and only 32 corners count, or 1000 for
+    /// a ball. A warning says how much the others stood out.
     Hull {
         /// Points that include all corners.
         corners: Vec<Vector>,
@@ -217,11 +216,59 @@ impl<T: Scalar> Meeting<T> {
     }
 }
 
-/// How many points two shapes touch at, or `None` if such a pair is not
-/// supported.
-pub(crate) fn count(a: &Shape, b: &Shape) -> Option<usize> {
-    let ground = Frame::identity();
-    meetings(a, &ground, b, &Frame::at([0.1, 0.2, 5.0])).map(|list| list.len())
+/// What is known about two shapes before a run.
+#[derive(Debug, Clone)]
+pub(crate) enum Way {
+    /// They touch at a fixed number of points, each with its own formula.
+    Points(usize),
+    /// A ball touches a hull. The second number says whether the hull is first.
+    Ball(Box<Polytope>, f64, bool),
+    /// Both are solids with sides, edges or round surfaces.
+    Pair(Box<Pair>),
+}
+
+impl Way {
+    /// `None` for shapes that cannot touch: two planes, or a hull without an
+    /// inside that touches anything but a plane.
+    pub fn of(a: &Shape, b: &Shape) -> Option<Self> {
+        let hull = |corners: &[Vector]| Some(Box::new(Polytope::new(corners, CORNERS)?.0));
+        match (a, b) {
+            (Shape::Hull { corners }, Shape::Sphere { radius }) => {
+                Some(Self::Ball(hull(corners)?, *radius, true))
+            }
+            (Shape::Sphere { radius }, Shape::Hull { corners }) => {
+                Some(Self::Ball(hull(corners)?, *radius, false))
+            }
+            _ => {
+                let ground = Frame::identity();
+                let found = meetings(a, &ground, b, &Frame::at([0.1, 0.2, 5.0]));
+                match found {
+                    Some(list) => Some(Self::Points(list.len())),
+                    None => Pair::new(a, b).map(|own| Self::Pair(Box::new(own))),
+                }
+            }
+        }
+    }
+
+    /// How many points have results of their own.
+    pub fn count(&self) -> usize {
+        if let Self::Points(count) = self { *count } else { 1 }
+    }
+}
+
+/// A ball next to a hull.
+pub(crate) fn near_hull<T: Scalar>(
+    (own, radius, first): (&Polytope, f64, bool),
+    [hull, ball]: [&Frame<T>; 2],
+    hold: Hold<T>,
+) -> Meeting<T> {
+    let seen = times_transposed(&hull.rotation, &sub(&ball.position, &hull.position));
+    let seen = seen.map(&mut *hold);
+    let (distance, normal) = nearest(own, &seen, hold);
+    let normal = hull.direction(&normal).map(&mut *hold);
+    let place = sub(&ball.position, &scale(&normal, &T::from(radius)));
+    let found = Meeting { gap: distance - T::from(radius), normal, place };
+    if first { found } else { found.reversed() }
 }
 
 /// The points where two shapes touch or are about to.
@@ -285,7 +332,7 @@ fn on_plane<T: Scalar>(
 }
 
 /// A ball next to a shape: the closest point of the shape decides.
-fn near_ball<T: Scalar>(
+pub(crate) fn near_ball<T: Scalar>(
     shape: &Shape,
     frame: &Frame<T>,
     centre: &Vector<T>,
@@ -467,12 +514,15 @@ mod tests {
 
     #[test]
     fn unsupported_pairs_are_known() {
+        let count = |a: &Shape, b: &Shape| Way::of(a, b).map(|own| own.count());
         let hull = Shape::Hull { corners: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0; 3]] };
         assert_eq!(count(&Shape::Plane, &hull), Some(2));
+        // It has no inside.
         assert_eq!(count(&hull, &Shape::Sphere { radius: 1.0 }), None);
         assert_eq!(count(&Shape::Plane, &Shape::Plane), None);
         let block = Shape::Block { size: [1.0; 3] };
-        assert_eq!(count(&block, &block), None);
+        assert_eq!(count(&block, &hull), None);
+        assert_eq!(count(&block, &block), Some(1));
         assert!(Shape::Hull { corners: Vec::new() }.problem().is_some());
         assert!(Shape::Sphere { radius: f64::NAN }.problem().is_some());
     }

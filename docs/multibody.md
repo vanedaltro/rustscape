@@ -175,7 +175,14 @@ end
 
 ## Contact
 
-`contact` lets two shapes of two bodies touch. The bodies are slightly compliant, and friction grows with the speed of sliding up to a small creep, 0.01 mm/s unless you change it. A block on a slope that friction can hold therefore moves less than 1 mm in 10 s. The end of a cylinder that tilts by less than 0.02 rad does not touch at its rim but nearer to its axis, so a standing cylinder leans a little under a load beside its centre. A plane or a sphere can touch planes, spheres, capsules, blocks and cylinders, and a plane also convex hulls. Two blocks, for example, cannot touch each other yet; an error says so.
+`contact` lets two shapes of two bodies touch. The bodies are slightly compliant, and friction grows with the speed of sliding up to a small creep, 0.01 mm/s unless you change it. A block on a slope that friction can hold therefore moves less than 1 mm in 10 s. The end of a cylinder that tilts by less than 0.02 rad does not touch at its rim but nearer to its axis, so a standing cylinder leans a little under a load beside its centre.
+
+All shapes can touch each other, except two planes. Two solids of which none is a plane or a sphere touch over an area, along a line or in a point, and one method finds this for all of them:
+
+1. The direction of the contact is the one in which the solids overlap least. It is the normal of a side, or at right angles to an edge or a rim of each solid. Two blocks try all 15 such directions; for hulls and round solids, those near the best one are tried several times. In tests with random solids, the distance along the direction was that of the true best one within rounding for blocks and hulls, and within 1 mm for cylinders and capsules of 0.3 to 2 m.
+2. Seen along this direction, the side of one solid covers a part of a side of the other. The ends of the pieces of edges that surround this part share the force, each by its depth and by the length of its piece. At a side that tilts by less than 0.01 rad, the direction follows the side.
+
+The force is `stiffness` times the largest overlap, so a side that lies level carries the same load with the same overlap as a corner. Such a contact has one `gap`, one `push` and the sum of friction, whatever the number of places. It costs more than one with a plane: a block that falls on a plane needs a few milliseconds of computing, on a block about a second, and two hulls take the longest. If a floor is large and level, use a plane. A hull that touches anything but a plane or a sphere keeps 32 corners, with a warning `simplified-hull` that says how far the others stood out, and its corners must not lie in one plane.
 
 Sticking at such a small creep is close to what numbers with 16 digits can resolve. If a run with contact is slow or stops because its steps became too small, use a relative tolerance of 1e-4 to 1e-6 rather than a smaller one, or a larger `creep`. A cylinder that rolls around on its rim is still slow with a relative tolerance of 1e-8 or less.
 

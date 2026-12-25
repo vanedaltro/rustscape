@@ -399,7 +399,8 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 | `start-not-met` | A loop moved a joint away from its given start; a warning |
 | `unknown-name` | A mechanism, joint or variable with this name does not exist |
 | `unreadable-file` | A robot description cannot be opened |
-| `unsupported-contact` | Two shapes cannot touch each other yet |
+| `unsupported-contact` | Two planes cannot touch each other, nor can a hull whose corners lie in one plane touch anything but a plane |
+| `simplified-hull` | A hull has more corners than contact can use; the message says how far the others stood out. A warning |
 | `urdf-simplified` | Something in a robot description is wrong or inexact and was changed as little as possible; a warning |
 | `urdf-unsupported` | Elements of a robot description were left out; a warning |
 

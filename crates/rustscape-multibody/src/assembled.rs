@@ -5,7 +5,7 @@ use std::ops::Range;
 use rustscape_ir::Diagnostic;
 
 use crate::assemble::{Closed, assemble, smallest_solution, solve_positive};
-use crate::contact;
+use crate::contact::{Shape, Way};
 use crate::dynamics::{self, Unnamed, frames, poses, velocities};
 use crate::jet::Jet;
 use crate::joint::Motion;
@@ -123,33 +123,61 @@ impl Mechanism {
         if !mistakes.is_empty() {
             return Err(mistakes);
         }
-        let unsupported: Vec<Diagnostic> = self
-            .touches
-            .iter()
-            .filter(|touch| {
-                contact::count(&touch.solids[0].shape, &touch.solids[1].shape).is_none()
-            })
-            .map(|touch| {
-                let [a, b] = [0, 1].map(|k| touch.solids[k].shape.name());
-                let text = format!("contact between a {a} and a {b} is not supported");
-                Diagnostic::error("unsupported-contact", text)
-                    .at(&touch.origin, format!("needed for `{}`", touch.name))
-                    .help("a plane touches every other shape, and a sphere all but a hull")
-            })
-            .collect();
-        if !unsupported.is_empty() {
-            return Err(unsupported);
+        let mut own = self.clone();
+        let notes = own.prepare_contacts()?;
+        own.put_together(notes)
+    }
+
+    /// Finds out how the shapes of all contacts touch.
+    fn prepare_contacts(&mut self) -> Result<Vec<Diagnostic>, Vec<Diagnostic>> {
+        let (mut notes, mut errors) = (Vec::new(), Vec::new());
+        for touch in &mut self.touches {
+            let shapes = [0, 1].map(|k| &touch.solids[k].shape);
+            touch.way = Way::of(shapes[0], shapes[1]);
+            let [a, b] = shapes.map(Shape::name);
+            let Some(way) = &touch.way else {
+                let text = format!("contact between a {a} and a {b} is not possible here");
+                let help = if a == "plane" && b == "plane" {
+                    "one of the two needs a solid shape"
+                } else {
+                    "the corners of a hull lie in one plane; give it some thickness"
+                };
+                let error = Diagnostic::error("unsupported-contact", text)
+                    .at(&touch.origin, format!("needed for `{}`", touch.name));
+                errors.push(error.help(help));
+                continue;
+            };
+            let Way::Pair(pair) = way else { continue };
+            let lost = pair.lost[0].max(pair.lost[1]);
+            if lost > 0.0 {
+                let text = format!(
+                    "a hull of `{}` has more than {} corners; the others stand out by up to \
+                     {lost:.1e} m and are left out",
+                    touch.name,
+                    crate::convex::TOUCHING
+                );
+                notes.push(
+                    Diagnostic::warning("simplified-hull", text)
+                        .at(&touch.origin, "given here")
+                        .help("only planes and balls touch all corners"),
+                );
+            }
         }
-        let layout = Layout::new(self)?;
-        let loops = Loop::all(self, &layout);
+        if errors.is_empty() { Ok(notes) } else { Err(errors) }
+    }
+
+    fn put_together(self, mut warnings: Vec<Diagnostic>) -> Result<Assembled, Vec<Diagnostic>> {
+        warnings.splice(0..0, self.warnings.iter().cloned());
+        let layout = Layout::new(&self)?;
+        let loops = Loop::all(&self, &layout);
         if let Some(own) = loops.iter().find(|own| own.is_crowded()) {
             let text = format!("the cable `{}` finds no way past its pulleys", own.name);
             let help = "at the start, an end is inside a pulley, or two pulleys overlap between \
                 which it changes sides";
             return Err(vec![invalid(&text, &own.origin).help(help)]);
         }
-        let size = typical_size(self);
-        let closed = assemble(self, &layout, &loops, closing_size(self, size))
+        let size = typical_size(&self);
+        let closed = assemble(&self, &layout, &loops, closing_size(&self, size))
             .map_err(|error| vec![error])?;
         let Closed { positions, velocities, leading, needed, redundant, notes } = closed;
         let uneven =
@@ -161,7 +189,7 @@ impl Mechanism {
             return Err(vec![invalid(&text, &own.origin).help(help)]);
         }
         let mut assembled = Assembled {
-            mechanism: self.clone(),
+            mechanism: self,
             layout,
             loops,
             leading,
@@ -169,7 +197,7 @@ impl Mechanism {
             redundant,
             start: State { positions, velocities },
             size,
-            warnings: self.warnings.clone(),
+            warnings,
         };
         assembled.warnings.extend(notes);
         assembled.warnings.extend(assembled.redundancy());

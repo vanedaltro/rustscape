@@ -122,10 +122,19 @@ fn unsupported_pairs_are_refused_with_their_names() {
     let size = [0.1; 3];
     let block = m.body("block", MassProperties::block(1.0, size));
     m.joint("free", BodyId::GROUND, block, Joint::free());
+    let flat = Shape::Hull { corners: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] };
     let solid = Shape::Block { size };
-    m.contact("pair", (BodyId::GROUND, solid.clone()), (block, solid), Contact::default());
-    let message = text(&m.assemble().unwrap_err());
-    assert!(message.contains("contact between a block and a block"), "{message}");
+    let attempt = |a: &Shape, b: &Shape| {
+        let mut m = m.clone();
+        m.contact("pair", (BodyId::GROUND, a.clone()), (block, b.clone()), Contact::default());
+        m.assemble().map(|_| ()).map_err(|errors| text(&errors))
+    };
+    let message = attempt(&Shape::Plane, &Shape::Plane).unwrap_err();
+    assert!(message.contains("contact between a plane and a plane"), "{message}");
+    // A plane touches corners, but a block needs an inside.
+    assert_eq!(attempt(&Shape::Plane, &flat), Ok(()));
+    let message = attempt(&solid, &flat).unwrap_err();
+    assert!(message.contains("contact between a block and a hull"), "{message}");
 }
 
 /// A ball that hits a soft block sinks in deeper than its radius. It

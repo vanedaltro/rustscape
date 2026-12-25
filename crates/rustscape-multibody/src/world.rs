@@ -1,7 +1,8 @@
 //! What acts on the segments from outside and in the joints, seen from the
 //! ground.
 
-use crate::contact::{Meeting, meetings, moving_with, push};
+use crate::contact::{Meeting, Way, meetings, moving_with, near_hull, push};
+use crate::convex::Pair;
 use crate::dynamics::{Naming, ball_axis, ball_spring};
 use crate::joint::{Law, Motion};
 use crate::layout::{Layout, Seat, Segment};
@@ -150,8 +151,20 @@ pub(crate) fn touch<T: Scalar>(
     let carriers = [0, 1].map(|k| carrier(moving, &seats[k]));
     let frames =
         [0, 1].map(|k| carriers[k].pose.then(&seats[k].frame.then(&touch.solids[k].frame).lift()));
-    let shapes = [&touch.solids[0].shape, &touch.solids[1].shape];
-    let found = meetings(shapes[0], &frames[0], shapes[1], &frames[1]).unwrap_or_default();
+    let found = match &touch.way {
+        Some(Way::Pair(pair)) => {
+            return together(index, (touch, pair), (seats, &carriers), &frames, naming);
+        }
+        Some(Way::Ball(hull, radius, first)) => {
+            let own = usize::from(!first);
+            let order = [&frames[own], &frames[1 - own]];
+            vec![near_hull((hull, *radius, *first), order, &mut |x| naming.keep(x))]
+        }
+        _ => {
+            let shapes = [&touch.solids[0].shape, &touch.solids[1].shape];
+            meetings(shapes[0], &frames[0], shapes[1], &frames[1]).unwrap_or_default()
+        }
+    };
     let mut loads = Vec::new();
     for (point, Meeting { gap, normal, place }) in found.into_iter().enumerate() {
         let gap = naming.contact(index, point, "gap", gap);
@@ -174,6 +187,77 @@ pub(crate) fn touch<T: Scalar>(
         if let Some(segment) = seats[0].segment {
             loads.push((segment, carriers[0].load(&place, &force.map(|x| -x))));
         }
+    }
+    loads
+}
+
+/// The forces of a contact between two solids of any form.
+fn together<T: Scalar>(
+    index: usize,
+    (touch, pair): (&Touch, &Pair),
+    (seats, carriers): ([Seat; 2], &[Moving<T>; 2]),
+    frames: &[Frame<T>; 2],
+    naming: &mut impl Naming<T>,
+) -> Loads<T> {
+    let mut name = |what: &str, axis: usize, value: T| {
+        naming.contact(index, 0, &format!("{what}{}", ["x", "y", "z"][axis]), value)
+    };
+    let mut three = |what: &str, value: Vector<T>| {
+        let mut axis = 0;
+        value.map(|own| {
+            axis += 1;
+            name(what, axis - 1, own)
+        })
+    };
+    let seen = frames[0].inverse().then(&frames[1]);
+    let mut row = 0;
+    let seen = Frame {
+        position: three("#p", seen.position),
+        rotation: seen.rotation.map(|own| {
+            row += 1;
+            three(["#rx", "#ry", "#rz"][row - 1], own)
+        }),
+    };
+    let origin = &frames[0].position;
+    let [own, other] = [0, 1].map(|k| (&carriers[k].speed.angular, carriers[k].at(origin)));
+    let speed = Spatial {
+        angular: times_transposed(&frames[0].rotation, &sub(other.0, own.0)),
+        linear: times_transposed(&frames[0].rotation, &sub(&other.1, &own.1)),
+    };
+    let speed = Spatial { angular: three("#w", speed.angular), linear: three("#v", speed.linear) };
+    let act = pair.act(&seen, &speed, &touch.contact, &mut |x| naming.keep(x));
+    naming.contact(index, 0, "gap", act.gap);
+    naming.contact(index, 0, "push", act.push);
+    if touch.contact.static_friction > 0.0 {
+        let rub = frames[0].direction(&act.rub);
+        for (value, axis) in rub.into_iter().zip(["rub_x", "rub_y", "rub_z"]) {
+            naming.contact(index, 0, axis, value);
+        }
+    }
+    let mut part = |letter: &str, value: Vector<T>| {
+        let mut letters = ["x", "y", "z"].iter();
+        value.map(|own| {
+            let axis = letters.next().unwrap_or(&"");
+            naming.contact(index, 0, &format!("#{letter}{axis}"), own)
+        })
+    };
+    // On the second solid, about the origin of the first.
+    let force = frames[0].direction(&part("f", act.load.linear));
+    let moment = frames[0].direction(&part("t", act.load.angular));
+    let mut loads = Vec::new();
+    for (k, sense) in [(1, 1.0), (0, -1.0)] {
+        let Some(segment) = seats[k].segment else { continue };
+        let pose = &carriers[k].pose;
+        let moment = add(&moment, &cross(&sub(origin, &pose.position), &force));
+        let own = Spatial {
+            angular: times_transposed(&pose.rotation, &moment),
+            linear: times_transposed(&pose.rotation, &force),
+        };
+        let sense = T::from(sense);
+        loads.push((
+            segment,
+            Spatial { angular: scale(&own.angular, &sense), linear: scale(&own.linear, &sense) },
+        ));
     }
     loads
 }

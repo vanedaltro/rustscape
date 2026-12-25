@@ -119,7 +119,7 @@ impl Names {
         });
         let touches = &own.mechanism.touches;
         let count = |touch: &crate::mechanism::Touch| {
-            crate::contact::count(&touch.solids[0].shape, &touch.solids[1].shape).unwrap_or(0)
+            touch.way.as_ref().map_or(0, crate::contact::Way::count)
         };
         Self {
             segments: segments.collect(),
@@ -355,9 +355,32 @@ impl Naming<Symbol> for Writer<'_, '_> {
     }
 
     fn contact(&mut self, contact: usize, point: usize, what: &str, value: Symbol) -> Symbol {
-        let kind = if what == "gap" { LENGTH } else { self.load()[1] };
+        let kind = match what.get(..2) {
+            Some("ga" | "#p") => LENGTH,
+            Some("#r") => RATIO,
+            Some("#w") => SPEED[0],
+            Some("#v") => SPEED[1],
+            Some("#t") => self.load()[0],
+            _ => self.load()[1],
+        };
         let origin = self.contacts[contact].clone();
+        // What was only kept so far gets its variable here.
+        let value = if let Symbol::Atom(own) = value { Symbol::Term(own) } else { value };
         self.named(&self.names.contact(contact, point, what), kind, value, &origin)
+    }
+
+    fn keep(&mut self, value: Symbol) -> Symbol {
+        let Symbol::Term(expr) = &value else { return value };
+        if self.failure.is_some() {
+            return value;
+        }
+        match self.c.keep(expr) {
+            Ok(kept) => Symbol::Atom(plain(&kept, kept.origin())),
+            Err(error) => {
+                self.failure = Some(error);
+                value
+            }
+        }
     }
 }
 

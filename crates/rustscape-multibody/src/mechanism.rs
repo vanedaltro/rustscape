@@ -6,7 +6,7 @@ use std::ops::Range;
 use rustscape_ir::{Diagnostic, Expr, Origin};
 
 use crate::cable::Cable;
-use crate::contact::{Contact, Shape};
+use crate::contact::{Contact, Shape, Way};
 use crate::curve::Curve;
 use crate::joint::{Joint, JointKind, Motion};
 use crate::layout::{Layout, Segment};
@@ -105,6 +105,8 @@ pub(crate) struct Touch {
     pub bodies: [usize; 2],
     pub solids: [Solid; 2],
     pub contact: Contact,
+    /// How the shapes touch, once the mechanism is put together.
+    pub way: Option<Way>,
     pub origin: Origin,
 }
 
@@ -430,7 +432,7 @@ impl Mechanism {
     ) {
         let origin = self.here();
         let (bodies, solids) = ([a.0.0, b.0.0], [a.1.into(), b.1.into()]);
-        self.touches.push(Touch { name: name.into(), bodies, solids, contact, origin });
+        self.touches.push(Touch { name: name.into(), bodies, solids, contact, way: None, origin });
     }
 
     /// Adds a one-dimensional port with the name of a joint that has one

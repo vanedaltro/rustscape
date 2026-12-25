@@ -21,6 +21,10 @@ pub(crate) trait Naming<T: Scalar> {
     fn motion(&mut self, segment: usize, value: Spatial<T>) -> Spatial<T>;
     /// Something about a point of a contact.
     fn contact(&mut self, contact: usize, point: usize, what: &str, value: T) -> T;
+    /// Makes a result cheap to use many times, without a name.
+    fn keep(&mut self, value: T) -> T {
+        value
+    }
 }
 
 /// For plain numbers there is nothing to name.
