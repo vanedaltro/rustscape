@@ -68,12 +68,12 @@ Constructs with no change produce an error, never a silent difference.
 | Clause | Subject | Change |
 |---|---|---|
 | 2, 10 | Lexical rules, compiler directives | `add-verilog-a` |
-| 3 | Data types, natures, disciplines | `add-verilog-a`; real nets in `add-verilog-ams` |
+| 3 | Data types, natures, disciplines | `add-verilog-a`; [real nets](language/mixed-signal.md) in `add-verilog-ams` |
 | 4 | Expressions, analog operators, noise sources | `add-verilog-a` |
 | 5 | Analog behaviour | `add-verilog-a` |
 | 6 | Hierarchy, paramsets, generate | `add-verilog-a` |
-| 7 | Mixed signal, connect modules | `add-verilog-ams` |
-| 8 | Scheduling | Analog part in `add-verilog-a`; the rest in `add-verilog-ams` |
+| 7 | Mixed signal, connect modules | `add-verilog-ams`; see [mixed signals](language/mixed-signal.md) for what is refused, such as `absdelta` and the driver access functions |
+| 8 | Scheduling | Analog part in `add-verilog-a`; the rest in `add-verilog-ams`, see [mixed signals](language/mixed-signal.md) |
 | 9 | System tasks | Analog in `add-verilog-a`; digital subset in `add-verilog-ams`, see [digital Verilog](language/verilog.md) |
 | 11, 12 | VPI | Not planned |
 | Annex C | Analog subset | `add-verilog-a` |

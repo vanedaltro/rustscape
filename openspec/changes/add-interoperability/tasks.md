@@ -16,4 +16,4 @@
 ## 3. OSDI
 
 - [ ] 3.1 Implement OSDI 0.4 and 0.5 loading and verify a compiled diode and MOSFET against the native Verilog-A path
-- [ ] 3.2 Document safe use of third-party binaries and verify that loading requires an explicit path
+- [x] 3.2 Document safe use of third-party binaries and verify that loading requires an explicit path

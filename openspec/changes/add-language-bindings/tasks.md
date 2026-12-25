@@ -25,5 +25,5 @@
 
 ## 5. Consistency
 
-- [ ] 5.1 Implement host inputs and callbacks in every language and verify errors raised in callbacks reach the caller
+- [x] 5.1 Implement host inputs and callbacks in every language and verify errors raised in callbacks reach the caller
 - [ ] 5.2 Verify one shared scenario returns bit-identical results from all five languages on each platform

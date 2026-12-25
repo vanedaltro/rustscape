@@ -23,4 +23,4 @@
 
 ## 5. Bindings
 
-- [ ] 5.1 Expose every analysis in Rust, C, C++, Python and Lua and verify the shared scenario suite
+- [x] 5.1 Expose every analysis in Rust, C, C++, Python and Lua and verify the shared scenario suite
