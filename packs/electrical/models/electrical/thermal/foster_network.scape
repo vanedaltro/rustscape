@@ -1,0 +1,30 @@
+component foster_network < foundation.thermal.branch
+    % Thermal impedance from a datasheet
+    % Gives the difference of the temperatures between the chip at A and the case at
+    % B as datasheets do: a sum of exponential functions, each with a resistance and
+    % a time constant.
+    %
+    % Assumptions: the terms have no meaning of their own, so the network is right
+    % only for the temperature of A. All heat appears at B at once. If what follows
+    % at B has a heat capacity of a similar size, use cauer_network.
+    % Equations: T_A - T_B = the sum of dT_k, with tau_k d(dT_k)/dt = R_k Q - dT_k.
+    % A constant heat flow from the start on gives
+    % T_A - T_B = Q times the sum of R_k (1 - exp(-t/tau_k)).
+    % The default values are typical of a power module of 200 A.
+
+    parameters
+        R = {[0.01, 0.03, 0.05, 0.03], 'K/W'};  % Resistances of the terms
+        tau = {[0.5, 10, 50, 200], 'ms'};       % Time constants of the terms
+    end
+
+    variables(Conversion = relative)
+        dT = {value = {zeros(size(R)), 'K'}, priority = priority.high};  % Terms of the difference
+    end
+
+    equations
+        assert(all(R > {0, 'K/W'}), 'every R must be greater than 0 K/W');
+        assert(all(tau > {0, 's'}), 'every tau must be greater than 0 s');
+        T == sum(dT);
+        tau .* der(dT) == R * Q - dT;
+    end
+end

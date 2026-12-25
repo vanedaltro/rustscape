@@ -1,0 +1,24 @@
+component averaged_half_bridge < electrical.converters.half_bridge_tables
+    % Half bridge, averaged
+    % Two switches with diodes that connect a to p for the share d of the time, and
+    % to n for the rest. Voltages and currents are averages over a period of the
+    % carrier, so steps of the solver can be long. It has the ports of
+    % switching_half_bridge and detailed_half_bridge.
+    %
+    % Assumptions: the current changes little within a period, and there is no dead
+    % time. All devices have the temperature of H. Energies of switching grow in
+    % proportion to the voltage. A share of 0 or 1 does not switch at all, and d is
+    % limited to this range.
+    % Equations: v_a - v_n = d v_dc - drop. For a current i out of a,
+    % drop = d V_switch(i, T) + (1 - d) V_diode(i, T), and for a current into a the
+    % diodes and the switches change places. The current into p is d i + i_sw with
+    % i_sw = f_sw (E_on + E_off + E_rec)/V_data. The heat out of H is
+    % drop i + i_sw v_dc, which is all that is lost between the electrical ports.
+    % Limits: the voltage of p above n must not be negative. If the current of the
+    % real converter stops within each period, the average is not right.
+
+    equations
+        s == (if d <= 0, 0 elseif d >= 1, 1 else d end);
+        i_sw == (if d <= 0 || d >= 1, {0, 'A'} else f_sw * (Q_rise + Q_fall) end);
+    end
+end

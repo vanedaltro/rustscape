@@ -1,0 +1,54 @@
+component detailed_three_level_leg < electrical.converters.three_level_ports
+    % Leg with three levels from single devices
+    % One phase of a neutral-point-clamped converter: four IGBTs with diodes in a
+    % row and two diodes that clamp the points between them to o. The first and the
+    % third switch are pulsed by the upper carrier, the second and the fourth by the
+    % lower one, as in switching_three_level_leg but with dead time. It has the ports
+    % of averaged_three_level_leg and switching_three_level_leg.
+    %
+    % Assumptions: those of electrical.semiconductors.igbt and diode, whose tables
+    % get the values of this component. All devices heat H directly.
+    % Equations: those of its parts. While two devices are off, the current itself
+    % chooses its path.
+    % Limits: t_dead must be longer than t_tail and t_rec and shorter than the
+    % pulses.
+
+    parameters
+        t_dead = {1, 'us'};    % Time between turning off one device and turning on the other
+        t_tail = {0.5, 'us'};  % Time after turning off in which the switching losses occur
+        t_rec = {0.5, 'us'};   % Duration of the recovery of a diode
+    end
+
+    components
+        shares = electrical.converters.level_shares;                                                                                                                                                            % at(1, 2)
+        upper = electrical.converters.pulse_generator(f_sw = f_sw, shift = shift, t_dead = t_dead);                                                                                                             % at(2, 1)
+        lower = electrical.converters.pulse_generator(f_sw = f_sw, shift = shift, t_dead = t_dead);                                                                                                             % at(2, 3)
+        s1 = electrical.semiconductors.igbt(I_data = I_data, T_data = T_data, V_on = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_tail = t_tail, t_rec = t_rec);  % at(4, 1)
+        s2 = electrical.semiconductors.igbt(I_data = I_data, T_data = T_data, V_on = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_tail = t_tail, t_rec = t_rec);  % at(4, 2)
+        s3 = electrical.semiconductors.igbt(I_data = I_data, T_data = T_data, V_on = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_tail = t_tail, t_rec = t_rec);  % at(4, 3)
+        s4 = electrical.semiconductors.igbt(I_data = I_data, T_data = T_data, V_on = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_tail = t_tail, t_rec = t_rec);  % at(4, 4)
+        d1 = electrical.semiconductors.diode(I_data = I_data, T_data = T_data, V_on = V_diode, E_rec = E_rec, V_data = V_data, t_rec = t_rec);                                                                  % at(3, 2)
+        d2 = electrical.semiconductors.diode(I_data = I_data, T_data = T_data, V_on = V_diode, E_rec = E_rec, V_data = V_data, t_rec = t_rec);                                                                  % at(3, 3)
+    end
+
+    connections
+        connect(u, shares.u);
+        connect(shares.upper, upper.d);
+        connect(shares.lower, lower.d);
+        connect(upper.upper, s1.g);
+        connect(lower.upper, s2.g);
+        connect(upper.lower, s3.g);
+        connect(lower.lower, s4.g);
+        connect(p, s1.p);
+        connect(s1.n, s2.p, d1.n);
+        connect(s2.n, s3.p, a);
+        connect(s3.n, s4.p, d2.p);
+        connect(s4.n, n);
+        connect(d1.p, d2.n, o);
+        connect(H, s1.H, s2.H, s3.H, s4.H, d1.H, d2.H);
+    end
+
+    equations
+        assert(t_dead >= t_tail && t_dead >= t_rec, 't_dead must be at least t_tail and t_rec');
+    end
+end

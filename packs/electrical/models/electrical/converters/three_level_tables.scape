@@ -1,0 +1,66 @@
+component (Hidden = true) three_level_tables < electrical.converters.three_level_ports
+    % Leg with three levels and losses from tables
+    % Base of the legs without devices of their own. The phase is connected to p for
+    % the share s_p, to n for the share s_n and to the middle for the rest. i_u and
+    % i_l are the currents that the losses of switching take from the upper and the
+    % lower direct voltage.
+
+    parameters(Access = protected)
+        % The same tables for currents of both signs. The current is positive out of
+        % a: a switch carries it from p to a, or a diode from n to a.
+        I_both = [-fliplr(I_data(2:end)), I_data];
+        V_high = [-flipud(V_diode(2:end, :)); V_switch];             % Voltage lost in the devices on the side of p
+        V_low = [-flipud(V_switch(2:end, :)); V_diode];              % Voltage lost in the devices on the side of n
+        E_rise = [flipud(E_off(2:end, :)); E_on + E_rec];            % Energy lost when the voltage of a rises
+        E_fall = [flipud(E_on(2:end, :) + E_rec(2:end, :)); E_off];  % Energy lost when it falls
+    end
+
+    variables
+        i = {0, 'A'};     % Current out of a
+        i_p = {0, 'A'};   % Current into p
+        i_o = {0, 'A'};   % Current into o
+        i_n = {0, 'A'};   % Current into n
+        loss = {0, 'W'};  % Heat flow out of H
+    end
+
+    intermediates
+        v_upper = p.v - o.v;  % Voltage of p above o
+        v_lower = o.v - n.v;  % Voltage of o above n
+    end
+
+    intermediates(Access = protected)
+        V_p = tablelookup(I_both, T_data, V_high, i, H.T);
+        V_n = tablelookup(I_both, T_data, V_low, i, H.T);
+        % Charges, because the energies grow in proportion to the voltage.
+        Q_rise = tablelookup(I_both, T_data, E_rise, i, H.T) / V_data;
+        Q_fall = tablelookup(I_both, T_data, E_fall, i, H.T) / V_data;
+    end
+
+    variables(Access = protected)
+        s_p = 0;          % Share in which a is connected to p
+        s_n = 0;          % Share in which a is connected to n
+        i_u = {0, 'A'};   % Current for the losses of switching, from p to o
+        i_l = {0, 'A'};   % Current for the losses of switching, from o to n
+        drop = {0, 'V'};  % Voltage lost in what conducts, in the direction of i
+    end
+
+    branches
+        i : * -> a.i;
+        i_p : p.i -> *;
+        i_o : o.i -> *;
+        i_n : n.i -> *;
+        loss : * -> H.Q;
+    end
+
+    equations
+        assert(v_upper > -0.01 * V_data, 'the voltage of p above o must not be negative');
+        assert(v_lower > -0.01 * V_data, 'the voltage of o above n must not be negative');
+        % Two devices conduct in series: two switches, two diodes, or one of each.
+        drop == V_p + V_n + (s_p - s_n) * (V_p - V_n);
+        a.v - o.v == s_p * v_upper - s_n * v_lower - drop;
+        i_p == s_p * i + i_u;
+        i_n == s_n * i - i_l;
+        i_p + i_o + i_n == i;
+        loss == drop * i + i_u * v_upper + i_l * v_lower;
+    end
+end

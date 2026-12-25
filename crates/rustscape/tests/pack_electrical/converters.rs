@@ -1,0 +1,205 @@
+//! Converters: averages against pulses, and where the losses go.
+
+use rustscape::solver::Settings;
+
+use crate::bench::{Bench, Run, close};
+
+/// Tables of devices without losses.
+pub const PERFECT: &str = "V_switch = {zeros(6, 2), 'V'}, V_diode = {zeros(6, 2), 'V'}, \
+     E_on = {zeros(6, 2), 'J'}, E_off = {zeros(6, 2), 'J'}, E_rec = {zeros(6, 2), 'J'}";
+
+fn quick() -> Settings {
+    Settings { relative_tolerance: 1e-6, absolute_tolerance: 1e-8, ..Settings::default() }
+}
+
+/// An inverter with an inductive load at 100 degC, whose impedance is the same
+/// at every frequency `hertz`. The components at this frequency of the voltage
+/// of phase 1, the energies and the heat are added up.
+fn inverter(part: &str, model: &str, hertz: f64) -> Bench {
+    let middle = if part == "three_level" { "connect(b.o, top.n);" } else { "" };
+    Bench::new(&format!(
+        "components
+           top = dc_voltage(v0 = {{300, 'V'}});
+           low = dc_voltage(v0 = {{300, 'V'}});
+           b = {part}(model = fidelity.{model}, f_sw = {{5, 'kHz'}});
+           u = three_phase_sine(amp = 0.8, frequency = {{{hertz}, 'Hz'}});
+           m = power_meter;
+           load = three_phase_star_load(R = {{4, 'Ohm'}}, L = {{{}, 'mH'}});
+           h = constant_temperature(T0 = {{100, 'degC'}});
+         end
+         variables
+           e_in = {{value = {{0, 'J'}}, priority = priority.high}};
+           e_out = {{value = {{0, 'J'}}, priority = priority.high}};
+           heat = {{value = {{0, 'J'}}, priority = priority.high}};
+           sine = {{value = {{0, 'V*s'}}, priority = priority.high}};
+           cosine = {{value = {{0, 'V*s'}}, priority = priority.high}};
+         end
+         connections
+           connect(u.y, b.u); connect(b.a, m.p); connect(m.n, load.p);
+           connect(top.p, b.p); connect(top.n, low.p, *); connect(h.A, *); connect(low.n, b.n);
+           connect(h.B, b.H);
+           {middle}
+         end
+         equations
+           der(e_in) == -top.v*top.i - low.v*low.i;
+           der(e_out) == m.P;
+           der(heat) == -h.Q;
+           der(sine) == load.V(1)*sin({{2*{hertz}*pi, 'rad/s'}}*time);
+           der(cosine) == load.V(1)*cos({{2*{hertz}*pi, 'rad/s'}}*time);
+         end",
+        400.0 / hertz
+    ))
+}
+
+const SUMS: [&str; 5] = ["sine", "cosine", "e_in", "e_out", "heat"];
+
+/// Over the second period, when the load has forgotten its start: the
+/// amplitude, input, output and heat.
+fn over_a_period(part: &str, model: &str, hertz: f64) -> [f64; 4] {
+    let bench = inverter(part, model, hertz);
+    let mut run = bench.start(quick());
+    let state = |run: &Run| SUMS.map(|name| run.value(name));
+    let before = state(run.to(1.0 / hertz));
+    let after = state(run.to(2.0 / hertz));
+    run.energy();
+    let [sine, cosine, input, output, heat] = [0, 1, 2, 3, 4].map(|k| after[k] - before[k]);
+    [sine.hypot(cosine) * 2.0 * hertz, input, output, heat]
+}
+
+#[test]
+fn averages_and_pulses_give_the_same_inverter() {
+    for part in ["two_level", "three_level"] {
+        let [smooth, _, smooth_output, smooth_heat] = over_a_period(part, "averaged", 50.0);
+        let [pulsed, input, output, heat] = over_a_period(part, "switching", 50.0);
+        // Without losses the peak would be 0.8 of half the direct voltage.
+        assert!(smooth < 240.0 && smooth > 0.97 * 240.0, "{smooth}");
+        close(pulsed, smooth, 0.02);
+        close(output, smooth_output, 0.02);
+        close(heat, smooth_heat, 0.02);
+        // What the filter of the load stores is the same after a period.
+        close(heat, input - output, 0.01);
+    }
+}
+
+#[test]
+fn single_devices_differ_by_their_dead_time() {
+    for part in ["two_level", "three_level"] {
+        let [pulsed, ..] = over_a_period(part, "switching", 250.0);
+        let [single, input, output, heat] = over_a_period(part, "detailed", 250.0);
+        close(heat, input - output, 0.01);
+        // For 1 us in each period of 200 us the voltage is wrong, against the
+        // current: a rectangular wave with the first harmonic 4/pi. Only half of
+        // the direct voltage is switched with three levels. The tail currents and
+        // the ripple change it a little.
+        let step = if part == "two_level" { 600.0 } else { 300.0 };
+        let dead = 4.0 / std::f64::consts::PI * step * 1e-6 * 5e3;
+        // The current lags by atan(0.8 pi/4), and only that share counts.
+        let lag = f64::atan(100.0 * std::f64::consts::PI * 8e-3 / 4.0);
+        close(single, pulsed - dead * lag.cos(), 0.006);
+        assert!(single < pulsed - 0.5 * dead * lag.cos(), "{single} {pulsed}");
+    }
+}
+
+#[test]
+fn a_full_bridge_works_in_both_directions() {
+    // With single devices, each half bridge loses its voltage for 1 us in 100 us.
+    for (model, dead, tolerance) in
+        [("averaged", 0.0, 1e-6), ("switching", 0.0, 2e-3), ("detailed", 12.0, 5e-3)] {
+        for sign in [1.0, -1.0] {
+            let bench = Bench::new(&format!(
+                "components
+                   s = dc_voltage(v0 = {{600, 'V'}});
+                   u = foundation.signal.sources.constant(c = {});
+                   b = full_bridge(model = fidelity.{model});
+                   l = inductor(l = {{2, 'mH'}});
+                   r = resistor(R = {{4, 'Ohm'}});
+                   h = constant_temperature(T0 = {{25, 'degC'}});
+                 end
+                 variables
+                   sum = {{value = {{0, 'C'}}, priority = priority.high}};
+                 end
+                 connections
+                   connect(u.y, b.u); connect(h.B, b.H);
+                   connect(s.p, b.p); connect(s.n, b.n, *); connect(h.A, *);
+                   connect(b.a, l.p); connect(l.n, r.p); connect(r.n, b.b);
+                 end
+                 equations
+                   der(sum) == r.i;
+                 end",
+                0.6 * sign
+            ));
+            let mut run = bench.start(quick());
+            let before = run.to(10e-3).value("sum");
+            let mean = (run.to(12e-3).value("sum") - before) / 2e-3;
+            // The current that solves 360 V = 4 Ohm i + what the devices take:
+            // a switch for 0.8 and a diode for 0.2 of the time, twice.
+            let devices = |i: f64| {
+                let switch = 1.15 + 0.2 * (i - 50.0) / 50.0;
+                let diode = 1.2 + 0.25 * (i - 50.0) / 50.0;
+                2.0 * (0.8 * switch + 0.2 * diode)
+            };
+            let mut wanted = 90.0;
+            for _ in 0..50 {
+                wanted = (360.0 - dead - devices(wanted)) / 4.0;
+            }
+            close(mean, sign * wanted, tolerance);
+            run.energy();
+        }
+    }
+}
+
+#[test]
+fn a_share_of_one_does_not_switch() {
+    for model in ["averaged", "switching"] {
+        for (share, wanted) in [(0.0, 0.0), (1.0, 600.0), (-0.2, 0.0), (1.3, 600.0)] {
+            let bench = Bench::new(&format!(
+                "components
+                   s = dc_voltage(v0 = {{600, 'V'}});
+                   d = foundation.signal.sources.constant(c = {share});
+                   b = {model}_half_bridge({PERFECT});
+                   r = resistor(R = {{100, 'Ohm'}});
+                   h = constant_temperature(T0 = {{25, 'degC'}});
+                 end
+                 connections
+                   connect(d.y, b.d); connect(h.B, b.H);
+                   connect(s.p, b.p); connect(b.a, r.p); connect(s.n, b.n, r.n, *); connect(h.A, *);
+                 end"
+            ));
+            let mut run = bench.start(quick());
+            for time in [0.23e-3, 0.71e-3] {
+                let voltage = run.to(time).value("r.v");
+                assert!((voltage - wanted).abs() < 1e-6, "{model} {share}: {voltage}");
+            }
+        }
+    }
+}
+
+#[test]
+fn wrong_values_are_refused() {
+    let bench = |values: &str| {
+        Bench::attempt(&format!(
+            "components
+               s = dc_voltage(v0 = {{600, 'V'}});
+               b = averaged_half_bridge({values});
+               r = resistor(R = {{100, 'Ohm'}});
+               h = constant_temperature;
+             end
+             connections
+               connect(h.B, b.H);
+               connect(s.p, b.p); connect(b.a, r.p); connect(s.n, b.n, r.n, *); connect(h.A, *);
+             end"
+        ))
+        .map(|bench| {
+            let compiled = rustscape::compiler::compile(&bench.model, &rustscape::compiler::Options::default());
+            compiled.map(|_| ()).map_err(|errors| crate::bench::text(&errors))
+        })
+    };
+    assert_eq!(bench(""), Ok(Ok(())));
+    let error = |values: &str| match bench(values) {
+        Err(message) | Ok(Err(message)) => message,
+        Ok(Ok(())) => panic!("`{values}` was accepted"),
+    };
+    assert!(error("f_sw = {0, 'Hz'}").contains("f_sw must be greater than 0 Hz"));
+    assert!(error("shift = 1").contains("shift must be 0 or more and less than 1"));
+    assert!(error("V_data = {0, 'V'}").contains("V_data must be greater than 0 V"));
+}

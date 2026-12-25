@@ -1,0 +1,13 @@
+component (Hidden = true) three_level_ports < electrical.converters.loss_data
+    % Ports of a leg with three levels
+    % Base of all legs with three levels.
+
+    nodes
+        o = foundation.electrical.electrical;  % 0:left
+        a = foundation.electrical.electrical;  % a:right
+    end
+
+    inputs
+        u = 0;  % u:top
+    end
+end

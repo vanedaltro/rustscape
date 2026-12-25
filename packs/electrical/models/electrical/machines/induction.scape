@@ -1,0 +1,62 @@
+component induction < electrical.machines.rotor_frame_machine
+    % Induction machine
+    % Three stator windings and a cage in the rotor, given by the equivalent circuit
+    % of a phase in star connection. It works as a motor below synchronous speed and
+    % as a generator above it. If the phases follow each other in the order 1, 2, 3,
+    % R turns forward.
+    %
+    % Reference frame: that of the rotor, with the power-invariant transform of
+    % electrical.frames.rotor_from_phases. The q axis is a quarter of an electrical
+    % turn ahead of d. Powers and torques have no factor of 3/2, and balanced phases
+    % with the peak X have the length sqrt(3/2) X. In this frame, currents in steady
+    % state change with the frequency of slip.
+    %
+    % Assumptions: sine-shaped distribution of the flux, without saturation, without
+    % losses in iron and without displacement of the currents in the cage.
+    % Resistances do not depend on temperature. For a machine in delta connection use
+    % a third of the impedances of its windings.
+    % Equations: v_d = R_s i_d + d(psi_d)/dt - w_e psi_q,
+    % v_q = R_s i_q + d(psi_q)/dt + w_e psi_d, v_0 = R_s i_0 + L_ls di_0/dt,
+    % 0 = R_r i_r + d(psi_r)/dt for both axes of the rotor,
+    % psi = (L_ls + L_m) i + L_m i_r, psi_r = L_m i + (L_lr + L_m) i_r,
+    % t_e = pole_pairs (psi_d i_q - psi_q i_d) and d(theta)/dt = w_e = pole_pairs w,
+    % with L = X/(2 pi frequency). The rotor obeys J dw/dt = t_e - D w - t.
+    % In steady state, t_e = 3 pole_pairs I_r^2 R_r/(slip 2 pi f), where I_r is the
+    % effective current of the rotor in the circuit of a phase.
+    % Energy: stores the field of all windings and J w^2/2; R_s and R_r times the
+    % squares of their currents and D w^2 become heat.
+    % The default values are typical of a motor for 400 V, 50 Hz and 4 kW.
+
+    parameters
+        frequency = {50, 'Hz'};  % Nominal frequency, for which the reactances are given
+        R_s = {1.4, 'Ohm'};      % Resistance of the stator
+        X_ls = {1.8, 'Ohm'};     % Leakage reactance of the stator
+        X_m = {54, 'Ohm'};       % Magnetising reactance
+        X_lr = {1.8, 'Ohm'};     % Leakage reactance of the rotor, referred to the stator
+        R_r = {1.4, 'Ohm'};      % Resistance of the rotor, referred to the stator
+    end
+
+    parameters(Access = protected)
+        L_ls = X_ls / (2 * pi * frequency);
+        L_m = X_m / (2 * pi * frequency);
+        L_lr = X_lr / (2 * pi * frequency);
+    end
+
+    variables
+        psi_r = {value = {[0, 0], 'Wb'}, priority = priority.high};  % Flux through the rotor along d and q
+        i_r = {[0, 0], 'A'};                                         % Currents of the rotor along d and q
+    end
+
+    equations
+        assert(frequency > {0, 'Hz'}, 'frequency must be greater than 0 Hz');
+        assert(R_s > {0, 'Ohm'} && R_r > {0, 'Ohm'}, 'R_s and R_r must be greater than 0 Ohm');
+        assert(X_ls > {0, 'Ohm'} && X_lr > {0, 'Ohm'} && X_m > {0, 'Ohm'}, 'X_ls, X_lr and X_m must be greater than 0 Ohm');
+        R_1 == R_s;
+        psi_d == (L_ls + L_m) * i_dq0(1) + L_m * i_r(1);
+        psi_q == (L_ls + L_m) * i_dq0(2) + L_m * i_r(2);
+        psi_0 == L_ls * i_dq0(3);
+        psi_r == L_m * i_dq0(1:2) + (L_lr + L_m) * i_r;
+        der(psi_r) == -R_r * i_r;
+        P_copper == R_s * sum(i_dq0.^2) + R_r * sum(i_r.^2);
+    end
+end

@@ -1,0 +1,93 @@
+component (Hidden = true) controlled_device < foundation.electrical.branch
+    % Switched device with an antiparallel diode
+    % Base of igbt and mosfet: the losses of switching, the diode and the port for
+    % heat. The switch i_s and the diode i_d share the current between them.
+
+    parameters
+        I_data = {[0, 10, 50, 100, 200, 400], 'A'};                                                  % Currents of the tables, from 0 on
+        T_data = {[25, 150], 'degC'};                                                                % Temperatures of the tables
+        V_diode = {[0, 0; 0.85, 0.65; 1.2, 1.05; 1.45, 1.35; 1.8, 1.8; 2.35, 2.5], 'V'};             % Forward voltage of the diode; a row for each current, a column for each temperature
+        E_on = {[0, 0; 1e-3, 1.5e-3; 3e-3, 4.5e-3; 6e-3, 9e-3; 13e-3, 19e-3; 32e-3, 45e-3], 'J'};    % Energy lost in turning on, at V_data
+        E_off = {[0, 0; 1e-3, 1.5e-3; 4e-3, 6e-3; 8e-3, 12e-3; 16e-3, 23e-3; 31e-3, 44e-3], 'J'};    % Energy lost in turning off, at V_data
+        E_rec = {[0, 0; 1.5e-3, 3e-3; 4e-3, 8e-3; 6.5e-3, 13e-3; 10e-3, 20e-3; 14e-3, 28e-3], 'J'};  % Recovery energy of the diode, at V_data
+        V_data = {600, 'V'};                                                                         % Voltage at which the energies were measured
+        t_tail = {0.5, 'us'};                                                                        % Time after turning off in which the switching losses occur
+        t_rec = {0.5, 'us'};                                                                         % Duration of the recovery of the diode
+        G_off = {1e-6, '1/Ohm'};                                                                     % Conductance when blocking
+    end
+
+    inputs
+        g = 0;  % g:left
+    end
+
+    nodes
+        H = foundation.thermal.thermal;  % H:top
+    end
+
+    variables
+        i_s = {0, 'A'};  % Current through the switch
+        i_d = {0, 'A'};  % Current through the diode, negative when it conducts
+        Q = {0, 'W'};    % Heat flow that enters at H
+    end
+
+    variables(Event = true, Access = protected)
+        on = 0;             % 1 while the switch conducts; it follows g only after the currents were read
+        E_last = {0, 'J'};  % Energy of the last turning on, not lost yet
+        I_tail = {0, 'A'};  % Current after the last turning off
+        t_off = {-1, 's'};  % Time until which it flows
+        t_on = {-1, 's'};   % Time of the last turning on
+        I_rec = {0, 'A'};   % Recovery current of the last commutation
+        t_end = {-1, 's'};  % Time until which it flows
+    end
+
+    intermediates(Access = protected)
+        early = time < t_on + t_tail + t_rec;  % Is the current still disturbed by the turning on?
+        i_F = -delay(i_d, t_rec);
+        % A blocked switch carries this current. The millivolt lets the state before
+        % remain possible for half a nanoampere around zero, so rounding cannot
+        % switch between both.
+        i_block = G_off * (v + {1, 'mV'}) / 2 + (if time < t_off && v > {0, 'V'}, I_tail * tanh(v / (0.02 * V_data)) else {0, 'A'} end);
+    end
+
+    branches
+        Q : H.Q -> *;
+    end
+
+    equations(Initial = true)
+        on == (if g > 0.5, 1 else 0 end);
+    end
+
+    events
+        when edge(g > 0.5)
+            on = 1;
+            t_on = time;
+        elsewhen edge(g <= 0.5)
+            on = 0;
+            % What was lost in turning on follows now, because the device takes it
+            % from the circuit as a current while it blocks.
+            I_tail = (E_last + (if early && i_s > {0, 'A'}, tablelookup(I_data, T_data, E_on, i_s, H.T) else {0, 'J'} end) + (if i_s > {0, 'A'}, tablelookup(I_data, T_data, E_off, i_s, H.T) else {0, 'J'} end)) / (V_data * t_tail);
+            t_off = time + t_tail;
+            E_last = {0, 'J'};
+        elsewhen edge(~early)
+            E_last = (if i_s > {0, 'A'} && on > 0.5, tablelookup(I_data, T_data, E_on, i_s, H.T) else {0, 'J'} end);
+        end
+        when edge(v > {0, 'V'})
+            I_rec = (if i_F > {0, 'A'}, tablelookup(I_data, T_data, E_rec, i_F, H.T) / (V_data * t_rec) else {0, 'A'} end);
+            t_end = time + t_rec;
+        end
+    end
+
+    equations
+        assert(V_diode(1, 1) == {0, 'V'} && I_data(1) == {0, 'A'}, 'the first point of the tables must be 0 A with 0 V');
+        assert(V_data > {0, 'V'}, 'V_data must be greater than 0 V');
+        assert(t_tail > {0, 's'} && t_rec > {0, 's'}, 't_tail and t_rec must be greater than 0 s');
+        assert(G_off > {0, '1/Ohm'}, 'G_off must be greater than 0 1/Ohm');
+        i == i_s + i_d;
+        if v < {0, 'V'}
+            v == -tablelookup(I_data, T_data, V_diode, -i_d, H.T);
+        else
+            i_d == G_off * (v - {1, 'mV'}) / 2 + (if time < t_end, I_rec * tanh(v / (0.02 * V_data)) else {0, 'A'} end);
+        end
+        Q == -v * i;
+    end
+end

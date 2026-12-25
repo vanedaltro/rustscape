@@ -1,0 +1,31 @@
+component to_rotor_frame
+    % Three phases seen from a rotor
+    % Turns three phase signals into values along the d and q axes of a rotor and
+    % the value 0 that all phases have in common, for the control of machines and
+    % converters.
+    %
+    % Assumptions: the transform is the power-invariant one of
+    % electrical.frames.rotor_from_phases, which all machines of this package use.
+    % The q axis is a quarter of a turn ahead of the d axis.
+    % Equations: y = [d, q, 0] with d = sqrt(2/3) sum of x_k cos(theta_k),
+    % q = -sqrt(2/3) sum of x_k sin(theta_k), 0 = (x_1 + x_2 + x_3)/sqrt(3) and
+    % theta_k = theta - (k - 1) 2 pi/3. Balanced signals with the peak X have the
+    % length sqrt(3/2) X.
+
+    parameters(Unit = any)
+        like = 1;  % Any value with the unit of the signals, such as {1, 'A'}
+    end
+
+    inputs
+        x = [0, 0, 0] * unit(like);  % x:left
+        theta = {0, 'rad'};          % theta:left
+    end
+
+    outputs
+        y = [0, 0, 0] * unit(like);  % y:right
+    end
+
+    equations
+        y == electrical.frames.rotor_from_phases(x, theta);
+    end
+end

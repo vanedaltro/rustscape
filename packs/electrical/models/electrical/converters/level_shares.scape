@@ -1,0 +1,21 @@
+component (Hidden = true) level_shares
+    % Shares for the two carriers of a leg with three levels
+    % The upper carrier lies between 0 and 1, and the lower one between -1 and 0.
+    %
+    % Assumptions: none.
+    % Equations: upper = u and lower = 1 + u
+
+    inputs
+        u = 0;  % u:left
+    end
+
+    outputs
+        upper = 0;  % upper:right
+        lower = 1;  % lower:right
+    end
+
+    equations
+        upper == u;
+        lower == 1 + u;
+    end
+end

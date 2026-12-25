@@ -1,0 +1,41 @@
+component detailed_half_bridge < electrical.converters.half_bridge_ports
+    % Half bridge from single devices
+    % Two IGBTs with diodes and the generator of their pulses. They are turned on by
+    % the same carrier as in switching_half_bridge, but the time t_dead later than
+    % the other one was turned off. It has the ports of averaged_half_bridge and
+    % switching_half_bridge.
+    %
+    % Assumptions: those of electrical.semiconductors.igbt, whose tables get the
+    % values of this component. Both devices heat H directly.
+    % Equations: those of its parts. While both devices are off, the current itself
+    % chooses a diode. The output voltage is therefore lower by up to
+    % t_dead f_sw v_dc if the current flows out of a, and higher if it flows in.
+    % Limits: t_dead must be longer than t_tail and t_rec and shorter than the
+    % pulses.
+
+    parameters
+        t_dead = {1, 'us'};    % Time between turning off one device and turning on the other
+        t_tail = {0.5, 'us'};  % Time after turning off in which the switching losses occur
+        t_rec = {0.5, 'us'};   % Duration of the recovery of a diode
+    end
+
+    components
+        pulses = electrical.converters.pulse_generator(f_sw = f_sw, shift = shift, t_dead = t_dead);                                                                                                               % at(1, 1)
+        upper = electrical.semiconductors.igbt(I_data = I_data, T_data = T_data, V_on = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_tail = t_tail, t_rec = t_rec);  % at(2, 1)
+        lower = electrical.semiconductors.igbt(I_data = I_data, T_data = T_data, V_on = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_tail = t_tail, t_rec = t_rec);  % at(2, 2)
+    end
+
+    connections
+        connect(d, pulses.d);
+        connect(pulses.upper, upper.g);
+        connect(pulses.lower, lower.g);
+        connect(p, upper.p);
+        connect(upper.n, lower.p, a);
+        connect(lower.n, n);
+        connect(H, upper.H, lower.H);
+    end
+
+    equations
+        assert(t_dead >= t_tail && t_dead >= t_rec, 't_dead must be at least t_tail and t_rec');
+    end
+end

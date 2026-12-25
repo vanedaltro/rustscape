@@ -1,0 +1,71 @@
+component diode < foundation.electrical.branch
+    % Power diode
+    % Conducts from p to n with the voltage of a table from its datasheet, and
+    % blocks in the other direction. When it is turned off while it carries
+    % current, a recovery current flows backwards for a short time and turns the
+    % recovery energy of the datasheet into heat. All heat leaves through H.
+    %
+    % Assumptions: the whole chip has the temperature of H. The recovery current is
+    % constant for the time t_rec, so its energy is right and its shape is not, and
+    % it grows in proportion to the voltage that the diode blocks. A pulse of
+    % current that was shorter than t_rec leaves no charge behind. There is no
+    % breakdown.
+    % Equations: v = V_on(i, T) for v > 0, otherwise i = G_off v - I_rec during
+    % recovery and i = G_off v after it, with I_rec = E_rec(i_F, T)/(V_data t_rec),
+    % where i_F is the current that flowed the time t_rec before the end of
+    % conduction. Q = -v i, where Q is the heat that enters at H.
+    % Limits: the tables go on in straight lines beyond their last points.
+
+    parameters
+        I_data = {[0, 10, 50, 100, 200, 400], 'A'};                                                  % Currents of the tables, from 0 on
+        T_data = {[25, 150], 'degC'};                                                                % Temperatures of the tables
+        V_on = {[0, 0; 0.85, 0.65; 1.2, 1.05; 1.45, 1.35; 1.8, 1.8; 2.35, 2.5], 'V'};                % Forward voltage; a row for each current, a column for each temperature
+        E_rec = {[0, 0; 1.5e-3, 3e-3; 4e-3, 8e-3; 6.5e-3, 13e-3; 10e-3, 20e-3; 14e-3, 28e-3], 'J'};  % Recovery energy at V_data
+        V_data = {600, 'V'};                                                                         % Blocking voltage at which E_rec was measured
+        t_rec = {0.5, 'us'};                                                                         % Duration of the recovery
+        G_off = {1e-6, '1/Ohm'};                                                                     % Conductance when blocking
+    end
+
+    nodes
+        H = foundation.thermal.thermal;  % H:top
+    end
+
+    variables
+        Q = {0, 'W'};  % Heat flow that enters at H
+    end
+
+    variables(Event = true, Access = private)
+        I_rec = {0, 'A'};   % Recovery current of the last commutation
+        t_end = {-1, 's'};  % Time at which the last recovery ends
+    end
+
+    intermediates(Access = private)
+        i_F = delay(i, t_rec);  % Current a moment ago
+    end
+
+    branches
+        Q : H.Q -> *;
+    end
+
+    events
+        when edge(v < {0, 'V'})
+            I_rec = (if i_F > {0, 'A'}, tablelookup(I_data, T_data, E_rec, i_F, H.T) / (V_data * t_rec) else {0, 'A'} end);
+            t_end = time + t_rec;
+        end
+    end
+
+    equations
+        assert(V_on(1, 1) == {0, 'V'} && I_data(1) == {0, 'A'}, 'the first point of the tables must be 0 A with 0 V');
+        assert(V_data > {0, 'V'}, 'V_data must be greater than 0 V');
+        assert(t_rec > {0, 's'}, 't_rec must be greater than 0 s');
+        assert(G_off > {0, '1/Ohm'}, 'G_off must be greater than 0 1/Ohm');
+        if v > {0, 'V'}
+            v == tablelookup(I_data, T_data, V_on, i, H.T);
+        else
+            % The millivolt lets both states be possible up to a nanoampere, so rounding
+            % cannot switch between them.
+            i == G_off * (v + {1, 'mV'}) + (if time < t_end, I_rec * tanh(v / (0.02 * V_data)) else {0, 'A'} end);
+        end
+        Q == -v * i;
+    end
+end

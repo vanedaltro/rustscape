@@ -1,0 +1,102 @@
+component breaker
+    % Three-phase breaker
+    % Closed while the signal closed is above 0.5. After the signal falls, each phase
+    % goes on conducting until its current passes zero, as an arc does. With
+    % at_zero = false all phases open at once.
+    %
+    % Assumptions: a closed breaker keeps a small resistance and an open one a small
+    % conductance, so that no part of the network loses its connection. Phases that
+    % are switched off in phases stay open. Opening at once in series with an
+    % inductance gives very high voltages. A simulation with phasors has no moments
+    % at which currents pass zero and needs at_zero = false.
+    % Equations: V = R_closed I in a closed phase and I = G_open V in an open one,
+    % where V is the voltage of p above n.
+
+    parameters
+        R_closed = {1, 'mOhm'};    % Resistance of a closed phase
+        G_open = {1e-6, '1/Ohm'};  % Conductance of an open phase
+        phases = [1, 1, 1];        % 1 for each phase that the breaker closes, 0 for the others
+        at_zero = true;            % Wait for the current to pass zero?
+    end
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:left
+        n = foundation.electrical.three_phase;  % ~:right
+    end
+
+    inputs
+        closed = 1;  % closed:top
+    end
+
+    variables
+        V = {[0, 0, 0], 'V'};  % Voltages of p above n
+        I = {[0, 0, 0], 'A'};  % Currents from p to n
+    end
+
+    branches
+        I : p.I -> n.I;
+    end
+
+    equations
+        assert(R_closed > {0, 'Ohm'}, 'R_closed must be greater than 0 Ohm');
+        assert(G_open > {0, '1/Ohm'} && G_open * R_closed < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R_closed');
+        V == p.V - n.V;
+    end
+
+    if at_zero
+        variables(Event = true)
+            on_1 = 0;  % 1 while phase 1 conducts
+            on_2 = 0;  % 1 while phase 2 conducts
+            on_3 = 0;  % 1 while phase 3 conducts
+        end
+        variables(Event = true, Access = private)
+            ending = 0;       % Was the signal to open given?
+            way = [0, 0, 0];  % Direction of the currents at that moment
+        end
+        equations(Initial = true)
+            on_1 == (if closed > 0.5, phases(1) else 0 end);
+            on_2 == (if closed > 0.5, phases(2) else 0 end);
+            on_3 == (if closed > 0.5, phases(3) else 0 end);
+        end
+        events
+            when edge(closed > 0.5)
+                ending = 0;
+            elsewhen edge(closed <= 0.5)
+                ending = 1;
+                way = sign(I);
+            end
+        end
+        events
+            when edge(closed > 0.5)
+                on_1 = phases(1);
+            elsewhen edge(ending > 0.5 && way(1) * I(1) <= {0, 'A'})
+                on_1 = 0;
+            end
+            when edge(closed > 0.5)
+                on_2 = phases(2);
+            elsewhen edge(ending > 0.5 && way(2) * I(2) <= {0, 'A'})
+                on_2 = 0;
+            end
+            when edge(closed > 0.5)
+                on_3 = phases(3);
+            elsewhen edge(ending > 0.5 && way(3) * I(3) <= {0, 'A'})
+                on_3 = 0;
+            end
+        end
+        equations
+            let
+                on = [on_1, on_2, on_3];
+            in
+                on .* (V - R_closed * I) + (1 - on) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
+            end
+        end
+    else
+        equations
+            if closed > 0.5
+                phases .* (V - R_closed * I) + (1 - phases) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
+            else
+                I == G_open * V;
+            end
+        end
+    end
+end

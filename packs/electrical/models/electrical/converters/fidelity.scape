@@ -1,0 +1,6 @@
+enumeration fidelity
+    % How closely a converter is modelled
+    averaged = 1   % Averages over the periods of the carrier, without events
+    switching = 2  % Every pulse, with ideal edges and losses from tables
+    detailed = 3   % Every device by itself, with dead time
+end

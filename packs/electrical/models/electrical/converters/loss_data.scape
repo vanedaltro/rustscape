@@ -1,0 +1,31 @@
+component (Hidden = true) loss_data
+    % Losses of the switches and diodes of a converter
+    % Base of all converters: the tables from the datasheet of the devices, the
+    % connections for direct voltage, and the port for heat.
+
+    parameters
+        f_sw = {10, 'kHz'};                                                                          % Frequency of the carrier
+        shift = 0;                                                                                   % Position of the carrier at the start, as a share of its period
+        I_data = {[0, 10, 50, 100, 200, 400], 'A'};                                                  % Currents of the tables, from 0 on
+        T_data = {[25, 150], 'degC'};                                                                % Temperatures of the tables
+        V_switch = {[0, 0; 0.85, 0.75; 1.15, 1.15; 1.35, 1.45; 1.7, 2; 2.3, 3], 'V'};                % Voltage of a conducting switch; a row for each current, a column for each temperature
+        V_diode = {[0, 0; 0.85, 0.65; 1.2, 1.05; 1.45, 1.35; 1.8, 1.8; 2.35, 2.5], 'V'};             % Voltage of a conducting diode
+        E_on = {[0, 0; 1e-3, 1.5e-3; 3e-3, 4.5e-3; 6e-3, 9e-3; 13e-3, 19e-3; 32e-3, 45e-3], 'J'};    % Energy lost in turning on a switch, at V_data
+        E_off = {[0, 0; 1e-3, 1.5e-3; 4e-3, 6e-3; 8e-3, 12e-3; 16e-3, 23e-3; 31e-3, 44e-3], 'J'};    % Energy lost in turning off a switch, at V_data
+        E_rec = {[0, 0; 1.5e-3, 3e-3; 4e-3, 8e-3; 6.5e-3, 13e-3; 10e-3, 20e-3; 14e-3, 28e-3], 'J'};  % Recovery energy of a diode, at V_data
+        V_data = {600, 'V'};                                                                         % Voltage at which the energies were measured
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        H = foundation.thermal.thermal;        % H:bottom
+    end
+
+    equations
+        assert(f_sw > {0, 'Hz'}, 'f_sw must be greater than 0 Hz');
+        assert(shift >= 0 && shift < 1, 'shift must be 0 or more and less than 1');
+        assert(V_data > {0, 'V'}, 'V_data must be greater than 0 V');
+        assert(I_data(1) == {0, 'A'} && V_switch(1, 1) == {0, 'V'} && V_diode(1, 1) == {0, 'V'}, 'the first point of the tables must be 0 A with 0 V');
+    end
+end

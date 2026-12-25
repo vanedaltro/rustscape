@@ -1,0 +1,12 @@
+function x = phases_from_rotor(y, theta)
+    % Power-invariant transform from the frame of a rotor to three phases
+    % The inverse of electrical.frames.rotor_from_phases: y is [d, q, 0], theta the
+    % electrical angle of the d axis ahead of the axis of phase 1, and
+    %   x_k = sqrt(2/3) (d cos(theta_k) - q sin(theta_k)) + y_0/sqrt(3)
+    % with theta_k = theta - (k - 1) 2 pi/3.
+    definitions
+        c = cos(theta - [0, 2 * pi / 3, 4 * pi / 3]);
+        s = sin(theta - [0, 2 * pi / 3, 4 * pi / 3]);
+        x = sqrt(2 / 3) * (y(1) * c - y(2) * s) + y(3) / sqrt(3);
+    end
+end

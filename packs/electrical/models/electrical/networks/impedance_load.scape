@@ -1,0 +1,68 @@
+component impedance_load
+    % Load with constant impedance
+    % Three equal branches in star connection, given by the power that they take at
+    % the nominal voltage and frequency. A positive reactive power belongs to
+    % inductances, a negative one to capacitors.
+    %
+    % Assumptions: for Q > 0 each branch is a resistance and an inductance in series,
+    % for Q < 0 a resistance and a capacitor in parallel. Power grows with the square
+    % of the voltage. Changing the sign of Q means building the model again.
+    % Equations: with S^2 = P^2 + Q^2 and Q > 0, V = R I + L dI/dt with
+    % R = V_n^2 P/S^2 and 2 pi frequency L = V_n^2 Q/S^2; otherwise
+    % I = P/V_n^2 V + C dV/dt with 2 pi frequency C = -Q/V_n^2. V is the voltage of a
+    % phase above n.
+    % Energy: stores the fields; the resistances give heat.
+
+    parameters
+        P = {100, 'kW'};         % Active power of all phases at V_n
+        Q = {0, 'kV*A'};         % Reactive power of all phases at V_n
+        V_n = {400, 'V'};        % Nominal voltage between phases, effective value
+        frequency = {50, 'Hz'};  % Nominal frequency
+    end
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:left
+        n = foundation.electrical.electrical;   % n:right
+    end
+
+    variables
+        V = {[0, 0, 0], 'V'};  % Voltages of the phases above n
+        I = {[0, 0, 0], 'A'};  % Currents into the phases
+        i_n = {0, 'A'};        % Current into n
+    end
+
+    branches
+        I : p.I -> *;
+        i_n : n.i -> *;
+    end
+
+    equations
+        assert(P >= {0, 'W'}, 'P must be 0 W or more');
+        assert(P > {0, 'W'} || Q > {0, 'W'} || Q < {0, 'W'}, 'P and Q must not both be 0');
+        assert(V_n > {0, 'V'} && frequency > {0, 'Hz'}, 'V_n and frequency must be greater than 0');
+        V == p.V - n.v;
+        i_n == -sum(I);
+    end
+
+    if Q > {0, 'W'}
+        variables
+            I_L = {value = {[0, 0, 0], 'A'}, priority = priority.high};  % Currents through the inductances
+        end
+        equations
+            I == I_L;
+            V == V_n^2 * P / (P^2 + Q^2) * I + V_n^2 * Q / (P^2 + Q^2) / (2 * pi * frequency) * der(I_L);
+        end
+    elseif Q < {0, 'W'}
+        variables
+            V_C = {value = {[0, 0, 0], 'V'}, priority = priority.high};  % Voltages of the capacitors
+        end
+        equations
+            V == V_C;
+            I == P / V_n^2 * V - Q / V_n^2 / (2 * pi * frequency) * der(V_C);
+        end
+    else
+        equations
+            I == P / V_n^2 * V;
+        end
+    end
+end

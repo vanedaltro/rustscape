@@ -1,0 +1,26 @@
+component (Hidden = true) phase_signals
+    % One signal for each phase
+    % Splits a signal with three elements and scales it.
+    %
+    % Assumptions: none.
+    % Equations: [a, b, c] = offset + scale u
+
+    parameters
+        offset = 0;  % Added to every phase
+        scale = 1;   % Factor for every phase
+    end
+
+    inputs
+        u = [0, 0, 0];  % u:left
+    end
+
+    outputs
+        a = 0;  % a:right
+        b = 0;  % b:right
+        c = 0;  % c:right
+    end
+
+    equations
+        [a, b, c] == offset + scale * u;
+    end
+end

@@ -1,0 +1,21 @@
+component (Hidden = true) opposite_shares
+    % Shares for the two half bridges of a full bridge
+    % Both move by the same amount in opposite directions.
+    %
+    % Assumptions: none.
+    % Equations: a = (1 + u)/2 and b = (1 - u)/2
+
+    inputs
+        u = 0;  % u:left
+    end
+
+    outputs
+        a = 0.5;  % a:right
+        b = 0.5;  % b:right
+    end
+
+    equations
+        a == (1 + u) / 2;
+        b == (1 - u) / 2;
+    end
+end

@@ -1,0 +1,60 @@
+component (Hidden = true) machine
+    % Rotating machine
+    % Base of all machines: a rotor with inertia and friction at R, its case at C,
+    % and the port for heat, if there is one. The torque t_e of the field drives the
+    % rotor forward against the case.
+
+    parameters
+        J = {0.01, 'kg*m^2'};  % Moment of inertia of the rotor
+        D = {0, 'N*m*s/rad'};  % Friction for each radian per second
+        heat_port = false;     % Give the losses to a port H?
+    end
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:right
+        C = foundation.mechanical.rotational.rotational;  % C:right
+    end
+
+    variables
+        w_rotor = {value = {0, 'rad/s'}, priority = priority.high};  % Speed of the rotor
+        w = {0, 'rad/s'};                                            % Speed of the rotor relative to the case
+        t_e = {0, 'N*m'};                                            % Torque of the field on the rotor
+        t = {0, 'N*m'};                                              % Torque that the shaft gives to what is connected to R
+        t_case = {0, 'N*m'};                                         % Torque that the case gives to what is connected to C
+        loss = {0, 'W'};                                             % Losses that become heat
+    end
+
+    variables(Access = protected)
+        P_copper = {0, 'W'};  % Losses in the windings
+    end
+
+    branches
+        t : * -> R.t;
+        t_case : * -> C.t;
+    end
+
+    equations
+        assert(J > {0, 'kg*m^2'}, 'J must be greater than 0 kg*m^2');
+        assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
+        w_rotor == R.w;
+        w == R.w - C.w;
+        J * der(w_rotor) == t_e - D * w - t;
+        t_case == D * w - t_e;
+        loss == P_copper + D * w^2;
+    end
+
+    if heat_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        variables
+            Q = {0, 'W'};  % Heat flow out of H
+        end
+        branches
+            Q : * -> H.Q;
+        end
+        equations
+            Q == loss;
+        end
+    end
+end

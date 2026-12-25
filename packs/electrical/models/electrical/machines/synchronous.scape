@@ -1,0 +1,115 @@
+component synchronous < electrical.machines.rotor_frame_machine
+    % Synchronous machine with field winding and dampers
+    % Three stator windings, a field winding between f and g and a damper winding in
+    % each axis of the rotor. Its values are the reactances and time constants of a
+    % datasheet. The d axis points along the flux of a positive field current. As a
+    % generator, it gives away power and its currents are negative.
+    %
+    % Reference frame: that of the rotor, with the power-invariant transform of
+    % electrical.frames.rotor_from_phases. The q axis is a quarter of an electrical
+    % turn ahead of d. Powers and torques have no factor of 3/2, and balanced phases
+    % with the peak X have the length sqrt(3/2) X.
+    %
+    % Assumptions: sine-shaped distribution of the flux, without saturation and
+    % without losses in iron. Stator, field and damper of the d axis share one flux,
+    % and each has a leakage of its own. The usual relations between reactances, time
+    % constants and windings are used, which neglect resistances against reactances.
+    % Resistances do not depend on temperature.
+    % Equations: v_d = R i_d + d(psi_d)/dt - w_e psi_q,
+    % v_q = R i_q + d(psi_q)/dt + w_e psi_d, v_0 = R i_0 + L_l di_0/dt,
+    % v_F = R_F i_F + d(psi_F)/dt, 0 = R_D i_D + d(psi_D)/dt, 0 = R_Q i_Q + d(psi_Q)/dt,
+    % psi_d = L_l i_d + psi_ad and psi_ad = L_ad (i_d + i_F + i_D) in the d axis,
+    % psi_q = L_l i_q + psi_aq and psi_aq = L_aq (i_q + i_Q) in the q axis, where
+    % the flux of each winding of the rotor adds its own leakage,
+    % t_e = pole_pairs (psi_d i_q - psi_q i_d) and d(theta)/dt = w_e = pole_pairs w.
+    % The field winding has i_F = k i_f and v_F = v_f/k, where k makes the current
+    % i_f0 give the nominal voltage without load at nominal speed. The rotor obeys
+    % J dw/dt = t_e - D w - t.
+    % In steady state with the voltage V between phases, the angle delta of the q
+    % axis ahead of the voltage, the voltage E without load and no resistance, the
+    % generator gives
+    % P = E V sin(delta)/X_d + V^2 (1/X_q - 1/X_d) sin(2 delta)/2.
+    % Energy: stores the field of all windings and J w^2/2; the resistances times the
+    % squares of their currents and D w^2 become heat.
+    % The default values are typical of a generator for 400 V and 1000 kV A with
+    % salient poles.
+
+    parameters
+        S_n = {1000, 'kV*A'};    % Nominal apparent power
+        V_n = {400, 'V'};        % Nominal voltage between phases, effective value
+        frequency = {50, 'Hz'};  % Nominal frequency
+        r_a = 0.01;              % Resistance of the stator, as a share of V_n^2/S_n
+        x_l = 0.08;              % Leakage reactance of the stator, as a share
+        x_d = 2.4;               % Reactance of the d axis
+        x_d1 = 0.2;              % Transient reactance of the d axis
+        x_d2 = 0.14;             % Subtransient reactance of the d axis
+        x_q = 1.4;               % Reactance of the q axis
+        x_q2 = 0.16;             % Subtransient reactance of the q axis
+        T_d01 = {2, 's'};        % Transient time constant of the d axis with open stator
+        T_d02 = {0.02, 's'};     % Subtransient time constant of the d axis with open stator
+        T_q02 = {0.08, 's'};     % Subtransient time constant of the q axis with open stator
+        i_f0 = {20, 'A'};        % Field current that gives V_n without load at nominal speed
+    end
+
+    parameters(Access = protected)
+        w_n = 2 * pi * frequency;
+        L_n = V_n^2 / S_n / w_n;  % Inductance that stands for a share of 1
+        L_l = x_l * L_n;
+        L_ad = (x_d - x_l) * L_n;
+        L_aq = (x_q - x_l) * L_n;
+        L_F = (x_d - x_l) * (x_d1 - x_l) / (x_d - x_d1) * L_n;    % Leakage of the field winding
+        L_D = (x_d1 - x_l) * (x_d2 - x_l) / (x_d1 - x_d2) * L_n;  % Leakage of the damper along d
+        L_Q = (x_q - x_l) * (x_q2 - x_l) / (x_q - x_q2) * L_n;    % Leakage of the damper along q
+        R_a = r_a * V_n^2 / S_n;
+        R_F = (L_ad + L_F) / T_d01;
+        R_D = (L_D + L_ad * L_F / (L_ad + L_F)) / T_d02;
+        R_Q = (L_aq + L_Q) / T_q02;
+        k = V_n / (w_n * L_ad * i_f0);  % Ratio of the turns of field winding and stator
+    end
+
+    nodes
+        f = foundation.electrical.electrical;  % f+:left
+        g = foundation.electrical.electrical;  % f-:left
+    end
+
+    variables
+        i_f = {0, 'A'};                                         % Current of the field winding from f to g
+        v_f = {0, 'V'};                                         % Voltage of f above g
+        psi_F = {value = {0, 'Wb'}, priority = priority.high};  % Flux through the field winding, referred to the stator
+        psi_D = {value = {0, 'Wb'}, priority = priority.high};  % Flux through the damper along d
+        psi_Q = {value = {0, 'Wb'}, priority = priority.high};  % Flux through the damper along q
+        i_D = {0, 'A'};                                         % Current of the damper along d
+        i_Q = {0, 'A'};                                         % Current of the damper along q
+    end
+
+    intermediates(Access = protected)
+        i_F = k * i_f;
+        psi_ad = L_ad * (i_dq0(1) + i_F + i_D);
+        psi_aq = L_aq * (i_dq0(2) + i_Q);
+    end
+
+    branches
+        i_f : f.i -> g.i;
+    end
+
+    equations
+        assert(S_n > {0, 'V*A'} && V_n > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_n and frequency must be greater than 0');
+        assert(r_a > 0, 'r_a must be greater than 0');
+        assert(x_l > 0 && x_d2 > x_l && x_d1 > x_d2 && x_d > x_d1, 'reactances must rise in the order x_l, x_d2, x_d1, x_d, from more than 0');
+        assert(x_q2 > x_l && x_q > x_q2, 'reactances must rise in the order x_l, x_q2, x_q');
+        assert(T_d01 > {0, 's'} && T_d02 > {0, 's'} && T_q02 > {0, 's'}, 'the time constants must be greater than 0 s');
+        assert(i_f0 > {0, 'A'}, 'i_f0 must be greater than 0 A');
+        R_1 == R_a;
+        v_f == f.v - g.v;
+        psi_d == L_l * i_dq0(1) + psi_ad;
+        psi_q == L_l * i_dq0(2) + psi_aq;
+        psi_0 == L_l * i_dq0(3);
+        psi_F == L_F * i_F + psi_ad;
+        psi_D == L_D * i_D + psi_ad;
+        psi_Q == L_Q * i_Q + psi_aq;
+        v_f / k == R_F * i_F + der(psi_F);
+        der(psi_D) == -R_D * i_D;
+        der(psi_Q) == -R_Q * i_Q;
+        P_copper == R_a * sum(i_dq0.^2) + R_F * i_F^2 + R_D * i_D^2 + R_Q * i_Q^2;
+    end
+end

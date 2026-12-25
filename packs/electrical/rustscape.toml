@@ -1,0 +1,5 @@
+[package]
+name = "electrical"
+version = "0.1.0"
+description = "Power semiconductors, converters, machines and three-phase networks"
+license = "MIT"

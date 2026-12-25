@@ -1,0 +1,45 @@
+component dc_permanent_magnet < electrical.machines.machine
+    % Direct-current machine with permanent magnets
+    % Current that enters at p drives R forward, and forward motion makes p
+    % positive. It works as a motor and as a generator.
+    %
+    % Assumptions: the flux of the magnets is constant, and the brushes have no
+    % voltage of their own. There are no losses in iron. Resistance does not depend
+    % on temperature.
+    % Equations: v = R_a i + L_a di/dt + K w, t_e = K i and
+    % J dw/dt = t_e - D w - t, where w is the speed of R relative to C and t the
+    % torque of the shaft. In steady state at the voltage v the torque is
+    % K (v - K w)/R_a - D w.
+    % Energy: stores L_a i^2/2 + J w^2/2; R_a i^2 + D w^2 becomes heat.
+    % The default values are typical of a motor for 24 V and 100 W.
+
+    parameters
+        R_a = {0.5, 'Ohm'};     % Resistance of the armature
+        L_a = {0.5, 'mH'};      % Inductance of the armature
+        K = {0.07, 'V*s/rad'};  % Volts for each radian per second, or newton metres for each ampere
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+    end
+
+    variables
+        i = {value = {0, 'A'}, priority = priority.high};  % Current from p to n
+        v = {0, 'V'};                                      % Voltage of p above n
+    end
+
+    branches
+        i : p.i -> n.i;
+    end
+
+    equations
+        assert(R_a > {0, 'Ohm'}, 'R_a must be greater than 0 Ohm');
+        assert(L_a > {0, 'H'}, 'L_a must be greater than 0 H');
+        assert(K > {0, 'V*s/rad'}, 'K must be greater than 0 V*s/rad');
+        v == p.v - n.v;
+        v == R_a * i + L_a * der(i) + K * w;
+        t_e == K * i;
+        P_copper == R_a * i^2;
+    end
+end

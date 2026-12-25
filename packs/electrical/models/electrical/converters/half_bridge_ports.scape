@@ -1,0 +1,12 @@
+component (Hidden = true) half_bridge_ports < electrical.converters.loss_data
+    % Ports of a half bridge
+    % Base of all half bridges.
+
+    nodes
+        a = foundation.electrical.electrical;  % a:right
+    end
+
+    inputs
+        d = 0.5;  % d:top
+    end
+end

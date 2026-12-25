@@ -1,0 +1,10 @@
+function v = effective(x)
+    % Effective voltage between phases
+    % x has the voltages of three phases at one moment. For balanced sine waves the
+    % result is constant: the root of the sum of the squares of the voltages less
+    % their average. A millionth of the unit is added in the same way, so that the
+    % result can begin at zero.
+    definitions
+        v = sqrt(sum((x - sum(x) / 3).^2) + (1e-6 * unit(x))^2);
+    end
+end
