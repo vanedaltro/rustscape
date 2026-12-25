@@ -16,7 +16,7 @@ cargo xtask check
 
 With [just](https://just.systems) installed, `just setup` installs those tools and `just` lists shortcuts for building, installing, debugging and testing. It is optional.
 
-Work follows the changes in `openspec/changes/`, in the order given by `ROADMAP.md`. If a requirement needs to change, change the specification first.
+Work follows the changes in `openspec/changes/`, in the order given by `ROADMAP.md`. Requirements of finished changes are in `openspec/specs/`. If a requirement needs to change, change the specification first.
 
 ## Independence rules
 

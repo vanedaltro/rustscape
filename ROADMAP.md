@@ -1,6 +1,6 @@
 # Roadmap
 
-Each step is an OpenSpec change in `openspec/changes/`, holding its requirements, design and tasks. This page gives the order and the conditions for each release. There are no dates: team size is unknown, so sizes below are relative (S, M, L, XL).
+Each step is an OpenSpec change in `openspec/changes/`, holding its requirements, design and tasks. Finished changes are in `openspec/changes/archive/`, and what they require is in `openspec/specs/`. This page gives the order and the conditions for each release. There are no dates: team size is unknown, so sizes below are relative (S, M, L, XL).
 
 ## Releases
 
@@ -78,4 +78,4 @@ Harmonic balance and periodic steady state, adjoint sensitivities, FPGA output, 
 
 ## Starting work
 
-Run `/openspec-apply-change bootstrap-workspace`. Archive each change once merged; that moves its requirements into `openspec/specs/`.
+`openspec list` shows the changes that are not finished; `/openspec-apply-change NAME` continues one. Archive each change once its tasks are done; that moves its requirements into `openspec/specs/`.
