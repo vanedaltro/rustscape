@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rustscape::solver::Settings;
 
-use crate::bench::{Bench, Store, account, tight};
+use crate::bench::{Bench, Store, account, text, tight};
 
 /// A cell whose tables are straight lines, so that closed forms exist.
 pub const PLAIN: &str = "capacity = {2, 'A*hr'}, soc_points = [0, 1], ocv = {[3, 4], 'V'},
@@ -200,6 +200,17 @@ fn time_wears_a_cell_faster_if_it_is_warm() {
     bench.to(5000.0 / factor * hour).is("cell.health", 0.8, 1e-9);
 }
 
+/// Wear takes the charge that was in the lost capacity. If the charge stayed, a full
+/// cell on a shelf would rise above its highest voltage.
+#[test]
+fn a_full_cell_does_not_gain_voltage_by_wear() {
+    let mut bench = resting("calendar_life = {5000, 'hr'}");
+    bench.to(5000.0 * 3600.0).is("cell.health", 0.8, 1e-9);
+    bench.is("cell.soc", 1.0, 1e-9).is("cell.v", 4.19, 1e-9);
+    bench.is("cell.charge", 0.8 * 18_000.0, 1e-4);
+    assert!(bench.run.warnings().is_empty(), "{}", text(bench.run.warnings()));
+}
+
 #[test]
 fn use_wears_a_cell_and_raises_its_resistance() {
     // 1 A into and out of the cell of 2 A*hr: 100 full cycles need 400 hours.
@@ -226,6 +237,12 @@ fn use_wears_a_cell_and_raises_its_resistance() {
         assert!(health < last, "{health} after {last}");
         last = health;
     }
-    bench.is("cell.health", 0.8, 1e-5).is("cell.soc", 0.5 / 0.8, 1e-4);
+    // In hour n the capacity shrinks from 2 h(n) to 2 h(n + 1), so 1 A changes the state
+    // of charge by the integral of 1/(2 h), first down and then up.
+    let health = |hour: u32| 1.0 - 0.0005 * f64::from(hour);
+    let step = |hour: u32| f64::ln(health(hour) / health(hour + 1)) / (2.0 * 0.0005);
+    let soc = (0..400).fold(0.5, |soc, k| if k % 2 == 0 { soc - step(k) } else { soc + step(k) });
+    bench.is("cell.health", 0.8, 1e-5).is("cell.soc", soc, 1e-5);
+    bench.is("cell.charge", 7200.0 * 0.8 * soc, 0.1);
     bench.is("cell.wear.growth", 1.6, 3e-5);
 }

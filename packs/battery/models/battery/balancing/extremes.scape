@@ -18,6 +18,7 @@ component extremes
     end
 
     equations
+        assert(count >= 1, 'count must be 1 or greater');
         lowest == min(u);
         highest == max(u);
     end

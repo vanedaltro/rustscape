@@ -66,6 +66,7 @@ intermediates(Access = private)
 end
 
 equations
+    assert(top_speed > {0, 'rad/s'}, 'top_speed must be greater than 0 rad/s');
     assert(cut_range > {0, 'rad/s'}, 'cut_range must be greater than 0 rad/s');
     w == R.w - C.w;
     t == fired + cut * (dragged - fired);

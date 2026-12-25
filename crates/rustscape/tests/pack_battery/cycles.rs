@@ -26,7 +26,7 @@ fn cycled(parameters: &str, count: u32) -> Simulator {
 }
 
 /// Integrates current, power and heat along the run: charge in and out, energy
-/// in and out, heat.
+/// in and out, heat, and the change of the state of charge.
 fn count(run: &mut Simulator) {
     let model = run.model();
     let place = |name: &str| {
@@ -34,6 +34,7 @@ fn count(run: &mut Simulator) {
         all.find(|k| model.name(model.symbol_at(*k)) == name).unwrap()
     };
     let (v, i, heat) = (place("cell.v"), place("cycler.i"), place("cell.heat"));
+    let health = place("cell.health");
     let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
         for sample in samples {
             // The current of the cycler is positive if the cell is discharged.
@@ -42,9 +43,10 @@ fn count(run: &mut Simulator) {
             totals[side] += sample.weight * current.abs();
             totals[2 + side] += sample.weight * (current * sample.values[v]).abs();
             totals[4] += sample.weight * sample.values[heat];
+            totals[5] += sample.weight * current / (18_000.0 * sample.values[health]);
         }
     };
-    run.set_tally(5, Arc::new(tally));
+    run.set_tally(6, Arc::new(tally));
 }
 
 fn advance(run: &mut Simulator, hours: f64) {
@@ -87,7 +89,7 @@ fn charge_and_energy_are_balanced_over_100_cycles() {
         advance(&mut run, hours);
     }
     let totals = run.totals().to_vec();
-    let [charged, discharged, taken, given, heat] = totals[..] else { panic!("five totals") };
+    let [charged, discharged, taken, given, heat, _] = totals[..] else { panic!("six totals") };
     // Nearly 5 A*hr in each cycle.
     assert!(discharged > 100.0 * 16_000.0 && discharged < 100.0 * 18_500.0, "{discharged} C");
     let soc = value(&run, "cell.soc");
@@ -125,6 +127,9 @@ fn the_capacity_never_rises_over_100_cycles() {
     let expected = 1.0 - 0.2 * cycles / 500.0 - 0.2 * law(hours) / law(70_000.0);
     eprintln!("{cycles} full cycles in {hours} hr leave {health} of the capacity");
     assert!((health - expected).abs() < 1e-5, "{health} instead of {expected}");
-    let change = value(&run, "cell.charge") - 0.3 * 18_000.0;
-    assert!((totals[0] - totals[1] - change).abs() < 1e-6 * totals[0]);
+    // The charge is that of the capacity that is left.
+    let soc = value(&run, "cell.soc");
+    assert!((soc - 0.3 - totals[5]).abs() < 1e-6 * cycles, "{soc} and {}", totals[5]);
+    let charge = value(&run, "cell.charge");
+    assert!((charge / (soc * health * 18_000.0) - 1.0).abs() < 1e-9, "{charge} C");
 }

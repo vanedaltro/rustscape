@@ -65,6 +65,7 @@ equations
     assert(charge_current > cut_off && cut_off > {0, 'A'}, 'charge_current must be greater than cut_off, and cut_off greater than 0 A');
     assert(discharge_current > {0, 'A'}, 'discharge_current must be greater than 0 A');
     assert(rest_time > {0, 's'}, 'rest_time must be greater than 0 s');
+    assert(count >= 1 && floor(count) == count, 'count must be a whole number from 1 on');
     cycles == done;
 end
 

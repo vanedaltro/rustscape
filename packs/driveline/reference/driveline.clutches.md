@@ -108,16 +108,32 @@ modecharts(ExternalAccess = observe)
                     t == -slide_behind + drag * w;
                 end
             end
+            mode LEAVING_AHEAD  % Broken loose, but hardly faster yet
+                equations
+                    t == slide_ahead + drag * w;
+                end
+            end
+            mode LEAVING_BEHIND  % Broken loose, but hardly slower yet
+                equations
+                    t == -slide_behind + drag * w;
+                end
+            end
         end
         transitions
-            % Speeds below 1e-9 rad/s are only rounding errors.
+            % Speeds below 1e-9 rad/s are only rounding errors. A slip that was larger
+            % ends exactly at zero: if it ended later, the surfaces would have to stop
+            % the rest of it at once, which a heavy shaft can make too hard for them.
             START -> AHEAD : w > {1e-9, 'rad/s'};
             START -> BEHIND : w < {-1e-9, 'rad/s'};
             START -> LOCKED : w >= {-1e-9, 'rad/s'};
-            LOCKED -> AHEAD : t > hold_ahead;
-            LOCKED -> BEHIND : t < -hold_behind;
-            AHEAD -> LOCKED : w < {-1e-9, 'rad/s'};
-            BEHIND -> LOCKED : w > {1e-9, 'rad/s'};
+            LOCKED -> LEAVING_AHEAD : t > hold_ahead;
+            LOCKED -> LEAVING_BEHIND : t < -hold_behind;
+            LEAVING_AHEAD -> AHEAD : w > {1e-9, 'rad/s'};
+            LEAVING_AHEAD -> BEHIND : w < {-1e-9, 'rad/s'};
+            LEAVING_BEHIND -> BEHIND : w < {-1e-9, 'rad/s'};
+            LEAVING_BEHIND -> AHEAD : w > {1e-9, 'rad/s'};
+            AHEAD -> LOCKED : w < {0, 'rad/s'};
+            BEHIND -> LOCKED : w > {0, 'rad/s'};
         end
     end
 end

@@ -39,6 +39,7 @@ component (Hidden = true) wear
         equations
             assert(cycle_life > 0 && cycle_exponent > 0, 'cycle_life and cycle_exponent must be greater than 0');
             assert(calendar_life > {0, 's'} && calendar_exponent > 0, 'calendar_life and calendar_exponent must be greater than 0');
+            assert(activation >= {0, 'K'}, 'activation must be 0 K or greater');
             assert(resistance_rise >= 0, 'resistance_rise must be 0 or greater');
             assert(capacity_left > 0.2, 'the cell is worn out');
             der(cycles) == abs(current) / (2 * capacity);

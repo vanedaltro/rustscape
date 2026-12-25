@@ -1,6 +1,6 @@
 //! Modules and packs: cells that differ, heat between them, and balancing.
 
-use crate::bench::Bench;
+use crate::bench::{Bench, account};
 
 const AROUND: &str = "ground = foundation.electrical.elements.reference;
     air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});
@@ -135,6 +135,47 @@ fn balancing_brings_all_groups_to_the_lowest() {
     // Without balancing nothing changes.
     let mut bench = loaded("module(series = 2, parallel = 1, soc_start = [0.8, 0.75])", 0.0);
     bench.to(hours * 3600.0).is("part.cell(1).level", 0.8, 1e-9);
+}
+
+/// The current of a bleed resistor lowers the voltage that decides about it. In the
+/// cold this is more than the hysteresis, and once led to endless events.
+#[test]
+fn balancing_works_with_cold_cells() {
+    let mut bench = loaded(
+        "module(series = 2, parallel = 1, balancing = true, soc_start = [0.8, 0.75],
+          T_start = {253.15, 'K'}, cooling_resistance = {1e6, 'K/W'})",
+        0.0,
+    );
+    bench.to(20.0 * 3600.0);
+    let volts = |k: usize| bench.value(&format!("part.cell({k}).cell_v"));
+    let above = volts(1) - volts(2);
+    assert!(above > 0.0 && above < 0.0101, "{above} V");
+    bench.is("part.cell(2).level", 0.75, 1e-9);
+}
+
+#[test]
+fn a_bleed_resistor_warms_what_it_is_mounted_on() {
+    let mut bench = Bench::new(
+        "battery",
+        "components
+            group = foundation.electrical.sources.dc_voltage(v0 = {4, 'V'});
+            least = foundation.signal.sources.constant(c = {3.9, 'V'});
+            bleed = battery.balancing.bleed_resistor(R = {32, 'Ohm'}, thermal_port = true);
+            plate = foundation.thermal.elements.mass(mass = {1, 'kg'},
+              sp_heat = {100, 'J/(kg*K)'}, T.value = {300, 'K'});
+            ground = foundation.electrical.elements.reference;
+          end
+          connections
+            connect(group.p, bleed.p);
+            connect(group.n, bleed.n, ground.V);
+            connect(least.y, bleed.lowest);
+            connect(bleed.H, plate.M);
+          end",
+    );
+    // 4 V at 32 Ohm are 0.5 W.
+    bench.to(1000.0).is("bleed.i", 0.125, 1e-9).is("bleed.heat", 0.5, 1e-9);
+    bench.is("plate.T", 305.0, 1e-6);
+    account(&bench.audit(&["group"]), "bleed", 0.0, 500.0);
 }
 
 #[test]

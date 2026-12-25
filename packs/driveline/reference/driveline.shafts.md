@@ -70,6 +70,7 @@ connections
 end
 
 equations
+    assert(segments >= 1, 'segments must be 1 or greater');
     assert(len > {0, 'm'}, 'len must be greater than 0 m');
     assert(inner >= {0, 'm'} && outer > inner, 'inner must be 0 m or greater, and outer must be greater');
     assert(modulus > {0, 'Pa'}, 'modulus must be greater than 0 Pa');

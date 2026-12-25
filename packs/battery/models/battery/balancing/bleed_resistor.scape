@@ -5,16 +5,25 @@ component bleed_resistor < foundation.electrical.branch
     %
     % Assumptions: the switch has no resistance of its own and changes at once.
     % Equations: the resistor is connected if v is above lowest + start and above v_least, until v
-    % falls below lowest + stop or v_least. While it is connected, i = v/R.
+    % falls below lowest + stop or v_least, but at least for the time least_on. While it is
+    % connected, i = v/R.
     % Heat: v * i, which flows out at H if thermal_port is true.
     % Energy: makes heat of all energy that it takes.
+    % Limits: its own current lowers v. If that takes more than start - stop, the resistor
+    % is connected again and again for least_on, until the rest is small enough. If it takes
+    % more than start, a group that is discharged this way can look like the lowest one.
 
     parameters
         R = {33, 'Ohm'};       % Resistance
         start = {10, 'mV'};    % Difference to the lowest group at which it is connected
         stop = {3, 'mV'};      % Difference at which it is disconnected again
         v_least = {3, 'V'};    % Voltage below which it is never connected
+        least_on = {10, 's'};  % Shortest time for which it is connected
         thermal_port = false;  % Give the heat to a thermal port H?
+    end
+
+    variables(Event = true)
+        since = {0, 's'};  % Time at which it was connected last
     end
 
     inputs
@@ -29,6 +38,7 @@ component bleed_resistor < foundation.electrical.branch
     equations
         assert(R > {0, 'Ohm'}, 'R must be greater than 0 Ohm');
         assert(start > stop && stop > {0, 'V'}, 'start must be greater than stop, and stop greater than 0 V');
+        assert(least_on > {0, 's'}, 'least_on must be greater than 0 s');
         measured == v;
         heat == v * i;
     end
@@ -42,6 +52,9 @@ component bleed_resistor < foundation.electrical.branch
                     end
                 end
                 mode CLOSED
+                    entry
+                        since = time;
+                    end
                     equations
                         v == R * i;
                     end
@@ -49,7 +62,7 @@ component bleed_resistor < foundation.electrical.branch
             end
             transitions
                 OPEN -> CLOSED : v > lowest + start && v > v_least + {10, 'mV'};
-                CLOSED -> OPEN : v < lowest + stop || v < v_least;
+                CLOSED -> OPEN : (v < lowest + stop || v < v_least) && time > since + least_on;
             end
         end
     end

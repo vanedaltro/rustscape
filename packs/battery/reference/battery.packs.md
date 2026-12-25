@@ -69,6 +69,7 @@ weakest and the strongest group, for a control outside.
 | `bleed_R` | `33` | `Ohm` | Resistor for each group |
 | `bleed_start` | `10` | `mV` | Difference at which balancing starts |
 | `bleed_stop` | `3` | `mV` | Difference at which it stops |
+| `bleed_time` | `10` | `s` | Shortest time for which a resistor is connected |
 | `shared_reference` | `false` | `true or false` | Balance towards the voltage of the input reference? |
 | `count` | `series * parallel` |  | Number of cells |
 
@@ -131,10 +132,17 @@ connections
     connect(compare.highest, highest);
 end
 
+equations
+    assert(numel(capacity_factors) == count, 'capacity_factors must have one value for each cell');
+    assert(numel(resistance_factors) == count, 'resistance_factors must have one value for each cell');
+    assert(numel(soc_start) == count, 'soc_start must have one value for each cell');
+end
+
 if balancing
     for g = 1:series
         components
             bleed(g) = battery.balancing.bleed_resistor(R = bleed_R, start = bleed_start, stop = bleed_stop, ...
+                least_on = bleed_time, ...
                 thermal_port = true);
         end
         connections
@@ -221,6 +229,7 @@ temperature, cell with series and parallel is much faster.
 | `bleed_R` | `33` | `Ohm` | Resistor for each group |
 | `bleed_start` | `10` | `mV` | Difference at which balancing starts |
 | `bleed_stop` | `3` | `mV` | Difference at which it stops |
+| `bleed_time` | `10` | `s` | Shortest time for which a resistor is connected |
 | `plate_capacity` | `500` | `J/K` | Heat capacity of the plate of each module |
 | `plate_resistance` | `0.2` | `K/W` | From each plate to the coolant |
 | `count` | `series * parallel` |  | Number of cells in each module |
@@ -244,7 +253,8 @@ for k = 1:modules
             cycle_life = cycle_life, calendar_life = calendar_life, T_start = T_start, ...
             joint_resistance = joint_resistance, cooling_resistance = cooling_resistance, ...
             neighbour_resistance = neighbour_resistance, ageing = ageing, balancing = balancing, ...
-            bleed_R = bleed_R, bleed_start = bleed_start, bleed_stop = bleed_stop);
+            bleed_R = bleed_R, bleed_start = bleed_start, bleed_stop = bleed_stop, ...
+            bleed_time = bleed_time);
         plate(k) = foundation.thermal.elements.mass(mass = {1, 'kg'}, sp_heat = plate_capacity / {1, 'kg'}, T.value = T_start);
         wall(k) = foundation.thermal.elements.resistance(resistance = plate_resistance);
     end
@@ -272,5 +282,11 @@ connections
     connect([part.lowest, part.highest], compare.u);
     connect(compare.lowest, lowest);
     connect(compare.highest, highest);
+end
+
+equations
+    assert(numel(capacity_factors) == modules * count, 'capacity_factors must have one value for each cell');
+    assert(numel(resistance_factors) == modules * count, 'resistance_factors must have one value for each cell');
+    assert(numel(soc_start) == modules * count, 'soc_start must have one value for each cell');
 end
 ```

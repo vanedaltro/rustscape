@@ -22,6 +22,8 @@ fn bad_parameters_are_refused_with_a_reason() {
         ("belts.belt_drive(half_angle = {0, 'deg'})", "half_angle must be"),
         ("belts.toothed_belt(stiffness = {0, 'N/m'})", "stiffness must be"),
         ("shafts.flexible_shaft(inner = {30, 'mm'})", "outer must be greater"),
+        ("shafts.flexible_shaft(segments = 0)", "segments must be"),
+        ("engines.engine(top_speed = {0, 'rpm'})", "top_speed must be"),
         ("engines.engine(cut_range = {0, 'rpm'})", "cut_range must be"),
         ("vehicles.tyre(curvature = 1.2)", "curvature must be"),
         ("vehicles.tyre(slow = {0, 'm/s'})", "slow must be"),

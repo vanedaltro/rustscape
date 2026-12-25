@@ -19,13 +19,21 @@ fn bad_parameters_are_refused_with_a_reason() {
         ("cells.lfp_cell(capacity = {-1, 'A*hr'})", "capacity must be"),
         ("balancing.bleed_resistor(R = {0, 'Ohm'})", "R must be"),
         ("balancing.bleed_resistor(stop = {20, 'mV'})", "start must be"),
+        ("cells.cell(T_ref = {0, 'K'})", "T_ref and T_fixed must be"),
+        ("cells.cell(ageing = true, activation = {-1, 'K'})", "activation must be"),
+        ("balancing.bleed_resistor(least_on = {0, 's'})", "least_on must be"),
         ("packs.module(capacity_factors = [1, 1])", "error"),
+        ("packs.module(capacity_factors = ones(1, 9))", "capacity_factors must have"),
+        ("packs.module(soc_start = ones(1, 9))", "soc_start must have"),
+        ("packs.pack(resistance_factors = ones(1, 17))", "resistance_factors must have"),
+        ("testing.cycler(count = 0)", "count must be"),
+        ("testing.cycler(count = 2.5)", "count must be"),
         ("testing.cycler(v_low = {5, 'V'})", "v_high must be"),
         ("testing.cycler(cut_off = {9, 'A'})", "charge_current must be"),
         ("testing.cycler(rest_time = {0, 's'})", "rest_time must be"),
     ] {
         let nodes = match part.split('(').next() {
-            Some("packs.module") => "n H",
+            Some("packs.module" | "packs.pack") => "n H",
             _ if part.contains("thermal_port") => "n H",
             _ => "n",
         };

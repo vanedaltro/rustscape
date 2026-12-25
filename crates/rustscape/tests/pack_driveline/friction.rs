@@ -1,6 +1,26 @@
 //! Clutches and brakes: locking, slipping, heat, and gear shifts.
 
-use crate::bench::{Bench, account};
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::time::Duration;
+
+use rustscape::solver::Progress;
+
+use crate::bench::{Bench, account, text};
+
+/// Advances to a time, but gives up after a while instead of running forever.
+fn within_seconds(bench: &mut Bench, time: f64) {
+    let cancel = bench.run.canceller();
+    let (done, wait) = channel::<()>();
+    let guard = std::thread::spawn(move || {
+        if wait.recv_timeout(Duration::from_secs(20)) == Err(RecvTimeoutError::Timeout) {
+            cancel.cancel();
+        }
+    });
+    let progress = bench.run.advance(time).unwrap_or_else(|errors| panic!("{}", text(&errors)));
+    drop(done);
+    guard.join().unwrap();
+    assert_eq!(progress, Progress::Reached, "the run stalled at {} s", bench.run.time());
+}
 
 /// An engine and a load behind two clutches and two gears.
 fn shifting(engine: f64, load: f64, timing: [&str; 2], efficiency: f64) -> String {
@@ -58,6 +78,40 @@ fn a_closing_clutch_turns_the_lost_energy_into_heat() {
     bench.to(5.0).is("clutch.w", 0.0, 0.0).is("load.w", 40.0, 1e-6);
     let report = bench.audit(&[]);
     account(&report, "clutch", 0.0, 1000.0 - 0.5 * 0.5 * 1600.0);
+}
+
+/// Two clutches between the same shafts leave open how they share the torque once
+/// both hold. They do it evenly.
+#[test]
+fn parallel_clutches_lock_together() {
+    let mut bench = Bench::new(
+        "driveline",
+        "components
+            pedal = foundation.signal.sources.constant(c = 1);
+            push = constant_torque(t0 = {70, 'N*m'});
+            rotor = inertia(inertia = {0.2, 'kg*m^2'}, w.value = {100, 'rad/s'});
+            one = driveline.clutches.disk_clutch(capacity = {300, 'N*m'}, slip_share = 0.8);
+            two = driveline.clutches.disk_clutch(capacity = {300, 'N*m'}, slip_share = 0.8);
+            load = inertia(inertia = {0.5, 'kg*m^2'}, w.value = {10, 'rad/s'});
+            frame = reference;
+          end
+          connections
+            connect(pedal.y, one.u, two.u);
+            connect(push.C, frame.W);
+            connect(push.R, rotor.I);
+            connect(rotor.J, one.R, two.R);
+            connect(one.C, two.C, load.I);
+          end",
+    );
+    // Both slip with 240 N*m, so that the slip of 90 rad/s falls by 3010 rad/s^2.
+    let time = 90.0 / ((480.0 - 70.0) / 0.2 + 480.0 / 0.5);
+    bench.to(time - 1e-4).is("one.surface", 2.0, 0.0).to(time + 1e-4).is("one.surface", 1.0, 0.0);
+    // Then 70 N*m drive 0.7 kg*m^2, of which 0.5 kg*m^2 are behind the clutches.
+    bench.to(1.0).is("load.w", (20.0 + 5.0 + 70.0) / 0.7, 1e-6);
+    bench.is("one.t", 25.0, 1e-9).is("two.t", 25.0, 1e-9);
+    let report = bench.audit(&["push"]);
+    account(&report, "one", 0.0, 240.0 * 90.0 * time / 2.0);
+    account(&report, "two", 0.0, 240.0 * 90.0 * time / 2.0);
 }
 
 #[test]
@@ -214,6 +268,80 @@ fn a_disk_brake_stops_a_wheel_and_holds_it() {
     }
     let mut bench = braking("disk_brake", "p {-3,'bar'}", 10.0, 0.0);
     bench.to(1.0).is("wheel.w", 10.0, 1e-9);
+}
+
+/// If the pads let the wheel turn back by a tiny speed before they hold it, a heavy
+/// wheel needs more torque to stop at once than a light pressure gives. It then swung
+/// around zero in steps of less than a microsecond.
+#[test]
+fn a_light_brake_stops_a_heavy_wheel() {
+    for inertia in [0.01, 100.0, 1e6] {
+        let mut bench = Bench::new(
+            "driveline",
+            &format!(
+                "components
+                    press = foundation.signal.sources.constant(c = {{0.05, 'bar'}});
+                    wheel = inertia(inertia = {{{inertia}, 'kg*m^2'}}, w.value = {{10, 'rad/s'}});
+                    brake = driveline.brakes.disk_brake;
+                    frame = reference;
+                  end
+                  connections
+                    connect(press.y, brake.p);
+                    connect(wheel.J, brake.R);
+                    connect(brake.C, frame.W);
+                  end"
+            ),
+        );
+        // 2 * 0.4 * 0.05 bar * 20 cm^2 * 0.12 m = 0.96 N*m
+        let stop = 10.0 * inertia / 0.96;
+        within_seconds(&mut bench, 0.75 * stop);
+        bench.is("wheel.w", 2.5, 1e-6);
+        within_seconds(&mut bench, 3.0 * stop);
+        bench.is("wheel.w", 0.0, 0.0).is("brake.surface", 1.0, 0.0);
+        account(&bench.audit(&[]), "brake", 0.0, 50.0 * inertia);
+    }
+}
+
+/// Three loaded clutches in a row open at the same moment and close slowly. The one
+/// in the middle has no slip then, and must hold again without a struggle.
+#[test]
+fn heavy_shafts_can_be_joined_slowly() {
+    let clutch = "driveline.clutches.disk_clutch";
+    let shaft = "inertia(inertia = {1000, 'kg*m^2'})";
+    let mut bench = Bench::new(
+        "driveline",
+        &format!(
+            "components
+                before = driveline.controls.clutch_timing(close = {{-1, 's'}}, open = {{1, 's'}},
+                  fall = {{1e-13, 's'}});
+                after = driveline.controls.clutch_timing(close = {{2, 's'}}, rise = {{0.1, 's'}});
+                both = foundation.signal.arithmetic.add;
+                push = constant_torque(t0 = {{50, 'N*m'}});
+                a = {shaft}; b = {shaft}; c = {shaft}; d = {shaft};
+                ab = {clutch}; bc = {clutch}; cd = {clutch};
+                frame = reference;
+              end
+              connections
+                connect(before.y, both.u1);
+                connect(after.y, both.u2);
+                connect(both.y, ab.u, bc.u, cd.u);
+                connect(push.C, frame.W);
+                connect(push.R, a.I);
+                connect(a.J, ab.R);
+                connect(ab.C, b.I);
+                connect(b.J, bc.R);
+                connect(bc.C, c.I);
+                connect(c.J, cd.R);
+                connect(cd.C, d.I);
+              end"
+        ),
+    );
+    within_seconds(&mut bench, 10.0);
+    // In the end all four turn with the momentum of 500 N*m*s.
+    for shaft in ["a", "b", "c", "d"] {
+        bench.is(&format!("{shaft}.w"), 0.125, 1e-8);
+    }
+    bench.audit(&["push"]);
 }
 
 #[test]
