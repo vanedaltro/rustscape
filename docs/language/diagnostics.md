@@ -138,7 +138,7 @@ These concern a complete model. The places are the equations and components that
 | `too-few-equations` | Nothing determines some of the variables; often a connection or a reference is missing |
 | `too-many-equations` | Parts of the model have more equations than unknowns; often two ideal sources are in conflict |
 | `unsolvable` | The equations cannot be solved in any order, or no states determine the rest |
-| `undefined-value` | An equation has no value at the start, such as the logarithm of zero; from the same explanation |
+| `undefined-value` | An equation has no value at the start, such as the logarithm of zero, or a division by something that has to be zero; from the same explanation |
 
 ## Amplitudes at one frequency
 
@@ -147,7 +147,7 @@ A model that is compiled [with phasors](../phasors.md) has to suit them.
 | Code | Meaning |
 |---|---|
 | `phasor-angle` | An angle that was named as rotating is not in a sine or cosine, or one that was not named may have to be; the latter can be a warning |
-| `phasor-frequency` | Sources oscillate with other frequencies than the nominal one, or nothing alternates |
+| `phasor-frequency` | Sources oscillate with other frequencies than the nominal one, or nothing alternates. A warning if an angle named as rotating turns with quite another frequency at the start |
 | `phasor-nonlinear` | A function of an alternating quantity is not linear |
 | `phasor-pulsation` | Something uses a mean value that may pulsate with twice the frequency, by an amount that is not known; a warning |
 | `phasor-switching` | A part switches with an alternating quantity, or faster than the network alternates |
@@ -162,7 +162,7 @@ These occur while a model is simulated, and name the time.
 | Code | Meaning |
 |---|---|
 | `approximate-start` | The initial values cannot all be met; a warning |
-| `assertion` | An `assert` of the model does not hold; a warning if it says so |
+| `assertion` | An `assert` of the model does not hold; a warning if it says so. If a component cannot be built because of a parameter that one of its own assertions excludes, only this is reported |
 | `endless-events` | Events follow each other without end at one moment |
 | `gradual-ramp` | A signal that should jump changes gradually; a warning |
 | `energy-mismatch` | What a component says about its energy does not agree with its equations; a warning |
@@ -183,10 +183,10 @@ These occur while a model is simulated, and name the time.
 | `no-operating-point` | No operating point with the wanted values was found |
 | `no-sensitivity` | The influence of a parameter cannot be computed here |
 | `no-solution` | The equations have no solution that the solver can find at this time |
-| `no-start` | No consistent values were found to start from |
+| `no-start` | No consistent values were found to start from. If an equation divides by something that has to be zero, such as the voltage of a source, the message says so |
 | `not-started` | A variable was asked for before the run started |
 | `not-supported` | Sensitivities cannot be followed in this model or from this start |
-| `outside-table` | A table that ends at its data was used beyond them |
+| `outside-table` | A table that ends at its data was used beyond them, in an equation or in what a component says about its energy |
 | `step-too-small` | The solver cannot go on, however small its steps are |
 | `stopped-by-model` | The model ended the run with an error, such as `$fatal` or a value that is not possible |
 | `too-many-steps` | The steps stay so short that the run would never end. The message names what asks for them |

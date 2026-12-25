@@ -1,7 +1,11 @@
 //! Parameters outside their range.
 
+use std::sync::Arc;
+
+use rustscape::solver::{Settings, Simulator, Start, StartProblem};
+
 use crate::PACKS;
-use crate::bench::refuses;
+use crate::bench::{refuses, text, try_compile};
 
 #[test]
 fn bad_parameters_are_refused_with_a_reason() {
@@ -41,5 +45,39 @@ fn bad_parameters_are_refused_with_a_reason() {
         ("cars.electric_car(regeneration = -1)", "H", "share must be"),
     ] {
         refuses(PACKS, &format!("vehicle.{part}"), nodes, message);
+    }
+}
+
+/// The control of the currents gives voltages as shares of the direct one.
+#[test]
+fn a_drive_without_a_direct_voltage_says_so() {
+    for model in ["turns", "phases", "pulses"] {
+        let sections = format!(
+            "components
+               source = foundation.electrical.sources.dc_voltage(v0 = {{0, 'V'}});
+               drive = vehicle.drives.traction_drive(model = vehicle.drives.detail.{model});
+               road = foundation.mechanical.sources.constant_angular_velocity(w0 = {{100, 'rad/s'}});
+               wanted = foundation.signal.sources.constant(c = {{50, 'N*m'}});
+               air = foundation.thermal.sources.constant_temperature;
+             end
+             connections
+               connect(wanted.y, drive.torque);
+               connect(source.p, drive.p);
+               connect(source.n, drive.n, *);
+               connect(drive.R, road.R);
+               connect(drive.C, road.C, *);
+               connect(drive.H, air.B);
+               connect(air.A, *);
+             end"
+        );
+        let compiled = try_compile(PACKS, &sections).unwrap_or_else(|errors| panic!("{errors}"));
+        let mut run = Simulator::new(Arc::new(compiled), Settings::default()).unwrap();
+        let errors = text(&run.start(&Start::Targets).unwrap_err());
+        for part in ["divides by zero", "`drive.controller.v_dc` is 0 V", "`source`: source.v = "] {
+            assert!(errors.contains(part), "no {part} in {errors}");
+        }
+        let causes = run.explain_start(&Start::Targets);
+        assert_eq!(causes.len(), 1);
+        assert_eq!(causes[0].problem, StartProblem::Undefined, "{}", causes[0].message);
     }
 }

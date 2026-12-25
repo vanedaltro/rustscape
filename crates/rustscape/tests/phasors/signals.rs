@@ -176,6 +176,84 @@ fn patterns_and_messages_know_the_original_names() {
     assert!(results.waveform("m.V", &[f64::NAN], None).is_err());
 }
 
+/// A coil at a source whose angle has a speed of its own.
+fn feeder(speed: &str) -> String {
+    format!(
+        "variables
+           i = {{value = {{0, 'A'}}, priority = priority.high}};
+           v = {{0, 'V'}};
+           theta = {{value = {{0, 'rad'}}, priority = priority.high}};
+           slip = {{value = {{2, 'rad/s'}}, priority = priority.high}};
+           w = {{0, 'rad/s'}};
+         end
+         equations
+           w == {speed};
+           der(theta) == w;
+           der(slip) == -slip/{{0.2, 's'}};
+           v == {{100, 'V'}}*sin(theta);
+           v == {{10, 'mH'}}*der(i) + {{2, 'Ohm'}}*i;
+         end"
+    )
+}
+
+/// An angle that turns by itself cannot be compared like a source, so a
+/// frequency that is far off is only a warning.
+#[test]
+fn a_nominal_frequency_far_from_the_rotation_warns_before_the_run() {
+    let known = feeder("{100*pi, 'rad/s'} + slip");
+    // Without a priority, the value is only where the search begins.
+    let open = known.replace("{value = {2, 'rad/s'}, priority = priority.high}", "{2, 'rad/s'}");
+    let warnings = |text: &str, frequency: f64| {
+        let model = compiled(&build(text, &[]), &phasor(frequency, &["theta"]));
+        let run = model.simulate(&Options::default()).unwrap();
+        run.warnings().iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
+    };
+    for frequency in [30.0, 50.0, 60.0, 90.0] {
+        assert_eq!(warnings(&known, frequency), "", "{frequency}");
+    }
+    // (100 pi + 2)/(2 pi) = 50.3183 Hz
+    for frequency in [1.0, 120.0, 1e6, 1e30] {
+        let found = warnings(&known, frequency);
+        assert!(found.contains("turns with 50.3183 Hz at the start"), "{frequency}: {found}");
+    }
+    // Where the speed at the start is not known, only what no machine does.
+    assert_eq!(warnings(&open, 1e3), "");
+    let found = warnings(&open, 1e6);
+    assert!(found.contains("1000000 Hz, which is more than any machine"), "{found}");
+}
+
+/// What the compiler adds for a decaying offset belongs to the part.
+#[test]
+fn a_profile_and_messages_name_parts_and_not_what_was_added() {
+    let network = feeder("{100*pi, 'rad/s'} + slip").replace(
+        "equations",
+        "variables
+           T = {value = {300, 'K'}, priority = priority.high};
+         end
+         equations
+           {40, 'J/K'}*der(T) == {2, 'Ohm'}*i^2;",
+    );
+    let model = build(&network, &[]);
+    let options = Options { stop: 0.1, profile: true, ..Options::default() };
+    let done = run(&compiled(&model, &phasor(50.0, &["theta"])), &options);
+    let profile = done.profile().unwrap();
+    let parts: Vec<&str> = profile.components.iter().map(|own| &*own.component).collect();
+    assert_eq!(parts, ["bench"], "{profile}");
+    let blamed: Vec<&str> =
+        profile.components[0].variables.iter().map(|(name, _)| &**name).collect();
+    assert!(
+        blamed.contains(&"i") && blamed.contains(&"the decaying offset in bench"),
+        "{blamed:?}"
+    );
+    assert!(!blamed.iter().any(|name| name.contains(['#', '.'])), "{blamed:?}");
+
+    // The squares of this speed are beyond all numbers, so nothing starts.
+    let hopeless = compiled(&model, &phasor(1e200, &["theta"]));
+    let mut hopeless = hopeless.simulate(&options).unwrap();
+    let error = hopeless.run().unwrap_err().to_string();
+    assert!(error.contains("no consistent values") && !error.contains('#'), "{error}");
+}
+
 #[test]
 fn messages_say_why_there_is_no_amplitude() {
     let text = "variables

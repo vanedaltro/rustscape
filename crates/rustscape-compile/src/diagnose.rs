@@ -47,9 +47,12 @@ fn listed(names: &[String]) -> String {
 }
 
 impl Problem<'_> {
-    fn owner(&self, source: usize) -> &str {
-        let owner = &self.model.equations[source].owner;
-        if owner.is_empty() { &self.model.name } else { owner }
+    fn owner(&self, source: usize) -> String {
+        self.model.in_words(&self.model.equations[source].owner)
+    }
+
+    fn name(&self, id: SymbolId) -> String {
+        self.model.in_words(&self.symbols.name(self.model, id))
     }
 
     /// Adds a label for each model equation in a list.
@@ -58,9 +61,9 @@ impl Problem<'_> {
             rows.iter().filter_map(|row| self.equations[*row].source).collect();
         for &source in sources.iter().take(MANY) {
             let equation = &self.model.equations[source];
-            let text = self.model.equation_text(equation);
+            let text = self.model.equation_text(equation).filter(|text| !text.contains('#'));
             let text = text.map_or_else(String::new, |text| format!(": {text}"));
-            message = message.at(&equation.origin, format!("`{}`{text}", self.owner(source)));
+            message = message.at(&equation.origin, format!("{}{text}", self.owner(source)));
         }
         message
     }
@@ -68,7 +71,7 @@ impl Problem<'_> {
     fn owners(&self, rows: &[usize]) -> String {
         let mut names: Vec<String> = Vec::new();
         for source in rows.iter().filter_map(|row| self.equations[*row].source) {
-            let name = format!("`{}`", self.owner(source));
+            let name = self.owner(source);
             if !names.contains(&name) {
                 names.push(name);
             }
@@ -97,7 +100,7 @@ impl Problem<'_> {
             }
             covered.extend(rows.iter().copied());
             let names: Vec<String> =
-                columns.iter().map(|c| self.symbols.name(self.model, bases[*c])).collect();
+                columns.iter().map(|c| self.name(bases[*c]).trim_matches('`').to_owned()).collect();
             let message = if names.is_empty() {
                 format!("an equation of {} contains no unknown", self.owners(&rows))
             } else {
@@ -124,10 +127,7 @@ impl Problem<'_> {
                 continue;
             }
             covered.extend(columns.iter().copied());
-            let names: Vec<String> = columns
-                .iter()
-                .map(|c| format!("`{}`", self.symbols.name(self.model, bases[*c])))
-                .collect();
+            let names: Vec<String> = columns.iter().map(|c| self.name(bases[*c])).collect();
             let message = if rows.is_empty() {
                 format!("no equation determines {}", listed(&names))
             } else {

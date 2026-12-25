@@ -427,3 +427,41 @@ end";
     assert_eq!(targets(&causes[19_999]), ["x(20000)"]);
     near(causes[19_999].targets[0].closest, 1.0);
 }
+
+/// A division by what a source makes zero, found through another part.
+#[test]
+fn a_division_by_a_voltage_that_is_zero() {
+    let text = "component broken
+  components
+    source = foundation.electrical.sources.dc_voltage(v0 = {0, 'V'});
+    r = foundation.electrical.elements.resistor;
+    g = foundation.electrical.elements.reference;
+  end
+  variables
+    v = {0, 'V'};
+    share = 0;
+    x = {value = 1, priority = priority.high};
+  end
+  equations
+    v == source.p.v - source.n.v;
+    der(x) == -x/{1, 's'};
+    share == {2, 'V'}*x/(2*v);
+  end
+  connections
+    connect(source.p, r.p);
+    connect(source.n, r.n, g.V);
+  end
+end";
+    let found = cause(text, StartProblem::Undefined);
+    let message = readable(&found.message);
+    for part in ["`broken` divides by zero: `v` is 0 V", "`source`: source.v = source.v0"] {
+        assert!(message.contains(part), "no {part} in {message}");
+    }
+    // With a voltage, or where the other side of a condition counts, it starts.
+    let fine = explained(&text.replace("{0, 'V'});", "{3, 'V'});")).unwrap();
+    assert_eq!(fine.len(), 0, "{fine:?}");
+    let guarded =
+        text.replace("{2, 'V'}*x/(2*v);", "if v > {1, 'V'}, {2, 'V'}*x/(2*v) else x end;");
+    let fine = explained(&guarded).unwrap();
+    assert_eq!(fine.len(), 0, "{fine:?}");
+}

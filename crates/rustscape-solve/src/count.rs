@@ -81,11 +81,6 @@ impl Counts {
     }
 }
 
-/// The component that something with a hierarchical name is part of.
-pub(crate) fn component(model: &Model, name: &str) -> String {
-    name.rsplit_once('.').map_or_else(|| model.name.clone(), |(path, _)| path.to_owned())
-}
-
 /// The conditions of the conditionals in an expression of the model, as text.
 fn conditions_text(model: &Model, root: ExprId) -> String {
     let mut texts: Vec<String> = Vec::new();
@@ -174,9 +169,9 @@ impl Simulator {
         let equation = |equation: &rustscape_ir::Equation| {
             let owner = &equation.owner;
             // Equations of an operator are named after its result.
-            let known = model.variable(owner).is_some();
+            let known = model.variable(owner).is_some() || owner.contains('#');
             let owner =
-                if owner.is_empty() || known { component(model, owner) } else { owner.clone() };
+                if owner.is_empty() || known { model.component_of(owner) } else { owner.clone() };
             (conditions_text(model, equation.residual), owner, equation.origin.clone())
         };
         let uses = |graph: &rustscape_ir::Graph, root: ExprId, condition: ExprId| {
@@ -190,7 +185,7 @@ impl Simulator {
         match source {
             Counted::Cause(cause) => {
                 let (description, origin) = self.describe_cause(cause);
-                (description, component(model, &self.name_of_cause(cause)), origin)
+                (description, model.component_of(&self.name_of_cause(cause)), origin)
             }
             Counted::Held(plan, k) => {
                 let plan = self.plan(plan);
@@ -223,7 +218,8 @@ impl Simulator {
                     all.find(|(_, _, list)| list.iter().any(|r| uses(graph, *r, condition)));
                 found.map_or_else(unknown, |(output, origin, _)| {
                     let name = self.model.name(output);
-                    (format!("a condition in `{name}`"), component(model, &name), origin.clone())
+                    let text = format!("a condition in {}", model.in_words(&name));
+                    (text, model.component_of(&name), origin.clone())
                 })
             }
         }

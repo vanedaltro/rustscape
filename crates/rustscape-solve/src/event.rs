@@ -874,7 +874,7 @@ impl Simulator {
             Cause::Reset(k) => {
                 let integral = &self.model.runtime().integrals[k];
                 let name = self.model.name(integral.output);
-                (format!("the reset of `{name}`"), integral.origin.clone())
+                (format!("the reset of {}", model.in_words(&name)), integral.origin.clone())
             }
         }
     }
@@ -914,7 +914,10 @@ impl Simulator {
             if uses.iter().any(|id| plan.conditions.contains(id))
                 && let Some(source) = system.source(k)
             {
-                message = message.at(&source.origin, format!("`{}` has a condition", source.owner));
+                message = message.at(
+                    &source.origin,
+                    format!("{} has a condition", self.model.model().in_words(&source.owner)),
+                );
             }
         }
         message

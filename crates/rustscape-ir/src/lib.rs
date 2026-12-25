@@ -27,6 +27,7 @@ mod network;
 mod noise;
 mod special;
 mod table;
+mod words;
 
 pub use analog::{Analog, Limit, Noise, NoiseKind, Phase, Sampler, StepBound, Stimulus};
 pub use builder::{Case, ComponentBuilder, DomainBuilder, UnfinishedComponent};

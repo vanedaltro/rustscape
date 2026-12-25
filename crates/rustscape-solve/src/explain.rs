@@ -218,6 +218,14 @@ impl Simulator {
         if !messages.iter().any(searched) {
             return messages.into_iter().map(StartCause::other).collect();
         }
+        if !self.state.started {
+            let text = "an equation has no value, whatever the model starts from";
+            let undefined = Diagnostic::error("undefined-value", text);
+            if let Some(message) = self.certain_reason(&undefined) {
+                let problem = StartProblem::Undefined;
+                return vec![StartCause { problem, ..StartCause::other(message) }];
+            }
+        }
         // Two variables with the same value need no derivative in the reduced
         // equations, but they do in those of the model.
         for extra in 0..2 {
@@ -649,7 +657,7 @@ impl Simulator {
     }
 
     /// A value in the declared unit of its variable.
-    fn shown(&self, name: &str, value: f64) -> String {
+    pub(crate) fn shown(&self, name: &str, value: f64) -> String {
         let id = self.symbol_named(name).map(|id| self.model.symbol_info(id));
         let Some(symbol) = id.filter(|symbol| symbol.order == 0) else {
             return format!("{}", rounded(value));
@@ -671,7 +679,7 @@ impl Simulator {
         let model = self.model.model();
         let written = |equation: &Equation, initial, differentiated| LinkingEquation {
             owner: owner(model, &equation.owner),
-            text: model.equation_text(equation),
+            text: model.equation_text(equation).filter(|text| !text.contains('#')),
             initial,
             differentiated,
             origin: equation.origin.clone(),
@@ -684,7 +692,7 @@ impl Simulator {
                 Source::Equation(k) => written(&model.equations[*k], false, row.order > 0),
                 Source::Initial(k) => written(&model.initial_equations[*k], true, false),
                 Source::Rule(text, id, origin) => LinkingEquation {
-                    owner: system.name(*id),
+                    owner: owner(model, &system.name(*id)),
                     text: Some(text.clone()),
                     initial: true,
                     differentiated: false,
@@ -834,11 +842,14 @@ fn values_in(whole: &Whole, rows: &[usize], values: &[f64], system: &System) -> 
     let symbols: BTreeSet<usize> =
         rows.iter().flat_map(|row| symbols_in(&whole.graph, whole.rows[*row].root)).collect();
     let known = symbols.into_iter().filter(|symbol| *symbol < system.symbol_count());
-    known.map(|symbol| (system.name(system.symbol_at(symbol)), values[symbol])).collect()
+    known
+        .map(|symbol| (system.name(system.symbol_at(symbol)), values[symbol]))
+        .filter(|(name, _)| !name.contains('#'))
+        .collect()
 }
 
 fn owner(model: &Model, name: &str) -> String {
-    if name.is_empty() { model.name.clone() } else { name.to_owned() }
+    if name.is_empty() || name.contains('#') { model.component_of(name) } else { name.to_owned() }
 }
 
 /// Six digits are enough for a message.

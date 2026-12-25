@@ -1889,7 +1889,7 @@ impl Simulator {
         let system = &self.plan(index).system;
         let tied = self.plan(index).states.iter().take(3);
         let tied: Vec<String> = tied
-            .map(|state| format!("`{}`", system.name(system.symbol_at(state.symbol))))
+            .map(|state| self.model.model().in_words(&system.name(system.symbol_at(state.symbol))))
             .collect();
         let text = format!(
             "the constraints between states such as {} cannot be met at {} s",
