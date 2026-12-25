@@ -185,6 +185,7 @@ fn conditions() -> Vec<Case> {
         ("strcmp", vec![c("ab"), c("ab")], true.into()),
         ("strcmp", vec![c("ab"), s("AB")], false.into()),
         ("strcmp", vec![c("1"), n(1.0)], false.into()),
+        ("checked", vec![q("1 2", "m"), true.into(), c("too long")], q("1 2", "m")),
         ("isfinite", vec![m("1 inf nan")], l("1 0 0")),
         ("isinf", vec![m("1 -inf nan")], l("0 1 0")),
         ("isnan", vec![m("1 inf nan")], l("0 0 1")),
@@ -393,6 +394,12 @@ fn units_follow_the_operation() {
 fn unfit_arguments_are_explained() {
     for (name, arguments, expected) in [
         ("sin", vec![q("1", "m")], "argument 1 of `sin` must be dimensionless"),
+        ("checked", vec![n(1.0), false.into(), c("too long")], "too long"),
+        (
+            "checked",
+            vec![n(1.0), l("1 1"), c("a")],
+            "argument 2 of `checked` must be a single condition",
+        ),
         ("floor", vec![q("1.5", "m")], "argument 1 of `floor` must be dimensionless"),
         ("zeros", vec![q("1", "m")], "argument 1 of `zeros` must be dimensionless"),
         ("zeros", vec![n(1.5)], "argument 1 of `zeros` must be a whole number"),

@@ -107,6 +107,9 @@ const DERIVED: &[(&str, f64, &str)] = &[
     ("cP", 1e-3, "Pa*s"),
     ("St", 1e-4, "m^2/s"),
     ("cSt", 1e-6, "m^2/s"),
+    // Light
+    ("lm", 1.0, "cd"),
+    ("lx", 1.0, "lm/m^2"),
     // Electrical
     ("kA", 1e3, "A"),
     ("mA", 1e-3, "A"),

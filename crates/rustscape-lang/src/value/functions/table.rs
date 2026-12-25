@@ -153,6 +153,7 @@ pub(super) const FUNCTIONS: &[Function] = &[
     entry(Group::Logic, "all", "all(a), all(a, dim), all(a, 'all')", "Whether no element is 0", (1, 2), UnitRule::Ignored, One(reduce::all)).varying_as(Lowering::Fold(BinaryOp::And)).jumps(),
     entry(Group::Logic, "isequal", "isequal(a, b, ...)", "Whether sizes and all elements are equal; false if units do not fit", (2, ANY), UnitRule::Ignored, Total(text::isequal)).varying_as(Lowering::Formula("all(a(:) == b(:)) if sizes and units fit, otherwise false")).jumps(),
     entry(Group::Logic, "strcmp", "strcmp(a, b)", "Whether texts are equal", (2, 2), UnitRule::Ignored, One(text::strcmp)),
+    entry(Group::Logic, "checked", "checked(x, condition, 'message')", "x if the condition holds; otherwise the message is an error, so that a function can refuse its arguments; not in `.ssc` files", (3, 3), UnitRule::Same, One(text::checked)),
     entry(Group::Logic, "isfinite", "isfinite(x)", "Whether elements are neither infinite nor NaN", (1, 1), UnitRule::Ignored, Test(f64::is_finite)).varying_as(Lowering::Formula("abs(x) < inf")).jumps(),
     entry(Group::Logic, "isinf", "isinf(x)", "Whether elements are infinite", (1, 1), UnitRule::Ignored, Test(f64::is_infinite)).varying_as(Lowering::Formula("abs(x) == inf")).jumps(),
     entry(Group::Logic, "isnan", "isnan(x)", "Whether elements are not a number", (1, 1), UnitRule::Ignored, Test(f64::is_nan)).varying_as(Lowering::Formula("x ~= x")).jumps(),

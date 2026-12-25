@@ -177,6 +177,7 @@ A program that runs a model can declare [functions of its own](../bindings.md#fu
 | `all` | `all(a), all(a, dim), all(a, 'all')` | Whether no element is 0 | any | yes, jumps |
 | `isequal` | `isequal(a, b, ...)` | Whether sizes and all elements are equal; false if units do not fit | any | yes, jumps |
 | `strcmp` | `strcmp(a, b)` | Whether texts are equal | any | no |
+| `checked` | `checked(x, condition, 'message')` | x if the condition holds; otherwise the message is an error, so that a function can refuse its arguments; not in `.ssc` files | same | no |
 | `isfinite` | `isfinite(x)` | Whether elements are neither infinite nor NaN | any | yes, jumps |
 | `isinf` | `isinf(x)` | Whether elements are infinite | any | yes, jumps |
 | `isnan` | `isnan(x)` | Whether elements are not a number | any | yes, jumps |
