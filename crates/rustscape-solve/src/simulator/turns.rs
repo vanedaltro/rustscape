@@ -6,6 +6,10 @@
 //! the lengths of the steps vary, so that they meet other phases. An oscillation
 //! that matters then makes the step fail, as it should, and one that does not
 //! costs next to nothing, however quick it is.
+//!
+//! Nothing fails if a condition changes and changes back within a step. The
+//! more an angle in a condition turns, the more places in the step are therefore
+//! searched for events. This takes no more steps.
 
 use std::collections::HashSet;
 use std::f64::consts::TAU;
@@ -28,14 +32,41 @@ const SPREAD: f64 = 0.2;
 /// The fractional parts of its multiples are spread evenly.
 const GOLDEN: f64 = 0.618_033_988_749_894_9;
 
-/// The arguments of the sines and cosines in the equations that change with
-/// time.
-pub(super) fn angles(model: &CompiledModel) -> Tape {
+/// How many places in a step are searched for events at least.
+const PROBES: u32 = 4;
+
+/// How many there are in each turn of an angle in a condition.
+const IN_TURN: f64 = 8.0;
+
+/// The most of them. It is a prime number, so that whole turns in a step do not
+/// bring all of them to a few phases.
+const MOST_PROBES: u32 = 997;
+
+/// The arguments of the periodic functions of a model.
+#[derive(Debug)]
+pub(super) struct Angles {
+    /// Those in the equations.
+    equations: Tape,
+    /// Those in what causes events or violates assertions.
+    conditions: Tape,
+}
+
+impl Angles {
+    pub fn new(model: &CompiledModel, triggers: &[ExprId]) -> Self {
+        let checks = model.runtime().checks.iter().map(|check| check.condition);
+        let watched: Vec<ExprId> = triggers.iter().copied().chain(checks).collect();
+        Self { equations: angles(model, &model.residuals()), conditions: angles(model, &watched) }
+    }
+}
+
+/// The arguments of sines, cosines and tangents in some expressions, if they
+/// change with time.
+fn angles(model: &CompiledModel, roots: &[ExprId]) -> Tape {
     let graph = model.graph();
     let (mut changing, mut done) = (HashSet::new(), HashSet::new());
     let mut list = Vec::new();
     // Operands come before what uses them.
-    let mut order = graph.reachable(&model.residuals());
+    let mut order = graph.reachable(roots);
     order.sort_unstable();
     for id in order {
         let op = graph.op(id);
@@ -45,7 +76,7 @@ pub(super) fn angles(model: &CompiledModel) -> Tape {
         {
             changing.insert(id);
         }
-        if let Op::Unary(UnaryOp::Sin | UnaryOp::Cos, angle) = op
+        if let Op::Unary(UnaryOp::Sin | UnaryOp::Cos | UnaryOp::Tan, angle) = op
             && changing.contains(angle)
             && done.insert(*angle)
             && is_plain(graph, *angle)
@@ -76,6 +107,8 @@ pub(crate) struct Turning {
     varied: u32,
     /// Whether the last one was.
     just: bool,
+    /// Turns of an angle in a condition within the last step.
+    watched: f64,
 }
 
 /// The most turns between two lists of angles.
@@ -87,26 +120,40 @@ fn turns(before: &[f64], after: &[f64]) -> f64 {
 impl Simulator {
     /// Notes how quickly angles have changed since a time with its values.
     pub(super) fn count_turns(&mut self, start: f64, values: &[f64]) {
-        if self.angles.is_empty() {
-            return;
-        }
-        let before = self.run_base(&self.angles, start, values);
-        let after = self.run_base(&self.angles, self.state.time, &self.state.values);
-        self.state.turning.rate = turns(&before, &after) / (self.state.time - start);
+        let end = self.state.time;
+        let count = |tape: &Tape| {
+            if tape.is_empty() {
+                return 0.0;
+            }
+            let before = self.run_base(tape, start, values);
+            turns(&before, &self.run_base(tape, end, &self.state.values))
+        };
+        let (own, watched) = (count(&self.angles.equations), count(&self.angles.conditions));
+        self.state.turning.rate = own / (end - start);
+        self.state.turning.watched = watched;
+    }
+
+    /// Relative positions at which the last step is searched for events.
+    pub(super) fn probes(&self) -> impl Iterator<Item = f64> + use<> {
+        let wanted = (IN_TURN * self.state.turning.watched).ceil();
+        let count = wanted.clamp(f64::from(PROBES), f64::from(MOST_PROBES));
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "it is small")]
+        let whole = count as u32;
+        (1..=whole).map(move |k| f64::from(k) / count)
     }
 
     /// Where a step ends that may take `length` and must not pass `stop`, if it
     /// would otherwise not notice an oscillation.
     pub(super) fn vary_step(&mut self, length: f64, stop: f64) -> Option<f64> {
-        if self.angles.is_empty() {
+        if self.angles.equations.is_empty() {
             return None;
         }
         let start = self.state.time;
         let rest = stop - start;
         let length = length.min(rest);
-        let now = self.run_base(&self.angles, start, &self.state.values);
-        let then = self.run_base(&self.angles, start + length, &self.state.values);
-        let Turning { rate, varied, just } = self.state.turning;
+        let now = self.run_base(&self.angles.equations, start, &self.state.values);
+        let then = self.run_base(&self.angles.equations, start + length, &self.state.values);
+        let Turning { rate, varied, just, .. } = self.state.turning;
         let hidden = turns(&now, &then).max(rate * length) > SEEN;
         // The end of the run has to be reached at some time.
         self.state.turning.just = hidden && !(just && length >= rest);

@@ -50,7 +50,7 @@ use monitor::Monitor;
 use ringing::Stretch;
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
-use turns::Turning;
+use turns::{Angles, Turning};
 
 /// Receives the recorded results during a run.
 pub type Receive<'a> = dyn FnMut(&mut Trace) -> Result<(), Vec<Diagnostic>> + 'a;
@@ -283,8 +283,7 @@ pub struct Simulator {
     pub(crate) signals: Signals,
     monitor: Monitor,
     pub(crate) clocks: Clocks,
-    /// Arguments of sines and cosines.
-    angles: Tape,
+    angles: Angles,
     pub(crate) analysis: Analysis,
     pub(crate) points: Points,
     /// Conditions that cause no events of their own but may cause jumps.
@@ -421,11 +420,12 @@ impl Simulator {
         };
         let (graph, runtime) = (model.graph(), model.runtime());
         let sizes = (count, state.parameters.len());
+        let signals = Signals::new(&model);
         let mut simulator = Self {
-            signals: Signals::new(&model),
+            angles: Angles::new(&model, &signals.roots),
+            signals,
             monitor: Monitor::new(&model),
             clocks: Clocks::new(&model),
-            angles: turns::angles(&model),
             analysis: Analysis::default(),
             points: Points::new(&model),
             quiet: quiet_conditions(&model).map(Arc::new),
@@ -2033,7 +2033,7 @@ impl Simulator {
         let (mut found, mut sides) = (None, Vec::new());
         let watching = !self.signals.quiet.is_empty() || !self.state.slews.is_empty();
         if watching || !self.state.held.is_empty() {
-            for probe in PROBES {
+            for probe in self.probes() {
                 let time = if probe < 1.0 { start + probe * (end - start) } else { end };
                 let values = self.interpolate(time);
                 if self.interrupts(time, &values, &truth, probe >= 1.0) {

@@ -127,7 +127,7 @@ fn roll_on_the_rim(tolerance: f64, most: u64) {
 #[test]
 fn a_cylinder_on_its_rim_goes_on() {
     roll_on_the_rim(1e-6, 20_000);
-    // Steps that double must not lose the refined forces of the contact, or
-    // hundreds of thousands are needed.
+    // If the order fell to 1 again and again, hundreds of thousands would be
+    // needed.
     roll_on_the_rim(1e-8, 10_000);
 }

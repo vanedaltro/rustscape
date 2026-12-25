@@ -6,12 +6,11 @@
 //! whole run and holds the steps at a fraction of its period: whenever they
 //! grow, so does the oscillation.
 //!
-//! Backward Euler takes away in each step about as much as its error is, so
-//! that a hundred steps or so are enough for an oscillation of a hundred times
-//! the tolerance. It is tried if the steps have not grown for a while and what
-//! bends most swings to and fro. The error of each step is held to the same
-//! tolerance as always. An oscillation that is much larger makes the error of
-//! this order too large from the beginning, and stays as it is. Attempts that
+//! Backward Euler takes away in each step about as much as its error is. It is
+//! tried if the steps have not grown for a while and what bends most swings to
+//! and fro. The error of each step is held to the same tolerance as always. An
+//! oscillation of up to about twice the tolerance then dies out. The error of
+//! this order is too large for a larger one, which stays as it is. Attempts that
 //! lead nowhere become rare.
 
 use super::{Method, Simulator};

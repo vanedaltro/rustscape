@@ -9,8 +9,11 @@ use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_compile::{Check, CompiledModel, Stage, Subject};
 use rustscape_ir::{Action, BinaryOp, Diagnostic, ExprId, Op, Severity, UnaryOp};
 
-use super::{Outcome, PROBES, Simulator};
+use super::{Outcome, Simulator};
 use crate::tape::Tape;
+
+/// How many warnings an assertion may give in one step.
+const WARNINGS: u32 = 2;
 
 /// The checks that are watched all the time.
 pub(super) struct Monitor {
@@ -261,7 +264,8 @@ impl Simulator {
         let tolerance = self.settings.event_tolerance.min(1e-3 * length);
         let end = event.map_or(self.state.time, |time| time - tolerance);
         let mut left = start;
-        for probe in PROBES {
+        let mut warned = vec![0; self.monitor.ongoing.len()];
+        for probe in self.probes() {
             let time = if probe < 1.0 { start + probe * (end - start) } else { end };
             if time <= left {
                 continue;
@@ -278,7 +282,11 @@ impl Simulator {
                 let values = self.interpolate(*after);
                 let message = self.violation(index, Moment::At(*after), &values);
                 if self.action(&self.model.runtime().checks[index]) != Action::Error {
-                    self.warn(message);
+                    // Something quick can violate it hundreds of times in one step.
+                    warned[*k] += 1;
+                    if warned[*k] <= WARNINGS {
+                        self.warn(message);
+                    }
                     self.state.violated[index] = true;
                     continue;
                 }
