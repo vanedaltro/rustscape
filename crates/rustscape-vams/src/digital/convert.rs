@@ -55,6 +55,15 @@ struct Pair {
     analog_outside: bool,
 }
 
+/// Where a converter is needed: the scope outside, the instance and its port,
+/// and the complete name of the lower net if it has none of its own.
+pub(super) struct Meeting {
+    pub outer: usize,
+    pub instance: String,
+    pub port: String,
+    pub lower: Option<String>,
+}
+
 /// Converters that several ports can share: the bit outside with the number
 /// of the rule, and what the ports are connected with.
 pub(super) type Shared = BTreeMap<(u32, usize), Made>;
@@ -391,6 +400,12 @@ impl<'t> Elaborator<'_, 't> {
         if let (Some(mixed), Some(index)) = (&mut self.mixed, index) {
             mixed.converted.insert((path, index));
         }
+        let meeting = Meeting {
+            outer: joint.outer,
+            instance: self.scopes[joint.inner].name.clone(),
+            port: port.name.unwrap_or("port").to_owned(),
+            lower: None,
+        };
         for (outer, inner) in nets.iter().zip(inner) {
             match (self.is_analog_bit(*outer), self.is_analog_bit(*inner)) {
                 (false, false) => self.join(*outer, *inner),
@@ -402,9 +417,38 @@ impl<'t> Elaborator<'_, 't> {
                 }
                 (analog_outside, _) => {
                     let pair = Pair { outer: *outer, inner: *inner, analog_outside };
-                    self.convert(joint, port, node, pair, direction, links)?;
+                    self.convert(&meeting, node, pair, direction, links)?;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// Puts converters between analog nets and a terminal of a gate, which gets
+    /// bits of its own.
+    pub(super) fn cross_terminal(
+        &mut self,
+        meeting: &Meeting,
+        node: Node<'t>,
+        nets: &[u32],
+        direction: Direction,
+        links: &mut Vec<Link<'t>>,
+    ) -> Outcome {
+        if !nets.iter().any(|bit| self.is_analog_bit(*bit)) {
+            return Ok(());
+        }
+        let width = super::emit::position(nets.len());
+        let inner = self.hidden_net(meeting.outer, "gate", width, false);
+        for (outer, inner) in nets.iter().zip(&inner) {
+            if self.is_analog_bit(*outer) {
+                let pair = Pair { outer: *outer, inner: *inner, analog_outside: true };
+                self.convert(meeting, node, pair, direction, links)?;
+            } else {
+                self.join(*outer, *inner);
+            }
+        }
+        if let Some(mixed) = &mut self.mixed {
+            mixed.terminals.insert((meeting.outer, node.place()), inner);
         }
         Ok(())
     }
@@ -412,8 +456,7 @@ impl<'t> Elaborator<'_, 't> {
     /// Puts a converter between two bits, or uses one that is there.
     fn convert(
         &mut self,
-        joint: &Joint<'t>,
-        port: &Port<'t>,
+        meeting: &Meeting,
         node: Node<'t>,
         pair: Pair,
         direction: Direction,
@@ -428,7 +471,7 @@ impl<'t> Elaborator<'_, 't> {
             if pair.analog_outside { (pair.outer, pair.inner) } else { (pair.inner, pair.outer) };
         if !self.can_join(&[digital]) {
             let what = "a net with a delay at a converter";
-            return Err(self.refuse(node.place(), what, "7.7"));
+            return Err(self.refuse_mixed(node.place(), what, "7.7"));
         }
         let (number, rule) = self.fitting(node, analog, digital, flow)?;
         let hidden = self
@@ -439,7 +482,7 @@ impl<'t> Elaborator<'_, 't> {
         let key = (pair.outer, number);
         let shared = self.mixed.as_ref().and_then(|mixed| mixed.shared.get(&key).cloned());
         if let Some(made) = shared.filter(|_| !split) {
-            let lower = self.shown_bit(pair.inner);
+            let lower = meeting.lower.clone().unwrap_or_else(|| self.shown_bit(pair.inner));
             if let Some(bit) = made.digital {
                 self.join(bit, pair.inner);
             } else {
@@ -456,8 +499,7 @@ impl<'t> Elaborator<'_, 't> {
         let (_, index) = self.bit_name(pair.outer);
         let name = self.nets[self.net_at(pair.outer)].name;
         let name = if split {
-            let instance = &self.scopes[joint.inner].name;
-            format!("{name}__{instance}__{}{index}", port.name.unwrap_or("port"))
+            format!("{name}__{}__{}{index}", meeting.instance, meeting.port)
         } else {
             let below = if pair.analog_outside {
                 Arc::clone(&rule.digital_discipline)
@@ -466,8 +508,9 @@ impl<'t> Elaborator<'_, 't> {
             };
             format!("{name}__{}__{below}{index}", rule.name.text())
         };
-        let made = self.new_converter(joint.outer, name, &rule, (analog, digital), links)?;
-        let (above, below) = (self.shown_bit(pair.outer), self.shown_bit(pair.inner));
+        let made = self.new_converter(meeting.outer, name, &rule, (analog, digital), links)?;
+        let above = self.shown_bit(pair.outer);
+        let below = meeting.lower.clone().unwrap_or_else(|| self.shown_bit(pair.inner));
         if let Some(mixed) = &mut self.mixed {
             let own = &mut mixed.converters[made.number];
             own.above = above;
@@ -568,7 +611,7 @@ impl<'t> Elaborator<'_, 't> {
             if foreign {
                 let what = "values from a rule for a converter with parameters that are texts or \
                     arrays";
-                return Err(self.refuse(values.place(), what, "7.6"));
+                return Err(self.refuse_mixed(values.place(), what, "7.6"));
             }
             self.pass_parameters(outer, scope, values, rule.module)?;
         }
@@ -587,7 +630,7 @@ impl<'t> Elaborator<'_, 't> {
             .all(|child| self.scopes[*child].kind != ScopeKind::Module)
         {
             let what = "an instance within a `connectmodule`";
-            return Err(self.refuse(rule.module.place(), what, "7.5"));
+            return Err(self.refuse_mixed(rule.module.place(), what, "7.5"));
         }
         let port = self.scopes[scope].ports[rule.digital.0].clone();
         let behind = self.inside(scope, &port)?.ok_or(Reported)?;

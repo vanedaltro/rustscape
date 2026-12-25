@@ -293,6 +293,16 @@ pub(crate) const FORMATS: &str = "bodhxcstvefg";
 /// Gives the letter of the first format that is not known, or a `%`
 /// if the text ends after one.
 pub fn formats(text: &str) -> Result<usize, char> {
+    formats_with(text, "")
+}
+
+/// Like [`formats`], with more letters that take an argument. Verilog-AMS adds
+/// `r`: a real number with a letter for its size, such as `4.7n`.
+///
+/// # Errors
+///
+/// Like [`formats`].
+pub fn formats_with(text: &str, more: &str) -> Result<usize, char> {
     let mut rest = text.chars().peekable();
     let mut count = 0;
     while let Some(c) = rest.next() {
@@ -301,7 +311,9 @@ pub fn formats(text: &str) -> Result<usize, char> {
         }
         match directive(&mut rest) {
             Some(Directive { letter: '%' | 'm', .. }) => {}
-            Some(Directive { letter, .. }) if FORMATS.contains(letter) => count += 1,
+            Some(Directive { letter, .. }) if FORMATS.contains(letter) || more.contains(letter) => {
+                count += 1;
+            }
             found => return Err(found.map_or('%', |found| found.letter)),
         }
     }
@@ -330,12 +342,13 @@ fn formatted(shown: &Shown, directive: &Directive, context: &Context<'_>) -> Str
     let notation = match directive.letter {
         'e' => Notation::Exponent,
         'f' => Notation::Fixed,
+        'r' => Notation::Scaled,
         _ => Notation::General,
     };
     match (directive.letter, value) {
         ('t', _) => time_text(value, *unit, directive, context),
-        ('e'..='g', Value::Real(value)) => real(*value, notation, directive),
-        ('e'..='g', Value::Bits(bits)) => real(to_real(bits, *signed), notation, directive),
+        ('e'..='g' | 'r', Value::Real(value)) => real(*value, notation, directive),
+        ('e'..='g' | 'r', Value::Bits(bits)) => real(to_real(bits, *signed), notation, directive),
         ('v', _) => strength.clone().unwrap_or_else(|| "?".to_owned()),
         ('c', Value::Bits(bits)) => {
             let code = bits.resize(8, false).to_u64().and_then(|code| u8::try_from(code).ok());
@@ -467,6 +480,8 @@ mod tests {
     fn counts_formats() {
         assert_eq!(formats("a %d %0h %% %m %-5.3f"), Ok(3));
         assert_eq!(formats("%q"), Err('q'));
+        assert_eq!(formats("%r"), Err('r'));
+        assert_eq!(formats_with("%r %d", "r"), Ok(2));
         assert_eq!(formats("100%"), Err('%'));
     }
 

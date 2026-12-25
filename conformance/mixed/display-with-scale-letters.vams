@@ -1,0 +1,6 @@
+// clauses: 9.4.7
+// `%r` writes a real number with a letter.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; initial $display("%.1r", 4.7e-9); endmodule
+//= 4.7n

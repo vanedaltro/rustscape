@@ -1,0 +1,13 @@
+// clauses: 7.3.6.4
+// A variable that analog events assign drives a digital net.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical a; analog V(a) <+ 1e7 * $abstime;
+  real held; analog @(initial_step or timer(100n, 300n)) held = V(a);
+  wreal w; assign w = held;
+  initial begin #50 $display("%.3f", w); #100 $display("%.3f", w); #300 $display("%.3f", w); end
+endmodule
+//= 0.000
+//= 1.000
+//= 4.000

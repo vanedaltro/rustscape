@@ -1,0 +1,12 @@
+// clauses: 7.8.1
+// The direction and the disciplines decide which rule fits.
+`include "disciplines.vams"
+`timescale 1ns/1ps
+connectmodule down(a, d); input a; output d; electrical a; logic d; assign d = 1; endmodule
+connectmodule up(d, a); input d; output a; logic d; electrical a; analog V(a) <+ d; endmodule
+connectrules own; connect down; connect up; endconnectrules
+module leaf(input d, output q); logic d, q; assign q = d; endmodule
+module top; electrical x, y; analog V(x) <+ 1; leaf a(x, y); endmodule
+//# top.x down top.a.d
+//# top.y up top.a.q
+//~ y.V 5e-7 1 1e-9

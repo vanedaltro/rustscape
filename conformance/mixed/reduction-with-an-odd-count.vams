@@ -1,0 +1,9 @@
+// clauses: 4.2.10
+// The parity of a digital value in an analog block.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical a; reg [3:0] d; initial d = 4'b1110;
+  analog V(a) <+ (^d);
+endmodule
+//~ a.V 5e-9 1 1e-12

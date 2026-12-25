@@ -1,0 +1,317 @@
+# How much of the Verilog-AMS manual (VAMS-2023) rustscape supports beyond its
+# analog and its digital part: the clauses about programs with both. The
+# programs in `mixed/` name their clauses, and a test compares both. Overviews
+# and examples of the manual are not listed. Titles are our own words.
+#
+# coverage: "supported", "partly" (the note says what is missing), "refused" (an
+# error on purpose), or "nothing" (the note says why there is no case)
+
+[[clause]]
+number = "3.7"
+title = "Nets with real values"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.6"
+title = "Equality with unknown bits"
+coverage = "supported"
+
+[[clause]]
+number = "4.2.10"
+title = "Reduction"
+coverage = "supported"
+
+[[clause]]
+number = "5.10.5"
+title = "Digital events in analog blocks"
+coverage = "supported"
+
+[[clause]]
+number = "6.5.3"
+title = "Ports with real values"
+coverage = "supported"
+
+[[clause]]
+number = "6.9.3"
+title = "Elaboration of connect modules"
+coverage = "supported"
+
+[[clause]]
+number = "7.2.2"
+title = "Contexts"
+coverage = "supported"
+
+[[clause]]
+number = "7.2.4"
+title = "Disciplines of digital nets"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.1"
+title = "Digital values in analog blocks"
+coverage = "partly"
+note = "The index of an array must be constant"
+
+[[clause]]
+number = "7.3.2"
+title = "Unknown bits in analog blocks"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.3"
+title = "Analog values in digital code"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.4"
+title = "Digital events in analog blocks"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.5"
+title = "Analog events in digital code"
+coverage = "partly"
+note = "Without `absdelta` and `driver_update`"
+
+[[clause]]
+number = "7.3.6"
+title = "Concurrency"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.6.1"
+title = "Analog events start digital code"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.6.2"
+title = "Digital events start analog statements"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.6.3"
+title = "Time of an analog value"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.6.4"
+title = "Analog variables in continuous assignments"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.6.5"
+title = "Time of a digital value"
+coverage = "supported"
+
+[[clause]]
+number = "7.3.7"
+title = "Calls of functions of the other part"
+coverage = "supported"
+
+[[clause]]
+number = "7.4.1"
+title = "Compatible disciplines"
+coverage = "supported"
+
+[[clause]]
+number = "7.4.2"
+title = "Several digital disciplines on a net"
+coverage = "supported"
+
+[[clause]]
+number = "7.4.3"
+title = "Several analog disciplines on a net"
+coverage = "supported"
+
+[[clause]]
+number = "7.4.4"
+title = "Nets with both"
+coverage = "supported"
+
+[[clause]]
+number = "7.4.4.1"
+title = "Basic resolution"
+coverage = "supported"
+
+[[clause]]
+number = "7.4.4.2"
+title = "Detailed resolution"
+coverage = "supported"
+
+[[clause]]
+number = "7.4.4.3"
+title = "Declarations against both"
+coverage = "supported"
+
+[[clause]]
+number = "7.4.5"
+title = "Disciplines of analog nets"
+coverage = "supported"
+
+[[clause]]
+number = "7.5"
+title = "Connect modules"
+coverage = "partly"
+note = "Without instances in them"
+
+[[clause]]
+number = "7.6"
+title = "Description of connect modules"
+coverage = "partly"
+note = "Without new values if a parameter is a text or an array"
+
+[[clause]]
+number = "7.7.1"
+title = "Rules for insertion"
+coverage = "supported"
+
+[[clause]]
+number = "7.7.2"
+title = "Rules for disciplines"
+coverage = "supported"
+
+[[clause]]
+number = "7.7.3"
+title = "Parameters in rules"
+coverage = "partly"
+note = "As in 7.6"
+
+[[clause]]
+number = "7.7.4"
+title = "`merged` and `split`"
+coverage = "supported"
+
+[[clause]]
+number = "7.8"
+title = "Automatic insertion"
+coverage = "supported"
+
+[[clause]]
+number = "7.8.1"
+title = "Choice of a connect module"
+coverage = "supported"
+
+[[clause]]
+number = "7.8.2"
+title = "Parts of a signal"
+coverage = "supported"
+
+[[clause]]
+number = "7.8.3"
+title = "Mode of a rule"
+coverage = "supported"
+
+[[clause]]
+number = "7.8.4"
+title = "Which ports share a converter"
+coverage = "supported"
+
+[[clause]]
+number = "7.8.5"
+title = "Names of converters"
+coverage = "supported"
+
+[[clause]]
+number = "7.8.5.1"
+title = "Names of the ports of gates"
+coverage = "supported"
+
+[[clause]]
+number = "7.9"
+title = "Drivers and receivers apart"
+coverage = "supported"
+
+[[clause]]
+number = "8.4.1"
+title = "Start values"
+coverage = "supported"
+
+[[clause]]
+number = "8.4.2"
+title = "Operating point"
+coverage = "supported"
+
+[[clause]]
+number = "8.4.3"
+title = "Transient analysis"
+coverage = "supported"
+
+[[clause]]
+number = "8.4.4"
+title = "Synchronisation"
+coverage = "supported"
+
+[[clause]]
+number = "8.4.5"
+title = "Exchange of values and events"
+coverage = "supported"
+
+[[clause]]
+number = "8.4.6"
+title = "Events of `absdelta`"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "8.4.7"
+title = "Assumptions about both engines"
+coverage = "nothing"
+note = "For information"
+
+[[clause]]
+number = "8.5"
+title = "Order of digital events"
+coverage = "supported"
+
+[[clause]]
+number = "8.5.1"
+title = "Regions of a time"
+coverage = "supported"
+
+[[clause]]
+number = "8.5.3"
+title = "Order of assignments"
+coverage = "supported"
+
+[[clause]]
+number = "9.4.7"
+title = "`%r` in digital code"
+coverage = "supported"
+
+[[clause]]
+number = "9.6"
+title = "Time scales"
+coverage = "supported"
+
+[[clause]]
+number = "9.8"
+title = "Arrays of logic"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.9"
+title = "Queues"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "9.10"
+title = "Time"
+coverage = "supported"
+
+[[clause]]
+number = "9.22"
+title = "Drivers in connect modules"
+coverage = "refused"
+note = "Not planned"
+
+[[clause]]
+number = "F.2.1"
+title = "Basic resolution as an algorithm"
+coverage = "supported"
+
+[[clause]]
+number = "F.2.2"
+title = "Detailed resolution as an algorithm"
+coverage = "supported"

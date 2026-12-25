@@ -1,0 +1,8 @@
+// clauses: 7.3.5, 8.4.6
+// `absdelta` is not supported.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; electrical e; analog V(e) <+ 1;
+  always @(absdelta(V(e), 0.1)) $display("x");
+endmodule
+//! unsupported 6

@@ -30,6 +30,6 @@ pub use program::{
     Process, ProcessKind, Program, Radix, RealFunction, RealOperator, Routine, Scope, ScopeKind,
     Show, ShowKind, Signal, SignalId, SignalKind, Source, Term, Variable, Watched,
 };
-pub use show::{Value, formats};
+pub use show::{Value, formats, formats_with};
 pub use strength::{Drive, NetKind, Resolution, Strength};
 pub use table::{Entry, Row, Table};

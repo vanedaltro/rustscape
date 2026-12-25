@@ -222,6 +222,8 @@ pub(crate) enum Known {
     /// An analog net.
     Continuous(Option<DisciplineId>),
     Parameter(Value),
+    /// A digital task or function.
+    Routine,
     /// Something that only the analog side has.
     Analog,
 }
@@ -298,6 +300,7 @@ fn parts<'t>(
     overrides: &[(&str, &str)],
     options: &MixedOptions,
 ) -> Outcome<Parts> {
+    session.both.set(true);
     let tops = crate::digital::tops_of(session, tops)?;
     let choice = choice(session, options)?;
     let first = tops[0].name().map_or("", Leaf::text);

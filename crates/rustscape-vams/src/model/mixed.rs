@@ -391,12 +391,15 @@ impl<'t> Unit<'_, 't> {
         self.digital_joined(inner)
     }
 
-    /// `|q` and `&q`
+    /// `|q`, `&q` and `^q`
     pub fn digital_reduction(
         &mut self,
         sign: &str,
         operand: Node<'t>,
     ) -> Outcome<Option<ExpressionId>> {
+        if matches!(sign, "^" | "~^" | "^~") {
+            return self.digital_parity(operand, sign == "^");
+        }
         let (operator, any) = match sign {
             "|" => (B::NotEqual, true),
             "~|" => (B::Equal, true),
@@ -412,6 +415,28 @@ impl<'t> Unit<'_, 't> {
         let bits = self.push(K::Binary(B::BitAnd, own.planes[0], all), Type::Integer, place);
         let other = if any { self.literal(Value::Integer(0), place) } else { all };
         Ok(Some(self.push(K::Binary(operator, bits, other), Type::Integer, place)))
+    }
+
+    /// Whether the number of ones in a digital value is odd, or even.
+    fn digital_parity(&mut self, operand: Node<'t>, odd: bool) -> Outcome<Option<ExpressionId>> {
+        let Some(own) = self.sized(operand, false)? else { return Ok(None) };
+        let place = operand.place();
+        let whole = |unit: &mut Self, operator, a, b| {
+            unit.push(K::Binary(operator, a, b), Type::Integer, place)
+        };
+        let all = i32::from_ne_bytes((u32::MAX >> (32 - own.width)).to_ne_bytes());
+        let all = self.literal(Value::Integer(all), place);
+        let mut bits = whole(self, B::BitAnd, own.planes[0], all);
+        // Each round adds the upper half of the bits to the lower one.
+        for half in [16, 8, 4, 2, 1].into_iter().filter(|half| *half < own.width) {
+            let count = self.literal(Value::Integer(half.cast_signed()), place);
+            let upper = whole(self, B::ShiftRight, bits, count);
+            bits = whole(self, B::BitXor, bits, upper);
+        }
+        let one = self.literal(Value::Integer(1), place);
+        let last = whole(self, B::BitAnd, bits, one);
+        let wanted = self.literal(Value::Integer(i32::from(odd)), place);
+        Ok(Some(whole(self, B::Equal, last, wanted)))
     }
 
     /// The value and the unknown bits of one side of `===`.
@@ -648,7 +673,10 @@ impl<'t> Unit<'_, 't> {
     fn seen_one(&mut self, seen: &Seen<'t>, name: std::sync::Arc<str>) -> Outcome {
         let place = seen.node.place();
         let variable = VariableId::new(self.module.body.variables.len());
-        let (value, events) = if seen.event {
+        let assigned = if seen.event { self.assigned_variable(seen.node)? } else { None };
+        let (value, events) = if assigned.is_some() {
+            (None, Vec::new())
+        } else if seen.event {
             let event = match self.digital_event(seen.node)? {
                 Some(event) => event,
                 None => self.event(seen.node)?,
@@ -676,10 +704,34 @@ impl<'t> Unit<'_, 't> {
             let old = self.push(K::Variable(variable), Type::Real, place);
             let one = self.literal(Value::Real(1.0), place);
             let sum = self.push(K::Binary(B::Add, old, one), Type::Real, place);
+            if let Some(assigned) = assigned {
+                let count = Statement { kind: S::Assign(target, sum), place };
+                count_assignments(&mut self.module.body.statements, assigned, &count);
+                return Ok(());
+            }
             S::Event(events, vec![Statement { kind: S::Assign(target, sum), place }])
         };
         self.module.body.statements.push(Statement { kind, place });
         Ok(())
+    }
+
+    /// The analog variable for whose assignments digital code waits, or
+    /// nothing if it waits for something else.
+    fn assigned_variable(&self, node: Node<'t>) -> Outcome<Option<VariableId>> {
+        if node.kind() != Kind::Name {
+            return Ok(None);
+        }
+        let first = segments(node).1.first().map(|own| own.name.text());
+        let found = first.filter(|_| segments(node).1.len() == 1);
+        match found.and_then(|name| self.lookup(name)) {
+            Some((Symbol::Variable(variable), _)) => Ok(Some(variable)),
+            None if found.is_none() => {
+                let message = format!("the variable `{}` is in another module", node.text());
+                let help = "wait for it there, and trigger an event of the digital part";
+                Err(self.error_help(node.place(), "unsupported", message, help))
+            }
+            _ => Ok(None),
+        }
     }
 
     // --- Connections
@@ -703,6 +755,42 @@ impl<'t> Unit<'_, 't> {
                 }
             }
             _ => true,
+        }
+    }
+}
+
+/// Puts a statement behind each assignment to a variable.
+fn count_assignments(list: &mut Vec<Statement>, variable: VariableId, count: &Statement) {
+    let mut index = 0;
+    while index < list.len() {
+        let inner = |list: &mut Vec<Statement>| count_assignments(list, variable, count);
+        let found = match &mut list[index].kind {
+            S::Assign(target, _) => target.variable == variable,
+            S::AssignArray(targets, _) => targets.iter().any(|own| own.variable == variable),
+            S::Block(_, body)
+            | S::Repeat(_, body)
+            | S::While(_, body)
+            | S::For(_, _, _, body)
+            | S::Event(_, body) => {
+                inner(body);
+                false
+            }
+            S::If(arms, otherwise) => {
+                arms.iter_mut().for_each(|(_, body)| inner(body));
+                inner(otherwise);
+                false
+            }
+            S::Case(_, arms, otherwise) => {
+                arms.iter_mut().for_each(|(_, body)| inner(body));
+                inner(otherwise);
+                false
+            }
+            _ => false,
+        };
+        index += 1;
+        if found {
+            list.insert(index, count.clone());
+            index += 1;
         }
     }
 }

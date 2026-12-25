@@ -426,6 +426,11 @@ impl<'t> Unit<'_, 't> {
         if natures.natures().iter().any(|nature| &*nature.access == text) {
             return Ok(());
         }
+        if let Some(crate::mixed::Known::Routine) = self.known_name(text) {
+            let message = format!("`{text}` is a function of the digital part");
+            let help = "an analog block can only call an `analog function`";
+            return Err(self.error_help(name.place(), "unknown-function", message, help));
+        }
         let message = format!("there is no function `{text}`");
         let functions = self.scopes[0].symbols.iter();
         let functions = functions.filter(|(_, (symbol, _))| matches!(symbol, Symbol::Function(_)));

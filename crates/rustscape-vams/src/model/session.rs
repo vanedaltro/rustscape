@@ -45,6 +45,8 @@ pub(crate) struct Session<'t> {
     pub aborted: Cell<bool>,
     /// The modules that had an instance in some design.
     pub reached: RefCell<HashSet<Place>>,
+    /// Whether the program has both parts.
+    pub both: Cell<bool>,
     /// In a program with both parts: what the digital side has found.
     pub mixed: RefCell<Option<Rc<crate::mixed::Info<'t>>>>,
 }
@@ -87,6 +89,7 @@ impl<'t> Session<'t> {
             elements: Cell::new(MAX_ELEMENTS),
             aborted: Cell::new(false),
             reached: RefCell::default(),
+            both: Cell::new(false),
             mixed: RefCell::default(),
         };
         session.index();
@@ -186,8 +189,9 @@ impl<'t> Session<'t> {
 
     /// Reports something that only the digital part of the language has.
     pub fn digital(&self, place: Place, what: &str) -> Reported {
-        if self.mixed.borrow().is_some() {
-            let message = format!("{what} is not possible in the analog part");
+        if self.both.get() {
+            let part = if self.mixed.borrow().is_some() { "analog" } else { "digital" };
+            let message = format!("{what} is not possible in the {part} part");
             let help = "`docs/language/mixed-signal.md` lists what each part can use";
             return self.error_help(place, "unsupported", message, help);
         }

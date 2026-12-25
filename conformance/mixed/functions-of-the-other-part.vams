@@ -1,0 +1,9 @@
+// clauses: 7.3.7
+// A digital function cannot be called from an analog block.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; electrical e;
+  function real twice(input x); twice = 2 * x; endfunction
+  analog V(e) <+ twice(1);
+endmodule
+//! unknown-function 7

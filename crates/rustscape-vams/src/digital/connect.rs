@@ -58,6 +58,14 @@ impl<'t> Elaborator<'_, 't> {
             if let Work::Instance(joint) = work {
                 let _ = self.connect(joint, &mut links);
             }
+            if let Work::Gate(scope, node, instance) | Work::Primitive(scope, node, instance, _) =
+                work
+                && self.mixed.is_some()
+            {
+                let definition =
+                    if let Work::Primitive(.., own) = work { Some(*own) } else { None };
+                let _ = self.cross_gate(*scope, (*node, *instance), definition, &mut links);
+            }
         }
         // The converters add their own.
         work.append(&mut self.work);
@@ -260,8 +268,9 @@ impl<'t> Elaborator<'_, 't> {
         if let (Some(inner), Some(nets)) = (&inner, &nets) {
             let same = inner.len() == nets.len() || direction == Direction::Both;
             if same && self.can_join(inner) && self.can_join(nets) {
-                for (outer, inner) in nets.iter().zip(inner) {
-                    self.join(*outer, *inner);
+                for (near, inner) in nets.iter().zip(inner) {
+                    self.fits_number(*near, *inner, outer.place())?;
+                    self.join(*near, *inner);
                 }
                 return Ok(());
             }
@@ -292,6 +301,22 @@ impl<'t> Elaborator<'_, 't> {
                 ))
             }
         }
+    }
+
+    /// Only simple nets can become nets with real numbers.
+    fn fits_number(&self, first: u32, second: u32, place: crate::syntax::Place) -> Outcome {
+        let real = [first, second].map(|bit| self.reals.contains_key(&bit));
+        let bits = match real {
+            [true, false] => second,
+            [false, true] => first,
+            _ => return Ok(()),
+        };
+        if self.kinds[bits as usize] == rustscape_digital::NetKind::Wire {
+            return Ok(());
+        }
+        let message = "a net with a real number can only be connected with `wire`, `tri` or \
+            another such net";
+        Err(self.error(place, "type-mismatch", message))
     }
 
     /// What `unconnected_drive` does with an input without a connection.

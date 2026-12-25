@@ -1,0 +1,13 @@
+// clauses: 7.5, 7.6, 7.7.1, 7.7.3
+// A converter of the program with parameters from the rule.
+`include "disciplines.vams"
+`timescale 1ns/1ps
+connectmodule up(d, a);
+  input d; output a; logic d; electrical a; parameter real high = 1, ohms = 1;
+  analog V(a) <+ (d ? high : 0) + ohms * I(a);
+endmodule
+connectrules own; connect up #(.high(3), .ohms(50)); endconnectrules
+module out(output d); logic d; reg d; initial begin d = 0; #100 d = 1; end endmodule
+module top; electrical x; out u(x); analog I(x) <+ V(x) / 100; endmodule
+//~ x.V 5e-8 0 1e-9
+//~ x.V 5e-7 2 1e-9

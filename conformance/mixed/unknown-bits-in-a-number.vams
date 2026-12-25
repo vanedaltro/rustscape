@@ -1,0 +1,8 @@
+// clauses: 7.3.2
+// A number of the analog part cannot have unknown digits.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; electrical e;
+  analog V(e) <+ 1'bx;
+endmodule
+//! type-mismatch 6

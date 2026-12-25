@@ -1,0 +1,16 @@
+// clauses: 7.8.5.1
+// The ports of gates have names for their converters.
+`include "disciplines.vams"
+`timescale 1ns/1ps
+connectmodule down(a, d); input a; output d; electrical a; logic d; reg d; analog I(a) <+ V(a) / 1k;
+  initial d = 0; always @(above(V(a) - 0.5)) d = 1; endmodule
+connectmodule up(d, a); input d; output a; logic d; electrical a; parameter real high = 1; analog V(a) <+ high * d; endmodule
+connectrules own; connect down split; connect up split; endconnectrules
+module top; electrical x, y, q; analog begin V(x) <+ 1; V(y) <+ 1; end
+  and g(q, x, y);
+  defparam q__g__out.high = 3;
+endmodule
+//# top.x down top.g.in1
+//# top.y down top.g.in2
+//# top.q up top.g.out
+//~ q.V 5e-7 3 1e-9

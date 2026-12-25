@@ -1,0 +1,10 @@
+// clauses: 7.3.2
+// A calculation with an unknown bit ends the run.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; electrical e; reg d; initial begin d = 1; #50 d = 1'bz; end
+  analog V(e) <+ 2 * d;
+endmodule
+//~ e.V 4e-8 2 1e-12
+//= the digital value `top.d` is unknown (`z`) where a number is needed
+//? top.d

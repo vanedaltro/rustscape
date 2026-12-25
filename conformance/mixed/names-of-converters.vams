@@ -1,0 +1,9 @@
+// clauses: 7.8.5
+// Converters have names, by which `defparam` changes them.
+`include "connect.vams"
+`timescale 1ns/1ps
+module leaf(output d); logic d; assign d = 1; endmodule
+module top; electrical x; leaf a(x); analog I(x) <+ V(x) / 1k;
+  defparam x__logic_to_electrical__logic.rout = 1000;
+endmodule
+//~ x.V 5e-7 2.5 1e-6

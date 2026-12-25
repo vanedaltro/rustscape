@@ -1,0 +1,8 @@
+// clauses: 9.8
+// Logic from a table of the program.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; reg [1:0] m[0:1]; reg [0:1] a; reg [0:1] b; electrical e; analog V(e) <+ 1;
+  initial $async$and$array(m, a, b);
+endmodule
+//! unsupported 6

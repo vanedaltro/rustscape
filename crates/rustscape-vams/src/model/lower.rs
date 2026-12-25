@@ -115,6 +115,11 @@ impl<'t> Unit<'_, 't> {
         let Some(digits) = leaves.get(base + 1) else { return Err(Reported) };
         let number = match literal::based(leaves[base].raw(), digits.raw()) {
             Ok(number) => number,
+            Err(message) if message.starts_with("x and z") && self.session.both.get() => {
+                let help = "an analog block can only compare with x and z, by `===`, `!==` and \
+                    `case`";
+                return Err(self.error_help(node.place(), "type-mismatch", message, help));
+            }
             Err(message) if message.starts_with("x and z") => {
                 let message = format!("{message}, which need mixed-signal simulation");
                 return Err(self.error_help(

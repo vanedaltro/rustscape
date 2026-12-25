@@ -1,0 +1,13 @@
+// clauses: 7.9
+// A converter for both directions sees and drives a digital net.
+`include "connect.vams"
+`timescale 1ns/1ps
+module pull(inout p); electrical p; analog I(p) <+ (V(p) - 5) / 9.9k; endmodule
+module bus(inout d); logic d; reg on; assign d = on ? 1'b0 : 1'bz;
+  initial begin on = 0; #100 $display("%b", d); on = 1; #100 $display("%b", d); on = 0; #100 $display("%b", d); end
+endmodule
+module top; electrical x; bus b(x); pull p(x); endmodule
+//= 1
+//= 0
+//= 1
+//~ x.V 15e-8 0.05 1e-5

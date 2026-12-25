@@ -276,6 +276,8 @@ struct Elaborator<'s, 't> {
     /// Bits of unconnected inputs, and whether they are pulled up.
     pulled: Vec<(Vec<u32>, bool)>,
     defparams: Vec<(usize, Node<'t>)>,
+    /// Values for parameters of converters, which come later.
+    awaited: Vec<Awaited<'t>>,
     /// New values for parameters, by path.
     given: BTreeMap<String, Constant>,
     /// Values from `#(...)` of instances, by the path of the parameter.
@@ -296,6 +298,14 @@ struct Elaborator<'s, 't> {
     reals: HashMap<u32, rustscape_digital::Resolution>,
     /// What only a program with an analog part needs.
     mixed: Option<cross::Mixed<'t>>,
+}
+
+/// A new value for a parameter of a converter: the path of the converter, the
+/// name of the parameter, and where this is written.
+struct Awaited<'t> {
+    path: String,
+    parameter: &'t str,
+    name: Node<'t>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -334,6 +344,7 @@ impl<'s, 't> Elaborator<'s, 't> {
             tables: HashMap::new(),
             pulled: Vec::new(),
             defparams: Vec::new(),
+            awaited: Vec::new(),
             given,
             passed: BTreeMap::new(),
             used: HashSet::new(),
@@ -365,6 +376,16 @@ impl<'s, 't> Elaborator<'s, 't> {
         if !self.quiet {
             self.session.warning(place, code, message, help);
         }
+    }
+
+    /// Rejects something that Verilog-AMS has, with its clause there.
+    fn refuse_mixed(&self, place: Place, what: &str, clause: &str) -> Reported {
+        let message = format!("rustscape does not support {what}");
+        let help = format!(
+            "clause {clause} of the Verilog-AMS manual describes it; \
+             `docs/language/mixed-signal.md` lists what is supported"
+        );
+        self.error_help(place, "unsupported", message, help)
     }
 
     /// Rejects something that the standard has, with its clause there.
@@ -456,6 +477,7 @@ pub(crate) fn with_analog<'t>(
         return Err(Reported);
     }
     own.finish()?;
+    own.check_awaited();
     for scope in own.scopes.iter().filter(|scope| scope.kind == ScopeKind::Module) {
         session.reached.borrow_mut().insert(scope.node.place());
     }

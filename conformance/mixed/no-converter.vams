@@ -1,0 +1,8 @@
+// clauses: 7.8.1
+// A pair of nets for which no rule fits is an error.
+`include "disciplines.vams"
+`timescale 1ns/1ps
+connectrules own; endconnectrules
+module leaf(input d); logic d; endmodule
+module top; electrical x; analog V(x) <+ 1; leaf a(x); endmodule
+//! no-connect-rule 7

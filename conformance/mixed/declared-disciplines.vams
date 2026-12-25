@@ -1,0 +1,8 @@
+// clauses: 7.2.4, 7.4.4, 7.4.4.3
+// A declaration in the middle decides where the converter stands.
+`include "connect.vams"
+`timescale 1ns/1ps
+module leaf(input d); logic d; endmodule
+module middle(inout m); electrical m; leaf a(m); endmodule
+module top; electrical e; analog V(e) <+ 5; middle u(e); endmodule
+//# top.u.m electrical_to_logic top.u.a.d

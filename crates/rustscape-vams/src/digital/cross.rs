@@ -40,8 +40,9 @@ pub(super) struct Mixed<'t> {
     pub disciplines: HashMap<Thing, DisciplineId>,
     /// Disciplines for nets of other modules.
     pub foreign: Vec<(usize, Node<'t>, DisciplineId)>,
-    /// The names of each module that its analog blocks change.
-    owned: HashMap<syntax::Place, Rc<HashSet<&'t str>>>,
+    /// The names of each module that its analog blocks change, and whether
+    /// they do so only after events, so that the value stays in between.
+    owned: HashMap<syntax::Place, Rc<HashMap<&'t str, bool>>>,
     /// The modules that the analog side has to look at.
     pub analog: BTreeSet<usize>,
     pub continuous: HashSet<usize>,
@@ -61,13 +62,16 @@ pub(super) struct Mixed<'t> {
     /// The ports for which the analog side makes no connection of its own.
     pub converted: HashSet<(String, usize)>,
     pub joins: Vec<(End, End)>,
+    /// The bits that gates have at analog nets, by the scope and the place of
+    /// the terminal.
+    pub terminals: HashMap<(usize, syntax::Place), Vec<u32>>,
     /// Whether the module being built is a converter.
     pub converting: bool,
     /// Whether the code that is written belongs to a procedure.
     procedure: bool,
     /// The analog values and events that digital code uses.
     seen: Vec<Seen<'t>>,
-    known: HashMap<(usize, syntax::Place), usize>,
+    known: HashMap<(usize, syntax::Place, bool), usize>,
     /// Hidden signals with their names.
     hidden: Vec<(String, u32, Declared, u32)>,
 }
@@ -91,6 +95,7 @@ impl<'t> Mixed<'t> {
             converters: Vec::new(),
             converted: HashSet::new(),
             joins: Vec::new(),
+            terminals: HashMap::new(),
             converting: false,
             procedure: false,
             seen: Vec::new(),
@@ -101,9 +106,16 @@ impl<'t> Mixed<'t> {
 }
 
 /// The names of a module to which its analog blocks assign, or whose events
-/// they trigger. Names that a block declares for itself do not count.
-fn changed_by_analog(module: Node<'_>) -> HashSet<&str> {
-    fn walk<'t>(node: Node<'t>, own: &mut Vec<&'t str>, found: &mut HashSet<&'t str>) {
+/// they trigger, and whether this is only done after an event. Names that a
+/// block declares for itself do not count.
+fn changed_by_analog(module: Node<'_>) -> HashMap<&str, bool> {
+    fn walk<'t>(
+        node: Node<'t>,
+        after_event: bool,
+        own: &mut Vec<&'t str>,
+        found: &mut HashMap<&'t str, bool>,
+    ) {
+        let after_event = after_event || node.kind() == Kind::AtEvent || node.has("initial");
         let before = own.len();
         if node.kind() == Kind::Block {
             let declared = node.all(Kind::VariableDeclaration).chain(node.all(Kind::Parameter));
@@ -122,17 +134,17 @@ fn changed_by_analog(module: Node<'_>) -> HashSet<&str> {
                 && !target.has(".")
                 && !own.contains(&name.text())
             {
-                found.insert(name.text());
+                *found.entry(name.text()).or_insert(true) &= after_event;
             }
         }
-        node.nodes().for_each(|child| walk(child, own, found));
+        node.nodes().for_each(|child| walk(child, after_event, own, found));
         own.truncate(before);
     }
-    let mut found = HashSet::new();
+    let mut found = HashMap::new();
     let mut waiting = vec![module];
     while let Some(node) = waiting.pop() {
         match node.kind() {
-            Kind::Analog => walk(node, &mut Vec::new(), &mut found),
+            Kind::Analog => walk(node, false, &mut Vec::new(), &mut found),
             Kind::Module
             | Kind::Generate
             | Kind::Block
@@ -245,7 +257,7 @@ impl<'t> Elaborator<'_, 't> {
         }
         let names =
             mixed.owned.entry(module.place()).or_insert_with(|| Rc::new(changed_by_analog(module)));
-        if !names.contains(name.text()) {
+        if !names.contains_key(name.text()) {
             return false;
         }
         let own = if node.has("integer") {
@@ -433,7 +445,7 @@ impl<'t> Elaborator<'_, 't> {
 
     /// The hidden signal for an analog value or event.
     fn seen(&mut self, scope: usize, node: Node<'t>, event: bool) -> Outcome<u32> {
-        let key = (scope, node.place());
+        let key = (scope, node.place(), event);
         let known = self
             .mixed
             .as_ref()
@@ -480,13 +492,30 @@ impl<'t> Elaborator<'_, 't> {
         if rest.is_empty() { String::new() } else { format!("{rest}.") }
     }
 
+    /// Whether a name stands for a variable to which analog blocks assign only
+    /// after events.
+    fn is_held(&mut self, scope: usize, node: Node<'t>) -> bool {
+        if node.kind() != Kind::Name || self.mixed.is_none() {
+            return false;
+        }
+        let Some(found) = self.quietly(|own| own.find(scope, node)) else { return false };
+        if !matches!(found.symbol, Symbol::Analog(Analog::Real | Analog::Integer)) {
+            return false;
+        }
+        let module = self.module_node(found.scope).place();
+        let name = node.leaves().rfind(|leaf| leaf.is_name()).map_or("", syntax::Leaf::text);
+        let names = self.mixed.as_ref().and_then(|mixed| mixed.owned.get(&module));
+        names.and_then(|names| names.get(name)).copied().unwrap_or(false)
+    }
+
     /// Leaves an analog value on the stack.
     pub(super) fn probe(&mut self, scope: usize, node: Node<'t>, kind: Type) -> Outcome<Type> {
+        let held = self.is_held(scope, node);
         let wrong = if self.out.constant {
             Some(("not-constant", "is not constant"))
         } else if self.in_function {
             Some(("misplaced", "cannot be read in a function"))
-        } else if !self.mixed.as_ref().is_some_and(|mixed| mixed.procedure) {
+        } else if !held && !self.mixed.as_ref().is_some_and(|mixed| mixed.procedure) {
             Some(("misplaced", "can only be read in a procedure"))
         } else {
             None
@@ -498,6 +527,11 @@ impl<'t> Elaborator<'_, 't> {
             return Err(self.error_help(node.place(), code, message, help));
         }
         let signal = self.seen(scope, node, false)?;
+        if held {
+            // Each assignment brings the value over, for all that depend on it.
+            self.seen(scope, node, true)?;
+            self.out.reads.push(Part { signal, offset: 0, width: 64 });
+        }
         self.op(Op::Load(Variable::Signal(signal)));
         self.adapt(Type::Real, kind);
         Ok(kind)
@@ -515,6 +549,7 @@ impl<'t> Elaborator<'_, 't> {
             }
             Kind::Name => {
                 matches!(self.find(scope, node)?.symbol, Symbol::Analog(Analog::Event))
+                    || self.is_held(scope, node)
             }
             _ => false,
         };
@@ -565,6 +600,7 @@ impl<'t> Elaborator<'_, 't> {
                         None => continue,
                     },
                     Symbol::Analog(_) => Known::Analog,
+                    Symbol::Routine(_) => Known::Routine,
                     _ => continue,
                 };
                 names.insert(format!("{}.{name}", scope.path), known);

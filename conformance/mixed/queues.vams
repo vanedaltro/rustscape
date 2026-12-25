@@ -1,0 +1,8 @@
+// clauses: 9.9
+// Queues for models of waiting.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; integer s; electrical e; analog V(e) <+ 1;
+  initial $q_initialize(1, 1, 10, s);
+endmodule
+//! unsupported 6

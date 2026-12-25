@@ -1,0 +1,11 @@
+// clauses: 4.2.10
+// One bit from all bits of a digital value.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical a; reg [3:0] d; initial begin d = 4'b1111; #10 d = 4'b0100; #10 d = 0; end
+  analog V(a) <+ (&d) + 2 * (|d) + 4 * (~|d);
+endmodule
+//~ a.V 5e-9 3 1e-12
+//~ a.V 15e-9 2 1e-12
+//~ a.V 25e-9 4 1e-12

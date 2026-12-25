@@ -1,0 +1,7 @@
+// clauses: 7.4.3, 7.4.5
+// Two analog disciplines on one net must be compatible.
+`include "connect.vams"
+`timescale 1ns/1ps
+module warm(inout t); thermal t; analog Pwr(t) <+ Temp(t); endmodule
+module top; electrical e; analog V(e) <+ 1; warm w(e); endmodule
+//! incompatible-disciplines 6

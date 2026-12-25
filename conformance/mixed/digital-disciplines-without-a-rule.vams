@@ -1,0 +1,9 @@
+// clauses: 7.4.2
+// Without a rule, two digital disciplines do not fit.
+`include "connect.vams"
+`timescale 1ns/1ps
+discipline fast; domain discrete; enddiscipline
+module a(output x); logic x; assign x = 1; endmodule
+module b(input x); fast x; endmodule
+module top; wire w; a u(w); b v(w); endmodule
+//! no-discipline 8

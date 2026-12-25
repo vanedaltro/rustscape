@@ -1,0 +1,13 @@
+// clauses: 9.6, 9.10
+// Each module counts in its own unit.
+`include "connect.vams"
+`timescale 1ns/1ps
+`timescale 1us/1ns
+module slow; initial #0.25 $display("%0t %.3f", $time, $realtime); endmodule
+`timescale 1ns/1ps
+module top; electrical a; analog V(a) <+ $abstime * 1e9; slow s();
+  initial begin #300.5 $display("%.3f %.3f", $realtime, V(a)); $printtimescale; end
+endmodule
+//= 0 0.250
+//= 300.500 300.500
+//= Time scale of (top) is 1ns / 1ps

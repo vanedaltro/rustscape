@@ -120,6 +120,27 @@ impl<'t> Elaborator<'_, 't> {
         Ok((self.walk(scope, &path)?, last.name.text()))
     }
 
+    /// The path of something in a scope that does not exist yet, and its name:
+    /// the scope before both must exist.
+    pub(super) fn path_below(
+        &mut self,
+        scope: usize,
+        node: Node<'t>,
+    ) -> Outcome<(String, &'t str)> {
+        let mut path = steps(node);
+        let (Some(last), Some(new)) = (path.pop(), path.pop()) else {
+            return Err(crate::report::Reported);
+        };
+        let owner =
+            if path.is_empty() { self.scopes[scope].module } else { self.walk(scope, &path)? };
+        let mut name = format!("{}.{}", self.scopes[owner].path, new.name.text());
+        for index in new.indices {
+            let index = index.expressions().next().ok_or(crate::report::Reported)?;
+            name += &format!("[{}]", self.whole(scope, index)?);
+        }
+        Ok((name, last.name.text()))
+    }
+
     /// The scope that a name stands for, as after `disable`.
     pub(super) fn scope_of(&mut self, scope: usize, node: Node<'t>) -> Outcome<usize> {
         // A task can have no scope yet.

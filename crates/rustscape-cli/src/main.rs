@@ -12,6 +12,7 @@ mod explain;
 mod files;
 mod fmt;
 mod generate;
+mod mixed;
 mod package;
 mod quantity;
 mod realtime;

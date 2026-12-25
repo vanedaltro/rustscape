@@ -1,0 +1,9 @@
+// clauses: 7.4.4.2, F.2.2
+// detailed
+// A net without a discipline is analog if it touches such a net.
+`include "connect.vams"
+`timescale 1ns/1ps
+module leaf(input d); logic d; endmodule
+module middle(input m); wire m; leaf a(m); leaf b(m); endmodule
+module top; electrical e; analog V(e) <+ 5; middle u(e); endmodule
+//# top.u.m electrical_to_logic top.u.a.d top.u.b.d

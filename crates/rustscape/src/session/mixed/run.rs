@@ -301,6 +301,21 @@ impl MixedSimulation {
     /// Fails if the time is in the past, one of the parts cannot go on, or they
     /// keep changing each other at the same time.
     pub fn advance_to(&mut self, time: f64) -> Outcome<Progress> {
+        loop {
+            if let Some(progress) = self.advance_once(time)? {
+                return Ok(progress);
+            }
+        }
+    }
+
+    /// Makes a single step towards a time in seconds, and returns how the
+    /// advance has ended, or nothing if more steps are needed. Between two
+    /// steps, a program can take what was written and recorded.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`advance_to`](Self::advance_to).
+    pub fn advance_once(&mut self, time: f64) -> Outcome<Option<Progress>> {
         if !time.is_finite() || time < self.time() {
             let text = format!("cannot advance from {} s to {time} s", self.time());
             return Err(Diagnostic::error("invalid-request", text).into());
@@ -312,22 +327,20 @@ impl MixedSimulation {
                 .into());
         }
         self.start()?;
-        loop {
-            if self.finished {
-                return Ok(Progress::Finished);
-            }
-            if let Some(progress) = self.settle()? {
-                return Ok(progress);
-            }
-            let present = self.time();
-            if present >= time {
-                return Ok(Progress::Reached);
-            }
-            if self.analog.canceller().take() {
-                return Ok(Progress::Cancelled);
-            }
-            self.lead(time)?;
+        if self.finished {
+            return Ok(Some(Progress::Finished));
         }
+        if let Some(progress) = self.settle()? {
+            return Ok(Some(progress));
+        }
+        if self.time() >= time {
+            return Ok(Some(Progress::Reached));
+        }
+        if self.analog.canceller().take() {
+            return Ok(Some(Progress::Cancelled));
+        }
+        self.lead(time)?;
+        Ok(None)
     }
 
     /// Advances to the `stop` time of the options.

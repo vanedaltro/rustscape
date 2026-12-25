@@ -1,0 +1,11 @@
+// clauses: 7.3.3, 7.3.6.3
+// Digital code reads potentials, flows and variables of its own time.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical a, gnd; ground gnd; branch (a) s; branch (a) r; real twice;
+  analog begin V(s) <+ 1e7 * $abstime; I(r) <+ V(r) / 100; twice = 2 * V(a); end
+  initial begin #100 $display("%.6f %.6f %.6f", V(a), twice, I(s)); #50 $display("%.6f", V(a, gnd)); end
+endmodule
+//= 1.000000 2.000000 -0.010000
+//= 1.500000

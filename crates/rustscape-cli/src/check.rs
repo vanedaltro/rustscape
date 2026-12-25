@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use rustscape::session::{CompileOptions, Project, readable};
+use rustscape::session::{CompileOptions, MixedOptions, Project, readable};
 use rustscape::{Diagnostic, Origin};
 use serde_json::json;
 
@@ -208,6 +208,12 @@ fn is_foreign(message: &Diagnostic, own: &BTreeSet<String>) -> bool {
 fn whole(project: &Project, name: &str) -> Vec<Diagnostic> {
     if project.is_digital() {
         return match project.digital(Some(name), &[]) {
+            Ok(model) => model.warnings().to_vec(),
+            Err(error) => error.messages().to_vec(),
+        };
+    }
+    if project.is_mixed() {
+        return match project.mixed(Some(name), &[], &MixedOptions::default()) {
             Ok(model) => model.warnings().to_vec(),
             Err(error) => error.messages().to_vec(),
         };
