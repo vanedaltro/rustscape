@@ -454,7 +454,7 @@ impl MixedSimulation {
             self.analog.run.restore(&analog).map_err(|errors| self.explain(errors))?;
             self.give(true)?;
             self.analog.run.start(&begin).map_err(|errors| self.analog.explain(errors))?;
-            let found = self.levels_at_start()?;
+            let found = self.levels_at_start();
             self.sample();
             if self.memory.sampled == samples && found == levels {
                 self.memory.crossed.clear();
@@ -494,7 +494,7 @@ impl MixedSimulation {
     }
 
     /// The levels of analog values, before any crossing.
-    fn levels_at_start(&mut self) -> Outcome<Vec<(Taker, bool)>> {
+    fn levels_at_start(&mut self) -> Vec<(Taker, bool)> {
         let mut result = Vec::new();
         for own in &self.model.coupling.thresholds {
             let value = self.analog.run.value(&own.variable).unwrap_or(0.0);
@@ -510,7 +510,7 @@ impl MixedSimulation {
             let level = self.engine.as_ref().and_then(|engine| engine.value(wire.item));
             self.memory.pins[wire.pin] = level.is_some_and(|value| is_one(&value));
         }
-        Ok(result)
+        result
     }
 
     // --- What goes from one to the other
@@ -781,10 +781,9 @@ impl MixedSimulation {
             let result = engine_now.step();
             let status = result.map_err(|error| self.explain(error))?;
             self.show(tick);
-            if status == Status::Reached || status == Status::Idle {
-                if !self.is_changed() {
-                    continue;
-                }
+            let goes_on = matches!(status, Status::Reached | Status::Idle);
+            if goes_on && !self.is_changed() {
+                continue;
             }
             // The step has gone too far.
             self.analog.run.restore(&state).map_err(|errors| self.analog.explain(errors))?;

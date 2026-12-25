@@ -324,12 +324,12 @@ impl<'t> Unit<'_, 't> {
             };
             let saved = self.is_shared().then(|| self.session.saved());
             match self.given_expression(name, value) {
-                // The parameter takes the value that the digital side has.
-                Err(Reported) if saved.is_some() => {
-                    saved.into_iter().for_each(|saved| self.session.restore(saved));
-                }
                 Ok(given) => result.push(Given { place: connection.place(), ..given }),
-                Err(Reported) => complete = Err(Reported),
+                Err(Reported) => match saved {
+                    // The parameter takes the value that the digital side has.
+                    Some(saved) => self.session.restore(saved),
+                    None => complete = Err(Reported),
+                },
             }
         }
         complete.map(|()| result)

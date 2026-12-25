@@ -185,7 +185,7 @@ fn follow(
     waves: &mut Waves,
 ) -> Outcome<Result<(), rustscape::session::Error>> {
     let ended = loop {
-        let step = run.advance_once(stop);
+        let progress = run.advance_once(stop);
         for message in run.take_messages() {
             complain(message.text.strip_suffix('\n').unwrap_or(&message.text));
         }
@@ -193,7 +193,7 @@ fn follow(
         if let Some(engine) = run.digital() {
             waves.follow(engine, &moments)?;
         }
-        match step {
+        match progress {
             Ok(None) => {}
             Ok(Some(_)) => break Ok(()),
             Err(error) => break Err(error),

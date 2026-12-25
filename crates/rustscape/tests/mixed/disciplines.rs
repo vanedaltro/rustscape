@@ -75,7 +75,7 @@ fn ports_share_a_converter_or_have_their_own() {
 #[test]
 fn the_load_of_each_converter_counts() {
     // Behind 1 kilohm, two converters of 1 kilohm each leave a third.
-    let text = sharing("split").replace("electrical_to_logic", "electrical_to_logic").replace(
+    let text = sharing("split").replace(
         "connect electrical_to_logic split;",
         "connect electrical_to_logic split #(.rin(1k));",
     );
@@ -120,7 +120,7 @@ fn a_rule_can_resolve_two_digital_disciplines() {
         module a(output x); logic x; assign x = 1; endmodule
         module b(input x); fast x; endmodule
         module top; wire w; a u(w); b v(w); endmodule";
-    assert!(build(text).converters().is_empty());
+    assert_eq!(build(text).converters(), []);
 }
 
 #[test]

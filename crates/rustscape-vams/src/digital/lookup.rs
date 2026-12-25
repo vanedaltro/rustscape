@@ -1,5 +1,7 @@
 //! Finding what names mean.
 
+use std::fmt::Write as _;
+
 use rustscape_digital::ScopeKind;
 
 use super::{Elaborator, Symbol};
@@ -136,7 +138,8 @@ impl<'t> Elaborator<'_, 't> {
         let mut name = format!("{}.{}", self.scopes[owner].path, new.name.text());
         for index in new.indices {
             let index = index.expressions().next().ok_or(crate::report::Reported)?;
-            name += &format!("[{}]", self.whole(scope, index)?);
+            let index = self.whole(scope, index)?;
+            let _ = write!(name, "[{index}]");
         }
         Ok((name, last.name.text()))
     }

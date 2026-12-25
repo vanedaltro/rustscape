@@ -323,7 +323,7 @@ In development now:
 
 [Digital Verilog](docs/language/verilog.md) runs too, with waveforms as VCD and FST. [Editors](docs/editors.md) can show mistakes while you type, complete names and rename them; an extension for Visual Studio Code is in this repository.
 
-Later come models that mix both parts of Verilog-AMS. The [roadmap](ROADMAP.md) has the order and what each release must show.
+[Both parts of Verilog-AMS](docs/language/mixed-signal.md) run together, with converters between analog and digital nets, and digital Verilog can control a model in Scape. The [roadmap](ROADMAP.md) has the order and what each release must show.
 
 ## Documentation
 

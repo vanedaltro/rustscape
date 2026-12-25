@@ -381,6 +381,10 @@ impl Program {
 
 /// Finds mistakes in all modules of a program with both parts.
 pub(crate) fn check(session: &Session<'_>) {
+    if session.library.modules.iter().all(|module| module.has("connectmodule")) {
+        // A file with converters for other programs.
+        return;
+    }
     let all = session.tree.root().all(Kind::ConnectRules);
     let name = all.last().and_then(Node::name).map(|name| name.text().to_owned());
     // Without a choice, any of them finds the same mistakes elsewhere.

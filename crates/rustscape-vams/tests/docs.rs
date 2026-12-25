@@ -31,7 +31,11 @@ fn sources(directory: &Path, text: &mut String) {
 
 #[test]
 fn examples_are_right() {
-    for (name, file) in [("verilog-a.md", "example.va"), ("verilog.md", "example.v")] {
+    for (name, file) in [
+        ("verilog-a.md", "example.va"),
+        ("verilog.md", "example.v"),
+        ("mixed-signal.md", "example.vams"),
+    ] {
         let page = page(name);
         let blocks = page.split("```verilog\n").skip(1);
         let blocks: Vec<&str> = blocks.map(|rest| rest.split("```").next().unwrap()).collect();

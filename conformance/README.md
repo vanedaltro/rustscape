@@ -170,3 +170,15 @@ module t; reg a = 0; initial begin a <= #5 1; #6 $display("%b", a); end endmodul
 | `//! code line` | The error that the program gives; for `unsupported`, it must name one of the clauses |
 
 Work the expected values out by hand from the rules. `verilog.toml` lists the clauses, and `just coverage` writes the table in `docs/language/verilog.md`.
+
+## Mixed signals
+
+Each program in `mixed/` is a case for both engines together. The clauses are those of the Verilog-AMS manual, which `verilog-ams.toml` lists. The table is in `docs/language/mixed-signal.md`. Besides `// clauses:`, `// own rule:`, `//=` and `//! code line` as above, comments can say:
+
+| Comment | Says |
+|---|---|
+| `//~ variable time value tolerance` | A value of an analog variable, such as `//~ x.V 1e-7 2.5 1e-6` |
+| `//# net module nets` | A converter: the upper net, the `connectmodule` and the lower nets. If there is one such line, all converters need one |
+| `//? text` | A part of the message with which the run fails |
+| `// stop: seconds` | The end of the run, instead of 1 us |
+| `// detailed` | Disciplines are resolved in the detailed way |

@@ -236,7 +236,7 @@ impl<'t> Unit<'_, 't> {
             match child {
                 Element::Leaf(leaf) => operator = Some(leaf),
                 Element::Node(next) if next.kind().is_expression() => {
-                    let first = std::mem::replace(&mut before, None);
+                    let first = before.take();
                     if result.is_none() {
                         before = Some(next);
                         if mixed && node.leaves().next().is_some_and(is_identity) {

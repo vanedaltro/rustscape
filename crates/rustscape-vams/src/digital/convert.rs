@@ -129,7 +129,7 @@ impl<'t> Elaborator<'_, 't> {
             let message = format!("there is no `connectmodule {}`", name.text());
             return Err(self.error(name.place(), "unknown-module", message));
         };
-        let ports = module.child(Kind::Ports).map(port_list).unwrap_or_default();
+        let ports = module.child(Kind::Ports).map_or_default(port_list);
         let names: Vec<&'t str> = ports
             .iter()
             .filter_map(|port| match port.inner {
@@ -347,16 +347,15 @@ impl<'t> Elaborator<'_, 't> {
                 return Err(self.error(outer.place(), "invalid-target", message));
             }
         };
-        let inner = match inner {
-            Some(inner) => inner.clone(),
-            None => {
-                let real = matches!(inside, Side::Thing(_, Thing::Variable(own))
-                    if self.variables[*own].shape.is_real());
-                let to = self.hidden_net(joint.inner, name, if real { 1 } else { width }, real);
-                self.copy_discipline(*inside, &to);
-                links.push(Link { from: *inside, to: to.clone(), slice: None });
-                to
-            }
+        let inner = if let Some(inner) = inner {
+            inner.clone()
+        } else {
+            let real = matches!(inside, Side::Thing(_, Thing::Variable(own))
+                if self.variables[*own].shape.is_real());
+            let to = self.hidden_net(joint.inner, name, if real { 1 } else { width }, real);
+            self.copy_discipline(*inside, &to);
+            links.push(Link { from: *inside, to: to.clone(), slice: None });
+            to
         };
         if nets.len() != inner.len() {
             let message = format!(

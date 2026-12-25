@@ -522,9 +522,9 @@ impl<'t> Elaborator<'_, 't> {
         };
         if let Some((code, wrong)) = wrong {
             let message = format!("the analog value `{}` {wrong}", node.text());
-            let help = "it changes all the time; read it after an event, such as \
+            let advice = "it changes all the time; read it after an event, such as \
                 `always @(posedge clock)` or `always @(cross(V(a) - 1))`";
-            return Err(self.error_help(node.place(), code, message, help));
+            return Err(self.error_help(node.place(), code, message, advice));
         }
         let signal = self.seen(scope, node, false)?;
         if held {
@@ -607,7 +607,7 @@ impl<'t> Elaborator<'_, 't> {
             }
         }
         let mut analog = HashSet::new();
-        let modules = self.mixed.as_ref().map(|mixed| mixed.analog.clone()).unwrap_or_default();
+        let modules = self.mixed.as_ref().map_or_default(|mixed| mixed.analog.clone());
         for module in modules {
             let mut present = Some(module);
             while let Some(scope) = present {

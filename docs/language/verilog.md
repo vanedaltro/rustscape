@@ -1,6 +1,6 @@
 # Digital Verilog
 
-rustscape runs programs in digital Verilog, IEEE Std 1364-2005, with an event engine of its own. This page says what is supported and which choices rustscape makes where the standard leaves them open. It assumes that you know the language. The analog part has [its own page](verilog-a.md); models that mix both come in a later release.
+rustscape runs programs in digital Verilog, IEEE Std 1364-2005, with an event engine of its own. This page says what is supported and which choices rustscape makes where the standard leaves them open. It assumes that you know the language. The analog part has [its own page](verilog-a.md); programs [with both](mixed-signal.md) end in `.vams`.
 
 ```verilog
 `timescale 1ns/1ps
@@ -86,11 +86,15 @@ Time is a whole number of ticks. A tick is the finest precision of all modules, 
 | `advance`, `step` | Everything up to a time, or everything at the time of the next event |
 | `find`, `value`, `element` | The present value of a net or variable by its path |
 | `set` | A value from outside: a variable gets it, and a net gets one more driver with it |
+| `prepare` | Gives variables the values of their declarations. Before that, `set` has no lasting effect on them |
+| `approach` | Moves the time forward without doing what is due then, so that `set` comes first |
 | `snapshot`, `restore` | Copy the complete state, with all events that wait, and go back to it |
 | `record`, `take_moments` | The changes of chosen nets and variables with their times |
 | `take_messages` | What the program has displayed |
 
-This is also what the coupling to analog models will use. The analog solver leads: it proposes a step up to a time, but not beyond `next_time`; the engine takes a snapshot, gets the values that cross to it with `set`, and advances. If something changes on the way that the analog side sees, `restore` goes back, and the step ends at that tick instead.
+A net can also carry a real number, `SignalKind::RealNet`, with a rule for several drivers.
+
+This is also what the [coupling to analog models](mixed-signal.md#time-and-synchronisation) uses. It stands in the facade, above both engines.
 
 ## Coverage by clause
 

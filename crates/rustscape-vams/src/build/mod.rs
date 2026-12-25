@@ -664,7 +664,7 @@ impl<'a> Lowering<'a> {
     }
 
     /// The value of the digital part that an analog block reads.
-    fn digital_value(&mut self, index: u32, plane: crate::Plane, place: Place) -> Num {
+    fn digital_value(&mut self, index: u32, wanted: crate::Plane, place: Place) -> Num {
         use crate::Plane;
         let own = &self.module().digital[index as usize];
         let one = |lowering: &mut Self, plane: Plane| {
@@ -689,8 +689,8 @@ impl<'a> Lowering<'a> {
             }
             Num::Id(id)
         };
-        if plane != Plane::Known || own.real {
-            return one(self, plane);
+        if wanted != Plane::Known || own.real {
+            return one(self, wanted);
         }
         let value = one(self, Plane::Known);
         for (plane, letter) in [(Plane::Unknown, 'x'), (Plane::Off, 'z')] {

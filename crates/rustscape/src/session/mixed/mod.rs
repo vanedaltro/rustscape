@@ -238,7 +238,7 @@ impl Project {
         }
         let digital = verilog::DigitalDesign { program: design.program, warnings: Vec::new() };
         let digital = DigitalModel::from_parts(digital, Arc::clone(program), self.directories());
-        let source = self.source_of(program, overrides);
+        let source = Self::source_of(program, overrides);
         let made = assemble(
             design.model,
             Arc::new(source),

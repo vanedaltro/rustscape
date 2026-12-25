@@ -203,11 +203,7 @@ impl Project {
     }
 
     /// Where the analog part of such a program comes from.
-    pub(super) fn source_of(
-        &self,
-        program: &Arc<verilog::Program>,
-        overrides: &[(&str, &str)],
-    ) -> Source {
+    pub(super) fn source_of(program: &Arc<verilog::Program>, overrides: &[(&str, &str)]) -> Source {
         let given = overrides.iter().map(|(name, value)| ((*name).into(), (*value).into()));
         let text = Text::Verilog(Arc::clone(program));
         Source { text, given: given.collect(), start: Start::Steady }

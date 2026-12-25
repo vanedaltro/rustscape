@@ -5,6 +5,7 @@
 //! that say which of its bits are `x` and which are `z`. Only `===`, `!==`
 //! and `case` look at them; everywhere else, such a bit ends the simulation.
 
+use std::fmt::Write as _;
 use std::rc::Rc;
 
 use rustscape_digital::{Bit, Bits, Declared, Item};
@@ -89,7 +90,8 @@ impl<'t> Unit<'_, 't> {
             for part in first {
                 joined += part.name.text();
                 for index in &part.indices {
-                    joined += &format!("[{}]", self.single_index(*index)?);
+                    let index = self.single_index(*index)?;
+                    let _ = write!(joined, "[{index}]");
                 }
                 joined.push('.');
             }
@@ -592,7 +594,6 @@ impl<'t> Unit<'_, 't> {
     pub fn digital_event(&mut self, node: Node<'t>) -> Outcome<Option<Event>> {
         let Some(info) = self.mixed() else { return Ok(None) };
         let digital = match node.kind() {
-            Kind::EdgeEvent => true,
             Kind::StepEvent => false,
             Kind::Name => {
                 let (root, parts) = segments(node);
@@ -776,12 +777,16 @@ fn count_assignments(list: &mut Vec<Statement>, variable: VariableId, count: &St
                 false
             }
             S::If(arms, otherwise) => {
-                arms.iter_mut().for_each(|(_, body)| inner(body));
+                for (_, body) in arms {
+                    inner(body);
+                }
                 inner(otherwise);
                 false
             }
             S::Case(_, arms, otherwise) => {
-                arms.iter_mut().for_each(|(_, body)| inner(body));
+                for (_, body) in arms {
+                    inner(body);
+                }
                 inner(otherwise);
                 false
             }

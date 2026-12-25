@@ -62,7 +62,7 @@ impl<'t> Elaborator<'_, 't> {
             if sorts.contains_key(&net) {
                 continue;
             }
-            if let Some(sort) = self.from_below(&below[&net], &sorts, detailed) {
+            if let Some(sort) = self.sort_below(&below[&net], &sorts, detailed) {
                 sorts.insert(net, sort);
             }
         }
@@ -203,7 +203,9 @@ impl<'t> Elaborator<'_, 't> {
                 }
                 Work::First(..) => continue,
             };
-            nodes.into_iter().for_each(|node| self.used_in(scope, node, &mut found));
+            for node in nodes {
+                self.used_in(scope, node, &mut found);
+            }
         }
         for scope in 0..self.scopes.len() {
             if matches!(self.scopes[scope].kind, ScopeKind::Task | ScopeKind::Function) {
@@ -281,7 +283,7 @@ impl<'t> Elaborator<'_, 't> {
     }
 
     /// The sort of a net from the ports below it.
-    fn from_below(&self, edges: &[&Edge], sorts: &Sorts, detailed: bool) -> Option<Sort> {
+    fn sort_below(&self, edges: &[&Edge], sorts: &Sorts, detailed: bool) -> Option<Sort> {
         let mut digital: BTreeSet<Option<DisciplineId>> = BTreeSet::new();
         for edge in edges {
             let sort = match edge.inner {

@@ -200,6 +200,9 @@ impl<'t> Session<'t> {
     }
 
     pub fn duplicate(&self, place: Place, name: &str, first: Place) -> Reported {
+        // Some declarations are looked at before those above them.
+        let (place, first) =
+            if place.first < first.first { (first, place) } else { (place, first) };
         let error = Diagnostic::error("duplicate-name", format!("`{name}` is declared twice"));
         let error = self.at(error, place, "declared again here");
         self.push(self.at(error, first, "first declared here"))

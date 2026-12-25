@@ -30,7 +30,7 @@ fn reference(stop: f64) -> Vec<f64> {
         let between = (v[0] - v[1]) / 2e3;
         [(-(v[0] - level) / 1e3 - between) / 100e-12, (between - 1e-4 * v[1] * v[1]) / 50e-12]
     };
-    let step = |v: [f64; 2], level: f64, h: f64| {
+    let moved = |v: [f64; 2], level: f64, h: f64| {
         let add = |s: [f64; 2], h: f64| [v[0] + h * s[0], v[1] + h * s[1]];
         let one = slope(v, level);
         let two = slope(add(one, h / 2.0), level);
@@ -51,12 +51,12 @@ fn reference(stop: f64) -> Vec<f64> {
         }
         let last = v[1];
         if let Some((when, next)) = change.filter(|(when, _)| *when < begin + h) {
-            v = step(v, level, when - begin);
+            v = moved(v, level, when - begin);
             level = next;
-            v = step(v, level, begin + h - when);
+            v = moved(v, level, begin + h - when);
             change = None;
         } else {
-            v = step(v, level, h);
+            v = moved(v, level, h);
         }
         for (limit, up, delay, next) in [(1.8, true, 3.25e-9, 0.0), (0.6, false, 7.5e-9, 5.0)] {
             let crossed =

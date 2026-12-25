@@ -43,9 +43,8 @@ impl<'t> Elaborator<'_, 't> {
         self.joined[other as usize] = first;
         self.kinds[first as usize] = kind;
         let real = match (self.reals.get(&first), self.reals.get(&other)) {
-            (Some(Resolution::Single), Some(own)) => Some(*own),
-            (Some(own), _) => Some(*own),
-            (None, own) => own.copied(),
+            (None | Some(Resolution::Single), Some(own)) | (Some(own), _) => Some(*own),
+            (None, None) => None,
         };
         if let Some(real) = real {
             self.reals.insert(first, real);
