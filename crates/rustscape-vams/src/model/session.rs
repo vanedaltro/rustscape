@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use rustscape_ir::Diagnostic;
 
+use super::circuit::{Parts, Uses};
 use super::module::ParameterId;
 use super::nature::Natures;
 use super::structure::StaticModule;
@@ -30,6 +31,10 @@ pub(crate) struct Session<'t> {
     /// What `$simparam` gives, by name.
     pub simulator: &'t BTreeMap<String, f64>,
     pub library: Library<'t>,
+    /// What the program uses of circuit simulators.
+    pub parts: &'t Parts,
+    /// The module for each place that names a primitive of these.
+    pub uses: OnceCell<Uses>,
     natures: OnceCell<Natures>,
     reports: RefCell<Reports>,
     /// Modules outside the design whose parameters are used, by their place.
@@ -67,6 +72,8 @@ pub(crate) struct Library<'t> {
     /// Paramsets with the same name are alternatives.
     pub paramsets: HashMap<&'t str, Vec<Node<'t>>>,
     pub primitives: HashMap<&'t str, Node<'t>>,
+    /// The modules for parts of circuit simulators.
+    pub parts: HashMap<&'t str, Node<'t>>,
 }
 
 impl<'t> Session<'t> {
@@ -75,12 +82,15 @@ impl<'t> Session<'t> {
         tree: &'t SyntaxTree,
         settings: &'t [(usize, Settings)],
         simulator: &'t BTreeMap<String, f64>,
+        parts: &'t Parts,
     ) -> Self {
         let mut session = Self {
             tree,
             settings,
             simulator,
             library: Library::default(),
+            parts,
+            uses: OnceCell::new(),
             natures: OnceCell::new(),
             reports: RefCell::default(),
             statics: RefCell::default(),
@@ -103,6 +113,10 @@ impl<'t> Session<'t> {
         for node in self.tree.root().nodes() {
             let Some(name) = node.name() else { continue };
             let text = name.text();
+            if self.parts.has(self.tree, node) {
+                self.library.parts.insert(text, node);
+                continue;
+            }
             let first = used.get(text).copied();
             match node.kind() {
                 Kind::Paramset => {

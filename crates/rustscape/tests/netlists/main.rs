@@ -9,6 +9,7 @@ mod mistakes;
 mod parts;
 mod semiconductors;
 mod subcircuits;
+mod verilog;
 
 use std::path::PathBuf;
 

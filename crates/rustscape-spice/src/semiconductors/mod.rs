@@ -71,6 +71,19 @@ const AREA: Parameter = positive(&["area"], "1", 1.0);
 /// in a netlist has a blank.
 pub(crate) const LEAST: &str = "junction gmin";
 
+/// The names of the parameters that the cards of a type may have, with all of
+/// their other names, and `level` and `tnom`.
+pub(crate) fn card_names(kind: &str) -> impl Iterator<Item = &'static str> {
+    let tables: &[&'static [Parameter]] = match kind {
+        "d" => &[&diode::PARAMETERS, &diode::NOISE],
+        "npn" | "pnp" => &[&bipolar::PARAMETERS],
+        "njf" | "pjf" => &[&jfet::PARAMETERS],
+        _ => &[&mosfet::COMMON, &mosfet::FIRST, &mosfet::SECOND, &mosfet::THIRD],
+    };
+    let names = tables.iter().copied().flatten().flat_map(|own| own.names).copied();
+    names.chain(SILENT)
+}
+
 /// A device while its definition is made.
 struct Device<'d, 'r, 'a> {
     reader: &'d mut Reader<'r, 'a>,
@@ -128,7 +141,7 @@ impl<'d, 'r, 'a> Device<'d, 'r, 'a> {
         allowed.extend(known);
         options.only(&allowed, element)?;
         let at = element.origin();
-        let sheet = Sheet::new(reader.maker.begin(kind), &at);
+        let sheet = Sheet::new(&reader.maker, kind, &at);
         let (sets, trees, nodes) = (Vec::new(), BTreeMap::new(), Vec::new());
         let starts = Vec::new();
         let mut device = Self { reader, sheet, card, options, at, sets, trees, nodes, starts };

@@ -300,6 +300,11 @@ impl<'a> Lowering<'a> {
             }
             for (node, index) in &part.nodes {
                 let port = Port { child: Some(child), node: *node };
+                #[expect(clippy::float_cmp, reason = "one is exact")]
+                if part.devices != 1.0 {
+                    self.several(port, *index, part.devices, instance.place)?;
+                    continue;
+                }
                 if self.design.nodes[*index].ground {
                     self.c.connect_reference(port);
                 } else if let Some(own) = self.wires[*index].node {
@@ -307,6 +312,53 @@ impl<'a> Lowering<'a> {
                     self.built(instance.place, made)?;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// Connects one part that stands for several equal ones: the net has the
+    /// flows of all of them, and the potential of each.
+    fn several(&mut self, port: Port, index: usize, devices: f64, place: Place) -> Outcome {
+        let Some(kind) = self.wires[index].kind.clone() else { return Ok(()) };
+        let name = self.fresh("node");
+        let made = self.c.node(&name, kind.domain);
+        let own = self.built(place, made)?;
+        let made = self.c.connect(own, port);
+        self.built(place, made)?;
+        let outer = self.wires[index].node;
+        let across = |own: &mut Self, node| {
+            let made = own.c.across(node, &kind.potential);
+            own.built(place, made)
+        };
+        let inner = across(self, own)?;
+        let potential = match outer.filter(|_| !self.design.nodes[index].ground) {
+            Some(node) => across(self, node)?,
+            None => self.with_unit(Num::Known(0.0), &kind.potential_unit),
+        };
+        // One flow leaves the net, and a part of it goes on to the device.
+        let mut flows = Vec::new();
+        for _ in 0..2 {
+            let name = self.fresh("flow");
+            let made = self.c.variable(&name, &kind.flow_unit);
+            flows.push(self.built(place, made)?);
+        }
+        let (one, all) = (&flows[0], &flows[1]);
+        let id = self.kept(one);
+        let sum = self.multiply(Num::Id(id), Num::Known(devices));
+        let sum = self.with_unit(sum, &kind.flow_unit);
+        for (a, b) in [(&inner, &potential), (all, &sum)] {
+            let made = self.c.equation(a, b);
+            self.built(place, made)?;
+        }
+        let made = self.c.flow_end(own, &kind.flow);
+        let end = self.built(place, made)?;
+        let made = self.c.flow(one, None, Some(end));
+        self.built(place, made)?;
+        if let Some(node) = outer {
+            let made = self.c.flow_end(node, &kind.flow);
+            let end = self.built(place, made)?;
+            let made = self.c.flow(all, Some(end), None);
+            self.built(place, made)?;
         }
         Ok(())
     }
@@ -422,6 +474,13 @@ impl<'a> Lowering<'a> {
             let place = wire.place.unwrap_or(Place { first: 0, last: 0 });
             self.locate(place);
             self.c.connect_reference(node);
+            // A pin that a device can do without.
+            let open = |part: &super::foreign::OuterPart| {
+                self.design.instances[part.instance].nodes.contains(&index)
+            };
+            if self.outside.parts.iter().any(open) {
+                continue;
+            }
             let name = &self.design.nodes[index].name;
             let message = format!("nothing decides the potential of `{name}`, so it is zero");
             let help = "connect the net, or contribute to a branch that ends there";

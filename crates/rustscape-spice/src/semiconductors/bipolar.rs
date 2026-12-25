@@ -14,7 +14,7 @@ use crate::deck::{Element, Parsed};
 use crate::elements::{Plan, Reader};
 use crate::expression::formula;
 
-const PARAMETERS: [Parameter; 51] = [
+pub(super) const PARAMETERS: [Parameter; 51] = [
     positive(&["is"], "A", 1e-16),
     positive(&["bf"], "1", 100.0),
     positive(&["nf"], "1", 1.0),

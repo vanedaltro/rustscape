@@ -1,0 +1,31 @@
+// Speed of a drive, held by a PI controller with an operational amplifier that
+// is a subcircuit of a netlist.
+`include "disciplines.vams"
+
+// A motor with a tachometer, seen from its terminals.
+module drive(p, n, speed);
+    inout p, n, speed;
+    electrical p, n, speed;
+    parameter real r = 500, l = 20m, k = 0.5, j = 2u, b = 2e-5, tacho = 0.2;
+    // The angular velocity, as a quantity of the shaft.
+    electrical w;
+    analog begin
+        V(p, n) <+ r*I(p, n) + ddt(l*I(p, n)) + k*V(w);
+        I(w) <+ ddt(j*V(w)) + b*V(w) - k*I(p, n);
+        V(speed, n) <+ tacho*V(w);
+    end
+endmodule
+
+module speed;
+    electrical vcc, vee, gnd, want, back, inn, mid, out;
+    ground gnd;
+    vsine #(.dc(12)) supply(vcc, gnd);
+    vsine #(.dc(12)) below(gnd, vee);
+    vpulse #(.val1(2), .td(60m), .rise(10u), .fall(10u), .width(1), .period(2))
+        wanted(want, gnd);
+    bipolar #(.gain(1e5)) amp(.inp(want), .inn(inn), .vcc(vcc), .vee(vee), .out(out));
+    resistor #(.r(10k)) in(back, inn);
+    resistor #(.r(33k)) feedback(inn, mid);
+    capacitor #(.c(47n)) memory(mid, out);
+    drive motor(out, gnd, back);
+endmodule

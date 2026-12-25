@@ -196,6 +196,56 @@ end
 
 In Rust, `Netlist::interfaces` and `Netlist::subcircuit` of `rustscape::spice` do the same for components that are built with `ComponentBuilder`.
 
+## Parts in Verilog
+
+Modules in [Verilog-A](language/verilog-a.md) and the analog side of programs in [Verilog-AMS](language/mixed-signal.md) can use primitives, models and subcircuits as Annex E of the manual describes:
+
+```verilog
+`include "disciplines.vams"
+module follower;
+    electrical vcc, vee, in, out, gnd; ground gnd;
+    vsine #(.dc(12)) v1(vcc, gnd), v2(gnd, vee);
+    vsine #(.offset(1), .ampl(0.5), .freq(1k)) v3(in, gnd);
+    bipolar #(.gain(1e5)) amp(.inp(in), .inn(out), .vcc(vcc), .vee(vee), .out(out));
+    resistor #(.r(10k)) load(out, gnd);
+endmodule
+```
+
+Here `bipolar` is a subcircuit of a netlist that belongs to the project: name the file with `--library amps.cir` on the command line, or with `Project::add_library`. Netlists in a directory are not searched, since their names count for all modules. In a project with files in Scape, a module can also use the name of the subcircuit there, such as `\parts.amps.bipolar `.
+
+| Part | Ports in their order | Parameters in their order |
+|---|---|---|
+| `resistor` | `p`, `n` | `r`, `tc1`, `tc2` |
+| `capacitor` | `p`, `n` | `c`, `ic` |
+| `inductor` | `p`, `n` | `l`, `ic` |
+| `vexp`, `iexp` | `p`, `n` | `dc`, `mag`, `phase`, `val0`, `val1`, `td0`, `tau0`, `td1`, `tau1` |
+| `vpulse`, `ipulse` | `p`, `n` | `dc`, `mag`, `phase`, `val0`, `val1`, `td`, `rise`, `fall`, `width`, `period` |
+| `vpwl`, `ipwl` | `p`, `n` | `dc`, `mag`, `phase`, `wave`: pairs of time and value, as in `'{0,0, 1m,5}` |
+| `vsine`, `isine` | `p`, `n` | `dc`, `mag`, `phase`, `offset`, `ampl`, `freq`, `td`, `damp`, `sinephase`, `ammodindex`, `ammodfreq`, `ammodphase`, `fmmodindex`, `fmmodfreq` |
+| `tline` | `t1`, `b1`, `t2`, `b2` | `z0`, `td`, `f`, `nl` |
+| `vccs` | `sink`, `src`, `ps`, `ns` | `gm` |
+| `vcvs` | `p`, `n`, `ps`, `ns` | `gain` |
+| `diode` | `a`, `c` | `area`, then those of a model card by name |
+| `bjt` | `c`, `b`, `e`, `s` | `area`, `type`, then those of a model card by name |
+| `mosfet` | `d`, `g`, `s`, `b` | `w`, `l`, `ad`, `as`, `pd`, `ps`, `nrd`, `nrs`, `type`, then those of a model card by name |
+| `jfet` | `d`, `g`, `s` | `area`, `type`, then those of a model card by name |
+| A `.model` of a diode or transistor outside of subcircuits | As above | As above without `type` and the card |
+| A `.model` of the types `r`, `c`, `l` | `p`, `n` | `r`, `c` or `l`; `l` and `w` for the first two |
+| A `.model` of the type `sw` | `p`, `n`, `ps`, `ns` | |
+| A `.subckt` outside of others | Its pins, with the names that Scape sees, such as `n1` for `1` | Those of the subcircuit |
+
+- A module, paramset or digital primitive of the program with exactly the same name comes first. If it hides a part of a netlist, there is a warning. Otherwise upper and lower case are the same, also for ports and parameters of netlists.
+- Primitives also work at nets of other disciplines, such as a `resistor` as a damper. The attribute `port_discipline` at the instance or at a connection decides, then the discipline of the net or of other instances at it, then `electrical`. Instances in one statement need the same disciplines. In a paramset, and for everything of a netlist, the discipline is `electrical`.
+- Sources have the value `dc` in all analyses but a run in time. Without `dc`, the first value of the waveform counts. `mag` and `phase` are for small signals. All phases are in degrees.
+- A sine is that of SPICE: `offset + ampl*sin(...)*exp(-damp*(t - td))`, and before `td` its first value. The table in the manual has a cosine and a linear damping. The modulation is that of the table. `vexp` begins with `val0`, where the table has `dc`.
+- A pulse without `width` stays, and one without `period` comes once. Edges of no duration are jumps.
+- `ic` holds the voltage or current while the operating point of a run in time is searched.
+- `type` is 1 for `npn`, `nmos` and `njf`, and -1 for the other kind.
+- The substrate `s` of a transistor can be left open and is then at node 0.
+- `$mfactor` counts equal devices in parallel, also for a whole subcircuit.
+- Parts of netlists have the parameter `temper`, their temperature in degrees Celsius. Without a value, it is that of the netlist, or that of the program if this runs at another one than 27 degrees.
+- `ccvs`, `cccs` and coupled inductors are not possible, because they name another element. They work within a subcircuit. `mesfet` is not supported.
+
 ## Differences from ngspice
 
 - A switch changes at the exact moment at which its control crosses the threshold. In ngspice, this moment depends on the steps.

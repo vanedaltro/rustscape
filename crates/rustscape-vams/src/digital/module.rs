@@ -92,7 +92,11 @@ impl<'t> Elaborator<'_, 't> {
             }
             return Ok(());
         }
-        let Some(module) = library.by_name.get(name.text()).copied() else {
+        let module = match library.by_name.get(name.text()).copied() {
+            None if self.mixed.is_some() => self.session.part(name)?,
+            other => other,
+        };
+        let Some(module) = module else {
             let message = format!("there is no module or primitive `{}`", name.text());
             let known = library.by_name.keys().chain(library.primitives.keys()).copied();
             return Err(match closest(name.text(), known) {
@@ -162,7 +166,9 @@ impl<'t> Elaborator<'_, 't> {
         // Messages name the instance and not the module.
         let inner = self.scope(scope, name, ScopeKind::Module, instance)?;
         self.scopes[inner].node = module;
-        if let Some(values) = node.child(Kind::ParameterValues) {
+        if self.session.is_part(module) {
+            // The analog side reads its parameters.
+        } else if let Some(values) = node.child(Kind::ParameterValues) {
             self.pass_parameters(scope, inner, values, module)?;
         } else if let Some(delay) = node.child(Kind::Delay) {
             // `#5` without parentheses is the first parameter.

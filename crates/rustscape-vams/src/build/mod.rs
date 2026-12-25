@@ -4,6 +4,7 @@
 //! the simulation will bring. What it contributes to its branches becomes
 //! equations, and everything goes into one component without parts.
 
+mod circuit;
 mod event;
 mod expression;
 mod finish;
@@ -327,10 +328,10 @@ fn build(
     let mut library = Library::new();
     let domains = network::domains(&mut library, design).map_err(|error| vec![error])?;
     let name = design.instances.get(usize::from(wrapped)).map_or("", |top| &*top.module.name);
+    let (outside, notes) = program.with_circuits(design, &domains, &mut library, conditions)?;
     let (component, mut reports, inputs) = {
-        let outside = Outside::default();
         let mut lowering = Lowering::new(program, design, &library, name, conditions, &outside);
-        lowering.reports.extend(design.warnings.iter().cloned());
+        lowering.reports.extend(design.warnings.iter().cloned().chain(notes));
         lowering.counts = counts.to_vec();
         let done = lowering.everything(&domains, wrapped);
         let Lowering { c, mut reports, inputs, .. } = lowering;
@@ -519,8 +520,13 @@ impl<'a> Lowering<'a> {
     /// Counts what is done, against programs that would take for ever.
     fn spend(&mut self, steps: u64, place: Place) -> Outcome {
         self.work = self.work.saturating_add(steps);
+        self.room(0, place)
+    }
+
+    /// Makes sure that a number of entries still fit, before they take memory.
+    fn room(&mut self, more: usize, place: Place) -> Outcome {
         let entries = self.c.graph().len() + self.lazies.len();
-        if self.work <= MOST_WORK && entries <= MOST_ENTRIES {
+        if self.work <= MOST_WORK && entries.saturating_add(more) <= MOST_ENTRIES {
             return Ok(());
         }
         if self.aborted {
@@ -783,5 +789,31 @@ impl Own {
             bounds: Vec::new(),
             indirect: Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An array at a place that is not known needs entries for each element. A
+    /// test once took gigabytes before the limit was found.
+    #[test]
+    fn the_limit_is_found_before_the_memory_is_taken() {
+        let text = "`include \"disciplines.vams\"
+            module top; electrical a; real x[0:999999]; integer i;
+            analog begin i = V(a); x[i] = 1; I(a) <+ x[i + 1]; end
+            endmodule";
+        let program = Project::new().source("a.va", text).parse();
+        let design = program.design(&["top"], &[]).unwrap_or_else(|list| panic!("{list:?}"));
+        let mut library = Library::new();
+        let domains = network::domains(&mut library, &design).unwrap_or_default();
+        let outside = Outside::default();
+        let conditions = Conditions::default();
+        let mut lowering = Lowering::new(&program, &design, &library, "top", conditions, &outside);
+        assert!(lowering.everything(&domains, false).is_err());
+        assert!(lowering.c.graph().len() < 1000, "{}", lowering.c.graph().len());
+        let list = lowering.reports.into_list();
+        assert!(list.iter().any(|own| own.code.as_deref() == Some("too-large")), "{list:?}");
     }
 }

@@ -11,7 +11,7 @@ use crate::deck::{Element, Parsed};
 use crate::elements::{Plan, Reader};
 use crate::expression::{Tree, formula};
 
-const PARAMETERS: [Parameter; 21] = [
+pub(super) const PARAMETERS: [Parameter; 21] = [
     any(&["vto", "vt0"], "V", -2.0),
     size(&["beta"], "A/V^2", 1e-4),
     any(&["lambda"], "1/V", 0.0),

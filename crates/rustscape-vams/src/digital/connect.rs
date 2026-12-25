@@ -150,9 +150,12 @@ impl<'t> Elaborator<'_, 't> {
             return Err(self.error(joint.node.place(), "wrong-arguments", message));
         }
         let mut seen = std::collections::HashSet::new();
+        let circuit = self.session.is_circuit(self.scopes[joint.inner].node);
         for one in given {
             let name = one.name().ok_or(Reported)?;
-            let Some(index) = ports.iter().position(|port| port.name == Some(name.text())) else {
+            let same =
+                |own: &str| own == name.text() || circuit && own.eq_ignore_ascii_case(name.text());
+            let Some(index) = ports.iter().position(|port| port.name.is_some_and(same)) else {
                 let message = format!(
                     "`{}` has no port `{}`",
                     self.scopes[joint.inner].definition,

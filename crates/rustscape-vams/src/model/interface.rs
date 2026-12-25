@@ -6,7 +6,6 @@ use rustscape_ir::{Constant, ConstantKind, ForeignParameter, ForeignPort, Interf
 use rustscape_units::{Registry, Unit};
 
 use super::module::{Module, Parameter};
-use super::session::Session;
 use super::structure::{Request, build};
 use super::system::SystemValues;
 use super::value::{Type, Value};
@@ -76,7 +75,7 @@ impl Program {
     pub(crate) fn interfaces(&self) -> Vec<Interface> {
         with_stack(|| {
             let units = Registry::standard();
-            let session = Session::new(&self.tree, &self.settings, &self.input.simulator);
+            let session = self.session();
             let modules = session.library.modules.iter();
             let modules =
                 modules.filter(|node| !node.has("connectmodule") && node.name().is_some());
@@ -101,6 +100,9 @@ impl Program {
     pub(crate) fn missing(&self, top: Option<&str>) -> BTreeSet<String> {
         let mut known: HashMap<&str, Vec<Node<'_>>> = HashMap::new();
         for node in self.tree.root().nodes() {
+            if self.parts.has(&self.tree, node) {
+                continue;
+            }
             if matches!(node.kind(), Kind::Module | Kind::Paramset | Kind::Primitive)
                 && let Some(name) = node.name()
             {
@@ -115,7 +117,9 @@ impl Program {
         let mut missing = BTreeSet::new();
         while let Some(name) = waiting.pop() {
             let Some(definitions) = known.get(name) else {
-                missing.insert(name.to_owned());
+                if !self.parts.provides(name) {
+                    missing.insert(name.to_owned());
+                }
                 continue;
             };
             let mut nodes = definitions.clone();

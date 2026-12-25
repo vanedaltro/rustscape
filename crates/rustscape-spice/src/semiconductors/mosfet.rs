@@ -14,7 +14,7 @@ use crate::deck::{Element, Parsed};
 use crate::elements::{Plan, Reader};
 
 /// Parameters of all levels.
-const COMMON: [Parameter; 28] = [
+pub(super) const COMMON: [Parameter; 28] = [
     optional(&["vto", "vt0"], "V"),
     optional(&["kp"], "A/V^2"),
     // In the root of volts, which units cannot express.
@@ -47,9 +47,9 @@ const COMMON: [Parameter; 28] = [
     any(&["nlev"], "1", 2.0),
 ];
 
-const FIRST: [Parameter; 2] = [any(&["lambda"], "1/V", 0.0), size(&["mjsw"], "1", 0.5)];
+pub(super) const FIRST: [Parameter; 2] = [any(&["lambda"], "1/V", 0.0), size(&["mjsw"], "1", 0.5)];
 
-const SECOND: [Parameter; 9] = [
+pub(super) const SECOND: [Parameter; 9] = [
     any(&["lambda"], "1/V", 0.0),
     size(&["mjsw"], "1", 0.33),
     size(&["delta"], "1", 0.0),
@@ -61,7 +61,7 @@ const SECOND: [Parameter; 9] = [
     size(&["nfs"], "1/cm^2", 0.0),
 ];
 
-const THIRD: [Parameter; 11] = [
+pub(super) const THIRD: [Parameter; 11] = [
     size(&["mjsw"], "1", 0.33),
     any(&["delta"], "1", 0.0),
     size(&["vmax"], "m/s", 0.0),

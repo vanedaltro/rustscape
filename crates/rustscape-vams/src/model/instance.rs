@@ -72,10 +72,6 @@ pub(crate) enum Target<'t> {
     Paramset(Vec<Node<'t>>),
 }
 
-/// The primitives of circuit simulators that the language may offer.
-const SPICE: &str = " resistor capacitor inductor iexp ipulse ipwl isine vexp vpulse vpwl vsine \
-    tline vccs vcvs ccvs cccs diode bjt mosfet jfet mesfet ";
-
 impl<'t> Session<'t> {
     pub fn target(&self, name: Leaf<'t>) -> Outcome<Target<'t>> {
         let text = name.text();
@@ -88,15 +84,14 @@ impl<'t> Session<'t> {
         if self.library.primitives.contains_key(text) {
             return Err(self.digital(name.place(), "a digital primitive"));
         }
-        if SPICE.split_whitespace().any(|known| known == text) {
-            let message = format!("the circuit primitive `{text}` is not available");
-            let help = "release 0.6 (`add-interoperability`) will bring it; until then write a \
-                module with this name";
-            return Err(self.error_help(name.place(), "not-available", message, help));
+        if let Some(module) = self.part(name)? {
+            return Ok(Target::Module(module));
         }
         let message = format!("there is no module `{text}`");
-        let known = self.library.by_name.keys().chain(self.library.paramsets.keys());
-        Err(match closest(text, known.copied()) {
+        let known = self.library.by_name.keys().chain(self.library.paramsets.keys()).copied();
+        let parts: &'t super::circuit::Parts = self.parts;
+        let known = known.chain(parts.circuits.keys().chain(&parts.others).map(String::as_str));
+        Err(match closest(text, known.chain(super::circuit::names())) {
             _ if text.starts_with("foundation.") => {
                 let help = "components in Scape can be used if the program is a part of a project \
                             with them, as with `--verilog` of the command line";
@@ -148,7 +143,12 @@ impl<'t> Session<'t> {
     }
 
     fn port_named(&self, heads: &[Head<'t>], name: Leaf<'t>, module: Node<'t>) -> Outcome<usize> {
-        let position = heads.iter().position(|head| head.name == Some(name.text()));
+        let circuit = self.is_circuit(module);
+        let position = heads.iter().position(|head| {
+            let same =
+                |own: &str| own == name.text() || circuit && own.eq_ignore_ascii_case(name.text());
+            head.name.is_some_and(same)
+        });
         position.ok_or_else(|| {
             let module = module.name().map_or("", Leaf::text);
             let message = format!("`{module}` has no port `{}`", name.text());
@@ -193,6 +193,7 @@ fn parameter_order(node: Node<'_>) -> Vec<&str> {
         .filter(|item| item.node.kind() == Kind::Parameter && !item.node.has("localparam"))
         .flat_map(|item| item.node.all(Kind::Declarator).collect::<Vec<_>>())
         .filter_map(|declarator| Some(declarator.name()?.text()))
+        .filter(|name| !super::circuit::is_internal(name))
         .collect()
 }
 
@@ -322,7 +323,9 @@ impl<'t> Unit<'_, 't> {
                 let message = format!("the number of parameters is only {}", order.len());
                 return Err(self.error(connection.place(), "wrong-arguments", message));
             };
-            let saved = self.is_shared().then(|| self.session.saved());
+            // The digital side knows nothing of the parameters of these parts.
+            let part = matches!(target, Target::Module(module) if self.session.is_part(*module));
+            let saved = (self.is_shared() && !part).then(|| self.session.saved());
             match self.given_expression(name, value) {
                 Ok(given) => result.push(Given { place: connection.place(), ..given }),
                 Err(Reported) => match saved {
@@ -332,7 +335,9 @@ impl<'t> Unit<'_, 't> {
                 },
             }
         }
-        complete.map(|()| result)
+        complete?;
+        self.session.adapted(target, &mut result)?;
+        Ok(result)
     }
 
     /// The constant value or array that is given to a parameter.

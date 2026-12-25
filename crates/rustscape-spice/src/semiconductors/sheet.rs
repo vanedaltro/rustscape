@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 use rustscape_ir::{BinaryOp, ComponentBuilder, Diagnostic, Expr, ExprKind, NodeRef, Origin};
 
 use crate::deck::{Function, Parsed};
+use crate::devices::Maker;
 use crate::evaluate::{Effort, Names, Value, binary, evaluate, quantity};
 use crate::expression::{Tree, formula};
 use crate::scope::constant;
@@ -84,14 +85,17 @@ fn functions() -> &'static BTreeMap<&'static str, Function> {
 /// The equations of one device and the component that they become.
 pub(crate) struct Sheet<'a> {
     pub c: ComponentBuilder<'a>,
+    /// What the domain calls the voltage of a node, and the current.
+    names: (&'a str, &'a str),
     at: Origin,
     known: BTreeMap<String, Value>,
     effort: Effort,
 }
 
 impl<'a> Sheet<'a> {
-    pub fn new(c: ComponentBuilder<'a>, at: &Origin) -> Self {
-        Self { c, at: at.clone(), known: BTreeMap::new(), effort: Effort::default() }
+    pub fn new(maker: &Maker<'a>, kind: &str, at: &Origin) -> Self {
+        let (c, names) = (maker.begin(kind), (maker.voltage(), maker.current()));
+        Self { c, names, at: at.clone(), known: BTreeMap::new(), effort: Effort::default() }
     }
 
     fn scaled(&self, op: BinaryOp, value: Expr, unit: &str) -> Expr {
@@ -121,7 +125,7 @@ impl<'a> Sheet<'a> {
     /// A name for the voltage between two nodes, as a variable of the component.
     pub fn voltage(&mut self, name: &str, p: NodeRef, n: NodeRef) -> Parsed<()> {
         let v = self.c.variable(name, "V")?;
-        let across = |c: &ComponentBuilder, node| c.across(node, "v");
+        let across = |c: &ComponentBuilder, node| c.across(node, self.names.0);
         let between =
             binary(BinaryOp::Subtract, across(&self.c, p)?, across(&self.c, n)?, &self.at);
         self.c.equation(&v, between)?;
@@ -154,7 +158,7 @@ impl<'a> Sheet<'a> {
 
     /// A current from one node to another.
     pub fn flow(&mut self, name: &str, (from, to): (NodeRef, NodeRef), text: &str) -> Parsed<()> {
-        let i = self.c.branch(name, "i", from, Some(to))?;
+        let i = self.c.branch(name, self.names.1, from, Some(to))?;
         let value = self.value(text, "A")?;
         self.c.equation(&i, value)?;
         self.know(name, i, "A");
@@ -168,10 +172,10 @@ impl<'a> Sheet<'a> {
         (from, to): (NodeRef, NodeRef),
         text: &str,
     ) -> Parsed<()> {
-        let i = self.c.branch(name, "i", from, Some(to))?;
+        let i = self.c.branch(name, self.names.1, from, Some(to))?;
         self.know(name, i, "A");
         let drop = self.value(&format!("({text})*{name}"), "V")?;
-        let across = |c: &ComponentBuilder, node| c.across(node, "v");
+        let across = |c: &ComponentBuilder, node| c.across(node, self.names.0);
         let v = binary(BinaryOp::Subtract, across(&self.c, from)?, across(&self.c, to)?, &self.at);
         self.c.equation(v, drop)
     }

@@ -319,6 +319,7 @@ impl<'t> Translator<'t> {
         let mut symbols = Symbols {
             c: builder,
             library: self.library,
+            current: self.library.domain(self.electrical).through.first().map_or("i", |i| &i.name),
             env,
             place: None,
             behaves: false,
@@ -804,6 +805,8 @@ fn check_couplings(
 struct Symbols<'s, 'a> {
     c: ComponentBuilder<'s>,
     library: &'s Library,
+    /// What the domain calls the current.
+    current: &'s str,
     env: &'s Env<'a>,
     /// The definition that names have their meaning in, if it is another one.
     place: Option<usize>,
@@ -909,8 +912,8 @@ impl Symbols<'_, '_> {
     fn leak(&mut self, pin: &str, origin: &Origin) -> Parsed<()> {
         // The conductance that SPICE programs add too.
         let ident = self.idents.make("leak");
-        let i = self.c.branch(&ident, "i", self.nodes[pin], None)?;
-        let across = self.c.across(self.nodes[pin], "v")?;
+        let i = self.c.branch(&ident, self.current, self.nodes[pin], None)?;
+        let across = Expr::new(ExprKind::Across(self.nodes[pin], 0), origin.clone());
         let leak = product(&quantity(1e-12, "S", origin), &across, origin);
         self.c.equation(&i, leak)
     }
@@ -939,9 +942,10 @@ impl Symbols<'_, '_> {
                     .help("only `uic` can use nodes inside subcircuits"));
             };
             let ident = self.idents.make(&format!("hold_{name}"));
-            let i = self.c.branch(&ident, "i", node, None)?;
+            let i = self.c.branch(&ident, self.current, node, None)?;
             let value = self.with_unit(tree, "V")?;
-            let above = binary(BinaryOp::Subtract, self.c.across(node, "v")?, value, at);
+            let voltage = Expr::new(ExprKind::Across(node, 0), at.clone());
+            let above = binary(BinaryOp::Subtract, voltage, value, at);
             self.c.equation(&i, product(&quantity(1e6, "S", at), &above, at))?;
         }
         Ok(())

@@ -160,8 +160,7 @@ coverage = "supported"
 [[clause]]
 number = "3.9"
 title = "Disciplines of primitives"
-coverage = "later"
-note = "Release 0.6"
+coverage = "supported"
 
 [[clause]]
 number = "3.10"
@@ -1058,8 +1057,8 @@ coverage = "supported"
 [[clause]]
 number = "E"
 title = "Parts of circuit simulators"
-coverage = "later"
-note = "Release 0.6"
+coverage = "partly"
+note = "No `mesfet`; see [netlists](../spice.md#parts-in-verilog)"
 
 [[clause]]
 number = "F"

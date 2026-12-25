@@ -462,3 +462,12 @@ impl<'t> Builder<'_, 't> {
         }
     }
 }
+
+/// Whether a discipline has a potential and a flow, if it is continuous.
+pub(super) fn natures_of(node: Node<'_>) -> [bool; 2] {
+    let items = || node.all(Kind::DisciplineItem);
+    let discrete = items().any(|item| item.has("domain") && item.has("discrete"));
+    ["potential", "flow"].map(|word| {
+        !discrete && items().any(|item| item.has(word) && item.child(Kind::NatureItem).is_none())
+    })
+}

@@ -150,7 +150,7 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | 3.6.5 | Implicit nets | supported | 1 |  |
 | 3.7 | Nets with real values | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 3.8 | Default discipline | supported | 1 |  |
-| 3.9 | Disciplines of primitives | later | 1 | Release 0.6 |
+| 3.9 | Disciplines of primitives | supported | 1 |  |
 | 3.10 | Precedence of disciplines | supported | 1 |  |
 | 3.11.1 | Compatible disciplines and natures | supported | 2 |  |
 | 3.12 | Branches | supported | 1 |  |
@@ -323,7 +323,7 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | D.1 | `disciplines.vams` | supported | 1 |  |
 | D.2 | `constants.vams` | supported | 1 |  |
 | D.3 | `driver_access.vams` | supported | 1 |  |
-| E | Parts of circuit simulators | later | 1 | Release 0.6 |
+| E | Parts of circuit simulators | partly | 2 | No `mesfet`; see [netlists](../spice.md#parts-in-verilog) |
 | F | Resolution of disciplines with digital nets | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | G | Changes of the manual |  |  | For information |
 <!-- coverage: end -->
@@ -335,7 +335,7 @@ Nothing is left out silently. These give an error:
 | Construct | Code | |
 |---|---|---|
 | `reg`, `always`, gates, tasks, `wait`, `connectrules` and the rest of the digital part | `needs-mixed-signal` | Only in files that end in [`.vams`](mixed-signal.md) |
-| Circuit primitives such as `vsine` without a module of that name | `not-available` | Release 0.6 |
+| `ccvs`, `cccs` and `mesfet` without a module of that name | `not-available` | The manual has no way to name the controlling element; put it into a [netlist](../spice.md#parts-in-verilog) |
 | Random numbers in parameters and paramsets | `not-available` | Later in 0.4 |
 | Contributions to branches of other instances | `invalid-target` | Missing so far |
 | Functions of other instances | `unknown-function` | Missing so far |
