@@ -1,0 +1,46 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+import electrical.converters.*;
+
+component three_level_legs
+    % One phase of a three-level converter in three ways
+    % The average, pulses and single devices give half of 300 V to loads of 3 Ohm, less the
+    % voltages of two devices in series. The dead time of the last one costs
+    % 300 V * 1 us * 5 kHz = 1.5 V. The currents are read close to their mean values,
+    % of which the last is 48.7 A.
+    %
+    % Run: 10 ms
+    % Expect: l1.i_L = 49.2 A
+    % Expect: l2.i_L = 49 A
+    % Expect: l3.i_L = 49 A
+    components
+        top = dc_voltage(v0 = {300, 'V'});
+        bottom = dc_voltage(v0 = {300, 'V'});
+        signal = foundation.signal.sources.constant(c = 0.5);
+        average = averaged_three_level_leg(f_sw = {5, 'kHz'});
+        pulsed = switching_three_level_leg(f_sw = {5, 'kHz'});
+        single = detailed_three_level_leg(f_sw = {5, 'kHz'});
+        l1 = inductor(l = {5, 'mH'}, i_L = {value = {49, 'A'}, priority = priority.high});
+        l2 = inductor(l = {5, 'mH'}, i_L = {value = {49, 'A'}, priority = priority.high});
+        l3 = inductor(l = {5, 'mH'}, i_L = {value = {49, 'A'}, priority = priority.high});
+        r1 = resistor(R = {3, 'Ohm'});
+        r2 = resistor(R = {3, 'Ohm'});
+        r3 = resistor(R = {3, 'Ohm'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(signal.y, average.u, pulsed.u, single.u);
+        connect(top.p, average.p, pulsed.p, single.p);
+        connect(bottom.n, average.n, pulsed.n, single.n);
+        connect(top.n, bottom.p, average.o, pulsed.o, single.o, r1.n, r2.n, r3.n, *);
+        connect(average.a, l1.p);
+        connect(pulsed.a, l2.p);
+        connect(single.a, l3.p);
+        connect(l1.n, r1.p);
+        connect(l2.n, r2.p);
+        connect(l3.n, r3.p);
+        connect(average.H, pulsed.H, single.H, housing.B);
+        connect(housing.A, *);
+    end
+end

@@ -142,6 +142,11 @@ validate directory *filter:
 library:
     cargo xtask library update
 
+# Format the packages in `packs` and write their reference pages again
+[group('check')]
+packs:
+    cargo xtask packs update
+
 # Compare the public interface with that of the last release
 [group('check')]
 api:

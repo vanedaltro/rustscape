@@ -126,7 +126,10 @@ fn compare(found: &[(f64, f64)], wanted: &[(f64, f64)]) {
 #[test]
 fn two_levels_have_the_harmonics_of_theory() {
     let found = measured("two_level");
-    compare(&found, &calculated(|u, carrier| if (1.0 + u) / 2.0 > carrier { 300.0 } else { -300.0 }));
+    compare(
+        &found,
+        &calculated(|u, carrier| if (1.0 + u) / 2.0 > carrier { 300.0 } else { -300.0 }),
+    );
     // The double Fourier series of natural sampling, for the order m RATIO + n.
     let theory = |m: i32, n: i32| {
         let angle = f64::from(m + n) * PI / 2.0;

@@ -1,0 +1,35 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component buck_converter
+    % Buck converter with the temperature of its chips
+    % The average model of a half bridge gives half of 600 V to a load, less the voltages
+    % of its devices. Its losses heat the chips, which changes the losses. By hand, both
+    % settle at 413 W and 89.5 degC, and 98.6 % of the 30.1 kW from the source reach the load.
+    %
+    % Run: 5 s
+    % Expect: l.i_L = 99.5 A
+    % Expect: bridge.loss = 413 W
+    % Expect: bridge.H.T = 89.5 degC
+    % Expect: source.i = -50.2 A
+    components
+        source = dc_voltage(v0 = {600, 'V'});
+        share = foundation.signal.sources.constant(c = 0.5);
+        bridge = electrical.converters.averaged_half_bridge(f_sw = {10, 'kHz'});
+        l = inductor(l = {0.5, 'mH'}, i_L = {value = {99, 'A'}, priority = priority.high});
+        r = resistor(R = {3, 'Ohm'});
+        layers = electrical.thermal.cauer_network(T_start = {40, 'degC'});
+        housing = constant_temperature(T0 = {40, 'degC'});
+    end
+    connections
+        connect(share.y, bridge.d);
+        connect(source.p, bridge.p);
+        connect(bridge.a, l.p);
+        connect(l.n, r.p);
+        connect(source.n, bridge.n, r.n, *);
+        connect(bridge.H, layers.A);
+        connect(layers.B, housing.B);
+        connect(housing.A, *);
+    end
+end

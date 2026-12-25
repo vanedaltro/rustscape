@@ -85,9 +85,8 @@ fn switching_costs_the_energies_of_the_datasheet() {
     let audit = bench.audit().source("s").source("load");
     let (first, last) = (balanced(&audit, 0.5e-3), balanced(&audit, 1.5e-3));
     let lost = |part: &str| {
-        let loss = |report: &rustscape::results::EnergyReport| {
-            report.account(part).unwrap().dissipated
-        };
+        let loss =
+            |report: &rustscape::results::EnergyReport| report.account(part).unwrap().dissipated;
         (loss(&last) - loss(&first)) / 10.0
     };
     let voltage = |tail: f64| 450.0 + along(&V_DIODE, 150.0 - tail);
@@ -246,7 +245,7 @@ pub fn buck(kind: &str) -> Bench {
 fn gained(kind: &str) -> [f64; 4] {
     let settings =
         Settings { relative_tolerance: 1e-7, absolute_tolerance: 1e-9, ..Settings::default() };
-    let mut run = buck(kind).start(settings);
+    let mut run = buck(kind).start_metered(settings);
     let state = |run: &crate::bench::Run| {
         let (i, v) = (run.value("l.i_L"), run.value("c.vc"));
         let stored = 0.5e-3 * i * i / 2.0 + 200e-6 * v * v / 2.0;

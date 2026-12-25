@@ -1,0 +1,33 @@
+import foundation.electrical.sources.dc_voltage;
+import foundation.electrical.elements.three_phase_star_load;
+import foundation.thermal.sources.constant_temperature;
+
+component three_level_inverter
+    % Three-level inverter with a load
+    % Without losses, a signal of 0.8 and two sources of 300 V give a peak of 240 V in each
+    % phase. The load has 4 Ohm and, at 50 Hz, 2.51 Ohm of reactance.
+    %
+    % Run: 0.1 s
+    % Expect: meter.A = 35.92 A
+    % Expect: meter.P = 15.49 kW
+    components
+        top = dc_voltage(v0 = {300, 'V'});
+        bottom = dc_voltage(v0 = {300, 'V'});
+        signal = electrical.signals.three_phase_sine(amp = 0.8);
+        inverter = electrical.converters.three_level(model = electrical.converters.fidelity.averaged, ...
+            V_switch = {zeros(6, 2), 'V'}, V_diode = {zeros(6, 2), 'V'}, E_on = {zeros(6, 2), 'J'}, E_off = {zeros(6, 2), 'J'}, E_rec = {zeros(6, 2), 'J'});
+        meter = electrical.networks.power_meter;
+        load = three_phase_star_load(R = {4, 'Ohm'}, L = {8, 'mH'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(signal.y, inverter.u);
+        connect(top.p, inverter.p);
+        connect(top.n, bottom.p, inverter.o, *);
+        connect(bottom.n, inverter.n);
+        connect(inverter.a, meter.p);
+        connect(meter.n, load.p);
+        connect(inverter.H, housing.B);
+        connect(housing.A, *);
+    end
+end

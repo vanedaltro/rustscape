@@ -20,6 +20,10 @@ component (Hidden = true) controlled_device < foundation.electrical.branch
         g = 0;  % g:left
     end
 
+    components(Access = private)
+        recent = electrical.semiconductors.recent_current(T = t_rec);  % Current of the diode in the last moments
+    end
+
     nodes
         H = foundation.thermal.thermal;  % H:top
     end
@@ -42,7 +46,6 @@ component (Hidden = true) controlled_device < foundation.electrical.branch
 
     intermediates(Access = protected)
         early = time < t_on + t_tail + t_rec;  % Is the current still disturbed by the turning on?
-        i_F = -delay(i_d, t_rec);
         % A blocked switch carries this current. The millivolt lets the state before
         % remain possible for half a nanoampere around zero, so rounding cannot
         % switch between both.
@@ -72,7 +75,7 @@ component (Hidden = true) controlled_device < foundation.electrical.branch
             E_last = (if i_s > {0, 'A'} && on > 0.5, tablelookup(I_data, T_data, E_on, i_s, H.T) else {0, 'J'} end);
         end
         when edge(v > {0, 'V'})
-            I_rec = (if i_F > {0, 'A'}, tablelookup(I_data, T_data, E_rec, i_F, H.T) / (V_data * t_rec) else {0, 'A'} end);
+            I_rec = (if recent.y > {0, 'A'}, tablelookup(I_data, T_data, E_rec, recent.y, H.T) / (V_data * t_rec) else {0, 'A'} end);
             t_end = time + t_rec;
         end
     end
@@ -88,6 +91,7 @@ component (Hidden = true) controlled_device < foundation.electrical.branch
         else
             i_d == G_off * (v - {1, 'mV'}) / 2 + (if time < t_end, I_rec * tanh(v / (0.02 * V_data)) else {0, 'A'} end);
         end
+        recent.x == -i_d;
         Q == -v * i;
     end
 end

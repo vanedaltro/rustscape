@@ -1,0 +1,26 @@
+import foundation.electrical.sources.dc_current;
+import foundation.thermal.sources.constant_temperature;
+
+component diode_on_a_heat_sink
+    % A diode that heats itself
+    % 75 A flow through a diode whose case is held at 40 degC. The forward voltage
+    % depends on the temperature of the chip, and this on the voltage: 0.12 K/W times
+    % 75 A times 1.298 V are 11.7 K.
+    %
+    % Run: 3 s
+    % Expect: d.v = 1.298 V
+    % Expect: d.H.T = 51.7 degC
+    components
+        source = dc_current(i0 = {75, 'A'});
+        d = electrical.semiconductors.diode;
+        path = electrical.thermal.foster_network;
+        housing = constant_temperature(T0 = {40, 'degC'});
+    end
+    connections
+        connect(source.n, d.p);
+        connect(d.n, source.p, *);
+        connect(d.H, path.A);
+        connect(path.B, housing.B);
+        connect(housing.A, *);
+    end
+end

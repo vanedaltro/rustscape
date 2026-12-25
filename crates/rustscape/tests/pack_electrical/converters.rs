@@ -57,7 +57,7 @@ const SUMS: [&str; 5] = ["sine", "cosine", "e_in", "e_out", "heat"];
 /// amplitude, input, output and heat.
 fn over_a_period(part: &str, model: &str, hertz: f64) -> [f64; 4] {
     let bench = inverter(part, model, hertz);
-    let mut run = bench.start(quick());
+    let mut run = bench.start_metered(quick());
     let state = |run: &Run| SUMS.map(|name| run.value(name));
     let before = state(run.to(1.0 / hertz));
     let after = state(run.to(2.0 / hertz));
@@ -104,7 +104,8 @@ fn single_devices_differ_by_their_dead_time() {
 fn a_full_bridge_works_in_both_directions() {
     // With single devices, each half bridge loses its voltage for 1 us in 100 us.
     for (model, dead, tolerance) in
-        [("averaged", 0.0, 1e-6), ("switching", 0.0, 2e-3), ("detailed", 12.0, 5e-3)] {
+        [("averaged", 0.0, 1e-6), ("switching", 0.0, 2e-3), ("detailed", 12.0, 5e-3)]
+    {
         for sign in [1.0, -1.0] {
             let bench = Bench::new(&format!(
                 "components
@@ -128,7 +129,7 @@ fn a_full_bridge_works_in_both_directions() {
                  end",
                 0.6 * sign
             ));
-            let mut run = bench.start(quick());
+            let mut run = bench.start_metered(quick());
             let before = run.to(10e-3).value("sum");
             let mean = (run.to(12e-3).value("sum") - before) / 2e-3;
             // The current that solves 360 V = 4 Ohm i + what the devices take:
@@ -190,7 +191,10 @@ fn wrong_values_are_refused() {
              end"
         ))
         .map(|bench| {
-            let compiled = rustscape::compiler::compile(&bench.model, &rustscape::compiler::Options::default());
+            let compiled = rustscape::compiler::compile(
+                &bench.model,
+                &rustscape::compiler::Options::default(),
+            );
             compiled.map(|_| ()).map_err(|errors| crate::bench::text(&errors))
         })
     };

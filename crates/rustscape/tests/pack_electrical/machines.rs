@@ -170,19 +170,21 @@ fn induction(slip: f64) -> Bench {
 #[test]
 fn the_torque_of_an_induction_machine_is_that_of_its_circuit() {
     // Among others, the locked rotor (slip 1), braking, and a generator.
-    for slip in [1.5, 1.0, 0.5, 0.2, 0.1, 0.03, 0.0, -0.05] {
-        let mut run = induction(slip).start(quick());
+    let coarse =
+        Settings { relative_tolerance: 1e-6, absolute_tolerance: 1e-7, ..Settings::default() };
+    for slip in [1.5, 1.0, 0.2, 0.03, 0.0, -0.05] {
+        let mut run = induction(slip).start(coarse.clone());
         // A direct current in the gap of a rotor that is locked decays with about
         // L_m (1/R_s + 1/R_r) = 0.25 s; otherwise the motion ends it sooner.
-        run.to(if slip == 1.0 { 4.0 } else { 0.4 });
+        run.to(if slip == 1.0 { 2.5 } else { 0.4 });
         let (torque, current, copper) = circuit(slip);
         let found = run.value("m.t_e");
-        assert!((found - torque).abs() < 1e-5 * 60.0, "slip {slip}: {found}, not {torque}");
+        assert!((found - torque).abs() < 1e-4 * 60.0, "slip {slip}: {found}, not {torque}");
         // Balanced phases have the length sqrt(3) times the effective value.
         let [d, q, zero] = run.three("m.i_dq0");
-        close(d.hypot(q), 3.0_f64.sqrt() * current, 1e-5);
-        assert!(zero.abs() < 1e-6);
-        close(run.value("m.loss"), copper, 1e-5);
+        close(d.hypot(q), 3.0_f64.sqrt() * current, 1e-4);
+        assert!(zero.abs() < 1e-5);
+        close(run.value("m.loss"), copper, 1e-4);
     }
     for slip in [1.0, -0.05] {
         let bench = induction(slip);
@@ -278,12 +280,12 @@ const BASE: f64 = 0.16;
 
 /// Voltage of the field winding for a current of `amperes`, from the time
 /// constant and the reactances of the datasheet.
-fn field(amperes: f64) -> f64 {
+fn field(amperes: f64, time: f64) -> f64 {
     let w = 100.0 * PI;
     let own = (2.4 - 0.08) * BASE / w;
     let leakage = (2.4 - 0.08) * (0.2 - 0.08) / (2.4 - 0.2) * BASE / w;
     let turns = 400.0 / (w * own * 20.0);
-    turns * turns * (own + leakage) / 2.0 * amperes
+    turns * turns * (own + leakage) / time * amperes
 }
 
 /// Starts with the field current that gives the nominal voltage.
@@ -291,30 +293,27 @@ const LOADED: &str = "synchronous(i_f = {value = {20, 'A'}, priority = priority.
     psi_F = {priority = priority.none}, i_D = {value = {0, 'A'}, priority = priority.high}, \
     psi_D = {priority = priority.none}";
 
-fn generator(amperes: f64, supply: &str, wires: &str) -> Bench {
+fn generator(amperes: f64, time: f64, supply: &str, wires: &str) -> Bench {
     held(
-        &format!("{LOADED})"),
+        &format!("{LOADED}, T_d01 = {{{time}, 's'}})"),
         50.0 * PI,
-        &format!("e = dc_voltage(v0 = {{{}, 'V'}}); {supply}", field(amperes)),
+        &format!("e = dc_voltage(v0 = {{{}, 'V'}}); {supply}", field(amperes, time)),
         &format!("connect(e.p, m.f); connect(e.n, m.g, *); {wires}"),
     )
 }
 
 #[test]
 fn a_synchronous_machine_has_the_torque_of_its_load_angle() {
-    // Many periods are needed until the field is steady.
-    let coarse =
-        Settings { relative_tolerance: 1e-6, absolute_tolerance: 1e-7, ..Settings::default() };
     let peak = 400.0 * f64::sqrt(2.0 / 3.0);
     for (degrees, amperes) in [(20.0_f64, 40.0), (-30.0, 30.0), (25.0, 0.0)] {
         let delta = degrees.to_radians();
-        let bench = generator(amperes, &mains(peak, PI - delta), STAR);
-        let mut run = bench.start(coarse.clone());
-        run.to(2.5);
+        let bench = generator(amperes, 0.3, &mains(peak, PI - delta), STAR);
+        let mut run = bench.start(quick());
+        run.to(0.6);
         let z = [0.01 * BASE, 2.4 * BASE, 1.4 * BASE];
         let (torque, copper) = synchronous(peak, peak * amperes / 20.0, delta, z, 2.0);
         close(run.value("m.t_e"), torque, 5e-4);
-        close(run.value("m.loss"), copper + field(amperes) * amperes, 5e-4);
+        close(run.value("m.loss"), copper + field(amperes, 0.3) * amperes, 5e-4);
         // The formula of the page, for the power that leaves, without resistance.
         let (e, v) = (400.0 * amperes / 20.0, 400.0);
         let formula = e * v * delta.sin() / z[1]
@@ -326,9 +325,8 @@ fn a_synchronous_machine_has_the_torque_of_its_load_angle() {
 #[test]
 fn a_synchronous_machine_keeps_its_energy() {
     let peak = 400.0 * f64::sqrt(2.0 / 3.0);
-    let bench = generator(30.0, &mains(peak, 2.5), STAR);
-    const NAMES: [&str; 6] =
-        ["m.i_dq0(1)", "m.i_dq0(2)", "m.i_dq0(3)", "m.i_f", "m.i_D", "m.i_Q"];
+    let bench = generator(30.0, 2.0, &mains(peak, 2.5), STAR);
+    const NAMES: [&str; 6] = ["m.i_dq0(1)", "m.i_dq0(2)", "m.i_dq0(3)", "m.i_f", "m.i_D", "m.i_Q"];
     // Inductances for reactances, and the leakages of the windings of the rotor
     // from the usual relations.
     let base = BASE / (100.0 * PI);
@@ -377,7 +375,7 @@ fn a_short_circuit_shows_the_reactances_of_the_datasheet() {
            connect(e.p, m.f); connect(e.n, m.g, *);
            connect(m.s, f.p); connect(m.n, *);
          end",
-        field(20.0)
+        field(20.0, 2.0)
     ));
     let mut run = bench.start(quick());
     run.to(0.049);

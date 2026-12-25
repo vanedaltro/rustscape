@@ -303,7 +303,7 @@ fn droop_shares_power() {
          end",
     );
     let mut run = bench.start(quick());
-    run.to(4.0);
+    run.to(2.0);
     let (a, b) = (run.value("a.P_out"), run.value("b.P_out"));
     close(a - 50e3, b - 20e3, 1e-3);
     // With a grid that has the nominal frequency, it gives what was planned.
@@ -318,7 +318,7 @@ fn droop_shares_power() {
          end",
     );
     let mut run = bench.start(quick());
-    run.to(4.0);
+    run.to(2.0);
     close(run.value("d.P_out"), 50e3, 1e-4);
 }
 
@@ -406,7 +406,7 @@ fn a_fault_draws_the_current_of_the_circuit() {
          end",
         mains(400.0)
     ));
-    let mut run = bench.start(quick());
+    let mut run = bench.start_metered(quick());
     assert!(run.to(0.019).three("l.I").iter().all(|i| i.abs() < 1e-3));
     let peak = real(400.0 * f64::sqrt(2.0 / 3.0));
     run.to(0.2);

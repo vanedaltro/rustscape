@@ -1,0 +1,37 @@
+import foundation.electrical.sources.dc_voltage;
+import foundation.mechanical.sources.constant_torque;
+import foundation.thermal.sources.constant_temperature;
+
+component inverter_and_induction_machine
+    % Induction machine at an inverter
+    % An inverter without losses makes 400 V between phases from 700 V. The machine is braked
+    % with 25 N*m. In its equivalent circuit this torque belongs to a slip of 3.99 %, with
+    % 7.46 A in each phase and 4.16 kW from the inverter.
+    %
+    % Run: 1 s
+    % Expect: meter.V = 400 V
+    % Expect: meter.A = 7.46 A
+    % Expect: meter.P = 4.16 kW
+    % Expect: machine.w = 150.8 rad/s
+    components
+        source = dc_voltage(v0 = {700, 'V'});
+        signal = electrical.signals.three_phase_sine(amp = 400 * sqrt(2 / 3) / 350);
+        inverter = electrical.converters.two_level(model = electrical.converters.fidelity.averaged, ...
+            V_switch = {zeros(6, 2), 'V'}, V_diode = {zeros(6, 2), 'V'}, E_on = {zeros(6, 2), 'J'}, E_off = {zeros(6, 2), 'J'}, E_rec = {zeros(6, 2), 'J'});
+        meter = electrical.networks.power_meter;
+        machine = electrical.machines.induction(J = {0.02, 'kg*m^2'});
+        brake = constant_torque(t0 = {-25, 'N*m'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(signal.y, inverter.u);
+        connect(source.p, inverter.p);
+        connect(source.n, inverter.n, *);
+        connect(inverter.a, meter.p);
+        connect(meter.n, machine.s);
+        connect(machine.R, brake.R);
+        connect(machine.C, brake.C, *);
+        connect(inverter.H, housing.B);
+        connect(housing.A, *);
+    end
+end

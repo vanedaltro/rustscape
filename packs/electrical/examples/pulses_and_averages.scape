@@ -1,0 +1,37 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component pulses_and_averages
+    % Pulses against single devices
+    % Two half bridges get the same signal. The first has pulses without a dead time and
+    % the second consists of single devices. Its dead time of 1 us costs
+    % 600 V * 1 us * 5 kHz = 3 V, or 0.7 A in 4 Ohm. Both currents are read in the middle
+    % of a pulse, close to their mean values of 59.7 A and 58.9 A.
+    %
+    % Run: 10 ms
+    % Expect: l1.i_L = 60 A
+    % Expect: l2.i_L = 59 A
+    components
+        source = dc_voltage(v0 = {600, 'V'});
+        share = foundation.signal.sources.constant(c = 0.4);
+        pulsed = electrical.converters.switching_half_bridge(f_sw = {5, 'kHz'});
+        single = electrical.converters.detailed_half_bridge(f_sw = {5, 'kHz'});
+        l1 = inductor(l = {5, 'mH'}, i_L = {value = {59, 'A'}, priority = priority.high});
+        r1 = resistor(R = {4, 'Ohm'});
+        l2 = inductor(l = {5, 'mH'}, i_L = {value = {59, 'A'}, priority = priority.high});
+        r2 = resistor(R = {4, 'Ohm'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(share.y, pulsed.d, single.d);
+        connect(source.p, pulsed.p, single.p);
+        connect(pulsed.a, l1.p);
+        connect(l1.n, r1.p);
+        connect(single.a, l2.p);
+        connect(l2.n, r2.p);
+        connect(source.n, pulsed.n, single.n, r1.n, r2.n, *);
+        connect(pulsed.H, single.H, housing.B);
+        connect(housing.A, *);
+    end
+end

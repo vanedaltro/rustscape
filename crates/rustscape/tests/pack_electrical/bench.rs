@@ -51,15 +51,30 @@ impl Bench {
         Ok(Self { model })
     }
 
-    /// Prepares a run that keeps accounts of energy.
+    /// Prepares a run.
     #[track_caller]
     pub fn start(&self, settings: Settings) -> Run {
+        self.prepare(settings, false)
+    }
+
+    /// Prepares a run that keeps accounts of energy, which takes longer.
+    #[track_caller]
+    pub fn start_metered(&self, settings: Settings) -> Run {
+        self.prepare(settings, true)
+    }
+
+    #[track_caller]
+    fn prepare(&self, settings: Settings, metered: bool) -> Run {
         let compiled = compile(&self.model, &Options::default());
         let compiled = compiled.unwrap_or_else(|errors| panic!("{}", text(&errors)));
         let mut simulator = Simulator::new(compiled.into(), settings)
             .unwrap_or_else(|errors| panic!("{}", text(&errors)));
-        let meter = EnergyMeter::new(simulator.model());
-        meter.attach(&mut simulator).unwrap();
+        let warnings = text(simulator.warnings());
+        assert!(warnings.is_empty(), "{warnings}");
+        let meter = metered.then(|| EnergyMeter::new(simulator.model()));
+        if let Some(meter) = &meter {
+            meter.attach(&mut simulator).unwrap();
+        }
         Run { simulator, meter }
     }
 
@@ -72,7 +87,7 @@ impl Bench {
 /// A circuit that is being simulated.
 pub struct Run {
     pub simulator: Simulator,
-    meter: EnergyMeter,
+    meter: Option<EnergyMeter>,
 }
 
 impl Run {
@@ -100,7 +115,7 @@ impl Run {
     pub fn energy(&self) -> EnergyReport {
         let warnings = text(self.simulator.warnings());
         assert!(warnings.is_empty(), "{warnings}");
-        let report = self.meter.report(&self.simulator).unwrap();
+        let report = self.meter.as_ref().expect("a metered run").report(&self.simulator).unwrap();
         let total = report.total();
         assert!(total.resolved && total.exchanged > 0.0, "{report}");
         assert!(report.imbalance().abs() <= 1e-6 * total.exchanged, "{report}");

@@ -12,10 +12,11 @@ component ieee_14_bus
     % to 100 MV A; the nominal voltages of 132, 33 and 11 kV and the values for unequal
     % phases are our own. The expected voltages and angles are those of the archive.
     %
-    % Run: 1 s
-    % Expect: V(4) = 1.019
-    % Expect: V(5) = 1.020
+    % Run: 0.5 s
+    % Expect: V(9) = 1.056
     % Expect: V(14) = 1.036
+    % Expect: angle(9) = -14.9 deg
+    % Expect: angle(13) = -15.2 deg
     parameters(Access = private)
         Z_132 = {132^2 / 100, 'Ohm/km'};  % Base of the impedances at 132 kV
         Z_33 = {33^2 / 100, 'Ohm/km'};    % Base of the impedances at 33 kV

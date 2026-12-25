@@ -50,6 +50,7 @@ jobs:
       - run: cargo xtask clippy
       - run: cargo xtask doc
       - run: cargo xtask library
+      - run: cargo xtask packs
       - run: cargo xtask provenance
 
   generated-code:

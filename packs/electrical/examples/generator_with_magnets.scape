@@ -1,0 +1,28 @@
+import foundation.mechanical.sources.constant_angular_velocity;
+import foundation.electrical.elements.three_phase_star_load;
+
+component generator_with_magnets
+    % Generator with magnets and three resistors
+    % At 200 rad/s and two pairs of poles, magnets of 0.1 Wb give a peak of 40 V in each phase.
+    % The windings have 0.5 Ohm and a reactance of 1.6 Ohm, the load 4.5 Ohm.
+    %
+    % The machine starts with the speed of its drive. Without this, its own start with 0 rad/s
+    % would contradict the drive.
+    %
+    % Run: 0.1 s
+    % Expect: meter.A = 5.388 A
+    % Expect: meter.V = 41.99 V
+    components
+        drive = constant_angular_velocity(w0 = {200, 'rad/s'});
+        machine = electrical.machines.permanent_magnet_synchronous(w_rotor.value = {200, 'rad/s'});
+        meter = electrical.networks.power_meter;
+        load = three_phase_star_load(R = {4.5, 'Ohm'});
+    end
+    connections
+        connect(drive.R, machine.R);
+        connect(drive.C, machine.C, *);
+        connect(machine.s, meter.p);
+        connect(meter.n, load.p);
+        connect(load.n, *);
+    end
+end

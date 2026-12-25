@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 174 112" width="174" height="112" role="img">
+<title>electrical.semiconductors.igbt</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="174" height="112" fill="#fff"/>
+<g class="part" data-name="recent"><title>electrical.semiconductors.recent_current</title><rect class="block" x="28" y="28" width="118" height="48" rx="4"/><text class="name" x="87" y="46">recent</text><text class="kind" x="87" y="60">recent_current</text></g>
+</svg>
