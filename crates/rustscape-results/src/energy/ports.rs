@@ -19,6 +19,9 @@ pub(crate) struct Flow {
     /// Whether these are parts of amplitudes, whose mean power is half of the
     /// product.
     pub alternates: bool,
+    /// If this is the factor of the sine, the positions of those of the cosine,
+    /// for the flow and the across variable.
+    pub cosines: Option<(usize, usize)>,
 }
 
 /// A kind of flow that takes no part in energy accounting, because no across
@@ -165,7 +168,7 @@ impl Ports {
             let all: Vec<&Balance> = list.iter().collect();
             for (position, balance) in list.iter().enumerate() {
                 match partner(model, &all, position, across, watt) {
-                    Some(partner) => ports.add(compiled, &first, balance, partner),
+                    Some(partner) => ports.add(compiled, &first, balance, (partner, None)),
                     None => ports.leave_out(model, balance, across, watt),
                 }
             }
@@ -206,14 +209,24 @@ impl Ports {
             for balance in balances.iter().filter(|own| own.through == flow.through) {
                 let Some((id, _)) = balance.terms.first() else { continue };
                 let wanted = (name(partner).0, name(id.index()).1);
-                if let Some(partner) = across.iter().find(|index| name(**index) == wanted) {
-                    self.add(compiled, first, balance, *partner);
-                }
+                let Some(own) = across.iter().find(|index| name(**index) == wanted) else {
+                    continue;
+                };
+                let cosine = across.iter().find(|index| name(**index) == (wanted.0, 2));
+                self.add(compiled, first, balance, (*own, cosine.copied()));
             }
         }
     }
 
-    fn add(&mut self, compiled: &CompiledModel, first: &[usize], balance: &Balance, across: usize) {
+    /// Adds a flow with its across variable and, for one that alternates, the
+    /// part of this that belongs to the cosine.
+    fn add(
+        &mut self,
+        compiled: &CompiledModel,
+        first: &[usize],
+        balance: &Balance,
+        (across, cosine): (usize, Option<usize>),
+    ) {
         for &(id, outward) in &balance.terms {
             let variable = &compiled.model().variables[id.index()];
             let (name, place) = whole(compiled, id);
@@ -221,12 +234,22 @@ impl Ports {
             if !self.flows.contains_key(path) {
                 self.origins.insert(path.to_owned(), variable.origin.clone());
             }
+            // The parts of a variable follow each other.
+            let next = variable_at(id.index() + 1);
+            let own = (place == 1 && next.index() < first.len())
+                .then(|| next.index())
+                .filter(|_| whole(compiled, next) == (name, 2));
             let flows = self.flows.entry(path.to_owned()).or_default();
-            flows.extend((0..variable.shape.count()).map(|element| Flow {
-                through: first[id.index()] + element,
-                across: first[across] + element,
-                outward,
-                alternates: place != 0,
+            flows.extend((0..variable.shape.count()).map(|element| {
+                Flow {
+                    through: first[id.index()] + element,
+                    across: first[across] + element,
+                    outward,
+                    alternates: place != 0,
+                    cosines: own
+                        .zip(cosine)
+                        .map(|(own, other)| (first[own] + element, first[other] + element)),
+                }
             }));
         }
     }

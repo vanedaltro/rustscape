@@ -207,6 +207,23 @@ impl Source {
         })
     }
 
+    /// Scalar expressions that are read at single moments, decide what happens,
+    /// or go into an operator that is not linear in them.
+    pub fn deciding(&self) -> Vec<ExprId> {
+        let mut roots = deciding_roots(&self.model);
+        for instance in &self.model.operators {
+            let linear = match &instance.operator {
+                Operator::Integral { input, .. }
+                | Operator::Delay { input, .. }
+                | Operator::MovingIntegral { input, .. } => Some(*input),
+                _ => None,
+            };
+            let all = instance.operator.operands().into_iter();
+            roots.extend(all.filter(|id| Some(*id) != linear.as_ref()));
+        }
+        roots.into_iter().flat_map(|id| self.elements(id)).copied().collect()
+    }
+
     /// The variable that an expression names, with the element.
     pub fn atom(&self, id: ExprId) -> Option<(VariableId, u32, Use)> {
         atom(&self.graph, id)
@@ -242,9 +259,16 @@ fn atom(graph: &Graph, id: ExprId) -> Option<(VariableId, u32, Use)> {
 
 /// Every expression of a model outside its equations.
 fn other_roots(model: &Model) -> Vec<ExprId> {
-    let mut roots: Vec<ExprId> = Vec::new();
+    let mut roots: Vec<ExprId> = deciding_roots(model);
     roots.extend(model.initial_equations.iter().map(|own| own.residual));
     roots.extend(model.variables.iter().filter_map(|own| own.initial).map(|own| own.value));
+    roots.extend(model.operators.iter().flat_map(|own| own.operator.operands()));
+    roots
+}
+
+/// Expressions that are read at single moments or decide what happens.
+fn deciding_roots(model: &Model) -> Vec<ExprId> {
+    let mut roots: Vec<ExprId> = Vec::new();
     roots.extend(model.assertions.iter().map(|own| own.condition));
     for query in &model.queries {
         if let Op::Lookup(_, _, point) = model.graph.op(query.lookup) {
@@ -266,7 +290,6 @@ fn other_roots(model: &Model) -> Vec<ExprId> {
         roots.extend(chart.transitions.iter().map(|own| own.condition));
         roots.extend(chart.modes.iter().flat_map(|mode| &mode.entry).map(|(_, value)| *value));
     }
-    roots.extend(model.operators.iter().flat_map(|own| own.operator.operands()));
     roots.extend(model.analog.step_bounds.iter().map(|own| own.longest));
     roots.extend(model.analog.restarts.iter().map(|(_, value)| *value));
     roots

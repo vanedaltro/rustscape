@@ -10,6 +10,7 @@
 //! model needs exist.
 
 mod build;
+mod decay;
 mod operators;
 mod pulsation;
 mod source;
