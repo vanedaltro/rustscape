@@ -33,8 +33,12 @@ impl Loaded {
         // SAFETY: loading runs code of the library, whose behaviour nobody can
         // check. The user asked for this by naming the file of the unit.
         let library = unsafe { open(path) };
-        let library =
-            library.map_err(|problem| format!("its library cannot be loaded: {problem}"))?;
+        let library = library.map_err(|problem| {
+            // What the system says, such as that it was made for another processor.
+            let inner = std::error::Error::source(&problem);
+            let reason = inner.map_or_else(|| problem.to_string(), ToString::to_string);
+            format!("its library cannot be loaded: {reason}")
+        })?;
         Ok(Self { library, taken: AtomicBool::new(false) })
     }
 

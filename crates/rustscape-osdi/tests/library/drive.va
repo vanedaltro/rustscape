@@ -1,0 +1,24 @@
+// A source of voltage with a pulse, or a sine, and a small signal.
+`include "disciplines.vams"
+`include "constants.vams"
+
+module drive(p, n);
+    inout p, n;
+    electrical p, n;
+    parameter real low = 0;
+    parameter real high = 0;
+    parameter real delay = 1;
+    parameter real width = 1;
+    parameter real slope = 1n;
+    parameter real size = 0;
+    parameter real frequency = 1;
+    real level;
+
+    analog begin
+        @(initial_step) level = low;
+        @(timer(delay)) level = high;
+        @(timer(delay + width)) level = low;
+        V(p, n) <+ transition(level, 0, slope) + size * sin(2 * `M_PI * frequency * $abstime)
+            + ac_stim("ac", 1);
+    end
+endmodule

@@ -194,7 +194,7 @@ These occur while a model is simulated, and name the time.
 |---|---|
 | `no-runtime` | No runtime library for units is installed or named |
 | `not-exchangeable` | A model cannot be used with the solver of another tool |
-| `not-exportable` | A model calls functions of the program, which a unit cannot contain |
+| `not-exportable` | A model calls functions of the program, or contains units or compiled models of others, which a unit cannot contain |
 | `unsuitable-runtime` | A file is not the runtime library of this version, is there twice for a platform, or contains personal paths |
 
 ## Units of other tools
@@ -210,6 +210,20 @@ These occur while a model is simulated, and name the time.
 | `unknown-unit` | A unit of measurement in a description cannot be read; a warning |
 | `unsupported-fmu` | A unit needs something that rustscape does not have |
 | `unused-port` | A port of a unit has a type that equations cannot use; a warning |
+
+## Compiled compact models
+
+[Libraries](../osdi.md) with the interface OSDI.
+
+| Code | Meaning |
+|---|---|
+| `invalid-library` | What a library says about its models makes no sense |
+| `library-failed` | A model could not be set up: it reported an error, or wrote where it must not |
+| `not-given` | A model does not regard a parameter as given although it has a value; a warning |
+| `not-loaded` | A library lies near the models, but nobody named it; a note |
+| `stopped-by-model` | A model reported a fatal error during a run |
+| `unknown-limiter` | A model limits steps of the solver with a function that rustscape does not have; a warning |
+| `unsupported-version` | A library has another version of the interface than 0.4 and 0.5 |
 
 ## Results
 

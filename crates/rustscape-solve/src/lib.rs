@@ -36,7 +36,7 @@ mod trace;
 mod trim;
 
 pub use analog::Analysis;
-pub use companion::{Companion, Failure, Place, Read};
+pub use companion::{Companion, Failure, Place, Read, Said};
 pub use complex::Complex;
 pub use count::{EventSource, RunStatistics};
 pub use explain::{LinkingEquation, MissedTarget, StartCause, StartProblem};

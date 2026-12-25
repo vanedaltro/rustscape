@@ -1,0 +1,23 @@
+[package]
+name = "rustscape-osdi"
+description = "Compact models that other tools have compiled"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libloading.workspace = true
+rustscape-ir.workspace = true
+rustscape-solve.workspace = true
+rustscape-units.workspace = true
+
+[dev-dependencies]
+rustscape-analysis.workspace = true
+rustscape-compile.workspace = true
+rustscape-lang.workspace = true
+rustscape-vams.workspace = true
+
+[lints]
+workspace = true

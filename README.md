@@ -319,7 +319,7 @@ Fluids work too: liquids, gases, moist air, and fluids that boil and condense, f
 
 [Three-dimensional mechanics](docs/multibody.md) joins them: robots with motors on their joints, closed loops, and wheels on the ground, also from URDF files and with films as glTF.
 
-Models travel, too. [FMI units](docs/fmi.md) take a model to other simulation tools, and bring theirs into yours: export for FMI 3.0, import of 2.0 and 3.0. [SPICE netlists](docs/spice.md) run with their own analyses, and their subcircuits are parts for your models.
+Models travel, too. [FMI units](docs/fmi.md) take a model to other simulation tools, and bring theirs into yours: export for FMI 3.0, import of 2.0 and 3.0. [SPICE netlists](docs/spice.md) run with their own analyses, and their subcircuits are parts for your models. [Compact models](docs/osdi.md) that a Verilog-A compiler wrote with the interface OSDI are components.
 
 [Digital Verilog](docs/language/verilog.md) runs too, with waveforms as VCD and FST. [Editors](docs/editors.md) can show mistakes while you type, complete names and rename them; an extension for Visual Studio Code is in this repository.
 
@@ -330,7 +330,7 @@ The [roadmap](ROADMAP.md) has the order and what each release must show.
 ## Documentation
 
 - **Start here:** the [tutorial](docs/tutorial/README.md) goes from a circuit to a domain of your own
-- **Look it up:** [command line](docs/command-line.md), [language](docs/language/reference.md), [library](docs/library/README.md), [mechanisms and robots](docs/multibody.md), [SPICE](docs/spice.md), [FMI](docs/fmi.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), and [what all languages share](docs/bindings.md)
+- **Look it up:** [command line](docs/command-line.md), [language](docs/language/reference.md), [library](docs/library/README.md), [mechanisms and robots](docs/multibody.md), [SPICE](docs/spice.md), [FMI](docs/fmi.md), [compiled compact models](docs/osdi.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), and [what all languages share](docs/bindings.md)
 - **Before you depend on it:** [stability of the interface](docs/api-stability.md), [compatibility](docs/compatibility.md) with the Simscape language and Verilog-AMS, and [references](docs/references.md)
 - **Take part:** [contributing](CONTRIBUTING.md) has the setup, checks and independence rules; `openspec/changes/` has requirements, design and tasks for each step
 

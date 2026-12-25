@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::functions::join;
+use super::outside::Attached;
 use super::quantity::{from_si, rate_to_si, to_si};
 use super::{CompiledModel, Error, HostFunction, InputFunction, Options, Outcome, Results};
 use crate::analysis::Experiment;
-use crate::fmi::import::Attached;
 use crate::results::{EnergyReport, Mark, Recording, Results as Recorded, Summary, summary};
 use crate::solver::{
     Cancel, ModelMessage, OperatingPoint, Progress, RunProfile, Simulator, Snapshot as State, Start,
@@ -36,7 +36,7 @@ pub struct Simulation {
     recording: Recording,
     pub(super) results: Arc<Recorded>,
     pub(super) supplied: Supplied,
-    /// The simulation units of this run.
+    /// The simulation units and compiled models of this run.
     units: Option<Attached>,
     lineage: Lineage,
 }
@@ -290,7 +290,7 @@ impl Simulation {
     fn connect(&mut self) {
         if let Ok(Some(functions)) = self.host_functions() {
             self.run.set_host_functions(match &self.units {
-                Some(units) => units.functions(Some(functions)),
+                Some(units) => units.functions(functions),
                 None => functions,
             });
         }

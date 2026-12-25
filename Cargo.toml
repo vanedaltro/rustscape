@@ -34,6 +34,7 @@ rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-jit = { version = "0.0.0", path = "crates/rustscape-jit" }
 rustscape-lang = { version = "0.0.0", path = "crates/rustscape-lang" }
 rustscape-multibody = { version = "0.0.0", path = "crates/rustscape-multibody" }
+rustscape-osdi = { version = "0.0.0", path = "crates/rustscape-osdi" }
 rustscape-pkg = { version = "0.0.0", path = "crates/rustscape-pkg" }
 rustscape-realtime = { version = "0.0.0", path = "crates/rustscape-realtime" }
 rustscape-results = { version = "0.0.0", path = "crates/rustscape-results", default-features = false }

@@ -20,9 +20,23 @@ pub fn roots(given: &[OsString]) -> Outcome<Vec<PathBuf>> {
             let shown = path.display();
             return refuse(format!("`{shown}` is not a model file in Scape, but in Verilog"));
         }
+        refuse_compiled(path)?;
         Project::open(path)?;
     }
     Ok(paths)
+}
+
+/// Refuses a library of compiled models among the files of a command, where a
+/// pattern such as `*` can have put it. Only an option of its own loads one.
+pub fn refuse_compiled(path: &Path) -> Outcome<()> {
+    if path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("osdi")) {
+        let shown = path.display();
+        return refuse(format!(
+            "`{shown}` is a library of compiled models and no model file; it is native code, which \
+             only `--osdi {shown}` loads"
+        ));
+    }
+    Ok(())
 }
 
 /// The directory of the models if a path is a package, or else the path.

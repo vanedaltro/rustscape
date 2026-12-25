@@ -127,7 +127,8 @@ impl Project {
     ///
     /// # Errors
     ///
-    /// Fails if the directory has no manifest or it has mistakes.
+    /// Fails if the directory has no manifest or it has mistakes, such as a file
+    /// in place of the directory with the models.
     pub fn open(root: impl Into<PathBuf>) -> Outcome<Self> {
         let root = root.into();
         let path = root.join(MANIFEST);
@@ -135,6 +136,16 @@ impl Project {
             unreadable(&path, &problem).help("a project with packages has this file at its top")
         })?;
         let manifest = Manifest::parse(&path.display().to_string(), &text)?;
+        // A single file could be native code, which only its user may name.
+        let models = root.join(&manifest.models);
+        if models.exists() && !models.is_dir() {
+            let text = format!(
+                "`{}` names `{}` as the directory with the models, but it is a file",
+                path.display(),
+                manifest.models
+            );
+            return Err(Diagnostic::error("invalid-manifest", text));
+        }
         Ok(Self { root, manifest })
     }
 
@@ -400,6 +411,19 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_models_of_a_package_are_a_directory() {
+        let place = std::env::temp_dir().join(format!("pkg-models-{}", std::process::id()));
+        std::fs::create_dir_all(&place).unwrap();
+        let manifest = "[package]\nname = \"bench\"\nversion = \"1.0.0\"\nmodels = \"own.osdi\"\n";
+        std::fs::write(place.join(MANIFEST), manifest).unwrap();
+        assert!(Project::open(&place).is_ok());
+        std::fs::write(place.join("own.osdi"), "").unwrap();
+        let error = Project::open(&place).err().unwrap();
+        assert_eq!(error.code.as_deref(), Some("invalid-manifest"));
+        std::fs::remove_dir_all(&place).unwrap();
+    }
 
     /// A package in a directory belongs to its author. If it changes between the
     /// choice and the last check, it is not replaced by what was read before.

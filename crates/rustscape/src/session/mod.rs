@@ -156,6 +156,7 @@ mod functions;
 mod mixed;
 mod netlist;
 mod options;
+mod outside;
 mod packages;
 mod parts;
 mod project;
@@ -191,5 +192,6 @@ pub use crate::fmi::import::{
     Imported as Unit, Isolation, Kind as UnitKind, UnitOptions, UnitPort,
 };
 pub use crate::fmi::{Export, Kinds};
+pub use crate::osdi::Library as CompiledModels;
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
 pub use crate::solver::{ModelMessage, RunProfile, StartCause, StartProblem, interruptible};

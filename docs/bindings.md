@@ -36,7 +36,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 
 | On | Operation | Meaning |
 |---|---|---|
-| Project | `add_path`, `add_library`, `add_text` | Files, directories, and texts with the path they would have. A file can be a [simulation unit](fmi.md#import). [Subcircuits of SPICE netlists](spice.md#subcircuits-in-scape) among them are parts for models |
+| Project | `add_path`, `add_library`, `add_text` | Files, directories, and texts with the path they would have. A file can be a [simulation unit](fmi.md#import) or a library of [compiled compact models](osdi.md), whose code runs from then on. [Subcircuits of SPICE netlists](spice.md#subcircuits-in-scape) among them are parts for models |
 | | `add_verilog`, `add_discipline` | Files in Verilog-A whose modules the components use; the domain of a discipline of their own |
 | | `add_function(name, arguments, result)` | Declares a function that equations call, with the units of its arguments and its result |
 | | `is_digital`, `digital(module, overrides)` | See [digital Verilog](#digital-verilog) |

@@ -152,7 +152,9 @@ impl Caller {
             let name = names.get(id.index()).map_or("?", String::as_str);
             let value = faults.ask(name, time, || functions(id, arguments, time));
             // Without good arguments, the equations have failed and not the function.
-            if arguments.iter().all(|own| own.is_finite()) {
+            // What serves a unit or device of others has `#` in its name, and says
+            // with such a value that it knows none for this place.
+            if !name.contains('#') && arguments.iter().all(|own| own.is_finite()) {
                 faults.expect_finite(name, time, value);
             }
             value

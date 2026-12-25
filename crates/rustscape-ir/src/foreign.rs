@@ -139,15 +139,16 @@ pub trait Host {
     /// Advice on what connects networks of two domains, if there is something.
     fn converter(&self, domains: [&str; 2]) -> Option<String>;
 
-    /// What a component of the host with a qualified name looks like with the
-    /// default values of its parameters, or `None` if there is none.
+    /// What a component of the host, or of another guest of it, looks like with
+    /// the default values of its parameters, by its qualified name, or `None` if
+    /// there is none.
     ///
     /// # Errors
     ///
     /// The mistakes in its definition, or why it cannot be used from outside.
     fn describe(&mut self, name: &str) -> Result<Option<Interface>, Vec<Diagnostic>>;
 
-    /// Makes a component of the host.
+    /// Makes a component of the host or of another guest of it.
     ///
     /// # Errors
     ///

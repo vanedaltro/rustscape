@@ -75,7 +75,9 @@ pub extern "C" fn rustscape_project_from_text(
     })
 }
 
-/// Adds a model file or a directory.
+/// Adds a model file or a directory. A file that ends in `.osdi` holds compiled
+/// compact models. It is native code, which can do anything from now on: name
+/// only a file that you trust.
 #[unsafe(no_mangle)]
 pub extern "C" fn rustscape_project_add_path(
     project: Use<rustscape_project>,

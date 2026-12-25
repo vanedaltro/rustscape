@@ -132,6 +132,10 @@ validate directory *filter:
     NGSPICE="$place/ngspice/bin/ngspice" OPENVAF="$place/tools/openvaf" COMPACT_MODELS="$place/models" \
         cargo test --locked --package rustscape-vams --test ngspice -- \
         --include-ignored --nocapture --test-threads 1 $skip {{ filter }}
+    # The same compiler makes libraries with the interface OSDI.
+    OPENVAF="$place/tools/openvaf" COMPACT_MODELS="$place/models" \
+        cargo test --locked --package rustscape-osdi --test openvaf -- \
+        --include-ignored --nocapture --test-threads 1 {{ filter }}
 
 # Write the reference pages of the library again
 [group('check')]

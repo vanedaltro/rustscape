@@ -770,3 +770,37 @@ fn quiet_conditions_in_explicit_equations_do_not_decide_the_structure() {
         |explicit| compile(&model(explicit), &Options::default()).unwrap().conditions().len();
     assert_eq!((conditions(true), conditions(false)), (0, 1));
 }
+
+/// The slopes of functions of the host are not known before the run. The
+/// constraints that they make must not look like repetitions of each other.
+#[test]
+fn unknown_functions_are_not_taken_for_equal_ones() {
+    let mut library = Library::new();
+    let names = ["a", "b", "c", "d"];
+    let functions = names.map(|name| {
+        let slopes = ["x", "y", "z"].map(|by| {
+            let name = format!("{name}{by}");
+            library.add_host_function(&name, &["1"; 3], "1", &[None; 3]).ok()
+        });
+        library.add_host_function(name, &["1"; 3], "1", &slopes).unwrap()
+    });
+    let id = add(&mut library, "Test", |c| {
+        let unknowns = ["x", "y", "z"].map(|name| c.variable(name, "1").unwrap());
+        let mut rates = Vec::new();
+        for (name, function) in names.into_iter().zip(functions) {
+            let charge = c.variable(&format!("charge_{name}"), "1")?;
+            c.equation(&charge, Expr::call(function, unknowns.to_vec()))?;
+            let rate = c.variable(&format!("rate_{name}"), "1/s")?;
+            c.equation(&rate, charge.der())?;
+            rates.push(rate);
+        }
+        for (rate, unknown) in rates.iter().zip(&unknowns) {
+            c.equation(rate, -unknown / Expr::quantity(1.0, "s"))?;
+        }
+        Ok(())
+    });
+    let compiled = compile(&library.flatten(id).unwrap(), &Options::default()).unwrap();
+    // Three unknowns decide all four charges.
+    let system = compiled.system(&compiled.mode(|_, _| true)).unwrap();
+    assert_eq!(system.states().len(), 3);
+}

@@ -15,7 +15,7 @@ use rustscape::session::{
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
 use crate::report::{complain, print};
-use crate::{Outcome, Verdict, check, digital, files, mixed, netlist, refuse, unit};
+use crate::{Outcome, Verdict, check, digital, files, mixed, netlist, osdi, refuse, unit};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -120,6 +120,8 @@ pub const COMMAND: Command = Command {
         unit::FLAGS[2],
         unit::FLAGS[3],
         unit::FLAGS[4],
+        osdi::FLAGS[0],
+        osdi::FLAGS[1],
         Flag::with(
             "--analysis",
             "NAME",
@@ -166,6 +168,7 @@ examples:
   rustscape run motor.scape --digital control.v --link u=control.pwm,0,12
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
   rustscape run car.scape --unit engine=vendor/engine.fmu --isolate
+  rustscape run amplifier.scape --osdi transistor.osdi
   rustscape run filter.cir --analysis ac --record \"v(out)\"
 ",
     work,

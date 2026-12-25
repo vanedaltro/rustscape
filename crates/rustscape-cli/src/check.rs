@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::report::{complain, is_error, machine_readable, print};
-use crate::{Outcome, Verdict, files, package, refuse, unit};
+use crate::{Outcome, Verdict, files, osdi, package, refuse, unit};
 
 pub const COMMAND: Command = Command {
     name: "check",
@@ -32,6 +32,8 @@ pub const COMMAND: Command = Command {
         unit::FLAGS[2],
         unit::FLAGS[3],
         unit::FLAGS[4],
+        osdi::FLAGS[0],
+        osdi::FLAGS[1],
         DIALECT,
         ROBOT,
     ],
@@ -109,6 +111,7 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
     project.set_dialect(dialect(arguments)?);
     for root in roots {
+        files::refuse_compiled(root)?;
         if unit::is_unit(root) {
             project.add_unit(root, None, unit::options(arguments)?)?;
         } else {
@@ -157,6 +160,7 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
         }
     }
     unit::add(arguments, &mut project)?;
+    osdi::add(arguments, &mut project)?;
     Ok(project)
 }
 

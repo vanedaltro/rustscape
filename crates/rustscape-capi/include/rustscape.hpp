@@ -2501,7 +2501,9 @@ class Project {
     return project;
   }
 
-  /// Adds a model file or a directory.
+  /// Adds a model file or a directory. A file that ends in `.osdi` holds compiled
+  /// compact models. It is native code, which can do anything from now on: name
+  /// only a file that you trust.
   Project &add_path(const std::string &path) {
     detail::check(rustscape_project_add_path(handle_.get(), detail::text(path)));
     return *this;

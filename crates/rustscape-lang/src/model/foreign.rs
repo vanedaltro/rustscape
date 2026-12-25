@@ -336,6 +336,31 @@ impl Session<'_> {
         }
     }
 
+    /// The file that stands for a component from outside with this name, if
+    /// there is exactly one.
+    fn outer_file(&self, name: &str) -> Option<usize> {
+        let (_, files) = self.index.names().find(|(other, _)| *other == name)?;
+        match files {
+            [file] if self.index.files[*file].outer.is_some() => Some(*file),
+            _ => None,
+        }
+    }
+
+    /// A component from outside as a part of one that is from outside, too, such
+    /// as a compiled model in a module.
+    fn outer_part(&mut self, file: usize, order: &Order) -> Outcome<Made> {
+        if let Some(circle) = self.circle(file) {
+            let message = format!("a definition contains itself: `{circle}`");
+            let error = Diagnostic::error("cyclic-composition", message);
+            let origin = self.index.files[file].defined_at();
+            return Err(self.report(error.at(&origin, "leads back to the start")));
+        }
+        self.stack.push(file);
+        let made = self.made(file, order);
+        self.stack.pop();
+        made
+    }
+
     /// The nodes and parameters of a component for another language.
     fn described(&mut self, file: usize, name: &str) -> Outcome<Option<Rc<Interface>>> {
         if let Some(known) = self.described.get(&file) {
@@ -435,13 +460,21 @@ impl Host for Session<'_> {
     }
 
     fn describe(&mut self, name: &str) -> Result<Option<Interface>, Vec<Diagnostic>> {
+        if let Some(file) = self.outer_file(name) {
+            let outer = self.index.files[file].outer.as_ref();
+            return Ok(outer.map(|outer| outer.interface.clone()));
+        }
         let Some(file) = self.own_file(name) else { return Ok(None) };
         let described = self.described(file, name).map_err(|Reported| Vec::new())?;
         Ok(described.map(|interface| Interface::clone(&interface)))
     }
 
     fn part(&mut self, order: &Order) -> Result<Made, Vec<Diagnostic>> {
-        self.inner_part(order).map_err(|Reported| Vec::new())
+        let made = match self.outer_file(&order.name) {
+            Some(file) => self.outer_part(file, order),
+            None => self.inner_part(order),
+        };
+        made.map_err(|Reported| Vec::new())
     }
 }
 
