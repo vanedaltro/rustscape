@@ -344,3 +344,49 @@ fn a_chart_counts_the_offset_in_its_mode() {
     assert!(full > 0.5, "{full} J");
     close(slow, full, ripple(4.94));
 }
+
+#[test]
+fn a_linear_model_has_the_slope_of_the_mean_power() {
+    // The amplitude of the source is an input.
+    let text = "inputs
+           u = {100, 'V'};
+         end
+         outputs
+           P = {0, 'W'};
+         end
+         variables
+           i = {value = {0, 'A'}, priority = priority.high};
+         end
+         equations
+           u*sin({100*pi, 'rad/s'}*time) == {10, 'mH'}*der(i) + {2, 'Ohm'}*i;
+           P == {2, 'Ohm'}*i^2;
+         end";
+    let mut run = slow(text, &[], &Options::until(1.0));
+    // At another moment the pulsation has another phase, but there is none.
+    for time in [0.0, 0.003, 0.0081] {
+        run.advance_by(time).unwrap();
+        let point = run.operating_point().unwrap().simulation;
+        let linear = point.linearise(&["u"], &["P"]).unwrap();
+        // The mean of R i^2 is R u^2/(2 |Z|^2).
+        let slope = 2.0 * 100.0 / (4.0 + (W * 0.01).powi(2));
+        let found = linear.frequency_response("P", "u", &[0.01]).unwrap();
+        close(found.real[0], slope, 1e-3 * slope);
+        close(found.imaginary[0], 0.0, 1e-3 * slope);
+        assert!(linear.poles().unwrap().iter().all(|pole| pole.0 < 0.0));
+    }
+}
+
+#[test]
+fn energy_accounts_go_on_after_a_step_back() {
+    let options = Options { energy: true, ..narrow(0.1) };
+    let model = compiled(&build(&coil(0.3), &[("heater", HEATER)]), &phasor(50.0, &[]));
+    let mut run = model.simulate(&options).unwrap();
+    run.advance_to(0.0043).unwrap();
+    let back = run.snapshot();
+    run.run().unwrap();
+    let first = run.energy().unwrap().total().supplied;
+    run.restore(&back).unwrap();
+    run.run().unwrap();
+    let again = run.energy().unwrap().total().supplied;
+    close(again, first, 1e-12 * first.abs());
+}
