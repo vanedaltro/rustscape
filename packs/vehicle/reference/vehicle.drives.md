@@ -216,6 +216,10 @@ intermediates(Access = private)
     psi_q = L_q * i(2);
 end
 
+intermediates(Access = private, Energy = stored)
+    field = (L_d * i(1)^2 + L_q * i(2)^2) / 2;
+end
+
 branches
     i : s.i -> *;
 end
