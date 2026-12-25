@@ -1772,7 +1772,8 @@ impl Simulator {
         }
         if let Some((time, values)) = found {
             let near = 10.0 * self.settings.event_tolerance.min(1e-3 * (end - start));
-            let close = time - start <= near.max(16.0 * f64::EPSILON * time.abs());
+            let least = 16.0 * f64::EPSILON * time.abs();
+            let close = time - start <= near.max(least).max(2.0 * self.coarseness(time));
             self.state.crowded = if close { self.state.crowded + 1 } else { 0 };
             if self.state.crowded > ROUNDS {
                 return Err(vec![self.undecided()]);
@@ -1849,6 +1850,7 @@ impl Simulator {
         }
         let tolerance = self.settings.event_tolerance.min(1e-3 * length);
         let tolerance = self.crossing_tolerance(right, &values, tolerance);
+        let tolerance = tolerance.max(self.coarseness(right));
         while right - left > tolerance || self.is_far(right, &values, truth) {
             let middle = f64::midpoint(left, right);
             if middle <= left || middle >= right {
@@ -1862,6 +1864,14 @@ impl Simulator {
             }
         }
         (right, values)
+    }
+
+    /// How exactly the time of an event can be known. After several events in
+    /// succession, a state may have too few digits to show what has just
+    /// happened, and only a later time makes a difference.
+    fn coarseness(&self, time: f64) -> f64 {
+        let doubled = i32::try_from(self.state.crowded.saturating_sub(8)).unwrap_or(0);
+        f64::EPSILON * time.abs() * 2_f64.powi(doubled)
     }
 
     /// The smallest tolerance that a crossing asks for its time.

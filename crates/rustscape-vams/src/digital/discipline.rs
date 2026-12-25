@@ -333,6 +333,10 @@ impl<'t> Elaborator<'_, 't> {
                 found.retain(|own| !names.contains(&*name(own)));
             }
         }
+        if found.len() > 1 {
+            // Nets without a discipline take the one that others have.
+            found.remove(&None);
+        }
         if found.len() <= 1 {
             return Ok(found.into_iter().next().flatten());
         }

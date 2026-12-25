@@ -615,7 +615,6 @@ impl<'t> Elaborator<'_, 't> {
         if mixed.hidden.is_empty() {
             return;
         }
-        let last = program.scopes.len();
         if program.scopes.last().is_none_or(|scope| scope.name != "#mixed") {
             program.scopes.push(Place {
                 name: "#mixed".to_owned(),
@@ -624,7 +623,7 @@ impl<'t> Elaborator<'_, 't> {
                 definition: String::new(),
             });
         }
-        let scope = super::emit::position(program.scopes.len().max(last + 1) - 1);
+        let scope = super::emit::position(program.scopes.len() - 1);
         for (name, signal, declared, width) in mixed.hidden.drain(..) {
             let item = super::emit::position(program.items.len());
             if let Some(own) = mixed.seen.iter_mut().find(|own| own.signal == signal) {
