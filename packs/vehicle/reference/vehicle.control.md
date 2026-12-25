@@ -198,7 +198,10 @@ driver holds it with the brakes.
 
 **Equations:** force = gain (wanted - v) + x with dx/dt = gain (wanted - v)/t\_i, between
 -most\_braking and most\_driving. While a limit holds, x stops growing. If wanted is
-below slow/10 and v below slow, force = -hold instead and x fades out.
+below slow/10 and v below slow, force = -(hold + more) instead and x fades out. On a steep
+hill, hold is not enough: while the car moves faster than slow/10, more grows by
+gain (\|v\| - slow/10)/(t\_i/10) until force reaches -most\_braking. It fades out when the car
+has to drive again.
 Limits: made for driving forward.
 
 | Input | Unit | Meaning |
@@ -216,7 +219,7 @@ Limits: made for driving forward.
 | `t_i` | `2` | `s` | Time constant of the integral part |
 | `most_driving` | `8000` | `N` | Largest driving force that is asked for |
 | `most_braking` | `12000` | `N` | Largest braking force that is asked for |
-| `hold` | `3000` | `N` | Braking force while the car stands |
+| `hold` | `3000` | `N` | Braking force while the car stands, if that is enough |
 | `slow` | `0.5` | `m/s` | Speed below which the car is stopped for good |
 
 Equations:
@@ -233,11 +236,18 @@ equations
     assert(hold >= {0, 'N'}, 'hold must be 0 N or greater');
     assert(slow > {0, 'm/s'}, 'slow must be greater than 0 m/s');
     if wanted < slow / 10 && v < slow
-        force == -hold;
+        force == -(hold + more);
         der(x) == -x / (t_i / 10);
     else
         force == max(-most_braking, min(most_driving, asked));
         der(x) == (gain * (wanted - v) + force - asked) / t_i;
+    end
+    if wanted >= slow / 10
+        der(more) == -more / (t_i / 10);
+    elseif v < slow && hold + more < most_braking
+        der(more) == gain * max(abs(v) - slow / 10, {0, 'm/s'}) / (t_i / 10);
+    else
+        der(more) == {0, 'N/s'};
     end
 end
 ```

@@ -119,6 +119,52 @@ fn the_driver_holds_the_car_and_starts_uphill() {
     assert!(more > 1.0 && more < 1.1, "{more}");
 }
 
+/// On 15 degrees, the weight pulls with 4062 N and thus more than the 3000 N of
+/// `hold`. The driver has to press harder, or the car runs away. It then stands but for
+/// the creep of its tyres, as above, and also starts again after that.
+#[test]
+fn the_driver_holds_the_car_on_a_steep_hill() {
+    for slope in [15.0, -15.0] {
+        let mut bench = uphill(0.0, slope);
+        bench.to(20.0);
+        let creep = 0.5 * f64::to_radians(15.0).tan() / 19.0;
+        let v = bench.value("car.v") * -slope.signum();
+        assert!(v > 0.0 && v < 1.5 * creep, "{v} m/s on {slope} degrees, expected about {creep}");
+        let distance = bench.value("car.distance").abs();
+        assert!(distance < 1.0, "the car rolled {distance} m on {slope} degrees");
+        // 930 N*m for 3000 N, as in the test of the brakes.
+        let force = bench.value("car.blending.p") * 5.76e-4 / 0.31;
+        assert!(force > 4062.0 && force < 12_000.0, "the brakes hold with {force} N");
+    }
+    let mut bench = uphill(5.0, 15.0);
+    bench.to(12.0).is("car.v", 5.0, 0.05);
+}
+
+/// At 20 m/s against a wind of 5 m/s, the drag is 0.39 N s^2/m^2 times 25 m/s squared.
+/// From behind, 15 m/s are left.
+#[test]
+fn wind_from_the_front_adds_to_the_drag() {
+    for (wind, relative) in [("5", 25.0), ("-5", 15.0)] {
+        let sections = format!(
+            "components
+                plan = foundation.signal.sources.constant(c = {{20, 'm/s'}});
+                storm = foundation.signal.sources.constant(c = {{{wind}, 'm/s'}});
+                car = vehicle.cars.electric_car(v_start = {{20, 'm/s'}});
+                coolant = foundation.thermal.sources.constant_temperature(T0 = {{298.15, 'K'}});
+              end
+              connections
+                connect(plan.y, car.wanted);
+                connect(storm.y, car.wind);
+                connect(car.H, coolant.B);
+                connect(coolant.A, *);
+              end"
+        );
+        let mut bench = Bench::with(PACKS, &sections, Settings::default(), &[]);
+        bench.to(30.0).is("car.v", 20.0, 1e-3);
+        bench.is("car.body.air_drag", 0.39 * relative * relative, 0.05);
+    }
+}
+
 /// The limits of the pedals and of the drive must not leave the driver with a
 /// large integral part.
 #[test]
