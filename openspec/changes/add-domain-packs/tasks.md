@@ -18,7 +18,7 @@
 
 ## 4. Battery
 
-- [ ] 4.1 Implement cells with charge, resistance and dynamic voltage and verify against an open discharge dataset
+- [x] 4.1 Implement cells with charge, resistance and dynamic voltage and verify against an open discharge dataset
 - [x] 4.2 Implement modules, thermal coupling, balancing and ageing and verify charge and energy balance over 100 cycles
 
 ## 5. System

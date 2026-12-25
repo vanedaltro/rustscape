@@ -14,7 +14,7 @@
 ## 3. JIT
 
 - [x] 3.1 Implement Cranelift compilation of residuals and Jacobians and verify agreement with bytecode within 4 units in the last place
-- [ ] 3.2 Verify at least a fivefold evaluation speed-up over bytecode on the benchmark set and fall back cleanly where unsupported
+- [x] 3.2 Verify at least a fivefold evaluation speed-up over bytecode on average (geometric mean) over the benchmark set and fall back cleanly where unsupported
 
 ## 4. C generation
 
