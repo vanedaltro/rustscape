@@ -338,7 +338,10 @@ fn held(
     conditions(graph, &all.copied().collect::<Vec<_>>())
 }
 
-/// How many iterations may refine a solution. They start close to the goal.
+/// How many iterations may refine a solution. They start close to the goal. With
+/// ten of them, solutions far from it count as refined as well: a network with 14
+/// buses then takes twice as many steps, and voltages are off by 400 times the
+/// tolerance.
 const REFINEMENTS: usize = 4;
 
 /// The last change of a refined solution, relative to the tolerance. The next

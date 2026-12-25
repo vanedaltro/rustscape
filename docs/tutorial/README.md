@@ -213,8 +213,8 @@ The lamp went on somewhere between 40 and 60 ms. The solver finds the moment its
 $ rustscape run charger charger --stop "60 ms" --interval "20 ms" --events --record store.vc --record light.lit
 time [s],store.vc [V],light.lit [1]
 ...
-0.04594914,10.0000,0.0
-0.04594914,10.0000,1.0
+0.045949,10.0000,0.0
+0.045949,10.0000,1.0
 ...
 0.06,8.6619,1.0
 ```

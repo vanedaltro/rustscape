@@ -99,8 +99,7 @@ fn a_ball_that_falls_sideways_rolls_in_the_end() {
 /// The slip at the contact settles in about a microsecond, and the forces depend
 /// on it so strongly that errors of the formula in the accelerations once kept
 /// the steps at that length: more than 376000 steps. Now they are about 1300.
-#[test]
-fn a_cylinder_on_its_rim_goes_on() {
+fn roll_on_the_rim(tolerance: f64, most: u64) {
     let mut m = Mechanism::new("coin");
     let (radius, height) = (0.1_f64, 0.1);
     let tin = m.body("tin", MassProperties::cylinder(1.0, radius, height));
@@ -112,7 +111,7 @@ fn a_cylinder_on_its_rim_goes_on() {
     let cylinder = Shape::Cylinder { radius, height };
     m.contact("floor", (BodyId::GROUND, Shape::Plane), (tin, cylinder), Contact::default());
     let own = assembled(&m);
-    let mut run = simulator(&own, precise(1e-6));
+    let mut run = simulator(&own, precise(tolerance));
     advance(&mut run, 0.0);
     let mut before = energy(&own, &run);
     for k in 1..=10 {
@@ -122,5 +121,13 @@ fn a_cylinder_on_its_rim_goes_on() {
         before = now;
     }
     let steps = run.statistics().steps;
-    assert!(steps < 20_000, "{steps}");
+    assert!(steps < most, "{steps}");
+}
+
+#[test]
+fn a_cylinder_on_its_rim_goes_on() {
+    roll_on_the_rim(1e-6, 20_000);
+    // If the order fell to 1 again and again, hundreds of thousands would be
+    // needed.
+    roll_on_the_rim(1e-8, 10_000);
 }

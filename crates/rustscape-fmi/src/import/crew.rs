@@ -214,4 +214,9 @@ impl Companion for Crew {
         })?;
         Ok(events.contains(&true))
     }
+
+    /// A unit that wants to end makes the run fail.
+    fn can_stop(&self) -> bool {
+        false
+    }
 }

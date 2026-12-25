@@ -123,6 +123,10 @@ fn the_ieee_network_settles_at_the_published_load_flow() {
     let period = 1.0 / 60.0;
     let (start, end) = (advance(0.5 - period), advance(0.5));
     assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
+    // Twice as many are a sign of wrong values between the steps: refined values
+    // that were far from a solution once took 30000 steps.
+    let steps = run.statistics().steps;
+    assert!(steps < 20_000, "{steps}");
     let calculated = load_flow();
     for (k, ((.., v, angle), own)) in (1..).zip(BUSES.iter().zip(&calculated)) {
         let found_v = run.value(&format!("V({k})")).unwrap();

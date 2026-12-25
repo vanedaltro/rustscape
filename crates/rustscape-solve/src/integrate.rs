@@ -110,7 +110,7 @@ pub(crate) fn interpolation(times: &[f64], at: f64) -> (Vec<f64>, Vec<f64>) {
 }
 
 /// Weights of the divided difference over points at `times`.
-fn difference(times: &[f64]) -> Vec<f64> {
+pub(crate) fn difference(times: &[f64]) -> Vec<f64> {
     let width = |i: usize| -> f64 {
         let others = times.iter().enumerate().filter(|(j, _)| *j != i);
         others.map(|(_, other)| times[i] - other).product()
