@@ -3,15 +3,15 @@ mechanism flexible_arm
     % The hinge turns by half a turn within `time_up` and then stands still. The
     % load at the end of the aluminium strip lags behind and goes on trembling.
     parameters
-        length = {0.8, 'm'};     % Length of the arm
-        load_mass = {0.2, 'kg'}; % Mass of the load
-        time_up = {1, 's'};      % How long the hinge turns
+        length = {0.8, 'm'};      % Length of the arm
+        load_mass = {0.2, 'kg'};  % Mass of the load
+        time_up = {1, 's'};       % How long the hinge turns
     end
     variables
         part = 0;
     end
     equations
-        part == min(time/time_up, 1);
+        part == min(time / time_up, 1);
     end
     bodies
         hub = cylinder({0.5, 'kg'}, {0.03, 'm'}, {0.06, 'm'});
@@ -21,7 +21,7 @@ mechanism flexible_arm
     end
     joints
         hinge = revolute(ground, hub, [0 0 1], ...
-            follow = {0.5, 'rev'} * (part - sin({1, 'rev'} * part)/{1, 'rev'}));
+            follow = {0.5, 'rev'} * (part - sin({1, 'rev'} * part) / {1, 'rev'}));
         root = fixed(hub, arm);
         grip = fixed(arm, load, on_parent = length * [1 0 0]);
     end
