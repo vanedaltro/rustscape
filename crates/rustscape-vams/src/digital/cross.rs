@@ -520,7 +520,7 @@ impl<'t> Elaborator<'_, 't> {
         } else if self.in_function {
             Some(("misplaced", "cannot be read in a function"))
         } else if !held && !self.mixed.as_ref().is_some_and(|mixed| mixed.procedure) {
-            Some(("misplaced", "can only be read in a procedure"))
+            Some(("misplaced", "can only be read by a statement of a procedure"))
         } else {
             None
         };

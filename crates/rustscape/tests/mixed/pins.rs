@@ -66,9 +66,11 @@ fn many_short_advances_give_the_same_as_a_long_one() {
     let model = lag();
     let edges: Vec<Edge> = (0..20).map(|k| edge(k * 250_000_001, 0, k % 2 == 0)).collect();
     let end = 6_000_000_000;
-    let mut whole = model.simulate(&Options::until(1.0)).unwrap();
+    let mut options = Options::until(1.0);
+    (options.rtol, options.atol) = (1e-10, 1e-10);
+    let mut whole = model.simulate(&options).unwrap();
     let expected = whole.exchange(&edges, end).unwrap();
-    let mut parts = model.simulate(&Options::until(1.0)).unwrap();
+    let mut parts = model.simulate(&options).unwrap();
     let mut found = Vec::new();
     for k in 0..60 {
         let (from, to) = (k * end / 60, (k + 1) * end / 60);
@@ -79,7 +81,7 @@ fn many_short_advances_give_the_same_as_a_long_one() {
     assert_eq!(found.len(), expected.len());
     for (one, other) in found.iter().zip(&expected) {
         assert_eq!((one.pin, one.level), (other.pin, other.level));
-        close(seconds(*one), seconds(*other), 2e-6);
+        close(seconds(*one), seconds(*other), 2e-12);
     }
 }
 

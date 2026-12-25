@@ -93,7 +93,7 @@ A net without a discipline takes one from what it is connected with. In the basi
 
 | In digital code | |
 |---|---|
-| `V(a)`, `I(b)`, an analog variable | The value at the time of the digital event, in a procedure |
+| `V(a)`, `I(b)`, an analog variable | The value at the time of the digital event, in a statement of a procedure; `wait`, `assign` and `force` cannot follow it |
 | `@(cross(...))`, `@(above(...))`, `@(timer(...))` | Wait for analog events |
 | An analog variable that only events assign | Can also stand in `assign`, and `@(name)` waits for each assignment |
 
@@ -142,7 +142,7 @@ for edge in edges {
 }
 ```
 
-`exchange` takes edges with their times and returns the crossings up to the given time, each exact to a picosecond. A caller that learns too late of an edge takes a `snapshot` before and goes back with `restore`.
+`exchange` takes edges with their times and returns the crossings up to the given time. The solver finds each to a picosecond on its own curve; how close this curve is to the exact one depends on `rtol` and `atol`. If the program pauses or finishes, `time()` shows that the run is not there yet. A caller that learns too late of an edge takes a `snapshot` before and goes back with `restore`.
 
 ## What is refused
 

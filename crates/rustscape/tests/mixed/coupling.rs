@@ -244,3 +244,35 @@ fn both_parts_write_in_order() {
     assert_eq!(written(&mut run), "first\nanalog\nlast\n");
     close(run.time(), 4e-8, 1e-18);
 }
+
+#[test]
+fn nothing_waits_for_an_analog_value_in_silence() {
+    for statement in [
+        "wait (V(a) > 0.5) $display(1);",
+        "assign q = V(a) > 0.5;",
+        "force q = V(a) > 0.5;",
+        "@(V(a)) $display(1);",
+    ] {
+        let text = format!(
+            "module top; electrical a; reg q; analog V(a) <+ 1e8 * $abstime;
+                initial begin {statement} end
+            endmodule"
+        );
+        let (code, message) = fails(&text, 1e-8);
+        assert_eq!(code, "misplaced", "{statement}: {message}");
+        assert!(message.contains("cross"), "{message}");
+    }
+    // What only events of an analog block change can be waited for.
+    let mut run = run(
+        "module top; electrical a; real held;
+            analog begin
+                V(a) <+ 1e8 * $abstime;
+                @(initial_step) held = 0;
+                @(timer(3n)) held = 1;
+            end
+            initial begin wait (held > 0.5) $display(\"%.3f\", $realtime); end
+        endmodule",
+        1e-8,
+    );
+    assert_eq!(numbers(&mut run), [3.0]);
+}
