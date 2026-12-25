@@ -26,6 +26,11 @@ component fault
         path = electrical.networks.breaker(R_closed = R_fault, G_open = G_open, phases = phases, at_zero = at_zero);                                % at(2, 1)
     end
 
+    equations
+        assert(t_start >= {0, 's'}, 't_start must be 0 s or more');
+        assert(duration > {0, 's'}, 'duration must be greater than 0 s');
+    end
+
     connections
         connect(timer.y, path.closed);
         connect(p, path.p);

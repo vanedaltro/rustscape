@@ -210,6 +210,25 @@ fn layers_pass_heat_on() {
     close(run.value("z.T(1)") - 298.15, 60.0, 1e-6);
 }
 
+#[test]
+fn every_layer_needs_both_values() {
+    let network = |values: &str| {
+        let sections =
+            format!("components\nz = {values};\nend\nconnections\nconnect(z.B, *);\nend");
+        let compiled = match Bench::attempt(&sections) {
+            Err(errors) => return errors,
+            Ok(bench) => {
+                rustscape::compiler::compile(&bench.model, &rustscape::compiler::Options::default())
+            }
+        };
+        compiled.map_or_else(|errors| crate::bench::text(&errors), |_| String::new())
+    };
+    let found = network("cauer_network(R = {[0.1, 0.2], 'K/W'}, C = {2, 'J/K'})");
+    assert!(found.contains("R and C must have the same number of values"), "{found}");
+    let found = network("foster_network(R = {[0.1, 0.2], 'K/W'}, tau = {2, 's'})");
+    assert!(found.contains("R and tau must have the same number of values"), "{found}");
+}
+
 /// A buck converter from 600 V with a heat sink that starts at 25 degC.
 pub fn buck(kind: &str) -> Bench {
     Bench::new(&format!(

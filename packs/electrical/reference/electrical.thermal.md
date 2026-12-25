@@ -47,6 +47,7 @@ branches
 end
 
 equations
+    assert(numel(R) == numel(C), 'R and C must have the same number of values');
     assert(all(R > {0, 'K/W'}), 'every R must be greater than 0 K/W');
     assert(all(C > {0, 'J/K'}), 'every C must be greater than 0 J/K');
     T(1) == A.T;
@@ -103,6 +104,7 @@ Equations:
 
 ```scape
 equations
+    assert(numel(R) == numel(tau), 'R and tau must have the same number of values');
     assert(all(R > {0, 'K/W'}), 'every R must be greater than 0 K/W');
     assert(all(tau > {0, 's'}), 'every tau must be greater than 0 s');
     T == sum(dT);

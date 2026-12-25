@@ -325,6 +325,7 @@ end
 
 equations
     assert(pole_pairs >= 1, 'pole_pairs must be 1 or more');
+    assert(pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number');
     i_n == -sum(I);
     der(theta) == w_e;
     v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
@@ -461,6 +462,7 @@ end
 
 equations
     assert(pole_pairs >= 1, 'pole_pairs must be 1 or more');
+    assert(pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number');
     i_n == -sum(I);
     der(theta) == w_e;
     v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
@@ -626,6 +628,7 @@ end
 
 equations
     assert(pole_pairs >= 1, 'pole_pairs must be 1 or more');
+    assert(pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number');
     i_n == -sum(I);
     der(theta) == w_e;
     v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);

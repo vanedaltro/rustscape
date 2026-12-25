@@ -7,7 +7,7 @@ component switching_half_bridge < electrical.converters.half_bridge_tables
     % Assumptions: the edges take no time and there is no dead time. All devices
     % have the temperature of H. The energies of switching of one period of the
     % carrier are taken from the direct voltage evenly over the next one, and grow in
-    % proportion to the voltage.
+    % proportion to the voltage. A share of 0 or 1 does not switch at all.
     % Equations: v_a - v_n = s v_dc - drop, where s is 1 or 0. For a current i out
     % of a, drop is V_switch(i, T) if s = 1 and V_diode(i, T) if s = 0; for a current
     % into a, the diodes and the switches change places. Of the two edges of a period
@@ -17,29 +17,34 @@ component switching_half_bridge < electrical.converters.half_bridge_tables
 
     variables(Event = true, Access = private)
         n_carrier = 0;        % Finished periods of the carrier
-        Q_now = {0, 'C'};     % Charge for the losses in this period
+        Q_all = {0, 'C'};     % Charge for the losses of all edges so far
+        Q_known = {0, 'C'};   % The same at the start of this period
         Q_before = {0, 'C'};  % Charge for the losses in the period before
     end
 
     intermediates(Access = private)
         phase = f_sw * time + shift - n_carrier;
         carrier = if phase < 0.5, 2 * phase else 2 - 2 * phase end;
+        % A share of 0 or 1 only touches the carrier, which is no edge.
+        high = d >= 1 || (d > 0 && d > carrier);
     end
 
     events
         when edge(phase >= 1)
             n_carrier = n_carrier + 1;
-            Q_before = Q_now;
-            Q_now = {0, 'C'};
-        elsewhen edge(d > carrier)
-            Q_now = Q_now + Q_rise;
-        elsewhen edge(d <= carrier)
-            Q_now = Q_now + Q_fall;
+            Q_before = Q_all - Q_known;
+            Q_known = Q_all;
+        end
+        % An edge at the very moment at which a period ends counts for the next one.
+        when edge(high)
+            Q_all = Q_all + Q_rise;
+        elsewhen edge(~high)
+            Q_all = Q_all + Q_fall;
         end
     end
 
     equations
-        s == (if d > carrier, 1 else 0 end);
+        s == (if high, 1 else 0 end);
         i_sw == Q_before * f_sw;
     end
 end

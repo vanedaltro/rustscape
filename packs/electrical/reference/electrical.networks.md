@@ -56,6 +56,7 @@ branches
 end
 
 equations
+    assert(all(phases == 0 | phases == 1), 'phases must have 1 or 0 for each phase');
     assert(R_closed > {0, 'Ohm'}, 'R_closed must be greater than 0 Ohm');
     assert(G_open > {0, '1/Ohm'} && G_open * R_closed < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R_closed');
     V == p.V - n.V;
@@ -219,6 +220,11 @@ I = G\_open V otherwise.
 Equations:
 
 ```scape
+equations
+    assert(t_start >= {0, 's'}, 't_start must be 0 s or more');
+    assert(duration > {0, 's'}, 'duration must be greater than 0 s');
+end
+
 connections
     connect(timer.y, path.closed);
     connect(p, path.p);
@@ -441,15 +447,15 @@ end
 
 Load with constant power
 Takes the same active and reactive power at any voltage, as many loads with
-electronic control do: it changes its conductance until the powers are right. A
-negative P supplies power.
+electronic control do: it changes its conductance until the powers are right.
 
 **Assumptions:** at every moment the load is a conductance and a susceptance for the
 voltages without what all phases have in common, and no current flows to ground.
 Both follow a change of the voltage with the time constant T. Nothing is
 stored, so reactive power is only exchanged between the phases. Below V\_min the
 load keeps the conductance that it has there, so that it can start and survive
-faults.
+faults. It cannot supply power: a negative conductance behind the inductance of
+a network has no stable state. Use electrical.networks.droop\_source for that.
 
 **Equations:** I = g (P V' + Q W)/V\_n^2, where V' has the voltages less their
 average and W = \[V\_2 - V\_3, V\_3 - V\_1, V\_1 - V\_2\]/sqrt(3) are the same voltages a
@@ -484,6 +490,7 @@ branches
 end
 
 equations
+    assert(P >= {0, 'W'}, 'P must be 0 W or more; use droop_source to supply power');
     assert(V_n > {0, 'V'} && V_min > {0, 'V'}, 'V_n and V_min must be greater than 0 V');
     assert(T > {0, 's'}, 'T must be greater than 0 s');
     v2 == sum((p.V - sum(p.V) / 3).^2);

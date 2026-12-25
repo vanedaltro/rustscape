@@ -354,6 +354,54 @@ fn a_synchronous_machine_keeps_its_energy() {
     balanced(&audit, 0.1);
 }
 
+/// The mean current along d in each period after a short circuit at the nominal
+/// voltage, from the two axes of the default machine in relative values, by the
+/// method of Runge and Kutta.
+fn short_circuit() -> Vec<f64> {
+    let speed = 100.0 * PI;
+    let (own_d, own_q, leak) = (2.32, 1.32, 0.08);
+    let (field, damper, across) = (2.32 * 0.12 / 2.2, 0.12 * 0.06 / 0.06, 1.32 * 0.08 / 1.24);
+    let r_field = (own_d + field) / (speed * 2.0);
+    let r_damper = (damper + own_d * field / (own_d + field)) / (speed * 0.02);
+    let r_across = (own_q + across) / (speed * 0.08);
+    // The flux of the gap from the fluxes of all windings, per axis.
+    let gap_d = 1.0 / (1.0 / own_d + 1.0 / leak + 1.0 / field + 1.0 / damper);
+    let gap_q = 1.0 / (1.0 / own_q + 1.0 / leak + 1.0 / across);
+    let slope = |x: [f64; 6]| {
+        let [psi_d, psi_q, psi_f, psi_k, psi_l, _] = x;
+        let along = gap_d * (psi_d / leak + psi_f / field + psi_k / damper);
+        let ahead = gap_q * (psi_q / leak + psi_l / across);
+        let (i_d, i_q) = ((psi_d - along) / leak, (psi_q - ahead) / leak);
+        [
+            speed * (psi_q - 0.01 * i_d),
+            speed * (-psi_d - 0.01 * i_q),
+            speed * r_field * (1.0 / own_d - (psi_f - along) / field),
+            -speed * r_damper * (psi_k - along) / damper,
+            -speed * r_across * (psi_l - ahead) / across,
+            i_d,
+        ]
+    };
+    // Without load the field current 1/own_d gives the flux 1 of the gap.
+    let mut x = [1.0, 0.0, 1.0 + field / own_d, 1.0, 0.0, 0.0];
+    let step = 0.02 / 2000.0;
+    let mut means = Vec::new();
+    for _ in 0..26 {
+        let before = x[5];
+        for _ in 0..2000 {
+            let along = |s: [f64; 6], h: f64| std::array::from_fn(|k| x[k] + h * s[k]);
+            let first = slope(x);
+            let second = slope(along(first, step / 2.0));
+            let third = slope(along(second, step / 2.0));
+            let last = slope(along(third, step));
+            x = std::array::from_fn(|k| {
+                x[k] + step / 6.0 * (first[k] + 2.0 * second[k] + 2.0 * third[k] + last[k])
+            });
+        }
+        means.push((x[5] - before) / 0.02 * 400.0 / BASE);
+    }
+    means
+}
+
 #[test]
 fn a_short_circuit_shows_the_reactances_of_the_datasheet() {
     // Without load, then all phases to ground at 50 ms.
@@ -384,10 +432,6 @@ fn a_short_circuit_shows_the_reactances_of_the_datasheet() {
     let volts = run.three("m.v_dq0");
     close(volts[1], 400.0, 1e-4);
     assert!(volts[0].abs() < 0.1);
-    // The usual formula neglects resistances and the effect of field and damper
-    // on each other. An integration of the two axes with the same data, apart from
-    // this package, differs from it by up to 5 %, and starts with -15090 A,
-    // -11745 A and -9014 A.
     // The mean over a period removes what turns with the direct currents.
     let mut mean = |from: f64| {
         let before = run.to(0.05 + from).value("sum");
@@ -401,8 +445,13 @@ fn a_short_circuit_shows_the_reactances_of_the_datasheet() {
             + (1.0 / 0.14 - 1.0 / 0.2) * part(quick);
         -400.0 / BASE * share
     };
-    for from in [0.0, 0.02, 0.06, 0.2, 0.5] {
-        close(mean(from), wanted(from), 0.06);
+    // The usual formula neglects resistances and the effect of field and damper
+    // on each other, so the integration of the two axes decides.
+    let exact = short_circuit();
+    for from in [0_u8, 1, 3, 10, 25] {
+        let found = mean(0.02 * f64::from(from));
+        close(found, exact[usize::from(from)], 1e-4);
+        close(found, wanted(0.02 * f64::from(from)), 0.06);
     }
 }
 
@@ -453,6 +502,7 @@ fn wrong_machines_are_refused() {
         ("dc_wound(L_af = {0, 'H'})", "L_af must be greater than 0 H"),
         ("induction(X_m = {0, 'Ohm'})", "X_ls, X_lr and X_m must be greater than 0 Ohm"),
         ("induction(pole_pairs = 0)", "pole_pairs must be 1 or more"),
+        ("induction(pole_pairs = 1.5)", "pole_pairs must be a whole number"),
         ("permanent_magnet_synchronous(J = {0, 'kg*m^2'})", "J must be greater than 0 kg*m^2"),
         ("synchronous(x_d1 = 0.1)", "reactances must rise in the order x_l, x_d2, x_d1, x_d"),
     ] {

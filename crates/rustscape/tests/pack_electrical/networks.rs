@@ -209,11 +209,16 @@ fn loads_take_the_powers_of_their_plate() {
         let text = format!("impedance_load(P = {{{p}, 'kW'}}, Q = {{{q}, 'kV*A'}})");
         // At 90 % of the voltage an impedance takes 81 % of the power.
         for (volts, share) in [(400.0, 1.0), (360.0, 0.81)] {
-            // A pure inductance never forgets its start; its current then has a
-            // direct part, which the average over a period removes.
-            if p == 0.0 && q > 0.0 {
-                continue;
-            }
+            // A pure inductance never forgets its start, which therefore has to
+            // be that of the steady state, a quarter of a period behind.
+            let text = if p == 0.0 && q > 0.0 {
+                let peak = q * 1e3 * volts / 400.0 / 400.0 * f64::sqrt(2.0 / 3.0);
+                let start =
+                    format!("I_L.value = {{[{}, {}, {}], 'A'}})", -peak, peak / 2.0, peak / 2.0);
+                text.replace("'kV*A'})", &format!("'kV*A'}}, {start}"))
+            } else {
+                text.clone()
+            };
             let bench = loaded(&text, volts, true);
             let mut run = bench.start(quick());
             run.to(0.3);
@@ -440,6 +445,10 @@ fn wrong_networks_are_refused() {
         ("transformer(i_0 = 0)", "p_0 must be 0 or more and i_0 greater than p_0"),
         ("impedance_load(P = {0, 'W'})", "P and Q must not both be 0"),
         ("power_load(T = {0, 's'})", "T must be greater than 0 s"),
+        ("power_load(P = {-1, 'kW'})", "P must be 0 W or more; use droop_source"),
+        ("fault(duration = {0, 's'})", "duration must be greater than 0 s"),
+        ("fault(t_start = {-1, 's'})", "t_start must be 0 s or more"),
+        ("breaker(phases = [1, 0.5, 0])", "phases must have 1 or 0 for each phase"),
         ("grid(x_r = 0)", "x_r must be greater than 0"),
         ("droop_source(droop = 0)", "droop must be greater than 0"),
         ("breaker(R_closed = {0, 'Ohm'})", "R_closed must be greater than 0 Ohm"),

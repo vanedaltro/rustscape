@@ -38,6 +38,7 @@ component breaker
     end
 
     equations
+        assert(all(phases == 0 | phases == 1), 'phases must have 1 or 0 for each phase');
         assert(R_closed > {0, 'Ohm'}, 'R_closed must be greater than 0 Ohm');
         assert(G_open > {0, '1/Ohm'} && G_open * R_closed < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R_closed');
         V == p.V - n.V;

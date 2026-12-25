@@ -496,7 +496,8 @@ switch gets a signal of 1 while d is above the carrier, and the lower switch
 while it is not. After each edge both are off for the time t\_dead.
 
 **Assumptions:** the comparison takes place at every moment and not once in a
-period. Every edge is located exactly.
+period. Every edge is located exactly. A share of 0 or less or of 1 or more
+gives no pulses at all.
 
 **Equations:** upper = 1 if d \> carrier, lower = 1 if d \<= carrier, and both are 0
 until t\_dead after the last change. The carrier rises from 0 to 1 in the first
@@ -523,6 +524,8 @@ Equations:
 intermediates(Access = private)
     phase = f_sw * time + shift - n;
     carrier = if phase < 0.5, 2 * phase else 2 - 2 * phase end;
+    % A share of 0 or 1 only touches the carrier, which is no edge.
+    high = d >= 1 || (d > 0 && d > carrier);
     waiting = time < t_edge + t_dead;
 end
 
@@ -530,7 +533,7 @@ events
     when edge(phase >= 1)
         n = n + 1;
     end
-    when edge(d > carrier) || edge(d <= carrier)
+    when edge(high) || edge(~high)
         t_edge = time;
     end
 end
@@ -539,8 +542,8 @@ equations
     assert(f_sw > {0, 'Hz'}, 'f_sw must be greater than 0 Hz');
     assert(shift >= 0 && shift < 1, 'shift must be 0 or more and less than 1');
     assert(t_dead >= {0, 's'}, 't_dead must be 0 s or more');
-    upper == (if d > carrier && ~waiting, 1 else 0 end);
-    lower == (if d <= carrier && ~waiting, 1 else 0 end);
+    upper == (if high && ~waiting, 1 else 0 end);
+    lower == (if ~high && ~waiting, 1 else 0 end);
 end
 ```
 
@@ -554,7 +557,7 @@ has the ports of averaged\_half\_bridge and detailed\_half\_bridge.
 **Assumptions:** the edges take no time and there is no dead time. All devices
 have the temperature of H. The energies of switching of one period of the
 carrier are taken from the direct voltage evenly over the next one, and grow in
-proportion to the voltage.
+proportion to the voltage. A share of 0 or 1 does not switch at all.
 
 **Equations:** v\_a - v\_n = s v\_dc - drop, where s is 1 or 0. For a current i out
 of a, drop is V\_switch(i, T) if s = 1 and V\_diode(i, T) if s = 0; for a current
@@ -643,22 +646,26 @@ Equations:
 intermediates(Access = private)
     phase = f_sw * time + shift - n_carrier;
     carrier = if phase < 0.5, 2 * phase else 2 - 2 * phase end;
+    % A share of 0 or 1 only touches the carrier, which is no edge.
+    high = d >= 1 || (d > 0 && d > carrier);
 end
 
 events
     when edge(phase >= 1)
         n_carrier = n_carrier + 1;
-        Q_before = Q_now;
-        Q_now = {0, 'C'};
-    elsewhen edge(d > carrier)
-        Q_now = Q_now + Q_rise;
-    elsewhen edge(d <= carrier)
-        Q_now = Q_now + Q_fall;
+        Q_before = Q_all - Q_known;
+        Q_known = Q_all;
+    end
+    % An edge at the very moment at which a period ends counts for the next one.
+    when edge(high)
+        Q_all = Q_all + Q_rise;
+    elsewhen edge(~high)
+        Q_all = Q_all + Q_fall;
     end
 end
 
 equations
-    s == (if d > carrier, 1 else 0 end);
+    s == (if high, 1 else 0 end);
     i_sw == Q_before * f_sw;
 end
 ```
@@ -675,7 +682,7 @@ averaged\_three\_level\_leg and detailed\_three\_level\_leg.
 **Assumptions:** the edges take no time and there is no dead time. All devices
 have the temperature of H. The energies of switching of one period of the
 carrier are taken from the direct voltage evenly over the next one, and grow in
-proportion to the voltage.
+proportion to the voltage. A signal of 0, -1 or 1 does not switch at all.
 
 **Equations:** v\_a = v\_p - drop, v\_o - drop or v\_n - drop. For a current i out of
 a, two switches conduct at p, two diodes at n, and one of each at o; for a
@@ -772,27 +779,33 @@ Equations:
 intermediates(Access = private)
     phase = f_sw * time + shift - n_carrier;
     carrier = if phase < 0.5, 2 * phase else 2 - 2 * phase end;
+    % A signal of 0, 1 or -1 only touches the carriers, which is no edge.
+    high = u >= 1 || (u > 0 && u > carrier);
+    low = u <= -1 || (u < 0 && u < carrier - 1);
 end
 
 events
     when edge(phase >= 1)
         n_carrier = n_carrier + 1;
-        Q_before = Q_now;
-        Q_now = {[0, 0], 'C'};
-    elsewhen edge(u > carrier)
-        Q_now = Q_now + [Q_rise, {0, 'C'}];
-    elsewhen edge(u <= carrier)
-        Q_now = Q_now + [Q_fall, {0, 'C'}];
-    elsewhen edge(u >= carrier - 1)
-        Q_now = Q_now + [{0, 'C'}, Q_rise];
-    elsewhen edge(u < carrier - 1)
-        Q_now = Q_now + [{0, 'C'}, Q_fall];
+        Q_before = [Q_upper, Q_lower] - Q_known;
+        Q_known = [Q_upper, Q_lower];
+    end
+    % Edges at one moment all count, also those at the end of a period.
+    when edge(high)
+        Q_upper = Q_upper + Q_rise;
+    elsewhen edge(~high)
+        Q_upper = Q_upper + Q_fall;
+    end
+    when edge(~low)
+        Q_lower = Q_lower + Q_rise;
+    elsewhen edge(low)
+        Q_lower = Q_lower + Q_fall;
     end
 end
 
 equations
-    s_p == (if u > carrier, 1 else 0 end);
-    s_n == (if u < carrier - 1, 1 else 0 end);
+    s_p == (if high, 1 else 0 end);
+    s_n == (if low, 1 else 0 end);
     i_u == Q_before(1) * f_sw;
     i_l == Q_before(2) * f_sw;
 end

@@ -175,6 +175,146 @@ fn a_share_of_one_does_not_switch() {
     }
 }
 
+/// A leg between 0 V, 300 V and 600 V that gives a current to an inductor.
+fn leg(part: &str, values: &str, signal: &str, amperes: f64) -> Bench {
+    let (input, middle) =
+        if part.ends_with("leg") { ("u", "connect(b.o, low.p);") } else { ("d", "") };
+    Bench::new(&format!(
+        "components
+           top = dc_voltage(v0 = {{300, 'V'}});
+           low = dc_voltage(v0 = {{300, 'V'}});
+           signal = foundation.signal.sources.{signal};
+           b = {part}({values});
+           l = inductor(l = {{10, 'H'}}, i_L.value = {{{amperes}, 'A'}});
+           h = constant_temperature(T0 = {{25, 'degC'}});
+         end
+         variables
+           heat = {{value = {{0, 'J'}}, priority = priority.high}};
+         end
+         connections
+           connect(signal.y, b.{input}); connect(h.B, b.H); connect(h.A, *); {middle}
+           connect(top.p, b.p); connect(top.n, low.p); connect(low.n, b.n, l.n, *);
+           connect(b.a, l.p);
+         end
+         equations
+           der(heat) == -h.Q;
+         end"
+    ))
+}
+
+#[test]
+fn a_signal_that_only_touches_its_carrier_costs_no_switching() {
+    // For 150 A at 25 degC, a switch takes 1.525 V and a diode 1.625 V.
+    let (switch, diode) = (1.525 * 150.0, 1.625 * 150.0);
+    for (kind, signal, wanted) in [
+        ("half_bridge", 0.0, diode),
+        ("half_bridge", 1.0, switch),
+        ("three_level_leg", -1.0, 2.0 * diode),
+        ("three_level_leg", 0.0, switch + diode),
+        ("three_level_leg", 1.0, 2.0 * switch),
+    ] {
+        // Devices that block heat the sink by up to 0.4 W with their leakage.
+        for (model, tolerance) in [("averaged", 1e-3), ("switching", 1e-3), ("detailed", 3e-3)] {
+            for shift in [0.0, 0.5] {
+                let part = format!("{model}_{kind}");
+                let signal = format!("constant(c = {signal})");
+                let bench = leg(&part, &format!("shift = {shift}"), &signal, 150.0);
+                let mut run = bench.start(quick());
+                let heat = run.to(0.55e-3).value("heat") / 0.55e-3;
+                assert!((heat - wanted).abs() < tolerance * wanted, "{part}, {signal}: {heat}");
+            }
+        }
+    }
+}
+
+#[test]
+fn edges_at_one_moment_all_cost_their_energy() {
+    // For 150 A at 600 V: 9.5 mJ and 8.25 mJ for a rise, 12 mJ for a fall.
+    let (rise, fall) = (17.75e-3, 12e-3);
+    // The share jumps to a half when a period of 100 us ends. The two periods
+    // until 400 us begin with a rise that only the first has at its very start.
+    let step = "step(after = 0.5, before = 0, t_step = {200, 'us'})";
+    let mut run = leg("switching_half_bridge", "", step, 150.0).start(quick());
+    let heat = run.to(400e-6).value("heat");
+    let conduction = 150.0 * (1.525 * 100e-6 + 1.625 * 300e-6);
+    close(heat, conduction + 2.0 * rise + fall, 2e-3);
+    // From p to n at once: a fall in both halves, each of them with 300 V.
+    let step = "step(after = -1, before = 1, t_step = {225, 'us'})";
+    let mut run = leg("switching_three_level_leg", "", step, 150.0).start(quick());
+    let heat = run.to(400e-6).value("heat");
+    let conduction = 300.0 * (1.525 * 225e-6 + 1.625 * 175e-6);
+    close(heat, conduction + 2.0 * fall / 2.0, 2e-3);
+}
+
+/// The current `s*i` of a phase in the direct voltage is integrated if nothing
+/// else can be, and jumps whenever the phase switches.
+#[test]
+fn a_battery_without_ground_sees_no_impulses() {
+    let end = |model: &str| {
+        let bench = Bench::new(&format!(
+            "components
+               s = foundation.electrical.sources.three_phase_voltage(amp = {{326.6, 'V'}});
+               b = two_level(model = fidelity.{model}, f_sw = {{1, 'kHz'}});
+               u = three_phase_sine(amp = 0.8);
+               g = electrical.networks.line(len = {{1, 'km'}}, X = {{1, 'Ohm/km'}}, B = {{0, '1/(Ohm*km)'}});
+               c = dc_voltage(v0 = {{600, 'V'}});
+               h = constant_temperature(T0 = {{25, 'degC'}});
+             end
+             connections
+               connect(u.y, b.u); connect(s.p, g.p); connect(g.n, b.a); connect(s.n, *);
+               connect(c.p, b.p); connect(c.n, b.n); connect(h.A, *); connect(h.B, b.H);
+             end"
+        ));
+        let mut run = bench.start(Settings::default());
+        run.to(10e-3);
+        let warnings = crate::bench::text(run.simulator.warnings());
+        assert!(warnings.is_empty(), "{warnings}");
+        [1, 2, 3].map(|k| run.value(&format!("g.I({k})")))
+    };
+    let (smooth, pulsed) = (end("averaged"), end("switching"));
+    for (pulsed, smooth) in pulsed.into_iter().zip(smooth) {
+        assert!((pulsed - smooth).abs() < 3.0, "{pulsed} A instead of {smooth} A");
+    }
+}
+
+/// A rectifier with a capacitor that has no ground, at a grid with 3 mH.
+#[test]
+fn a_direct_voltage_needs_no_ground() {
+    let end = |model: &str, ground: &str, until: f64| {
+        let bench = Bench::new(&format!(
+            "components
+               s = foundation.electrical.sources.three_phase_voltage(amp = {{326.6, 'V'}});
+               g = electrical.networks.line(len = {{1, 'km'}}, X = {{1, 'Ohm/km'}}, B = {{0, '1/(Ohm*km)'}});
+               b = two_level(model = fidelity.{model}, f_sw = {{1, 'kHz'}});
+               u = three_phase_sine(amp = 0.8);
+               c = capacitor(c = {{1, 'mF'}}, vc = {{value = {{600, 'V'}}, priority = priority.high}});
+               h = constant_temperature(T0 = {{25, 'degC'}});
+               {ground}
+             end
+             connections
+               connect(u.y, b.u); connect(s.p, g.p); connect(g.n, b.a); connect(s.n, *);
+               connect(c.p, b.p); connect(c.n, b.n); connect(h.A, *); connect(h.B, b.H);
+               {}
+             end",
+            if ground.is_empty() { "" } else { "connect(r.p, b.n); connect(r.n, *);" }
+        ));
+        let mut run = bench.start(quick());
+        run.to(until);
+        let warnings = crate::bench::text(run.simulator.warnings());
+        assert!(warnings.is_empty(), "{warnings}");
+        [run.value("c.vc"), run.value("g.I(1)"), run.value("g.I(2)")]
+    };
+    let (smooth, pulsed) = (end("averaged", "", 10e-3), end("switching", "", 10e-3));
+    close(pulsed[0], smooth[0], 5e-3);
+    close(pulsed[1], smooth[1], 0.02);
+    close(pulsed[2], smooth[2], 0.02);
+    // Single devices need a large resistance to ground.
+    let ground = "r = resistor(R = {1, 'MOhm'});";
+    let (single, pulsed) = (end("detailed", ground, 3e-3), end("switching", "", 3e-3));
+    close(single[0], pulsed[0], 5e-3);
+    close(single[2], pulsed[2], 0.02);
+}
+
 #[test]
 fn wrong_values_are_refused() {
     let bench = |values: &str| {

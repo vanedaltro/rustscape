@@ -1,15 +1,15 @@
 component power_load
     % Load with constant power
     % Takes the same active and reactive power at any voltage, as many loads with
-    % electronic control do: it changes its conductance until the powers are right. A
-    % negative P supplies power.
+    % electronic control do: it changes its conductance until the powers are right.
     %
     % Assumptions: at every moment the load is a conductance and a susceptance for the
     % voltages without what all phases have in common, and no current flows to ground.
     % Both follow a change of the voltage with the time constant T. Nothing is
     % stored, so reactive power is only exchanged between the phases. Below V_min the
     % load keeps the conductance that it has there, so that it can start and survive
-    % faults.
+    % faults. It cannot supply power: a negative conductance behind the inductance of
+    % a network has no stable state. Use electrical.networks.droop_source for that.
     % Equations: I = g (P V' + Q W)/V_n^2, where V' has the voltages less their
     % average and W = [V_2 - V_3, V_3 - V_1, V_1 - V_2]/sqrt(3) are the same voltages a
     % quarter of a period before. With v^2 as the sum of the squares of V', but at
@@ -40,6 +40,7 @@ component power_load
     end
 
     equations
+        assert(P >= {0, 'W'}, 'P must be 0 W or more; use droop_source to supply power');
         assert(V_n > {0, 'V'} && V_min > {0, 'V'}, 'V_n and V_min must be greater than 0 V');
         assert(T > {0, 's'}, 'T must be greater than 0 s');
         v2 == sum((p.V - sum(p.V) / 3).^2);
