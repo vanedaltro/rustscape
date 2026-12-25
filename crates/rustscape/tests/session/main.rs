@@ -5,6 +5,7 @@
 mod analyses;
 mod compiled_models;
 mod digital;
+mod energy;
 mod explain;
 mod functions;
 mod loading;

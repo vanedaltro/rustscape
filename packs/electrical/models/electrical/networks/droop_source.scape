@@ -35,6 +35,14 @@ component droop_source
         i_n = {0, 'A'};                                              % Current into n
     end
 
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};  % The states belong to its control
+    end
+
+    intermediates(Access = private, Energy = lost)
+        supply = -P_out;
+    end
+
     branches
         I : p.I -> *;
         i_n : n.i -> *;

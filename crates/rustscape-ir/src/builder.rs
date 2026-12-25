@@ -13,9 +13,9 @@ use crate::graph::{
 use crate::lower::{Term, commensurate, second};
 use crate::model::{
     Action, Assertion, Branch, Child, Component, Connection, DataSource, Domain, DomainData,
-    DomainParameter, DomainVariable, Equation, Event, FlowEnd, Initial, Library, Node, NumberArray,
-    Operator, OperatorInstance, Parameter, ParameterSource, Port, Priority, START_AID, Storage,
-    Target, Trigger, Variable, VariableKind,
+    DomainParameter, DomainVariable, EnergyKind, EnergyTerm, Equation, Event, FlowEnd, Initial,
+    Library, Node, NumberArray, Operator, OperatorInstance, Parameter, ParameterSource, Port,
+    Priority, START_AID, Storage, Target, Trigger, Variable, VariableKind,
 };
 use crate::moment::Operand;
 
@@ -507,6 +507,44 @@ fn add_assertion(
         only_at_start,
         origin: condition.origin().clone(),
     });
+    Ok(())
+}
+
+fn add_energy(
+    component: &mut Component,
+    library: &Library,
+    value: &Expr,
+    kind: EnergyKind,
+) -> Built<()> {
+    let term = component.lower(library, value)?;
+    let (what, unit) = match kind {
+        EnergyKind::Stored => ("the energy that a component stores", "J"),
+        EnergyKind::Lost => ("the power that a component loses", "W"),
+    };
+    let wanted = library.units.parse(unit).map_err(|error| {
+        Diagnostic::error("invalid-unit", error.to_string()).at(&term.origin, "used here")
+    })?;
+    if term.boolean || !component.graph.shape(term.id).is_scalar() {
+        let label = if term.boolean { "is true or false" } else { "is an array" };
+        let message = format!("{what} must be a single number");
+        return Err(Diagnostic::error("type-mismatch", message).at(&term.origin, label));
+    }
+    if !term.unit.is_commensurate(&wanted) {
+        let message = format!("{what} must have a unit like {unit}");
+        return Err(Diagnostic::error("unit-mismatch", message)
+            .at(&term.origin, format!("has unit {}", term.unit)));
+    }
+    component.reject_previous(&term)?;
+    let parts = component.graph.reachable(&[term.id]);
+    if kind == EnergyKind::Stored
+        && parts.iter().any(|id| matches!(component.graph.op(*id), Op::Derivative(_)))
+    {
+        return Err(Diagnostic::error("misplaced", format!("{what} cannot use `der`"))
+            .at(&term.origin, "contains a rate of change")
+            .help("what is stored depends on the present state, not on how fast it changes"));
+    }
+    let (owner, origin) = (String::new(), value.origin().clone());
+    component.energies.push(EnergyTerm { owner, kind, value: term.id, origin });
     Ok(())
 }
 
@@ -1135,6 +1173,37 @@ impl<'a> ComponentBuilder<'a> {
         add_assertion(&mut self.component, self.library, &condition.into(), message, action, true)
     }
 
+    /// Says that the component stores an energy, such as `0.5*C*v^2`. If this
+    /// is called several times, it stores the sum. Only changes matter, so a
+    /// constant more or less makes no difference.
+    ///
+    /// This does not affect a simulation. Energy accounts use it where the
+    /// equations do not tell what is stored. A component that says what it
+    /// stores also has to say with [`ComponentBuilder::loses`] what it loses,
+    /// so that both can be compared with the equations: what enters at the ports
+    /// is the increase of what is stored plus what is lost.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the value is not a single energy or contains a derivative.
+    pub fn stores(&mut self, energy: impl Into<Expr>) -> Built<()> {
+        add_energy(&mut self.component, self.library, &energy.into(), EnergyKind::Stored)
+    }
+
+    /// Says that the component loses a power, such as `R*i^2`. See
+    /// [`ComponentBuilder::stores`]. A negative power is one that it receives
+    /// in another way than through its ports.
+    ///
+    /// The power may contain derivatives of any variable, also of inputs: they
+    /// are taken from the finished steps, and the solver does not see them.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the value is not a single power.
+    pub fn loses(&mut self, power: impl Into<Expr>) -> Built<()> {
+        add_energy(&mut self.component, self.library, &power.into(), EnergyKind::Lost)
+    }
+
     /// Assigns discrete variables when `condition` becomes true.
     ///
     /// # Errors
@@ -1700,7 +1769,20 @@ impl<'a> ComponentBuilder<'a> {
             .at(&component.origin, "declared here")
             .help("block them in the component between the two networks"));
         }
-        Ok(component)
+        let term = |kind| component.energies.iter().find(|term| term.kind == kind);
+        let (term, said, missing, unit) = match (term(EnergyKind::Stored), term(EnergyKind::Lost)) {
+            (Some(term), None) => (term, "stores", "loses", "W"),
+            (None, Some(term)) => (term, "loses", "stores", "J"),
+            _ => return Ok(component),
+        };
+        let message =
+            format!("`{}` says what it {said}, but not what it {missing}", component.name);
+        Err(Diagnostic::error("incomplete-energy", message)
+            .at(&term.origin, format!("this is what it {said}"))
+            .help(format!(
+                "only both together can be compared with the equations; if it {missing} nothing, \
+                 say 0 {unit}"
+            )))
     }
 
     /// The expressions added so far.

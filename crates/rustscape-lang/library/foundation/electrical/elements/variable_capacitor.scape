@@ -26,6 +26,15 @@ component variable_capacitor < foundation.electrical.branch
     q = {value = {0, 'C'}, nominal = {1e-6, 'C'}};            % Charge
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = q*v_c/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = r*i^2;
+    moving = if C > C_min, v_c^2/2*der(C) else {0, 'W'} end;   % What moves the plates
+  end
+
   equations
     assert(C_min > {0, 'F'}, 'C_min must be greater than 0 F');
     assert(r >= {0, 'Ohm'}, 'r must be 0 Ohm or more');

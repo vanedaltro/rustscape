@@ -181,6 +181,12 @@ impl<'a> Rewriter<'a> {
         self.flat(&value, problem)
     }
 
+    /// The mean of an expression, whether it alternates or not.
+    pub fn average(&mut self, root: ExprId) -> ExprId {
+        let value = self.value(root);
+        self.mean(&value, 0.0)
+    }
+
     pub fn zero(&mut self) -> ExprId {
         self.graph.constant(0.0)
     }

@@ -6,9 +6,9 @@
 //! the identifier that the builder will give out.
 
 use rustscape_ir::{
-    ChartBuilder, ChildId, Component, ComponentBuilder, ComponentId, Diagnostic, DomainId, Expr,
-    ExprKind, Library, ModeId, NodeId, NodeRef, NumberArray, Operator, Origin, ParameterId, Port,
-    Priority, Trigger, VariableId,
+    ChartBuilder, ChildId, Component, ComponentBuilder, ComponentId, Diagnostic, DomainId,
+    EnergyKind, Expr, ExprKind, Library, ModeId, NodeId, NodeRef, NumberArray, Operator, Origin,
+    ParameterId, Port, Priority, Trigger, VariableId,
 };
 use rustscape_units::Unit;
 
@@ -146,6 +146,8 @@ pub(super) struct Plan {
     pub charts: Vec<Chart>,
     /// Conditions that must hold, and whether only at the start.
     pub checks: Vec<(Check, bool)>,
+    /// What the component says about the energy it stores and loses.
+    pub energies: Vec<(Expr, EnergyKind)>,
     pub blocks: bool,
 }
 
@@ -294,6 +296,12 @@ impl Plan {
                 builder.assert_at_start(condition, message, *action)
             } else {
                 builder.assert(condition, message, *action)
+            });
+        }
+        for (value, kind) in &self.energies {
+            check(match kind {
+                EnergyKind::Stored => builder.stores(value),
+                EnergyKind::Lost => builder.loses(value),
             });
         }
     }

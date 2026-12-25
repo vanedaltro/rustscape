@@ -287,6 +287,35 @@ pub struct Assertion {
     pub origin: Origin,
 }
 
+/// What a component says about the energy that enters it at its ports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EnergyKind {
+    /// Energy in joules that it holds and can give back.
+    Stored,
+    /// Power in watts that leaves it in another way than through ports that
+    /// carry power, usually as heat. Negative if energy comes in that way.
+    Lost,
+}
+
+/// A part of the energy that a component stores, or of the power it loses.
+///
+/// Together these say where the energy goes that enters at the ports: it is
+/// the increase of all that is stored plus the integral of all that is lost.
+/// They have no influence on a simulation. Energy accounts use them, and
+/// compare them with the equations.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EnergyTerm {
+    /// Hierarchical name of the component it belongs to. Empty inside a
+    /// component definition.
+    pub owner: String,
+    /// What it is.
+    pub kind: EnergyKind,
+    /// The energy or power.
+    pub value: ExprId,
+    /// Where it was written.
+    pub origin: Origin,
+}
+
 /// A query of a table with [`Extrapolation::Error`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Query {
@@ -761,6 +790,9 @@ pub struct Component {
     /// Queries that must stay within their table.
     #[serde(default)]
     pub queries: Vec<Query>,
+    /// What it stores and loses, if it says so.
+    #[serde(default)]
+    pub energies: Vec<EnergyTerm>,
     pub operators: Vec<OperatorInstance>,
     /// What only analog hardware description languages ask for.
     #[serde(default)]
@@ -798,6 +830,7 @@ impl Component {
             events: Vec::new(),
             assertions: Vec::new(),
             queries: Vec::new(),
+            energies: Vec::new(),
             operators: Vec::new(),
             analog: Analog::default(),
             children: Vec::new(),
@@ -981,6 +1014,9 @@ pub struct Model {
     /// Queries that must stay within their table.
     #[serde(default)]
     pub queries: Vec<Query>,
+    /// What it stores and loses, if it says so.
+    #[serde(default)]
+    pub energies: Vec<EnergyTerm>,
     pub operators: Vec<OperatorInstance>,
     /// What only analog hardware description languages ask for.
     #[serde(default)]

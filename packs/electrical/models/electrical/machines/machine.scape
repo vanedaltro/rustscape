@@ -28,6 +28,14 @@ component (Hidden = true) machine
         P_copper = {0, 'W'};  % Losses in the windings
     end
 
+    intermediates(Access = private, Energy = stored)
+        motion = J * w_rotor^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = loss;
+    end
+
     branches
         t : * -> R.t;
         t_case : * -> C.t;

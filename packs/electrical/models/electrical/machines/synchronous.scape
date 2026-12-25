@@ -92,6 +92,10 @@ component synchronous < electrical.machines.rotor_frame_machine
         i_f : f.i -> g.i;
     end
 
+    intermediates(Access = private, Energy = stored)
+        field = (psi_d * i_dq0(1) + psi_q * i_dq0(2) + psi_0 * i_dq0(3) + psi_F * i_F + psi_D * i_D + psi_Q * i_Q) / 2;
+    end
+
     equations
         assert(S_n > {0, 'V*A'} && V_n > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_n and frequency must be greater than 0');
         assert(r_a > 0, 'r_a must be greater than 0');

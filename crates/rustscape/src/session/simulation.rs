@@ -533,7 +533,10 @@ impl Simulation {
         let own = self.run.warnings();
         // Before the start, the run does not know those of the model.
         let own = if own.is_empty() { &self.model.inner().model().warnings } else { own };
-        own.iter().map(|message| self.model.source().with_line(message.clone())).collect()
+        let energy =
+            if self.options.energy { self.model.meter().doubts(&self.run) } else { Vec::new() };
+        let all = own.iter().cloned().chain(energy);
+        all.map(|message| self.model.source().with_line(message)).collect()
     }
 
     /// Steps, iterations, events and elapsed time so far.

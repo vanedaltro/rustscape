@@ -65,6 +65,7 @@ These come from putting the definitions together.
 | `file-name` | A definition and its file have different names |
 | `foreign-mode` | A chart uses a mode of another chart |
 | `foreign-name` | A name belongs to another component |
+| `incomplete-energy` | A component says what it stores or what it loses, but not both |
 | `index-out-of-range` | An index is not between 1 and the size |
 | `internal` | A mistake in rustscape itself; please report it |
 | `invalid-attribute` | An attribute has an unknown value |
@@ -164,6 +165,8 @@ These occur while a model is simulated, and name the time.
 | `assertion` | An `assert` of the model does not hold; a warning if it says so |
 | `endless-events` | Events follow each other without end at one moment |
 | `gradual-ramp` | A signal that should jump changes gradually; a warning |
+| `energy-mismatch` | What a component says about its energy does not agree with its equations; a warning |
+| `energy-unused` | A component says something about its energy but has no port that carries power; a warning |
 | `host-function-failed` | A function that the program supplied returned an error, which comes with the message |
 | `impossible-point` | Values that were fixed for an operating point cannot be held |
 | `imprecise-value` | A value was met only roughly, because the typical size of its variable is far off |

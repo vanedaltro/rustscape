@@ -29,6 +29,10 @@ component permanent_magnet_synchronous < electrical.machines.rotor_frame_machine
         psi_m = {0.1, 'Wb'};  % Peak flux of the magnets through a phase
     end
 
+    intermediates(Access = private, Energy = stored)
+        field = (L_d * i_dq0(1)^2 + L_q * i_dq0(2)^2 + L_0 * i_dq0(3)^2) / 2;
+    end
+
     equations
         assert(R_s > {0, 'Ohm'}, 'R_s must be greater than 0 Ohm');
         assert(L_d > {0, 'H'} && L_q > {0, 'H'} && L_0 > {0, 'H'}, 'L_d, L_q and L_0 must be greater than 0 H');

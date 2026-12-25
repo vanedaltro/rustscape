@@ -38,7 +38,7 @@ Amplitudes are peak values, as those of the sources in the library. An effective
 
 The [session](../crates/rustscape/src/session/results.rs) has `amplitude(name, unit)`, `phase(name)` and `waveform(name, times, unit)` for names of the original model. `waveform` interpolates the recorded amplitudes linearly and adds the oscillation. With long steps, choose an `interval` for recording that shows the changes of the amplitude.
 
-Patterns such as `load.i` or `load.*` also choose the parts. Energy accounts use the mean power.
+Patterns such as `load.i` or `load.*` also choose the parts. Energy accounts use the mean power, and the means of what a component [says about its energy](language/reference.md#energy).
 
 ## What is computed
 

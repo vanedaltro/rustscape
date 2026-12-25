@@ -10,7 +10,7 @@ use rustscape_ir::{BinaryOp, Diagnostic, Expr, ExprKind, Origin, Priority};
 use rustscape_units::{Temperature, Unit};
 
 use super::changes::same_kind;
-use super::elaborate::{Declaration, Elaborator};
+use super::elaborate::{Declaration, Elaborator, State};
 use super::plan::{Parameter, Variable, VariableClass};
 use super::report::Outcome;
 use super::scope::{Binding, element_names};
@@ -267,6 +267,32 @@ impl<'p> Elaborator<'_, 'p> {
     fn intermediate(&mut self, id: usize, declaration: &Declaration<'p>) -> Outcome<Term> {
         let declared = self.declared_value(declaration)?;
         Ok(self.changed_value(id, declared)?.0)
+    }
+
+    /// Hands on what the component says about its energy.
+    pub fn state_energies(&mut self) {
+        for id in 0..self.entries.len() {
+            let entry = &self.entries[id];
+            let Some(kind) = entry.attributes.energy else { continue };
+            let State::Ready(Binding::Value(term)) = &entry.state else { continue };
+            let (term, name) = (term.clone(), entry.name);
+            let (layer, span) = (entry.layer, entry.declarations[0].span);
+            let result = self.within(layer, None, |this| {
+                let run = this.run(&term, span)?;
+                let origin = this.origin(span);
+                let (items, _) = Run::clone(&run).into_numbers(&origin);
+                if let [item] = items.items() {
+                    let item = Expr::new(item.kind().clone(), origin);
+                    this.plan.energies.push((item, kind));
+                    return Ok(());
+                }
+                let message = format!("`{name}` must be a single value to state an energy");
+                let label = format!("is {}", term.describe());
+                let error = this.error("type-mismatch", span, message, label);
+                Err(this.report(error.help("use `sum` for the elements of an array")))
+            });
+            self.note(result);
+        }
     }
 
     /// Variables, inputs and outputs.

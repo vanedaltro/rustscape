@@ -28,6 +28,14 @@ component (Hidden = true) table_pair < foundation.electrical.branch
         now = growth * series / parallel * tablelookup(points, T_points, R, level, T, extrapolation = nearest);
     end
 
+    intermediates(Access = private, Energy = stored)
+        field = C * parallel / series * u^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = heat;
+    end
+
     variables
         u = {value = {0, 'V'}, priority = priority.high, nominal = {0.05, 'V'}};  % Voltage of the capacitor
     end

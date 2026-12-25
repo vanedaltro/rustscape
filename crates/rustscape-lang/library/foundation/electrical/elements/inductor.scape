@@ -18,6 +18,14 @@ component inductor < foundation.electrical.branch
     i_L = {value = {0, 'A'}, priority = priority.high};   % Current through the winding
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = l*i_L^2/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = r*i_L^2 + g*v^2;
+  end
+
   equations
     assert(l > {0, 'H'}, 'l must be greater than 0 H');
     assert(r >= {0, 'Ohm'}, 'r must be 0 Ohm or more');

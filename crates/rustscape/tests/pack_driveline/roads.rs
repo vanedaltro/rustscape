@@ -1,8 +1,6 @@
 //! Tyres and the body of a vehicle.
 
-use std::sync::Arc;
-
-use crate::bench::{Bench, Store, account, tight};
+use crate::bench::{Bench, account};
 
 /// The formula of Bakker, Nyborg and Pacejka with the defaults of the tyre,
 /// written here a second time.
@@ -58,24 +56,15 @@ fn a_tyre_follows_the_published_formula() {
     rolling(20.0, 100.0, -300.0).is("tyre.F", 0.0, 0.0).is("tyre.t", 0.0, 0.0);
 }
 
-/// A vehicle on a road with the slope `sin`.
-fn body(inputs: &str, more: &str, sin: f64) -> Bench {
-    let store = Store {
-        part: "body".to_owned(),
-        variables: vec!["body.v".to_owned(), "body.x".to_owned()],
-        energy: Arc::new(move |x| 700.0 * x[0] * x[0] + 1400.0 * 9.81 * sin * x[1]),
-    };
-    Bench::with(
-        "driveline",
-        &format!(
-            "components
-                body = driveline.vehicles.vehicle_body({inputs});
-                {more}
-              end"
-        ),
-        tight(),
-        &[store],
-    )
+/// A vehicle on a road.
+fn body(inputs: &str, more: &str) -> Bench {
+    let sections = format!(
+        "components
+            body = driveline.vehicles.vehicle_body({inputs});
+            {more}
+          end"
+    );
+    Bench::new("driveline", &sections)
 }
 
 #[test]
@@ -94,7 +83,6 @@ fn a_coasting_vehicle_is_slowed_down_by_the_air() {
             connect(tail.V, body.H);
          end
          components",
-        0.0,
     );
     // 1/v grows evenly by rho A/(2 m).
     let rate = 1.2 * 0.65 / 2.0 / 1400.0;
@@ -121,7 +109,6 @@ fn slope_wind_and_force_act_on_a_vehicle() {
             connect(pull.C, ground.V);
          end
          components",
-        f64::to_radians(5.0).sin(),
     );
     bench.to(0.0);
     let (sin, cos) = f64::to_radians(5.0).sin_cos();
@@ -161,7 +148,6 @@ fn a_braked_car_stays_on_a_slope() {
             connect(front.A, rear.A, frame.W);
          end
          components",
-        f64::to_radians(10.0).sin(),
     );
     bench.to(10.0);
     // The slip that gives sin(10 deg)/cos(10 deg) of the load, times 0.5 m/s.

@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 
 use rustscape_ir::{
-    Action, Analog, Assertion, BinaryOp, ChartMode, ChartTransition, Diagnostic, Equation, Event,
-    ExprId, Initial, ModeChart, Model, Op, OperatorInstance, Origin, Priority, Query,
-    ReferenceFlow, StepBound, UnaryOp, Variable, VariableId,
+    Action, Analog, Assertion, BinaryOp, ChartMode, ChartTransition, Diagnostic, EnergyTerm,
+    Equation, Event, ExprId, Initial, ModeChart, Model, Op, OperatorInstance, Origin, Priority,
+    Query, ReferenceFlow, StepBound, UnaryOp, Variable, VariableId,
 };
 
 use super::source::{From, Source};
@@ -73,6 +73,7 @@ pub(super) fn build(
     let queries = builder.queries();
     let analog = builder.analog();
     let reference_flows = builder.reference_flows();
+    let energies = builder.energies();
     if !builder.errors.is_empty() {
         return Err(builder.errors);
     }
@@ -98,6 +99,7 @@ pub(super) fn build(
         events,
         assertions: builder.assertions,
         queries,
+        energies,
         operators: builder.operators,
         analog,
         hosts: old.hosts.clone(),
@@ -455,6 +457,27 @@ impl Builder<'_> {
                 );
             }
         }
+    }
+
+    /// The means of what components store and lose. Where they have none, as for
+    /// a function of something that alternates, the component says nothing.
+    fn energies(&mut self) -> Vec<EnergyTerm> {
+        // What was tried for others may have failed without a trace.
+        self.rewriter.forget();
+        let mut made = Vec::new();
+        let mut without = BTreeSet::new();
+        for own in &self.source.model.energies {
+            let value = self.source.elements(own.value)[0];
+            let value = self.rewriter.average(value);
+            if !std::mem::take(&mut self.rewriter.problems).is_empty() {
+                without.insert(own.owner.as_str());
+            }
+            made.push(EnergyTerm { value, ..own.clone() });
+        }
+        // A pulsation has no influence on a mean.
+        self.rewriter.forget();
+        made.retain(|own| !without.contains(own.owner.as_str()));
+        made
     }
 
     fn queries(&mut self) -> Vec<Query> {

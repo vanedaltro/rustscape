@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use rustscape_ir::{ExprId, Message, ModeId, NoiseKind, Origin, Priority, Stop, Table, Trigger};
+use rustscape_ir::{
+    EnergyKind, ExprId, Message, ModeId, NoiseKind, Origin, Priority, Stop, Table, Trigger,
+};
 
 use crate::scalar::SymbolId;
 
@@ -260,6 +262,24 @@ pub struct SlewPlan {
     pub origin: Origin,
 }
 
+/// A part of what a component stores or loses, for energy accounts. A
+/// simulation does not need it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnergyPlan {
+    /// Hierarchical name of the component; empty for the outermost.
+    pub owner: String,
+    /// What it is.
+    pub kind: EnergyKind,
+    /// The energy in joules or the power in watts. With phasors, its mean.
+    pub value: ExprId,
+    /// Symbols of which `value` needs the rate of change. The simulation does
+    /// not know these rates; whoever evaluates `value` supplies them behind the
+    /// [symbols of the model](crate::CompiledModel::symbol_count), in this order.
+    pub rates: Vec<SymbolId>,
+    /// Where it was written.
+    pub origin: Origin,
+}
+
 impl Runtime {
     fn analog_expressions(&self) -> Vec<ExprId> {
         let mut list: Vec<ExprId> = self.step_bounds.iter().map(|(bound, _)| *bound).collect();
@@ -273,7 +293,8 @@ impl Runtime {
         list
     }
 
-    /// Every expression.
+    /// Every expression that a simulation needs. [`Runtime::energies`] are not
+    /// among them.
     #[must_use]
     pub fn expressions(&self) -> Vec<ExprId> {
         let events = self.events.iter().flat_map(|event| {
@@ -348,6 +369,8 @@ pub struct Runtime {
     pub stimuli: Vec<StimulusPlan>,
     /// Hints for the search of a solution.
     pub limits: Vec<LimitPlan>,
+    /// What components say about the energy they store and lose.
+    pub energies: Vec<EnergyPlan>,
     /// The symbol that receives the value of each input.
     pub inputs: BTreeMap<String, SymbolId>,
     /// Where the typical size of each model variable comes from.

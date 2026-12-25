@@ -4,9 +4,10 @@ component (Hidden = true) charge_store < foundation.electrical.branch
     %
     % Equations: health * capacity * der(soc) = i, charge = soc * health * capacity and
     % v = ocv(soc) + entropy(soc) * (T - T_ref).
-    % Energy: stores all of it. The heat T * entropy * i belongs to the entropy that moves with the
-    % charge and not to the losses. If health falls, the energy of the lost charge disappears
-    % without heat.
+    % Energy: stores the integral of ocv(soc) - T_ref * entropy(soc) over the charge from an
+    % soc of 0. The rest of what enters is the heat T * entropy * i, which can be negative
+    % and belongs to the entropy that moves with the charge. If health falls, the energy of the
+    % lost charge disappears without heat, but counts as a loss.
 
     parameters
         series = 1;                  % Number of cells in series
@@ -32,6 +33,16 @@ component (Hidden = true) charge_store < foundation.electrical.branch
     variables
         soc = 1;                                             % State of charge
         charge = {value = capacity, nominal = {1, 'A*hr'}};  % Charge in one cell
+    end
+
+    intermediates(Access = private, Energy = stored)
+        inner = series * parallel * health * capacity ...
+            * (battery.cells.area_below(points, ocv, 1, soc) - T_ref * battery.cells.area_below(points, entropy, 0, soc));
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = heat;
+        faded = -inner / health * der(health);  % Energy of the charge in the lost capacity
     end
 
     intermediates(Access = private)

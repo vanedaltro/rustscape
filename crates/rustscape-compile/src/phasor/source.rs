@@ -246,6 +246,7 @@ fn other_roots(model: &Model) -> Vec<ExprId> {
     roots.extend(model.initial_equations.iter().map(|own| own.residual));
     roots.extend(model.variables.iter().filter_map(|own| own.initial).map(|own| own.value));
     roots.extend(model.assertions.iter().map(|own| own.condition));
+    roots.extend(model.energies.iter().map(|own| own.value));
     for query in &model.queries {
         if let Op::Lookup(_, _, point) = model.graph.op(query.lookup) {
             roots.extend(point);

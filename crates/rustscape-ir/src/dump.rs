@@ -9,8 +9,8 @@ use crate::diagnostic::Origin;
 use crate::graph::{BinaryOp, ExprId, Op, Shape, TableId, UnaryOp, VariableId};
 use crate::message::{Message, Part};
 use crate::model::{
-    Action, Direction, Equation, Event, Model, Operator, Priority, Stop, Trigger, Variable,
-    VariableKind,
+    Action, Direction, EnergyKind, Equation, Event, Model, Operator, Priority, Stop, Trigger,
+    Variable, VariableKind,
 };
 use crate::table::{Ending, Extrapolation, Interpolation, Layout, Partial, Samples, Style, Table};
 
@@ -77,6 +77,7 @@ impl Model {
             roots.extend(event.messages.iter().flat_map(Message::operands));
         }
         roots.extend(self.assertions.iter().map(|assertion| assertion.condition));
+        roots.extend(self.energies.iter().map(|term| term.value));
         roots.extend(self.operators.iter().flat_map(|o| o.operator.operands()));
         roots.extend(self.analog.expressions());
         roots
@@ -287,6 +288,17 @@ impl Printer<'_> {
             let start = if assertion.only_at_start { " at start" } else { "" };
             let condition = self.text(assertion.condition);
             writeln!(out, "  {owner}: {condition} else {action}{start} {:?}", assertion.message)?;
+        }
+        if !model.energies.is_empty() {
+            writeln!(out, "\nenergy")?;
+        }
+        for term in &model.energies {
+            let owner = if term.owner.is_empty() { &model.name } else { &term.owner };
+            let kind = match term.kind {
+                EnergyKind::Stored => "stores",
+                EnergyKind::Lost => "loses",
+            };
+            writeln!(out, "  {owner} {kind} {}", self.text(term.value))?;
         }
         Ok(())
     }

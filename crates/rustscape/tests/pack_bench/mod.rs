@@ -124,6 +124,14 @@ impl Bench {
             let created = account.gained > allowed && !sources.contains(&name);
             assert!(!created, "`{name}` created {} J:\n{report}", account.gained);
         }
+        // What the parts say themselves agrees with their equations.
+        let doubts = self.meter.doubts(&self.run);
+        assert!(doubts.is_empty(), "{}", text(&doubts));
+        for account in &report.accounts {
+            let missing = account.mismatch.unwrap_or(0.0);
+            let allowed = CLOSED * account.exchanged + 1e-15;
+            assert!(missing <= allowed, "`{}` hides {missing} J:\n{report}", account.component);
+        }
         let total = report.total();
         assert!(total.absorbed.abs() <= CLOSED * total.exchanged + 1e-15, "{report}");
         assert!(report.accounts.len() > 1 && total.exchanged > 0.0, "nothing happened: {report}");

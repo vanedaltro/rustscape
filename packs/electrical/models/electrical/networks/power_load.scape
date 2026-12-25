@@ -35,6 +35,14 @@ component power_load
         v2 = {value = {0, 'V^2'}, nominal = V_n^2};  % Square of the effective voltage between phases
     end
 
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};  % The time constant belongs to its control
+    end
+
+    intermediates(Access = private, Energy = lost)
+        taken = g * P * v2 / V_n^2;
+    end
+
     branches
         I : p.I -> *;
     end

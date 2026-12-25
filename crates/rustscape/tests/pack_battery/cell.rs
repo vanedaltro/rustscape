@@ -1,10 +1,8 @@
 //! One cell: charge, voltage, heat and wear.
 
-use std::sync::Arc;
-
 use rustscape::solver::Settings;
 
-use crate::bench::{Bench, Store, account, text, tight};
+use crate::bench::{Bench, account, text};
 
 /// A cell whose tables are straight lines, so that closed forms exist.
 pub const PLAIN: &str = "capacity = {2, 'A*hr'}, soc_points = [0, 1], ocv = {[3, 4], 'V'},
@@ -27,21 +25,6 @@ fn loaded(parameters: &str, current: f64) -> String {
     )
 }
 
-/// What the parts of a plain cell store: 3 V + 1 V * q/Q over the charge q, and
-/// C u^2/2 in the capacitors.
-fn stores(cell: &str) -> Vec<Store> {
-    let store = |part: &str, variable: &str, energy: fn(&[f64]) -> f64| Store {
-        part: format!("{cell}.{part}"),
-        variables: vec![format!("{cell}.{part}.{variable}")],
-        energy: Arc::new(energy),
-    };
-    vec![
-        store("store", "charge", |q| 3.0 * q[0] + q[0] * q[0] / 2.0 / 7200.0),
-        store("fast", "u", |u| 1000.0 * u[0] * u[0]),
-        store("slow", "u", |u| 30_000.0 * u[0] * u[0]),
-    ]
-}
-
 #[test]
 fn removed_charge_is_current_times_time() {
     // With the usual tolerances of a run, and with the default cell and its tables.
@@ -60,7 +43,7 @@ fn removed_charge_is_current_times_time() {
 fn the_voltage_follows_the_circuit() {
     for (start, current) in [(0.9, 2.0), (0.1, -2.0)] {
         let sections = loaded(&format!("{PLAIN}, soc.value = {start}"), current);
-        let mut bench = Bench::with("battery", &sections, tight(), &stores("cell"));
+        let mut bench = Bench::new("battery", &sections);
         for time in [0.0, 5.0, 60.0, 900.0, 2400.0] {
             let fast = 0.010 * (1.0 - f64::exp(-time / 20.0));
             let slow = 0.005 * (1.0 - f64::exp(-time / 300.0));
@@ -79,7 +62,72 @@ fn the_voltage_follows_the_circuit() {
         account(&report, "cell.fast", 1000.0 * 4e-4, pair(0.010, 20.0, 2400.0));
         let u = 0.01 * (1.0 - f64::exp(-8.0));
         account(&report, "cell.slow", 30_000.0 * u * u, pair(0.005, 300.0, 2400.0));
+        // 3 V + 1 V * soc over the charge.
+        let inner = |soc: f64| 7200.0 * (3.0 * soc + soc * soc / 2.0);
+        let end = start - current * 2400.0 / 7200.0;
+        account(&report, "cell.store", inner(end) - inner(start), 0.0);
     }
+}
+
+#[test]
+fn the_store_knows_its_tables_and_beyond() {
+    // From above a soc of 1 to below 0, over a point in between, 30 K above T_ref.
+    let (current, time, warm) = (1.0, 8640.0, 328.15);
+    let sections = format!(
+        "components
+            store = battery.cells.charge_store(capacity = {{2, 'A*hr'}}, points = [0, 0.4, 1],
+              ocv = {{[3, 3.6, 4], 'V'}}, entropy = {{[-0.3, 0.1, 0.2], 'mV/K'}}, 
+              soc = {{value = 1.1, priority = priority.high}});
+            load = foundation.electrical.sources.dc_current(i0 = {{{current}, 'A'}});
+            ground = foundation.electrical.elements.reference;
+            warm = foundation.signal.sources.constant(c = {{{warm}, 'K'}});
+            new = foundation.signal.sources.constant(c = 1);
+          end
+          connections
+            connect(store.p, load.p);
+            connect(store.n, load.n, ground.V);
+            connect(warm.y, store.T);
+            connect(new.y, store.health);
+          end"
+    );
+    let mut bench = Bench::new("battery", &sections);
+    bench.to(time).is("store.soc", -0.1, 1e-8);
+    // Areas of the trapezia from 1.1 to -0.1. The voltage goes on in a straight line, and the
+    // entropy keeps its last value.
+    let volts = 0.1 * (4.0 + 0.1 / 0.6 * 0.4 / 2.0) + 0.6 * 3.8 + 0.4 * 3.3 + 0.1 * 2.925;
+    let entropy = (0.1 * 0.2 + 0.6 * 0.15 + 0.4 * -0.1 + 0.1 * -0.3) * 1e-3;
+    let report = bench.audit(&["load", "store"]);
+    let stored = -7200.0 * (volts - 298.15 * entropy);
+    account(&report, "store", stored, -7200.0 * warm * entropy);
+}
+
+#[test]
+fn the_store_accounts_for_lost_capacity() {
+    // Without a current, health falls from 1 to 0.8 and takes a fifth of the energy.
+    let sections = "components
+            store = battery.cells.charge_store(capacity = {2, 'A*hr'}, ocv = {[3, 4], 'V'},
+              soc = {value = 0.5, priority = priority.high});
+            load = foundation.electrical.sources.dc_current(i0 = {0.5, 'A'});
+            ground = foundation.electrical.elements.reference;
+            warm = foundation.signal.sources.constant(c = {298.15, 'K'});
+            wear = foundation.signal.sources.ramp(slope = {-1e-4, '1/s'}, start = 1);
+          end
+          connections
+            connect(store.p, load.p);
+            connect(store.n, load.n, ground.V);
+            connect(warm.y, store.T);
+            connect(wear.y, store.health);
+          end";
+    let mut bench = Bench::new("battery", sections);
+    bench.to(2000.0);
+    // d soc/dt = -i/(health capacity), so soc falls with the logarithm of health.
+    let soc = 0.5 + 0.5 / 7200.0 / 1e-4 * f64::ln(0.8);
+    bench.is("store.soc", soc, 1e-8);
+    let report = bench.audit(&["load", "store"]);
+    let area = |soc: f64| 3.0 * soc + soc * soc / 2.0;
+    let stored = 7200.0 * (0.8 * area(soc) - area(0.5));
+    let store = report.account("store").unwrap();
+    account(&report, "store", stored, store.absorbed - stored);
 }
 
 #[test]

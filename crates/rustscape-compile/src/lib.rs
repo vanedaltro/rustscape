@@ -32,8 +32,9 @@ pub use fold::simplify;
 pub use phasor::{Phasor, PhasorKind, PhasorPart, Phasors};
 pub use reduce::Selection;
 pub use runtime::{
-    ChartPlan, Check, DelayPlan, EventPlan, IntegralPlan, LimitPlan, NoisePlan, NominalSource,
-    RampPlan, Runtime, SamplerPlan, SlewPlan, Stage, StimulusPlan, Subject, Target, TransitionPlan,
+    ChartPlan, Check, DelayPlan, EnergyPlan, EventPlan, IntegralPlan, LimitPlan, NoisePlan,
+    NominalSource, RampPlan, Runtime, SamplerPlan, SlewPlan, Stage, StimulusPlan, Subject, Target,
+    TransitionPlan,
 };
 pub use scalar::{Host, InputDerivative, Point, Symbol, SymbolId, SymbolKind};
 pub use statistics::{Entry, Statistics};
