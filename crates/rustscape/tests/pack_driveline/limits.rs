@@ -115,6 +115,11 @@ const CASES: &[Case] = &[
                 "speed_ratios = [0, 1], capacity = {[1, 0], 'N*m*s^2/rad^2'}, torque_ratio = [2, 0.9]",
                 "torque_ratio must end with 1",
             ),
+            // At both points the power is at most that of the pump, but 9/8 of it at 0.75.
+            (
+                "speed_ratios = [0, 0.5, 1], capacity = {[1, 1, 0], 'N*m*s^2/rad^2'}, torque_ratio = [2, 2, 1]",
+                "at the points or between them",
+            ),
         ],
     ),
     (
@@ -162,6 +167,12 @@ const CASES: &[Case] = &[
             ("shutoff_head = {15, 'm'}", "shutoff_head must be"),
             ("static_head = {22, 'm'}", "static_head must be"),
             ("efficiency = 1", "efficiency must be"),
+            // At 0.7 of the flow, 0.95 * 0.7 * (1.5 - 0.5 * 0.49) = 0.835 of the power would
+            // arrive from 0.1 + 0.9 * 0.7 = 0.73 of it.
+            (
+                "efficiency = 0.95, idle_share = 0.1, shutoff_head = {30, 'm'}",
+                "efficiency, idle_share and shutoff_head contradict each other",
+            ),
         ],
     ),
     (
@@ -171,6 +182,11 @@ const CASES: &[Case] = &[
             ("diameter = {0, 'mm'}", "diameter must be"),
             ("advance = [0, 1]", "as its coordinates do"),
             ("C_P = 0.01*ones(1, 8)", "C_T and C_P contradict each other"),
+            // Equal at the points 0.5 and 1, but at 0.75 the thrust would give 3/2 of the power.
+            (
+                "advance = [0, 0.5, 1], C_T = [0.1, 0.1, 0], C_P = [0.05, 0.05, 0]",
+                "at the points or between them",
+            ),
         ],
     ),
     (

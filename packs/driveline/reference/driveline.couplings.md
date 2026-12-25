@@ -262,7 +262,7 @@ equations
     assert(all(capacity >= {0, 'N*m*s^2/rad^2'}), 'capacity must be 0 or greater');
     assert(capacity(end) == {0, 'N*m*s^2/rad^2'}, 'capacity must end with 0, because equal speeds pass on no torque');
     assert(torque_ratio(end) == 1, 'torque_ratio must end with 1, or the torque would jump when the turbine overtakes the pump');
-    assert(all(torque_ratio .* speed_ratios <= 1), 'torque_ratio and speed_ratios contradict each other: the turbine cannot give more power than the pump takes');
+    assert(gain <= 1e-9, 'torque_ratio and speed_ratios contradict each other: at the points or between them, the turbine would give more power than the pump takes');
     s == behind / ahead;
     if S.w >= O.w
         t_S == pull;

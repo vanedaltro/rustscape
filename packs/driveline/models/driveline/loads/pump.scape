@@ -9,6 +9,7 @@ component pump < driveline.heated
     % flow = rated_flow * sqrt((shutoff_head * n^2 - static_head)/(shutoff_head - static_head)). The power at the shaft
     % is P * n^3 * (idle_share + (1 - idle_share) * flow/(n * rated_flow)), with
     % P = density * gravity * rated_flow * rated_head/efficiency, a straight line that follows the laws of similarity.
+    % Numbers with which the pump would give more power than it takes at some flow are refused.
     % Energy: gives density * gravity * flow * head to the liquid and makes heat of the rest.
     % Limits: a pump that turns backward delivers nothing and needs the torque of a closed valve.
     % The default values are typical of a pump for water with 1450 rpm.
@@ -44,6 +45,12 @@ component pump < driveline.heated
         t : A.t -> *;
     end
 
+    parameters(Access = private)
+        % Efficiency along the curve, up to the largest flow that the pipe lets through at any speed.
+        part = linspace(0, 1, 201) * sqrt(shutoff_head / max(shutoff_head - static_head, 1e-9 * shutoff_head));
+        along = efficiency * part .* (shutoff_head / rated_head - (shutoff_head / rated_head - 1) * part.^2) ./ (idle_share + (1 - idle_share) * part);
+    end
+
     intermediates(Access = private)
         n = w / speed;
         excess = max((shutoff_head * n * abs(n) - static_head) / (shutoff_head - static_head), 0);
@@ -59,6 +66,7 @@ component pump < driveline.heated
         assert(static_head >= {0, 'm'} && static_head <= rated_head, 'static_head must be between 0 m and rated_head');
         assert(efficiency > 0 && efficiency < 1, 'efficiency must be greater than 0 and less than 1');
         assert(idle_share > 0 && idle_share <= 1, 'idle_share must be greater than 0 and at most 1');
+        assert(all(along <= 1), 'efficiency, idle_share and shutoff_head contradict each other: at another flow, the liquid would get more power than the shaft gives');
         assert(density > {0, 'kg/m^3'}, 'density must be greater than 0 kg/m^3');
         assert(gravity > {0, 'm/s^2'}, 'gravity must be greater than 0 m/s^2');
         w == A.w;

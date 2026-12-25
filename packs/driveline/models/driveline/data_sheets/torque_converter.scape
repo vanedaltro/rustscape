@@ -10,9 +10,10 @@ function [speed_ratios, capacity, torque_ratio] = torque_converter(ratios, K, to
         points = checked(ratios, same, 'ratios, K and torque_ratios must have the same number of points');
         inside = checked(points, points(1) == 0 && points(end) < 1 && all(diff(points) > 0), 'ratios must begin with 0, rise, and end below 1');
         factor = checked(K, all(K > 0 * K), 'K must be greater than 0');
-        multiplied = checked(torque_ratios, all(torque_ratios > 0) && all(torque_ratios .* ratios <= 1), ...
-            'ratios and torque_ratios contradict each other: the turbine cannot give more power than the pump takes');
         speed_ratios = [inside, 1];
+        gain = driveline.excess(speed_ratios, [torque_ratios, 1], ones(1, numel(speed_ratios)));
+        multiplied = checked(torque_ratios, all(torque_ratios > 0) && gain <= 1e-9, ...
+            'ratios and torque_ratios contradict each other: at the points or between them, the turbine would give more power than the pump takes');
         capacity = [1 ./ factor.^2, 0 * (1 / factor(1)^2)];
         torque_ratio = [multiplied, 1];
     end

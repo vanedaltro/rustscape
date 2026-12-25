@@ -42,7 +42,7 @@ No part has an inertia of its own, except for the flexible shaft, the flywheel, 
 
 A worm gear or a screw locks itself if its angle of friction is larger than its lead angle. `teeth.surface` of a [worm_gear](driveline.gears.worm_gear) and `thread.surface` of a [lead_screw](driveline.gears.lead_screw) are 1 while they stand, and then they stand exactly, without creeping. A gear that locks only at rest, with `static_friction`, may go on turning once a shock has set it in motion.
 
-A heavy wheel that drives such a gear while it still turns jams it. Between rigid parts this would need a torque without limit, and the run stops with `no-solution`. Real shafts give way: put a [flexible_coupling](driveline.couplings.flexible_coupling) between the gear and the heavy wheel.
+A heavy wheel that drives such a gear while it still turns jams it. Between rigid parts this would need a torque without limit, and the run stops with `no-solution`, as it does if the motor starts such a wheel in the direction in which a load pulls. Real shafts give way: put a [flexible_coupling](driveline.couplings.flexible_coupling) between the gear and the heavy wheel.
 
 ## Numbers from data sheets
 

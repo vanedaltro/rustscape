@@ -7,13 +7,17 @@ use crate::near;
 
 /// A propeller at a speed of its shaft and one of what it pulls.
 fn flying(turns: f64, speed: f64, wind: f64) -> Bench {
+    flying_with("", turns, speed, wind)
+}
+
+fn flying_with(curves: &str, turns: f64, speed: f64, wind: f64) -> Bench {
     let mut bench = Bench::new(
         "driveline",
         &format!(
             "components
                 air = foundation.signal.sources.constant(c = {{{wind}, 'm/s'}});
                 shaft = constant_angular_velocity(w0 = {{{}, 'rad/s'}});
-                blade = driveline.loads.propeller;
+                blade = driveline.loads.propeller({curves});
                 body = constant_velocity(v0 = {{{speed}, 'm/s'}});
               end
               connections
@@ -67,4 +71,30 @@ fn a_propeller_can_stand_and_turn_backward() {
     let (back, ahead) = (flying(-50.0, 0.0, 0.0), flying(50.0, 0.0, 0.0));
     near(back.value("blade.F"), -ahead.value("blade.F"), 1e-12);
     near(back.value("blade.t"), -ahead.value("blade.t"), 1e-12);
+}
+
+/// Turning backward, it pulls its body backward along the same curves. With the
+/// coefficients at rest, it would give more work than the shaft does.
+#[test]
+fn a_propeller_flies_backward_like_ahead() {
+    for speed in [0.35 * 50.0 * 0.254, 5.0, 30.0] {
+        let ahead = flying(50.0, speed, 0.0);
+        let mut back = flying(-50.0, -speed, 0.0);
+        back.is("blade.F", -ahead.value("blade.F"), 1e-12);
+        back.is("blade.t", -ahead.value("blade.t"), 1e-12);
+        assert!(back.value("blade.wake") > 0.0);
+        back.audit(&["shaft", "body"]);
+    }
+}
+
+/// Curves that end while there is still thrust: beyond them, the shaft gives at
+/// least the power of the thrust.
+#[test]
+fn a_propeller_beyond_its_curves_creates_no_energy() {
+    let curves = "advance = [0, 0.5], C_T = [0.1, 0.1], C_P = [0.06, 0.06]";
+    let mut bench = flying_with(curves, 50.0, 50.0 * 0.254, 0.0);
+    let thrust = 0.1 * 1.225 * 2500.0 * 0.254_f64.powi(4);
+    near(bench.value("blade.F"), thrust, 1e-12);
+    near(bench.value("blade.t") * 100.0 * PI, thrust * 50.0 * 0.254, 1e-12);
+    bench.audit(&["shaft", "body"]);
 }

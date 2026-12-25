@@ -210,6 +210,8 @@ fn a_torque_converter_has_the_k_factor_of_its_data_sheet() {
         &["1"],
         &[
             (&curves.replace("1.5", "2.1"), "ratios and torque_ratios contradict each other"),
+            // 2 at half the speed is just possible, but not together with the points beside it.
+            (&curves.replace("1.5", "2"), "at the points or between them"),
             (&curves.replace("0.9]", "1]"), "end below 1"),
             (&curves.replace("[0, 0.5", "[0.1, 0.5"), "begin with 0"),
             (&curves.replace("2100", "-2100"), "K must be greater than 0"),

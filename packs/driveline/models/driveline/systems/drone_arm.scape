@@ -9,7 +9,9 @@ component drone_arm
     % foundation.signal.continuous.pid_controller.
     % Energy: the source gives work, which warms the winding, moves the air and lifts the arm. power is that of
     % the source, and propeller.wake that of the air.
-    % Limits: the propeller cannot push downward, so only the weight lowers the arm. The arm has no stops.
+    % Limits: the propeller cannot push downward, so only the weight lowers the arm. The arm has no stops. The nearer it
+    % is to upright, the less the thrust changes with the voltage: with the default values, the controller holds up to about
+    % 50 deg above the level. Asked for much more, the arm falls over the top and swings on, and there is a warning.
     % The default values are typical of a small drone with four propellers of 10 inches.
 
     inputs
@@ -60,6 +62,7 @@ component drone_arm
     end
 
     equations
+        assert(angle < {90, 'deg'} && angle > {-270, 'deg'}, 'the arm has fallen over the top, where the controller cannot hold it', Action = simscape.enum.assert.action.warn);
         thrust == propeller.F;
         power == controller.y * motor.i;
     end

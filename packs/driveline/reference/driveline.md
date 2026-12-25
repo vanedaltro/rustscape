@@ -13,3 +13,13 @@ power of the dampers.
 ```scape
 [push, stored, lost] = contact(x, v, play, stiffness, damping, soft)
 ```
+
+## `excess`
+
+Largest value of x \* y - z along curves with straight lines
+y and z are curves over x. Between two points the product of x and y bends upward if y falls, so it can be larger
+there than at both of them. Parts use this to refuse curves that would give more power than they take.
+
+```scape
+most = excess(x, y, z)
+```

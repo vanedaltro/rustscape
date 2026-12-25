@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use crate::bench::Bench;
+use crate::bench::{Bench, text};
 use crate::near;
 
 const PULL: f64 = 250.0 * 9.81;
@@ -93,5 +93,26 @@ fn an_arm_keeps_its_angle_with_the_thrust_that_it_needs() {
         let volts = 0.1 * current + 0.0106 * 2.0 * PI * turns;
         near(bench.value("arm.power"), volts * current, 1e-5);
         bench.audit(&["arm.motor.source"]);
+    }
+}
+
+#[test]
+fn an_arm_that_falls_over_the_top_gives_a_warning() {
+    for (degrees, falls) in [(45.0, false), (80.0, true)] {
+        let mut bench = Bench::new(
+            "driveline",
+            &format!(
+                "components
+                    wanted = foundation.signal.sources.constant(c = {{{degrees}, 'deg'}});
+                    arm = driveline.systems.drone_arm;
+                  end
+                  connections
+                    connect(wanted.y, arm.wanted);
+                  end"
+            ),
+        );
+        bench.to(20.0);
+        let warnings = text(bench.run.warnings());
+        assert_eq!(warnings.contains("fallen over the top"), falls, "{degrees}: {warnings}");
     }
 }

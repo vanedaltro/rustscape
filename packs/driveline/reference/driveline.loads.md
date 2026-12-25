@@ -180,8 +180,9 @@ J = u/(n \* diameter). The thrust is C\_T(J) \* density \* n^2 \* diameter^4, an
 C\_P(J) \* density \* n^3 \* diameter^5, with straight lines between the points of the curves.
 F is positive if it pushes P forward, and t if it acts on the propeller.
 Energy: gives the power t \* w - F \* v to the air, which is its output wake.
-Limits: outside the range of the curves, the coefficients are those at its ends. A propeller that stands has
-no drag, and one that turns backward in resting air pushes backward with the coefficients at rest.
+Limits: outside the range of the curves, the coefficients are those at its ends. If C\_T is still positive
+at the last point, C\_P grows beyond it to J \* C\_T, the least that the thrust needs. A propeller that stands has
+no drag, and one that turns backward follows the same curves in the other direction.
 driveline.data\_sheets.propeller fits the curves to a test of thrust and power at rest.
 The default values are typical of a propeller of 10 inches with a pitch of 4.5 inches.
 
@@ -225,22 +226,25 @@ end
 
 intermediates(Access = private)
     n = w / {2 * pi, 'rad'};
-    % Turns too slow for any thrust, so that there is no division by zero.
-    turning = max(n, {1e-2, '1/s'});
+    % The time of one turn, negative if it turns backward. Below 0.01 turns for each second there is no
+    % thrust to speak of, and it goes to zero, so that there is no division by zero.
+    turn = n / max(n^2, {1e-4, '1/s^2'});
     push = density * n * abs(n) * diameter^4;
+    thrusting = tablelookup(advance, C_T, J, extrapolation = nearest);
+    turned = max(tablelookup(advance, C_P, J, extrapolation = nearest), J * thrusting);
 end
 
 equations
     assert(diameter > {0, 'm'}, 'diameter must be greater than 0 mm');
     assert(density > {0, 'kg/m^3'}, 'density must be greater than 0 kg/m^3');
     assert(advance(1) >= 0, 'advance must begin with 0 or more');
-    assert(all(advance .* C_T <= C_P), 'C_T and C_P contradict each other: the thrust cannot give more power than the shaft');
+    assert(gain <= 1e-9, 'C_T and C_P contradict each other: at the points or between them, the thrust would give more power than the shaft');
     w == A.w;
     v == P.v;
-    J == (v + wind) / (turning * diameter);
-    F == push * tablelookup(advance, C_T, J, extrapolation = nearest);
+    J == (v + wind) * turn / diameter;
+    F == push * thrusting;
     f == -F;
-    t == push * diameter / {2 * pi, 'rad'} * tablelookup(advance, C_P, J, extrapolation = nearest);
+    t == push * diameter / {2 * pi, 'rad'} * turned;
     wake == t * w - F * v;
 end
 ```
@@ -258,6 +262,7 @@ Both curves go through the point of the data sheet, so
 flow = rated\_flow \* sqrt((shutoff\_head \* n^2 - static\_head)/(shutoff\_head - static\_head)). The power at the shaft
 is P \* n^3 \* (idle\_share + (1 - idle\_share) \* flow/(n \* rated\_flow)), with
 P = density \* gravity \* rated\_flow \* rated\_head/efficiency, a straight line that follows the laws of similarity.
+Numbers with which the pump would give more power than it takes at some flow are refused.
 Energy: gives density \* gravity \* flow \* head to the liquid and makes heat of the rest.
 Limits: a pump that turns backward delivers nothing and needs the torque of a closed valve.
 The default values are typical of a pump for water with 1450 rpm.
@@ -334,6 +339,7 @@ equations
     assert(static_head >= {0, 'm'} && static_head <= rated_head, 'static_head must be between 0 m and rated_head');
     assert(efficiency > 0 && efficiency < 1, 'efficiency must be greater than 0 and less than 1');
     assert(idle_share > 0 && idle_share <= 1, 'idle_share must be greater than 0 and at most 1');
+    assert(all(along <= 1), 'efficiency, idle_share and shutoff_head contradict each other: at another flow, the liquid would get more power than the shaft gives');
     assert(density > {0, 'kg/m^3'}, 'density must be greater than 0 kg/m^3');
     assert(gravity > {0, 'm/s^2'}, 'gravity must be greater than 0 m/s^2');
     w == A.w;

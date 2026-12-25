@@ -81,6 +81,12 @@ Licence: MIT
 | --- | --- |
 | [`engine`](driveline.engines.md#engine) | Combustion engine with maps |
 
+## [driveline](driveline.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`excess`](driveline.md#excess) | Largest value of x \* y - z along curves with straight lines |
+
 ## [driveline.gears](driveline.gears.md)
 
 | Name | Meaning |

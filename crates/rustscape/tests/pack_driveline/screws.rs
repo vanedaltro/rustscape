@@ -103,6 +103,36 @@ fn a_worm_starts_against_the_friction_at_rest() {
     }
 }
 
+/// The worm drives the wheel in both directions, however heavy it is.
+#[test]
+fn a_worm_speeds_up_a_heavy_wheel_in_both_directions() {
+    let a = 4.5_f64.to_radians();
+    let q = f64::atan(0.09 / 20_f64.to_radians().cos());
+    for inertia in [1.0, 100.0] {
+        for torque in [3.0, -3.0] {
+            let mut bench = Bench::new(
+                "driveline",
+                &format!(
+                    "components
+                        push = constant_torque(t0 = {{{torque}, 'N*m'}});
+                        rotor = inertia(inertia = {{5e-3, 'kg*m^2'}});
+                        gear = driveline.gears.worm_gear;
+                        wheel = inertia(inertia = {{{inertia}, 'kg*m^2'}}, w.priority = priority.low);
+                      end
+                      connections
+                        connect(push.R, rotor.I); connect(rotor.J, gear.S); connect(gear.O, wheel.I);
+                        connect(push.C, *);
+                      end"
+                ),
+            );
+            bench.to(1.0);
+            let seen = 5e-3 + inertia / 1600.0 * (a + q).tan() / a.tan();
+            near(bench.value("rotor.w"), torque / seen, 1e-7);
+            bench.audit(&["push"]);
+        }
+    }
+}
+
 /// A flywheel that drives a self-locking gear would jam it at once if everything
 /// were rigid. A coupling lets it stop in a finite time.
 #[test]

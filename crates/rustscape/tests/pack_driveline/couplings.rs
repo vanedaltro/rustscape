@@ -247,3 +247,26 @@ fn a_joint_without_losses_passes_on_all_work() {
     near(bench.value("wheel.w"), speed, 1e-6);
     account(&bench.audit(&["push"]), "joint", 0.0, 0.0);
 }
+
+#[test]
+fn a_joint_loses_its_share_from_either_side() {
+    let mut bench = Bench::new(
+        "driveline",
+        "components
+            pull = constant_torque(t0 = {-10, 'N*m'});
+            joint = driveline.couplings.universal_joint(efficiency = 0.8);
+            drive = constant_angular_velocity(w0 = {5, 'rad/s'});
+          end
+          connections
+            connect(pull.R, joint.S); connect(joint.O, drive.R); connect(pull.C, drive.C, *);
+          end",
+    );
+    // O drives: 80 % of its power arrives at S.
+    for k in 1..=10 {
+        bench.to(0.1 * f64::from(k));
+        let arrives = 10.0 * bench.value("joint.w");
+        near(bench.value("joint.t_O") * 5.0, arrives / 0.8, 1e-8);
+        near(bench.value("joint.heat"), arrives * 0.25, 1e-8);
+    }
+    bench.audit(&["pull", "drive"]);
+}

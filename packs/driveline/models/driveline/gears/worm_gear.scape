@@ -14,7 +14,8 @@ component worm_gear < driveline.heated
     % Energy: makes heat of the friction and none while it stands.
     % Limits: teeth.surface is 1 while the gear stands. A load that drives a self-locking gear which still turns
     % jams it: if its inertia at the worm, inertia/ratio^2, times tan(q - lead_angle)/tan(lead_angle) is above the inertia of
-    % the worm, no finite torque can stop it. Put a flexible coupling or a rope between them then. The friction
+    % the worm, no finite torque can stop it, and
+    % the run ends with no-solution, also if the worm starts in the direction in which a load helps. Put a flexible coupling or a rope between them then. The friction
     % depends neither on speed nor on temperature.
     % The default values are typical of a small gear of steel and bronze that locks itself.
 
