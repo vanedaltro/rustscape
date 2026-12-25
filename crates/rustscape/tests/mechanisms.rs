@@ -952,7 +952,7 @@ fn examples_in_the_guide_run() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/multibody.md");
     let page = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
     let blocks: Vec<&str> = page.split("```scape\n").skip(1).collect();
-    let [arm, wiper] = blocks[..] else { panic!("{} examples", blocks.len()) };
+    let [arm, wiper, lever] = blocks[..] else { panic!("{} examples", blocks.len()) };
     let run = done(arm.split("```").next().unwrap(), "arm", 0.0);
     // The tip of a link of 0.5 m that hangs 60 degrees below x.
     near(run.value("tip.z", None).unwrap(), -0.5 * (TAU / 6.0).sin(), 1e-9);
@@ -960,4 +960,23 @@ fn examples_in_the_guide_run() {
     // and no acceleration: 0.4 kg at 0.3 m.
     let run = done(wiper.split("```").next().unwrap(), "wiper", 0.0);
     near(run.value("hinge.effort", None).unwrap(), 0.4 * G * 0.3, 1e-9);
+    // The corner of a cube with edges of 1 m, cut off: its middle is at a
+    // quarter of each edge, and about each edge the square of its radius of
+    // gyration is 0.2 m^2.
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lever_in_guide");
+    std::fs::create_dir_all(root.join("parts")).unwrap();
+    let corners = ["0 0 0", "1000 0 0", "0 1000 0", "0 0 1000"];
+    let mut part = String::from("solid arm\n");
+    for face in [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]] {
+        part += "facet normal 0 0 0\nouter loop\n";
+        for corner in face {
+            writeln!(part, "vertex {}", corners[corner]).unwrap();
+        }
+        part += "endloop\nendfacet\n";
+    }
+    std::fs::write(root.join("parts/arm.stl"), part + "endsolid arm\n").unwrap();
+    std::fs::write(root.join("lever.scape"), lever.split("```").next().unwrap()).unwrap();
+    let time = 1e-3;
+    let fallen = self::run(&Project::open(&root).unwrap(), "lever", time).unwrap();
+    near(fallen.value("hinge.w", None).unwrap(), -G * 0.25 / 0.2 * time, 1e-6);
 }

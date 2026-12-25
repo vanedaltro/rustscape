@@ -29,7 +29,7 @@ fn a_page_shows_the_run() {
     run(&["--view", "a.html", "--plot", "nothing"]).with(1);
     let done = run(&["--view", "a.html", "--plot", "hinge.*", "--summary"]).with(0);
     // The page takes the place of the table.
-    assert!(done.output.contains("steps") && !done.output.contains("time"), "{done:?}");
+    assert!(done.output.contains("steps") && !done.output.contains("hinge"), "{done:?}");
     let page = here.read("a.html");
     assert!(page.contains("\"name\":\"hinge.q\"") && !page.contains("{{"));
     // A choice of variables does not take the positions away.
