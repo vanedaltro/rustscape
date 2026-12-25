@@ -54,7 +54,7 @@ fn a_machine_with_magnets_has_a_straight_torque_curve() {
         close(run.value("m.t"), field - 1e-4 * speed, 1e-6);
         let audit = bench.audit().source("s").source("drive");
         let audit = audit
-            .stores("m", &["m.i", "m.w"], |x| (0.5e-3 * x[0] * x[0] + 0.01 * x[1] * x[1]) / 2.0)
+            .stores("m", &["m.i", "m.w"], |x| 0.25e-3 * x[0] * x[0] + 0.005 * x[1] * x[1])
             .dissipates("m", &["m.i", "m.w"], |x| 0.5 * x[0] * x[0] + 1e-4 * x[1] * x[1]);
         balanced(&audit, 0.02);
     }
@@ -78,14 +78,14 @@ fn a_machine_with_magnets_runs_up_to_its_speed() {
     let (r, l, k, j) = (0.5, 0.5e-3, 0.07, 1e-4);
     let end = (24.0 - r * 0.3 / k) / k;
     let root = f64::sqrt(r * r / (4.0 * l * l) - k * k / (j * l));
-    let (a, b) = (r / (2.0 * l) - root, r / (2.0 * l) + root);
+    let (slow, quick) = (r / (2.0 * l) - root, r / (2.0 * l) + root);
     // w(0) = 0 and dw/dt(0) = -0.3/J.
     let slope = -0.3 / j;
-    let first = -(b * end - slope) / (b - a);
+    let first = -(quick * end - slope) / (quick - slow);
     let second = -end - first;
     let mut run = bench.start(narrow());
     for time in [1e-3, 5e-3, 0.02, 0.1] {
-        let wanted = end + first * f64::exp(-a * time) + second * f64::exp(-b * time);
+        let wanted = end + first * f64::exp(-slow * time) + second * f64::exp(-quick * time);
         run.to(time);
         close(run.value("m.w"), wanted, 1e-5);
     }
@@ -142,7 +142,7 @@ fn circuit(slip: f64) -> (f64, f64, f64) {
 
 /// The energy in the fields of the induction machine and in its rotor, and its
 /// losses. The flux in the air gap comes from both sides.
-fn account<'a>(audit: Audit<'a>, inertia: f64, friction: f64) -> Audit<'a> {
+fn account(audit: Audit<'_>, inertia: f64, friction: f64) -> Audit<'_> {
     const NAMES: [&str; 6] =
         ["m.i_dq0(1)", "m.i_dq0(2)", "m.i_dq0(3)", "m.i_r(1)", "m.i_r(2)", "m.w"];
     let w = 100.0 * PI;
@@ -324,9 +324,10 @@ fn a_synchronous_machine_has_the_torque_of_its_load_angle() {
 
 #[test]
 fn a_synchronous_machine_keeps_its_energy() {
+    const NAMES: [&str; 6] = ["m.i_dq0(1)", "m.i_dq0(2)", "m.i_dq0(3)", "m.i_f", "m.i_D", "m.i_Q"];
+
     let peak = 400.0 * f64::sqrt(2.0 / 3.0);
     let bench = generator(30.0, 2.0, &mains(peak, 2.5), STAR);
-    const NAMES: [&str; 6] = ["m.i_dq0(1)", "m.i_dq0(2)", "m.i_dq0(3)", "m.i_f", "m.i_D", "m.i_Q"];
     // Inductances for reactances, and the leakages of the windings of the rotor
     // from the usual relations.
     let base = BASE / (100.0 * PI);
@@ -456,9 +457,7 @@ fn wrong_machines_are_refused() {
         ("synchronous(x_d1 = 0.1)", "reactances must rise in the order x_l, x_d2, x_d1, x_d"),
     ] {
         let ports = match machine.split_once('(') {
-            Some(("dc_permanent_magnet", _)) => "m.n",
-            Some(("dc_wound", _)) => "m.n, m.g",
-            Some(("synchronous", _)) => "m.n, m.g",
+            Some(("dc_wound" | "synchronous", _)) => "m.n, m.g",
             _ => "m.n",
         };
         let sections = format!(

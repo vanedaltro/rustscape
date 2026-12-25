@@ -84,7 +84,7 @@ fn switching_costs_the_energies_of_the_datasheet() {
     let bench = Bench::new(&chopper("igbt", 150.0));
     let audit = bench.audit().source("s").source("load");
     let (first, last) = (balanced(&audit, 0.5e-3), balanced(&audit, 1.5e-3));
-    let lost = |part: &str| {
+    let heat = |part: &str| {
         let loss =
             |report: &rustscape::results::EnergyReport| report.account(part).unwrap().dissipated;
         (loss(&last) - loss(&first)) / 10.0
@@ -97,12 +97,12 @@ fn switching_costs_the_energies_of_the_datasheet() {
     let on = 39.5e-6 * 150.0 * along(&V_IGBT, 150.0)
         + 0.5e-6 * (150.0 + recovery) * along(&V_IGBT, 150.0 + recovery);
     let off = 21.5e-3 * voltage(tail) / 600.0 + 1e-6 * 451.6_f64.powi(2) * 60e-6;
-    close(lost("t"), on + off, 1e-3);
+    close(heat("t"), on + off, 1e-3);
     let on = 59.5e-6 * 150.0 * along(&V_DIODE, 150.0)
         + 0.5e-6 * (150.0 - tail) * along(&V_DIODE, 150.0 - tail);
     let off = 8.25e-3 * (450.0 - along(&V_IGBT, 150.0 + recovery)) / 600.0
         + 1e-6 * 448.5_f64.powi(2) * 40e-6;
-    close(lost("d"), on + off, 1e-3);
+    close(heat("d"), on + off, 1e-3);
 }
 
 #[test]

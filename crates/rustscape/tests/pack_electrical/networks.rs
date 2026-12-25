@@ -41,6 +41,11 @@ const HV: f64 = 110e3;
 
 #[test]
 fn a_line_is_a_circuit_with_capacitors_at_its_ends() {
+    const NAMES: [&str; 9] = [
+        "l.I(1)", "l.I(2)", "l.I(3)", "l.V_p(1)", "l.V_p(2)", "l.V_p(3)", "l.V_n(1)", "l.V_n(2)",
+        "l.V_n(3)",
+    ];
+
     let bench = Bench::new(&format!(
         "components
            {}
@@ -65,10 +70,6 @@ fn a_line_is_a_circuit_with_capacitors_at_its_ends() {
     close(run.value("m.Q"), power.1, 1e-4);
     close(run.value("m.V"), HV, 1e-6);
     // Fields of the line for 50 km, from the reactances and susceptances.
-    const NAMES: [&str; 9] = [
-        "l.I(1)", "l.I(2)", "l.I(3)", "l.V_p(1)", "l.V_p(2)", "l.V_p(3)", "l.V_n(1)", "l.V_n(2)",
-        "l.V_n(3)",
-    ];
     let form = |x: &[f64], one: f64, zero: f64| {
         let sum: f64 = x.iter().sum();
         one * x.iter().map(|x| x * x).sum::<f64>() + (zero - one) / 3.0 * sum * sum
@@ -346,7 +347,7 @@ fn a_breaker_waits_for_the_current_to_pass_zero() {
     let peak = 400.0 * f64::sqrt(2.0 / 3.0);
     let current = real(peak) / Complex(2.001, 0.01 * W);
     // 50 ms are ten time constants of the load.
-    waves(&run.to(0.051), "b.I", 0.051, current, 1e-3);
+    waves(run.to(0.051), "b.I", 0.051, current, 1e-3);
     // Each phase ends at the first zero after 52 ms.
     let mut ends = [0.0, 1.0, 2.0].map(|k| {
         let zero = (k * 2.0 * PI / 3.0 - current.angle()) / PI;
