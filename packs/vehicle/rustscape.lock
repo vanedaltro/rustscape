@@ -6,7 +6,7 @@ format = 1
 name = "battery"
 version = "0.1.0"
 path = "../battery"
-checksum = "sha256:bd8d0182f61c7dbc9a36793660dd3cc91ba8f674fbac3434c3530ea8dd9270ba"
+checksum = "sha256:a0580047cc0e1593e63e42f7e577204f121d1d0a6bd450add3d06cf84f61b71b"
 
 [[package]]
 name = "driveline"

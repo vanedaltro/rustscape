@@ -133,8 +133,8 @@ connections
 end
 
 equations
-    assert(series >= 1 && floor(series) == series, 'series must be a whole number from 1 on');
-    assert(parallel >= 1 && floor(parallel) == parallel, 'parallel must be a whole number from 1 on');
+    assert(series >= 1 && series - floor(series) == 0, 'series must be a whole number from 1 on');
+    assert(parallel >= 1 && parallel - floor(parallel) == 0, 'parallel must be a whole number from 1 on');
     assert(T_start > {0, 'K'}, 'T_start must be greater than 0 K');
     assert(numel(capacity_factors) == count, 'capacity_factors must have one value for each cell');
     assert(numel(resistance_factors) == count, 'resistance_factors must have one value for each cell');
@@ -288,7 +288,7 @@ connections
 end
 
 equations
-    assert(modules >= 1 && floor(modules) == modules, 'modules must be a whole number from 1 on');
+    assert(modules >= 1 && modules - floor(modules) == 0, 'modules must be a whole number from 1 on');
     assert(numel(capacity_factors) == modules * count, 'capacity_factors must have one value for each cell');
     assert(numel(resistance_factors) == modules * count, 'resistance_factors must have one value for each cell');
     assert(numel(soc_start) == modules * count, 'soc_start must have one value for each cell');
