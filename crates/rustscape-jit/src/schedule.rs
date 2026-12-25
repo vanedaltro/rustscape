@@ -1,9 +1,10 @@
 //! Divides a listing into native functions and the steps between them.
 //!
-//! Tables and host functions are evaluated outside native code. So the steps
-//! are put into layers: native steps that need no table, then the tables that
-//! need only these, then native steps that need those tables, and so on. Values
-//! that are needed after the function that computes them go through the memory.
+//! Host functions and tables that are not grids are evaluated outside native code.
+//! So the steps are put into layers: native steps that need none of these, then
+//! those that need only these native steps, then native steps that need them, and so
+//! on. Values that are needed after the function that computes them go through the
+//! memory.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,8 +13,8 @@ use rustscape_ir::MAX_AXES;
 
 use crate::grid;
 
-/// Most steps in one native function; lookups count several times. The time to translate a function grows
-/// faster than its length.
+/// Most steps in one native function; lookups count several times. The time to
+/// translate a function grows faster than its length.
 const LONGEST: usize = 1000;
 
 /// Most lists of given numbers.
@@ -109,7 +110,8 @@ fn parts(listing: &Listing, steps: &[u32]) -> Vec<Vec<u32>> {
     for step in steps {
         let own = size(listing, &listing.steps[*step as usize]);
         if length + own > LONGEST {
-            (length, _) = (0, parts.push(Vec::new()));
+            length = 0;
+            parts.push(Vec::new());
         }
         length += own;
         if let Some(part) = parts.last_mut() {

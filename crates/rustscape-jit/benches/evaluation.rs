@@ -10,7 +10,6 @@ mod common;
 use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use rustscape_compile::CompiledModel;
 use rustscape_compile::native::Acceleration;
@@ -23,18 +22,18 @@ use rustscape_solve::tape::{Inputs, Tape};
 /// How often both sides are measured, one after the other.
 const ROUNDS: usize = 15;
 
-/// The time that the processor spent on this thread. Unlike that of a clock it does
+/// The seconds that the processor spent on this thread. Unlike that of a clock it does
 /// not grow while other programs run.
 #[cfg(unix)]
-fn processor_time() -> Duration {
+fn processor_time() -> f64 {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
-    Duration::try_from(now).unwrap()
+    std::time::Duration::try_from(now).unwrap().as_secs_f64()
 }
 
 #[cfg(not(unix))]
-fn processor_time() -> Duration {
-    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-    START.get_or_init(Instant::now).elapsed()
+fn processor_time() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64()
 }
 
 /// Nanoseconds for one evaluation.
@@ -47,7 +46,7 @@ fn time(tape: &Tape, now: f64, values: &[f64], repeats: u32) -> f64 {
         tape.run(&inputs, &mut work, &mut results);
         black_box(&results);
     }
-    (processor_time() - start).as_secs_f64() * 1e9 / f64::from(repeats)
+    (processor_time() - start) * 1e9 / f64::from(repeats)
 }
 
 /// Calls a function with the stack a few hundred bytes further down for each level.
@@ -133,7 +132,7 @@ fn measure(name: &str, step: f64, model: &Arc<CompiledModel>) -> Option<f64> {
     for _ in 0..3 {
         let start = processor_time();
         slow.clone().accelerate(&Jit::new(), &mut Acceleration::default());
-        compile = compile.min((processor_time() - start).as_secs_f64() * 1e6);
+        compile = compile.min((processor_time() - start) * 1e6);
     }
     let kinds = slow_operations(&run.plan().linearised);
     println!(
@@ -160,19 +159,19 @@ fn whole(name: &str, step: f64, model: &Arc<CompiledModel>) {
         if native == 1 {
             run.accelerate(&Jit::new());
         }
-        let start = Instant::now();
+        let start = processor_time();
         (0..STEPS).for_each(|_| {
             run.step();
         });
-        best[native] = best[native].min(start.elapsed().as_secs_f64() * 1e3);
+        best[native] = best[native].min((processor_time() - start) * 1e3);
         let mut run = Simulator::new(Arc::clone(model), rustscape_solve::Settings::default());
         let run = run.as_mut().unwrap();
-        let start = Instant::now();
+        let start = processor_time();
         if native == 1 {
             run.set_accelerator(Arc::new(Jit::new()));
         }
         run.advance(step * f64::from(STEPS)).unwrap();
-        best[2 + native] = best[2 + native].min(start.elapsed().as_secs_f64() * 1e3);
+        best[2 + native] = best[2 + native].min((processor_time() - start) * 1e3);
         if native == 1 {
             best[4] = best[4].min(run.acceleration().cost.time.as_secs_f64() * 1e3);
         }
