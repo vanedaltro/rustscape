@@ -229,7 +229,8 @@ impl ComponentBuilder<'_> {
 
     /// Limits the length of the next step to a time that may change during the
     /// simulation. The smallest of several limits counts. A limit below the
-    /// shortest possible step asks for that step. Use an infinite time where nothing is asked for.
+    /// shortest possible step asks for that step, and a run that would never end with
+    /// such steps fails. Use an infinite time where nothing is asked for.
     ///
     /// # Errors
     ///

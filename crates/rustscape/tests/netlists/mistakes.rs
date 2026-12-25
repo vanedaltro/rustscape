@@ -47,3 +47,28 @@ fn a_table_that_needs_too_much_memory_is_refused() {
 fn a_circuit_without_elements_is_refused() {
     assert!(failure("t\n.op").contains("empty-netlist"));
 }
+
+/// 1 V for almost half of a period, over and over, behind a resistor with a
+/// capacitor.
+fn pulses(period: &str, delay: &str) -> String {
+    format!(
+        "t\nv1 a 0 pulse(0 1 {delay} 1e-31 1e-31 1.9e-30 {period})\nr1 a b 1k\nc1 b 0 1n\n\
+         .tran 1u 1m"
+    )
+}
+
+#[test]
+fn a_source_far_too_quick_for_the_run_is_named() {
+    let found = failure(&pulses("4e-30", "0"));
+    assert!(found.contains("too short to change the time") && found.contains("`v1`"), "{found}");
+    let found = failure(&pulses("4e-30", "0.5m"));
+    assert!(found.contains("too short to change the time") && found.contains("`v1`"), "{found}");
+    // Steps can still follow this one, but nobody can wait for them.
+    let found = failure(&pulses("1e-21", "0"));
+    let named = found.contains("v1.begin") || found.contains("`v1`");
+    assert!(named && !found.contains("steps became too small"), "{found}");
+    let found = failure("t\nv1 a 0 pwl(0 0 1e-30 1 2e-30 0) r=0\nr1 a 0 1\n.tran 1u 1m");
+    assert!(found.contains("repeat too quickly") && found.contains("`v1`"), "{found}");
+    let found = failure("t\nv1 a 0 sin(0 1 1e28)\nr1 a b 1k\nc1 b 0 1n\n.tran 1u 1m");
+    assert!(found.contains("too-many-steps") && found.contains("`c1.v`"), "{found}");
+}

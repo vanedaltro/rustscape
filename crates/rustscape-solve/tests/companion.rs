@@ -6,7 +6,7 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use common::{close, compiled, single, text};
-use rustscape_ir::{Diagnostic, Expr, Level, Priority, Stop};
+use rustscape_ir::{Diagnostic, Expr, Level, Priority, Stop, UnaryOp};
 use rustscape_solve::{Companion, ModelMessage, Place, Progress, Read, Said, Settings, Simulator};
 
 /// Writes down what it is told, and lets no step pass a multiple of 0.3 s.
@@ -206,4 +206,68 @@ fn companions_can_speak_and_end_a_run_beside_each_other() {
     // Each returns to a place of its own.
     run.restore(&snapshot).unwrap();
     assert_eq!(diary.0.lock().unwrap().len(), before);
+}
+
+/// Has events at given times, and notes when it hears of each.
+struct Agenda {
+    events: Vec<f64>,
+    heard: Mutex<Vec<f64>>,
+}
+
+impl Companion for Agenda {
+    fn begin(&self) {
+        self.heard.lock().unwrap().clear();
+    }
+
+    fn mark(&self) -> Place {
+        Arc::new(self.heard.lock().unwrap().len())
+    }
+
+    fn rewind(&self, place: &Place) -> Result<(), Diagnostic> {
+        self.heard.lock().unwrap().truncate(*place.downcast_ref::<usize>().unwrap());
+        Ok(())
+    }
+
+    fn horizon(&self, _time: f64, _read: Read<'_>) -> Result<f64, Diagnostic> {
+        let next = self.heard.lock().unwrap().len();
+        Ok(self.events.get(next).copied().unwrap_or(f64::INFINITY))
+    }
+
+    fn accept(&self, time: f64, _read: Read<'_>) -> Result<bool, Diagnostic> {
+        let mut heard = self.heard.lock().unwrap();
+        let before = heard.len();
+        while self.events.get(heard.len()).is_some_and(|event| *event <= time) {
+            heard.push(time);
+        }
+        Ok(heard.len() > before)
+    }
+}
+
+/// Late in a run, neighbouring numbers for the time are far apart. Events at
+/// such neighbours are heard one after the other, also where an advance ends.
+#[test]
+fn events_that_are_one_digit_apart_all_happen() {
+    let later = |time: f64, digits: u32| (0..digits).fold(time, |time, _| time.next_up());
+    for begin in [0.7_f64, 100.0, 12_345.678] {
+        for digits in [1, 2, 3, 5, 9, 17, 40] {
+            let events: Vec<f64> = (0..5).map(|k| later(begin, k * digits)).collect();
+            let agenda = Arc::new(Agenda { events: events.clone(), heard: Mutex::default() });
+            let model = single(|c| {
+                let x = c.variable("x", "1")?;
+                c.initial(&x, 0.0, Priority::High)?;
+                let wave = (Expr::time() / Expr::quantity(begin, "s")).apply(UnaryOp::Sin);
+                c.equation(x.der() * Expr::quantity(begin, "s"), wave - x)
+            });
+            let mut run = Simulator::new(compiled(&model), Settings::default()).unwrap();
+            run.set_companion(Arc::clone(&agenda) as Arc<dyn Companion>);
+            run.advance(events[3]).unwrap();
+            assert_eq!(*agenda.heard.lock().unwrap(), events[..4], "{digits} digits at {begin}");
+            run.advance(1.5 * begin).unwrap();
+            assert_eq!(*agenda.heard.lock().unwrap(), events, "{digits} digits at {begin}");
+            // x' = sin t - x has the solution (sin t - cos t + e^-t)/2.
+            let expected = f64::midpoint(1.5_f64.sin() - 1.5_f64.cos(), (-1.5_f64).exp());
+            close(run.value("x").unwrap(), expected, 1e-4);
+            assert!(run.statistics().steps < 500, "{}", run.statistics().steps);
+        }
+    }
 }

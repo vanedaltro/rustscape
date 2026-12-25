@@ -139,6 +139,26 @@ fn bound_step_limits_steps() {
 }
 
 #[test]
+fn a_bound_of_zero_that_stays_ends_the_run() {
+    let mut run = started(
+        "module top; electrical s, gnd; ground gnd; real left;
+           analog begin
+             I(s, gnd) <+ (V(s, gnd) - 1) / 1k + 1n * ddt(V(s, gnd));
+             left = max(V(s, gnd) - 10, 0);
+             $bound_step(left);
+           end
+         endmodule",
+    );
+    let errors = run.advance(1e-3).unwrap_err();
+    assert_eq!(errors[0].code.as_deref(), Some("too-many-steps"));
+    assert!(
+        crate::show(&errors).contains("allows no step above 0.0 s here"),
+        "{}",
+        crate::show(&errors)
+    );
+}
+
+#[test]
 fn either_of_two_events() {
     let mut run = started(
         "module top; (* desc = \"\" *) integer n; real x;

@@ -170,6 +170,7 @@ These occur while a model is simulated, and name the time.
 | `outside-table` | A table that ends at its data was used beyond them |
 | `step-too-small` | The solver cannot go on, however small its steps are |
 | `stopped-by-model` | The model ended the run with an error, such as `$fatal` or a value that is not possible |
+| `too-many-steps` | The steps stay so short that the run would never end. The message names what asks for them |
 | `unbalanced-impulse` | Momentum or charge could not be kept in a jump; a warning |
 | `uncertain-sensitivity` | Sensitivities may be wrong after an event; a warning |
 | `unknown-at-start` | An initial equation uses a rate of change that nothing determines |

@@ -22,7 +22,8 @@ component (Hidden = true) pulse_branch < foundation.electrical.branch
 
   events
     when edge(time >= begin_time + t_period)
-      begin_time = begin_time + t_period;
+      % One event may have to do for several periods if they are tiny.
+      begin_time = begin_time + t_period*max(1, floor((time - begin_time)/t_period));
     end
   end
 
@@ -32,6 +33,8 @@ component (Hidden = true) pulse_branch < foundation.electrical.branch
     assert(t_width >= {0, 's'}, 't_width must be 0 s or more');
     assert(t_fall > {0, 's'}, 't_fall must be greater than 0 s');
     assert(t_period >= t_rise + t_width + t_fall, 't_period must be at least t_rise + t_width + t_fall');
+    assert(t_delay + t_period > t_delay, 't_period is too short to change the time');
+    assert(begin_time + t_period > begin_time, 't_period is too short to change the time');
     let
       since = time - begin_time;
     in

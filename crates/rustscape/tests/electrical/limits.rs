@@ -5,7 +5,7 @@ use rustscape::compiler::{Options, compile};
 use crate::bench::{Bench, text};
 
 /// Electrical parts with a wrong value, and what the message must say.
-const ELECTRICAL: [(&str, &str); 49] = [
+const ELECTRICAL: [(&str, &str); 50] = [
     ("elements.resistor(R = {-1, 'Ohm'})", "R must be 0 Ohm or more"),
     ("elements.capacitor(c = {0, 'F'})", "c must be greater than 0 F"),
     ("elements.capacitor(r = {-1, 'Ohm'})", "r must be 0 Ohm or more"),
@@ -29,6 +29,11 @@ const ELECTRICAL: [(&str, &str); 49] = [
     ("elements.band_limited_op_amp(bandwidth = {0, 'Hz'})", "bandwidth must be greater than 0 Hz"),
     ("elements.smooth_band_limited_op_amp(v_min = {20, 'V'})", "v_min must be less than v_max"),
     ("elements.smooth_band_limited_op_amp(softness = 0)", "softness must be greater than 0"),
+    (
+        "sources.pulse_voltage(t_delay = {1, 's'}, t_rise = {1e-20, 's'}, t_width = {0, 's'}, \
+         t_fall = {1e-20, 's'}, t_period = {1e-18, 's'})",
+        "t_period is too short to change the time",
+    ),
     ("elements.diode(Vf = {-1, 'V'})", "Vf must be 0 V or more"),
     ("elements.diode(R_on = {0, 'Ohm'})", "R_on must be greater than 0 Ohm"),
     (

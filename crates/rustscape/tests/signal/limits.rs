@@ -9,6 +9,11 @@ const WRONG: &[(&str, &str)] = &[
     ("pulse_train(t_delay = {-1, 's'})", "t_delay must be 0 s or more"),
     ("pulse_train(t_width = {0, 's'})", "t_width must be greater than 0 s and less than"),
     ("pulse_train(t_width = {1, 's'})", "t_width must be greater than 0 s and less than"),
+    (
+        "pulse_train(t_delay = {1, 's'}, t_width = {1e-18, 's'}, t_period = {2e-18, 's'})",
+        "t_period is too short to change the time",
+    ),
+    ("uniform_noise(T = {1e-18, 's'}, t_start = {1, 's'})", "T is too short to change the time"),
     ("uniform_noise(lower = 2)", "lower must not be greater than upper"),
     ("uniform_noise(seed = 0)", "seed must be a whole number from 1"),
     ("normal_noise(seed = 1.5)", "seed must be a whole number from 1"),
