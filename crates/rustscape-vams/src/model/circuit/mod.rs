@@ -26,7 +26,7 @@ use crate::report::{Outcome, locate};
 use crate::source::FileId;
 use crate::syntax::{Element, Kind, Leaf, Node, Place, SyntaxTree};
 pub(crate) use primitives::PRIMITIVES;
-use primitives::{ELECTRICAL, Primitive, WAVE_SIZE};
+use primitives::{ELECTRICAL, Primitive, WAVE_COLUMNS, WAVE_COUNT, WAVE_SIZE};
 
 /// The name of the text with the modules for these parts.
 const PARTS: &str = "<circuit parts>";
@@ -584,14 +584,33 @@ impl<'t> Session<'t> {
             let message = "the times of `wave` have to rise";
             return Err(self.error(wave.place, "invalid-value", message));
         }
-        let size = i32::try_from(wave.values.len()).unwrap_or(i32::MAX);
-        let size = Given {
-            name: WAVE_SIZE.to_owned(),
-            values: vec![Value::Integer(size)],
+        let whole = |size: usize| i32::try_from(size).unwrap_or(i32::MAX);
+        let point = |pair: &[Value; 2]| pair.each_ref().map(|own| own.real().unwrap_or(f64::NAN));
+        let mut points: Vec<[f64; 2]> = wave.values.as_chunks().0.iter().map(point).collect();
+        // A table needs two points, and a single one is a constant.
+        if let [[time, level]] = points[..] {
+            points.push([time + time.abs().max(1.0), level]);
+        }
+        let number = |name: &str, size: usize| Given {
+            name: name.to_owned(),
+            values: vec![Value::Integer(whole(size))],
             sizes: Vec::new(),
             ..wave.clone()
         };
-        given.push(size);
+        let mut added =
+            vec![number(WAVE_SIZE, wave.values.len()), number(WAVE_COUNT, points.len())];
+        for (column, name) in WAVE_COLUMNS.into_iter().enumerate() {
+            let entry = |(place, point): (usize, &[f64; 2])| {
+                Value::Real(point.get(column).copied().unwrap_or(f64::from(whole(place))))
+            };
+            added.push(Given {
+                name: name.to_owned(),
+                values: points.iter().enumerate().map(entry).collect(),
+                sizes: vec![points.len()],
+                ..wave.clone()
+            });
+        }
+        given.extend(added);
         Ok(())
     }
 }
@@ -603,5 +622,5 @@ pub(crate) fn names<'n>() -> impl Iterator<Item = &'n str> {
 
 /// Whether a parameter is only there for the text of a primitive.
 pub(crate) fn is_internal(name: &str) -> bool {
-    name == WAVE_SIZE
+    name == WAVE_SIZE || name == WAVE_COUNT || WAVE_COLUMNS.contains(&name)
 }

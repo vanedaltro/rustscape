@@ -4,6 +4,7 @@
 
 use std::f64::consts::PI;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use rustscape_compile::{Options, compile};
 use rustscape_ir::{
@@ -217,6 +218,43 @@ fn lines_and_an_exponential() {
         _ => 1.0 + (turned - 1.0) * (-(t - 3e-3) / 2e-3).exp(),
     };
     follows(text, "a.V", &times, wave, 1e-9);
+}
+
+/// Each point costs the same, however many there are. These took a quarter of an
+/// hour when every point looked at all others.
+#[test]
+fn many_points_of_a_line_are_as_quick_as_few() {
+    let level = |k: u32| f64::from(k * 7919 % 13) - 6.0;
+    let points: Vec<String> = (0..3000).map(|k| format!("{k}u,{:?}", level(k))).collect();
+    let text = format!(
+        "module top; electrical a, g; ground g;
+        vpwl #(.wave('{{{}}})) v1(a, g); resistor r1(a, g);
+        endmodule",
+        points.join(",")
+    );
+    let wave = |t: f64| {
+        let place = (t / 1e-6).min(2999.0);
+        let k = place.floor().min(2998.0);
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "it is small")]
+        let index = k as u32;
+        level(index) + (place - k) * (level(index + 1) - level(index))
+    };
+    let times: Vec<f64> = (0..32).map(|k| (f64::from(k) * 97.0 + 0.25) * 1e-6).collect();
+    let begin = Instant::now();
+    follows(&text, "a.V", &times, wave, 1e-8);
+    assert!(begin.elapsed().as_secs() < 60, "{:?}", begin.elapsed());
+}
+
+#[test]
+fn lines_with_one_point_or_a_past() {
+    let text = "module top; electrical a, b, g; ground g;
+        vpwl #(.wave('{1m,3})) v1(a, g); resistor r1(a, g);
+        vpwl #(.wave('{-3m,1, -1m,5, 1m,1, 2m,2})) v2(b, g); resistor r2(b, g);
+        endmodule";
+    let times = [0.0, 0.5e-3, 1e-3, 1.5e-3, 3e-3];
+    follows(text, "a.V", &times, |_| 3.0, 1e-12);
+    let past = |t: f64| if t < 1e-3 { 3.0 - 2.0 * t / 1e-3 } else { (t / 1e-3).min(2.0) };
+    follows(text, "b.V", &times, past, 1e-9);
 }
 
 #[test]

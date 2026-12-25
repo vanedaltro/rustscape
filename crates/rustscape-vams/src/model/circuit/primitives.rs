@@ -38,6 +38,10 @@ pub(crate) const ELECTRICAL: &str = "electrical";
 /// The parameter with the number of elements of `wave`. No program can have
 /// this name by accident.
 pub(crate) const WAVE_SIZE: &str = "wave.size";
+/// The number of points, at least two.
+pub(crate) const WAVE_COUNT: &str = "wave.count";
+/// The times of the points, their values, and their numbers from zero.
+pub(crate) const WAVE_COLUMNS: [&str; 3] = ["wave.times", "wave.levels", "wave.places"];
 
 const EXPONENTIAL: Wave = Wave {
     parameters: "parameter real val0 = 0; parameter real val1 = 0; parameter real td0 = 0; \
@@ -83,22 +87,23 @@ const PULSE: Wave = Wave {
         if (now <= 0 && td >= 0) value = val0;",
 };
 
+/// The points as tables, so that a value is found quickly among many: from the
+/// time to the value and to the number of the point, and from there to the time.
 const LINES: Wave = Wave {
-    parameters: "parameter integer \\wave.size = 2; \
-        parameter real wave[0:\\wave.size -1] = '{\\wave.size {0}};",
+    parameters: "parameter integer \\wave.size = 2; parameter integer \\wave.count = 2; \
+        parameter real wave[0:\\wave.size -1] = '{\\wave.size {0}}; \
+        parameter real \\wave.times [0:\\wave.count -1] = '{\\wave.count {0}}; \
+        parameter real \\wave.levels [0:\\wave.count -1] = '{\\wave.count {0}}; \
+        parameter real \\wave.places [0:\\wave.count -1] = '{\\wave.count {0}};",
     given: "$param_given(wave)",
-    variables: "integer k; integer at; real next; real start; real base; real slope; real t;",
+    variables: "integer at; real next; real place;",
     text: "@(initial_step or timer(next)) begin
-            t = now;
-            at = -2;
-            for (k = 0; k < \\wave.size ; k = k + 2) if (wave[k] <= t) at = k;
-            if (at < 0) begin start = 0; base = wave[1]; slope = 0; next = wave[0]; end
-            else if (at + 2 < \\wave.size ) begin
-                start = wave[at]; base = wave[at + 1]; next = wave[at + 2];
-                slope = (wave[at + 3] - base)/(next - start);
-            end else begin start = 0; base = wave[at + 1]; slope = 0; next = 1e30; end
+            place = $table_model(now, \\wave.times , \\wave.places , \"1C\");
+            if (now < \\wave.times [0]) at = 0; else at = floor(place) + 1;
+            next = at < \\wave.count
+                ? $table_model(at, \\wave.places , \\wave.times , \"1C\") : 1e30;
         end
-        value = base + slope*(now - start);",
+        value = $table_model(now, \\wave.times , \\wave.levels , \"1C\");",
 };
 
 /// All phases are in degrees, as that for the small signal. The modulation has
