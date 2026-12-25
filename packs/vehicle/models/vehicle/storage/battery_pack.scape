@@ -1,0 +1,60 @@
+import foundation.thermal.elements.mass;
+import foundation.thermal.elements.resistance;
+
+component battery_pack
+    % Battery of a car
+    % Many equal cells on one plate that is cooled. The cells are one battery.cells.cell, which stands
+    % for all of them and has the defaults of its tables.
+    %
+    % Assumptions: all cells have the same charge and the same temperature. The plate has one
+    % temperature, and the port H is the coolant.
+    % Equations: those of the cell, a resistance for all joints, and
+    % plate_capacity der(T) = heat of the cells - (T - H.T)/plate_resistance.
+    % Energy: stores that of the cells, and makes heat, which flows out at H.
+    % Limits: for cells that differ, take battery.packs.pack in place of this part.
+
+    parameters
+        series = 96;                        % Cells in series
+        parallel = 36;                      % Rows of cells in parallel
+        capacity = {5, 'A*hr'};             % Charge of a cell
+        soc_start = 0.9;                    % State of charge at the start
+        T_start = {298.15, 'K'};            % Temperature of the cells and the plate at the start
+        joint_resistance = {10, 'mOhm'};    % Resistance of all joints, cables and switches
+        plate_capacity = {30, 'kJ/K'};      % Heat capacity of the plate
+        plate_resistance = {0.005, 'K/W'};  % From the plate to the coolant
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:right
+        H = foundation.thermal.thermal;        % H:bottom
+    end
+
+    outputs
+        soc = 0;         % State of charge, soc:top
+        P = {0, 'W'};    % Power that leaves at the terminals, P:top
+        T = {300, 'K'};  % Temperature of the cells, T:top
+    end
+
+    components
+        cells = battery.cells.cell(series = series, parallel = parallel, capacity = capacity, thermal_port = true, ...
+            soc.value = soc_start, T.value = T_start);                                            % at(1, 1)
+        joints = foundation.electrical.elements.resistor(R = joint_resistance);                   % at(2, 1)
+        plate = mass(mass = {1, 'kg'}, sp_heat = plate_capacity / {1, 'kg'}, T.value = T_start);  % at(1, 2)
+        wall = resistance(resistance = plate_resistance);                                         % at(2, 2)
+    end
+
+    connections
+        connect(p, joints.p);
+        connect(joints.n, cells.p);
+        connect(cells.n, n);
+        connect(cells.H, plate.M, wall.A);
+        connect(wall.B, H);
+    end
+
+    equations
+        soc == cells.soc;
+        P == -(p.v - n.v) * joints.i;
+        T == cells.T;
+    end
+end

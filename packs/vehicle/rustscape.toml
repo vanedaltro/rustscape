@@ -1,0 +1,10 @@
+[package]
+name = "vehicle"
+version = "0.1.0"
+description = "Electric cars that follow a drive cycle, from the battery to the road"
+license = "MIT"
+
+[dependencies]
+battery = { version = "0.1", path = "../battery" }
+driveline = { version = "0.1", path = "../driveline" }
+electrical = { version = "0.1", path = "../electrical" }

@@ -1,0 +1,21 @@
+component power_load < foundation.electrical.branch
+    % Load with constant power
+    % Everything in a car that needs electricity besides the drive, such as
+    % computers, lights and pumps.
+    %
+    % Assumptions: a converter in the load adjusts the current to the voltage at once.
+    % Equations: v i = power, and below v_least the load is a resistance:
+    % i = power v/v_least^2.
+    % Energy: makes heat of all of it, which stays outside of the model.
+
+    parameters
+        power = {300, 'W'};   % Power
+        v_least = {50, 'V'};  % Lowest voltage with the full power
+    end
+
+    equations
+        assert(power >= {0, 'W'}, 'power must be 0 W or greater');
+        assert(v_least > {0, 'V'}, 'v_least must be greater than 0 V');
+        i == power * v / max(v, v_least)^2;
+    end
+end

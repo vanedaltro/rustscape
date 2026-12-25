@@ -1,0 +1,68 @@
+component current_reference
+    % Currents of a machine for a torque
+    % Chooses the currents along the axes of the rotor for a machine with permanent magnets:
+    % the smallest ones that give the torque, or, if the speed is too high for the direct voltage,
+    % those that weaken the field just enough.
+    %
+    % Assumptions: the parameters are those of the machine, and its currents follow at
+    % once. The voltage across the resistance is part of headroom.
+    % Equations: pole_pairs (psi + (L_d - L_q) i_d) i_q = t with psi = sqrt(3/2) psi_m, where t is torque, limited to
+    % most = min(t_most, P_most/|w|). The least current for a torque has
+    % i_d = -2 L i_q^2/(psi + sqrt(psi^2 + 4 L^2 i_q^2)) with L = L_q - L_d. The voltage allows a flux of
+    % headroom sqrt(3/2) v_dc/2 / |w_e|, which gives a second
+    % i_d = (sqrt(flux^2 - (L_q i_q)^2) - psi)/L_d. The lower of both is taken.
+    % Limits: needs L_d <= L_q. If t_most and P_most are more than the machine can do with the direct
+    % voltage, the currents become larger than they should; i_most gives a warning.
+
+    parameters
+        pole_pairs = 4;         % Number of pairs of poles
+        L_d = {0.15, 'mH'};     % Inductance along the magnets
+        L_q = {0.35, 'mH'};     % Inductance across the magnets
+        psi_m = {0.075, 'Wb'};  % Peak flux of the magnets through a phase
+        t_most = {220, 'N*m'};  % Largest torque
+        P_most = {80, 'kW'};    % Largest power at the shaft
+        i_most = {520, 'A'};    % Largest length of the currents, sqrt(3/2) times the peak of a phase
+        headroom = 0.92;        % Share of the largest voltage that is used before the field is weakened
+    end
+
+    inputs
+        torque = {0, 'N*m'};  % t:left
+        w = {0, 'rad/s'};     % w:left
+        v_dc = {350, 'V'};    % v:left
+    end
+
+    outputs
+        i = {[0, 0], 'A'};    % Currents along d and along q, i:right
+        most = {220, 'N*m'};  % Largest torque at this speed, max:right
+    end
+
+    parameters(Access = private)
+        psi = sqrt(3 / 2) * psi_m;
+        L = L_q - L_d;
+    end
+
+    variables(Access = protected)
+        i_q = {0, 'A'};  % Current along q
+    end
+
+    intermediates(Access = private)
+        w_e = pole_pairs * sqrt(w^2 + {1, 'rad/s'}^2);
+        flux = headroom * sqrt(3 / 2) * v_dc / 2 / w_e;
+        smallest = -2 * L * i_q^2 / (psi + sqrt(psi^2 + 4 * L^2 * i_q^2));
+        weakened = (sqrt(max(flux^2 - (L_q * i_q)^2, (0.01 * flux)^2)) - psi) / L_d;
+        i_d = min(smallest, weakened);
+    end
+
+    equations
+        assert(pole_pairs >= 1, 'pole_pairs must be 1 or more');
+        assert(L_d > {0, 'H'} && L_q >= L_d, 'L_d must be greater than 0 H and not greater than L_q');
+        assert(psi_m > {0, 'Wb'}, 'psi_m must be greater than 0 Wb');
+        assert(t_most > {0, 'N*m'} && P_most > {0, 'W'}, 't_most and P_most must be greater than 0');
+        assert(headroom > 0 && headroom <= 1, 'headroom must be greater than 0 and at most 1');
+        assert(i(1)^2 + i(2)^2 <= i_most^2, 'the machine needs more current than i_most', Action = simscape.enum.assert.action.warn);
+        most == min(t_most, P_most / sqrt(w^2 + {1, 'rad/s'}^2));
+        pole_pairs * (psi - L * i_d) * i_q == max(-most, min(most, torque));
+        i(1) == i_d;
+        i(2) == i_q;
+    end
+end

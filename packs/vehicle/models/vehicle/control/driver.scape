@@ -1,0 +1,53 @@
+component driver
+    % Driver
+    % Follows a speed with one signal for both pedals: a force that is positive for
+    % driving and negative for braking. Once the car has to stand and hardly moves, the
+    % driver holds it with the brakes.
+    %
+    % Assumptions: the driver sees only the present speeds and does not look ahead.
+    % Equations: force = gain (wanted - v) + x with dx/dt = gain (wanted - v)/t_i, between
+    % -most_braking and most_driving. While a limit holds, x stops growing. If wanted is
+    % below slow/10 and v below slow, force = -hold instead and x fades out.
+    % Limits: made for driving forward.
+
+    parameters
+        gain = {4000, 'N*s/m'};       % Force for each metre per second of difference
+        t_i = {2, 's'};               % Time constant of the integral part
+        most_driving = {8000, 'N'};   % Largest driving force that is asked for
+        most_braking = {12000, 'N'};  % Largest braking force that is asked for
+        hold = {3000, 'N'};           % Braking force while the car stands
+        slow = {0.5, 'm/s'};          % Speed below which the car is stopped for good
+    end
+
+    inputs
+        wanted = {0, 'm/s'};  % ref:left
+        v = {0, 'm/s'};       % v:left
+    end
+
+    outputs
+        force = {0, 'N'};  % F:right
+    end
+
+    variables(Access = protected)
+        x = {value = {0, 'N'}, priority = priority.high};  % Integral part
+    end
+
+    intermediates(Access = private)
+        asked = gain * (wanted - v) + x;
+    end
+
+    equations
+        assert(gain > {0, 'N*s/m'}, 'gain must be greater than 0 N*s/m');
+        assert(t_i > {0, 's'}, 't_i must be greater than 0 s');
+        assert(most_driving > {0, 'N'} && most_braking > {0, 'N'}, 'most_driving and most_braking must be greater than 0 N');
+        assert(hold >= {0, 'N'}, 'hold must be 0 N or greater');
+        assert(slow > {0, 'm/s'}, 'slow must be greater than 0 m/s');
+        if wanted < slow / 10 && v < slow
+            force == -hold;
+            der(x) == -x / (t_i / 10);
+        else
+            force == max(-most_braking, min(most_driving, asked));
+            der(x) == (gain * (wanted - v) + force - asked) / t_i;
+        end
+    end
+end

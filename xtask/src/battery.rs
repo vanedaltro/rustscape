@@ -53,7 +53,7 @@ pub fn update(directory: &str) -> Result<(), String> {
     std::fs::write(TARGET, table).map_err(|error| format!("{TARGET}: {error}"))
 }
 
-fn fetch(address: &str, path: &Path) -> Result<(), String> {
+pub fn fetch(address: &str, path: &Path) -> Result<(), String> {
     let limits = ["--proto", "=https", "--max-filesize", "10000000", "--max-time", "120"];
     let status = Command::new("curl")
         .args(["--silent", "--show-error", "--fail", "--location"])
@@ -66,7 +66,7 @@ fn fetch(address: &str, path: &Path) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err(format!("cannot fetch {address}")) }
 }
 
-fn object_id(path: &Path) -> Result<String, String> {
+pub fn object_id(path: &Path) -> Result<String, String> {
     let output = Command::new("git")
         .args(["hash-object", "--no-filters", "--"])
         .arg(path)

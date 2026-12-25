@@ -1,0 +1,34 @@
+component (Hidden = true) frame_change
+    % Between three phases and the frame of a rotor
+    % Turns measured currents into values along d and q for a controller, and the voltages that
+    % it wants into signals for three phases.
+    %
+    % Assumptions: the transform is the power-invariant one of electrical.frames.
+    % Equations: i_dq = d and q of rotor_from_phases(i, theta) and
+    % u = phases_from_rotor([u_dq, 0], theta) with theta = pole_pairs angle.
+
+    parameters
+        pole_pairs = 4;  % Number of pairs of poles
+    end
+
+    inputs
+        i = {[0, 0, 0], 'A'};  % i:left
+        angle = {0, 'rad'};    % angle:left
+        u_dq = [0, 0];         % udq:left
+    end
+
+    outputs
+        i_dq = {[0, 0], 'A'};  % idq:right
+        u = [0, 0, 0];         % u:right
+    end
+
+    intermediates(Access = private)
+        seen = electrical.frames.rotor_from_phases(i, pole_pairs * angle);
+    end
+
+    equations
+        i_dq(1) == seen(1);
+        i_dq(2) == seen(2);
+        u == electrical.frames.phases_from_rotor([u_dq, 0], pole_pairs * angle);
+    end
+end

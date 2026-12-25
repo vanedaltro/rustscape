@@ -13,6 +13,7 @@ const TESTS: &str = "crates/rustscape/tests";
 /// format and its reference pages, runs its examples, and then its tests.
 pub fn check() -> Result<(), String> {
     each(|pack| {
+        packages(pack, &["install", "--locked"])?;
         let place = pack.to_string_lossy();
         rustscape(&["check", &place])?;
         rustscape(&["fmt", "--check", &place])?;
@@ -25,13 +26,18 @@ pub fn check() -> Result<(), String> {
     })
 }
 
-/// Writes all models in the standard format and the reference pages again.
+/// Writes all models in the standard format, the reference pages and the lock
+/// files again.
 pub fn update() -> Result<(), String> {
     each(|pack| {
+        // The packages that this one needs may have changed since it was locked.
+        packages(pack, &["update"])?;
         let place = pack.to_string_lossy();
         rustscape(&["fmt", &place])?;
         rustscape(&["doc", &place])
-    })
+    })?;
+    // They may also have been written after this one.
+    each(|pack| packages(pack, &["update"]))
 }
 
 /// Goes on after a package that fails, so one run shows all problems.
@@ -39,7 +45,7 @@ fn each(task: impl Fn(&Path) -> Result<(), String>) -> Result<(), String> {
     let mut failed = Vec::new();
     for pack in packs(Path::new(PACKS))? {
         eprintln!("--> {}", pack.display());
-        if let Err(message) = install(&pack).and_then(|()| task(&pack)) {
+        if let Err(message) = task(&pack) {
             eprintln!("{}: {message}", pack.display());
             failed.push(name(&pack));
         }
@@ -62,20 +68,15 @@ fn packs(place: &Path) -> Result<Vec<PathBuf>, String> {
     if packs.is_empty() { Err(format!("{} is empty", place.display())) } else { Ok(packs) }
 }
 
-/// A package that needs others has a lock file. Its sources are in this
-/// repository, so nothing is fetched.
-fn install(pack: &Path) -> Result<(), String> {
+/// Runs a command of `rustscape package` for a package that needs others, which
+/// therefore has a lock file. Its sources are in this repository, so nothing is
+/// fetched.
+fn packages(pack: &Path, command: &[&str]) -> Result<(), String> {
     if !pack.join("rustscape.lock").is_file() {
         return Ok(());
     }
-    rustscape(&[
-        "package",
-        "install",
-        "--locked",
-        "--offline",
-        "--project",
-        &pack.to_string_lossy(),
-    ])
+    let place = pack.to_string_lossy();
+    rustscape(&[&["package"], command, &["--offline", "--project", &place]].concat())
 }
 
 fn name(pack: &Path) -> String {
