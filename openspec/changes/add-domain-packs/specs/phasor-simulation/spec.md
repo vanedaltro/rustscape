@@ -13,6 +13,10 @@ The system SHALL simulate compatible networks as varying amplitudes and phases a
 - **WHEN** a balanced load step is run in both modes
 - **THEN** amplitudes agree within 1 percent and the phasor run takes fewer steps
 
+#### Scenario: Unbalanced power
+- **WHEN** a power that pulsates at twice the chosen frequency changes the amplitudes noticeably
+- **THEN** the run neglects the pulsation and warns with the name of the part
+
 ### Requirement: Compatibility check
 The system SHALL refuse networks unsuited to this mode and explain why.
 

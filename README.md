@@ -323,6 +323,8 @@ Models travel, too. [FMI units](docs/fmi.md) take a model to other simulation to
 
 [Digital Verilog](docs/language/verilog.md) runs too, with waveforms as VCD and FST. [Editors](docs/editors.md) can show mistakes while you type, complete names and rename them; an extension for Visual Studio Code is in this repository.
 
+[Model packages](docs/packages.md) for applications lie in `packs/`: [electrical](packs/electrical/reference/README.md) with converters, machines and networks, [driveline](packs/driveline/docs/start.md) with clutches, gears and vehicles, and [battery](packs/battery/docs/start.md) with cells and packs.
+
 [Both parts of Verilog-AMS](docs/language/mixed-signal.md) run together, with converters between analog and digital nets, and digital Verilog can control a model in Scape.
 
 The [roadmap](ROADMAP.md) has the order and what each release must show.

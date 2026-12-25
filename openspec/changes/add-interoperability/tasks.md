@@ -11,7 +11,7 @@
 
 - [x] 2.1 Implement the netlist parser, subcircuits and parameters and verify against an original corpus
 - [x] 2.2 Implement passive, source, diode, BJT, JFET and MOSFET level 1 to 3 devices and verify against ngspice within 0.1 percent
-- [ ] 2.3 Implement netlist inclusion from Scape and Verilog and verify a SPICE op-amp in a Scape control loop
+- [x] 2.3 Implement netlist inclusion from Scape and Verilog and verify a SPICE op-amp in a Scape control loop
 
 ## 3. OSDI
 

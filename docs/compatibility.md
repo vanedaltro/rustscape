@@ -77,7 +77,7 @@ Constructs with no change produce an error, never a silent difference.
 | 9 | System tasks | Analog in `add-verilog-a`; digital subset in `add-verilog-ams`, see [digital Verilog](language/verilog.md) |
 | 11, 12 | VPI | Not planned |
 | Annex C | Analog subset | `add-verilog-a` |
-| Annex E | SPICE compatibility | `add-interoperability`; [netlists](spice.md) can be read, but modules in Verilog cannot use them yet |
+| Annex E | SPICE compatibility | `add-interoperability`; Verilog can use subcircuits, models and primitives of [netlists](spice.md) |
 
 From IEEE 1364, the target is behavioural code, hierarchy, gates and user-defined primitives. Switch-level primitives and timing checks are not planned.
 
@@ -92,5 +92,5 @@ From IEEE 1364, the target is behavioural code, hierarchy, gates and user-define
 | Trimming, linearisation, logging, energy accounting | `add-analysis-suite` |
 | Fixed-cost local solvers, partitioning | `add-realtime-codegen` |
 | Tunable parameters in generated code | `add-realtime-codegen` |
-| Nominal-frequency simulation | `add-domain-packs` |
+| Nominal-frequency simulation | `add-domain-packs`; see [phasors](phasors.md) for what is neglected, with or without a warning |
 | Splitting a network across processors | none yet (backlog) |
