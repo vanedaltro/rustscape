@@ -252,7 +252,10 @@ These occur while a model is simulated, and name the time.
 | Code | Meaning |
 |---|---|
 | `not-in-memory` | Values were asked for without a copy, but older ones have moved to a file |
+| `not-recorded` | A page needs the position of a joint that was not recorded |
 | `nothing-to-record` | The patterns leave no variable to record |
+| `nothing-to-show` | A page was asked for, but the model has no mechanism or did not run |
+| `too-large` | A page would have too many plots or triangles |
 | `unwritable` | Results cannot be written |
 
 ## Packages and their pages
@@ -389,20 +392,20 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 | `duplicate-name` | Two parts of a mechanism, or two mechanisms, have the same name |
 | `invalid-argument` | A state, time or effort has the wrong size or is not finite |
 | `invalid-mechanism` | Something does not fit: a body without a joint or without mass, a second joint for a body, or an impossible number |
+| `invalid-mesh` | A file with triangles is broken, or of an unknown kind |
 | `invalid-name` | A name is no name of the language |
 | `invalid-recording` | A recording cannot be written, for example because it is empty |
 | `invalid-shape` | A shape has a size that is not positive, or corners that enclose nothing |
 | `invalid-urdf` | A robot description cannot be read, or lacks something that is needed |
+| `open-mesh` | The surface of a mesh is not closed or its triangles face different ways, so it has no volume; the message names an edge |
 | `over-driven` | Loops or other drives do not let a joint follow its given motion; the message names a drive to leave out |
 | `redundant-constraint` | A loop holds something that is held already, so forces in it are not unique; a note |
+| `simplified-hull` | A hull has more corners than contact can use; the message says how far the others stood out. A warning |
 | `singular-start` | The mechanism starts, or is, where its loops do not decide how it moves |
 | `start-not-met` | A loop moved a joint away from its given start; a warning |
 | `unknown-name` | A mechanism, joint or variable with this name does not exist |
-| `unreadable-file` | A robot description cannot be opened |
+| `unreadable-file` | A robot description, a mesh or its folder cannot be opened, or lies outside the folder of the model |
 | `unsupported-contact` | Two planes cannot touch each other, nor can a hull whose corners lie in one plane touch anything but a plane |
-| `open-mesh` | The surface of a mesh is not closed or its triangles face different ways, so it has no volume; the message names an edge |
-| `invalid-mesh` | A file with triangles is broken, or of an unknown kind |
-| `simplified-hull` | A hull has more corners than contact can use; the message says how far the others stood out. A warning |
 | `urdf-simplified` | Something in a robot description is wrong or inexact and was changed as little as possible; a warning |
 | `urdf-mesh` | A mesh of a robot could not be used and was left out; a warning that says why |
 | `urdf-unsupported` | Elements of a robot description were left out; a warning |

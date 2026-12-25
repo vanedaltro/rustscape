@@ -309,7 +309,7 @@ int main() {
 op dc ac tran 2.000
 ```
 
-`Project::add_robot` adds a robot from a file, `set_simulator_value` answers programs in Verilog-A, and `set_dialect` says how to read netlists. `Project::add_unit` uses a simulation unit, in a process of its own if `UnitOptions::isolate` is set, and `Model::export_unit` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
+`Project::add_robot` adds a robot from a file, and its meshes if you name their folder. `Simulation::save_view` writes [a page that shows the motion](../multibody.md#a-page-with-the-motion). `set_simulator_value` answers programs in Verilog-A, and `set_dialect` says how to read netlists. `Project::add_unit` uses a simulation unit, in a process of its own if `UnitOptions::isolate` is set, and `Model::export_unit` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
 
 ## Threads
 

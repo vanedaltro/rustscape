@@ -416,7 +416,8 @@ impl MixedSimulation {
     ///     path: The file, which usually ends in `.html`.
     ///     plots: Patterns of recorded variables to be plotted beside the motion.
     ///     title: The title. Without it, this is the name of the model.
-    #[pyo3(signature = (path, plots=vec![], title=None))]
+    #[pyo3(signature = (path, plots=Vec::new(), title=None))]
+    #[pyo3(text_signature = "($self, path, plots=(), title=None)")]
     fn save_view(
         &self,
         py: Python<'_>,

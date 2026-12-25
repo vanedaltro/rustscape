@@ -241,6 +241,6 @@ end
             equal(page:find("&lt;A pendulum&gt;", 1, true) ~= nil, true)
             fails("unknown-name", "nothing", run.save_view, run, path, { plots = { "nothing" } })
         end)
-        fails("unreadable-file", "no/folder", project.add_robot, project, "a.urdf", "no/folder")
+        fails("unreadable-file", "a.urdf", project.add_robot, project, "a.urdf", ".")
     end },
 }

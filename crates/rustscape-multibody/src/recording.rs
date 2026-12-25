@@ -19,6 +19,9 @@ const COLORS: [[f64; 4]; 6] = [
     [0.45, 0.45, 0.48, 1.0],
 ];
 
+/// The colour of planes without a picture.
+const FLOOR: [f64; 4] = [0.66, 0.67, 0.68, 1.0];
+
 /// The places of all bodies at some moments.
 ///
 /// [`to_glb`](Self::to_glb) writes them as a file in the format glTF 2.0, which
@@ -73,7 +76,8 @@ impl Assembled {
         let mut found: Vec<(Solid, [f64; 4])> = Vec::new();
         for (_, solid) in touches {
             if found.iter().all(|(known, _)| known != solid) {
-                found.push((solid.clone(), color));
+                let is_floor = solid.shape == Shape::Plane;
+                found.push((solid.clone(), if is_floor { FLOOR } else { color }));
             }
         }
         if !found.is_empty() || index == 0 {

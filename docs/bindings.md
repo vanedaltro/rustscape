@@ -39,7 +39,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | Project | `add_path`, `add_library`, `add_text` | Files, directories, and texts with the path they would have. A file can be a [simulation unit](fmi.md#import) or a library of [compiled compact models](osdi.md), whose code runs from then on. [Subcircuits of SPICE netlists](spice.md#subcircuits-in-scape) among them are parts for models |
 | | `add_verilog`, `add_discipline` | Files in Verilog-A whose modules the components use; the domain of a discipline of their own |
 | | `add_function(name, arguments, result)` | Declares a function that equations call, with the units of its arguments and its result |
-| | `add_robot(path)` | A [robot from a file](multibody.md#robots-from-files) in URDF as a component |
+| | `add_robot(path, meshes)` | A [robot from a file](multibody.md#robots-from-files) in URDF as a component. `meshes` is the folder with the files of its meshes and can be left out; in C, `add_robot_with_meshes` has it |
 | | `add_unit(path, name, options)` | A [simulation unit](fmi.md#import) with a name and [options](#simulation-units) of its own. Gives notes for the user |
 | | `set_simulator_value(name, value)` | What `$simparam` gives in Verilog-A, such as `gmin` |
 | | `set_dialect(name)` | For which program netlists among the files were written: `ngspice` (the default), `ltspice` or `pspice` |
@@ -64,6 +64,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `take_messages` | What the model wrote since the last call: time, level, text and, if known, file and line |
 | | `canceller` | Stops the run from another thread |
 | | `results`, `energy`, `summary`, `warnings` | |
+| | `save_view(path, plots, title)` | One file in HTML that [shows the mechanisms](multibody.md#a-page-with-the-motion) of the model in motion, with plots of the variables that match patterns |
 | Results | `times`, `column(name)` | Numbers without a copy, in SI units |
 | | `values(name, unit)` | A copy in a unit; `time` stands for the times |
 | | `columns`, `modes`, `mode_changes`, `events` | |
@@ -110,7 +111,7 @@ A program in Verilog-AMS has [a digital and an analog part](language/mixed-signa
 | | `pins`, `converters`, `warnings` | The names of the pins; the converters that were inserted, with the names of their nets |
 | | `simulate(options)` | The options of a [run](#running), which concern the analog part |
 | Run | `start`, `advance_to`, `advance_by`, `run`, `finish`, `time`, `canceller`, `snapshot`, `restore`, `take_messages` | As for a simulation, for both parts |
-| | `set`, `set_ramp`, `set_input_function`, `set_function`, `value`, `results`, `energy`, `summary`, `warnings` | As for a simulation, for the analog part |
+| | `set`, `set_ramp`, `set_input_function`, `set_function`, `value`, `results`, `save_view`, `energy`, `summary`, `warnings` | As for a simulation, for the analog part |
 | | `signals`, `digital_value`, `digital_bits`, `set_digital`, `set_digital_bits`, `undrive_digital` | As for a digital run, for the digital part. Where a pin drives a net too, `undrive_digital` gives it the level of the pin again |
 | | `record_digital(record, without)`, `trace(name)`, `save_digital(path)` | Records nets by patterns from now on, and gives what was recorded |
 | | `exchange(edges, time)` | Advances to a time in whole picoseconds while the program changes pins, and gives the changes of the others |

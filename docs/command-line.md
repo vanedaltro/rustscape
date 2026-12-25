@@ -25,7 +25,9 @@ Except for `fmt`, `doc` and `diagram`, the commands for models also take files i
 
 Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`, also several times. Then components can use them, and `COMPONENT` can be a module. `--discipline NAME=DOMAIN` names the domain for a discipline that has none of its own. [Both languages in one project](language/verilog-a.md#both-languages-in-one-project) has the rules.
 
-A robot in URDF is given with `--robot FILE.urdf`, also several times. Components can use it under the name of the robot, with [a port for each driven joint](multibody.md#robots-from-files).
+A robot in URDF is given with `--robot FILE.urdf`, also several times. Components can use it under the name of the robot, with [a port for each driven joint](multibody.md#robots-from-files). `--meshes FOLDER` says where the files of its meshes are; without it, they are left out.
+
+`run --view FILE.html` writes [a page that shows the motion](multibody.md#a-page-with-the-motion) of the mechanisms in a model, with plots of what `--plot PATTERN` names. The table is then written only if `--output` asks for it, where `-` is standard output.
 
 `check` and `run` also take programs in [digital Verilog](language/verilog.md), which end in `.v`. Further files of the program are given with `--verilog FILE.v`. A run goes on until the program ends it, nothing is left to do, or `--stop` is reached. `--output` ends in `.vcd` or `.fst` and gets the nets and variables that `--record` and `--without` choose; without it, the program itself can write such files below the current directory. Options about equations and tables are refused.
 

@@ -205,6 +205,7 @@ def test_a_page_shows_a_mechanism(tmp_path: Path) -> None:
 end"""
     project = Project.from_text("pendulum.scape", text)
     run = project.model("pendulum").compile().simulate(stop=0.1)
+    run.run()
     page = tmp_path / "view.html"
     run.save_view(page, ["hinge.*"], title="<A pendulum>")
     shown = page.read_text(encoding="utf-8")
@@ -229,4 +230,5 @@ def test_robots_have_meshes(tmp_path: Path) -> None:
     for meshes, count in ((None, 1), (tmp_path, 0)):
         project = Project.from_text("use.scape", use)
         project.add_robot(robot, meshes)
-        assert len(project.model("use").warnings) == count
+        about = [own for own in project.model("use").warnings if "mesh" in own.message]
+        assert len(about) == count

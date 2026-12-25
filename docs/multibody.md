@@ -182,7 +182,7 @@ All shapes can touch each other, except two planes. Two solids of which none is 
 1. The direction of the contact is the one in which the solids overlap least. It is the normal of a side, or at right angles to an edge or a rim of each solid. Two blocks try all 15 such directions; for hulls and round solids, those near the best one are tried several times. In tests with random solids, the distance along the direction was that of the true best one within rounding for blocks and hulls, and within 1 mm for cylinders and capsules of 0.3 to 2 m.
 2. Seen along this direction, the side of one solid covers a part of a side of the other. The ends of the pieces of edges that surround this part share the force, each by its depth and by the length of its piece. At a side that tilts by less than 0.01 rad, the direction follows the side.
 
-The force is `stiffness` times the largest overlap, so a side that lies level carries the same load with the same overlap as a corner. Such a contact has one `gap`, one `push` and the sum of friction, whatever the number of places. It costs more than one with a plane: a block that falls on a plane needs a few milliseconds of computing, on a block about a second, and two hulls take the longest. If a floor is large and level, use a plane. A hull that touches anything but a plane or a sphere keeps 32 corners, with a warning `simplified-hull` that says how far the others stood out, and its corners must not lie in one plane.
+The force is `stiffness` times the largest overlap, so a side that lies level carries the same load with the same overlap as a corner. Such a contact has one `gap`, one `push` and the sum of friction, whatever the number of places. It costs far more computing than one with a plane, and two hulls take the longest: a block and a ball that fall on another block needed 9 s of computing for one simulated second. If a floor is large and level, use a plane. A hull that touches anything but a plane or a sphere keeps 32 corners, with a warning `simplified-hull` that says how far the others stood out, and its corners must not lie in one plane.
 
 Sticking at such a small creep is close to what numbers with 16 digits can resolve. If a run with contact is slow or stops because its steps became too small, use a relative tolerance of 1e-4 to 1e-6 rather than a smaller one, or a larger `creep`. A cylinder that rolls around on its rim is still slow with a relative tolerance of 1e-8 or less.
 
@@ -214,9 +214,79 @@ In Rust, C, C++, Python and Lua, `add_robot` of a project does the same: the fir
 | `limit` | Stops for the position. Effort and velocity are in `Robot::drives`, but nothing enforces them |
 | `dynamics` | Damping and friction |
 | Boxes, spheres, cylinders | Shown, and used for contact with the ground |
-| Meshes, transmissions, extensions for other programs | Left out, with a warning that names them |
+| Meshes | The same, if a folder with their files is given |
+| Transmissions, extensions for other programs | Left out, with a warning that names them |
+
+Descriptions often name files with meshes. They are read only if you say in which folder they are: `--robot arm.urdf --meshes robots` on the command line, `Import::meshes` with `add_robot_with` in Rust, and an argument of `add_robot` in the other languages. A path `package://arm/meshes/base.stl` is then `robots/arm/meshes/base.stl`, or `meshes/base.stl` if the folder itself is called `arm`. Other paths begin where the description is. Nothing outside the folder is opened, also not through links in it, and nothing is fetched from a network. A mesh that cannot be used is left out with the warning `urdf-mesh`, which says why; masses always come from `inertial`.
 
 Many published files have inertias that no body can have. They are changed as little as possible, with a warning if that matters. xacro files must be expanded first.
+
+## Meshes
+
+A mesh is a surface of triangles from a file: STL as text or binary, OBJ, or glTF 2.0 as `.gltf` or `.glb`. In a mechanism in text, `mesh` is a kind of body and of shape:
+
+```scape
+mechanism lever
+  bodies
+    arm = mesh('parts/arm.stl', {1, 'mm'}, density = {2700, 'kg/m^3'});
+  end
+  joints
+    hinge = revolute(ground, arm, [0 -1 0]);
+  end
+end
+```
+
+The path begins at the folder of the model and cannot leave it. The second setting is the length that a unit in the file has, since STL and OBJ do not say it; glTF is in metres. The axis y of glTF, which points upwards there, becomes z.
+
+In Rust, `Mesh::open` reads a file and `mass_properties` gives mass, centre and inertia of the space inside for a density:
+
+```rust
+use rustscape::multibody::Mesh;
+
+// The corner of a cube with edges of 1 m, cut off.
+let corners = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+let faces = vec![[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+let mesh = Mesh::new("corner", corners, faces)?;
+let own = mesh.mass_properties(600.0)?;
+assert!((own.mass - 100.0).abs() < 1e-9 && (own.centre[0] - 0.25).abs() < 1e-12);
+# Ok::<(), rustscape::Diagnostic>(())
+```
+
+A mass from a density needs a closed surface whose triangles face outwards. If an edge belongs to one triangle only, the error `open-mesh` names its place. Corners that differ by less than a millionth of the size are taken as one. A surface that is inside out everywhere is turned round, and holes inside a body count as holes. Whether a surface cuts through itself is not checked.
+
+Contacts use the convex hull of a mesh, so a hole or a hook does not catch anything; give such a body several simpler shapes. As for other hulls, [at most 32 corners](#contact) touch. A file has at most 100 MiB and 2 million triangles. Compressed glTF, its materials and textures, and moving parts are not read.
+
+## A page with the motion
+
+```text
+rustscape run crane.scape --stop "5 s" --view crane.html --plot "load.*"
+```
+
+This writes one HTML file, which shows the mechanisms of the model with the plots that `--plot` chooses beside them. Everything is inside, so it needs no network, works from a folder or an attachment, and any browser with WebGL 2 opens it. Drag to turn the scene, drag with Shift or the right button to move it, and use the wheel or two fingers to zoom. The slider and the plots choose the time, and `Follow` keeps a body in the middle.
+
+In the other languages this is `save_view(path, plots, title)` of a simulation:
+
+```rust
+use rustscape::session::{CompileOptions, Options, Project, ViewOptions};
+
+let text = "mechanism pendulum
+  bodies
+    bob = sphere({1, 'kg'}, {0.1, 'm'}, at = {[0.5 0 0], 'm'});
+  end
+  joints
+    hinge = revolute(ground, bob, [0 -1 0]);
+  end
+end";
+let model = Project::from_text("pendulum.scape", text).model(None, &[])?;
+let mut run = model.compile(&CompileOptions::default())?.simulate(&Options::until(2.0))?;
+run.run()?;
+let path = std::env::temp_dir().join("rustscape-pendulum.html");
+run.save_view(&path, &ViewOptions::plotting(&["hinge.q"]))?;
+# std::fs::remove_file(path).ok();
+# Ok::<(), rustscape::session::Error>(())
+```
+
+Bodies look as in films. Several mechanisms of a model are drawn in the same space, each from its own ground. The positions of the joints must be recorded, as they are by default. A page keeps up to 3000 moments, fewer with more than 200 bodies, and has up to 40 plots and a million triangles.
 
 ## Films
 
