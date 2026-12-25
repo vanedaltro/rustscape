@@ -236,7 +236,8 @@ the machine have one temperature each. There are no losses in the iron.
 
 **Equations:** those of the parts. The inverter and the machine warm up by
 capacity der(T) = loss - (T - H.T)/resistance. The capacitor C\_dc supports the
-direct voltage and is charged at the start. The control does not know the voltage that the switches lose, about 1 V;
+direct voltage and is charged at the start. The search for that voltage begins at 350 V, so a heavy load
+beside the drive starts at the higher of its two possible voltages. The control does not know the voltage that the switches lose, about 1 V;
 its integral parts make up for it within about L\_q/R\_s.
 Energy: stores that of the machine and the capacitor; all losses leave as heat at H.
 Limits: control and machine have the same parameters. t\_most and P\_most must be

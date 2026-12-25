@@ -163,3 +163,24 @@ fn the_audit_of_the_drive_is_closed() {
     let load = report.account("others").unwrap();
     assert!((load.dissipated - 30.0).abs() < 1e-6, "{report}");
 }
+
+/// At a constant power P, a battery with E = 96 * 4.09 V and R = 22 mOhm * 96/36 + 10 mOhm
+/// has two voltages, the roots of v^2 - E v + R P. The car has to start at the higher one.
+/// At rest its drive needs less than 1 W, and the slow parts of the battery carry nothing yet.
+#[test]
+fn a_heavy_load_starts_at_the_higher_voltage() {
+    let (open, r) = (96.0 * 4.09, 0.022 * 96.0 / 36.0 + 0.01);
+    let plan = "foundation.signal.sources.constant(c = {0, 'm/s'})";
+    for kilowatts in [0.3, 150.0, 200.0, 250.0] {
+        let mut run = simulator(&car(plan, &format!("aux_power = {{{kilowatts}, 'kW'}}")));
+        run.advance(1e-6).unwrap_or_else(|errors| panic!("{}", text(&errors)));
+        let v = run.value("car.others.v").unwrap();
+        let higher = f64::midpoint(open, f64::sqrt(open * open - 4e3 * r * kilowatts));
+        assert!((v - higher).abs() < 0.01, "{v} V at {kilowatts} kW, expected {higher} V");
+    }
+    // While it drives, too.
+    let options = "v_start = {5, 'm/s'}, aux_power = {200, 'kW'}";
+    let mut run = simulator(&car("foundation.signal.sources.constant(c = {5, 'm/s'})", options));
+    run.advance(1.0).unwrap_or_else(|errors| panic!("{}", text(&errors)));
+    assert!(run.value("car.others.v").unwrap() > 300.0);
+}
