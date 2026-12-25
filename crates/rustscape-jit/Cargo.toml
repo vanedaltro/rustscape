@@ -24,6 +24,7 @@ proptest.workspace = true
 rustscape-lang.workspace = true
 rustscape-realtime.workspace = true
 rustscape-solve.workspace = true
+rustscape-units.workspace = true
 # Counts allocations, to show that steps make none.
 stats_alloc = "0.1"
 

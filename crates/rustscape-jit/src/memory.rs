@@ -106,9 +106,13 @@ impl Code {
 
     /// Runs one of the functions.
     pub fn run(&self, function: usize, given: &[&[f64]], memory: &mut [f64]) {
-        assert!(self.rooms.fit(given, memory), "a list is too short");
-        let mut addresses = [std::ptr::null(); LISTS];
-        addresses.iter_mut().zip(given).for_each(|(address, list)| *address = list.as_ptr());
+        // Missing lists are empty. Usually all are there, which needs no loop.
+        let given: [&[f64]; LISTS] = match given {
+            [a, b, c, d] => [a, b, c, d],
+            _ => std::array::from_fn(|k| given.get(k).copied().unwrap_or_default()),
+        };
+        assert!(self.rooms.fit(&given, memory), "a list is too short");
+        let addresses = given.map(<[f64]>::as_ptr);
         let start = self.starts[function];
         // SAFETY: at `start` begins the code of a `Function`, which has this
         // signature and follows the C convention of the platform. It reads only the

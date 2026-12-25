@@ -152,8 +152,14 @@ fn target() -> Result<OwnedTargetIsa, String> {
     // The compiler of models has already removed what is computed twice, and more
     // optimisation made no program faster. Large frames touch every page of the
     // stack, as Windows requires.
-    let options =
-        [("opt_level", "none"), ("enable_probestack", "true"), ("probestack_strategy", "inline")];
+    // The verifier looks for mistakes of this crate, which its tests have to find;
+    // it takes about a quarter of the time.
+    let options = [
+        ("opt_level", "none"),
+        ("enable_probestack", "true"),
+        ("probestack_strategy", "inline"),
+        ("enable_verifier", if cfg!(debug_assertions) { "true" } else { "false" }),
+    ];
     for (name, value) in options {
         flags.set(name, value).map_err(|error| error.to_string())?;
     }

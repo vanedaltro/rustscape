@@ -38,10 +38,12 @@ pub(crate) fn is_native(table: &Table, coordinates: usize) -> bool {
     table.nodes().is_some_and(|nodes| nodes.len() < LARGEST) && coordinates == table.axes().len()
 }
 
-/// About how many operations a lookup takes that shares nothing with others.
+/// How long a lookup is, compared to other steps. A lookup that shares nothing with
+/// others has about three times as many operations, but most have much in common,
+/// and share more in longer functions.
 pub(crate) fn size(table: &Table) -> usize {
     let ends = if rules(table).smooth { 4_usize } else { 2 };
-    (0..table.axes().len()).map(|axis| 20 + 8 * ends.pow(u32::try_from(axis).unwrap_or(0))).sum()
+    (0..table.axes().len()).map(|axis| 7 + 3 * ends.pow(u32::try_from(axis).unwrap_or(0))).sum()
 }
 
 /// The cell in which a coordinate lies.
@@ -344,7 +346,7 @@ impl<'a> Writer<'a> {
         };
         let weights = coordinates.iter().zip(partial.0);
         let weights = weights.map(|(x, order)| self.weights(*x, order, rules)).collect();
-        // The schedule has checked that the table is not too large.
+        // `is_native` has checked that the table is not too large.
         let strides = strides.iter().map(|s| i32::try_from(*s).unwrap_or(0)).collect();
         self.along(&Lookup { rules, corner, weights, strides }, 0, 0)
     }

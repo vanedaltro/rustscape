@@ -12,7 +12,7 @@ use rustscape_ir::MAX_AXES;
 
 use crate::grid;
 
-/// Most operations in one native function. The time to translate a function grows
+/// Most steps in one native function; lookups count several times. The time to translate a function grows
 /// faster than its length.
 const LONGEST: usize = 1000;
 
@@ -51,9 +51,10 @@ impl Rooms {
     }
 
     /// Whether these lists are long enough.
-    pub fn fit(&self, given: &[&[f64]], memory: &[f64]) -> bool {
-        self.memory <= memory.len()
-            && (0..LISTS).all(|k| self.given[k] <= given.get(k).map_or(0, |list| list.len()))
+    pub fn fit(&self, given: &[&[f64]; LISTS], memory: &[f64]) -> bool {
+        // Without branches, because this happens before every run.
+        let lists = self.given.iter().zip(given);
+        lists.fold(self.memory <= memory.len(), |fine, (room, list)| fine & (*room <= list.len()))
     }
 }
 
@@ -94,7 +95,7 @@ fn is_native(listing: &Listing, step: &Step) -> bool {
     }
 }
 
-/// About how many operations a native step takes.
+/// How long a native step is, compared to a simple one.
 fn size(listing: &Listing, step: &Step) -> usize {
     match step {
         Step::Lookup(table, ..) => grid::size(&listing.tables[*table as usize]),

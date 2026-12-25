@@ -1,5 +1,7 @@
 //! Measures how much faster native code computes the equations of a model and
 //! their derivatives than bytecode does.
+//!
+//! Names of models select what to measure: `cargo bench -p rustscape-jit -- motors`.
 #![allow(clippy::unwrap_used, clippy::cast_precision_loss)]
 
 #[path = "../tests/common/mod.rs"]
@@ -109,7 +111,12 @@ fn measure(name: &str, step: f64, model: &Arc<CompiledModel>) -> Option<f64> {
     }
     let ([old, new], spread) = compare(&slow, &fast, run.time(), &common::values(&run));
     let factor = old / new;
-    let compile = account.cost.time.as_secs_f64() * 1e6;
+    let mut compile = f64::INFINITY;
+    for _ in 0..3 {
+        let start = processor_time();
+        slow.clone().accelerate(&Jit::new(), &mut Acceleration::default());
+        compile = compile.min((processor_time() - start).as_secs_f64() * 1e6);
+    }
     let kinds = slow_operations(&run.plan().linearised);
     println!(
         "{name:<26} {steps:>5} {old:>12.1} {new:>10.1} {factor:>7.2} {:>6.0}% {compile:>11.0} {kinds}",
@@ -160,17 +167,23 @@ fn whole(name: &str, step: f64, model: &Arc<CompiledModel>) {
 }
 
 fn main() {
+    let names: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with("--")).collect();
+    let wanted = |name: &str| names.is_empty() || names.iter().any(|own| own == name);
     println!(
         "model                      steps  bytecode ns  native ns  factor  spread  compile us"
     );
     let mut small = Vec::new();
     for file in common::examples() {
         let name = file.file_stem().unwrap().to_string_lossy().into_owned();
+        if !wanted(&name) {
+            continue;
+        }
         let text = std::fs::read_to_string(&file).unwrap();
         small.extend(measure(&name, common::duration(&text) / 20_000.0, &common::model(&text)));
     }
     println!("geometric mean of {} examples: {:.2}", small.len(), mean(&small));
-    let networks = common::networks::networks();
+    let mut networks = common::networks::networks();
+    networks.retain(|(name, ..)| wanted(name));
     let large: Vec<f64> =
         networks.iter().filter_map(|(name, step, model)| measure(name, *step, model)).collect();
     println!("geometric mean of {} networks: {:.2}", large.len(), mean(&large));
