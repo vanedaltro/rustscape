@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 use std::f64::consts::TAU;
+use std::fmt::Write as _;
+use std::path::Path;
 
 use rustscape::multibody::{BodyId, Frame, Joint, MassProperties, Mechanism, Vocabulary};
 use rustscape::session::{CompileOptions, Error, Options, Project, Simulation};
@@ -694,4 +696,96 @@ fn extreme_settings_give_messages() {
         }
     }
     assert!(fine > 500 && refused > 500, "{fine} and {refused}");
+}
+
+fn takes(wants: &Wants) -> String {
+    let units = |units: &[&str]| match units {
+        ["1"] => String::new(),
+        units => format!(" in `{}`", units.join("` or `")),
+    };
+    match wants {
+        Wants::Body => "A body".into(),
+        Wants::Bodies => "Bodies, `[a b]`".into(),
+        Wants::Joint => "A joint".into(),
+        Wants::Joints => "Joints, `[a b]`".into(),
+        Wants::Truth => "`true` or `false`".into(),
+        Wants::Shape => "A shape".into(),
+        Wants::Motion(unit) => format!("A value in `{unit}`"),
+        Wants::Numbers(own, Count::One) => format!("A number{}", units(own)),
+        Wants::Numbers(own, Count::Exactly(count)) => format!("{count} numbers{}", units(own)),
+        Wants::Numbers(own, Count::Any) => format!("Numbers{}", units(own)),
+        Wants::Numbers(own, Count::Rows(count)) => {
+            format!("Rows of {count} numbers{}", units(own))
+        }
+    }
+}
+
+/// The tables of all words.
+fn tables() -> String {
+    let mut text = String::new();
+    let parts = [
+        ("Bodies", ItemClass::Body),
+        ("Joints", ItemClass::Joint),
+        ("Constraints", ItemClass::Constraint),
+        ("Contacts", ItemClass::Contact),
+        ("Shapes of contacts", ItemClass::Shape),
+        ("Ports", ItemClass::Port),
+        ("Sensors", ItemClass::Sensor),
+    ];
+    for (title, class) in parts {
+        writeln!(text, "\n## {title}").unwrap();
+        for word in Vocabulary.words().iter().filter(|word| word.class == class) {
+            writeln!(text, "\n### `{}`\n\n{}", word.name, word.text).unwrap();
+            if !word.settings.is_empty() {
+                text += "\n| Setting | Takes | Meaning |\n|---|---|---|\n";
+            }
+            for own in &word.settings {
+                let name = &own.name;
+                let needed = if own.needed { ", needed" } else { "" };
+                writeln!(text, "| `{name}`{needed} | {} | {} |", takes(&own.wants), own.text)
+                    .unwrap();
+            }
+            // The results of a port depend on its joint; the introduction has
+            // them.
+            if !word.results.is_empty() && class != ItemClass::Port {
+                text += "\n| Result | Meaning |\n|---|---|\n";
+                for (name, meaning) in &word.results {
+                    writeln!(text, "| `{name}` | {meaning} |").unwrap();
+                }
+            }
+        }
+    }
+    text
+}
+
+/// Run with `UPDATE_GUIDE=1` to write the tables.
+#[test]
+fn the_reference_lists_all_words() {
+    const START: &str = "<!-- The rest is written by a test: UPDATE_GUIDE=1 cargo test -p rustscape --test mechanisms -->\n";
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/language/mechanisms.md");
+    let page = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+    let (intro, published) = page.split_once(START).unwrap_or((&page, ""));
+    if std::env::var_os("UPDATE_GUIDE").is_some() {
+        std::fs::write(&path, format!("{intro}{START}{}", tables())).unwrap();
+        return;
+    }
+    assert!(published == tables(), "docs/language/mechanisms.md is out of date; see its comment");
+    let example = intro.split("```scape\n").nth(1).unwrap().split("```").next().unwrap();
+    let run = done(example, "pendulum", 0.1);
+    assert!(run.value("hinge.q", None).unwrap() < -TAU / 6.0);
+}
+
+#[test]
+fn examples_in_the_guide_run() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/multibody.md");
+    let page = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+    let blocks: Vec<&str> = page.split("```scape\n").skip(1).collect();
+    let [arm, wiper] = blocks[..] else { panic!("{} examples", blocks.len()) };
+    let run = done(arm.split("```").next().unwrap(), "arm", 0.0);
+    // The tip of a link of 0.5 m that hangs 60 degrees below x.
+    near(run.value("tip.z", None).unwrap(), -0.5 * (TAU / 6.0).sin(), 1e-9);
+    // Gravity alone acts on the hinge where the blade has its middle position
+    // and no acceleration: 0.4 kg at 0.3 m.
+    let run = done(wiper.split("```").next().unwrap(), "wiper", 0.0);
+    near(run.value("hinge.effort", None).unwrap(), 0.4 * G * 0.3, 1e-9);
 }

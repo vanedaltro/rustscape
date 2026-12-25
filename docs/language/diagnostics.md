@@ -378,7 +378,7 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 
 ## Mechanisms
 
-[Mechanisms](../multibody.md) and robots from files have these.
+[Mechanisms](../multibody.md) and robots from files have these. A mechanism [in text](mechanisms.md) also has codes from [above](#meaning-of-a-model), such as `unknown-name` for a body that is not listed, `unit-mismatch` and `no-value` for a setting that is wrong or missing. The messages then show the place in the file.
 
 | Code | Meaning |
 |---|---|
@@ -391,6 +391,7 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 | `invalid-recording` | A recording cannot be written, for example because it is empty |
 | `invalid-shape` | A shape has a size that is not positive, or corners that enclose nothing |
 | `invalid-urdf` | A robot description cannot be read, or lacks something that is needed |
+| `over-driven` | Loops or other drives do not let a joint follow its given motion; the message names a drive to leave out |
 | `redundant-constraint` | A loop holds something that is held already, so forces in it are not unique; a note |
 | `singular-start` | The mechanism starts, or is, where its loops do not decide how it moves |
 | `start-not-met` | A loop moved a joint away from its given start; a warning |

@@ -1,8 +1,49 @@
 # Mechanisms and robots
 
-A mechanism has rigid bodies in space, joints between them, and contacts. Its joints have the same ports as a shaft or a slide of the [library](library/README.md), so an electric motor, a gear or a hydraulic cylinder drives an arm in one run, with one set of equations. Mechanisms are built in Rust or read from a robot description in URDF.
+A mechanism has rigid bodies in space, joints between them, and contacts. Its joints have the same ports as a shaft or a slide of the [library](library/README.md), so an electric motor, a gear or a hydraulic cylinder drives an arm in one run, with one set of equations. A mechanism is a text like any other model, or is built in Rust, or read from a robot description in URDF. All three give the same equations.
 
-## An arm with a motor
+## An arm in text
+
+```scape
+mechanism arm
+% An arm with one link
+  parameters
+    length = {0.5, 'm'};
+    m = {3, 'kg'};                  % Mass of the link
+    first = {-60, 'deg'};           % Angle at the start
+  end
+  nodes
+    motor = foundation.mechanical.rotational.rotational;
+  end
+  bodies
+    upper = block(m, [length, {[0.04 0.04], 'm'}], at = length/2 * [1 0 0]);
+  end
+  joints
+    % Gravity points against z. About -y, angles grow from x to z.
+    shoulder = revolute(ground, upper, [0 -1 0], start = first, damping = {0.05, 'N*m*s/rad'});
+  end
+  ports
+    motor = joint(shoulder);
+  end
+  sensors
+    tip = point(upper, length * [1 0 0]);
+  end
+end
+```
+
+In a file `arm.scape`, this runs, is checked, formatted, drawn and documented as every component:
+
+```text
+rustscape run arm.scape --set length=0.6 --stop "2 s"
+rustscape check arm.scape
+rustscape diagram arm.scape
+```
+
+A component of the same directory uses it as `robot = arm(length = {0.6, 'm'})` and connects `robot.motor` to a motor. C, C++, Python and Lua open the directory as any project and need no function for mechanisms. [Mechanisms in text](language/mechanisms.md) lists all words, and `docs/examples/mechanisms` has an arm with a motor, an arm that follows a motion, a hoist, a lift with a lead screw and a cart on a track.
+
+A mistake is shown where it is in the file. If a joint names a body that does not exist, the message lists those that do.
+
+## An arm with a motor in Rust
 
 ```rust
 use rustscape::multibody::{BodyId, Frame, Joint, MassProperties, Mechanism};
@@ -62,10 +103,51 @@ Everything is in SI units, and gravity is 9.80665 m/s^2 against z unless `set_gr
 | `planar` | 3 | Two distances, angle |
 | `spherical` | 3 | Quaternion with the scalar first |
 | `free` | 6 | Place, then a quaternion |
+| `curve` | 1 | Way along a smooth curve in m |
+
+In Rust, `screw` adds a `cylindrical` joint whose motions a thread ties together. In text it is a joint of its own.
 
 `on_parent` and `on_child` say where a joint is on its two bodies. Each motion can have damping, friction, a spring and limits; a limit is a stiff spring with damping.
 
 A tree of bodies has one joint for each body. What closes a loop is given with `close`, which takes a joint, or with `rod`, which keeps the distance of two points. `gear` ties one joint to another. `assemble` then looks for positions that close all loops, near the start of each joint, and names the worst loop and its gap if there are none. Loops can hold something twice, as a flat linkage of hinges does in space. This is reported as a note, and the forces that are not unique are the smallest that suffice.
+
+## Screws, racks, belts, cables and curves
+
+| Rust | Text | Is |
+|---|---|---|
+| `screw` | `screw` in `joints` | A thread. `lead` is the way for one turn |
+| `rack` | `rack` | A pinion moves a slide |
+| `belt` | `belt` | A belt around two pulleys whose axes keep their distance, open or crossed |
+| `cable` | `cable` | A taut cable from an end over rings and pulleys to another end, whose ends can be wound on drums |
+| `Joint::curve` | `curve` in `joints` | A bead on a wire: the body moves along a curve and does not turn |
+| `follow` | `on_curve` | A point of a body stays on a curve while the body turns freely |
+
+None of them has friction or slips by itself, so what goes in at one side comes out at the other; damping and friction belong to the joints. Each reports its effort: `load` of a screw, a rack, a belt or a gear is what acts on the joint that is named first, and `tension` is that of a cable. The `load` of a screw is in the constraint `<name>_thread`.
+
+A cable is always taut and keeps its length: it can also push, which its `tension` shows with a value below zero. A real cable would hang loose there, so look at the sign. Its pulleys lie in one plane, whose normal is given. A pulley whose own inertia matters needs a cable on each side, both wound on it.
+
+A curve goes smoothly through the given points; its first and second derivatives have no jumps. `q` of the joint is the sum of the straight distances between the points up to the place, not exactly the length of the curve, and its velocity is that of `q`. A sensor gives the true speed. A position beyond an end of an open curve is on the straight line that continues it.
+
+## Given motions
+
+A joint can follow a motion that is known, and reports what this takes. In Rust it is `drive(joint, motion, value)` with an expression of time, in text a setting:
+
+```scape
+mechanism wiper
+  parameters
+    swing = {40, 'deg'};
+    rate = {3, 'rad/s'};
+  end
+  bodies
+    blade = block({0.4, 'kg'}, {[0.6 0.02 0.01], 'm'}, at = {[0.3 0 0], 'm'});
+  end
+  joints
+    hinge = revolute(ground, blade, [0 -1 0], follow = swing * sin(rate * time));
+  end
+end
+```
+
+`hinge.effort` is the torque that the drive needs, also against damping and friction in the joint. The value has to be smooth: its speed and acceleration are taken from it. A joint that follows a motion cannot start elsewhere. If loops or other drives already decide how the joint moves, the error `over-driven` names a drive to leave out.
 
 ## Ports
 
@@ -85,7 +167,11 @@ A tree of bodies has one joint for each body. What closes a loop is given with `
 | `free.Q0` to `.Q3`, `.wx`, `.wy`, `.wz` | Quaternion, and turning as the child sees it |
 | `shoulder.t`, `slide.f` | Effort at a port |
 | `grip.gap`, `grip.push` | Distance at a contact, negative where the shapes overlap, and the normal force; with a number if there are several points, such as `grip.gap1` |
-| `tip.x`, ..., `tip.vz` | A point that `observe` names |
+| `tip.x`, ..., `tip.vz` | Place and velocity of a point that `observe` names, or a sensor `point` in text |
+| `tip.ax`, `tip.ay`, `tip.az` | Its acceleration, with `sense` in Rust or `acceleration = true` in text |
+| `bearing.fx`, ..., `bearing.tz` | Force and torque that the parent of a joint exerts on the child at the joint, along the axes that the joint has on the parent. `sense_force` in Rust, a sensor `force` in text |
+| `shoulder.effort` | What a given motion takes; with a number if the joint has several motions |
+| `rope.tension`, `gears.load` | Effort of a cable, or of a gear, rack, belt or screw |
 
 ## Contact
 
