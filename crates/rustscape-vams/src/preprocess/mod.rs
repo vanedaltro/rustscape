@@ -47,6 +47,11 @@ const MAX_FILES: usize = 20_000;
 pub(crate) struct Input {
     /// The texts to compile, in order: name and text.
     pub texts: Vec<(String, String)>,
+    /// A text before all others, with the modules for parts of circuit
+    /// simulators.
+    pub parts: Option<(String, String)>,
+    /// What offers parts of netlists.
+    pub circuits: Vec<Arc<dyn rustscape_ir::Guest>>,
     /// Files to compile after them.
     pub files: Vec<PathBuf>,
     /// What files contain in place of what is stored.
@@ -187,6 +192,10 @@ pub(crate) fn preprocess(input: &Input) -> Preprocessed {
         edition: Edition::Ams2023,
     };
     preprocessor.predefine();
+    if let Some((name, text)) = &input.parts {
+        preprocessor.open(name.as_str().into(), &text.as_str().into(), None);
+        preprocessor.run();
+    }
     for (name, text) in &input.texts {
         preprocessor.edition = edition(name);
         preprocessor.open(name.as_str().into(), &text.as_str().into(), None);

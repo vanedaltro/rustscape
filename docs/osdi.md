@@ -40,6 +40,7 @@ A component has the name of its model. If a name exists twice in a project, that
 | Command line | `--osdi FILE` for `run` and `check`, also several times |
 | Rust | `Project::add_compiled_models`, or `Project::add_path` with a file that ends in `.osdi` |
 | Python, C, C++ and Lua | `add_path` with a file that ends in `.osdi` |
+| [Editors](editors.md#compiled-models) | A setting of your own in Visual Studio Code, or `rustscape-lsp --osdi FILE`; never a setting of a project |
 | Module in Verilog-A in the same project | An instance with the name of the model, like one of a component in Scape |
 
 **Values of the simulator.** A model can ask for a value such as `gmin` with `$simparam`. `--simulator-value gmin=1e-12`, or `Project::set_simulator_value`, gives it. Otherwise the default in the model counts, and a model without a default ends with an error that names the value.
@@ -52,6 +53,7 @@ So a library is loaded only if you name its file. This is what counts as naming:
 
 - `--osdi FILE` and `rustscape osdi FILE`
 - `add_compiled_models` and `add_path` with the file itself
+- `rustscape-lsp --osdi FILE` with a complete path, which the extension for editors makes from your own settings
 
 A library in a directory of models, in a package or in a directory of `--library` is **never** loaded, and not even opened. `check` says so in a note with the code `not-loaded`, and so does the message about a component that is missing. The note is about files that end in `.osdi`; files with other names are ignored without a word.
 

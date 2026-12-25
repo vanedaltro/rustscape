@@ -53,6 +53,31 @@ impl End {
         Self(Kind::Threshold { variable: variable.into(), rising, falling })
     }
 
+    /// Finds an end by the name of its kind, for bindings: `pin`, `net`, `levels`,
+    /// `threshold` or `number`.
+    ///
+    /// `levels` uses both numbers as the values for zero and one. `threshold`
+    /// uses them as the values below which the level becomes zero and above
+    /// which it becomes one. For the others they have no meaning.
+    ///
+    /// # Errors
+    ///
+    /// Fails for another name.
+    pub fn of_kind(kind: &str, name: &str, low: f64, high: f64) -> super::Outcome<Self> {
+        Ok(match kind {
+            "pin" => Self::pin(name),
+            "net" => Self::net(name),
+            "levels" => Self::levels(name, low, high),
+            "threshold" => Self::hysteresis(name, high, low),
+            "number" => Self::number(name),
+            _ => {
+                let text = format!("a link has no end of the kind `{kind}`");
+                let help = "there are `pin`, `net`, `levels`, `threshold` and `number`";
+                return Err(Diagnostic::error("invalid-setting", text).help(help).into());
+            }
+        })
+    }
+
     /// A number in SI units: an input of the analog part that gets the value of
     /// a digital vector or real number, or a variable that a real net or
     /// variable of the digital part reads.

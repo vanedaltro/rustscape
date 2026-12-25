@@ -5,6 +5,7 @@
 //! and pictures of meshes, is named in a warning and left out.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -17,6 +18,9 @@ use crate::joint::{Joint, Law, Limits};
 use crate::mass::MassProperties;
 use crate::math::{Frame, unit};
 use crate::mechanism::{BodyId, JointId, Mechanism, Solid, invalid};
+
+/// The most bytes of a description.
+const LARGEST_FILE: u64 = 64 << 20;
 
 /// The colour of shapes without a material.
 const GREY: [f64; 4] = [0.6, 0.62, 0.65, 1.0];
@@ -596,9 +600,17 @@ impl Robot {
     pub fn open(path: impl AsRef<Path>, import: &Import) -> Result<Self, Vec<Diagnostic>> {
         let path = path.as_ref();
         let name = path.display().to_string();
-        let text = std::fs::read_to_string(path).map_err(|error| {
-            vec![Diagnostic::error("unreadable-file", format!("cannot read `{name}`: {error}"))]
-        })?;
+        let wrong = |why: String| {
+            vec![Diagnostic::error("unreadable-file", format!("cannot read `{name}`: {why}"))]
+        };
+        let mut text = String::new();
+        // Some paths, such as those of devices, have no end.
+        let read = std::fs::File::open(path)
+            .and_then(|file| file.take(LARGEST_FILE + 1).read_to_string(&mut text));
+        let size = read.map_err(|error| wrong(error.to_string()))?;
+        if size as u64 > LARGEST_FILE {
+            return Err(wrong("it has more than 64 MiB".to_owned()));
+        }
         Self::from_urdf(&name, &text, import)
     }
 }

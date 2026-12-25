@@ -275,6 +275,38 @@ print(string.format("%d", digital:value("counter.count")), digital:bits("counter
 print(#digital:trace("counter.count").times) --> 4
 ```
 
+## Digital and analog parts
+
+`project:mixed()` builds a program in Verilog-AMS, and `model:coupled(digital, links)` joins a model with a digital design or with pins of your program. Pins change at exact times, in picoseconds, and their positions count from one. This [program](../../bindings/scenario/charge.vams) charges a capacitor from 0 V to 5 V within 1 ms, and a pin tells when it has 2.5 V:
+
+```lua
+local program = rustscape.open("bindings/scenario/charge.vams")
+local mixed = program:mixed(nil, nil, { links = {
+    { from = { pin = "go" }, to = { net = "charge.go" } },
+    { from = { threshold = "out.V", rising = 2.5 }, to = { pin = "half" } },
+} })
+local both = mixed:simulate { stop = 5e-3, rtol = 1e-8, atol = 1e-10 }
+local edges = both:exchange({ { time = 1000000000, pin = 1, level = true } }, 5000000000)
+print(mixed:pins()[edges[1].pin], edges[1].level) --> half true
+print(string.format("%.3f ms", edges[1].time * 1e-9)) --> 1.693 ms
+print(both:digital_bits("charge.changes")) --> 0001
+```
+
+The ends of a link are `{ pin = name }`, `{ net = path }`, `{ levels = input, low = 0, high = 5 }`, `{ threshold = variable, rising = 3, falling = 2 }` and `{ number = name }`. [bindings.md](../bindings.md#digital-and-analog-parts) lists what a run can do.
+
+## Netlists, robots and simulation units
+
+`rustscape.netlist(path, options)` and `rustscape.netlist_from_text(name, text, options)` read a [SPICE netlist](../spice.md), which says itself what to compute:
+
+```lua
+local filter = rustscape.netlist("bindings/scenario/filter.cir", { dialect = "ltspice" })
+print(table.concat(filter:analyses(), " ")) --> op dc ac tran
+print(string.format("%.3f", filter:run(1):column("out.v")[1])) --> 2.000
+print(string.format("%.3f", filter:run(4):column("out.v")[1])) --> 2.000
+```
+
+`netlist:run(k)` gives a table with `columns()` and `column(name)` for `op`, `dc` and `ac`, and the results of a run for `tran`. `project:add_robot(path)` adds a robot from a file, `project:set_simulator_value("gmin", 1e-12)` answers programs in Verilog-A, and `project:set_dialect("ltspice")` says how to read netlists. `project:add_unit(path, name, { isolate = true })` uses a simulation unit in a process of its own, and `model:export_unit("tank.fmu", { runtimes = { "librustscape_fmu.so" } })` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
+
 ## Memory
 
 Lua collects all objects, in any order; each keeps what it needs of others. But Lua does not see how large results are and may keep them for long. Release large ones with `close()`, or in Lua 5.4 with `local results <close> = run:results()`. Columns that were taken from them stay valid.

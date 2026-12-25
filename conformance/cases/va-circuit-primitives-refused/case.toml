@@ -1,0 +1,15 @@
+description = "A source that names another element is no primitive of the language"
+features = ["vams-analog-subset"]
+component = "top"
+verilog = ["top.va"]
+clauses = ["E"]
+
+[[messages]]
+severity = "error"
+code = "not-available"
+place = "top.va:4"
+contains = ["ccvs", "subcircuit"]
+
+[reference]
+kind = "error"
+origin = { method = "documented", rule = "docs/spice.md: `ccvs`, `cccs` and coupled inductors belong into a subcircuit of a netlist" }

@@ -1,0 +1,5 @@
+`include "disciplines.vams"
+module top;
+    electrical a, gnd; ground gnd;
+    ccvs #(.r(1)) h(a, gnd);
+endmodule

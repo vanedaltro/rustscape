@@ -186,6 +186,8 @@ fn assignments<'t>(
 ) -> Outcome<Vec<Given>> {
     let known = |name: &str| {
         let nodes = match target {
+            // Upper and lower case are the same there.
+            Target::Module(node) if session.is_circuit(*node) => return true,
             Target::Module(node) => std::slice::from_ref(node),
             Target::Paramset(nodes) => nodes,
         };
@@ -235,8 +237,9 @@ fn assignments<'t>(
             _ => stage.statements.push(node),
         }
     }
-    let _ = session;
-    result.map(|()| given)
+    result?;
+    session.adapted(target, &mut given)?;
+    Ok(given)
 }
 
 /// Chooses between paramsets with the same name.

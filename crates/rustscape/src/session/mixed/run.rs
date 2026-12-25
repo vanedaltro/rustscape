@@ -16,9 +16,10 @@ use crate::Diagnostic;
 use crate::Level;
 use crate::digital::{self, Bit, Bits, Engine, Moment, Status, Value};
 use crate::results::Results as Recorded;
+use crate::session::signals::Recorded as DigitalRecord;
 use crate::session::simulation::exclusive;
 use crate::session::{DigitalModel, Error, Options, Outcome, Results, Simulation, Snapshot};
-use crate::solver::{Progress, Start};
+use crate::solver::{Cancel, Progress, Start};
 use crate::verilog::Plane;
 
 /// How often both parts may answer each other at one time.
@@ -90,6 +91,7 @@ pub struct MixedSnapshot {
     engine: Option<digital::Snapshot>,
     memory: Memory,
     finished: bool,
+    recording: Option<Recording>,
 }
 
 /// A run of a model with a digital and an analog part.
@@ -100,7 +102,7 @@ pub struct MixedSnapshot {
 pub struct MixedSimulation {
     model: MixedModel,
     analog: Simulation,
-    engine: Option<Engine>,
+    pub(super) engine: Option<Engine>,
     memory: Memory,
     started: bool,
     finished: bool,
@@ -110,7 +112,16 @@ pub struct MixedSimulation {
     written: Vec<Written>,
     moments: Vec<Moment>,
     changes: Vec<Edge>,
+    /// What [`record_digital`](Self::record_digital) wants, and has.
+    pub(super) recording: Option<Recording>,
     taken_back: u64,
+}
+
+/// Digital values that the run itself keeps.
+#[derive(Debug, Clone)]
+pub(super) struct Recording {
+    pub items: Vec<u32>,
+    pub recorded: DigitalRecord,
 }
 
 fn endless(time: f64) -> Diagnostic {
@@ -170,6 +181,7 @@ impl MixedSimulation {
             written: Vec::new(),
             moments: Vec::new(),
             changes: Vec::new(),
+            recording: None,
             taken_back: 0,
         })
     }
@@ -224,8 +236,10 @@ impl MixedSimulation {
     }
 
     /// Records the changes of digital values, by the positions of
-    /// [`digital::Program::items`], from the present time on.
+    /// [`digital::Program::items`], from the present time on, for
+    /// [`take_moments`](Self::take_moments).
     pub fn record(&mut self, items: &[u32]) {
+        self.recording = None;
         if let Some(engine) = &mut self.engine {
             engine.record(items);
         }
@@ -283,6 +297,7 @@ impl MixedSimulation {
             engine: self.engine.as_ref().map(Engine::snapshot),
             memory: self.memory.clone(),
             finished: self.finished,
+            recording: self.recording.clone(),
         }
     }
 
@@ -303,6 +318,7 @@ impl MixedSimulation {
         self.written.clear();
         self.moments.clear();
         self.changes.clear();
+        self.restore_recording(snapshot.recording.as_ref());
         Ok(())
     }
 
@@ -330,6 +346,27 @@ impl MixedSimulation {
     ///
     /// Fails like [`advance_to`](Self::advance_to).
     pub fn advance_once(&mut self, time: f64) -> Outcome<Option<Progress>> {
+        self.check_time(time)?;
+        self.start()?;
+        if self.finished {
+            return Ok(Some(Progress::Finished));
+        }
+        if let Some(progress) = self.settle()? {
+            return Ok(Some(progress));
+        }
+        self.check_recording()?;
+        if self.time() >= time {
+            return Ok(Some(Progress::Reached));
+        }
+        if self.analog.canceller().take() {
+            return Ok(Some(Progress::Cancelled));
+        }
+        self.lead(time)?;
+        Ok(None)
+    }
+
+    /// Fails for a time that no advance can reach.
+    fn check_time(&self, time: f64) -> Outcome<()> {
         if !time.is_finite() || time < self.time() {
             let text = format!("cannot advance from {} s to {time} s", self.time());
             return Err(Diagnostic::error("invalid-request", text).into());
@@ -344,21 +381,7 @@ impl MixedSimulation {
             };
             return Err(Diagnostic::error("too-large", text).help(help).into());
         }
-        self.start()?;
-        if self.finished {
-            return Ok(Some(Progress::Finished));
-        }
-        if let Some(progress) = self.settle()? {
-            return Ok(Some(progress));
-        }
-        if self.time() >= time {
-            return Ok(Some(Progress::Reached));
-        }
-        if self.analog.canceller().take() {
-            return Ok(Some(Progress::Cancelled));
-        }
-        self.lead(time)?;
-        Ok(None)
+        Ok(())
     }
 
     /// Advances to the `stop` time of the options.
@@ -368,6 +391,22 @@ impl MixedSimulation {
     /// Fails like [`advance_to`](Self::advance_to).
     pub fn run(&mut self) -> Outcome<Progress> {
         self.advance_to(self.analog.options().stop)
+    }
+
+    /// Advances by a time in seconds. A time of 0 does what follows from values
+    /// that were set.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`advance_to`](Self::advance_to).
+    pub fn advance_by(&mut self, time: f64) -> Outcome<Progress> {
+        self.advance_to(self.time() + time)
+    }
+
+    /// A handle that stops this run from another thread.
+    #[must_use]
+    pub fn canceller(&self) -> Cancel {
+        self.analog.canceller()
     }
 
     /// Advances to a time in picoseconds while pins change at exact times, and
@@ -400,6 +439,8 @@ impl MixedSimulation {
             };
             return Err(Diagnostic::error("invalid-request", text).into());
         }
+        // Edges of a call that fails before anything happens must not wait.
+        self.check_time(number(until) / PICO)?;
         edges.retain(|edge| !self.model.coupling.is_output(edge.pin));
         self.memory.edges.extend(edges);
         // After a pause, earlier ones may still be waiting.
@@ -452,6 +493,12 @@ impl MixedSimulation {
         let tick = self.tick(time);
         let due = self.next_digital().filter(|next| self.seconds(*next) <= time);
         due.map_or(tick, |due| due.max(tick))
+    }
+
+    /// The time that the digital part has reached, in ticks.
+    pub(super) fn digital_time(&self) -> u64 {
+        let reached = self.engine.as_ref().map_or(0, Engine::time);
+        self.tick(self.time()).max(reached)
     }
 
     fn next_digital(&self) -> Option<u64> {
@@ -873,7 +920,10 @@ impl MixedSimulation {
             text: own.text,
         }));
         let Some(engine) = &mut self.engine else { return };
-        self.moments.extend(engine.take_moments());
+        match &mut self.recording {
+            Some(own) => own.recorded.add(engine.take_moments()),
+            None => self.moments.extend(engine.take_moments()),
+        }
         let messages = engine.take_messages();
         for (tick, text) in messages {
             let time = self.seconds(tick);

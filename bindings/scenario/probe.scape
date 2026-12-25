@@ -1,0 +1,14 @@
+component probe
+% Conductance of the simulator
+% A source holds the module in `leak.va` at 2 V.
+
+  components
+    source = foundation.electrical.sources.dc_voltage(v0 = {2, 'V'});
+    part = leak;
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(source.p, part.a);
+    connect(source.n, part.b, ground.V);
+  end
+end

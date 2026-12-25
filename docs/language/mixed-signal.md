@@ -43,7 +43,7 @@ A file whose name ends in `.vams` can have both parts. Further files come with `
 
 What the program displays goes to standard error, since the table goes to standard output. `$dumpfile` has no effect; use `--waves`. A run ends at `--stop` or with `$finish`.
 
-In Rust, `Project::mixed` of the module `session` builds such a program, and `MixedModel::simulate` runs it.
+In Rust, `Project::mixed` of the module `session` builds such a program, and `MixedModel::simulate` runs it. C, C++, Python and Lua have [the same operations](../bindings.md#digital-and-analog-parts).
 
 ## Nets and converters
 
@@ -122,7 +122,7 @@ rustscape run motor.scape --digital control.v --link u=control.pwm,0,12 --link c
 | `u=control.duty` | `Link::new(End::net("control.duty"), End::number("u"))` | An input has the number of a net or variable |
 | `control.level=speed` | `Link::new(End::number("speed"), End::net("control.level"))` | A `real` or `wreal` follows a variable of the model |
 
-All values are in SI units. `Model::coupled` takes the links in Rust, and `MixedOptions::links` adds them to a program in Verilog-AMS.
+All values are in SI units. `Model::coupled` takes the links in Rust, and `MixedOptions::links` adds them to a program in Verilog-AMS. [Other languages](../bindings.md#digital-and-analog-parts) have both too.
 
 ### Pins of another program
 

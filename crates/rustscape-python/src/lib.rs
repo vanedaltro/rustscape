@@ -23,6 +23,8 @@ mod digital;
 mod error;
 mod exclusive;
 mod functions;
+mod mixed;
+mod netlist;
 mod project;
 mod report;
 mod results;
@@ -45,6 +47,10 @@ mod _native {
     use crate::compiled::CompiledModel;
     #[pymodule_export]
     use crate::digital::{DigitalModel, DigitalSimulation, DigitalSnapshot};
+    #[pymodule_export]
+    use crate::mixed::{MixedModel, MixedSimulation, MixedSnapshot};
+    #[pymodule_export]
+    use crate::netlist::{Netlist, NetlistTable};
     #[pymodule_export]
     use crate::project::{Model, Project, seconds};
     #[pymodule_export]

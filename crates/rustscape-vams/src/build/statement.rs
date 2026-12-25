@@ -63,6 +63,10 @@ impl Flow {
     }
 }
 
+/// Entries for each element that an index which is not known can mean: its
+/// number, the comparison and the choice.
+const ELEMENT_ENTRIES: usize = 3;
+
 impl<'a> Lowering<'a> {
     /// One of two sets of variables.
     pub(super) fn merge(&mut self, condition: Truth, yes: &Env, no: &Env) -> Env {
@@ -397,7 +401,9 @@ impl<'a> Lowering<'a> {
                 }
                 continue;
             }
-            self.spend((count * result.len()) as u64, place)?;
+            let combinations = count.saturating_mul(result.len());
+            self.room(combinations.saturating_mul(ELEMENT_ENTRIES), place)?;
+            self.spend(combinations as u64, place)?;
             let mut next = Vec::with_capacity(count * result.len());
             for position in 0..count {
                 let number = Num::Known(f64::from(range.index(position)));

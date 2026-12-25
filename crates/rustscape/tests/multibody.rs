@@ -41,7 +41,11 @@ const M: [f64; 2] = [3.0, 2.0];
 const I: [f64; 2] = [0.07, 0.03];
 
 fn arm() -> Mechanism {
-    let mut m = Mechanism::new("arm");
+    arm_named("arm")
+}
+
+fn arm_named(name: &str) -> Mechanism {
+    let mut m = Mechanism::new(name);
     let link = |k: usize| {
         MassProperties::principal(M[k], [I[k]; 3]).placed(&Frame::at([L[k] / 2.0, 0.0, 0.0]))
     };
@@ -268,4 +272,29 @@ end";
     project.add_robot(&place).unwrap();
     let error = project.model(Some("push"), &[]).unwrap_err();
     assert!(error.message().contains("two mechanisms with the name `door`"), "{error}");
+}
+
+/// A robot can have a name that Scape does not accept.
+#[test]
+fn robots_with_reserved_words_as_names_are_explained() {
+    let using = |robot: &str, name: &str| {
+        let text = BENCH.replace("arm(", &format!("{name}("));
+        let mut project = Project::from_text("bench.scape", &text);
+        project.add_mechanism(arm_named(robot));
+        project.model(Some("bench"), &[]).map(drop).unwrap_err().to_string()
+    };
+    for name in ["end", "if", "let", "while", "_arm", "2dof"] {
+        let text = using(name, name);
+        let expected = format!("error[reserved-name]: the part `{name}` cannot be used by this");
+        assert!(text.contains(&expected), "{text}");
+        assert!(text.contains("give the part another name in its own file"), "{text}");
+    }
+    // The name that suggests itself is not one either.
+    let text = using("while", "while_");
+    assert!(text.contains("nothing is called `while_` here"), "{text}");
+    assert!(text.contains("the part `while` cannot be used by this name"), "{text}");
+    // Such a robot alone is a model.
+    let mut project = Project::default();
+    project.add_mechanism(arm_named("end"));
+    run(&project, "end", 0.01, 1e-6).unwrap();
 }

@@ -1,9 +1,11 @@
 //! Complete systems with both parts.
 
 use rustscape::digital::Value;
-use rustscape::session::{CompileOptions, End, Link, MixedSimulation, Options, Project};
+use rustscape::session::{
+    CompileOptions, End, Link, MixedOptions, MixedSimulation, Options, Project,
+};
 
-use crate::common::{Directory, close, numbers, run};
+use crate::common::{Directory, build_with, close, numbers, run, start};
 
 fn bits(run: &MixedSimulation, path: &str) -> u64 {
     let engine = run.digital().unwrap();
@@ -246,4 +248,91 @@ fn a_motor_follows_the_mean_of_fixed_pulses() {
     // The mean is 4.8 V. At rest, K i = D w and u = R i + K w.
     let speed = 4.8 / (0.05 + 0.5 * 1e-4 / 0.05);
     close(run.analog().value("speed", None).unwrap(), speed, 1e-3 * speed);
+}
+
+/// Primitives get other values from outside and from `defparam`.
+#[test]
+fn primitives_get_new_values() {
+    let text = "module top;
+        electrical a, b, c, gnd; ground gnd; wire go; reg on = 1; assign go = on;
+        vsine #(.dc(2)) s(a, gnd);
+        vcvs #(.gain(1)) copy(b, gnd, a, gnd);
+        isine #(.dc(1m)) i1(gnd, c);
+        resistor #(.r(500)) load(c, gnd);
+        defparam i1.dc = 2m;
+        endmodule";
+    let model = build_with(text, &[("copy.gain", "3")], &MixedOptions::default());
+    let mut run = model.unwrap_or_else(|e| panic!("{e}")).simulate(&Options::until(1e-9)).unwrap();
+    run.start().unwrap();
+    close(run.analog().value("b.V", None).unwrap(), 6.0, 1e-9);
+    close(run.analog().value("c.V", None).unwrap(), 1.0, 1e-9);
+}
+
+/// A counter of 1 ns whose highest bit charges 1 pF through 1 kilohm.
+const COUNTER: &str = "module top;
+    electrical e, gnd; ground gnd;
+    wire top; wire enable; reg [3:0] n = 0; real half;
+    assign top = n[3];
+    pullup(enable);
+    resistor #(.r(900)) r1(top, e); capacitor #(.c(1p)) c1(e, gnd);
+    always #1 if (enable) begin n = n + 1; half = n / 2.0; end
+    endmodule";
+
+#[test]
+fn programs_read_set_and_record_the_digital_part() {
+    let mut run = start(COUNTER, 40e-9);
+    run.record_digital(&["top.n".into()], &[]).unwrap();
+    run.advance_to(9.5e-9).unwrap();
+    // Nine steps. The converter with 100 ohms has begun to rise 1.5 ns ago, for
+    // 1 ns.
+    close(run.digital_value("top.n").unwrap(), 9.0, 0.0);
+    close(run.digital_value("top.half").unwrap(), 4.5, 0.0);
+    assert_eq!(run.digital_bits("top.n").unwrap(), "1001");
+    close(
+        run.analog().value("e.V", None).unwrap(),
+        5.0 * (1.0 - (-0.5_f64).exp() + (-1.5_f64).exp()),
+        1e-3,
+    );
+    let snapshot = run.snapshot();
+
+    // Without `enable` nothing counts.
+    run.set_digital_bits("top.enable", "0").unwrap();
+    run.advance_by(5e-9).unwrap();
+    close(run.digital_value("top.n").unwrap(), 9.0, 0.0);
+    run.undrive_digital("top.enable").unwrap();
+    run.set_digital_value("top.n", 14.0).unwrap();
+    run.advance_by(3e-9).unwrap();
+    close(run.digital_value("top.n").unwrap(), 1.0, 0.0);
+    let trace = run.trace("top.n").unwrap();
+    let last = trace.bits.iter().rev().take(4).map(String::as_str);
+    assert_eq!(last.collect::<Vec<_>>(), ["0001", "0000", "1111", "1110"]);
+
+    // The earlier state has the earlier record.
+    run.restore(&snapshot).unwrap();
+    let trace = run.trace("top.n").unwrap();
+    let expected: Vec<f64> = (0..=9).map(|k| f64::from(k) * 1e-9).collect();
+    assert_eq!(trace.times.len(), expected.len(), "{:?}", trace.times);
+    trace.times.iter().zip(&expected).for_each(|(own, time)| close(*own, *time, 1e-18));
+    run.advance_by(1e-9).unwrap();
+    assert_eq!(run.trace("top.n").unwrap().bits.last().unwrap(), "1010");
+
+    let directory = Directory::new();
+    let path = directory.write("waves.vcd", "");
+    run.save_digital(&path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("b1010 ") || text.contains("b1010\t"), "{text}");
+    assert!(run.signals().iter().any(|signal| signal.name == "top.n"));
+}
+
+#[test]
+fn mistakes_with_the_digital_part_are_errors() {
+    let mut run = start(COUNTER, 40e-9);
+    let code = |error: rustscape::session::Error| error.to_string();
+    assert!(code(run.trace("top.n").unwrap_err()).contains("invalid-request"));
+    assert!(code(run.save_digital("x.vcd").unwrap_err()).contains("invalid-request"));
+    assert!(code(run.digital_value("top.none").unwrap_err()).contains("unknown-name"));
+    assert!(code(run.record_digital(&["none".into()], &[]).unwrap_err()).contains("unknown"));
+    assert!(code(run.set_digital_bits("top.n", "2").unwrap_err()).contains("invalid"));
+    assert!(code(End::of_kind("port", "a", 0.0, 1.0).unwrap_err()).contains("invalid-setting"));
+    assert_eq!(End::of_kind("threshold", "a", 1.0, 2.0).unwrap(), End::hysteresis("a", 2.0, 1.0));
 }

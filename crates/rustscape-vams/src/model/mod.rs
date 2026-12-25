@@ -7,6 +7,7 @@
 //! and explicit types.
 
 mod call;
+pub(crate) mod circuit;
 mod declare;
 mod design;
 mod elaborate;
@@ -77,6 +78,8 @@ pub struct Project {
 #[derive(Debug, Clone)]
 pub struct Program {
     tree: Arc<SyntaxTree>,
+    /// What it uses of circuit simulators.
+    parts: Arc<circuit::Parts>,
     settings: Vec<(usize, Settings)>,
     input: Arc<Input>,
     reports: Reports,
@@ -157,15 +160,31 @@ impl Project {
     #[must_use]
     pub fn parse(&self) -> Program {
         with_stack(|| {
-            let mut preprocessed = preprocess(&self.input);
-            let settings = std::mem::take(&mut preprocessed.settings);
-            let (tree, reports) = parse(preprocessed);
-            Program { tree: Arc::new(tree), settings, input: Arc::new(self.input.clone()), reports }
+            let program = Program::read(self.input.clone(), circuit::Parts::default());
+            self.completed(program)
         })
     }
 }
 
 impl Program {
+    fn read(input: Input, mut parts: circuit::Parts) -> Self {
+        let mut preprocessed = preprocess(&input);
+        let sources = &preprocessed.sources;
+        parts.hidden = input
+            .parts
+            .as_ref()
+            .and_then(|own| sources.ids().find(|id| *sources.name(*id) == own.0));
+        let settings = std::mem::take(&mut preprocessed.settings);
+        let (tree, reports) = parse(preprocessed);
+        let (tree, parts) = (Arc::new(tree), Arc::new(parts));
+        Self { tree, parts, settings, input: Arc::new(input), reports }
+    }
+
+    /// The parts of netlists that the program uses, by their names.
+    pub(crate) fn circuits(&self) -> &std::collections::HashMap<String, rustscape_ir::Interface> {
+        &self.parts.circuits
+    }
+
     /// What the model is built from besides the design.
     pub(crate) fn sources_of(&self) -> (&SyntaxTree, &Input) {
         (&self.tree, &self.input)
@@ -173,7 +192,7 @@ impl Program {
 
     /// What the steps after the parser share.
     pub(crate) fn session(&self) -> Session<'_> {
-        Session::new(&self.tree, &self.settings, &self.input.simulator)
+        Session::new(&self.tree, &self.settings, &self.input.simulator, &self.parts)
     }
 
     /// Whether the text itself has mistakes.
@@ -204,7 +223,8 @@ impl Program {
         let text = named.find_map(|id| sources.text_of(id).lines().nth(index));
         match text.map(|text| text.trim_end().to_owned()) {
             Some(text) => message.with_excerpt(text),
-            None => message,
+            // It can be about a part of a netlist.
+            None => self.input.circuits.iter().fold(message, |own, parts| parts.with_line(own)),
         }
     }
 
@@ -218,7 +238,8 @@ impl Program {
     /// The names of all modules in the order of the program.
     #[must_use]
     pub fn modules(&self) -> Vec<&str> {
-        let nodes = self.tree.root().nodes().filter(|node| node.kind() == Kind::Module);
+        let own = |node: &crate::syntax::Node<'_>| !self.parts.has(&self.tree, *node);
+        let nodes = self.tree.root().nodes().filter(|node| node.kind() == Kind::Module).filter(own);
         nodes.filter_map(|node| node.name().map(Leaf::text)).collect()
     }
 
@@ -279,7 +300,7 @@ impl Program {
             return Err(self.reports.clone().into_list());
         }
         with_stack(|| {
-            let session = Session::new(&self.tree, &self.settings, &self.input.simulator);
+            let session = self.session();
             for rules in session.tree.root().all(Kind::ConnectRules) {
                 session.digital(rules.place(), "`connectrules`");
             }

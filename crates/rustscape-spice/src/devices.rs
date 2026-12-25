@@ -75,16 +75,27 @@ impl<'a> Maker<'a> {
         c
     }
 
+    /// What the domain calls the voltage of a node.
+    pub fn voltage(&self) -> &'a str {
+        self.library.domain(self.electrical).across.first().map_or("v", |own| &own.name)
+    }
+
+    /// What the domain calls the current.
+    pub fn current(&self) -> &'a str {
+        self.library.domain(self.electrical).through.first().map_or("i", |own| &own.name)
+    }
+
     /// The voltage between two nodes.
     fn between(&self, c: &ComponentBuilder, p: NodeRef, n: NodeRef) -> Built<Expr> {
-        Ok(binary(BinaryOp::Subtract, c.across(p, "v")?, c.across(n, "v")?, self.at))
+        let [p, n] = [p, n].map(|node| c.across(node, self.voltage()));
+        Ok(binary(BinaryOp::Subtract, p?, n?, self.at))
     }
 
     fn branch(&self, name: &str) -> Built<Branch<'a>> {
         let mut c = self.begin(name);
         let (from, to) = (c.node("p", self.electrical)?, c.node("n", self.electrical)?);
         let v = c.variable("v", "V")?;
-        let i = c.branch("i", "i", from, Some(to))?;
+        let i = c.branch("i", self.current(), from, Some(to))?;
         c.equation(&v, self.between(&c, from, to)?)?;
         Ok(Branch { c, v, i })
     }
@@ -457,7 +468,7 @@ impl<'a> Maker<'a> {
         let Branch { mut c, v, i, .. } = self.branch("line")?;
         let (p, n) = (c.node("p2", self.electrical)?, c.node("n2", self.electrical)?);
         let far = c.variable("v2", "V")?;
-        let entering = c.branch("i2", "i", p, Some(n))?;
+        let entering = c.branch("i2", self.current(), p, Some(n))?;
         c.equation(&far, self.between(&c, p, n)?)?;
         let (z, delay) = (c.parameter("z0", 50.0, "Ohm")?, c.parameter("td", 1e-9, "s")?);
         let none = self.seconds(0.0);

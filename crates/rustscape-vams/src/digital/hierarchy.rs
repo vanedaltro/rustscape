@@ -120,7 +120,16 @@ impl<'t> Elaborator<'_, 't> {
         let head = node.child(Kind::ModuleParameters).into_iter().flat_map(Node::nodes);
         let ports = node.child(Kind::Ports);
         let declared = ports.into_iter().flat_map(|ports| ports.all(Kind::PortDeclaration));
-        let nodes: Vec<Node<'t>> = head.chain(declared).chain(items(node)).collect();
+        let mut nodes: Vec<Node<'t>> = head.chain(declared).chain(items(node)).collect();
+        if self.session.is_part(node) {
+            // Its parameters and variables belong to the analog side alone.
+            let own = nodes.iter().filter(|node| node.kind() == Kind::Parameter);
+            let names = own.flat_map(|node| node.all(Kind::Declarator)).filter_map(Node::name);
+            let path = &self.scopes[scope].path;
+            self.used.extend(names.map(|name| format!("{path}.{}", name.text())));
+            nodes
+                .retain(|node| !matches!(node.kind(), Kind::Parameter | Kind::VariableDeclaration));
+        }
         if let Some(ports) = ports {
             self.scopes[scope].ports = port_list(ports);
         }

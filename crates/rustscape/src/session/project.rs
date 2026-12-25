@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 use super::compiled::{Channel, CompiledModel};
 use super::netlist::Netlist;
 use super::outside::{Outside, is_library, not_loaded};
-use super::parts::Netlists;
+use super::parts::{Circuits, Netlists};
 use super::{CompileOptions, Error, Outcome};
 use crate::fmi::import::{Imported, UnitOptions};
 use crate::language::model::Project as Files;
@@ -344,7 +344,11 @@ impl Project {
     }
 
     fn with_directories(&self, project: verilog::Project) -> verilog::Project {
-        let project = self.libraries.iter().fold(project, verilog::Project::include_directory);
+        let directories = self.libraries.iter().filter(|path| !path.is_file());
+        let project = directories.fold(project, verilog::Project::include_directory);
+        let netlists = self.paths.iter().chain(&self.libraries);
+        let circuits = Circuits::new(self.netlist_options(), netlists, &self.texts);
+        let project = project.circuits(Arc::new(circuits));
         let values = self.simulator.iter();
         values.fold(project, |project, (name, value)| project.simulator_value(name, *value))
     }
@@ -469,14 +473,18 @@ impl Project {
         self.forget();
     }
 
-    fn read(&self, libraries: &[PathBuf], modules: &[PathBuf], mechanisms: &[Mechanism]) -> Files {
+    /// How netlists among the files are read.
+    fn netlist_options(&self) -> spice::Options {
         let roots = self.paths.iter().chain(&self.libraries).filter(|path| path.is_dir());
-        let options = spice::Options {
+        spice::Options {
             dialect: self.dialect,
             libraries: roots.cloned().collect(),
             parameters: Vec::new(),
-        };
-        let files = Files::new().supplier(Arc::new(Netlists(options)));
+        }
+    }
+
+    fn read(&self, libraries: &[PathBuf], modules: &[PathBuf], mechanisms: &[Mechanism]) -> Files {
+        let files = Files::new().supplier(Arc::new(Netlists(self.netlist_options())));
         let files = self.paths.iter().chain(libraries).fold(files, Files::root);
         let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
         let files = self.units.iter().fold(files, |files, unit| {

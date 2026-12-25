@@ -11,5 +11,8 @@ repository.workspace = true
 rustscape.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+zip.workspace = true
+
 [lints]
 workspace = true

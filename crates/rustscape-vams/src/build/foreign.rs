@@ -18,7 +18,8 @@ use super::network::{Domains, Kind, disciplines, domains, unit_of};
 use super::operator::TYPICAL;
 use super::{Conditions, Lowering, overrides};
 use crate::model::{
-    Design, DisciplineId, Program, Project, SystemParameter, Value, interface, unit, with_stack,
+    Design, DisciplineId, Instance, Program, Project, SystemParameter, Value, interface, unit,
+    with_stack,
 };
 use crate::syntax::Place;
 
@@ -82,6 +83,8 @@ pub(super) struct OuterPart {
     pub instance: usize,
     pub component: ComponentId,
     pub settings: Vec<(String, f64, Unit)>,
+    /// How many equal ones it stands for.
+    pub devices: f64,
     /// Its connection points with the nets at them.
     pub nodes: Vec<(NodeRef, usize)>,
 }
@@ -303,12 +306,75 @@ fn value(constant: &Constant) -> Value {
     }
 }
 
-impl Prepared {
-    fn origin(&self, place: Place) -> Origin {
-        let tree = self.program.syntax();
+impl Program {
+    pub(super) fn origin_of(&self, place: Place) -> Origin {
+        let tree = self.syntax();
         tree.sources().origin(tree.span(place))
     }
 
+    /// An error at a place of the program.
+    pub(super) fn fault(
+        &self,
+        code: &'static str,
+        message: String,
+        place: Place,
+        label: &str,
+    ) -> Diagnostic {
+        self.with_line(Diagnostic::error(code, message).at(&self.origin_of(place), label))
+    }
+
+    /// What an instance asks of a component in another language.
+    pub(super) fn order(&self, name: &str, instance: &Instance) -> Order {
+        let given = instance.module.parameters.iter().filter(|parameter| parameter.given);
+        let given = given.map(|parameter| Assignment {
+            name: parameter.name.to_string(),
+            dims: parameter.dimensions.iter().map(|range| range.len()).collect(),
+            values: parameter.values.iter().map(crate::model::constant).collect(),
+            origin: self.origin_of(instance.place),
+        });
+        let ports = instance.module.ports.iter().enumerate();
+        let open = ports.filter(|(index, _)| !instance.connected.get(*index).unwrap_or(&true));
+        Order {
+            name: name.to_owned(),
+            parameters: given.collect(),
+            open: open.map(|(_, port)| port.name.to_string()).collect(),
+            ..Order::default()
+        }
+    }
+
+    /// The connection points of a part with the nets at them.
+    pub(super) fn joined(
+        &self,
+        design: &Design,
+        index: usize,
+        made: &Made,
+    ) -> Result<Vec<(NodeRef, usize)>, Diagnostic> {
+        let instance = &design.instances[index];
+        let mut result = Vec::new();
+        for (number, port) in instance.module.ports.iter().enumerate() {
+            let found = made.interface.ports.iter().position(|other| *other.name == *port.name);
+            let nodes = found.map_or(&[][..], |found| made.nodes[found].as_slice());
+            if nodes.len() != port.nodes.len() {
+                if !instance.connected.get(number).copied().unwrap_or(true) {
+                    continue;
+                }
+                let message = format!(
+                    "with these parameters, the port `{}` of `{}` has {} connection points, not {}",
+                    port.name,
+                    instance.path,
+                    nodes.len(),
+                    port.nodes.len()
+                );
+                return Err(self.fault("wrong-size", message, instance.place, "here"));
+            }
+            let outer = port.nodes.iter().map(|node| instance.nodes[node.index()]);
+            result.extend(nodes.iter().copied().zip(outer));
+        }
+        Ok(result)
+    }
+}
+
+impl Prepared {
     /// Replaces places in the text of the stand-ins by those that they stand
     /// for.
     fn translated(&self, mut message: Diagnostic) -> Diagnostic {
@@ -331,14 +397,10 @@ impl Prepared {
         messages.into_iter().map(|message| self.translated(message)).collect()
     }
 
-    /// An error at a place of the program.
-    fn error(&self, code: &'static str, message: String, place: Place, label: &str) -> Diagnostic {
-        self.program.with_line(Diagnostic::error(code, message).at(&self.origin(place), label))
-    }
-
     /// The parts from outside, made by the host.
     fn parts(&self, design: &Design, host: &mut dyn Host) -> Found<Vec<OuterPart>> {
         let mut result = Vec::new();
+        let program = &self.program;
         let mut errors = Vec::new();
         for (index, instance) in design.instances.iter().enumerate() {
             let Some(described) = self.outside.get(&*instance.module.name) else { continue };
@@ -348,27 +410,22 @@ impl Prepared {
                     "`{}` is written in another language and cannot stand for several devices",
                     instance.path
                 );
-                errors.push(self.error("unsupported", message, instance.place, "has `$mfactor`"));
+                errors.push(program.fault(
+                    "unsupported",
+                    message,
+                    instance.place,
+                    "has `$mfactor`",
+                ));
                 continue;
             }
-            let given = instance.module.parameters.iter().filter(|parameter| parameter.given);
-            let given = given.map(|parameter| Assignment {
-                name: parameter.name.to_string(),
-                dims: parameter.dimensions.iter().map(|range| range.len()).collect(),
-                values: parameter.values.iter().map(crate::model::constant).collect(),
-                origin: self.origin(instance.place),
-            });
-            let order = Order {
-                name: described.name.clone(),
-                parameters: given.collect(),
-                ..Order::default()
-            };
+            let order = program.order(&described.name, instance);
             match host.part(&order) {
-                Ok(made) => match self.joined(design, index, &made) {
+                Ok(made) => match program.joined(design, index, &made) {
                     Ok(nodes) => result.push(OuterPart {
                         instance: index,
                         component: made.component,
                         settings: made.settings,
+                        devices: 1.0,
                         nodes,
                     }),
                     Err(error) => errors.push(error),
@@ -377,37 +434,6 @@ impl Prepared {
             }
         }
         if errors.is_empty() { Ok(result) } else { Err(errors) }
-    }
-
-    /// The connection points of a part with the nets at them.
-    fn joined(
-        &self,
-        design: &Design,
-        index: usize,
-        made: &Made,
-    ) -> Result<Vec<(NodeRef, usize)>, Diagnostic> {
-        let instance = &design.instances[index];
-        let mut result = Vec::new();
-        for (number, port) in instance.module.ports.iter().enumerate() {
-            let found = made.interface.ports.iter().position(|other| *other.name == *port.name);
-            let nodes = found.map_or(&[][..], |found| made.nodes[found].as_slice());
-            if nodes.len() != port.nodes.len() {
-                if !instance.connected.get(number).copied().unwrap_or(true) {
-                    continue;
-                }
-                let message = format!(
-                    "with these parameters, the port `{}` of `{}` has {} connection points, not {}",
-                    port.name,
-                    instance.path,
-                    nodes.len(),
-                    port.nodes.len()
-                );
-                return Err(self.error("wrong-size", message, instance.place, "here"));
-            }
-            let outer = port.nodes.iter().map(|node| instance.nodes[node.index()]);
-            result.extend(nodes.iter().copied().zip(outer));
-        }
-        Ok(result)
     }
 
     /// The domains of the nets that something outside is connected to.
@@ -432,7 +458,12 @@ impl Prepared {
                 if !host.library().domain(domain).members.is_empty() {
                     let message =
                         format!("the port `{name}` bundles several nodes, which no net can do");
-                    errors.push(self.error("unsupported", message, place, "is connected here"));
+                    errors.push(self.program.fault(
+                        "unsupported",
+                        message,
+                        place,
+                        "is connected here",
+                    ));
                     continue;
                 }
                 let first = wanted.entry(*index).or_insert((domain, place, name.clone()));
@@ -443,7 +474,8 @@ impl Prepared {
                         "`{}` has the domain `{}`, but `{name}` has `{}`",
                         first.2, names[0], names[1]
                     );
-                    let error = self.error("domain-mismatch", message, place, "is connected here");
+                    let error =
+                        self.program.fault("domain-mismatch", message, place, "is connected here");
                     errors.push(advised(error, [&names[0], &names[1]], host));
                 }
             }
@@ -479,7 +511,8 @@ impl Prepared {
         let Some(id) = discipline else {
             let Some((domain, ..)) = found else {
                 let message = format!("the net `{net}` at a port has no discipline");
-                let error = self.error("no-domain", message, place, "is connected from outside");
+                let error =
+                    self.program.fault("no-domain", message, place, "is connected from outside");
                 return Err(vec![error.help("declare it, such as `electrical p, n;`")]);
             };
             let kind = Modules::kind(host.library(), design, None, *domain);
@@ -488,14 +521,20 @@ impl Prepared {
         let name = &design.natures.disciplines()[id.0 as usize].name;
         let Some(domain_name) = modules.domain_name(host.library(), design, id) else {
             let message = format!("the discipline `{name}` of `{net}` has no matching domain");
-            let error = self.error("no-domain", message, place, "is connected from outside");
+            let error =
+                self.program.fault("no-domain", message, place, "is connected from outside");
             let help = "domains have a potential and a flow, as `electrical` has; for a discipline \
                 of your own, name the domain with `Modules::discipline` or `--discipline`";
             return Err(vec![error.help(help)]);
         };
         let Some(domain) = host.domain(&domain_name)? else {
             let message = format!("there is no domain `{domain_name}` for the discipline `{name}`");
-            return Err(vec![self.error("no-domain", message, place, "is connected from outside")]);
+            return Err(vec![self.program.fault(
+                "no-domain",
+                message,
+                place,
+                "is connected from outside",
+            )]);
         };
         if let Some((other, at, port)) = found
             && *other != domain
@@ -506,13 +545,14 @@ impl Prepared {
                  for `{domain_name}`"
             );
             let error = self
-                .error("domain-mismatch", message, *at, "is connected here")
-                .at(&self.origin(place), "the net is declared here");
+                .program
+                .fault("domain-mismatch", message, *at, "is connected here")
+                .at(&self.program.origin_of(place), "the net is declared here");
             return Err(vec![advised(error, [&other, &domain_name], host)]);
         }
         Modules::kind(host.library(), design, Some(id), domain).map(Some).map_err(|why| {
             let message = format!("the domain `{domain_name}` for the discipline `{name}` {why}");
-            vec![self.error("no-domain", message, place, "is connected from outside")]
+            vec![self.program.fault("no-domain", message, place, "is connected from outside")]
         })
     }
 }
@@ -593,8 +633,12 @@ impl Guest for Modules {
         let mut design = design.map_err(|errors| prepared.all_translated(errors))?;
         design.warnings = prepared.all_translated(std::mem::take(&mut design.warnings));
         self.check_disciplines(&design)?;
+        let mut parts = prepared.parts(&design, host)?;
+        let (netlists, found) = prepared.program.circuit_parts(&design, host, conditions)?;
+        parts.extend(netlists);
+        design.warnings.extend(found);
+        let design = design;
         let top = &design.instances[0];
-        let parts = prepared.parts(&design, host)?;
         let composed = !order.whole || !parts.is_empty();
         let mut outside = Outside { composed, parts, ..Outside::default() };
         if !order.whole {

@@ -38,13 +38,10 @@ static void write_column(const char *name, const double *values, size_t count) {
   }
 }
 
-/* Columns of recorded variables, with the times first. */
-static void write_results(const rustscape_simulation *run, const char *const *names,
-                          size_t count) {
-  rustscape_results *results = NULL;
+/* Columns of recorded variables, with the times first. Releases the results. */
+static void write_recorded(rustscape_results *results, const char *const *names, size_t count) {
   const double *values = NULL;
   size_t rows = 0, index;
-  must(rustscape_simulation_results(run, &results));
   must(rustscape_results_times(results, &values, &rows));
   write_column("time", values, rows);
   for (index = 0; index < count; ++index) {
@@ -52,6 +49,13 @@ static void write_results(const rustscape_simulation *run, const char *const *na
     write_column(names[index], values, rows);
   }
   must(rustscape_results_release(results));
+}
+
+static void write_results(const rustscape_simulation *run, const char *const *names,
+                          size_t count) {
+  rustscape_results *results = NULL;
+  must(rustscape_simulation_results(run, &results));
+  write_recorded(results, names, count);
 }
 
 static rustscape_simulation *simulate(const rustscape_compiled *compiled, double stop) {
@@ -651,6 +655,285 @@ static void counter(const char *directory) {
   must(rustscape_project_release(project));
 }
 
+static void connect(rustscape_links *links, const char *from_kind, const char *from,
+                    const char *to_kind, const char *to, double low, double high) {
+  rustscape_end first = {.size = sizeof first, .low = low, .high = high};
+  rustscape_end second = {.size = sizeof second, .low = low, .high = high};
+  first.kind = from_kind;
+  first.name = from;
+  second.kind = to_kind;
+  second.name = to;
+  must(rustscape_links_add(links, &first, &second));
+}
+
+/* Advances with at most one edge and writes how other pins change. */
+static void exchange(rustscape_mixed *run, const rustscape_edge *given, uint64_t until) {
+  rustscape_edges *edges = NULL;
+  size_t count = 0, index;
+  must(rustscape_mixed_exchange(run, given, given == NULL ? 0 : 1, until, &edges));
+  must(rustscape_edges_count(edges, &count));
+  for (index = 0; index < count; ++index) {
+    rustscape_edge own;
+    must(rustscape_edges_get(edges, index, &own));
+    fprintf(record, "text edge %lu %" PRIu64 " %d\n", (unsigned long)own.pin, own.time,
+            (int)own.level);
+  }
+  must(rustscape_edges_release(edges));
+}
+
+static void write_converters(const rustscape_mixed_model *model) {
+  rustscape_converters *converters = NULL;
+  rustscape_names *pins = NULL;
+  const char *name = NULL;
+  size_t count = 0, index;
+  must(rustscape_mixed_model_converters(model, &converters));
+  must(rustscape_converters_count(converters, &count));
+  for (index = 0; index < count; ++index) {
+    rustscape_converter own = {.size = sizeof own};
+    must(rustscape_converters_get(converters, index, &own));
+    fprintf(record, "text converter %s %s %s\n", own.path, own.module, own.above);
+  }
+  must(rustscape_converters_release(converters));
+  must(rustscape_mixed_model_pins(model, &pins));
+  must(rustscape_names_count(pins, &count));
+  fprintf(record, "text pins");
+  for (index = 0; index < count; ++index) {
+    must(rustscape_names_get(pins, index, &name));
+    fprintf(record, " %s", name);
+  }
+  fprintf(record, "\n");
+  must(rustscape_names_release(pins));
+}
+
+static rustscape_mixed *start_charge(const char *directory) {
+  static const char *const names[] = {"out.V"}, *const all[] = {"charge.*"};
+  static const char *const parameter = "r1.r", *const ohms = "1900";
+  rustscape_project *project = NULL;
+  rustscape_links *links = NULL;
+  rustscape_mixed_model *model = NULL;
+  rustscape_mixed *run = NULL;
+  rustscape_options options;
+  must(rustscape_links_new(&links));
+  connect(links, "pin", "go", "net", "charge.go", 0.0, 0.0);
+  connect(links, "threshold", "out.V", "pin", "half", 2.5, 2.5);
+  must(rustscape_project_open(in(directory, "charge.vams"), &project));
+  must(rustscape_project_mixed(project, NULL, &parameter, &ohms, 1, NULL, links, NULL, &model));
+  fprintf(record, "section mixed\n");
+  write_converters(model);
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 8e-3;
+  options.rtol = 1e-8;
+  options.atol = 1e-10;
+  options.record = names;
+  options.record_count = 1;
+  must(rustscape_mixed_model_simulate(model, &options, &run));
+  must(rustscape_mixed_record_digital(run, all, 1, NULL, 0));
+  must(rustscape_mixed_model_release(model));
+  must(rustscape_project_release(project));
+  must(rustscape_links_release(links));
+  return run;
+}
+
+/* Section `mixed`. */
+static void charge(const char *directory) {
+  static const rustscape_edge rise = {1000000000u, 0, 1}, fall = {2500000000u, 0, 0};
+  static const char *const names[] = {"out.V"};
+  rustscape_mixed *run = start_charge(directory);
+  rustscape_mixed_snapshot *snapshot = NULL;
+  rustscape_model_messages *messages = NULL;
+  rustscape_results *results = NULL;
+  rustscape_trace *trace = NULL;
+  const double *times = NULL;
+  const char *text = NULL;
+  double value = 0.0;
+  int32_t progress = 0, level = 9;
+  size_t rows = 0, index;
+  exchange(run, &rise, 2000000000u);
+  must(rustscape_mixed_take_messages(run, &messages));
+  write_messages(messages);
+  must(rustscape_mixed_take_snapshot(run, &snapshot));
+  exchange(run, NULL, 6000000000u);
+  must(rustscape_mixed_value(run, "out.V", NULL, &value));
+  write_value("out.V", value);
+  must(rustscape_mixed_digital_value(run, "charge.changes", &value));
+  write_value("changes", value);
+  must(rustscape_mixed_restore(run, snapshot));
+  exchange(run, &fall, 5000000000u);
+  must(rustscape_mixed_run(run, &progress));
+  must(rustscape_mixed_time(run, &value));
+  ended(progress, value);
+  must(rustscape_mixed_take_messages(run, &messages));
+  write_messages(messages);
+  must(rustscape_mixed_results(run, &results));
+  write_recorded(results, names, 1);
+  must(rustscape_mixed_trace(run, "charge.go", &trace));
+  must(rustscape_trace_times(trace, &times, &rows));
+  write_column("go.time", times, rows);
+  fprintf(record, "text go");
+  for (index = 0; index < rows; ++index) {
+    must(rustscape_trace_bits(trace, index, &text));
+    fprintf(record, " %s", text);
+  }
+  must(rustscape_mixed_level(run, 1, &level));
+  fprintf(record, "\ntext level %d\n", (int)level);
+  must(rustscape_trace_release(trace));
+  must(rustscape_mixed_snapshot_release(snapshot));
+  must(rustscape_mixed_release(run));
+}
+
+static rustscape_mixed_model *couple(const char *directory) {
+  rustscape_project *project = NULL;
+  rustscape_digital_model *digital = NULL;
+  rustscape_model *model = NULL;
+  rustscape_links *links = NULL;
+  rustscape_mixed_model *mixed = NULL;
+  must(rustscape_project_open(in(directory, "relay.v"), &project));
+  must(rustscape_project_digital(project, NULL, NULL, NULL, 0, &digital));
+  must(rustscape_project_release(project));
+  must(rustscape_project_open(in(directory, "lag.scape"), &project));
+  must(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  must(rustscape_links_new(&links));
+  connect(links, "net", "relay.on", "levels", "u", 0.0, 1.0);
+  connect(links, "threshold", "v", "net", "relay.high", 0.4, 0.6);
+  connect(links, "net", "relay.on", "pin", "on", 0.0, 0.0);
+  must(rustscape_model_couple(model, digital, links, NULL, &mixed));
+  must(rustscape_links_release(links));
+  must(rustscape_model_release(model));
+  must(rustscape_digital_model_release(digital));
+  must(rustscape_project_release(project));
+  return mixed;
+}
+
+/* Section `coupled`. */
+static void relay(const char *directory) {
+  rustscape_mixed_model *model = couple(directory);
+  rustscape_mixed *run = NULL;
+  rustscape_options options;
+  double value = 0.0;
+  char bits[2];
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 3e-3;
+  options.rtol = 1e-8;
+  options.atol = 1e-10;
+  must(rustscape_mixed_model_simulate(model, &options, &run));
+  fprintf(record, "section coupled\n");
+  exchange(run, NULL, 2000000000u);
+  must(rustscape_mixed_value(run, "v", NULL, &value));
+  write_value("v", value);
+  must(rustscape_mixed_digital_value(run, "relay.switched", &value));
+  write_value("switched", value);
+  must(rustscape_mixed_set_digital_bits(run, "relay.on", "0"));
+  must(rustscape_mixed_advance_by(run, 1e-4, NULL));
+  must(rustscape_mixed_value(run, "v", NULL, &value));
+  write_value("v.later", value);
+  must(rustscape_mixed_digital_bits(run, "relay.on", bits, sizeof bits, NULL));
+  fprintf(record, "text on %s\n", bits);
+  must(rustscape_mixed_release(run));
+  must(rustscape_mixed_model_release(model));
+}
+
+/* Writes the columns of a table as those of an analysis. Releases it. */
+static void write_table(const char *analysis, rustscape_table *table) {
+  char title[64];
+  const char *name = NULL, *unit = NULL;
+  const double *values = NULL;
+  size_t columns = 0, rows = 0, index;
+  must(rustscape_table_size(table, &columns, NULL));
+  for (index = 0; index < columns; ++index) {
+    must(rustscape_table_head(table, index, &name, &unit));
+    must(rustscape_table_column(table, name, &values, &rows));
+    snprintf(title, sizeof title, "%s.%s", analysis, name);
+    write_column(title, values, rows);
+  }
+  must(rustscape_table_release(table));
+}
+
+/* Section `netlist`. */
+static void filter(const char *directory) {
+  static const char *const names[] = {"out.v"};
+  static const char *const parameter = "c", *const capacitance = "2u";
+  rustscape_netlist *netlist = NULL;
+  rustscape_names *analyses = NULL;
+  rustscape_netlist_options reading;
+  rustscape_options options;
+  size_t count = 0, index;
+  must(rustscape_netlist_options_init(&reading, sizeof reading));
+  reading.dialect = "ltspice";
+  reading.parameter_names = &parameter;
+  reading.parameter_values = &capacitance;
+  reading.parameter_count = 1;
+  must(rustscape_netlist_open(in(directory, "filter.cir"), &reading, &netlist));
+  must(rustscape_options_init(&options, sizeof options));
+  options.record = names;
+  options.record_count = 1;
+  must(rustscape_netlist_analyses(netlist, &analyses));
+  must(rustscape_names_count(analyses, &count));
+  fprintf(record, "section netlist\n");
+  for (index = 0; index < count; ++index) {
+    const char *name = NULL;
+    must(rustscape_names_get(analyses, index, &name));
+    fprintf(record, "text analysis %s\n", name);
+    if (strcmp(name, "tran") == 0) {
+      rustscape_simulation *run = NULL;
+      rustscape_results *results = NULL;
+      const double *values = NULL;
+      size_t rows = 0;
+      must(rustscape_netlist_simulate(netlist, index, &options, &run));
+      must(rustscape_simulation_run(run, NULL));
+      must(rustscape_simulation_results(run, &results));
+      must(rustscape_results_times(results, &values, &rows));
+      write_column("tran.time", values, rows);
+      must(rustscape_results_column(results, "out.v", &values, &rows));
+      write_column("tran.out.v", values, rows);
+      must(rustscape_results_release(results));
+      must(rustscape_simulation_release(run));
+    } else {
+      rustscape_table *table = NULL;
+      must(rustscape_netlist_run(netlist, index, &options, &table));
+      write_table(name, table);
+    }
+  }
+  must(rustscape_names_release(analyses));
+  must(rustscape_netlist_release(netlist));
+}
+
+/* Sections `robot` and `simulator-value`. */
+static void parts(const char *directory) {
+  static const char *const names[] = {"robot.hinge.q"};
+  rustscape_project *project = NULL;
+  rustscape_compiled *compiled;
+  rustscape_simulation *run = NULL;
+  rustscape_options options;
+  double value = 0.0;
+  must(rustscape_project_open(in(directory, "swing.scape"), &project));
+  must(rustscape_project_add_robot(project, in(directory, "arm.urdf")));
+  compiled = compile(project);
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 2.0;
+  options.record = names;
+  options.record_count = 1;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_simulation_run(run, NULL));
+  fprintf(record, "section robot\n");
+  write_results(run, names, 1);
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_project_release(project));
+
+  must(rustscape_project_open(in(directory, "probe.scape"), &project));
+  must(rustscape_project_add_verilog(project, in(directory, "leak.va")));
+  must(rustscape_project_set_simulator_value(project, "gmin", 0.001));
+  compiled = compile(project);
+  must(rustscape_compiled_simulate(compiled, NULL, &run));
+  must(rustscape_simulation_start(run));
+  must(rustscape_simulation_value(run, "source.i", NULL, &value));
+  fprintf(record, "section simulator-value\n");
+  write_value("source.i", value);
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_project_release(project));
+}
+
 static rustscape_compiled *load(const char *file) {
   const char *changed = "C", *value = "8 kJ/K", *adjustable = "G";
   rustscape_project *project = NULL;
@@ -707,6 +990,10 @@ int main(int count, char **arguments) {
   sail(arguments[1]);
   bench(arguments[1]);
   counter(arguments[1]);
+  charge(arguments[1]);
+  relay(arguments[1]);
+  filter(arguments[1]);
+  parts(arguments[1]);
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;
 }

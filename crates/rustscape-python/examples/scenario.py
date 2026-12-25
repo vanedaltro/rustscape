@@ -15,9 +15,13 @@ from rustscape import (
     CompiledModel,
     Design,
     Distribution,
+    Edge,
+    End,
     Error,
     Measurement,
     ModelMessage,
+    Netlist,
+    NetlistTable,
     Project,
     Simulation,
     Unknown,
@@ -63,6 +67,11 @@ class Record:
         for own in messages:
             self.value("message.time", own.time)
             self.text("message", f"{own.level} {own.text}".rstrip("\n"))
+
+
+    def edges(self, edges: list[Edge]) -> None:
+        for own in edges:
+            self.text("edge", f"{own.pin} {own.time} {int(own.level)}")
 
 
 def draw(time: float) -> float:
@@ -302,6 +311,89 @@ def counter(record: Record, directory: Path) -> None:
     record.text("level", run.bits("counter.level"))
 
 
+def charge(record: Record, directory: Path) -> None:
+    links = [
+        (End.pin("go"), End.net("charge.go")),
+        (End.threshold("out.V", 2.5), End.pin("half")),
+    ]
+    model = Project(directory / "charge.vams").mixed(overrides={"r1.r": "1900"}, links=links)
+    record.section("mixed")
+    for own in model.converters:
+        record.text("converter", f"{own.path} {own.module} {own.above}")
+    record.text("pins", " ".join(model.pins))
+    run = model.simulate(stop=8e-3, rtol=1e-8, atol=1e-10, record=["out.V"])
+    run.record_digital(["charge.*"])
+    seen = run.exchange([Edge(1_000_000_000, 0, True)], 2_000_000_000)
+    record.messages(run.take_messages())
+    snapshot = run.snapshot()
+    seen += run.exchange([], 6_000_000_000)
+    record.edges(seen)
+    record.value("out.V", run.value("out.V"))
+    record.value("changes", run.digital_value("charge.changes"))
+    run.restore(snapshot)
+    record.edges(run.exchange([Edge(2_500_000_000, 0, False)], 5_000_000_000))
+    progress = run.run()
+    record.ended(progress, run.time)
+    record.messages(run.take_messages())
+    record.column("time", run.results.times)
+    record.column("out.V", run.results["out.V"])
+    trace = run.trace("charge.go")
+    record.column("go.time", trace.times)
+    record.text("go", " ".join(trace.bits))
+    record.text("level", int(run.level(1)))
+
+
+def relay(record: Record, directory: Path) -> None:
+    digital = Project(directory / "relay.v").digital()
+    links = [
+        (End.net("relay.on"), End.levels("u", 0, 1)),
+        (End.threshold("v", 0.6, 0.4), End.net("relay.high")),
+        (End.net("relay.on"), End.pin("on")),
+    ]
+    model = Project(directory / "lag.scape").model().coupled(digital, links)
+    run = model.simulate(stop=3e-3, rtol=1e-8, atol=1e-10)
+    record.section("coupled")
+    record.edges(run.exchange([], 2_000_000_000))
+    record.value("v", run.value("v"))
+    record.value("switched", run.digital_value("relay.switched"))
+    run.set_digital_bits("relay.on", "0")
+    run.advance_by(1e-4)
+    record.value("v.later", run.value("v"))
+    record.text("on", run.digital_bits("relay.on"))
+
+
+def circuit(record: Record, directory: Path) -> None:
+    netlist = Netlist(directory / "filter.cir", dialect="ltspice", parameters={"c": "2u"})
+    record.section("netlist")
+    for index, name in enumerate(netlist.analyses):
+        record.text("analysis", name)
+        found = netlist.run(index, record=["out.v"])
+        if isinstance(found, NetlistTable):
+            for column in found.names:
+                record.column(f"{name}.{column}", found[column])
+        else:
+            record.column(f"{name}.time", found.times)
+            record.column(f"{name}.out.v", found["out.v"])
+
+
+def parts(record: Record, directory: Path) -> None:
+    project = Project(directory / "swing.scape")
+    project.add_robot(directory / "arm.urdf")
+    run = project.model().compile().simulate(stop=2, record=["robot.hinge.q"])
+    run.run()
+    record.section("robot")
+    record.column("time", run.results.times)
+    record.column("robot.hinge.q", run.results["robot.hinge.q"])
+
+    project = Project(directory / "probe.scape")
+    project.add_verilog(directory / "leak.va")
+    project.set_simulator_value("gmin", 0.001)
+    run = project.model().compile().simulate()
+    run.start()
+    record.section("simulator-value")
+    record.value("source.i", run.value("source.i"))
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -317,6 +409,10 @@ def compute(directory: Path) -> str:
     sail(record, directory)
     bench(record, directory)
     counter(record, directory)
+    charge(record, directory)
+    relay(record, directory)
+    circuit(record, directory)
+    parts(record, directory)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 

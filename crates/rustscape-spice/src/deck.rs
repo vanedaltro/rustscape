@@ -336,7 +336,7 @@ pub(crate) fn read(
 }
 
 impl Scope {
-    fn new(name: &str, origin: Origin, parent: Option<usize>) -> Self {
+    pub fn new(name: &str, origin: Origin, parent: Option<usize>) -> Self {
         Self {
             name: name.to_owned(),
             origin,

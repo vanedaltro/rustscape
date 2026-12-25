@@ -44,6 +44,25 @@ async function run() {
   await window.edit((edit) => edit.delete(new vscode.Range(place, place.translate(0, 4))));
   await until("the message to go", () => vscode.languages.getDiagnostics(load).length === 0);
 
+  // Programs in Verilog-AMS have messages as well.
+  const compare = vscode.Uri.joinPath(folder, "compare.vams");
+  const program = await vscode.workspace.openTextDocument(compare);
+  assert.equal(program.languageId, "verilog-a");
+  const other = await vscode.window.showTextDocument(program);
+  const word = find(program, "level, 1");
+  await other.edit((edit) => edit.insert(word, "x"));
+  const [unknown] = await until("a message about the program", () => {
+    const list = vscode.languages.getDiagnostics(compare);
+    return list.length > 0 && list;
+  });
+  assert.equal(unknown.code, "unknown-name");
+  await other.edit((edit) => edit.delete(new vscode.Range(word, word.translate(0, 1))));
+  await until("that message to go", () => vscode.languages.getDiagnostics(compare).length === 0);
+
+  // The folder names a library of native code in its settings, without effect.
+  const settings = vscode.workspace.getConfiguration("rustscape");
+  assert.deepEqual(settings.get("osdiLibraries"), []);
+
   const ask = (command, ...rest) => vscode.commands.executeCommand(command, ...rest);
   const name = find(document, "rating;");
   const hovers = await ask("vscode.executeHoverProvider", load, name);

@@ -9,7 +9,7 @@ use super::{AREA, Device, Parameter, Range, any, optional, positive, size};
 use crate::deck::{Element, Parsed};
 use crate::elements::{Plan, Reader};
 
-const PARAMETERS: [Parameter; 31] = [
+pub(super) const PARAMETERS: [Parameter; 31] = [
     positive(&["is", "js"], "A", 1e-14),
     size(&["jsw"], "A", 0.0),
     positive(&["n"], "1", 1.0),
@@ -44,7 +44,7 @@ const PARAMETERS: [Parameter; 31] = [
     size(&["kf"], "1", 0.0),
 ];
 
-const NOISE: [Parameter; 1] = [any(&["af"], "1", 1.0)];
+pub(super) const NOISE: [Parameter; 1] = [any(&["af"], "1", 1.0)];
 
 impl Reader<'_, '_> {
     /// `D1 anode cathode model [area] [options]`.

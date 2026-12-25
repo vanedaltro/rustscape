@@ -116,6 +116,26 @@ fn wrong_edges_and_links_are_errors() {
     }
 }
 
+/// Femtoseconds of the digital part cannot count so far, so nothing happens.
+#[test]
+fn edges_of_an_exchange_that_fails_do_not_wait() {
+    let directory = Directory::new();
+    let text = "`timescale 1fs/1fs\nmodule wires(input a, output b); assign b = a; endmodule";
+    let digital = Project::open(directory.write("wires.v", text)).unwrap();
+    let digital = digital.digital(None, &[]).unwrap();
+    let model = Project::from_text("lag.scape", LAG).model(None, &[]).unwrap();
+    let links = [
+        Link::new(End::pin("in"), End::net("wires.a")),
+        Link::new(End::net("wires.b"), End::pin("out")),
+    ];
+    let model = model.coupled(Some(&digital), &links, &CompileOptions::default()).unwrap();
+    let mut run = model.simulate(&Options::until(1.0)).unwrap();
+    let error = run.exchange(&[edge(1000, 0, true)], u64::MAX).unwrap_err();
+    assert_eq!(error.code(), "too-large");
+    assert_eq!(run.exchange(&[], 2000).unwrap(), []);
+    assert_eq!(run.level(0), Some(false));
+}
+
 #[test]
 fn pins_reach_digital_nets_too() {
     let directory = Directory::new();

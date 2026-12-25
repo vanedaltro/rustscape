@@ -11,6 +11,22 @@ use crate::functions::Owned;
 use crate::running::computed;
 use crate::simulation::Simulation;
 
+/// The options of a run that need more than a copy.
+pub struct Choices<'a> {
+    pub method: &'a str,
+    pub record: Option<Vec<String>>,
+}
+
+impl Choices<'_> {
+    /// The usual options with these.
+    pub fn read(self, py: Python<'_>) -> PyResult<Options> {
+        let mut options = Options::default();
+        options.method = method(self.method).map_err(|error| raise(py, &error))?;
+        options.record = self.record.unwrap_or(options.record);
+        Ok(options)
+    }
+}
+
 /// A model prepared for running. It never changes, and any number of threads
 /// can use it at once.
 #[pyclass(module = "rustscape", frozen)]
@@ -112,22 +128,18 @@ impl CompiledModel {
         energy: bool,
         memory_limit: Option<usize>,
     ) -> PyResult<Simulation> {
-        let method = self::method(method).map_err(|error| raise(py, &error))?;
-        let record = record.unwrap_or_else(|| Options::default().record);
         let options = Options {
             stop,
             rtol,
             atol,
-            method,
             max_step,
-            record,
             without,
             interval,
             events,
             conserve_impulses,
             energy,
             memory_limit,
-            ..Options::default()
+            ..Choices { method, record }.read(py)?
         };
         let run = computed(py, || self.0.simulate(&options))?;
         Ok(Simulation::new(run.map_err(|error| raise(py, &error))?, Owned::default()))

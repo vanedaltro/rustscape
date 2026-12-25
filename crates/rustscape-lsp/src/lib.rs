@@ -14,6 +14,7 @@ mod format;
 mod hover;
 mod jobs;
 mod names;
+mod parts;
 mod project;
 mod rename;
 mod report;

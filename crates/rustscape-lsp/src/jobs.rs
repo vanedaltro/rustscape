@@ -129,8 +129,10 @@ fn whole(build: &dyn Fn() -> Result<rustscape::Model, Vec<Diagnostic>>) -> Vec<D
     if model.variables.len() > MOST_UNKNOWNS {
         return Vec::new();
     }
+    // Units and compiled models would run code, which only a simulation may do.
+    let is_closed = !model.hosts.is_empty();
     let compiled = Model::from(model).compile(&CompileOptions::default());
-    match compiled.and_then(|compiled| compiled.check()) {
+    match compiled.and_then(|own| if is_closed { Ok(Vec::new()) } else { own.check() }) {
         Ok(warnings) => warnings,
         Err(error) => error.messages().to_vec(),
     }

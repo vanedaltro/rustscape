@@ -152,3 +152,12 @@ fn changed_programs_reach_the_meaning() {
     }
     assert!(reached >= 40, "only {reached} of 200 programs reach the meaning");
 }
+
+/// Such a file would otherwise take all memory.
+#[cfg(unix)]
+#[test]
+fn a_file_without_end_is_an_error() {
+    let messages = rustscape_vams::Project::new().file("/dev/zero").parse().syntax_messages();
+    assert_eq!(messages[0].code.as_deref(), Some("unreadable-file"));
+    assert!(messages[0].message.contains("256 MiB"), "{}", messages[0].message);
+}

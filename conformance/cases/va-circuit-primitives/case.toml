@@ -1,13 +1,22 @@
-description = "Parts of circuit simulators without a module"
+description = "Primitives of circuit simulators at electrical nets and at a shaft"
 features = ["vams-data-types-natures-disciplines", "vams-analog-subset"]
 component = "top"
 verilog = ["top.va"]
 clauses = ["3.9", "E"]
-[[messages]]
-severity = "error"
-code = "not-available"
-place = "top.va:5"
+
+[stimulus]
+stop_time = 5e-3
+
+[solver]
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-12
+
+[tolerance]
+absolute = 1e-6
+relative = 1e-5
 
 [reference]
-kind = "error"
-origin = { method = "documented", rule = "docs/language/verilog-a.md: they come in a later release" }
+kind = "closed-form"
+samples = 38
+signals = { "b.V" = "2 * (1 - exp(-max(t - 1e-3, 0)/1e-3))", "w.Omega" = "0.5 * 6 * (1 - exp(-t/2e-3))" }
+origin = { method = "closed-form", derivation = "Two first-order linear equations, solved by hand: a voltage of 2 V that begins after 1 ms at 1 kOhm and 1 uF, and a torque of 6 N*m at a damper of 0.5 rad/s per N*m and an inertia of 4 g*m^2" }

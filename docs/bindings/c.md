@@ -385,6 +385,72 @@ int main(void) {
 4 or 0100
 ```
 
+## Digital and analog parts
+
+`rustscape_project_mixed` builds a program in Verilog-AMS, and `rustscape_model_couple` joins a model with a digital design or with pins of your program. A run of both has the functions from `rustscape_mixed_start` to `rustscape_mixed_restore`. Pins change at exact times, in picoseconds. This [program](../../bindings/scenario/charge.vams) charges a capacitor from 0 V to 5 V within 1 ms, and a pin tells when it has 2.5 V:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <rustscape.h>
+
+static void must(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
+    exit(1);
+  }
+}
+
+static void add(rustscape_links *links, rustscape_end from, rustscape_end to) {
+  must(rustscape_links_add(links, &from, &to));
+}
+
+int main(void) {
+  const rustscape_end go = {.size = sizeof go, .kind = "pin", .name = "go"};
+  const rustscape_end net = {.size = sizeof net, .kind = "net", .name = "charge.go"};
+  const rustscape_end half = {.size = sizeof half, .kind = "pin", .name = "half"};
+  const rustscape_end above = {
+      .size = sizeof above, .kind = "threshold", .name = "out.V", .low = 2.5, .high = 2.5};
+  const rustscape_edge rise = {.time = 1000000000, .pin = 0, .level = 1};
+  rustscape_project *project = NULL;
+  rustscape_links *links = NULL;
+  rustscape_mixed_model *model = NULL;
+  rustscape_mixed *run = NULL;
+  rustscape_edges *edges = NULL;
+  rustscape_edge edge;
+  rustscape_options options;
+  must(rustscape_links_new(&links));
+  add(links, go, net);
+  add(links, above, half);
+  must(rustscape_project_open("../bindings/scenario/charge.vams", &project));
+  must(rustscape_project_mixed(project, NULL, NULL, NULL, 0, NULL, links, NULL, &model));
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 5e-3;
+  options.rtol = 1e-8;
+  must(rustscape_mixed_model_simulate(model, &options, &run));
+  must(rustscape_mixed_exchange(run, &rise, 1, 5000000000, &edges));
+  must(rustscape_edges_get(edges, 0, &edge));
+  printf("pin %zu has %d at %.3f ms\n", edge.pin, (int)edge.level, 1e-9 * (double)edge.time);
+  must(rustscape_edges_release(edges));
+  must(rustscape_mixed_release(run));
+  must(rustscape_mixed_model_release(model));
+  must(rustscape_links_release(links));
+  must(rustscape_project_release(project));
+  return 0;
+}
+```
+
+```text
+pin 1 has 1 at 1.693 ms
+```
+
+## Netlists, robots and simulation units
+
+`rustscape_netlist_open` reads a [SPICE netlist](../spice.md), which says itself what to compute. `rustscape_netlist_run` makes a `rustscape_table` for an operating point, a sweep or a frequency response, and results for an analysis over time, which `rustscape_netlist_simulate` can also go through in steps.
+
+`rustscape_project_add_robot` adds a robot from a file, `rustscape_project_set_simulator_value` answers programs in Verilog-A, and `rustscape_project_set_dialect` says how to read netlists. `rustscape_project_add_unit` uses a simulation unit, in a process of its own if `isolate` is 1, and `rustscape_model_export_unit` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
+
 ## What the library notices, and what it cannot
 
 | Mistake | Effect |

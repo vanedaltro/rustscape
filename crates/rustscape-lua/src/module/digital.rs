@@ -1,15 +1,12 @@
 //! Designs in digital Verilog.
 
-use mlua::{Lua, Table};
-use rustscape::session::{
-    DigitalModel, DigitalOptions, DigitalSignal, DigitalSimulation, DigitalSnapshot,
-};
+use rustscape::session::{DigitalModel, DigitalOptions, DigitalSimulation, DigitalSnapshot};
 
 use super::arguments::{Arguments, Given};
 use super::failure::{Answer, messages};
 use super::object::{Class, Methods, Object, create};
 use super::simulation::{Canceller, ending};
-use super::tables::{list, numbers, record, written};
+use super::tables::{signals, trace, written};
 
 impl Class for DigitalModel {
     const NAME: &'static str = "digital model";
@@ -69,8 +66,7 @@ fn add_running(methods: &Methods<DigitalSimulation>) -> mlua::Result<()> {
 }
 
 fn add_values(methods: &Methods<DigitalSimulation>) -> mlua::Result<()> {
-    methods
-        .read("signals", 0, |lua, own, _| Ok(list(lua, own.signals(), |own| signal(lua, own))?))?;
+    methods.read("signals", 0, |lua, own, _| Ok(signals(lua, own.signals())?))?;
     methods.read(
         "value",
         1,
@@ -92,26 +88,9 @@ fn add_values(methods: &Methods<DigitalSimulation>) -> mlua::Result<()> {
 fn add_records(methods: &Methods<DigitalSimulation>) -> mlua::Result<()> {
     methods.change("take_messages", 0, |lua, own, _| Ok(written(lua, own.take_messages())?))?;
     methods.read("trace", 1, |lua, own, arguments| {
-        let own = own.trace(&arguments.next("name").text()?)?;
-        Ok(record!(lua, {
-            times: numbers(lua, &own.times)?,
-            values: numbers(lua, &own.values)?,
-            bits: own.bits,
-        })?)
+        Ok(trace(lua, own.trace(&arguments.next("name").text()?)?)?)
     })?;
     methods.read("save", 1, |_, own, arguments| Ok(own.save(arguments.next("path").text()?)?))
-}
-
-fn signal(lua: &Lua, own: DigitalSignal) -> mlua::Result<Table> {
-    let pair = |own: (i64, i64)| lua.create_sequence_from([own.0, own.1]);
-    record!(lua, {
-        name: own.name,
-        kind: own.kind,
-        width: own.width,
-        is_signed: own.signed,
-        range: own.range.map(pair).transpose()?,
-        elements: own.elements.map(pair).transpose()?,
-    })
 }
 
 impl Class for DigitalSnapshot {

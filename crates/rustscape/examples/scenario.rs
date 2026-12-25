@@ -11,9 +11,10 @@ use std::path::Path;
 use rustscape::HostError;
 use rustscape::analysis::{Design, Distribution, FitOptions, Measurement, Unknown};
 use rustscape::session::{
-    Analysis, CompileOptions, CompiledModel, DigitalOptions, Error, HostFunction, InputFunction,
-    Matrix, ModelMessage, Options, Outcome, Project, SampleOutcome, Simulation, SweepOptions,
-    level, sample_failed,
+    Analysis, CompileOptions, CompiledModel, Computed, DigitalOptions, Edge, End, Error,
+    HostFunction, InputFunction, Link, Matrix, MixedOptions, ModelMessage, Netlist, NetlistOptions,
+    Options, Outcome, Project, SampleOutcome, Simulation, SweepOptions, Written, dialect, level,
+    sample_failed,
 };
 use rustscape::solver::{Progress, Trim};
 
@@ -66,6 +67,21 @@ impl Record {
             self.value("message.time", own.time);
             let text = own.text.trim_end_matches('\n');
             self.text("message", &format!("{} {text}", level(own.level)));
+        }
+    }
+
+    fn written(&mut self, messages: Vec<Written>) {
+        for own in messages {
+            self.value("message.time", own.time);
+            self.text("message", &format!("{} {}", level(own.level), own.text.trim_end()));
+        }
+    }
+
+    /// When pins changed, and to what.
+    fn edges(&mut self, edges: &[Edge]) {
+        for own in edges {
+            let level = i32::from(own.level);
+            self.text("edge", &format!("{} {} {level}", own.pin, own.time));
         }
     }
 
@@ -371,6 +387,130 @@ fn counter(record: &mut Record, directory: &Path) -> Outcome<()> {
     Ok(())
 }
 
+/// Section `mixed`.
+fn charge(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let options = MixedOptions {
+        links: vec![
+            Link::new(End::pin("go"), End::net("charge.go")),
+            Link::new(End::threshold("out.V", 2.5), End::pin("half")),
+        ],
+        ..MixedOptions::default()
+    };
+    let project = Project::open(directory.join("charge.vams"))?;
+    let model = project.mixed(None, &[("r1.r", "1900")], &options)?;
+    record.section("mixed");
+    for own in model.converters() {
+        record.text("converter", &format!("{} {} {}", own.path, own.module, own.above));
+    }
+    record.text("pins", &model.pins().join(" "));
+    let own = Options {
+        stop: 8e-3,
+        rtol: 1e-8,
+        atol: 1e-10,
+        record: vec!["out.V".into()],
+        ..Options::default()
+    };
+    let mut run = model.simulate(&own)?;
+    run.record_digital(&["charge.*".into()], &[])?;
+    let rise = Edge { time: 1_000_000_000, pin: 0, level: true };
+    let mut seen = run.exchange(&[rise], 2_000_000_000)?;
+    record.written(run.take_messages());
+    let snapshot = run.snapshot();
+    seen.extend(run.exchange(&[], 6_000_000_000)?);
+    record.edges(&seen);
+    record.value("out.V", run.analog().value("out.V", None)?);
+    record.value("changes", run.digital_value("charge.changes")?);
+    run.restore(&snapshot)?;
+    let fall = Edge { time: 2_500_000_000, pin: 0, level: false };
+    record.edges(&run.exchange(&[fall], 5_000_000_000)?);
+    let progress = run.run()?;
+    record.ended(progress, run.time());
+    record.written(run.take_messages());
+    let results = run.results();
+    record.column("time", results.times()?);
+    record.column("out.V", results.column("out.V")?);
+    let trace = run.trace("charge.go")?;
+    record.column("go.time", &trace.times);
+    record.text("go", &trace.bits.join(" "));
+    record.text("level", if run.level(1) == Some(true) { "1" } else { "0" });
+    Ok(())
+}
+
+/// Section `coupled`.
+fn relay(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let digital = Project::open(directory.join("relay.v"))?.digital(None, &[])?;
+    let model = Project::open(directory.join("lag.scape"))?.model(None, &[])?;
+    let links = [
+        Link::new(End::net("relay.on"), End::levels("u", 0.0, 1.0)),
+        Link::new(End::hysteresis("v", 0.6, 0.4), End::net("relay.high")),
+        Link::new(End::net("relay.on"), End::pin("on")),
+    ];
+    let model = model.coupled(Some(&digital), &links, &CompileOptions::default())?;
+    let own = Options { stop: 3e-3, rtol: 1e-8, atol: 1e-10, ..Options::default() };
+    let mut run = model.simulate(&own)?;
+    record.section("coupled");
+    record.edges(&run.exchange(&[], 2_000_000_000)?);
+    record.value("v", run.analog().value("v", None)?);
+    record.value("switched", run.digital_value("relay.switched")?);
+    run.set_digital_bits("relay.on", "0")?;
+    run.advance_by(1e-4)?;
+    record.value("v.later", run.analog().value("v", None)?);
+    record.text("on", &run.digital_bits("relay.on")?);
+    Ok(())
+}
+
+/// Section `netlist`.
+fn filter(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let options = NetlistOptions {
+        dialect: dialect("ltspice")?,
+        parameters: vec![("c".into(), "2u".into())],
+        ..NetlistOptions::default()
+    };
+    let netlist = Netlist::open(directory.join("filter.cir"), &options)?;
+    record.section("netlist");
+    for analysis in netlist.analyses() {
+        let name = analysis.name();
+        record.text("analysis", name);
+        let own = Options { record: vec!["out.v".into()], ..netlist.options(analysis) };
+        match netlist.run(analysis, &own)? {
+            Computed::Table(table) => {
+                for column in &table.columns {
+                    record.column(&format!("{name}.{}", column.name), &column.values);
+                }
+            }
+            Computed::Run(results) => {
+                record.column(&format!("{name}.time"), results.times()?);
+                record.column(&format!("{name}.out.v"), results.column("out.v")?);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Sections `robot` and `simulator-value`.
+fn parts(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let mut project = Project::open(directory.join("swing.scape"))?;
+    project.add_robot(directory.join("arm.urdf"))?;
+    let model = project.model(None, &[])?.compile(&CompileOptions::default())?;
+    let own = Options { stop: 2.0, record: vec!["robot.hinge.q".into()], ..Options::default() };
+    let mut run = model.simulate(&own)?;
+    run.run()?;
+    record.section("robot");
+    record.column("time", run.results().times()?);
+    record.column("robot.hinge.q", run.results().column("robot.hinge.q")?);
+
+    let mut project = Project::open(directory.join("probe.scape"))?;
+    project.add_verilog(directory.join("leak.va"))?;
+    project.set_simulator_value("gmin", 0.001);
+    let model = project.model(None, &[])?.compile(&CompileOptions::default())?;
+    let mut run = model.simulate(&Options::default())?;
+    run.start()?;
+    record.section("simulator-value");
+    record.value("source.i", run.value("source.i", None)?);
+    Ok(())
+}
+
 /// Computes everything and returns the text of the file.
 ///
 /// # Errors
@@ -393,6 +533,10 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     sail(&mut record, directory)?;
     bench(&mut record, directory)?;
     counter(&mut record, directory)?;
+    charge(&mut record, directory)?;
+    relay(&mut record, directory)?;
+    filter(&mut record, directory)?;
+    parts(&mut record, directory)?;
     record.line("end");
     Ok(record.0)
 }

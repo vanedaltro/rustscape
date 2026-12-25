@@ -39,11 +39,18 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | Project | `add_path`, `add_library`, `add_text` | Files, directories, and texts with the path they would have. A file can be a [simulation unit](fmi.md#import) or a library of [compiled compact models](osdi.md), whose code runs from then on. [Subcircuits of SPICE netlists](spice.md#subcircuits-in-scape) among them are parts for models |
 | | `add_verilog`, `add_discipline` | Files in Verilog-A whose modules the components use; the domain of a discipline of their own |
 | | `add_function(name, arguments, result)` | Declares a function that equations call, with the units of its arguments and its result |
+| | `add_robot(path)` | A [robot from a file](multibody.md#robots-from-files) in URDF as a component |
+| | `add_unit(path, name, options)` | A [simulation unit](fmi.md#import) with a name and [options](#simulation-units) of its own. Gives notes for the user |
+| | `set_simulator_value(name, value)` | What `$simparam` gives in Verilog-A, such as `gmin` |
+| | `set_dialect(name)` | For which program netlists among the files were written: `ngspice` (the default), `ltspice` or `pspice` |
 | | `is_digital`, `digital(module, overrides)` | See [digital Verilog](#digital-verilog) |
+| | `is_mixed`, `mixed(module, overrides, options)` | See [digital and analog parts](#digital-and-analog-parts) |
 | | `components`, `check` | Names that can be built; mistakes in all files |
 | | `model(component, overrides)` | Builds a component; without a name the only one |
 | Model | `name`, `warnings`, `parameters` | |
 | | `compile(options)` | |
+| | `coupled(digital, links, options)` | Joins the model with a digital design or with pins; see [digital and analog parts](#digital-and-analog-parts) |
+| | `export_unit(path, options)` | Writes a [simulation unit](#simulation-units). Gives notes for the user |
 | Compiled model | `inputs`, `parameters`, `variables`, `functions` | Names with the declared and the SI unit |
 | | `check` | Solves for the start, which finds missing equations |
 | | `simulate(options)` | |
@@ -64,7 +71,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 
 Advancing tells how it ended: `reached`, `cancelled`, or `paused` and `finished` if the model itself stopped it with `$stop` or `$finish`.
 
-Programs [with a digital and an analog part](language/mixed-signal.md), and models that run together with a digital one, are only for Rust and the command line so far. A path that ends in `.va` is a program in [Verilog-A](language/verilog-a.md) and a project of its own. Its modules are the components, libraries are directories for included files, overrides are written as in the language, and runs begin at the operating point. With `add_verilog`, components in Scape can contain modules, and modules components. A path that ends in `.v` is a design in [digital Verilog](#digital-verilog).
+A path that ends in `.va` is a program in [Verilog-A](language/verilog-a.md) and a project of its own. Its modules are the components, libraries are directories for included files, overrides are written as in the language, and runs begin at the operating point. With `add_verilog`, components in Scape can contain modules, and modules components. A path that ends in `.v` is a design in [digital Verilog](#digital-verilog), and one that ends in `.vams` a program [with a digital and an analog part](#digital-and-analog-parts).
 
 Results never change once they were given out. If the simulation goes on, it continues with a list of its own. The memory of a column is valid as long as the results that it came from.
 
@@ -87,6 +94,73 @@ A design in [digital Verilog](language/verilog.md) has no equations, so it has a
 | | `snapshot`, `restore`, `canceller`, `take_messages` | As for a simulation. If the options name what to record, this stays so with the snapshot of a run that recorded something else, and the records begin anew |
 | | `signals`, `trace(name)` | What there is to ask; every recorded change with its time. A named event has the value 1 each time it happens |
 | | `save(path)` | `.vcd` |
+
+### Digital and analog parts
+
+A program in Verilog-AMS has [a digital and an analog part](language/mixed-signal.md), and so has a model that is joined with a digital design. Both have one model and one run.
+
+| On | Operation | Meaning |
+|---|---|---|
+| Project | `mixed(module, overrides, options)` | Builds a program in Verilog-AMS. Options: `rules`, the name of the `connectrules`; `detailed`, the detailed way to find disciplines; `links`; and those for [compiling](#compiling) |
+| Model | `coupled(digital, links, options)` | Joins a model of components with a digital design. Without a design, the links lead to pins |
+| Mixed model | `analog`, `digital` | The compiled model and the digital model in it |
+| | `pins`, `converters`, `warnings` | The names of the pins; the converters that were inserted, with the names of their nets |
+| | `simulate(options)` | The options of a [run](#running), which concern the analog part |
+| Run | `start`, `advance_to`, `advance_by`, `run`, `finish`, `time`, `canceller`, `snapshot`, `restore`, `take_messages` | As for a simulation, for both parts |
+| | `set`, `set_ramp`, `set_input_function`, `set_function`, `value`, `results`, `energy`, `summary`, `warnings` | As for a simulation, for the analog part |
+| | `signals`, `digital_value`, `digital_bits`, `set_digital`, `set_digital_bits`, `undrive_digital` | As for a digital run, for the digital part. Where a pin drives a net too, `undrive_digital` gives it the level of the pin again |
+| | `record_digital(record, without)`, `trace(name)`, `save_digital(path)` | Records nets by patterns from now on, and gives what was recorded |
+| | `exchange(edges, time)` | Advances to a time in whole picoseconds while the program changes pins, and gives the changes of the others |
+| | `level(pin)` | The present level of a pin |
+
+A **link** goes from one end to another, which gets what the first one has:
+
+| End | Is |
+|---|---|
+| `pin(name)` | A pin of the program, which it drives or reads with `exchange`. Pins have the order in which the links name them |
+| `net(path)` | A net or variable of the digital part |
+| `levels(input, low, high)` | An input of the analog part that has one of two values |
+| `threshold(variable, rising, falling)` | A variable of the analog part as a level: one above `rising`, zero below `falling`. Without `falling`, both are the same |
+| `number(name)` | An input that gets the number in a digital vector, or a variable that the digital part reads |
+
+An **edge** has a time in picoseconds since the beginning of the run, the position of a pin and its new level. Positions count from 0, in Lua from 1.
+
+### Netlists
+
+A [SPICE netlist](spice.md) says itself what to compute, so it is not a project.
+
+| On | Operation | Meaning |
+|---|---|---|
+| | `Netlist(path, options)`, `from_text(name, text, options)` | Reads a netlist. Options: `dialect`, `libraries` (directories for included files) and `parameters` (other values for those of the circuit) |
+| Netlist | `title`, `warnings`, `analyses` | `analyses` has `op`, `dc`, `ac` or `tran` for each analysis. The others take the position in this list, which counts from 0, in Lua from 1 |
+| | `run(analysis, options)` | Gives a table for `op`, `dc` and `ac`, and results for `tran` |
+| | `simulate(analysis, options)` | A simulation for an analysis `tran`, to go through it in steps |
+| | `model(analysis)` | The circuit as a model |
+| Table | names of the columns, `column(name)`, `warnings`, `save(path)` | Columns of the same length. `save` writes `.csv` |
+
+The options are those of a [run](#running). The netlist decides about those that are not given, and always about the length.
+
+### Simulation units
+
+`add_unit` and `export_unit` do what `--unit` and `rustscape export` do on the [command line](fmi.md).
+
+| Option of `add_unit` | Default | Meaning |
+|---|---|---|
+| `kind` | `auto` | `me` for Model Exchange, `cs` for Co-Simulation. `auto` is Model Exchange if the unit has it |
+| `step` | of the unit | Seconds between two communication points of Co-Simulation |
+| `tolerance` | of the unit | Relative tolerance for a solver in the unit |
+| `outputs` | none | Other variables of the unit that shall be outputs too |
+| `isolate` | false | Runs the unit in [a process of its own](fmi.md#a-process-of-its-own) |
+| `host` | beside the program, or in the search path | The program `rustscape` that hosts the isolated unit |
+| `time_limit` | 60 | Seconds that an isolated unit may take for one answer |
+
+| Option of `export_unit` | Default | Meaning |
+|---|---|---|
+| `kinds` | `auto` | `cs`, `me` or `both`. `auto` is all that the model allows |
+| `name` | from the model | The name of the libraries in the unit |
+| `outputs` | none | Variables that are outputs, besides the declared ones |
+| `runtimes` | the one beside the program | Libraries for the [platforms](fmi.md#on-which-platforms-a-unit-runs) on which the unit shall run |
+| those for compiling, and `stop`, `rtol`, `atol`, `method`, `max_step` | as below | What is tunable, and the usual length and solver of a run |
 
 ## Options
 

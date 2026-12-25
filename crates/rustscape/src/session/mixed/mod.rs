@@ -5,6 +5,7 @@
 //! model, such as one in Scape, with a design in digital Verilog and with pins
 //! that a program in Rust drives and reads.
 
+mod digital_part;
 mod links;
 mod run;
 

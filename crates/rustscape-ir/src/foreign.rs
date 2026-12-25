@@ -104,6 +104,9 @@ pub struct Order {
     /// Whether it is the whole model and no part of another component, so that
     /// nothing will be connected to it.
     pub whole: bool,
+    /// The names of the ports that nothing is connected to, as far as the one
+    /// who orders knows them.
+    pub open: Vec<String>,
 }
 
 /// A component that was made for an [`Order`].

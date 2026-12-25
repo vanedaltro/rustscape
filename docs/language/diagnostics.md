@@ -27,6 +27,7 @@ The parser finds these in the text of a file.
 | `missing-end` | A block has no `end` |
 | `missing-expression` | A value is missing |
 | `not-an-equation` | A statement in `equations` is not an equation |
+| `reserved-name` | A part from another file, such as a robot, has a name that belongs to the language |
 | `scape-only` | A native addition in a compatible file |
 | `stray-end` | An `end` closes nothing |
 | `too-deep` | A limit is exceeded |
@@ -306,6 +307,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `duplicate-value` | A parameter or port is given twice, or `case` has two `default`s |
 | `endless-loop` | A loop has too many passes |
 | `floating-node` | Nothing decides the potential of a net, so it is zero; a warning |
+| `hidden-part` | A module, a primitive or another netlist hides a part of a netlist with the same name; a warning |
 | `incompatible-disciplines` | Nets of different disciplines are connected |
 | `index-range` | An index is missing, not possible here or outside the range |
 | `invalid-character` | A character has no meaning in the language |

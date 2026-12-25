@@ -1,6 +1,6 @@
 //! What programs understand differently.
 
-use rustscape::session::{Computed, Netlist};
+use rustscape::session::{self, Computed, Kinds, Netlist, UnitKind};
 use rustscape::spice::{Dialect, Options};
 
 use super::{at, close, corpus, single};
@@ -101,4 +101,34 @@ fn a_switch_with_two_levels_changes_gradually() {
     let x: f64 = 0.25;
     let logarithm = 3.0 + (1.0 - 5.0) * (1.5 * x - 2.0 * x.powi(3));
     close(circuit(2.5) / 10f64.powf(logarithm), 1.0, 1e-6);
+}
+
+#[test]
+fn names_of_dialects_and_kinds_of_units() {
+    let names = [("ngspice", Dialect::Ngspice), ("ltspice", Dialect::Ltspice)];
+    for (name, expected) in names.into_iter().chain([("pspice", Dialect::Pspice)]) {
+        assert_eq!(session::dialect(name).unwrap(), expected);
+    }
+    let error = session::dialect("spice9").unwrap_err();
+    assert!(error.to_string().contains("there is no dialect `spice9`"), "{error}");
+    assert_eq!(session::unit_kind("auto").unwrap(), None);
+    assert_eq!(session::unit_kind("me").unwrap(), Some(UnitKind::ModelExchange));
+    assert_eq!(session::unit_kind("cs").unwrap(), Some(UnitKind::CoSimulation));
+    assert!(session::unit_kind("both").is_err());
+    assert_eq!(session::export_kinds("both").unwrap(), Kinds::Both);
+    assert!(session::export_kinds("all").is_err());
+}
+
+#[test]
+fn completed_options_keep_what_is_given() {
+    let text = "t\nv1 a 0 1\nr1 a 0 1\n.options reltol=1e-5\n.tran 1m 100m\n";
+    let netlist = Netlist::from_text("t.cir", text, &Options::default()).unwrap();
+    let analysis = &netlist.analyses()[0];
+    // A fiftieth of the time is 2 ms, so the step counts.
+    let usual = session::Options::default;
+    let all = netlist.completed(analysis, usual());
+    assert_eq!((all.stop, all.rtol, all.max_step), (0.1, 1e-5, Some(1e-3)));
+    let given = session::Options { rtol: 1e-7, max_step: Some(5e-3), ..usual() };
+    let own = netlist.completed(analysis, session::Options { stop: 7.0, ..given });
+    assert_eq!((own.stop, own.rtol, own.max_step), (0.1, 1e-7, Some(5e-3)));
 }

@@ -32,7 +32,9 @@ mod foreign;
 mod linear;
 mod list;
 mod message;
+mod mixed;
 mod model;
+mod netlist;
 mod noise;
 mod object;
 mod options;
@@ -45,6 +47,7 @@ mod sensitivity;
 mod simulation;
 mod status;
 mod sweep;
+mod unit;
 mod version;
 
 #[cfg(test)]

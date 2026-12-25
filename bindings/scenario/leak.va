@@ -1,0 +1,8 @@
+`include "disciplines.vams"
+
+// A conductance that the simulator chooses.
+module leak(a, b);
+  inout a, b;
+  electrical a, b;
+  analog I(a, b) <+ $simparam("gmin", 1e-9) * V(a, b);
+endmodule

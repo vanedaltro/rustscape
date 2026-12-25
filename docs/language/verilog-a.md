@@ -150,7 +150,7 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | 3.6.5 | Implicit nets | supported | 1 |  |
 | 3.7 | Nets with real values | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 3.8 | Default discipline | supported | 1 |  |
-| 3.9 | Disciplines of primitives | later | 1 | Release 0.6 |
+| 3.9 | Disciplines of primitives | supported | 1 |  |
 | 3.10 | Precedence of disciplines | supported | 1 |  |
 | 3.11.1 | Compatible disciplines and natures | supported | 2 |  |
 | 3.12 | Branches | supported | 1 |  |
@@ -323,7 +323,7 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | D.1 | `disciplines.vams` | supported | 1 |  |
 | D.2 | `constants.vams` | supported | 1 |  |
 | D.3 | `driver_access.vams` | supported | 1 |  |
-| E | Parts of circuit simulators | later | 1 | Release 0.6 |
+| E | Parts of circuit simulators | partly | 2 | No `mesfet`; see [netlists](../spice.md#parts-in-verilog) |
 | F | Resolution of disciplines with digital nets | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | G | Changes of the manual |  |  | For information |
 <!-- coverage: end -->
@@ -335,7 +335,7 @@ Nothing is left out silently. These give an error:
 | Construct | Code | |
 |---|---|---|
 | `reg`, `always`, gates, tasks, `wait`, `connectrules` and the rest of the digital part | `needs-mixed-signal` | Only in files that end in [`.vams`](mixed-signal.md) |
-| Circuit primitives such as `vsine` without a module of that name | `not-available` | Release 0.6 |
+| `ccvs`, `cccs` and `mesfet` without a module of that name | `not-available` | The manual has no way to name the controlling element; put it into a [netlist](../spice.md#parts-in-verilog) |
 | Random numbers in parameters and paramsets | `not-available` | Later in 0.4 |
 | Contributions to branches of other instances | `invalid-target` | Missing so far |
 | Functions of other instances | `unknown-function` | Missing so far |
@@ -390,7 +390,7 @@ This says something about these parameters and circuits, all at 27 degrees Celsi
 - `**` groups from the left like all other operators with two operands: `2 ** 3 ** 2` is 64.
 - A whole number must fit into 32 bits. Write `3e9` or `3000000000.0` for a larger one.
 - `&&` and `||` leave out their second operand if the first one decides, unless it contains an operator with a memory.
-- A parameter may have a default such as `$simparam("minr", 1e-3)`. It takes the value that the caller gives the simulator parameter with `Project::simulator_value`, or else the second argument.
+- A parameter may have a default such as `$simparam("minr", 1e-3)`. It takes the value that the caller gives the simulator parameter with `Project::set_simulator_value`, or else the second argument.
 - A text may go on in the next line after a backslash, as published models do. The language does not allow it, so there is a warning.
 - The flow of an instance is multiplied by `$mfactor` by itself. A model that also does so gets a warning.
 
@@ -398,6 +398,7 @@ This says something about these parameters and circuits, all at 27 degrees Celsi
 
 | Limit | |
 |---|---|
+| Size of a file | 256 MiB |
 | Included files within each other | 64 |
 | Macros within each other | 200 |
 | Blocks and brackets within each other | 200 |

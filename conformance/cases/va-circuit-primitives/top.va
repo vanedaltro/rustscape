@@ -1,6 +1,16 @@
 `include "disciplines.vams"
-`include "constants.vams"
+module drive(s);
+    inout s; rotational_omega s;
+    analog Tau(s) <+ -6;
+endmodule
 module top;
-    electrical a, gnd; ground gnd;
-    vsine #(.dc(1)) s(a, gnd);
+    electrical a, b, gnd; rotational_omega ref; ground gnd, ref;
+    // By name and by order, with the parameters in the order of the manual.
+    vpulse #(.val1(2), .td(1m)) s(.n(gnd), .p(a));
+    resistor #(1k) r(a, b);
+    capacitor #(1u, 0) c(b, gnd);
+    // The disciplines come from the other instance at the net, or an attribute.
+    drive d(w);
+    resistor #(.r(0.5)) damper(w, ref);
+    (* port_discipline = "rotational_omega" *) capacitor #(.c(4m), .ic(0)) inertia(w, ref);
 endmodule

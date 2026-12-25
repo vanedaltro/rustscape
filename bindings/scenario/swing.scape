@@ -1,0 +1,14 @@
+component swing
+% Arm of a robot
+% A constant torque turns the arm in `arm.urdf`.
+
+  components
+    robot = arm(hinge_start = {0.25, 'rad'});
+    motor = foundation.mechanical.sources.constant_torque(t0 = {1, 'N*m'});
+    frame = foundation.mechanical.rotational.reference;
+  end
+  connections
+    connect(motor.R, robot.hinge);
+    connect(motor.C, frame.W);
+  end
+end

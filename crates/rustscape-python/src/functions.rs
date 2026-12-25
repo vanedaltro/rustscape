@@ -11,6 +11,7 @@ use pyo3::types::PyTuple;
 use rustscape::HostError;
 use rustscape::session::{HostFunction, InputFunction};
 
+use crate::error::{check_callable, refuse};
 use crate::running::end_with;
 
 /// A Python function. Only a [`Holder`] owns it, apart from calls that are
@@ -87,7 +88,7 @@ pub struct Input {
 }
 
 impl Input {
-    pub fn new(
+    fn new(
         py: Python<'_>,
         function: Py<PyAny>,
         rate: Option<Py<PyAny>>,
@@ -111,6 +112,22 @@ impl Input {
             parts.push(rate);
         }
         Ok(Self { function: input, parts })
+    }
+
+    /// An input from what a program gave.
+    pub fn checked(
+        py: Python<'_>,
+        function: Bound<'_, PyAny>,
+        rate: Option<Bound<'_, PyAny>>,
+        manner: Manner,
+    ) -> PyResult<Self> {
+        check_callable("function", &function)?;
+        rate.iter().try_for_each(|rate| check_callable("rate", rate))?;
+        if manner.continuous && manner.every.is_some() {
+            let text = "a continuous function has no time between samples, so `every` has no use";
+            return Err(refuse(py, "invalid-argument", text));
+        }
+        Self::new(py, function.unbind(), rate.map(Bound::unbind), manner)
     }
 }
 

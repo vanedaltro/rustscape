@@ -46,6 +46,7 @@ mod elements;
 mod evaluate;
 mod expression;
 mod number;
+mod parts;
 mod scope;
 mod semiconductors;
 mod text;
@@ -60,6 +61,7 @@ use rustscape_ir::{ComponentId, Diagnostic, DomainBuilder, DomainId, Library, Or
 use rustscape_ir::{Domain, Shape};
 
 pub use analysis::{Analysis, Settings, Spread, Sweep};
+pub use parts::{primitive, primitives};
 
 use deck::{Assignment, Deck, Parsed};
 use elements::Mode;
@@ -517,6 +519,13 @@ impl Netlist {
         };
         let scopes = &self.deck.scopes;
         scopes[0].inner.iter().map(interface).collect()
+    }
+
+    /// The temperature in degrees Celsius that parts have by default.
+    fn interface_temperature(&self) -> Option<f64> {
+        let effort = Effort::default();
+        let env = Env::new(&self.deck, 0, None, BTreeMap::new(), &effort);
+        env.lookup(TEMPERATURES[0], &self.deck.scopes[0].origin).ok()
     }
 
     /// Makes one subcircuit as a component, to use it among others. Its first

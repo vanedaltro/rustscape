@@ -139,3 +139,40 @@ Open `boiler.scape` as a project. Build its only component with the override
     bits as the text `count`. Set `counter.enable` to 0 and `counter.bus` to the bits
     `01xz`, advance by 0, and write the bits of `counter.bus` as the text `bus` and
     those of `counter.level` as the text `level`.
+22. **`mixed`** Open `charge.vams` and build its only module with the override `r1.r` =
+    `1900` and two links: from the pin `go` to the net `charge.go`, and from the
+    variable `out.V` above 2.5 to the pin `half`. For each converter write the text
+    `converter` with its path, module and the net above it, separated by spaces.
+    Write the names of the pins, separated by spaces, as the text `pins`. Make a run
+    with `stop` 8e-3, `rtol` 1e-8 and `atol` 1e-10, recording `out.V`, and record
+    `charge.*` of the digital part.
+    - Exchange up to 2,000,000,000 ps with a rise of the first pin at 1,000,000,000
+      ps. Take the messages and write them as in section 18. Take a snapshot.
+      Exchange up to 6,000,000,000 ps without changes. Write each change that both
+      calls gave as the text `edge` with the position of the pin from 0, the time in
+      picoseconds, and 1 or 0. Write the values `out.V` and `changes`, the number in
+      `charge.changes`.
+    - Restore the snapshot. Exchange up to 5,000,000,000 ps with a fall of the first
+      pin at 2,500,000,000 ps and write the changes. Run, and write `ended`, `time`
+      and the messages as in section 18. Write the columns `time` and `out.V`, the
+      recorded times of `charge.go` as the column `go.time` and its bits, separated by
+      spaces, as the text `go`. Write the level of the second pin as the text `level`,
+      1 or 0.
+23. **`coupled`** Join the model of `lag.scape` with the design of `relay.v` by three
+    links: from the net `relay.on` to the input `u` with the levels 0 and 1, from the
+    variable `v`, rising at 0.6 and falling at 0.4, to the net `relay.high`, and from
+    `relay.on` to the pin `on`. Make a run with `stop` 3e-3, `rtol` 1e-8 and `atol`
+    1e-10. Exchange up to 2,000,000,000 ps and write the changes as in section 22.
+    Write the values `v` and `switched`, the number in `relay.switched`. Set the bits
+    of `relay.on` to `0`, advance by 1e-4 s, and write `v` as the value `v.later` and
+    the bits of `relay.on` as the text `on`.
+24. **`netlist`** Open `filter.cir` as a netlist in the dialect `ltspice` with the
+    parameter `c` = `2u`. For each analysis write its name as the text `analysis`, and
+    compute it, recording `out.v`. Write each column of a table with the name of the
+    analysis, a point and its own name; for `tran`, write the columns `tran.time` and
+    `tran.out.v`.
+25. **`robot`** Open `swing.scape` and add the robot in `arm.urdf`. Run with `stop` 2,
+    recording `robot.hinge.q`, and write the columns `time` and `robot.hinge.q`.
+26. **`simulator-value`** Open `probe.scape`, add `leak.va` as Verilog-A, and set the
+    value `gmin` of the simulator to 0.001. Start a run with the default options and
+    write the value `source.i`.

@@ -228,6 +228,61 @@ int main() {
 4 or 0100
 ```
 
+## Digital and analog parts
+
+`Project::mixed` builds a program in Verilog-AMS, and `Model::coupled` joins a model with a digital design or with pins of your program. Pins change at exact times, in picoseconds. This [program](../../bindings/scenario/charge.vams) charges a capacitor from 0 V to 5 V within 1 ms, and a pin tells when it has 2.5 V:
+
+```cpp
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+int main() {
+  using rustscape::End;
+  rustscape::MixedOptions options;
+  options.links = {{End::pin("go"), End::net("charge.go")},
+                   {End::threshold("out.V", 2.5), End::pin("half")}};
+  const auto model = rustscape::Project::open("../bindings/scenario/charge.vams").mixed("", {}, options);
+  rustscape::Options precise;
+  precise.stop = 5e-3;
+  precise.rtol = 1e-8;
+  auto run = model.simulate(precise);
+  for (const auto &edge : run.exchange({{1000000000, 0, true}}, 5000000000)) {
+    std::printf("%s %d at %.3f ms\n", model.pins()[edge.pin].c_str(), edge.level, 1e-9 * static_cast<double>(edge.time));
+  }
+}
+```
+
+```text
+half 1 at 1.693 ms
+```
+
+## Netlists, robots and simulation units
+
+`Netlist::open` reads a [SPICE netlist](../spice.md), which says itself what to compute. `run` gives a `Table` for an operating point, a sweep or a frequency response, and `simulate` a `Simulation` for an analysis over time:
+
+```cpp
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+int main() {
+  rustscape::NetlistOptions options;
+  options.dialect = "ltspice";
+  const auto netlist = rustscape::Netlist::open("../bindings/scenario/filter.cir", options);
+  for (std::size_t k = 0; k < netlist.analyses().size(); ++k) {
+    std::printf("%s ", netlist.analyses()[k].c_str());
+  }
+  std::printf("%.3f\n", netlist.run(0).column("out.v")[0]);
+}
+```
+
+```text
+op dc ac tran 2.000
+```
+
+`Project::add_robot` adds a robot from a file, `set_simulator_value` answers programs in Verilog-A, and `set_dialect` says how to read netlists. `Project::add_unit` uses a simulation unit, in a process of its own if `UnitOptions::isolate` is set, and `Model::export_unit` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
+
 ## Threads
 
 A simulation can move to another thread, but only one can use it at a time; a second one gets an `Error`. Everything else can be shared.

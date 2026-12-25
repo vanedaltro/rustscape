@@ -80,6 +80,16 @@ impl Statement {
         statement.add(&text.chars().collect::<Vec<_>>(), 0, 0);
         statement
     }
+
+    /// A statement that stands for something in a file, so that all of it has
+    /// the place of this.
+    pub fn standing_for(place: &Origin, text: &str) -> Self {
+        let Origin::Source { file, line, column } = place else { return Self::made("", text) };
+        let text: Vec<char> = text.chars().collect();
+        let (line, column) = (*line, *column);
+        let pieces = (0..text.len()).map(|start| Piece { start, line, column }).collect();
+        Self { file: Arc::clone(file), text, pieces }
+    }
 }
 
 /// The text of all files, for messages.

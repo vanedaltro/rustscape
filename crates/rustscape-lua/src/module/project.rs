@@ -1,13 +1,17 @@
 //! Projects, models and compiled models.
 
 use mlua::Value;
-use rustscape::session::{CompileOptions, CompiledModel, Model, Project, input_derivative};
+use rustscape::session::{
+    CompileOptions, CompiledModel, DigitalModel, Model, Project, dialect, input_derivative,
+};
 
-use super::arguments::{Arguments, Given, to_number};
+use super::arguments::{Arguments, Fields, Given, to_number};
 use super::failure::{Answer, messages};
-use super::object::{Class, Methods, create};
+use super::mixed::{links, mixed_options};
+use super::object::{Class, Methods, Object, create};
 use super::simulation::{Running, options};
 use super::tables::{channels, signatures};
+use super::unit;
 
 impl Class for Project {
     const NAME: &'static str = "project";
@@ -15,6 +19,9 @@ impl Class for Project {
     fn describe(&self) -> String {
         if self.is_digital() {
             return "in digital Verilog".into();
+        }
+        if self.is_mixed() {
+            return "in Verilog-AMS".into();
         }
         format!("with {} components", self.components().len())
     }
@@ -28,6 +35,19 @@ impl Class for Project {
         })?;
         methods.change("add_verilog", 1, |_, own, arguments| {
             Ok(own.add_verilog(arguments.next("path").text()?)?)
+        })?;
+        methods.change("add_robot", 1, |_, own, arguments| {
+            Ok(own.add_robot(arguments.next("path").text()?)?)
+        })?;
+        methods.change("add_unit", 3, unit::add)?;
+        methods.change("set_simulator_value", 2, |_, own, arguments| {
+            let name = arguments.next("name").text()?;
+            own.set_simulator_value(&name, arguments.next("value").number()?);
+            Ok(())
+        })?;
+        methods.change("set_dialect", 1, |_, own, arguments| {
+            own.set_dialect(dialect(&arguments.next("name").text()?)?);
+            Ok(())
         })?;
         methods.change("add_discipline", 2, |_, own, arguments| {
             let name = arguments.next("name").text()?;
@@ -61,14 +81,38 @@ impl Class for Project {
             let given: Vec<(&str, &str)> =
                 given.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
             create(lua, own.digital(module.as_deref(), &given)?)
+        })?;
+        methods.read("is_mixed", 0, |_, own, _| Ok(own.is_mixed()))?;
+        methods.read("mixed", 3, |lua, own, arguments| {
+            let module = arguments.next_if("module").map(|own| own.text()).transpose()?;
+            let given = overrides(arguments)?;
+            let options = mixed_options(arguments)?;
+            let given: Vec<(&str, &str)> =
+                given.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
+            create(lua, own.mixed(module.as_deref(), &given, &options)?)
         })
     }
 }
 
-/// Values that replace those in the files. A number is written as a text that
-/// reads back as the same number.
+/// How to compile a model.
+pub fn compile_options(given: &Fields) -> Answer<CompileOptions> {
+    let mut options = CompileOptions::default();
+    given.read("adjustable", &mut options.adjustable, Given::texts)?;
+    given.read("input_derivatives", &mut options.input_derivatives, |given| {
+        let read = |name, own: Given| -> Answer<_> { Ok((name, input_derivative(&own.text()?)?)) };
+        Ok(given.named(read)?.into_iter().collect())
+    })?;
+    Ok(options)
+}
+
+/// Values that replace those in the files.
 fn overrides(arguments: &mut Arguments) -> Answer<Vec<(String, String)>> {
-    let Some(given) = arguments.next_if("overrides") else { return Ok(Vec::new()) };
+    arguments.next_if("overrides").map_or_else(|| Ok(Vec::new()), |given| values(&given))
+}
+
+/// Names with texts or numbers. A number is written as a text that reads back as
+/// the same number.
+pub fn values(given: &Given) -> Answer<Vec<(String, String)>> {
     let text = |name: String, given: Given| {
         let value = match to_number(&given.value) {
             Some(number) if !number.is_finite() => {
@@ -96,16 +140,20 @@ impl Class for Model {
         methods.read("warnings", 0, |lua, own, _| Ok(messages(lua, &own.warnings())?))?;
         methods.read("parameters", 0, |lua, own, _| Ok(channels(lua, &own.parameters())?))?;
         methods.read("compile", 1, |lua, own, arguments| {
-            let given = arguments.options(&["adjustable", "input_derivatives"])?;
-            let mut options = CompileOptions::default();
-            given.read("adjustable", &mut options.adjustable, Given::texts)?;
-            given.read("input_derivatives", &mut options.input_derivatives, |given| {
-                let read =
-                    |name, own: Given| -> Answer<_> { Ok((name, input_derivative(&own.text()?)?)) };
-                Ok(given.named(read)?.into_iter().collect())
-            })?;
+            let options =
+                compile_options(&arguments.options(&["adjustable", "input_derivatives"])?)?;
             create(lua, own.compile(&options)?)
-        })
+        })?;
+        methods.read("coupled", 3, |lua, own, arguments| {
+            let digital = arguments.next_if("digital").map(|given| given.object()).transpose()?;
+            let digital: Option<Object<DigitalModel>> = digital;
+            let links = links(&arguments.next("links"))?;
+            let options =
+                compile_options(&arguments.options(&["adjustable", "input_derivatives"])?)?;
+            let digital = digital.as_ref().map(Object::value).transpose()?;
+            create(lua, own.coupled(digital.as_deref(), &links, &options)?)
+        })?;
+        methods.read("export_unit", 2, unit::export)
     }
 }
 

@@ -2,15 +2,20 @@
 
 use std::path::PathBuf;
 use std::sync::RwLock;
+use std::time::Duration;
 
 use pyo3::prelude::*;
 use rustscape::session;
-use rustscape::session::{CompileOptions, Error, input_derivative};
+use rustscape::session::{
+    CompileOptions, Error, ExportOptions, Isolation, MixedOptions, Options, UnitOptions, dialect,
+    export_kinds, input_derivative, unit_kind,
+};
 
-use crate::compiled::CompiledModel;
+use crate::compiled::{Choices, CompiledModel};
 use crate::data::channels;
 use crate::digital::DigitalModel;
-use crate::error::{messages, panicked, raise};
+use crate::error::{messages, panicked, raise, refuse};
+use crate::mixed::{self, End, MixedModel};
 use crate::running::computed;
 
 /// Model files that belong together.
@@ -88,6 +93,92 @@ impl Project {
     fn add_discipline(&self, py: Python<'_>, name: &str, domain: &str) -> PyResult<()> {
         self.change(py, |own| {
             own.add_discipline(name, domain);
+            Ok(())
+        })
+    }
+
+    /// Adds a robot from a file in URDF as a component with the name of the robot.
+    /// Its first link is fixed to the ground, and each driven joint has a port with
+    /// its name.
+    fn add_robot(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
+        self.change(py, |own| own.add_robot(path))
+    }
+
+    /// Adds a simulation unit of FMI 2.0 or 3.0 as a component.
+    ///
+    /// The file is read now, but nothing of it runs. Each run then loads the library
+    /// in it, which is code of others with all rights of the program that hosts it.
+    ///
+    /// Args:
+    ///     path: The file.
+    ///     name: Its name in models. Without it, this is that of the file.
+    ///     kind: `me` for Model Exchange, `cs` for Co-Simulation, or `auto` for
+    ///         Model Exchange if the unit has it.
+    ///     step: Seconds between two communication points of Co-Simulation.
+    ///     tolerance: The relative tolerance for a solver in the unit.
+    ///     outputs: Other variables of the unit that shall be outputs too.
+    ///     isolate: Run the unit in a process of its own, so that a crash of the
+    ///         unit is only an error of the run.
+    ///     host: The program `rustscape` that hosts an isolated unit. Without it,
+    ///         this is the one beside this program or in the search path.
+    ///     time_limit: Seconds that an isolated unit may take for one answer; a
+    ///         minute if not given.
+    ///
+    /// Returns what the user should know, as a list of `Message`.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        path, name=None, *, kind="auto", step=None, tolerance=None, outputs=Vec::new(),
+        isolate=false, host=None, time_limit=None
+    ))]
+    #[pyo3(text_signature = "($self, path, name=None, *, kind='auto', step=None, tolerance=None, \
+        outputs=(), isolate=False, host=None, time_limit=None)")]
+    fn add_unit<'py>(
+        &self,
+        py: Python<'py>,
+        path: PathBuf,
+        name: Option<&str>,
+        kind: &str,
+        step: Option<f64>,
+        tolerance: Option<f64>,
+        outputs: Vec<String>,
+        isolate: bool,
+        host: Option<PathBuf>,
+        time_limit: Option<f64>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let mut isolation = Isolation { program: host, ..Isolation::default() };
+        if let Some(seconds) = time_limit {
+            let limit = Duration::try_from_secs_f64(seconds).ok().filter(|limit| !limit.is_zero());
+            let text = "`time_limit` must be a positive number of seconds";
+            isolation.time_limit = limit.ok_or_else(|| refuse(py, "invalid-setting", text))?;
+        }
+        let options = UnitOptions {
+            kind: unit_kind(kind).map_err(|error| raise(py, &error))?,
+            step,
+            tolerance,
+            outputs,
+            isolation: isolate.then_some(isolation),
+            ..UnitOptions::default()
+        };
+        let notes =
+            self.change(py, |own| Ok(own.add_unit(path, name, options)?.notes().to_vec()))?;
+        messages(py, &notes)
+    }
+
+    /// Answers models in Verilog-A and compiled ones that ask the simulator for a
+    /// value with `$simparam`, such as `gmin`. Without an answer, they use the
+    /// default that they name themselves, or fail if there is none.
+    fn set_simulator_value(&self, py: Python<'_>, name: &str, value: f64) -> PyResult<()> {
+        self.change(py, |own| {
+            own.set_simulator_value(name, value);
+            Ok(())
+        })
+    }
+
+    /// Says for which program the netlists among the files were written: `ngspice`,
+    /// the default, `ltspice` or `pspice`.
+    fn set_dialect(&self, py: Python<'_>, name: &str) -> PyResult<()> {
+        self.change(py, |own| {
+            own.set_dialect(dialect(name)?);
             Ok(())
         })
     }
@@ -174,9 +265,58 @@ impl Project {
         model.map(DigitalModel).map_err(|error| raise(py, &error))
     }
 
+    /// Whether this is a program in Verilog-AMS, which has a digital and an analog
+    /// part.
+    #[getter]
+    fn is_mixed(&self, py: Python<'_>) -> PyResult<bool> {
+        self.read(py, session::Project::is_mixed)
+    }
+
+    /// Builds a program in Verilog-AMS.
+    ///
+    /// Args:
+    ///     module: The uppermost module. Without it, this is the one that no other
+    ///         one uses.
+    ///     overrides: Values of parameters as texts of the language.
+    ///     rules: The name of the `connectrules` that decide which converters stand
+    ///         between nets of both parts.
+    ///     detailed: Resolve disciplines in the detailed way of the language.
+    ///     links: Other connections between both parts and pins of the program, as
+    ///         pairs of `End`. The second one gets what the first one has.
+    ///     adjustable: As in `Model.compile`.
+    ///     input_derivatives: As in `Model.compile`.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        module=None, overrides=None, *, rules=None, detailed=false, links=Vec::new(),
+        adjustable=Vec::new(), input_derivatives=None
+    ))]
+    #[pyo3(text_signature = "($self, module=None, overrides=None, *, rules=None, detailed=False, \
+        links=(), adjustable=(), input_derivatives=None)")]
+    fn mixed(
+        &self,
+        py: Python<'_>,
+        module: Option<&str>,
+        overrides: Option<&Bound<'_, PyAny>>,
+        rules: Option<String>,
+        detailed: bool,
+        links: Vec<(End, End)>,
+        adjustable: Vec<String>,
+        input_derivatives: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<MixedModel> {
+        let compile = compile_options(py, adjustable, input_derivatives)?;
+        let options = MixedOptions { rules, detailed, links: mixed::links(py, links)?, compile };
+        let given = pairs(overrides)?;
+        let given: Vec<_> = given.iter().map(|(name, text)| (&**name, &**text)).collect();
+        let model = self.read(py, |own| own.mixed(module, &given, &options))?;
+        model.map(MixedModel).map_err(|error| raise(py, &error))
+    }
+
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         if self.is_digital(py)? {
             return Ok("<rustscape.Project in digital Verilog>".to_owned());
+        }
+        if self.is_mixed(py)? {
+            return Ok("<rustscape.Project in Verilog-AMS>".to_owned());
         }
         let names = self.components(py)?;
         Ok(match names.as_slice() {
@@ -190,9 +330,22 @@ impl Project {
 }
 
 /// The names and texts of a mapping, in its order.
-fn pairs(mapping: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<(String, String)>> {
+pub fn pairs(mapping: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<(String, String)>> {
     let Some(mapping) = mapping else { return Ok(Vec::new()) };
     mapping.call_method0("items")?.try_iter()?.map(|pair| pair?.extract()).collect()
+}
+
+/// How to compile a model.
+pub fn compile_options(
+    py: Python<'_>,
+    adjustable: Vec<String>,
+    input_derivatives: Option<&Bound<'_, PyAny>>,
+) -> PyResult<CompileOptions> {
+    let known = |(name, text): (String, String)| Ok((name, input_derivative(&text)?));
+    let input_derivatives = pairs(input_derivatives)?.into_iter().map(known);
+    let input_derivatives = input_derivatives.collect::<Result<_, Error>>();
+    let input_derivatives = input_derivatives.map_err(|error| raise(py, &error))?;
+    Ok(CompileOptions { adjustable, input_derivatives, ..CompileOptions::default() })
 }
 
 /// A component with everything it contains.
@@ -200,6 +353,12 @@ fn pairs(mapping: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<(String, String)>> 
 /// It comes from `Project.model` or `rustscape.build.Library.model`.
 #[pyclass(module = "rustscape", frozen)]
 pub struct Model(session::Model);
+
+impl Model {
+    pub fn new(model: session::Model) -> Self {
+        Self(model)
+    }
+}
 
 impl From<rustscape::Model> for Model {
     fn from(model: rustscape::Model) -> Self {
@@ -243,13 +402,94 @@ impl Model {
         adjustable: Vec<String>,
         input_derivatives: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<CompiledModel> {
-        let known = |(name, text): (String, String)| Ok((name, input_derivative(&text)?));
-        let input_derivatives = pairs(input_derivatives)?.into_iter().map(known);
-        let input_derivatives = input_derivatives.collect::<Result<_, Error>>();
-        let input_derivatives = input_derivatives.map_err(|error| raise(py, &error))?;
-        let options = CompileOptions { adjustable, input_derivatives, ..CompileOptions::default() };
+        let options = compile_options(py, adjustable, input_derivatives)?;
         let compiled = computed(py, || self.0.compile(&options))?;
         compiled.map(CompiledModel).map_err(|error| raise(py, &error))
+    }
+
+    /// Connects the model, whose variables and inputs are the analog part, with a
+    /// design in digital Verilog or with pins of the program.
+    ///
+    /// Args:
+    ///     digital: The design, or `None` for pins alone.
+    ///     links: What acts on what, as pairs of `End`. The second one gets what
+    ///         the first one has.
+    ///     adjustable: As in `compile`.
+    ///     input_derivatives: As in `compile`.
+    #[pyo3(signature = (digital, links, *, adjustable=Vec::new(), input_derivatives=None))]
+    #[pyo3(text_signature = "($self, digital, links, *, adjustable=(), input_derivatives=None)")]
+    fn coupled(
+        &self,
+        py: Python<'_>,
+        digital: Option<&Bound<'_, DigitalModel>>,
+        links: Vec<(End, End)>,
+        adjustable: Vec<String>,
+        input_derivatives: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<MixedModel> {
+        let links = mixed::links(py, links)?;
+        let options = compile_options(py, adjustable, input_derivatives)?;
+        let digital = digital.map(|own| own.get().0.clone());
+        let model = computed(py, || self.0.coupled(digital.as_ref(), &links, &options))?;
+        model.map(MixedModel).map_err(|error| raise(py, &error))
+    }
+
+    /// Writes the model as a unit of FMI 3.0, which other tools can run.
+    ///
+    /// Args:
+    ///     path: The file, which should end in `.fmu`.
+    ///     kinds: `cs` for Co-Simulation, `me` for Model Exchange, `both`, or
+    ///         `auto` for all that the model allows.
+    ///     name: The name of the libraries in the unit.
+    ///     outputs: Variables that are outputs, besides the declared ones.
+    ///     runtimes: Runtime libraries for the platforms on which the unit shall
+    ///         run. Without any, it is the one beside this program, for systems
+    ///         like this one.
+    ///     adjustable: Parameters that are tunable.
+    ///     input_derivatives: As in `compile`.
+    ///     stop: The usual length of a run in seconds.
+    ///     rtol: As in `CompiledModel.simulate`, and so on, for Co-Simulation.
+    ///
+    /// Returns what the user should know, as a list of `Message`.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        path, *, kinds="auto", name=None, outputs=Vec::new(), runtimes=Vec::new(),
+        adjustable=Vec::new(), input_derivatives=None, stop=10.0, rtol=1e-6, atol=1e-9, method="bdf", max_step=None
+    ))]
+    #[pyo3(text_signature = "($self, path, *, kinds='auto', name=None, outputs=(), runtimes=(), \
+        adjustable=(), input_derivatives=None, stop=10.0, rtol=1e-06, atol=1e-09, method='bdf', \
+        max_step=None)")]
+    fn export_unit<'py>(
+        &self,
+        py: Python<'py>,
+        path: PathBuf,
+        kinds: &str,
+        name: Option<String>,
+        outputs: Vec<String>,
+        runtimes: Vec<PathBuf>,
+        adjustable: Vec<String>,
+        input_derivatives: Option<&Bound<'_, PyAny>>,
+        stop: f64,
+        rtol: f64,
+        atol: f64,
+        method: &str,
+        max_step: Option<f64>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let run =
+            Options { stop, rtol, atol, max_step, ..Choices { method, record: None }.read(py)? };
+        let options = ExportOptions {
+            kinds: export_kinds(kinds).map_err(|error| raise(py, &error))?,
+            name,
+            outputs,
+            runtimes,
+            compile: compile_options(py, adjustable, input_derivatives)?,
+            run,
+        };
+        let unit = computed(py, || {
+            let unit = self.0.export_unit(&options)?;
+            unit.save(path)?;
+            Ok(unit.notes)
+        })?;
+        messages(py, &unit.map_err(|error: Error| raise(py, &error))?)
     }
 
     fn __repr__(&self) -> String {

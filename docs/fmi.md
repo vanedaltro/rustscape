@@ -14,7 +14,7 @@ The [Functional Mock-up Interface](https://fmi-standard.org) (FMI) is a format f
 rustscape export docs/tutorial/circuit/rc.scape --tunable R -o rc.fmu
 ```
 
-In Rust, `Model::export_unit` does the same. The bindings for other languages do not have it yet.
+In Rust, C, C++, Python and Lua, [`export_unit`](bindings.md#simulation-units) of a model does the same.
 
 ## Which kind
 

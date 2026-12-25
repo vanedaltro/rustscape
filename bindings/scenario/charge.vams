@@ -1,0 +1,19 @@
+// A driver in digital Verilog charges 1 uF through a converter with 100 ohms and
+// a resistor of 900 ohms, which takes 1 ms.
+`include "connect.vams"
+`timescale 1us / 1ns
+module charge;
+  electrical out, gnd;
+  ground gnd;
+  wire go, drive;
+  reg [3:0] changes = 0;
+
+  assign drive = go;
+  resistor #(.r(900)) r1(drive, out);
+  capacitor #(.c(1u)) c1(out, gnd);
+
+  always @(go) begin
+    changes <= changes + 1;
+    $display("goes to %b", go);
+  end
+endmodule

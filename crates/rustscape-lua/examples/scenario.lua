@@ -73,6 +73,13 @@ local function messages(list)
     end
 end
 
+local function edges(list)
+    for _, own in ipairs(list) do
+        -- Lua counts pins from one.
+        text("edge", string.format("%d %d %d", own.pin - 1, own.time, own.level and 1 or 0))
+    end
+end
+
 -- The number that an error carries.
 local function original(problem)
     text("original", string.format("%d", problem.original.number))
@@ -344,6 +351,100 @@ do
     run:advance_by(0)
     text("bus", run:bits("counter.bus"))
     text("level", run:bits("counter.level"))
+end
+
+-- Section `mixed`.
+do
+    local links = {
+        { from = { pin = "go" }, to = { net = "charge.go" } },
+        { from = { threshold = "out.V", rising = 2.5 }, to = { pin = "half" } },
+    }
+    local project = rustscape.open(directory .. "charge.vams")
+    local model = project:mixed(nil, { ["r1.r"] = "1900" }, { links = links })
+    section("mixed")
+    for _, own in ipairs(model:converters()) do
+        text("converter", own.path .. " " .. own.module .. " " .. own.above)
+    end
+    text("pins", table.concat(model:pins(), " "))
+    local run = model:simulate { stop = 8e-3, rtol = 1e-8, atol = 1e-10, record = { "out.V" } }
+    run:record_digital { "charge.*" }
+    local seen = run:exchange({ { time = 1000000000, pin = 1, level = true } }, 2000000000)
+    messages(run:take_messages())
+    local snapshot = run:snapshot()
+    for _, own in ipairs(run:exchange({}, 6000000000)) do
+        seen[#seen + 1] = own
+    end
+    edges(seen)
+    value("out.V", run:value("out.V"))
+    value("changes", run:digital_value("charge.changes"))
+    run:restore(snapshot)
+    edges(run:exchange({ { time = 2500000000, pin = 1, level = false } }, 5000000000))
+    local progress = run:run()
+    ended(progress, run:time())
+    messages(run:take_messages())
+    column("time", run:results():times())
+    column("out.V", run:results():column("out.V"))
+    local trace = run:trace("charge.go")
+    column("go.time", trace.times)
+    text("go", table.concat(trace.bits, " "))
+    text("level", run:level(2) and "1" or "0")
+end
+
+-- Section `coupled`.
+do
+    local digital = rustscape.open(directory .. "relay.v"):digital()
+    local model = rustscape.open(directory .. "lag.scape"):model():coupled(digital, {
+        { from = { net = "relay.on" }, to = { levels = "u", low = 0, high = 1 } },
+        { from = { threshold = "v", rising = 0.6, falling = 0.4 }, to = { net = "relay.high" } },
+        { from = { net = "relay.on" }, to = { pin = "on" } },
+    })
+    local run = model:simulate { stop = 3e-3, rtol = 1e-8, atol = 1e-10 }
+    section("coupled")
+    edges(run:exchange({}, 2000000000))
+    value("v", run:value("v"))
+    value("switched", run:digital_value("relay.switched"))
+    run:set_digital_bits("relay.on", "0")
+    run:advance_by(1e-4)
+    value("v.later", run:value("v"))
+    text("on", run:digital_bits("relay.on"))
+end
+
+-- Section `netlist`.
+do
+    local options = { dialect = "ltspice", parameters = { c = "2u" } }
+    local netlist = rustscape.netlist(directory .. "filter.cir", options)
+    section("netlist")
+    for k, name in ipairs(netlist:analyses()) do
+        text("analysis", name)
+        local found = netlist:run(k, { record = { "out.v" } })
+        if name == "tran" then
+            column(name .. ".time", found:times())
+            column(name .. ".out.v", found:column("out.v"))
+        else
+            for _, own in ipairs(found:columns()) do
+                column(name .. "." .. own.name, found:column(own.name))
+            end
+        end
+    end
+end
+
+-- Sections `robot` and `simulator-value`.
+do
+    local project = rustscape.open(directory .. "swing.scape")
+    project:add_robot(directory .. "arm.urdf")
+    local run = project:model():compile():simulate { stop = 2, record = { "robot.hinge.q" } }
+    run:run()
+    section("robot")
+    column("time", run:results():times())
+    column("robot.hinge.q", run:results():column("robot.hinge.q"))
+
+    project = rustscape.open(directory .. "probe.scape")
+    project:add_verilog(directory .. "leak.va")
+    project:set_simulator_value("gmin", 0.001)
+    run = project:model():compile():simulate()
+    run:start()
+    section("simulator-value")
+    value("source.i", run:value("source.i"))
 end
 
 line("end")

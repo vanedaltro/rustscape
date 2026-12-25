@@ -28,6 +28,11 @@ impl Built {
     pub fn new(model: Model) -> Self {
         Self { name: c_text(model.name()), model }
     }
+
+    /// The model itself.
+    pub fn model(&self) -> &Model {
+        &self.model
+    }
 }
 
 impl Opaque for rustscape_model {

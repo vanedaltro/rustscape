@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use rustscape::language::syntax::Span;
+use rustscape::session::{self, Netlist, NetlistOptions};
 use rustscape::verilog::syntax::{Element, Kind, Leaf, Node};
 use rustscape::verilog::{self, FileId, Program, TokenKind};
 use rustscape::{Diagnostic, Origin, Severity};
@@ -249,8 +250,8 @@ pub fn path_of(name: &str) -> String {
     if cfg!(windows) { name.replace('/', "\\") } else { name.to_owned() }
 }
 
-/// A project for a file with its include directories and the texts that are not
-/// saved.
+/// A project for a file with its include directories, or netlists among them, and
+/// the texts that are not saved.
 #[must_use]
 pub fn project(
     files: &[String],
@@ -258,7 +259,10 @@ pub fn project(
     unsaved: &BTreeMap<String, Text>,
 ) -> verilog::Project {
     let project = files.iter().fold(verilog::Project::new(), verilog::Project::file);
-    let project = directories.iter().fold(project, verilog::Project::include_directory);
+    // Netlists are named one by one, like on the command line.
+    let project = project.circuits(session::circuits(directories, &NetlistOptions::default()));
+    let directories = directories.iter().filter(|path| !Netlist::is_netlist(path));
+    let project = directories.fold(project, verilog::Project::include_directory);
     unsaved
         .iter()
         .fold(project, |project, (path, text)| project.unsaved(path.as_str(), text.source()))
