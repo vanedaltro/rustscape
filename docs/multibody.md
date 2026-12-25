@@ -91,7 +91,7 @@ A tree of bodies has one joint for each body. What closes a loop is given with `
 
 `contact` lets two shapes of two bodies touch. The bodies are slightly compliant, and friction grows with the speed of sliding up to a small creep, 0.01 mm/s unless you change it. A block on a slope that friction can hold therefore moves less than 1 mm in 10 s. The end of a cylinder that tilts by less than 0.02 rad does not touch at its rim but nearer to its axis, so a standing cylinder leans a little under a load beside its centre. A plane or a sphere can touch planes, spheres, capsules, blocks and cylinders, and a plane also convex hulls. Two blocks, for example, cannot touch each other yet; an error says so.
 
-Sticking at such a small creep is close to what numbers with 16 digits can resolve. If a run with contact is slow or stops because its steps became too small, use a relative tolerance of 1e-4 to 1e-6 rather than a smaller one, or a larger `creep`. A cylinder that rolls around on its rim is still slow with a relative tolerance of 1e-8 or less.
+Sticking at such a small creep is close to what numbers with 16 digits can resolve. If a run with contact is slow or stops because its steps became too small, use a relative tolerance of 1e-4 to 1e-6 rather than a smaller one, or a larger `creep`. A cylinder that rolls around on its rim is still slow with a relative tolerance of 1e-10 or less.
 
 A closed loop whose bars all lie in one line, such as a flat parallelogram, can lock or go on in more than one way, and the equations do not say in which. A run that comes to such a position ends with an error that says so. Stop before it, or add what decides the way, such as an elastic bearing.
 

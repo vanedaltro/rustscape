@@ -271,3 +271,59 @@ fn events_that_are_one_digit_apart_all_happen() {
         }
     }
 }
+
+/// Nothing happens in it, and it may or may not be able to end a run.
+struct Idle(bool);
+
+impl Companion for Idle {
+    fn begin(&self) {}
+
+    fn mark(&self) -> Place {
+        Arc::new(())
+    }
+
+    fn rewind(&self, _place: &Place) -> Result<(), Diagnostic> {
+        Ok(())
+    }
+
+    fn horizon(&self, _time: f64, _read: Read<'_>) -> Result<f64, Diagnostic> {
+        Ok(f64::INFINITY)
+    }
+
+    fn accept(&self, _time: f64, _read: Read<'_>) -> Result<bool, Diagnostic> {
+        Ok(false)
+    }
+
+    fn can_stop(&self) -> bool {
+        self.0
+    }
+}
+
+/// 1e13 steps and more would be needed. That is a mistake only if nothing can
+/// end the run before, as a companion can and one that measures cannot.
+#[test]
+fn endless_short_steps_are_named_beside_a_companion_that_cannot_end_them() {
+    let run = |companions: &[bool]| {
+        let model = single(|c| {
+            let x = c.variable("x", "1")?;
+            c.initial(&x, 0.0, Priority::High)?;
+            let wave = (Expr::time() / Expr::quantity(1e-14, "s")).apply(UnaryOp::Sin);
+            c.equation(x.der() * Expr::quantity(1e-14, "s"), wave)
+        });
+        let mut run = Simulator::new(compiled(&model), Settings::default()).unwrap();
+        run.set_tally(1, Arc::new(|_, _| ()));
+        for can_stop in companions {
+            run.add_companion(Arc::new(Idle(*can_stop)));
+        }
+        let mut steps = 0;
+        let mut stop = |_: &mut rustscape_solve::Trace| {
+            steps += 1;
+            if steps < 400_000 { Ok(()) } else { Err(vec![Diagnostic::error("test", "enough")]) }
+        };
+        run.advance_with(1.0, &mut stop).unwrap_err()[0].code.clone().unwrap()
+    };
+    assert_eq!(run(&[]), "too-many-steps");
+    assert_eq!(run(&[false]), "too-many-steps");
+    assert_eq!(run(&[false, false]), "too-many-steps");
+    assert_eq!(run(&[false, true]), "test");
+}

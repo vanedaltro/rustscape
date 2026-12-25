@@ -5,7 +5,9 @@ mod crawl;
 mod crossings;
 mod exchange;
 mod monitor;
+mod ringing;
 mod sensitivity;
+mod turns;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -45,8 +47,10 @@ use accelerate::Boost;
 use crawl::Crawl;
 pub use exchange::{EventOutcome, Exchange, Layout, SavedExchange};
 use monitor::Monitor;
+use ringing::Stretch;
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
+use turns::Turning;
 
 /// Receives the recorded results during a run.
 pub type Receive<'a> = dyn FnMut(&mut Trace) -> Result<(), Vec<Diagnostic>> + 'a;
@@ -161,6 +165,18 @@ impl Cancel {
     }
 }
 
+/// How the solver came to a lower order. An error estimate can be far too small
+/// by chance. If it leads from order 2 to 1, the next step is rejected and the
+/// order grows again, and that could go on for ever.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Lowering {
+    /// Whether the last step chose a lower order for the next one.
+    now: bool,
+    /// Counts down from [`CALM`] after a step of order 1 that was rejected
+    /// because of that. Until then, no estimate leads to order 1 again.
+    regret: u32,
+}
+
 /// Everything that changes during a run.
 #[derive(Debug, Clone)]
 pub(crate) struct State {
@@ -198,6 +214,9 @@ pub(crate) struct State {
     /// variable that is no state, and from twice as much after another one.
     /// Refined values are computed while it is above [`CALM`].
     pub strain: u32,
+    pub lowering: Lowering,
+    pub stretch: Stretch,
+    pub turning: Turning,
     /// How many of the last events had no measurable time between them.
     pub stalled: usize,
     /// Which checks of the model are violated.
@@ -264,6 +283,8 @@ pub struct Simulator {
     pub(crate) signals: Signals,
     monitor: Monitor,
     pub(crate) clocks: Clocks,
+    /// Arguments of sines and cosines.
+    angles: Tape,
     pub(crate) analysis: Analysis,
     pub(crate) points: Points,
     /// Conditions that cause no events of their own but may cause jumps.
@@ -376,6 +397,9 @@ impl Simulator {
             samples: 0.0,
             crowded: 0,
             strain: 0,
+            lowering: Lowering::default(),
+            stretch: Stretch::default(),
+            turning: Turning::default(),
             stalled: 0,
             violated: Vec::new(),
             failed: Vec::new(),
@@ -401,6 +425,7 @@ impl Simulator {
             signals: Signals::new(&model),
             monitor: Monitor::new(&model),
             clocks: Clocks::new(&model),
+            angles: turns::angles(&model),
             analysis: Analysis::default(),
             points: Points::new(&model),
             quiet: quiet_conditions(&model).map(Arc::new),
@@ -1587,7 +1612,10 @@ impl Simulator {
             // Rounding of the times makes the step slightly longer or shorter.
             let shortest = first && length <= least;
             let rest = stop - start;
-            let end = if length >= rest * (1.0 - 1e-9) {
+            let varied = if fixed || shortest { None } else { self.vary_step(length, stop) };
+            let end = if let Some(end) = varied {
+                end
+            } else if length >= rest * (1.0 - 1e-9) {
                 stop
             } else if !fixed && 2.0 * length > rest {
                 start + rest / 2.0
@@ -1631,7 +1659,7 @@ impl Simulator {
                         continue;
                     }
                     self.accept_slopes(end);
-                    self.plan_next(length, wished, errors, fixed);
+                    self.plan_next(length, (wished, bound.min(self.longest(limit))), errors, fixed);
                     return self.count_step(start, culprit);
                 }
                 Ok(Attempt { values, errors, .. }) => {
@@ -1714,6 +1742,9 @@ impl Simulator {
         let order = self.state.order;
         self.state.growing = false;
         self.state.hold = order + 1;
+        if std::mem::take(&mut self.state.lowering.now) && order == 1 {
+            self.state.lowering.regret = CALM;
+        }
         if errors.states <= 1.0 {
             self.state.strain = if self.state.strain > 0 { 2 * CALM } else { CALM };
         }
@@ -1859,6 +1890,7 @@ impl Simulator {
                 }
             }
         }
+        self.count_turns(start, &before);
         Ok(None)
     }
 
@@ -1921,7 +1953,13 @@ impl Simulator {
     }
 
     /// Chooses order and length of the next step.
-    fn plan_next(&mut self, length: f64, wished: f64, errors: Errors, fixed: bool) {
+    fn plan_next(
+        &mut self,
+        length: f64,
+        (wished, longest): (f64, f64),
+        errors: Errors,
+        fixed: bool,
+    ) {
         let genuine = self.state.history.genuine();
         let most = self.max_order().min(genuine.saturating_sub(1)).max(1);
         self.state.at_order += 1;
@@ -1932,11 +1970,18 @@ impl Simulator {
             self.state.step = self.settings.fixed_step;
             return;
         }
+        let free = length >= 0.99 * wished && length < 0.5 * longest;
+        if self.calm_down(length, free, errors.made) {
+            return;
+        }
         let [_, below, same, above] = errors.terms;
         let bdf = matches!(self.settings.method, Method::Bdf { .. });
         let settled = self.state.at_order > order;
-        let lower =
-            bdf && (errors.favour_lower(order) || settled && order > 1 && below <= same.min(above));
+        let lower = bdf
+            && (self.state.lowering.regret == 0 || order > 2)
+            && (errors.favour_lower(order) || settled && order > 1 && below <= same.min(above));
+        let regret = self.state.lowering.regret.saturating_sub(1);
+        self.state.lowering = Lowering { now: lower, regret };
         if self.state.growing && !lower && errors.made <= 0.5 {
             if order < most {
                 self.state.order = order + 1;
@@ -2178,6 +2223,7 @@ impl Simulator {
     pub(crate) fn restart(&mut self) {
         self.state.history.restart(self.state.time, &self.state.values);
         self.restart_slopes();
+        self.state.stretch.restart();
         self.state.order = 1;
         self.state.at_order = 0;
         self.state.hold = 0;

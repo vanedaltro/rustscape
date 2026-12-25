@@ -13,6 +13,8 @@ const COOLING: &str =
     include_str!("../../../rustscape-lang/library/examples/thermal_liquid/cooling_loop.scape");
 const PNEUMATICS: &str =
     include_str!("../../../rustscape-lang/library/examples/gas/pneumatic_cylinder.scape");
+const WATER: &str =
+    include_str!("../../../rustscape-lang/library/examples/thermal_liquid/water_at_work.scape");
 const REFRIGERATOR: &str = include_str!(
     "../../../rustscape-lang/library/examples/two_phase_fluid/refrigeration_cycle.scape"
 );
@@ -223,4 +225,16 @@ fn a_refrigeration_cycle_runs_as_calculated() {
     }
     balanced(&meter, &run, &["x.motor"], 1e-5);
     assert_eq!(run.statistics().events, 0);
+}
+
+/// The oil in front of the piston swings 1200 times in each second by less than
+/// anybody can see. That once took 14900 steps in the first second.
+#[test]
+fn a_tiny_oscillation_of_oil_does_not_keep_the_steps_short() {
+    let sections = "  components\n    x = water_at_work;\n  end";
+    let mut run = try_run_within(1e-6, 1e-9, &[("water_at_work.scape", WATER)], sections)
+        .unwrap_or_else(|errors| panic!("{errors}"));
+    advance(&mut run, 1.0);
+    let steps = run.statistics().steps;
+    assert!(steps < 8000, "{steps}");
 }

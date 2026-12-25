@@ -73,6 +73,13 @@ pub trait Companion: Send + Sync {
     fn said(&self) -> Said {
         Said::default()
     }
+
+    /// Whether [`Companion::said`] can ever end or pause the run. If nothing can,
+    /// a run whose steps become so short that nobody can wait for its end fails
+    /// and says why. A companion that cannot stop it should therefore say so.
+    fn can_stop(&self) -> bool {
+        true
+    }
 }
 
 /// What a companion tells the user and the solver.
@@ -126,6 +133,10 @@ impl Companion for Both {
             said.stop = other.stop.or(said.stop);
         }
         said
+    }
+
+    fn can_stop(&self) -> bool {
+        self.0.iter().any(|own| own.can_stop())
     }
 }
 

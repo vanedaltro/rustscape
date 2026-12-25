@@ -63,7 +63,7 @@ Before the structural analysis, `rustscape-compile` can rewrite a model [around 
 | Language strategy | Native Scape is a superset of Simscape-style syntax. Verilog-AMS has its own front end. | One grammar cannot serve both: Simscape-style equations are symmetric, Verilog-A is procedural. |
 | Canonical form | Fully implicit residual `F(t, y, y', z, p) = 0` | Both languages allow derivatives anywhere. |
 | High-index systems | Pantelides with dummy derivatives and run-time state selection | Keeps the original constraints, so there is no drift. |
-| Solver | Own BDF, trapezoidal and backward Euler, tested against closed forms and published reference solutions | Needs control over restarts, initialisation and fixed-cost steps. |
+| Solver | Own BDF, trapezoidal and backward Euler, tested against closed forms and published reference solutions | Needs control over restarts, initialisation and fixed-cost steps. BDF lets an oscillation about as small as the tolerance die out if it alone keeps the steps short, and varies steps longer than a part of a period of a sine, so that they do not miss it. |
 | Digital events | Own engine with the regions of IEEE Std 1364, whole ticks as time, and a state that can be copied | Mixed-signal steps go back in time, which needs snapshots of all queues. |
 | Linear algebra | Own sparse LU behind a trait; `amd` crate for ordering | Measured against `faer` and KLU, see below. |
 | Execution | Bytecode always, Cranelift JIT as an option of a run | Bytecode works everywhere, and gives the JIT a reference. |

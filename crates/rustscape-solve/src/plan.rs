@@ -338,8 +338,10 @@ fn held(
     conditions(graph, &all.copied().collect::<Vec<_>>())
 }
 
-/// How many iterations may refine a solution. They start close to the goal.
-const REFINEMENTS: usize = 4;
+/// How many iterations may refine a solution. Each comes about four times closer
+/// to the goal. With fewer, just the longer steps would end without refined
+/// values, be rejected for that, and never grow.
+const REFINEMENTS: usize = 10;
 
 /// The last change of a refined solution, relative to the tolerance. The next
 /// one would be several times smaller.

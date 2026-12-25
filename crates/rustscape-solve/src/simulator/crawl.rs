@@ -54,7 +54,7 @@ pub(super) struct Crawl {
 impl Simulator {
     /// Whether only its time ends a run.
     pub(super) fn cannot_stop(&self) -> bool {
-        self.companion.is_none()
+        !self.companion.as_ref().is_some_and(|companion| companion.can_stop())
             && self.model.runtime().events.iter().all(|event| event.stop.is_none())
     }
 

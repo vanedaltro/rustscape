@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use rustscape::session::{Computed, Netlist};
 use rustscape::spice::Options;
 
-use super::{at, corpus, without_warnings};
+use super::{at, compute, corpus, read, without_warnings};
 
 /// The largest difference that is allowed, relative to the size of the values.
 const LIMIT: f64 = 1e-3;
@@ -91,4 +91,30 @@ fn the_corpus_agrees_with_ngspice() {
     assert!(worst.len() > 45, "{}", worst.len());
     let wrong: Vec<_> = worst.iter().filter(|(_, error)| **error > LIMIT).collect();
     assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// An error estimate that is too small by chance must not lower the order of
+/// the solver again and again: that took 8067 steps, with 763 rejected.
+#[test]
+fn the_order_of_the_solver_does_not_flip_forever() {
+    let netlist = Netlist::open(corpus().join("supply.cir"), &Options::default()).unwrap();
+    let analysis = &netlist.analyses()[0];
+    let options =
+        rustscape::session::Options { rtol: 1e-8, atol: 1e-11, ..netlist.options(analysis) };
+    let mut run = netlist.simulate(analysis, &options).unwrap();
+    run.run().unwrap();
+    let steps = run.inner().statistics().steps;
+    assert!(steps < 6500, "{steps}");
+}
+
+/// The charge of 1 mA (1 - cos) is that of 1 mA after whole periods. The longest
+/// step is a period, and looks only at zeros of the current.
+#[test]
+fn a_sine_with_the_period_of_the_steps_is_seen() {
+    let omega = 2000.0 * std::f64::consts::PI;
+    let netlist =
+        read(&format!("t\nb1 0 x i=1m*(1-cos({omega:?}*time))\nc1 x 0 1m ic=0\n.tran 1m 1 0 uic"));
+    let Computed::Run(results) = compute(&netlist).unwrap() else { panic!("not a run") };
+    let end = at(&results, "x.v", 1.0);
+    assert!((end - 1.0).abs() < 1e-3, "{end}");
 }
