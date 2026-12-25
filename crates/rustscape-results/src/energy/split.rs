@@ -32,8 +32,8 @@ use rustscape_ir::{DEFAULT_SIZE_LIMIT, ExprId, Graph, Op, Shape, VariableId};
 use rustscape_solve::Sample;
 use rustscape_solve::tape::{Inputs, Tape};
 
-use super::offset::{self, Pair, Turn};
-use super::ports::Flow;
+use super::offset::{self, Turn, Waves};
+use super::ports::{Crossing, Flow};
 
 /// Iterations before the reversed motion counts as impossible.
 const LIMIT: usize = 20;
@@ -67,6 +67,7 @@ pub(super) struct Reversal {
     places: Vec<(usize, usize)>,
     /// Flows with positions among the symbols of the component.
     flows: Vec<Flow>,
+    crossings: Vec<Crossing>,
     /// The rates of amplitudes.
     turns: Vec<Turn>,
 }
@@ -168,7 +169,7 @@ impl Split {
         model: &CompiledModel,
         rates: &BTreeMap<usize, usize>,
         equations: &[ExprId],
-        flows: &[Flow],
+        ports: (&[Flow], &[Crossing]),
     ) -> Self {
         let source = model.graph();
         let own = symbols_in(source, equations);
@@ -181,7 +182,7 @@ impl Split {
         if integrated.is_empty() {
             return Self::Memoryless;
         }
-        Reversal::new(model, rates, equations, flows, &integrated)
+        Reversal::new(model, rates, equations, ports, &integrated)
             .map_or(Self::Unknown, |reversal| Self::Reversible(Box::new(reversal)))
     }
 }
@@ -192,7 +193,7 @@ impl Reversal {
         model: &CompiledModel,
         rates: &BTreeMap<usize, usize>,
         equations: &[ExprId],
-        flows: &[Flow],
+        (flows, crossings): (&[Flow], &[Crossing]),
         integrated: &BTreeSet<usize>,
     ) -> Option<Self> {
         let source = model.graph();
@@ -202,6 +203,7 @@ impl Reversal {
         let mut symbols: BTreeSet<usize> = rows.into_iter().flatten().collect();
         symbols.extend(flows.iter().flat_map(|flow| [flow.through, flow.across]));
         symbols.extend(flows.iter().filter_map(|flow| flow.cosines).flat_map(|(a, b)| [a, b]));
+        symbols.extend(crossings.iter().flat_map(|own| [own.steady, own.wave[0], own.wave[1]]));
         let symbols: Vec<usize> = symbols.into_iter().collect();
         let local = |symbol: usize| symbols.binary_search(&symbol).unwrap_or_default();
 
@@ -270,6 +272,14 @@ impl Reversal {
                     ..*flow
                 })
                 .collect(),
+            crossings: crossings
+                .iter()
+                .map(|own| Crossing {
+                    steady: local(own.steady),
+                    wave: own.wave.map(local),
+                    ..*own
+                })
+                .collect(),
             turns: offset::turns(model, rates, &symbols, |base| {
                 parities.get(&base).copied().unwrap_or(false)
             }),
@@ -289,14 +299,14 @@ impl Reversal {
     }
 
     /// How much of the power into the component is stored, or `None` if this
-    /// cannot be told, for the mean and for the pulsation. `check` looks for
+    /// cannot be told, for the mean and for what oscillates. `check` looks for
     /// losses that are mistaken for storage.
     pub fn stored(
         &self,
         sample: &Sample,
-        (power, pulsation): (f64, Pair),
+        (power, waves): (f64, Waves),
         check: bool,
-    ) -> Option<(f64, Pair)> {
+    ) -> Option<(f64, Waves)> {
         let half_difference = |pace: f64, steady: bool| {
             let [(ahead, one, _), (back, other, _)] =
                 [self.power(sample, pace, steady)?, self.power(sample, -pace, steady)?];
@@ -310,15 +320,15 @@ impl Reversal {
                 return None;
             }
         }
-        let [re, im] = [0, 1].map(|k| f64::midpoint(pulsation[k], -back[k]));
-        Some((f64::midpoint(power, -reversed), [re, im]))
+        let kept = [0, 1].map(|h| [0, 1].map(|k| f64::midpoint(waves[h][k], -back[h][k])));
+        Some((f64::midpoint(power, -reversed), kept))
     }
 
     /// The power into the component and the size of its parts, if it went
     /// through the same states at another pace: -1 is the opposite direction.
     /// `None` if that is impossible or ambiguous. If `steady`, speeds are
     /// constant.
-    fn power(&self, sample: &Sample, pace: f64, steady: bool) -> Option<(f64, f64, Pair)> {
+    fn power(&self, sample: &Sample, pace: f64, steady: bool) -> Option<(f64, f64, Waves)> {
         let mut values: Vec<f64> = self.symbols.iter().map(|k| sample.values[*k]).collect();
         let run = |tape: &Tape, values: &[f64], fixed: &[f64]| {
             let inputs = Inputs {
@@ -371,11 +381,11 @@ impl Reversal {
         self.sizes[symbol].max(values[symbol].abs())
     }
 
-    fn sum(&self, values: &[f64]) -> (f64, f64, Pair) {
+    fn sum(&self, values: &[f64]) -> (f64, f64, Waves) {
         let powers = self.flows.iter().map(|flow| flow.power(values));
         let (sum, size) =
             powers.fold((0.0, 0.0), |(sum, size), power| (sum + power, size + power.abs()));
-        (sum, size, offset::pulsation(&self.flows, values))
+        (sum, size, offset::waves(&self.flows, &self.crossings, values))
     }
 
     /// The linearised equations with scaled rows and columns. `None` if

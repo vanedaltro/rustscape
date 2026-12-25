@@ -36,8 +36,9 @@ pub(super) struct Builder<'a> {
     pub assertions: Vec<Assertion>,
     /// Equations for the start of variables that were added.
     pub starts: Vec<Equation>,
-    /// What is left of pulsations if slow ones are taken away; see `decay`.
-    pub rests: HashMap<Pair, Pair>,
+    /// What is left of pulsations and waves, by harmonic, if slow ones are taken
+    /// away; see `decay`.
+    pub rests: HashMap<(u32, Pair), Pair>,
     /// Rows of the source that keep the plain mean of products.
     pub plain: HashSet<usize>,
     warnings: Vec<Diagnostic>,
@@ -309,7 +310,8 @@ impl Builder<'_> {
         if !parts.steady || pair == (zero, zero) {
             return None;
         }
-        self.lost(&[(1.0, pair)], Some(squares), &row.place, number)
+        let term = decay::Term { factor: 1.0, harmonic: 2, pair };
+        self.lost(&[term], Some(squares), &row.place, number)
     }
 
     fn equations_of(&mut self, list: Vec<ExprId>, place: &Place) -> Vec<Equation> {

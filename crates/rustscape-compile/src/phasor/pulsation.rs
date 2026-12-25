@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_ir::{BinaryOp, ExprId, Op, Operator, UnaryOp, VariableId};
 
+use super::decay;
 use super::source::{From, Source, Use};
 use super::support::Supports;
 use super::value::{Hidden, Pair, Rewriter};
@@ -56,7 +57,7 @@ pub(super) fn find<'a>(
     supports: &Supports,
     rewriter: &mut Rewriter<'a>,
 ) -> HashMap<Item, Vec<usize>> {
-    if !supports.pulsating.contains(&true) {
+    if !decay::loses(source, supports) {
         return HashMap::new();
     }
     let sums = sums(source, supports);

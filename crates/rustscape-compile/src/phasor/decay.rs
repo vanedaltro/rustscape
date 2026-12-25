@@ -19,11 +19,16 @@
 //! step is applied to its own result a few times, so that slow changes of an
 //! amplitude, which are no offsets, leave next to nothing.
 //!
+//! An integral over whole periods loses waves with the nominal frequency in the
+//! same way: the offset itself in an average, and its product with a part that
+//! does not alternate in an effective value. The step is then taken with `w` in
+//! the place of `2 w`, and with half the pace.
+//!
 //! Such a value can fall below zero for a moment although `p` cannot. Where a
 //! function that is not linear uses it, as a square root, the equation keeps
 //! the plain mean, and a run warns if an offset matters there.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rustscape_ir::{
     Action, Assertion, BinaryOp, Equation, ExprId, Op, Operator, Shape, UnaryOp, Variable,
@@ -33,7 +38,7 @@ use rustscape_units::Unit;
 
 use super::build::Builder;
 use super::pulsation::{Item, split};
-use super::source::{From, Source, Use};
+use super::source::{From, Row, Source, Use};
 use super::support::{Supports, small_power};
 use super::value::{Pair, Rewriter, Value};
 use super::{Parts, Place};
@@ -41,7 +46,7 @@ use super::{Parts, Place};
 /// How often the step is applied.
 const STAGES: u32 = 4;
 
-/// How fast `Q` follows, relative to `w`.
+/// How fast `Q` follows, relative to `w`, for twice the nominal frequency.
 const PACE: f64 = 1.5;
 
 /// From which share of the pulsations on a lost offset is worth a warning.
@@ -55,7 +60,7 @@ pub(super) fn plain_rows(
     rewriter: &mut Rewriter,
     reasons: &HashMap<Item, Vec<usize>>,
 ) -> HashSet<usize> {
-    if !supports.pulsating.contains(&true) {
+    if !loses(source, supports) {
         return HashSet::new();
     }
     let mut windows: HashMap<VariableId, usize> = HashMap::new();
@@ -91,6 +96,16 @@ pub(super) fn plain_rows(
     let guarded = follow(&uses.guarded).into_iter();
     plain.extend(guarded.filter(|row| !windows.values().any(|own| own == row)));
     plain
+}
+
+/// Whether any row neglects something that oscillates: a pulsation, or a wave
+/// in an integral over whole periods.
+pub(super) fn loses(source: &Source, supports: &Supports) -> bool {
+    let integrates = |row: &Row| {
+        let From::Operator(own) = row.from else { return false };
+        matches!(source.model.operators[own].operator, Operator::MovingIntegral { .. })
+    };
+    supports.pulsating.contains(&true) || source.rows.iter().any(integrates)
 }
 
 /// The unknowns in some expressions.
@@ -188,6 +203,14 @@ fn guard(source: &Source, id: ExprId) -> Option<(ExprId, ExprId, ExprId)> {
     holds.then_some((*condition, *yes, *inner))
 }
 
+/// A term of a row, as a factor and something that oscillates with a multiple of
+/// the nominal frequency.
+pub(super) struct Term {
+    pub factor: f64,
+    pub harmonic: u32,
+    pub pair: Pair,
+}
+
 impl Builder<'_> {
     /// Like [`Rewriter::balance`] for an expression, with offsets in full where
     /// a mean has them.
@@ -199,7 +222,10 @@ impl Builder<'_> {
     ) -> Vec<ExprId> {
         let value = self.rewriter.value(root);
         let mut list = self.rewriter.balance(&value, parts);
-        if !parts.steady || !value.waves.contains_key(&2) {
+        // Only an integral over whole periods has no use for a wave.
+        let lost: Vec<u32> =
+            value.waves.keys().copied().filter(|k| *k == 2 || !parts.wave).collect();
+        if !parts.steady || lost.is_empty() {
             return list;
         }
         // Each term by itself, because those of balanced phases cancel: their
@@ -207,8 +233,10 @@ impl Builder<'_> {
         let mut terms = Vec::new();
         for (factor, term) in split(self.source, root) {
             let own = self.rewriter.value(term);
-            if let Some(pair) = own.waves.get(&2) {
-                terms.push((factor, *pair));
+            for harmonic in &lost {
+                if let Some(pair) = own.waves.get(harmonic) {
+                    terms.push(Term { factor, harmonic: *harmonic, pair: *pair });
+                }
             }
         }
         if let Some(more) = self.lost(&terms, value.squares, place, row) {
@@ -217,42 +245,62 @@ impl Builder<'_> {
         list
     }
 
-    /// What a row loses with the pulsations of its terms. If the row must keep
+    /// What a row loses with the pulsations and waves of its terms. If the row must keep
     /// the plain mean, there will be a warning instead.
     pub(super) fn lost(
         &mut self,
-        terms: &[(f64, Pair)],
-        squares: Option<ExprId>,
+        terms: &[Term],
+        mut squares: Option<ExprId>,
         place: &Place,
         row: usize,
     ) -> Option<ExprId> {
-        let mut rests = Vec::new();
-        for (factor, pair) in terms {
+        let zero = self.rewriter.zero();
+        let mut rests: BTreeMap<u32, Vec<(Pair, ExprId)>> = BTreeMap::new();
+        for Term { factor, harmonic, pair } in terms {
+            if *harmonic == 1 {
+                // The squares of a value are only those of pulsations.
+                let size = self.rewriter.size(*pair);
+                let more = self.rewriter.scaled(*pair, size, *factor).1;
+                let old = squares.unwrap_or(zero);
+                squares = Some(self.rewriter.binary(BinaryOp::Add, old, more));
+            }
             if !self.changes(pair.0) && !self.changes(pair.1) {
                 continue;
             }
-            let known = self.rests.get(pair).copied();
-            let rest = known.unwrap_or_else(|| self.rest(*pair, place));
-            self.rests.insert(*pair, rest);
+            let known = self.rests.get(&(*harmonic, *pair)).copied();
+            let rest = known.unwrap_or_else(|| self.rest(*harmonic, *pair, place));
+            self.rests.insert((*harmonic, *pair), rest);
             // The squares of parts are not needed here.
-            let zero = self.rewriter.zero();
-            rests.push(self.rewriter.scaled(rest, zero, *factor));
+            let own = self.rewriter.scaled(rest, zero, *factor);
+            rests.entry(*harmonic).or_default().push(own);
         }
-        let ((re, im), _) = self.rewriter.added(rests)?;
+        let mut sums = Vec::new();
+        for (harmonic, parts) in rests {
+            let sum = self.rewriter.added(parts);
+            sums.extend(sum.map(|(pair, _)| (harmonic, pair)));
+        }
         if self.plain.contains(&row) {
-            let squares = squares.unwrap_or_else(|| self.rewriter.zero());
-            self.warn_of((re, im), squares, place);
+            let sizes: Vec<ExprId> =
+                sums.into_iter().map(|(_, pair)| self.rewriter.size(pair)).collect();
+            let all = sizes.into_iter().reduce(|a, b| self.rewriter.binary(BinaryOp::Add, a, b))?;
+            self.warn_of(all, squares.unwrap_or(zero), place);
             return None;
         }
-        // exp(2 j a) = -exp(2 j w t)
-        let time = self.rewriter.graph.time();
-        let speed = self.rewriter.graph.constant(2.0 * self.speed);
-        let angle = self.rewriter.binary(BinaryOp::Multiply, speed, time);
-        let cosine = self.rewriter.graph.unary(UnaryOp::Cos, angle);
-        let sine = self.rewriter.graph.unary(UnaryOp::Sin, angle);
-        let a = self.rewriter.binary(BinaryOp::Multiply, im, sine);
-        let b = self.rewriter.binary(BinaryOp::Multiply, re, cosine);
-        Some(self.rewriter.binary(BinaryOp::Subtract, a, b))
+        let mut present = Vec::new();
+        for (harmonic, (re, im)) in sums {
+            let time = self.rewriter.graph.time();
+            let speed = self.rewriter.graph.constant(f64::from(harmonic) * self.speed);
+            let angle = self.rewriter.binary(BinaryOp::Multiply, speed, time);
+            let cosine = self.rewriter.graph.unary(UnaryOp::Cos, angle);
+            let sine = self.rewriter.graph.unary(UnaryOp::Sin, angle);
+            // exp(j a) = -j exp(j w t) and exp(2 j a) = -exp(2 j w t)
+            let (op, a, b) =
+                if harmonic == 1 { (BinaryOp::Add, re, im) } else { (BinaryOp::Subtract, im, re) };
+            let a = self.rewriter.binary(BinaryOp::Multiply, a, sine);
+            let b = self.rewriter.binary(BinaryOp::Multiply, b, cosine);
+            present.push(self.rewriter.binary(op, a, b));
+        }
+        present.into_iter().reduce(|a, b| self.rewriter.binary(BinaryOp::Add, a, b))
     }
 
     /// Whether a part of an amplitude can change at all.
@@ -264,13 +312,14 @@ impl Builder<'_> {
             .any(|id| matches!(graph.op(id), Op::Variable(_) | Op::Time | Op::Call(..)))
     }
 
-    /// What passes all stages of a pulsation.
-    fn rest(&mut self, pair: Pair, place: &Place) -> Pair {
+    /// What passes all stages of a pulsation, or of a wave.
+    fn rest(&mut self, harmonic: u32, pair: Pair, place: &Place) -> Pair {
         let count = self.rests.len();
         let owner = if place.owner.is_empty() { "" } else { "." };
         let owner = format!("{}{owner}decay#{count}", place.owner);
-        let re = self.passed(pair.0, &format!("{owner}.re"), &owner, place);
-        let im = self.passed(pair.1, &format!("{owner}.im"), &owner, place);
+        let pace = PACE * self.speed * f64::from(harmonic) / 2.0;
+        let re = self.passed(pair.0, pace, &format!("{owner}.re"), place);
+        let im = self.passed(pair.1, pace, &format!("{owner}.im"), place);
         // The factor of all stages.
         let (mut a, mut b) = (1.0, 0.0);
         for _ in 0..STAGES {
@@ -284,12 +333,13 @@ impl Builder<'_> {
     /// `F`, `F^2` and so on, all as large as the part itself. The differences
     /// of the stages would vanish at rest and could not be computed with a
     /// relative accuracy.
-    fn passed(&mut self, part: ExprId, name: &str, owner: &str, place: &Place) -> ExprId {
+    fn passed(&mut self, part: ExprId, pace: f64, name: &str, place: &Place) -> ExprId {
         use BinaryOp::{Add, Multiply, Subtract};
         if !self.changes(part) {
             return self.rewriter.zero();
         }
-        let factor = self.rewriter.graph.constant(PACE * self.speed);
+        let owner = name.rsplit_once('.').map_or("", |(owner, _)| owner);
+        let factor = self.rewriter.graph.constant(pace);
         let (mut before, mut sum, mut binomial) = (part, part, 1.0);
         for (stage, left) in (1..=STAGES).zip((1..=STAGES).rev()) {
             let id = self.follower(format!("{name}.{stage}"), place);
@@ -329,8 +379,7 @@ impl Builder<'_> {
         self.add_variable(variable, None)
     }
 
-    fn warn_of(&mut self, rest: Pair, squares: ExprId, place: &Place) {
-        let size = self.rewriter.size(rest);
+    fn warn_of(&mut self, size: ExprId, squares: ExprId, place: &Place) {
         let share = self.rewriter.graph.constant(LARGE * LARGE);
         let most = self.rewriter.binary(BinaryOp::Multiply, share, squares);
         self.warn_above(

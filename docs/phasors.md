@@ -99,10 +99,11 @@ p - ds/dt = mean + Re( (1 + j k/(2 w)) (P - Q) exp(2 j a) )
 holds exactly. At rest, `Q` equals `P` and the mean is left. An offset passes in full. The step is applied four times with `k = 1.5 w`, so that an amplitude that swings slowly leaves next to nothing. This has consequences:
 
 - **Heat and energy after a fault are right** once some periods have passed. In the first periods after a sudden change, the power itself oscillates around its mean; its integral differs from the ordinary one by no more than a part of a period of the pulsation.
-- The model gets states for `Q` where a product of waves can change and its pulsations do not cancel in an obvious way. Their names contain `#`, so they are not recorded. A linear model has poles at `-1.5 w` for them, which cancel in a steady network.
+- **An average, or an effective value, has all of an offset.** An integral over whole periods loses not only pulsations but also waves of the nominal frequency: an offset itself, and its product with a direct current. The same step is taken for these, with `w` in the place of `2 w`.
+- The model gets states for `Q` where a product of waves can change and its pulsations do not cancel in an obvious way. Their names contain `#`, so they are not recorded. A linear model has poles at `-1.5 w` for them, or at `-0.75 w` for waves in an integral over whole periods, which cancel in a steady network.
 - Where a function that is not linear, a condition or another product with a wave uses the mean, the equation keeps the plain mean, because the corrected power can fall below zero for a moment. The run then warns, with the name of the part, as soon as the missing part exceeds a tenth of the waves' product. That can also happen just after a sudden change. A network at rest gives no such warning. An effective value from an integral over a whole number of periods is right.
 
-Energy accounts count offsets in full too, without additional states.
+Energy accounts count offsets in full too, also beside a direct current, without additional states. In the first periods after a sudden change, a part that only loses energy can show a small gain (`gained`), because the mean power oscillates there.
 
 ### Which quantities alternate
 
@@ -113,7 +114,7 @@ The compiler finds this out from the equations, for each variable:
 3. Products pass on what their factors have, by the rule above. If an equation alternates and has a product such as `R*i` with a resistance that varies, the current alternates.
 4. Everything else is slow: positions, speeds and temperatures, control signals, and always variables of events and inputs. **Mechanics and control therefore stay ordinary equations**, coupled by mean torques and powers.
 
-A part that remembers the past is transformed as well. A delay `T` multiplies the amplitude by `exp(-j w T)`. An integral over a window is the difference of two integrals. If the window is a whole number of periods, as in an average or effective value, its result is an ordinary signal. This holds only if all sources have the nominal frequency; near it, something is left of the wave in an average, and it alternates. What an amplitude that changes within the window would leave in it is neglected.
+A part that remembers the past is transformed as well. A delay `T` multiplies the amplitude by `exp(-j w T)`. An integral over a window is the difference of two integrals. If the window is a whole number of periods, as in an average or effective value, its result is an ordinary signal. This holds only if all sources have the nominal frequency; near it, something is left of the wave in an average, and it alternates. While an amplitude changes, a bounded oscillation is missing in it.
 
 ### Angles of machines
 

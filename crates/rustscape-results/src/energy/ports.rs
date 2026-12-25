@@ -24,6 +24,18 @@ pub(crate) struct Flow {
     pub cosines: Option<(usize, usize)>,
 }
 
+/// The product of a part that does not alternate and an amplitude, of which one
+/// is a flow into a component and the other the across variable there. It is a
+/// power that oscillates with the nominal frequency.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Crossing {
+    /// Positions of the symbols: of the steady part, and of the factors of the
+    /// sine and the cosine.
+    pub steady: usize,
+    pub wave: [usize; 2],
+    pub outward: bool,
+}
+
 /// A kind of flow that takes no part in energy accounting, because no across
 /// variable makes it a power.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +71,8 @@ impl std::fmt::Display for LeftOut {
 pub(crate) struct Ports {
     /// The flows of each component, by its path. The outermost has none.
     pub flows: BTreeMap<String, Vec<Flow>>,
+    /// The products of a steady part and an amplitude at the same ports.
+    pub crossings: BTreeMap<String, Vec<Crossing>>,
     /// Where the first flow of each component was declared.
     pub origins: BTreeMap<String, Origin>,
     pub left_out: Vec<LeftOut>,
@@ -178,7 +192,7 @@ impl Ports {
 
     /// Pairs the parts of alternating quantities. Those of a flow go with those
     /// of the same kind; a mean voltage and an alternating current have no mean
-    /// power.
+    /// power, but one that oscillates.
     fn add_parts(
         &mut self,
         compiled: &CompiledModel,
@@ -208,13 +222,41 @@ impl Ports {
             };
             for balance in balances.iter().filter(|own| own.through == flow.through) {
                 let Some((id, _)) = balance.terms.first() else { continue };
-                let wanted = (name(partner).0, name(id.index()).1);
-                let Some(own) = across.iter().find(|index| name(**index) == wanted) else {
-                    continue;
-                };
-                let cosine = across.iter().find(|index| name(**index) == (wanted.0, 2));
-                self.add(compiled, first, balance, (*own, cosine.copied()));
+                let (whole, place) = (name(partner).0, name(id.index()).1);
+                let [steady, sine, cosine] = [0, 1, 2]
+                    .map(|place| across.iter().copied().find(|k| name(*k) == (whole, place)));
+                self.cross(compiled, first, balance, (steady, sine.zip(cosine)));
+                let Some(own) = [steady, sine, cosine][usize::from(place)] else { continue };
+                self.add(compiled, first, balance, (own, cosine));
             }
+        }
+    }
+
+    /// Adds the products of the flows of one kind with across variables of the
+    /// other.
+    fn cross(
+        &mut self,
+        compiled: &CompiledModel,
+        first: &[usize],
+        balance: &Balance,
+        (steady, wave): (Option<usize>, Option<(usize, usize)>),
+    ) {
+        for &(id, outward) in &balance.terms {
+            let (name, place) = whole(compiled, id);
+            let own = id.index();
+            let parts = match (place, steady, wave) {
+                (0, _, Some((sine, cosine))) => (own, [sine, cosine]),
+                // The parts of a variable follow each other.
+                (1, Some(steady), _) => (steady, [own, own + 1]),
+                _ => continue,
+            };
+            let list = self.crossings.entry(owner(name).to_owned()).or_default();
+            let count = compiled.model().variables[own].shape.count();
+            list.extend((0..count).map(|element| Crossing {
+                steady: first[parts.0] + element,
+                wave: parts.1.map(|k| first[k] + element),
+                outward,
+            }));
         }
     }
 

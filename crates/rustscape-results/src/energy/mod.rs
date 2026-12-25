@@ -39,7 +39,7 @@ pub use report::{EnergyAccount, EnergyReport};
 
 use crate::names::{error, unknown};
 use offset::Pulsations;
-use ports::{Flow, Ports, owner};
+use ports::{Crossing, Flow, Ports, owner};
 use split::{Split, rates, symbols_in};
 
 /// What is added up for each component, by position.
@@ -63,10 +63,10 @@ enum Slot {
     Mismatch,
 }
 
-/// Number of slots. The last three have what the pulsations of the power and of
+/// Number of slots. The last ones have what the oscillations of the power and of
 /// the stored energy had added at the end of the last step, and whether there
 /// was one. After the slots of all components follows the mark of the meter.
-const SLOTS: usize = 11;
+const SLOTS: usize = 8 + offset::ENDS;
 
 pub(crate) type Function = Arc<dyn Fn(&[f64]) -> f64 + Send + Sync>;
 
@@ -104,6 +104,7 @@ struct Part {
     path: String,
     origin: Origin,
     flows: Vec<Flow>,
+    crossings: Vec<Crossing>,
     split: Arc<Split>,
     /// In radians per second, if the model has amplitudes.
     speed: f64,
@@ -139,7 +140,7 @@ impl EnergyMeter {
     /// Finds the ports of all components of a model.
     #[must_use]
     pub fn new(model: &CompiledModel) -> Self {
-        let Ports { flows, origins, left_out } = Ports::find(model);
+        let Ports { flows, mut crossings, origins, left_out } = Ports::find(model);
         let source = model.model();
         let variables: std::collections::HashSet<&str> =
             source.variables.iter().map(|variable| variable.name.as_str()).collect();
@@ -177,9 +178,10 @@ impl EnergyMeter {
             {
                 own.extend(shared);
             }
-            let split = Arc::new(Split::new(model, &rates, &own, &flows));
+            let crossings = crossings.remove(&path).unwrap_or_default();
+            let split = Arc::new(Split::new(model, &rates, &own, (&flows, &crossings)));
             let origin = origins[&path].clone();
-            Part { path, origin, flows, split, speed, stored: None, lost: None }
+            Part { path, origin, flows, crossings, split, speed, stored: None, lost: None }
         });
         let names = (0..model.symbol_count()).map(|k| (model.name(model.symbol_at(k)), k));
         Self {
@@ -318,12 +320,12 @@ impl Part {
             let powers = self.flows.iter().map(|flow| flow.power(sample.values));
             let (power, size) = powers.fold((0.0, 0.0), |(sum, size), p| (sum + p, size + p.abs()));
             absorbed += sample.weight * power;
-            let pulsation = offset::pulsation(&self.flows, sample.values);
+            let waves = offset::waves(&self.flows, &self.crossings, sample.values);
             exchanged += sample.weight * size;
             if let Some(rule) = &self.lost {
                 declared += sample.weight * rule.evaluate(sample);
             }
-            let mut pulsating = [0.0; 2];
+            let mut kept = offset::Waves::default();
             match &*self.split {
                 _ if self.stored.is_some() => {}
                 Split::Memoryless => {}
@@ -332,23 +334,21 @@ impl Part {
                 Split::Reversible(reversal) if jump && !reversal.moved(samples) => {}
                 // Once in each step is often enough for the costly check.
                 Split::Reversible(reversal) => {
-                    let whole = (power, pulsation);
+                    let whole = (power, waves);
                     match reversal.stored(sample, whole, position == 0 && !jump) {
-                        Some((power, pair)) => {
+                        Some((power, waves)) => {
                             stored += sample.weight * power;
-                            pulsating = pair;
+                            kept = waves;
                         }
                         None => totals[Slot::Unknown as usize] += 1.0,
                     }
                 }
                 Split::Unknown => totals[Slot::Unknown as usize] += 1.0,
             }
-            pulsations.add(sample, [pulsation, pulsating]);
+            pulsations.add(sample, [waves, kept]);
         }
-        let [.., a, b, c] = totals;
-        let mut ends = [*a, *b, *c];
-        let [more, kept] = pulsations.offsets(samples, self.speed, &mut ends);
-        [*a, *b, *c] = ends;
+        let (_, ends) = totals.split_last_chunk_mut().expect("there are more slots");
+        let [more, kept] = pulsations.offsets(samples, self.speed, ends);
         absorbed += more;
         stored += kept;
         if let (Some(rule), [first, .., last]) = (&self.stored, samples) {

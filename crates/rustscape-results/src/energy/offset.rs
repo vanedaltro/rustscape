@@ -11,7 +11,9 @@
 //!
 //! separates both. The first term only oscillates around zero, so accounts
 //! leave out its present value. The second one is zero at rest and has all that
-//! an offset contributes. `P` is a polynomial within a step, and the step can be
+//! an offset contributes. The product of a wave and a part that does not
+//! alternate oscillates with `w` instead of `2 w`, and the same holds for an
+//! offset in this wave. `P` is a polynomial within a step, and the step can be
 //! longer than many periods, so the integral is taken with spherical Bessel
 //! functions, which belong to the Legendre polynomials.
 
@@ -21,17 +23,28 @@ use std::f64::consts::TAU;
 use rustscape_compile::{CompiledModel, PhasorKind};
 use rustscape_solve::Sample;
 
-use super::ports::Flow;
+use super::ports::{Crossing, Flow};
 
 /// The factors of the sine and the cosine.
 pub(super) type Pair = [f64; 2];
 
+/// What oscillates with the nominal frequency, and with twice that.
+pub(super) type Waves = [Pair; 2];
+
+/// How many numbers an account keeps from one step to the next.
+pub(super) const ENDS: usize = 5;
+
 /// Samples in a step between its ends.
 const COUNT: usize = 4;
 
-/// The pulsation of the power through some flows.
-pub(super) fn pulsation(flows: &[Flow], values: &[f64]) -> Pair {
-    let mut sum = [0.0; 2];
+/// What oscillates of the power through some flows.
+pub(super) fn waves(flows: &[Flow], crossings: &[Crossing], values: &[f64]) -> Waves {
+    let (mut slow, mut sum) = ([0.0; 2], [0.0; 2]);
+    for own in crossings {
+        let steady = if own.outward { -values[own.steady] } else { values[own.steady] };
+        slow[0] += steady * values[own.wave[0]];
+        slow[1] += steady * values[own.wave[1]];
+    }
     for flow in flows {
         let Some((through, across)) = flow.cosines else { continue };
         let (i, v) = ([flow.through, through], [flow.across, across]);
@@ -39,7 +52,7 @@ pub(super) fn pulsation(flows: &[Flow], values: &[f64]) -> Pair {
         sum[0] += flow.sign() * (i[0] * v[0] - i[1] * v[1]);
         sum[1] += flow.sign() * (i[0] * v[1] + i[1] * v[0]);
     }
-    sum
+    [slow, sum]
 }
 
 /// The rate of an amplitude in a motion at another pace.
@@ -101,25 +114,25 @@ pub(super) fn turns(
         .collect()
 }
 
-/// The pulsations at the samples of a step, of all power and of what is stored.
+/// The oscillations at the samples of a step, of all power and of what is stored.
 #[derive(Default)]
 pub(super) struct Pulsations {
     count: usize,
-    list: [(f64, f64, [Pair; 2]); COUNT],
+    list: [(f64, f64, [Waves; 2]); COUNT],
 }
 
 impl Pulsations {
-    pub fn add(&mut self, sample: &Sample, pairs: [Pair; 2]) {
+    pub fn add(&mut self, sample: &Sample, pairs: [Waves; 2]) {
         if let Some(place) = self.list.get_mut(self.count) {
             *place = (sample.time, sample.weight, pairs);
         }
         self.count += 1;
     }
 
-    /// The energies that belong to offsets and not to a pulsation. `ends` has
-    /// what the pulsations had added at the end of the last step, and whether
-    /// there was one; an event can have changed that.
-    pub fn offsets(&self, samples: &[Sample], speed: f64, ends: &mut [f64; 3]) -> [f64; 2] {
+    /// The energies that belong to offsets and not to an oscillation. `ends` has
+    /// what these had added at the end of the last step, and whether there was
+    /// one; an event can have changed that.
+    pub fn offsets(&self, samples: &[Sample], speed: f64, ends: &mut [f64; ENDS]) -> [f64; 2] {
         let [first, .., last] = samples else { return [0.0; 2] };
         if speed == 0.0 {
             return [0.0; 2];
@@ -128,34 +141,49 @@ impl Pulsations {
         if self.count != COUNT || length <= 0.0 {
             // A jump lasts no time. Its energy counts as a whole.
             let (time, weight, pairs) = self.list[0];
-            return pairs.map(|pair| weight * present(pair, speed, time));
+            return pairs.map(|[slow, fast]| {
+                weight * (present(slow, 1, speed, time) + present(fast, 2, speed, time))
+            });
         }
-        let begun = std::mem::replace(&mut ends[2], 1.0) != 0.0;
+        let [.., begun] = ends;
+        let begun = std::mem::replace(begun, 1.0) != 0.0;
         [0, 1].map(|which| {
-            let shape = Shape::new(&self.list, which, first.time, length);
-            // The integral of Re(P exp(2 j a)) for a constant P.
-            let swing = |end: f64, time: f64| {
-                let [re, im] = shape.at(end);
-                present([im, -re], speed, time) / (2.0 * speed)
-            };
-            let change = if begun { ends[which] - swing(-1.0, first.time) } else { 0.0 };
-            ends[which] = swing(1.0, last.time);
-            change + shape.offset(speed, length, f64::midpoint(first.time, last.time))
+            let parts = [1, 2].map(|harmonic: u8| {
+                let shape = Shape::new(&self.list, (which, harmonic), first.time, length);
+                // The integral of Re(P exp(h j a)) for a constant P.
+                let swing = |end: f64, time: f64| {
+                    let [re, im] = shape.at(end);
+                    present([im, -re], harmonic, speed, time) / (f64::from(harmonic) * speed)
+                };
+                let end = &mut ends[2 * which + usize::from(harmonic) - 1];
+                let change = if begun { *end - swing(-1.0, first.time) } else { 0.0 };
+                *end = swing(1.0, last.time);
+                change + shape.offset(speed, length, f64::midpoint(first.time, last.time))
+            });
+            parts[0] + parts[1]
         })
     }
 }
 
-/// `Re(P exp(2 j a))` with `exp(2 j a) = -exp(2 j w t)`.
-fn present([re, im]: Pair, speed: f64, time: f64) -> f64 {
-    let (sine, cosine) = (2.0 * speed * time).sin_cos();
-    im * sine - re * cosine
+/// `Re(P exp(h j a))` with `exp(j a) = -j exp(j w t)`, for the harmonics 1 and 2.
+fn present([re, im]: Pair, harmonic: u8, speed: f64, time: f64) -> f64 {
+    let (sine, cosine) = (f64::from(harmonic) * speed * time).sin_cos();
+    if harmonic == 1 { re * sine + im * cosine } else { im * sine - re * cosine }
 }
 
-/// A pulsation within a step, as the factors of Legendre polynomials.
-struct Shape([Pair; COUNT]);
+/// An oscillation within a step, as the factors of Legendre polynomials.
+struct Shape {
+    harmonic: u8,
+    factors: [Pair; COUNT],
+}
 
 impl Shape {
-    fn new(list: &[(f64, f64, [Pair; 2]); COUNT], which: usize, start: f64, length: f64) -> Self {
+    fn new(
+        list: &[(f64, f64, [Waves; 2]); COUNT],
+        (which, harmonic): (usize, u8),
+        start: f64,
+        length: f64,
+    ) -> Self {
         let mut factors = [[0.0; 2]; COUNT];
         for (time, weight, pairs) in list {
             let x = 2.0 * (time - start) / length - 1.0;
@@ -163,31 +191,33 @@ impl Shape {
             for ((own, value), odd) in factors.iter_mut().zip(polynomials).zip([1.0, 3.0, 5.0, 7.0])
             {
                 let share = odd * value * weight / length;
-                own[0] += share * pairs[which][0];
-                own[1] += share * pairs[which][1];
+                let pair = pairs[which][usize::from(harmonic) - 1];
+                own[0] += share * pair[0];
+                own[1] += share * pair[1];
             }
         }
-        Self(factors)
+        Self { harmonic, factors }
     }
 
     /// The value at the start, for -1, or at the end, for 1.
     fn at(&self, end: f64) -> Pair {
-        let [a, b, c, d] = self.0;
+        let [a, b, c, d] = self.factors;
         [0, 1].map(|k| a[k] + c[k] + end * (b[k] + d[k]))
     }
 
-    /// Minus the integral of `Re(dP/dt exp(2 j a)/(2 j w))`.
+    /// Minus the integral of `Re(dP/dt exp(h j a)/(h j w))`.
     fn offset(&self, speed: f64, length: f64, middle: f64) -> f64 {
         // With P2' = 3 P1 and P3' = 5 P2 + P0. The integral of P_n exp(j k x)
         // over -1 to 1 is 2 j^n j_n(k).
-        let [_, a, b, c] = self.0;
-        let [j0, j1, j2] = bessel(speed * length);
+        let [_, a, b, c] = self.factors;
+        let rate = f64::from(self.harmonic) * speed;
+        let [j0, j1, j2] = bessel(rate * length / 2.0);
         let part = |k: usize, turned: f64| {
             2.0 * ((a[k] + c[k]) * j0 + 3.0 * turned * j1 - 5.0 * c[k] * j2)
         };
         let (re, im) = (part(0, -b[1]), part(1, b[0]));
-        // The factor is j/(2 w).
-        present([-im, re], speed, middle) / (2.0 * speed)
+        // The factor is j/(h w).
+        present([-im, re], self.harmonic, speed, middle) / rate
     }
 }
 

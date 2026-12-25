@@ -390,3 +390,98 @@ fn energy_accounts_go_on_after_a_step_back() {
     let again = run.energy().unwrap().total().supplied;
     close(again, first, 1e-12 * first.abs());
 }
+
+/// A coil at a source with a direct part, for its average and effective value.
+fn direct(volts: f64) -> String {
+    format!(
+        "components
+           s = ac_voltage(amp = {{100, 'V'}}, frequency = {{50, 'Hz'}}, shift = {{-0.5, 'rad'}});
+           d = dc_voltage(v0 = {{{volts}, 'V'}});
+           r = resistor(R = {{0.5, 'Ohm'}});
+           l = inductor(l = {{10, 'mH'}}, r = {{0, 'Ohm'}}, g = {{0, '1/Ohm'}});
+           m = foundation.electrical.sensors.current;
+           a = foundation.signal.periodic_operators.average(f0 = {{50, 'Hz'}});
+           e = foundation.signal.periodic_operators.RMS(f0 = {{50, 'Hz'}});
+         end
+         variables
+           A = {{value = {{0, 'A*s'}}, priority = priority.high}};
+           B = {{value = {{0, 'A^2*s'}}, priority = priority.high}};
+         end
+         equations
+           der(A) == a.O;
+           der(B) == e.O^2;
+         end
+         connections
+           connect(s.p, r.p);
+           connect(r.n, l.p);
+           connect(l.n, m.p);
+           connect(m.n, d.p);
+           connect(d.n, s.n, *);
+           connect(m.I, a.I, e.I);
+         end"
+    )
+}
+
+#[test]
+fn an_offset_beside_a_direct_part_counts_in_full() {
+    const END: f64 = 0.4;
+    // `0.5 i + 0.01 di/dt = 100 sin(w t - 0.5) + volts` from rest.
+    let (size, lag) = (100.0 / f64::hypot(0.5, W * 0.01), (W * 0.01).atan2(0.5) + 0.5);
+    // Of an average over a period, the last one counts only in part.
+    let kept = |time: f64| ((END - time) / 0.02).min(1.0);
+    for volts in [0.0, 30.0, -30.0] {
+        let flow = 2.0 * volts;
+        let current = |time: f64| {
+            let wave = |time: f64| size * (W * time - lag).sin();
+            flow + wave(time) - (flow + wave(0.0)) * f64::exp(-50.0 * time)
+        };
+        let run = slow(&direct(-volts), &[], &Options { energy: true, ..narrow(END) });
+        assert!(run.warnings().is_empty(), "{:?}", run.warnings());
+        let average = integral(END, |time| kept(time) * current(time));
+        close(run.value("A", None).unwrap(), average, 1e-5);
+        let square = integral(END, |time| kept(time) * current(time).powi(2));
+        close(run.value("B", None).unwrap(), square, 1e-5 * square);
+        // The account leaves out what oscillates around zero at the end.
+        let (sine, cosine) = (W * END - lag).sin_cos();
+        let swing = -2.0 * flow * size * cosine / W - size * size * sine * cosine / (2.0 * W);
+        let heat = 0.5 * (integral(END, |time| current(time).powi(2)) - swing);
+        let report = run.energy().unwrap();
+        close(report.account("r").unwrap().dissipated, heat, 1e-5 * heat);
+        assert!(report.imbalance().abs() < 1e-6 * heat, "{report}");
+    }
+}
+
+#[test]
+fn a_coil_with_a_direct_current_stores_and_loses_apart() {
+    // One part stores and dissipates, and a signal shorts the load beside it.
+    let text = fault(0.4, "d = dc_voltage(v0 = {40, 'V'});", "connect(d.n, s.n);")
+        .replace("r = {0, 'Ohm'}", "r = {0.3, 'Ohm'}")
+        .replace("connect(z.n, x.n, s.n, *)", "connect(z.n, x.n, d.p); connect(d.n, *)");
+    let options = Options { energy: true, ..narrow(0.35) };
+    let runs = both(&text, &[("fault", SWITCH)], &options);
+    let [full, slow] = runs.each_ref().map(|run| run.energy().unwrap());
+    // At most 32 A and 50 A oscillate, and only with bounds.
+    for (name, ohms) in [("r", 0.5), ("l", 0.3)] {
+        let (a, b) = (full.account(name).unwrap(), slow.account(name).unwrap());
+        assert!(a.resolved && b.resolved, "{name}");
+        let bound = ohms * (2.0 * 50.0 * 32.0 / W + 32.0 * 32.0 / (4.0 * W));
+        close(b.dissipated, a.dissipated, 1.1 * bound);
+        assert!(b.gained < 0.1 * bound, "{} J of {bound} J", b.gained);
+    }
+    // L (I^2 + i^2/2)/2 with the mean values at rest.
+    let (volts, ohms) = (40.0_f64, 0.81_f64);
+    let square = 1e4 / (ohms.powi(2) + (W * 0.01).powi(2));
+    let held = 0.005 * ((volts / ohms).powi(2) + square / 2.0);
+    close(slow.account("l").unwrap().stored, held, 1e-3 * held);
+}
+
+#[test]
+fn a_condition_on_an_average_keeps_the_plain_one_and_warns() {
+    // The square root would fail below zero, where an offset can lead.
+    let text = direct(0.0)
+        .replace("variables", "variables\n Y = {0, 'A'};")
+        .replace("der(A) ==", "Y == sqrt(a.O*{1, 'A'} + {1e-9, 'A^2'});\n der(A) ==");
+    let run = slow(&text, &[], &narrow(0.1));
+    assert!(format!("{:?}", run.warnings()).contains("an offset that decays"));
+    close(run.value("A", None).unwrap(), 0.0, 1e-9);
+}
