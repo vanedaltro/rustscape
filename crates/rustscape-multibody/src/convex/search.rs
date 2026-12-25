@@ -143,10 +143,12 @@ impl<T: Scalar> Search<'_, '_, T> {
                 found.map_or_else(|| constant([0.0, 0.0, 1.0]), |own| held(own.normal, hold))
             }
         };
+        // There is none if the end is on the axis of another capsule.
+        let real = Some(hold(dot(&away, &away) - T::from(0.5)));
         if other == 0 {
-            self.along(&away, None, hold);
+            self.along(&away, real, hold);
         } else {
-            self.along_second(&away, None, hold);
+            self.along_second(&away, real, hold);
         }
     }
 

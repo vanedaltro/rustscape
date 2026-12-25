@@ -215,8 +215,9 @@ impl Simulation {
     ///
     /// # Errors
     ///
-    /// Fails if the model has no mechanism, a position is not recorded, or the
-    /// patterns match nothing or too much.
+    /// Fails if the model has no mechanism, a position is not recorded, the
+    /// bodies have more than a million triangles, or the patterns match nothing
+    /// or too much.
     pub fn check_view(&self, options: &ViewOptions) -> Outcome<()> {
         let scenes = &self.model().inner().model().scenes;
         if scenes.is_empty() {
@@ -234,6 +235,13 @@ impl Simulation {
             };
             let text = format!("the view needs `{name}`{others}, which was not recorded");
             return Err(wrong("not-recorded", text).help("record all positions of joints").into());
+        }
+        let triangles: usize = scenes.iter().map(|own| own.scenery.triangles()).sum();
+        if triangles > TRIANGLES {
+            let text = format!("the bodies have {triangles} triangles, and a page {TRIANGLES}");
+            return Err(wrong("too-large", text)
+                .help("use simpler meshes for the pictures")
+                .into());
         }
         self.chosen(&options.plots).map(drop)
     }
@@ -275,18 +283,16 @@ impl Simulation {
         Ok(json!({
             "times": doubles(&times),
             "poses": singles(numbers),
-            "bodies": self.bodies(reach)?
+            "bodies": self.bodies(reach)
         }))
     }
 
-    fn bodies(&self, reach: f64) -> Outcome<Vec<Value>> {
+    fn bodies(&self, reach: f64) -> Vec<Value> {
         let mut bodies = Vec::new();
-        let mut triangles = 0;
         for scene in &self.model().inner().model().scenes {
             let size = scene.scenery.figures(1.0).iter().map(radius).fold(0.0, f64::max);
             let far = if reach + size > 0.0 { 1.5 * (reach + size) } else { 1.0 };
             for figure in scene.scenery.figures(far) {
-                triangles += figure.facets.iter().map(|own| own.triangles.len()).sum::<usize>();
                 let name = match &*scene.path {
                     "" => figure.name.clone(),
                     path => format!("{path}.{}", figure.name),
@@ -298,13 +304,7 @@ impl Simulation {
                 }));
             }
         }
-        if triangles > TRIANGLES {
-            let text = format!("the bodies have {triangles} triangles, and a page {TRIANGLES}");
-            return Err(wrong("too-large", text)
-                .help("use simpler meshes for the pictures")
-                .into());
-        }
-        Ok(bodies)
+        bodies
     }
 
     /// The variables to be plotted.

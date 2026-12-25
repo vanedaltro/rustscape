@@ -67,7 +67,8 @@ fn true_gap(a: &Shape, b: &Shape, seen: &Frame) -> f64 {
                 let side = times(&frame, &[step * cos, step * sin, 1.0]);
                 let side = unit(&side).unwrap();
                 let new = along(&side);
-                if new > gap {
+                // Rounding alone would go on for ever.
+                if new > gap + 1e-14 {
                     (gap, way, found) = (new, side, true);
                 }
             }

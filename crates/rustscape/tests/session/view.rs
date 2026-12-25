@@ -66,6 +66,35 @@ fn what_a_page_cannot_show_is_named() {
     assert!(error.contains("cannot write"), "{error}");
 }
 
+/// A long run should not end with a page that is refused.
+#[test]
+fn too_many_triangles_are_found_before_the_run() {
+    use rustscape::multibody::{BodyId, Joint, MassProperties, Mechanism, Mesh, Shape};
+    // A sheet of 100 000 triangles, shown several times.
+    let row = 251;
+    let place = |k: usize| f64::from(u32::try_from(k).unwrap());
+    let corners = (0..row * 201).map(|k| [place(k % row), place(k / row), 0.0]).collect();
+    let squares = (0..200 * row).filter(|k| k % row + 1 < row);
+    let triangles = squares.flat_map(|k| [[k, k + 1, k + row], [k + 1, k + row + 1, k + row]]);
+    let mesh = Mesh::new("sheet", corners, triangles.collect()).unwrap();
+    let check = |count: usize| {
+        let mut own = Mechanism::new("sheets");
+        let body = own.body("b", MassProperties::sphere(1.0, 1.0));
+        own.joint("j", BodyId::GROUND, body, Joint::prismatic([0.0, 0.0, 1.0]));
+        for _ in 0..count {
+            own.show(body, Shape::Mesh(mesh.clone()), [1.0; 4]);
+        }
+        let mut project = Project::new();
+        project.add_mechanism(own);
+        let model = project.model(Some("sheets"), &[]).unwrap();
+        let model = model.compile(&CompileOptions::default()).unwrap();
+        model.simulate(&Options::until(1.0)).unwrap().check_view(&ViewOptions::default())
+    };
+    assert!(check(10).is_ok());
+    let error = check(11).unwrap_err().to_string();
+    assert!(error.contains("1100000 triangles"), "{error}");
+}
+
 /// Old values move to a file if the memory has a limit.
 #[test]
 fn a_page_needs_no_values_in_memory() {
@@ -91,10 +120,13 @@ fn a_browser_shows_the_page() {
     end";
     let model = Project::from_text("slider.scape", text).model(None, &[]).unwrap();
     let model = model.compile(&CompileOptions::default()).unwrap();
-    let mut run = model.simulate(&Options::until(2.0)).unwrap();
-    run.run().unwrap();
-    let page = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("slider.html");
-    run.save_view(&page, &ViewOptions::plotting(&["rail.q", "rail.v"])).unwrap();
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    for (time, name) in [(1.5, "slider-short.html"), (2.0, "slider.html")] {
+        let mut run = model.simulate(&Options::until(time)).unwrap();
+        run.run().unwrap();
+        run.save_view(folder.join(name), &ViewOptions::plotting(&["rail.q", "rail.v"])).unwrap();
+    }
+    let page = folder.join("slider.html");
     let browser = std::env::var_os("RUSTSCAPE_BROWSER").expect("RUSTSCAPE_BROWSER is not set");
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/session/browser.mjs");
     let done = std::process::Command::new("node")

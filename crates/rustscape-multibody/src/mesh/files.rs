@@ -49,10 +49,13 @@ pub(crate) fn within(folder: &Path, from: &Path, name: &str) -> Result<PathBuf, 
     }
     let path = from.join(own);
     let outside = format!("it is not in the folder `{}`", folder.display());
-    // First without looking at the disk, so that messages do not tell which
+    // First without looking for the file, so that messages do not tell which
     // files exist elsewhere.
     let mut depth = 0_usize;
-    let inner = from.strip_prefix(folder).unwrap_or(Path::new("")).join(own);
+    // Both can be written in different ways.
+    let real = folder.canonicalize().map_err(|error| unreadable(folder, error))?;
+    let start = from.canonicalize().unwrap_or_else(|_| from.to_owned());
+    let inner = start.strip_prefix(&real).unwrap_or(Path::new("")).join(own);
     for part in inner.components() {
         match part {
             Component::Normal(_) => depth += 1,
@@ -61,10 +64,31 @@ pub(crate) fn within(folder: &Path, from: &Path, name: &str) -> Result<PathBuf, 
             _ => {}
         }
     }
-    let real = folder.canonicalize().map_err(|error| unreadable(folder, error))?;
     let file = path.canonicalize().map_err(|error| unreadable(&path, error))?;
     if !file.starts_with(&real) {
         return refused(&outside);
     }
     Ok(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A model can name its folder in another way than a path without links.
+    #[test]
+    fn folders_can_be_written_in_two_ways() {
+        let root = std::env::temp_dir().join(format!("rustscape-within-{}", std::process::id()));
+        for folder in ["inside", "beside"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        std::fs::write(root.join("beside/b.bin"), "b").unwrap();
+        let folder = root.join("inside/..");
+        let from = root.join("inside").canonicalize().unwrap();
+        let found = within(&folder, &from, "../beside/b.bin");
+        let outside = within(&folder, &from, "../../b.bin").unwrap_err();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(found.unwrap().ends_with("beside/b.bin"));
+        assert!(outside.message.contains("not in the folder"), "{outside}");
+    }
 }

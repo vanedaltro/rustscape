@@ -179,10 +179,14 @@ end
 
 All shapes can touch each other, except two planes. Two solids of which none is a plane or a sphere touch over an area, along a line or in a point, and one method finds this for all of them:
 
-1. The direction of the contact is the one in which the solids overlap least. It is the normal of a side, or at right angles to an edge or a rim of each solid. Two blocks try all 15 such directions; for hulls and round solids, those near the best one are tried several times. In tests with random solids, the distance along the direction was that of the true best one within rounding for blocks and hulls, and within 1 mm for cylinders and capsules of 0.3 to 2 m.
+1. The direction of the contact is the one in which the solids overlap least. It is the normal of a side, or at right angles to an edge or a rim of each solid. Two blocks try all 15 such directions; for hulls and round solids, those near the best one are tried several times. For blocks and hulls, the distance along the direction was that of the true best one within rounding in tests with random solids. Solids with a rim can touch a little early: among 2500 random pairs with a cylinder, 0.2 to 2 m large, 5 did so by more than 1 mm, and the worst by 4.4 mm.
 2. Seen along this direction, the side of one solid covers a part of a side of the other. The ends of the pieces of edges that surround this part share the force, each by its depth and by the length of its piece. At a side that tilts by less than 0.01 rad, the direction follows the side.
 
-The force is `stiffness` times the largest overlap, so a side that lies level carries the same load with the same overlap as a corner. Such a contact has one `gap`, one `push` and the sum of friction, whatever the number of places. It costs far more computing than one with a plane, and two hulls take the longest: a block and a ball that fall on another block needed 9 s of computing for one simulated second. If a floor is large and level, use a plane. A hull that touches anything but a plane or a sphere keeps 32 corners, with a warning `simplified-hull` that says how far the others stood out, and its corners must not lie in one plane.
+The force is `stiffness` times the largest overlap, so a side that lies level carries the same load with the same overlap as a corner. Such a contact has one `gap`, one `push` and the sum of friction, whatever the number of places. It costs far more computing than one with a plane, and two hulls take the longest: a block and a ball that fall on another block needed 9 s of computing for one simulated second. If a floor is large and level, use a plane.
+
+This force does not come from a potential, unlike that of a block on a plane. With `braking` at zero or close to it, a body can therefore gain or lose energy when it bounces on another solid: up to 15% in 32 drops from 0.25 m that were followed for 1.5 s. With a braking of 0.1 s/m, these drops gained nothing; the usual value is 100 s/m.
+
+A hull that touches anything but a plane or a sphere keeps 32 corners, with a warning `simplified-hull` that says how far the others stood out, and its corners must not lie in one plane.
 
 Sticking at such a small creep is close to what numbers with 16 digits can resolve. If a run with contact is slow or stops because its steps became too small, use a relative tolerance of 1e-4 to 1e-6 rather than a smaller one, or a larger `creep`. A cylinder that rolls around on its rim is still slow with a relative tolerance of 1e-8 or less.
 
@@ -252,7 +256,7 @@ assert!((own.mass - 100.0).abs() < 1e-9 && (own.centre[0] - 0.25).abs() < 1e-12)
 # Ok::<(), rustscape::Diagnostic>(())
 ```
 
-A mass from a density needs a closed surface whose triangles face outwards. If an edge belongs to one triangle only, the error `open-mesh` names its place. Corners that differ by less than a millionth of the size are taken as one. A surface that is inside out everywhere is turned round, and holes inside a body count as holes. Whether a surface cuts through itself is not checked.
+A mass from a density needs a closed surface whose triangles face outwards. If an edge belongs to one triangle only, the error `open-mesh` names its place. Corners that differ by less than a millionth of the size are taken as one. A surface that is inside out everywhere is turned round, and holes inside a body count as holes. A part beside the others that is inside out is an error. Whether a surface cuts through itself is not checked.
 
 Contacts use the convex hull of a mesh, so a hole or a hook does not catch anything; give such a body several simpler shapes. As for other hulls, [at most 32 corners](#contact) touch. A file has at most 100 MiB and 2 million triangles. Compressed glTF, its materials and textures, and moving parts are not read.
 

@@ -1,6 +1,6 @@
 //! STL, as text and as bytes.
 
-use super::{Soup, TRIANGLES};
+use super::{Soup, TRIANGLES, plain_text};
 use crate::math::Vector;
 
 /// Bytes before the triangles, and of each triangle.
@@ -15,8 +15,10 @@ pub(super) fn read(bytes: &[u8]) -> Result<Soup, String> {
         return binary(&bytes[HEAD..]);
     }
     let is_text = !bytes.iter().take(1000).any(|byte| *byte == 0);
-    if is_text && bytes.trim_ascii_start().starts_with(b"solid") {
-        return text(bytes);
+    let plain = plain_text(bytes);
+    let start = plain.trim_ascii_start().get(..5);
+    if is_text && start.is_some_and(|own| own.eq_ignore_ascii_case(b"solid")) {
+        return text(&plain);
     }
     match size {
         Some(size) if size > bytes.len() as u64 => Err(format!(

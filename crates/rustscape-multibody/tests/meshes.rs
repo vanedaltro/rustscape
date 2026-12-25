@@ -206,6 +206,59 @@ fn open_surfaces_are_refused_with_the_place() {
     assert!(message.contains("do not face the same way"), "{message}");
 }
 
+/// A part beside the others must not count as missing.
+#[test]
+fn parts_that_are_inside_out_are_refused() {
+    let solid =
+        |flipped: bool| {
+            let (mut corners, sides) = block([0.0; 3], [2.0; 3]);
+            let mut all = triangles(&sides);
+            corners.extend(block([2.1, 0.5, 0.5], [2.6, 1.0, 1.0]).0);
+            all.extend(triangles(&sides).into_iter().map(|[a, b, c]| {
+                if flipped { [a + 8, c + 8, b + 8] } else { [a + 8, b + 8, c + 8] }
+            }));
+            Mesh::new("pair", corners, all).unwrap().mass_properties(1.0)
+        };
+    near(solid(false).unwrap().mass, 8.125, 1e-12);
+    let message = solid(true).unwrap_err().to_string();
+    assert!(message.contains("(2100.000000, 500.000000, 500.000000) mm is inside"), "{message}");
+}
+
+/// The squares of such lengths are zero.
+#[test]
+fn tiny_open_surfaces_do_no_harm() {
+    let text = b"v 0 0 0\nv 1e-200 0 0\nv 0 1e-200 0\nf 1 2 3";
+    let error = Mesh::read("a.obj", text, 1.0).unwrap().mass_properties(1.0).unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("open-mesh"));
+}
+
+/// Other programs write `SOLID`, a mark in front, or other ends of lines.
+#[test]
+fn texts_of_other_programs_are_read() {
+    let (_, sides) = block(LOW, HIGH);
+    let stl = String::from_utf8(stl(false, &triangles(&sides))).unwrap();
+    let obj = String::from_utf8(obj()).unwrap();
+    for (name, text) in [("a.stl", stl.clone()), ("a.obj", obj)] {
+        for text in
+            [format!("\u{feff}{text}"), text.replace('\n', "\r\n"), text.replace('\n', "\r")]
+        {
+            let mesh = Mesh::read(name, text.as_bytes(), 1.0).unwrap();
+            assert_eq!((mesh.triangles().len(), mesh.is_closed()), (12, true), "{name}");
+        }
+    }
+    let mesh = Mesh::read("a.stl", stl.to_uppercase().as_bytes(), 1.0).unwrap();
+    assert_eq!(mesh.triangles().len(), 12);
+}
+
+/// A small file must not take gigabytes: each object takes more than 600 bytes.
+#[test]
+fn descriptions_with_very_many_objects_are_refused() {
+    let nested = format!("{}0{},", "{\"a\":".repeat(100), "}".repeat(100)).repeat(11_000);
+    let text = format!(r#"{{"asset":{{"version":"2.0"}},"extras":[{nested}0]}}"#);
+    let message = refused("a.gltf", text.as_bytes());
+    assert!(message.contains("too long"), "{message}");
+}
+
 /// Corners that differ by rounding are the same one.
 #[test]
 fn small_gaps_are_closed() {

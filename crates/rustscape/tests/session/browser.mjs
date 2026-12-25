@@ -4,7 +4,7 @@
 //     node browser.mjs BROWSER PAGE [PICTURE.png]
 //
 // BROWSER is a program of the Chromium family. The page must be the one that
-// the test `a_browser_shows_the_page` writes.
+// the test `a_browser_shows_the_page` writes, with a shorter one beside it.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -185,4 +185,14 @@ async function test() {
     || method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(params.type)
     || method === "Log.entryAdded" && params.entry.level === "error");
   assert.deepEqual(wrong, []);
+
+  // Nothing is cut off at the side of a plot, which is 352 units wide. A run
+  // of 1.5 s has a longer text at the end of the axis.
+  await send("Page.navigate", { url: url.replace(/\.html$/, "-short.html") });
+  for (let tries = 0; await ask("document.getElementById('time')?.max") !== "1.5"; tries++) {
+    assert(tries < 100, "the second page does not load");
+    await wait(100);
+  }
+  const ends = await ask("[...document.querySelectorAll('figure text')].map((own) => own.getBBox()).map((own) => own.x + own.width)");
+  assert(ends.length > 5 && ends.every((own) => own <= 352.1), `texts end at ${ends}`);
 }

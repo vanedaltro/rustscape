@@ -139,6 +139,15 @@ impl Scenery for Assembled {
         };
         self.mechanism.bodies.iter().enumerate().map(figure).collect()
     }
+
+    fn triangles(&self) -> usize {
+        let solids = (0..self.mechanism.bodies.len()).flat_map(|index| self.looks(index));
+        let count = |(solid, _): (Solid, _)| match &solid.shape {
+            Shape::Mesh(mesh) => mesh.triangles().len(),
+            other => Surface::of(other, 1.0).triangles.len(),
+        };
+        solids.map(count).sum()
+    }
 }
 
 /// The parts of a glTF file with binary data.

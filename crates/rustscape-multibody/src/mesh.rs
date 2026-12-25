@@ -7,8 +7,10 @@
 mod files;
 mod gltf;
 mod obj;
+mod parts;
 mod stl;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
@@ -207,8 +209,8 @@ impl Mesh {
     ///
     /// # Errors
     ///
-    /// Fails if the density is not above zero, or if the surface is not closed.
-    /// The message says where the first gap is.
+    /// Fails if the density is not above zero, if the surface is not closed, or
+    /// if a part beside the others faces the other way. The message says where.
     pub fn mass_properties(&self, density: f64) -> Result<MassProperties, Diagnostic> {
         if !(density > 0.0 && density.is_finite()) {
             let text = format!("the density {density} kg/m^3 is not above zero");
@@ -224,6 +226,14 @@ impl Mesh {
             dot(&a, &cross(&b, &c)) / 6.0
         };
         let volume: f64 = triangles.iter().map(volume).sum();
+        if let Some(at) = parts::reversed(corners, triangles, volume) {
+            let text = format!(
+                "a separate part of it near {} is inside out, and it is no hole in another part",
+                place(&at)
+            );
+            let help = "turn the triangles of this part round in the program that made it";
+            return Err(invalid(name, text).help(help));
+        }
         let mass = density * volume.abs();
         let own = if volume < 0.0 {
             let turned: Vec<[usize; 3]> = triangles.iter().map(|[a, b, c]| [*a, *c, *b]).collect();
@@ -243,11 +253,7 @@ impl Mesh {
         let Data { name, corners, triangles } = &*self.0;
         let edges = loose(triangles);
         let [from, to, _] = *edges.first()?;
-        let place = |k: usize| {
-            let [x, y, z] = corners[k].map(|x| x * 1e3);
-            format!("({x:.6}, {y:.6}, {z:.6}) mm")
-        };
-        let between = format!("the edge from {} to {}", place(from), place(to));
+        let between = format!("the edge from {} to {}", place(&corners[from]), place(&corners[to]));
         // Two triangles that go along an edge in the same direction.
         let twisted = edges.iter().all(|[_, _, twice]| *twice == 1);
         let text = if twisted {
@@ -284,6 +290,12 @@ impl Mesh {
     }
 }
 
+/// How messages write a place.
+fn place(own: &Vector) -> String {
+    let [x, y, z] = own.map(|x| x * 1e3);
+    format!("({x:.6}, {y:.6}, {z:.6}) mm")
+}
+
 /// Fails if there are too many triangles for a mesh.
 fn check_count(name: &str, count: usize) -> Result<(), Diagnostic> {
     if count > TRIANGLES {
@@ -301,7 +313,7 @@ fn soup(
     let ending = name.rsplit_once('.').map(|(_, ending)| ending.to_ascii_lowercase());
     let found = match ending.as_deref() {
         Some("stl") => stl::read(bytes),
-        Some("obj") => obj::read(bytes),
+        Some("obj") => obj::read(&plain_text(bytes)),
         Some("gltf" | "glb") => return gltf::read(name, bytes, part),
         _ => {
             let help = "convert it to one of these with a program for 3-D models";
@@ -310,6 +322,16 @@ fn soup(
         }
     };
     found.map_err(|why| invalid(name, why))
+}
+
+/// A text without the mark that some programs put in front, and with the usual
+/// ends of lines if it has only those of old computers.
+fn plain_text(bytes: &[u8]) -> Cow<'_, [u8]> {
+    let own = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    if own.contains(&b'\n') || !own.contains(&b'\r') {
+        return own.into();
+    }
+    own.iter().map(|byte| if *byte == b'\r' { b'\n' } else { *byte }).collect()
 }
 
 /// Joins corners at the same place and leaves out triangles without an area
@@ -353,6 +375,10 @@ fn near(corners: &[Vector], edges: &[[usize; 3]]) -> HashMap<usize, usize> {
     let first = corners[0];
     let size = corners.iter().map(|p| length(&sub(p, &first))).fold(0.0, f64::max);
     let width = NEAR * size;
+    if width <= f64::MIN_POSITIVE {
+        // So small that squares of its lengths vanish.
+        return HashMap::new();
+    }
     let mut ends: Vec<usize> = edges.iter().flat_map(|[a, b, _]| [*a, *b]).collect();
     ends.sort_unstable();
     ends.dedup();

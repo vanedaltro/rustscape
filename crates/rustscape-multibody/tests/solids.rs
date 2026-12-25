@@ -4,7 +4,7 @@ mod common;
 
 use common::{advance, all_near, assembled, march, near, precise, simulator, state, value};
 use rustscape_multibody::{
-    Assembled, BodyId, Contact, Frame, Joint, MassProperties, Mechanism, Shape, Solid,
+    Assembled, BodyId, Contact, Frame, Joint, MassProperties, Mechanism, Shape, Solid, State,
 };
 use rustscape_solve::Simulator;
 
@@ -280,5 +280,68 @@ fn dropped_bodies_come_to_rest() {
         near(value(&run, "c.push"), G, 1e-2);
         let fast = state(&own, &run).velocities.iter().any(|speed| speed.abs() > 1e-3);
         assert!(!fast, "{:?}", state(&own, &run));
+    }
+}
+
+/// The forces between solids have no potential, so that braking has to take
+/// more energy than they can add.
+#[test]
+fn bounces_with_little_braking_add_no_energy() {
+    let size = [0.3, 0.2, 0.1];
+    let bodies = [
+        (Shape::Block { size }, MassProperties::block(1.0, size)),
+        (Shape::Cylinder { radius: 0.1, height: 0.2 }, MassProperties::cylinder(1.0, 0.1, 0.2)),
+    ];
+    for body in bodies {
+        // Almost level, and far from it.
+        for start in
+            [[0.05, 0.03, 0.25, 1.0, 0.01, 0.0, 0.0], [0.05, 0.03, 0.25, 0.8, 0.5, 0.3, 0.1]]
+        {
+            let contact = Contact { stiffness: 1e4, braking: 0.1, ..Contact::smooth() };
+            let own = on_slope((ramp(0.0), Frame::identity()), body.clone(), start, contact);
+            let energy = |state: &State| {
+                let (moving, high) = own.energy(state).unwrap();
+                moving + high
+            };
+            let all = energy(&own.start());
+            let mut least = all;
+            for part in 1..=8 {
+                let time = 0.1 * f64::from(part);
+                let now = energy(&march(&own, &[0.0; 6], time, 1000 * part));
+                assert!(now < all + 1e-3, "{now} J at {time} s, and {all} J at the start");
+                least = least.min(now);
+            }
+            assert!(least < 0.9 * all, "it did not touch");
+        }
+    }
+}
+
+/// Two solids at the same place still push each other apart.
+#[test]
+fn solids_at_one_place_push_each_other() {
+    let corners = vec![[0.1, 0.0, -0.1], [-0.1, 0.1, -0.1], [-0.1, -0.1, -0.1], [0.0, 0.0, 0.1]];
+    let shapes = [
+        Shape::Block { size: [0.2; 3] },
+        Shape::Cylinder { radius: 0.1, height: 0.2 },
+        Shape::Capsule { radius: 0.05, height: 0.1 },
+        Shape::Hull { corners },
+    ];
+    for (one, two) in (0..4).flat_map(|one| (0..4).map(move |two| (one, two))) {
+        let mut m = Mechanism::new("m");
+        m.set_gravity([0.0; 3]);
+        let bodies = ["a", "b"].map(|name| {
+            let body = m.body(name, MassProperties::sphere(1.0, 0.1));
+            m.joint(&format!("j{name}"), BodyId::GROUND, body, Joint::free());
+            body
+        });
+        let contact = Contact { stiffness: 1e3, ..Contact::smooth() };
+        m.contact("c", (bodies[0], shapes[one].clone()), (bodies[1], shapes[two].clone()), contact);
+        let own = assembled(&m);
+        let moved = own.forward_dynamics(&own.start(), &[0.0; 12]).unwrap();
+        let size = moved[..3].iter().map(|x| x * x).sum::<f64>().sqrt();
+        // Between 0.2 m for blocks and 0.0827 m for a capsule and the hull, whose
+        // steepest side is 0.1 / sqrt(21) m from the origin.
+        assert!((82.0..201.0).contains(&size), "{one} and {two}: {moved:?}");
+        all_near(&moved[..3], &[-moved[6], -moved[7], -moved[8]], 1e-9);
     }
 }

@@ -361,7 +361,9 @@ const plots = data.plots.map(({ name, unit, times: at, values }) => {
     add(svg, "text", { x: LEFT - 5, y: upward(tick) + 4, "text-anchor": "end" }, short(tick));
   }
   if (last > first) for (const tick of ticks(first, last, 4)) {
-    add(svg, "text", { x: across(tick), y: H - 5, "text-anchor": "middle" }, `${short(tick)} s`);
+    // The last one would leave the picture.
+    const [x, anchor] = across(tick) > RIGHT - 20 ? [W, "end"] : [across(tick), "middle"];
+    add(svg, "text", { x, y: H - 5, "text-anchor": anchor }, `${short(tick)} s`);
   }
   let path = "";
   for (let k = 0; k < t.length; k++) path += `${k ? "L" : "M"}${across(t[k]).toFixed(1)} ${upward(v[k]).toFixed(1)}`;

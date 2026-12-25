@@ -12,6 +12,9 @@ use crate::math::{
 /// The most values in the description. Large data are elsewhere.
 const VALUES: usize = 4_000_000;
 
+/// How many of them an object counts for. It takes more than 600 bytes.
+const OBJECT: usize = 4;
+
 /// The deepest tree of nodes.
 const DEPTH: usize = 1000;
 
@@ -46,9 +49,14 @@ pub(super) fn read(
     } else {
         (bytes, None)
     };
-    // Every value takes much more memory than the two bytes of a short one.
-    let values = text.iter().filter(|byte| matches!(byte, b',' | b'[' | b'{')).count();
-    if values > VALUES {
+    // Every value takes much more memory than the two bytes of a short one, and
+    // an object four times as much again.
+    let weight = |byte: &u8| match byte {
+        b'{' => OBJECT,
+        b',' | b'[' => 1,
+        _ => 0,
+    };
+    if text.iter().map(weight).sum::<usize>() > VALUES {
         return Err(invalid(name, "its description is too long"));
     }
     let root: Value = serde_json::from_slice(text)

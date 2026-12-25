@@ -55,6 +55,13 @@ pub trait Scenery: fmt::Debug + Send + Sync + UnwindSafe + RefUnwindSafe {
     /// What the bodies look like, in the same order. Something endless is drawn
     /// to a distance of `far` in m.
     fn figures(&self, far: f64) -> Vec<Figure>;
+
+    /// How many triangles [`figures`](Self::figures) has. Large drawings should
+    /// know this without making them.
+    fn triangles(&self) -> usize {
+        let figures = self.figures(1.0);
+        figures.iter().flat_map(|own| &own.facets).map(|own| own.triangles.len()).sum()
+    }
 }
 
 /// The drawing of a part of a model.
