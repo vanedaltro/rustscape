@@ -30,7 +30,10 @@ impl Open<'_> {
         symbols: &Symbols,
         flows: &BTreeSet<SymbolId>,
     ) -> Option<(Vec<Scalar>, Vec<SymbolId>)> {
-        let open: BTreeSet<SymbolId> = self.unknowns.iter().copied().collect();
+        // Only flows may change along a direction, so all else counts as known. That
+        // includes rates of change, such as those of two shafts that parallel clutches join.
+        let open: Vec<SymbolId> =
+            self.unknowns.iter().copied().filter(|unknown| flows.contains(unknown)).collect();
         let mut rows = Vec::new();
         for &row in &self.rows {
             let residual = self.equations[row].residual;
@@ -39,23 +42,24 @@ impl Open<'_> {
                 if !open.contains(&symbols.base(unknown)) {
                     continue;
                 }
-                let factor = slope(graph, &self.model.hosts, residual, unknown)?;
                 if symbols.get(unknown).order > 0 {
                     return None;
                 }
+                let factor = slope(graph, &self.model.hosts, residual, unknown)?;
                 entries.insert(unknown, factor);
             }
             rows.push(entries);
         }
+        let directions = undetermined(rows, &open);
+        if directions.len() + self.rows.len() != self.unknowns.len() {
+            return None;
+        }
         let mut shared = BTreeSet::new();
         let mut added = Vec::new();
-        for direction in undetermined(rows, &self.unknowns) {
+        for direction in directions {
             // Every flow that can change, with its change along `direction`.
             let mut moving: Vec<(SymbolId, f64, ExprId)> = Vec::new();
             for (&unknown, &change) in &direction {
-                if !flows.contains(&unknown) {
-                    return None;
-                }
                 let value = unknown.expr(graph);
                 moving.push((unknown, change, value));
             }
