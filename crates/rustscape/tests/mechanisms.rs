@@ -351,8 +351,7 @@ fn listed_results_are_the_real_ones() {
         let (section, item) = match (word.class, word.name.as_str()) {
             (ItemClass::Joint, name) => {
                 let more = match name {
-                    "fixed" => "",
-                    "spherical" | "free" => "",
+                    "fixed" | "spherical" | "free" => "",
                     "universal" => ", [0 0 1], [0 1 0], follow1 = sin(1), follow2 = sin(1)",
                     "screw" => ", [0 0 1], {1, 'cm'}, follow2 = {1, 'rad'}",
                     "curve" => ", {[0 0 0; 1 0 0; 1 1 0], 'm'}, follow = {0.1, 'm'}",
@@ -688,7 +687,7 @@ fn extreme_settings_give_messages() {
                 match project.model(Some("odd"), &[]) {
                     Ok(_) => fine += 1,
                     Err(error) => {
-                        assert!(!error.messages().is_empty());
+                        assert_ne!(error.messages(), []);
                         refused += 1;
                     }
                 }
