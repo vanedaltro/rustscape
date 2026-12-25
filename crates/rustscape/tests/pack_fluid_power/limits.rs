@@ -7,7 +7,9 @@ use crate::bench::refuses;
 type Case = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
 
 const LOSSES: &[(&str, &str)] = &[
-    ("displacement = {0, 'cm^3/rev'}", "displacement, dp, w, nu and rho must be"),
+    // Both the machine and the function for its losses refuse this; either may come first.
+    ("displacement = {0, 'cm^3/rev'}", "must be greater than 0"),
+    ("w_nominal = {0, 'rpm'}", "displacement, dp, w, nu and rho must be"),
     ("efficiency_total = 0.97", "efficiency_total and efficiency_volumetric contradict"),
     ("viscous_share = 1.5", "viscous_share must be"),
     ("no_load_torque = {-1, 'N*m'}", "no_load_torque must be"),
