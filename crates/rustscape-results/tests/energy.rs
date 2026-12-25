@@ -487,6 +487,55 @@ fn a_component_can_say_what_it_stores() {
     }
 }
 
+/// A coil and a capacitor that exchange 0.5 uJ, with 5 periods in 1 ms.
+/// `factor` is 1 if they say the truth about what they store.
+fn swinging_circuit(factor: f64, settings: Settings) -> String {
+    let mut kit = Kit::new();
+    let coil = kit.dipole(kit.electrical, |c, drop, i| {
+        let own = c.variable("own", "A")?;
+        c.initial(&own, q(0.0, "A"), Priority::High)?;
+        c.equation(&own, i)?;
+        c.equation(drop, q(1e-3, "H") * own.der())?;
+        c.stores(q(factor * 0.5e-3, "H") * &own * &own)?;
+        c.loses(q(0.0, "W"))
+    });
+    let store = kit.dipole(kit.electrical, |c, drop, i| {
+        let own = c.variable("own", "V")?;
+        c.initial(&own, q(1.0, "V"), Priority::High)?;
+        c.equation(&own, drop)?;
+        c.equation(i, q(1e-6, "F") * own.der())?;
+        c.stores(q(factor * 0.5e-6, "F") * &own * &own)?;
+        c.loses(q(0.0, "W"))
+    });
+    let circuit = series(&mut kit, 0.0, &[("coil", coil), ("store", store)]);
+    let mut run = kit.simulator_with(circuit, settings);
+    let meter = EnergyMeter::new(run.model());
+    meter.attach(&mut run).unwrap();
+    run.advance(1e-3).unwrap();
+    text(&meter.doubts(&run))
+}
+
+#[test]
+fn errors_of_the_solver_are_no_reason_to_doubt_a_component() {
+    let settings =
+        |method, relative_tolerance| Settings { method, relative_tolerance, ..Settings::default() };
+    let bdf = Settings::default().method;
+    for method in [bdf, Method::Bdf { max_order: 2 }, Method::Trapezoidal, Method::BackwardEuler] {
+        for tolerance in [1e-2, 1e-3, 1e-4, 1e-5] {
+            let doubts = swinging_circuit(1.0, settings(method, tolerance));
+            assert_eq!(doubts, "", "{method:?} {tolerance}");
+        }
+        let fixed_step = Some(2e-6);
+        let doubts = swinging_circuit(1.0, Settings { fixed_step, ..settings(method, 1e-6) });
+        assert_eq!(doubts, "", "{method:?}");
+    }
+    // A mistake of 5 % is still found, and a large one also with a large tolerance.
+    for (factor, tolerance) in [(1.05, 1e-6), (0.95, 1e-6), (2.0, 1e-3)] {
+        let doubts = swinging_circuit(factor, settings(bdf, tolerance));
+        assert!(doubts.contains("`coil`") && doubts.contains("`store`"), "{doubts}");
+    }
+}
+
 #[test]
 fn an_open_division_of_a_flow_is_detected() {
     // Two resistors that meet at an inner capacitor: how the reversed current

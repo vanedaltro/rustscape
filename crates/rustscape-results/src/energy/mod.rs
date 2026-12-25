@@ -499,20 +499,35 @@ impl EnergyMeter {
     /// Together they must explain what passed the ports in every step, apart
     /// from the errors of the solver. There is a warning if more is missing than
     /// 1 % of the changes that are declared plus 0.01 % of all energy that
-    /// passed the ports plus a millionth of the most that was stored. With a
-    /// large tolerance or a method of low order, the errors of the solver alone
-    /// can be larger. A mistake that made no difference in this run is not found.
+    /// passed the ports plus a millionth of the most that was stored, plus what
+    /// the solver may get wrong: in each step twice its relative tolerance of
+    /// that store. With a large tolerance and many steps, only large mistakes are
+    /// found. Nobody knows the errors of a run with fixed steps, which gets
+    /// warnings only about values that are infinite or not a number. A mistake
+    /// that made no difference in this run is not found.
     /// There is no warning about a simulator that this meter does not measure.
     #[must_use]
     pub fn doubts(&self, simulator: &Simulator) -> Vec<Diagnostic> {
         let Ok(report) = self.report(simulator) else { return Vec::new() };
         let totals = simulator.totals().as_chunks::<SLOTS>().0;
         let mut doubts = Vec::new();
+        // The energy of a store goes with the square of its state, so that a
+        // relative error of the state counts twice.
+        let settings = simulator.settings();
+        #[expect(clippy::cast_precision_loss, reason = "a count of steps is far below 2^53")]
+        let steps = simulator.statistics().steps as f64;
+        let allowed = if settings.fixed_step.is_some() {
+            f64::INFINITY
+        } else {
+            2.0 * settings.relative_tolerance * steps
+        };
         for ((part, account), totals) in self.parts.iter().zip(&report.accounts).zip(totals) {
             let Some(mismatch) = account.mismatch else { continue };
+            let level = totals[Slot::Level as usize];
             let limit = DOUBTFUL * totals[Slot::Varied as usize]
                 + UNCERTAIN * account.exchanged
-                + RESTLESS * totals[Slot::Level as usize];
+                + RESTLESS * level
+                + if allowed.is_finite() { allowed * level } else { f64::INFINITY };
             // Also doubtful if something is infinite or not a number.
             if mismatch.is_finite() && mismatch <= limit {
                 continue;
