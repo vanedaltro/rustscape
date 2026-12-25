@@ -50,6 +50,22 @@ fn time(tape: &Tape, now: f64, values: &[f64], repeats: u32) -> f64 {
     (processor_time() - start).as_secs_f64() * 1e9 / f64::from(repeats)
 }
 
+/// Calls a function with the stack a few hundred bytes further down for each level.
+///
+/// Where the stack begins depends on the names and values in the environment. At
+/// unlucky places each evaluation takes 20 nanoseconds longer, as bytecode and as
+/// native code, which would hide what a small program takes.
+#[inline(never)]
+fn further_down(levels: usize, function: &mut dyn FnMut()) {
+    let space = black_box([0_u8; 600]);
+    if levels == 0 {
+        function();
+    } else {
+        further_down(levels - 1, function);
+    }
+    black_box(&space);
+}
+
 /// The best times of the bytecode and of native code, and by how much the
 /// median was above the best, relative to it.
 fn compare(slow: &Tape, fast: &Tape, now: f64, values: &[f64]) -> ([f64; 2], f64) {
@@ -57,9 +73,11 @@ fn compare(slow: &Tape, fast: &Tape, now: f64, values: &[f64]) -> ([f64; 2], f64
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let repeats = (2e5 / once).max(10.0) as u32;
     let mut all = [Vec::new(), Vec::new()];
-    for _ in 0..ROUNDS {
-        all[0].push(time(slow, now, values, repeats));
-        all[1].push(time(fast, now, values, repeats * 4));
+    for round in 0..ROUNDS {
+        further_down(round % 5, &mut || {
+            all[0].push(time(slow, now, values, repeats));
+            all[1].push(time(fast, now, values, repeats * 4));
+        });
     }
     for times in &mut all {
         times.sort_by(f64::total_cmp);
