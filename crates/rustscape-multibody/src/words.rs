@@ -17,6 +17,9 @@ pub(crate) static WORDS: LazyLock<Vec<Word>> = LazyLock::new(|| {
     words.extend(constraints());
     words.extend(others());
     words.extend(shapes());
+    for word in &mut words {
+        word.results = results(word.class, &word.name);
+    }
     words
 });
 
@@ -41,7 +44,7 @@ fn three(unit: &'static [&'static str]) -> Wants {
 }
 
 fn word(class: ItemClass, name: &str, text: &str, settings: Vec<Setting>) -> Word {
-    Word { class, name: name.into(), text: text.into(), settings }
+    Word { class, name: name.into(), text: text.into(), settings, results: Vec::new() }
 }
 
 fn angles(of: &str) -> String {
@@ -510,4 +513,84 @@ fn shapes() -> Vec<Word> {
             vec![must("points", Wants::Numbers(LENGTH, Count::Rows(3)), corners)],
         ),
     ]
+}
+
+const AXES_NAMED: [&str; 3] = ["x", "y", "z"];
+
+/// What a kind of item computes.
+fn results(class: ItemClass, name: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut add = |name: &str, text: &str| found.push((name.to_owned(), text.to_owned()));
+    let along = |add: &mut dyn FnMut(&str, &str), letter: &str, text: &str| {
+        for axis in AXES_NAMED {
+            add(&format!("{letter}{axis}"), &format!("{text} {axis}"));
+        }
+    };
+    let (force, torque) = ("Force along", "Torque about");
+    match (class, name) {
+        (ItemClass::Joint, "spherical" | "free") => {
+            if name == "free" {
+                for (k, axis) in AXES_NAMED.into_iter().enumerate() {
+                    add(&format!("q{}", k + 1), &format!("Place along {axis}"));
+                    add(&format!("v{}", k + 1), &format!("Velocity along {axis}"));
+                }
+            }
+            for k in 0..4 {
+                add(&format!("Q{k}"), "A part of the quaternion, the scalar first");
+            }
+            along(&mut add, "w", "Angular velocity, as the child sees it, about");
+        }
+        (ItemClass::Joint, _) => {
+            let motions: &[bool] = match name {
+                "fixed" => &[],
+                "revolute" => &[true],
+                "prismatic" | "curve" => &[false],
+                "universal" => &[true, true],
+                "planar" => &[false, false, true],
+                _ => &[false, true],
+            };
+            for (k, turns) in motions.iter().enumerate() {
+                let number = if motions.len() == 1 { String::new() } else { (k + 1).to_string() };
+                let (letter, place, speed) = if *turns {
+                    ("w", "Angle", "Angular velocity")
+                } else {
+                    ("v", "Position", "Velocity")
+                };
+                add(&format!("q{number}"), place);
+                add(&format!("{letter}{number}"), speed);
+                add(&format!("effort{number}"), "What a given motion takes");
+            }
+        }
+        (ItemClass::Constraint, "rod") => add("fx", "Force in the rod"),
+        (ItemClass::Constraint, "gear" | "rack" | "belt") => {
+            add("load", "Effort on the first joint");
+        }
+        (ItemClass::Constraint, "cable") => add("tension", "Tension of the cable"),
+        (ItemClass::Constraint, "on_curve") => {
+            add("q", "Position on the curve");
+            add("v", "Speed on the curve");
+        }
+        (ItemClass::Constraint, _) | (ItemClass::Sensor, "force") => {
+            along(&mut add, "f", force);
+            along(&mut add, "t", torque);
+        }
+        (ItemClass::Sensor, _) => {
+            along(&mut add, "", "Place along");
+            along(&mut add, "v", "Velocity along");
+            along(&mut add, "a", "Acceleration along");
+        }
+        (ItemClass::Contact, _) => {
+            add("gap", "Distance, below zero where the shapes overlap");
+            add("push", "Normal force");
+            along(&mut add, "rub_", "Friction along");
+        }
+        (ItemClass::Port, _) => {
+            add("t", "Torque of a port that turns");
+            add("w", "Angular velocity of a port that turns");
+            add("f", "Force of a port that moves along a line");
+            add("v", "Velocity of a port that moves along a line");
+        }
+        (ItemClass::Body | ItemClass::Shape, _) => {}
+    }
+    found
 }

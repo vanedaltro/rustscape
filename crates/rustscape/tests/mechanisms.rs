@@ -1,10 +1,11 @@
 //! Mechanisms that are written in files.
 
+use std::collections::BTreeSet;
 use std::f64::consts::TAU;
 
-use rustscape::Diagnostic;
-use rustscape::multibody::{BodyId, Frame, Joint, MassProperties, Mechanism};
+use rustscape::multibody::{BodyId, Frame, Joint, MassProperties, Mechanism, Vocabulary};
 use rustscape::session::{CompileOptions, Error, Options, Project, Simulation};
+use rustscape::{Diagnostic, ItemClass, Mechanics};
 
 const G: f64 = 9.80665;
 
@@ -336,6 +337,90 @@ fn all_words_build() {
     near(value("j8.q3"), 5.0 - 0.5 * 1.62 * 0.04, 1e-6);
     near(value("floor.push"), 1.62, 1e-2);
     near(value("j15.q3"), 0.0, 1e-8);
+}
+
+/// What editors show about results is what mechanisms compute.
+#[test]
+fn listed_results_are_the_real_ones() {
+    let vocabulary = Vocabulary;
+    let mut seen = 0;
+    for word in vocabulary.words() {
+        // Items around it, in the order of their sections.
+        let (section, item) = match (word.class, word.name.as_str()) {
+            (ItemClass::Joint, name) => {
+                let more = match name {
+                    "fixed" => "",
+                    "spherical" | "free" => "",
+                    "universal" => ", [0 0 1], [0 1 0], follow1 = sin(1), follow2 = sin(1)",
+                    "screw" => ", [0 0 1], {1, 'cm'}, follow2 = {1, 'rad'}",
+                    "curve" => ", {[0 0 0; 1 0 0; 1 1 0], 'm'}, follow = {0.1, 'm'}",
+                    "revolute" => ", [0 0 1], follow = {1, 'rad'}",
+                    "prismatic" => ", [0 0 1], follow = {1, 'm'}",
+                    "planar" => {
+                        ", [0 0 1], follow1 = {1, 'm'}, follow2 = {1, 'm'}, follow3 = {1, 'rad'}"
+                    }
+                    _ => ", [0 0 1], follow1 = {1, 'm'}, follow2 = {1, 'rad'}",
+                };
+                ("joints", format!("{name}(ground, own{more})"))
+            }
+            (ItemClass::Sensor, "point") => ("sensors", "point(a, acceleration = true)".into()),
+            (ItemClass::Sensor, name) => ("sensors", format!("{name}(ja)")),
+            (ItemClass::Contact, name) => ("contacts", format!("{name}(ground, d)")),
+            (ItemClass::Constraint, "rod") => ("constraints", "rod(c, d, {1, 'm'})".into()),
+            (ItemClass::Constraint, "gear") => ("constraints", "gear(jb, ja, 2)".into()),
+            (ItemClass::Constraint, "rack") => ("constraints", "rack(jc, ja, {1, 'm'})".into()),
+            (ItemClass::Constraint, "belt") => {
+                ("constraints", "belt(jb, ja, {1, 'm'}, {1, 'm'})".into())
+            }
+            (ItemClass::Constraint, "cable") => {
+                ("constraints", "cable([ground c], {[0 0 5; 0 0 0], 'm'})".into())
+            }
+            (ItemClass::Constraint, "on_curve") => {
+                ("constraints", "on_curve(ground, d, {[0 0 0; 1 0 0; 2 1 0], 'm'})".into())
+            }
+            (ItemClass::Constraint, "spherical") => ("constraints", "spherical(ground, d)".into()),
+            _ => continue,
+        };
+        let own = if section == "joints" { "own = sphere({1, 'kg'}, {0.1, 'm'});" } else { "" };
+        let extra = if section == "joints" { "" } else { "thing = " };
+        let joint = if section == "joints" { format!("thing = {item};") } else { String::new() };
+        let block = if extra.is_empty() {
+            String::new()
+        } else {
+            format!("{section}\n{extra}{item};\nend")
+        };
+        let text = format!(
+            "mechanism probe
+            bodies
+                a = sphere({{1, 'kg'}}, {{0.1, 'm'}}); b = sphere({{1, 'kg'}}, {{0.1, 'm'}});
+                c = sphere({{1, 'kg'}}, {{0.1, 'm'}}); d = sphere({{1, 'kg'}}, {{0.1, 'm'}}); {own}
+            end
+            joints
+                ja = revolute(ground, a, [0 0 1]);
+                jb = revolute(ground, b, [0 0 1], on_parent = {{[1 0 0], 'm'}});
+                jc = prismatic(ground, c, [0 0 1]);
+                jd = free(ground, d, start = {{[1 0 0], 'm'}}); {joint}
+            end
+            {block}
+            end"
+        );
+        let run = done(&text, "probe", 0.0);
+        let wanted = |name: &String| name.starts_with("thing.").then(|| name[6..].to_owned());
+        let found: BTreeSet<String> =
+            run.results().columns().iter().filter_map(|own| wanted(&own.name)).collect();
+        let listed: BTreeSet<String> = word.results.iter().map(|(name, _)| name.clone()).collect();
+        // The other motion of a screw follows by itself, and a ball cannot hold
+        // a torque.
+        let spare: &[&str] = match (word.class, word.name.as_str()) {
+            (ItemClass::Joint, "screw") => &["effort1"],
+            (ItemClass::Constraint, "spherical") => &["tx", "ty", "tz"],
+            _ => &[],
+        };
+        let listed = listed.into_iter().filter(|name| !spare.contains(&name.as_str())).collect();
+        assert_eq!(found, listed, "{}", word.name);
+        seen += 1;
+    }
+    assert!(seen >= 18, "{seen}");
 }
 
 /// Sections under a condition, a base, and parameters that decide.

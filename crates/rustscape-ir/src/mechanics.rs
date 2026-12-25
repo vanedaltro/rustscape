@@ -90,6 +90,9 @@ pub struct Word {
     pub text: String,
     /// Its settings. They may be given in this order without their names.
     pub settings: Vec<Setting>,
+    /// What an item of this kind can compute, and what each result is. Some
+    /// exist only with certain settings.
+    pub results: Vec<(String, String)>,
 }
 
 /// The value of a setting.
