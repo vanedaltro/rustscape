@@ -146,3 +146,22 @@ fn circuits_with_several_transistors_agree_with_ngspice() {
 fn is_imaginary(column: &str) -> bool {
     column.strip_suffix(".im").is_some()
 }
+
+/// A repeated waveform can have begun long before the run. Its value is that of
+/// a triangle of 1 V with a period of 2 ms, moved by the delay; the last one
+/// repeats only its falling half from 0.5 V on.
+#[test]
+fn a_repeated_waveform_can_begin_before_the_run() {
+    for (options, expected) in [
+        ("r=0 td=-10.2m", [0.5, 0.9]),
+        ("r=0 td=-5.1m", [0.4, 0.0]),
+        ("r=0 td=-1.6m", [0.9, 0.5]),
+        ("r=1.5m td=-20.3m", [0.4, 0.3]),
+    ] {
+        let text = format!("t\nv1 a 0 pwl(0 0 1m 1 2m 0) {options}\nr1 a 0 1k\n.tran 10u 5m");
+        let results = crate::run(&text);
+        for (time, expected) in [1.3e-3, 4.9e-3].into_iter().zip(expected) {
+            crate::close(crate::at(&results, "a.v", time), expected, 1e-6);
+        }
+    }
+}

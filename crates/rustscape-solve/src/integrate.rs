@@ -15,6 +15,17 @@ pub(crate) struct Past {
     /// Shared with the state from before a step, which is kept in case the step
     /// fails.
     pub values: Arc<Vec<f64>>,
+    /// The same without the errors of the step that are known; see
+    /// [`Formula::refined`].
+    pub refined: Arc<Vec<f64>>,
+}
+
+impl Past {
+    /// Values without a known error.
+    pub fn new(time: f64, values: Vec<f64>) -> Self {
+        let values = Arc::new(values);
+        Self { time, refined: Arc::clone(&values), values }
+    }
 }
 
 /// Earlier points, newest first.
@@ -32,7 +43,7 @@ const KEPT: usize = 8;
 impl History {
     pub fn restart(&mut self, time: f64, values: &[f64]) {
         self.points.clear();
-        self.points.push_front(Past { time, values: Arc::new(values.to_vec()) });
+        self.points.push_front(Past::new(time, values.to_vec()));
         self.made_up = false;
     }
 
@@ -41,8 +52,12 @@ impl History {
         self.points.len() - usize::from(self.made_up)
     }
 
-    pub fn push(&mut self, time: f64, values: Vec<f64>) {
-        self.points.push_front(Past { time, values: Arc::new(values) });
+    pub fn push(&mut self, time: f64, values: Vec<f64>, refined: Option<Vec<f64>>) {
+        let mut past = Past::new(time, values);
+        if let Some(refined) = refined {
+            past.refined = Arc::new(refined);
+        }
+        self.points.push_front(past);
         if self.points.len() > KEPT {
             self.points.truncate(KEPT);
             self.made_up = false;
@@ -61,6 +76,10 @@ impl History {
     /// A weighted sum of the newest points.
     pub fn combine(&self, weights: &[f64], symbol: usize) -> f64 {
         weights.iter().zip(&self.points).map(|(w, past)| w * past.values[symbol]).sum()
+    }
+
+    fn combine_refined(&self, weights: &[f64], symbol: usize) -> f64 {
+        weights.iter().zip(&self.points).map(|(w, past)| w * past.refined[symbol]).sum()
     }
 
     /// Weights that give the value and slope at `time` of the polynomial
@@ -108,6 +127,21 @@ pub(crate) struct Formula {
     slope: f64,
     /// Weights of earlier values in the first guess.
     pub guess: Vec<f64>,
+    /// How the error of a state follows from its distance to the first guess, if
+    /// that is known.
+    correction: Option<f64>,
+}
+
+/// A formula for refined values; see [`Formula::refined`].
+pub(crate) struct Refined {
+    pub coefficient: f64,
+    offset: Vec<f64>,
+}
+
+impl Refined {
+    pub fn offset(&self, history: &History, symbol: usize) -> f64 {
+        history.combine_refined(&self.offset, symbol)
+    }
 }
 
 impl Formula {
@@ -119,14 +153,39 @@ impl Formula {
         let leading: f64 = (1..=order).map(|k| 1.0 / as_float(k)).sum();
         let coefficient = step / leading;
         let offset = guess.iter().zip(&slopes).map(|(g, s)| g - coefficient * s).collect();
-        Self { coefficient, offset, slope: 0.0, guess }
+        // The polynomial through one more point has another slope at the end.
+        let ages = history.points.iter().take(order + 1).map(|past| time - past.time);
+        let slope: f64 = ages.map(f64::recip).sum();
+        let correction = Some(1.0 - coefficient * slope);
+        Self { coefficient, offset, slope: 0.0, guess, correction }
     }
 
     /// The trapezoidal rule for a step to `time`.
     pub fn trapezoidal(history: &History, time: f64) -> Self {
         let step = time - history.points[0].time;
         let (guess, _) = history.extrapolate(history.points.len().min(3), time);
-        Self { coefficient: step / 2.0, offset: vec![1.0], slope: step / 2.0, guess }
+        Self {
+            coefficient: step / 2.0,
+            offset: vec![1.0],
+            slope: step / 2.0,
+            guess,
+            correction: None,
+        }
+    }
+
+    /// The formula of the next higher order, which goes on from refined values.
+    ///
+    /// The error of a formula, divided by the coefficient, is in each
+    /// derivative and so in the current through a capacitance or in a force of
+    /// inertia. It jumps when the order or the length of steps changes, and
+    /// would then look like a change of the signal, for which steps must become
+    /// shorter and shorter.
+    pub fn refined(&self) -> Option<Refined> {
+        let correction = self.correction?;
+        let part = 1.0 / (1.0 - correction);
+        let weights = self.offset.iter().zip(&self.guess);
+        let offset = weights.map(|(own, guess)| part * (own - correction * guess)).collect();
+        Some(Refined { coefficient: part * self.coefficient, offset })
     }
 
     pub fn offset(&self, history: &History, symbol: usize, derivative: usize) -> f64 {
@@ -141,6 +200,11 @@ impl Formula {
 pub(crate) struct Errors {
     /// Error of the step that was made.
     pub made: f64,
+    /// The part of the states in it.
+    pub states: f64,
+    /// Whether the refined values have lost their way: they change much more
+    /// from step to step than those without. They then begin again.
+    pub astray: bool,
     /// Estimated terms `h^(q+1) x^(q+1)` for orders two and one below, equal to
     /// and one above the one used. Infinite if there are not enough points.
     pub terms: [f64; 4],
@@ -150,7 +214,12 @@ impl Errors {
     /// The larger of two errors in everything.
     pub fn or(&self, other: &Self) -> Self {
         let larger = |k: usize| self.terms[k].max(other.terms[k]);
-        Self { made: self.made.max(other.made), terms: [0, 1, 2, 3].map(larger) }
+        Self {
+            made: self.made.max(other.made),
+            states: self.states.max(other.states),
+            astray: self.astray || other.astray,
+            terms: [0, 1, 2, 3].map(larger),
+        }
     }
 
     /// Whether a lower order is clearly better. Little evidence is not enough,
@@ -165,10 +234,26 @@ impl Errors {
     }
 }
 
+/// How much more than others refined values may change.
+const FAR: f64 = 10.0;
+
+/// The largest divided differences of some symbols.
+#[derive(Debug, Default)]
+struct Differences {
+    most: f64,
+    /// Of states only.
+    states: f64,
+    /// Of others only, as they are and refined.
+    raw: f64,
+    refined: f64,
+}
+
 pub(crate) struct Measure<'a> {
     pub history: &'a History,
     pub time: f64,
     pub values: &'a [f64],
+    /// The values without known errors.
+    pub refined: Option<&'a [f64]>,
     /// Symbols to consider and whether each is a state.
     pub symbols: &'a [(usize, bool)],
     pub tolerance: &'a dyn Fn(usize, f64) -> f64,
@@ -184,6 +269,11 @@ impl Measure<'_> {
     /// Largest divided difference of an order in units of the tolerance, or
     /// `None` if there are not enough points.
     fn difference(&self, order: usize) -> Option<f64> {
+        self.differences(order).map(|found| found.most)
+    }
+
+    /// The largest divided differences in units of the tolerance.
+    fn differences(&self, order: usize) -> Option<Differences> {
         if self.history.points.len() < order {
             return None;
         }
@@ -195,20 +285,33 @@ impl Measure<'_> {
         let made_up = self.history.reaches_made_up(order);
         let step = self.time - self.history.points[0].time;
         let brief = if step < self.short { 100.0 * self.short / step } else { 1.0 };
-        let mut most = 0.0_f64;
+        let mut found = Differences::default();
         for &(symbol, state) in self.symbols {
             if made_up && !state {
                 continue;
             }
             let value = self.values[symbol];
-            let sum = weights[0] * value + self.history.combine(&weights[1..], symbol);
+            let mut sum = weights[0] * value + self.history.combine(&weights[1..], symbol);
             let size = value.abs().max(self.history.points[0].values[symbol].abs());
             let allowed = (self.tolerance)(symbol, size) * if state { 1.0 } else { brief };
+            if let (Some(refined), false) = (self.refined, state) {
+                let earlier = self.history.combine_refined(&weights[1..], symbol);
+                let other = weights[0] * refined[symbol] + earlier;
+                found.raw = found.raw.max(sum.abs() / allowed);
+                found.refined = found.refined.max(other.abs() / allowed);
+                if other.abs() < sum.abs() {
+                    sum = other;
+                }
+            }
             let ratio = sum.abs() / allowed;
             // A value that is not a number must not look small.
-            most = if ratio.is_nan() { f64::INFINITY } else { most.max(ratio) };
+            let ratio = if ratio.is_nan() { f64::INFINITY } else { ratio };
+            found.most = found.most.max(ratio);
+            if state {
+                found.states = found.states.max(ratio);
+            }
         }
-        Some(most)
+        Some(found)
     }
 
     /// `h^(q+1) x^(q+1)` for an order `q`.
@@ -231,10 +334,15 @@ impl Measure<'_> {
         let constant = (last - leading + actual).abs().max(last);
         // The distance to the first guess.
         let product: f64 = ages.iter().product();
-        let distance = self.difference(order + 1).map_or(f64::INFINITY, |d| d * product);
+        let found = self.differences(order + 1);
+        let distance = |part: fn(&Differences) -> f64| {
+            found.as_ref().map_or(f64::INFINITY, |found| part(found) * product)
+        };
         let term = |order: usize| self.term(order).unwrap_or(f64::INFINITY);
         Errors {
-            made: constant * distance,
+            made: constant * distance(|found| found.most),
+            states: constant * distance(|found| found.states),
+            astray: found.as_ref().is_some_and(|found| found.refined > FAR * found.raw),
             terms: [
                 if order > 2 { term(order - 2) } else { f64::INFINITY },
                 if order > 1 { term(order - 1) } else { f64::INFINITY },
@@ -247,7 +355,9 @@ impl Measure<'_> {
     /// Errors of a step made with the trapezoidal rule.
     pub fn trapezoidal(&self) -> Errors {
         let term = self.term(2).unwrap_or(f64::INFINITY);
-        Errors { made: term / 12.0, terms: [f64::INFINITY, f64::INFINITY, term, f64::INFINITY] }
+        let made = term / 12.0;
+        let terms = [f64::INFINITY, f64::INFINITY, term, f64::INFINITY];
+        Errors { made, states: made, astray: false, terms }
     }
 }
 
@@ -269,7 +379,7 @@ mod tests {
         let mut history = History::default();
         for k in (0..=order).rev() {
             let time = -as_float(k) * step;
-            history.push(time, vec![exact(time), 0.0]);
+            history.push(time, vec![exact(time), 0.0], None);
         }
         let mut most = 0.0_f64;
         for k in 1..=steps {
@@ -279,7 +389,7 @@ mod tests {
             let offset = formula.offset(&history, 0, 1);
             let c = formula.coefficient;
             let x = (offset + c * time.cos()) / (1.0 + c);
-            history.push(time, vec![x, 0.0]);
+            history.push(time, vec![x, 0.0], None);
             most = most.max((x - exact(time)).abs());
         }
         most

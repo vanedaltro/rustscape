@@ -486,13 +486,13 @@ impl MixedSimulation {
         if self.seconds(near) < time { near.saturating_add(1) } else { near }
     }
 
-    /// The tick up to which the digital part goes at a time. Late in a long
-    /// run, one time in seconds stands for several ticks, and a digital event
-    /// at any of them is due.
+    /// The tick that the digital part does next at a time. Late in a long run,
+    /// one time in seconds stands for several ticks. Digital events at any of
+    /// them are due and come one after the other, so that each sees the analog
+    /// values that belong to it.
     fn present(&self, time: f64) -> u64 {
-        let tick = self.tick(time);
         let due = self.next_digital().filter(|next| self.seconds(*next) <= time);
-        due.map_or(tick, |due| due.max(tick))
+        due.unwrap_or_else(|| self.tick(time))
     }
 
     /// The time that the digital part has reached, in ticks.

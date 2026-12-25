@@ -251,3 +251,46 @@ fn a_run_that_is_too_long_says_what_helps() {
         assert!(!message.contains("coarser"), "{message}");
     }
 }
+
+/// Late in a run, one number for the time in seconds stands for several ticks,
+/// and its neighbour is some ticks later. A source that changes between two such
+/// times charges a capacitor all the same, by a closed form.
+#[test]
+fn digital_events_that_are_one_digit_of_the_time_apart_all_happen() {
+    let ways = [
+        "level = d ? 5 : 0;",
+        "level = transition(d ? 5 : 0, 0, 1f);",
+        "level = d ? 5 : 0; @(cross(V(b) - 2.5, 0)) n = n + 1;",
+    ];
+    for way in ways {
+        for (gap, late) in [(1_u32, 3_u32), (1, 10), (2, 10), (15, 100), (40, 100), (300, 100)] {
+            let mut run = run(
+                &format!(
+                    "`timescale 1fs/1fs
+                    module top;
+                        electrical a, b, gnd; ground gnd;
+                        reg d; real level; integer n, k;
+                        analog begin
+                            {way}
+                            I(a, gnd) <+ (V(a, gnd) - level) / 1k + 1m * ddt(V(a, gnd));
+                            V(b, gnd) <+ level;
+                        end
+                        always @(d) k = k + 1;
+                        initial begin
+                            k = 0; d = 0;
+                            #({late}000000000000001) d = 1;
+                            #{gap} d = 0; #{gap} d = 1; #{gap} d = 0; #{gap} d = 1;
+                            #500000000000000 $display(\"%.9f\", V(a));
+                        end
+                    endmodule"
+                ),
+                f64::from(late) + 0.6,
+            );
+            let [value] = numbers(&mut run)[..] else { panic!("the event must come once") };
+            close(value, 5.0 * (1.0 - (-0.5_f64).exp()), 1e-5);
+            assert_eq!(real_or_whole(&run, "top.k"), 6.0);
+            let steps = run.analog().inner().statistics().steps;
+            assert!(steps < 500, "{steps}");
+        }
+    }
+}

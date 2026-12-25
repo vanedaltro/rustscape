@@ -225,7 +225,7 @@ The other events are those of the diode, which begins and ends to conduct in eac
 $ rustscape run charger charger --stop "100 ms" --output charger.csv --summary
 ...
 most frequent causes of events:
-  11 x the condition `valve.v > valve.forward` in `valve` (charger/rectifier.scape:10:13)
+  12 x the condition `valve.v > valve.forward` in `valve` (charger/rectifier.scape:10:13)
   1 x the event on `light.v > light.level` in `light` (charger/lamp.scape:11:19)
 ```
 

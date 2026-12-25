@@ -1,6 +1,7 @@
 //! One run of a model.
 
 mod accelerate;
+mod crawl;
 mod crossings;
 mod exchange;
 mod monitor;
@@ -41,6 +42,7 @@ use crate::trace::{Sampling, Trace};
 use crate::trim::{Trimming, states_behind};
 
 use accelerate::Boost;
+use crawl::Crawl;
 pub use exchange::{EventOutcome, Exchange, Layout, SavedExchange};
 use monitor::Monitor;
 pub(crate) use sensitivity::StartSolution;
@@ -84,6 +86,11 @@ pub struct Settings {
     /// In steps shorter than 1e-4 of the longest one, variables that are no
     /// states may have an error at least 100 times larger, because it does not
     /// last.
+    ///
+    /// A derivative has an error that is a property of the formula, and so has
+    /// the current through a capacitance or a force of inertia. The solver knows
+    /// it approximately and holds only the rest of it to this tolerance. The
+    /// states themselves are not concerned.
     pub relative_tolerance: f64,
     /// Error allowed in each step relative to the typical size of a variable.
     pub absolute_tolerance: f64,
@@ -187,6 +194,10 @@ pub(crate) struct State {
     pub samples: f64,
     /// Events in immediate succession.
     pub crowded: usize,
+    /// Counts down from [`CALM`] after a step that was rejected because of a
+    /// variable that is no state, and from twice as much after another one.
+    /// Refined values are computed while it is above [`CALM`].
+    pub strain: u32,
     /// How many of the last events had no measurable time between them.
     pub stalled: usize,
     /// Which checks of the model are violated.
@@ -286,10 +297,31 @@ pub struct Simulator {
     /// when somebody takes the results away.
     series: Arc<()>,
     boost: Boost,
+    crawl: Crawl,
+}
+
+/// The result of a step that is not accepted yet.
+struct Attempt {
+    values: Vec<f64>,
+    /// The same without known errors.
+    refined: Option<Vec<f64>>,
+    errors: Errors,
 }
 
 /// Times that differ by less than this, relative to their size, are the same.
 const NOTHING: f64 = 4.0 * f64::EPSILON;
+
+/// For how many steps a rejected step is remembered. The second one within this
+/// time starts refined values, which cost about as much as an iteration for each
+/// step, and they end after as many good steps. A single one is what any bend of
+/// a signal causes.
+const CALM: u32 = 100;
+
+/// What it means that no choice of states is valid.
+const DEPENDENT: &str = "the constraints between the states stop being independent here; a \
+                         mechanism with closed loops can lock or go on in several ways where its \
+                         bars lie in one line; stop before it, or add what decides the way, such \
+                         as elasticity";
 
 /// How often conditions may change at one moment before giving up.
 pub(crate) const ROUNDS: usize = 100;
@@ -343,6 +375,7 @@ impl Simulator {
             step: None,
             samples: 0.0,
             crowded: 0,
+            strain: 0,
             stalled: 0,
             violated: Vec::new(),
             failed: Vec::new(),
@@ -397,6 +430,7 @@ impl Simulator {
             recording: Arc::new(()),
             series: Arc::new(()),
             boost: Boost::default(),
+            crawl: Crawl::default(),
             model,
         };
         let targets = simulator.targets();
@@ -1279,8 +1313,9 @@ impl Simulator {
     ///
     /// # Errors
     ///
-    /// Fails if the equations cannot be solved. The simulator then stays at the
-    /// last good time, and results up to there can be read.
+    /// Fails if the equations cannot be solved, or if the steps stay so short
+    /// that the run would never end. The simulator then stays at the last good
+    /// time, and results up to there can be read.
     pub fn advance(&mut self, to: f64) -> Outcome<Progress> {
         self.advance_with(to, &mut |_| Ok(()))
     }
@@ -1309,7 +1344,10 @@ impl Simulator {
             if self.cancel.take() {
                 return Ok(Progress::Cancelled);
             }
-            self.step(to)?;
+            self.crawl.aims = self.cannot_stop();
+            let result = self.step(to);
+            self.crawl.aims = false;
+            result?;
             self.hand_over(receive)?;
             if let Some(progress) = self.stopped(receive)? {
                 return Ok(progress);
@@ -1353,6 +1391,7 @@ impl Simulator {
             self.start(&Start::Targets)?;
         }
         poll(self.state.time)?;
+        self.check_progress(limit)?;
         let clock = Instant::now();
         self.tidy_past();
         let saved = self.state.clone();
@@ -1413,7 +1452,7 @@ impl Simulator {
         if !(limit.is_finite() && limit > self.state.time) {
             return Ok(self.state.time);
         }
-        if limit - self.state.time <= NOTHING * limit.abs() {
+        if limit - self.state.time <= NOTHING * limit.abs() && self.next_jump()? > limit {
             // An event fell on the limit except for rounding.
             self.state.time = limit;
             self.restart();
@@ -1491,7 +1530,7 @@ impl Simulator {
         }
         let time = self.state.time - length;
         self.state.history.points.truncate(1);
-        self.state.history.points.push_back(Past { time, values: Arc::new(before) });
+        self.state.history.points.push_back(Past::new(time, before));
         self.state.history.made_up = true;
         self.first_slopes(length);
     }
@@ -1510,7 +1549,12 @@ impl Simulator {
         } else {
             format!("the simulation cannot continue at {start} s; its steps became too small")
         };
-        self.blame(Diagnostic::error("step-too-small", text), problem)
+        let message = self.blame(Diagnostic::error("step-too-small", text), problem);
+        let system = &self.plan(self.current()).system;
+        if system.has_choice() && matches!(system.selection(), Selection::Projection) {
+            return message.help(DEPENDENT);
+        }
+        message
     }
 
     fn make_step(&mut self, limit: f64) -> Outcome<f64> {
@@ -1555,7 +1599,9 @@ impl Simulator {
             let attempt = self.attempt(end, 1e-4 * self.longest(limit));
             self.faults.check()?;
             let problem = match attempt {
-                Ok((values, errors)) if fixed || errors.made <= 1.0 || shortest => {
+                Ok(Attempt { values, refined, errors })
+                    if fixed || errors.made <= 1.0 || shortest =>
+                {
                     match self.overshoot(end, &values) {
                         None => {}
                         Some(Overshoot::Turn { delay, rate }) => {
@@ -1578,7 +1624,9 @@ impl Simulator {
                     }
                     let limited = fixed || end >= stop || length >= bound.min(self.longest(limit));
                     let culprit = self.step_culprit(limited, end, &values, errors.made);
-                    if let Some(shorter) = self.accept(end, values, fixed, 1e3 * smallest)? {
+                    if let Some(shorter) =
+                        self.accept(end, (values, refined), fixed, 1e3 * smallest)?
+                    {
                         length = shorter;
                         continue;
                     }
@@ -1586,7 +1634,7 @@ impl Simulator {
                     self.plan_next(length, wished, errors, fixed);
                     return self.count_step(start, culprit);
                 }
-                Ok((values, errors)) => {
+                Ok(Attempt { values, errors, .. }) => {
                     failures += 1;
                     let worst = self.worst(end, &values);
                     length *= self.after_error(&errors, failures > 2);
@@ -1666,6 +1714,9 @@ impl Simulator {
         let order = self.state.order;
         self.state.growing = false;
         self.state.hold = order + 1;
+        if errors.states <= 1.0 {
+            self.state.strain = if self.state.strain > 0 { 2 * CALM } else { CALM };
+        }
         if again {
             self.state.order = 1;
             self.state.at_order = 0;
@@ -1681,7 +1732,7 @@ impl Simulator {
 
     /// Solves the equations at a new time and estimates the error. `short` is a
     /// length of time that is short for the run.
-    fn attempt(&mut self, end: f64, short: f64) -> Result<(Vec<f64>, Errors), Diverged> {
+    fn attempt(&mut self, end: f64, short: f64) -> Result<Attempt, Diverged> {
         let index = self.current();
         let history = &self.state.history;
         let trapezoidal = self.settings.method == Method::Trapezoidal && history.genuine() > 1;
@@ -1729,19 +1780,29 @@ impl Simulator {
                 return Err(Diverged::default());
             }
         }
+        let better = formula.refined().filter(|_| self.state.strain > CALM);
+        let refined = better.and_then(|better| {
+            let offsets: Vec<f64> =
+                plan.states.iter().map(|state| better.offset(history, state.symbol)).collect();
+            let factors = &mut self.plans[index].1;
+            let formulas = (coefficient, better.coefficient, &*offsets);
+            plan.refine(&context, (&values, &history.points[0]), formulas, weight, factors)
+        });
         let tolerance = |symbol: usize, value: f64| self.tolerance(&plan, symbol, value);
         let measure = Measure {
             history,
             time: end,
             values: &values,
+            refined: refined.as_deref(),
             symbols: &plan.controlled,
             tolerance: &tolerance,
             short,
         };
         let errors =
             if trapezoidal { measure.trapezoidal() } else { measure.backward(self.state.order) };
+        let refined = refined.filter(|_| !errors.astray);
         let errors = self.step_slopes(end, &values, &formula, trapezoidal, errors)?;
-        Ok((values, errors))
+        Ok(Attempt { values, refined, errors })
     }
 
     /// The symbols that differ most from what was expected.
@@ -1763,7 +1824,7 @@ impl Simulator {
     fn accept(
         &mut self,
         end: f64,
-        values: Vec<f64>,
+        (values, refined): (Vec<f64>, Option<Vec<f64>>),
         fixed: bool,
         smallest: f64,
     ) -> Outcome<Option<f64>> {
@@ -1775,10 +1836,16 @@ impl Simulator {
         let old = (choice && !projecting && !fixed).then(|| self.state.history.clone());
         self.state.time = end;
         let before = std::mem::replace(&mut self.state.values, values);
-        if projecting {
-            self.project(index)?;
+        if projecting && let Err(error) = self.project(index) {
+            if fixed || end - start <= smallest {
+                return Err(error);
+            }
+            // A shorter step comes closer to the constraints on its own.
+            self.state.values = before;
+            self.state.time = start;
+            return Ok(Some((end - start) / 4.0));
         }
-        self.state.history.push(end, self.state.values.clone());
+        self.state.history.push(end, self.state.values.clone(), refined);
         if let Some(old) = old
             && end - start > smallest
         {
@@ -1817,6 +1884,21 @@ impl Simulator {
         })
     }
 
+    /// The states cannot be moved onto the constraints between them.
+    fn lost_constraints(&self, index: usize) -> Diagnostic {
+        let system = &self.plan(index).system;
+        let tied = self.plan(index).states.iter().take(3);
+        let tied: Vec<String> = tied
+            .map(|state| format!("`{}`", system.name(system.symbol_at(state.symbol))))
+            .collect();
+        let text = format!(
+            "the constraints between states such as {} cannot be met at {} s",
+            tied.join(", "),
+            self.state.time
+        );
+        Diagnostic::error("no-solution", text).help(DEPENDENT)
+    }
+
     /// Moves the states onto the constraints between them.
     pub(crate) fn project(&mut self, index: usize) -> Outcome<()> {
         let mut values = std::mem::take(&mut self.state.values);
@@ -1833,9 +1915,7 @@ impl Simulator {
         }
         self.state.values = values;
         if !done {
-            let text =
-                format!("the constraints between states cannot be met at {} s", self.state.time);
-            return Err(vec![Diagnostic::error("no-solution", text)]);
+            return Err(vec![self.lost_constraints(index)]);
         }
         self.settle(index)
     }
@@ -1845,6 +1925,7 @@ impl Simulator {
         let genuine = self.state.history.genuine();
         let most = self.max_order().min(genuine.saturating_sub(1)).max(1);
         self.state.at_order += 1;
+        self.state.strain = self.state.strain.saturating_sub(1);
         let order = self.state.order;
         if fixed {
             self.state.order = (order + 1).min(most);

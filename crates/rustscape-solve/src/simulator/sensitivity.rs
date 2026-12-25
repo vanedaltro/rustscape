@@ -450,6 +450,7 @@ impl Simulator {
                 history,
                 time: end,
                 values: &slopes,
+                refined: None,
                 symbols: &plan.controlled,
                 tolerance: &tolerance,
                 short: 0.0,
@@ -464,7 +465,7 @@ impl Simulator {
     /// Takes over the slopes of an accepted step.
     pub(super) fn accept_slopes(&mut self, end: f64) {
         for (k, slopes) in std::mem::take(&mut self.trial_slopes).into_iter().enumerate() {
-            self.state.slope_history[k].push(end, slopes.clone());
+            self.state.slope_history[k].push(end, slopes.clone(), None);
             self.state.slopes[k] = slopes;
         }
     }
@@ -486,7 +487,7 @@ impl Simulator {
             }
             let time = self.state.time - length;
             history.points.truncate(1);
-            history.points.push_back(Past { time, values: std::sync::Arc::new(before) });
+            history.points.push_back(Past::new(time, before));
             history.made_up = true;
         }
     }

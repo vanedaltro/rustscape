@@ -233,6 +233,14 @@ impl Simulator {
 
     // --- Steps
 
+    /// The smallest bound on the step now, and where it was written.
+    pub(crate) fn least_bound(&self) -> Option<(f64, Origin)> {
+        let values = self.run_base(&self.clocks.bounds, self.state.time, &self.state.values);
+        let bounds = values.into_iter().zip(&self.model.runtime().step_bounds);
+        let least = bounds.min_by(|(a, _), (b, _)| a.total_cmp(b))?;
+        Some((least.0, least.1.1.clone()))
+    }
+
     /// The longest step that the model allows now.
     pub(crate) fn step_bound(&self) -> Outcome<f64> {
         if self.clocks.bounds.is_empty() {

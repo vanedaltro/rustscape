@@ -12,6 +12,7 @@ use rustscape_ir::{
 
 use crate::constrained::{Constrained, symbols_in, variable};
 use crate::diagnose::largest;
+use crate::integrate::Past;
 use crate::limit::{self, LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
@@ -337,6 +338,13 @@ fn held(
     conditions(graph, &all.copied().collect::<Vec<_>>())
 }
 
+/// How many iterations may refine a solution. They start close to the goal.
+const REFINEMENTS: usize = 4;
+
+/// The last change of a refined solution, relative to the tolerance. The next
+/// one would be several times smaller.
+const CLOSE: f64 = 0.05;
+
 impl Plan {
     pub fn new(
         system: &Arc<System>,
@@ -560,6 +568,48 @@ impl Plan {
         for (state, offset) in self.states.iter().zip(offsets) {
             values[state.symbol] = offset + coefficient * values[state.derivative];
         }
+    }
+
+    /// Goes from a solution to that with another coefficient and other offsets.
+    /// The factors belong to the `former` coefficient. Returns `None` if there
+    /// is nothing but states, or it is not possible.
+    pub fn refine(
+        &self,
+        context: &Context,
+        (values, before): (&[f64], &Past),
+        (former, coefficient, offsets): (f64, f64, &[f64]),
+        weights: impl Fn(usize, f64) -> f64,
+        factors: &mut Factors,
+    ) -> Option<Vec<f64>> {
+        if self.states.is_empty() || self.controlled.iter().all(|(_, state)| *state) {
+            return None;
+        }
+        let mut moved = values.to_vec();
+        for id in &self.unknowns {
+            // Its known error is often that of the step before.
+            moved[id.index()] += before.refined[id.index()] - before.values[id.index()];
+        }
+        self.follow(&mut moved, coefficient, offsets);
+        // Between what suits stiff parts and what suits the others.
+        let damping = 2.0 / (1.0 + coefficient / former);
+        for _ in 0..REFINEMENTS {
+            let mut change = context.run(&self.residual, &moved);
+            factors.solver.solve(&mut change);
+            if !change.iter().all(|change| change.is_finite()) {
+                return None;
+            }
+            let mut most = 0.0_f64;
+            for (id, change) in self.unknowns.iter().zip(&change) {
+                let value = &mut moved[id.index()];
+                *value -= damping * change;
+                most = most.max(change.abs() / weights(id.index(), *value));
+            }
+            self.follow(&mut moved, coefficient, offsets);
+            if most <= CLOSE {
+                return Some(moved);
+            }
+        }
+        None
     }
 
     /// The graph in which the conditions are expressed. Another copy of the

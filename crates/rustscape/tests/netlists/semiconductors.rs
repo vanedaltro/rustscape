@@ -262,3 +262,33 @@ fn nodes_that_only_leakage_holds_are_found() {
         close(single(&found, "d.v"), expected, 1e-3 * expected.abs());
     }
 }
+
+/// An oscillator with a junction transistor. The voltages at the end are from
+/// ngspice 47 with `reltol=1e-6` and steps of at most 200, 100 and 50 ps, whose
+/// error falls by four each time, continued to steps of no length.
+///
+/// The current of a capacitor carries the error of the derivative, which jumps
+/// with the order and the length of steps. When this counted as a change of the
+/// signal, the run took 7745 steps and was wrong by 1 mV; now 1665 and 0.06 mV.
+#[test]
+fn currents_of_capacitors_do_not_shorten_the_steps_of_an_oscillator() {
+    let netlist = crate::read("colpitts
+vdd vdd 0 12
+l1 vdd d 1.74e-06
+rl vdd d 4.07e+04
+c1 d s 1.51e-09
+c2 s 0 3.94e-09
+rs s 0 236
+rg g 0 1meg
+j1 d g s jj
+.model jj njf(vto=-2.5 beta=0.00133 lambda=0.0179 rd=1.64 rs=2.29 cgs=1.12e-12 cgd=5.88e-13 is=1e-14)
+.tran 3.276e-09 3.276e-06 uic");
+    let analysis = &netlist.analyses()[0];
+    let mut run = netlist.simulate(analysis, &netlist.options(analysis)).unwrap();
+    run.run().unwrap();
+    for (name, expected) in [("d.v", 8.067_783), ("s.v", -0.182_343), ("g.v", -1.792_463)] {
+        close(run.value(name, None).unwrap(), expected, 1.5e-4);
+    }
+    let steps = run.inner().statistics().steps;
+    assert!(steps < 2500, "{steps}");
+}

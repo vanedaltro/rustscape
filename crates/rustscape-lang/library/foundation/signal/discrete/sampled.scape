@@ -25,12 +25,15 @@ component (Hidden = true) sampled
 
   events
     when (initialevent && at_start) || edge(due)
-      n = n + 1;
+      % One event may have to do for several instants if T is tiny.
+      n = max(n + 1, floor((time - t_start)/T) + 1);
     end
   end
 
   equations
     assert(T > {0, 's'}, 'T must be greater than 0 s');
     assert(t_start >= {0, 's'}, 't_start must be 0 s or more');
+    assert(t_start + T > t_start, 'T is too short to change the time');
+    assert(t_start + (n + 1)*T > t_start + n*T, 'T is too short to change the time');
   end
 end

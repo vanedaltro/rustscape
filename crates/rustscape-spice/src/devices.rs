@@ -263,7 +263,14 @@ impl<'a> Maker<'a> {
             let more = self.is(BinaryOp::Less, &begin, &end);
             next = self.is(BinaryOp::And, &more, &next);
         }
-        c.when(next, &[(&begin, self.plus(&begin.previous(), &period))])?;
+        // One event may have to do for several periods if they are tiny.
+        let missed = self.over(&self.minus(&self.time(), &begin.previous()), &period);
+        let missed = unary(UnaryOp::Floor, missed, self.at);
+        let missed = binary(BinaryOp::Maximum, missed, number(1.0, self.at), self.at);
+        c.when(next, &[(&begin, self.plus(&begin.previous(), &self.times(&missed, &period)))])?;
+        let later = self.is(BinaryOp::Greater, &self.plus(&begin, &period), &begin);
+        let text = "the period of a pulse is too short to change the time";
+        c.assert(later, text, Action::Error)?;
         let since = self.minus(&self.time(), &begin);
         let step = self.minus(&high, &low);
         let top = self.plus(&rise, &width);
@@ -367,6 +374,14 @@ impl<'a> Maker<'a> {
         repeat: Option<f64>,
         delay: f64,
     ) -> Built<Expr> {
+        // Whole repetitions can have passed before the start.
+        let delay = match (repeat, times.last()) {
+            (Some(from), Some(end)) if -delay > *end => {
+                let period = end - from;
+                delay + period * ((-delay - from) / period).floor()
+            }
+            _ => delay,
+        };
         let curve = self.table((times, "s"), (values, unit))?;
         let index: Vec<f64> = (0..times.len()).map(as_number).collect();
         let corners = self.table((&index, "1"), (times, "s"))?;
@@ -389,6 +404,11 @@ impl<'a> Maker<'a> {
                 let step = select(is_last.clone(), number(again, self.at), after, self.at);
                 let moved = select(is_last, period, before, self.at);
                 c.when(reached, &[(&next, step), (&begin, moved)])?;
+                // Events cannot follow each other faster than time has digits.
+                let since = self.minus(&self.time(), &begin);
+                let follows = self.is(BinaryOp::Less, &since, &self.seconds(2.0 * end));
+                let text = "the points of a source repeat too quickly to change the time";
+                c.assert(follows, text, Action::Error)?;
             }
             _ => c.when(reached, &[(&next, after)])?,
         }
