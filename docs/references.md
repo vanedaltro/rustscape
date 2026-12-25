@@ -88,3 +88,21 @@ Two-phase fluids. The tables are made by `cargo xtask fluids update` from these 
 - R134a: R. Tillner-Roth and H. D. Baehr, J. Phys. Chem. Ref. Data 23, 657 (1994); M. L. Huber et al., Ind. Eng. Chem. Res. 42, 3163 (2003); M. O. McLinden et al., Int. J. Refrig. 23, 43 (2000), without the critical enhancement.
 - Friction: S. W. Churchill, Chemical Engineering 84(24), 91 (1977). Viscosity of mixtures: W. H. McAdams et al., Trans. ASME 64, 193 (1942).
 - Heat transfer: V. Gnielinski, Int. Chem. Eng. 16, 359 (1976), for one phase; A. Cavallini and R. Zecchin, Proc. 5th Int. Heat Transfer Conf. 3, 309 (1974), for mixtures.
+
+## Three-dimensional mechanics
+
+Methods, in our own words and code:
+
+- Spatial vectors, and the articulated-body, composite-body and Newton-Euler algorithms: R. Featherstone, *Rigid Body Dynamics Algorithms*, Springer (2008).
+- Contact forces that grow with depth and with speed: K. H. Hunt and F. R. E. Crossley, J. Appl. Mech. 42, 440 (1975).
+- Mass properties of a solid from its corners are compared with the example in F. Tonon, *Explicit exact formulas for the 3-D tetrahedron inertia tensor in terms of its vertex coordinates*, J. Math. Stat. 1, 8 (2004).
+- [URDF](https://wiki.ros.org/urdf/XML) and [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html): the formats.
+
+External programs, used for checks only:
+
+| Program | Licence | Use here |
+|---|---|---|
+| [Pinocchio](https://github.com/stack-of-tasks/pinocchio) 4.1.0 | BSD-2-Clause | Torques and accelerations of trees and public robots |
+| [glTF validator](https://github.com/KhronosGroup/glTF-Validator) 2.0.0-dev.3.10 | Apache-2.0 | Films |
+| [three.js](https://threejs.org/) 0.188.0 | MIT | Plays films; positions are compared |
+| [example-robot-data](https://github.com/Gepetto/example-robot-data) | BSD-3-Clause; each robot has its own | Public robots, fetched by `crates/rustscape-multibody/tests/urdf/fetch.sh`, never stored |

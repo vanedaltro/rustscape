@@ -16,6 +16,7 @@ pub const COMMAND: Command = Command {
         check::LIBRARY,
         check::VERILOG,
         check::DISCIPLINE,
+        check::ROBOT,
     ],
     notes: "\
 PATH and COMPONENT are as for `rustscape run`. The command looks for the values

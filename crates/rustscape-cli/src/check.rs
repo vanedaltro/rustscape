@@ -26,6 +26,7 @@ pub const COMMAND: Command = Command {
         LIBRARY,
         VERILOG,
         DISCIPLINE,
+        ROBOT,
     ],
     notes: "\
 Each PATH is a model file or a directory with model files, which are checked
@@ -70,7 +71,15 @@ pub const DISCIPLINE: Flag = Flag::list(
      `hydraulic=pumps.fluid`; the usual disciplines have one",
 );
 
-/// A project with the paths, libraries and modules of a command.
+/// Also an option of `run`, `realtime` and `generate`.
+pub const ROBOT: Flag = Flag::list(
+    "--robot",
+    "FILE",
+    "a robot in URDF that the models use as a component with the name of the robot\n\
+     and a port for each driven joint; can be given several times",
+);
+
+/// A project with the paths, libraries, modules and robots of a command.
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
     for root in roots {
@@ -82,12 +91,14 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     }
     let modules = arguments.texts("--verilog")?;
     let disciplines = arguments.texts("--discipline")?;
+    let robots = arguments.texts("--robot")?;
     if let [program] = roots
         && files::is_verilog(program)
-        && let Some(name) = [(&modules, "--verilog"), (&disciplines, "--discipline")]
-            .iter()
-            .filter(|(_, name)| *name != "--verilog" || !files::is_digital(program))
-            .find_map(|(given, name)| (!given.is_empty()).then_some(name))
+        && let Some(name) =
+            [(&modules, "--verilog"), (&disciplines, "--discipline"), (&robots, "--robot")]
+                .iter()
+                .filter(|(_, name)| *name != "--verilog" || !files::is_digital(program))
+                .find_map(|(given, name)| (!given.is_empty()).then_some(name))
     {
         return refuse(format!(
             "`{name}` is for models in Scape; give their file or directory instead of `{}`",
@@ -99,6 +110,9 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     }
     for file in modules {
         project.add_verilog(file)?;
+    }
+    for file in robots {
+        project.add_robot(file)?;
     }
     for text in disciplines {
         match text.split_once('=').map(|(name, domain)| (name.trim(), domain.trim())) {

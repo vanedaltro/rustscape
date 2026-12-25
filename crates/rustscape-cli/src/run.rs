@@ -81,6 +81,7 @@ pub const COMMAND: Command = Command {
         check::LIBRARY,
         check::VERILOG,
         check::DISCIPLINE,
+        check::ROBOT,
     ],
     notes: "\
 PATH is a model file or a directory. A file with one component needs no name; in

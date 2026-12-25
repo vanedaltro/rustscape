@@ -8,6 +8,7 @@ graph LR
   V[Verilog-A and AMS] --> E
   G[Digital Verilog] --> D
   B[Rust builder] --> E
+  M[Mechanisms and URDF] --> E
   P[SPICE] --> E
   E --> C[Compiler]
   C --> X[Bytecode, JIT or C]
@@ -35,7 +36,8 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-analysis` | Operating points, sweeps, linearisation, noise, sensitivities, fitting | units, ir, compile, solve |
 | `rustscape-realtime` | Steps with a fixed cost as plain data, splitting into parts, recommended settings | ir, compile, solve |
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |
-| `rustscape-media`, `rustscape-multibody` | Fluid properties, 3-D mechanics | ir |
+| `rustscape-multibody` | [Three-dimensional mechanics](multibody.md) of rigid bodies, robots in URDF, motions as glTF | units, ir |
+| `rustscape-media` | Fluid properties | ir |
 | `rustscape-spice`, `rustscape-osdi`, `rustscape-fmi` | Exchange formats | ir, solve |
 | `rustscape-pkg` | Manifest, versions, lock file and sources of packages; the only crate that starts programs (`git`, `curl`) | ir |
 | `rustscape-docs` | Reference pages and diagrams of packages | ir, lang, compile, solve |

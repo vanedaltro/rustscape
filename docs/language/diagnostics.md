@@ -293,6 +293,30 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `wrong-arguments` | A call has too many, too few or unsuitable arguments |
 | `wrong-size` | Lists, arrays or buses do not have the same size |
 
+## Mechanisms
+
+[Mechanisms](../multibody.md) and robots from files have these.
+
+| Code | Meaning |
+|---|---|
+| `cannot-assemble` | No position of the joints closes all loops; the message names the worst loop and its gap |
+| `domain-mismatch` | A port is connected to another kind of node |
+| `duplicate-name` | Two parts of a mechanism, or two mechanisms, have the same name |
+| `invalid-argument` | A state, time or effort has the wrong size or is not finite |
+| `invalid-mechanism` | Something does not fit: a body without a joint or without mass, a second joint for a body, or an impossible number |
+| `invalid-name` | A name is no name of the language |
+| `invalid-recording` | A recording cannot be written, for example because it is empty |
+| `invalid-shape` | A shape has a size that is not positive, or corners that enclose nothing |
+| `invalid-urdf` | A robot description cannot be read, or lacks something that is needed |
+| `redundant-constraint` | A loop holds something that is held already, so forces in it are not unique; a note |
+| `singular-start` | The mechanism starts, or is, where its loops do not decide how it moves |
+| `start-not-met` | A loop moved a joint away from its given start; a warning |
+| `unknown-name` | A mechanism, joint or variable with this name does not exist |
+| `unreadable-file` | A robot description cannot be opened |
+| `unsupported-contact` | Two shapes cannot touch each other yet |
+| `urdf-simplified` | Something in a robot description is wrong or inexact and was changed as little as possible; a warning |
+| `urdf-unsupported` | Elements of a robot description were left out; a warning |
+
 ## Digital Verilog
 
 The front end for [digital Verilog](verilog.md) has the codes of Verilog-A, and these:

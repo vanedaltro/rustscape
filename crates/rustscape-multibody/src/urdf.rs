@@ -591,7 +591,7 @@ impl Robot {
         let path = path.as_ref();
         let name = path.display().to_string();
         let text = std::fs::read_to_string(path).map_err(|error| {
-            vec![Diagnostic::error("file-error", format!("cannot read `{name}`: {error}"))]
+            vec![Diagnostic::error("unreadable-file", format!("cannot read `{name}`: {error}"))]
         })?;
         Self::from_urdf(&name, &text, import)
     }

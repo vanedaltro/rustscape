@@ -56,11 +56,14 @@ fn links_and_joints_keep_their_meaning() {
     // Zero is outside the range, and the finger follows the lift.
     all_near(&start.positions, &[0.5, 0.0, 0.1], 1e-12);
     let pose = own.pose(&start, arm).unwrap();
-    // Rz(0.3) Ry(0.2) Rx(0.1) Rz(0.5), multiplied by hand with sines and cosines.
-    let expected =
-        Frame::from_angles([1.0, 2.0, 3.0], [0.1, 0.2, 0.3]).turned([0.0, 0.0, 1.0], 0.5);
-    all_near(&pose.position, &expected.position, 1e-14);
-    all_near(&pose.rotation.concat(), &expected.rotation.concat(), 1e-14);
+    // Rz(0.3) Ry(0.2) Rx(0.1) Rz(0.5), calculated with Pinocchio.
+    let expected = [
+        [0.689_786_753_926_847_2, -0.690_302_268_582_842_8, 0.218_350_663_146_334_47],
+        [0.712_708_390_891_409_8, 0.700_486_208_789_522_3, -0.036_957_013_524_625_104],
+        [-0.127_440_117_937_958_4, 0.181_112_808_175_078_02, 0.975_170_327_201_815_8],
+    ];
+    all_near(&pose.position, &[1.0, 2.0, 3.0], 1e-14);
+    all_near(&pose.rotation.concat(), &expected.concat(), 1e-14);
     // Damping and friction act against the motion.
     let moving = State { velocities: vec![1.0, 0.0, 0.0], ..start.clone() };
     let slow = own.forward_dynamics(&moving, &[0.0; 3]).unwrap();

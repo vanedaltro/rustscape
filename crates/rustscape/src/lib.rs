@@ -108,9 +108,15 @@ pub use rustscape_ir::*;
 #[cfg(feature = "jit")]
 pub use rustscape_jit as jit;
 pub use rustscape_lang as language;
+pub use rustscape_multibody as multibody;
 pub use rustscape_pkg as packages;
 pub use rustscape_realtime as realtime;
 pub use rustscape_results as results;
 pub use rustscape_solve as solver;
 pub use rustscape_units as units;
 pub use rustscape_vams as verilog;
+
+/// Tests the examples of the guide.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/multibody.md")]
+struct Mechanisms;

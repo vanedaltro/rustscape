@@ -102,6 +102,19 @@ fn component(own: &Mechanism, host: &mut dyn Host) -> Result<Built, Vec<Diagnost
 
 impl Guest for Mechanisms {
     fn interfaces(&self) -> Result<Vec<Interface>, Vec<Diagnostic>> {
+        let earlier = |k: usize| self.list[..k].iter().find(|own| own.name == self.list[k].name);
+        let twice = (0..self.list.len()).filter_map(|k| earlier(k).map(|first| (k, first)));
+        let twice: Vec<_> = twice
+            .map(|(k, first)| {
+                let text = format!("there are two mechanisms with the name `{}`", first.name);
+                Diagnostic::error("duplicate-name", text)
+                    .at(&self.list[k].origin, "this is the second")
+                    .at(&first.origin, "this is the first")
+            })
+            .collect();
+        if !twice.is_empty() {
+            return Err(twice);
+        }
         Ok(self.list.iter().map(interface).collect())
     }
 

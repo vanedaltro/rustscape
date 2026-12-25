@@ -1138,6 +1138,7 @@ dependencies = [
  "rustscape-ir",
  "rustscape-jit",
  "rustscape-lang",
+ "rustscape-multibody",
  "rustscape-pkg",
  "rustscape-realtime",
  "rustscape-results",

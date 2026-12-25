@@ -116,7 +116,6 @@ fn equations_and_algorithm_agree_in_contact() {
     assert!(found.positions[9] > fallen + 0.05, "{found:?}");
 }
 
-/// Pushing down on one side of a block shows that each corner acts where it is.
 #[test]
 fn unsupported_pairs_are_refused_with_their_names() {
     let mut m = Mechanism::new("pair");
