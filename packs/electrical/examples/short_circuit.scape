@@ -8,7 +8,7 @@ component short_circuit
     % Expect: meter.A = 5.53 kA
     % Expect: meter.V = 297 V
     components
-        supply = electrical.networks.grid(V_n = {20, 'kV'}, S_k = {500, 'kV*kA'});
+        supply = electrical.networks.grid(V_n = {20, 'kV'}, S_k = {500, 'MVA'});
         t = electrical.networks.transformer;
         meter = electrical.networks.power_meter;
         cable = electrical.networks.line(len = {0.1, 'km'}, R = {0.2, 'Ohm/km'}, X = {0.08, 'Ohm/km'}, B = {0, '1/(Ohm*km)'});

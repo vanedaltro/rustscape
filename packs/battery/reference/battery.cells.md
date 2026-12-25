@@ -2,6 +2,17 @@
 
 # battery.cells
 
+## `area_below`
+
+Integral of a table
+The area below the straight lines between the values, from the first point to x.
+Beyond both ends the first and the last line go on if outside is 1, and the values
+stay if it is 0. The points rise or fall all the way.
+
+```scape
+a = area_below(points, values, outside, x)
+```
+
 ## `cell`
 
 Battery cell
@@ -144,6 +155,10 @@ end
 ```
 
 ## `fade`
+
+Wear relative to that at the end of life
+The power law (x/life)^exponent, moved by a small amount so that its slope at
+x = 0 is not infinite. It is 0 at x = 0 and exactly 1 at x = life.
 
 ```scape
 share = fade(x, life, exponent, small)

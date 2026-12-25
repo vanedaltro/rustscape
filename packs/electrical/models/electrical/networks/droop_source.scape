@@ -14,7 +14,7 @@ component droop_source
 
     parameters
         P = {50, 'kW'};          % Power at nominal frequency
-        S_n = {100, 'kVA'};     % Nominal apparent power
+        S_n = {100, 'kVA'};      % Nominal apparent power
         V_n = {400, 'V'};        % Voltage between phases, effective value
         frequency = {50, 'Hz'};  % Nominal frequency
         shift = {0, 'deg'};      % Phase of the first voltage at the start of the run

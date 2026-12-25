@@ -51,6 +51,14 @@ The default values are typical of a motor for 24 V and 100 W.
 Equations from `electrical.machines.machine`:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    motion = J * w_rotor^2 / 2;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = loss;
+end
+
 branches
     t : * -> R.t;
     t_case : * -> C.t;
@@ -87,6 +95,10 @@ Equations:
 ```scape
 branches
     i : p.i -> n.i;
+end
+
+intermediates(Access = private, Energy = stored)
+    field = L_a * i^2 / 2;
 end
 
 equations
@@ -156,6 +168,14 @@ The default values are typical of a motor for 220 V and 4 kW.
 Equations from `electrical.machines.machine`:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    motion = J * w_rotor^2 / 2;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = loss;
+end
+
 branches
     t : * -> R.t;
     t_case : * -> C.t;
@@ -193,6 +213,10 @@ Equations:
 branches
     i : p.i -> n.i;
     i_f : f.i -> g.i;
+end
+
+intermediates(Access = private, Energy = stored)
+    field = (L_a * i^2 + L_f * i_f^2) / 2;
 end
 
 equations
@@ -280,6 +304,14 @@ The default values are typical of a motor for 400 V, 50 Hz and 4 kW.
 Equations from `electrical.machines.machine`:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    motion = J * w_rotor^2 / 2;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = loss;
+end
+
 branches
     t : * -> R.t;
     t_case : * -> C.t;
@@ -340,6 +372,10 @@ end
 Equations:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    field = (psi_d * i_dq0(1) + psi_q * i_dq0(2) + psi_0 * i_dq0(3) + sum(psi_r .* i_r)) / 2;
+end
+
 equations
     assert(frequency > {0, 'Hz'}, 'frequency must be greater than 0 Hz');
     assert(R_s > {0, 'Ohm'} && R_r > {0, 'Ohm'}, 'R_s and R_r must be greater than 0 Ohm');
@@ -417,6 +453,14 @@ The default values are typical of a servo motor of 1 kW.
 Equations from `electrical.machines.machine`:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    motion = J * w_rotor^2 / 2;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = loss;
+end
+
 branches
     t : * -> R.t;
     t_case : * -> C.t;
@@ -477,6 +521,10 @@ end
 Equations:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    field = (L_d * i_dq0(1)^2 + L_q * i_dq0(2)^2 + L_0 * i_dq0(3)^2) / 2;
+end
+
 equations
     assert(R_s > {0, 'Ohm'}, 'R_s must be greater than 0 Ohm');
     assert(L_d > {0, 'H'} && L_q > {0, 'H'} && L_0 > {0, 'H'}, 'L_d, L_q and L_0 must be greater than 0 H');
@@ -543,7 +591,7 @@ salient poles.
 | `D` | `0` | `N*m*s/rad` | Friction for each radian per second |
 | `heat_port` | `false` | `true or false` | Give the losses to a port H? |
 | `pole_pairs` | `2` |  | Number of pairs of poles |
-| `S_n` | `1000` | `kV*A` | Nominal apparent power |
+| `S_n` | `1000` | `kVA` | Nominal apparent power |
 | `V_n` | `400` | `V` | Nominal voltage between phases, effective value |
 | `frequency` | `50` | `Hz` | Nominal frequency |
 | `r_a` | `0.01` |  | Resistance of the stator, as a share of V\_n^2/S\_n |
@@ -583,6 +631,14 @@ salient poles.
 Equations from `electrical.machines.machine`:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    motion = J * w_rotor^2 / 2;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = loss;
+end
+
 branches
     t : * -> R.t;
     t_case : * -> C.t;
@@ -653,8 +709,12 @@ branches
     i_f : f.i -> g.i;
 end
 
+intermediates(Access = private, Energy = stored)
+    field = (psi_d * i_dq0(1) + psi_q * i_dq0(2) + psi_0 * i_dq0(3) + psi_F * i_F + psi_D * i_D + psi_Q * i_Q) / 2;
+end
+
 equations
-    assert(S_n > {0, 'V*A'} && V_n > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_n and frequency must be greater than 0');
+    assert(S_n > {0, 'VA'} && V_n > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_n and frequency must be greater than 0');
     assert(r_a > 0, 'r_a must be greater than 0');
     assert(x_l > 0 && x_d2 > x_l && x_d1 > x_d2 && x_d > x_d1, 'reactances must rise in the order x_l, x_d2, x_d1, x_d, from more than 0');
     assert(x_q2 > x_l && x_q > x_q2, 'reactances must rise in the order x_l, x_q2, x_q');

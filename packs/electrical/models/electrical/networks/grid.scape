@@ -15,7 +15,7 @@ component grid
         V_n = {400, 'V'};        % Voltage between phases without load, effective value
         frequency = {50, 'Hz'};  % Frequency
         shift = {0, 'deg'};      % Phase of the first voltage at the start of the run
-        S_k = {10000, 'kVA'};   % Short-circuit power
+        S_k = {10000, 'kVA'};    % Short-circuit power
         x_r = 10;                % Reactance of the grid for each ohm of its resistance
     end
 

@@ -22,7 +22,7 @@ component transformer
     % The default values are typical of a distribution transformer of 400 kV A.
 
     parameters
-        S_n = {400, 'kVA'};                               % Nominal apparent power
+        S_n = {400, 'kVA'};                                % Nominal apparent power
         V_1 = {20, 'kV'};                                  % Nominal voltage of the first side between phases, effective value
         V_2 = {0.4, 'kV'};                                 % Nominal voltage of the second side between phases, effective value
         frequency = {50, 'Hz'};                            % Nominal frequency

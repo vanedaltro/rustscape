@@ -398,6 +398,8 @@ end
 
 ## `fidelity`
 
+How closely a converter is modelled
+
 | Choice | Value | Meaning |
 | --- | --- | --- |
 | `averaged` | `1` | Averages over the periods of the carrier, without events |

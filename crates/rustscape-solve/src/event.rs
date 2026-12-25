@@ -728,7 +728,7 @@ impl Simulator {
 
     /// Whether states jumped only because the event was found a little late:
     /// had they moved at their old rates for this much less time, their jumps
-    /// would have been smaller by more than themselves. This finds what the
+    /// would have changed by more than themselves. This finds what the
     /// rates of the states that jumped do not show, such as a part that comes to
     /// meet them fast and that the equations hold on to.
     fn is_late(

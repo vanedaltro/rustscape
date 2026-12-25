@@ -35,7 +35,7 @@ component synchronous < electrical.machines.rotor_frame_machine
     % salient poles.
 
     parameters
-        S_n = {1000, 'kVA'};    % Nominal apparent power
+        S_n = {1000, 'kVA'};     % Nominal apparent power
         V_n = {400, 'V'};        % Nominal voltage between phases, effective value
         frequency = {50, 'Hz'};  % Nominal frequency
         r_a = 0.01;              % Resistance of the stator, as a share of V_n^2/S_n

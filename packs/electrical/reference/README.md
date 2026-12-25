@@ -18,7 +18,7 @@ Licence: MIT
 | [`averaged_three_level_leg`](electrical.converters.md#averaged_three_level_leg) | Leg with three levels, averaged |
 | [`detailed_half_bridge`](electrical.converters.md#detailed_half_bridge) | Half bridge from single devices |
 | [`detailed_three_level_leg`](electrical.converters.md#detailed_three_level_leg) | Leg with three levels from single devices |
-| [`fidelity`](electrical.converters.md#fidelity) |  |
+| [`fidelity`](electrical.converters.md#fidelity) | How closely a converter is modelled |
 | [`full_bridge`](electrical.converters.md#full_bridge) | Full bridge |
 | [`pulse_generator`](electrical.converters.md#pulse_generator) | Pulses for the two switches of a half bridge |
 | [`switching_half_bridge`](electrical.converters.md#switching_half_bridge) | Half bridge with pulses |
@@ -30,8 +30,8 @@ Licence: MIT
 
 | Name | Meaning |
 | --- | --- |
-| [`phases_from_rotor`](electrical.frames.md#phases_from_rotor) |  |
-| [`rotor_from_phases`](electrical.frames.md#rotor_from_phases) |  |
+| [`phases_from_rotor`](electrical.frames.md#phases_from_rotor) | Power-invariant transform from the frame of a rotor to three phases |
+| [`rotor_from_phases`](electrical.frames.md#rotor_from_phases) | Power-invariant transform from three phases to the frame of a rotor |
 
 ## [electrical.machines](electrical.machines.md)
 
@@ -47,10 +47,10 @@ Licence: MIT
 
 | Name | Meaning |
 | --- | --- |
-| [`ahead`](electrical.networks.md#ahead) |  |
+| [`ahead`](electrical.networks.md#ahead) | Angle by which one three-phase voltage is ahead of another |
 | [`breaker`](electrical.networks.md#breaker) | Three-phase breaker |
 | [`droop_source`](electrical.networks.md#droop_source) | Voltage source that shares power by droop |
-| [`effective`](electrical.networks.md#effective) |  |
+| [`effective`](electrical.networks.md#effective) | Effective voltage between phases |
 | [`fault`](electrical.networks.md#fault) | Short circuit to ground |
 | [`grid`](electrical.networks.md#grid) | Three-phase grid behind an impedance |
 | [`impedance_load`](electrical.networks.md#impedance_load) | Load with constant impedance |
@@ -58,7 +58,7 @@ Licence: MIT
 | [`power_load`](electrical.networks.md#power_load) | Load with constant power |
 | [`power_meter`](electrical.networks.md#power_meter) | Meter for power, voltage and current |
 | [`transformer`](electrical.networks.md#transformer) | Three-phase transformer with two windings |
-| [`winding`](electrical.networks.md#winding) |  |
+| [`winding`](electrical.networks.md#winding) | How the three windings on one side of a transformer are connected |
 
 ## [electrical.semiconductors](electrical.semiconductors.md)
 
