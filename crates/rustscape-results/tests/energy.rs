@@ -102,6 +102,28 @@ fn an_oscillation_moves_energy_back_and_forth() {
     assert!(report.account("spring").unwrap().exchanged > 2.0 * start);
 }
 
+#[test]
+fn a_body_that_almost_stands_still_is_resolved() {
+    // Powers near 1e-318 W have only a few digits left, which must not count as
+    // a contradiction in the equations.
+    let mut kit = Kit::new();
+    let moving = kit.translational;
+    let body = kit.add("Mass", |c| {
+        let p = c.node("p", moving)?;
+        let f = c.branch("f", "f", p, None)?;
+        let v = c.variable("v", "m/s")?;
+        c.initial(&v, q(1.234_567e-159, "m/s"), Priority::High)?;
+        c.equation(&v, c.across(p, "v")?)?;
+        c.equation(f, q(0.7, "kg") * v.der())
+    });
+    let damper = kit.dipole(moving, |c, v, f| c.equation(f, q(0.9, "N*s/m") * v));
+    let wall = kit.ground(moving);
+    let parts = [("mass", body), ("damper", damper), ("wall", wall)];
+    let id = kit.assemble("Slow", &parts, &["mass.p damper.p", "damper.n wall.p"]);
+    let report = measure(&mut kit.simulator(id, 1e-9), 1.0);
+    assert!(report.account("mass").unwrap().resolved, "{report}");
+}
+
 /// Resistance, inductance, constant, inertia and friction of a motor.
 const MOTOR: [f64; 5] = [0.8, 0.02, 0.15, 3e-3, 2e-3];
 

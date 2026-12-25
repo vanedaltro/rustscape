@@ -1,0 +1,66 @@
+component supercapacitor < driveline.heated
+    % Supercapacitor
+    % A capacitor with a very large surface. Part of the charge moves deep into its pores only within minutes, so its voltage
+    % falls after a quick charge although nothing is connected; later it falls by leakage.
+    %
+    % Assumptions: two branches, after L. Zubieta and R. Bonert, IEEE Transactions on Industry Applications 36, 199 (2000): a quick one
+    % whose capacitance rises with its voltage, and a slow one with a constant capacitance. The cells are alike and share
+    % the voltage. Nothing depends on temperature.
+    % Equations: for one cell with the current j = i/parallel, v/series = v_1 + R_1 j,
+    % j = (C_0 + C_v v_1) dv_1/dt + (v_1 - v_2)/R_2 + v_1/R_leak and C_2 dv_2/dt = (v_1 - v_2)/R_2. Its charge is C_0 v_1 + C_v v_1^2/2 + C_2 v_2.
+    % Energy: stores C_0 v_1^2/2 + C_v v_1^3/3 + C_2 v_2^2/2 in each cell; the three resistances make heat.
+    % Limits: it warns above V_max. It must not be charged the wrong way round. Pores that take hours to fill, and cells that share the voltage
+    % unequally, are left out.
+    % The default values are typical of a cell of 350 F for 2.7 V. energy.data_sheets.supercapacitor finds them from the numbers of
+    % a data sheet.
+
+    parameters
+        C_0 = {280, 'F'};        % Quick capacitance at 0 V
+        C_v = {35, 'F/V'};       % Its rise with the voltage
+        R_1 = {3.2, 'mOhm'};     % Resistance of the quick branch
+        C_2 = {30, 'F'};         % Slow capacitance
+        R_2 = {8, 'Ohm'};        % Resistance of the slow branch
+        R_leak = {5000, 'Ohm'};  % Resistance of the leakage
+        V_max = {2.7, 'V'};      % Highest voltage of a cell
+        series = 1;              % Number of equal cells in series that this one stands for
+        parallel = 1;            % Number of such rows in parallel
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:right
+    end
+
+    variables
+        v = {0, 'V'};                                        % Voltage of p above n
+        i = {0, 'A'};                                        % Current from p to n, which charges
+        v_1 = {value = {0, 'V'}, priority = priority.high};  % Voltage of the quick branch of a cell
+        v_2 = {value = {0, 'V'}, priority = priority.high};  % Voltage of the slow branch of a cell
+    end
+
+    branches
+        i : p.i -> n.i;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = series * parallel * (C_0 * v_1^2 / 2 + C_v * v_1^3 / 3 + C_2 * v_2^2 / 2);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = heat;
+    end
+
+    equations
+        assert(C_0 > {0, 'F'} && C_v >= {0, 'F/V'} && C_2 > {0, 'F'}, 'C_0 and C_2 must be greater than 0 F, and C_v 0 F/V or more');
+        assert(R_1 > {0, 'Ohm'} && R_2 > {0, 'Ohm'} && R_leak > {0, 'Ohm'}, 'R_1, R_2 and R_leak must be greater than 0 Ohm');
+        assert(series > 0 && parallel > 0, 'series and parallel must be greater than 0');
+        assert(V_max > {0, 'V'}, 'V_max must be greater than 0 V');
+        assert(v_1 >= -V_max / 20, 'the cell must not be charged the wrong way round');
+        assert(v_1 <= V_max * 1.001, 'the cell is above its highest voltage', Action = simscape.enum.assert.action.warn);
+        v == p.v - n.v;
+        v / series == v_1 + R_1 * i / parallel;
+        i / parallel == (C_0 + C_v * v_1) * der(v_1) + (v_1 - v_2) / R_2 + v_1 / R_leak;
+        C_2 * der(v_2) == (v_1 - v_2) / R_2;
+        heat == series * parallel * (R_1 * (i / parallel)^2 + (v_1 - v_2)^2 / R_2 + v_1^2 / R_leak);
+    end
+end

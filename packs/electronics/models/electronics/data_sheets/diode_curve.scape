@@ -1,0 +1,17 @@
+function [I_s, R_s] = diode_curve(V_1, I_1, V_2, I_2, n_e, T)
+    % Diode or light-emitting diode from two points of its curve
+    % Finds the saturation current and the series resistance for the forward voltages V_1 at I_1 and
+    % V_2 at I_2, with the emission coefficient n_e at the temperature T.
+    % Equations: with v_t = n_e k T/q, R_s = (V_2 - V_1 - v_t log(I_2/I_1))/(I_2 - I_1) and
+    % I_s = I_1/exp((V_1 - R_s I_1)/v_t).
+    definitions
+        rises = V_1 > 0 * V_1 && I_1 > 0 * I_1 && V_2 > V_1 && I_2 > I_1;
+        low = checked(V_1, rises, 'V_1 and I_1 must be greater than 0, V_2 greater than V_1 and I_2 greater than I_1');
+        kelvins = value(T, 'K');
+        emission = checked(n_e, n_e > 0 && kelvins > 0, 'n_e and T must be greater than 0');
+        v_t = emission * {1.380649e-23, 'J/K'} * kelvins * {1, 'K'} / {1.602176634e-19, 'C'};
+        rest = V_2 - low - v_t * log(I_2 / I_1);
+        R_s = checked(rest, rest >= 0 * V_1, 'V_1, I_1, V_2, I_2 and n_e contradict each other: the voltage must rise by n_e k T/q log(I_2/I_1) or more') / (I_2 - I_1);
+        I_s = I_1 * exp(-(low - R_s * I_1) / v_t);
+    end
+end

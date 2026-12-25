@@ -1,0 +1,21 @@
+component (Hidden = true) suction < foundation.gas.branch
+    % Suction side of an ejector
+    % Gas that the jet takes along from A to B, in proportion to the vacuum that is still missing.
+
+    inputs
+        s = 0;  % s:top
+    end
+
+    parameters
+        q_most = {30, 'l/min'};       % Flow without a vacuum
+        p_deepest = {0.85, 'bar'};    % Vacuum without a flow
+        C_back = {0.5, 'l/(s*bar)'};  % Sonic conductance without a jet
+        rho_0 = {1.185, 'kg/m^3'};    % Density of the gas in the reference state of the flows
+        T_0 = {293.15, 'K'};          % Temperature of the reference state
+    end
+
+    equations
+        mdot == s * rho_0 * q_most * (1 + dp / p_deepest) ...
+            + (1 - s) * fluid_power.pneumatics.sonic_flow(A.p, B.p, A.T, B.T, C_back, 0.3, rho_0, T_0, 1e-3);
+    end
+end

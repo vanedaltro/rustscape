@@ -1,0 +1,25 @@
+component (Hidden = true) restriction < foundation.gas.branch
+    % Opening for a gas
+    % Base for everything that throttles a gas. A part built on it sets the intermediate `share`, how
+    % much of it is open. With a share of 0 it is tight.
+
+    parameters
+        C = {1, 'l/(s*bar)'};       % Sonic conductance when fully open
+        b = 0.35;                   % Critical pressure ratio
+        rho_0 = {1.185, 'kg/m^3'};  % Density of the gas in the reference state of C
+        T_0 = {293.15, 'K'};        % Temperature of the reference state
+        linear = 1e-3;              % Relative pressure difference below which the flow is linear
+    end
+
+    intermediates
+        share = 1;
+    end
+
+    equations
+        assert(C > {0, 'm^3/(s*Pa)'}, 'C must be greater than 0 m^3/(s*Pa)');
+        assert(b >= 0 && b < 1, 'b must be at least 0 and below 1');
+        assert(rho_0 > {0, 'kg/m^3'} && T_0 > {0, 'K'}, 'rho_0 and T_0 must be greater than 0');
+        assert(linear > 0 && linear < 0.1, 'linear must be above 0 and below 0.1');
+        mdot == share * fluid_power.pneumatics.sonic_flow(A.p, B.p, A.T, B.T, C, b, rho_0, T_0, linear);
+    end
+end

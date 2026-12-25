@@ -1,0 +1,30 @@
+component relief_valve < fluid_power.valves.restriction(share = y)
+    % Relief valve with a moving poppet
+    % Opens where the pressure of A above B exceeds a limit, a little later than the pressure rises.
+    %
+    % Assumptions: a spring holds the poppet, which needs some time but has no mass that swings. It
+    % has no hysteresis. The valve holds no liquid.
+    % Equations: tau dy/dt = (dp - p_set)/p_range - y, with the first term held between 0 and 1;
+    % mass flow = y times that of foundation.fluid.liquid_orifice.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: with a tiny volume in front of it the pressure swings for a while, as it does in a real
+    % circuit that is too stiff.
+    % The default values are typical of a cartridge for 60 l/min.
+
+    parameters
+        p_set = {200, 'bar'};   % Pressure of A above B at which it begins to open
+        p_range = {20, 'bar'};  % Further pressure until it is fully open
+        tau = {1, 'ms'};        % Time constant of the poppet
+    end
+
+    variables
+        y = {value = 0, priority = priority.high};  % Position of the poppet
+    end
+
+    equations
+        assert(p_set >= {0, 'Pa'}, 'p_set must be 0 Pa or more');
+        assert(p_range > {0, 'Pa'}, 'p_range must be greater than 0 Pa');
+        assert(tau > {0, 's'}, 'tau must be greater than 0 s');
+        tau * der(y) == fluid_power.valves.ramp((dp - p_set) / p_range) - y;
+    end
+end

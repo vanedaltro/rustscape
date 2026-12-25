@@ -1,0 +1,44 @@
+component quick_exhaust
+    % Quick exhaust valve
+    % Feeds A from P. As soon as the pressure at P falls below that at A, the seal moves over and A empties
+    % straight into the exhaust R, not through the valve and the pipe at P.
+    %
+    % Assumptions: the seal has no mass but needs some time. No exchange of heat, and no gas inside.
+    % Equations: the way from P to A is a fluid_power.pneumatics.check_valve. The way from A to R opens in proportion while the
+    % pressure of A above P rises from p_switch to 2 p_switch, and follows with the time constant tau. The flow is
+    % the open share of the law of ISO 6358, see fluid_power.pneumatics.sonic_flow.
+    % Energy: passes on the enthalpy of the gas unchanged.
+    % Limits: the pipe at P needs a chamber. The seal closes when A is p_switch above P, so that pressure stays in A.
+    % The default values are typical of a valve with threads of 1/8 inch.
+
+    nodes
+        P = foundation.gas.gas;  % P:left
+        A = foundation.gas.gas;  % A:right
+        R = foundation.gas.gas;  % R:bottom
+    end
+
+    parameters
+        C = {1.5, 'l/(s*bar)'};        % Sonic conductance from P to A
+        C_exhaust = {4, 'l/(s*bar)'};  % Sonic conductance from A to R
+        b = 0.3;                       % Critical pressure ratio of both ways
+        p_switch = {0.1, 'bar'};       % Pressure of A above P that moves the seal
+        tau = {3, 'ms'};               % Time constant of the seal
+    end
+
+    components(ExternalAccess = observe)
+        feed = fluid_power.pneumatics.check_valve(C = C, b = b);
+        exhaust = fluid_power.pneumatics.path(C = C_exhaust, b = b);
+        seal = fluid_power.pneumatics.pilot(p_set = p_switch, p_range = p_switch, tau = tau);
+    end
+
+    connections
+        connect(P, feed.A, seal.Y, seal.Z);
+        connect(A, feed.B, exhaust.A, seal.X);
+        connect(R, exhaust.B);
+        connect(seal.s, exhaust.s);
+    end
+
+    equations
+        assert(p_switch > {0, 'Pa'}, 'p_switch must be greater than 0 Pa');
+    end
+end

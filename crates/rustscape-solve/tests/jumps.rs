@@ -112,6 +112,26 @@ fn a_quiet_condition_may_cause_a_jump() {
     close(run.value("u").unwrap(), 0.0, 1e-12);
 }
 
+/// A step may be needed only in a quiet part of another equation. Late in a run, no
+/// step is short enough to pass it unnoticed.
+#[test]
+fn a_quiet_part_may_use_what_jumps() {
+    let model = single(|c| {
+        let u = c.variable("u", "1")?;
+        let late = Expr::time().combine(BinaryOp::GreaterEqual, Expr::quantity(100.0, "s"));
+        c.equation(&u, late.select(1.0, 0.0))?;
+        let x = c.variable("x", "1")?;
+        c.initial(&x, 0.0, Priority::High)?;
+        let bounded = u.combine(BinaryOp::Minimum, 1.0).quiet();
+        c.equation(x.der(), (bounded - &x) / Expr::quantity(1e-6, "s"))
+    });
+    for relative in [1e-5, 1e-7, 1e-9] {
+        let mut run = simulator(&model, tight(relative));
+        run.advance(100.000_002).unwrap();
+        close(run.value("x").unwrap(), 1.0 - (-2.0_f64).exp(), 1e-4);
+    }
+}
+
 /// Something that settles faster than time has digits follows a jump at once.
 #[test]
 fn a_value_can_settle_faster_than_time_can_tell() {

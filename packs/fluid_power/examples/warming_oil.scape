@@ -1,0 +1,14 @@
+component warming_oil
+    % Oil of a power unit that warms up
+    % A pump drives oil through a throttle. All its power warms the oil until the tank gives off as much.
+    %
+    % 98 % of 12 l/min through 3.2 mm^2 need 38.5 bar and, with a friction of 4 bar, 0.85 kW at the shaft. At
+    % 20 W/K the oil becomes 43 K warmer than the room.
+    %
+    % Run: 10 hr
+    % Expect: unit.T = 336 K
+
+    components
+        unit = fluid_power.systems.power_unit;
+    end
+end

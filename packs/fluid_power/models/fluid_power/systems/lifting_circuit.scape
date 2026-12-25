@@ -1,0 +1,82 @@
+component lifting_circuit
+    % Hydraulic circuit that lifts, holds and lowers a load
+    % A motor drives a pump with a pressure compensator. A proportional valve leads the oil to a cylinder with a load on its rod:
+    % u = 1 lifts it and u = -1 lowers it. With u = 0, a counterbalance valve holds the load, because the middle
+    % position of the valve empties both lines into the tank. The oil returns through a filter.
+    %
+    % Assumptions: the motor keeps its speed, and the oil its temperature. The pipes are short: each is a volume
+    % without friction or inertia.
+    % Equations: those of its parts, and of the weight of the load.
+    % Energy: the motor gives work, which lifts the load and otherwise becomes heat. work_in is its power and heat that of
+    % all losses in the oil and at the seals, without the stops of the cylinder.
+    % Limits: the load must not push harder than p_hold allows. The relief valve only protects; the pump turns back before.
+    % The default values are typical of a small lifting table for 1 t.
+
+    inputs
+        u = 0;  % Command from -1 (down) to 1 (up), u:left
+    end
+
+    outputs
+        x = {0, 'm'};        % Height of the load, x:right
+        work_in = {0, 'W'};  % Power of the motor, in:right
+        heat = {0, 'W'};     % Power of all losses, heat:right
+    end
+
+    parameters
+        load = {1000, 'kg'};              % Mass of the load
+        speed = {1500, 'rpm'};            % Speed of the motor
+        displacement = {16, 'cm^3/rev'};  % Displacement of the pump
+        p_pump = {110, 'bar'};            % Pressure at which the pump turns back
+        p_relief = {140, 'bar'};          % Pressure at which the relief valve begins to open
+        p_hold = {70, 'bar'};             % Pressure at which the counterbalance valve opens without a pilot
+        pilot_ratio = 1.5;                % Its pilot ratio; a high one makes the load jerk
+        area_valve = {12, 'mm^2'};        % Area of each way of the proportional valve
+        bore = {50, 'mm'};                % Diameter of the piston
+        rod = {28, 'mm'};                 % Diameter of the rod
+        stroke = {0.6, 'm'};              % Stroke of the cylinder
+        x_start = {0.05, 'm'};            % Height at the start
+    end
+
+    components(ExternalAccess = observe)
+        oil = fluid_power.liquids.oil;                                                              % at(1, 6)
+        motor = foundation.mechanical.sources.constant_angular_velocity(w0 = speed);                % at(1, 4)
+        pump = fluid_power.machines.compensated_pump(displacement = displacement, p_set = p_pump);  % at(2, 4)
+        tank = fluid_power.storage.tank;                                                            % at(2, 6)
+        supply = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {0.5, 'l'}, ...
+            p.value = {90, 'bar'});                                                                         % at(3, 3)
+        relief = fluid_power.valves.relief_valve(p_set = p_relief);                                         % at(3, 5)
+        spool = fluid_power.control.spool;                                                                  % at(3, 1)
+        valve = fluid_power.valves.valve_4_3(area = area_valve, middle = fluid_power.valves.centre.float);  % at(4, 3)
+        filter = fluid_power.storage.filter(q_nominal = {60, 'lpm'});                                       % at(4, 6)
+        line_A = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {0.1, 'l'}, ...
+            p.value = {2, 'bar'});  % at(5, 4)
+        line_B = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {0.1, 'l'}, ...
+            p.value = {2, 'bar'});  % at(5, 2)
+        holder = fluid_power.valves.counterbalance_valve(p_set = p_hold, p_range = {30, 'bar'}, ...
+            pilot_ratio = pilot_ratio, area = {15, 'mm^2'});  % at(6, 4)
+        cylinder = fluid_power.cylinders.cylinder(bore = bore, rod = rod, stroke = stroke, x_start = x_start, ...
+            p_A_start = {101325, 'Pa'} + load * {9.81, 'm/s^2'} / (pi * bore^2 / 4), p_B_start = {1.01325, 'bar'});  % at(7, 3)
+        weight = foundation.mechanical.translational.weighted_mass(mass = load, x.value = x_start);                  % at(8, 3)
+    end
+
+    connections
+        connect(u, spool.u);
+        connect(spool.s, valve.s);
+        connect(motor.R, pump.R);
+        connect(motor.C, pump.C, *);
+        connect(oil.A, tank.A, pump.A, relief.B, filter.B);
+        connect(pump.B, supply.A, relief.A, valve.P);
+        connect(valve.T, filter.A);
+        connect(valve.A, line_A.A, holder.B);
+        connect(valve.B, line_B.A, holder.X, cylinder.B);
+        connect(holder.A, cylinder.A);
+        connect(cylinder.R, weight.M);
+        connect(cylinder.C, *);
+        connect(cylinder.x, x);
+    end
+
+    equations
+        work_in == pump.t * pump.w;
+        heat == pump.heat + relief.heat + valve.heat + filter.heat + holder.heat + cylinder.heat;
+    end
+end

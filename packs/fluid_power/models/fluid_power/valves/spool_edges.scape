@@ -1,0 +1,49 @@
+component (Hidden = true) spool_edges
+    % Edges of a spool
+    % Turns the position of a spool into the open shares of the ways through a valve. It serves
+    % valves for liquids and gases.
+
+    inputs
+        s = 0;  % s:left
+    end
+
+    outputs
+        pa = 0;  % PA:right
+        pb = 0;  % PB:right
+        at = 0;  % AT:right
+        bt = 0;  % BT:right
+        pt = 0;  % PT:right
+    end
+
+    parameters
+        overlap = 0.1;                              % Share of the stroke before an edge opens; negative if it is open in the middle
+        middle = fluid_power.valves.centre.closed;  % What the middle position joins
+        two_positions = false;                      % Does s run from 0 to 1 instead of -1 to 1?
+    end
+
+    parameters(Access = private)
+        closed = middle == fluid_power.valves.centre.closed;
+        p_to_t = middle == fluid_power.valves.centre.tandem;
+        p_to_ab = middle == fluid_power.valves.centre.open || middle == fluid_power.valves.centre.regenerative;
+        ab_to_t = middle == fluid_power.valves.centre.open || middle == fluid_power.valves.centre.float;
+        width = if closed, 1 else overlap end;
+    end
+
+    intermediates(Access = private)
+        x = if two_positions, 2 * fluid_power.valves.ramp(s) - 1 else nozc(min(max(s, -1), 1)) end;
+        ahead = fluid_power.valves.ramp((x - overlap) / (1 - overlap));
+        back = fluid_power.valves.ramp((-x - overlap) / (1 - overlap));
+        % The ways of the middle position are closed when the edges begin to open.
+        resting = fluid_power.valves.ramp(1 - nozc(abs(x)) / width);
+    end
+
+    equations
+        assert(overlap > -1 && overlap < 1, 'overlap must be between -1 and 1');
+        assert(closed || overlap > 0, 'overlap must be greater than 0 unless the middle position is closed');
+        pa == ahead + (if p_to_ab, resting else 0 end);
+        pb == back + (if p_to_ab, resting else 0 end);
+        at == back + (if ab_to_t, resting else 0 end);
+        bt == ahead + (if ab_to_t, resting else 0 end);
+        pt == (if p_to_t, resting else 0 end);
+    end
+end

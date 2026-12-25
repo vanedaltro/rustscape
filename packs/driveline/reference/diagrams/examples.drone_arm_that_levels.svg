@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 751 192" width="751" height="192" role="img">
+<title>drone_arm_that_levels</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="751" height="192" fill="#fff"/>
+<g class="net" data-carrier="signal"><title>wanted.y - arm.wanted</title><path class="wire" stroke="#444444" d="M108 76H122M122 76H148"/></g>
+<g class="part" data-name="wanted"><title>foundation.signal.sources.constant</title><rect class="block" x="28" y="28" width="80" height="60" rx="4"/><text class="name" x="68" y="46">wanted</text><text class="kind" x="68" y="60">constant</text><circle cx="108" cy="76" r="3" fill="#444444"/><text class="label end" x="102" y="79">y</text></g>
+<g class="part" data-name="arm"><title>driveline.systems.drone_arm</title><rect class="block" x="148" y="28" width="575" height="100" rx="4"/><rect fill="none" stroke="#999" x="151" y="31" width="569" height="94" rx="2"/><text class="name" x="435" y="46">arm</text><text class="kind" x="435" y="60">drone_arm</text><circle cx="148" cy="76" r="3" fill="#444444"/><text class="label" x="154" y="79">Angle that the arm should have, above the level, angle</text><circle cx="723" cy="76" r="3" fill="#444444"/><text class="label end" x="717" y="79">Angle of the arm, angle</text><circle cx="723" cy="96" r="3" fill="#444444"/><text class="label end" x="717" y="99">Thrust, F</text><circle cx="723" cy="116" r="3" fill="#444444"/><text class="label end" x="717" y="119">Power of the source, P</text></g>
+<path class="wire" stroke="#444444" d="M14 174H34"/><text class="label" x="40" y="178">signal</text>
+</svg>

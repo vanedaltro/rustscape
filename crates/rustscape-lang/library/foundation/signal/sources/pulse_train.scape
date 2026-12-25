@@ -42,6 +42,8 @@ component pulse_train
     assert(t_width > {0, 's'} && t_width < t_period, 't_width must be greater than 0 s and less than t_period');
     assert(t_delay + t_period > t_delay, 't_period is too short to change the time');
     assert(t_delay + (n + 1)*t_period > t_delay + n*t_period, 't_period is too short to change the time');
-    y == (if since >= {0, 's'} && since < t_width, high else low end);
+    % Two conditions, and not one with &&: a step of the solver may be longer than
+    % the first pulse, and at both of its ends such a condition would be false.
+    y == (if since >= {0, 's'}, (if since < t_width, high else low end) else low end);
   end
 end

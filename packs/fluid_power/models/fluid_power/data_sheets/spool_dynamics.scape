@@ -1,0 +1,17 @@
+function [f_n, damping] = spool_dynamics(f_amplitude, f_phase)
+    % Dynamics of a spool from its frequency response
+    % Finds natural frequency and damping ratio for fluid_power.control.spool. f_amplitude is the frequency at which the
+    % amplitude has fallen to 0.707 of that of slow commands (-3 dB), and f_phase the one at which the
+    % position lags by 90 degrees.
+    % Equations: a system of second order lags by 90 degrees at its natural frequency, so f_n = f_phase. With
+    % r = f_amplitude/f_phase, damping = sqrt(2 - (1 - r^2)^2)/(2 r).
+    % The numbers contradict each other if r is above 1.55, which no damping gives.
+    definitions
+        frequency = checked(f_phase, f_amplitude > 0 * f_amplitude && f_phase > 0 * f_phase, 'f_amplitude and f_phase must be greater than 0');
+        r = f_amplitude / frequency;
+        rest = 2 - (1 - r^2)^2;
+        damping = sqrt(checked(rest, rest > 0, ...
+            'f_amplitude and f_phase contradict each other: a spool of second order cannot follow so far beyond the frequency where it lags by 90 degrees')) / (2 * r);
+        f_n = frequency;
+    end
+end

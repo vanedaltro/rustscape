@@ -1,0 +1,42 @@
+component quick_return
+    % Let a cylinder return quickly
+    % A valve feeds a cylinder through a long, narrow hose. On the way back, a quick exhaust valve at the cylinder
+    % lets the air out there and not through the hose, and a spring moves the piston back.
+    %
+    % Without pressure, the spring brings the rod back to its stop. Before, 5 bar on 12.57 cm^2 pressed it out with 628 N.
+    %
+    % Run: 2 s
+    % Expect: cylinder.way.x = 0.000 m
+
+    components
+        supply = foundation.gas.elements.reservoir(p0 = {8, 'bar'});                                        % at(1, 1)
+        room = foundation.gas.elements.reservoir;                                                           % at(3, 2)
+        regulator = fluid_power.pneumatics.regulator(p_set = {5, 'bar'});                                   % at(2, 1)
+        store = foundation.gas.elements.constant_volume_chamber(volume = {1, 'l'}, p.value = {5, 'bar'});   % at(3, 1)
+        command = foundation.signal.sources.pulse_train(t_width = {1, 's'}, t_period = {5, 's'});           % at(1, 2)
+        valve = fluid_power.pneumatics.valve_3_2;                                                           % at(2, 2)
+        hose = fluid_power.pneumatics.throttle(C = {0.4, 'l/(s*bar)'});                                     % at(2, 3)
+        open = foundation.signal.sources.constant;                                                          % at(1, 3)
+        pipe = foundation.gas.elements.constant_volume_chamber(volume = {20, 'ml'});                        % at(3, 3)
+        exhaust = fluid_power.pneumatics.quick_exhaust;                                                     % at(2, 4)
+        cylinder = fluid_power.pneumatics.cylinder;                                                         % at(2, 5)
+        load = foundation.mechanical.translational.mass(mass = {1, 'kg'});                                  % at(2, 6)
+        spring = foundation.mechanical.translational.spring(spr_rate = {1, 'N/mm'}, x.value = {0.1, 'm'});  % at(3, 6)
+        walls = foundation.thermal.sources.constant_temperature;                                            % at(1, 5)
+    end
+
+    connections
+        connect(supply.A, regulator.P);
+        connect(regulator.A, store.A, valve.P);
+        connect(room.A, regulator.R, valve.R, exhaust.R, cylinder.B);
+        connect(command.y, valve.s);
+        connect(open.y, hose.s);
+        connect(valve.A, hose.A);
+        connect(hose.B, pipe.A, exhaust.P);
+        connect(exhaust.A, cylinder.A);
+        connect(cylinder.H, pipe.H, walls.B);
+        connect(walls.A, *);
+        connect(cylinder.R, load.M, spring.R);
+        connect(cylinder.C, spring.C, *);
+    end
+end

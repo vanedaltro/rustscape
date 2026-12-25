@@ -1,0 +1,13 @@
+component hydrogen_gas < foundation.gas.utilities.properties( ...
+    R_gas = {4124.5, 'J/(kg*K)'}, cp_ref = {14290, 'J/(kg*K)'}, h_ref = {4200e3, 'J/kg'}, ...
+    mu_ref = {8.80e-6, 'Pa*s'}, k_ref = {0.183, 'W/(m*K)'}, p_max = {50, 'bar'})
+    % Hydrogen
+    % Makes the gas of the network that it is connected to hydrogen. Without it, a network contains air.
+    %
+    % Assumptions: a perfect gas with constant specific heat.
+    % Equations: those of foundation.gas.utilities.properties.
+    % Energy: none passes through it.
+    % Limits: at 30 bar and 25 degC real hydrogen needs 2 % more volume, and at 700 bar 1.4 to 1.5 times as much. p_max is the
+    % highest pressure at which a run goes on.
+    % The values hold at 20 degC and 101325 Pa.
+end

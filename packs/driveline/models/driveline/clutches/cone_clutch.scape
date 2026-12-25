@@ -1,0 +1,39 @@
+component cone_clutch < driveline.friction_pair( ...
+    hold_ahead = static_friction * pressed, hold_behind = static_friction * pressed, ...
+    slide_ahead = friction * pressed, slide_behind = friction * pressed)
+    % Cone clutch
+    % Connects two shafts by two cones that a force presses into each other. The wedge makes the
+    % torque larger than that of a flat disk.
+    %
+    % Assumptions: the pressure is the same everywhere on the cones, which do not wear. The friction depends
+    % neither on speed nor on temperature.
+    % Equations: torque = friction * F/sin(half_angle) * 2/3 * (outer^3 - inner^3)/(outer^2 - inner^2) while the clutch
+    % slips. At rest, static_friction takes the place of friction. A negative F counts as zero.
+    % Energy: makes heat of torque times slip speed, and none while it is locked.
+    % Limits: at least one of the shafts needs an inertia. A real clutch whose half_angle is below the angle of friction sticks after F has
+    % gone; this one opens.
+    % The default values are typical of an industrial clutch with a dry lining.
+
+    parameters
+        outer = {110, 'mm'};         % Largest radius of the lining
+        inner = {90, 'mm'};          % Smallest radius of the lining
+        half_angle = {12.5, 'deg'};  % Angle between the cone and its axis
+        friction = 0.3;              % Friction coefficient while slipping
+        static_friction = 0.35;      % Friction coefficient at rest
+    end
+
+    inputs
+        F = {0, 'N'};  % Force along the axis, F:left
+    end
+
+    intermediates(ExternalAccess = observe)
+        pressed = max(F, {0, 'N'}) / sin(half_angle) * 2 / 3 * (outer^3 - inner^3) / (outer^2 - inner^2);  % Force between the cones times its radius
+    end
+
+    equations
+        assert(inner >= {0, 'm'} && outer > inner, 'inner must be 0 m or greater, and outer must be greater');
+        assert(half_angle > {0, 'deg'} && half_angle <= {90, 'deg'}, 'half_angle must be greater than 0 deg and at most 90 deg');
+        assert(friction > 0, 'friction must be greater than 0');
+        assert(static_friction >= friction, 'static_friction must be friction or greater');
+    end
+end

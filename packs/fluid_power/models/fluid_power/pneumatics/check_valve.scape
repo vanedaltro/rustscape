@@ -1,0 +1,20 @@
+component check_valve < fluid_power.pneumatics.restriction( ...
+    share = fluid_power.valves.soft_step((dp - dp_crack) / (dp_open - dp_crack)))
+    % Pneumatic check valve
+    % Lets gas pass from A to B and holds back all that would return.
+    %
+    % Assumptions: the flap has no mass and follows the pressure at once. No exchange of heat, and no gas inside.
+    % Equations: the open share rises from 0 at dp_crack to 1 at dp_open by the polynomial 3 x^2 - 2 x^3; the flow is
+    % that share of the law of ISO 6358, see fluid_power.pneumatics.sonic_flow.
+    % Energy: passes on the enthalpy of the gas unchanged.
+    % Limits: gas between two closed valves needs a chamber.
+
+    parameters
+        dp_crack = {0.02, 'bar'};  % Pressure of A above B at which it begins to open
+        dp_open = {0.1, 'bar'};    % Pressure of A above B at which it is fully open
+    end
+
+    equations
+        assert(dp_crack >= {0, 'Pa'} && dp_crack < dp_open, 'dp_crack must be 0 Pa or more and below dp_open');
+    end
+end

@@ -1,0 +1,29 @@
+component generator_with_more_load
+    % Generator set whose load doubles
+    % A set for 12 kW feeds 5 kW, and 10 kW after half a second. Speed and voltage sink, until the governor has opened the throttle and the control
+    % has raised the field.
+    %
+    % In the end the engine turns with 1500 rpm = 157.1 rad/s again. The stator loses 0.22 kW, so the shaft needs 10.22 kW/157.1 rad/s =
+    % 65 N*m. With 18 N*m for friction and 38 % of 42.5 MJ/kg, that is 0.81 g/s of fuel.
+    % With phasors the run is much quicker: rustscape run --phasor "50 Hz" --rotating set.machine.theta
+    %
+    % Run: 5 s
+    % Expect: set.speed = 157 rad/s
+    % Expect: set.meter.V = 400 V
+    % Expect: set.fuel_flow = 8.1e-4 kg/s
+
+    components
+        set = energy.generators.generator_set;                                                                 % at(1, 1)
+        active = foundation.signal.sources.step(before = {5, 'kW'}, after = {10, 'kW'}, t_step = {0.5, 's'});  % at(1, 2)
+        reactive = foundation.signal.sources.constant(c = {3, 'kvar'});                                        % at(1, 3)
+        load = energy.converters.variable_load;                                                                % at(2, 1)
+        ground = foundation.electrical.elements.reference;                                                     % at(2, 2)
+    end
+
+    connections
+        connect(active.y, load.P);
+        connect(reactive.y, load.Q);
+        connect(set.a, load.a);
+        connect(set.n, ground.V);
+    end
+end

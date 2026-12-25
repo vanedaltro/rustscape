@@ -1,0 +1,61 @@
+component (Hidden = true) servo_logic
+    % Logic of a hobby servo
+    % Measures the width of pulses and compares the angle with what they ask for.
+
+    parameters
+        middle = {1.5, 'ms'};      % Width of the pulse for 0 degrees
+        span = {0.5, 'ms'};        % Additional width for the angle travel
+        travel = {45, 'deg'};      % Largest angle to both sides
+        dead_band = {0.3, 'deg'};  % Difference of the angles that is ignored
+        full_error = {5, 'deg'};   % Difference of the angles at which the full voltage is on
+        t_lost = {0.1, 's'};       % Time without pulses after which the motor is switched off
+    end
+
+    inputs
+        pulse = 0;           % pulse:left
+        angle = {0, 'rad'};  % angle:left
+    end
+
+    outputs
+        u = 0;       % u:right
+        enable = 0;  % on:right
+    end
+
+    variables(Event = true)
+        wanted = {0, 'rad'};  % Angle that the last pulse asked for
+        active = 0;           % 1 while pulses arrive
+    end
+
+    variables(Event = true, Access = private)
+        t_rise = {-1, 's'};  % Start of the last pulse
+        t_last = {-1, 's'};  % End of the last good pulse
+    end
+
+    events
+        when edge(pulse > 0.5)
+            t_rise = time;
+        end
+        when edge(pulse <= 0.5) && time - t_rise > middle - 2 * span && time - t_rise < middle + 2 * span
+            wanted = travel * min(max((time - t_rise - middle) / span, -1), 1);
+            active = 1;
+            t_last = time;
+        elsewhen edge(time > t_last + t_lost)
+            active = 0;
+        end
+    end
+
+    equations
+        assert(span > {0, 's'} && middle > span, 'span must be greater than 0 s and less than middle');
+        assert(travel > 0, 'travel must be greater than 0 deg');
+        assert(dead_band >= 0 && full_error > dead_band, 'dead_band must be 0 deg or more and less than full_error');
+        assert(t_lost > {0, 's'}, 't_lost must be greater than 0 s');
+        let
+            e = wanted - angle;
+            % No jump at the ends of the dead band, where a small load would make u switch without end.
+            size = (abs(e) - dead_band) / (full_error - dead_band);
+        in
+            u == (if size <= 0, 0 elseif e > 0, min(size, 1) else -min(size, 1) end);
+        end
+        enable == active;
+    end
+end

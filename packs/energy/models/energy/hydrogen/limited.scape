@@ -1,0 +1,7 @@
+function y = limited(x)
+    % The function 1 - exp(-x), which goes on as a straight line above 25
+    % It never reaches 1 in theory. The line gives a current that is too large a solution, so that a message can name it.
+    definitions
+        y = if x > 25, 1 - exp(-25) * (26 - x) else 1 - exp(-x) end;
+    end
+end

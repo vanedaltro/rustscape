@@ -1,0 +1,98 @@
+component generator_set
+    % Generator set
+    % An engine that turns a synchronous generator, with a governor for the speed and a control for the voltage. It forms a
+    % three-phase grid of its own, as the supply of a site or of a house without another grid. It runs at its speed at the start.
+    %
+    % Assumptions: those of driveline.engines.engine and electrical.machines.synchronous. Engine and generator sit on one stiff shaft, on
+    % whose case the ground holds. The source of the field takes its power from outside.
+    % Equations: those of its parts. The inertia is given by the time T_run in which the nominal power P_n would bring the resting
+    % shaft to its speed: J = P_n T_run/w^2.
+    % Energy: the engine supplies the work from its fuel, and the field some per cent of the power. The shaft stores motion and the
+    % generator its fields. The losses of the generator are heat; those of the engine are not counted, but the fuel is.
+    % A resistance of 100000 V_n^2/S_n in each phase takes 0.001 % of S_n, so that the set can run without a load.
+    % Limits: a load that needs more torque than the engine has slows it down until the voltage breaks down. Starting is not part of it.
+    % The default values are typical of a small set with 15 kVA. For another size, scale torque_map too.
+
+    parameters
+        S_n = {15, 'kVA'};                             % Nominal apparent power
+        P_n = {12, 'kW'};                              % Nominal active power
+        V_n = {400, 'V'};                              % Voltage between phases, effective value
+        frequency = {50, 'Hz'};                        % Frequency
+        pole_pairs = 2;                                % Pairs of poles of the generator
+        T_run = {1.5, 's'};                            % Time in which P_n brings the shaft to its speed
+        droop = 0;                                     % Loss of speed at full throttle, as a share
+        i_f0 = {2, 'A'};                               % Field current that gives V_n without load
+        speeds = {[0, 800, 1500, 2500, 3500], 'rpm'};  % Speeds of torque_map
+        throttles = [0, 0.25, 0.5, 0.75, 1];           % Throttles of torque_map
+        torque_map = {[ ...
+            0, 0, 0, 0, 0; ...
+            -15, 35, 65, 85, 95; ...
+            -16, 34, 80, 108, 120; ...
+            -18, 28, 84, 122, 138; ...
+            -21, 18, 80, 128, 148], 'N*m'};  % Torque of the engine at each speed (rows) and throttle (columns)
+    end
+
+    parameters(Access = private)
+        w_n = 2 * pi * value(frequency, 'Hz') * {1, 'rad/s'} / pole_pairs;
+        % Resistance of the field winding, as electrical.machines.synchronous finds it
+        x_l = 0.08;
+        x_d = 2.4;
+        x_d1 = 0.2;
+        T_d01 = {0.5, 's'};
+        L_n = V_n^2 / S_n / (w_n * pole_pairs);
+        L_ad = (x_d - x_l) * L_n;
+        L_F = L_ad * (x_d1 - x_l) / (x_d - x_d1);
+        k = V_n / (w_n * pole_pairs * L_ad * i_f0);
+        R_f = k^2 * (L_ad + L_F) / T_d01;
+        R_idle = 1e5 * V_n^2 / S_n;  % Without a load, the current of the stator needs a path
+    end
+
+    nodes
+        a = foundation.electrical.three_phase;  % ~:right
+        n = foundation.electrical.electrical;   % n:right
+    end
+
+    outputs
+        speed = {0, 'rpm'};      % Speed of the shaft, w:right
+        fuel_flow = {0, 'g/s'};  % Fuel that the engine needs, fuel:right
+        P = {0, 'W'};            % Active power that leaves at a, P:right
+    end
+
+    components(ExternalAccess = observe)
+        engine = driveline.engines.engine(speeds = speeds, throttles = throttles, torque_map = torque_map, top_speed = 1.15 * w_n);  % at(1, 1)
+        flywheel = foundation.mechanical.rotational.inertia(inertia = 0.8 * P_n * T_run / w_n^2, w.value = w_n);                     % at(2, 1)
+        machine = electrical.machines.synchronous(S_n = S_n, V_n = V_n, frequency = frequency, pole_pairs = pole_pairs, ...
+            r_a = 0.03, x_l = x_l, x_d = x_d, x_d1 = x_d1, T_d01 = T_d01, i_f0 = i_f0, J = 0.2 * P_n * T_run / w_n^2, w_rotor.value = w_n, ...
+            i_f = {value = i_f0, priority = priority.high}, psi_F.priority = priority.none, ...
+            i_D = {value = {0, 'A'}, priority = priority.high}, psi_D.priority = priority.none);  % at(3, 1)
+        idle = foundation.electrical.elements.three_phase_star_load(R = R_idle);                  % at(3, 0)
+        field = foundation.electrical.sources.controlled_voltage;                                 % at(3, 2)
+        meter = electrical.networks.power_meter;                                                  % at(4, 1)
+        motion = foundation.mechanical.sensors.rotational_motion;                                 % at(2, 2)
+        governor = energy.generators.governor(w_set = w_n, droop = droop);                        % at(1, 2)
+        regulator = energy.generators.voltage_control(V_set = V_n, V_field = R_f * i_f0);         % at(4, 2)
+    end
+
+    connections
+        connect(engine.R, flywheel.I, motion.R);
+        connect(flywheel.J, machine.R);
+        connect(engine.C, machine.C, motion.C, *);
+        connect(motion.W, governor.w);
+        connect(motion.W, speed);
+        connect(governor.throttle, engine.throttle);
+        connect(engine.fuel_flow, fuel_flow);
+        connect(machine.s, idle.p, meter.p);
+        connect(meter.n, a);
+        connect(machine.n, idle.n, n);
+        connect(meter.V, regulator.V);
+        connect(meter.P, P);
+        connect(regulator.v_field, field.vT);
+        connect(field.p, machine.f);
+        connect(field.n, machine.g, *);
+    end
+
+    equations
+        assert(P_n > {0, 'W'} && P_n <= S_n, 'P_n must be greater than 0 W and at most S_n');
+        assert(T_run > {0, 's'}, 'T_run must be greater than 0 s');
+    end
+end

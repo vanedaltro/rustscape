@@ -1,0 +1,21 @@
+# The packages that this project uses. `rustscape package` writes this file.
+# Keep it with the project, so that everybody gets the same packages.
+format = 1
+
+[[package]]
+name = "battery"
+version = "0.1.0"
+path = "../battery"
+checksum = "sha256:5c2979bd8142c91c6113d02aaac0ffb360f4ed2212ccec4e55dbdff1e1539b91"
+
+[[package]]
+name = "driveline"
+version = "0.1.0"
+path = "../driveline"
+checksum = "sha256:b96c23c369bb017dd7e46f420d8bf6d39519207b826a86afe1a251369fda911b"
+
+[[package]]
+name = "electrical"
+version = "0.1.0"
+path = "../electrical"
+checksum = "sha256:8683155483dc3ccca8a2f39658438d341f63809e7ac91594eb508ac6f6c9d4c9"

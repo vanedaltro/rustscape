@@ -55,6 +55,16 @@ Used by the package `packs/driveline`:
 - Tyres: E. Bakker, L. Nyborg and H. B. Pacejka, *Tyre modelling for use in vehicle dynamics studies*, SAE paper 870421 (1987). Only the formula is used; the default coefficients are common textbook values for a dry road.
 - Belts and band brakes: the rope formula of L. Euler and J. A. Eytelwein. Planetary gears: the equation of R. Willis for the speeds, and the efficiency with a resting carrier for the losses. All of them are in textbooks of machine elements.
 - Fuel: the straight line of Willans between fuel and torque, as in L. Guzzella and C. H. Onder, *Introduction to Modeling and Control of Internal Combustion Engine Systems*, Springer (2010).
+- Worm gears, power screws, cone and centrifugal clutches, and the stress of flywheels: the formulas with an angle of friction, uniform pressure and thick rotating rings that all textbooks of machine elements have, such as R. G. Budynas and J. K. Nisbett, *Shigley's Mechanical Engineering Design*, McGraw-Hill (2015).
+- Harmonic drives with a cubic spring and an error of twice the frequency of the wave generator: T. D. Tuttle and W. P. Seering, *A nonlinear model of a harmonic drive gear transmission*, IEEE Transactions on Robotics and Automation 12, 368 (1996).
+- Universal joints: the geometry of the cross, known since G. Cardano and R. Hooke. Damping of flexible couplings: the definitions of DIN 740-2.
+- Torque converters with a K factor and a torque ratio: T. D. Gillespie, *Fundamentals of Vehicle Dynamics*, SAE (1992).
+- Friction of rolling bearings: A. Palmgren, *Ball and Roller Bearing Engineering*, SKF (1959), and T. A. Harris, *Rolling Bearing Analysis*, Wiley (2001). The constant below 2000 mm^2/s rpm is chosen so that the torque has no jump. Viscosity over the temperature: the formula of C. Walther as in ASTM D341.
+- Fans and pumps: the laws of similarity of turbomachines. The straight line between power and flow of a pump is a simplification of our own.
+- Propellers with coefficients of thrust and power over the advance ratio: as measured by J. B. Brandt and M. S. Selig, *Propeller Performance Data at Low Reynolds Numbers*, AIAA paper 2011-1255 (2011). The default curves are round numbers of our own. The least power for a thrust: the theory of a disk by W. J. M. Rankine and R. E. Froude.
+- Conveyors: main resistance and slope as in DIN 22101, with one factor for all other resistances. Material that spreads evenly on the belt is a simplification of our own, and so is a rope that climbs to the next layer during half a turn.
+
+The works from worm gears on describe the methods and were not read for this. The default values of these parts are round numbers of our own, typical of such parts, and belong to no product.
 
 Used by the package `packs/vehicle`:
 
@@ -143,3 +153,54 @@ Methods, from general knowledge and in our own words and code. These works descr
 - Harmonics of pulses from a comparison with a carrier: D. G. Holmes and T. A. Lipo, *Pulse Width Modulation for Power Converters*, IEEE Press (2003).
 
 The default values of devices, machines and network parts are round numbers of our own, typical of their class, and not from a datasheet.
+
+## Small electronics
+
+Used by the package `packs/electronics`. All of it is general knowledge of textbooks in our own words and code. These works describe the methods and were not read for this:
+
+- Stepper motors, their static error and pull-out torque: T. Kenjo and A. Sugawara, *Stepping Motors and Their Microprocessor Controls*, Oxford University Press (1994), and P. Acarnley, *Stepping Motors: A Guide to Theory and Practice*, IET (2002).
+- Brushless motors with trapezoidal voltage and six steps: R. Krishnan, *Permanent Magnet Synchronous and Brushless DC Motor Drives*, CRC Press (2010).
+- Diodes that emit or take up light: the equation of W. Shockley, *The theory of p-n junctions in semiconductors and p-n junction transistors*, Bell System Technical Journal 28, 435 (1949).
+- Normally distributed noise: G. E. P. Box and M. E. Muller, *A note on the generation of random normal deviates*, Annals of Mathematical Statistics 29, 610 (1958). The uniform numbers come from the generator of S. K. Park and K. W. Miller, *Random number generators: good ones are hard to find*, Communications of the ACM 31, 1192 (1988).
+- Thermistors with one constant, varistors with a power law, bridges of strain gauges, accelerometers as a mass on a spring, and the speed of sound in proportion to the root of the temperature: textbooks of sensors and measurement, such as J. Fraden, *Handbook of Modern Sensors*, Springer (2016).
+- Fuses: a wire that warms up with one time constant, so that the melting integral and the smallest melting current fix the whole curve. This is a simplification of our own, and real fuses deviate from it.
+
+The default values are round numbers of our own, typical of such parts, and belong to no product.
+
+## Hydraulics and pneumatics
+
+Used by the package `packs/fluid_power`. All of it is general knowledge of textbooks in our own words and code. These works describe the methods and were not read for this:
+
+- Orifices, spools with overlap, valves and cylinders: H. E. Merritt, *Hydraulic Control Systems*, Wiley (1967).
+- Losses of pumps and motors, with a laminar leak and a friction from viscosity and pressure: W. E. Wilson, *Positive-Displacement Pumps and Fluid Motors*, Pitman (1950).
+- Gas in an accumulator that exchanges heat with one time constant: A. Pourmovahed and D. R. Otis, *An experimental thermal time-constant correlation for hydraulic accumulators*, Journal of Dynamic Systems, Measurement, and Control 112, 116 (1990).
+- Flow through pneumatic valves, with sonic conductance and critical pressure ratio: ISO 6358-1:2013, and P. Beater, *Pneumatic Drives*, Springer (2007).
+- Viscosity of oils over the temperature: the formula of C. Walther as in ASTM D341.
+- Flow coefficients Kv and Cv: IEC 60534-2-1. The factor 1.156 between them follows from the definitions of the units.
+- Force of a plunger as the change of its inductance: H. H. Woodson and J. R. Melcher, *Electromechanical Dynamics*, Wiley (1968).
+- Friction with a maximum at low speed: R. Stribeck, Zeitschrift des Vereines deutscher Ingenieure 46 (1902).
+- Vacuum ejectors as a straight line between the largest flow and the deepest vacuum, and cushions as an opening that a polynomial closes, are simplifications of our own.
+
+The default values are round numbers of our own, typical of such parts, and belong to no product.
+
+## Energy
+
+Used by the package `packs/energy`. All of it is general knowledge of textbooks and papers in our own words and code. These works describe the methods and were not read for this:
+
+- Solar cells with one diode, and how their values follow from a data sheet and change with light and temperature: W. De Soto, S. A. Klein and W. A. Beckman, *Improvement and validation of a model for photovoltaic array performance*, Solar Energy 80, 78 (2006). With two diodes: W. Shockley, Bell System Technical Journal 28, 435 (1949), and C.-T. Sah, R. N. Noyce and W. Shockley, Proceedings of the IRE 45, 1228 (1957).
+- Position of the sun: J. J. Michalsky, *The Astronomical Almanac's algorithm for approximate solar position (1950-2050)*, Solar Energy 40, 227 (1988). The day number is a common formula for the Gregorian calendar. The tests compare it with I. Reda and A. Andreas, *Solar position algorithm for solar radiation applications*, Solar Energy 76, 577 (2004).
+- Light of a clear sky: P. Ineichen and R. Perez, Solar Energy 73, 151 (2002), with the mass of air of F. Kasten and A. T. Young, Applied Optics 28, 4735 (1989). Clouds: F. Kasten and G. Czeplak, Solar Energy 24, 177 (1980). 1361 W/m^2 outside the atmosphere: G. Kopp and J. L. Lean, Geophysical Research Letters 38, L01706 (2011).
+- Light on a tilted plane: B. Y. H. Liu and R. C. Jordan, Solar Energy 7, 53 (1963), with the reflection of the glass after A. F. Souka and H. H. Safwat, Solar Energy 10, 170 (1966).
+- Search for the point of most power with a correction for light that changes: D. Sera et al., Proceedings of the IEEE International Symposium on Industrial Electronics, 1420 (2006).
+- Fuel cells and electrolysers: J. Larminie and A. Dicks, *Fuel Cell Systems Explained*, Wiley (2003), and R. O'Hayre et al., *Fuel Cell Fundamentals*, Wiley (2016).
+- Supercapacitors with two branches: L. Zubieta and R. Bonert, IEEE Transactions on Industry Applications 36, 199 (2000).
+- Power coefficient of a wind rotor: J. G. Slootweg et al., IEEE Transactions on Power Systems 18, 144 (2003). Its limit is that of A. Betz, *Wind-Energie*, Vandenhoeck & Ruprecht (1926).
+
+These external programs were run for comparison only. None of their code is part of rustscape:
+
+| Program | Licence | Use |
+|---|---|---|
+| pvlib 0.15.2 | BSD-3-Clause | Expected values for the sun, its light and solar modules |
+| CoolProp 8.1.0 | MIT | Properties of hydrogen and oxygen at 20 °C, whose rounded values `hydrogen_gas` and `oxygen_gas` have |
+
+The default values of parts are round numbers of our own, typical of such parts, and belong to no product.

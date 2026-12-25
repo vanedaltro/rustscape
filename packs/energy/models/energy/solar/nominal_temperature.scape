@@ -1,0 +1,30 @@
+component nominal_temperature
+    % Temperature of solar cells in the open air
+    % Estimates how warm the cells of a module are from the temperature of the air and the light, with the nominal
+    % operating temperature of its data sheet.
+    %
+    % Assumptions: the cells are warmer than the air in proportion to the light. The nominal temperature was measured at
+    % 800 W/m^2, 20 degC and a wind of 1 m/s, without a load.
+    % Equations: T = T_air + (T_nominal - 293.15 K) E/(800 W/m^2).
+    % Energy: exchanges none; it is a signal.
+    % Limits: wind, and the time in which a module becomes warm, some minutes, are left out. For these, give the module a
+    % thermal port with a mass and a resistance.
+
+    parameters
+        T_nominal = {318.15, 'K'};  % Nominal operating temperature of the cells
+    end
+
+    inputs
+        E = {0, 'W/m^2'};       % E:left
+        T_air = {293.15, 'K'};  % Ta:left
+    end
+
+    outputs
+        T = {298.15, 'K'};  % T:right
+    end
+
+    equations
+        assert(T_nominal > {293.15, 'K'}, 'T_nominal must be above 293.15 K');
+        T == T_air + (T_nominal - {293.15, 'K'}) * (E / {800, 'W/m^2'});
+    end
+end

@@ -1,0 +1,64 @@
+component (Hidden = true) proof_mass
+    % Small mass on a spring
+    % The moving part of electronics.sensors.accelerometer.
+    %
+    % Equations: with the speed v of the mass, dq/dt = w_n^2 (V.v - v) and
+    % dv/dt = q + 2 damping w_n (V.v - v) - g up. The deflection of the spring is q/w_n^2.
+    % Energy: stores m (v^2 + q^2/w_n^2)/2; the damper makes heat, and work against the weight leaves.
+
+    parameters
+        m = {1, 'mg'};           % Mass
+        f_n = {1, 'kHz'};        % Natural frequency
+        damping = 0.7;           % Damping relative to the critical one
+        g = {9.80665, 'm/s^2'};  % Acceleration of gravity
+    end
+
+    nodes
+        V = foundation.mechanical.translational.translational;  % V:left
+    end
+
+    inputs
+        up = 0;  % up:left
+    end
+
+    outputs
+        q = {0, 'm/s^2'};  % q:right
+    end
+
+    variables
+        v = {0, 'm/s'};                                                                % Speed of the mass
+        a = {value = {0, 'm/s^2'}, priority = priority.none, nominal = {1, 'm/s^2'}};  % What the spring shows
+        f = {0, 'N'};                                                                  % Force on the sensor
+    end
+
+    intermediates(Access = private)
+        w_n = value(f_n, 'Hz') * {2 * pi, '1/s'};
+        slip = V.v - v;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        both = m * (v^2 + a^2 / w_n^2) / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = m * (2 * damping * w_n * slip^2 + g * up * v);
+    end
+
+    branches
+        f : V.f -> *;
+    end
+
+    equations(Initial = true)
+        v == V.v;
+        a == g * up;
+    end
+
+    equations
+        assert(m > {0, 'kg'} && f_n > {0, 'Hz'}, 'm and f_n must be greater than 0');
+        assert(damping > 0, 'damping must be greater than 0');
+        der(a) == w_n^2 * slip;
+        der(v) == a + 2 * damping * w_n * slip - g * up;
+        f == m * (a + 2 * damping * w_n * slip);
+        q == a;
+    end
+end

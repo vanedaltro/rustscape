@@ -1,0 +1,50 @@
+component accelerometer
+    % Accelerometer for one axis
+    % A small mass on a spring in a chip, whose deflection is read at regular times. It moves with V and shows
+    % the acceleration along the axis, and gravity as if it were one: at rest, an
+    % axis that points up reads 9.81 m/s^2.
+    %
+    % Assumptions: mass, spring and damper are linear, and other axes have no influence.
+    % Equations: the deflection follows the acceleration as a system of second order with the
+    % natural frequency f_n and the relative damping. The reading adds offset and noise, is
+    % limited to -most and most and rounded to resolution, at the times k T.
+    % The signal up is the sine of the angle of the axis above the horizontal.
+    % Energy: stores that of its mass and its spring, which are tiny, and makes heat in its damper.
+    % The default values are typical of a chip for telephones with a range of 2 g.
+
+    parameters
+        f_n = {1, 'kHz'};              % Natural frequency of the mass
+        damping = 0.7;                 % Damping relative to the critical one
+        m = {1, 'mg'};                 % Mass
+        T = {1, 'ms'};                 % Time from one reading to the next
+        most = {19.6, 'm/s^2'};        % Largest reading
+        resolution = {6e-4, 'm/s^2'};  % Distance between neighbouring readings
+        noise = {0.02, 'm/s^2'};       % Standard deviation of the noise
+        offset = {0, 'm/s^2'};         % Error that all readings have in common
+        seed = 1;                      % Whole number that selects the noise
+    end
+
+    nodes
+        V = foundation.mechanical.translational.translational;  % V:left
+    end
+
+    inputs
+        up = 0;  % up:left
+    end
+
+    outputs
+        A = {0, 'm/s^2'};  % A:right
+    end
+
+    components
+        mass = electronics.sensors.proof_mass(m = m, f_n = f_n, damping = damping);                                                                       % at(1, 1)
+        chip = electronics.sensors.readout(T = T, resolution = resolution, lowest = -most, highest = most, noise = noise, offset = offset, seed = seed);  % at(2, 1)
+    end
+
+    connections
+        connect(V, mass.V);
+        connect(up, mass.up);
+        connect(mass.q, chip.u);
+        connect(chip.y, A);
+    end
+end

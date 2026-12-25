@@ -1,0 +1,30 @@
+component governor < energy.generators.limited_control(K_p = 6, K_i = {6, '1/s'}, T_out = {0.1, 's'})
+    % Governor of an engine
+    % Opens the throttle of an engine when it becomes slower than it should.
+    %
+    % Assumptions: the throttle follows its command with the time constant T_out.
+    % Equations: with e = 1 - droop throttle - w/w_set, wanted = K_p e + s, limited to lower and upper,
+    % ds/dt = K_i (e + (limited - wanted)/K_p) and T_out d(throttle)/dt = limited - throttle. In steady state w = (1 - droop throttle) w_set.
+    % Energy: exchanges none.
+    % The default values suit an engine with a flywheel that needs about a second to reach its speed with its nominal torque.
+
+    parameters
+        w_set = {1500, 'rpm'};  % Speed that it holds
+        droop = 0;              % Loss of speed at full throttle, as a share; two sets on one grid need some
+    end
+
+    inputs
+        w = {1500, 'rpm'};  % w:left
+    end
+
+    outputs
+        throttle = 0;  % u:right
+    end
+
+    equations
+        assert(w_set > {0, 'rad/s'}, 'w_set must be greater than 0 rad/s');
+        assert(droop >= 0 && droop < 1, 'droop must be 0 or more and less than 1');
+        e == 1 - droop * throttle - w / w_set;
+        throttle == result;
+    end
+end

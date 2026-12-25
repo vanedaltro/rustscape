@@ -1,0 +1,28 @@
+component light_on_a_roof
+    % Sun and light on a roof
+    % From midnight in universal time to 10 h on 21 June, the sun rises over a roof at 48 degrees north and 10 degrees east that
+    % faces south with a tilt of 35 degrees. The sky is clear.
+    %
+    % The algorithm of NREL for the position of the sun and the clear sky of Ineichen in the program pvlib give an elevation of 60.55 degrees, or
+    % 1.057 rad, and 943 W/m^2. Cells with a nominal temperature of 45 degC are then 29.5 K warmer than the air of 20 degC.
+    %
+    % Run: 10 hr
+    % Expect: sun.elevation = 1.057 rad
+    % Expect: roof.E = 943 W/m^2
+    % Expect: cells.T = 322.6 K
+
+    components
+        sun = energy.sun.position(year = 2026, month = 6, day = 21, hour = 0, latitude = {48, 'deg'}, longitude = {10, 'deg'});  % at(1, 1)
+        sky = energy.sun.clear_sky(altitude = {500, 'm'}, turbidity = 3);                                                        % at(2, 1)
+        roof = energy.sun.tilted_plane(tilt = {35, 'deg'}, facing = {180, 'deg'});                                               % at(3, 1)
+        cells = energy.solar.nominal_temperature(T_nominal = {318.15, 'K'});                                                     % at(4, 1)
+    end
+
+    connections
+        connect(sun.direction, sky.direction, roof.direction);
+        connect(sun.strength, sky.strength);
+        connect(sky.direct, roof.direct);
+        connect(sky.diffuse, roof.diffuse);
+        connect(roof.E, cells.E);
+    end
+end

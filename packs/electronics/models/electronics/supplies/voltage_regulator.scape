@@ -1,0 +1,73 @@
+component voltage_regulator < driveline.heated
+    % Voltage regulator with drop-out
+    % A linear regulator: it holds o above n at V_set as long as the voltage of p is high enough,
+    % and turns the rest into heat.
+    %
+    % Assumptions: the output follows load and supply at once. Without load it does not take current
+    % from the output beyond what R_back lets through.
+    % Equations: for a current i out of o, v_o = min(V_set - R_out i, v_in - R_drop i) with
+    % R_drop = V_drop/I_rated. Above I_limit, v_o falls by V_set within another tenth of
+    % I_limit. A current back into o flows to n through R_back. The current into p is i plus
+    % I_quiet, which is in proportion to v_in below V_set.
+    % Energy: stores none; heat = v_in i_p - v_o i.
+    % Limits: there is no switch for too high temperature, and v_in must not be negative.
+    % The default values are typical of a regulator for 5 V and 0.8 A.
+
+    nodes
+        p = foundation.electrical.electrical;  % in:left
+        n = foundation.electrical.electrical;  % gnd:bottom
+        o = foundation.electrical.electrical;  % out:right
+    end
+
+    parameters
+        V_set = {5, 'V'};      % Voltage of the output
+        V_drop = {1.1, 'V'};   % Smallest difference between input and output at I_rated
+        I_rated = {0.8, 'A'};  % Current at which V_drop was measured
+        I_limit = {1, 'A'};    % Current from which on the output is limited
+        I_quiet = {5, 'mA'};   % Current that the regulator needs itself
+        R_out = {10, 'mOhm'};  % Fall of the output for each ampere
+        R_back = {5, 'kOhm'};  % Resistance for a current back into the output
+    end
+
+    variables
+        i = {0, 'A'};     % Current out of o
+        i_p = {0, 'A'};   % Current into p
+        i_n = {0, 'A'};   % Current out of n
+        v_in = {0, 'V'};  % Voltage of p above n
+        v_o = {0, 'V'};   % Voltage of o above n
+    end
+
+    branches
+        i : * -> o.i;
+        i_p : p.i -> *;
+        i_n : * -> n.i;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v_in * i_p - v_o * i;
+    end
+
+    equations
+        assert(V_set > {0, 'V'}, 'V_set must be greater than 0 V');
+        assert(V_drop > {0, 'V'} && I_rated > {0, 'A'}, 'V_drop and I_rated must be greater than 0');
+        assert(I_limit >= I_rated, 'I_limit must be I_rated or more');
+        assert(I_quiet >= {0, 'A'}, 'I_quiet must be 0 A or more');
+        assert(R_out >= {0, 'Ohm'} && R_back > {0, 'Ohm'}, 'R_out must be 0 Ohm or more and R_back greater than 0 Ohm');
+        assert(v_in > {-0.1, 'V'}, 'the voltage of p above n must not be negative');
+        v_in == p.v - n.v;
+        v_o == o.v - n.v;
+        if i < {0, 'A'}
+            v_o == min(V_set, v_in) - R_back * i;
+        else
+            v_o == min(V_set - R_out * i, v_in - V_drop / I_rated * i) ...
+                - (if i > I_limit, 10 * V_set / I_limit * (i - I_limit) else {0, 'V'} end);
+        end
+        i_p == max(i, {0, 'A'}) + I_quiet * min(max(v_in / V_set, 0), 1);
+        i_p == i + i_n;
+        heat == warmth;
+    end
+end

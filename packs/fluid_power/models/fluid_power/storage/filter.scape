@@ -1,0 +1,66 @@
+component filter < foundation.isothermal_liquid.branch
+    % Filter with a bypass
+    % Lets liquid pass from A to B through an element that loses pressure, the more the dirtier it is. If the loss
+    % becomes too large, a bypass opens.
+    %
+    % Assumptions: the pores throttle in proportion to viscosity and flow, and the housing with the square of the
+    % flow. Dirt only makes the pores fewer. The filter holds no liquid.
+    % Equations: with the flow relative to the nominal one, x, the loss of a clean element is
+    % dp_nominal (laminar_share x + (1 - laminar_share) x |x|). A signal clogging says which share of the pores is
+    % blocked; the first term is divided by 1 - clogging. The bypass is a fluid_power.valves.check_valve that opens
+    % between dp_bypass and 1.5 dp_bypass.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: clogging is held at 0.99 at most.
+    % The default values are typical of a return filter for 100 l/min.
+
+    inputs
+        clogging = 0;  % Share of the pores that is blocked, dirt:top
+    end
+
+    outputs
+        heat = {0, 'W'};  % Power that the liquid loses, heat:bottom
+        alarm = 0;        % 1 while the loss is above dp_alarm, alarm:right
+    end
+
+    parameters
+        q_nominal = {100, 'lpm'};     % Flow of the known point
+        dp_nominal = {0.4, 'bar'};    % Loss of a clean element there
+        nu_nominal = {46, 'mm^2/s'};  % Kinematic viscosity there
+        laminar_share = 0.7;          % Share of the pores in that loss
+        dp_alarm = {2.2, 'bar'};      % Loss at which the indicator shows
+        dp_bypass = {3, 'bar'};       % Loss at which the bypass begins to open
+        area_bypass = {150, 'mm^2'};  % Area of the bypass when open
+        port_area = {1e-3, 'm^2'};    % Area of the flow at the ports
+    end
+
+    components(ExternalAccess = observe)
+        bypass = fluid_power.valves.check_valve(area = area_bypass, port_area = port_area, dp_crack = dp_bypass, dp_open = 1.5 * dp_bypass);
+    end
+
+    connections
+        connect(A, bypass.A);
+        connect(B, bypass.B);
+    end
+
+    intermediates(Access = private)
+        [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+            A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+        work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+            A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+        work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+            A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+        x = mdot / (rho * q_nominal);
+        blocked = nozc(min(max(clogging, 0), 0.99));
+    end
+
+    equations
+        assert(q_nominal > {0, 'm^3/s'} && dp_nominal > {0, 'Pa'}, 'q_nominal and dp_nominal must be greater than 0');
+        assert(nu_nominal > {0, 'm^2/s'}, 'nu_nominal must be greater than 0 m^2/s');
+        assert(laminar_share > 0 && laminar_share <= 1, 'laminar_share must be above 0 and at most 1');
+        assert(area_bypass > {0, 'm^2'} && area_bypass < port_area, 'area_bypass must be above 0 m^2 and below port_area');
+        assert(dp_bypass > dp_alarm && dp_alarm > dp_nominal, 'dp_alarm must be above dp_nominal, and dp_bypass above dp_alarm');
+        dp == dp_nominal * x * (laminar_share * A.nu_atm / nu_nominal / (1 - blocked) + (1 - laminar_share) * sqrt(x^2 + 1e-6));
+        heat == mdot * (work_A - work_B) + bypass.heat;
+        alarm == (if dp > dp_alarm, 1 else 0 end);
+    end
+end

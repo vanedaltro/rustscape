@@ -1,0 +1,38 @@
+component (Hidden = true) limited_control
+    % Control with a proportional and an integral part and limits
+    % Base of the governor and the voltage control of a generator set. The error is a share of what is wanted.
+
+    parameters
+        K_p = 1;             % Output for an error of 1
+        K_i = {1, '1/s'};    % The same for each second that the error lasts
+        lower = 0;           % Smallest output
+        upper = 1;           % Largest output
+        T_out = {0.1, 's'};  % Time constant of the output
+        start = 0;           % Output at the start
+    end
+
+    variables(Access = private)
+        s = {value = start, priority = priority.high};    % Part of the output that grows with time
+        out = {value = start, priority = priority.high};  % Output
+    end
+
+    variables(Access = protected)
+        e = 0;  % Error
+    end
+
+    intermediates(Access = private)
+        wanted = K_p * e + s;
+        limited = min(max(wanted, lower), upper);
+    end
+
+    intermediates(Access = protected)
+        result = out;
+    end
+
+    equations
+        assert(K_p > 0 && K_i >= {0, '1/s'}, 'K_p must be greater than 0 and K_i 0 1/s or more');
+        assert(T_out > {0, 's'}, 'the time constant of the output must be greater than 0 s');
+        der(s) == K_i * (e + (limited - wanted) / K_p);
+        T_out * der(out) == limited - out;
+    end
+end

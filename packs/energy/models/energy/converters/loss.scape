@@ -1,0 +1,7 @@
+function P = loss(P_out, P_n, k_0, k_1, k_2)
+    % Loss of a converter that gives away the power P_out
+    % Equations: P = P_n (k_0 + k_1 |x| + k_2 x^2) with x = P_out/P_n.
+    definitions
+        P = P_n * (k_0 + k_1 * abs(P_out / P_n) + k_2 * (P_out / P_n)^2);
+    end
+end

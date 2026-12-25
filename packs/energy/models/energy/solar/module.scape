@@ -1,0 +1,18 @@
+component module < energy.solar.row
+    % Solar module
+    % Solar cells in a row, divided into groups with a bypass diode each, as a panel has them. If less light
+    % reaches one group, the current of the others passes through its diode instead of being held back.
+    % p is the positive terminal, and the current i, which counts from p to n, is negative while the module gives away power.
+    %
+    % Assumptions: those of energy.solar.cell. All cells of a group have the same light, and all groups the
+    % same temperature. The bypass diodes have the temperature of the electrical network.
+    % Equations: those of energy.solar.cell for each group, whose light is light(k) E, and
+    % i = I (exp(u/(n_bypass v_t)) - 1) with the voltage u behind R_bypass for each bypass diode.
+    % Energy: stores none. The cells turn light into power and heat; the loss of the bypass diodes, which is not in heat,
+    % is taken from the power of the cells.
+    % With thermal_port = true, heat flows out of H, whose temperature the cells have; otherwise T is an input.
+    % Limits: a shadow on a single cell counts for its whole group. series and parallel stand for equal modules in the
+    % same light; take energy.solar.array where the light differs.
+    % The default values are typical of a silicon module with 60 cells and 260 W. energy.data_sheets.solar_module
+    % finds them from the numbers of a data sheet.
+end

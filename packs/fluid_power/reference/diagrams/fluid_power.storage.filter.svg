@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 493 248" width="493" height="248" role="img">
+<title>fluid_power.storage.filter</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="493" height="248" fill="#fff"/>
+<g class="net" data-carrier="foundation.isothermal_liquid.isothermal_liquid"><title>bypass.A - A</title><path class="wire" stroke="#7a5c00" d="M69 76H95M55 40H69M69 40V76"/></g>
+<g class="net" data-carrier="foundation.isothermal_liquid.isothermal_liquid"><title>bypass.B - B</title><path class="wire" stroke="#7a5c00" d="M369 76H383M383 40H427M383 40V76"/></g>
+<g class="net" data-carrier="signal"><title>bypass.heat - heat</title><path class="wire" stroke="#444444" d="M369 96H393M393 156H417M393 96V156"/></g>
+<g class="part" data-name="bypass"><title>fluid_power.valves.check_valve</title><rect class="block" x="95" y="28" width="274" height="80" rx="4"/><text class="name" x="232" y="46">bypass</text><text class="kind" x="232" y="60">check_valve</text><circle cx="95" cy="76" r="3" fill="#7a5c00"/><text class="label" x="101" y="79">A</text><circle cx="369" cy="76" r="3" fill="#7a5c00"/><text class="label end" x="363" y="79">B</text><circle cx="369" cy="96" r="3" fill="#444444"/><text class="label end" x="363" y="99">Power that the liquid loses, heat</text></g>
+<g class="port" data-name="A"><rect class="block" x="28" y="28" width="27" height="24" rx="12"/><text class="name" x="41" y="44">A</text><circle cx="55" cy="40" r="3" fill="#7a5c00"/></g>
+<g class="port" data-name="B"><rect class="block" x="427" y="28" width="27" height="24" rx="12"/><text class="name" x="440" y="44">B</text><circle cx="427" cy="40" r="3" fill="#7a5c00"/></g>
+<g class="port" data-name="heat"><rect class="block" x="417" y="144" width="48" height="24" rx="12"/><text class="name" x="441" y="160">heat</text><circle cx="417" cy="156" r="3" fill="#444444"/></g>
+<path class="wire" stroke="#7a5c00" d="M14 214H34"/><text class="label" x="40" y="218">foundation.isothermal_liquid.isothermal_liquid</text>
+<path class="wire" stroke="#444444" d="M14 230H34"/><text class="label" x="40" y="234">signal</text>
+</svg>

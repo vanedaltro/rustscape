@@ -1,0 +1,65 @@
+component led < foundation.electrical.branch
+    % Light-emitting diode
+    % Shines in proportion to its current. p is the anode.
+    %
+    % Assumptions: the junction has the temperature T_j. It does not break down in the other
+    % direction. The light grows in proportion to the current, which is true for small currents; bright
+    % diodes lose efficiency at large ones.
+    % Equations: i = I_s (exp((v - R_s i)/v_t) - 1) with v_t = n_e k T_j/q, and light = P_light i/I_test and
+    % intensity = I_v i/I_test for a positive current. I_s follows from the voltage V_f at the
+    % current I_test.
+    % Energy: stores none. All that enters leaves, light as radiation and heat = v i - light as heat.
+    % Limits: above 80 v_t at the junction the curve goes on as a straight line.
+    % The default values are typical of a white diode of 5 mm. electronics.data_sheets.diode_curve finds
+    % R_s from two points of the curve.
+
+    parameters
+        V_f = {3.1, 'V'};      % Forward voltage at I_test
+        I_test = {20, 'mA'};   % Current for which V_f, P_light and I_v hold
+        n_e = 3;               % Emission coefficient
+        R_s = {8, 'Ohm'};      % Resistance in series
+        T_j = {300.15, 'K'};   % Temperature of the junction
+        P_light = {18, 'mW'};  % Power of the light at I_test
+        I_v = {8, 'cd'};       % Luminous intensity in front of the diode at I_test
+    end
+
+    parameters(Access = private)
+        v_t = n_e * {1.380649e-23, 'J/K'} * T_j / {1.602176634e-19, 'C'};
+        I_s = I_test / (exp((V_f - R_s * I_test) / v_t) - 1);
+    end
+
+    outputs
+        light = {0, 'W'};       % Power of the light, light:right
+        intensity = {0, 'cd'};  % Luminous intensity in front of the diode, Iv:right
+        heat = {0, 'W'};        % Heat of the diode, heat:right
+    end
+
+    variables(Access = private)
+        v_j = {0, 'V'};  % Voltage of the junction
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        given = heat + light;
+    end
+
+    equations
+        assert(T_j > {0, 'K'} && n_e > 0, 'T_j and n_e must be greater than 0');
+        assert(I_test > {0, 'A'} && R_s >= {0, 'Ohm'}, 'I_test must be greater than 0 A and R_s 0 Ohm or more');
+        assert(V_f > R_s * I_test, 'V_f must be greater than R_s*I_test');
+        assert(P_light >= {0, 'W'} && P_light < V_f * I_test, 'P_light must be 0 W or more and less than V_f*I_test');
+        assert(I_v >= {0, 'cd'}, 'I_v must be 0 cd or more');
+        let
+            x = v_j / v_t;
+        in
+            i == I_s * ((if x > 80, exp(80) * (x - 79) else exp(x) end) - 1);
+        end
+        v == v_j + R_s * i;
+        light == P_light * max(i, {0, 'A'}) / I_test;
+        intensity == I_v * max(i, {0, 'A'}) / I_test;
+        heat == v * i - light;
+    end
+end

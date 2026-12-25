@@ -1,0 +1,21 @@
+component drone_arm_that_levels
+    % A drone arm that lifts itself level
+    % The arm hangs down at first. The controller speeds up the propeller until the arm is level.
+    %
+    % The weight of the arm and the motor needs (100 g + 150 g/2) * 9.81 m/s^2 = 1.717 N at the propeller, that is
+    % 55.3 turns for each second and 28.4 mN*m. The motor takes 2.68 A at 3.95 V for this, which is 10.6 W.
+    %
+    % Run: 15 s
+    % Expect: arm.angle = 0.0 deg
+    % Expect: arm.thrust = 1.717 N
+    % Expect: arm.power = 10.6 W
+
+    components
+        wanted = foundation.signal.sources.constant(c = {0, 'deg'});
+        arm = driveline.systems.drone_arm;
+    end
+
+    connections
+        connect(wanted.y, arm.wanted);
+    end
+end

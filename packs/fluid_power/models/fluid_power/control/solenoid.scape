@@ -1,0 +1,62 @@
+component solenoid
+    % Solenoid that moves a spool against a spring
+    % A voltage at p and n moves the spool from s = 0 to s = 1, and the spring moves it back. It switches valves with
+    % two positions.
+    %
+    % Assumptions: those of fluid_power.control.solenoid_coil. The forces of the flow are left out, and the friction
+    % of the spool is viscous.
+    % Equations: mass d2x/dt2 = pull - preload - stiffness x - damping dx/dt, between stops at 0 and stroke; s = x/stroke.
+    % Energy: that of its parts: the coil makes heat and stores its field, the spring and the spool store
+    % theirs, and damper and stops make heat.
+    % Limits: the stops give way by some micrometres.
+    % The default values are typical of a switching solenoid for 24 V at a valve of size 6.
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+    end
+
+    outputs
+        s = 0;  % Position of the spool from 0 to 1, s:right
+    end
+
+    parameters
+        R_coil = {19.2, 'Ohm'};         % Resistance of the coil
+        L_closed = {0.4, 'H'};          % Inductance with a closed gap
+        g_rest = {3, 'mm'};             % Gap in the iron that stays when the plunger has arrived
+        stroke = {3, 'mm'};             % Way of the spool
+        mass = {60, 'g'};               % Mass of spool and plunger
+        preload = {12, 'N'};            % Force of the spring at rest
+        stiffness = {4, 'N/mm'};        % Stiffness of the spring
+        damping = {15, 'N*s/m'};        % Damping of the spool
+        stop_stiffness = {1e7, 'N/m'};  % Stiffness of the stops
+        stop_damping = {500, 'N*s/m'};  % Damping of the stops
+    end
+
+    components(ExternalAccess = observe)
+        coil = fluid_power.control.solenoid_coil(R_coil = R_coil, L_closed = L_closed, g_rest = g_rest, gap_start = stroke);  % at(1, 1)
+        spool = foundation.mechanical.translational.mass(mass = mass);                                                        % at(2, 1)
+        spring = foundation.mechanical.translational.spring(spr_rate = stiffness, x.value = preload / stiffness);             % at(3, 1)
+        friction = foundation.mechanical.translational.damper(D = damping);                                                   % at(3, 2)
+        ends = foundation.mechanical.translational.hard_stop(lower_bnd = {0, 'm'}, upper_bnd = stroke, ...
+            stiff_up = stop_stiffness, stiff_low = stop_stiffness, D_up = stop_damping, D_low = stop_damping, ...
+            transition = {5, 'um'}, x.nominal = {1, 'mm'});                               % at(3, 3)
+        way = foundation.mechanical.sensors.translational_motion(x.nominal = {1, 'mm'});  % at(3, 4)
+        scale = foundation.signal.arithmetic.gain(K = 1 / stroke);                        % at(4, 4)
+    end
+
+    connections
+        connect(p, coil.p);
+        connect(n, coil.n);
+        connect(coil.R, spool.M, spring.R, friction.R, ends.R, way.R);
+        connect(coil.C, spring.C, friction.C, ends.C, way.C, *);
+        connect(way.P, scale.u);
+        connect(scale.y, s);
+    end
+
+    equations
+        assert(stroke > {0, 'm'}, 'stroke must be greater than 0 m');
+        assert(preload >= {0, 'N'}, 'preload must be 0 N or more');
+        assert(stiffness > {0, 'N/m'}, 'stiffness must be greater than 0 N/m');
+    end
+end

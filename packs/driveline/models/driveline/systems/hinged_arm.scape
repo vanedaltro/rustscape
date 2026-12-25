@@ -1,0 +1,43 @@
+component (Hidden = true) hinged_arm
+    % Arm on a hinge that its weight pulls down
+    % A rod that turns about a horizontal axis, with a load at its end.
+    %
+    % Assumptions: the rod is even and rigid, the load is a point, and the hinge has no friction.
+    % Equations: inertia = (load + rod/3) * len^2, and
+    % t = inertia * der(w) + (load + rod/2) * gravity * len * cos(angle), where angle is zero if the arm is level.
+    % Energy: stores that of its motion and of its height.
+
+    nodes
+        A = foundation.mechanical.rotational.rotational;  % A:left
+    end
+
+    outputs
+        tilt = {0, 'deg'};  % Angle above the level, angle:right
+    end
+
+    parameters
+        len = {0.5, 'm'};           % Length
+        rod = {150, 'g'};           % Mass of the rod
+        load = {100, 'g'};          % Mass at its end
+        gravity = {9.81, 'm/s^2'};  % Acceleration of gravity
+    end
+
+    variables
+        angle = {value = {0, 'deg'}, priority = priority.high};  % Angle above the level
+        w = {value = {0, 'rad/s'}, priority = priority.high};    % Its speed
+        t = {0, 'N*m'};                                          % Torque on the arm
+    end
+
+    branches
+        t : A.t -> *;
+    end
+
+    equations
+        assert(len > {0, 'm'}, 'len must be greater than 0 m');
+        assert(rod >= {0, 'kg'} && load >= {0, 'kg'} && rod + load > {0, 'kg'}, 'rod and load must be 0 g or greater, and one of them greater');
+        w == A.w;
+        der(angle) == w;
+        tilt == angle;
+        t == (load + rod / 3) * len^2 * der(w) + (load + rod / 2) * gravity * len * cos(angle);
+    end
+end

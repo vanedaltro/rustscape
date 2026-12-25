@@ -1,0 +1,18 @@
+function [R_coil, L_closed, g_rest] = solenoid_coil(V, P, F_start, F_end, stroke)
+    % Coil of a solenoid from the numbers of its data sheet
+    % Finds the values for fluid_power.control.solenoid_coil. V is the rated voltage and P the power that the
+    % coil then takes. F_start is the force at the start of the stroke and F_end the one at its end, both with
+    % the rated current.
+    % Equations: R_coil = V^2/P and the current i = P/V. The force falls with the square of the gap, so g_rest =
+    % stroke/(sqrt(F_end/F_start) - 1), and L_closed = 2 F_end g_rest/i^2.
+    % The numbers contradict each other if the force does not grow along the stroke.
+    definitions
+        positive = V > 0 * V && P > 0 * P && F_start > 0 * F_start && stroke > 0 * stroke;
+        voltage = checked(V, positive, 'V, P, F_start and stroke must be greater than 0');
+        growth = checked(F_end / F_start, F_end > F_start, ...
+            'F_start and F_end contradict each other: the force of a plunger grows as its gap closes');
+        R_coil = voltage^2 / P;
+        g_rest = stroke / (sqrt(growth) - 1);
+        L_closed = 2 * F_end * g_rest / (P / voltage)^2;
+    end
+end

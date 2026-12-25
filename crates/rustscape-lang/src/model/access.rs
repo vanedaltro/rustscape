@@ -652,17 +652,27 @@ impl<'p> Elaborator<'_, 'p> {
             "der" => self.derivative(&operands, span),
             "nozc" => self.quiet(&operands, span),
             "unit" if operands.len() == 1 => self.unit_of(&operands[0], span),
+            "checked" => {
+                self.only_in_scape("checked", span)?;
+                self.call(name, &operands, span)
+            }
             _ => self.call(name, &operands, span),
         }
     }
 
+    /// Refuses a function that the Simscape language does not have in its files.
+    fn only_in_scape(&mut self, name: &str, span: Span) -> Outcome {
+        if self.file().parse.profile() != Profile::Compatible {
+            return Ok(());
+        }
+        let message = format!("`{name}` cannot be used in `.ssc` files");
+        let error = self.error("scape-only", span, message, "is a feature of Scape");
+        Err(self.report(error.help("rename the file to `.scape`")))
+    }
+
     /// `unit(x)`: known before the run even if `x` is not.
     fn unit_of(&mut self, operand: &Operand, span: Span) -> Outcome<Term> {
-        if self.file().parse.profile() == Profile::Compatible {
-            let message = "`unit` cannot be used in `.ssc` files";
-            let error = self.error("scape-only", span, message, "is a feature of Scape");
-            return Err(self.report(error.help("rename the file to `.scape`")));
-        }
+        self.only_in_scape("unit", span)?;
         let unit = match (&operand.term.run, &operand.term.known) {
             (Some(run), _) => run.unit.clone(),
             (None, Some(known)) => known.to_quantity().map(|q| q.measure.unit().clone()),

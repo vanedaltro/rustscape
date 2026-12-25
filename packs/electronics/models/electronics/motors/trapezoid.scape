@@ -1,0 +1,8 @@
+function f = trapezoid(theta)
+    % Shape of the voltage of a brushless motor
+    % 1 for 120 degrees around theta = 90 degrees, -1 around 270 degrees, and straight lines of 60
+    % degrees between, which pass through 0 at theta = 0.
+    definitions
+        f = 6 / pi * asin(min(max(sin(theta), -0.5), 0.5));
+    end
+end

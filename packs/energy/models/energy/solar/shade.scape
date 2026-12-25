@@ -1,0 +1,22 @@
+component (Hidden = true) shade
+    % Light of one group of cells
+    % Takes the share of one group out of an array for all groups.
+
+    parameters
+        lights = 1;  % Number of groups
+        index = 1;   % Which of them this is
+    end
+
+    inputs
+        E = {0, 'W/m^2'};         % E:left
+        light = ones(1, lights);  % S:left
+    end
+
+    outputs
+        y = {0, 'W/m^2'};  % y:right
+    end
+
+    equations
+        y == E * light(index);
+    end
+end

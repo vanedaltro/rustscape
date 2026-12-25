@@ -1,0 +1,23 @@
+function work = specific_work(p, p_atm, rho_L_atm, beta_L_atm, beta_gain, air_fraction, rho_g_atm, polytropic_index)
+    % Work that a mass of liquid can do
+    % The integral of dp/density from p_atm to p, for the liquid of foundation.isothermal_liquid.density.
+    % Without friction, a machine needs exactly this work to bring a mass of the liquid to the pressure p.
+    % A mass flow times the difference of this work is therefore the power that an element
+    % takes out of the liquid, however compressible the liquid is. For a stiff liquid it is
+    % close to the volume flow times the pressure difference.
+    definitions
+        strain = (p - p_atm) / beta_L_atm;
+        ratio = air_fraction / (1 - air_fraction);
+        % Special cases, in which a power turns into a logarithm or an exponential function
+        constant = beta_gain < 1e-6;
+        one = abs(beta_gain - 1) < 1e-6;
+        gain = if constant || one, 2 else beta_gain end;
+        liquid = if constant, 1 - exp(-strain) ...
+            elseif one, log(1 + strain) ...
+            else ((1 + gain * strain)^(1 - 1 / gain) - 1) / (gain - 1) end;
+        isothermal = abs(polytropic_index - 1) < 1e-6;
+        n = if isothermal, 2 else polytropic_index end;
+        gas = if isothermal, log(p / p_atm) else n / (n - 1) * ((p / p_atm)^((n - 1) / n) - 1) end;
+        work = (beta_L_atm * liquid + ratio * p_atm * gas) / (rho_L_atm + ratio * rho_g_atm);
+    end
+end

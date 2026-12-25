@@ -1,0 +1,65 @@
+component universal_joint < driveline.heated
+    % Universal joint
+    % Two forks and a cross that connect shafts at an angle. While S turns evenly, O runs ahead and falls behind twice in
+    % each turn.
+    %
+    % Assumptions: the joint is rigid, without inertia or play, and the angle between the shafts does not change.
+    % Equations: w_O = w_S * cos(bend)/(1 - sin(bend)^2 * cos(angle)^2). angle is that of the fork at S, zero while
+    % the pins of this fork lie in the plane of both shafts. The angle of O is that whose tangent is
+    % tan(angle)/cos(bend). The share efficiency of the power passes the bearings of the cross.
+    % Torques are positive if they act on the joint.
+    % Energy: makes heat of the losses.
+    % Limits: below about slow the losses fade out. The moments that bend the shafts are not computed.
+    % Two joints with the same bend cancel each other's unevenness if both forks of the shaft between them lie
+    % in one plane: angle at the start of the second one is then 90 deg ahead of the angle of that shaft.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;  % S:left
+        O = foundation.mechanical.rotational.rotational;  % O:right
+    end
+
+    parameters
+        bend = {20, 'deg'};     % Angle between the two shafts
+        efficiency = 0.99;      % Share of the power that the bearings pass on
+        slow = {0.1, 'rad/s'};  % Speed of S below which the losses fade out
+    end
+
+    variables
+        angle = {value = {0, 'rad'}, priority = priority.high};  % Angle of the fork at S
+        w = {0, 'rad/s'};                                        % Speed of S
+        t_S = {0, 'N*m'};                                        % Torque at S
+        t_O = {0, 'N*m'};                                        % Torque at O
+    end
+
+    branches
+        t_S : S.t -> *;
+        t_O : O.t -> *;
+    end
+
+    intermediates(ExternalAccess = observe)
+        moved = cos(bend) / (1 - sin(bend)^2 * cos(angle)^2);  % Speed of O relative to that of S
+    end
+
+    intermediates(Access = private)
+        lost = driveline.gears.mesh_loss(t_S, w, efficiency, slow);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = lost * w;
+    end
+
+    equations
+        assert(bend >= {0, 'deg'} && bend <= {60, 'deg'}, 'bend must be between 0 deg and 60 deg');
+        assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
+        assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
+        w == S.w;
+        der(angle) == w;
+        O.w == moved * w;
+        moved * t_O == -(t_S - lost);
+        heat == warmth;
+    end
+end

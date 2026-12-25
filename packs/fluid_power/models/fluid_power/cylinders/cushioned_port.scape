@@ -1,0 +1,17 @@
+component (Hidden = true) cushioned_port < fluid_power.valves.restriction( ...
+    share = fluid_power.cylinders.cushion(if from_end, stroke - x else x end, length, share_closed, dp, dp_open))
+    % Port of a cylinder with a cushion
+    % A is the port and B the chamber.
+
+    inputs
+        x = {0, 'm'};  % x:top
+    end
+
+    parameters
+        from_end = false;      % Does the piston leave the chamber empty at x = stroke instead of 0?
+        stroke = {0.3, 'm'};   % Distance between the ends
+        length = {20, 'mm'};   % Length of the cushion
+        share_closed = 0.02;   % Share of the area that is left at the end
+        dp_open = {1, 'bar'};  % Pressure difference that opens the check valve
+    end
+end

@@ -1,0 +1,20 @@
+function [R_a, K, D, efficiency] = gear_motor(V, w_free, I_free, t_stall, I_stall, ratio)
+    % Motor with a gear from the numbers of its data sheet
+    % Finds resistance, constant and friction of the motor and the efficiency of the gear. The
+    % speed w_free and the torque t_stall are those of the output shaft, and ratio is the number of
+    % turns of the motor for one turn of the output. A motor without a gear has the ratio 1.
+    % Equations: R_a = V/I_stall, K = (V - R_a I_free)/(ratio w_free),
+    % D = K I_free/(ratio w_free) and efficiency = t_stall/(ratio K I_stall).
+    % The numbers contradict each other if more than all of the torque of the motor would have to
+    % arrive at the output.
+    definitions
+        positive = V > 0 * V && w_free > 0 * w_free && t_stall > 0 * t_stall && I_free >= 0 * I_free && ratio > 0;
+        voltage = checked(V, positive, 'V, w_free, t_stall and ratio must be greater than 0, and I_free 0 or more');
+        stall = checked(I_stall, I_stall > I_free, 'I_free must be less than I_stall');
+        R_a = voltage / stall;
+        K = (voltage - R_a * I_free) / (ratio * w_free);
+        D = K * I_free / (ratio * w_free);
+        share = t_stall / (ratio * K * stall);
+        efficiency = checked(share, share <= 1, 'V, w_free, I_free, I_stall and t_stall contradict each other: with this speed, a motor with I_stall cannot give the torque t_stall');
+    end
+end

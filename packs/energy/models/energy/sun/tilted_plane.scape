@@ -1,0 +1,47 @@
+component tilted_plane
+    % Light on a tilted plane
+    % Finds the light that reaches a solar module from the direct light of the sun, the light of the sky and what
+    % the ground throws back.
+    %
+    % Assumptions: the sky is equally bright everywhere, and the ground is a level plane that reflects in all directions
+    % (B. Y. H. Liu and R. C. Jordan, Solar Energy 7, 53, 1963). The glass reflects more of the direct light, the flatter
+    % it arrives (A. F. Souka and H. H. Safwat, Solar Energy 10, 170, 1966).
+    % Equations: with the angle a between the rays and the normal of the plane,
+    % E = direct max(cos(a) - b_0 (1 - cos(a)), 0) + diffuse (1 + cos(tilt))/2 + reflectance total (1 - cos(tilt))/2,
+    % where total = direct max(sin(elevation), 0) + diffuse, and nothing direct arrives from below the horizon.
+    % Energy: exchanges none; it is a signal.
+    % Limits: the sky near the sun and the horizon is brighter in fact, so a plane that faces the sun gets some per cent more.
+
+    parameters
+        tilt = {35, 'deg'};     % Angle between the plane and the ground: 0 for a level one, 90 degrees for a wall
+        facing = {180, 'deg'};  % Direction to which it faces, from north over east: 180 degrees for south
+        reflectance = 0.2;      % Share of the light that the ground reflects
+        b_0 = 0.05;             % Loss of the glass for flat rays, 0 without glass
+    end
+
+    inputs
+        direction = [0, 0, 1];   % Direction to the sun with its parts to east, north and up, S:left
+        direct = {0, 'W/m^2'};   % Direct light on a plane across the rays, Eb:left
+        diffuse = {0, 'W/m^2'};  % Light from the sky on a level plane, Ed:left
+    end
+
+    outputs
+        E = {0, 'W/m^2'};  % E:right
+    end
+
+    parameters(Access = private)
+        normal = [sin(tilt) * sin(facing), sin(tilt) * cos(facing), cos(tilt)];
+    end
+
+    intermediates(Access = private)
+        c = if direction(3) > 0, sum(normal .* direction) else 0 end;
+        total = direct * max(direction(3), 0) + diffuse;
+    end
+
+    equations
+        assert(tilt >= 0 && tilt <= pi, 'tilt must be between 0 and 180 degrees');
+        assert(reflectance >= 0 && reflectance <= 1, 'reflectance must be between 0 and 1');
+        assert(b_0 >= 0 && b_0 < 1, 'b_0 must be 0 or more and less than 1');
+        E == direct * max(c - b_0 * (1 - c), 0) + diffuse * (1 + cos(tilt)) / 2 + reflectance * total * (1 - cos(tilt)) / 2;
+    end
+end

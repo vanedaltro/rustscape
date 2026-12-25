@@ -1,0 +1,26 @@
+component charging_from_a_module
+    % Tracking of the point of most power
+    % A converter begins at 25 V and walks in steps of 0.2 V to the voltage at which a module gives the most power, while it charges a
+    % battery.
+    %
+    % The module can give 260 W at 31 V, and 254 W of that are left behind the converter.
+    %
+    % Run: 10 s
+    % Expect: converter.P_out = 254 W
+
+    components
+        light = foundation.signal.sources.constant(c = {1000, 'W/m^2'});  % at(1, 1)
+        panel = energy.solar.module;                                      % at(2, 1)
+        converter = energy.converters.solar_converter(P_n = {300, 'W'}, T = {0.1, 's'}, v_begin = {25, 'V'}, ...
+            v_step = {0.2, 'V'}, v_min = {5, 'V'}, v_max = {45, 'V'});               % at(3, 1)
+        store = battery.cells.lfp_cell(series = 8, parallel = 40, soc.value = 0.5);  % at(4, 1)
+        ground = foundation.electrical.elements.reference;                           % at(3, 2)
+    end
+
+    connections
+        connect(light.y, panel.E);
+        connect(panel.p, converter.p);
+        connect(converter.o, store.p);
+        connect(panel.n, converter.n, store.n, ground.V);
+    end
+end

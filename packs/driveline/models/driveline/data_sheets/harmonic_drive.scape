@@ -1,0 +1,20 @@
+function [stiffness, stiffening] = harmonic_drive(t_1, twist_1, t_2, twist_2)
+    % Spring of a harmonic drive from two points of its data sheet
+    % Finds stiffness and stiffening for driveline.gears.harmonic_drive, or for driveline.couplings.flexible_coupling. The drive
+    % twists by twist_1 under the torque t_1, and by twist_2 under the larger torque t_2. Data sheets that list
+    % stiffnesses K_1 up to t_1 and K_2 beyond it mean twist_1 = t_1/K_1 and twist_2 = twist_1 + (t_2 - t_1)/K_2.
+    % Equations: stiffening = (t_2/twist_2 - t_1/twist_1)/(twist_2^2 - twist_1^2) and
+    % stiffness = t_1/twist_1 - stiffening * twist_1^2.
+    % The numbers contradict each other if the drive becomes softer under load, or if it would have
+    % no stiffness left without load.
+    definitions
+        positive = t_1 > 0 * t_1 && twist_1 > 0 * twist_1;
+        torque = checked(t_1, positive, 't_1 and twist_1 must be greater than 0');
+        more = checked(t_2, t_2 > t_1 && twist_2 > twist_1, 't_2 and twist_2 must be greater than t_1 and twist_1');
+        first = torque / twist_1;
+        second = checked(more / twist_2, more / twist_2 >= first * (1 - 1e-12), 't_1, twist_1, t_2 and twist_2 contradict each other: a drive becomes stiffer under load');
+        stiffening = max((second - first) / (twist_2^2 - twist_1^2), 0 * first / twist_1^2);
+        rest = first - stiffening * twist_1^2;
+        stiffness = checked(rest, rest > 0 * rest, 't_1, twist_1, t_2 and twist_2 contradict each other: without load, no stiffness would be left');
+    end
+end

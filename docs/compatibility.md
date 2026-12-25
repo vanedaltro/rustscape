@@ -93,5 +93,6 @@ From IEEE 1364, the target is behavioural code, hierarchy, gates and user-define
 | Energy accounting | `add-analysis-suite`; components can [state what they store and lose](language/reference.md#energy), and domains can state how their flows carry energy. Both are additions to the language and refused in `.ssc` files |
 | Fixed-cost local solvers, partitioning | `add-realtime-codegen` |
 | Tunable parameters in generated code | `add-realtime-codegen` |
+| Functions that refuse their arguments with `checked`, units `lm` and `lx` | `add-part-packs`; additions to the language, `checked` only in `.scape` files |
 | Nominal-frequency simulation | `add-domain-packs`; available in every language; see [phasors](phasors.md) for what is neglected, with or without a warning |
 | Splitting a network across processors | none yet (backlog) |

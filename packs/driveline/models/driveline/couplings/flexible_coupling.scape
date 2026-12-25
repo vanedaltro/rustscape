@@ -1,0 +1,55 @@
+component flexible_coupling < driveline.heated
+    % Flexible coupling
+    % Two hubs with an elastic ring between them, which takes up shocks and makes a drive swing more slowly.
+    %
+    % Assumptions: the coupling has no mass or play, and the shafts are in line. The damping is viscous.
+    % Equations: torque = stiffness * twist + stiffening * twist^3 + damping * der(twist), with twist as the angle of R
+    % relative to C.
+    % Energy: stores stiffness * twist^2/2 + stiffening * twist^4/4 and makes heat of damping * der(twist)^2.
+    % Limits: rubber loses the same share of its energy at each frequency, a viscous damper does not. Take the damping for the
+    % frequency that matters, with driveline.data_sheets.flexible_coupling. There is a warning if
+    % the torque is above torque_limit.
+    % The default values are typical of a jaw coupling with a ring of polyurethane for 60 N*m.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:left
+        C = foundation.mechanical.rotational.rotational;  % C:right
+    end
+
+    parameters
+        stiffness = {3000, 'N*m/rad'};  % Stiffness without load
+        stiffening = {0, 'N*m/rad^3'};  % Growth of the stiffness with the twist
+        damping = {3, 'N*m*s/rad'};     % Damping of the twist
+        torque_limit = {120, 'N*m'};    % Largest torque that the ring bears
+    end
+
+    variables
+        twist = {value = {0, 'rad'}, priority = priority.high};  % Angle of R relative to C
+        w = {0, 'rad/s'};                                        % Speed of R relative to C
+        t = {0, 'N*m'};                                          % Torque from R to C
+    end
+
+    branches
+        t : R.t -> C.t;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        ring = stiffness * twist^2 / 2 + stiffening * twist^4 / 4;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = damping * w^2;
+    end
+
+    equations
+        assert(stiffness > {0, 'N*m/rad'}, 'stiffness must be greater than 0 N*m/rad');
+        assert(stiffening >= {0, 'N*m/rad^3'}, 'stiffening must be 0 N*m/rad^3 or greater');
+        assert(damping >= {0, 'N*m*s/rad'}, 'damping must be 0 N*m*s/rad or greater');
+        assert(torque_limit > {0, 'N*m'}, 'torque_limit must be greater than 0 N*m');
+        assert(abs(t) <= torque_limit, 'the torque of the coupling is above torque_limit', Action = simscape.enum.assert.action.warn);
+        w == R.w - C.w;
+        der(twist) == w;
+        t == stiffness * twist + stiffening * twist^3 + damping * w;
+        heat == warmth;
+    end
+end

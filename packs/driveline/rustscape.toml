@@ -1,5 +1,5 @@
 [package]
 name = "driveline"
 version = "0.1.0"
-description = "Clutches, brakes, gears, belts, shafts, engines, tyres and vehicles"
+description = "Gears, clutches, couplings, belts, shafts, bearings, loads, engines and vehicles"
 license = "MIT"

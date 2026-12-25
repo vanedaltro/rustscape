@@ -1,0 +1,117 @@
+function [I_ph, I_01, n_1, R_s, R_sh] = solar_module(V_oc, I_sc, V_mp, I_mp, alpha, beta, cells)
+    % Solar module with one diode from the numbers of its data sheet
+    % Finds the values of one cell for energy.solar.cell, module and array from open voltage V_oc, short
+    % current I_sc, voltage V_mp and current I_mp at the point of most power, all at 1000 W/m^2 and 25 degC, and
+    % the coefficients alpha of I_sc and beta of V_oc for each kelvin, as in {-120, 'mV/K'}. cells is the
+    % number of cells in series. The module then meets all six numbers.
+    % Equations: the curve of energy.solar.cell passes through the three points, dP/dV is 0 at the point of most
+    % power, and dV_oc/dT is beta (De Soto, Klein and Beckman, Solar Energy 80, 2006). For a given n_1 and
+    % R_s, the points are three linear equations for I_ph, I_01 and 1/R_sh. R_s follows from dP/dV by halving an
+    % interval, and n_1 from beta by the method of Newton. The gap of the energy is that of silicon.
+    % The numbers contradict each other if this needs a negative resistance, or an n_1 outside 0.3 and 2.5.
+    definitions
+        open = checked(V_oc, V_mp > 0 * V_mp && V_oc > V_mp, 'V_mp must be greater than 0 V and less than V_oc');
+        short = checked(I_sc, I_mp > 0 * I_mp && I_sc > I_mp, 'I_mp must be greater than 0 A and less than I_sc');
+        whole = checked(cells, cells >= 1 && cells == round(cells), 'cells must be a whole number of 1 or more');
+        count = checked(whole, value(V_oc, 'V') < 1.121 * whole, 'V_oc and cells contradict each other: a cell of silicon has less than 1.121 V, the gap of its energy');
+        falling = checked(beta, beta < 0 * beta, 'beta must be negative: V_oc falls when a module becomes warmer');
+        u = value([open, V_mp], 'V') / count;
+        j = value([short, I_mp], 'A');
+        slope = [value(alpha, 'A/K'), value(falling, 'V/K') / count];
+        n1 = closer(1.1, u, j, slope);
+        n2 = closer(n1, u, j, slope);
+        n3 = closer(n2, u, j, slope);
+        n4 = closer(n3, u, j, slope);
+        n5 = closer(n4, u, j, slope);
+        n6 = closer(n5, u, j, slope);
+        n7 = closer(n6, u, j, slope);
+        n = closer(n7, u, j, slope);
+        r = series(n, u, j);
+        [i0, g, rest] = curve(n, r, u, j);
+        meets = abs(rest) < 1e-9 * j(2) && abs(coefficient(n, u, j, slope) - slope(2)) < 1e-9 * abs(slope(2));
+        fits = meets && r >= 0 && g >= 0 && i0 > 0;
+        n_1 = checked(n, fits, 'V_oc, I_sc, V_mp, I_mp, alpha and beta contradict each other: no curve with positive resistances meets all of them');
+        I_01 = {i0, 'A'};
+        R_s = {r, 'Ohm'};
+        R_sh = {1 / max(g, 1e-12), 'Ohm'};
+        I_ph = {j(1) + i0 * (exp(j(1) * r / (n_1 * v_t())) - 1) + g * j(1) * r, 'A'};
+    end
+end
+
+function v = v_t()
+    % Thermal voltage at 298.15 K, in volts
+    definitions
+        v = 1.380649e-23 * 298.15 / 1.602176634e-19;
+    end
+end
+
+function [i0, g, rest] = curve(n, r, u, j)
+    % Saturation current and conductance of the curve through the points, and what is missing to dP/dV = 0
+    definitions
+        a = n * v_t();
+        at_short = exp(j(1) * r / a);
+        at_open = exp(u(1) / a);
+        at_most = exp((u(2) + j(2) * r) / a);
+        first = [at_open - at_short, u(1) - j(1) * r];
+        second = [at_open - at_most, u(1) - u(2) - j(2) * r];
+        det = first(1) * second(2) - first(2) * second(1);
+        i0 = (j(1) * second(2) - j(2) * first(2)) / det;
+        g = (first(1) * j(2) - second(1) * j(1)) / det;
+        rest = (i0 / a * at_most + g) * (u(2) - j(2) * r) - j(2);
+    end
+end
+
+function r = series(n, u, j)
+    % Series resistance for which the power is largest at the right point
+    definitions
+        a = halved8([0, (1 - 1e-9) * (u(1) - u(2)) / j(2)], n, u, j);
+        b = halved8(a, n, u, j);
+        c = halved8(b, n, u, j);
+        d = halved8(c, n, u, j);
+        e = halved8(d, n, u, j);
+        f = halved8(e, n, u, j);
+        r = sum(halved8(f, n, u, j)) / 2;
+    end
+end
+
+function y = halved8(x, n, u, j)
+    % An interval with the zero, 256 times as short
+    definitions
+        y = halved2(halved2(halved2(halved2(x, n, u, j), n, u, j), n, u, j), n, u, j);
+    end
+end
+
+function y = halved2(x, n, u, j)
+    definitions
+        y = halved(halved(x, n, u, j), n, u, j);
+    end
+end
+
+function y = halved(x, n, u, j)
+    definitions
+        middle = (x(1) + x(2)) / 2;
+        [~, ~, rest] = curve(n, middle, u, j);
+        y = if rest > 0, [x(1), middle] else [middle, x(2)] end;
+    end
+end
+
+function b = coefficient(n, u, j, slope)
+    % Change of the open voltage of a cell for each kelvin
+    definitions
+        [i0, g, ~] = curve(n, series(n, u, j), u, j);
+        a = n * v_t();
+        grown = exp(u(1) / a);
+        % Relative growth of the saturation current for each kelvin, with a gap of 1.121 eV that shrinks
+        growth = 3 / 298.15 + 1.121 / v_t() * (1 / 298.15 + 2.677e-4);
+        b = (slope(1) - i0 * (grown - 1) * growth + i0 * grown * u(1) / (a * 298.15)) / (i0 * grown / a + g);
+    end
+end
+
+function next = closer(n, u, j, slope)
+    % One step of the method of Newton
+    definitions
+        here = coefficient(n, u, j, slope);
+        change = (coefficient(n + 1e-4, u, j, slope) - here) / 1e-4;
+        next = min(max(n - (here - slope(2)) / change, 0.3), 2.5);
+    end
+end

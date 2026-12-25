@@ -1,0 +1,9 @@
+function [gone, share] = rest(volume, soft)
+    % How far a volume is below zero, blended in over `soft`
+    % `share` is how fast `gone` grows as the volume falls, from 0 to 1.
+    definitions
+        x = nozc(max(-volume / soft, 0));
+        gone = soft * (if nozc(x < 1), x^2 / 2 else x - 0.5 end);
+        share = nozc(min(x, 1));
+    end
+end

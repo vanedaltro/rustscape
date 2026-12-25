@@ -1,0 +1,36 @@
+component variable_motor < fluid_power.thermal.machine(leakage = k_leak, drag = k_drag, friction = k_friction, ...
+    share = nozc(min(max(u, -1), 1)))
+    % Hydraulic motor with a variable displacement, for thermal liquids
+    % Liquid that flows from A to B turns R forward against C. The signal u sets the volume that each
+    % turn takes; a negative u turns the motion round. With u = 1 it is a motor with a fixed displacement.
+    %
+    % Assumptions: the leak goes from one port to the other, not to a separate drain. The machine holds no liquid
+    % and has no inertia. The flow does not pulse. The density is that at the mean pressure.
+    % Equations: mass flow = density (u D w + leakage D dp/mu) and torque from R to C = friction - u D dp, where D is the
+    % displacement, dp the pressure of A above B, w the speed of R relative to C and mu the dynamic viscosity.
+    % The friction is drag D mu w + friction D |dp|, against the motion. This is the model of W. E. Wilson.
+    % fluid_power.data_sheets.motor_losses finds the coefficients from the efficiencies.
+    % Energy: takes the power of the shaft out of the liquid, so all losses warm it.
+    % Limits: the liquid at each port needs a chamber or a reservoir.
+    % The default values are typical of an axial piston machine of 45 cm^3.
+
+    inputs
+        u = 1;  % Share of the displacement from -1 to 1, u:left
+    end
+
+    parameters
+        dp_nominal = {200, 'bar'};      % Pressure difference at which the efficiencies hold
+        w_nominal = {1500, 'rpm'};      % Speed at which they hold
+        nu_nominal = {46, 'mm^2/s'};    % Kinematic viscosity at which they hold
+        rho_nominal = {870, 'kg/m^3'};  % Density at which they hold
+        efficiency_volumetric = 0.95;   % Volumetric efficiency there, with full displacement
+        efficiency_total = 0.88;        % Total efficiency there, with full displacement
+        viscous_share = 0.3;            % Part of the friction there that comes from the viscosity
+    end
+
+    parameters(ExternalAccess = observe)
+        % Coefficients of leak, viscous friction and friction in proportion to the pressure
+        [k_leak, k_drag, k_friction] = fluid_power.data_sheets.motor_losses(displacement, dp_nominal, w_nominal, ...
+            nu_nominal, rho_nominal, efficiency_volumetric, efficiency_total, viscous_share);
+    end
+end

@@ -1,0 +1,41 @@
+component (Hidden = true) pilot
+    % Pressures that move a poppet
+    % Compares up to two pressures with that of the reference port Y and moves a poppet against a
+    % spring. The output is its position from 0 to 1.
+
+    nodes
+        X = foundation.isothermal_liquid.isothermal_liquid;  % X:left
+        Z = foundation.isothermal_liquid.isothermal_liquid;  % Z:left
+        Y = foundation.isothermal_liquid.isothermal_liquid;  % Y:bottom
+    end
+
+    outputs
+        s = 0;  % s:right
+    end
+
+    parameters
+        p_set = {100, 'bar'};   % Acting pressure at which the poppet begins to move
+        p_range = {10, 'bar'};  % Further pressure for the whole way
+        tau = {1, 'ms'};        % Time constant of the poppet
+        weight_X = 1;           % Relative area on which X acts
+        weight_Z = 0;           % Relative area on which Z acts
+        only_pushes = false;    % Does Z act through a piston of its own, which can push but not pull?
+        closing = false;        % Does pressure close the valve instead of opening it?
+        s_start = 0;            % Position of the poppet at the start, 1 after its whole way
+    end
+
+    variables
+        y = {value = s_start, priority = priority.high};  % Position of the poppet
+    end
+
+    intermediates(Access = private)
+        acting = weight_X * (X.p - Y.p) + weight_Z * (if only_pushes, nozc(max(Z.p - Y.p, {0, 'Pa'})) else Z.p - Y.p end);
+    end
+
+    equations
+        assert(p_range > {0, 'Pa'}, 'p_range must be greater than 0 Pa');
+        assert(tau > {0, 's'}, 'tau must be greater than 0 s');
+        tau * der(y) == fluid_power.valves.ramp((acting - p_set) / p_range) - y;
+        s == (if closing, 1 - y else y end);
+    end
+end

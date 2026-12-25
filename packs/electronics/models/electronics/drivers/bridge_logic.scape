@@ -1,0 +1,14 @@
+component (Hidden = true) bridge_logic < electronics.drivers.chopped_share
+    % Logic of a bridge for a brushed motor
+    % Chops the side that u asks for and keeps the other one at n.
+
+    outputs
+        a = 0;  % a:right
+        b = 0;  % b:right
+    end
+
+    equations
+        a == (if u > 0, share else 0 end);
+        b == (if u < 0, share else 0 end);
+    end
+end

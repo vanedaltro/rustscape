@@ -1,0 +1,69 @@
+component valve_3_2
+    % Directional valve with three ports and two positions
+    % At rest, s = 0, the port A is joined with the tank at T. Switched, s = 1, the pump at P feeds
+    % A. A valve that is normally open does it the other way round.
+    %
+    % Assumptions: the ways through the valve act like sharp openings, whose area grows in proportion to the way of
+    % the spool. The forces of the flow on the spool are left out. The valve holds no liquid.
+    % Equations: the edges open and close around s = 0.5. overlap is the share of half the stroke in which
+    % both ways are closed; if it is negative, both are partly open there. The flow follows from the open
+    % share, the area and the pressure difference as foundation.fluid.liquid_orifice says. area comes from a point
+    % of a data sheet with fluid_power.data_sheets.area_from_flow.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: put a chamber or a pipe at each port that can be shut off, because liquid there has no
+    % pressure of its own.
+    % The default values are typical of a valve of size 6.
+
+    nodes
+        P = foundation.isothermal_liquid.isothermal_liquid;  % P:left
+        A = foundation.isothermal_liquid.isothermal_liquid;  % A:right
+        T = foundation.isothermal_liquid.isothermal_liquid;  % T:left
+    end
+
+    inputs
+        s = 0;  % Position of the spool, s:top
+    end
+
+    outputs
+        heat = {0, 'W'};  % Power that the liquid loses, heat:bottom
+    end
+
+    parameters
+        normally_open = false;      % Does P feed A at rest?
+        area = {30, 'mm^2'};        % Area of each way when fully open
+        leak = 1e-4;                % Share of the area that leaks when closed
+        port_area = {1e-3, 'm^2'};  % Area of the flow at the ports
+        Cd = 0.64;                  % Discharge coefficient
+        Re_critical = 150;          % Reynolds number at which the flow turns laminar
+        overlap = 0.1;              % Share of the stroke before an edge opens; negative if it is open in the middle
+    end
+
+    components(ExternalAccess = observe)
+        edges = fluid_power.valves.spool_edges(overlap = overlap, two_positions = true);
+        pa = fluid_power.valves.path(area = area, leak = leak, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+        at = fluid_power.valves.path(area = area, leak = leak, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+    end
+
+    connections
+        connect(s, edges.s);
+        connect(P, pa.A);
+        connect(pa.B, A, at.A);
+        connect(at.B, T);
+    end
+
+    if normally_open
+        connections
+            connect(edges.pb, pa.s);
+            connect(edges.bt, at.s);
+        end
+    else
+        connections
+            connect(edges.pa, pa.s);
+            connect(edges.at, at.s);
+        end
+    end
+
+    equations
+        heat == pa.heat + at.heat;
+    end
+end

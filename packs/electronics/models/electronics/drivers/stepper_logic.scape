@@ -1,0 +1,88 @@
+component (Hidden = true) stepper_logic
+    % Logic of a stepper driver
+    % Counts the steps, finds the wanted currents, and chooses the voltages that bring them about.
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse
+        I_peak = {1.5, 'A'};                          % Peak of the current in a winding
+        microsteps = 16;                              % Microsteps for each full step
+        two_phase = true;                             % With full steps: does the current flow in both windings?
+        ripple = {0.1, 'A'};                          % Width of the band around the wanted current
+    end
+
+    inputs
+        step = 0;        % step:left
+        dir = 1;         % dir:left
+        i_a = {0, 'A'};  % ia:left
+        i_b = {0, 'A'};  % ib:left
+    end
+
+    outputs
+        a1 = 0.5;  % a1:right
+        a2 = 0.5;  % a2:right
+        b1 = 0.5;  % b1:right
+        b2 = 0.5;  % b2:right
+    end
+
+    variables(Event = true)
+        count = 0;  % Microsteps so far, forward minus backward
+    end
+
+    variables
+        wanted_a = {0, 'A'};  % Current that winding a should have
+        wanted_b = {0, 'A'};  % Current that winding b should have
+        u_a = 0;              % Share of the supply at winding a, from -1 to 1
+        u_b = 0;              % Share of the supply at winding b, from -1 to 1
+    end
+
+    events
+        when edge(step > 0.5)
+            count = count + (if dir > 0.5, 1 else -1 end);
+        end
+    end
+
+    equations
+        assert(microsteps >= 1 && microsteps == round(microsteps), 'microsteps must be a whole number of 1 or more');
+        assert(I_peak > {0, 'A'}, 'I_peak must be greater than 0 A');
+        assert(ripple > {0, 'A'} && ripple < I_peak, 'ripple must be greater than 0 A and less than I_peak');
+        let
+            y = pi / 2 * count / microsteps + (if microsteps == 1 && two_phase, pi / 4 else 0 end);
+        in
+            wanted_a == I_peak * cos(y);
+            wanted_b == I_peak * sin(y);
+        end
+        a1 == (1 + u_a) / 2;
+        a2 == (1 - u_a) / 2;
+        b1 == (1 + u_b) / 2;
+        b2 == (1 - u_b) / 2;
+    end
+
+    if model == electronics.drivers.detail.averages
+        equations
+            u_a == min(max((wanted_a - i_a) / ripple, -1), 1);
+            u_b == min(max((wanted_b - i_b) / ripple, -1), 1);
+        end
+    else
+        variables(Event = true, Access = private)
+            up_a = 1;  % Direction of the voltage at winding a
+            up_b = 1;  % Direction of the voltage at winding b
+        end
+        events
+            % A current that is too large from the start on is no edge.
+            when (initialevent && i_a > wanted_a + ripple / 2) || edge(i_a > wanted_a + ripple / 2)
+                up_a = -1;
+            elsewhen edge(i_a < wanted_a - ripple / 2)
+                up_a = 1;
+            end
+            when (initialevent && i_b > wanted_b + ripple / 2) || edge(i_b > wanted_b + ripple / 2)
+                up_b = -1;
+            elsewhen edge(i_b < wanted_b - ripple / 2)
+                up_b = 1;
+            end
+        end
+        equations
+            u_a == up_a;
+            u_b == up_b;
+        end
+    end
+end

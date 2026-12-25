@@ -1,0 +1,46 @@
+component tank < foundation.thermal_liquid.volume(space = area * h, growth = area * rate, p.priority = priority.none)
+    % Tank with a level, for thermal liquids
+    % An open tank from which a pump sucks and to which all liquid returns. All lines end below the surface.
+    %
+    % Assumptions: the walls are upright, the liquid rests and is well mixed, and air passes freely, so the pressure above the surface
+    % stays the same. All ports lie at the bottom, because a network knows no heights.
+    % Equations: p = p_environment + density gravity h at A, and mass = density area h.
+    % The liquid gives off heat through the walls to the thermal port H, with conductance K.
+    % Energy: stores that of the liquid and of its weight, density gravity area h^2/2, and gives p_environment
+    % times the change of its volume to the air.
+    % Limits: the run stops if the tank runs dry or over.
+    % The default values are typical of a small power unit with 40 l.
+
+    parameters
+        area = {0.12, 'm^2'};            % Area of the bottom
+        height = {0.4, 'm'};             % Height of the walls
+        level_min = {0.02, 'm'};         % Level at which the pump would suck air
+        level_start = {0.33, 'm'};       % Level at the start
+        p_environment = {101325, 'Pa'};  % Pressure of the air
+        gravity = {9.81, 'm/s^2'};       % Acceleration of gravity
+        K = {15, 'W/K'};                 % Conductance of the walls to H
+    end
+
+    outputs
+        level = {0, 'm'};  % level:right
+    end
+
+    variables
+        h = {value = level_start, priority = priority.high, nominal = {0.1, 'm'}};  % Level
+        rate = {0, 'm/s'};                                                          % Speed at which the level rises
+    end
+
+    equations
+        assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+        assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or more');
+        assert(level_min > {0, 'm'} && level_min < height, 'level_min must be above 0 m and below height');
+        assert(level_start > level_min && level_start < height, 'level_start must be between level_min and height');
+        assert(h > level_min, 'the tank runs dry');
+        assert(h < height, 'the tank runs over');
+        assert(K >= {0, 'W/K'}, 'K must be 0 W/K or more');
+        der(h) == rate;
+        Q == K * (H.T - T);
+        p == p_environment + rho * gravity * h;
+        level == h;
+    end
+end

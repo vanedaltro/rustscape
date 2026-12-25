@@ -2,6 +2,213 @@
 
 use crate::bench::refuses;
 
+/// A part with the nodes to connect, and pairs of a parameter and a part of the message.
+type Case = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
+
+const CASES: &[Case] = &[
+    (
+        "gears.worm_gear",
+        "S O",
+        &[
+            ("starts = 1.5", "starts must be"),
+            ("wheel_teeth = 1", "wheel_teeth must be"),
+            ("lead_angle = {0, 'deg'}", "lead_angle must be"),
+            ("pressure_angle = {50, 'deg'}", "pressure_angle must be"),
+            ("friction = -0.1", "friction must be"),
+            ("static_friction = 0.05", "static_friction must be"),
+            ("bearing_drag = {-1, 'N*m*s/rad'}", "bearing_drag must be"),
+            ("lead_angle = {50, 'deg'}, static_friction = 2", "nothing can turn the thread"),
+        ],
+    ),
+    (
+        "gears.lead_screw",
+        "S P",
+        &[
+            ("lead = {0, 'mm/rev'}", "lead must be"),
+            ("diameter = {0, 'mm'}", "diameter must be"),
+            ("flank_angle = {70, 'deg'}", "flank_angle must be"),
+            ("static_friction = 0.05", "static_friction must be"),
+        ],
+    ),
+    ("gears.ball_screw", "S P", &[("friction = -1", "friction must be")]),
+    (
+        "gears.harmonic_drive",
+        "S O",
+        &[
+            ("ratio = 2", "ratio must be"),
+            ("stiffness = {0, 'N*m/rad'}", "stiffness must be"),
+            ("stiffening = {-1, 'N*m/rad^3'}", "stiffening must be"),
+            ("error = {10, 'mrad'}", "error must be"),
+            ("efficiency = 0", "efficiency must be"),
+            ("no_load = {-1, 'N*m'}", "no_load must be"),
+        ],
+    ),
+    (
+        "clutches.cone_clutch",
+        "C",
+        &[
+            ("inner = {120, 'mm'}", "outer must be greater"),
+            ("half_angle = {0, 'deg'}", "half_angle must be"),
+            ("static_friction = 0.1", "static_friction must be"),
+        ],
+    ),
+    (
+        "clutches.centrifugal_clutch",
+        "C",
+        &[
+            ("shoes = 0", "shoes must be"),
+            ("mass = {0, 'kg'}", "mass must be"),
+            ("centre = {50, 'mm'}", "centre must be"),
+            ("engage = {-1, 'rpm'}", "engage must be"),
+        ],
+    ),
+    (
+        "clutches.dog_clutch",
+        "C",
+        &[
+            ("dogs = 2.5", "dogs must be"),
+            ("play = {40, 'deg'}", "play must be"),
+            ("slip_limit = {0, 'rad/s'}", "slip_limit must be"),
+            ("release = {0, 'N*m'}", "release must be"),
+            ("soft = {0, 'rad'}", "soft must be"),
+        ],
+    ),
+    (
+        "couplings.universal_joint",
+        "S O",
+        &[("bend = {80, 'deg'}", "bend must be"), ("efficiency = 1.1", "efficiency must be")],
+    ),
+    (
+        "couplings.flexible_coupling",
+        "R C",
+        &[
+            ("stiffness = {0, 'N*m/rad'}", "stiffness must be"),
+            ("torque_limit = {0, 'N*m'}", "torque_limit must be"),
+        ],
+    ),
+    (
+        "couplings.backlash",
+        "R C",
+        &[
+            ("play = {-1, 'deg'}", "play must be"),
+            ("damping = {-1, 'N*m*s/rad'}", "damping must be"),
+        ],
+    ),
+    (
+        "couplings.torque_converter",
+        "S O",
+        &[
+            ("speed_ratios = [0, 1]", "as its coordinates do"),
+            (
+                "speed_ratios = [0, 0.9], capacity = {[1, 0], 'N*m*s^2/rad^2'}, torque_ratio = [2, 1]",
+                "speed_ratios must begin",
+            ),
+            (
+                "speed_ratios = [0, 1], capacity = {[1, 1], 'N*m*s^2/rad^2'}, torque_ratio = [2, 1]",
+                "capacity must end with 0",
+            ),
+            (
+                "speed_ratios = [0, 0.8, 1], capacity = {[1, 1, 0], 'N*m*s^2/rad^2'}, torque_ratio = [2, 1.5, 1]",
+                "contradict each other",
+            ),
+            (
+                "speed_ratios = [0, 1], capacity = {[1, 0], 'N*m*s^2/rad^2'}, torque_ratio = [2, 0.9]",
+                "torque_ratio must end with 1",
+            ),
+            // At both points the power is at most that of the pump, but 9/8 of it at 0.75.
+            (
+                "speed_ratios = [0, 0.5, 1], capacity = {[1, 1, 0], 'N*m*s^2/rad^2'}, torque_ratio = [2, 2, 1]",
+                "at the points or between them",
+            ),
+        ],
+    ),
+    (
+        "belts.chain",
+        "A B",
+        &[
+            ("teeth_A = 5", "teeth_A and teeth_B must be"),
+            ("pitch = {0, 'mm'}", "pitch must be"),
+            ("slack = {-1, 'mm'}", "slack must be"),
+            ("efficiency = 0", "efficiency must be"),
+        ],
+    ),
+    (
+        "shafts.flywheel",
+        "",
+        &[
+            ("inner = {0.3, 'm'}", "outer must be greater"),
+            ("width = {0, 'm'}", "width must be"),
+            ("poisson = 0.6", "poisson must be"),
+        ],
+    ),
+    (
+        "bearings.rolling_bearing",
+        "C",
+        &[
+            ("diameter = {0, 'mm'}", "diameter must be"),
+            ("C_0 = {0, 'N'}", "C_0 must be"),
+            ("nu_100 = {200, 'mm^2/s'}", "nu_40 above it"),
+            ("temperature = {600, 'K'}", "the temperature of the oil"),
+            ("start_share = 0.5", "start_share must be"),
+        ],
+    ),
+    (
+        "loads.fan",
+        "A",
+        &[
+            ("speed = {0, 'rpm'}", "speed must be"),
+            ("rated_power = {0, 'W'}", "rated_power must be"),
+        ],
+    ),
+    (
+        "loads.pump",
+        "A",
+        &[
+            ("shutoff_head = {15, 'm'}", "shutoff_head must be"),
+            ("static_head = {22, 'm'}", "static_head must be"),
+            ("efficiency = 1", "efficiency must be"),
+            // At 0.7 of the flow, 0.95 * 0.7 * (1.5 - 0.5 * 0.49) = 0.835 of the power would
+            // arrive from 0.1 + 0.9 * 0.7 = 0.73 of it.
+            (
+                "efficiency = 0.95, idle_share = 0.1, shutoff_head = {30, 'm'}",
+                "efficiency, idle_share and shutoff_head contradict each other",
+            ),
+        ],
+    ),
+    (
+        "loads.propeller",
+        "A P",
+        &[
+            ("diameter = {0, 'mm'}", "diameter must be"),
+            ("advance = [0, 1]", "as its coordinates do"),
+            ("C_P = 0.01*ones(1, 8)", "C_T and C_P contradict each other"),
+            // Equal at the points 0.5 and 1, but at 0.75 the thrust would give 3/2 of the power.
+            (
+                "advance = [0, 0.5, 1], C_T = [0.1, 0.1, 0], C_P = [0.05, 0.05, 0]",
+                "at the points or between them",
+            ),
+        ],
+    ),
+    (
+        "loads.winch",
+        "A",
+        &[
+            ("drum_radius = {0, 'mm'}", "drum_radius must be"),
+            ("turns = 0.5", "turns must be"),
+            ("rope_stiffness = {0, 'N'}", "rope_stiffness must be"),
+        ],
+    ),
+    (
+        "loads.conveyor",
+        "A",
+        &[
+            ("len = {0, 'm'}", "len must be"),
+            ("incline = {95, 'deg'}", "incline must be"),
+            ("extra = 0.5", "extra must be"),
+        ],
+    ),
+];
+
 #[test]
 fn bad_parameters_are_refused_with_a_reason() {
     for (part, message) in [
@@ -42,5 +249,14 @@ fn bad_parameters_are_refused_with_a_reason() {
             _ => "C",
         };
         refuses("driveline", &format!("driveline.{part}"), nodes, message);
+    }
+}
+
+#[test]
+fn machine_parts_refuse_what_makes_no_sense() {
+    for (part, nodes, cases) in CASES {
+        for (value, message) in *cases {
+            refuses("driveline", &format!("driveline.{part}({value})"), nodes, message);
+        }
     }
 }

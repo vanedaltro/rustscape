@@ -1,0 +1,53 @@
+component ejector
+    % Vacuum ejector
+    % Compressed air from P leaves a nozzle as a jet and takes gas from V along to the exhaust R. This makes a vacuum
+    % for suction cups.
+    %
+    % Assumptions: the suction is a straight line between the two numbers that data sheets give, the flow
+    % without a vacuum and the vacuum without a flow. This describes measurements; it does not compute the jet. No exchange of heat, and
+    % no gas inside.
+    % Equations: the nozzle follows the law of ISO 6358, see fluid_power.pneumatics.sonic_flow. The suction is
+    % s rho_0 q_most (1 - (p_R - p_V)/p_deepest), where s rises in proportion from 0 to 1 while the pressure of P above R rises from
+    % p_start to p_full. Without a jet, V is joined with R through C_back.
+    % Energy: all enthalpy that enters at P and V leaves at R.
+    % Limits: supply pressures above p_full use more air but do not suck more. There is no check valve in V, so
+    % the vacuum is lost when the supply ends; add a fluid_power.pneumatics.check_valve to keep it.
+    % The default values are typical of a nozzle of 1 mm.
+
+    nodes
+        P = foundation.gas.gas;  % 1 (P):left
+        V = foundation.gas.gas;  % V:bottom
+        R = foundation.gas.gas;  % 3 (R):right
+    end
+
+    parameters
+        C = {0.15, 'l/(s*bar)'};      % Sonic conductance of the nozzle
+        b = 0.5;                      % Critical pressure ratio of the nozzle
+        q_most = {30, 'l/min'};       % Flow at V without a vacuum, as volume at 1 bar and 20 degC
+        p_deepest = {0.85, 'bar'};    % Vacuum without a flow, below the pressure at R
+        p_start = {1, 'bar'};         % Supply pressure above R at which the suction begins
+        p_full = {4.5, 'bar'};        % Supply pressure above R at which it is complete
+        C_back = {0.5, 'l/(s*bar)'};  % Sonic conductance from V to R without a jet
+        tau = {5, 'ms'};              % Time constant of the jet
+    end
+
+    components(ExternalAccess = observe)
+        nozzle = fluid_power.pneumatics.throttle(C = C, b = b);
+        suction = fluid_power.pneumatics.suction(q_most = q_most, p_deepest = p_deepest, C_back = C_back);
+        jet = fluid_power.pneumatics.pilot(p_set = p_start, p_range = p_full - p_start, tau = tau);
+    end
+
+    connections
+        connect(P, nozzle.A, jet.X);
+        connect(V, suction.A);
+        connect(R, nozzle.B, suction.B, jet.Y, jet.Z);
+        connect(jet.s, suction.s);
+    end
+
+    equations
+        assert(q_most > {0, 'm^3/s'}, 'q_most must be greater than 0 m^3/s');
+        assert(p_deepest > {0, 'Pa'} && p_deepest < {1, 'bar'}, 'p_deepest must be above 0 bar and below 1 bar');
+        assert(p_start >= {0, 'Pa'} && p_start < p_full, 'p_start must be 0 Pa or more and below p_full');
+        assert(C_back > {0, 'm^3/(s*Pa)'}, 'C_back must be greater than 0 m^3/(s*Pa)');
+    end
+end

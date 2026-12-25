@@ -1,0 +1,50 @@
+component light_dependent_resistor < foundation.electrical.branch
+    % Light-dependent resistor
+    % Conducts better in the light. It follows light within some ten milliseconds, and
+    % darkness more slowly.
+    %
+    % Assumptions: the resistance follows a power of the illuminance and has no memory of the
+    % light of the last hours. It does not depend on temperature.
+    % Equations: i = g v, where dg/dt = (g_E - g)/t with t = t_light while g rises and
+    % t = t_dark while it falls. For constant light g_E = 1/R_dark + (E/10 lx)^gamma/R_10.
+    % Energy: stores none; v i is heat.
+    % The default values are typical of a cell of 5 mm with cadmium sulfide.
+
+    parameters
+        R_10 = {15, 'kOhm'};   % Resistance at 10 lx
+        gamma = 0.7;           % Exponent of the illuminance
+        R_dark = {1, 'MOhm'};  % Resistance in the dark
+        t_light = {30, 'ms'};  % Time constant when it becomes brighter
+        t_dark = {60, 'ms'};   % Time constant when it becomes darker
+    end
+
+    inputs
+        E = {0, 'lx'};  % E:left
+    end
+
+    variables
+        g = {value = 1 / R_dark, priority = priority.high};  % Conductance
+    end
+
+    intermediates(Access = private)
+        % The slope of the power would have no limit in the dark.
+        wanted = 1 / R_dark + (max(E, {1e-6, 'lx'}) / {10, 'lx'})^gamma / R_10;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = g * v^2;
+    end
+
+    equations
+        assert(R_10 > {0, 'Ohm'} && R_dark > R_10, 'R_10 must be greater than 0 Ohm and less than R_dark');
+        assert(gamma > 0, 'gamma must be greater than 0');
+        assert(t_light > {0, 's'} && t_dark > {0, 's'}, 't_light and t_dark must be greater than 0 s');
+        assert(E >= {0, 'lx'}, 'E must be 0 lx or more');
+        der(g) == (wanted - g) / (if wanted > g, t_light else t_dark end);
+        i == g * v;
+    end
+end

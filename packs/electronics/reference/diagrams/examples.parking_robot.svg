@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 167 164" width="167" height="164" role="img">
+<title>parking_robot</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="167" height="164" fill="#fff"/>
+<g class="part" data-name="robot"><title>electronics.robots.wheeled_robot</title><rect class="block" x="28" y="28" width="111" height="100" rx="4"/><rect fill="none" stroke="#999" x="31" y="31" width="105" height="94" rx="2"/><text class="name" x="83" y="46">robot</text><text class="kind" x="83" y="60">wheeled_robot</text><circle cx="139" cy="76" r="3" fill="#444444"/><text class="label end" x="133" y="79">x</text><circle cx="139" cy="96" r="3" fill="#444444"/><text class="label end" x="133" y="99">d</text><circle cx="139" cy="116" r="3" fill="#444444"/><text class="label end" x="133" y="119">A</text></g>
+</svg>

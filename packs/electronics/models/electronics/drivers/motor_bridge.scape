@@ -1,0 +1,63 @@
+component motor_bridge
+    % Bridge for a brushed motor
+    % Two half bridges that connect a motor between a and b in both directions. The signal u from -1
+    % to 1 sets the average voltage of a above b as a share of the supply. With u = 0, both
+    % sides are at n, which brakes the motor. If enable is 0.5 or less, all switches are open and
+    % the motor turns freely.
+    %
+    % Assumptions: those of electronics.drivers.phase_leg. One side is chopped with the frequency f_pwm while
+    % the other one stays at n, and the current goes on through the switches in between. There is no
+    % dead time and no limit of the current.
+    % Equations: v_a - v_b = u v - 2 R_on i on average, for a current i out of a.
+    % Energy: that of the two half bridges, which only make heat.
+    % The default values are typical of a small integrated driver.
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse
+        f_pwm = {20, 'kHz'};                          % Frequency of the pulses
+        R_on = {0.1, 'Ohm'};                          % Resistance of a closed switch
+        V_diode = {0.7, 'V'};                         % Voltage at which the diode of a switch begins to conduct
+        R_diode = {0.05, 'Ohm'};                      % Resistance of a conducting diode
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        a = foundation.electrical.electrical;  % a:right
+        b = foundation.electrical.electrical;  % b:right
+    end
+
+    inputs
+        u = 0;       % u:left
+        enable = 1;  % on:left
+    end
+
+    outputs
+        heat = {0, 'W'};  % Heat of all switches, heat:top
+    end
+
+    components
+        logic = electronics.drivers.bridge_logic(model = model, f_pwm = f_pwm);                    % at(1, 1)
+        leg_a = electronics.drivers.phase_leg(R_on = R_on, V_diode = V_diode, R_diode = R_diode);  % at(2, 1)
+        leg_b = electronics.drivers.phase_leg(R_on = R_on, V_diode = V_diode, R_diode = R_diode);  % at(2, 2)
+    end
+
+    connections
+        connect(p, leg_a.p, leg_b.p);
+        connect(n, leg_a.n, leg_b.n);
+        connect(leg_a.a, a);
+        connect(leg_b.a, b);
+    end
+
+    connections
+        connect(u, logic.u);
+        connect(enable, logic.enable);
+        connect(logic.a, leg_a.share);
+        connect(logic.b, leg_b.share);
+        connect(logic.on, leg_a.on, leg_b.on);
+    end
+
+    equations
+        heat == leg_a.heat + leg_b.heat;
+    end
+end

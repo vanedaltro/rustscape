@@ -1,0 +1,122 @@
+component (Hidden = true) row
+    % Groups of solar cells in a row, each with a bypass diode
+    % Base of module, and the rows of array. A group reads its light from an array for all groups.
+
+    parameters
+        cells = 60;                % Number of cells in series in a module
+        groups = 3;                % Number of groups in a module, each with a bypass diode
+        series = 1;                % Number of equal modules in series that this one stands for
+        parallel = 1;              % Number of such rows in parallel
+        I_ph = {9.016, 'A'};       % Current of the light at E_ref and T_ref
+        I_01 = {4.8e-11, 'A'};     % Saturation current of the first diode at T_ref
+        n_1 = 0.95;                % Emission coefficient of the first diode
+        I_02 = {0, 'A'};           % Saturation current of the second diode at T_ref, 0 A for one diode
+        n_2 = 2;                   % Emission coefficient of the second diode
+        R_s = {5.1, 'mOhm'};       % Resistance in series of a cell
+        R_sh = {2.9, 'Ohm'};       % Resistance in parallel of a cell at E_ref
+        dark = 0.05;               % Share of the conductance of R_sh that is left without light
+        alpha = {4.5, 'mA/K'};     % Change of the current of the light with temperature
+        E_g = {1.121, 'V'};        % Gap of the energy at T_ref, divided by the charge of an electron
+        area = {243, 'cm^2'};      % Area of a cell
+        absorptance = 0.9;         % Share of the light that a cell takes up
+        E_ref = {1000, 'W/m^2'};   % Light for which the values hold
+        T_ref = {298.15, 'K'};     % Temperature for which the values hold
+        thermal_port = false;      % Take the temperature from a thermal port H?
+        I_s_bypass = {1e-6, 'A'};  % Saturation current of a bypass diode
+        n_bypass = 1.05;           % Emission coefficient of a bypass diode
+        R_bypass = {5, 'mOhm'};    % Series resistance of a bypass diode
+    end
+
+    parameters(ExternalAccess = observe)
+        lights = count;  % Number of values of light
+        first = 1;       % Which of them belongs to the first group
+    end
+
+    parameters(Access = private)
+        count = checked(groups, groups >= 1 && groups == round(groups), 'groups must be a whole number of 1 or more');
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:right
+        n = foundation.electrical.electrical;  % -:right
+    end
+
+    inputs
+        E = {0, 'W/m^2'};         % E:left
+        light = ones(1, lights);  % Share of E that reaches each group, S:left
+    end
+
+    outputs
+        power = {0, 'W'};  % Electric power that the module gives away, P:top
+        heat = {0, 'W'};   % Heat that arises in the cells, heat:top
+    end
+
+    variables
+        v = {0, 'V'};  % Voltage of p above n
+        i = {0, 'A'};  % Current from p to n through cells and bypass diodes, negative while power is given away
+    end
+
+    branches
+        i : p.i -> inner.i;
+    end
+
+    nodes(Access = private)
+        inner = foundation.electrical.electrical;
+    end
+
+    for k = 1:count
+        components
+            group(k) = energy.solar.cell(series = series * cells / groups, parallel = parallel, I_ph = I_ph, I_01 = I_01, n_1 = n_1, ...
+                I_02 = I_02, n_2 = n_2, R_s = R_s, R_sh = R_sh, dark = dark, alpha = alpha, E_g = E_g, area = area, absorptance = absorptance, ...
+                E_ref = E_ref, T_ref = T_ref, thermal_port = thermal_port);
+            shade(k) = energy.solar.shade(lights = lights, index = first + k - 1);
+            bypass(k) = foundation.electrical.elements.exponential_diode(I_s = parallel * I_s_bypass, n_e = series * n_bypass, ...
+                R_s = R_bypass * series / parallel);
+        end
+        connections
+            connect(E, shade(k).E);
+            connect(light, shade(k).light);
+            connect(shade(k).y, group(k).E);
+            connect(group(k).p, bypass(k).n);
+            connect(group(k).n, bypass(k).p);
+        end
+    end
+
+    for k = 1:count - 1
+        connections
+            connect(group(k).n, group(k + 1).p);
+        end
+    end
+
+    connections
+        connect(inner, group(1).p);
+        connect(group(count).n, n);
+    end
+
+    equations
+        assert(cells >= 1 && cells == round(cells), 'cells must be a whole number of 1 or more');
+        assert(cells / groups == round(cells / groups), 'groups must be a whole number that divides cells');
+        assert(I_s_bypass > {0, 'A'} && n_bypass > 0 && R_bypass > {0, 'Ohm'}, 'I_s_bypass, n_bypass and R_bypass must be greater than 0');
+        assert(all(light >= -1e-6), 'light must be 0 or more');
+        p.v == inner.v;
+        v == p.v - n.v;
+        power == sum([group.power]);
+        heat == sum([group.heat]);
+    end
+
+    if thermal_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        connections
+            connect(H, group.H);
+        end
+    else
+        inputs
+            T = {298.15, 'K'};  % T:left
+        end
+        connections
+            connect(T, group.T);
+        end
+    end
+end

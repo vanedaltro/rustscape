@@ -1,0 +1,13 @@
+component oil < foundation.isothermal_liquid.utilities.properties( ...
+    rho_L_atm = {870, 'kg/m^3'}, beta_L_atm = {1.5e9, 'Pa'}, nu_atm = {46, 'mm^2/s'}, ...
+    air_fraction = 0.005, polytropic_index = 1.4)
+    % Hydraulic oil
+    % Makes the liquid of the network that it is connected to a mineral oil of the class ISO VG 46
+    % at 40 degC. Without it, a network contains water.
+    %
+    % Assumptions: the temperature is constant, and undissolved air stays undissolved.
+    % Equations: those of foundation.isothermal_liquid.utilities.properties.
+    % Energy: none passes through it.
+    % The default values are typical of such an oil with 0.5 % of its volume as air bubbles, which
+    % follow fast changes without exchange of heat.
+end

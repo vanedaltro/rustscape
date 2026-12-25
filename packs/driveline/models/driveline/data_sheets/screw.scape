@@ -1,0 +1,20 @@
+function friction = screw(lead, diameter, flank_angle, efficiency, back_efficiency)
+    % Friction of a screw from the efficiencies of its data sheet
+    % Finds friction for driveline.gears.lead_screw and driveline.gears.ball_screw. efficiency is that with which the screw pushes the nut, and
+    % back_efficiency that with which the nut turns the screw; 0 says that the screw locks itself.
+    % Equations: with tan(a) = lead/(pi diameter), friction = cos(flank_angle) * tan(q) and q = atan(tan(a)/efficiency) - a. The
+    % other efficiency is then tan(a - q)/tan(a), or 0 if this is negative.
+    % The numbers contradict each other if back_efficiency differs from that by more than 0.05.
+    definitions
+        positive = lead > 0 * lead && diameter > 0 * diameter;
+        way = checked(lead, positive, 'lead and diameter must be greater than 0');
+        flank = checked(flank_angle, flank_angle >= {0, 'deg'} && flank_angle < {60, 'deg'}, 'flank_angle must be 0 deg or greater and less than 60 deg');
+        share = checked(efficiency, efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
+        slope = double(2 * way / diameter);
+        angle = atan(slope);
+        q = atan(slope / share) - angle;
+        back = max(tan(angle - q) / slope, 0);
+        fits = checked(1, abs(back - back_efficiency) <= 0.05, 'efficiency and back_efficiency contradict each other: one friction cannot give both');
+        friction = fits * cos(flank) * tan(q);
+    end
+end

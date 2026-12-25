@@ -1,0 +1,111 @@
+component dog_clutch < driveline.heated
+    % Dog clutch
+    % Connects two shafts by teeth that enter each other. It passes on any torque without slip or heat, but closes only if both
+    % shafts turn almost equally fast.
+    %
+    % Assumptions: the teeth enter and leave at once. Those of an open clutch that touch without entering rub no more than drag says.
+    % Equations: if the signal u is above 0.5, the clutch closes at the first moment at which its slip is below
+    % slip_limit and the teeth stand before gaps, that is, when the angle between the shafts is within play/2 of a
+    % multiple of 360 deg/dogs. Then the teeth have the play, and beyond it each flank is a
+    % spring with a damper. If u is below 0.5, the clutch opens as soon as the torque is below release.
+    % Energy: stores the energy of the flanks and makes heat in their dampers and of the drag. What is left in the flanks when
+    % the clutch opens is lost.
+    % Limits: shafts that stand with tooth before tooth do not connect until one of them turns a little.
+    % The default values are typical of a gear box for a car.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:left
+        C = foundation.mechanical.rotational.rotational;  % C:right
+    end
+
+    parameters
+        dogs = 6;                      % Number of teeth
+        play = {4, 'deg'};             % Angle that the closed clutch can turn freely
+        slip_limit = {5, 'rad/s'};     % Largest slip at which the teeth enter
+        release = {20, 'N*m'};         % Largest torque at which the teeth can be pulled apart
+        stiffness = {5e4, 'N*m/rad'};  % Stiffness of the flanks
+        damping = {20, 'N*m*s/rad'};   % Damping of the flanks
+        soft = {0.1, 'mrad'};          % Depth over which the flanks begin to press
+        drag = {0, 'N*m*s/rad'};       % Viscous drag, also if the clutch is open
+    end
+
+    inputs
+        u = 0;  % Closes the clutch if above 0.5, u:left
+    end
+
+    variables
+        angle = {value = {0, 'rad'}, priority = priority.high};  % Angle of R relative to C; 0 with teeth in the middle of gaps
+        w = {0, 'rad/s'};                                        % Speed of R relative to C
+        t = {0, 'N*m'};                                          % Torque from R to C
+        pressing = {0, 'N*m'};                                   % Part of it that the flanks pass on
+        squeezed = {0, 'J'};                                     % Energy of the flanks
+        rubbed = {0, 'W'};                                       % Power of their dampers
+    end
+
+    variables(Event = true, Access = private)
+        gap = 0;  % Number of the gap that the teeth have entered
+    end
+
+    branches
+        t : R.t -> C.t;
+    end
+
+    parameters(Access = private)
+        pitch = 2 * pi / dogs;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        flanks = squeezed;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = rubbed + drag * w^2;
+    end
+
+    equations
+        assert(dogs >= 1 && floor(dogs) == dogs, 'dogs must be a whole number, 1 or greater');
+        assert(play > {0, 'deg'} && play < {180, 'deg'} / dogs, 'play must be greater than 0 deg and less than half of the way from tooth to tooth');
+        assert(slip_limit > {0, 'rad/s'}, 'slip_limit must be greater than 0 rad/s');
+        assert(release > {0, 'N*m'}, 'release must be greater than 0 N*m');
+        assert(stiffness > {0, 'N*m/rad'}, 'stiffness must be greater than 0 N*m/rad');
+        assert(damping >= {0, 'N*m*s/rad'}, 'damping must be 0 N*m*s/rad or greater');
+        assert(soft > {0, 'rad'}, 'soft must be greater than 0 rad');
+        assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or greater');
+        w == R.w - C.w;
+        der(angle) == w;
+        t == pressing + drag * w;
+        heat == warmth;
+    end
+
+    modecharts(ExternalAccess = observe)
+        teeth = modechart
+            modes
+                mode OPEN
+                    equations
+                        pressing == {0, 'N*m'};
+                        squeezed == {0, 'J'};
+                        rubbed == {0, 'W'};
+                    end
+                end
+                mode CLOSED
+                    entry
+                        gap = round(angle / pitch);
+                    end
+                    equations
+                        let
+                            [push, stored, lost] = driveline.contact(angle - gap * pitch, w, play, stiffness, damping, soft);
+                        in
+                            pressing == push;
+                            squeezed == stored;
+                            rubbed == lost;
+                        end
+                    end
+                end
+            end
+            transitions
+                OPEN -> CLOSED : u > 0.5 && abs(w) < slip_limit && cos(dogs * angle) > cos(dogs * play / 2);
+                CLOSED -> OPEN : u < 0.5 && abs(t) < release;
+            end
+        end
+    end
+end

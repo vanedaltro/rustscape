@@ -1,0 +1,45 @@
+component light_heat_and_strain
+    % Four sensors that change a voltage or a current
+    % A thermistor at 50 degC in a divider, a resistor and a diode in the light, and a bridge on a bent beam.
+    %
+    % The thermistor has 10 kOhm exp(3950 (1/323.15 - 1/298.15)) = 3.588 kOhm, so the divider gives 0.736 V of 1 V.
+    % At 100 lx the resistor conducts 1 uS + 10^0.7/15 kOhm = 335 uS. The diode gives 0.6 A/W 7.5 mm^2 10 W/m^2 = 45 uA.
+    % The bridge gives 5 V times 2 times the strain of 0.001.
+    %
+    % Run: 200 s
+    % Expect: divider.v = 0.736 V
+    % Expect: cell.i = 3.351e-4 A
+    % Expect: diode.i = -4.50e-5 A
+    % Expect: meter.v = 0.0100 V
+
+    components
+        volt = foundation.electrical.sources.dc_voltage(v0 = {1, 'V'});
+        volts = foundation.electrical.sources.dc_voltage(v0 = {5, 'V'});
+        warm = foundation.thermal.sources.constant_temperature(T0 = {323.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+        bead = electronics.sensors.thermistor;
+        divider = foundation.electrical.elements.resistor(R = {10, 'kOhm'});
+        lamp = foundation.signal.sources.constant(c = {100, 'lx'});
+        cell = electronics.sensors.light_dependent_resistor;
+        beam = foundation.signal.sources.constant(c = {10, 'W/m^2'});
+        diode = electronics.sensors.photodiode;
+        bent = foundation.signal.sources.constant(c = 1e-3);
+        gauges = electronics.sensors.strain_gauge_bridge;
+        meter = foundation.electrical.elements.resistor(R = {10, 'MOhm'});
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(volt.p, bead.p, cell.p);
+        connect(bead.n, divider.p);
+        connect(warm.B, bead.H);
+        connect(warm.A, zero.H);
+        connect(lamp.y, cell.E);
+        connect(volts.p, diode.n, gauges.p);
+        connect(beam.y, diode.E);
+        connect(bent.y, gauges.strain);
+        connect(gauges.a, meter.p);
+        connect(gauges.b, meter.n);
+        connect(volt.n, volts.n, divider.n, cell.n, diode.p, gauges.n, ground.V);
+    end
+end

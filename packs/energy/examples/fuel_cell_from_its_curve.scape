@@ -1,0 +1,28 @@
+component fuel_cell_from_its_curve
+    % Fuel cell from three points of its curve
+    % The data sheet of a stack with 50 cells tells 41 V at 5 A, 34.4 V at 40 A and 30 V at 80 A, all at 60 degC with hydrogen at
+    % 1 bar and air. The part then gives 34.4 V at 40 A.
+    %
+    % By the law of Faraday, it uses 50 * 40 A/(2 F) = 10.4 mmol/s of hydrogen, or 0.0209 g/s.
+    %
+    % Run: 1 s
+    % Expect: stack.v = 34.4 V
+    % Expect: stack.hydrogen = 2.09e-5 kg/s
+
+    parameters(Access = protected)
+        [alpha, j_0, r] = energy.data_sheets.fuel_cell(50, {100, 'cm^2'}, {[5, 40, 80], 'A'}, {[41, 34.4, 30], 'V'}, ...
+            {333.15, 'K'}, {1, 'bar'}, {0.21, 'bar'}, {1.5, 'A/cm^2'});
+    end
+
+    components
+        stack = energy.hydrogen.fuel_cell(cells = 50, area = {100, 'cm^2'}, alpha = alpha, j_0 = j_0, r = r, ...
+            j_lim = {1.5, 'A/cm^2'}, j_leak = {0, 'A/cm^2'});             % at(1, 1)
+        load = foundation.electrical.sources.dc_current(i0 = {40, 'A'});  % at(2, 1)
+        ground = foundation.electrical.elements.reference;                % at(2, 2)
+    end
+
+    connections
+        connect(stack.p, load.p);
+        connect(stack.n, load.n, ground.V);
+    end
+end

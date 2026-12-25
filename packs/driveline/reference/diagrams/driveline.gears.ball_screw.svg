@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 627 354" width="627" height="354" role="img">
+<title>driveline.gears.ball_screw</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="627" height="354" fill="#fff"/>
+<g class="net" data-carrier="foundation.mechanical.rotational.rotational"><title>thread.R - S</title><path class="wire" stroke="#6b4fb3" d="M69 136H95M55 40H69M69 40V136"/></g>
+<g class="net" data-carrier="foundation.mechanical.rotational.rotational"><title>thread.B - nut.A</title><path class="wire" stroke="#6b4fb3" d="M355 156H379M379 136H413M379 136V156"/></g>
+<g class="net" data-carrier="foundation.mechanical.translational.translational"><title>nut.P - P</title><path class="wire" stroke="#0a7a5c" d="M503 136H517M517 40H561M517 40V136"/></g>
+<g class="net" data-carrier="foundation.mechanical.rotational.rotational"><title>thread.C - *</title><path class="wire" stroke="#6b4fb3" d="M355 136H369M369 246H446M369 136V246"/></g>
+<g class="net" data-carrier="signal"><title>thread.heat - heat</title><path class="wire" stroke="#444444" d="M355 176H389M527 100H551M389 210H527M389 176V210M527 100V210"/></g>
+<g class="part" data-name="thread"><title>driveline.gears.wedge</title><rect class="block" x="95" y="88" width="260" height="100" rx="4"/><text class="name" x="225" y="106">thread</text><text class="kind" x="225" y="120">wedge</text><circle cx="95" cy="136" r="3" fill="#6b4fb3"/><text class="label" x="101" y="139">R</text><circle cx="355" cy="136" r="3" fill="#6b4fb3"/><text class="label end" x="349" y="139">C</text><circle cx="355" cy="156" r="3" fill="#6b4fb3"/><text class="label end" x="349" y="159">B</text><circle cx="355" cy="176" r="3" fill="#444444"/><text class="label end" x="349" y="179">Heat that the losses make, heat</text></g>
+<g class="part" data-name="nut"><title>foundation.mechanical.mechanisms.wheel_axle</title><rect class="block" x="413" y="88" width="90" height="60" rx="4"/><text class="name" x="458" y="106">nut</text><text class="kind" x="458" y="120">wheel_axle</text><circle cx="413" cy="136" r="3" fill="#6b4fb3"/><text class="label" x="419" y="139">A</text><circle cx="503" cy="136" r="3" fill="#0a7a5c"/><text class="label end" x="497" y="139">P</text></g>
+<g class="port" data-name="S"><rect class="block" x="28" y="28" width="27" height="24" rx="12"/><text class="name" x="41" y="44">S</text><circle cx="55" cy="40" r="3" fill="#6b4fb3"/></g>
+<g class="port" data-name="P"><rect class="block" x="561" y="28" width="27" height="24" rx="12"/><text class="name" x="574" y="44">P</text><circle cx="561" cy="40" r="3" fill="#0a7a5c"/></g>
+<g class="reference" data-name="*"><title>reference</title><path class="block" d="M446 236V256M451 240V252M456 244V248"/></g>
+<g class="port" data-name="heat"><rect class="block" x="551" y="88" width="48" height="24" rx="12"/><text class="name" x="575" y="104">heat</text><circle cx="551" cy="100" r="3" fill="#444444"/></g>
+<path class="wire" stroke="#6b4fb3" d="M14 304H34"/><text class="label" x="40" y="308">foundation.mechanical.rotational.rotational</text>
+<path class="wire" stroke="#0a7a5c" d="M14 320H34"/><text class="label" x="40" y="324">foundation.mechanical.translational.translational</text>
+<path class="wire" stroke="#444444" d="M14 336H34"/><text class="label" x="40" y="340">signal</text>
+</svg>

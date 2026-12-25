@@ -1,0 +1,19 @@
+function most = excess(x, y, z)
+    % Largest value of x * y - z along curves with straight lines
+    % y and z are curves over x. Between two points the product of x and y bends upward if y falls, so it can be larger
+    % there than at both of them. Parts use this to refuse curves that would give more power than they take.
+    definitions
+        places = x(:);
+        factor = y(:);
+        limit = z(:);
+        first = places(1:end - 1);
+        last = places(2:end);
+        slope = diff(factor) ./ diff(places);
+        limit_slope = diff(limit) ./ diff(places);
+        % Between two points the curve is slope * x^2 + rise * x - rest.
+        rise = factor(1:end - 1) - slope .* first - limit_slope;
+        rest = limit(1:end - 1) - limit_slope .* first;
+        top = min(max(rise ./ (2 * max(-slope, 1e-12)), first), last);
+        most = max(max(places .* factor - limit), max((slope .* top + rise) .* top - rest));
+    end
+end

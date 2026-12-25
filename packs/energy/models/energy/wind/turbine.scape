@@ -1,0 +1,56 @@
+component turbine < foundation.mechanical.rotational.branch
+    % Wind rotor
+    % Turns R forward against its case C with the share of the power of the wind that its power coefficient gives.
+    %
+    % Assumptions: the wind is the same over the whole rotor and meets it from the front, and the rotor follows it at once. The inertia is
+    % separate. The power coefficient has the shape of large turbines with three blades, stretched to C_p_max and lambda_opt.
+    % Equations: with l = w radius/wind, the power is rho/2 pi radius^2 wind^3 C_p(l, pitch), and the torque is this
+    % divided by w. energy.wind.power_coefficient has the curve.
+    % Energy: stores none. The power comes from the wind; it is negative if the rotor turns much faster than lambda_opt demands.
+    % Limits: below a tenth of lambda_opt it has no torque, so it does not start by itself; give the shaft a speed at the start. Without wind it
+    % does not brake. The shape of the curve below one half of lambda_opt and above twice of it is only an estimate.
+    % The default values are typical of a small turbine of 5 kW. energy.data_sheets.wind_turbine finds C_p_max and
+    % lambda_opt from the numbers of a data sheet.
+
+    parameters
+        radius = {2.7, 'm'};      % Radius of the rotor
+        C_p_max = 0.42;           % Largest power coefficient
+        lambda_opt = 7;           % Ratio of the speed of the tips to that of the wind for which it holds
+        rho = {1.225, 'kg/m^3'};  % Density of the air
+    end
+
+    inputs
+        wind = {0, 'm/s'};   % Speed of the wind, v:left
+        pitch = {0, 'deg'};  % Angle by which the blades are turned out of the wind, b:left
+    end
+
+    outputs
+        power = {0, 'W'};  % Power that the rotor gives to the shaft, P:right
+        C_p = 0;           % Power coefficient, cp:right
+    end
+
+    intermediates(Access = private)
+        speed = max(wind, {0.01, 'm/s'});
+        ratio = max(w * radius / speed / lambda_opt, 0.1);
+        share = energy.wind.power_coefficient(ratio, 180 / pi * pitch, C_p_max, lambda_opt);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        supply = t * w;
+    end
+
+    equations
+        assert(radius > {0, 'm'} && rho > {0, 'kg/m^3'}, 'radius and rho must be greater than 0');
+        assert(C_p_max > 0 && C_p_max < 16 / 27, 'C_p_max must be above 0 and below the limit of Betz, 16/27');
+        assert(lambda_opt > 0, 'lambda_opt must be greater than 0');
+        assert(wind >= {0, 'm/s'}, 'wind must be 0 m/s or more');
+        assert(pitch >= -1e-6 && pitch <= pi / 2 + 1e-6, 'pitch must be between 0 and 90 degrees');
+        t == -rho / 2 * pi * radius^3 * speed^2 * share / (ratio * lambda_opt);
+        power == -t * w;
+        C_p == share;
+    end
+end

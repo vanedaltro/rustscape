@@ -1,0 +1,18 @@
+function nu = oil_viscosity(nu_40, nu_100, T)
+    % Viscosity of an oil at any temperature from those at 40 degC and 100 degC
+    % Data sheets of oils give the kinematic viscosity at these two temperatures.
+    % Equations: log10(log10(nu + 0.7)) = a - b log10(T), with nu in mm^2/s and T in kelvin, after C. Walther and
+    % ASTM D341. a and b follow from the two points. T can be an array.
+    % The formula holds for mineral oils above 2 mm^2/s. Numbers that rise with the temperature are refused.
+    definitions
+        warm = value(checked(nu_40, nu_100 > 0 * nu_100 && nu_40 > nu_100, ...
+            'nu_40 and nu_100 contradict each other: an oil is thinner at 100 degC, and both must be greater than 0'), 'mm^2/s');
+        hot = value(checked(nu_100, nu_100 >= {2, 'mm^2/s'}, 'nu_100 must be 2 mm^2/s or more'), 'mm^2/s');
+        at_40 = log10(log10(warm + 0.7));
+        at_100 = log10(log10(hot + 0.7));
+        b = (at_40 - at_100) / log10(373.15 / 313.15);
+        a = at_40 + b * log10(313.15);
+        kelvin = value(checked(T, all(T > {0, 'K'}, 'all'), 'T must be greater than 0 K'), 'K');
+        nu = {1, 'mm^2/s'} * (10.^(10.^(a - b * log10(kelvin))) - 0.7);
+    end
+end

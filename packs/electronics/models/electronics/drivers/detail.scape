@@ -1,0 +1,5 @@
+enumeration detail
+    % How closely a driver is modelled
+    averages = 1  % Averages over the pulses, without their events
+    pulses = 2    % Every pulse
+end

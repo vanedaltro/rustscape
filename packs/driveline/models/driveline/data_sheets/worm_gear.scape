@@ -1,0 +1,17 @@
+function [friction, static_friction] = worm_gear(lead_angle, pressure_angle, efficiency, starting_efficiency)
+    % Friction of a worm gear from the efficiencies of its data sheet
+    % Finds friction and static_friction for driveline.gears.worm_gear. efficiency is that of the
+    % teeth while the gear runs, and starting_efficiency that at the moment at which it starts, both with the worm as the driver.
+    % Equations: friction = cos(pressure_angle) * tan(q) with q = atan(tan(lead_angle)/efficiency) - lead_angle, and the same for
+    % static_friction. The gear locks itself at rest if its starting efficiency is below about one half.
+    % The numbers contradict each other if the gear starts more easily than it runs.
+    definitions
+        lead = checked(lead_angle, lead_angle > {0, 'deg'} && lead_angle < {60, 'deg'}, 'lead_angle must be greater than 0 deg and less than 60 deg');
+        tooth = checked(pressure_angle, pressure_angle >= {0, 'deg'} && pressure_angle < {45, 'deg'}, 'pressure_angle must be 0 deg or greater and less than 45 deg');
+        running = checked(efficiency, efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
+        starting = checked(starting_efficiency, starting_efficiency > 0 && starting_efficiency <= running, ...
+            'efficiency and starting_efficiency contradict each other: friction at rest is not smaller than friction while sliding');
+        friction = cos(tooth) * tan(atan(tan(lead) / running) - lead);
+        static_friction = cos(tooth) * tan(atan(tan(lead) / starting) - lead);
+    end
+end

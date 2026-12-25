@@ -1,0 +1,58 @@
+component backlash < driveline.heated
+    % Play between two shafts
+    % Two shafts whose teeth or claws have play: C follows R only after R has gone through it.
+    %
+    % Assumptions: the contact has no mass, and nothing sticks or rubs within the play.
+    % Equations: with angle as that of R relative to C, zero in the middle of the play, the torque is zero as
+    % long as abs(angle) is below play/2. Beyond it, each flank is a spring with a damper.
+    % Energy: stores the energy of the flanks and makes heat in their dampers.
+    % Limits: with much damping a flank can hold back for a moment what leaves it. The library has
+    % foundation.mechanical.rotational.hard_stop for two rigid limits that are not alike.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:left
+        C = foundation.mechanical.rotational.rotational;  % C:right
+    end
+
+    parameters
+        play = {1, 'deg'};             % Angle between both contacts
+        stiffness = {1e4, 'N*m/rad'};  % Stiffness of the flanks
+        damping = {5, 'N*m*s/rad'};    % Damping of the flanks
+        soft = {0.1, 'mrad'};          % Depth over which the flanks begin to press
+    end
+
+    variables
+        angle = {value = {0, 'rad'}, priority = priority.high};  % Angle of R relative to C
+        w = {0, 'rad/s'};                                        % Speed of R relative to C
+        t = {0, 'N*m'};                                          % Torque from R to C
+        squeezed = {0, 'J'};                                     % Energy of the flanks
+    end
+
+    branches
+        t : R.t -> C.t;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        flanks = squeezed;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = heat;
+    end
+
+    equations
+        assert(play >= {0, 'rad'}, 'play must be 0 deg or greater');
+        assert(stiffness > {0, 'N*m/rad'}, 'stiffness must be greater than 0 N*m/rad');
+        assert(damping >= {0, 'N*m*s/rad'}, 'damping must be 0 N*m*s/rad or greater');
+        assert(soft > {0, 'rad'}, 'soft must be greater than 0 rad');
+        w == R.w - C.w;
+        der(angle) == w;
+        let
+            [push, stored, lost] = driveline.contact(angle, w, play, stiffness, damping, soft);
+        in
+            t == push;
+            squeezed == stored;
+            heat == lost;
+        end
+    end
+end

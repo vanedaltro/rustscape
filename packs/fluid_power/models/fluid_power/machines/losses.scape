@@ -1,0 +1,10 @@
+function [leak, rub] = losses(dp, w, mu, displacement, leakage, drag, friction, no_load_torque, dp_small, w_small)
+    % Leak and friction of a displacement machine
+    % The model of W. E. Wilson: the leak is laminar, and the friction consists of a part from the
+    % viscosity, a part from the pressure and a constant one. `leak` is a volume flow in the direction of the falling
+    % pressure and `rub` the torque that friction takes, with the sign of the speed.
+    definitions
+        leak = leakage * displacement * dp / mu;
+        rub = drag * displacement * mu * w + (friction * displacement * sqrt(dp^2 + dp_small^2) + no_load_torque) * tanh(w / w_small);
+    end
+end

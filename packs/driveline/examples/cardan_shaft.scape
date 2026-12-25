@@ -1,0 +1,33 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_angular_velocity;
+
+component cardan_shaft
+    % A shaft between two universal joints
+    % The machine turns with 10 rad/s. The shaft behind the first joint, which is bent by 30 deg, runs between 8.66 rad/s and
+    % 11.55 rad/s. The second joint makes the speed even again, because its fork lies a quarter of a turn ahead.
+    %
+    % After 1 s the fork stands at 10 rad, and the shaft has 10 rad/s * cos(30 deg)/(1 - sin(30 deg)^2 * cos(10)^2).
+    %
+    % Run: 1 s
+    % Expect: shaft.w = 10.51 rad/s
+    % Expect: wheel.w = 10.00 rad/s
+
+    components
+        machine = constant_angular_velocity(w0 = {10, 'rad/s'});
+        first = driveline.couplings.universal_joint(bend = {30, 'deg'}, efficiency = 1);
+        shaft = inertia(inertia = {0.01, 'kg*m^2'}, w.priority = priority.low);
+        second = driveline.couplings.universal_joint(bend = {30, 'deg'}, efficiency = 1, angle.value = {90, 'deg'});
+        wheel = inertia(inertia = {0.1, 'kg*m^2'}, w.priority = priority.low);
+        load = damper(D = {1, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(machine.R, first.S);
+        connect(first.O, shaft.I);
+        connect(shaft.J, second.S);
+        connect(second.O, wheel.I);
+        connect(wheel.J, load.R);
+        connect(machine.C, load.C, frame.W);
+    end
+end

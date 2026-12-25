@@ -1,0 +1,13 @@
+function d = days_since_2000(year, month, day, hour)
+    % Days since noon of 1 January 2000
+    % The time is universal time. The formula holds from March 1900 to February 2100.
+    % Equations: d = 367 Y - floor(7 (Y + floor((M + 9)/12))/4) + floor(275 M/9) + D - 730531.5 + hour/24.
+    definitions
+        y = checked(year, year >= 1901 && year <= 2099 && year == round(year), 'year must be a whole number from 1901 to 2099');
+        m = checked(month, month >= 1 && month <= 12 && month == round(month), 'month must be a whole number from 1 to 12');
+        lengths = [31, (if mod(y, 4) == 0, 29 else 28 end), 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        n = checked(day, day >= 1 && day <= lengths(m) && day == round(day), 'day must be a day of the month');
+        h = checked(hour, hour >= 0 && hour <= 24, 'hour must be between 0 and 24');
+        d = 367 * y - floor(7 * (y + floor((m + 9) / 12)) / 4) + floor(275 * m / 9) + n - 730531.5 + h / 24;
+    end
+end

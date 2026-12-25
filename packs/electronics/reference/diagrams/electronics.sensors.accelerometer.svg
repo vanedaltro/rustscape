@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 456 268" width="456" height="268" role="img">
+<title>electronics.sensors.accelerometer</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="456" height="268" fill="#fff"/>
+<g class="net" data-carrier="foundation.mechanical.translational.translational"><title>mass.V - V</title><path class="wire" stroke="#0a7a5c" d="M69 156H103M55 40H69M69 40V156"/></g>
+<g class="net" data-carrier="signal"><title>chip.y - A</title><path class="wire" stroke="#444444" d="M321 156H335M375 40H401M335 74H375M335 74V156M375 40V74"/></g>
+<g class="net" data-carrier="signal"><title>up - mass.up</title><path class="wire" stroke="#444444" d="M165 40H207M79 176H103M79 84H207M79 84V176M207 40V84"/></g>
+<g class="net" data-carrier="signal"><title>mass.q - chip.u</title><path class="wire" stroke="#444444" d="M193 156H217M217 156H241"/></g>
+<g class="part" data-name="mass"><title>electronics.sensors.proof_mass</title><rect class="block" x="103" y="108" width="90" height="80" rx="4"/><text class="name" x="148" y="126">mass</text><text class="kind" x="148" y="140">proof_mass</text><circle cx="103" cy="156" r="3" fill="#0a7a5c"/><text class="label" x="109" y="159">V</text><circle cx="103" cy="176" r="3" fill="#444444"/><text class="label" x="109" y="179">up</text><circle cx="193" cy="156" r="3" fill="#444444"/><text class="label end" x="187" y="159">q</text></g>
+<g class="part" data-name="chip"><title>electronics.sensors.readout</title><rect class="block" x="241" y="108" width="80" height="60" rx="4"/><text class="name" x="281" y="126">chip</text><text class="kind" x="281" y="140">readout</text><circle cx="241" cy="156" r="3" fill="#444444"/><text class="label" x="247" y="159">u</text><circle cx="321" cy="156" r="3" fill="#444444"/><text class="label end" x="315" y="159">y</text></g>
+<g class="port" data-name="V"><rect class="block" x="28" y="28" width="27" height="24" rx="12"/><text class="name" x="41" y="44">V</text><circle cx="55" cy="40" r="3" fill="#0a7a5c"/></g>
+<g class="port" data-name="A"><rect class="block" x="401" y="28" width="27" height="24" rx="12"/><text class="name" x="414" y="44">A</text><circle cx="401" cy="40" r="3" fill="#444444"/></g>
+<g class="port" data-name="up"><rect class="block" x="131" y="28" width="34" height="24" rx="12"/><text class="name" x="148" y="44">up</text><circle cx="165" cy="40" r="3" fill="#444444"/></g>
+<path class="wire" stroke="#0a7a5c" d="M14 234H34"/><text class="label" x="40" y="238">foundation.mechanical.translational.translational</text>
+<path class="wire" stroke="#444444" d="M14 250H34"/><text class="label" x="40" y="254">signal</text>
+</svg>

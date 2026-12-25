@@ -1,0 +1,43 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_angular_velocity;
+
+component synchronised_shift
+    % A cone clutch that lets a dog clutch close
+    % A shaft that turns with 100 rad/s shall drive a gear that stands. The cone clutch speeds it up
+    % with 27.8 N*m for 0.356 s, until 2 rad/s are missing. Then the teeth of the dog clutch find a gap and enter.
+    %
+    % Run: 3 s
+    % Expect: before = 98.0 rad/s
+    % Expect: gear.w = 100.0 rad/s
+    % Expect: dogs.teeth = 1
+
+    components
+        force = foundation.signal.sources.step(after = {0, 'N'}, before = {200, 'N'}, t_step = {0.3555, 's'});
+        lever = foundation.signal.sources.step(after = 1, before = 0, t_step = {0.3555, 's'});
+        shaft = constant_angular_velocity(w0 = {100, 'rad/s'});
+        cones = driveline.clutches.cone_clutch;
+        dogs = driveline.clutches.dog_clutch;
+        gear = inertia(inertia = {0.1, 'kg*m^2'});
+        bearings = damper(D = {5e-3, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    variables(Event = true)
+        before = {0, 'rad/s'};  % Speed of the gear when the cones open
+    end
+
+    events
+        when edge(time > {0.3555, 's'})
+            before = gear.w;
+        end
+    end
+
+    connections
+        connect(force.y, cones.F);
+        connect(lever.y, dogs.u);
+        connect(shaft.R, cones.R, dogs.R);
+        connect(cones.C, dogs.C, gear.I);
+        connect(gear.J, bearings.R);
+        connect(shaft.C, bearings.C, frame.W);
+    end
+end

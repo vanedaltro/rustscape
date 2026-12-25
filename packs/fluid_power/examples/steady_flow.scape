@@ -1,0 +1,29 @@
+component steady_flow
+    % The same flow at any pressure
+    % A flow control valve and a plain throttle lie side by side. The pressure in front of them rises from 50 bar to 200 bar.
+    %
+    % The valve keeps between 8 bar and 9 bar at its edge of 15 mm^2, whatever the pressure is: 0.64 * 15 mm^2 *
+    % sqrt(2 * 9 bar/875 kg/m^3) = 26 l/min or 0.38 kg/s. The throttle of 6 mm^2 passes 0.64 * 6 mm^2 *
+    % sqrt(2 * 200 bar * 877 kg/m^3) = 0.72 kg/s in the end, twice as much as at the start.
+    %
+    % Run: 1 s
+    % Expect: valve.edge.mdot = 0.38 kg/s
+    % Expect: plain.mdot = 0.72 kg/s
+
+    components
+        oil = fluid_power.liquids.oil;                                                       % at(1, 1)
+        tank = foundation.isothermal_liquid.elements.reservoir;                              % at(3, 2)
+        rise = foundation.signal.sources.ramp(slope = {150, 'bar/s'}, start = {50, 'bar'});  % at(1, 2)
+        pump = foundation.isothermal_liquid.sources.pressure;                                % at(2, 2)
+        open = foundation.signal.sources.constant;                                           % at(1, 3)
+        valve = fluid_power.valves.flow_control_valve;                                       % at(2, 3)
+        plain = fluid_power.valves.throttle(area = {6, 'mm^2'});                             % at(3, 3)
+    end
+
+    connections
+        connect(rise.y, pump.S);
+        connect(open.y, valve.s, plain.s);
+        connect(oil.A, tank.A, pump.A, valve.B, plain.B);
+        connect(pump.B, valve.A, plain.A);
+    end
+end

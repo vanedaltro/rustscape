@@ -1,0 +1,17 @@
+function [teeth, K] = stepper_motor(step_angle, t_hold, I_rated, V_rated, R)
+    % Stepper motor from the numbers of its data sheet
+    % Finds the number of teeth of the rotor and the constant of the torque for
+    % electronics.motors.stepper. The holding torque t_hold holds for the current I_rated in both
+    % windings at once, as usual, and V_rated is the voltage that gives I_rated in one of them.
+    % Equations: teeth = 90 deg/step_angle and K = t_hold/(sqrt(2) I_rated). The voltage must be
+    % R I_rated within 10 %.
+    definitions
+        positive = step_angle > 0 && t_hold > 0 * t_hold && I_rated > 0 * I_rated && V_rated > 0 * V_rated && R > 0 * R;
+        angle = checked(step_angle, positive, 'step_angle, t_hold, I_rated, V_rated and R must be greater than 0');
+        count = pi / 2 / angle;
+        teeth = checked(round(count), abs(count - round(count)) < 0.001 * count, 'step_angle must divide 90 deg');
+        share = R * I_rated / V_rated;
+        current = checked(I_rated, share > 0.9 && share < 1.1, 'V_rated, I_rated and R contradict each other: V_rated must be R*I_rated within 10 %');
+        K = t_hold / (sqrt(2) * current);
+    end
+end

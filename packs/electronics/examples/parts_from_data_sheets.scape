@@ -1,0 +1,48 @@
+component parts_from_data_sheets
+    % Parts from the numbers of their data sheets
+    % The functions in electronics.data_sheets turn the numbers that manufacturers give into parameters. Numbers
+    % that contradict each other are refused.
+    %
+    % The motor turns with its speed without load, 3000 rpm at 12 V. The relay has pulled its armature, and the
+    % thermistor has 3.6 kOhm at 50 degC.
+    %
+    % Run: 150 s
+    % Expect: motor.w = 314 rad/s
+    % Expect: relay.pulled = 1
+    % Expect: bead.R = 3600 Ohm
+
+    parameters(Access = protected)
+        [R_a, K, D] = electronics.data_sheets.brushed_motor({12, 'V'}, {3000, 'rpm'}, {0.2, 'A'}, {0.1, 'N*m'});
+        [I_pull, I_drop, t_close, t_open] = electronics.data_sheets.relay_coil({5, 'V'}, {70, 'Ohm'}, {0.1, 'H'}, {3.75, 'V'}, {0.5, 'V'}, {7, 'ms'}, {4, 'ms'});
+        I_min = electronics.data_sheets.fuse_current({15, 'A^2*s'}, {10, 'A'}, {0.5, 's'});
+        alpha = electronics.data_sheets.varistor_exponent({18, 'V'}, {1, 'mA'}, {36, 'V'}, {10, 'A'});
+        B = electronics.data_sheets.thermistor_constant({298.15, 'K'}, {10, 'kOhm'}, {323.15, 'K'}, {3.6, 'kOhm'});
+    end
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+        five = foundation.electrical.sources.dc_voltage(v0 = {5, 'V'});
+        relay = electronics.protection.relay(I_pull = I_pull, I_drop = I_drop, t_close = t_close, t_open = t_open);
+        fuse = electronics.protection.fuse(I2t = {15, 'A^2*s'}, I_min = I_min, R = {1, 'mOhm'});
+        varistor = electronics.protection.varistor(V_1 = {18, 'V'}, alpha = alpha);
+        motor = electrical.machines.dc_permanent_magnet(R_a = R_a, L_a = {1, 'mH'}, K = K, D = D, J = {1e-5, 'kg*m^2'});
+        bead = electronics.sensors.thermistor(B = B);
+        warm = foundation.thermal.sources.constant_temperature(T0 = {323.15, 'K'});
+        series = foundation.electrical.elements.resistor(R = {1, 'MOhm'});
+        zero = foundation.thermal.elements.reference;
+        frame = foundation.mechanical.rotational.reference;
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(five.p, relay.p, series.p);
+        connect(series.n, bead.p);
+        connect(warm.B, bead.H);
+        connect(warm.A, zero.H);
+        connect(supply.p, fuse.p);
+        connect(fuse.n, relay.c);
+        connect(relay.no, motor.p, varistor.p);
+        connect(motor.C, frame.W);
+        connect(supply.n, five.n, relay.n, motor.n, varistor.n, bead.n, ground.V);
+    end
+end

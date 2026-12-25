@@ -1,0 +1,17 @@
+function [C_p_max, lambda_opt] = wind_turbine(P_rated, wind_rated, diameter, w_rated, efficiency, rho)
+    % Wind rotor from the numbers of a data sheet
+    % Finds the largest power coefficient and the best ratio of speeds for energy.wind.turbine from the electric power P_rated, the
+    % speed of the wind at which it is reached, the diameter and the speed of the rotor there. efficiency is that of gear and
+    % generator, and rho the density of the air, usually {1.225, 'kg/m^3'}.
+    % Equations: C_p_max = P_rated/(efficiency rho/2 pi/4 diameter^2 wind_rated^3) and
+    % lambda_opt = w_rated diameter/(2 wind_rated), which take for granted that the turbine reaches its rated power at its best point.
+    % The numbers contradict each other if C_p_max is above the limit of Betz, 16/27.
+    definitions
+        positive = P_rated > 0 * P_rated && wind_rated > 0 * wind_rated && diameter > 0 * diameter && w_rated > 0 * w_rated && rho > 0 * rho;
+        power = checked(P_rated, positive, 'P_rated, wind_rated, diameter, w_rated and rho must be greater than 0');
+        good = checked(efficiency, efficiency > 0 && efficiency <= 1, 'efficiency must be above 0 and at most 1');
+        share = value(power / (good * rho / 2 * pi / 4 * diameter^2 * wind_rated^3), '1');
+        C_p_max = checked(share, share < 16 / 27, 'P_rated, wind_rated, diameter and efficiency contradict each other: no rotor takes more than 16/27 of the power of the wind');
+        lambda_opt = value(w_rated * diameter / (2 * wind_rated), '1');
+    end
+end

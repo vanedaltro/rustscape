@@ -1,0 +1,94 @@
+component cylinder
+    % Pneumatic cylinder with friction and cushions
+    % Pressure at A pushes the rod R out against the case C, and pressure at B pulls it in. Before each end a
+    % cushion throttles the gas that leaves, so that the piston arrives gently. H is the wall.
+    %
+    % Assumptions: the piston and the rod have no mass; connect a mass to R. It is tight. The friction does not
+    % depend on the pressure, and its heat does not reach the gas. The gas in each chamber has one temperature.
+    % Equations: two chambers of foundation.gas.elements.translational_mechanical_converter and a smooth stop at both
+    % ends. The friction is that of foundation.mechanical.translational.friction, a smooth function of the speed or, with
+    % model = foundation.enum.friction_model.modechart, one that holds the rod at rest. Heat passes to H through the
+    % resistance R_wall for each chamber. Each port has the sonic conductance C_port. Within cushion_length of the end, it
+    % falls for the gas that leaves to cushion_share by the polynomial 3 x^2 - 2 x^3. A check valve lets gas
+    % in freely.
+    % Energy: stores that of the gas, and gives p times the rate of the volume to the piston and the surroundings.
+    % Friction and stops make heat.
+    % Limits: without a connection at H, heat only passes from one chamber to the other.
+    % The default values are typical of a cylinder with a bore of 40 mm.
+
+    nodes
+        A = foundation.gas.gas;                                 % A:left
+        B = foundation.gas.gas;                                 % B:left
+        R = foundation.mechanical.translational.translational;  % R:right
+        C = foundation.mechanical.translational.translational;  % C:right
+        H = foundation.thermal.thermal;                         % H:bottom
+    end
+
+    outputs
+        x = {0, 'm'};  % Position of the rod, x:top
+    end
+
+    parameters
+        bore = {40, 'mm'};                              % Diameter of the piston
+        rod = {16, 'mm'};                               % Diameter of the rod
+        stroke = {0.1, 'm'};                            % Distance between the ends
+        dead_volume = {15, 'ml'};                       % Volume left on each side at its end, with its pipe
+        F_static = {40, 'N'};                           % Friction at rest
+        F_sliding = {25, 'N'};                          % Friction of a slow piston
+        v_static = {5, 'mm/s'};                         % Speed at which the friction is largest (smooth)
+        viscous = {60, 'N*s/m'};                        % Friction that grows with the speed
+        model = foundation.enum.friction_model.smooth;  % Behaviour of the friction at rest
+        C_port = {2.5, 'l/(s*bar)'};                    % Sonic conductance of each port
+        b_port = 0.4;                                   % Critical pressure ratio of the ports and cushions
+        cushion_length = {15, 'mm'};                    % Way before each end on which the cushion works
+        cushion_share = 0.02;                           % Share of the port that is left at the end; 1 is no cushion
+        R_wall = {2, 'K/W'};                            % Thermal resistance from the gas of each chamber to H
+        p_environment = {101325, 'Pa'};                 % Pressure around the rod
+        stiffness = {1e7, 'N/m'};                       % Stiffness of the ends
+        damping = {1e4, 'N*s/m'};                       % Damping of the ends
+        p_A_start = {101325, 'Pa'};                     % Pressure on the side of A at the start
+        p_B_start = {101325, 'Pa'};                     % Pressure on the side of B at the start
+        T_start = {293.15, 'K'};                        % Temperature of the gas at the start
+        x_start = {0, 'm'};                             % Position at the start, 0 with the rod in
+    end
+
+    parameters(ExternalAccess = observe)
+        area_A = pi * bore^2 / 4;            % Area of the piston on the side of A
+        area_B = pi * (bore^2 - rod^2) / 4;  % Area on the side of B
+    end
+
+    components(ExternalAccess = observe)
+        body = foundation.gas.elements.double_acting_cylinder(area_A = area_A, area_B = area_B, ...
+            stroke = stroke, dead_volume = dead_volume, p_environment = p_environment, stiffness = stiffness, damping = damping, ...
+            p_A_start = p_A_start, p_B_start = p_B_start, T_start = T_start, x_start = x_start);  % at(2, 2)
+        port_A = fluid_power.pneumatics.cushioned_port(C = C_port, b = b_port, stroke = stroke, length = cushion_length, ...
+            share_closed = cushion_share);  % at(1, 1)
+        port_B = fluid_power.pneumatics.cushioned_port(C = C_port, b = b_port, stroke = stroke, length = cushion_length, ...
+            share_closed = cushion_share, from_end = true);                    % at(1, 3)
+        wall_A = foundation.thermal.elements.resistance(resistance = R_wall);  % at(2, 3)
+        wall_B = foundation.thermal.elements.resistance(resistance = R_wall);  % at(3, 3)
+        rub = foundation.mechanical.translational.friction(brkwy_frc = F_static, Col_frc = F_sliding, brkwy_vel = v_static, ...
+            visc_coef = viscous, model = model);                                      % at(3, 2)
+        way = foundation.mechanical.sensors.translational_motion(x.value = x_start);  % at(3, 1)
+    end
+
+    connections
+        connect(A, port_A.A);
+        connect(B, port_B.A);
+        connect(port_A.B, body.A);
+        connect(port_B.B, body.B);
+        connect(body.HA, wall_A.A);
+        connect(body.HB, wall_B.A);
+        connect(wall_A.B, wall_B.B, H);
+        connect(R, body.R, rub.R, way.R);
+        connect(C, body.C, rub.C, way.C);
+        connect(way.P, port_A.x, port_B.x, x);
+    end
+
+    equations
+        assert(rod > {0, 'm'} && rod < bore, 'rod must be above 0 m and below bore');
+        assert(F_sliding >= {0, 'N'} && F_static >= F_sliding, 'F_sliding must be 0 N or more, and F_static not less');
+        assert(cushion_length > {0, 'm'} && cushion_length < stroke / 2, 'cushion_length must be above 0 m and below half of stroke');
+        assert(cushion_share > 0 && cushion_share <= 1, 'cushion_share must be above 0 and at most 1');
+    end
+end

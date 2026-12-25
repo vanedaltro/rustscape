@@ -1,0 +1,39 @@
+component centrifugal_clutch < driveline.friction_pair( ...
+    hold_ahead = static_friction * pressed, hold_behind = static_friction * pressed, ...
+    slide_ahead = friction * pressed, slide_behind = friction * pressed)
+    % Centrifugal clutch
+    % Connects a motor to its load by itself when it turns fast enough. Shoes on the shaft R move outward
+    % and rub in the drum C.
+    %
+    % Assumptions: springs hold the shoes back up to the speed engage, and the shoes move outward so little that these
+    % keep their force. Each shoe presses evenly and does not tighten itself.
+    % Equations: the shoes press with N = shoes * mass * centre * (w_R^2 - engage^2), which is zero below engage, and
+    % pass on friction * N * drum while they slip. At rest, static_friction takes the place of friction.
+    % Energy: makes heat of torque times slip speed, and none while it is locked.
+    % Limits: R needs an inertia.
+    % driveline.data_sheets.centrifugal_clutch finds the mass of the shoes from the torque at one speed.
+    % The default values are typical of a small petrol engine.
+
+    parameters
+        shoes = 2;               % Number of shoes
+        mass = {0.1, 'kg'};      % Mass of each shoe
+        centre = {30, 'mm'};     % Radius of the centre of mass of a shoe
+        drum = {40, 'mm'};       % Inner radius of the drum
+        engage = {2500, 'rpm'};  % Speed of R at which the shoes touch the drum
+        friction = 0.3;          % Friction coefficient while slipping
+        static_friction = 0.35;  % Friction coefficient at rest
+    end
+
+    intermediates(ExternalAccess = observe)
+        pressed = shoes * mass * centre * drum * max(R.w^2 - engage^2, {0, 'rad^2/s^2'});  % Force of all shoes times the radius of the drum
+    end
+
+    equations
+        assert(shoes >= 1 && floor(shoes) == shoes, 'shoes must be a whole number, 1 or greater');
+        assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
+        assert(centre > {0, 'm'} && centre < drum, 'centre must be greater than 0 m and less than drum');
+        assert(engage >= {0, 'rad/s'}, 'engage must be 0 rpm or greater');
+        assert(friction > 0, 'friction must be greater than 0');
+        assert(static_friction >= friction, 'static_friction must be friction or greater');
+    end
+end

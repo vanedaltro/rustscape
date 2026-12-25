@@ -34,6 +34,8 @@ fn factors_match_published_values() {
         ("kWh", "J", 3.6e6, 12),
         ("cP", "Pa*s", 1e-3, 12),
         ("cSt", "m^2/s", 1e-6, 12),
+        ("lm", "cd", 1.0, 12),
+        ("lx", "lm/m^2", 1.0, 12),
         ("mi", "km", 1.609_344, 12),
     ] {
         let actual = factor(from, to);

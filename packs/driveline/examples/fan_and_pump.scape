@@ -1,0 +1,31 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component fan_and_pump
+    % A fan and a pump at their motors
+    % The fan needs 9.88 N*m at 1450 rpm. With 5 N*m it reaches the root of 5/9.88 of this speed, which is 108.0 rad/s. The pump
+    % turns with 1450 rpm and gives the numbers of its data sheet, 10 l/s and 20 m.
+    %
+    % The water takes 998 kg/m^3 * 9.81 m/s^2 * 10 l/s * 20 m = 1958 W along, and the pump needs 1958 W/0.7.
+    %
+    % Run: 60 s
+    % Expect: rotor.w = 108.0 rad/s
+    % Expect: pump.flow = 10.00 l/s
+    % Expect: pump.t = 18.42 N*m
+
+    components
+        push = constant_torque(t0 = {5, 'N*m'});
+        rotor = inertia(inertia = {0.05, 'kg*m^2'});
+        fan = driveline.loads.fan;
+        motor = constant_angular_velocity(w0 = {1450, 'rpm'});
+        pump = driveline.loads.pump;
+        frame = reference;
+    end
+
+    connections
+        connect(push.R, rotor.I);
+        connect(rotor.J, fan.A);
+        connect(motor.R, pump.A);
+        connect(push.C, motor.C, frame.W);
+    end
+end

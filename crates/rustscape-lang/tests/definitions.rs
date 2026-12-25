@@ -106,6 +106,38 @@ fn several_results_and_intermediate_names() {
 }
 
 #[test]
+fn a_function_can_refuse_its_arguments() {
+    let wire = "function [r, i] = wire(volts, amperes, watts)
+           definitions
+             fits = abs(volts*amperes - watts) < 0.01*watts;
+             r = checked(volts/amperes, fits, 'volts, amperes and watts contradict each other');
+             i = amperes;
+           end
+         end";
+    let main = |watts: &str| {
+        component(&format!(
+            "parameters
+               [R, I] = tools.wire({{12, 'V'}}, {{2, 'A'}}, {{{watts}, 'W'}});
+             end
+             variables
+               y = {{0, 'V'}};
+             end
+             equations
+               y == R*I;
+             end"
+        ))
+    };
+    assert_eq!(y(&[("m.scape", &main("24")), ("tools/wire.scape", wire)], 0.0), 12.0);
+    let files = [("m.scape", &*main("30")), ("tools/wire.scape", wire)];
+    let message = error_of("invalid-value", &files, "m", &[]);
+    assert!(message.contains("volts, amperes and watts contradict each other"), "{message}");
+    assert!(message.contains("m.scape") && message.contains("called here"), "{message}");
+    let old = component("parameters\n x = checked(1, true, 'a');\n end");
+    let message = error_of("scape-only", &[("m.ssc", &old)], "m", &[]);
+    assert!(message.contains("`checked`"), "{message}");
+}
+
+#[test]
 fn definitions_can_be_conditional() {
     let body = "if x > 2
              y = 2;

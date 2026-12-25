@@ -1,0 +1,25 @@
+component house_day
+    % House with solar modules and a battery
+    % A house with 12 modules, a battery and an inverter on the grid of a village, on a clear 21 June at 11 h in universal time.
+    %
+    % At 48 degrees north and 10 degrees east, the program pvlib finds 1003 W/m^2 on the roof and 2381 W at 93 V, of which 2.33 kW are left behind
+    % the converter. The local solar time is 11.67 h, for which the table of the load gives 600 W. The rest charges the battery.
+    %
+    % For the whole day, set the hour to 0 and compute amplitudes instead of waves:
+    % rustscape run --set home.hour=0 --phasor "50 Hz" --stop "24 hr"
+    %
+    % Run: 0.2 s
+    % Expect: home.P_solar = 2.33e3 W
+    % Expect: home.P_load = 600 W
+
+    components
+        home = energy.systems.house(hour = 11);               % at(1, 1)
+        grid = electrical.networks.grid(S_k = {500, 'kVA'});  % at(2, 1)
+        ground = foundation.electrical.elements.reference;    % at(2, 2)
+    end
+
+    connections
+        connect(home.a, grid.p);
+        connect(grid.n, ground.V);
+    end
+end

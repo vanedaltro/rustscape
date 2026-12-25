@@ -1,0 +1,10 @@
+[package]
+name = "energy"
+version = "0.1.0"
+description = "Solar cells, fuel cells, electrolysers, supercapacitors, wind turbines and generator sets, up to the supply of a house"
+license = "MIT"
+
+[dependencies]
+battery = { version = "0.1", path = "../battery" }
+driveline = { version = "0.1", path = "../driveline" }
+electrical = { version = "0.1", path = "../electrical" }

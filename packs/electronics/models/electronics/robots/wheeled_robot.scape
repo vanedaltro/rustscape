@@ -1,0 +1,103 @@
+component wheeled_robot
+    % Small robot that drives to a wall
+    % A robot with two driven wheels on a straight way. It measures the distance to a wall with
+    % ultrasound, slows down and stops in front of it. Two cells supply it through a fuse and a
+    % relay, which closes after t_start; a suppressor limits surges, and a regulator supplies
+    % a lamp and a servo that lifts an arm.
+    %
+    % Assumptions: both wheels turn alike and do not slip, and the robot drives straight ahead.
+    % Rolling needs a constant force. The heat sink of the regulator has one temperature, and
+    % the air around it stays at 25 degC.
+    % Equations: those of its parts. x is the way, and the distance to the wall is wall - x.
+    % Energy: that of its parts. The battery gives what motors, drivers, regulator, servo and
+    % friction turn into heat, the light of the lamp, and the motion of the robot.
+    % Limits: the program does not watch the current of the motors or the charge of the battery.
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse of the bridges
+        wall = {1.5, 'm'};                            % Distance of the wall at the start
+        stop = {0.3, 'm'};                            % Distance at which the robot shall stand
+        radius = {33, 'mm'};                          % Radius of the wheels
+        mass = {0.7, 'kg'};                           % Mass of the robot
+        rolling = {0.15, 'N'};                        % Force that rolling needs
+        v_most = {0.4, 'm/s'};                        % Largest speed
+        t_start = {50, 'ms'};                         % Time at which the relay is turned on
+        arm = {2e-5, 'kg*m^2'};                       % Moment of inertia of the arm at the servo
+        t_arm = {1, 's'};                             % Time at which the arm is lifted
+    end
+
+    components
+        signals = electronics.robots.robot_signals(wall = wall, radius = radius, t_arm = t_arm);                                                           % at(2, 5)
+        cells = electronics.supplies.battery_holder;                                                                                                       % at(1, 1)
+        fuse = electronics.protection.fuse(I2t = {20, 'A^2*s'}, I_min = {6, 'A'}, R = {15, 'mOhm'});                                                       % at(2, 1)
+        master = electronics.protection.relay;                                                                                                             % at(3, 1)
+        key = foundation.electrical.elements.controlled_switch;                                                                                            % at(2, 2)
+        turn_on = foundation.signal.sources.step(after = {1, 'V'}, t_step = t_start);                                                                      % at(1, 2)
+        surge = electronics.protection.transient_suppressor;                                                                                               % at(4, 2)
+        freewheel = foundation.electrical.elements.diode;                                                                                                  % at(3, 2)
+        store = foundation.electrical.elements.capacitor(c = {470, 'uF'}, r = {50, 'mOhm'}, vc = {value = {0, 'V'}, priority = priority.high});            % at(4, 1)
+        regulator = electronics.supplies.voltage_regulator(heat_port = true, V_drop = {0.6, 'V'});                                                         % at(5, 1)
+        buffer = foundation.electrical.elements.capacitor(c = {220, 'uF'}, r = {50, 'mOhm'}, vc = {value = {0, 'V'}, priority = priority.high});           % at(6, 0)
+        series = foundation.electrical.elements.resistor(R = {100, 'Ohm'});                                                                                % at(6, 1)
+        lamp = electronics.lights.led;                                                                                                                     % at(7, 1)
+        left = electronics.robots.drive_unit(model = model, radius = radius);                                                                              % at(5, 3)
+        right = electronics.robots.drive_unit(model = model, radius = radius);                                                                             % at(5, 4)
+        body = foundation.mechanical.translational.mass(mass = mass);                                                                                      % at(6, 3)
+        ground = foundation.mechanical.translational.friction(Col_frc = rolling, brkwy_frc = rolling, visc_coef = {0, 'N*s/m'}, brkwy_vel = {5, 'mm/s'});  % at(7, 4)
+        way = foundation.mechanical.sensors.translational_motion;                                                                                          % at(7, 3)
+        shaking = electronics.sensors.accelerometer(T = {10, 'ms'});                                                                                       % at(6, 4)
+        ears = electronics.sensors.ultrasonic_distance(furthest = {3, 'm'});                                                                               % at(2, 4)
+        calls = foundation.signal.sources.pulse_train(t_width = {1, 'ms'}, t_period = {60, 'ms'}, t_delay = {1, 'ms'});                                    % at(1, 4)
+        program = electronics.robots.approach_control(stop = stop, v_most = v_most, T = {20, 'ms'}, t_start = t_start + {70, 'ms'});                       % at(3, 4)
+        servo = electronics.motors.hobby_servo;                                                                                                            % at(6, 2)
+        load = foundation.mechanical.rotational.inertia(inertia = arm);                                                                                    % at(7, 2)
+        sink = foundation.thermal.elements.mass(mass = {5, 'g'}, sp_heat = {900, 'J/(kg*K)'}, T = {298.15, 'K'});                                          % at(6, 5)
+        fins = foundation.thermal.elements.resistance(resistance = {30, 'K/W'});                                                                           % at(7, 5)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});                                                                         % at(8, 5)
+        warmth = electronics.sensors.thermistor;                                                                                                           % at(5, 5)
+        divider = foundation.electrical.elements.resistor(R = {10, 'kOhm'});                                                                               % at(4, 5)
+    end
+
+    outputs
+        x = {0, 'm'};                 % x:right
+        distance = {0, 'm'};          % d:right
+        acceleration = {0, 'm/s^2'};  % A:right
+    end
+
+    connections
+        % Supply
+        connect(cells.p, fuse.p);
+        connect(fuse.n, master.c, key.p);
+        connect(turn_on.y, key.vT);
+        connect(key.n, master.p, freewheel.n);
+        connect(master.no, store.p, surge.p, regulator.p, left.p, right.p);
+        connect(cells.n, master.n, freewheel.p, store.n, buffer.n, surge.n, regulator.n, left.n, right.n, *);
+        % 5 V
+        connect(regulator.o, buffer.p, series.p, servo.p, divider.p);
+        connect(series.n, lamp.p);
+        connect(lamp.n, servo.n, warmth.n, *);
+        connect(divider.n, warmth.p);
+        connect(regulator.H, sink.M, fins.A, warmth.H);
+        connect(fins.B, air.B);
+        connect(air.A, *);
+        connect(servo.R, load.I);
+        % Drive
+        connect(left.V, right.V, body.M, shaking.V, way.R, ground.R);
+        connect(way.C, ground.C, *);
+        connect(program.u, left.u, right.u);
+        % Signals
+        connect(calls.y, ears.trigger);
+        connect(ears.distance, program.distance, distance);
+        connect(way.P, signals.x, x);
+        connect(signals.d, ears.d);
+        connect(left.speed, signals.w_left);
+        connect(right.speed, signals.w_right);
+        connect(signals.speed, program.speed);
+        connect(signals.pulse, servo.pulse);
+        connect(shaking.A, acceleration);
+    end
+
+    equations
+        assert(wall > stop, 'wall must be greater than stop');
+    end
+end

@@ -1,0 +1,60 @@
+component position
+    % Position of the sun
+    % Tells where the sun stands in the sky for a place and a moment. The run starts at the given date and hour.
+    %
+    % Assumptions: the approximate formulas of the Astronomical Almanac, which J. J. Michalsky describes in Solar Energy 40,
+    % 227 (1988). They are right within 0.01 degrees from 1950 to 2050. The bending of the rays by the air, which lifts
+    % the sun by half a degree at the horizon and by less than 0.1 degrees above 10 degrees, is left out.
+    % Equations: with n days since noon of 1 January 2000, the mean longitude L = 280.460 + 0.9856474 n and the mean anomaly
+    % g = 357.528 + 0.9856003 n, all in degrees, the longitude of the sun is l = L + 1.915 sin(g) + 0.020 sin(2 g), and the
+    % tilt of the axis of the earth e = 23.439 - 0.0000004 n. This gives the direction [cos(l), cos(e) sin(l), sin(e) sin(l)],
+    % which is turned by the sidereal time 6.697375 + 0.0657098242 n + UT in hours, by the longitude and by the latitude.
+    % The distance is 1.00014 - 0.01671 cos(g) - 0.00014 cos(2 g) times its mean, and strength falls with its square.
+    % Energy: exchanges none; it is a signal.
+    % direction has the parts towards east, north and up. azimuth counts from north over east, and jumps from 360 to 0 degrees
+    % where the sun passes north.
+
+    parameters
+        year = 2026;                       % Year
+        month = 6;                         % Month from 1 to 12
+        day = 21;                          % Day of the month
+        hour = 0;                          % Hour in universal time at which the run starts, from 0 to 24
+        latitude = {48, 'deg'};            % Latitude, positive in the north
+        longitude = {10, 'deg'};           % Longitude, positive in the east
+        solar_constant = {1361, 'W/m^2'};  % Light outside the atmosphere at the mean distance
+    end
+
+    parameters(Access = private)
+        start = energy.sun.days_since_2000(year, month, day, hour);
+    end
+
+    outputs
+        direction = [0, 0, 1];    % Direction to the sun, S:right
+        elevation = {0, 'deg'};   % Angle above the horizon, el:right
+        azimuth = {0, 'deg'};     % Angle from north over east, az:right
+        strength = {0, 'W/m^2'};  % Light outside the atmosphere on a plane across the rays, E0:right
+    end
+
+    intermediates(Access = private)
+        n = start + time / {86400, 's'};
+        degree = pi / 180;
+        g = degree * (357.528 + 0.9856003 * n);
+        l = degree * (280.460 + 0.9856474 * n + 1.915 * sin(g) + 0.020 * sin(2 * g));
+        e = degree * (23.439 - 0.0000004 * n);
+        turned = pi / 12 * (6.697375 + 0.0657098242 * n + hour + time / {3600, 's'}) + longitude;
+        across = cos(l) * cos(turned) + cos(e) * sin(l) * sin(turned);  % Towards the meridian in the plane of the equator
+        west = cos(l) * sin(turned) - cos(e) * sin(l) * cos(turned);
+        north = sin(e) * sin(l);  % Along the axis of the earth
+        distance = 1.00014 - 0.01671 * cos(g) - 0.00014 * cos(2 * g);
+    end
+
+    equations
+        assert(abs(latitude) <= pi / 2, 'latitude must be between -90 and 90 degrees');
+        assert(abs(longitude) <= 2 * pi, 'longitude must be between -360 and 360 degrees');
+        assert(solar_constant > {0, 'W/m^2'}, 'solar_constant must be greater than 0 W/m^2');
+        direction == [-west, cos(latitude) * north - sin(latitude) * across, sin(latitude) * north + cos(latitude) * across];
+        elevation == asin(min(max(direction(3), -1), 1));
+        azimuth == (if direction(1) < 0, 2 * pi + atan2(direction(1), direction(2)) else atan2(direction(1), direction(2)) end);
+        strength == solar_constant / distance^2;
+    end
+end

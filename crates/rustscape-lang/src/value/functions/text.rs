@@ -82,6 +82,21 @@ pub(crate) fn one_in(unit: &Unit) -> Value {
     Value::quantity(Array::scalar(1.0), unit)
 }
 
+/// The first argument, unless the condition fails; then the message is the
+/// error. So a function can refuse numbers that contradict each other.
+pub(super) fn checked(_: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
+    let message = call.text(2)?;
+    let holds = truth(&call.arguments[1], 1)?;
+    let holds = holds.single().copied().ok_or_else(|| {
+        call.wrong(1, "a single condition").on(1, format!("is {}", call.arguments[1].describe()))
+    })?;
+    if holds {
+        Ok(call.arguments[0].clone())
+    } else {
+        Err(Problem::new(message).on(1, "does not hold"))
+    }
+}
+
 pub(super) fn double(_: &mut Evaluator<'_>, call: &Call<'_>) -> Computed {
     call.pure(0).map(Value::number)
 }

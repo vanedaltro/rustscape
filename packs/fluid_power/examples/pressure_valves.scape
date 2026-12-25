@@ -1,0 +1,39 @@
+component pressure_valves
+    % Valves that keep pressures
+    % A pump feeds a main line, which a relief valve protects. A reducing valve feeds a second line with less
+    % pressure, and a sequence valve opens a third one only when the main line is ready.
+    %
+    % The second line gives 9 l/min to a throttle of 2 mm^2. Its valve closes at 60 bar and needs 0.2 bar less for this
+    % flow. The other 19 l/min of the pump go through the relief valve, which opens between 200 bar and 220 bar and
+    % needs 0.08 of its 30 mm^2, or 201.6 bar.
+    %
+    % Run: 2 s
+    % Expect: main.p = 203 bar
+    % Expect: small.p = 60.8 bar
+
+    components
+        oil = fluid_power.liquids.oil;                                                               % at(1, 1)
+        tank = fluid_power.storage.tank;                                                             % at(3, 1)
+        motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {1500, 'rpm'});         % at(1, 2)
+        pump = fluid_power.machines.variable_pump(displacement = {20, 'cm^3/rev'});                  % at(2, 2)
+        frame = foundation.mechanical.rotational.reference;                                          % at(1, 3)
+        full = foundation.signal.sources.constant;                                                   % at(2, 1)
+        main = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {0.5, 'l'});   % at(2, 3)
+        relief = fluid_power.valves.relief_valve;                                                    % at(3, 3)
+        reducer = fluid_power.valves.reducing_valve;                                                 % at(2, 4)
+        small = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {0.1, 'l'});  % at(2, 5)
+        user = fluid_power.valves.throttle(area = {2, 'mm^2'});                                      % at(1, 5)
+        order = fluid_power.valves.sequence_valve(p_set = {80, 'bar'});                              % at(3, 4)
+        late = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {0.1, 'l'});   % at(3, 5)
+    end
+
+    connections
+        connect(motor.R, pump.R);
+        connect(motor.C, pump.C, frame.W);
+        connect(full.y, pump.u, user.s);
+        connect(oil.A, tank.A, pump.A, relief.B, reducer.T, order.Y, user.B);
+        connect(pump.B, main.A, relief.A, reducer.P, order.A);
+        connect(reducer.A, small.A, user.A);
+        connect(order.B, late.A);
+    end
+end

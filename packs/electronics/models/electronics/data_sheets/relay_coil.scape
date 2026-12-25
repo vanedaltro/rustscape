@@ -1,0 +1,20 @@
+function [I_pull, I_drop, t_close, t_open] = relay_coil(V_rated, R, L, V_pull, V_drop, t_operate, t_release)
+    % Coil of a relay from the numbers of its data sheet
+    % Finds the currents at which the armature moves, and how long it is on its way, for
+    % electronics.protection.relay. V_pull and V_drop are the voltages at which the relay operates
+    % and releases, and t_operate and t_release the times that this takes at V_rated, without a
+    % diode at the coil.
+    % Equations: I_pull = V_pull/R, I_drop = V_drop/R,
+    % t_close = t_operate - L/R log(1/(1 - V_pull/V_rated)) and t_open = t_release. The logarithm is
+    % the time in which the current rises to I_pull.
+    definitions
+        positive = R > 0 * R && L > 0 * L && V_drop > 0 * V_drop && t_release > 0 * t_release;
+        resistance = checked(R, positive, 'R, L, V_drop and t_release must be greater than 0');
+        pull = checked(V_pull, V_drop < V_pull && V_pull < V_rated, 'V_drop must be less than V_pull, and V_pull less than V_rated');
+        I_pull = pull / resistance;
+        I_drop = V_drop / resistance;
+        rising = L / resistance * log(1 / (1 - pull / V_rated));
+        t_close = checked(t_operate - rising, t_operate > rising, 't_operate, L and R contradict each other: the current alone needs longer to rise to V_pull/R');
+        t_open = t_release;
+    end
+end

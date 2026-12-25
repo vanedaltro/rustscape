@@ -1,0 +1,16 @@
+function c = power_coefficient(ratio, pitch, C_p_max, lambda_opt)
+    % Power coefficient of a wind rotor
+    % The share of the power of the wind that a rotor takes, at the tip speed ratio times lambda_opt and the pitch of the
+    % blades in degrees. It is C_p_max at a ratio of 1 without pitch.
+    % Equations: the curve of J. G. Slootweg et al., IEEE Transactions on Power Systems 18, 144 (2003), for the tip speed ratio l and the
+    % pitch b, c = 0.73 (151 x - 0.58 b - 0.002 b^2.14 - 13.2) exp(-18.4 x) with x = 1/(l - 0.02 b) - 0.003/(b^3 + 1).
+    % Without pitch its largest value is 0.4412 at l = 6.908, and both axes are stretched to C_p_max and lambda_opt.
+    definitions
+        best = 1 / 18.4 + 13.2 / 151;  % x of the largest value
+        l = max(ratio, 0.1) / (best + 0.003);
+        b = max(pitch, 0);  % The control may be a hair below 0
+        x = 1 / max(l - 0.02 * b, 0.05) - 0.003 / (b^3 + 1);
+        y = (151 * x - 0.58 * b - 0.002 * b^2.14 - 13.2) * exp(-18.4 * x);
+        c = C_p_max * y / (151 / 18.4 * exp(-18.4 * best));
+    end
+end

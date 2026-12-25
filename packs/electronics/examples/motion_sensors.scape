@@ -1,0 +1,43 @@
+component motion_sensors
+    % Sensors for motion
+    % A force of 2 N moves 1 kg, a table turns by 90 degrees per second, and a wall stands 0.9 m away. A
+    % magnet passes a Hall switch.
+    %
+    % Without noise and offset, the readings are the true values within the steps of each sensor. The magnet
+    % exceeds 5 mT after 0.1 s and stays.
+    %
+    % Run: 0.3 s
+    % Expect: shaking.A = 2.00 m/s^2
+    % Expect: turning.W = 1.571 rad/s
+    % Expect: ears.distance = 0.900 m
+    % Expect: hall.y = 1
+    % Expect: meter.y = 1.23 V
+
+    components
+        push = foundation.mechanical.sources.constant_force(f0 = {2, 'N'});
+        body = foundation.mechanical.translational.mass(mass = {1, 'kg'});
+        shaking = electronics.sensors.accelerometer(noise = {0, 'm/s^2'});
+        wall = foundation.mechanical.translational.reference;
+        table = foundation.mechanical.sources.constant_angular_velocity(w0 = {90, 'deg/s'});
+        turning = electronics.sensors.gyroscope(noise = {0, 'deg/s'}, offset = {0, 'deg/s'});
+        frame = foundation.mechanical.rotational.reference;
+        way = foundation.signal.sources.constant(c = {0.9, 'm'});
+        calls = foundation.signal.sources.pulse_train(t_width = {1, 'ms'}, t_period = {60, 'ms'}, t_delay = {5, 'ms'});
+        ears = electronics.sensors.ultrasonic_distance;
+        magnet = foundation.signal.sources.ramp(slope = {50, 'mT/s'});
+        hall = electronics.sensors.hall_switch;
+        level = foundation.signal.sources.constant(c = {1.2345, 'V'});
+        meter = electronics.sensors.readout(resolution = {10, 'mV'}, lowest = {0, 'V'}, highest = {5, 'V'});
+    end
+
+    connections
+        connect(push.R, body.M, shaking.V);
+        connect(push.C, wall.V);
+        connect(table.R, turning.R);
+        connect(table.C, turning.C, frame.W);
+        connect(way.y, ears.d);
+        connect(calls.y, ears.trigger);
+        connect(magnet.y, hall.B);
+        connect(level.y, meter.u);
+    end
+end

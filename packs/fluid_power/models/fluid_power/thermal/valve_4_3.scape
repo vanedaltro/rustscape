@@ -1,0 +1,71 @@
+component valve_4_3
+    % Directional valve with four ports and three positions, for thermal liquids
+    % With s = 1 the pump at P feeds A, and B returns to the tank at T; with s = -1 it is the other way
+    % round. In the middle, `middle` says what is joined. Positions between them throttle, as in a
+    % proportional valve.
+    %
+    % Assumptions: the ways through the valve act like sharp openings, whose area grows in proportion to the way of
+    % the spool. The forces of the flow on the spool are left out. The valve holds no liquid.
+    % Equations: each way opens from the share overlap of the stroke on. The ways of the middle position
+    % close in proportion until the edges begin to open. The flow through a way follows from its
+    % share, the area and the pressure difference as foundation.fluid.liquid_orifice says. area comes from a point
+    % of a data sheet with fluid_power.data_sheets.area_from_flow.
+    % Energy: passes on all of it, so the liquid becomes warmer as it loses pressure.
+    % Limits: put a chamber or a pipe at each port that can be shut off, because liquid there has no
+    % pressure of its own.
+    % The default values are typical of a valve of size 6.
+
+    nodes
+        P = foundation.thermal_liquid.thermal_liquid;  % P:left
+        A = foundation.thermal_liquid.thermal_liquid;  % A:right
+        B = foundation.thermal_liquid.thermal_liquid;  % B:right
+        T = foundation.thermal_liquid.thermal_liquid;  % T:left
+    end
+
+    inputs
+        s = 0;  % Position of the spool, s:top
+    end
+
+    parameters
+        area = {30, 'mm^2'};                        % Area of each way when fully open
+        leak = 1e-4;                                % Share of the area that leaks when closed
+        port_area = {1e-3, 'm^2'};                  % Area of the flow at the ports
+        Cd = 0.64;                                  % Discharge coefficient
+        Re_critical = 150;                          % Reynolds number at which the flow turns laminar
+        middle = fluid_power.valves.centre.closed;  % What the middle position joins
+        overlap = 0.1;                              % Share of the stroke before an edge opens; negative if it is open in the middle
+    end
+
+    components(ExternalAccess = observe)
+        edges = fluid_power.valves.spool_edges(overlap = overlap, middle = middle);
+        pa = fluid_power.thermal.path(area = area, leak = leak, port_area = port_area, Cd = Cd, ...
+            Re_critical = Re_critical);
+        pb = fluid_power.thermal.path(area = area, leak = leak, port_area = port_area, Cd = Cd, ...
+            Re_critical = Re_critical);
+        at = fluid_power.thermal.path(area = area, leak = leak, port_area = port_area, Cd = Cd, ...
+            Re_critical = Re_critical);
+        bt = fluid_power.thermal.path(area = area, leak = leak, port_area = port_area, Cd = Cd, ...
+            Re_critical = Re_critical);
+        pt = fluid_power.thermal.path(area = area, leak = leak, port_area = port_area, Cd = Cd, ...
+            Re_critical = Re_critical);
+    end
+
+    connections
+        connect(s, edges.s);
+        connect(P, pa.A);
+        connect(pa.B, A);
+        connect(edges.pa, pa.s);
+        connect(P, pb.A);
+        connect(pb.B, B);
+        connect(edges.pb, pb.s);
+        connect(A, at.A);
+        connect(at.B, T);
+        connect(edges.at, at.s);
+        connect(B, bt.A);
+        connect(bt.B, T);
+        connect(edges.bt, bt.s);
+        connect(P, pt.A);
+        connect(pt.B, T);
+        connect(edges.pt, pt.s);
+    end
+end

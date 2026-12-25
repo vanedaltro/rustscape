@@ -1,0 +1,29 @@
+component voltage_control < energy.generators.limited_control(K_p = 8, K_i = {12, '1/s'}, upper = 6, start = 1, T_out = {20, 'ms'})
+    % Voltage control of a generator
+    % Raises the voltage of the field winding when that of the generator falls.
+    %
+    % Assumptions: the source of the field follows its command with the time constant T_out.
+    % Equations: with e = 1 - V/V_set, wanted = K_p e + s, limited to lower and upper, ds/dt = K_i (e + (limited - wanted)/K_p),
+    % T_out dx/dt = limited - x, and v_field = V_field x.
+    % Energy: exchanges none; it is a signal for a source.
+    % The default values suit a small synchronous generator.
+
+    parameters
+        V_set = {400, 'V'};   % Voltage between phases that it holds, effective value
+        V_field = {40, 'V'};  % Voltage of the field that gives V_set without load
+    end
+
+    inputs
+        V = {400, 'V'};  % Voltage between phases, V:left
+    end
+
+    outputs
+        v_field = {0, 'V'};  % vf:right
+    end
+
+    equations
+        assert(V_set > {0, 'V'} && V_field > {0, 'V'}, 'V_set and V_field must be greater than 0 V');
+        e == 1 - V / V_set;
+        v_field == V_field * result;
+    end
+end

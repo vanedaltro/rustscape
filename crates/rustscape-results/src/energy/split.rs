@@ -334,7 +334,8 @@ impl Reversal {
         if check {
             let (whole, size) = half_difference(1.0)?;
             let (half, _) = half_difference(0.5)?;
-            if (half - whole / 2.0).abs() > EXACT * size {
+            // Powers below the smallest normal number are too coarse to compare.
+            if (half - whole / 2.0).abs() > EXACT * size + f64::MIN_POSITIVE {
                 return None;
             }
         }

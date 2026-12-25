@@ -79,3 +79,75 @@ equations
     stress == twist(segments + 1).t * outer / (2 * section);
 end
 ```
+
+## `flywheel`
+
+Flywheel
+A disk that stores energy while it turns, with its inertia and its stress from its size.
+
+**Assumptions:** the disk has the same width everywhere, is balanced, and its material is elastic and the same in all directions.
+
+**Equations:** inertia = pi/2 \* density \* width \* (outer^4 - inner^4). The largest stress is that along
+the rim of the bore, density \* w^2/4 \* ((3 + poisson) \* outer^2 + (1 - poisson) \* inner^2), or
+(3 + poisson)/8 \* density \* w^2 \* outer^2 in the middle of a disk without a bore.
+Energy: stores inertia \* w^2/2.
+Limits: the run stops when the stress reaches strength, because a real flywheel would burst. Drag of the air and bearings are separate parts.
+The default values are those of a steel disk with 60 kg.
+
+| Node | Domain | Meaning |
+| --- | --- | --- |
+| `I` | `foundation.mechanical.rotational.rotational` | I |
+| `J` | `foundation.mechanical.rotational.rotational` | J |
+
+| Output | Unit | Meaning |
+| --- | --- | --- |
+| `energy` | `kJ` | Stored energy, E |
+| `stress` | `MPa` | Largest stress, stress |
+
+| Parameter | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `inertia` | `pi / 2 * density * width * (outer^4 - inner^4)` | `kg*m^2` | Moment of inertia |
+| `outer` | `0.2` | `m` | Outer radius |
+| `inner` | `0.03` | `m` | Radius of the bore; 0 m for a disk without one |
+| `width` | `62` | `mm` | Width |
+| `density` | `7850` | `kg/m^3` | Density |
+| `poisson` | `0.3` |  | Poisson's ratio of the material |
+| `strength` | `400` | `MPa` | Stress at which it would burst |
+
+| Variable | Start | Unit | Meaning |
+| --- | --- | --- | --- |
+| `w` | `0` | `rad/s` | Angular velocity |
+| `t` | `0` | `N*m` | Torque on the body |
+
+Equations from `foundation.mechanical.rotational.inertia`:
+
+```scape
+branches
+  t : I.t -> *;
+end
+
+connections
+  connect(I, J);
+end
+
+equations
+  assert(inertia > {0, 'kg*m^2'}, 'inertia must be greater than 0 kg*m^2');
+  w == I.w;
+  t == inertia*der(w);
+end
+```
+
+Equations:
+
+```scape
+equations
+    assert(inner >= {0, 'm'} && outer > inner, 'inner must be 0 m or greater, and outer must be greater');
+    assert(width > {0, 'm'}, 'width must be greater than 0 m');
+    assert(density > {0, 'kg/m^3'}, 'density must be greater than 0 kg/m^3');
+    assert(poisson >= 0 && poisson <= 0.5, 'poisson must be between 0 and 0.5');
+    assert(strength > {0, 'Pa'}, 'strength must be greater than 0 MPa');
+    energy == inertia * w^2 / 2;
+    stress == density * w^2 * shape;
+    assert(stress < strength, 'the flywheel turns so fast that it would burst');
+end
+```

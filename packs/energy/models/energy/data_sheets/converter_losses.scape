@@ -1,0 +1,25 @@
+function [k_0, k_1, k_2] = converter_losses(shares, efficiencies)
+    % Losses of a converter from three points of its efficiency
+    % Finds the coefficients of loss for energy.converters.solar_converter and inverter from the
+    % efficiencies at three outputs, given as shares of the nominal power, as in [0.1, 0.5, 1] and [0.92, 0.965, 0.96].
+    % Equations: x (1/efficiency - 1) = k_0 + k_1 x + k_2 x^2 for each share x, three linear equations.
+    % The numbers contradict each other if this needs a coefficient below 0.
+    definitions
+        three = numel(shares) == 3 && numel(efficiencies) == 3;
+        given = checked(shares, three, 'shares and efficiencies must have three numbers each');
+        x = checked(given, given(1) > 0 && given(2) > given(1) && given(3) > given(2), 'shares must rise and be greater than 0');
+        good = efficiencies(1) > 0 && efficiencies(2) > 0 && efficiencies(3) > 0 && max(efficiencies) < 1;
+        share = checked(efficiencies, good, 'efficiencies must be above 0 and below 1');
+        y = x .* (1 ./ share - 1);
+        first = (y(2) - y(1)) / (x(2) - x(1));
+        second = (y(3) - y(2)) / (x(3) - x(2));
+        square = (second - first) / (x(3) - x(1));
+        straight = first - square * (x(1) + x(2));
+        rest = y(1) - straight * x(1) - square * x(1)^2;
+        % Rounding may leave a part that is absent a hair below 0.
+        fits = min(min(rest, straight), square) >= -1e-9;
+        k_0 = checked(max(rest, 0), fits, 'shares and efficiencies contradict each other: a loss that is constant, in proportion to the power or to its square cannot be below 0');
+        k_1 = max(straight, 0);
+        k_2 = max(square, 0);
+    end
+end

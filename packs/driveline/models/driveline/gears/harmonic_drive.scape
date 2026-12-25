@@ -1,0 +1,79 @@
+component harmonic_drive < driveline.heated
+    % Harmonic drive
+    % A gear with a flexible ring, which has a high ratio, no play and a little elasticity. S is its
+    % wave generator and O the flexible ring; the outer ring is fixed.
+    %
+    % Assumptions: the drive has no inertia; put that of the wave generator at S. Its spring has no
+    % hysteresis. The teeth lose the same share at all loads.
+    % Equations: without load, O turns by -angle/ratio + error * sin(2 * angle), where angle is that of S. The first term is
+    % the ratio, and the second the error of the teeth, which comes twice for each turn of the wave generator.
+    % The spring between this and O has the torque T = stiffness * twist + stiffening * twist^3 + damping * der(twist). S needs the torque
+    % that passes this power on, that of the losses in the teeth, and no_load * tanh(w/slow) + drag * w.
+    % Torques are positive if they act on the drive.
+    % Energy: stores stiffness * twist^2/2 + stiffening * twist^4/4, and makes heat of all losses.
+    % Limits: below about slow the losses of the teeth fade out, so the drive does not lock itself.
+    % driveline.data_sheets.harmonic_drive finds stiffness and stiffening from two points of a data sheet.
+    % The default values are typical of a drive with a ring of 50 mm for 40 N*m.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;  % S:left
+        O = foundation.mechanical.rotational.rotational;  % O:right
+    end
+
+    parameters
+        ratio = 100;                      % Turns of S for one turn of O, which turns the other way
+        stiffness = {1.6e4, 'N*m/rad'};   % Stiffness without load
+        stiffening = {9e8, 'N*m/rad^3'};  % Growth of the stiffness with the twist
+        damping = {10, 'N*m*s/rad'};      % Damping of the twist
+        error = {0.15, 'mrad'};           % Amplitude of the error of the angle at O
+        efficiency = 0.8;                 % Share of the power that the teeth pass on
+        no_load = {0.02, 'N*m'};          % Torque at S that turns the drive without load
+        drag = {2e-5, 'N*m*s/rad'};       % Its growth with the speed
+        slow = {1, 'rad/s'};              % Speed of S below which the losses fade out
+    end
+
+    variables
+        angle = {value = {0, 'rad'}, priority = priority.high};  % Angle of S
+        twist = {value = {0, 'rad'}, priority = priority.high};  % Twist of the spring, seen at O
+        w = {0, 'rad/s'};                                        % Speed of S
+        t_S = {0, 'N*m'};                                        % Torque at the wave generator
+        t_O = {0, 'N*m'};                                        % Torque at the flexible ring
+    end
+
+    branches
+        t_S : S.t -> *;
+        t_O : O.t -> *;
+    end
+
+    intermediates(Access = private)
+        moved = -1 / ratio + 2 * error * cos(2 * angle);  % Turns of O for one turn of S at this angle
+        passed = -t_O * moved;
+        rubbing = driveline.gears.mesh_loss(-passed, w, efficiency, slow) + no_load * tanh(w / slow) + drag * w;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        twisted = stiffness * twist^2 / 2 + stiffening * twist^4 / 4;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = rubbing * w + damping * der(twist)^2;
+    end
+
+    equations
+        assert(ratio >= 10, 'ratio must be 10 or greater');
+        assert(stiffness > {0, 'N*m/rad'}, 'stiffness must be greater than 0 N*m/rad');
+        assert(stiffening >= {0, 'N*m/rad^3'}, 'stiffening must be 0 N*m/rad^3 or greater');
+        assert(damping >= {0, 'N*m*s/rad'}, 'damping must be 0 N*m*s/rad or greater');
+        assert(error >= {0, 'rad'} && 2 * error * ratio < {1, 'rad'}, 'error must be 0 rad or greater and less than 1/(2*ratio), or O would turn back');
+        assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
+        assert(no_load >= {0, 'N*m'}, 'no_load must be 0 N*m or greater');
+        assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or greater');
+        assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
+        w == S.w;
+        der(angle) == w;
+        der(twist) == moved * w - O.w;
+        t_O == -(stiffness * twist + stiffening * twist^3 + damping * der(twist));
+        t_S == passed + rubbing;
+        heat == warmth;
+    end
+end

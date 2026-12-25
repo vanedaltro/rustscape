@@ -1,0 +1,26 @@
+component light_from_batteries
+    % Light-emitting diode at a regulator
+    % Two cells supply a regulator for 5 V, and a resistor sets the current of the diode.
+    %
+    % The resistor takes 5 V - 3.1 V at 20 mA, of which the regulator already loses 0.2 mV. So the diode has
+    % the values of its data sheet.
+    %
+    % Run: 10 s
+    % Expect: lamp.i = 0.0200 A
+    % Expect: lamp.intensity = 8.00 cd
+
+    components
+        cells = electronics.supplies.battery_holder;
+        regulator = electronics.supplies.voltage_regulator;
+        series = foundation.electrical.elements.resistor(R = {94.99, 'Ohm'});
+        lamp = electronics.lights.led;
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(cells.p, regulator.p);
+        connect(regulator.o, series.p);
+        connect(series.n, lamp.p);
+        connect(cells.n, regulator.n, lamp.n, ground.V);
+    end
+end

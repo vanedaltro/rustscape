@@ -1,0 +1,34 @@
+component parts_from_data_sheets
+    % Parts from the numbers of data sheets
+    % A module with 60 cells of two diodes gives 31.0 V and 8.40 A at its point of most power. A converter holds this voltage and charges a row of
+    % 20 supercapacitors. It has an efficiency of 96 % at its nominal power, which is just reached here: 260.4 W * 0.96 = 250 W.
+    %
+    % Run: 5 s
+    % Expect: panel.power = 260 W
+    % Expect: stage.P_out = 250 W
+
+    parameters(Access = protected)
+        [I_ph, I_01, I_02, R_s] = energy.data_sheets.solar_module_two_diodes({38, 'V'}, {9, 'A'}, {31, 'V'}, {8.4, 'A'}, {400, 'Ohm'}, 60);
+        [k_0, k_1, k_2] = energy.data_sheets.converter_losses([0.1, 0.5, 1], [0.92, 0.965, 0.96]);
+        [C_0, C_v, R_1, C_2, R_2, R_leak] = energy.data_sheets.supercapacitor({2.7, 'V'}, {350, 'F'}, {1.276, 'kJ'}, {3.2, 'mOhm'}, ...
+            {0.5, 'mA'}, 0.2, 0.1, {240, 's'});
+    end
+
+    components
+        light = foundation.signal.sources.constant(c = {1000, 'W/m^2'});                                                              % at(1, 1)
+        panel = energy.solar.cell(series = 60, I_ph = I_ph, I_01 = I_01, n_1 = 1, I_02 = I_02, R_s = R_s, R_sh = {400 / 60, 'Ohm'});  % at(2, 1)
+        wanted = foundation.signal.sources.constant(c = {31, 'V'});                                                                   % at(2, 0)
+        stage = energy.converters.voltage_stage(P_n = {250, 'W'}, k_0 = k_0, k_1 = k_1, k_2 = k_2);                                   % at(3, 1)
+        store = energy.storage.supercapacitor(series = 20, C_0 = C_0, C_v = C_v, R_1 = R_1, C_2 = C_2, R_2 = R_2, R_leak = R_leak, ...
+            v_1.value = {2, 'V'}, v_2.value = {2, 'V'});    % at(4, 1)
+        ground = foundation.electrical.elements.reference;  % at(3, 2)
+    end
+
+    connections
+        connect(light.y, panel.E);
+        connect(wanted.y, stage.v_ref);
+        connect(panel.p, stage.p);
+        connect(stage.o, store.p);
+        connect(panel.n, stage.n, store.n, ground.V);
+    end
+end

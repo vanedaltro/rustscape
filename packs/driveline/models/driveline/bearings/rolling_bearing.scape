@@ -1,0 +1,62 @@
+component rolling_bearing < driveline.friction_pair( ...
+    hold_ahead = start_share * (thick + rolling), hold_behind = start_share * (thick + rolling), ...
+    slide_ahead = churning + rolling, slide_behind = churning + rolling)
+    % Friction of a rolling bearing
+    % The torque that a ball or roller bearing between the shaft R and the case C takes, from its load, speed and the
+    % viscosity of its oil or grease, which becomes thinner as it warms up.
+    %
+    % Assumptions: the bearing runs well lubricated, and oil and rings have the same temperature.
+    % Equations: those of A. Palmgren. With the mean diameter d in mm, the viscosity nu in mm^2/s and the speed n in rpm, the oil takes
+    % f_0 * 1e-10 * max(nu * n, 2000)^(2/3) * d^3 in N*m. The load adds
+    % z * (load/C_0)^y * load * d. At rest, the bearing holds start_share times the torque of the slowest motion.
+    % The viscosity follows driveline.bearings.oil_viscosity.
+    % Energy: makes heat of torque times speed, and none while it holds.
+    % Limits: with heat_port = true, the temperature is that of the port H, and otherwise the parameter temperature. The oil may be from
+    % 233 K to 473 K. Seals are left out; drag can stand for them.
+    % The default values are those of a deep-groove ball bearing with grease, 25 mm bore and 52 mm outer diameter.
+
+    parameters
+        diameter = {38.5, 'mm'};      % Mean of bore and outer diameter
+        C_0 = {7.8, 'kN'};            % Static load rating
+        f_0 = 2;                      % Factor for type and lubrication: about 1 for oil mist, 2 for grease or an oil bath, 4 for a jet of oil
+        z = 5e-4;                     % Factor for the load
+        y = 0.55;                     % Exponent for the load; 0 for roller bearings
+        nu_40 = {110, 'mm^2/s'};      % Viscosity of the oil at 40 degC
+        nu_100 = {11, 'mm^2/s'};      % Viscosity of the oil at 100 degC
+        temperature = {313.15, 'K'};  % Temperature without the port H
+        start_share = 1.5;            % Torque that starts the bearing, relative to that of slow motion
+    end
+
+    inputs
+        load = {500, 'N'};  % Load of the bearing, load:left
+    end
+
+    if heat_port
+        intermediates(Access = protected)
+            T = H.T;
+        end
+    else
+        intermediates(Access = protected)
+            T = temperature;
+        end
+    end
+
+    intermediates(ExternalAccess = observe)
+        nu = driveline.bearings.oil_viscosity(nu_40, nu_100, T);                % Viscosity of the oil
+        thick = f_0 * {1e-10, 'N*m'} * 2000^(2 / 3) * value(diameter, 'mm')^3;  % Torque of the oil at low speed
+        churning = f_0 * {1e-10, 'N*m'} * value(diameter, 'mm')^3 ...
+            * max(value(nu, 'mm^2/s') * value(abs(w), 'rpm'), 2000)^(2 / 3);  % Torque of the oil
+        rolling = z * max(abs(load) / C_0, 1e-9)^y * abs(load) * diameter;    % Torque from the load
+    end
+
+    equations
+        assert(diameter > {0, 'm'}, 'diameter must be greater than 0 mm');
+        assert(C_0 > {0, 'N'}, 'C_0 must be greater than 0 N');
+        assert(f_0 > 0, 'f_0 must be greater than 0');
+        assert(z >= 0, 'z must be 0 or greater');
+        assert(y >= 0, 'y must be 0 or greater');
+        assert(nu_100 >= {2, 'mm^2/s'} && nu_40 > nu_100, 'nu_100 must be 2 mm^2/s or greater, and nu_40 above it, because oil is thinner at 100 degC');
+        assert(start_share >= 1, 'start_share must be 1 or greater');
+        assert(T >= {233.15, 'K'} && T <= {473.15, 'K'}, 'the temperature of the oil must be between 233 K and 473 K');
+    end
+end

@@ -1,0 +1,15 @@
+component throttle < fluid_power.valves.restriction(share = fluid_power.valves.ramp(s))
+    % Adjustable throttle
+    % An opening that a signal sets from closed to fully open.
+    %
+    % Assumptions: sharp edges, so that the viscosity matters only for tiny flows. The throttle holds no
+    % liquid.
+    % Equations: mass flow = s times that of foundation.fluid.liquid_orifice. With
+    % area = fluid_power.data_sheets.area_from_kv(Kv), or area_from_cv(Cv), it has this flow coefficient when open.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: it is tight if s is 0; then liquid behind it needs a chamber.
+
+    inputs
+        s = 1;  % Share of the area that is open, s:top
+    end
+end

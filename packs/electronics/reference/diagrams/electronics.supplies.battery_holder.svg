@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 543 378" width="543" height="378" role="img">
+<title>electronics.supplies.battery_holder</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="543" height="378" fill="#fff"/>
+<g class="net" data-carrier="foundation.electrical.electrical"><title>springs.p - p</title><path class="wire" stroke="#0b5fa5" d="M505 146H519M371 40H451M371 74H519M371 40V74M519 74V146"/></g>
+<g class="net" data-carrier="foundation.electrical.electrical"><title>row.p - springs.n</title><path class="wire" stroke="#0b5fa5" d="M42 146H76M401 146H425M42 240H401M42 146V240M401 146V240"/></g>
+<g class="net" data-carrier="foundation.electrical.electrical"><title>row.n - n</title><path class="wire" stroke="#0b5fa5" d="M357 146H391M391 286H451M391 146V286"/></g>
+<g class="net" data-carrier="signal"><title>row.level - level</title><path class="wire" stroke="#444444" d="M52 166H76M244 286H381M52 250H381M52 166V250M381 250V286"/></g>
+<g class="part" data-name="row"><title>battery.cells.cell</title><rect class="block" x="76" y="98" width="281" height="120" rx="4"/><rect fill="none" stroke="#999" x="79" y="101" width="275" height="114" rx="2"/><text class="name" x="216" y="116">row</text><text class="kind" x="216" y="130">cell</text><circle cx="76" cy="146" r="3" fill="#0b5fa5"/><text class="label" x="82" y="149">+</text><circle cx="357" cy="146" r="3" fill="#0b5fa5"/><text class="label end" x="351" y="149">-</text><circle cx="76" cy="166" r="3" fill="#444444"/><text class="label" x="82" y="169">State of charge, soc</text><circle cx="76" cy="186" r="3" fill="#444444"/><text class="label" x="82" y="189">Heat that arises in the cell, heat</text><circle cx="76" cy="206" r="3" fill="#444444"/><text class="label" x="82" y="209">Voltage of one cell, vc</text></g>
+<g class="part" data-name="springs"><title>foundation.electrical.elements.resistor</title><rect class="block" x="425" y="98" width="80" height="60" rx="4"/><text class="name" x="465" y="116">springs</text><text class="kind" x="465" y="130">resistor</text><circle cx="505" cy="146" r="3" fill="#0b5fa5"/><text class="label end" x="499" y="149">+</text><circle cx="425" cy="146" r="3" fill="#0b5fa5"/><text class="label" x="431" y="149">-</text></g>
+<g class="port" data-name="p"><rect class="block" x="451" y="28" width="27" height="24" rx="12"/><text class="name" x="464" y="44">p</text><circle cx="451" cy="40" r="3" fill="#0b5fa5"/></g>
+<g class="port" data-name="n"><rect class="block" x="451" y="274" width="27" height="24" rx="12"/><text class="name" x="464" y="290">n</text><circle cx="451" cy="286" r="3" fill="#0b5fa5"/></g>
+<g class="port" data-name="level"><rect class="block" x="189" y="274" width="55" height="24" rx="12"/><text class="name" x="216" y="290">level</text><circle cx="244" cy="286" r="3" fill="#444444"/></g>
+<path class="wire" stroke="#0b5fa5" d="M14 344H34"/><text class="label" x="40" y="348">foundation.electrical.electrical</text>
+<path class="wire" stroke="#444444" d="M14 360H34"/><text class="label" x="40" y="364">signal</text>
+</svg>

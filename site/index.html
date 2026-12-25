@@ -226,10 +226,13 @@ show(0);
 
 const FIELDS=[
 ['Circuits and machines','Three phases, converters from averaged to switched with heat, motors, lines and a load flow of a 14-bus network.','packs/electrical/reference/README.md','Electrical package'],
-['Things that move','Shafts, slides, clutches, gears, tyres and brakes. Friction sticks and slips, and stops hit at the right moment.','packs/driveline/docs/start.md','Driveline package'],
+['Things that move','Shafts, clutches, worm gears, screws, chains, tyres, pumps and propellers. Friction sticks and slips, and stops hit at the right moment.','packs/driveline/docs/start.md','Driveline package'],
 ['Robots and mechanisms','Bodies and joints in space, closed loops, contact, and robots from URDF files, with films as glTF.','docs/multibody.md','Mechanisms and robots'],
 ['Heat and fluids','Liquids, gases, moist air, and fluids that boil and condense, up to a refrigeration cycle.','docs/library/README.md','Library'],
 ['Batteries and vehicles','Cells with ageing and heat, packs, and an electric car on a drive cycle.','packs/vehicle/docs/start.md','Vehicle package'],
+['Electronics and small robots','Stepper, brushless and servo motors with their drivers, relays, fuses and sensors, up to a robot that parks.','packs/electronics/docs/start.md','Electronics package'],
+['Hydraulics and pneumatics','Directional, pressure and flow valves, pumps, accumulators and cylinders, for oil and for air.','packs/fluid_power/docs/start.md','Fluid power package'],
+['Sun, wind and hydrogen','Solar modules in partial shade, fuel cells, electrolysers, wind rotors, and a house over a day.','packs/energy/docs/start.md','Energy package'],
 ['Analog and digital circuits','Verilog-A models of transistors, digital Verilog with waveforms, and SPICE netlists beside your own parts.','docs/language/mixed-signal.md','Mixed signals'],
 ['Control and studies','Linear models, frequency responses, sweeps on all cores, sensitivities and fits to measurements.','docs/bindings.md','Analyses'],
 ['Your own physics','Write parts and whole new domains as equations. Units are checked everywhere.','docs/language/reference.md','Language reference'],
@@ -242,7 +245,7 @@ const ROWS=[
 ['Use inside your own program','Library for Rust, C, C++, Python and Lua',1,'Generated C code'],
 ['How you draw a model','Text, with diagrams made from it',2,'Block diagrams in the Simulink environment'],
 ['Custom parts','Scape, and Verilog-A',1,'Simscape language'],
-['Ready parts','Basic parts of each domain and four packages',2,'Large add-on products, also with data of real components'],
+['Ready parts','Basic parts of each domain and seven packages',2,'Large add-on products, also with data of real components'],
 ['Mechanics in space','Joints, loops, contact of simple shapes, URDF, films',2,'Also CAD assemblies, contact of CAD shapes, flexible bodies and automatic animation'],
 ['Faults of parts','Not yet',2,'Built in'],
 ['Hardware','C99 for boards, with fixed steps',2,'C code, and FPGAs through HDL Coder'],

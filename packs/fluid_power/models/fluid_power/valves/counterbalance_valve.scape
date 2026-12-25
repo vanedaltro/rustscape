@@ -1,0 +1,57 @@
+component counterbalance_valve
+    % Counterbalance valve
+    % Holds a load that pulls at a cylinder and lets it down only as fast as the pump pushes. It lies
+    % between the cylinder at A and the directional valve at B. The pressure at the pilot port X, from the other side
+    % of the cylinder, helps to open it. Liquid gets freely from B to A.
+    %
+    % Assumptions: a spring holds the poppet, which needs some time but has no mass that swings. It has no
+    % hysteresis. The spring chamber is joined with B, so a pressure there acts against the opening. The valve
+    % holds no liquid.
+    % Equations: the acting pressure is (p_A - p_B) + pilot_ratio (p_X - p_B). The way opens in
+    % proportion while it rises from p_set to p_set + p_range, and follows with the time constant tau. The flow is the
+    % open share times that of foundation.fluid.liquid_orifice. The check valve is fluid_power.valves.check_valve.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: a high pilot_ratio with a load that swings makes the load jerk, as in reality. The usual
+    % setting is 1.3 times the largest pressure of the load.
+    % The default values are typical of a cartridge for 60 l/min.
+
+    nodes
+        A = foundation.isothermal_liquid.isothermal_liquid;  % A:left
+        B = foundation.isothermal_liquid.isothermal_liquid;  % B:right
+        X = foundation.isothermal_liquid.isothermal_liquid;  % X:bottom
+    end
+
+    outputs
+        heat = {0, 'W'};  % Power that the liquid loses, heat:bottom
+    end
+
+    parameters
+        p_set = {200, 'bar'};       % Pressure of A above B that opens it without a pilot
+        p_range = {60, 'bar'};      % Further pressure until it is fully open
+        pilot_ratio = 3;            % Area of the pilot over the area on which A acts
+        area = {30, 'mm^2'};        % Area when fully open, also of the check valve
+        tau = {5, 'ms'};            % Time constant of the poppet
+        port_area = {1e-3, 'm^2'};  % Area of the flow at the ports
+        Cd = 0.64;                  % Discharge coefficient
+        Re_critical = 150;          % Reynolds number at which the flow turns laminar
+    end
+
+    components(ExternalAccess = observe)
+        main = fluid_power.valves.path(area = area, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+        free = fluid_power.valves.check_valve(area = area, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+        opener = fluid_power.valves.pilot(p_set = p_set, p_range = p_range, tau = tau, weight_Z = pilot_ratio);
+    end
+
+    connections
+        connect(A, main.A, free.B, opener.X);
+        connect(B, main.B, free.A, opener.Y);
+        connect(X, opener.Z);
+        connect(opener.s, main.s);
+    end
+
+    equations
+        assert(p_set > {0, 'Pa'}, 'p_set must be greater than 0 Pa');
+        assert(pilot_ratio >= 0, 'pilot_ratio must be 0 or more');
+        heat == main.heat + free.heat;
+    end
+end

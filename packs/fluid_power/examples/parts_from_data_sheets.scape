@@ -1,0 +1,43 @@
+component parts_from_data_sheets
+    % Take the numbers of data sheets
+    % A pump, a valve and a pneumatic valve get their parameters from what manufacturers print.
+    %
+    % A valve with Kv = 1 passes 1 m^3/h of water at 1 bar. At 100 bar, oil with 873 kg/m^3 flows with
+    % sqrt(100 * 1000/873) = 10.7 m^3/h or 2.60 kg/s. The pump of 28 cm^3 gives 92 % of 42 l/min, 0.563 kg/s with
+    % oil of 874 kg/m^3. A pneumatic valve for 700 l/min that leave freely from 7 bar gives 700 l/min of air with
+    % 1.185 kg/m^3, or 13.8 g/s.
+    %
+    % Run: 0.1 s
+    % Expect: valve.mdot = 2.6 kg/s
+    % Expect: pump.mdot = 0.56 kg/s
+    % Expect: air_valve.mdot = 13.8 g/s
+
+    parameters(Access = protected)
+        area = fluid_power.data_sheets.area_from_kv(1, 0.64, {1e-3, 'm^2'});
+        [C, b] = fluid_power.data_sheets.pneumatic_flow({700, 'l/min'}, {7, 'bar'}, {500, 'l/min'}, {7, 'bar'}, {5.6, 'bar'});
+    end
+
+    components
+        oil = fluid_power.liquids.oil;                                                        % at(1, 1)
+        tank = foundation.isothermal_liquid.elements.reservoir;                               % at(2, 1)
+        line = foundation.isothermal_liquid.elements.reservoir(p0 = {101, 'bar'});            % at(2, 3)
+        valve = fluid_power.valves.throttle(area = area);                                     % at(3, 2)
+        full = foundation.signal.sources.constant;                                            % at(4, 2)
+        shaft = foundation.mechanical.sources.constant_angular_velocity(w0 = {1500, 'rpm'});  % at(1, 2)
+        pump = fluid_power.machines.variable_pump(displacement = {28, 'cm^3/rev'}, ...
+            dp_nominal = {100, 'bar'}, efficiency_volumetric = 0.92, efficiency_total = 0.85);  % at(2, 2)
+        air = foundation.gas.elements.reservoir(p0 = {7, 'bar'});                               % at(3, 3)
+        room = foundation.gas.elements.reservoir;                                               % at(3, 5)
+        air_valve = fluid_power.pneumatics.throttle(C = C, b = b);                              % at(3, 4)
+    end
+
+    connections
+        connect(oil.A, tank.A, pump.A, valve.B);
+        connect(line.A, pump.B, valve.A);
+        connect(full.y, valve.s, pump.u, air_valve.s);
+        connect(shaft.R, pump.R);
+        connect(shaft.C, pump.C, *);
+        connect(air.A, air_valve.A);
+        connect(air_valve.B, room.A);
+    end
+end

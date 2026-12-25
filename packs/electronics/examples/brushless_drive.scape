@@ -1,0 +1,29 @@
+component brushless_drive
+    % Brushless motor with six steps
+    % Three Hall sensors tell the bridge which two windings to use. With half of 24 V the motor runs up to
+    % the speed at which its voltage leaves just enough current for the friction D.
+    %
+    % Two windings in series and two switches make 0.8 Ohm, and K counts twice:
+    % 2 K 12 V/0.8 Ohm = (4 K^2/0.8 Ohm + D) w gives 288 rad/s.
+    %
+    % Run: 0.1 s
+    % Expect: motor.w = 2.9e2 rad/s
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {24, 'V'});                    % at(1, 2)
+        share = foundation.signal.sources.constant(c = 0.5);                                  % at(1, 1)
+        bridge = electronics.drivers.six_step_bridge;                                         % at(2, 2)
+        motor = electronics.motors.brushless(J = {2e-6, 'kg*m^2'}, D = {2e-6, 'N*m*s/rad'});  % at(3, 2)
+        frame = foundation.mechanical.rotational.reference;                                   % at(3, 3)
+        ground = foundation.electrical.elements.reference;                                    % at(1, 3)
+    end
+
+    connections
+        connect(supply.p, bridge.p);
+        connect(supply.n, bridge.n, ground.V);
+        connect(share.y, bridge.u);
+        connect(motor.h, bridge.h);
+        connect(bridge.a, motor.s);
+        connect(motor.C, frame.W);
+    end
+end

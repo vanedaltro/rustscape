@@ -1,0 +1,25 @@
+function [leakage, drag, friction] = pump_losses(displacement, dp, w, nu, rho, efficiency_volumetric, efficiency_total, viscous_share)
+    % Losses of a pump from the numbers of its data sheet
+    % Finds the coefficients of leak and friction for the pumps of this package, so that a pump with full
+    % displacement has both efficiencies at the pressure difference dp, the speed w, the kinematic
+    % viscosity nu and the density rho. viscous_share is the part of the friction that comes from the viscosity,
+    % which data sheets rarely tell; 0.3 is typical.
+    % Equations: efficiency_mechanical = efficiency_total/efficiency_volumetric,
+    % leakage = (1 - efficiency_volumetric) mu w/dp, and with loss = 1/efficiency_mechanical - 1,
+    % drag = viscous_share loss dp/(mu w) and friction = (1 - viscous_share) loss.
+    % The numbers contradict each other if the total efficiency is above the volumetric one.
+    definitions
+        positive = displacement > 0 * displacement && dp > 0 * dp && w > 0 * w && nu > 0 * nu && rho > 0 * rho;
+        pressure = checked(dp, positive, 'displacement, dp, w, nu and rho must be greater than 0');
+        volumetric = checked(efficiency_volumetric, efficiency_volumetric > 0 && efficiency_volumetric <= 1, ...
+            'efficiency_volumetric must be above 0 and at most 1');
+        total = checked(efficiency_total, efficiency_total > 0 && efficiency_total <= volumetric, ...
+            'efficiency_total and efficiency_volumetric contradict each other: the total efficiency contains the volumetric one and cannot be higher');
+        part = checked(viscous_share, viscous_share >= 0 && viscous_share <= 1, 'viscous_share must be between 0 and 1');
+        number = value(nu * rho * w / pressure, '1');
+        loss = volumetric / total - 1;
+        leakage = (1 - volumetric) * number;
+        drag = part * loss / number;
+        friction = (1 - part) * loss;
+    end
+end

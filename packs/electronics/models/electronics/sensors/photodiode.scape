@@ -1,0 +1,56 @@
+component photodiode < foundation.electrical.branch
+    % Photodiode
+    % Light drives a current from n to p, against the direction in which the diode
+    % conducts. p is the anode.
+    %
+    % Assumptions: the current of the light is proportional to the irradiance E up to any
+    % strength. The junction has the temperature T_j, and its capacitance does not depend on
+    % the voltage.
+    % Equations: i = I_dark (exp(v/v_t) - 1) + v/R_sh + C dv/dt - S area E with
+    % v_t = n_e k T_j/q.
+    % Energy: stores C v^2/2. What it loses is negative if light drives a current through a load.
+    % Limits: above 80 v_t the exponential goes on as a straight line. The time to follow the light is that of C with
+    % the resistance of the circuit.
+    % The default values are typical of a silicon diode of 7.5 mm^2 for 850 nm.
+
+    parameters
+        S = {0.6, 'A/W'};       % Current for each watt of light
+        area = {7.5, 'mm^2'};   % Area that takes up light
+        I_dark = {2, 'nA'};     % Current in the dark with a voltage against the diode
+        n_e = 1.2;              % Emission coefficient
+        T_j = {298.15, 'K'};    % Temperature of the junction
+        R_sh = {1000, 'MOhm'};  % Resistance in parallel
+        C = {70, 'pF'};         % Capacitance
+    end
+
+    inputs
+        E = {0, 'W/m^2'};  % E:left
+    end
+
+    variables
+        v_c = {value = {0, 'V'}, priority = priority.high};  % Voltage of the capacitance
+    end
+
+    intermediates(Access = private)
+        v_t = n_e * {1.380649e-23, 'J/K'} * T_j / {1.602176634e-19, 'C'};
+        x = v / v_t;
+        i_o = I_dark * ((if x > 80, exp(80) * (x - 79) else exp(x) end) - 1) + v / R_sh - S * area * E;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = C * v_c^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i_o;
+    end
+
+    equations
+        assert(S > {0, 'A/W'} && area > {0, 'm^2'}, 'S and area must be greater than 0');
+        assert(I_dark > {0, 'A'} && n_e > 0 && T_j > {0, 'K'}, 'I_dark, n_e and T_j must be greater than 0');
+        assert(R_sh > {0, 'Ohm'} && C > {0, 'F'}, 'R_sh and C must be greater than 0');
+        assert(E >= {0, 'W/m^2'}, 'E must be 0 W/m^2 or more');
+        v == v_c;
+        i == i_o + C * der(v_c);
+    end
+end

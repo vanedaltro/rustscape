@@ -151,6 +151,91 @@ end
 
 After 11.56 s, `body.v` is 100 km/hr.
 
+## A shaft between two universal joints
+
+![Parts and connections](diagrams/examples.cardan_shaft.svg)
+
+```scape
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_angular_velocity;
+
+component cardan_shaft
+    % A shaft between two universal joints
+    % The machine turns with 10 rad/s. The shaft behind the first joint, which is bent by 30 deg, runs between 8.66 rad/s and
+    % 11.55 rad/s. The second joint makes the speed even again, because its fork lies a quarter of a turn ahead.
+    %
+    % After 1 s the fork stands at 10 rad, and the shaft has 10 rad/s * cos(30 deg)/(1 - sin(30 deg)^2 * cos(10)^2).
+    %
+
+    components
+        machine = constant_angular_velocity(w0 = {10, 'rad/s'});
+        first = driveline.couplings.universal_joint(bend = {30, 'deg'}, efficiency = 1);
+        shaft = inertia(inertia = {0.01, 'kg*m^2'}, w.priority = priority.low);
+        second = driveline.couplings.universal_joint(bend = {30, 'deg'}, efficiency = 1, angle.value = {90, 'deg'});
+        wheel = inertia(inertia = {0.1, 'kg*m^2'}, w.priority = priority.low);
+        load = damper(D = {1, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(machine.R, first.S);
+        connect(first.O, shaft.I);
+        connect(shaft.J, second.S);
+        connect(second.O, wheel.I);
+        connect(wheel.J, load.R);
+        connect(machine.C, load.C, frame.W);
+    end
+end
+```
+
+After 1 s, `shaft.w` is 10.51 rad/s and `wheel.w` is 10.00 rad/s.
+
+## A chain drive with a coupling and worn teeth
+
+![Parts and connections](diagrams/examples.chain_with_coupling.svg)
+
+```scape
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component chain_with_coupling
+    % A chain drive with a coupling and worn teeth
+    % A motor with 5 N*m drives a flexible coupling, a chain from 19 to 38 teeth, and a load behind a gear with 1 deg of
+    % play.
+    %
+    % The coupling twists by 5 N*m/(3000 N*m/rad). The chain passes on 98 % of twice the torque, 9.8 N*m, which
+    % turn the load with 10 rad/s. The worn teeth touch at 0.5 deg and give way by 9.8 N*m/(1e4 N*m/rad).
+    %
+
+    components
+        push = constant_torque(t0 = {5, 'N*m'});
+        motor = inertia(inertia = {0.01, 'kg*m^2'});
+        coupling = driveline.couplings.flexible_coupling;
+        sprocket = inertia(inertia = {2e-3, 'kg*m^2'});
+        chain = driveline.belts.chain;
+        middle = inertia(inertia = {0.02, 'kg*m^2'});
+        teeth = driveline.couplings.backlash(play = {1, 'deg'});
+        load = inertia(inertia = {0.1, 'kg*m^2'});
+        machine = damper(D = {0.98, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(push.R, motor.I);
+        connect(motor.J, coupling.R);
+        connect(coupling.C, sprocket.I);
+        connect(sprocket.J, chain.A);
+        connect(chain.B, middle.I);
+        connect(middle.J, teeth.R);
+        connect(teeth.C, load.I);
+        connect(load.J, machine.R);
+        connect(push.C, machine.C, frame.W);
+    end
+end
+```
+
+After 10 s, `coupling.twist` is 1.667 mrad and `teeth.angle` is 9.71 mrad and `load.w` is 10.00 rad/s.
+
 ## A clutch that starts a machine
 
 ![Parts and connections](diagrams/examples.closing_clutch.svg)
@@ -181,6 +266,174 @@ end
 ```
 
 After 0.5 s, `rotor.w` is 40.00 rad/s and `load.w` is 40.00 rad/s and `mass.T` is 20.600 degC.
+
+## A torque converter with the turbine held
+
+![Parts and connections](diagrams/examples.converter_at_stall.svg)
+
+```scape
+import foundation.mechanical.rotational.*;
+
+component converter_at_stall
+    % A torque converter with the turbine held
+    % The brakes hold a car while its engine has full throttle. The engine speeds up until the converter takes all of its torque,
+    % and the turbine pushes with twice as much.
+    %
+    % The converter takes 2.8e-3 N*m*s^2/rad^2 * w^2, and the engine gives 120 N*m at 1500 rpm and
+    % 18 N*m more at 2500 rpm. Both are equal at 216 rad/s with 130 N*m.
+    %
+
+    components
+        pedal = foundation.signal.sources.constant(c = 1);
+        engine = driveline.engines.engine;
+        rotor = inertia(inertia = {0.15, 'kg*m^2'}, w.value = {900, 'rpm'});
+        converter = driveline.couplings.torque_converter;
+        frame = reference;
+    end
+
+    connections
+        connect(pedal.y, engine.throttle);
+        connect(engine.R, rotor.I);
+        connect(rotor.J, converter.S);
+        connect(converter.O, engine.C, frame.W);
+    end
+end
+```
+
+After 3 s, `rotor.w` is 216 rad/s and `converter.t_S` is 130 N*m and `converter.t_O` is -260 N*m.
+
+## A drone arm that lifts itself level
+
+![Parts and connections](diagrams/examples.drone_arm_that_levels.svg)
+
+```scape
+component drone_arm_that_levels
+    % A drone arm that lifts itself level
+    % The arm hangs down at first. The controller speeds up the propeller until the arm is level.
+    %
+    % The weight of the arm and the motor needs (100 g + 150 g/2) * 9.81 m/s^2 = 1.717 N at the propeller, that is
+    % 55.3 turns for each second and 28.4 mN*m. The motor takes 2.68 A at 3.95 V for this, which is 10.6 W.
+    %
+
+    components
+        wanted = foundation.signal.sources.constant(c = {0, 'deg'});
+        arm = driveline.systems.drone_arm;
+    end
+
+    connections
+        connect(wanted.y, arm.wanted);
+    end
+end
+```
+
+After 15 s, `arm.angle` is 0.0 deg and `arm.thrust` is 1.717 N and `arm.power` is 10.6 W.
+
+## A clutch that closes by itself
+
+![Parts and connections](diagrams/examples.engine_with_centrifugal_clutch.svg)
+
+```scape
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component engine_with_centrifugal_clutch
+    % A clutch that closes by itself
+    % An engine with 2 N*m speeds up. Above 2500 rpm its clutch begins to take the load along, and in the end both turn alike.
+    %
+    % The load brakes with 5 mN*m for each rad/s, so 2 N*m keep it at 400 rad/s, or 3820 rpm.
+    %
+
+    components
+        push = constant_torque(t0 = {2, 'N*m'});
+        engine = inertia(inertia = {1e-3, 'kg*m^2'});
+        clutch = driveline.clutches.centrifugal_clutch;
+        load = inertia(inertia = {5e-3, 'kg*m^2'});
+        machine = damper(D = {5e-3, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(push.R, engine.I);
+        connect(engine.J, clutch.R);
+        connect(clutch.C, load.I);
+        connect(load.J, machine.R);
+        connect(push.C, machine.C, frame.W);
+    end
+end
+```
+
+After 30 s, `engine.w` is 400 rad/s and `load.w` is 400 rad/s and `clutch.surface` is 1.
+
+## A fan and a pump at their motors
+
+![Parts and connections](diagrams/examples.fan_and_pump.svg)
+
+```scape
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component fan_and_pump
+    % A fan and a pump at their motors
+    % The fan needs 9.88 N*m at 1450 rpm. With 5 N*m it reaches the root of 5/9.88 of this speed, which is 108.0 rad/s. The pump
+    % turns with 1450 rpm and gives the numbers of its data sheet, 10 l/s and 20 m.
+    %
+    % The water takes 998 kg/m^3 * 9.81 m/s^2 * 10 l/s * 20 m = 1958 W along, and the pump needs 1958 W/0.7.
+    %
+
+    components
+        push = constant_torque(t0 = {5, 'N*m'});
+        rotor = inertia(inertia = {0.05, 'kg*m^2'});
+        fan = driveline.loads.fan;
+        motor = constant_angular_velocity(w0 = {1450, 'rpm'});
+        pump = driveline.loads.pump;
+        frame = reference;
+    end
+
+    connections
+        connect(push.R, rotor.I);
+        connect(rotor.J, fan.A);
+        connect(motor.R, pump.A);
+        connect(push.C, motor.C, frame.W);
+    end
+end
+```
+
+After 60 s, `rotor.w` is 108.0 rad/s and `pump.flow` is 10.00 l/s and `pump.t` is 18.42 N*m.
+
+## A flywheel that its bearings stop
+
+![Parts and connections](diagrams/examples.flywheel_in_bearings.svg)
+
+```scape
+import foundation.mechanical.rotational.reference;
+
+component flywheel_in_bearings
+    % A flywheel that its bearings stop
+    % A flywheel of 61 kg turns with 1500 rpm. Its two bearings slow it down until it stands, and become warmer.
+    %
+    % It has 1.223 kg*m^2 and stores 15.09 kJ. All of it ends in 5 kg of steel, which become warmer by 6.56 K.
+    %
+
+    components
+        weight = foundation.signal.sources.constant(c = {300, 'N'});
+        flywheel = driveline.shafts.flywheel(w.value = {1500, 'rpm'});
+        left = driveline.bearings.rolling_bearing(heat_port = true);
+        right = driveline.bearings.rolling_bearing(heat_port = true);
+        housing = foundation.thermal.elements.mass(mass = {5, 'kg'}, sp_heat = {460, 'J/(kg*K)'}, T.value = {20, 'degC'});
+        frame = reference;
+    end
+
+    connections
+        connect(weight.y, left.load, right.load);
+        connect(flywheel.I, left.R);
+        connect(flywheel.J, right.R);
+        connect(left.C, right.C, frame.W);
+        connect(left.H, right.H, housing.M);
+    end
+end
+```
+
+After 1.5 hr, `flywheel.w` is 0.00 rad/s and `housing.T` is 26.56 degC.
 
 ## A gear shift with two clutches
 
@@ -227,6 +480,76 @@ end
 ```
 
 After 1 s, `load.w` is 105.1 rad/s and `engine.w` is 210 rad/s and `disks.T` is 22.6 degC.
+
+## A conveyor that lifts gravel
+
+![Parts and connections](diagrams/examples.gravel_conveyor.svg)
+
+```scape
+import foundation.mechanical.rotational.reference;
+import foundation.mechanical.sources.constant_angular_velocity;
+
+component gravel_conveyor
+    % A conveyor that lifts gravel
+    % 30 kg/s of gravel fall onto a belt with 1.5 m/s that rises by 8 deg over 50 m.
+    %
+    % With the belt full, 1000 kg lie on it. It needs 45 N to speed up the gravel, 1365 N to lift it and 870 N against the friction,
+    % in all 2281 N at a radius of 0.16 m.
+    %
+
+    components
+        feed = foundation.signal.sources.constant(c = {30, 'kg/s'});
+        drive = constant_angular_velocity(w0 = {9.375, 'rad/s'});
+        belt = driveline.loads.conveyor;
+        frame = reference;
+    end
+
+    connections
+        connect(feed.y, belt.feed);
+        connect(drive.R, belt.A);
+        connect(drive.C, frame.W);
+    end
+end
+```
+
+After 400 s, `belt.M` is 1000 kg and `belt.delivered` is 30.0 kg/s and `belt.t` is 365 N*m.
+
+## A hoist that holds its load without a brake
+
+![Parts and connections](diagrams/examples.hoist_with_worm_gear.svg)
+
+```scape
+component hoist_with_worm_gear
+    % A hoist that holds its load without a brake
+    % The motor gets 180 V for 10 s and lifts 250 kg. Then it gets no voltage, and the worm gear holds the load.
+    %
+    % The rope pulls with 2452.5 N on a radius of 83 mm. The drum loses 4 %, so the wheel gives 212.0 N*m. With 40 to 1 and
+    % the angles 4.5 deg of the lead and 5.471 deg of the friction, the worm needs 11.84 N*m, for which the motor takes 10.77 A. It
+    % turns with (180 V - 10.77 V)/1.1 V*s/rad = 153.8 rad/s, which lifts the load by 0.319 m/s.
+    %
+
+    components
+        command = foundation.signal.sources.step(after = 0, before = 1, t_step = {10, 's'});
+        hoist = driveline.systems.hoist;
+    end
+
+    variables(Event = true)
+        lifting = {0, 'm/s'};  % Speed after 9 s
+    end
+
+    events
+        when edge(time > {9, 's'})
+            lifting = hoist.speed;
+        end
+    end
+
+    connections
+        connect(command.y, hoist.u);
+    end
+end
+```
+
+After 20 s, `lifting` is 0.319 m/s and `hoist.speed` is 0.000 m/s.
 
 ## A freewheel that lets a wheel run ahead
 
@@ -302,6 +625,127 @@ end
 ```
 
 After 20 s, `ring.w` is 0.00 rad/s and `carrier.w` is 17.25 rad/s and `sun.w` is 60.38 rad/s.
+
+## A robot joint with a harmonic drive
+
+![Parts and connections](diagrams/examples.robot_joint.svg)
+
+```scape
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_angular_velocity;
+
+component robot_joint
+    % A robot joint with a harmonic drive
+    % A motor with 3000 rpm turns a joint a hundred times slower, against a load that brakes with 31.4 N*m.
+    %
+    % The spring of the drive twists by 1.69 mrad. The motor gives 0.314 N*m for the load, a quarter
+    % more for the teeth, which pass on 80 %, and 0.026 N*m that the drive takes without load.
+    % The error of the teeth, which would let speed and twist swing a little, is switched off.
+    %
+
+    components
+        motor = constant_angular_velocity(w0 = {3000, 'rpm'});
+        drive = driveline.gears.harmonic_drive(error = {0, 'mrad'});
+        joint = inertia(inertia = {2, 'kg*m^2'});
+        load = damper(D = {10, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(motor.R, drive.S);
+        connect(drive.O, joint.I);
+        connect(joint.J, load.R);
+        connect(motor.C, load.C, frame.W);
+    end
+end
+```
+
+After 4 s, `joint.w` is -3.14 rad/s and `drive.twist` is -1.69 mrad and `drive.t_S` is 0.419 N*m.
+
+## A lead screw and a ball screw with a load
+
+![Parts and connections](diagrams/examples.screws_that_hold_or_fall.svg)
+
+```scape
+import foundation.mechanical.rotational.inertia;
+import foundation.mechanical.translational.weighted_mass;
+
+component screws_that_hold_or_fall
+    % A lead screw and a ball screw with a load
+    % Both screws stand upright without a motor and carry 100 kg. The lead screw has a lead angle of 4.05 deg and an angle of
+    % friction of 8.83 deg, so it stays where it is. The ball screw passes on 94 %, and the load turns it.
+    %
+    % With a = 4.550 deg and q = 0.286 deg, the ball screw gets 981 N * 10 mm * tan(a - q) = 0.731 N*m. It speeds up its own
+    % 1e-3 kg*m^2 and the load, which counts as 5.9e-5 kg*m^2, by 690 rad/s^2.
+    %
+
+    components
+        lead_shaft = inertia(inertia = {1e-3, 'kg*m^2'});                          % at(1, 1)
+        lead_screw = driveline.gears.lead_screw;                                   % at(2, 1)
+        lead_load = weighted_mass(mass = {100, 'kg'});                             % at(3, 1)
+        ball_shaft = inertia(inertia = {1e-3, 'kg*m^2'});                          % at(1, 2)
+        ball_screw = driveline.gears.ball_screw;                                   % at(2, 2)
+        ball_load = weighted_mass(mass = {100, 'kg'}, v.priority = priority.low);  % at(3, 2)
+    end
+
+    connections
+        connect(lead_shaft.J, lead_screw.S);
+        connect(lead_screw.P, lead_load.M);
+        connect(ball_shaft.J, ball_screw.S);
+        connect(ball_screw.P, ball_load.M);
+    end
+end
+```
+
+After 0.1 s, `lead_load.v` is 0.000 m/s and `ball_shaft.w` is -69.0 rad/s.
+
+## A cone clutch that lets a dog clutch close
+
+![Parts and connections](diagrams/examples.synchronised_shift.svg)
+
+```scape
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_angular_velocity;
+
+component synchronised_shift
+    % A cone clutch that lets a dog clutch close
+    % A shaft that turns with 100 rad/s shall drive a gear that stands. The cone clutch speeds it up
+    % with 27.8 N*m for 0.356 s, until 2 rad/s are missing. Then the teeth of the dog clutch find a gap and enter.
+    %
+
+    components
+        force = foundation.signal.sources.step(after = {0, 'N'}, before = {200, 'N'}, t_step = {0.3555, 's'});
+        lever = foundation.signal.sources.step(after = 1, before = 0, t_step = {0.3555, 's'});
+        shaft = constant_angular_velocity(w0 = {100, 'rad/s'});
+        cones = driveline.clutches.cone_clutch;
+        dogs = driveline.clutches.dog_clutch;
+        gear = inertia(inertia = {0.1, 'kg*m^2'});
+        bearings = damper(D = {5e-3, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    variables(Event = true)
+        before = {0, 'rad/s'};  % Speed of the gear when the cones open
+    end
+
+    events
+        when edge(time > {0.3555, 's'})
+            before = gear.w;
+        end
+    end
+
+    connections
+        connect(force.y, cones.F);
+        connect(lever.y, dogs.u);
+        connect(shaft.R, cones.R, dogs.R);
+        connect(cones.C, dogs.C, gear.I);
+        connect(gear.J, bearings.R);
+        connect(shaft.C, bearings.C, frame.W);
+    end
+end
+```
+
+After 3 s, `before` is 98.0 rad/s and `gear.w` is 100.0 rad/s and `dogs.teeth` is 1.
 
 ## A steel shaft that twists
 

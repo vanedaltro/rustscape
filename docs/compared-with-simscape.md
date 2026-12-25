@@ -13,7 +13,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 | Building models | Block diagrams, beside control and signal blocks of Simulink | Text, with diagrams made from it | Backlog |
 | Faults | Faults of parts that start at a time or on a condition | Only as switches and parameters that you add yourself | Backlog |
 | Real products | Collections of parts with the data of manufacturers, for electrical and fluids | A few typical examples | Not planned: such data may often not be copied |
-| Parameters from data sheets | Several ways, also from curves and SPICE models | Fits to measurements | Being built |
+| Parameters from data sheets | Several ways, also from curves and SPICE models | Functions for motors, solar cells, fuel cells, pumps, propellers and more, and fits to measurements | More parts later |
 | Hardware | C code, FPGAs through HDL Coder, ready workflows for test benches | C99 for boards | FPGA: backlog |
 | Large networks | Couplers that split a network | One network, one solver | Backlog |
 | Harmonics | Functions for distortion and limits | Results can be analysed in Python or another program | Backlog |
@@ -23,16 +23,16 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 | Subject | Simscape Electrical | rustscape | State |
 |---|---|---|---|
 | Converters | Also resonant, isolated, multilevel, matrix and thyristor converters, with their control | Half bridges, full bridges, two and three levels, each averaged, switched or detailed | Planned |
-| Machines | Also brushless, stepper, reluctance, linear, and with more than three phases | DC, induction, synchronous, with permanent magnets | Brushless and stepper: being built. Others: planned |
+| Machines | Also brushless, stepper, reluctance, linear, and with more than three phases | DC, brushless, stepper, induction, synchronous, with permanent magnets | Others: planned |
 | Transformers and lines | Taps, saturation, hysteresis, lines with travelling waves | Ideal and three-phase transformers, short lines | Planned |
-| Sensors and protection | A wide choice | Switches, breakers, meters | Being built |
-| Renewable energy | Solar, fuel cells, wind | Batteries | Being built |
+| Sensors and protection | A wide choice | Relays, fuses, surge protection, breakers, meters, and sensors for motion, light, heat and distance | More later |
+| Renewable energy | Solar, fuel cells, wind | Batteries, solar, fuel cells, electrolysers, supercapacitors, wind, generator sets | |
 
 ### Fluids
 
 | Subject | Simscape Fluids | rustscape | State |
 |---|---|---|---|
-| Valves and pumps | Directional, pressure and flow valves of many kinds, also built from spools and poppets | Orifices, check and relief valves, fixed pumps | Being built |
+| Valves and pumps | Directional, pressure and flow valves of many kinds, also built from spools and poppets | Directional, pressure, flow and check valves for oil and air, variable pumps and motors, accumulators | |
 | Heat exchangers | Between all fluids, with several geometries | Liquid to liquid, condenser and evaporator | Planned |
 | Heating and cooling | Heat pumps, receivers, compressors from maps, tanks with layers | A refrigeration cycle | Planned |
 | Gas mixtures | A domain for them | Moist air with a trace gas | Planned |

@@ -1,0 +1,53 @@
+component sequence_valve
+    % Sequence valve
+    % Opens the way from A to B once the pressure at A has reached a limit, for example when a first
+    % cylinder has arrived. Unlike a relief valve, it measures the pressure against its drain Y, so the
+    % pressure behind it does not matter. Liquid returns from B to A through a check valve.
+    %
+    % Assumptions: a spring holds the poppet, which needs some time but has no mass that swings. It has no
+    % hysteresis. The valve holds no liquid, and what the drain takes is left out.
+    % Equations: with the pressure p of A above Y, the way opens in proportion between p_set and
+    % p_set + p_range and follows with the time constant tau. The flow is the open share times that
+    % of foundation.fluid.liquid_orifice. The check valve is fluid_power.valves.check_valve.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: liquid between closed valves needs a chamber.
+    % The default values are typical of a cartridge for 40 l/min.
+
+    nodes
+        A = foundation.isothermal_liquid.isothermal_liquid;  % A:left
+        B = foundation.isothermal_liquid.isothermal_liquid;  % B:right
+        Y = foundation.isothermal_liquid.isothermal_liquid;  % Y:bottom
+    end
+
+    outputs
+        heat = {0, 'W'};  % Power that the liquid loses, heat:bottom
+    end
+
+    parameters
+        p_set = {80, 'bar'};        % Pressure of A above Y at which it begins to open
+        p_range = {8, 'bar'};       % Further pressure until it is fully open
+        area = {30, 'mm^2'};        % Area when fully open, also of the check valve
+        tau = {2, 'ms'};            % Time constant of the poppet
+        port_area = {1e-3, 'm^2'};  % Area of the flow at the ports
+        Cd = 0.64;                  % Discharge coefficient
+        Re_critical = 150;          % Reynolds number at which the flow turns laminar
+    end
+
+    components(ExternalAccess = observe)
+        main = fluid_power.valves.path(area = area, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+        back = fluid_power.valves.check_valve(area = area, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+        opener = fluid_power.valves.pilot(p_set = p_set, p_range = p_range, tau = tau);
+    end
+
+    connections
+        connect(A, main.A, back.B, opener.X);
+        connect(B, main.B, back.A);
+        connect(Y, opener.Y, opener.Z);
+        connect(opener.s, main.s);
+    end
+
+    equations
+        assert(p_set > {0, 'Pa'}, 'p_set must be greater than 0 Pa');
+        heat == main.heat + back.heat;
+    end
+end

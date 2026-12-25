@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 478 268" width="478" height="268" role="img">
+<title>fluid_power.pneumatics.speed_controller</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="478" height="268" fill="#fff"/>
+<g class="net" data-carrier="foundation.gas.gas"><title>throttle.A - check.B - A</title><path class="wire" stroke="#7a5c00" d="M226 76H250M69 76H95M55 40H69M69 130H226M69 40V130M226 76V130"/><circle cx="69" cy="76" r="3" fill="#7a5c00"/></g>
+<g class="net" data-carrier="foundation.gas.gas"><title>throttle.B - check.A - B</title><path class="wire" stroke="#7a5c00" d="M440 76H454M192 76H216M216 176H331M216 140H454M216 76V176M454 76V140"/><circle cx="216" cy="140" r="3" fill="#7a5c00"/></g>
+<g class="net" data-carrier="signal"><title>s - throttle.s</title><path class="wire" stroke="#444444" d="M157 176H206M206 96H250M206 96V176"/></g>
+<g class="part" data-name="throttle"><title>fluid_power.pneumatics.throttle</title><rect class="block" x="250" y="28" width="190" height="80" rx="4"/><text class="name" x="345" y="46">throttle</text><text class="kind" x="345" y="60">throttle</text><circle cx="250" cy="76" r="3" fill="#7a5c00"/><text class="label" x="256" y="79">A</text><circle cx="440" cy="76" r="3" fill="#7a5c00"/><text class="label end" x="434" y="79">B</text><circle cx="250" cy="96" r="3" fill="#444444"/><text class="label" x="256" y="99">Share that is open, s</text></g>
+<g class="part" data-name="check"><title>fluid_power.pneumatics.check_valve</title><rect class="block" x="95" y="28" width="97" height="60" rx="4"/><text class="name" x="143" y="46">check</text><text class="kind" x="143" y="60">check_valve</text><circle cx="192" cy="76" r="3" fill="#7a5c00"/><text class="label end" x="186" y="79">A</text><circle cx="95" cy="76" r="3" fill="#7a5c00"/><text class="label" x="101" y="79">B</text></g>
+<g class="port" data-name="A"><rect class="block" x="28" y="28" width="27" height="24" rx="12"/><text class="name" x="41" y="44">A</text><circle cx="55" cy="40" r="3" fill="#7a5c00"/></g>
+<g class="port" data-name="B"><rect class="block" x="331" y="164" width="27" height="24" rx="12"/><text class="name" x="344" y="180">B</text><circle cx="331" cy="176" r="3" fill="#7a5c00"/></g>
+<g class="port" data-name="s"><rect class="block" x="130" y="164" width="27" height="24" rx="12"/><text class="name" x="143" y="180">s</text><circle cx="157" cy="176" r="3" fill="#444444"/></g>
+<path class="wire" stroke="#7a5c00" d="M14 234H34"/><text class="label" x="40" y="238">foundation.gas.gas</text>
+<path class="wire" stroke="#444444" d="M14 250H34"/><text class="label" x="40" y="254">signal</text>
+</svg>
