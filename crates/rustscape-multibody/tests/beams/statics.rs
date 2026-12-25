@@ -194,3 +194,55 @@ fn a_beam_can_be_held_anywhere() {
     near(left[2], right[2], 1e-12);
     near(left[2] / from_start[2], 1.0 / 16.0, 1e-3);
 }
+
+/// Each piece of a beam has its own place in a film.
+#[test]
+fn a_film_shows_a_bent_beam() {
+    let mut beam = thin(4);
+    beam.material.density = 300.0;
+    let (m, _) = held(beam);
+    let own = assembled(&m);
+    let rest = balanced(&own, &own.start(), &[]);
+    let mut film = own.record();
+    film.add(0.0, &own.start()).unwrap();
+    film.add(1.0, &rest).unwrap();
+    let film = film.to_glb().unwrap();
+    let holds = |bytes: &[u8]| film.windows(bytes.len()).any(|own| own == bytes);
+    for name in ["arm", "arm_plate1", "arm_plate2", "arm_plate3", "arm_plate4"] {
+        assert!(holds(format!("\"{name}\"").as_bytes()), "{name}");
+        let sunk = -own.pose(&rest, m.find_body(name).unwrap()).unwrap().position[2];
+        assert!(name == "arm" || sunk > 0.01);
+        #[allow(clippy::cast_possible_truncation)]
+        let shown = (-sunk) as f32;
+        assert!(name == "arm" || holds(&shown.to_le_bytes()), "{name} is not at {shown}");
+    }
+}
+
+#[test]
+fn beams_that_cannot_be_are_refused() {
+    let found = |change: &dyn Fn(&mut Beam)| {
+        let mut beam = Beam::new(1.0, Profile::round(0.01), Material::steel());
+        change(&mut beam);
+        let (m, own) = held(beam);
+        // Places on it can still be asked for.
+        assert_eq!(m.sections(own).count(), beam.sections.clamp(1, 100));
+        let errors = m.assemble().map_or_else(|errors| errors, |_| Vec::new());
+        errors.first().map_or(String::new(), |error| error.message.clone())
+    };
+    assert_eq!(found(&|_| ()), "");
+    let cases: [(&dyn Fn(&mut Beam), &str); 9] = [
+        (&|own| own.sections = 0, "1 to 100 sections, not 0"),
+        (&|own| own.sections = usize::MAX, "1 to 100 sections"),
+        (&|own| own.length = -1.0, "length"),
+        (&|own| own.length = f64::NAN, "length"),
+        (&|own| own.material.young = 0.0, "moduli"),
+        (&|own| own.material.damping = Some(-1.0), "damping"),
+        (&|own| own.material.density = f64::INFINITY, "density"),
+        (&|own| (own.material.young, own.length) = (1e308, 1e-3), "too large or too small"),
+        (&|own| own.profile = Profile::tube(0.02, 0.01), "area and moments"),
+    ];
+    for (change, expected) in cases {
+        let message = found(change);
+        assert!(message.contains(expected), "{expected}: {message}");
+    }
+}

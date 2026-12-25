@@ -108,6 +108,48 @@ fn mesh() -> Word {
     word(ItemClass::Body, "mesh", text, settings)
 }
 
+fn beam() -> Word {
+    let two = |unit| Wants::Numbers(unit, Count::Exactly(2));
+    let settings = vec![
+        must("length", one(LENGTH), "Its length."),
+        may("radius", one(LENGTH), "The radius of a round cross section."),
+        may("inner", one(LENGTH), "The inner radius, if it is a tube."),
+        may("size", two(LENGTH), "The edges of a rectangular cross section along y and z."),
+        may("area", one(&["m^2"]), "The area of another cross section."),
+        may(
+            "bending",
+            two(&["m^4"]),
+            "The second moments of that area about the axes y and z through its centre.",
+        ),
+        may(
+            "torsion",
+            one(&["m^4"]),
+            "Its constant of torsion: what the shear modulus is multiplied with.",
+        ),
+        may(
+            "shear",
+            two(&["m^2"]),
+            "The areas that carry shear along y and z; without them it does not shear.",
+        ),
+        must("young", one(&["Pa"]), "Young's modulus of its material."),
+        may("poisson", one(NUMBER), "Poisson's ratio of its material; 0.3 if left out."),
+        must("density", one(&["kg/m^3"]), "The density of its material."),
+        may(
+            "damping",
+            one(&["s"]),
+            "A vibration with the angular frequency w gets the damping ratio `damping * w / 2`. \
+             If left out, only waves as short as two sections are suppressed.",
+        ),
+        may("sections", one(NUMBER), "How many elastic sections it has; 10 if left out."),
+        color(),
+    ];
+    let text = "A beam from the origin along x that stretches, bends and twists. What is fixed to \
+                it moves with the nearest end of a section. The section `k` of a beam `arm` \
+                records the force `arm_k.fx`, `fy`, `fz` and the torque `tx`, `ty`, `tz` in its \
+                middle, from 1 at the start.";
+    word(ItemClass::Body, "beam", text, settings)
+}
+
 fn bodies() -> Vec<Word> {
     let mass = || must("mass", one(MASS), "Its mass.");
     let solid = |name: &str, text: &str| {
@@ -138,6 +180,7 @@ fn bodies() -> Vec<Word> {
         solid("capsule", "A solid cylinder along z with half balls on its ends."),
         word(ItemClass::Body, "tube", "A tube along z.", tube),
         mesh(),
+        beam(),
         word(
             ItemClass::Body,
             "general",
@@ -487,7 +530,11 @@ fn others() -> Vec<Word> {
             ItemClass::Port,
             "spin",
             "A torque from the ground on a body, about an axis of the body.",
-            vec![body(), must("axis", three(NUMBER), "The axis, which turns with the body.")],
+            vec![
+                body(),
+                must("axis", three(NUMBER), "The axis, which turns with the body."),
+                may("at", three(LENGTH), "Where it acts on a beam; elsewhere this is the same."),
+            ],
         ),
         word(
             ItemClass::Port,

@@ -10,6 +10,7 @@ use rustscape_ir::{
 use rustscape_units::Unit;
 
 use crate::assembled::Assembled;
+use crate::beam::{Beam, Material, Profile};
 use crate::cable::Cable;
 use crate::contact::{Contact, Shape};
 use crate::curve::Curve;
@@ -130,6 +131,49 @@ impl<'a> Settings<'a> {
     fn curve(self) -> Curve {
         let points = self.points("points");
         if self.truth("closed") { Curve::around(&points) } else { Curve::through(&points) }
+    }
+
+    /// The cross section of a beam, or a setting with what is wrong with it.
+    fn profile(self) -> Result<Profile, (&'static str, &'static str)> {
+        let kinds = ["radius", "size", "area"].map(|name| (name, self.get(name).is_some()));
+        let mut given = kinds.into_iter().filter(|(_, given)| *given).map(|(name, _)| name);
+        let kind = given.next().ok_or((
+            "",
+            "a beam needs a cross section: `radius`, `size`, or `area` with `bending` and `torsion`",
+        ))?;
+        if let Some(other) = given.next() {
+            return Err((other, "a beam has only one cross section"));
+        }
+        let owners = [
+            ("inner", "radius", "`inner` needs `radius`, the outer one"),
+            ("bending", "area", "`bending` needs `area`"),
+            ("torsion", "area", "`torsion` needs `area`"),
+            ("shear", "area", "`shear` needs `area`"),
+        ];
+        for (name, owner, text) in owners {
+            if self.get(name).is_some() && kind != owner {
+                return Err((name, text));
+            }
+        }
+        let pair = |name: &str| <[f64; 2]>::try_from(self.list(name)?).ok();
+        Ok(match kind {
+            "radius" => match self.number("inner") {
+                Some(inner) => Profile::tube(inner, self.needed("radius")),
+                None => Profile::round(self.needed("radius")),
+            },
+            "size" => {
+                let [y, z] = pair("size").unwrap_or([f64::NAN; 2]);
+                Profile::rectangle(y, z)
+            }
+            _ => {
+                let missing = "a cross section with `area` needs `bending` and `torsion` too";
+                let bending = pair("bending").ok_or(("area", missing))?;
+                let torsion = self.number("torsion").ok_or(("area", missing))?;
+                let mut own = Profile::general(self.needed("area"), bending, torsion);
+                own.shear = pair("shear").unwrap_or(own.shear);
+                own
+            }
+        })
     }
 
     /// The shape that it is, if it is one.
@@ -391,8 +435,29 @@ impl Reader {
     }
 
     fn body_of(&self, item: &Item, setting: &str) -> BodyId {
+        self.seat_of(item, setting, [0.0; 3]).0
+    }
+
+    /// The body with a name and a place on it. Of a beam it is the nearest plate.
+    fn seat(&self, name: &str, place: Vector) -> (BodyId, Vector) {
+        match self.own.find_beam(name) {
+            Some(beam) => self.own.on_beam(beam, place),
+            None => (self.body_named(name), place),
+        }
+    }
+
+    fn seat_of(&self, item: &Item, setting: &str, place: Vector) -> (BodyId, Vector) {
         let name = Settings(item).names(setting).first().map_or("", String::as_str);
-        self.body_named(name)
+        self.seat(name, place)
+    }
+
+    /// The two bodies of a joint. Where it is on them is measured from the plates
+    /// of beams.
+    fn seated(&self, item: &Item, joint: &mut Joint) -> (BodyId, BodyId) {
+        let (parent, on_parent) = self.seat_of(item, "parent", joint.on_parent.position);
+        let (child, on_child) = self.seat_of(item, "child", joint.on_child.position);
+        (joint.on_parent.position, joint.on_child.position) = (on_parent, on_child);
+        (parent, child)
     }
 
     fn joint_named(&self, name: &str) -> JointId {
@@ -422,6 +487,10 @@ impl Reader {
             }
             return;
         }
+        if item.kind == "beam" {
+            self.beam(item);
+            return;
+        }
         let solid = own.loaded().and_then(|solid| match &solid {
             Some(Solid { shape: Shape::Mesh(mesh), .. }) => Ok((own.mass_of(mesh)?, solid)),
             _ => Ok((own.mass(), solid)),
@@ -433,23 +502,50 @@ impl Reader {
         });
         let body = self.own.body(&item.name, mass);
         let Some(solid) = solid else { return };
-        let color = own.list("color").unwrap_or(&[0.6, 0.65, 0.7]);
-        let color = match *color {
-            [red, green, blue] => [red, green, blue, 1.0],
-            [red, green, blue, opacity] => [red, green, blue, opacity],
-            _ => {
-                self.wrong(item, "color", "a colour has three or four numbers");
-                return;
-            }
-        };
+        let Some(color) = self.color(item) else { return };
         self.own.show(body, solid.clone(), color);
         self.solids.insert(body.0, solid);
     }
 
+    fn color(&mut self, item: &Item) -> Option<[f64; 4]> {
+        match *Settings(item).list("color").unwrap_or(&[0.6, 0.65, 0.7]) {
+            [red, green, blue] => Some([red, green, blue, 1.0]),
+            [red, green, blue, opacity] => Some([red, green, blue, opacity]),
+            _ => {
+                self.wrong(item, "color", "a colour has three or four numbers");
+                None
+            }
+        }
+    }
+
+    fn beam(&mut self, item: &Item) {
+        let own = Settings(item);
+        let profile = own.profile().unwrap_or_else(|(setting, text)| {
+            self.wrong(item, setting, text);
+            // Others still find the beam.
+            Profile::round(1.0)
+        });
+        let poisson = own.number("poisson").unwrap_or(0.3);
+        let mut material = Material::new(own.needed("young"), poisson, own.needed("density"));
+        material.damping = own.number("damping");
+        let mut beam = Beam::new(own.needed("length"), profile, material);
+        if let Some(asked) = own.number("sections") {
+            let most = crate::beam::MOST;
+            if let Some(count) = (1..=most).find(|k| crate::float(*k).total_cmp(&asked).is_eq()) {
+                beam = beam.divided(count);
+            } else {
+                let text = format!("a beam has a whole number of sections from 1 to {most}");
+                self.wrong(item, "sections", &text);
+            }
+        }
+        beam.color = self.color(item).unwrap_or(beam.color);
+        self.own.beam(&item.name, beam);
+    }
+
     fn joint(&mut self, item: &Item) {
         let own = Settings(item);
-        let (parent, child) = (self.body_of(item, "parent"), self.body_of(item, "child"));
-        let joint = own.moved(own.joint());
+        let mut joint = own.moved(own.joint());
+        let (parent, child) = self.seated(item, &mut joint);
         for number in own.numbers().iter().chain((item.kind == "spherical").then_some(&"")) {
             self.check_law(item, number);
         }
@@ -492,8 +588,8 @@ impl Reader {
         let offset = own.number("offset").unwrap_or(0.0);
         match item.kind.as_str() {
             "rod" => {
-                let first = (self.body_of(item, "first"), point("on_first"));
-                let second = (self.body_of(item, "second"), point("on_second"));
+                let first = self.seat_of(item, "first", point("on_first"));
+                let second = self.seat_of(item, "second", point("on_second"));
                 self.own.rod(name, first, second, own.needed("length"));
             }
             "gear" => {
@@ -524,13 +620,19 @@ impl Reader {
             }
             "cable" => self.cable(item),
             "on_curve" => {
-                let (track, body) = (self.body_of(item, "track"), self.body_of(item, "body"));
+                let track = self.body_of(item, "track");
+                if own.names("track").first().is_some_and(|own| self.own.find_beam(own).is_some()) {
+                    let text = "a curve cannot be on a beam; put it on a body that is fixed to it";
+                    self.wrong(item, "track", text);
+                }
                 let start = own.number("start").unwrap_or(0.0);
-                self.own.follow(name, track, (body, point("at")), own.curve(), start);
+                let bead = self.seat_of(item, "body", point("at"));
+                self.own.follow(name, track, bead, own.curve(), start);
             }
             _ => {
-                let ends = (self.body_of(item, "parent"), self.body_of(item, "child"));
-                self.own.close(name, ends.0, ends.1, own.joint());
+                let mut joint = own.joint();
+                let (parent, child) = self.seated(item, &mut joint);
+                self.own.close(name, parent, child, joint);
             }
         }
     }
@@ -581,8 +683,9 @@ impl Reader {
             self.found.push(invalid(&text, &item.origin).help("give one of each"));
             return;
         }
-        let ids: Vec<BodyId> = bodies.iter().map(|name| self.body_named(name)).collect();
-        let mut supports = ids.into_iter().zip(points).zip(radii);
+        let ids = bodies.iter().zip(points).map(|(name, point)| self.seat(name, point));
+        let ids: Vec<(BodyId, Vector)> = ids.collect();
+        let mut supports = ids.into_iter().zip(radii);
         let Some(((body, point), radius)) = supports.next() else {
             self.wrong(item, "bodies", "a cable needs two ends");
             return;
@@ -632,12 +735,15 @@ impl Reader {
                 _ if body == BodyId::GROUND => Some(Shape::Plane.into()),
                 _ => self.solids.get(&body.0).cloned(),
             };
-            let Some(solid) = given else {
+            let Some(mut solid) = given else {
                 let text = format!("the {which} body of `{}` has no shape", item.name);
                 let error = invalid(&text, &item.origin);
                 self.found.push(error.help(format!("give `{which}_shape`")));
                 continue;
             };
+            // On a beam it moves with the nearest plate.
+            let (body, place) = self.seat_of(item, which, solid.frame.position);
+            solid.frame.position = place;
             sides.push((body, solid));
         }
         let Ok([first, second]) = <[_; 2]>::try_from(sides) else { return };
@@ -678,17 +784,16 @@ impl Reader {
                 self.own.port_on(name, joint, motion);
             }
             "spin" => {
-                let body = self.body_of(item, "body");
+                let (body, _) = self.seat_of(item, "body", point("at"));
                 self.own.spin_port(name, body, own.vector_or("axis", f64::NAN));
             }
             "push" => {
-                let body = self.body_of(item, "body");
-                let direction = own.vector_or("direction", f64::NAN);
-                self.own.push_port(name, (body, point("at")), direction);
+                let seat = self.seat_of(item, "body", point("at"));
+                self.own.push_port(name, seat, own.vector_or("direction", f64::NAN));
             }
             _ => {
-                let first = (self.body_of(item, "first"), point("on_first"));
-                let second = (self.body_of(item, "second"), point("on_second"));
+                let first = self.seat_of(item, "first", point("on_first"));
+                let second = self.seat_of(item, "second", point("on_second"));
                 self.own.line_port(name, first, second);
             }
         }
@@ -701,8 +806,7 @@ impl Reader {
             self.own.sense_force(&item.name, joint);
             return;
         }
-        let body = self.body_of(item, "body");
-        let point = own.vector_or("at", 0.0);
+        let (body, point) = self.seat_of(item, "body", own.vector_or("at", 0.0));
         if own.truth("acceleration") {
             self.own.sense(&item.name, body, point);
         } else {

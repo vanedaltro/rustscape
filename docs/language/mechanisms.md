@@ -148,6 +148,27 @@ A solid with the closed surface that a file has, which gives its centre of mass 
 | `turn` | 3 numbers in `rad` | Turns of its axes about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `color` | Numbers | Red, green, blue and perhaps opacity from 0 to 1, for pictures. |
 
+### `beam`
+
+A beam from the origin along x that stretches, bends and twists. What is fixed to it moves with the nearest end of a section. The section `k` of a beam `arm` records the force `arm_k.fx`, `fy`, `fz` and the torque `tx`, `ty`, `tz` in its middle, from 1 at the start.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `length`, needed | A number in `m` | Its length. |
+| `radius` | A number in `m` | The radius of a round cross section. |
+| `inner` | A number in `m` | The inner radius, if it is a tube. |
+| `size` | 2 numbers in `m` | The edges of a rectangular cross section along y and z. |
+| `area` | A number in `m^2` | The area of another cross section. |
+| `bending` | 2 numbers in `m^4` | The second moments of that area about the axes y and z through its centre. |
+| `torsion` | A number in `m^4` | Its constant of torsion: what the shear modulus is multiplied with. |
+| `shear` | 2 numbers in `m^2` | The areas that carry shear along y and z; without them it does not shear. |
+| `young`, needed | A number in `Pa` | Young's modulus of its material. |
+| `poisson` | A number | Poisson's ratio of its material; 0.3 if left out. |
+| `density`, needed | A number in `kg/m^3` | The density of its material. |
+| `damping` | A number in `s` | A vibration with the angular frequency w gets the damping ratio `damping * w / 2`. If left out, only waves as short as two sections are suppressed. |
+| `sections` | A number | How many elastic sections it has; 10 if left out. |
+| `color` | Numbers | Red, green, blue and perhaps opacity from 0 to 1, for pictures. |
+
 ### `general`
 
 A body with given inertia.
@@ -925,6 +946,7 @@ A torque from the ground on a body, about an axis of the body.
 |---|---|---|
 | `body`, needed | A body | The body. |
 | `axis`, needed | 3 numbers | The axis, which turns with the body. |
+| `at` | 3 numbers in `m` | Where it acts on a beam; elsewhere this is the same. |
 
 ### `push`
 

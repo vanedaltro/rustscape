@@ -13,7 +13,7 @@ use crate::math::{Frame, Vector, zero};
 use crate::mechanism::Solid;
 
 /// The most sections of one beam.
-pub(crate) const MOST: usize = 200;
+pub(crate) const MOST: usize = 100;
 
 /// What a beam is made of.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -45,14 +45,14 @@ impl Material {
         Self { young, shear: young / (2.0 * (1.0 + poisson)), density, damping: None }
     }
 
-    /// Steel with common values: 210 GPa, a ratio of Poisson of 0.3 and
+    /// Steel with common values: 210 `GPa`, a ratio of Poisson of 0.3 and
     /// 7850 kg/m^3.
     #[must_use]
     pub fn steel() -> Self {
         Self::new(210e9, 0.3, 7850.0)
     }
 
-    /// Aluminium with common values: 70 GPa, a ratio of Poisson of 0.33 and
+    /// Aluminium with common values: 70 `GPa`, a ratio of Poisson of 0.33 and
     /// 2700 kg/m^3.
     #[must_use]
     pub fn aluminium() -> Self {
@@ -199,7 +199,7 @@ pub struct Beam {
     pub profile: Profile,
     /// What it is made of.
     pub material: Material,
-    /// Into how many equal sections it is divided, up to 200.
+    /// Into how many equal sections it is divided, up to 100.
     pub sections: usize,
     /// Red, green, blue and opacity from 0 to 1, for pictures.
     pub color: [f64; 4],
@@ -318,7 +318,7 @@ impl Beam {
         let from = if first { 0.0 } else { -0.5 * h };
         let to = if last { 0.0 } else { 0.5 * h };
         let place = |x: f64| -> Vector { [x, 0.0, 0.0] };
-        let middle = place(0.5 * (from + to));
+        let middle = place(f64::midpoint(from, to));
         match self.profile.outline {
             Outline::Round(radius) => {
                 let rotation = Frame::along([1.0, 0.0, 0.0]);

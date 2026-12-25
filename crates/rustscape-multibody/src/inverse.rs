@@ -206,8 +206,8 @@ impl Search<'_> {
 impl Assembled {
     /// Positions of the joints that bring points of bodies to wanted places,
     /// within the limits of the joints. The search begins at the given state
-    /// and prefers the nearest positions; beams keep their form in it. Other beginnings are tried only if it
-    /// ends too early.
+    /// and prefers the nearest positions. Other beginnings are tried only if it
+    /// ends too early. Beams keep the form that they have in the state.
     ///
     /// If the targets are out of reach, the result has the positions that come
     /// closest, and [`Reach::reached`] is false.

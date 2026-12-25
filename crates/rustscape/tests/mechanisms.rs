@@ -28,6 +28,16 @@ fn done(text: &str, name: &str, time: f64) -> Simulation {
     run(&project, name, time).unwrap_or_else(|error| panic!("{error}"))
 }
 
+/// A run with tolerances that suit beams.
+fn soft(project: &Project, name: &str, time: f64) -> Simulation {
+    let model = project.model(Some(name), &[]).unwrap_or_else(|error| panic!("{error}"));
+    let model = model.compile(&CompileOptions::default()).unwrap();
+    let options = Options { rtol: 1e-5, atol: 1e-8, ..Options::until(time) };
+    let mut run = model.simulate(&options).unwrap();
+    run.run().unwrap_or_else(|error| panic!("{error}"));
+    run
+}
+
 /// What is wrong with a mechanism.
 fn mistakes(text: &str) -> String {
     let project = Project::from_text("wrong.scape", text);
@@ -727,6 +737,164 @@ fn examples_follow_their_formulas() {
 
     let driven = run("driven_arm", &[], 0.5);
     assert!(get(&driven, "robot.shoulder.q") > 0.0);
+
+    let arm = soft(&project, "flexible_arm", 1.1);
+    near(get(&arm, "hinge.q"), TAU / 2.0, 1e-9);
+    // Nothing turns any more but the arm trembles: by its first vibration, whose
+    // size follows from the acceleration, some centimetres.
+    near(get(&arm, "tip.x"), -0.8, 5e-3);
+    assert!(get(&arm, "tip.vy").abs() > 0.01);
+}
+
+/// A beam in text, with things fixed to it at both ends and between them.
+const JIB: &str = "
+mechanism jib
+    parameters
+        long = {2, 'm'};
+    end
+    nodes
+        pull = foundation.mechanical.translational.translational;
+        twist = foundation.mechanical.rotational.rotational;
+    end
+    bodies
+        boom = beam(long, PROFILE, young = {70, 'GPa'}, poisson = 0.33, ...
+            density = {2700, 'kg/m^3'}, damping = {2, 'ms'}, sections = 4, color = [1 0 0]);
+        weight = sphere({2, 'kg'}, {0.05, 'm'});
+        hook = sphere({1, 'kg'}, {0.05, 'm'});
+    end
+    joints
+        % The middle of the boom hangs in a hinge.
+        pin = revolute(ground, boom, [0 1 0], on_child = {[1 0 0.1], 'm'}, ...
+            start = {0.1, 'rad'}, stiffness = {500, 'N*m/rad'});
+        left = fixed(boom, weight);
+        right = revolute(boom, hook, [0 1 0], on_parent = long * [1 0 0], on_child = {[0 0 0.2], 'm'});
+    end
+    constraints
+        stay = rod(ground, boom, {1.501, 'm'}, on_first = {[-0.5 1.5 -0.1], 'm'}, ...
+            on_second = {[0.5 0 0], 'm'});
+    end
+    contacts
+        floor = touch(ground, boom, second_shape = sphere({0.1, 'm'}, at = long * [1 0 0]));
+    end
+    ports
+        pull = push(boom, [0 0 1], at = {[0.5 0 0], 'm'});
+        twist = spin(boom, [1 0 0], at = long * [1 0 0]);
+    end
+    sensors
+        tip = point(boom, at = {[2 0.1 0], 'm'});
+    end
+end";
+
+#[test]
+fn a_beam_in_text_is_that_in_rust() {
+    use rustscape::multibody::{Beam, Contact, Material, Profile, Shape};
+    let sections = [
+        ("radius = {20, 'mm'}", Profile::round(0.02)),
+        ("radius = {20, 'mm'}, inner = {15, 'mm'}", Profile::tube(0.015, 0.02)),
+        ("size = {[20 40], 'mm'}", Profile::rectangle(0.02, 0.04)),
+        (
+            "area = {5, 'cm^2'}, bending = {[4 2], 'cm^4'}, torsion = {1, 'cm^4'}, \
+             shear = {[3 4], 'cm^2'}",
+            {
+                let mut own = Profile::general(5e-4, [4e-8, 2e-8], 1e-8);
+                own.shear = [3e-4, 4e-4];
+                own
+            },
+        ),
+    ];
+    for (text, profile) in sections {
+        let mut written = Project::new();
+        written.add_text("jib.scape", &JIB.replace("PROFILE", text));
+        let mut m = Mechanism::new("jib");
+        let material = Material::new(70e9, 0.33, 2700.0).damped(2e-3);
+        let boom = m.beam("boom", Beam::new(2.0, profile, material).divided(4));
+        let ball = |mass: f64| MassProperties::sphere(mass, 0.05);
+        let (weight, hook) = (m.body("weight", ball(2.0)), m.body("hook", ball(1.0)));
+        let at = |x: f64, y: f64, z: f64| m.on_beam(boom, [x, y, z]);
+        let (middle, left, right) = (at(1.0, 0.0, 0.1), at(0.0, 0.0, 0.0), at(2.0, 0.0, 0.0));
+        let (inner, tip) = (at(0.5, 0.0, 0.0), at(2.0, 0.1, 0.0));
+        let hinge = Joint::revolute([0.0, 1.0, 0.0]);
+        let pin = hinge.clone().on_child(Frame::at(middle.1)).starting_at(&[0.1]);
+        m.joint("pin", BodyId::GROUND, middle.0, pin.sprung(500.0, 0.0));
+        m.joint("left", left.0, weight, Joint::fixed());
+        let eye = Frame::at([0.0, 0.0, 0.2]);
+        let own = hinge.on_parent(Frame::at(right.1)).on_child(eye);
+        m.joint("right", right.0, hook, own);
+        m.rod("stay", (BodyId::GROUND, [-0.5, 1.5, -0.1]), inner, 1.501);
+        let ball = Shape::Sphere { radius: 0.1 };
+        m.contact("floor", (BodyId::GROUND, Shape::Plane), (right.0, ball), Contact::default());
+        m.push_port("pull", inner, [0.0, 0.0, 1.0]);
+        m.spin_port("twist", right.0, [1.0, 0.0, 0.0]);
+        m.observe("tip", tip.0, tip.1);
+        let mut built = Project::new();
+        built.add_mechanism(m);
+        let runs = [written, built].map(|own| soft(&own, "jib", 0.1));
+        for name in ["pin.q", "right.q", "tip.x", "tip.y", "tip.z", "boom_2.ty", "boom_4.fz"] {
+            let [own, other] = [&runs[0], &runs[1]].map(|run| run.value(name, None).unwrap());
+            near(own, other, 1e-9 * other.abs().max(1e-3));
+        }
+        assert!(runs[0].value("boom_2.ty", None).unwrap().abs() > 1.0);
+    }
+}
+
+#[test]
+fn mistakes_about_beams_are_reported() {
+    let with = |settings: &str| {
+        let text = format!(
+            "mechanism wrong
+            bodies
+                a = beam({{1, 'm'}}, young = {{70, 'GPa'}}, density = {{2700, 'kg/m^3'}}{settings});
+                b = sphere({{1, 'kg'}}, {{0.1, 'm'}});
+            end
+            joints
+                ja = fixed(ground, a);
+                jb = free(ground, b);
+            end
+            end"
+        );
+        mistakes(&text)
+    };
+    assert_eq!(with(", radius = {1, 'cm'}"), "");
+    let cases = [
+        ("", "needs a cross section"),
+        (", inner = {1, 'cm'}", "needs a cross section"),
+        (", radius = {1, 'cm'}, size = {[1 1], 'cm'}", "only one cross section"),
+        (", size = {[1 1], 'cm'}, inner = {1, 'cm'}", "`inner` needs `radius`"),
+        (", radius = {1, 'cm'}, inner = {2, 'cm'}", "inner"),
+        (", area = {1, 'cm^2'}", "needs `bending` and `torsion`"),
+        (", radius = {1, 'cm'}, torsion = {1, 'cm^4'}", "`torsion` needs `area`"),
+        (", radius = {1, 'cm'}, sections = 2.5", "whole number of sections"),
+        (", radius = {1, 'cm'}, sections = 0", "whole number of sections"),
+        (", radius = {1, 'cm'}, sections = 101", "from 1 to 100"),
+        (", radius = {1, 'cm'}, damping = {-1, 's'}", "damping"),
+        (", radius = {-1, 'cm'}", "`a`"),
+        (", radius = {1, 'cm'}, color = [1 0]", "three or four"),
+    ];
+    for (settings, expected) in cases {
+        let found = with(settings);
+        assert!(found.contains(expected), "{settings}: {found}");
+    }
+    let text = JIB.replace("PROFILE", "radius = {20, 'mm'}");
+    let shapeless = text.replace(", second_shape = sphere({0.1, 'm'}, at = long * [1 0 0])", "");
+    let found = mistakes(&shapeless);
+    assert!(found.contains("no shape") && found.contains("second_shape"), "{found}");
+    let track = "on_curve(boom, hook, {[0 0 0; 1 0 0], 'm'});\n    end\n    contacts";
+    let found = mistakes(&text.replace("end\n    contacts", &format!("wire = {track}")));
+    assert!(found.contains("a curve cannot be on a beam"), "{found}");
+}
+
+/// The plates of a beam are bodies of their own in a page.
+#[test]
+fn a_page_shows_a_beam() {
+    use rustscape::session::ViewOptions;
+    let text = JIB.replace("PROFILE", "radius = {20, 'mm'}");
+    let run = soft(&Project::from_text("jib.scape", &text), "jib", 0.05);
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("jib.html");
+    run.save_view(&path, &ViewOptions::plotting(&["tip.z"])).unwrap();
+    let page = std::fs::read_to_string(path).unwrap();
+    for body in ["boom", "boom_plate1", "boom_plate4"] {
+        assert!(page.contains(&format!("\"{body}\"")), "{body} is not in the page");
+    }
 }
 
 /// A pendulum from a drawing in millimetres swings like one of a block, and
@@ -952,10 +1120,16 @@ fn examples_in_the_guide_run() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/multibody.md");
     let page = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
     let blocks: Vec<&str> = page.split("```scape\n").skip(1).collect();
-    let [arm, wiper, lever] = blocks[..] else { panic!("{} examples", blocks.len()) };
+    let [arm, board, wiper, lever] = blocks[..] else { panic!("{} examples", blocks.len()) };
     let run = done(arm.split("```").next().unwrap(), "arm", 0.0);
     // The tip of a link of 0.5 m that hangs 60 degrees below x.
     near(run.value("tip.z", None).unwrap(), -0.5 * (TAU / 6.0).sin(), 1e-9);
+    // The board has come to rest: `P L^3 / (3 E I) + q L^4 / (8 E I)`.
+    let project = Project::from_text("springboard.scape", board.split("```").next().unwrap());
+    let run = soft(&project, "springboard", 4.0);
+    let stiff = 12e9 * 0.4 * 0.04_f64.powi(3) / 12.0;
+    let sunk = 60.0 * G * 8.0 / (3.0 * stiff) + 600.0 * 0.016 * G * 16.0 / (8.0 * stiff);
+    near(-run.value("tip.z", None).unwrap() / sunk, 1.0, 5e-3);
     // Gravity alone acts on the hinge where the blade has its middle position
     // and no acceleration: 0.4 kg at 0.3 m.
     let run = done(wiper.split("```").next().unwrap(), "wiper", 0.0);

@@ -1,6 +1,6 @@
 # Mechanisms and robots
 
-A mechanism has rigid bodies in space, joints between them, and contacts. Its joints have the same ports as a shaft or a slide of the [library](library/README.md), so an electric motor, a gear or a hydraulic cylinder drives an arm in one run, with one set of equations. A mechanism is a text like any other model, or is built in Rust, or read from a robot description in URDF. All three give the same equations.
+A mechanism has rigid bodies and elastic beams in space, joints between them, and contacts. Its joints have the same ports as a shaft or a slide of the [library](library/README.md), so an electric motor, a gear or a hydraulic cylinder drives an arm in one run, with one set of equations. A mechanism is a text like any other model, or is built in Rust, or read from a robot description in URDF. All three give the same equations.
 
 ## An arm in text
 
@@ -39,7 +39,7 @@ rustscape check arm.scape
 rustscape diagram arm.scape
 ```
 
-A component of the same directory uses it as `robot = arm(length = {0.6, 'm'})` and connects `robot.motor` to a motor. C, C++, Python and Lua open the directory as any project and need no function for mechanisms. [Mechanisms in text](language/mechanisms.md) lists all words, and `docs/examples/mechanisms` has an arm with a motor, an arm that follows a motion, a hoist, a lift with a lead screw and a cart on a track.
+A component of the same directory uses it as `robot = arm(length = {0.6, 'm'})` and connects `robot.motor` to a motor. C, C++, Python and Lua open the directory as any project and need no function for mechanisms. [Mechanisms in text](language/mechanisms.md) lists all words, and `docs/examples/mechanisms` has an arm with a motor, an arm that follows a motion, a hoist, a lift with a lead screw, a cart on a track and a flexible arm.
 
 A mistake is shown where it is in the file. If a joint names a body that does not exist, the message lists those that do.
 
@@ -111,6 +111,85 @@ In Rust, `screw` adds a `cylindrical` joint whose motions a thread ties together
 
 A tree of bodies has one joint for each body. What closes a loop is given with `close`, which takes a joint, or with `rod`, which keeps the distance of two points. `gear` ties one joint to another. `assemble` then looks for positions that close all loops, near the start of each joint, and names the worst loop and its gap if there are none. Loops can hold something twice, as a flat linkage of hinges does in space. This is reported as a note, and the forces that are not unique are the smallest that suffice.
 
+## Beams
+
+A beam stretches, shears, bends and twists. It lies along x of its own axes and begins at their origin:
+
+```scape
+mechanism springboard
+% A board with a load on its end
+  parameters
+    length = {2, 'm'};
+    m = {60, 'kg'};                 % Mass of the load
+  end
+  bodies
+    board = beam(length, size = {[400 40], 'mm'}, young = {12, 'GPa'}, ...
+        density = {600, 'kg/m^3'}, damping = {50, 'ms'}, sections = 5);
+    load = sphere(m, {0.2, 'm'});
+  end
+  joints
+    clamp = fixed(ground, board);
+    seat = fixed(board, load, on_parent = length * [1 0 0]);
+  end
+  sensors
+    tip = point(board, length * [1 0 0]);
+  end
+end
+```
+
+In Rust, `beam` adds one and `on_beam` finds what belongs to a place on it:
+
+```rust
+use rustscape::multibody::{Beam, BodyId, Frame, Joint, Material, Mechanism, Profile};
+
+let mut m = Mechanism::new("mast");
+let pole = m.beam("pole", Beam::new(3.0, Profile::tube(0.02, 0.025), Material::steel()));
+let (foot, _) = m.on_beam(pole, [0.0; 3]);
+let upright = Frame::from_angles([0.0; 3], [0.0, -90.0_f64.to_radians(), 0.0]);
+m.joint("foot", BodyId::GROUND, foot, Joint::fixed().on_parent(upright));
+let (top, place) = m.on_beam(pole, [3.0, 0.0, 0.0]);
+m.push_port("wind", (top, place), [0.0, 1.0, 0.0]);
+assert!(m.assemble().is_ok());
+```
+
+The cross section is one of these. Its axes y and z must be those about which it bends without bending about the other one too, and its centre is at the origin:
+
+| Rust | Text |
+|---|---|
+| `Profile::round(radius)` | `radius` |
+| `Profile::tube(inner, outer)` | `inner`, `radius` |
+| `Profile::rectangle(y, z)` | `size = [y z]` |
+| `Profile::general(area, bending, torsion)`, `shear` | `area`, `bending`, `torsion`, `shear`. It is drawn as a rectangle of about that size |
+
+`bending` has the second moment of area about y, which counts for bending up and down along z, and then the one about z.
+
+A beam is a chain of elastic sections between plates without thickness, which carry its mass. Everything that is fixed to a beam is fixed to the nearest plate: joints, loads, sensors and shapes for contacts can be at both ends and between them. With 10 sections on 2 m there is a plate every 20 cm, so choose the number such that a plate is where something is fixed. Without a load a beam is straight, and it starts like this. If it closes a loop, the loop has to fit the straight beam. A beam has no shape for contacts of its own: give `first_shape` or `second_shape` with its place `at` on the beam.
+
+The section `k` of a beam `board` gives `board_k.fx`, `fy`, `fz` and `tx`, `ty`, `tz`: the force and the torque in its middle that the farther part exerts on the nearer one, so `fx` is above zero where the beam is pulled. `strain_energy` of an assembled mechanism is what its beams store.
+
+### How many sections
+
+A run takes four to eight times as long with twice the sections. These numbers are enough:
+
+| Question | Sections |
+|---|---|
+| Deflection and forces from small loads at the ends or at plates | 1; it is exact for any number |
+| Bending by its own weight, error of the end | 4 for 0.2%, 10 for 0.02% |
+| Large bending, 60 degrees at the end | 4 for 0.5% of the length, 10 for 0.1% |
+| First frequency of a beam that is held at one end, within 1% | 2 |
+| First two, within 1% | 4 |
+| First three or four, within 1% | 10 |
+
+In general, use at least three sections for half a wave of the fastest vibration that matters, and at least one for each 60 degrees of bending. More than half a turn within one section is not possible. If a result matters, run again with twice the number and compare. There are 10 sections if nothing is said, and at most 100.
+
+### Damping, and long runs
+
+`damping` is a time: a vibration with the angular frequency `w` in rad/s has the damping ratio `damping * w / 2`. From a measured ratio of the first vibration, it is twice the ratio divided by `w`. Fast vibrations are therefore damped more. If it is left out, it is just large enough to suppress waves as short as two sections, which no result needs; a beam with 10 sections that is held at one end then has 0.4% at its first vibration, and one with 20 sections 0.1%.
+
+With `damping = {0, 's'}` a beam keeps its energy, but its shortest waves go on for ever, and a run has to follow them: a steel rod can then need hundreds of thousands of steps for a second. Use this only for soft beams or short times. Relative tolerances of 1e-4 to 1e-6 suit beams.
+
+What is left out: warping of thin open sections, sections that change along the beam, an axis that is curved without a load, and materials that yield.
+
 ## Screws, racks, belts, cables and curves
 
 | Rust | Text | Is |
@@ -171,6 +250,7 @@ end
 | `tip.ax`, `tip.ay`, `tip.az` | Its acceleration, with `sense` in Rust or `acceleration = true` in text |
 | `bearing.fx`, ..., `bearing.tz` | Force and torque that the parent of a joint exerts on the child at the joint, along the axes that the joint has on the parent. `sense_force` in Rust, a sensor `force` in text |
 | `shoulder.effort` | What a given motion takes; with a number if the joint has several motions |
+| `board_1.fx`, ..., `board_1.tz` | Force and torque in a section of a [beam](#beams) |
 | `rope.tension`, `gears.load` | Effort of a cable, or of a gear, rack, belt or screw |
 
 ## Contact
@@ -202,7 +282,7 @@ An assembled mechanism also answers questions about single moments:
 | `inverse_dynamics` | Efforts for accelerations |
 | `inverse_kinematics` | Positions that bring bodies to places, or the closest ones with the remaining distance |
 | `reactions` | Forces and torques in all joints |
-| `pose`, `velocity`, `energy`, `momentum` | What their names say |
+| `pose`, `velocity`, `energy`, `strain_energy`, `momentum` | What their names say |
 
 ## Robots from files
 

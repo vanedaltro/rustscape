@@ -112,8 +112,8 @@ impl Elastic {
         let turn = scale(&tangent, &(T::from(2.0) * ratio)).map(&mut *keep);
         let root = (one() + square).sqrt();
         let half = scale(&tangent, &keep(one() / (one() + root))).map(&mut *keep);
-        let [a, b, c] = half.clone();
-        let middle = from_quaternion(&[one(), a, b, c]).map(|row| row.map(&mut *keep));
+        let [first, second, third] = half.clone();
+        let middle = from_quaternion(&[one(), first, second, third]).map(|row| row.map(&mut *keep));
         let angle = keep(dot(&turn, &turn));
         let mut chord = [T::from(0.0), T::from(0.0)];
         for (k, own) in CHORD.iter().enumerate().rev() {

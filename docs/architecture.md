@@ -36,7 +36,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-analysis` | Operating points, sweeps, linearisation, noise, sensitivities, fitting | units, ir, compile, solve |
 | `rustscape-realtime` | Steps with a fixed cost as plain data, splitting into parts, recommended settings | ir, compile, solve |
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |
-| `rustscape-multibody` | [Three-dimensional mechanics](multibody.md) of rigid bodies, robots in URDF, motions as glTF | units, ir |
+| `rustscape-multibody` | [Three-dimensional mechanics](multibody.md) of rigid bodies and beams, robots in URDF, motions as glTF | units, ir |
 | `rustscape-media` | Fluid properties | ir |
 | `rustscape-fmi` | FMI units: export, what the library in a unit does, and import with the feature `import` | units, ir, compile, solve, analysis, lang |
 | `rustscape-fmu` | The C functions of that library (not published) | fmi |

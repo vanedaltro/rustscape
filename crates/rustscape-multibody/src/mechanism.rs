@@ -323,8 +323,8 @@ impl Mechanism {
     #[must_use]
     pub fn on_beam(&self, beam: BeamId, place: Vector) -> (BodyId, Vector) {
         let Some(own) = self.beams.get(beam.0) else { return (BodyId(usize::MAX), place) };
-        let (plate, at) = own.beam.nearest(place[0]);
-        (BodyId(own.body + plate), [place[0] - at, place[1], place[2]])
+        let (number, at) = own.beam.nearest(place[0]);
+        (BodyId(own.body + number), [place[0] - at, place[1], place[2]])
     }
 
     /// The sections of a beam from its start to its end.
