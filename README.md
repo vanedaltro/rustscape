@@ -291,7 +291,7 @@ rustscape realtime docs/examples/motor.scape --stop "0.5 s" --accuracy 1%
 rustscape generate docs/examples/motor.scape --step "50 us" --tunable drag -o build
 ```
 
-[Simulation against a deadline](docs/realtime.md) explains the choices and what cannot run this way. Step times have not been measured on a board yet.
+[Simulation against a deadline](docs/realtime.md) explains the choices and what cannot run this way. Step times on an ESP32 are in [steps on boards](docs/realtime-boards.md).
 
 ## How it works
 

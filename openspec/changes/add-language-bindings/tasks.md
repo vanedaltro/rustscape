@@ -14,7 +14,7 @@
 
 ## 3. Python
 
-- [ ] 3.1 Implement the Python package with type stubs and verify tests on each supported Python version
+- [x] 3.1 Implement the Python package with type stubs and verify tests on each supported Python version
 - [x] 3.2 Implement NumPy access, optional pandas export and threaded sweeps and verify no copy occurs and that threads scale
 - [ ] 3.3 Build wheels for Linux, macOS and Windows and verify each installs and simulates in a clean environment
 

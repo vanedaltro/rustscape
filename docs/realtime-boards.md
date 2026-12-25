@@ -4,10 +4,24 @@
 
 ## Results
 
-No board has been measured yet.
+On an ESP32, four of the six models keep up with real time in both kinds of numbers. `ripple_filter` and `ladder` do not: with `float`, a mean step takes 23 and 10 times as long as the time that it computes. The longest step is always the first one, for which code and tables come from the flash. In `motor_drive` with `double` it takes 98 percent of the time that there is.
+
+Each row has the largest mean and the longest step of three reports, one of them right after a reset. All 540 checks of each report were met.
 
 | Board | Processor and clock | Number | Compiler | Model | Mean step | Longest step | Stack | Model memory | Date, commit |
 |---|---|---|---|---|---|---|---|---|---|
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `float` | GCC 14.4.0 | `cooled_chip` | 8.9 us | 184 us | 240 B | 216 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `float` | GCC 14.4.0 | `ripple_filter` | 114.6 us | 473 us | 400 B | 312 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `float` | GCC 14.4.0 | `motor_drive` | 40.4 us | 474 us | 288 B | 512 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `float` | GCC 14.4.0 | `hoist` | 3.0 us | 91 us | 192 B | 208 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `float` | GCC 14.4.0 | `position_control` | 18.1 us | 324 us | 240 B | 272 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `float` | GCC 14.4.0 | `ladder` | 1011.3 us | 4248 us | 1392 B | 2896 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `double` | GCC 14.4.0 | `cooled_chip` | 43.8 us | 322 us | 288 B | 384 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `double` | GCC 14.4.0 | `ripple_filter` | 943.2 us | 1807 us | 496 B | 560 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `double` | GCC 14.4.0 | `motor_drive` | 285.5 us | 980 us | 432 B | 920 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `double` | GCC 14.4.0 | `hoist` | 19.3 us | 162 us | 224 B | 352 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `double` | GCC 14.4.0 | `position_control` | 199.8 us | 696 us | 224 B | 448 B | 2026-12-25, 22da717 |
+| ESP32-WROOM-32 | ESP32-D0WD-V3, 240 MHz | `double` | GCC 14.4.0 | `ladder` | 7452.7 us | 8254 us | 2304 B | 5128 B | 2026-12-25, 22da717 |
 
 A row needs a report from real hardware with `"good":true`. An emulator does not count: it does not model the time of instructions, caches and memory.
 
