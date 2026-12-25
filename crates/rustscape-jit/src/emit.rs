@@ -12,21 +12,28 @@ use cranelift_codegen::ir::{
 };
 use cranelift_codegen::isa::TargetIsa;
 use rustscape_compile::native::{Listing, Operand, Step};
-use rustscape_ir::{BinaryOp, UnaryOp, compare};
+use rustscape_ir::{BinaryOp, Table, UnaryOp, compare};
 
-use crate::functions;
 use crate::schedule::{LISTS, Rooms, Schedule};
+use crate::{functions, grid};
 
 /// Machine code of a function that takes the addresses of the given lists and
 /// that of the memory. Only this module makes them.
 pub(crate) struct Function {
     bytes: Vec<u8>,
     rooms: Rooms,
+    /// Tables whose numbers it reads.
+    tables: Vec<Table>,
 }
 
 impl Function {
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    /// Tables that must exist as long as the function.
+    pub fn tables(&self) -> &[Table] {
+        &self.tables
     }
 
     /// How many numbers it can touch.
@@ -47,9 +54,9 @@ struct Known {
 type Source = (Option<u32>, u32);
 
 /// One function being written.
-struct Writer<'a> {
-    cursor: FuncCursor<'a>,
-    listing: &'a Listing,
+pub(crate) struct Writer<'a> {
+    pub cursor: FuncCursor<'a>,
+    pub listing: &'a Listing,
     schedule: &'a Schedule,
     /// The address of the addresses of the given lists.
     given: Value,
@@ -60,6 +67,8 @@ struct Writer<'a> {
     loaded: HashMap<Source, Known>,
     constants: HashMap<u64, Value>,
     signatures: [SigRef; 2],
+    /// What lookups in tables share.
+    pub grids: grid::Memo,
     /// Whether the processor can round without a call.
     rounds: bool,
 }
@@ -100,15 +109,19 @@ pub(crate) fn function(
         loaded: HashMap::new(),
         constants: HashMap::new(),
         signatures,
+        grids: grid::Memo::default(),
         rounds: can_round(),
     };
     writer.write(steps, first);
+    let tables =
+        writer.grids.tables().map(|table| listing.tables[table as usize].clone()).collect();
     let code = context.compile(isa, &mut ControlPlane::default());
     let code = code.map_err(|error| error.inner.to_string())?;
     if !code.buffer.relocs().is_empty() {
         return Err("this processor lacks an instruction".to_owned());
     }
-    Ok(Function { bytes: code.code_buffer().to_vec(), rooms: schedule.rooms.clone() })
+    let rooms = schedule.rooms.clone();
+    Ok(Function { bytes: code.code_buffer().to_vec(), rooms, tables })
 }
 
 /// Whether there is an instruction for rounding to whole numbers.
@@ -163,7 +176,7 @@ impl Writer<'_> {
         self.cursor.ins().store(MemFlagsData::trusted(), value, self.memory, offset(place));
     }
 
-    fn constant(&mut self, value: f64) -> Value {
+    pub fn constant(&mut self, value: f64) -> Value {
         if let Some(known) = self.constants.get(&value.to_bits()) {
             return *known;
         }
@@ -270,11 +283,15 @@ impl Writer<'_> {
                 let (a, b) = (self.number(*a), self.number(*b));
                 Known { number: Some(self.cursor.ins().select(c, a, b)), truth: None }
             }
-            Step::Call(..)
-            | Step::CallDifference(..)
-            | Step::Lookup(..)
-            | Step::Inside(..)
-            | Step::Draw(..) => {
+            Step::Lookup(table, partial, point) => {
+                let point: Vec<Value> = point.iter().map(|x| self.number(*x)).collect();
+                Known { number: Some(self.lookup(*table, *partial, &point)), truth: None }
+            }
+            Step::Inside(table, point) => {
+                let point: Vec<Value> = point.iter().map(|x| self.number(*x)).collect();
+                Known { number: None, truth: Some(self.inside(*table, &point)) }
+            }
+            Step::Call(..) | Step::CallDifference(..) | Step::Draw(..) => {
                 unreachable!("the schedule keeps these out of native code")
             }
         }

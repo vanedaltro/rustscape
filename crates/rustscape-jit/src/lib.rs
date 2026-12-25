@@ -47,8 +47,9 @@
 //! constant exponents -1, 0.5, 1, 2, 3 and 4. They are computed with
 //! multiplications, a division or a square root, and differ by at most 4 units in
 //! the last place. Exponential, trigonometric and all other functions are the very
-//! ones that the bytecode calls. What is not a number stays so, but which of the
-//! many such values it is can differ.
+//! ones that the bytecode calls, and lookups in tables do the same operations in
+//! the same order. What is not a number stays so, but which of the many such values
+//! it is can differ.
 //!
 //! These differences change the steps of the solver only by rounding, so that
 //! results agree within its tolerances.
@@ -56,27 +57,45 @@
 //! # Speed
 //!
 //! `cargo bench -p rustscape-jit` measures how long the equations and their
-//! derivatives take. On an Apple M2 that was busy with other work, December 2026:
+//! derivatives take, in time of the processor. On an Apple M2 that was busy with
+//! other work, December 2026, medians of three runs:
 //!
 //! | Model | Operations | Times faster |
 //! |---|---|---|
-//! | 20 controlled motors | 820 | 20 |
-//! | Rod that radiates, 60 parts | 1079 | 15 to 21 |
-//! | Train of 30 wagons with friction | 1307 | 13 to 14 |
-//! | Ladder of 40 diodes | 1041 | 6 to 11 |
-//! | 20 magnets with tables | 960 | 2 to 3 |
-//! | 39 examples of the library, geometric mean | 1 to 138 | 3.3 |
+//! | Rod that radiates, 60 parts | 1079 | 16 to 23 |
+//! | 20 controlled motors | 820 | 14 to 21 |
+//! | Train of 30 wagons with friction | 1307 | 14 |
+//! | Ladder of 40 diodes | 1041 | 7 to 12 |
+//! | 20 magnets with tables | 960 | 6 to 10 |
+//! | 44 examples of the library with 50 or more operations | 66 to 12398 | 5.5 to 25, mean 11 |
+//! | 16 examples with 10 to 49 operations | 11 to 47 | 2.4 to 13, mean 6.2 |
+//! | 19 examples with fewer | 1 to 9 | 1.6 to 4.6, mean 3.2 |
 //!
-//! Tables and host functions run at the same speed as before, and an evaluation
-//! has a fixed cost of about three operations in bytecode. So models that consist
-//! of tables or of a few equations gain little. A run also solves linear equations
-//! and, with variable steps, chooses their length, which native code does not make
-//! faster. Whole runs of these five with a fixed cost took 39 to 64 percent of the
-//! time. Short runs with variable steps, of 10 to 70 ms, gained nothing or became
-//! slower, because of the translation.
+//! The geometric mean of these 79 examples is 7.2. Of the other seven, four have
+//! nothing to compute, and three cannot run at a fixed cost, which the benchmark
+//! needs. Three things limit it:
 //!
-//! Translation takes about ten microseconds for each operation, and happens again
-//! for each combination of switches that occurs. It pays off in long runs.
+//! - An evaluation has a fixed cost of about seven nanoseconds, in which bytecode
+//!   does two operations. A model with a few equations gains little.
+//! - Exponential, trigonometric and similar functions take the same time in both,
+//!   because they are the same functions.
+//! - Host functions, scattered points and isolines are evaluated as before.
+//!
+//! Lookups in tables on a grid are part of the native code. Those at the same
+//! point share most of their work.
+//!
+//! A run also solves linear equations and, with variable steps, chooses their
+//! length, which native code does not make faster. Whole runs of the first five
+//! with a fixed cost took 23 to 69 percent of the time. Short runs with variable
+//! steps, of 4 to 40 ms, gained little or became slower, because of the
+//! translation.
+//!
+//! Translation takes about three microseconds for each operation, and 30 to 200
+//! for each lookup in a table with one or two coordinates. Smooth tables with more
+//! take longer: about 0.3 ms with three coordinates and 1 ms with four. It happens
+//! again for each combination of switches that occurs, and pays off in long runs. A
+//! lookup alone has to be evaluated about a thousand to thirty thousand times
+//! before its translation has paid off.
 //!
 //! # Where native code is not possible
 //!
@@ -96,6 +115,7 @@
 
 mod emit;
 mod functions;
+mod grid;
 mod memory;
 mod program;
 mod schedule;
@@ -151,8 +171,14 @@ fn target() -> Result<OwnedTargetIsa, String> {
     // The compiler of models has already removed what is computed twice, and more
     // optimisation made no program faster. Large frames touch every page of the
     // stack, as Windows requires.
-    let options =
-        [("opt_level", "none"), ("enable_probestack", "true"), ("probestack_strategy", "inline")];
+    // The verifier looks for mistakes of this crate, which its tests have to find;
+    // it takes about a quarter of the time.
+    let options = [
+        ("opt_level", "none"),
+        ("enable_probestack", "true"),
+        ("probestack_strategy", "inline"),
+        ("enable_verifier", if cfg!(debug_assertions) { "true" } else { "false" }),
+    ];
     for (name, value) in options {
         flags.set(name, value).map_err(|error| error.to_string())?;
     }

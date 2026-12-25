@@ -1,17 +1,20 @@
 //! Divides a listing into native functions and the steps between them.
 //!
-//! Tables and host functions are evaluated outside native code. So the steps
-//! are put into layers: native steps that need no table, then the tables that
-//! need only these, then native steps that need those tables, and so on. Values
-//! that are needed after the function that computes them go through the memory.
+//! Host functions and tables that are not grids are evaluated outside native code.
+//! So the steps are put into layers: native steps that need none of these, then
+//! those that need only these native steps, then native steps that need them, and so
+//! on. Values that are needed after the function that computes them go through the
+//! memory.
 
 use std::collections::{HashMap, HashSet};
 
 use rustscape_compile::native::{Listing, Operand, Step};
 use rustscape_ir::MAX_AXES;
 
-/// Most steps in one native function. The time to translate a function grows
-/// faster than its length.
+use crate::grid;
+
+/// Most steps in one native function; lookups count several times. The time to
+/// translate a function grows faster than its length.
 const LONGEST: usize = 1000;
 
 /// Most lists of given numbers.
@@ -49,9 +52,10 @@ impl Rooms {
     }
 
     /// Whether these lists are long enough.
-    pub fn fit(&self, given: &[&[f64]], memory: &[f64]) -> bool {
-        self.memory <= memory.len()
-            && (0..LISTS).all(|k| self.given[k] <= given.get(k).map_or(0, |list| list.len()))
+    pub fn fit(&self, given: &[&[f64]; LISTS], memory: &[f64]) -> bool {
+        // Without branches, because this happens before every run.
+        let lists = self.given.iter().zip(given);
+        lists.fold(self.memory <= memory.len(), |fine, (room, list)| fine & (*room <= list.len()))
     }
 }
 
@@ -81,8 +85,40 @@ pub(crate) fn operands(step: &Step, mut visit: impl FnMut(Operand)) {
     }
 }
 
-pub(crate) fn is_native(step: &Step) -> bool {
-    matches!(step, Step::Unary(..) | Step::Binary(..) | Step::Select(..))
+/// Whether machine code can do a step of a listing without [`problem`].
+fn is_native(listing: &Listing, step: &Step) -> bool {
+    match step {
+        Step::Unary(..) | Step::Binary(..) | Step::Select(..) => true,
+        Step::Lookup(table, _, point) | Step::Inside(table, point) => {
+            grid::is_native(&listing.tables[*table as usize], point.len())
+        }
+        Step::Call(..) | Step::CallDifference(..) | Step::Draw(..) => false,
+    }
+}
+
+/// How long a native step is, compared to a simple one.
+fn size(listing: &Listing, step: &Step) -> usize {
+    match step {
+        Step::Lookup(table, ..) => grid::size(&listing.tables[*table as usize]),
+        _ => 1,
+    }
+}
+
+/// Divides native steps into parts that are not too long.
+fn parts(listing: &Listing, steps: &[u32]) -> Vec<Vec<u32>> {
+    let (mut parts, mut length) = (Vec::new(), LONGEST);
+    for step in steps {
+        let own = size(listing, &listing.steps[*step as usize]);
+        if length + own > LONGEST {
+            length = 0;
+            parts.push(Vec::new());
+        }
+        length += own;
+        if let Some(part) = parts.last_mut() {
+            part.push(*step);
+        }
+    }
+    parts
 }
 
 /// A place that is read or written although something else is written there.
@@ -162,7 +198,11 @@ impl Schedule {
                     layer = layer.max(layers[k as usize]);
                 }
             });
-            layers.push(if is_native(step) { layer.next_multiple_of(2) } else { layer | 1 });
+            layers.push(if is_native(listing, step) {
+                layer.next_multiple_of(2)
+            } else {
+                layer | 1
+            });
         }
         // A host function that needs another one of the same layer comes later in
         // the list, so the order within a layer is right.
@@ -173,7 +213,7 @@ impl Schedule {
         let mut stages = Vec::new();
         for (layer, steps) in sorted.into_iter().enumerate() {
             if layer % 2 == 0 {
-                stages.extend(steps.chunks(LONGEST).map(|part| Stage::Native(part.to_vec())));
+                stages.extend(parts(listing, &steps).into_iter().map(Stage::Native));
             } else {
                 stages.extend(steps.into_iter().map(Stage::Step));
             }

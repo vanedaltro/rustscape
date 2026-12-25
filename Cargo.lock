@@ -1338,11 +1338,13 @@ dependencies = [
  "libc",
  "proptest",
  "region",
+ "rustix",
  "rustscape-compile",
  "rustscape-ir",
  "rustscape-lang",
  "rustscape-realtime",
  "rustscape-solve",
+ "rustscape-units",
  "stats_alloc",
  "wasmtime-internal-jit-icache-coherence",
 ]

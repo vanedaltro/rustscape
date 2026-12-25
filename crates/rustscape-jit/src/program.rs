@@ -53,6 +53,22 @@ impl Native for Program {
     }
 
     fn run(&self, given: &[&[f64]], memory: &mut [f64], host: Option<Host>) {
+        // Most programs are one function, and some take only a few nanoseconds.
+        if let ([Task::Native(function)], Some(code)) = (&self.tasks[..], &self.code) {
+            code.run(*function, given, memory);
+        } else {
+            self.run_tasks(given, memory, host);
+        }
+    }
+
+    fn cost(&self) -> Cost {
+        Cost { bytes: self.share.bytes, ..self.cost }
+    }
+}
+
+impl Program {
+    #[inline(never)]
+    fn run_tasks(&self, given: &[&[f64]], memory: &mut [f64], host: Option<Host>) {
         for task in &self.tasks {
             match task {
                 Task::Native(function) => {
@@ -68,12 +84,6 @@ impl Native for Program {
         }
     }
 
-    fn cost(&self) -> Cost {
-        Cost { bytes: self.share.bytes, ..self.cost }
-    }
-}
-
-impl Program {
     fn compute(&self, step: &Step, given: &[&[f64]], memory: &[f64], host: Option<Host>) -> f64 {
         let get = |operand: &Operand| match operand {
             Operand::Given(list, k) => given[*list as usize][*k as usize],
