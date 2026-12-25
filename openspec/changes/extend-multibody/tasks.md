@@ -15,3 +15,9 @@
 ## 3. Flexible bodies
 
 - [ ] 3.1 Add beams and verify static bends, large deflections and natural frequencies against theory
+
+## 4. Second round
+
+- [ ] 4.1 Add bevel and worm gears between bodies and verify ratio, reaction forces and self-locking
+- [ ] 4.2 Add tyres with forces from measured coefficients and verify steady cornering and braking against a separate calculation
+- [ ] 4.3 Add plates and reduced bodies from finite elements and verify deflections and natural frequencies

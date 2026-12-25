@@ -26,3 +26,10 @@ The pack SHALL provide supercapacitors with leakage and slow charge.
 #### Scenario: Rest
 - **WHEN** a cell is charged and left alone
 - **THEN** its voltage falls as charge moves to the slow branch, and then by leakage
+
+### Requirement: Heating and cooling
+The pack SHALL provide heat exchangers between different fluids, heat pumps and tanks with layers.
+
+#### Scenario: Heat pump
+- **WHEN** a heat pump runs steadily
+- **THEN** the heat that it delivers equals the heat that it takes plus its work

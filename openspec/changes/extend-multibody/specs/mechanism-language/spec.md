@@ -37,3 +37,10 @@ A joint SHALL be able to follow a given motion and report the effort that this n
 #### Scenario: Inverse dynamics
 - **WHEN** an arm follows a known motion
 - **THEN** the efforts agree with inverse dynamics
+
+### Requirement: Tyres in space
+The system SHALL model tyres whose forces come from measured coefficients.
+
+#### Scenario: Steady cornering
+- **WHEN** a car drives a circle at constant speed
+- **THEN** the side forces of its tyres sum to its mass times its acceleration towards the centre

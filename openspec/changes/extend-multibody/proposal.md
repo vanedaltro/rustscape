@@ -18,7 +18,7 @@ Mechanisms can be simulated, but only Rust can build them, a robot loses its mes
 
 - `mechanism-language`: mechanisms written in text, with their joints, constraints and sensors
 - `mechanism-geometry`: meshes, contact between convex shapes, and a viewer
-- `flexible-bodies`: beams that bend and twist
+- `flexible-bodies`: beams that bend and twist, and later plates and reduced bodies
 
 ### Modified Capabilities
 

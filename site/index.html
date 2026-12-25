@@ -125,7 +125,7 @@ footer li a{display:inline-block;padding:9px 0}
 
 <section class="band" id="compare"><div class="in">
 <h2>Compared with Simscape</h2>
-<p>Simscape is mature and much larger. rustscape is young, open, and made to be built into other programs.</p>
+<p>Simscape is mature and much larger. rustscape is young, open, and made to be built into other programs. <a href="https://github.com/vanedaltro/rustscape/blob/main/docs/compared-with-simscape.md">The full comparison</a> also says what is being built.</p>
 <table><thead><tr><th>Subject</th><th>rustscape</th><th>Simscape</th></tr></thead><tbody id="rows"></tbody></table>
 </div></section>
 
@@ -236,16 +236,16 @@ const FIELDS=[
 ['Exchange with other tools','FMI 3.0 units out, 2.0 and 3.0 in, and compiled compact models with OSDI.','docs/fmi.md','FMI units']];
 $('fields').innerHTML=FIELDS.map(([h,t,l,n])=>`<article><h3>${h}</h3><p>${t} <a href="${REPO+l}">${n}</a></p></article>`).join('');
 
-// 1 marks where rustscape has more to offer, 2 where Simscape has, 0 neither
+// 1 marks where rustscape has more to offer, 2 where Simscape has
 const ROWS=[
 ['Licence','MIT, with the source',1,'Commercial product'],
 ['Use inside your own program','Library for Rust, C, C++, Python and Lua',1,'Generated C code'],
 ['How you draw a model','Text, with diagrams made from it',2,'Block diagrams in the Simulink environment'],
 ['Custom parts','Scape, and Verilog-A',1,'Simscape language'],
-['Ready parts','Basic parts of each domain and four packages',2,'Add-on products for electrical, fluids, driveline and batteries'],
+['Ready parts','Basic parts of each domain and four packages',2,'Large add-on products, also with data of real components'],
 ['Mechanics in space','Joints, loops, contact of simple shapes, URDF, films',2,'Also CAD assemblies, contact of CAD shapes, flexible bodies and automatic animation'],
 ['Faults of parts','Not yet',2,'Built in'],
-['Hardware','C99 for boards, with fixed steps',0,'C code for real-time test benches'],
+['Hardware','C99 for boards, with fixed steps',2,'C code, and FPGAs through HDL Coder'],
 ['Maturity','Early, no release yet',2,'Many years in industry, with support']];
 $('rows').innerHTML=ROWS.map(([s,a,w,b])=>`<tr><th scope="row">${s}</th><td data-l="rustscape" class="${w===1?'win':''}">${a}</td><td data-l="Simscape" class="${w===2?'win':''}">${b}</td></tr>`).join('');
 

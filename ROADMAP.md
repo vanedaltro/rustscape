@@ -76,7 +76,7 @@ A release ships when all its scenarios have passing tests, `openspec validate --
 
 ## Backlog without a change yet
 
-Harmonic balance and periodic steady state, adjoint sensitivities, FPGA output, generated Rust, VPI, a fault-injection interface, splitting networks across processors, a graphical editor, a package registry, WebAssembly, Julia and JavaScript bindings.
+Harmonic balance and periodic steady state, adjoint sensitivities, FPGA output, generated Rust, VPI, a fault-injection interface, splitting networks across processors, functions for harmonic distortion, a graphical editor, a package registry, WebAssembly, Julia and JavaScript bindings.
 
 ## Starting work
 
