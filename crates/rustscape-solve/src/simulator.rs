@@ -998,6 +998,7 @@ impl Simulator {
             _ => self.record_samples()?,
         }
         self.finish_point();
+        self.companion_starts()?;
         self.end_start_phase();
         self.counts.elapsed = clock.elapsed();
         Ok(())

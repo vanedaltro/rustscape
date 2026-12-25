@@ -32,8 +32,9 @@ pub(crate) struct Reduced {
 struct Row {
     order: u32,
     entries: Vec<(SymbolId, ExprId)>,
-    /// Typical size of the entries.
-    size: f64,
+    /// Typical size of the entries, unless they come from a host function, whose
+    /// values are not known before the run.
+    size: Option<f64>,
 }
 
 /// How a system avoids drifting away from its constraints.
@@ -268,7 +269,7 @@ impl Index {
                     .map(|(u, slope)| graph.evaluate(*slope, &point) * nominal(symbols.base(*u)))
                     .filter(|size| size.is_finite())
                     .fold(0.0, |largest: f64, size| largest.max(size.abs()));
-                let size = if size > 0.0 { size } else { 1.0 };
+                let size = (size > 0.0).then_some(size);
                 list.push(Row { order: equation.order, entries, size });
             }
             if !list.is_empty() {
@@ -319,15 +320,19 @@ impl Index {
         let mut quality = f64::INFINITY;
         for block in &self.constraints {
             let mut rows: Vec<(u32, BTreeMap<SymbolId, f64>)> = Vec::new();
-            for row in block {
+            for (number, row) in block.iter().enumerate() {
                 let slopes: Vec<ExprId> = row.entries.iter().map(|(_, slope)| *slope).collect();
-                let values = graph.evaluate_all(&slopes, point);
+                let mut values = graph.evaluate_all(&slopes, point);
+                for (value, (unknown, _)) in values.iter_mut().zip(&row.entries) {
+                    *value *= weight(symbols.base(*unknown));
+                }
+                let size = row.size.unwrap_or_else(|| largest(&values));
                 let entries = row.entries.iter().zip(values).map(|((unknown, _), value)| {
-                    let base = symbols.base(*unknown);
                     // An entry that cannot be evaluated here is taken to be
                     // of typical size.
-                    let value = value * weight(base) / row.size;
-                    (*unknown, if value.is_finite() { value } else { 1.0 })
+                    let value = value / size;
+                    let is_known = value.is_finite();
+                    (*unknown, if is_known { value } else { generic_slope(number, *unknown) })
                 });
                 rows.push((row.order, entries.collect()));
             }
@@ -424,6 +429,25 @@ fn search(
         }
     }
     (rows, unknowns, None)
+}
+
+/// The largest finite size in a list, or 1 if there is nothing but zeros.
+fn largest(values: &[f64]) -> f64 {
+    let sizes = values.iter().map(|value| value.abs()).filter(|size| size.is_finite());
+    let largest = sizes.fold(0.0, f64::max);
+    if largest > 0.0 { largest } else { 1.0 }
+}
+
+/// A slope of typical size for a row and an unknown. No two are the same, so
+/// that rows without any known slope do not look like each other.
+fn generic_slope(row: usize, unknown: SymbolId) -> f64 {
+    let mixed = (row as u64 + 1)
+        .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+        .wrapping_add(unknown.index() as u64 + 1)
+        .wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let mixed = (mixed ^ (mixed >> 31)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    let part = u32::try_from(mixed >> 32).unwrap_or(u32::MAX);
+    0.6 + 0.4 * f64::from(part) / f64::from(u32::MAX)
 }
 
 /// A generic point at which tables have slopes of typical size. Their actual

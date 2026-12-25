@@ -252,6 +252,7 @@ fn strengths(run: &Simulator, plans: &[NoisePlan]) -> Outcome<Vec<NoiseKind<f64>
     let moment = moment(run)?;
     let roots: Vec<ExprId> = plans.iter().flat_map(|plan| plan.kind.operands()).copied().collect();
     let mut values = moment.evaluate(run.model().graph(), &roots).into_iter();
+    run.check_host()?;
     let mut errors = Vec::new();
     let mut kinds = Vec::new();
     for plan in plans {

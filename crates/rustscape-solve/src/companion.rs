@@ -10,8 +10,9 @@ use std::any::Any;
 use std::fmt;
 use std::sync::Arc;
 
-use rustscape_ir::{Diagnostic, HostError};
+use rustscape_ir::{Diagnostic, HostError, Stop};
 
+use crate::point::ModelMessage;
 use crate::simulator::{Outcome, Simulator};
 
 /// Where a companion was at some moment. Only the companion knows what it is.
@@ -56,6 +57,76 @@ pub trait Companion: Send + Sync {
     ///
     /// Fails if the run cannot go on.
     fn accept(&self, time: f64, read: Read<'_>) -> Result<bool, Diagnostic>;
+
+    /// The start was found, and `read` gives its values.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the run cannot go on.
+    fn started(&self, time: f64, read: Read<'_>) -> Result<(), Diagnostic> {
+        let _ = (time, read);
+        Ok(())
+    }
+
+    /// What is new since the last call. The solver asks after
+    /// [`Companion::started`] and [`Companion::accept`].
+    fn said(&self) -> Said {
+        Said::default()
+    }
+}
+
+/// What a companion tells the user and the solver.
+#[derive(Debug, Clone, Default)]
+pub struct Said {
+    /// Messages for the user, which [`Simulator::take_messages`] returns.
+    pub messages: Vec<ModelMessage>,
+    /// Whether the run ends or pauses now.
+    pub stop: Option<Stop>,
+}
+
+/// Two companions of one run.
+struct Both([Arc<dyn Companion>; 2]);
+
+impl Companion for Both {
+    fn begin(&self) {
+        self.0.iter().for_each(|own| own.begin());
+    }
+
+    fn mark(&self) -> Place {
+        Arc::new(self.0.each_ref().map(|own| own.mark()))
+    }
+
+    fn rewind(&self, place: &Place) -> Result<(), Diagnostic> {
+        let Some(places) = place.downcast_ref::<[Place; 2]>() else {
+            let text = "this snapshot was made without some parts of the model";
+            return Err(Diagnostic::error("wrong-snapshot", text));
+        };
+        self.0.iter().zip(places).try_for_each(|(own, place)| own.rewind(place))
+    }
+
+    fn horizon(&self, time: f64, read: Read<'_>) -> Result<f64, Diagnostic> {
+        let [first, second] = &self.0;
+        Ok(first.horizon(time, read)?.min(second.horizon(time, read)?))
+    }
+
+    fn accept(&self, time: f64, read: Read<'_>) -> Result<bool, Diagnostic> {
+        let [first, second] = &self.0;
+        let asked = first.accept(time, read)?;
+        Ok(second.accept(time, read)? || asked)
+    }
+
+    fn started(&self, time: f64, read: Read<'_>) -> Result<(), Diagnostic> {
+        self.0.iter().try_for_each(|own| own.started(time, read))
+    }
+
+    fn said(&self) -> Said {
+        let [mut said, other] = self.0.each_ref().map(|own| own.said());
+        said.messages.extend(other.messages);
+        if said.stop != Some(Stop::Finish) {
+            said.stop = other.stop.or(said.stop);
+        }
+        said
+    }
 }
 
 /// A complete message from a host function. The solver reports it as it is,
@@ -89,6 +160,16 @@ impl Simulator {
         self.state.disturbed |= self.state.started;
     }
 
+    /// Lets one more thing move along with the run, beside the one that does
+    /// already.
+    pub fn add_companion(&mut self, companion: Arc<dyn Companion>) {
+        let companion = match self.companion.take() {
+            Some(first) => Arc::new(Both([first, companion])),
+            None => companion,
+        };
+        self.set_companion(companion);
+    }
+
     /// Calls the companion with a function that reads variables.
     fn with_companion<T>(
         &self,
@@ -116,8 +197,25 @@ impl Simulator {
         self.with_companion(f64::INFINITY, |companion, read| companion.horizon(now, read))
     }
 
-    pub(crate) fn companion_accepts(&self) -> Outcome<bool> {
+    pub(crate) fn companion_accepts(&mut self) -> Outcome<bool> {
         let now = self.state.time;
-        self.with_companion(false, |companion, read| companion.accept(now, read))
+        let asked = self.with_companion(false, |companion, read| companion.accept(now, read))?;
+        self.companion_says();
+        Ok(asked)
+    }
+
+    pub(crate) fn companion_starts(&mut self) -> Outcome<()> {
+        let now = self.state.time;
+        self.with_companion((), |companion, read| companion.started(now, read))?;
+        self.companion_says();
+        Ok(())
+    }
+
+    fn companion_says(&mut self) {
+        let Some(said) = self.companion.as_ref().map(|companion| companion.said()) else { return };
+        self.written.extend(said.messages);
+        if let Some(stop) = said.stop {
+            self.ask_to_stop(stop);
+        }
     }
 }

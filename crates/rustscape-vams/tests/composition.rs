@@ -706,3 +706,26 @@ endmodule";
     close(&run, "r.i", 3.0, 1e-9);
     close(&run, "q.i", 1.5, 1e-9);
 }
+
+/// The modules of one project can be parts of those of another, but no module
+/// can be a part of itself that way.
+#[test]
+fn modules_of_two_projects_can_contain_each_other_once() {
+    let outer = "module outer(p, n); inout p, n; electrical p, n; inner #(.r(3)) x(p, n);
+        endmodule\n";
+    let inner = "module inner(p, n); inout p, n; electrical p, n; parameter real r = 1;
+        analog V(p, n) <+ r * I(p, n); endmodule\n";
+    let bench = "component bench\ncomponents\n
+        s = foundation.electrical.sources.dc_voltage(v0 = {6, 'V'}); x = outer();
+        g = foundation.electrical.elements.reference;\nend\nconnections\n
+        connect(s.p, x.p); connect(s.n, x.n, g.V);\nend\nend\n";
+    let project = |inner: &str| {
+        Scape::new().foreign(modules(outer)).foreign(modules(inner)).source("bench.scape", bench)
+    };
+    let run = started(&built(&project(inner), "bench", &[]));
+    assert!((run.value("s.i").unwrap() + 2.0).abs() < 1e-9);
+    let circle = "module inner(p, n); inout p, n; electrical p, n; parameter real r = 1;
+        outer x(p, n); endmodule\n";
+    let errors = show(&project(circle).model("bench", &[]).err().unwrap());
+    assert!(errors.contains("`outer` -> `inner` -> `outer`"), "{errors}");
+}

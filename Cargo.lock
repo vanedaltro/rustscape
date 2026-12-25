@@ -1373,6 +1373,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-osdi"
+version = "0.0.0"
+dependencies = [
+ "libloading",
+ "rustscape-analysis",
+ "rustscape-compile",
+ "rustscape-ir",
+ "rustscape-lang",
+ "rustscape-solve",
+ "rustscape-units",
+ "rustscape-vams",
+]
+
+[[package]]
 name = "rustscape-pkg"
 version = "0.0.0"
 dependencies = [
