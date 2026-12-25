@@ -1,0 +1,51 @@
+component (Hidden = true) direct_motor
+    % Direct-current motor at a voltage that a signal sets
+    % Base for the drives of the systems here: a source, the resistance and inductance of the winding, the ideal core of the
+    % machine, and its rotor. R is the shaft; the case is fixed.
+    %
+    % Assumptions: no friction and no losses in the iron. The source also takes current back.
+    % Equations: voltage = resistance * i + inductance * der(i) + K * w, and the torque K * i drives the rotor.
+    % Energy: stores that of the winding and of the rotor, and makes heat in the resistance.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:right
+    end
+
+    inputs
+        voltage = {0, 'V'};  % Voltage of the source, V:left
+    end
+
+    outputs
+        i = {0, 'A'};  % Current, i:right
+    end
+
+    parameters
+        K = {1.1, 'V*s/rad'};      % Volts for each radian per second, or newton metres for each ampere
+        resistance = {1, 'Ohm'};   % Resistance of the winding
+        inductance = {10, 'mH'};   % Inductance of the winding
+        rotor = {5e-3, 'kg*m^2'};  % Moment of inertia of the rotor
+    end
+
+    components(ExternalAccess = observe)
+        source = foundation.electrical.sources.controlled_voltage;          % at(1, 1)
+        winding = foundation.electrical.elements.resistor(R = resistance);  % at(2, 1)
+        coil = foundation.electrical.elements.inductor(l = inductance);     % at(3, 1)
+        core = foundation.electrical.elements.rotational_converter(K = K);  % at(4, 1)
+        mass = foundation.mechanical.rotational.inertia(inertia = rotor);   % at(5, 1)
+    end
+
+    connections
+        connect(voltage, source.vT);
+        connect(source.p, winding.p);
+        connect(winding.n, coil.p);
+        connect(coil.n, core.p);
+        connect(core.n, source.n, *);
+        connect(core.C, *);
+        connect(core.R, mass.I);
+        connect(mass.J, R);
+    end
+
+    equations
+        i == winding.i;
+    end
+end

@@ -1,0 +1,30 @@
+import foundation.mechanical.rotational.*;
+
+component converter_at_stall
+    % A torque converter with the turbine held
+    % The brakes hold a car while its engine has full throttle. The engine speeds up until the converter takes all of its torque,
+    % and the turbine pushes with twice as much.
+    %
+    % The converter takes 2.8e-3 N*m*s^2/rad^2 * w^2, and the engine gives 120 N*m at 1500 rpm and
+    % 18 N*m more at 2500 rpm. Both are equal at 216 rad/s with 130 N*m.
+    %
+    % Run: 3 s
+    % Expect: rotor.w = 216 rad/s
+    % Expect: converter.t_S = 130 N*m
+    % Expect: converter.t_O = -260 N*m
+
+    components
+        pedal = foundation.signal.sources.constant(c = 1);
+        engine = driveline.engines.engine;
+        rotor = inertia(inertia = {0.15, 'kg*m^2'}, w.value = {900, 'rpm'});
+        converter = driveline.couplings.torque_converter;
+        frame = reference;
+    end
+
+    connections
+        connect(pedal.y, engine.throttle);
+        connect(engine.R, rotor.I);
+        connect(rotor.J, converter.S);
+        connect(converter.O, engine.C, frame.W);
+    end
+end

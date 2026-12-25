@@ -1,0 +1,93 @@
+component winch < driveline.heated
+    % Winch with rope
+    % A drum A that winds up a rope with its end at P. The rope stretches, cannot push, and lies on the drum
+    % in layers.
+    %
+    % Assumptions: the rope has no weight and does not slip on the drum. Its inertia and that of the drum are separate.
+    % P moves toward the drum if its speed is positive.
+    % Equations: each layer has as many turns as fit, and the next one lies one rope_diameter higher; the rope climbs
+    % there during half a turn. With r as the radius of the middle of the rope and x as its stretch, der(x) = r * w/(1 + x/len) - v, and
+    % the free length changes by der(len) = -r * w/(1 + x/len). The force is
+    % rope_stiffness/len * (x + damping_time * der(x)), or zero if this is negative. The drum
+    % passes on the share efficiency of the power, less what bends the rope and rubs in the bearings.
+    % Energy: stores rope_stiffness * x^2/(2 len) in the free rope and the energy of the rope that was wound up
+    % under tension, and makes heat of the losses.
+    % Limits: the run stops if the rope has left the drum or if P is closer to it than its radius. Below about slow the losses of the drum fade
+    % out, so the winch holds no load by itself.
+    % The default values are typical of a small hoist with a steel rope of 6 mm.
+
+    nodes
+        A = foundation.mechanical.rotational.rotational;        % A:left
+        P = foundation.mechanical.translational.translational;  % P:right
+    end
+
+    parameters
+        drum_radius = {80, 'mm'};       % Radius of the drum without rope
+        rope_diameter = {6, 'mm'};      % Diameter of the rope
+        turns = 20;                     % Turns of rope in one layer
+        rope_stiffness = {1.4e6, 'N'};  % Force for each part of stretch: modulus of the rope times its metal section
+        damping_time = {3, 'ms'};       % Damping of the rope relative to its stiffness
+        efficiency = 0.96;              % Share of the power that passes the drum
+        slow = {0.01, 'rad/s'};         % Speed of the drum below which its losses fade out
+    end
+
+    variables
+        angle = {value = {3, 'rev'}, priority = priority.high};  % Angle of the rope on the drum, 3 turns at the start
+        len = {value = {10, 'm'}, priority = priority.high};     % Free length of the rope without tension
+        x = {value = {0, 'm'}, priority = priority.high};        % Stretch of the rope; negative if it is slack
+        wound = {value = {0, 'J'}, priority = priority.high};    % Energy of the tension in the rope on the drum
+        w = {0, 'rad/s'};                                        % Speed of the drum
+        v = {0, 'm/s'};                                          % Speed of P toward the drum
+        F = {0, 'N'};                                            % Force of the rope
+        t = {0, 'N*m'};                                          % Torque at the drum
+        f = {0, 'N'};                                            % Force from P into the rope
+    end
+
+    branches
+        t : A.t -> *;
+        f : P.f -> *;
+    end
+
+    intermediates(ExternalAccess = observe)
+        layers = value(angle, 'rev') / turns;                                              % Layers on the drum
+        climbed = floor(layers) + max(0, 1 - 2 * turns * (1 - (layers - floor(layers))));  % Height of the rope in layers
+        radius = drum_radius + rope_diameter * (climbed + 1 / 2);                          % Radius of the middle of the rope
+    end
+
+    intermediates(Access = private)
+        strain = max(x, {0, 'm'}) / len;
+        reeled = radius * w / (1 + strain);  % Speed at which unstretched rope is wound up
+        rubbing = driveline.gears.mesh_loss(-radius * F, w, efficiency, slow);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        tension = rope_stiffness * strain^2 * len / 2;
+        kept = wound;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = rubbing * w + (F - rope_stiffness * strain) * der(x);
+    end
+
+    equations
+        assert(drum_radius > {0, 'm'}, 'drum_radius must be greater than 0 mm');
+        assert(rope_diameter > {0, 'm'}, 'rope_diameter must be greater than 0 mm');
+        assert(turns >= 1, 'turns must be 1 or greater');
+        assert(rope_stiffness > {0, 'N'}, 'rope_stiffness must be greater than 0 N');
+        assert(damping_time >= {0, 's'}, 'damping_time must be 0 s or greater');
+        assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
+        assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
+        assert(angle >= {0, 'rad'}, 'all of the rope has left the drum');
+        assert(len > drum_radius, 'the end of the rope has arrived at the drum');
+        w == A.w;
+        v == P.v;
+        der(angle) == w;
+        der(len) == -reeled;
+        der(x) == reeled - v;
+        F == max(rope_stiffness / len * (x + damping_time * der(x)), {0, 'N'});
+        der(wound) == reeled * strain * (F - rope_stiffness * strain / 2);
+        t == radius * F + rubbing;
+        f == -F;
+        heat == warmth;
+    end
+end

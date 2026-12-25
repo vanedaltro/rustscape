@@ -1,0 +1,31 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_angular_velocity;
+
+component robot_joint
+    % A robot joint with a harmonic drive
+    % A motor with 3000 rpm turns a joint a hundred times slower, against a load that brakes with 31.4 N*m.
+    %
+    % The spring of the drive twists by 1.69 mrad. The motor gives 0.314 N*m for the load, a quarter
+    % more for the teeth, which pass on 80 %, and 0.026 N*m that the drive takes without load.
+    % The error of the teeth, which would let speed and twist swing a little, is switched off.
+    %
+    % Run: 4 s
+    % Expect: joint.w = -3.14 rad/s
+    % Expect: drive.twist = -1.69 mrad
+    % Expect: drive.t_S = 0.419 N*m
+
+    components
+        motor = constant_angular_velocity(w0 = {3000, 'rpm'});
+        drive = driveline.gears.harmonic_drive(error = {0, 'mrad'});
+        joint = inertia(inertia = {2, 'kg*m^2'});
+        load = damper(D = {10, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(motor.R, drive.S);
+        connect(drive.O, joint.I);
+        connect(joint.J, load.R);
+        connect(motor.C, load.C, frame.W);
+    end
+end

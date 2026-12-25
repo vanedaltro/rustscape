@@ -1,0 +1,67 @@
+component torque_converter < driveline.heated
+    % Torque converter
+    % A pump S, a turbine O and a guide wheel in one housing with oil. It lets a car start without a clutch and multiplies the torque
+    % while the turbine is slow.
+    %
+    % Assumptions: the oil is warm and follows the speeds at once. The guide wheel sits on a freewheel in the fixed case.
+    % Equations: with s = w_O/w_S, the pump takes the torque capacity(s) * w_S^2, and the turbine gives
+    % torque_ratio(s) times as much; the guide wheel supplies the difference. Between the points of the curves
+    % are straight lines. If the turbine is faster, it drives the pump with the torque
+    % capacity(w_S/w_O) * w_O^2, and no torque is multiplied. Torques are positive if they act on the converter.
+    % Energy: makes heat of the difference between the power at S and that at O.
+    % Limits: a turbine that turns backward counts as standing for the curves, and a pump that turns
+    % backward takes no torque. That both directions of the power have the same capacity is a common approximation. The inertias of pump and turbine
+    % are separate. A driveline.clutches.disk_clutch between S and O can bridge it.
+    % driveline.data_sheets.torque_converter finds the capacity from the K factor of a data sheet.
+    % The default values are typical of a car with an engine of 150 N*m.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;  % S:left
+        O = foundation.mechanical.rotational.rotational;  % O:right
+    end
+
+    parameters
+        speed_ratios = [0, 0.2, 0.4, 0.6, 0.7, 0.8, 0.87, 0.95, 1];                          % Speed of the turbine relative to the pump, for both curves
+        capacity = {[2.8, 2.8, 2.75, 2.65, 2.5, 2.2, 1.8, 0.8, 0] * 1e-3, 'N*m*s^2/rad^2'};  % Torque of the pump over the square of its speed
+        torque_ratio = [2, 1.78, 1.56, 1.32, 1.2, 1.08, 1, 1, 1];                            % Torque of the turbine relative to that of the pump
+    end
+
+    variables
+        t_S = {0, 'N*m'};  % Torque at the pump
+        t_O = {0, 'N*m'};  % Torque at the turbine
+    end
+
+    outputs
+        s = 0;  % Speed of the slower wheel relative to the faster one, s:bottom
+    end
+
+    branches
+        t_S : S.t -> *;
+        t_O : O.t -> *;
+    end
+
+    intermediates(Access = private)
+        % Below this speed there is no torque to speak of, and no ratio.
+        still = {1e-3, 'rad/s'};
+        ahead = max(max(S.w, O.w), still);
+        behind = max(min(S.w, O.w), 0 * still);
+        pull = tablelookup(speed_ratios, capacity, s, extrapolation = nearest) * max(max(S.w, O.w), 0 * still)^2;
+    end
+
+    equations
+        assert(speed_ratios(1) == 0 && speed_ratios(end) == 1, 'speed_ratios must begin with 0 and end with 1');
+        assert(all(capacity >= {0, 'N*m*s^2/rad^2'}), 'capacity must be 0 or greater');
+        assert(capacity(end) == {0, 'N*m*s^2/rad^2'}, 'capacity must end with 0, because equal speeds pass on no torque');
+        assert(torque_ratio(end) == 1, 'torque_ratio must end with 1, or the torque would jump when the turbine overtakes the pump');
+        assert(all(torque_ratio .* speed_ratios <= 1), 'torque_ratio and speed_ratios contradict each other: the turbine cannot give more power than the pump takes');
+        s == behind / ahead;
+        if S.w >= O.w
+            t_S == pull;
+            t_O == -pull * tablelookup(speed_ratios, torque_ratio, s, extrapolation = nearest);
+        else
+            t_S == -pull;
+            t_O == pull;
+        end
+        heat == t_S * S.w + t_O * O.w;
+    end
+end

@@ -1,0 +1,32 @@
+function [push, stored, lost] = contact(x, v, play, stiffness, damping, soft)
+    % Two parts with play that touch on either side
+    % x is the position of one part relative to the other, zero in the middle of the play, and v its rate. The push
+    % is positive if x is above the play. Within the play it is zero; beyond it each side is a spring
+    % with a damper, foundation.mechanical.contact_force. stored is the energy of the springs, and lost the
+    % power of the dampers.
+    definitions
+        above = foundation.mechanical.contact_force(x - play / 2, v, stiffness, damping, soft);
+        below = foundation.mechanical.contact_force(-x - play / 2, -v, stiffness, damping, soft);
+        push = above - below;
+        stored = squeezed(x - play / 2, stiffness, soft) + squeezed(-x - play / 2, stiffness, soft);
+        lost = rubbed(x - play / 2, v, damping, soft) + rubbed(-x - play / 2, v, damping, soft);
+    end
+end
+
+function energy = squeezed(depth, stiffness, soft)
+    % Integral of the force of the spring over the depth, with the share 3 s^2 - 2 s^3 at the beginning
+    definitions
+        s = depth / soft;
+        entered = if s < 1, s^4 * (3 / 4 - 2 * s / 5) else (s^2 - 0.3) / 2 end;
+        energy = if depth > 0 * soft, stiffness * soft^2 * entered else 0 * stiffness * soft^2 end;
+    end
+end
+
+function power = rubbed(depth, rate, damping, soft)
+    % Power of the damper that is blended in with the spring
+    definitions
+        s = depth / soft;
+        share = if s < 1, s^2 * (3 - 2 * s) else 1 end;
+        power = if depth > 0 * soft, share * damping * rate^2 else 0 * damping * rate^2 end;
+    end
+end

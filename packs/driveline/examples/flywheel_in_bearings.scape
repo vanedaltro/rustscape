@@ -1,0 +1,29 @@
+import foundation.mechanical.rotational.reference;
+
+component flywheel_in_bearings
+    % A flywheel that its bearings stop
+    % A flywheel of 61 kg turns with 1500 rpm. Its two bearings slow it down until it stands, and become warmer.
+    %
+    % It has 1.223 kg*m^2 and stores 15.09 kJ. All of it ends in 5 kg of steel, which become warmer by 6.56 K.
+    %
+    % Run: 1.5 hr
+    % Expect: flywheel.w = 0.00 rad/s
+    % Expect: housing.T = 26.56 degC
+
+    components
+        weight = foundation.signal.sources.constant(c = {300, 'N'});
+        flywheel = driveline.shafts.flywheel(w.value = {1500, 'rpm'});
+        left = driveline.bearings.rolling_bearing(heat_port = true);
+        right = driveline.bearings.rolling_bearing(heat_port = true);
+        housing = foundation.thermal.elements.mass(mass = {5, 'kg'}, sp_heat = {460, 'J/(kg*K)'}, T.value = {20, 'degC'});
+        frame = reference;
+    end
+
+    connections
+        connect(weight.y, left.load, right.load);
+        connect(flywheel.I, left.R);
+        connect(flywheel.J, right.R);
+        connect(left.C, right.C, frame.W);
+        connect(left.H, right.H, housing.M);
+    end
+end

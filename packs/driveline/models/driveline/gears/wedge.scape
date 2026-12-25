@@ -1,0 +1,47 @@
+component (Hidden = true) wedge < driveline.friction_pair( ...
+    hold_ahead = max(static_with * load, -static_against * load), ...
+    hold_behind = max(static_against * load, -static_with * load), ...
+    slide_ahead = max(sliding_with * load, -sliding_against * load), ...
+    slide_behind = max(sliding_against * load, -sliding_with * load))
+    % Friction of a thread or a worm
+    % The shaft R passes its torque on to B, behind which an ideal gear or nut follows, and loses what the friction
+    % of the thread takes. C is the case.
+    %
+    % Assumptions: a thread is a wedge with the lead angle that is wound around a shaft. The friction
+    % follows the law of Coulomb with one coefficient at rest and one while the thread slides.
+    % Equations: with q as the angle of friction, a thread that moves against its load needs the torque
+    % load * tan(lead_angle + q)/tan(lead_angle), and one that moves with it holds back
+    % load * tan(lead_angle - q)/tan(lead_angle), where load is the torque that B takes. The friction is the
+    % difference to load. If q is above lead_angle, the load alone cannot turn the thread.
+    % Energy: makes heat of torque times speed, and none while it holds.
+
+    parameters
+        lead_angle = {4.5, 'deg'};    % Lead angle of the thread
+        friction_angle = {4, 'deg'};  % Angle of friction while sliding
+        static_angle = {5, 'deg'};    % Angle of friction at rest
+    end
+
+    nodes
+        B = foundation.mechanical.rotational.rotational;  % B:right
+    end
+
+    variables
+        load = {0, 'N*m'};  % Torque from R to B
+    end
+
+    branches
+        load : R.t -> B.t;
+    end
+
+    parameters(Access = protected)
+        sliding_with = tan(lead_angle + friction_angle) / tan(lead_angle) - 1;     % Friction against the load
+        sliding_against = 1 - tan(lead_angle - friction_angle) / tan(lead_angle);  % Friction with the load
+        static_with = tan(lead_angle + static_angle) / tan(lead_angle) - 1;
+        static_against = 1 - tan(lead_angle - static_angle) / tan(lead_angle);
+    end
+
+    equations
+        R.w == B.w;
+        assert(lead_angle + static_angle < {90, 'deg'}, 'the lead angle and the friction are so large that nothing can turn the thread');
+    end
+end

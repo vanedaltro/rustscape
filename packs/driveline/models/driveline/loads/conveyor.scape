@@ -1,0 +1,83 @@
+component conveyor < driveline.heated
+    % Belt conveyor
+    % A belt that carries bulk material along a way, which may rise. The signal feed says how much falls onto it.
+    %
+    % Assumptions: the belt neither stretches nor slips on its pulley. The material
+    % lies on it evenly, so that material * abs(v)/len leaves at the end; if the feed changes, this comes sooner than in reality.
+    % Equations: v = radius * w. With M as the mass of the material on the belt,
+    % der(M) = feed - M * abs(v)/len. The belt needs the force
+    % (moving_mass * len + M) * der(v) + feed * v to move and to speed up the material, M * gravity * sin(incline) to lift it, and
+    % friction * extra * gravity * (moving_mass * len + M * cos(incline)) * tanh(v/slow) against the friction, as in DIN 22101.
+    % Energy: stores that of the motion. It makes heat of the friction and of the material that slips
+    % until it is as fast as the belt; the material takes along what lifted it and its motion.
+    % That counts as lost. If the belt sinks, the material gives this work back, so an audit can say that the belt created energy.
+    % Limits: the friction needs a little speed, so a rising belt without a drive creeps backward. A
+    % driveline.clutches.freewheel can stop it.
+    % The default values are typical of a small conveyor for gravel with 50 m.
+
+    nodes
+        A = foundation.mechanical.rotational.rotational;  % A:left
+    end
+
+    parameters
+        radius = {0.16, 'm'};        % Radius of the pulley with half of the belt
+        len = {50, 'm'};             % Way from the feed to the end
+        incline = {8, 'deg'};        % Angle at which the belt rises
+        moving_mass = {25, 'kg/m'};  % Mass of both strands of the belt and of the rollers, for each metre of way
+        friction = 0.022;            % Friction coefficient of the rollers
+        extra = 1.8;                 % Factor for all other resistances; it is larger for short conveyors
+        gravity = {9.81, 'm/s^2'};   % Acceleration of gravity
+        slow = {0.01, 'm/s'};        % Speed at which 76 % of the friction act
+    end
+
+    inputs
+        feed = {0, 'kg/s'};  % Material that falls onto the belt, feed:left
+    end
+
+    outputs
+        delivered = {0, 'kg/s'};  % Material that leaves the belt, out:right
+    end
+
+    variables
+        M = {value = {0, 'kg'}, priority = priority.high};   % Material on the belt
+        v = {value = {0, 'm/s'}, priority = priority.high};  % Speed of the belt
+        t = {0, 'N*m'};                                      % Torque at the pulley
+        F = {0, 'N'};                                        % Force that moves the belt
+    end
+
+    branches
+        t : A.t -> *;
+    end
+
+    intermediates(Access = private)
+        moved = moving_mass * len + M;
+        resistance = friction * extra * gravity * (moving_mass * len + M * cos(incline)) * tanh(v / slow);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        motion = moved * v^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = resistance * v + feed * v^2 / 2;
+        taken = delivered * v^2 / 2 + M * gravity * sin(incline) * v;
+    end
+
+    equations
+        assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
+        assert(len > {0, 'm'}, 'len must be greater than 0 m');
+        assert(incline > {-90, 'deg'} && incline < {90, 'deg'}, 'incline must be between -90 deg and 90 deg');
+        assert(moving_mass > {0, 'kg/m'}, 'moving_mass must be greater than 0 kg/m');
+        assert(friction >= 0, 'friction must be 0 or greater');
+        assert(extra >= 1, 'extra must be 1 or greater');
+        assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or greater');
+        assert(slow > {0, 'm/s'}, 'slow must be greater than 0 m/s');
+        assert(feed >= {0, 'kg/s'}, 'feed must be 0 kg/s or greater');
+        v == radius * A.w;
+        delivered == M * abs(v) / len;
+        der(M) == feed - delivered;
+        F == moved * der(v) + feed * v + M * gravity * sin(incline) + resistance;
+        t == radius * F;
+        heat == warmth;
+    end
+end

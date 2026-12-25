@@ -1,0 +1,12 @@
+function nu = oil_viscosity(nu_40, nu_100, T)
+    % Viscosity of an oil or grease while the temperature changes
+    % From the kinematic viscosities at 40 degC and 100 degC, as data sheets give them.
+    % Equations: log10(log10(nu + 0.7)) falls in a straight line with log10(T), with nu in mm^2/s and T in kelvin, after
+    % C. Walther and ASTM D341.
+    definitions
+        at_40 = log10(log10(value(nu_40, 'mm^2/s') + 0.7));
+        at_100 = log10(log10(value(nu_100, 'mm^2/s') + 0.7));
+        falls = (at_40 - at_100) / log10(373.15 / 313.15);
+        nu = {1, 'mm^2/s'} * (10^(10^(at_40 - falls * log10(value(T, 'K') / 313.15))) - 0.7);
+    end
+end

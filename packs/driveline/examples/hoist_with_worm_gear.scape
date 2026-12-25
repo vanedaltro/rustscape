@@ -1,0 +1,31 @@
+component hoist_with_worm_gear
+    % A hoist that holds its load without a brake
+    % The motor gets 180 V for 10 s and lifts 250 kg. Then it gets no voltage, and the worm gear holds the load.
+    %
+    % The rope pulls with 2452.5 N on a radius of 83 mm. The drum loses 4 %, so the wheel gives 212.0 N*m. With 40 to 1 and
+    % the angles 4.5 deg of the lead and 5.471 deg of the friction, the worm needs 11.84 N*m, for which the motor takes 10.77 A. It
+    % turns with (180 V - 10.77 V)/1.1 V*s/rad = 153.8 rad/s, which lifts the load by 0.319 m/s.
+    %
+    % Run: 20 s
+    % Expect: lifting = 0.319 m/s
+    % Expect: hoist.speed = 0.000 m/s
+
+    components
+        command = foundation.signal.sources.step(after = 0, before = 1, t_step = {10, 's'});
+        hoist = driveline.systems.hoist;
+    end
+
+    variables(Event = true)
+        lifting = {0, 'm/s'};  % Speed after 9 s
+    end
+
+    events
+        when edge(time > {9, 's'})
+            lifting = hoist.speed;
+        end
+    end
+
+    connections
+        connect(command.y, hoist.u);
+    end
+end

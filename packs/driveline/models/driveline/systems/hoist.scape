@@ -1,0 +1,69 @@
+component hoist
+    % Hoist with a worm gear
+    % A motor lifts a load with a rope. The worm gear locks itself, so the load stays where it is when the motor has no
+    % voltage, without a brake.
+    %
+    % Assumptions: the load hangs still and moves only up and down. The motor has a constant field, and u sets
+    % its voltage without steps or losses.
+    % Equations: those of its parts, driveline.gears.worm_gear and driveline.loads.winch, and of the weight.
+    % Energy: the motor gives work, which lifts the load and otherwise becomes heat. work_in is the power
+    % of its shaft, and heat that of the losses in gear and winch.
+    % Limits: with a voltage of zero the motor is short-circuited and brakes. The gear must not be exchanged for one that
+    % does not lock itself unless there is a brake.
+    % The default values are typical of a small workshop hoist for 250 kg.
+
+    inputs
+        u = 0;  % Voltage of the motor relative to supply, from -1 (down) to 1 (up), u:left
+    end
+
+    outputs
+        height = {0, 'm'};   % Height of the load above its start, h:right
+        speed = {0, 'm/s'};  % Speed of the load, v:right
+        work_in = {0, 'W'};  % Power at the shaft of the motor, in:right
+        heat = {0, 'W'};     % Losses of gear and winch, heat:right
+    end
+
+    parameters
+        load = {250, 'kg'};             % Mass of the load
+        supply = {180, 'V'};            % Largest voltage of the motor
+        K = {1.1, 'V*s/rad'};           % Constant of the motor
+        resistance = {1, 'Ohm'};        % Resistance of its winding
+        rotor = {5e-3, 'kg*m^2'};       % Moment of inertia of rotor and worm
+        wheel_teeth = 40;               % Teeth of the worm wheel
+        lead_angle = {4.5, 'deg'};      % Lead angle of the worm
+        friction = 0.09;                % Friction coefficient of the teeth while sliding
+        static_friction = 0.12;         % Friction coefficient of the teeth at rest
+        drum_radius = {80, 'mm'};       % Radius of the drum
+        rope_diameter = {6, 'mm'};      % Diameter of the rope
+        rope_stiffness = {1.4e6, 'N'};  % Force for each part of stretch of the rope
+        len = {10, 'm'};                % Free length of the rope at the start
+        gravity = {9.81, 'm/s^2'};      % Acceleration of gravity
+    end
+
+    components(ExternalAccess = observe)
+        full = foundation.signal.arithmetic.gain(K = supply);                                   % at(1, 1)
+        motor = driveline.systems.direct_motor(K = K, resistance = resistance, rotor = rotor);  % at(2, 1)
+        gear = driveline.gears.worm_gear(wheel_teeth = wheel_teeth, lead_angle = lead_angle, friction = friction, ...
+            static_friction = static_friction);                                                                  % at(3, 1)
+        drum = foundation.mechanical.rotational.inertia(inertia = {0.05, 'kg*m^2'}, w.priority = priority.low);  % at(4, 1)
+        winch = driveline.loads.winch(drum_radius = drum_radius, rope_diameter = rope_diameter, ...
+            rope_stiffness = rope_stiffness, len.value = len, x.value = load * gravity * len / rope_stiffness);  % at(5, 1)
+        weight = foundation.mechanical.translational.weighted_mass(mass = load, gravity = gravity);              % at(6, 1)
+    end
+
+    connections
+        connect(u, full.u);
+        connect(full.y, motor.voltage);
+        connect(motor.R, gear.S);
+        connect(gear.O, drum.I);
+        connect(drum.J, winch.A);
+        connect(winch.P, weight.M);
+    end
+
+    equations
+        height == weight.x;
+        speed == weight.v;
+        work_in == gear.t_S * gear.w;
+        heat == gear.heat + winch.heat;
+    end
+end

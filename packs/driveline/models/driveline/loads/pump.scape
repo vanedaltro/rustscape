@@ -1,0 +1,71 @@
+component pump < driveline.heated
+    % Centrifugal pump
+    % The load that a centrifugal pump is for its motor, with a pipe that leads upward. It delivers nothing until it turns fast
+    % enough for the height.
+    %
+    % Assumptions: a valve keeps the liquid from flowing back. The liquid follows the speed at once. The inertia is separate.
+    % Equations: with n = w/speed, the head of the pump is shutoff_head * n^2 - a * flow^2, and the pipe needs static_head + b * flow^2.
+    % Both curves go through the point of the data sheet, so
+    % flow = rated_flow * sqrt((shutoff_head * n^2 - static_head)/(shutoff_head - static_head)). The power at the shaft
+    % is P * n^3 * (idle_share + (1 - idle_share) * flow/(n * rated_flow)), with
+    % P = density * gravity * rated_flow * rated_head/efficiency, a straight line that follows the laws of similarity.
+    % Energy: gives density * gravity * flow * head to the liquid and makes heat of the rest.
+    % Limits: a pump that turns backward delivers nothing and needs the torque of a closed valve.
+    % The default values are typical of a pump for water with 1450 rpm.
+
+    nodes
+        A = foundation.mechanical.rotational.rotational;  % A:left
+    end
+
+    parameters
+        speed = {1450, 'rpm'};      % Speed for which the following values hold
+        rated_flow = {10, 'l/s'};   % Flow at the point of the data sheet
+        rated_head = {20, 'm'};     % Head at this point
+        shutoff_head = {25, 'm'};   % Head without flow
+        efficiency = 0.7;           % Efficiency at this point
+        idle_share = 0.4;           % Power without flow, relative to that at this point
+        static_head = {8, 'm'};     % Height to which the liquid is lifted
+        density = {998, 'kg/m^3'};  % Density of the liquid
+        gravity = {9.81, 'm/s^2'};  % Acceleration of gravity
+    end
+
+    outputs
+        flow = {0, 'l/s'};  % Flow, q:right
+        head = {0, 'm'};    % Head of the pump, h:right
+    end
+
+    variables
+        w = {0, 'rad/s'};   % Speed
+        t = {0, 'N*m'};     % Torque at the shaft
+        useful = {0, 'W'};  % Power that the liquid takes along
+    end
+
+    branches
+        t : A.t -> *;
+    end
+
+    intermediates(Access = private)
+        n = w / speed;
+        excess = max((shutoff_head * n * abs(n) - static_head) / (shutoff_head - static_head), 0);
+        % A root whose slope stays finite where the flow begins; it is exact at the point of the data sheet.
+        share = excess * sqrt((1 + 1e-6) / (excess + 1e-6));
+        rated_power = density * gravity * rated_flow * rated_head / efficiency;
+    end
+
+    equations
+        assert(speed > {0, 'rad/s'}, 'speed must be greater than 0 rpm');
+        assert(rated_flow > {0, 'm^3/s'} && rated_head > {0, 'm'}, 'rated_flow and rated_head must be greater than 0');
+        assert(shutoff_head > rated_head, 'shutoff_head must be greater than rated_head, because the head falls with the flow');
+        assert(static_head >= {0, 'm'} && static_head <= rated_head, 'static_head must be between 0 m and rated_head');
+        assert(efficiency > 0 && efficiency < 1, 'efficiency must be greater than 0 and less than 1');
+        assert(idle_share > 0 && idle_share <= 1, 'idle_share must be greater than 0 and at most 1');
+        assert(density > {0, 'kg/m^3'}, 'density must be greater than 0 kg/m^3');
+        assert(gravity > {0, 'm/s^2'}, 'gravity must be greater than 0 m/s^2');
+        w == A.w;
+        flow == rated_flow * share;
+        head == shutoff_head * n * abs(n) - (shutoff_head - rated_head) * share^2;
+        t == rated_power / speed * abs(n) * (idle_share * n + (1 - idle_share) * share);
+        useful == density * gravity * flow * head;
+        heat == t * w - useful;
+    end
+end

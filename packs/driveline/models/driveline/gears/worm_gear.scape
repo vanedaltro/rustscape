@@ -1,0 +1,73 @@
+component worm_gear < driveline.heated
+    % Worm gear
+    % A worm S that turns a wheel O slowly and strongly. With more friction than its lead angle, the wheel
+    % cannot turn the worm: the gear locks itself.
+    %
+    % Assumptions: the gears are rigid, without inertia or play, and the case is fixed. The friction between the
+    % teeth follows the law of Coulomb, with one coefficient while sliding and a larger one at rest.
+    % Equations: w_S = ratio * w_O with ratio = wheel_teeth/starts. The angle of friction q has
+    % tan(q) = friction/cos(pressure_angle). Without the drag of the bearings,
+    % the worm needs t_S = L/ratio * tan(lead_angle + q)/tan(lead_angle) to turn the wheel against the load torque
+    % L, and L/ratio * tan(lead_angle - q)/tan(lead_angle) if the load helps. At rest the friction
+    % holds everything between these two, with static_friction instead of friction. The bearings
+    % take bearing_drag * w_S. Torques are positive if they act on the gears.
+    % Energy: makes heat of the friction and none while it stands.
+    % Limits: teeth.surface is 1 while the gear stands. A load that drives a self-locking gear which still turns
+    % jams it: if its inertia at the worm, inertia/ratio^2, times tan(q - lead_angle)/tan(lead_angle) is above the inertia of
+    % the worm, no finite torque can stop it. Put a flexible coupling or a rope between them then. The friction
+    % depends neither on speed nor on temperature.
+    % The default values are typical of a small gear of steel and bronze that locks itself.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;  % S:left
+        O = foundation.mechanical.rotational.rotational;  % O:right
+    end
+
+    parameters
+        starts = 1;                       % Threads of the worm
+        wheel_teeth = 40;                 % Teeth of the wheel
+        lead_angle = {4.5, 'deg'};        % Lead angle of the worm
+        pressure_angle = {20, 'deg'};     % Pressure angle of the teeth, normal to them
+        friction = 0.09;                  % Friction coefficient while sliding
+        static_friction = 0.12;           % Friction coefficient at rest
+        bearing_drag = {0, 'N*m*s/rad'};  % Viscous drag of the bearings, at S
+    end
+
+    parameters(ExternalAccess = observe)
+        ratio = wheel_teeth / starts;                                                           % Turns of S for one turn of O
+        efficiency = tan(lead_angle) / tan(lead_angle + atan(friction / cos(pressure_angle)));  % Share of the power that arrives at the wheel
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed of S
+        t_S = {0, 'N*m'};  % Torque at the worm
+        t_O = {0, 'N*m'};  % Torque at the wheel
+    end
+
+    components(ExternalAccess = observe)
+        teeth = driveline.gears.wedge(lead_angle = lead_angle, friction_angle = atan(friction / cos(pressure_angle)), ...
+            static_angle = atan(static_friction / cos(pressure_angle)), drag = bearing_drag);  % at(1, 1)
+        pair = foundation.mechanical.mechanisms.gear_box(ratio = ratio);                       % at(2, 1)
+    end
+
+    connections
+        connect(S, teeth.R);
+        connect(teeth.C, *);
+        connect(teeth.B, pair.S);
+        connect(pair.O, O);
+    end
+
+    equations
+        assert(starts >= 1 && floor(starts) == starts, 'starts must be a whole number, 1 or greater');
+        assert(wheel_teeth > starts && floor(wheel_teeth) == wheel_teeth, 'wheel_teeth must be a whole number greater than starts');
+        assert(lead_angle > {0, 'deg'} && lead_angle < {60, 'deg'}, 'lead_angle must be greater than 0 deg and less than 60 deg');
+        assert(pressure_angle >= {0, 'deg'} && pressure_angle < {45, 'deg'}, 'pressure_angle must be 0 deg or greater and less than 45 deg');
+        assert(friction >= 0, 'friction must be 0 or greater');
+        assert(static_friction >= friction, 'static_friction must be friction or greater');
+        assert(bearing_drag >= {0, 'N*m*s/rad'}, 'bearing_drag must be 0 N*m*s/rad or greater');
+        w == S.w;
+        t_S == teeth.load + teeth.t;
+        t_O == pair.t_O;
+        heat == teeth.heat;
+    end
+end

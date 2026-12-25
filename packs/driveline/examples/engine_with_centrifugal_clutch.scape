@@ -1,0 +1,31 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component engine_with_centrifugal_clutch
+    % A clutch that closes by itself
+    % An engine with 2 N*m speeds up. Above 2500 rpm its clutch begins to take the load along, and in the end both turn alike.
+    %
+    % The load brakes with 5 mN*m for each rad/s, so 2 N*m keep it at 400 rad/s, or 3820 rpm.
+    %
+    % Run: 30 s
+    % Expect: engine.w = 400 rad/s
+    % Expect: load.w = 400 rad/s
+    % Expect: clutch.surface = 1
+
+    components
+        push = constant_torque(t0 = {2, 'N*m'});
+        engine = inertia(inertia = {1e-3, 'kg*m^2'});
+        clutch = driveline.clutches.centrifugal_clutch;
+        load = inertia(inertia = {5e-3, 'kg*m^2'});
+        machine = damper(D = {5e-3, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(push.R, engine.I);
+        connect(engine.J, clutch.R);
+        connect(clutch.C, load.I);
+        connect(load.J, machine.R);
+        connect(push.C, machine.C, frame.W);
+    end
+end

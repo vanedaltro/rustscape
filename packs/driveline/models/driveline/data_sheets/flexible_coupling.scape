@@ -1,0 +1,15 @@
+function damping = flexible_coupling(stiffness, relative_damping, resonance_factor, w)
+    % Damping of a flexible coupling from its data sheet
+    % Finds damping for driveline.couplings.flexible_coupling. relative_damping is the energy lost in one swing over the largest energy of
+    % the spring, resonance_factor the growth of a swing in resonance, and w the angular frequency at
+    % which the coupling swings. DIN 740 defines both numbers.
+    % Equations: damping = relative_damping * stiffness/(2 pi w), because a damper takes pi * damping * w * twist^2 in each swing.
+    % The numbers contradict each other if resonance_factor differs from 2 pi/relative_damping by more than 15 %.
+    definitions
+        positive = stiffness > 0 * stiffness && relative_damping > 0 && resonance_factor > 0 && w > 0 * w;
+        spring = checked(stiffness, positive, 'stiffness, relative_damping, resonance_factor and w must be greater than 0');
+        product = relative_damping * resonance_factor / (2 * pi);
+        share = checked(relative_damping, product > 0.85 && product < 1.15, 'relative_damping and resonance_factor contradict each other: resonance_factor must be 2 pi/relative_damping within 15 %');
+        damping = share * spring / (2 * pi * w);
+    end
+end

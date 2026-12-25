@@ -1,0 +1,31 @@
+import foundation.mechanical.rotational.inertia;
+import foundation.mechanical.translational.weighted_mass;
+
+component screws_that_hold_or_fall
+    % A lead screw and a ball screw with a load
+    % Both screws stand upright without a motor and carry 100 kg. The lead screw has a lead angle of 4.05 deg and an angle of
+    % friction of 8.83 deg, so it stays where it is. The ball screw passes on 94 %, and the load turns it.
+    %
+    % With a = 4.550 deg and q = 0.286 deg, the ball screw gets 981 N * 10 mm * tan(a - q) = 0.731 N*m. It speeds up its own
+    % 1e-3 kg*m^2 and the load, which counts as 5.9e-5 kg*m^2, by 690 rad/s^2.
+    %
+    % Run: 0.1 s
+    % Expect: lead_load.v = 0.000 m/s
+    % Expect: ball_shaft.w = -69.0 rad/s
+
+    components
+        lead_shaft = inertia(inertia = {1e-3, 'kg*m^2'});                          % at(1, 1)
+        lead_screw = driveline.gears.lead_screw;                                   % at(2, 1)
+        lead_load = weighted_mass(mass = {100, 'kg'});                             % at(3, 1)
+        ball_shaft = inertia(inertia = {1e-3, 'kg*m^2'});                          % at(1, 2)
+        ball_screw = driveline.gears.ball_screw;                                   % at(2, 2)
+        ball_load = weighted_mass(mass = {100, 'kg'}, v.priority = priority.low);  % at(3, 2)
+    end
+
+    connections
+        connect(lead_shaft.J, lead_screw.S);
+        connect(lead_screw.P, lead_load.M);
+        connect(ball_shaft.J, ball_screw.S);
+        connect(ball_screw.P, ball_load.M);
+    end
+end

@@ -1,0 +1,13 @@
+component ball_screw < driveline.gears.lead_screw( ...
+    lead = {5, 'mm/rev'}, diameter = {20, 'mm'}, flank_angle = {0, 'deg'}, friction = 0.005, static_friction = 0.007)
+    % Ball screw
+    % A screw whose nut rolls on balls. It loses little, so a force on the nut turns the screw: it needs a brake
+    % to hold a load.
+    %
+    % Assumptions: those of driveline.gears.lead_screw. The rolling of the balls counts as a small
+    % coefficient of friction, and the nut has no preload.
+    % Equations: those of driveline.gears.lead_screw.
+    % Energy: makes heat of the friction.
+    % Limits: the drag of a preloaded nut can be added as a friction at the shaft.
+    % The default values are typical of a screw with 20 mm and 5 mm lead; it passes on 94 %.
+end

@@ -1,0 +1,71 @@
+component propeller
+    % Propeller
+    % Turns the torque of a shaft A into a thrust on what carries it, P, from the coefficients of thrust and power.
+    %
+    % Assumptions: the air flows along the axis of the propeller, and its flow follows the speeds at once. The inertia is separate.
+    % Equations: with n = w/(2 pi) in turns for each second and the speed u = v + wind of the air, the advance ratio is
+    % J = u/(n * diameter). The thrust is C_T(J) * density * n^2 * diameter^4, and the power
+    % C_P(J) * density * n^3 * diameter^5, with straight lines between the points of the curves.
+    % F is positive if it pushes P forward, and t if it acts on the propeller.
+    % Energy: gives the power t * w - F * v to the air, which is its output wake.
+    % Limits: outside the range of the curves, the coefficients are those at its ends. A propeller that stands has
+    % no drag, and one that turns backward in resting air pushes backward with the coefficients at rest.
+    % driveline.data_sheets.propeller fits the curves to a test of thrust and power at rest.
+    % The default values are typical of a propeller of 10 inches with a pitch of 4.5 inches.
+
+    nodes
+        A = foundation.mechanical.rotational.rotational;        % A:left
+        P = foundation.mechanical.translational.translational;  % P:right
+    end
+
+    parameters
+        diameter = {254, 'mm'};                                          % Diameter
+        advance = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];                % Advance ratios of the curves
+        C_T = [0.110, 0.104, 0.095, 0.082, 0.066, 0.047, 0.025, 0];      % Coefficient of thrust at each of them
+        C_P = [0.045, 0.046, 0.046, 0.044, 0.040, 0.033, 0.023, 0.010];  % Coefficient of power at each of them
+        density = {1.225, 'kg/m^3'};                                     % Density of the air
+    end
+
+    inputs
+        wind = {0, 'm/s'};  % Speed of the wind from the front, wind:top
+    end
+
+    outputs
+        wake = {0, 'W'};  % Power that stays in the air, wake:bottom
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed of the shaft
+        v = {0, 'm/s'};    % Speed of P
+        t = {0, 'N*m'};    % Torque on the propeller
+        F = {0, 'N'};      % Thrust
+        f = {0, 'N'};      % Force from P into the propeller
+        J = 0;             % Advance ratio
+    end
+
+    branches
+        t : A.t -> *;
+        f : P.f -> *;
+    end
+
+    intermediates(Access = private)
+        n = w / {2 * pi, 'rad'};
+        % Turns too slow for any thrust, so that there is no division by zero.
+        turning = max(n, {1e-2, '1/s'});
+        push = density * n * abs(n) * diameter^4;
+    end
+
+    equations
+        assert(diameter > {0, 'm'}, 'diameter must be greater than 0 mm');
+        assert(density > {0, 'kg/m^3'}, 'density must be greater than 0 kg/m^3');
+        assert(advance(1) >= 0, 'advance must begin with 0 or more');
+        assert(all(advance .* C_T <= C_P), 'C_T and C_P contradict each other: the thrust cannot give more power than the shaft');
+        w == A.w;
+        v == P.v;
+        J == (v + wind) / (turning * diameter);
+        F == push * tablelookup(advance, C_T, J, extrapolation = nearest);
+        f == -F;
+        t == push * diameter / {2 * pi, 'rad'} * tablelookup(advance, C_P, J, extrapolation = nearest);
+        wake == t * w - F * v;
+    end
+end

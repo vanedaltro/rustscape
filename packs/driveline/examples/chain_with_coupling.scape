@@ -1,0 +1,41 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component chain_with_coupling
+    % A chain drive with a coupling and worn teeth
+    % A motor with 5 N*m drives a flexible coupling, a chain from 19 to 38 teeth, and a load behind a gear with 1 deg of
+    % play.
+    %
+    % The coupling twists by 5 N*m/(3000 N*m/rad). The chain passes on 98 % of twice the torque, 9.8 N*m, which
+    % turn the load with 10 rad/s. The worn teeth touch at 0.5 deg and give way by 9.8 N*m/(1e4 N*m/rad).
+    %
+    % Run: 10 s
+    % Expect: coupling.twist = 1.667 mrad
+    % Expect: teeth.angle = 9.71 mrad
+    % Expect: load.w = 10.00 rad/s
+
+    components
+        push = constant_torque(t0 = {5, 'N*m'});
+        motor = inertia(inertia = {0.01, 'kg*m^2'});
+        coupling = driveline.couplings.flexible_coupling;
+        sprocket = inertia(inertia = {2e-3, 'kg*m^2'});
+        chain = driveline.belts.chain;
+        middle = inertia(inertia = {0.02, 'kg*m^2'});
+        teeth = driveline.couplings.backlash(play = {1, 'deg'});
+        load = inertia(inertia = {0.1, 'kg*m^2'});
+        machine = damper(D = {0.98, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(push.R, motor.I);
+        connect(motor.J, coupling.R);
+        connect(coupling.C, sprocket.I);
+        connect(sprocket.J, chain.A);
+        connect(chain.B, middle.I);
+        connect(middle.J, teeth.R);
+        connect(teeth.C, load.I);
+        connect(load.J, machine.R);
+        connect(push.C, machine.C, frame.W);
+    end
+end

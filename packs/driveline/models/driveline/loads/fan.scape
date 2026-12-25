@@ -1,0 +1,48 @@
+component fan
+    % Fan
+    % The load that a fan or a blower is for its motor. Its torque grows with the square of the speed.
+    %
+    % Assumptions: the duct does not change, so the flow follows the speed. The inertia is separate.
+    % Equations: power = rated_power * density/rated_density * (w/speed)^3, and torque = power/w, by the laws of similarity for
+    % turbomachines. The flow is rated_flow * w/speed.
+    % Energy: gives all of its power to the air.
+    % Limits: a fan that turns backward counts as if it needed the same torque. The flow of real fans is smaller then.
+    % The default values are typical of a fan for a small building.
+
+    nodes
+        A = foundation.mechanical.rotational.rotational;  % A:left
+    end
+
+    parameters
+        speed = {1450, 'rpm'};            % Speed for which the following values hold
+        rated_power = {1.5, 'kW'};        % Power of the shaft at this speed
+        rated_flow = {1.2, 'm^3/s'};      % Flow of air at this speed
+        rated_density = {1.2, 'kg/m^3'};  % Density of the air for which rated_power holds
+        density = {1.2, 'kg/m^3'};        % Density of the air
+    end
+
+    outputs
+        flow = {0, 'm^3/s'};  % Flow of air, q:right
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed
+        t = {0, 'N*m'};    % Torque at the shaft
+        power = {0, 'W'};  % Power that goes into the air
+    end
+
+    branches
+        t : A.t -> *;
+    end
+
+    equations
+        assert(speed > {0, 'rad/s'}, 'speed must be greater than 0 rpm');
+        assert(rated_power > {0, 'W'}, 'rated_power must be greater than 0 W');
+        assert(rated_flow >= {0, 'm^3/s'}, 'rated_flow must be 0 m^3/s or greater');
+        assert(rated_density > {0, 'kg/m^3'} && density > {0, 'kg/m^3'}, 'density and rated_density must be greater than 0 kg/m^3');
+        w == A.w;
+        t == rated_power / speed * density / rated_density * (w / speed) * abs(w / speed);
+        power == t * w;
+        flow == rated_flow * w / speed;
+    end
+end

@@ -1,0 +1,20 @@
+function [C_T, C_P] = propeller(thrust, power, w, diameter, density, C_T_shape, C_P_shape)
+    % Curves of a propeller from a test at rest
+    % Finds C_T and C_P for driveline.loads.propeller from the thrust and the power at the shaft that a propeller has at the
+    % speed w while it does not move. C_T_shape and C_P_shape are the curves of a similar
+    % propeller that begin at the advance ratio 0; they are stretched to go through the test.
+    % Equations: C_T = thrust/(density n^2 diameter^4) and C_P = power/(density n^3 diameter^5) at rest, with
+    % n = w/(2 pi).
+    % The numbers contradict each other if the power is less than thrust^1.5/sqrt(density/2 pi diameter^2), which
+    % even an ideal propeller needs to push the air away, by the theory of W. J. M. Rankine and R. E. Froude.
+    definitions
+        positive = thrust > 0 * thrust && power > 0 * power && w > 0 * w && diameter > 0 * diameter && density > 0 * density;
+        push = checked(thrust, positive, 'thrust, power, w, diameter and density must be greater than 0');
+        shapes = checked(1, C_T_shape(1) > 0 && C_P_shape(1) > 0, 'C_T_shape and C_P_shape must begin with a number greater than 0');
+        least = push * sqrt(push / (density / 2 * pi * diameter^2));
+        given = checked(power, power >= least, 'thrust, power and diameter contradict each other: even an ideal propeller needs more power for this thrust');
+        n = w / {2 * pi, 'rad'};
+        C_T = shapes * C_T_shape / C_T_shape(1) * double(push / (density * n^2 * diameter^4));
+        C_P = shapes * C_P_shape / C_P_shape(1) * double(given / (density * n^3 * diameter^5));
+    end
+end

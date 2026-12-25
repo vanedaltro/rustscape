@@ -1,0 +1,66 @@
+component drone_arm
+    % Arm of a drone on a test stand
+    % A motor with a propeller at the end of an arm that swings about a hinge. A controller sets the voltage of
+    % the motor so that the arm keeps the angle that is asked for.
+    %
+    % Assumptions: the thrust is at right angles to the arm, and the air rests. The torque of the propeller about its own axis does not
+    % move the arm. The controller knows the angle exactly.
+    % Equations: those of its parts: driveline.loads.propeller, a direct-current motor, an arm with its weight, and
+    % foundation.signal.continuous.pid_controller.
+    % Energy: the source gives work, which warms the winding, moves the air and lifts the arm. power is that of
+    % the source, and propeller.wake that of the air.
+    % Limits: the propeller cannot push downward, so only the weight lowers the arm. The arm has no stops.
+    % The default values are typical of a small drone with four propellers of 10 inches.
+
+    inputs
+        wanted = {0, 'deg'};  % Angle that the arm should have, above the level, angle:left
+    end
+
+    outputs
+        angle = {0, 'deg'};  % Angle of the arm, angle:right
+        thrust = {0, 'N'};   % Thrust, F:right
+        power = {0, 'W'};    % Power of the source, P:right
+    end
+
+    parameters
+        len = {0.5, 'm'};            % Length of the arm
+        rod = {150, 'g'};            % Mass of the arm
+        load = {100, 'g'};           % Mass of motor and propeller
+        start = {-90, 'deg'};        % Angle at the start; the arm hangs down
+        supply = {11.1, 'V'};        % Largest voltage of the motor
+        K = {0.0106, 'V*s/rad'};     % Constant of the motor
+        resistance = {0.1, 'Ohm'};   % Resistance of its winding
+        rotor = {2.5e-5, 'kg*m^2'};  % Moment of inertia of rotor and propeller
+        diameter = {254, 'mm'};      % Diameter of the propeller
+        gain = {3, 'V/rad'};         % Gain of the controller
+        t_integral = {1.5, 's'};     % Its integral time
+        t_ahead = {0.5, 's'};        % Its derivative time
+    end
+
+    components(ExternalAccess = observe)
+        error = foundation.signal.arithmetic.subtract;  % at(1, 1)
+        controller = foundation.signal.continuous.pid_controller(Kp = gain, Ti = t_integral, Td = t_ahead, ...
+            Tf = {20, 'ms'}, lower = {0, 'V'}, upper = supply);                                                          % at(2, 1)
+        motor = driveline.systems.direct_motor(K = K, resistance = resistance, inductance = {30, 'uH'}, rotor = rotor);  % at(3, 1)
+        propeller = driveline.loads.propeller(diameter = diameter);                                                      % at(4, 1)
+        lever = foundation.mechanical.mechanisms.wheel_axle(radius = len);                                               % at(5, 1)
+        arm = driveline.systems.hinged_arm(len = len, rod = rod, load = load, angle.value = start);                      % at(6, 1)
+        calm = foundation.signal.sources.constant(c = {0, 'm/s'});                                                       % at(4, 2)
+    end
+
+    connections
+        connect(wanted, error.u1);
+        connect(arm.tilt, error.u2, angle);
+        connect(error.y, controller.u);
+        connect(controller.y, motor.voltage);
+        connect(motor.R, propeller.A);
+        connect(calm.y, propeller.wind);
+        connect(propeller.P, lever.P);
+        connect(lever.A, arm.A);
+    end
+
+    equations
+        thrust == propeller.F;
+        power == controller.y * motor.i;
+    end
+end

@@ -1,0 +1,13 @@
+function mass = centrifugal_clutch(t_rated, w_rated, w_engage, shoes, centre, drum, friction)
+    % Mass of the shoes of a centrifugal clutch from its data sheet
+    % Finds mass for driveline.clutches.centrifugal_clutch, so that the slipping clutch passes on the torque t_rated at
+    % the speed w_rated, if it begins to grip at w_engage.
+    % Equations: mass = t_rated/(shoes * friction * centre * drum * (w_rated^2 - w_engage^2)).
+    % The numbers contradict each other if w_rated is not above w_engage.
+    definitions
+        positive = t_rated > 0 * t_rated && w_engage >= 0 * w_engage && shoes > 0 && centre > 0 * centre && drum > 0 * drum && friction > 0;
+        torque = checked(t_rated, positive, 't_rated, shoes, centre, drum and friction must be greater than 0, and w_engage 0 or more');
+        speed = checked(w_rated, w_rated > w_engage, 'w_rated and w_engage contradict each other: below w_engage the clutch passes on nothing');
+        mass = torque / (shoes * friction * centre * drum * (speed^2 - w_engage^2));
+    end
+end

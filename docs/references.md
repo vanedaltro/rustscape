@@ -55,6 +55,16 @@ Used by the package `packs/driveline`:
 - Tyres: E. Bakker, L. Nyborg and H. B. Pacejka, *Tyre modelling for use in vehicle dynamics studies*, SAE paper 870421 (1987). Only the formula is used; the default coefficients are common textbook values for a dry road.
 - Belts and band brakes: the rope formula of L. Euler and J. A. Eytelwein. Planetary gears: the equation of R. Willis for the speeds, and the efficiency with a resting carrier for the losses. All of them are in textbooks of machine elements.
 - Fuel: the straight line of Willans between fuel and torque, as in L. Guzzella and C. H. Onder, *Introduction to Modeling and Control of Internal Combustion Engine Systems*, Springer (2010).
+- Worm gears, power screws, cone and centrifugal clutches, and the stress of flywheels: the formulas with an angle of friction, uniform pressure and thick rotating rings that all textbooks of machine elements have, such as R. G. Budynas and J. K. Nisbett, *Shigley's Mechanical Engineering Design*, McGraw-Hill (2015).
+- Harmonic drives with a cubic spring and an error of twice the frequency of the wave generator: T. D. Tuttle and W. P. Seering, *A nonlinear model of a harmonic drive gear transmission*, IEEE Transactions on Robotics and Automation 12, 368 (1996).
+- Universal joints: the geometry of the cross, known since G. Cardano and R. Hooke. Damping of flexible couplings: the definitions of DIN 740-2.
+- Torque converters with a K factor and a torque ratio: T. D. Gillespie, *Fundamentals of Vehicle Dynamics*, SAE (1992).
+- Friction of rolling bearings: A. Palmgren, *Ball and Roller Bearing Engineering*, SKF (1959), and T. A. Harris, *Rolling Bearing Analysis*, Wiley (2001). The constant below 2000 mm^2/s rpm is chosen so that the torque has no jump. Viscosity over the temperature: the formula of C. Walther as in ASTM D341.
+- Fans and pumps: the laws of similarity of turbomachines. The straight line between power and flow of a pump is a simplification of our own.
+- Propellers with coefficients of thrust and power over the advance ratio: as measured by J. B. Brandt and M. S. Selig, *Propeller Performance Data at Low Reynolds Numbers*, AIAA paper 2011-1255 (2011). The default curves are round numbers of our own. The least power for a thrust: the theory of a disk by W. J. M. Rankine and R. E. Froude.
+- Conveyors: main resistance and slope as in DIN 22101, with one factor for all other resistances. Material that spreads evenly on the belt is a simplification of our own, and so is a rope that climbs to the next layer during half a turn.
+
+The works from worm gears on describe the methods and were not read for this. The default values of these parts are round numbers of our own, typical of such parts, and belong to no product.
 
 Used by the package `packs/vehicle`:
 

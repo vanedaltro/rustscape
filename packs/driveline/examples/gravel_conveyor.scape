@@ -1,0 +1,28 @@
+import foundation.mechanical.rotational.reference;
+import foundation.mechanical.sources.constant_angular_velocity;
+
+component gravel_conveyor
+    % A conveyor that lifts gravel
+    % 30 kg/s of gravel fall onto a belt with 1.5 m/s that rises by 8 deg over 50 m.
+    %
+    % With the belt full, 1000 kg lie on it. It needs 45 N to speed up the gravel, 1365 N to lift it and 870 N against the friction,
+    % in all 2281 N at a radius of 0.16 m.
+    %
+    % Run: 400 s
+    % Expect: belt.M = 1000 kg
+    % Expect: belt.delivered = 30.0 kg/s
+    % Expect: belt.t = 365 N*m
+
+    components
+        feed = foundation.signal.sources.constant(c = {30, 'kg/s'});
+        drive = constant_angular_velocity(w0 = {9.375, 'rad/s'});
+        belt = driveline.loads.conveyor;
+        frame = reference;
+    end
+
+    connections
+        connect(feed.y, belt.feed);
+        connect(drive.R, belt.A);
+        connect(drive.C, frame.W);
+    end
+end

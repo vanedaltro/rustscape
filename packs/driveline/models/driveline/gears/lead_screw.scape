@@ -1,0 +1,72 @@
+component lead_screw < driveline.heated
+    % Lead screw
+    % A screw S whose nut P moves along it. With more friction than its lead angle, a force on the nut cannot turn
+    % the screw: it locks itself.
+    %
+    % Assumptions: screw and nut are rigid, without inertia, mass or play. The screw turns in a fixed
+    % bearing, and something keeps the nut from turning. The friction follows the law of Coulomb.
+    % Equations: v = lead * w/(2 pi). The lead angle a has tan(a) = lead/(pi * diameter), and the angle of friction q has
+    % tan(q) = friction/cos(flank_angle). To push with the force F, the screw needs
+    % the torque F * diameter/2 * tan(a + q), and F * diameter/2 * tan(a - q) if the force helps. At rest the
+    % friction holds everything between these two, with static_friction instead of friction. The bearings
+    % take bearing_drag * w. Torque and force are positive if they act on the screw and the nut.
+    % Energy: makes heat of the friction and none while it stands.
+    % Limits: thread.surface is 1 while the screw stands. A heavy load that drives a self-locking screw
+    % which still turns jams it, as in driveline.gears.worm_gear; put a spring between them then. The friction of a collar is left out.
+    % The default values are typical of a trapezoidal thread with 20 mm and 4 mm lead that has a nut of
+    % bronze.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;        % S:left
+        P = foundation.mechanical.translational.translational;  % P:right
+    end
+
+    parameters
+        lead = {4, 'mm/rev'};             % Way of the nut for one turn
+        diameter = {18, 'mm'};            % Mean diameter of the thread
+        flank_angle = {15, 'deg'};        % Half the angle between the flanks; 0 deg for a square thread
+        friction = 0.12;                  % Friction coefficient while sliding
+        static_friction = 0.15;           % Friction coefficient at rest
+        bearing_drag = {0, 'N*m*s/rad'};  % Viscous drag of the bearings
+    end
+
+    parameters(ExternalAccess = observe)
+        slope = 2 * lead / diameter;                                               % Way of the nut relative to that of the thread, lead for one turn over pi * diameter
+        lead_angle = atan(slope);                                                  % Lead angle of the thread
+        efficiency = slope / tan(lead_angle + atan(friction / cos(flank_angle)));  % Share of the power that arrives at the nut
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed of the screw
+        v = {0, 'm/s'};    % Speed of the nut
+        t = {0, 'N*m'};    % Torque at the screw
+        f = {0, 'N'};      % Force at the nut
+    end
+
+    components(ExternalAccess = observe)
+        thread = driveline.gears.wedge(lead_angle = lead_angle, friction_angle = atan(friction / cos(flank_angle)), ...
+            static_angle = atan(static_friction / cos(flank_angle)), drag = bearing_drag);  % at(1, 1)
+        nut = foundation.mechanical.mechanisms.wheel_axle(radius = lead);                   % at(2, 1)
+    end
+
+    connections
+        connect(S, thread.R);
+        connect(thread.C, *);
+        connect(thread.B, nut.A);
+        connect(nut.P, P);
+    end
+
+    equations
+        assert(lead > {0, 'm/rad'}, 'lead must be greater than 0 mm/rev');
+        assert(diameter > {0, 'm'}, 'diameter must be greater than 0 mm');
+        assert(flank_angle >= {0, 'deg'} && flank_angle < {60, 'deg'}, 'flank_angle must be 0 deg or greater and less than 60 deg');
+        assert(friction >= 0, 'friction must be 0 or greater');
+        assert(static_friction >= friction, 'static_friction must be friction or greater');
+        assert(bearing_drag >= {0, 'N*m*s/rad'}, 'bearing_drag must be 0 N*m*s/rad or greater');
+        w == S.w;
+        v == P.v;
+        t == thread.load + thread.t;
+        f == nut.f;
+        heat == thread.heat;
+    end
+end
