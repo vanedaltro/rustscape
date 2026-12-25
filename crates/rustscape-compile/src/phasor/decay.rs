@@ -223,9 +223,9 @@ impl Builder<'_> {
         let value = self.rewriter.value(root);
         let mut list = self.rewriter.balance(&value, parts);
         // Only an integral over whole periods has no use for a wave.
-        let lost: Vec<u32> =
+        let harmonics: Vec<u32> =
             value.waves.keys().copied().filter(|k| *k == 2 || !parts.wave).collect();
-        if !parts.steady || lost.is_empty() {
+        if !parts.steady || harmonics.is_empty() {
             return list;
         }
         // Each term by itself, because those of balanced phases cancel: their
@@ -233,7 +233,7 @@ impl Builder<'_> {
         let mut terms = Vec::new();
         for (factor, term) in split(self.source, root) {
             let own = self.rewriter.value(term);
-            for harmonic in &lost {
+            for harmonic in &harmonics {
                 if let Some(pair) = own.waves.get(harmonic) {
                     terms.push(Term { factor, harmonic: *harmonic, pair: *pair });
                 }
@@ -317,9 +317,9 @@ impl Builder<'_> {
         let count = self.rests.len();
         let owner = if place.owner.is_empty() { "" } else { "." };
         let owner = format!("{}{owner}decay#{count}", place.owner);
-        let pace = PACE * self.speed * f64::from(harmonic) / 2.0;
-        let re = self.passed(pair.0, pace, &format!("{owner}.re"), place);
-        let im = self.passed(pair.1, pace, &format!("{owner}.im"), place);
+        let speed = PACE * self.speed * f64::from(harmonic) / 2.0;
+        let re = self.passed(pair.0, speed, &format!("{owner}.re"), place);
+        let im = self.passed(pair.1, speed, &format!("{owner}.im"), place);
         // The factor of all stages.
         let (mut a, mut b) = (1.0, 0.0);
         for _ in 0..STAGES {
@@ -333,13 +333,13 @@ impl Builder<'_> {
     /// `F`, `F^2` and so on, all as large as the part itself. The differences
     /// of the stages would vanish at rest and could not be computed with a
     /// relative accuracy.
-    fn passed(&mut self, part: ExprId, pace: f64, name: &str, place: &Place) -> ExprId {
+    fn passed(&mut self, part: ExprId, speed: f64, name: &str, place: &Place) -> ExprId {
         use BinaryOp::{Add, Multiply, Subtract};
         if !self.changes(part) {
             return self.rewriter.zero();
         }
         let owner = name.rsplit_once('.').map_or("", |(owner, _)| owner);
-        let factor = self.rewriter.graph.constant(pace);
+        let factor = self.rewriter.graph.constant(speed);
         let (mut before, mut sum, mut binomial) = (part, part, 1.0);
         for (stage, left) in (1..=STAGES).zip((1..=STAGES).rev()) {
             let id = self.follower(format!("{name}.{stage}"), place);

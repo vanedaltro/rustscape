@@ -426,13 +426,13 @@ fn direct(volts: f64) -> String {
 fn an_offset_beside_a_direct_part_counts_in_full() {
     const END: f64 = 0.4;
     // `0.5 i + 0.01 di/dt = 100 sin(w t - 0.5) + volts` from rest.
-    let (size, lag) = (100.0 / f64::hypot(0.5, W * 0.01), (W * 0.01).atan2(0.5) + 0.5);
+    let (peak, lag) = (100.0 / f64::hypot(0.5, W * 0.01), (W * 0.01).atan2(0.5) + 0.5);
     // Of an average over a period, the last one counts only in part.
     let kept = |time: f64| ((END - time) / 0.02).min(1.0);
     for volts in [0.0, 30.0, -30.0] {
         let flow = 2.0 * volts;
         let current = |time: f64| {
-            let wave = |time: f64| size * (W * time - lag).sin();
+            let wave = |time: f64| peak * (W * time - lag).sin();
             flow + wave(time) - (flow + wave(0.0)) * f64::exp(-50.0 * time)
         };
         let run = slow(&direct(-volts), &[], &Options { energy: true, ..narrow(END) });
@@ -443,7 +443,7 @@ fn an_offset_beside_a_direct_part_counts_in_full() {
         close(run.value("B", None).unwrap(), square, 1e-5 * square);
         // The account leaves out what oscillates around zero at the end.
         let (sine, cosine) = (W * END - lag).sin_cos();
-        let swing = -2.0 * flow * size * cosine / W - size * size * sine * cosine / (2.0 * W);
+        let swing = -2.0 * flow * peak * cosine / W - peak * peak * sine * cosine / (2.0 * W);
         let heat = 0.5 * (integral(END, |time| current(time).powi(2)) - swing);
         let report = run.energy().unwrap();
         close(report.account("r").unwrap().dissipated, heat, 1e-5 * heat);
