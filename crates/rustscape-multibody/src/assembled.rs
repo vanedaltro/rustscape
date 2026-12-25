@@ -4,15 +4,15 @@ use std::ops::Range;
 
 use rustscape_ir::Diagnostic;
 
-use crate::assemble::{Closed, assemble, smallest_step, solve_positive};
+use crate::assemble::{Closed, assemble, smallest_solution, solve_positive};
 use crate::contact;
 use crate::dynamics::{self, Unnamed, frames, poses, velocities};
 use crate::jet::Jet;
 use crate::joint::Motion;
 use crate::layout::Layout;
 use crate::loops::{Condition, Loop, slopes};
-use crate::math::{Frame, Spatial, Vector, length};
-use crate::mechanism::{BodyId, JointId, Mechanism, PortKind, invalid};
+use crate::math::{Frame, Spatial, Vector, is_turn, length};
+use crate::mechanism::{BodyId, Closing, JointId, Mechanism, PortKind, invalid};
 use crate::world;
 
 /// The positions and velocities of all motions of a mechanism, in the order in
@@ -64,15 +64,48 @@ pub struct Assembled {
 fn typical_size(mechanism: &Mechanism) -> f64 {
     let joints = mechanism.joints.iter().map(|own| &own.joint);
     let closings = mechanism.closings.iter().filter_map(|closing| match closing {
-        crate::mechanism::Closing::Joint(own) => Some(&own.joint),
+        Closing::Joint(own) => Some(&own.joint),
         _ => None,
+    });
+    let rods = mechanism.closings.iter().flat_map(|closing| match closing {
+        Closing::Rod { ends, length: own, .. } => {
+            vec![length(&ends[0].1), length(&ends[1].1), *own]
+        }
+        _ => Vec::new(),
     });
     let places = joints
         .chain(closings)
         .flat_map(|joint| [length(&joint.on_parent.position), length(&joint.on_child.position)]);
     let bodies = mechanism.bodies.iter().map(|body| body.mass.extent());
-    let largest = places.chain(bodies).fold(0.0_f64, f64::max);
+    let largest = places.chain(rods).chain(bodies).fold(0.0_f64, f64::max);
     if largest > 0.0 { largest } else { 1.0 }
+}
+
+/// A length for closing loops, which also covers how far bodies start from
+/// their joints.
+fn closing_size(mechanism: &Mechanism, size: f64) -> f64 {
+    let slides = |joint: usize| {
+        let motions = mechanism.joints[joint].joint.kind.motions();
+        matches!(motions[..], [Motion::Slide(_)])
+    };
+    let offsets = mechanism.closings.iter().map(|closing| match closing {
+        Closing::Gear { driven, offset, .. } if slides(*driven) => offset.abs(),
+        _ => 0.0,
+    });
+    let starts = mechanism.joints.iter().flat_map(|own| {
+        let mut given = own.joint.position.iter().flatten();
+        let mut found = Vec::new();
+        for motion in own.joint.kind.motions() {
+            let first = given.next().map_or(0.0, |x| x.abs());
+            match motion {
+                Motion::Slide(_) => found.push(first),
+                Motion::Turn(_) => {}
+                Motion::Ball => break,
+            }
+        }
+        found
+    });
+    offsets.chain(starts).fold(size, f64::max)
 }
 
 impl Mechanism {
@@ -108,7 +141,8 @@ impl Mechanism {
         let layout = Layout::new(self)?;
         let loops = Loop::all(self, &layout);
         let size = typical_size(self);
-        let closed = assemble(self, &layout, &loops, size).map_err(|error| vec![error])?;
+        let closed = assemble(self, &layout, &loops, closing_size(self, size))
+            .map_err(|error| vec![error])?;
         let Closed { positions, velocities, leading, needed, redundant, notes } = closed;
         let mut assembled = Assembled {
             mechanism: self.clone(),
@@ -309,7 +343,15 @@ impl Assembled {
     fn check(&self, state: &State) -> Result<(), Diagnostic> {
         let State { positions, velocities } = state;
         self.check_list(positions, self.layout.positions, "positions")?;
-        self.check_list(velocities, self.layout.velocities, "velocities")
+        self.check_list(velocities, self.layout.velocities, "velocities")?;
+        for segment in self.layout.segments.iter().filter(|own| own.motion == Motion::Ball) {
+            if !is_turn(&positions[segment.positions()]) {
+                let joint = &self.mechanism.joints[segment.joint].name;
+                let text = format!("the quaternion of `{joint}` has no usable length");
+                return Err(Diagnostic::error("invalid-argument", text));
+            }
+        }
+        Ok(())
     }
 
     fn check_list(&self, list: &[f64], count: usize, what: &str) -> Result<(), Diagnostic> {
@@ -419,6 +461,11 @@ impl Assembled {
             self.needed.iter().map(|(own, c)| &conditions[*own][*c]).collect();
         let rows: Vec<Vec<f64>> =
             conditions.iter().map(|own| slopes(&self.layout, &frames, own)).collect();
+        // Rounding would hide a matrix without an inverse.
+        let ones = vec![1.0; self.layout.velocities];
+        if smallest_solution(&rows, &vec![0.0; rows.len()], &ones, rows.len()).1 < rows.len() {
+            return Err(self.locked());
+        }
         let answers: Vec<Vec<f64>> = conditions
             .iter()
             .map(|own| {
@@ -493,15 +540,18 @@ impl Assembled {
         let missing: Vec<f64> =
             self.gap_accelerations(state, &changes).into_iter().map(|x| -x).collect();
         let following: Vec<Vec<f64>> = rows.iter().map(|row| follows(row)).collect();
-        let step = smallest_step(&following, &missing, &vec![1.0; changes.len()], 0.0);
-        let step = step.ok_or_else(|| self.locked())?;
+        let count = rows.len();
+        let (step, independent) =
+            smallest_solution(&following, &missing, &vec![1.0; changes.len()], count);
+        if independent < count {
+            return Err(self.locked());
+        }
         changes.iter_mut().zip(&step).for_each(|(x, step)| *x += step);
         let efforts = efforts(&changes);
         // The loops push with what the followers need.
         let columns: Vec<Vec<f64>> =
             (0..changes.len()).map(|k| following.iter().map(|row| row[k]).collect()).collect();
-        let pushes = smallest_step(&columns, &follows(&efforts), &vec![1.0; rows.len()], 0.0);
-        let pushes = pushes.ok_or_else(|| self.locked())?;
+        let (pushes, _) = smallest_solution(&columns, &follows(&efforts), &vec![1.0; count], count);
         let rest = |k: usize| -> f64 {
             let own: f64 = rows.iter().zip(&pushes).map(|(row, push)| row[k] * push).sum();
             if self.leading[k] { efforts[k] - own } else { 0.0 }
@@ -556,8 +606,9 @@ impl Assembled {
         }
         let columns: Vec<Vec<f64>> =
             (0..self.layout.velocities).map(|k| rows.iter().map(|row| row[k]).collect()).collect();
-        let values = smallest_step(&columns, &wanted, &vec![1.0; rows.len()], 0.0)
-            .unwrap_or_else(|| vec![0.0; rows.len()]);
+        // A loop that is not quite closed must not make more of them count.
+        let count = self.needed.len();
+        let (values, _) = smallest_solution(&columns, &wanted, &vec![1.0; rows.len()], count);
         let entry =
             |((own, c, condition), value): (&(usize, usize, &Condition<f64>), f64)| Reaction {
                 name: self.loops[*own].name.clone(),

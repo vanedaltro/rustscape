@@ -3,7 +3,7 @@
 mod common;
 
 use common::{advance, all_near, assembled, march, near, precise, pushed, simulator, state, text};
-use rustscape_multibody::{BodyId, Frame, Joint, MassProperties, Mechanism};
+use rustscape_multibody::{BodyId, Frame, Joint, MassProperties, Mechanism, State, Target};
 
 const Y: [f64; 3] = [0.0, 1.0, 0.0];
 /// Crank, coupler, rocker and the distance of the fixed hinges.
@@ -165,4 +165,125 @@ fn impossible_loops_name_the_joint_and_the_gap() {
     let message = text(&errors);
     assert_eq!(errors.len(), 1, "{message}");
     assert!(message.contains("`strut`") && message.contains("300.0000 mm"), "{message}");
+}
+
+/// A body that is free and then held by a closing joint moves like one behind
+/// the same joint in a tree. Both ways have different equations.
+#[test]
+fn closing_joints_act_like_those_of_a_tree() {
+    let axis = [0.3, -0.5, 0.8];
+    let across = [0.5, 0.3, 0.0];
+    let kinds = [
+        ("fixed", Joint::fixed(), 0),
+        ("revolute", Joint::revolute(axis), 1),
+        ("prismatic", Joint::prismatic(axis), 1),
+        ("cylindrical", Joint::cylindrical(axis), 2),
+        ("universal", Joint::universal(axis, across), 2),
+        ("planar", Joint::planar(axis), 3),
+        ("spherical", Joint::spherical(), 3),
+    ];
+    let mass = MassProperties::block(2.0, [0.2, 0.3, 0.5]).placed(&Frame::at([0.1, 0.0, 0.05]));
+    let there = Frame::at([0.2, 0.1, -0.3]).turned([1.0, 2.0, 0.5], 0.7);
+    let here = Frame::at([-0.4, 0.2, 0.1]).turned([0.0, 1.0, 0.3], -0.4);
+    for (name, joint, freedom) in kinds {
+        let mut m = Mechanism::new("m");
+        let body = m.body("body", mass);
+        m.joint("held", BodyId::GROUND, body, joint.clone().on_parent(there).on_child(here));
+        let tree = assembled(&m);
+        let begin = tree.pose(&tree.start(), body).unwrap();
+
+        let mut m = Mechanism::new("m");
+        let body = m.body("body", mass);
+        let mut start = begin.position.to_vec();
+        start.extend(begin.quaternion());
+        // A little beside it, so that the loop has to be closed first.
+        start[0] += 0.05;
+        start[4] += 0.05;
+        m.joint("free", BodyId::GROUND, body, Joint::free().starting_at(&start));
+        m.close("held", BodyId::GROUND, body, joint.on_parent(there).on_child(here));
+        let closed = assembled(&m);
+        assert_eq!(
+            (closed.degrees_of_freedom(), closed.redundant_conditions()),
+            (freedom, 0),
+            "{name}"
+        );
+        // Begin the tree where the loop has closed: compare energies instead of
+        // places, which hold for every start.
+        let mut run = simulator(&closed, precise(1e-9));
+        advance(&mut run, 0.0);
+        let before = closed.energy(&state(&closed, &run)).unwrap();
+        advance(&mut run, 0.5);
+        let after = state(&closed, &run);
+        let now = closed.energy(&after).unwrap();
+        near(now.0 + now.1, before.0 + before.1, 1e-6);
+        assert!(freedom == 0 || now.0 > 1e-3, "{name}: {now:?}");
+        // The tree reaches the same place, and moves there with the same speed.
+        let pose = closed.pose(&after, body).unwrap();
+        let found = tree.inverse_kinematics(&tree.start(), &[Target::frame(body, &pose)]).unwrap();
+        assert!(found.distance < 1e-6 && found.angle < 1e-6, "{name}: {found:?}");
+    }
+}
+
+/// Lifting a flat parallelogram takes the weight of its bars, m g dz/dq, also
+/// very close to the position where it can fold in two ways. In that position,
+/// nothing is certain.
+#[test]
+fn efforts_are_right_near_a_branching_position() {
+    let mut m = Mechanism::new("parallelogram");
+    let bar = |length: f64| {
+        let shape = MassProperties::block(length, [length, 0.02, 0.02]);
+        shape.placed(&Frame::at([length / 2.0, 0.0, 0.0]))
+    };
+    let (a, b, c) = (m.body("a", bar(0.3)), m.body("b", bar(1.0)), m.body("c", bar(0.3)));
+    let hinge = |x: f64, start: f64| {
+        let axis = Joint::revolute([0.0, -1.0, 0.0]);
+        axis.on_parent(Frame::at([x, 0.0, 0.0])).starting_at(&[start])
+    };
+    let pi = std::f64::consts::PI;
+    let motor = m.joint("motor", BodyId::GROUND, a, hinge(0.0, 0.5));
+    m.joint("knee", a, b, hinge(0.3, -0.5));
+    m.joint("heel", b, c, hinge(1.0, 0.5 + pi));
+    let end = Joint::revolute(Y).on_parent(Frame::at([0.3, 0.0, 0.0]));
+    m.close("bearing", c, BodyId::GROUND, end.on_child(Frame::at([1.0, 0.0, 0.0])));
+    m.port(motor);
+    let own = assembled(&m);
+    assert_eq!(own.independent_velocities(), [0]);
+    let at = |q: f64| State { positions: vec![q, -q, q + pi], velocities: vec![0.0; 3] };
+    // The cranks have their centres at half of the height, the coupler at all.
+    let weight = 9.806_65 * (0.3 * 0.15 + 1.0 * 0.3 + 0.3 * 0.15);
+    for q in [0.5, 1e-3, 1e-5, 1e-6, 1e-7] {
+        let found = own.inverse_dynamics(&at(q), &[0.0; 3]).unwrap();
+        all_near(&found, &[weight * q.cos(), 0.0, 0.0], 1e-7);
+    }
+    for error in [
+        own.inverse_dynamics(&at(0.0), &[0.0; 3]).unwrap_err(),
+        own.forward_dynamics(&at(0.0), &[0.0; 3]).unwrap_err(),
+    ] {
+        assert!(error.message.contains("lock or branch"), "{error}");
+    }
+}
+
+/// A small ball on a long rod starts far from where the rod fits.
+#[test]
+fn long_rods_reach_small_bodies() {
+    for (radius, length) in [(1e-3, 2.0), (1e-4, 100.0)] {
+        let mut m = Mechanism::new("plumb");
+        let bob = m.body("bob", MassProperties::sphere(1.0, radius));
+        let start = [0.0, 0.0, -0.4 * length, 1.0, 0.0, 0.0, 0.0];
+        m.joint("free", BodyId::GROUND, bob, Joint::free().starting_at(&start));
+        m.rod("rod", (BodyId::GROUND, [0.0; 3]), (bob, [0.0; 3]), length);
+        let place = assembled(&m).start().positions;
+        near(place[2], -length, 1e-9 * length);
+    }
+}
+
+#[test]
+fn tiny_gaps_are_not_shown_as_zero() {
+    let mut m = Mechanism::new("tight");
+    let arm = m.body("arm", MassProperties::cylinder(1.0, 0.02, 0.5));
+    m.joint("hinge", BodyId::GROUND, arm, Joint::revolute(Y));
+    let short = 0.5 - 1e-9;
+    m.rod("strut", (arm, [0.5, 0.0, 0.0]), (BodyId::GROUND, [1.0, 0.0, 0.0]), short);
+    let message = text(&m.assemble().unwrap_err());
+    assert!(message.contains("a gap of 1.0e-6 mm remains"), "{message}");
 }

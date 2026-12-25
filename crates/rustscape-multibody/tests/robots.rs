@@ -171,6 +171,15 @@ fn hostile_texts_are_survived() {
     let bomb = r#"<!DOCTYPE r [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]>
         <robot name="&b;"/>"#;
     assert!(Robot::from_urdf("bomb.urdf", bomb, &Import::default()).is_err());
+    // Many shapes whose contacts would have the same name.
+    let shape = r#"<collision><geometry><sphere radius="1"/></geometry></collision>"#;
+    let same =
+        format!("<robot name=\"r\"><link name=\"a\">{}</link></robot>", shape.repeat(30_000));
+    let ground = Import { ground: Some(Contact::default()), ..Import::default() };
+    let begin = std::time::Instant::now();
+    Robot::from_urdf("same.urdf", &same, &ground).unwrap();
+    // It took minutes when each name was looked for from the beginning.
+    assert!(begin.elapsed().as_secs() < 20, "{:?}", begin.elapsed());
     // A chain with many links.
     let count = 20_000;
     let mut long = String::from("<robot name=\"long\"><link name=\"l0\"/>");

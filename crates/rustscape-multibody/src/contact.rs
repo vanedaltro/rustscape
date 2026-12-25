@@ -1,5 +1,7 @@
 //! Shapes that touch each other, and the forces between them.
 
+use std::array::from_fn;
+
 use crate::math::{
     Frame, Scalar, Vector, add, column, constant, cross, dot, scale, sub, times_transposed,
 };
@@ -10,8 +12,10 @@ const CORNERS: usize = 1000;
 /// Added to the square of a distance so that its root has a slope everywhere.
 const TINY: f64 = 1e-24;
 
-/// Tilt in rad below which the end of a cylinder counts as flat on a plane.
-const FLAT: f64 = 1e-6;
+/// Tilt in rad below which the point where the end of a standing cylinder
+/// touches a plane moves from the rim to the centre. If it jumped from one side
+/// to the other, the cylinder would rattle faster than any solver can follow.
+const FLAT: f64 = 2e-2;
 
 /// A simple shape, with lengths in m.
 ///
@@ -43,7 +47,8 @@ pub enum Shape {
         size: Vector,
     },
     /// A cylinder along z around the origin, such as a wheel. On a plane, it
-    /// touches with the lowest point of the rim at each end.
+    /// touches with the lowest point of the rim at each end, or nearer to the
+    /// axis if it stands on this end and tilts by less than 0.02 rad.
     Cylinder {
         /// Its radius.
         radius: f64,
@@ -267,7 +272,11 @@ fn on_plane<T: Scalar>(
             // From the axis straight down along the end.
             let tilt = dot(&normal, &axis);
             let up = sub(&normal, &scale(&axis, &tilt));
-            let size = (dot(&up, &up) + T::from(FLAT * FLAT)).sqrt();
+            let square = dot(&up, &up);
+            // Both parts have the same value and slope where they meet.
+            let near = T::from(FLAT / 2.0) + square.clone() * T::from(0.5 / FLAT);
+            let far = (square.clone() + T::from(TINY)).sqrt();
+            let size = (square - T::from(FLAT * FLAT)).if_positive(far, near);
             let down = scale(&up, &(T::from(-radius) / size));
             let rim = |end: f64| meeting(add(&along(end * height), &down), 0.0);
             [0.5, -0.5].map(rim).to_vec()
@@ -302,10 +311,69 @@ fn near_ball<T: Scalar>(
         }
     };
     let way = sub(&seen, &closest);
-    let distance = (dot(&way, &way) + T::from(TINY)).sqrt();
-    let normal = frame.direction(&scale(&way, &(T::from(1.0) / distance.clone())));
+    let mut distance = (dot(&way, &way) + T::from(TINY)).sqrt();
+    let mut normal = scale(&way, &(T::from(1.0) / distance.clone()));
+    if let Some(Facing { gap, out, edge }) = facing(shape, &seen) {
+        distance = edge.clone().if_positive(distance, gap);
+        let mut out = out.into_iter();
+        normal = normal.map(|own| {
+            let out = out.next().unwrap_or_else(|| T::from(0.0));
+            edge.clone().if_positive(own, out)
+        });
+    }
+    let normal = frame.direction(&normal);
     let place = sub(centre, &scale(&normal, &T::from(ball)));
     Some(Meeting { gap: distance - T::from(cover + ball), normal, place })
+}
+
+/// How a place is related to the sides of a block or a cylinder.
+struct Facing<T> {
+    /// The distance from the nearest side, negative inside of the shape.
+    gap: T,
+    /// The direction away from this side.
+    out: Vector<T>,
+    /// Positive if the place is beyond two sides, so that the edge between them
+    /// is closest. The distance from a point is a formula for that case only:
+    /// it has no direction on a side and the wrong one inside.
+    edge: T,
+}
+
+fn facing<T: Scalar>(shape: &Shape, seen: &Vector<T>) -> Option<Facing<T>> {
+    let [x, y, z] = seen.clone();
+    let number = |value: f64| T::from(value);
+    let sign = |x: &T| x.clone().if_positive(number(1.0), number(-1.0));
+    let beyond = |x: &T, half: f64| x.clone().max(-x.clone()) - number(half);
+    // The side that is less far inside counts.
+    let both = |one: Facing<T>, two: Facing<T>| {
+        let more = one.gap.clone() - two.gap.clone();
+        let out = from_fn(|k| more.clone().if_positive(one.out[k].clone(), two.out[k].clone()));
+        let edge = one.gap.clone().min(two.gap.clone()).max(one.edge).max(two.edge);
+        Facing { gap: one.gap.max(two.gap), out, edge }
+    };
+    let side = |gap: T, out: Vector<T>| Facing { gap, out, edge: number(-1.0) };
+    let flat = |axis: usize, x: &T, size: f64| {
+        let out = from_fn(|k| if k == axis { sign(x) } else { number(0.0) });
+        side(beyond(x, 0.5 * size), out)
+    };
+    match shape {
+        Shape::Block { size } => {
+            Some(both(both(flat(0, &x, size[0]), flat(1, &y, size[1])), flat(2, &z, size[2])))
+        }
+        Shape::Cylinder { radius, height } => {
+            let square = x.clone() * x.clone() + y.clone() * y.clone();
+            let from_axis = (square.clone() + number(TINY)).sqrt();
+            // On the axis, every direction leads out.
+            let clear = square - number(TINY);
+            let out = [
+                clear.clone().if_positive(x / from_axis.clone(), number(1.0)),
+                clear.if_positive(y / from_axis.clone(), number(0.0)),
+                number(0.0),
+            ];
+            let round = side(from_axis - number(*radius), out);
+            Some(both(round, flat(2, &z, *height)))
+        }
+        _ => None,
+    }
 }
 
 /// The velocity of a place that takes part in a motion about an origin.

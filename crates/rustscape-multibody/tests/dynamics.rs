@@ -235,3 +235,24 @@ fn long_chains_stay_cheap() {
     // Eight times the bodies. A quadratic algorithm would need 64 times as long.
     assert!(long < 24.0 * short, "{short} and {long}");
 }
+
+/// Four zeros are no orientation. They gave results that are not numbers.
+#[test]
+fn a_quaternion_needs_a_length() {
+    let mut m = Mechanism::new("ball");
+    let body = m.body("body", MassProperties::sphere(1.0, 0.1));
+    let joint = m.joint("socket", BodyId::GROUND, body, Joint::spherical());
+    let own = assembled(&m);
+    let state = State { positions: vec![0.0; 4], velocities: vec![0.0; 3] };
+    for error in [
+        own.forward_dynamics(&state, &[0.0; 3]).unwrap_err(),
+        own.pose(&state, body).unwrap_err(),
+        own.record().add(0.0, &state).unwrap_err(),
+    ] {
+        assert!(error.message.contains("the quaternion of `socket`"), "{error}");
+    }
+    let joint = m.joint_mut(joint).unwrap();
+    *joint = joint.clone().starting_at(&[0.0; 4]);
+    let message = common::text(&m.assemble().unwrap_err());
+    assert!(message.contains("the quaternion at the start of `socket`"), "{message}");
+}

@@ -116,6 +116,8 @@ struct Reader<'a> {
     unknown: BTreeMap<String, (Origin, usize)>,
     colors: BTreeMap<&'a str, [f64; 4]>,
     names: BTreeSet<String>,
+    /// How many names were made from the same one.
+    counts: BTreeMap<String, usize>,
 }
 
 fn children<'a>(node: Node<'a, 'a>, name: &'static str) -> impl Iterator<Item = Node<'a, 'a>> {
@@ -206,9 +208,12 @@ impl<'a> Reader<'a> {
         if self.names.contains(&name) {
             name = format!("{name}_{what}");
         }
-        let (mut unique, mut count) = (name.clone(), 1);
+        let mut unique = name.clone();
+        // Goes on where the last search for this name ended, since files can
+        // have thousands of parts with the same one.
+        let count = self.counts.entry(name.clone()).or_insert(1);
         while !self.names.insert(unique.clone()) {
-            count += 1;
+            *count += 1;
             unique = format!("{name}_{count}");
         }
         unique
@@ -558,6 +563,7 @@ impl Robot {
             colors: BTreeMap::new(),
             // The ground and its joint are there already.
             names: ["ground", "to_ground"].map(str::to_owned).into(),
+            counts: BTreeMap::new(),
         };
         let built = read(&mut reader, root, import);
         let mut errors = std::mem::take(&mut reader.errors);

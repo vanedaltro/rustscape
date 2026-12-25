@@ -121,6 +121,56 @@ pub(crate) fn smallest_step(
     Some(step.collect())
 }
 
+/// Below this part of the largest row, a row counts as dependent on others.
+const VANISHED: f64 = 1e-10;
+
+/// The smallest solution of equations, measured with `ease`, and how many of
+/// them are independent. At most `most` of them are met, the clearest first;
+/// the others should follow from these. Rows are made orthogonal instead of
+/// multiplied with each other, so that the result stays exact close to
+/// positions where loops lock.
+pub(crate) fn smallest_solution(
+    rows: &[Vec<f64>],
+    right: &[f64],
+    ease: &[f64],
+    most: usize,
+) -> (Vec<f64>, usize) {
+    let product = |a: &[f64], b: &[f64]| -> f64 { a.iter().zip(b).map(|(a, b)| a * b).sum() };
+    let size = |row: &[f64]| product(row, row).sqrt();
+    let mut open: Vec<(Vec<f64>, f64)> = rows
+        .iter()
+        .zip(right)
+        .map(|(row, right)| (row.iter().zip(ease).map(|(a, e)| a * e).collect(), *right))
+        .collect();
+    let largest = open.iter().fold(0.0_f64, |most, (row, _)| most.max(size(row)));
+    let mut done: Vec<(Vec<f64>, f64)> = Vec::new();
+    let without = |(row, right): &mut (Vec<f64>, f64), (direction, along): &(Vec<f64>, f64)| {
+        let part = product(row, direction);
+        row.iter_mut().zip(direction).for_each(|(x, d)| *x -= part * d);
+        *right -= part * along;
+    };
+    while done.len() < most {
+        let best = (0..open.len()).max_by(|a, b| size(&open[*a].0).total_cmp(&size(&open[*b].0)));
+        let Some(best) = best else { break };
+        let mut own = open.swap_remove(best);
+        // Once more, because rounding leaves something the first time.
+        for known in &done {
+            without(&mut own, known);
+        }
+        let left = size(&own.0);
+        if left.is_nan() || left <= VANISHED * largest {
+            break;
+        }
+        let found = (own.0.iter().map(|x| x / left).collect(), own.1 / left);
+        for row in &mut open {
+            without(row, &found);
+        }
+        done.push(found);
+    }
+    let along = |k: usize| done.iter().map(|(direction, along)| direction[k] * along).sum::<f64>();
+    (ease.iter().enumerate().map(|(k, e)| e * along(k)).collect(), done.len())
+}
+
 /// The mechanism with its loops while they are being closed.
 struct Closer<'a> {
     layout: &'a Layout,
@@ -277,7 +327,12 @@ fn open(mechanism: &Mechanism, closer: &Closer, positions: &[f64], released: boo
     let (distance, angle) = worst.remaining(&frames, positions);
     let angle = angle.to_degrees();
     let turned = if angle > 1e-4 { format!(" and {angle:.3} deg") } else { String::new() };
-    let gap = format!("{:.4} mm{turned}", 1e3 * distance);
+    let distance = 1e3 * distance;
+    let gap = if distance < 0.01 && distance > 0.0 {
+        format!("{distance:.1e} mm{turned}")
+    } else {
+        format!("{distance:.4} mm{turned}")
+    };
     let text = format!("the loop of `{}` cannot be closed: a gap of {gap} remains", worst.name);
     let error = Diagnostic::error("cannot-assemble", text).at(&worst.origin, "closes the loop");
     if !released {
@@ -359,7 +414,10 @@ pub(crate) fn assemble(
         let loose = ease(layout, |joint| (given(joint).velocity.is_some(), false));
         let mut done = false;
         for (exact, ease) in [(true, hold), (false, loose)] {
-            let Some(step) = smallest_step(&rows, &speeds, &ease, 0.0) else { continue };
+            let (step, independent) = smallest_solution(&rows, &speeds, &ease, needed.len());
+            if independent == 0 {
+                continue;
+            }
             let left = rows.iter().zip(&speeds).fold(0.0_f64, |most, (row, speed)| {
                 let made: f64 = row.iter().zip(&step).map(|(a, b)| a * b).sum();
                 most.max((made - speed).abs())

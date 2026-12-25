@@ -358,8 +358,14 @@ impl Assembled {
     fn sizes(&self) -> Sizes {
         let mass: f64 = self.mechanism.bodies.iter().map(|body| body.mass.mass).sum();
         let gravity = crate::math::length(&self.mechanism.gravity);
-        let acceleration = if gravity > 0.0 { gravity } else { 1.0 };
         let mass = if mass > 0.0 { mass } else { 1.0 };
+        let touches = self.mechanism.touches.iter();
+        let stiffest = touches.fold(0.0_f64, |most, touch| most.max(touch.contact.stiffness));
+        // A stop from 1 m/s has a large acceleration. Measured with that of
+        // gravity, the rounding of velocities would look like an error where
+        // friction makes bodies stick.
+        let impact = (stiffest / mass).sqrt();
+        let acceleration = if gravity > 0.0 { gravity } else { 1.0 }.max(impact);
         Sizes { length: self.size, acceleration, force: mass * acceleration }
     }
 

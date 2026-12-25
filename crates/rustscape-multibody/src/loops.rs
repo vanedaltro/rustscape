@@ -330,44 +330,44 @@ pub(crate) fn slopes(layout: &Layout, frames: &[Frame], condition: &Condition<f6
     found
 }
 
-/// The part of a vector at right angles to unit vectors.
-pub(crate) fn without(v: &[f64], directions: &[Vec<f64>]) -> Vec<f64> {
-    let mut rest = v.to_vec();
-    // Twice, because rounding leaves something the first time.
-    for _ in 0..2 {
-        for direction in directions {
-            let part: f64 = rest.iter().zip(direction).map(|(a, b)| a * b).sum();
-            rest.iter_mut().zip(direction).for_each(|(r, d)| *r -= part * d);
-        }
-    }
-    rest
-}
-
 /// Rows of a matrix that do not depend on each other, the clearest first.
 pub(crate) fn independent(rows: &[Vec<f64>], tolerance: f64) -> Vec<usize> {
     let size = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    // Takes away what a row has along a unit vector.
+    let strip = |row: &mut Vec<f64>, direction: &Vec<f64>| {
+        let part: f64 = row.iter().zip(direction).map(|(a, b)| a * b).sum();
+        row.iter_mut().zip(direction).for_each(|(r, d)| *r -= part * d);
+    };
     let largest = rows.iter().fold(0.0_f64, |most, row| most.max(size(row)));
+    let mut open: Vec<(usize, Vec<f64>)> = rows.iter().cloned().enumerate().collect();
     let (mut chosen, mut directions) = (Vec::new(), Vec::new());
     loop {
-        let mut best: Option<(usize, f64, Vec<f64>)> = None;
-        for (index, row) in rows.iter().enumerate() {
-            if chosen.contains(&index) {
-                continue;
-            }
-            let rest = without(row, &directions);
-            let left = size(&rest);
+        let mut best: Option<(usize, f64)> = None;
+        for (place, (_, rest)) in open.iter().enumerate() {
+            let left = size(rest);
             // The first of several equal ones, whatever rounding says.
-            if best.as_ref().is_none_or(|(_, most, _)| left > most * (1.0 + 1e-9)) {
-                best = Some((index, left, rest));
+            if best.is_none_or(|(_, most)| left > most * (1.0 + 1e-9)) {
+                best = Some((place, left));
             }
         }
-        match best {
-            Some((index, left, rest)) if left > tolerance * largest && largest > 0.0 => {
-                chosen.push(index);
-                directions.push(rest.iter().map(|x| x / left).collect());
-            }
-            _ => return chosen,
+        let Some((place, _)) = best else { return chosen };
+        let (index, mut own) = open.remove(place);
+        // Once more, because rounding leaves something the first time.
+        for known in &directions {
+            strip(&mut own, known);
         }
+        let left = size(&own);
+        if left.is_nan() || left <= tolerance * largest {
+            return chosen;
+        }
+        for x in &mut own {
+            *x /= left;
+        }
+        for (_, row) in &mut open {
+            strip(row, &own);
+        }
+        chosen.push(index);
+        directions.push(own);
     }
 }
 

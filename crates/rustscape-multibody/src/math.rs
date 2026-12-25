@@ -208,6 +208,12 @@ pub(crate) fn normalised(q: [f64; 4]) -> [f64; 4] {
     if size == 0.0 || !size.is_finite() { [1.0, 0.0, 0.0, 0.0] } else { q.map(|x| x / size) }
 }
 
+/// Whether numbers can be a quaternion: their squares neither vanish nor
+/// overflow.
+pub(crate) fn is_turn(q: &[f64]) -> bool {
+    q.iter().map(|x| x * x).sum::<f64>().is_normal()
+}
+
 /// The product of two quaternions: first the turn `b`, then `a`.
 pub(crate) fn quaternion_product<T: Scalar>(a: &[T; 4], b: &[T; 4]) -> [T; 4] {
     let vector = |q: &[T; 4]| -> Vector<T> { from_fn(|i| q[i + 1].clone()) };

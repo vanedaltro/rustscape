@@ -127,3 +127,75 @@ fn unsupported_pairs_are_refused_with_their_names() {
     let message = text(&m.assemble().unwrap_err());
     assert!(message.contains("contact between a block and a block"), "{message}");
 }
+
+/// A ball that hits a soft block sinks in deeper than its radius. It
+/// swings on a spring until it is thrown back, k d^2 / 2 = m g (h + d).
+#[test]
+fn a_ball_can_sink_into_a_shape_and_returns() {
+    let (radius, stiffness) = (0.02, 1e3);
+    for shape in
+        [Shape::Block { size: [1.0, 1.0, 0.2] }, Shape::Cylinder { radius: 0.5, height: 0.2 }]
+    {
+        let mut m = Mechanism::new("soft");
+        let ball = m.body("ball", MassProperties::sphere(1.0, radius));
+        // Its lowest point is 0.2 m above the top.
+        let start = [0.1, 0.05, 0.1 + radius + 0.2, 1.0, 0.0, 0.0, 0.0];
+        m.joint("free", BodyId::GROUND, ball, Joint::free().starting_at(&start));
+        let contact = Contact { stiffness, braking: 0.0, ..Contact::smooth() };
+        let sphere = Shape::Sphere { radius };
+        m.contact("hit", (BodyId::GROUND, shape), (ball, sphere), contact);
+        let own = assembled(&m);
+        let mut run = simulator(&own, precise(1e-8));
+        let fall = (2.0 * 0.2 / G).sqrt();
+        // From the start of the contact to the deepest point and back.
+        let (rate, still) = ((stiffness / 1.0_f64).sqrt(), G / stiffness);
+        let speed = G * fall;
+        let deepest = still + (still * still + (speed / rate).powi(2)).sqrt();
+        assert!(deepest > 2.0 * radius);
+        let time = fall + ((-speed / (rate * still)).atan() + std::f64::consts::PI) / rate;
+        advance(&mut run, time);
+        near(run.value("m.hit.gap").unwrap(), -deepest, 1e-6);
+        near(run.value("m.free.v3").unwrap(), 0.0, 1e-4);
+        // Nothing was lost: it returns to where it began.
+        let back = 2.0 * time;
+        advance(&mut run, back);
+        all_near(&state(&own, &run).positions[..3], &start[..3], 1e-5);
+    }
+}
+
+/// A sliding ball hits the ground and begins to roll with 5/7 of its speed,
+/// whatever the friction is, with the usual contact and tolerances.
+#[test]
+fn a_ball_that_falls_begins_to_roll() {
+    let mut m = Mechanism::new("bowling");
+    let ball = m.body("ball", MassProperties::sphere(1.0, 0.1));
+    let start = [0.0, 0.0, 0.5, 1.0, 0.0, 0.0, 0.0];
+    let free = Joint::free().starting_at(&start).moving_at(&[0.5, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    m.joint("free", BodyId::GROUND, ball, free);
+    let sphere = Shape::Sphere { radius: 0.1 };
+    m.contact("floor", (BodyId::GROUND, Shape::Plane), (ball, sphere), Contact::default());
+    let own = assembled(&m);
+    let mut run = simulator(&own, rustscape_solve::Settings::default());
+    advance(&mut run, 1.0);
+    let found = state(&own, &run).velocities;
+    near(found[0], 0.5 * 5.0 / 7.0, 1e-6);
+    near(found[4], 0.5 * 5.0 / 7.0 / 0.1, 1e-5);
+}
+
+/// A cylinder that is set down askew comes to rest on its end.
+#[test]
+fn a_cylinder_settles_on_its_end() {
+    let mut m = Mechanism::new("tin");
+    let tin = m.body("tin", MassProperties::cylinder(1.0, 0.1, 0.1));
+    let start = [0.0, 0.0, 0.055, 1.0, 0.02, 0.0, 0.0];
+    m.joint("free", BodyId::GROUND, tin, Joint::free().starting_at(&start));
+    let shape = Shape::Cylinder { radius: 0.1, height: 0.1 };
+    m.contact("floor", (BodyId::GROUND, Shape::Plane), (tin, shape), Contact::default());
+    let own = assembled(&m);
+    let mut run = simulator(&own, precise(1e-6));
+    advance(&mut run, 1.0);
+    let now = state(&own, &run);
+    near(now.positions[2], 0.05, 1e-4);
+    let up = own.pose(&now, tin).unwrap().rotation[2][2];
+    assert!(up > 0.999_99, "{up}");
+}

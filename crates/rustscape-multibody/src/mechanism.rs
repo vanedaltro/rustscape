@@ -6,9 +6,9 @@ use std::ops::Range;
 use rustscape_ir::{Diagnostic, Origin};
 
 use crate::contact::{Contact, Shape};
-use crate::joint::{Joint, JointKind};
+use crate::joint::{Joint, JointKind, Motion};
 use crate::mass::MassProperties;
-use crate::math::{Frame, Vector, length, unit};
+use crate::math::{Frame, Vector, is_turn, length, unit};
 
 /// A body of a mechanism.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -610,8 +610,7 @@ fn check_joint(own: &Connection, found: &mut Vec<Diagnostic>) {
         let text = format!("`{name}` has the ground as its child");
         found.push(invalid(&text, origin).help("exchange parent and child"));
     }
-    let sizes: Vec<(usize, usize)> =
-        joint.kind.motions().into_iter().map(super::joint::Motion::sizes).collect();
+    let sizes: Vec<(usize, usize)> = joint.kind.motions().into_iter().map(Motion::sizes).collect();
     let count = |own: &Option<Vec<f64>>, wanted: usize, what: &str| {
         let given = own.as_ref()?;
         let fits = given.len() == wanted && given.iter().all(|x| x.is_finite());
@@ -619,6 +618,13 @@ fn check_joint(own: &Connection, found: &mut Vec<Diagnostic>) {
         (!fits).then(|| invalid(&text, origin))
     };
     found.extend(count(&joint.position, sizes.iter().map(|s| s.0).sum(), "start"));
+    if let (Some(own), Some(Motion::Ball)) = (&joint.position, joint.kind.motions().last())
+        && own.len() >= 4
+        && !is_turn(&own[own.len() - 4..])
+    {
+        let text = format!("the quaternion at the start of `{name}` has no usable length");
+        found.push(invalid(&text, origin).help("`1, 0, 0, 0` is no turn"));
+    }
     found.extend(count(&joint.velocity, sizes.iter().map(|s| s.1).sum(), "velocity"));
     for law in &joint.laws {
         let mut parts = vec![law.stiffness, law.damping, law.friction];
