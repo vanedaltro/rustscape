@@ -102,7 +102,7 @@ Only one part can assign to a variable. Digital code cannot drive an analog net 
 ## Time and synchronisation
 
 - The analog part leads. If a digital event within its step changes something that an analog block reads, the step is taken back and made again up to this event. If digital code reads analog values, each digital event ends a step.
-- Digital time is counted in femtoseconds, or finer if a `` `timescale `` asks for it, so a run lasts at most about five hours. An analog event comes to the digital part at the first femtosecond that is not before it. The analog part sees what follows without delay at its own time.
+- In a program in Verilog-AMS, digital time is counted in femtoseconds, or finer if a `` `timescale `` asks for it, so a run lasts at most about five hours. A design in a `.v` file that is linked to another model keeps the precision of its own `` `timescale ``. An analog event or an edge of a pin comes to the digital part at the first of these ticks that is not before it; choose a fine precision if this matters. The analog part sees what follows without delay at its own time.
 - How exactly a crossing is found depends on the tolerances of `cross` and `above`, as in `cross(V(a) - 1, +1, 1p)`.
 - At the start, both parts are solved in turn until neither changes the other. If this never ends, or the parts keep changing each other at one time, the error is `endless-loop`.
 - Each digital change that an analog block reads interrupts the integration, which then goes on with small steps. A clock that only digital code uses costs nothing of this kind.

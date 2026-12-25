@@ -237,3 +237,17 @@ fn many_events_close_to_each_other_keep_their_times() {
     // Neighbouring numbers near a second are 2e-4 ps apart.
     assert!(late.iter().all(|late| late.abs() < 0.01), "{late:?}");
 }
+
+#[test]
+fn a_run_that_is_too_long_says_what_helps() {
+    let text = |scale: &str| {
+        format!("`timescale {scale}\nmodule top; electrical a; analog V(a) <+ 1; endmodule")
+    };
+    // No `timescale` makes the ticks of such a program coarser.
+    for scale in ["1s/1ms", "1fs/1fs"] {
+        let (code, message) = fails(&text(scale), 3e4);
+        assert_eq!(code, "too-large");
+        assert!(message.contains("femtoseconds"), "{message}");
+        assert!(!message.contains("coarser"), "{message}");
+    }
+}

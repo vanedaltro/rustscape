@@ -30,6 +30,10 @@ const STARTS: usize = 100;
 /// The most steps without leading after one that was taken back.
 const CAUTION: u32 = 64;
 
+/// The size of the longest tick that a program in Verilog-AMS can have, as a
+/// power of ten.
+const FEMTO: i32 = -15;
+
 /// Picoseconds in a second.
 const PICO: f64 = 1e12;
 
@@ -332,9 +336,13 @@ impl MixedSimulation {
         }
         if self.engine.is_some() && self.tick(time) == u64::MAX {
             let text = format!("the digital part cannot count its time up to {time} s");
-            return Err(Diagnostic::error("too-large", text)
-                .help("a coarser precision in `` `timescale `` allows longer runs")
-                .into());
+            // A `timescale` can make ticks finer, but not coarser than these.
+            let help = if self.model.program().is_some_and(|program| program.tick == FEMTO) {
+                "it counts femtoseconds, which is enough for five hours"
+            } else {
+                "a coarser precision in `` `timescale `` allows longer runs"
+            };
+            return Err(Diagnostic::error("too-large", text).help(help).into());
         }
         self.start()?;
         if self.finished {

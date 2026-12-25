@@ -205,6 +205,9 @@ fn edges_keep_their_order_after_a_pause() {
     let found = run.exchange(&[edge(200_000, 0, true), edge(250_000, 0, false)], 400_000);
     let expected = [(200_000, true), (250_000, false), (300_000, true)];
     assert_eq!(found.unwrap(), expected.map(|(time, level)| edge(time, 1, level)));
+    // The design counts whole nanoseconds, and an edge waits for the next one.
+    let found = run.exchange(&[edge(500_400, 0, false)], 600_000).unwrap();
+    assert_eq!(found, [edge(501_000, 1, false)]);
 }
 
 #[test]
