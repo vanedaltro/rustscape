@@ -83,7 +83,11 @@ impl Curve {
             let all = [of(0), of(1), of(2)];
             std::array::from_fn(|order| std::array::from_fn(|i| all[i][order]))
         };
-        Self { knots, pieces: (0..steps.len()).map(piece).collect(), closed, problem: None }
+        let pieces: Vec<[Vector; 4]> = (0..steps.len()).map(piece).collect();
+        if pieces.iter().zip(&steps).any(|(own, step)| turns_back(own, *step)) {
+            return bad("turns back on itself, so that nothing could pass the turning point");
+        }
+        Self { knots, pieces, closed, problem: None }
     }
 
     /// What prevents its use.
@@ -185,6 +189,22 @@ impl Curve {
         }
         found
     }
+}
+
+/// Whether a piece has a place without a direction, which only a curve has that
+/// comes back on the same line. The first derivative is about one elsewhere.
+fn turns_back(piece: &[Vector; 4], step: f64) -> bool {
+    let slope = |x: f64| -> Vector {
+        std::array::from_fn(|i| piece[1][i] + x * (2.0 * piece[2][i] + x * 3.0 * piece[3][i]))
+    };
+    (0..3).any(|i| {
+        // Where one coordinate has no slope: the zeros of a parabola.
+        let (a, b, c) = (3.0 * piece[3][i], piece[2][i], piece[1][i]);
+        let root = (b * b - a * c).max(0.0).sqrt();
+        let far = -b - root.copysign(b);
+        let places = [0.0, step, far / a, c / far];
+        places.iter().filter(|x| (0.0..=step).contains(*x)).any(|x| length(&slope(*x)) < 1e-9)
+    })
 }
 
 /// The second derivatives at the points, for which the first ones have no jump.
@@ -296,5 +316,17 @@ mod tests {
         assert!(problem(Curve::through(&[[1.0; 3], [1.0; 3]])).contains("same point"));
         assert!(problem(Curve::through(&[[1.0; 3], [f64::NAN; 3]])).contains("finite"));
         assert!(problem(Curve::through(&vec![[0.0; 3]; 2000])).contains("more than"));
+        // Back on the same line there is no direction at the turning point. A
+        // hairpin beside it, and a way that crosses itself, are fine.
+        let line = |list: &[f64]| list.iter().map(|x| [*x, 0.0, 2.0 * x]).collect::<Vec<_>>();
+        assert!(problem(Curve::through(&line(&[0.0, 1.0, 0.0]))).contains("turns back"));
+        assert!(problem(Curve::through(&line(&[0.0, 1.0, 0.0, 1.0]))).contains("turns back"));
+        assert!(problem(Curve::through(&line(&[0.0, 0.3, 1.0, 0.9]))).contains("turns back"));
+        assert!(problem(Curve::around(&line(&[0.0, 1.0, 2.0]))).contains("turns back"));
+        assert_eq!(problem(Curve::through(&line(&[0.0, 0.3, 1.0, 1.1]))), "nothing");
+        let hairpin = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.1, 0.0]];
+        assert_eq!(problem(Curve::through(&hairpin)), "nothing");
+        let back = [[0.0; 3], [1.0, 0.0, 0.0], [0.0; 3], [0.0, 1.0, 0.0]];
+        assert_eq!(problem(Curve::through(&back)), "nothing");
     }
 }

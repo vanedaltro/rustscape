@@ -230,7 +230,11 @@ fn motion(number: &str, units: &Units) -> Vec<Setting> {
 }
 
 fn exact() -> Setting {
-    may("exact", Wants::Truth, "Whether loops must close with exactly this start.")
+    may(
+        "exact",
+        Wants::Truth,
+        "Whether loops must close with exactly this start, which is zero if left out.",
+    )
 }
 
 const AXIS: (&str, &str) = ("axis", "The direction of its axis.");

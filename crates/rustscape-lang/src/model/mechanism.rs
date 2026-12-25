@@ -55,6 +55,8 @@ enum Stage {
 pub(super) struct Mechanism<'p> {
     parts: Vec<Part<'p>>,
     stage: Stage,
+    /// Whether two items have one name, which was reported.
+    repeated: bool,
 }
 
 impl Mechanism<'_> {
@@ -153,9 +155,10 @@ impl<'p> Elaborator<'_, 'p> {
     /// Reports a second item with one name. A port has the name of its node.
     fn check_free(&mut self, class: PartClass, name: &'p ast::Name) {
         let port = |class: PartClass| class == PartClass::Ports;
-        let Some(mechanism) = &self.mechanism else { return };
+        let Some(mechanism) = &mut self.mechanism else { return };
         let same = |part: &&Part| part.name.text == name.text && port(part.class) == port(class);
         let Some(first) = mechanism.parts.iter().find(same) else { return };
+        mechanism.repeated = true;
         let source = &self.session.index.files[self.layers[first.layer]];
         let place = source.parse.origin(first.name.span);
         let message = format!("`{}` is declared twice", name.text);
@@ -209,7 +212,7 @@ impl<'p> Elaborator<'_, 'p> {
         };
         let parts = self.mechanism.as_ref().map_or_else(Vec::new, |own| own.parts.clone());
         let mut items = Vec::new();
-        let mut failed = false;
+        let mut failed = self.mechanism.as_ref().is_some_and(|own| own.repeated);
         for part in &parts {
             let item = self.within(part.layer, part.scope.clone(), |this| {
                 this.check_name(part)?;

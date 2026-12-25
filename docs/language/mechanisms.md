@@ -185,7 +185,7 @@ A hinge.
 | `on_child` | 3 numbers in `m` | Where the joint is on the child. |
 | `turn_parent` | 3 numbers in `rad` | Turns of the joint on the parent about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `turn_child` | 3 numbers in `rad` | Turns of the joint on the child about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
-| `exact` | `true` or `false` | Whether loops must close with exactly this start. |
+| `exact` | `true` or `false` | Whether loops must close with exactly this start, which is zero if left out. |
 | `start` | A number in `rad` | Where it starts, as near as loops permit. |
 | `speed` | A number in `rad/s` | The speed at the start. |
 | `stiffness` | A number in `N*m/rad` | The stiffness of a spring. |
@@ -217,7 +217,7 @@ A slide.
 | `on_child` | 3 numbers in `m` | Where the joint is on the child. |
 | `turn_parent` | 3 numbers in `rad` | Turns of the joint on the parent about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `turn_child` | 3 numbers in `rad` | Turns of the joint on the child about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
-| `exact` | `true` or `false` | Whether loops must close with exactly this start. |
+| `exact` | `true` or `false` | Whether loops must close with exactly this start, which is zero if left out. |
 | `start` | A number in `m` | Where it starts, as near as loops permit. |
 | `speed` | A number in `m/s` | The speed at the start. |
 | `stiffness` | A number in `N/m` | The stiffness of a spring. |
@@ -249,7 +249,7 @@ A sleeve that slides along an axis, motion 1, and turns about it, motion 2.
 | `on_child` | 3 numbers in `m` | Where the joint is on the child. |
 | `turn_parent` | 3 numbers in `rad` | Turns of the joint on the parent about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `turn_child` | 3 numbers in `rad` | Turns of the joint on the child about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
-| `exact` | `true` or `false` | Whether loops must close with exactly this start. |
+| `exact` | `true` or `false` | Whether loops must close with exactly this start, which is zero if left out. |
 | `start1` | A number in `m` | Where it starts, as near as loops permit of motion 1. |
 | `speed1` | A number in `m/s` | The speed at the start of motion 1. |
 | `stiffness1` | A number in `N/m` | The stiffness of a spring of motion 1. |
@@ -296,7 +296,7 @@ Two hinges in one point, as in a cardan shaft.
 | `on_child` | 3 numbers in `m` | Where the joint is on the child. |
 | `turn_parent` | 3 numbers in `rad` | Turns of the joint on the parent about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `turn_child` | 3 numbers in `rad` | Turns of the joint on the child about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
-| `exact` | `true` or `false` | Whether loops must close with exactly this start. |
+| `exact` | `true` or `false` | Whether loops must close with exactly this start, which is zero if left out. |
 | `start1` | A number in `rad` | Where it starts, as near as loops permit of motion 1. |
 | `speed1` | A number in `rad/s` | The speed at the start of motion 1. |
 | `stiffness1` | A number in `N*m/rad` | The stiffness of a spring of motion 1. |
@@ -342,7 +342,7 @@ Slides on a plane, motions 1 and 2, and turns about its normal, motion 3.
 | `on_child` | 3 numbers in `m` | Where the joint is on the child. |
 | `turn_parent` | 3 numbers in `rad` | Turns of the joint on the parent about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `turn_child` | 3 numbers in `rad` | Turns of the joint on the child about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
-| `exact` | `true` or `false` | Whether loops must close with exactly this start. |
+| `exact` | `true` or `false` | Whether loops must close with exactly this start, which is zero if left out. |
 | `start1` | A number in `m` | Where it starts, as near as loops permit of motion 1. |
 | `speed1` | A number in `m/s` | The speed at the start of motion 1. |
 | `stiffness1` | A number in `N/m` | The stiffness of a spring of motion 1. |
@@ -401,7 +401,7 @@ A ball in a socket.
 | `on_child` | 3 numbers in `m` | Where the joint is on the child. |
 | `turn_parent` | 3 numbers in `rad` | Turns of the joint on the parent about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `turn_child` | 3 numbers in `rad` | Turns of the joint on the child about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
-| `exact` | `true` or `false` | Whether loops must close with exactly this start. |
+| `exact` | `true` or `false` | Whether loops must close with exactly this start, which is zero if left out. |
 | `start` | 3 numbers in `rad` | Turns of the child at the start about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `speed` | 3 numbers in `rad/s` | The angular velocity at the start. |
 | `stiffness` | A number in `N*m/rad` | The stiffness of a spring. |
@@ -433,7 +433,7 @@ No connection: the child moves freely.
 | `on_child` | 3 numbers in `m` | Where the joint is on the child. |
 | `turn_parent` | 3 numbers in `rad` | Turns of the joint on the parent about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `turn_child` | 3 numbers in `rad` | Turns of the joint on the child about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
-| `exact` | `true` or `false` | Whether loops must close with exactly this start. |
+| `exact` | `true` or `false` | Whether loops must close with exactly this start, which is zero if left out. |
 | `start` | 3 numbers in `m` | The place of the child at the start. |
 | `start_turn` | 3 numbers in `rad` | Turns of the child at the start about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `speed` | 3 numbers in `m/s` | The velocity at the start. |
@@ -469,7 +469,7 @@ A thread: the child turns about an axis, motion 2, and moves along it, motion 1.
 | `on_child` | 3 numbers in `m` | Where the joint is on the child. |
 | `turn_parent` | 3 numbers in `rad` | Turns of the joint on the parent about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `turn_child` | 3 numbers in `rad` | Turns of the joint on the child about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
-| `exact` | `true` or `false` | Whether loops must close with exactly this start. |
+| `exact` | `true` or `false` | Whether loops must close with exactly this start, which is zero if left out. |
 | `start1` | A number in `m` | Where it starts, as near as loops permit of motion 1. |
 | `speed1` | A number in `m/s` | The speed at the start of motion 1. |
 | `stiffness1` | A number in `N/m` | The stiffness of a spring of motion 1. |
@@ -516,7 +516,7 @@ A bead on a wire: the child follows a smooth curve on the parent without turning
 | `on_child` | 3 numbers in `m` | Where the joint is on the child. |
 | `turn_parent` | 3 numbers in `rad` | Turns of the joint on the parent about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `turn_child` | 3 numbers in `rad` | Turns of the joint on the child about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
-| `exact` | `true` or `false` | Whether loops must close with exactly this start. |
+| `exact` | `true` or `false` | Whether loops must close with exactly this start, which is zero if left out. |
 | `start` | A number in `m` | Where it starts, as near as loops permit. |
 | `speed` | A number in `m/s` | The speed at the start. |
 | `stiffness` | A number in `N/m` | The stiffness of a spring. |

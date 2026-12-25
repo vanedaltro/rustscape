@@ -311,6 +311,11 @@ impl Loop {
         found
     }
 
+    /// Whether the supports of a cable leave no way for it.
+    pub fn is_crowded(&self) -> bool {
+        matches!(&self.link, Link::Cable(path) if path.is_crowded())
+    }
+
     /// How far the pulleys of a cable are from lying in one plane.
     pub fn unevenness(&self, frames: &[Frame]) -> f64 {
         if let Link::Cable(path) = &self.link { path.unevenness(frames) } else { 0.0 }

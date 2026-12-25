@@ -165,6 +165,18 @@ impl Path {
         path
     }
 
+    /// Whether it cannot run between its supports: an end is inside a pulley, or
+    /// it changes sides between two pulleys that overlap.
+    pub fn is_crowded(&self) -> bool {
+        let apart = |(k, fixed): (usize, &Option<f64>)| {
+            let step = self.seats[k + 1].2 - self.seats[k].2;
+            // An end may be on the rim.
+            fixed.is_none_or(|square| square >= step * step * (1.0 - 1e-9))
+        };
+        // Supports that move have no length here if they start like this.
+        self.length.is_nan() || !self.fixed.iter().enumerate().all(apart)
+    }
+
     /// How far the centres are from lying in one plane.
     pub fn unevenness(&self, frames: &[Frame]) -> f64 {
         let Some(normal) = self.normal else { return 0.0 };

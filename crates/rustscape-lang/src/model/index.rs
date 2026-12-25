@@ -191,9 +191,9 @@ pub(super) struct Index {
     read: BTreeSet<(PathBuf, Vec<String>)>,
     /// Files in other languages with mistakes, by qualified name.
     unread: BTreeMap<String, String>,
-    /// Reads files in other languages.
     /// What knows the words for mechanisms.
     pub mechanics: Option<Arc<dyn Mechanics>>,
+    /// Reads files in other languages.
     supplier: Option<Arc<dyn Supplier>>,
     /// What went wrong while reading.
     pub problems: Vec<Diagnostic>,

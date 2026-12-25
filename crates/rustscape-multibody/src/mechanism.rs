@@ -336,13 +336,14 @@ impl Mechanism {
     }
 
     /// Lays a belt around two pulleys whose axes keep their distance, so that
-    /// both have the same speed at their rims. A crossed belt turns them in
-    /// opposite directions.
+    /// both have the same speed at their rims. Their radii are above zero. A
+    /// crossed belt turns them in opposite directions.
     #[track_caller]
     pub fn belt(&mut self, name: &str, driven: (JointId, f64), by: (JointId, f64), crossed: bool) {
         let origin = self.here();
         let motions = [(driven.0.0, 0), (by.0.0, 0)];
-        let size = by.1 / driven.1;
+        // Checked with the other numbers.
+        let size = if by.1 > 0.0 && driven.1 > 0.0 { by.1 / driven.1 } else { f64::NAN };
         let ratio = if crossed { -size } else { size };
         let name = name.into();
         self.closings.push(Closing::Gear { name, motions, ratio, offset: 0.0, origin });

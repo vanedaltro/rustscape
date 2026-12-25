@@ -142,6 +142,12 @@ impl Mechanism {
         }
         let layout = Layout::new(self)?;
         let loops = Loop::all(self, &layout);
+        if let Some(own) = loops.iter().find(|own| own.is_crowded()) {
+            let text = format!("the cable `{}` finds no way past its pulleys", own.name);
+            let help = "at the start, an end is inside a pulley, or two pulleys overlap between \
+                which it changes sides";
+            return Err(vec![invalid(&text, &own.origin).help(help)]);
+        }
         let size = typical_size(self);
         let closed = assemble(self, &layout, &loops, closing_size(self, size))
             .map_err(|error| vec![error])?;
@@ -150,7 +156,8 @@ impl Mechanism {
             loops.iter().find(|own| own.unevenness(&frames(&layout, &positions)) > 1e-6 * size);
         if let Some(own) = uneven {
             let text = format!("the pulleys of `{}` are not in one plane", own.name);
-            let help = "the ends count as well; give `in_plane` the right direction";
+            let help = "the ends count as well; give `in_plane`, or `normal` in a file, \
+                the right direction";
             return Err(vec![invalid(&text, &own.origin).help(help)]);
         }
         let mut assembled = Assembled {
@@ -209,11 +216,13 @@ impl Assembled {
     /// Every motion without a port has to move some mass.
     fn check_masses(&self) -> Result<(), Vec<Diagnostic>> {
         let mechanism = &self.mechanism;
-        let driven = |joint: usize| {
-            let own =
-                |kind: &PortKind| matches!(kind, PortKind::Joint { joint: k, .. } if *k == joint);
-            mechanism.ports.iter().any(|port| own(&port.kind))
-                || mechanism.drives.iter().any(|drive| drive.joint == joint)
+        // The other motions of a joint still need a mass.
+        let driven = |segment: usize| {
+            let is_own =
+                |joint: usize, motion: usize| self.layout.joints[joint].start + motion == segment;
+            mechanism.ports.iter().any(|port| {
+                matches!(port.kind, PortKind::Joint { joint, motion } if is_own(joint, motion))
+            }) || mechanism.drives.iter().any(|drive| is_own(drive.joint, drive.motion))
         };
         // Another joint can lend its mass through a loop.
         let (frames, conditions) = self.all_conditions(&self.start);
@@ -226,9 +235,7 @@ impl Assembled {
             own.any(|k| rows.iter().any(|row| row[k] != 0.0))
         };
         match self.tree_accelerations(&self.start, &vec![0.0; self.layout.velocities], &[]) {
-            Err(dynamics::Weightless(segment))
-                if !driven(self.layout.segments[segment].joint) && !lent(segment) =>
-            {
+            Err(dynamics::Weightless(segment)) if !driven(segment) && !lent(segment) => {
                 let joint = &mechanism.joints[self.layout.segments[segment].joint];
                 let text = format!("nothing with mass moves in the joint `{}`", joint.name);
                 let help = "give the bodies behind it a mass and an inertia, or fix the joint";

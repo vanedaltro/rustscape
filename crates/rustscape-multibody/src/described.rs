@@ -263,7 +263,15 @@ impl<'a> Settings<'a> {
             }
             _ => {}
         }
-        let [start, speed] = lists;
+        let [mut start, speed] = lists;
+        if start.is_none() && self.truth("exact") {
+            // Exactly where it is if nothing is said.
+            start = Some(match self.0.kind.as_str() {
+                "spherical" => vec![1.0, 0.0, 0.0, 0.0],
+                "free" => vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0],
+                _ => vec![0.0; numbers.len()],
+            });
+        }
         if let Some(start) = start {
             joint = if self.truth("exact") {
                 joint.starting_exactly_at(&start)
@@ -387,6 +395,9 @@ impl Reader {
         let own = Settings(item);
         let (parent, child) = (self.body_of(item, "parent"), self.body_of(item, "child"));
         let joint = own.moved(own.joint());
+        for number in own.numbers().iter().chain((item.kind == "spherical").then_some(&"")) {
+            self.check_law(item, number);
+        }
         let id = if item.kind == "screw" {
             self.own.screw(&item.name, parent, child, joint, own.needed("lead"))
         } else {
@@ -399,6 +410,23 @@ impl Reader {
                 let start = crate::drive::start(now);
                 self.own.drive_from(id, motion, value.clone(), start);
             }
+        }
+    }
+
+    /// Reports settings that would do nothing without another one.
+    fn check_law(&mut self, item: &Item, number: &str) {
+        let given = |name: &str| item.settings.contains_key(&format!("{name}{number}"));
+        let stops = given("lower") || given("upper");
+        let ends = format!("an end of the range, `lower{number}` or `upper{number}`");
+        let spring = format!("`stiffness{number}`");
+        let pairs = [
+            ("stop_stiffness", stops, &ends),
+            ("stop_braking", stops, &ends),
+            ("rest", given("stiffness"), &spring),
+        ];
+        for (name, _, needs) in pairs.into_iter().filter(|(name, good, _)| given(name) && !good) {
+            let text = format!("`{name}{number}` does nothing without {needs}");
+            self.wrong(item, &format!("{name}{number}"), &text);
         }
     }
 
@@ -429,7 +457,13 @@ impl Reader {
                 let [own_side, other] = ["driven", "driver"].map(|which| {
                     let joint = self.joint_of(item, which);
                     self.check_moves(item, which, joint, false);
-                    (joint, own.needed(&format!("{which}_radius")))
+                    let setting = format!("{which}_radius");
+                    let radius = own.needed(&setting);
+                    if radius <= 0.0 {
+                        let text = format!("a pulley of `{name}` needs a radius above zero");
+                        self.wrong(item, &setting, &text);
+                    }
+                    (joint, radius)
                 });
                 self.own.belt(name, own_side, other, own.truth("crossed"));
             }
@@ -574,6 +608,12 @@ impl Reader {
                     self.wrong(item, "motion", &text);
                     return;
                 };
+                let kinds = self.own.joint_of(joint).map(|own| own.kind.motions());
+                if kinds.is_some_and(|own| own[motion].sizes().1 != 1) {
+                    let text = "a ball has no single axis for a port; use `spin` on its body";
+                    self.wrong(item, "joint", text);
+                    return;
+                }
                 self.own.port_on(name, joint, motion);
             }
             "spin" => {

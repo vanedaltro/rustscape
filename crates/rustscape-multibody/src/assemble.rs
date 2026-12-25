@@ -343,7 +343,7 @@ fn open(mechanism: &Mechanism, closer: &Closer, positions: &[f64], released: boo
         .fold(error, |error, joint| {
             error.at(&joint.origin, format!("`{}` must start exactly as given", joint.name))
         })
-        .help("the loops close if these joints may start elsewhere; use `starting_at`")
+        .help("the loops close if these joints may start elsewhere, without `exact`")
 }
 
 /// Why loops cannot be closed, with what prevents it: exact starts or motions
@@ -401,8 +401,9 @@ pub(crate) fn assemble(
     size: f64,
 ) -> Result<Closed, Diagnostic> {
     let (positions, velocities) = wanted(mechanism, layout);
+    let mut notes = overruled(mechanism, layout);
     if loops.is_empty() {
-        let (needed, redundant, notes) = (Vec::new(), Vec::new(), Vec::new());
+        let (needed, redundant) = (Vec::new(), Vec::new());
         let leading = vec![true; velocities.len()];
         return Ok(Closed { positions, velocities, leading, needed, redundant, notes });
     }
@@ -422,14 +423,13 @@ pub(crate) fn assemble(
     };
     let (needed, singular) = closer.needed(&positions, &stay);
     let rows = closer.rows(&positions);
-    let mut notes = Vec::new();
     if singular {
         let text =
             format!("`{}` starts in a position where its loops lock or branch", mechanism.name);
         notes.push(
             Diagnostic::warning("singular-start", text)
                 .at(&mechanism.origin, "belongs to this mechanism")
-                .help("start a little beside it, for example with `starting_at`"),
+                .help("let a joint start a little beside it"),
         );
     }
 
@@ -533,8 +533,46 @@ fn leading(
     (0..layout.velocities).map(|k| !following.contains(&k)).collect()
 }
 
-/// Positions and velocities as they were asked for, or zero.
+/// Warnings for joints that were asked to start where their given motion does
+/// not. Among several motions, zero may only mean that nothing was said.
+fn overruled(mechanism: &Mechanism, layout: &Layout) -> Vec<Diagnostic> {
+    let (asked, _) = asked(mechanism, layout);
+    let mut notes = Vec::new();
+    for (segment, drive) in mechanism.driven(layout) {
+        let own = &mechanism.joints[drive.joint];
+        let (Some(list), Some([place, _])) = (&own.joint.position, drive.start) else { continue };
+        let start = asked[segment.position];
+        let said = list.len() == 1 || start != 0.0;
+        if said && (start - place).abs() > 1e-6 * (1.0 + place.abs()) {
+            let unit = if segment.motion.shifts() { "m" } else { "rad" };
+            let text = format!(
+                "`{}` starts where its given motion does, at {place} {unit}, and not at {start} {unit}",
+                own.name
+            );
+            notes.push(
+                Diagnostic::warning("start-not-met", text)
+                    .at(&drive.origin, "is the motion")
+                    .help("leave out the start, or let the motion begin there"),
+            );
+        }
+    }
+    notes
+}
+
+/// Positions and velocities at the start: those of given motions, and otherwise
+/// as they were asked for, or zero.
 pub(crate) fn wanted(mechanism: &Mechanism, layout: &Layout) -> (Vec<f64>, Vec<f64>) {
+    let (mut positions, mut velocities) = asked(mechanism, layout);
+    for (segment, drive) in mechanism.driven(layout) {
+        if let Some([place, speed]) = drive.start {
+            (positions[segment.position], velocities[segment.velocity]) = (place, speed);
+        }
+    }
+    (positions, velocities)
+}
+
+/// Positions and velocities as they were asked for, or zero.
+fn asked(mechanism: &Mechanism, layout: &Layout) -> (Vec<f64>, Vec<f64>) {
     let mut positions = vec![0.0; layout.positions];
     let mut velocities = vec![0.0; layout.velocities];
     for (joint, segments) in mechanism.joints.iter().zip(&layout.joints) {
@@ -551,11 +589,6 @@ pub(crate) fn wanted(mechanism: &Mechanism, layout: &Layout) -> (Vec<f64>, Vec<f
                 let own = std::array::from_fn(|k| positions[first + k]);
                 positions[first..first + 4].copy_from_slice(&normalised(own));
             }
-        }
-    }
-    for (segment, drive) in mechanism.driven(layout) {
-        if let Some([place, speed]) = drive.start {
-            (positions[segment.position], velocities[segment.velocity]) = (place, speed);
         }
     }
     (positions, velocities)

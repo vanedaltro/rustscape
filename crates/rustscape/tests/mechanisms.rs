@@ -544,6 +544,123 @@ fn mistakes_name_their_place_and_what_is_known() {
     check(&found, &["`mechanism` is not part of the Simscape language"]);
 }
 
+/// Settings that cannot work or would do nothing are not passed over, and no
+/// message speaks of numbers or functions that a file does not have.
+#[test]
+fn settings_that_cannot_work_are_reported() {
+    let with = |joints: &str, more: &str| {
+        mistakes(&format!(
+            "mechanism wrong
+                bodies
+                    a = sphere({{1, 'kg'}}, {{0.1, 'm'}}); b = sphere({{1, 'kg'}}, {{0.1, 'm'}});
+                    c = point({{1, 'kg'}});
+                end
+                joints
+                    jb = prismatic(ground, b, [0 0 1], on_parent = {{[0.05 0 0], 'm'}});
+                    jc = fixed(b, c);
+                    {joints}
+                end
+                {more}
+            end"
+        ))
+    };
+    let check = |text: &str, part: &str| {
+        assert!(text.contains(part), "`{part}` is not in\n{text}");
+    };
+    let slide = "ja = prismatic(ground, a, [0 0 1]);";
+    let turn = "ja = revolute(ground, a, [0 0 1]); jd = revolute(ground, d, [0 0 1]);";
+    assert_eq!(with(slide, ""), "");
+
+    // Pulleys without a size.
+    for radius in ["0", "-0.1"] {
+        let body = "bodies d = sphere({1, 'kg'}, {0.1, 'm'}); end";
+        let belt = format!("constraints g = belt(ja, jd, {{{radius}, 'm'}}, {{0.1, 'm'}}); end");
+        let found = with(turn, &format!("{body}\n{belt}").replace("; end", ";\nend"));
+        check(&found, "a pulley of `g` needs a radius above zero");
+    }
+    // A pulley around an end of its cable, and two that overlap.
+    let inside = "constraints
+        rope = cable([a ground b], {[0 0 0; 0 0 0.05; 0 0 0], 'm'}, radii = {[0 0.1 0], 'm'},
+            normal = [0 1 0]);
+        end";
+    let crossed = "constraints
+        rope = cable([a ground ground b], {[0 0 0; 0 0 2; 0.05 0 2; 0 0 0], 'm'},
+            radii = {[0 0.1 -0.1 0], 'm'}, normal = [0 1 0]);
+        end";
+    for more in [inside, crossed] {
+        let found = with(slide, more);
+        check(&found, "the cable `rope` finds no way past its pulleys");
+        assert!(!found.contains("NaN"), "{found}");
+    }
+    // An end on the rim is where a cable leaves its drum.
+    let rim = "constraints
+        rope = cable([ground ground b], {[0.1 0 2; 0 0 2; -0.05 0 0], 'm'},
+            radii = {[0 0.1 0], 'm'}, normal = [0 1 0]);
+        end";
+    assert_eq!(with(slide, rim), "");
+
+    // Without a direction at the turning point, nothing gets past it.
+    check(
+        &with("ja = curve(ground, a, {[0 0 0; 1 0 0; 0 0 0], 'm'});", ""),
+        "the curve of `ja` turns back on itself",
+    );
+
+    // Settings that need another one.
+    let joint = |more: &str| with(&format!("ja = prismatic(ground, a, [0 0 1], {more});"), "");
+    check(&joint("stop_stiffness = {1, 'N/m'}"), "without an end of the range, `lower` or `upper`");
+    check(&joint("rest = {1, 'm'}"), "`rest` does nothing without `stiffness`");
+    assert_eq!(joint("rest = {1, 'm'}, stiffness = {1, 'N/m'}"), "");
+
+    // A start that the given motion does not have.
+    let found = joint("start = {1, 'm'}, follow = {2, 'm'} * cos({1, 'rad/s'} * time)");
+    check(&found, "[start-not-met] warning: `ja` starts where its given motion does, at 2 m");
+    assert_eq!(joint("start = {2, 'm'}, follow = {2, 'm'} * cos({1, 'rad/s'} * time)"), "");
+
+    // A mass at a point cannot turn, also if another motion of its joint is
+    // given.
+    let found = with(
+        "ja = planar(ground, a, [0 0 1]); jd = planar(ground, d, [0 0 1], follow1 = {1, 'm'});",
+        "bodies\nd = point({1, 'kg'});\nend",
+    );
+    check(&found, "nothing with mass moves in the joint `jd`");
+
+    // Two joints for one body, a ball without an axis, and one name twice.
+    check(&with(&format!("{slide} jd = fixed(b, a);"), ""), "or `constraints` in a file");
+    let port = "nodes
+        n = foundation.mechanical.rotational.rotational;
+        end
+        ports
+        n = joint(ja);
+        end";
+    check(&with("ja = spherical(ground, a);", port), "use `spin` on its body");
+    let found = with("a = prismatic(ground, a, [0 0 1]);", "");
+    assert_eq!(found.matches("[duplicate-name]").count(), 1, "{found}");
+}
+
+/// `exact` without a start means that the joint begins at zero.
+#[test]
+fn an_exact_start_without_a_number_is_zero() {
+    let text = |exact: &str| {
+        format!(
+            "mechanism pair
+                bodies
+                    a = sphere({{1, 'kg'}}, {{0.1, 'm'}}); b = sphere({{1, 'kg'}}, {{0.1, 'm'}});
+                end
+                joints
+                    ja = prismatic(ground, a, [0 0 1]{exact});
+                    jb = prismatic(ground, b, [0 0 1]);
+                end
+                constraints
+                    tie = gear(jb, ja, 1, offset = {{1, 'm'}});
+                end
+            end"
+        )
+    };
+    let start = |exact: &str| done(&text(exact), "pair", 0.0).value("ja.q", None).unwrap();
+    near(start(", exact = true"), 0.0, 1e-12);
+    near(start(""), -0.5, 1e-9);
+}
+
 /// The files that the guide names.
 #[test]
 fn examples_follow_their_formulas() {

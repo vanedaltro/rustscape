@@ -65,7 +65,7 @@ fn ordered(mechanism: &Mechanism) -> Result<Vec<usize>, Vec<Diagnostic>> {
                 Diagnostic::error("invalid-mechanism", text)
                     .at(&mechanism.joints[first].origin, "is one of them")
                     .at(&joint.origin, "is the other one")
-                    .help("close the loop with `close` instead of the second joint"),
+                    .help("the second one closes a loop: use `close`, or `constraints` in a file"),
             );
         }
     }
@@ -93,7 +93,10 @@ fn ordered(mechanism: &Mechanism) -> Result<Vec<usize>, Vec<Diagnostic>> {
         let lost = (0..mechanism.joints.len()).find(|joint| !order.contains(joint));
         let lost = &mechanism.joints[lost.unwrap_or(0)];
         let text = format!("the joints around `{}` form a circle without the ground", lost.name);
-        return Err(vec![invalid(&text, &lost.origin).help("close the loop with `close`")]);
+        return Err(vec![
+            invalid(&text, &lost.origin)
+                .help("close the loop with `close`, or under `constraints` in a file"),
+        ]);
     }
     Ok(order)
 }
