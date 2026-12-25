@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from rustscape import CompiledModel, Error, Results
+from rustscape import CompiledModel, Error, Project, Results, hertz
 
 
 def address(array: NDArray[np.float64]) -> int:
@@ -132,3 +132,69 @@ def test_files_have_the_values(results: Results, tmp_path: Path) -> None:
     with pytest.raises(Error) as caught:
         results.save(tmp_path / "run.csv", units="metric")  # type: ignore[arg-type]
     assert caught.value.code == "invalid-argument"
+
+
+COIL = """component coil
+  parameters
+    L = {10, 'mH'};
+  end
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    theta = {value = {0, 'rad'}, priority = priority.high};
+    P = {0, 'W'};
+  end
+  equations
+    der(theta) == {100*pi, 'rad/s'};
+    {100, 'V'}*sin(theta) == L*der(i) + {2, 'Ohm'}*i;
+    P == {2, 'Ohm'}*i^2;
+  end
+end
+"""
+
+
+def test_amplitudes_at_one_frequency(lag: CompiledModel) -> None:
+    model = Project.from_text("coil.scape", COIL).model()
+    run = model.compile(phasor="50 Hz", rotating=["theta"]).simulate(
+        stop=0.2, rtol=1e-9, atol=1e-12
+    )
+    run.run()
+    results = run.results
+    assert results.phasor_frequency == 50
+    # 100 V over 2 Ohm and 10 mH, whose current is behind.
+    size, angle = 100 / math.hypot(2, math.pi), -math.atan2(math.pi, 2)
+    sizes = results.amplitude("i", "mA")
+    assert sizes.shape == results.times.shape and sizes[-1] == pytest.approx(1000 * size, rel=1e-7)
+    assert results.phase("i")[-1] == pytest.approx(angle, abs=1e-7)
+    times = np.linspace(0.15, 0.2, 101)
+    waves = results.waveform("i", times)
+    assert np.max(np.abs(waves - size * np.sin(100 * math.pi * times + angle))) < 1e-5
+    assert results.waveform("i", [], "mA").shape == (0,)
+    with pytest.raises(Error) as caught:
+        results.amplitude("i", "V")
+    assert caught.value.code == "unit-mismatch"
+
+    simulation = lag.simulate()
+    simulation.start()
+    assert simulation.results.phasor_frequency is None
+    with pytest.raises(Error):
+        simulation.results.amplitude("x")
+
+
+def test_wrong_frequencies_are_refused() -> None:
+    model = Project.from_text("coil.scape", COIL).model()
+    assert hertz("0.4 kHz") == pytest.approx(400)
+    model.compile(phasor=50, rotating=["theta"])
+    for code, options in [
+        ("invalid-value", {"phasor": "50 V"}),
+        ("invalid-setting", {"phasor": 0.0}),
+        ("invalid-setting", {"phasor": math.nan}),
+        ("invalid-setting", {"rotating": ["theta"]}),
+        ("phasor-angle", {"phasor": 50.0, "rotating": ["i"]}),
+    ]:
+        choices: Any = options
+        with pytest.raises(Error) as caught:
+            model.compile(**choices)
+        assert caught.value.code == code
+    wrong: Any = [50]
+    with pytest.raises(TypeError):
+        model.compile(phasor=wrong)

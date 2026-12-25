@@ -175,6 +175,36 @@ fn patterns_and_messages_know_the_original_names() {
 }
 
 #[test]
+fn messages_say_why_there_is_no_amplitude() {
+    let text = "variables
+           theta = {value = {0, 'rad'}, priority = priority.high};
+           x = {0, 'V'};
+         end
+         equations
+           der(theta) == {100*pi, 'rad/s'};
+           x == {1, 'V'}*sin(theta);
+         end";
+    let model = build(text, &[]);
+    // It does alternate, but nobody asked for amplitudes.
+    let plain = run(&compiled(&model, &CompileOptions::default()), &Options::until(0.02));
+    for error in [plain.results().amplitude("x", None).err(), plain.results().phase("x").err()] {
+        let error = error.unwrap().to_string();
+        assert!(error.contains("without phasors") && error.contains("`phasor`"), "{error}");
+    }
+    let error = plain.results().amplitude("y", None).unwrap_err().to_string();
+    assert!(!error.contains("phasor"), "{error}");
+    // All of the angle is recorded.
+    let slow = run(&compiled(&model, &phasor(50.0, &["theta"])), &Options::until(0.02));
+    close(slow.results().amplitude("x", None).unwrap()[0], 1.0, 1e-9);
+    let error = slow.results().amplitude("theta", None).unwrap_err().to_string();
+    assert!(error.contains("angle") && !error.contains("recorded"), "{error}");
+    for frequency in [f64::INFINITY, f64::NAN, -50.0, f64::MAX] {
+        let error = model.compile(&phasor(frequency, &["theta"])).unwrap_err().to_string();
+        assert!(error.contains("finite number greater than 0 Hz") && error.len() < 200, "{error}");
+    }
+}
+
+#[test]
 fn a_parameter_can_stay_adjustable() {
     let text = "components
            s = ac_voltage(amp = {100, 'V'}, frequency = {50, 'Hz'});

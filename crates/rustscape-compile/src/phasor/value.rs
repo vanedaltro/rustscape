@@ -198,7 +198,7 @@ impl<'a> Rewriter<'a> {
         simplify(&mut self.graph, &made).unwrap_or_else(|| self.graph.unary(op, a))
     }
 
-    fn select(&mut self, condition: ExprId, yes: ExprId, no: ExprId) -> ExprId {
+    pub fn select(&mut self, condition: ExprId, yes: ExprId, no: ExprId) -> ExprId {
         let made = Op::Select(condition, yes, no);
         simplify(&mut self.graph, &made).unwrap_or_else(|| self.graph.select(condition, yes, no))
     }

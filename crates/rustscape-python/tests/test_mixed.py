@@ -156,3 +156,39 @@ def test_a_unit_is_written_and_used(tmp_path: Path) -> None:
     with pytest.raises(rustscape.Error) as error:
         project.model().compile().simulate().start()
     assert error.value.code == "unit-failed"
+
+
+COIL = """component coil
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    P = {0, 'W'};
+  end
+  equations
+    {100, 'V'}*sin({100*pi, 'rad/s'}*time) == {10, 'mH'}*der(i) + {2, 'Ohm'}*i;
+    P == {2, 'Ohm'}*i^2;
+  end
+end
+"""
+
+
+def test_everything_that_compiles_takes_a_phasor(tmp_path: Path) -> None:
+    model = Project.from_text("coil.scape", COIL).model()
+    links = [(End.threshold("P", 700), End.pin("hot"))]
+    run = model.coupled(None, links, phasor="50 Hz").simulate(stop=0.2)
+    run.run()
+    # The mean power of 26.85 A in 2 Ohm.
+    assert run.value("P") == pytest.approx(1e4 / (4 + math.pi**2), rel=1e-4)
+    assert run.results.phasor_frequency == 50
+    with pytest.raises(Error) as error:
+        Project(MODELS / "charge.vams").mixed("charge", phasor=50)
+    assert error.value.code == "phasor-unsupported"
+    runtime = tmp_path / "fmu.so"
+    head = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\0\x3e\0"
+    runtime.write_bytes(head + b"rustscape-fmu-runtime-format-1;")
+    path = tmp_path / "coil.fmu"
+    model.export_unit(path, runtimes=[runtime], outputs=["i.re"], phasor=50)
+    with pytest.raises(Error) as error:
+        model.export_unit(path, runtimes=[runtime], outputs=["i.re"])
+    assert "i.re" in str(error.value)
+    with pytest.raises(TypeError, match="bool"):
+        model.compile(phasor=True)

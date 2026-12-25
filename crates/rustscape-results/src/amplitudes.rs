@@ -104,6 +104,18 @@ impl Results {
     }
 
     fn pair(&self, name: &str) -> Result<(Vec<f64>, Vec<f64>), Diagnostic> {
+        if self.frequency.is_none() {
+            self.index(name)?;
+            let text = format!("there is no amplitude of `{name}` in a run without phasors");
+            return Err(error(text)
+                .with_code("invalid-request")
+                .help("compile the model with the option `phasor`"));
+        }
+        let mut own = self.parts.iter().flatten().filter(|(whole, _)| whole == name);
+        if own.any(|(_, kind)| matches!(kind, PhasorKind::Offset(_))) {
+            let text = format!("`{name}` is an angle that turns, so it has no amplitude");
+            return Err(error(text).with_code("invalid-request"));
+        }
         let parts = self.gather(name)?;
         match (parts.real, parts.imaginary) {
             (Some(re), Some(im)) => Ok((re, im)),

@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 use rustscape::results::ExportUnits;
 use rustscape::session::Results;
 
-use crate::foreign::{Buffer, Give, In, Made, Out, OutNumbers, OutText, RecordOut, Text};
+use crate::foreign::{Buffer, Give, In, Made, Numbers, Out, OutNumbers, OutText, RecordOut, Text};
 use crate::list::{channels, entry, rustscape_channels, rustscape_names, texts};
 use crate::object::Opaque;
 use crate::status::{c_text, call, invalid, rustscape_status};
@@ -150,6 +150,80 @@ pub extern "C" fn rustscape_results_values(
     call(|| {
         let own = results.get()?.results.values(name.get("name")?, unit.optional("unit")?)?;
         values.fill(capacity, &count, &own)
+    })
+}
+
+/// Gives the nominal frequency in hertz of a model that was compiled with
+/// `phasor`, or 0 for one that was not.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_results_phasor_frequency(
+    results: In<rustscape_results>,
+    frequency: Out<f64>,
+) -> rustscape_status {
+    call(|| {
+        let own = results.get()?.results.phasor_frequency();
+        frequency.put(own.unwrap_or(0.0), "frequency")
+    })
+}
+
+/// Computes the peak amplitude of a variable that alternates, such as `load.i`,
+/// at each recorded time, in a unit, or in SI units if it is null.
+///
+/// `values`, `capacity` and `count` are those of `rustscape_results_values`.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_results_amplitude(
+    results: In<rustscape_results>,
+    name: Text,
+    unit: Text,
+    values: Buffer,
+    capacity: usize,
+    count: Out<usize>,
+) -> rustscape_status {
+    call(|| {
+        let own = results.get()?.results.amplitude(name.get("name")?, unit.optional("unit")?)?;
+        values.fill(capacity, &count, &own)
+    })
+}
+
+/// Computes the phase of a variable that alternates in radians: zero for
+/// `sin(2*pi*f*time)`, and positive for what is ahead of it.
+///
+/// `values`, `capacity` and `count` are those of `rustscape_results_values`.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_results_phase(
+    results: In<rustscape_results>,
+    name: Text,
+    values: Buffer,
+    capacity: usize,
+    count: Out<usize>,
+) -> rustscape_status {
+    call(|| {
+        let own = results.get()?.results.phase(name.get("name")?)?;
+        values.fill(capacity, &count, &own)
+    })
+}
+
+/// Computes a variable of the model without phasors at `count` times in
+/// seconds, in a unit, or in SI units if it is null. `values` has room for as
+/// many numbers. Between recorded moments, amplitudes are interpolated
+/// linearly.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_results_waveform(
+    results: In<rustscape_results>,
+    name: Text,
+    unit: Text,
+    times: Numbers,
+    count: usize,
+    values: Buffer,
+) -> rustscape_status {
+    call(|| {
+        if count > 0 {
+            values.check("values")?;
+        }
+        let (name, unit) = (name.get("name")?, unit.optional("unit")?);
+        let times = times.get(count, "times")?;
+        values.offer(&results.get()?.results.waveform(name, times, unit)?);
+        Ok(())
     })
 }
 

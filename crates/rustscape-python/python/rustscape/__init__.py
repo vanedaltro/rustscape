@@ -64,6 +64,7 @@ from ._native import (
     Snapshot,
     Stop,
     fit,
+    hertz,
     logarithmic,
     seconds,
 )
@@ -124,6 +125,7 @@ __all__ = [
     "Unknown",
     "__version__",
     "fit",
+    "hertz",
     "logarithmic",
     "seconds",
 ]

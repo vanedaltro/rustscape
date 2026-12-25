@@ -206,6 +206,34 @@ the fit agrees
 
 If a sample of a sweep fails, it has the outcome `failed`, an `error` and, if a function threw, the exception as `original`. If `progress` throws, the sweep stops and its caller gets the exception. A `Canceller` stops a run or a sweep from another thread.
 
+## Amplitudes at one frequency
+
+With `phasor`, a compiled model computes [amplitudes](../phasors.md) instead of waves, and `rotating` names angles that turn with the network. `phasor` takes a number in hertz or a text with a unit. This [coil](../../bindings/scenario/feeder.scape) has a source whose speed settles:
+
+```cpp
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+int main() {
+  rustscape::CompileOptions options;
+  options.phasor = "50 Hz";
+  options.rotating = {"theta"};
+  const auto project = rustscape::Project::open("../bindings/scenario/feeder.scape");
+  auto run = project.model().compile(options).simulate();
+  run.advance_to(0.5);
+  const auto results = run.results();
+  std::printf("%.1f A, and %.1f A at 5 ms\n", results.amplitude("i").back(),
+              results.waveform("i", {0.005})[0]);
+}
+```
+
+```text
+77.1 A, and 91.8 A at 5 ms
+```
+
+`phase` gives the phase in radians, and `phasor_frequency` the frequency, or nothing for a model without phasors.
+
 ## Verilog
 
 `Project::open` also opens programs in Verilog-A and digital Verilog, and `add_verilog` adds modules in Verilog-A to components. `take_messages` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a `DigitalModel` and a `DigitalSimulation`. This program runs a [counter](../../bindings/scenario/counter.v) whose clock rises at 2.5 ns and every 5 ns after it:

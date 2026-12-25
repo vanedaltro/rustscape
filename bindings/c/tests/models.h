@@ -93,4 +93,23 @@ static const char WRONG[] =
     "  end\n"
     "end\n";
 
+/* At rest, 100 V at 50 Hz drive 100 V/|2 + j pi| Ohm = 26.8515 A through the coil,
+ * which are atan(pi/2) = 1.00388 rad behind. */
+static const char COIL[] =
+    "component coil\n"
+    "  parameters\n"
+    "    L = {10, 'mH'};\n"
+    "  end\n"
+    "  variables\n"
+    "    i = {value = {0, 'A'}, priority = priority.high};\n"
+    "    theta = {value = {0, 'rad'}, priority = priority.high};\n"
+    "    P = {0, 'W'};\n"
+    "  end\n"
+    "  equations\n"
+    "    der(theta) == {100*pi, 'rad/s'};\n"
+    "    {100, 'V'}*sin(theta) == L*der(i) + {2, 'Ohm'}*i;\n"
+    "    P == {2, 'Ohm'}*i^2;\n"
+    "  end\n"
+    "end\n";
+
 #endif

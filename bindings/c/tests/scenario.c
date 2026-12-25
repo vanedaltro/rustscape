@@ -934,6 +934,56 @@ static void parts(const char *directory) {
   must(rustscape_project_release(project));
 }
 
+/* Section `phasor`. */
+static void feeder(const char *directory) {
+  static const char *const names[] = {"i.re", "T", "P"};
+  static const double times[] = {0.0, 0.001, 0.25, 0.5};
+  const char *rotating = "theta";
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_results *results = NULL;
+  rustscape_compile_options compiling;
+  rustscape_options options;
+  double waves[4], frequency = 0.0, *values;
+  size_t count = 0;
+  must(rustscape_project_open(in(directory, "feeder.scape"), &project));
+  must(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  must(rustscape_compile_options_init(&compiling, sizeof compiling));
+  must(rustscape_hertz("50 Hz", &compiling.phasor));
+  compiling.rotating = &rotating;
+  compiling.rotating_count = 1;
+  must(rustscape_model_compile(model, &compiling, &compiled));
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 0.5;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_simulation_run(run, NULL));
+  fprintf(record, "section phasor\n");
+  write_results(run, names, 3);
+  must(rustscape_simulation_results(run, &results));
+  must(rustscape_results_count(results, &count));
+  values = malloc(count * sizeof *values);
+  if (values == NULL) {
+    fprintf(stderr, "no memory\n");
+    exit(1);
+  }
+  must(rustscape_results_amplitude(results, "i", "mA", values, count, &count));
+  write_column("amplitude", values, count);
+  must(rustscape_results_phase(results, "i", values, count, &count));
+  write_column("phase", values, count);
+  free(values);
+  must(rustscape_results_waveform(results, "i", "mA", times, 4, waves));
+  write_column("waveform", waves, 4);
+  must(rustscape_results_phasor_frequency(results, &frequency));
+  write_value("frequency", frequency);
+  must(rustscape_results_release(results));
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+}
+
 static rustscape_compiled *load(const char *file) {
   const char *changed = "C", *value = "8 kJ/K", *adjustable = "G";
   rustscape_project *project = NULL;
@@ -994,6 +1044,7 @@ int main(int count, char **arguments) {
   relay(arguments[1]);
   filter(arguments[1]);
   parts(arguments[1]);
+  feeder(arguments[1]);
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;
 }

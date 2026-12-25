@@ -1,0 +1,28 @@
+component feeder
+% A coil at a source whose speed settles. The losses heat a body.
+  parameters
+    V = {325, 'V'};
+    L = {10, 'mH'};
+    C = {40, 'J/K'};
+  end
+  outputs
+    P = {0, 'W'};
+  end
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    v = {0, 'V'};
+    theta = {value = {0.5, 'rad'}, priority = priority.high};
+    slip = {value = {2, 'rad/s'}, priority = priority.high};
+    T = {value = {300, 'K'}, priority = priority.high};
+    R = {2, 'Ohm'};
+  end
+  equations
+    der(theta) == {100*pi, 'rad/s'} + slip;
+    der(slip) == -slip/{0.2, 's'};
+    v == V*sin(theta);
+    v == L*der(i) + R*i;
+    R == {2, 'Ohm'}*(1 + (T - {300, 'K'})*{0.004, '1/K'});
+    P == R*i^2;
+    C*der(T) == P;
+  end
+end

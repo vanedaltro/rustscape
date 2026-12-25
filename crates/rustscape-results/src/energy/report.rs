@@ -32,7 +32,9 @@ pub struct EnergyAccount {
     /// Energy that was lost, added up over the steps with a loss.
     pub lost: f64,
     /// Energy that came from nowhere, added up over the steps with a gain. Zero,
-    /// apart from errors of the solver, for everything but a source.
+    /// apart from errors of the solver, for everything but a source. In a model
+    /// with amplitudes, the power of a loss can also fall below zero for a moment
+    /// after a sudden change, which adds a small part of what one period loses.
     pub gained: f64,
     /// The least value that `absorbed` had at any moment. Below zero, the
     /// component gave away energy that it had from the start, or is a source.

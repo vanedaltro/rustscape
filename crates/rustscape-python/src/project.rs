@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::RwLock;
 use std::time::Duration;
 
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
+use pyo3::types::PyBool;
 use rustscape::session;
 use rustscape::session::{
     CompileOptions, Error, ExportOptions, Isolation, MixedOptions, Options, UnitOptions, dialect,
@@ -284,14 +286,14 @@ impl Project {
     ///     links: Other connections between both parts and pins of the program, as
     ///         pairs of `End`. The second one gets what the first one has.
     ///     adjustable: As in `Model.compile`.
-    ///     input_derivatives: As in `Model.compile`.
+    ///     input_derivatives, phasor, rotating: As in `Model.compile`.
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
         module=None, overrides=None, *, rules=None, detailed=false, links=Vec::new(),
-        adjustable=Vec::new(), input_derivatives=None
+        adjustable=Vec::new(), input_derivatives=None, phasor=None, rotating=Vec::new()
     ))]
     #[pyo3(text_signature = "($self, module=None, overrides=None, *, rules=None, detailed=False, \
-        links=(), adjustable=(), input_derivatives=None)")]
+        links=(), adjustable=(), input_derivatives=None, phasor=None, rotating=())")]
     fn mixed(
         &self,
         py: Python<'_>,
@@ -302,8 +304,10 @@ impl Project {
         links: Vec<(End, End)>,
         adjustable: Vec<String>,
         input_derivatives: Option<&Bound<'_, PyAny>>,
+        phasor: Option<Frequency>,
+        rotating: Vec<String>,
     ) -> PyResult<MixedModel> {
-        let compile = compile_options(py, adjustable, input_derivatives)?;
+        let compile = compile_options(py, adjustable, input_derivatives, (phasor, rotating))?;
         let options = MixedOptions { rules, detailed, links: mixed::links(py, links)?, compile };
         let given = pairs(overrides)?;
         let given: Vec<_> = given.iter().map(|(name, text)| (&**name, &**text)).collect();
@@ -335,17 +339,40 @@ pub fn pairs(mapping: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<(String, String
     mapping.call_method0("items")?.try_iter()?.map(|pair| pair?.extract()).collect()
 }
 
+/// A frequency in hertz, from a number or a text such as `50 Hz`.
+pub struct Frequency(f64);
+
+impl<'py> FromPyObject<'_, 'py> for Frequency {
+    type Error = PyErr;
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        // It would count as 0 or 1 Hz.
+        if object.is_instance_of::<PyBool>() {
+            let text = "expected a frequency such as 50 or '50 Hz', not a bool";
+            return Err(PyTypeError::new_err(text));
+        }
+        match object.extract::<String>() {
+            Ok(text) => hertz(object.py(), &text).map(Self),
+            Err(_) => object.extract().map(Self),
+        }
+    }
+}
+
 /// How to compile a model.
-pub fn compile_options(
+fn compile_options(
     py: Python<'_>,
     adjustable: Vec<String>,
     input_derivatives: Option<&Bound<'_, PyAny>>,
+    (phasor, rotating): (Option<Frequency>, Vec<String>),
 ) -> PyResult<CompileOptions> {
     let known = |(name, text): (String, String)| Ok((name, input_derivative(&text)?));
     let input_derivatives = pairs(input_derivatives)?.into_iter().map(known);
     let input_derivatives = input_derivatives.collect::<Result<_, Error>>();
     let input_derivatives = input_derivatives.map_err(|error| raise(py, &error))?;
-    Ok(CompileOptions { adjustable, input_derivatives, ..CompileOptions::default() })
+    let mut options = CompileOptions { adjustable, input_derivatives, phasor: None };
+    let set = options.set_phasor(phasor.map(|own| own.0), rotating);
+    set.map_err(|error| raise(py, &error))?;
+    Ok(options)
 }
 
 /// A component with everything it contains.
@@ -394,15 +421,23 @@ impl Model {
     ///     input_derivatives: What is known about the rate of change of inputs:
     ///         `zero`, `supplied`, or the time constant of a filter such as
     ///         `10 ms`. It is needed only where the rate matters.
-    #[pyo3(signature = (*, adjustable=Vec::new(), input_derivatives=None))]
-    #[pyo3(text_signature = "($self, *, adjustable=(), input_derivatives=None)")]
+    ///     phasor: A frequency in hertz, or as a text such as `50 Hz`. The
+    ///         amplitudes of what alternates with it are then computed.
+    ///     rotating: With `phasor`, names of angles that turn with the network.
+    #[pyo3(signature = (
+        *, adjustable=Vec::new(), input_derivatives=None, phasor=None, rotating=Vec::new()
+    ))]
+    #[pyo3(text_signature = "($self, *, adjustable=(), input_derivatives=None, phasor=None, \
+        rotating=())")]
     fn compile(
         &self,
         py: Python<'_>,
         adjustable: Vec<String>,
         input_derivatives: Option<&Bound<'_, PyAny>>,
+        phasor: Option<Frequency>,
+        rotating: Vec<String>,
     ) -> PyResult<CompiledModel> {
-        let options = compile_options(py, adjustable, input_derivatives)?;
+        let options = compile_options(py, adjustable, input_derivatives, (phasor, rotating))?;
         let compiled = computed(py, || self.0.compile(&options))?;
         compiled.map(CompiledModel).map_err(|error| raise(py, &error))
     }
@@ -415,9 +450,14 @@ impl Model {
     ///     links: What acts on what, as pairs of `End`. The second one gets what
     ///         the first one has.
     ///     adjustable: As in `compile`.
-    ///     input_derivatives: As in `compile`.
-    #[pyo3(signature = (digital, links, *, adjustable=Vec::new(), input_derivatives=None))]
-    #[pyo3(text_signature = "($self, digital, links, *, adjustable=(), input_derivatives=None)")]
+    ///     input_derivatives, phasor, rotating: As in `compile`.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        digital, links, *, adjustable=Vec::new(), input_derivatives=None, phasor=None,
+        rotating=Vec::new()
+    ))]
+    #[pyo3(text_signature = "($self, digital, links, *, adjustable=(), input_derivatives=None, \
+        phasor=None, rotating=())")]
     fn coupled(
         &self,
         py: Python<'_>,
@@ -425,9 +465,11 @@ impl Model {
         links: Vec<(End, End)>,
         adjustable: Vec<String>,
         input_derivatives: Option<&Bound<'_, PyAny>>,
+        phasor: Option<Frequency>,
+        rotating: Vec<String>,
     ) -> PyResult<MixedModel> {
         let links = mixed::links(py, links)?;
-        let options = compile_options(py, adjustable, input_derivatives)?;
+        let options = compile_options(py, adjustable, input_derivatives, (phasor, rotating))?;
         let digital = digital.map(|own| own.get().0.clone());
         let model = computed(py, || self.0.coupled(digital.as_ref(), &links, &options))?;
         model.map(MixedModel).map_err(|error| raise(py, &error))
@@ -445,7 +487,7 @@ impl Model {
     ///         run. Without any, it is the one beside this program, for systems
     ///         like this one.
     ///     adjustable: Parameters that are tunable.
-    ///     input_derivatives: As in `compile`.
+    ///     input_derivatives, phasor, rotating: As in `compile`.
     ///     stop: The usual length of a run in seconds.
     ///     rtol: As in `CompiledModel.simulate`, and so on, for Co-Simulation.
     ///
@@ -453,11 +495,12 @@ impl Model {
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
         path, *, kinds="auto", name=None, outputs=Vec::new(), runtimes=Vec::new(),
-        adjustable=Vec::new(), input_derivatives=None, stop=10.0, rtol=1e-6, atol=1e-9, method="bdf", max_step=None
+        adjustable=Vec::new(), input_derivatives=None, phasor=None, rotating=Vec::new(),
+        stop=10.0, rtol=1e-6, atol=1e-9, method="bdf", max_step=None
     ))]
     #[pyo3(text_signature = "($self, path, *, kinds='auto', name=None, outputs=(), runtimes=(), \
-        adjustable=(), input_derivatives=None, stop=10.0, rtol=1e-06, atol=1e-09, method='bdf', \
-        max_step=None)")]
+        adjustable=(), input_derivatives=None, phasor=None, rotating=(), stop=10.0, rtol=1e-06, \
+        atol=1e-09, method='bdf', max_step=None)")]
     fn export_unit<'py>(
         &self,
         py: Python<'py>,
@@ -468,6 +511,8 @@ impl Model {
         runtimes: Vec<PathBuf>,
         adjustable: Vec<String>,
         input_derivatives: Option<&Bound<'_, PyAny>>,
+        phasor: Option<Frequency>,
+        rotating: Vec<String>,
         stop: f64,
         rtol: f64,
         atol: f64,
@@ -481,7 +526,7 @@ impl Model {
             name,
             outputs,
             runtimes,
-            compile: compile_options(py, adjustable, input_derivatives)?,
+            compile: compile_options(py, adjustable, input_derivatives, (phasor, rotating))?,
             run,
         };
         let unit = computed(py, || {
@@ -501,4 +546,10 @@ impl Model {
 #[pyfunction]
 pub fn seconds(py: Python<'_>, text: &str) -> PyResult<f64> {
     session::seconds(text).map_err(|error| raise(py, &error))
+}
+
+/// Reads a frequency such as `50 Hz` or `0.4 kHz` and returns it in hertz.
+#[pyfunction]
+pub fn hertz(py: Python<'_>, text: &str) -> PyResult<f64> {
+    session::hertz(text).map_err(|error| raise(py, &error))
 }

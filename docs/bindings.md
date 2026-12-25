@@ -67,6 +67,9 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | Results | `times`, `column(name)` | Numbers without a copy, in SI units |
 | | `values(name, unit)` | A copy in a unit; `time` stands for the times |
 | | `columns`, `modes`, `mode_changes`, `events` | |
+| | `amplitude(name, unit)`, `phase(name)` | For a model compiled with `phasor`: the peak value and the phase in radians of a variable that alternates, at each recorded time |
+| | `waveform(name, times, unit)` | The variable of the model without phasors at any times |
+| | `phasor_frequency` | The frequency in hertz, or nothing without `phasor`; 0 in C |
 | | `save(path, units)` | `.csv`, `.parquet` or `.arrow` |
 
 Advancing tells how it ended: `reached`, `cancelled`, or `paused` and `finished` if the model itself stopped it with `$stop` or `$finish`.
@@ -172,7 +175,8 @@ Names, meanings and defaults are the same everywhere. Languages with keyword arg
 |---|---|---|
 | `adjustable` | none | Parameters that can change without compiling again |
 | `input_derivatives` | none | For inputs whose rate of change matters: `zero`, `supplied`, or the time constant of a filter such as `10 ms` |
-| `phasor` | none | Computes [amplitudes at one frequency](phasors.md), with the angles in `rotating`. Only for Rust and the command line so far, as are `amplitude`, `phase` and `waveform` of the results |
+| `phasor` | none | Computes [amplitudes at one frequency](phasors.md): a number in hertz, or a text such as `50 Hz`. In C it is a number, and `rustscape_hertz` reads a text |
+| `rotating` | none | With `phasor`, variables that hold angles turning with the network, such as `generator.theta` |
 
 ### Running
 

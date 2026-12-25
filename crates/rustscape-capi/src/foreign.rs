@@ -197,6 +197,11 @@ impl OutNumbers {
 pub struct Buffer(*mut f64);
 
 impl Buffer {
+    /// Fails for a null pointer, where the numbers are all that is asked for.
+    pub fn check(&self, what: &str) -> Outcome<()> {
+        if self.0.is_null() { Err(null(what)) } else { Ok(()) }
+    }
+
     /// Copies all numbers, unless the caller does not want them.
     pub fn offer(&self, numbers: &[f64]) {
         if !self.0.is_null() {
@@ -422,7 +427,7 @@ records! {
     crate::message::rustscape_message { .. place_count }
     crate::message::rustscape_place { .. text }
     crate::noise::rustscape_noise_source { .. value_count }
-    crate::options::rustscape_compile_options { .. input_derivative_count }
+    crate::options::rustscape_compile_options { .. input_derivative_count .. rotating_count }
     crate::options::rustscape_options { .. memory_limit }
     crate::options::rustscape_unknowns { .. count }
     crate::output::rustscape_model_message { .. text }

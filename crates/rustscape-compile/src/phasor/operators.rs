@@ -5,9 +5,9 @@ use rustscape_ir::{
     Variable, VariableId,
 };
 
-use super::Parts;
 use super::build::Builder;
 use super::value::{Pair, Problem, Value};
+use super::{Parts, Place};
 
 impl Builder<'_> {
     /// Copies an operator, or writes it as equations if its result alternates.
@@ -16,9 +16,10 @@ impl Builder<'_> {
         &mut self,
         instance: &OperatorInstance,
         parts: Parts,
+        row: (&Place, usize),
     ) -> Result<(), &'static str> {
         if parts.wave {
-            return self.alternating(instance, parts);
+            return self.alternating(instance, parts, row);
         }
         let mut operator = instance.operator.clone();
         let linear = match &mut operator {
@@ -29,9 +30,8 @@ impl Builder<'_> {
         };
         if let Some(input) = linear {
             // These only pass on a pulsation, which is neglected everywhere.
-            let value = self.rewriter.value(self.source.elements(*input)[0]);
             let steady = Parts { steady: true, ..Parts::default() };
-            *input = self.rewriter.balance(&value, steady)[0];
+            *input = self.whole_mean(self.source.elements(*input)[0], steady, row)[0];
         }
         for place in places(&mut operator) {
             let own = self.source.elements(*place)[0];
@@ -54,6 +54,7 @@ impl Builder<'_> {
         &mut self,
         instance: &OperatorInstance,
         parts: Parts,
+        row: (&Place, usize),
     ) -> Result<(), &'static str> {
         let single = |own: &Self, id: ExprId| own.source.elements(id)[0];
         match &instance.operator {
@@ -62,14 +63,13 @@ impl Builder<'_> {
                     return Err("an integral that starts again");
                 }
                 let input = single(self, *input);
-                let input = self.rewriter.value(input);
                 let initial = self.rewriter.ordinary(single(self, *initial), Problem::Nonlinear);
                 self.start(instance.output, initial, Priority::High);
-                self.integrate(instance, instance.output, &input, parts);
+                let input = self.whole_mean(input, parts, row);
+                self.integrate(instance, instance.output, &input);
             }
             Operator::Delay { input, delay, maximum, history } => {
                 let input = single(self, *input);
-                let input = self.rewriter.value(input);
                 let mut plain = |id: ExprId| {
                     self.rewriter.ordinary(self.source.elements(id)[0], Problem::Nonlinear)
                 };
@@ -79,13 +79,14 @@ impl Builder<'_> {
                 if history.as_ref().is_some_and(|own| own.steady.is_some() && !parts.steady) {
                     return Err("a delay whose history does not alternate");
                 }
+                let input = self.whole_mean(input, parts, row);
                 self.delay(instance, &input, (delay, maximum), history.as_ref(), parts);
             }
             Operator::MovingIntegral { input, window } => {
                 let input = single(self, *input);
-                let input = self.rewriter.value(input);
                 let window = self.rewriter.ordinary(single(self, *window), Problem::Nonlinear);
-                self.moving_integral(instance, &input, window, parts);
+                let input = self.whole_mean(input, parts, row);
+                self.moving_integral(instance, &input, window);
             }
             _ => return Err("a change of shape"),
         }
@@ -113,15 +114,8 @@ impl Builder<'_> {
     }
 
     /// `der(output) == input` for every part.
-    fn integrate(
-        &mut self,
-        instance: &OperatorInstance,
-        output: VariableId,
-        input: &Value,
-        parts: Parts,
-    ) {
+    fn integrate(&mut self, instance: &OperatorInstance, output: VariableId, input: &[ExprId]) {
         let image = self.image(output);
-        let input = self.rewriter.balance(input, parts);
         let mut at = 0;
         if let Some(id) = image.steady {
             let own = self.atom(id);
@@ -184,13 +178,12 @@ impl Builder<'_> {
     fn delay(
         &mut self,
         instance: &OperatorInstance,
-        input: &Value,
+        input: &[ExprId],
         times: (ExprId, Option<ExprId>),
         history: Option<&Value>,
         parts: Parts,
     ) {
         let image = self.image(instance.output);
-        let input = self.rewriter.balance(input, parts);
         let history = history.map(|own| self.rewriter.balance(own, parts));
         let mut at = 0;
         if let Some(output) = image.steady {
@@ -211,15 +204,8 @@ impl Builder<'_> {
     }
 
     /// The integral since the start, minus what it was a window ago.
-    fn moving_integral(
-        &mut self,
-        instance: &OperatorInstance,
-        input: &Value,
-        window: ExprId,
-        parts: Parts,
-    ) {
+    fn moving_integral(&mut self, instance: &OperatorInstance, input: &[ExprId], window: ExprId) {
         let image = self.image(instance.output);
-        let input = self.rewriter.balance(input, parts);
         let mut at = 0;
         if let Some(output) = image.steady {
             let operator = Operator::MovingIntegral { input: input[0], window };

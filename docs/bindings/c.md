@@ -343,6 +343,62 @@ A function must not leave with `longjmp` or an exception. The C++ interface take
 
 The function of `rustscape_simulation_sweep_with` gets a simulation that exists only during the call, and writes its results into a list. If it fails, only its sample does.
 
+## Amplitudes at one frequency
+
+With `phasor`, a compiled model computes [amplitudes](../phasors.md) instead of waves, and `rotating` names angles that turn with the network. The fields are at the end of `rustscape_compile_options`; programs that were compiled without them work as before. This [coil](../../bindings/scenario/feeder.scape) has a source whose speed settles:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <rustscape.h>
+
+static void must(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
+    exit(1);
+  }
+}
+
+int main(void) {
+  const char *rotating = "theta";
+  const double time = 0.005;
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_results *results = NULL;
+  rustscape_compile_options options;
+  double sizes[4096], wave = 0.0;
+  size_t count = 0;
+  must(rustscape_project_open("../bindings/scenario/feeder.scape", &project));
+  must(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  must(rustscape_compile_options_init(&options, sizeof options));
+  must(rustscape_hertz("50 Hz", &options.phasor));
+  options.rotating = &rotating;
+  options.rotating_count = 1;
+  must(rustscape_model_compile(model, &options, &compiled));
+  must(rustscape_compiled_simulate(compiled, NULL, &run));
+  must(rustscape_simulation_advance_to(run, 0.5, NULL));
+  must(rustscape_simulation_results(run, &results));
+  must(rustscape_results_amplitude(results, "i", "A", sizes, 4096, &count));
+  must(rustscape_results_waveform(results, "i", "A", &time, 1, &wave));
+  printf("%.1f A, and %.1f A at 5 ms\n", sizes[count - 1], wave);
+  must(rustscape_results_release(results));
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+  return 0;
+}
+```
+
+```text
+77.1 A, and 91.8 A at 5 ms
+```
+
+`rustscape_results_amplitude` and `_phase` copy like `rustscape_results_values`. `rustscape_results_phasor_frequency` gives 0 for a model without phasors.
+
 ## Verilog
 
 `rustscape_project_open` also opens programs in Verilog-A and digital Verilog, and `rustscape_project_add_verilog` adds modules in Verilog-A to components. `rustscape_simulation_take_messages` gives what a program wrote. A [digital design](../bindings.md#digital-verilog) has functions of its own, from `rustscape_project_digital` to `rustscape_digital_save`. This program runs a [counter](../../bindings/scenario/counter.v) whose clock rises at 2.5 ns and every 5 ns after it:

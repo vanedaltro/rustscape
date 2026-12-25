@@ -10,23 +10,12 @@ use rustscape::session::{
 
 use super::arguments::{Arguments, Given};
 use super::failure::{Answer, messages};
-use super::project::compile_options;
+use super::project::{COMPILING, compile_options};
 
 const USE: [&str; 7] = ["kind", "step", "tolerance", "outputs", "isolate", "host", "time_limit"];
 
-const EXPORT: [&str; 11] = [
-    "kinds",
-    "name",
-    "outputs",
-    "runtimes",
-    "adjustable",
-    "input_derivatives",
-    "stop",
-    "rtol",
-    "atol",
-    "method",
-    "max_step",
-];
+const EXPORT: [&str; 9] =
+    ["kinds", "name", "outputs", "runtimes", "stop", "rtol", "atol", "method", "max_step"];
 
 /// `add_unit` of a project.
 pub fn add(lua: &Lua, own: &mut Project, arguments: &mut Arguments) -> Answer<Table> {
@@ -55,7 +44,7 @@ pub fn add(lua: &Lua, own: &mut Project, arguments: &mut Arguments) -> Answer<Ta
 /// `export_unit` of a model.
 pub fn export(lua: &Lua, own: &Model, arguments: &mut Arguments) -> Answer<Table> {
     let path = arguments.next("path").text()?;
-    let given = arguments.options(&EXPORT)?;
+    let given = arguments.options(&[&EXPORT[..], &COMPILING].concat())?;
     let mut options = ExportOptions { compile: compile_options(&given)?, ..Default::default() };
     given.read("kinds", &mut options.kinds, |given| Ok(export_kinds(&given.text()?)?))?;
     given.read("name", &mut options.name, |given| given.text().map(Some))?;

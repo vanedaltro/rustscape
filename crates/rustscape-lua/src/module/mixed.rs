@@ -9,7 +9,7 @@ use rustscape::verilog::{Flow, InsertedConverter};
 use super::arguments::{Arguments, Given};
 use super::failure::{Answer, messages, wrong};
 use super::object::{Class, Methods, create};
-use super::project::compile_options;
+use super::project::{COMPILING, compile_options};
 use super::simulation::{
     Analog, Canceller, add_found, add_inputs, add_snapshots, ending, options as run_options,
 };
@@ -17,7 +17,7 @@ use super::tables::{list, record, signals, trace};
 
 /// Reads the options of `mixed`.
 pub fn mixed_options(arguments: &mut Arguments) -> Answer<MixedOptions> {
-    let known = ["rules", "detailed", "links", "adjustable", "input_derivatives"];
+    let known = [&["rules", "detailed", "links"][..], &COMPILING].concat();
     let given = arguments.options(&known)?;
     let mut own = MixedOptions { compile: compile_options(&given)?, ..MixedOptions::default() };
     given.read("rules", &mut own.rules, |given| given.text().map(Some))?;

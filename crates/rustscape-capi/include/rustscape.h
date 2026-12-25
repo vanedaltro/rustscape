@@ -345,7 +345,7 @@ rustscape_status rustscape_error_release(rustscape_error *error);
 #define RUSTSCAPE_ABI_MAJOR 1
 
 /** Grows when functions, fields at the end of structs, or constants are added. */
-#define RUSTSCAPE_ABI_MINOR 1
+#define RUSTSCAPE_ABI_MINOR 2
 
 /** Gives the version of the binary interface of the library that is loaded. */
 rustscape_status rustscape_abi_version(uint32_t *major, uint32_t *minor);
@@ -642,6 +642,19 @@ struct rustscape_compile_options {
   const char *const *input_derivative_values;
   /** How many there are. */
   size_t input_derivative_count;
+  /**
+   * Computes the amplitudes of what alternates with this frequency in hertz,
+   * or 0 for the ordinary equations, the default. `rustscape_hertz` reads a
+   * text such as `50 Hz`.
+   */
+  double phasor;
+  /**
+   * With `phasor`: names of angles that turn with the network, such as
+   * `generator.theta`.
+   */
+  const char *const *rotating;
+  /** How many there are. */
+  size_t rotating_count;
 };
 
 /** How to run a model and what to record. Times are in seconds. */
@@ -726,6 +739,9 @@ rustscape_status rustscape_unknowns_init(
 
 /** Reads a time such as `2 ms` or `3 hr` in seconds. */
 rustscape_status rustscape_seconds(const char *text, double *seconds);
+
+/** Reads a frequency such as `50 Hz` or `0.4 kHz` in hertz. */
+rustscape_status rustscape_hertz(const char *text, double *hertz);
 
 /* --------------------------------------------------------------------------
  * Projects: model files that belong together.
@@ -1300,6 +1316,55 @@ rustscape_status rustscape_results_values(
     double *values,
     size_t capacity,
     size_t *count);
+
+/**
+ * Gives the nominal frequency in hertz of a model that was compiled with
+ * `phasor`, or 0 for one that was not.
+ */
+rustscape_status rustscape_results_phasor_frequency(
+    const rustscape_results *results,
+    double *frequency);
+
+/**
+ * Computes the peak amplitude of a variable that alternates, such as `load.i`,
+ * at each recorded time, in a unit, or in SI units if it is null.
+ *
+ * `values`, `capacity` and `count` are those of `rustscape_results_values`.
+ */
+rustscape_status rustscape_results_amplitude(
+    const rustscape_results *results,
+    const char *name,
+    const char *unit,
+    double *values,
+    size_t capacity,
+    size_t *count);
+
+/**
+ * Computes the phase of a variable that alternates in radians: zero for
+ * `sin(2*pi*f*time)`, and positive for what is ahead of it.
+ *
+ * `values`, `capacity` and `count` are those of `rustscape_results_values`.
+ */
+rustscape_status rustscape_results_phase(
+    const rustscape_results *results,
+    const char *name,
+    double *values,
+    size_t capacity,
+    size_t *count);
+
+/**
+ * Computes a variable of the model without phasors at `count` times in
+ * seconds, in a unit, or in SI units if it is null. `values` has room for as
+ * many numbers. Between recorded moments, amplitudes are interpolated
+ * linearly.
+ */
+rustscape_status rustscape_results_waveform(
+    const rustscape_results *results,
+    const char *name,
+    const char *unit,
+    const double *times,
+    size_t count,
+    double *values);
 
 /**
  * Gives the names of the modes that the values of a variable stand for, if it

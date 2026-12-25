@@ -67,6 +67,7 @@ __all__ = [
     "Table",
     "array",
     "fit",
+    "hertz",
     "logarithmic",
     "quantity",
     "seconds",
@@ -134,6 +135,8 @@ class Project:
         links: Sequence[tuple[End, End]] = (),
         adjustable: Sequence[str] = (),
         input_derivatives: Mapping[str, str] | None = None,
+        phasor: float | str | None = None,
+        rotating: Sequence[str] = (),
     ) -> MixedModel: ...
 
 @final
@@ -149,6 +152,8 @@ class Model:
         *,
         adjustable: Sequence[str] = (),
         input_derivatives: Mapping[str, str] | None = None,
+        phasor: float | str | None = None,
+        rotating: Sequence[str] = (),
     ) -> CompiledModel: ...
     def coupled(
         self,
@@ -157,6 +162,8 @@ class Model:
         *,
         adjustable: Sequence[str] = (),
         input_derivatives: Mapping[str, str] | None = None,
+        phasor: float | str | None = None,
+        rotating: Sequence[str] = (),
     ) -> MixedModel: ...
     def export_unit(
         self,
@@ -168,6 +175,8 @@ class Model:
         runtimes: Sequence[_Path] = (),
         adjustable: Sequence[str] = (),
         input_derivatives: Mapping[str, str] | None = None,
+        phasor: float | str | None = None,
+        rotating: Sequence[str] = (),
         stop: float = 10.0,
         rtol: float = 1e-6,
         atol: float = 1e-9,
@@ -319,6 +328,13 @@ class Results:
     def events(self) -> list[tuple[int, int]]: ...
     def column(self, name: str) -> _Floats: ...
     def values(self, name: str, unit: str | None = None) -> _Floats: ...
+    @property
+    def phasor_frequency(self) -> float | None: ...
+    def amplitude(self, name: str, unit: str | None = None) -> _Floats: ...
+    def phase(self, name: str) -> _Floats: ...
+    def waveform(
+        self, name: str, times: Sequence[float] | _Floats, unit: str | None = None
+    ) -> _Floats: ...
     def modes(self, name: str) -> list[str] | None: ...
     def save(self, path: _Path, units: _Units = "declared") -> None: ...
     def to_pandas(self, units: _Units = "si") -> pd.DataFrame: ...
@@ -584,6 +600,7 @@ def fit(
     confidence: float = 0.95,
 ) -> Fit: ...
 def logarithmic(lowest: float, highest: float, per_decade: int) -> _Floats: ...
+def hertz(text: str) -> float: ...
 def seconds(text: str) -> float: ...
 
 # --- Building models

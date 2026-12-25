@@ -11,7 +11,7 @@ use crate::status::{call, rustscape_status};
 /// least the same minor number.
 pub const RUSTSCAPE_ABI_MAJOR: u32 = 1;
 /// Grows when functions, fields at the end of structs, or constants are added.
-pub const RUSTSCAPE_ABI_MINOR: u32 = 1;
+pub const RUSTSCAPE_ABI_MINOR: u32 = 2;
 
 /// Gives the version of the binary interface of the library that is loaded.
 #[unsafe(no_mangle)]

@@ -506,6 +506,27 @@ inline double seconds(const std::string &text) {
   return value;
 }
 
+/// Reads a frequency such as `50 Hz` or `0.4 kHz` in hertz.
+inline double hertz(const std::string &text) {
+  double value = 0.0;
+  detail::check(rustscape_hertz(detail::text(text), &value));
+  return value;
+}
+
+/// A frequency from a number in hertz, as in `options.phasor = 50.0`, or from a
+/// text with a unit, as in `options.phasor = "50 Hz"`.
+class Frequency {
+ public:
+  Frequency(double value) : hertz_(value) {}
+  Frequency(const std::string &text) : hertz_(rustscape::hertz(text)) {}
+  Frequency(const char *text) : Frequency(std::string(text)) {}
+
+  double hertz() const noexcept { return hertz_; }
+
+ private:
+  double hertz_;
+};
+
 /// How to compile a model.
 struct CompileOptions {
   /// Parameters that can change without compiling again.
@@ -513,6 +534,10 @@ struct CompileOptions {
   /// Inputs whose rate of change matters, with `zero`, `supplied`, or the time
   /// constant of a filter such as `10 ms`.
   std::vector<std::pair<std::string, std::string>> input_derivatives;
+  /// Computes the amplitudes of what alternates with this frequency.
+  std::optional<Frequency> phasor = std::nullopt;
+  /// With `phasor`: angles that turn with the network.
+  std::vector<std::string> rotating = {};
 };
 
 /// How to run a model and what to record.
@@ -595,13 +620,20 @@ class Pairs {
 class CompileChoices {
  public:
   explicit CompileChoices(const CompileOptions &options)
-      : adjustable_(options.adjustable), derivatives_(options.input_derivatives) {
+      : adjustable_(options.adjustable),
+        derivatives_(options.input_derivatives),
+        rotating_(options.rotating) {
     check(rustscape_compile_options_init(&own_, sizeof own_));
     own_.adjustable = adjustable_.data();
     own_.adjustable_count = adjustable_.size();
     own_.input_derivative_names = derivatives_.names();
     own_.input_derivative_values = derivatives_.values();
     own_.input_derivative_count = derivatives_.size();
+    if (options.phasor) {
+      own_.phasor = chosen(options.phasor->hertz());
+    }
+    own_.rotating = rotating_.data();
+    own_.rotating_count = rotating_.size();
   }
   CompileChoices(const CompileChoices &) = delete;
   CompileChoices &operator=(const CompileChoices &) = delete;
@@ -611,6 +643,7 @@ class CompileChoices {
  private:
   Texts adjustable_;
   Pairs derivatives_;
+  Texts rotating_;
   rustscape_compile_options own_{};
 };
 
@@ -750,6 +783,41 @@ class Results {
     return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
       return rustscape_results_values(native(), own, wanted, list, capacity, count);
     });
+  }
+
+  /// The nominal frequency in hertz, if the model was compiled with `phasor`.
+  std::optional<double> phasor_frequency() const {
+    double value = 0.0;
+    detail::check(rustscape_results_phasor_frequency(native(), &value));
+    return value == 0.0 ? std::nullopt : std::optional(value);
+  }
+
+  /// The peak amplitude of a variable that alternates, at each recorded time.
+  std::vector<double> amplitude(const std::string &name, const std::string &unit = {}) const {
+    const char *own = detail::text(name);
+    const char *wanted = detail::text_or_null(unit);
+    return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
+      return rustscape_results_amplitude(native(), own, wanted, list, capacity, count);
+    });
+  }
+
+  /// The phase of a variable that alternates in radians: zero for
+  /// `sin(2*pi*f*time)`, and positive for what is ahead of it.
+  std::vector<double> phase(const std::string &name) const {
+    const char *own = detail::text(name);
+    return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
+      return rustscape_results_phase(native(), own, list, capacity, count);
+    });
+  }
+
+  /// A variable of the model without phasors at some times in seconds.
+  std::vector<double> waveform(const std::string &name, const std::vector<double> &times,
+                               const std::string &unit = {}) const {
+    std::vector<double> values(times.size());
+    detail::check(rustscape_results_waveform(native(), detail::text(name),
+                                             detail::text_or_null(unit), times.data(),
+                                             times.size(), values.data()));
+    return values;
   }
 
   /// The names of the modes that the values of a chart stand for: 0 is the first

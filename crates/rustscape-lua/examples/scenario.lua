@@ -447,6 +447,24 @@ do
     value("source.i", run:value("source.i"))
 end
 
+-- Section `phasor`.
+do
+    local model = rustscape.open(directory .. "feeder.scape"):model()
+    local compiled = model:compile { phasor = "50 Hz", rotating = { "theta" } }
+    local run = compiled:simulate { stop = 0.5 }
+    run:run()
+    local results = run:results()
+    section("phasor")
+    column("time", results:times())
+    for _, name in ipairs { "i.re", "T", "P" } do
+        column(name, results:column(name))
+    end
+    column("amplitude", results:amplitude("i", "mA"))
+    column("phase", results:phase("i"))
+    column("waveform", results:waveform("i", { 0, 0.001, 0.25, 0.5 }, "mA"))
+    value("frequency", results:phasor_frequency())
+end
+
 line("end")
 local name = assert(arg[1], "name the file to write")
 local file = assert(io.open(name, "wb"))

@@ -1,8 +1,11 @@
 //! Networks with random parts between random nodes.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::bench::{Both, build};
+use rustscape::session::{CompileOptions, Options};
+
+use crate::bench::{Both, build, compiled, narrow, phasor};
 
 /// Numbers that look random and are the same in each run.
 struct Numbers(u64);
@@ -73,4 +76,41 @@ fn random_networks_have_the_same_waves() {
         let both = Both::new(&build(&text, &[]), 50.0, &[], 0.05);
         both.same_waves(&["r0.v", "r1.v", "r2.v", "r3.v", "x0.v"], 0.0, 1e-3);
     }
+}
+
+#[test]
+fn random_networks_have_the_same_energies() {
+    // Direct sources stand beside alternating ones. Accounts with amplitudes
+    // leave out what oscillates, and so does the mean over a period.
+    let mut numbers = Numbers(7);
+    let mut compared = 0;
+    for _ in 0..5 {
+        let model = build(&network(&mut numbers), &[]);
+        let options = Options { energy: true, ..narrow(0.1) };
+        let means = [CompileOptions::default(), phasor(50.0, &[])].map(|choice| {
+            let mut run = compiled(&model, &choice).simulate(&options).unwrap();
+            let mut means: BTreeMap<String, [f64; 3]> = BTreeMap::new();
+            for k in 0..20 {
+                run.advance_to(0.07 + f64::from(k) * 1e-3).unwrap();
+                for own in &run.energy().unwrap().accounts {
+                    let mean = means.entry(own.component.clone()).or_default();
+                    mean[0] += own.absorbed / 20.0;
+                    mean[1] += own.stored / 20.0;
+                    mean[2] = own.exchanged;
+                }
+            }
+            means
+        });
+        for (name, full) in &means[0] {
+            let slow = means[1][name];
+            // About what the power moves to and fro within a period.
+            let swing = full[2] / 0.09 / 314.0;
+            for k in [0, 1] {
+                let same = (full[k] - slow[k]).abs() <= 0.01 * swing + 1e-9;
+                assert!(same, "{name}: {full:?} and {slow:?}");
+            }
+            compared += 1;
+        }
+    }
+    assert!(compared > 50);
 }

@@ -2,7 +2,7 @@
 
 use mlua::Value;
 use rustscape::session::{
-    CompileOptions, CompiledModel, DigitalModel, Model, Project, dialect, input_derivative,
+    CompileOptions, CompiledModel, DigitalModel, Model, Project, dialect, hertz, input_derivative,
 };
 
 use super::arguments::{Arguments, Fields, Given, to_number};
@@ -94,6 +94,9 @@ impl Class for Project {
     }
 }
 
+/// The options for compiling.
+pub const COMPILING: [&str; 4] = ["adjustable", "input_derivatives", "phasor", "rotating"];
+
 /// How to compile a model.
 pub fn compile_options(given: &Fields) -> Answer<CompileOptions> {
     let mut options = CompileOptions::default();
@@ -102,6 +105,13 @@ pub fn compile_options(given: &Fields) -> Answer<CompileOptions> {
         let read = |name, own: Given| -> Answer<_> { Ok((name, input_derivative(&own.text()?)?)) };
         Ok(given.named(read)?.into_iter().collect())
     })?;
+    let (mut frequency, mut rotating) = (None, Vec::new());
+    given.read("phasor", &mut frequency, |given| match &given.value {
+        Value::String(_) => Ok(Some(hertz(&given.text()?)?)),
+        _ => Ok(Some(given.number()?)),
+    })?;
+    given.read("rotating", &mut rotating, Given::texts)?;
+    options.set_phasor(frequency, rotating)?;
     Ok(options)
 }
 
@@ -140,16 +150,14 @@ impl Class for Model {
         methods.read("warnings", 0, |lua, own, _| Ok(messages(lua, &own.warnings())?))?;
         methods.read("parameters", 0, |lua, own, _| Ok(channels(lua, &own.parameters())?))?;
         methods.read("compile", 1, |lua, own, arguments| {
-            let options =
-                compile_options(&arguments.options(&["adjustable", "input_derivatives"])?)?;
+            let options = compile_options(&arguments.options(&COMPILING)?)?;
             create(lua, own.compile(&options)?)
         })?;
         methods.read("coupled", 3, |lua, own, arguments| {
             let digital = arguments.next_if("digital").map(|given| given.object()).transpose()?;
             let digital: Option<Object<DigitalModel>> = digital;
             let links = links(&arguments.next("links"))?;
-            let options =
-                compile_options(&arguments.options(&["adjustable", "input_derivatives"])?)?;
+            let options = compile_options(&arguments.options(&COMPILING)?)?;
             let digital = digital.as_ref().map(Object::value).transpose()?;
             create(lua, own.coupled(digital.as_deref(), &links, &options)?)
         })?;

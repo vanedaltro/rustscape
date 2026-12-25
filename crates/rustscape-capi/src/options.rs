@@ -28,6 +28,15 @@ pub struct rustscape_compile_options {
     pub input_derivative_values: Texts,
     /// How many there are.
     pub input_derivative_count: usize,
+    /// Computes the amplitudes of what alternates with this frequency in hertz,
+    /// or 0 for the ordinary equations, the default. `rustscape_hertz` reads a
+    /// text such as `50 Hz`.
+    pub phasor: f64,
+    /// With `phasor`: names of angles that turn with the network, such as
+    /// `generator.theta`.
+    pub rotating: Texts,
+    /// How many there are.
+    pub rotating_count: usize,
 }
 
 /// Sets the defaults. Pass the size of the struct.
@@ -43,6 +52,9 @@ pub extern "C" fn rustscape_compile_options_init(
         input_derivative_names: Texts::NONE,
         input_derivative_values: Texts::NONE,
         input_derivative_count: 0,
+        phasor: 0.0,
+        rotating: Texts::NONE,
+        rotating_count: 0,
     };
     call(|| options.begin(&defaults, size, "options"))
 }
@@ -56,11 +68,15 @@ pub fn compile_options(given: RecordIn<rustscape_compile_options>) -> Outcome<Co
     let values = own.input_derivative_values.get(count, "input_derivative_values")?;
     let pairs = names.into_iter().zip(values);
     let rates = pairs.map(|(name, text)| Ok((name.to_owned(), session::input_derivative(text)?)));
-    Ok(CompileOptions {
-        adjustable: adjustable.into_iter().map(str::to_owned).collect(),
+    let rotating = own.rotating.get(own.rotating_count, "rotating")?;
+    let owned = |list: Vec<&str>| list.into_iter().map(str::to_owned).collect();
+    let mut options = CompileOptions {
+        adjustable: owned(adjustable),
         input_derivatives: rates.collect::<Outcome<_>>()?,
         ..CompileOptions::default()
-    })
+    };
+    options.set_phasor(chosen(own.phasor), owned(rotating))?;
+    Ok(options)
 }
 
 /// How to run a model and what to record. Times are in seconds.
@@ -228,4 +244,10 @@ pub fn unknowns(given: RecordIn<rustscape_unknowns>) -> Outcome<Vec<Wanted>> {
 #[unsafe(no_mangle)]
 pub extern "C" fn rustscape_seconds(text: Text, seconds: Out<f64>) -> rustscape_status {
     call(|| seconds.put(session::seconds(text.get("text")?)?, "seconds"))
+}
+
+/// Reads a frequency such as `50 Hz` or `0.4 kHz` in hertz.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_hertz(text: Text, hertz: Out<f64>) -> rustscape_status {
+    call(|| hertz.put(session::hertz(text.get("text")?)?, "hertz"))
 }

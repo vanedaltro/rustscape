@@ -176,3 +176,9 @@ Open `boiler.scape` as a project. Build its only component with the override
 26. **`simulator-value`** Open `probe.scape`, add `leak.va` as Verilog-A, and set the
     value `gmin` of the simulator to 0.001. Start a run with the default options and
     write the value `source.i`.
+27. **`phasor`** Open `feeder.scape` and compile it with `phasor` = `50 Hz`, given as
+    a text if the language allows it, and `rotating` = `theta`. Make a run with
+    `stop` 0.5, recording everything. Write the columns `time`, `i.re`, `T` and `P`.
+    Write the amplitude of `i` in `mA` as the column `amplitude`, its phase as the
+    column `phase`, and its waveform in `mA` at 0, 0.001, 0.25 and 0.5 s as the column
+    `waveform`. Write `phasor_frequency` as the value `frequency`.

@@ -13,8 +13,8 @@ use rustscape::analysis::{Design, Distribution, FitOptions, Measurement, Unknown
 use rustscape::session::{
     Analysis, CompileOptions, CompiledModel, Computed, DigitalOptions, Edge, End, Error,
     HostFunction, InputFunction, Link, Matrix, MixedOptions, ModelMessage, Netlist, NetlistOptions,
-    Options, Outcome, Project, SampleOutcome, Simulation, SweepOptions, Written, dialect, level,
-    sample_failed,
+    Options, Outcome, Project, SampleOutcome, Simulation, SweepOptions, Written, dialect, hertz,
+    level, sample_failed,
 };
 use rustscape::solver::{Progress, Trim};
 
@@ -511,6 +511,27 @@ fn parts(record: &mut Record, directory: &Path) -> Outcome<()> {
     Ok(())
 }
 
+/// Section `phasor`.
+fn feeder(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let mut options = CompileOptions::default();
+    options.set_phasor(Some(hertz("50 Hz")?), vec!["theta".into()])?;
+    let model = Project::open(directory.join("feeder.scape"))?.model(None, &[])?;
+    let mut run = model.compile(&options)?.simulate(&Options::until(0.5))?;
+    run.run()?;
+    let results = run.results();
+    record.section("phasor");
+    record.column("time", results.times()?);
+    for name in ["i.re", "T", "P"] {
+        record.column(name, results.column(name)?);
+    }
+    record.column("amplitude", &results.amplitude("i", Some("mA"))?);
+    record.column("phase", &results.phase("i")?);
+    let times = [0.0, 0.001, 0.25, 0.5];
+    record.column("waveform", &results.waveform("i", &times, Some("mA"))?);
+    record.value("frequency", results.phasor_frequency().unwrap_or(0.0));
+    Ok(())
+}
+
 /// Computes everything and returns the text of the file.
 ///
 /// # Errors
@@ -537,6 +558,7 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     relay(&mut record, directory)?;
     filter(&mut record, directory)?;
     parts(&mut record, directory)?;
+    feeder(&mut record, directory)?;
     record.line("end");
     Ok(record.0)
 }

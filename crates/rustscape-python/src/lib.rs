@@ -52,7 +52,7 @@ mod _native {
     #[pymodule_export]
     use crate::netlist::{Netlist, NetlistTable};
     #[pymodule_export]
-    use crate::project::{Model, Project, seconds};
+    use crate::project::{Model, Project, hertz, seconds};
     #[pymodule_export]
     use crate::results::{Numbers, Results};
     #[pymodule_export]

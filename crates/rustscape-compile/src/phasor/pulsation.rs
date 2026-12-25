@@ -7,23 +7,28 @@
 //! the pulsation of each variable is written as an expression of the amplitudes
 //! where that is possible: the equations are solved for it, one after the other
 //! or a few linear ones together. What is integrated is estimated from its rate.
+//! `decay` then treats the part of a pulsation that is none, because it comes
+//! from an offset.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_ir::{BinaryOp, ExprId, Op, Operator, UnaryOp, VariableId};
 
+use super::decay;
 use super::source::{From, Source, Use};
 use super::support::Supports;
 use super::value::{Hidden, Pair, Rewriter};
 
 /// An element of a variable, or of its rate if marked.
-type Item = (VariableId, u32, bool);
+pub(super) type Item = (VariableId, u32, bool);
 
 /// The most equations that are solved together.
 const MOST_TOGETHER: usize = 40;
 
 /// A row as a sum.
 struct Sum {
+    /// Its position among the rows of the source.
+    row: usize,
     terms: Vec<Term>,
     pulsates: bool,
 }
@@ -41,12 +46,19 @@ struct Search<'a, 'b> {
     /// The sums that contain each item.
     users: BTreeMap<Item, Vec<usize>>,
     known: HashMap<Item, Hidden>,
+    /// The sums that each item was found from.
+    reasons: HashMap<Item, Vec<usize>>,
 }
 
-/// Fills in [`Rewriter::hidden`].
-pub(super) fn find<'a>(source: &'a Source, supports: &Supports, rewriter: &mut Rewriter<'a>) {
-    if !supports.pulsating.contains(&true) {
-        return;
+/// Fills in [`Rewriter::hidden`]. Returns the rows of the source from which
+/// each item follows, except for what is integrated.
+pub(super) fn find<'a>(
+    source: &'a Source,
+    supports: &Supports,
+    rewriter: &mut Rewriter<'a>,
+) -> HashMap<Item, Vec<usize>> {
+    if !decay::loses(source, supports) {
+        return HashMap::new();
     }
     let sums = sums(source, supports);
     let mut users: BTreeMap<Item, Vec<usize>> = BTreeMap::new();
@@ -59,12 +71,14 @@ pub(super) fn find<'a>(source: &'a Source, supports: &Supports, rewriter: &mut R
     // What is integrated has a rate somewhere.
     let states: Vec<(VariableId, u32)> =
         users.keys().filter(|own| own.2).map(|own| (own.0, own.1)).collect();
-    let mut search = Search { source, rewriter, sums, users, known: HashMap::new() };
+    let (known, reasons) = (HashMap::new(), HashMap::new());
+    let mut search = Search { source, rewriter, sums, users, known, reasons };
     // The pulsation of a rate says how much the integral pulsates, so the first
     // round supposes that integrals are smooth.
     let mut integrals: BTreeMap<(VariableId, u32), Hidden> = BTreeMap::new();
     for _ in 0..2 {
         search.known.clear();
+        search.reasons.clear();
         search.rewriter.hidden.clear();
         search.rewriter.forget();
         search.one_by_one();
@@ -85,20 +99,22 @@ pub(super) fn find<'a>(source: &'a Source, supports: &Supports, rewriter: &mut R
         }
     }
     search.rewriter.forget();
+    let rows = |list: Vec<usize>| list.into_iter().map(|index| search.sums[index].row).collect();
+    search.reasons.into_iter().map(|(item, list)| (item, rows(list))).collect()
 }
 
 /// Reads all rows as sums.
 fn sums(source: &Source, supports: &Supports) -> Vec<Sum> {
     let mut sums = Vec::new();
-    for ((row, pulsates), parts) in source.rows.iter().zip(&supports.pulsating).zip(&supports.rows)
-    {
+    let rows = source.rows.iter().zip(&supports.pulsating).zip(&supports.rows);
+    for (index, ((row, pulsates), parts)) in rows.enumerate() {
         // Amplitudes say nothing about a mean value.
         if !parts.steady {
             continue;
         }
         // An integral over a window smooths a pulsation.
-        if let From::Operator(index) = row.from
-            && matches!(source.model.operators[index].operator, Operator::MovingIntegral { .. })
+        if let From::Operator(own) = row.from
+            && matches!(source.model.operators[own].operator, Operator::MovingIntegral { .. })
         {
             continue;
         }
@@ -114,13 +130,13 @@ fn sums(source: &Source, supports: &Supports) -> Vec<Sum> {
                 terms.push(Term { factor: f64::NAN, expression: *id, items });
             }
         }
-        sums.push(Sum { terms, pulsates: *pulsates });
+        sums.push(Sum { row: index, terms, pulsates: *pulsates });
     }
     sums
 }
 
 /// The terms of a sum with factors that are numbers.
-fn split(source: &Source, root: ExprId) -> Vec<(f64, ExprId)> {
+pub(super) fn split(source: &Source, root: ExprId) -> Vec<(f64, ExprId)> {
     let graph = &source.graph;
     let mut factors: BTreeMap<ExprId, f64> = BTreeMap::new();
     let mut pending = vec![(1.0, root)];
@@ -191,6 +207,7 @@ impl Search<'_, '_> {
             let Some(item) = open.first().copied().filter(|_| open.len() == 1) else { continue };
             let Some(hidden) = self.solve(index, item) else { continue };
             self.learn(item, hidden);
+            self.reasons.insert(item, vec![index]);
             waiting.extend(self.users[&item].iter().copied());
             // The rate of what is determined follows, if anything uses it.
             let rate = (item.0, item.1, true);
@@ -200,6 +217,7 @@ impl Search<'_, '_> {
                     own => own,
                 };
                 self.learn(rate, hidden);
+                self.reasons.insert(rate, vec![index]);
                 waiting.extend(self.users[&rate].iter().copied());
             }
         }
@@ -348,6 +366,7 @@ impl Search<'_, '_> {
             };
             for (item, hidden) in items.into_iter().zip(made) {
                 self.learn(item, hidden);
+                self.reasons.insert(item, rows.clone());
             }
         }
     }

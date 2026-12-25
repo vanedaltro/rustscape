@@ -1,18 +1,18 @@
 //! Puts the rewritten model together.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use rustscape_ir::{
     Action, Analog, Assertion, BinaryOp, ChartMode, ChartTransition, Diagnostic, Equation, Event,
     ExprId, Initial, ModeChart, Model, Op, OperatorInstance, Origin, Priority, Query,
-    ReferenceFlow, StepBound, UnaryOp, Variable, VariableId,
+    ReferenceFlow, Shape, StepBound, Variable, VariableId,
 };
 
-use super::source::{From, Source};
+use super::source::{From, Row, Source};
 use super::support::Supports;
 use super::turning::Turning;
-use super::value::{Image, Problem, Rewriter, Ripple};
-use super::{Parts, PhasorKind, PhasorPart, Phasors, Place, pulsation, switching};
+use super::value::{Image, Pair, Problem, Rewriter, Ripple};
+use super::{Parts, PhasorKind, PhasorPart, Phasors, Place, decay, pulsation, switching};
 
 /// From which share of a mean value on its pulsation is worth a warning.
 const LARGE_RIPPLE: f64 = 0.1;
@@ -22,7 +22,7 @@ const LARGE_RIPPLE: f64 = 0.1;
 const CANCELLED: f64 = 1e-3;
 
 /// A pulsation in SI units that is only what rounding leaves of zero.
-const NOTHING: f64 = 1e-11;
+pub(super) const NOTHING: f64 = 1e-11;
 
 pub(super) struct Builder<'a> {
     pub source: &'a Source,
@@ -33,7 +33,14 @@ pub(super) struct Builder<'a> {
     parts: Vec<Option<PhasorPart>>,
     pub equations: Vec<Equation>,
     pub operators: Vec<OperatorInstance>,
-    assertions: Vec<Assertion>,
+    pub assertions: Vec<Assertion>,
+    /// Equations for the start of variables that were added.
+    pub starts: Vec<Equation>,
+    /// What is left of pulsations and waves, by harmonic, if slow ones are taken
+    /// away; see `decay`.
+    pub rests: HashMap<(u32, Pair), Pair>,
+    /// Rows of the source that keep the plain mean of products.
+    pub plain: HashSet<usize>,
     warnings: Vec<Diagnostic>,
     errors: Vec<Diagnostic>,
     /// Problems that were reported, by component.
@@ -58,16 +65,21 @@ pub(super) fn build(
         equations: Vec::new(),
         operators: Vec::new(),
         assertions: Vec::new(),
+        starts: Vec::new(),
+        rests: HashMap::new(),
+        plain: HashSet::new(),
         warnings: Vec::new(),
         errors: Vec::new(),
         reported: BTreeSet::new(),
         unsure: BTreeSet::new(),
     };
     builder.divide_variables(supports);
-    pulsation::find(source, supports, &mut builder.rewriter);
+    let reasons = pulsation::find(source, supports, &mut builder.rewriter);
+    builder.plain = decay::plain_rows(source, supports, &mut builder.rewriter, &reasons);
     builder.initial_values();
     let charts = builder.rows(supports);
-    let initial_equations = builder.initial_equations();
+    let mut initial_equations = builder.initial_equations();
+    initial_equations.append(&mut builder.starts);
     let events = builder.events();
     builder.checks();
     let queries = builder.queries();
@@ -184,24 +196,13 @@ impl Builder<'_> {
         let share = self.rewriter.graph.constant(CANCELLED * CANCELLED);
         let rounding = self.rewriter.binary(BinaryOp::Multiply, share, ripple.squares);
         let most = self.rewriter.binary(BinaryOp::Add, most, rounding);
-        let nothing = self.rewriter.graph.constant(NOTHING * NOTHING);
-        let most = self.rewriter.binary(BinaryOp::Add, most, nothing);
-        let holds = self.rewriter.binary(BinaryOp::LessEqual, size, most);
-        let condition = self.rewriter.graph.unary(UnaryOp::Quiet, holds);
-        if self.assertions.iter().any(|own| own.condition == condition) {
-            return;
-        }
-        self.assertions.push(Assertion {
-            owner: place.owner.clone(),
-            condition,
-            message: "a function or a product uses the mean of something that pulsates with \
-                      twice the frequency, as the power of unbalanced phases does, so its \
-                      result is approximate"
-                .to_owned(),
-            action: Action::Warn,
-            only_at_start: false,
-            origin: place.origin.clone(),
-        });
+        self.warn_above(
+            size,
+            most,
+            place,
+            "a function or a product uses the mean of something that pulsates with twice the \
+             frequency, as the power of unbalanced phases does, so its result is approximate",
+        );
     }
 
     /// Wants a value at the start. What alternates and has a mean begins with
@@ -237,7 +238,7 @@ impl Builder<'_> {
         let model = &self.source.model;
         let mut charts: Vec<ModeChart> = model.charts.iter().map(|own| self.chart(own)).collect();
         let mut balance = None;
-        for (row, parts) in self.source.rows.iter().zip(&supports.rows) {
+        for (number, (row, parts)) in self.source.rows.iter().zip(&supports.rows).enumerate() {
             match row.from {
                 From::Equation(index) => {
                     let own = &model.equations[index];
@@ -249,19 +250,29 @@ impl Builder<'_> {
                         }
                         continue;
                     }
-                    let list = self.balanced(row.residuals[0], *parts, &row.place);
+                    let list = self.whole_mean(row.residuals[0], *parts, (&row.place, number));
+                    let list = self.equations_of(list, &row.place);
                     self.equations.extend(list);
                 }
                 From::Chart(index) => {
+                    let active = charts[index].active;
+                    let more = self.lost_in_modes(row, *parts, active, number);
                     for (mode, residual) in row.residuals.iter().enumerate() {
-                        let list = self.balanced(*residual, *parts, &row.place);
+                        let value = self.rewriter.value(*residual);
+                        let mut list = self.rewriter.balance(&value, *parts);
+                        if let Some(more) = more {
+                            list[0] = self.rewriter.binary(BinaryOp::Add, list[0], more);
+                        }
+                        let list = self.equations_of(list, &row.place);
                         charts[index].modes[mode].equations.extend(list);
                     }
                 }
                 From::Operator(index) => {
                     let instance = &model.operators[index];
                     let rate = self.image(instance.output).rate;
-                    if let Err(what) = self.operator(instance, Parts { rate, ..*parts }) {
+                    if let Err(what) =
+                        self.operator(instance, Parts { rate, ..*parts }, (&row.place, number))
+                    {
                         let name = row.place.name(model);
                         let text = format!("`{name}` has {what}, for which there is no amplitude");
                         self.errors.push(
@@ -276,9 +287,34 @@ impl Builder<'_> {
         charts
     }
 
-    fn balanced(&mut self, residual: ExprId, parts: Parts, place: &Place) -> Vec<Equation> {
-        let value = self.rewriter.value(residual);
-        let list = self.rewriter.balance(&value, parts);
+    /// What the equation of the active mode loses with the pulsation.
+    fn lost_in_modes(
+        &mut self,
+        row: &Row,
+        parts: Parts,
+        active: VariableId,
+        number: usize,
+    ) -> Option<ExprId> {
+        let zero = self.rewriter.zero();
+        let active = self.rewriter.graph.variable(active, Shape::SCALAR);
+        let (mut pair, mut squares) = ((zero, zero), zero);
+        for (mode, residual) in (0_u32..).zip(&row.residuals) {
+            let value = self.rewriter.value(*residual);
+            let own = value.waves.get(&2).copied().unwrap_or((zero, zero));
+            let mode = self.rewriter.graph.constant(f64::from(mode));
+            let here = self.rewriter.graph.binary(BinaryOp::Equal, active, mode);
+            pair.0 = self.rewriter.select(here, own.0, pair.0);
+            pair.1 = self.rewriter.select(here, own.1, pair.1);
+            squares = self.rewriter.select(here, value.squares.unwrap_or(zero), squares);
+        }
+        if !parts.steady || pair == (zero, zero) {
+            return None;
+        }
+        let term = decay::Term { factor: 1.0, harmonic: 2, pair };
+        self.lost(&[term], Some(squares), &row.place, number)
+    }
+
+    fn equations_of(&mut self, list: Vec<ExprId>, place: &Place) -> Vec<Equation> {
         self.report(place);
         let equation = |residual| Equation {
             owner: place.owner.clone(),
