@@ -650,7 +650,14 @@ impl Index {
         let imported = imported.filter_map(|i| i.alias.as_ref().or(i.path.names.last()));
         let candidates = imported.map(|name| name.text.as_str()).chain(self.children(""));
         if let Some(near) = closest(text, candidates) {
-            return error.help(format!("did you mean `{near}`?"));
+            return error.help(if self.is_unusable(near) {
+                format!(
+                    "the part `{near}` cannot be used by this name, which has another meaning; \
+                     give it another one in its own file"
+                )
+            } else {
+                format!("did you mean `{near}`?")
+            });
         }
         // It may be something that the library should supply.
         let library = source.ast.imports.iter().filter(|import| import.wildcard).find(|import| {
@@ -709,6 +716,9 @@ impl Index {
     pub fn check_file(&self, file: usize) -> Vec<Diagnostic> {
         let source = &self.files[file];
         let mut found = source.parse.diagnostics();
+        if !source.parse.is_valid() {
+            found.extend(self.reserved_parts(source));
+        }
         if let Some(definition) = &source.ast.definition {
             let name = definition.name();
             let expected = source.short_name();
@@ -725,6 +735,53 @@ impl Index {
             found.extend(self.check_import(source, import));
         }
         found
+    }
+
+    /// Uses of parts of other languages whose names are words of this one, such
+    /// as a robot with the name `end`. The mistakes in the syntax to which they
+    /// lead do not show the reason.
+    fn reserved_parts(&self, source: &SourceFile) -> Vec<Diagnostic> {
+        let text = source.parse.tree().source();
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let mut found = Vec::new();
+        for (line, start) in text.split_inclusive('\n').scan(0, |next, line| {
+            let start = *next;
+            *next += line.len();
+            Some((line, start))
+        }) {
+            let code = line.split('%').next().unwrap_or_default();
+            let Some((left, right)) = code.split_once('=') else { continue };
+            // Only a declaration has nothing but a name on its left.
+            let left = left.trim();
+            let name = right.trim_start();
+            let place = start + code.len() - name.len();
+            let name = &name[..name.find(|c| !word(c)).unwrap_or(name.len())];
+            if left.is_empty() || !left.chars().all(word) || !self.is_unusable(name) {
+                continue;
+            }
+            let span = Span::new(place, place + name.len());
+            let message = format!("the part `{name}` cannot be used by this name");
+            let label = "has another meaning in this language";
+            let mut error = source.error("reserved-name", span, message, label);
+            for own in self.names.get(name).into_iter().flatten() {
+                if let Some(outer) = &self.files[*own].outer {
+                    error = error.at(&outer.interface.origin, "is declared here");
+                }
+            }
+            found.push(error.help("give the part another name in its own file"));
+        }
+        found
+    }
+
+    /// Whether only parts of other languages have a name, which cannot be
+    /// written in this one.
+    fn is_unusable(&self, name: &str) -> bool {
+        let files = self.names.get(name).map_or(&[][..], Vec::as_slice);
+        let outside = |file: &usize| {
+            let file = &self.files[*file];
+            file.outer.is_some() && file.ast.definition.is_none()
+        };
+        !files.is_empty() && files.iter().all(outside)
     }
 
     fn check_import(&self, source: &SourceFile, import: &ast::Import) -> Option<Diagnostic> {

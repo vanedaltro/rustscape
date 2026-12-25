@@ -162,6 +162,7 @@ mod parts;
 mod project;
 mod quantity;
 mod results;
+mod signals;
 mod simulation;
 
 pub use analysis::{
@@ -173,12 +174,12 @@ pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;
 pub use digital_run::{DigitalOptions, DigitalSignal, DigitalSimulation, DigitalSnapshot, Trace};
 pub use error::{Error, Outcome, level, readable, sample_failed, severity};
-pub use export::{ExportOptions, export_kinds};
+pub use export::{ExportOptions, export_kinds, unit_kind};
 pub use functions::{HostFunction, InputFunction};
 pub use mixed::{
     Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
 };
-pub use netlist::{Column, Computed, Netlist, Table};
+pub use netlist::{Column, Computed, Netlist, Table, dialect};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
 pub use project::{Model, Project};
@@ -195,3 +196,4 @@ pub use crate::fmi::{Export, Kinds};
 pub use crate::osdi::Library as CompiledModels;
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
 pub use crate::solver::{ModelMessage, RunProfile, StartCause, StartProblem, interruptible};
+pub use crate::spice::{Analysis as NetlistAnalysis, Dialect, Options as NetlistOptions};

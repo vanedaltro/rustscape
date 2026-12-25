@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use super::project::Model;
-use super::{CompileOptions, Options, Outcome};
+use super::{CompileOptions, Options, Outcome, UnitKind};
 use crate::Diagnostic;
 use crate::fmi::{Export, Kinds, export, installed_runtime};
 use crate::solver::Start;
@@ -46,6 +46,24 @@ pub fn export_kinds(name: &str) -> Outcome<Kinds> {
         "both" => Ok(Kinds::Both),
         _ => {
             let text = format!("a unit is `auto`, `cs`, `me` or `both`, not `{name}`");
+            Err(Diagnostic::error("invalid-setting", text).into())
+        }
+    }
+}
+
+/// Finds how to use a unit by its name on the command line: `me`, `cs` or `auto`,
+/// which leaves the choice to the unit.
+///
+/// # Errors
+///
+/// Fails for another name.
+pub fn unit_kind(name: &str) -> Outcome<Option<UnitKind>> {
+    match name {
+        "auto" => Ok(None),
+        "me" => Ok(Some(UnitKind::ModelExchange)),
+        "cs" => Ok(Some(UnitKind::CoSimulation)),
+        _ => {
+            let text = format!("a unit can be used as `auto`, `me` or `cs`, not as `{name}`");
             Err(Diagnostic::error("invalid-setting", text).into())
         }
     }

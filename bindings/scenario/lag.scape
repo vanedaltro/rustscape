@@ -1,0 +1,13 @@
+component lag
+% Voltage that follows an input within 1 ms
+
+  inputs
+    u = {0, 'V'};
+  end
+  variables
+    v = {value = {0, 'V'}, priority = priority.high};
+  end
+  equations
+    der(v) == (u - v)/{1, 'ms'};
+  end
+end

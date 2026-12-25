@@ -11,11 +11,14 @@ struct Scenario {
     numbers: BTreeMap<String, Vec<f64>>,
     /// The last one of each name.
     texts: BTreeMap<String, String>,
+    /// All of them.
+    lists: BTreeMap<String, Vec<String>>,
 }
 
 fn read(text: &str) -> Scenario {
     let number = |digits: &str| f64::from_bits(u64::from_str_radix(digits, 16).unwrap());
     let (mut numbers, mut texts) = (BTreeMap::new(), BTreeMap::new());
+    let mut lists: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut section = "";
     let mut lines = text.lines();
     assert_eq!(lines.next(), Some("rustscape-scenario 1"));
@@ -29,17 +32,16 @@ fn read(text: &str) -> Scenario {
             ["value", name, digits] => {
                 numbers.insert(format!("{section}={name}"), vec![number(digits)]);
             }
-            ["text", name, text] => {
-                texts.insert(format!("{section}={name}"), text.to_owned());
-            }
             ["text", name, ref words @ ..] => {
-                texts.insert(format!("{section}={name}"), words.join(" "));
+                let name = format!("{section}={name}");
+                lists.entry(name.clone()).or_default().push(words.join(" "));
+                texts.insert(name, words.join(" "));
             }
             ["end"] => assert_eq!(lines.next(), None),
             _ => panic!("{line}"),
         }
     }
-    Scenario { numbers, texts }
+    Scenario { numbers, texts, lists }
 }
 
 impl Scenario {
@@ -113,6 +115,10 @@ fn the_numbers_are_right_and_repeat() {
     sail(&found);
     bench(&found);
     counter(&found);
+    charge(&found);
+    relay(&found);
+    filter(&found);
+    outside(&found);
     assert_eq!(found.texts["function-error=code"], "host-function-failed");
     assert_eq!(found.texts["function-error=original"], "42");
     found.near("function-error=time", &[30.0], 0.0);
@@ -273,4 +279,91 @@ fn counter(found: &Scenario) {
     let texts = texts.map(|own| &*found.texts[&format!("digital={own}")]);
     // `level` has fallen from -3 to -15.
     assert_eq!(texts, ["reached", "output full at 6", "1100", "01xz", "11110001"]);
+}
+
+/// Edges with a pin, a time in ms and a level.
+#[track_caller]
+fn edges(found: &Scenario, name: &str, expected: &[(&str, f64, &str)]) {
+    let list = &found.lists[name];
+    assert_eq!(list.len(), expected.len(), "{list:?}");
+    for (own, (pin, time, level)) in list.iter().zip(expected) {
+        let own: Vec<&str> = own.split(' ').collect();
+        let found: f64 = own[1].parse().unwrap();
+        assert!((found - 1e9 * time).abs() < 1e4, "{own:?} is not at {time} ms");
+        assert_eq!((own[0], own[2]), (*pin, *level));
+    }
+}
+
+/// 5 V charge 1 uF through 2 kOhm from 1 ms to 2.5 ms, or for ever.
+fn charge(found: &Scenario) {
+    let half = 2.0 * 2.0_f64.ln();
+    let top = 5.0 * (1.0 - (-0.75_f64).exp());
+    let fall = 2.5 + 2.0 * (top / 2.5).ln();
+    let rise = ("1", 1.0 + half, "1");
+    edges(found, "mixed=edge", &[rise, rise, ("1", fall, "0")]);
+    found.near("mixed=out.V", &[5.0 * (1.0 - (-2.5_f64).exp())], 1e-5);
+    // `go` begins as `x`, becomes 0 at the start and then 1.
+    let voltage = |t: &f64| match 1e3 * t {
+        t if t <= 1.0 => 0.0,
+        t if t <= 2.5 => 5.0 * (1.0 - (-(t - 1.0) / 2.0).exp()),
+        t => top * (-(t - 2.5) / 2.0).exp(),
+    };
+    let expected: Vec<f64> = found.numbers["mixed/time"].iter().map(voltage).collect();
+    found.near("mixed/out.V", &expected, 1e-5);
+    found.near("mixed/go.time", &[0.0, 1e-3, 2.5e-3], 1e-15);
+    found.near("mixed=time", &[8e-3], 0.0);
+    found.near("mixed=changes", &[1.0], 0.0);
+    assert_eq!(found.lists["mixed=message"], ["output goes to 1", "output goes to 0"]);
+    let texts = ["ended", "pins", "go", "level"];
+    let texts = texts.map(|own| &*found.texts[&format!("mixed={own}")]);
+    assert_eq!(texts, ["reached", "go half", "0 1 0", "0"]);
+    let converter = &found.lists["mixed=converter"][..];
+    assert!(converter.len() == 1 && converter[0].ends_with(" charge.drive"), "{converter:?}");
+}
+
+/// The voltage follows 0 or 1 within 1 ms, and the relay switches 10 us after
+/// it has passed 0.6 and 0.4.
+fn relay(found: &Scenario) {
+    let late = (-0.01_f64).exp();
+    let first = 2.5_f64.ln() + 0.01;
+    let high = 1.0 - 0.4 * late;
+    let second = first + (high / 0.4).ln() + 0.01;
+    let third = second + ((1.0 - 0.4 * late) / 0.4).ln() + 0.01;
+    edges(found, "coupled=edge", &[("0", first, "0"), ("0", second, "1"), ("0", third, "0")]);
+    let end = high * (third - 2.0).exp();
+    found.near("coupled=v", &[end], 1e-6);
+    // Off from outside too, so it goes on.
+    found.near("coupled=v.later", &[end * (-0.1_f64).exp()], 1e-6);
+    found.near("coupled=switched", &[3.0], 0.0);
+    assert_eq!(found.texts["coupled=on"], "0");
+}
+
+/// 4.7 kOhm and 2 uF.
+fn filter(found: &Scenario) {
+    use std::f64::consts::TAU;
+    assert_eq!(found.lists["netlist=analysis"], ["op", "dc", "ac", "tran"]);
+    found.near("netlist/op.out.v", &[2.0], 1e-9);
+    found.near("netlist/dc.v1", &[0.0, 1.0, 2.0], 0.0);
+    found.near("netlist/dc.out.v", &[0.0, 1.0, 2.0], 1e-9);
+    let time = 9.4e-3;
+    let frequencies = [10.0, 100.0, 1000.0];
+    found.near("netlist/ac.frequency", &frequencies, 1e-9);
+    let ratio = frequencies.map(|f: f64| TAU * f * time);
+    found.near("netlist/ac.out.v.re", &ratio.map(|a| 1.0 / (1.0 + a * a)), 1e-9);
+    found.near("netlist/ac.out.v.im", &ratio.map(|a| -a / (1.0 + a * a)), 1e-9);
+    let a = TAU * 50.0 * time;
+    let voltage = |t: &f64| {
+        let (sine, cosine) = (TAU * 50.0 * t).sin_cos();
+        2.0 + (sine - a * cosine + a * (-t / time).exp()) / (1.0 + a * a)
+    };
+    let expected: Vec<f64> = found.numbers["netlist/tran.time"].iter().map(voltage).collect();
+    found.near("netlist/tran.out.v", &expected, 1e-4);
+}
+
+/// 1 N*m turns 0.2 + 1.2 * 0.5^2 kg*m^2, and 1 mS takes 2 mA from 2 V.
+fn outside(found: &Scenario) {
+    let expected: Vec<f64> =
+        found.numbers["robot/time"].iter().map(|time| 0.25 + time * time).collect();
+    found.near("robot/robot.hinge.q", &expected, 1e-5);
+    found.near("simulator-value=source.i", &[-2e-3], 1e-12);
 }

@@ -446,6 +446,13 @@ impl Opaque for rustscape_digital_signals {
     const NAME: &'static str = "list of signals";
 }
 
+/// Signals with their texts.
+pub fn listed(list: Vec<DigitalSignal>) -> Vec<Signal> {
+    let convert =
+        |own: DigitalSignal| Signal { name: c_text(&own.name), kind: c_text(own.kind), own };
+    list.into_iter().map(convert).collect()
+}
+
 /// Gives every net, variable and named event, sorted by module.
 #[unsafe(no_mangle)]
 pub extern "C" fn rustscape_digital_get_signals(
@@ -455,9 +462,7 @@ pub extern "C" fn rustscape_digital_get_signals(
     call(|| {
         signals.clear("signals")?;
         let list = with_run(run, |own| Ok(own.signals()))?;
-        let convert =
-            |own: DigitalSignal| Signal { name: c_text(&own.name), kind: c_text(own.kind), own };
-        signals.put(list.into_iter().map(convert).collect());
+        signals.put(listed(list));
         Ok(())
     })
 }
@@ -550,6 +555,13 @@ pub struct Changes {
     bits: Vec<CString>,
 }
 
+impl Changes {
+    /// Makes the texts.
+    pub fn new(own: Trace) -> Self {
+        Self { bits: own.bits.iter().map(|own| c_text(own)).collect(), own }
+    }
+}
+
 impl Opaque for rustscape_trace {
     type Value = Changes;
     const NAME: &'static str = "trace";
@@ -567,7 +579,7 @@ pub extern "C" fn rustscape_digital_trace(
         trace.clear("trace")?;
         let name = name.get("name")?;
         let own = with_run(run, |own| own.trace(name))?;
-        trace.put(Changes { bits: own.bits.iter().map(|own| c_text(own)).collect(), own });
+        trace.put(Changes::new(own));
         Ok(())
     })
 }

@@ -91,6 +91,21 @@ pub struct Export {
     pub notes: Vec<Diagnostic>,
 }
 
+impl Export {
+    /// Writes the unit to a file, whose name should end in `.fmu`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be written.
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), Diagnostic> {
+        let path = path.as_ref();
+        std::fs::write(path, &self.archive).map_err(|problem| {
+            let text = format!("cannot write `{}`: {problem}", path.display());
+            Diagnostic::error("unwritable", text)
+        })
+    }
+}
+
 /// The runtime library that was installed with the running program: beside it,
 /// or in the directory `lib` beside its directory.
 ///

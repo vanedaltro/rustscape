@@ -231,7 +231,7 @@ fn a_line_delays_what_enters_it() {
     let times: Vec<f64> = (0..12).map(|k| 0.00013 + 0.0002 * f64::from(k)).collect();
     // The delay is 0.05/100 seconds.
     follows(text, "b.V", &times, |t| source(t - 5e-4), 1e-5);
-    follows(text, "a.V", &times, |t| 0.5 * (source(t) + source(t - 1e-3)), 1e-5);
+    follows(text, "a.V", &times, |t| f64::midpoint(source(t), source(t - 1e-3)), 1e-5);
 }
 
 #[test]
@@ -375,12 +375,12 @@ impl Guest for Sensor {
             [&library.domain(domain).across[0].name, &library.domain(domain).through[0].name];
         let [across, through] = names.map(Clone::clone);
         let made = {
-            let mut c = ComponentBuilder::new(library, "sensor");
-            let (p, n) = (c.node("p", domain).unwrap(), c.node("n", domain).unwrap());
-            let i = c.branch("i", &through, p, Some(n)).unwrap();
-            let v = c.across(p, &across).unwrap() - c.across(n, &across).unwrap();
-            c.equation(v, i * Expr::quantity(ohms, "Ohm")).unwrap();
-            (c.finish().unwrap(), vec![vec![p], vec![n], Vec::new()])
+            let mut part = ComponentBuilder::new(library, "sensor");
+            let (p, n) = (part.node("p", domain).unwrap(), part.node("n", domain).unwrap());
+            let amperes = part.branch("i", &through, p, Some(n)).unwrap();
+            let volts = part.across(p, &across).unwrap() - part.across(n, &across).unwrap();
+            part.equation(volts, amperes * Expr::quantity(ohms, "Ohm")).unwrap();
+            (part.finish().unwrap(), vec![vec![p], vec![n], Vec::new()])
         };
         let component = library.add(made.0);
         let interface = self.interfaces()?.remove(0);

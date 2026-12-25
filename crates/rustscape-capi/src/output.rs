@@ -5,7 +5,7 @@
 
 use std::ffi::CString;
 
-use rustscape::session::ModelMessage;
+use rustscape::session::{self, ModelMessage};
 use rustscape::{Level, Origin};
 
 use crate::foreign::{Give, In, Made, Out, RecordOut, Text, Use};
@@ -77,14 +77,30 @@ pub fn written(list: Vec<ModelMessage>) -> Vec<Written> {
             Origin::Source { file, line, .. } => (Some(c_text(file)), *line),
             Origin::Generated { .. } => (None, 0),
         };
-        let level = match own.level {
-            Level::Output => rustscape_level::Output,
-            Level::Info => rustscape_level::Info,
-            Level::Warning => rustscape_level::Warning,
-            Level::Error => rustscape_level::Error,
-            Level::Fatal => rustscape_level::Fatal,
-        };
+        let level = level(own.level);
         Written { time: own.time, level, line, file, text: c_text(&own.text) }
+    };
+    list.into_iter().map(convert).collect()
+}
+
+fn level(own: Level) -> rustscape_level {
+    match own {
+        Level::Output => rustscape_level::Output,
+        Level::Info => rustscape_level::Info,
+        Level::Warning => rustscape_level::Warning,
+        Level::Error => rustscape_level::Error,
+        Level::Fatal => rustscape_level::Fatal,
+    }
+}
+
+/// Converts what both parts of a program wrote, which has no places.
+pub fn written_by_both(list: Vec<session::Written>) -> Vec<Written> {
+    let convert = |own: session::Written| Written {
+        time: own.time,
+        level: level(own.level),
+        line: 0,
+        file: None,
+        text: c_text(&own.text),
     };
     list.into_iter().map(convert).collect()
 }

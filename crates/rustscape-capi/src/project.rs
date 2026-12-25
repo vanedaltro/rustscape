@@ -2,7 +2,7 @@
 
 use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use rustscape::session::Project;
+use rustscape::session::{Project, dialect};
 
 use crate::foreign::{Give, In, Made, Text, Texts, Use};
 use crate::list::{rustscape_names, texts};
@@ -26,7 +26,7 @@ impl Shared {
         self.0.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn write(&self) -> RwLockWriteGuard<'_, Project> {
+    pub fn write(&self) -> RwLockWriteGuard<'_, Project> {
         self.0.write().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -116,6 +116,46 @@ pub extern "C" fn rustscape_project_add_discipline(
 ) -> rustscape_status {
     call(|| {
         project.get()?.write().add_discipline(name.get("name")?, domain.get("domain")?);
+        Ok(())
+    })
+}
+
+/// Adds a robot from a file in URDF as a component with the name of the robot.
+/// Its first link is fixed to the ground, and each driven joint has a port with
+/// its name.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_project_add_robot(
+    project: Use<rustscape_project>,
+    path: Text,
+) -> rustscape_status {
+    call(|| project.get()?.write().add_robot(path.get("path")?))
+}
+
+/// Answers models in Verilog-A and compiled ones that ask the simulator for a
+/// value with `$simparam`, such as `gmin`. Without an answer, they use the default
+/// that they name themselves, or fail if there is none.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_project_set_simulator_value(
+    project: Use<rustscape_project>,
+    name: Text,
+    value: f64,
+) -> rustscape_status {
+    call(|| {
+        project.get()?.write().set_simulator_value(name.get("name")?, value);
+        Ok(())
+    })
+}
+
+/// Says for which program the netlists among the files were written: `ngspice`,
+/// the default, `ltspice` or `pspice`.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_project_set_dialect(
+    project: Use<rustscape_project>,
+    name: Text,
+) -> rustscape_status {
+    call(|| {
+        let dialect = dialect(name.get("name")?)?;
+        project.get()?.write().set_dialect(dialect);
         Ok(())
     })
 }

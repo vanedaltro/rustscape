@@ -413,6 +413,12 @@ records! {
     crate::list::rustscape_channel { .. si_unit }
     crate::list::rustscape_signature { .. result }
     crate::list::rustscape_matrix { .. values }
+    crate::mixed::rustscape_converter { .. parameter_count }
+    crate::mixed::rustscape_end { .. high }
+    crate::mixed::rustscape_mixed_options { .. rules }
+    crate::netlist::rustscape_netlist_options { .. parameter_count }
+    crate::unit::rustscape_export_options { .. runtime_count }
+    crate::unit::rustscape_unit_options { .. time_limit }
     crate::message::rustscape_message { .. place_count }
     crate::message::rustscape_place { .. text }
     crate::noise::rustscape_noise_source { .. value_count }

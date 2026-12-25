@@ -9,7 +9,7 @@ use super::project::Source;
 use super::{CompileOptions, CompiledModel, Error, Model, Options, Outcome, Results, Simulation};
 use crate::compiler::InputDerivative;
 use crate::solver::{OperatingPoint, Simulator, Start};
-use crate::spice::{self, Analysis, Circuit, Hold};
+use crate::spice::{self, Analysis, Circuit, Dialect, Hold};
 use crate::{Diagnostic, Initial, Library, Priority};
 
 /// A circuit that was read from a SPICE netlist.
@@ -43,6 +43,19 @@ use crate::{Diagnostic, Initial, Library, Priority};
 #[derive(Debug, Clone)]
 pub struct Netlist {
     netlist: Arc<spice::Netlist>,
+}
+
+/// Finds a dialect of netlists by its name: `ngspice`, `ltspice` or `pspice`.
+///
+/// # Errors
+///
+/// Fails for another name.
+pub fn dialect(name: &str) -> Outcome<Dialect> {
+    Dialect::from_name(name).ok_or_else(|| {
+        let text = format!("there is no dialect `{name}`");
+        let error = Diagnostic::error("invalid-setting", text);
+        error.help("there are `ngspice`, `ltspice` and `pspice`").into()
+    })
 }
 
 /// The result of an analysis.
@@ -231,6 +244,19 @@ impl Netlist {
             options.max_step = Some(max_step.unwrap_or_else(|| step.min((stop - start) / 50.0)));
         }
         options
+    }
+
+    /// Fills in the options of an analysis: what still has its default gets what
+    /// the netlist asks for. Bindings, whose programs name single options, use
+    /// this.
+    #[must_use]
+    pub fn completed(&self, analysis: &Analysis, given: Options) -> Options {
+        let (own, usual) = (self.options(analysis), Options::default());
+        let without = if given.without.is_empty() { own.without } else { given.without };
+        // The defaults are compared, not calculated with.
+        let rtol = if given.rtol.to_bits() == usual.rtol.to_bits() { own.rtol } else { given.rtol };
+        let max_step = given.max_step.or(own.max_step);
+        Options { stop: own.stop, rtol, max_step, without, ..given }
     }
 
     /// The circuit as a model, for other uses than the analyses of the netlist.
