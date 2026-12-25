@@ -1,0 +1,9 @@
+mechanism mechanism_names
+  body
+    b = point({1, 'kg'});
+  end
+  joints
+    a = revolute(ground, b, [0 0 1]
+    c(2) = fixed(ground, b);
+  end
+end

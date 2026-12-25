@@ -1,0 +1,11 @@
+[unknown-section] error: `body` is not a section
+  mechanism_names.scape:2:3: `body`
+    |   body
+    |   ^
+  help: use `annotations`, `bodies`, `branches`, `constraints`, `contacts`, `equations`, `events`, `inputs`, `intermediates`, `joints`, `modecharts`, `nodes`, `outputs`, `parameters`, `ports`, `sensors` or `variables`
+[unclosed-bracket] error: this `(` is not closed
+  mechanism_names.scape:6:17: `(`
+    |     a = revolute(ground, b, [0 0 1]
+    |                 ^
+  mechanism_names.scape:7:5: `)` was expected before `c`
+  help: add `)`

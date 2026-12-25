@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 
 use rustscape::multibody::{BodyId, Frame, Joint, MassProperties, Mechanism, Vocabulary};
 use rustscape::session::{CompileOptions, Error, Options, Project, Simulation};
-use rustscape::{Diagnostic, ItemClass, Mechanics};
+use rustscape::{Count, Diagnostic, ItemClass, Mechanics, Wants};
 
 const G: f64 = 9.80665;
 
@@ -609,4 +609,89 @@ fn examples_follow_their_formulas() {
 
     let driven = run("driven_arm", &[], 0.5);
     assert!(get(&driven, "robot.shoulder.q") > 0.0);
+}
+
+/// A value of the right kind for a setting.
+fn plain(wants: &Wants, number: &str) -> String {
+    match wants {
+        Wants::Body => "a".into(),
+        Wants::Bodies => "[a b]".into(),
+        Wants::Joint => "ja".into(),
+        Wants::Joints => "[ja jb]".into(),
+        Wants::Truth => "true".into(),
+        Wants::Shape => format!("sphere({{{number}, 'm'}})"),
+        Wants::Motion(unit) => format!("{{{number}, '{unit}'}} * sin(time * {{1, '1/s'}})"),
+        Wants::Numbers(units, count) => {
+            let row = |count: usize| vec![number; count].join(" ");
+            let values = match count {
+                Count::One => number.to_owned(),
+                Count::Exactly(count) => format!("[{}]", row(*count)),
+                Count::Any => format!("[{}]", row(2)),
+                Count::Rows(count) => format!("[{}; {}]", row(*count), row(*count)),
+            };
+            format!("{{{values}, '{}'}}", units[0])
+        }
+    }
+}
+
+/// Whatever a file says, there is a result or a message.
+#[test]
+fn extreme_settings_give_messages() {
+    let (mut fine, mut refused) = (0, 0);
+    for word in Vocabulary.words() {
+        let section = match word.class {
+            ItemClass::Body => "bodies",
+            ItemClass::Joint => "joints",
+            ItemClass::Constraint => "constraints",
+            ItemClass::Contact => "contacts",
+            ItemClass::Sensor => "sensors",
+            ItemClass::Port | ItemClass::Shape => continue,
+        };
+        for number in ["0", "-1", "inf", "-inf", "nan", "1e308", "1e-308", "1e-9", "1e20"] {
+            // First with what is needed alone, then with one more each time.
+            let extra = word.settings.iter().filter(|setting| !setting.needed);
+            for extra in std::iter::once(None).chain(extra.map(Some)) {
+                let list: Vec<String> = word
+                    .settings
+                    .iter()
+                    .filter(|own| own.needed || extra.is_some_and(|extra| extra.name == own.name))
+                    .map(|own| match own.name.as_str() {
+                        "second" | "child" => format!("{} = b", own.name),
+                        // One odd value at a time.
+                        _ if own.needed && extra.is_some() => {
+                            format!("{} = {}", own.name, plain(&own.wants, "0.5"))
+                        }
+                        _ => format!("{} = {}", own.name, plain(&own.wants, number)),
+                    })
+                    .collect();
+                let text = format!(
+                    "mechanism odd
+                    bodies
+                        a = sphere({{1, 'kg'}}, {{0.1, 'm'}});
+                        b = sphere({{1, 'kg'}}, {{0.1, 'm'}});
+                    end
+                    joints
+                        ja = revolute(ground, a, [0 0 1]);
+                        {}
+                    end
+                    {section}
+                        thing = {}({});
+                    end
+                    end",
+                    if section == "joints" { "" } else { "jb = free(ground, b);" },
+                    word.name,
+                    list.join(", ")
+                );
+                let project = Project::from_text("odd.scape", &text);
+                match project.model(Some("odd"), &[]) {
+                    Ok(_) => fine += 1,
+                    Err(error) => {
+                        assert!(!error.messages().is_empty());
+                        refused += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(fine > 500 && refused > 500, "{fine} and {refused}");
 }

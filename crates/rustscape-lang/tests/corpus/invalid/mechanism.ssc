@@ -1,0 +1,5 @@
+mechanism mechanism
+  bodies
+    a = point({1, 'kg'});
+  end
+end

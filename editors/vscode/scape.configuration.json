@@ -9,7 +9,7 @@
   ],
   "surroundingPairs": [["{", "}"], ["[", "]"], ["(", ")"], ["'", "'"], ["\"", "\""]],
   "indentationRules": {
-    "increaseIndentPattern": "^\\s*(component|domain|function|enumeration|parameters|variables|nodes|inputs|outputs|components|branches|connections|equations|intermediates|events|modecharts|modes|mode|transitions|entry|annotations|definitions|for|if|elseif|else|when|elsewhen|let|in)\\b(?!.*\\bend\\s*;?\\s*(%.*)?$)|^[^%']*=\\s*modechart\\b",
+    "increaseIndentPattern": "^\\s*(component|mechanism|domain|function|enumeration|parameters|variables|nodes|inputs|outputs|components|branches|connections|equations|intermediates|events|modecharts|modes|mode|transitions|entry|annotations|definitions|bodies|joints|constraints|contacts|ports|sensors|for|if|elseif|else|when|elsewhen|let|in)\\b(?!.*\\bend\\s*;?\\s*(%.*)?$)|^[^%']*=\\s*modechart\\b",
     "decreaseIndentPattern": "^\\s*(end|else|elseif|elsewhen|in)\\b"
   },
   "wordPattern": "[A-Za-z_][A-Za-z0-9_]*"
