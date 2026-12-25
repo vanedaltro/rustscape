@@ -5,6 +5,7 @@
 
 mod common;
 mod coupling;
+mod damaged;
 mod disciplines;
 mod page;
 mod pins;

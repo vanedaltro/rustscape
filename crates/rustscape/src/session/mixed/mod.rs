@@ -142,9 +142,10 @@ struct Coupling {
 /// use rustscape::session::{MixedOptions, Options, Project};
 ///
 /// // `on` is a `reg` that becomes one at 1 ms. It drives 900 ohms and 1 uF
-/// // through a converter with 100 ohms.
+/// // through a converter with 100 ohms. The port is an `inout`, so the
+/// // converter works in both directions.
 /// let model = Project::open(&path)?.mixed(None, &[], &MixedOptions::default())?;
-/// assert_eq!(model.converters()[0].module, "logic_to_electrical");
+/// assert_eq!(model.converters()[0].module, "electrical_and_logic");
 /// let mut run = model.simulate(&Options::until(2e-3))?;
 /// run.run()?;
 /// let voltage = run.analog().value("y.V", None)?;
