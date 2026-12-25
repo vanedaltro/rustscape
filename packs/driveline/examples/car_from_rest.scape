@@ -1,0 +1,70 @@
+import foundation.mechanical.rotational.*;
+import driveline.controls.clutch_timing;
+import driveline.clutches.disk_clutch;
+import driveline.gears.simple_gear;
+
+component car_from_rest
+    % A car that accelerates from 0 to 100 km/h
+    % A car of 1400 kg with front-wheel drive and a petrol engine of about 80 kW, at full
+    % throttle all the time. Three clutches choose the gear: the next one closes at the
+    % moment at which the last one opens, so the wheels are always driven. A separate
+    % calculation in the tests of this pack, with the slip of the tyres and the
+    % turning masses, gives 11.56 s for the run to 100 km/h.
+    %
+    % Run: 11.56 s
+    % Expect: body.v = 100 km/hr
+
+    parameters
+        second = {3.6, 's'};  % When to change into the second gear
+        third = {7.8, 's'};   % When to change into the third gear
+        quick = {1, 'ms'};    % Time that a clutch takes to open or close
+    end
+
+    components
+        timing1 = clutch_timing(close = {-1, 's'}, open = second, fall = quick);
+        timing2 = clutch_timing(close = second, open = third, rise = quick, fall = quick);
+        timing3 = clutch_timing(close = third, rise = quick);
+        pedal = foundation.signal.sources.constant(c = 1);
+        motor = driveline.engines.engine;
+        crank = inertia(inertia = {0.15, 'kg*m^2'}, w.value = {300, 'rad/s'});
+        clutch1 = disk_clutch(capacity = {160, 'N*m'});
+        clutch2 = disk_clutch(capacity = {200, 'N*m'});
+        clutch3 = disk_clutch(capacity = {200, 'N*m'});
+        gear1 = simple_gear(ratio = 3.4, efficiency = 0.97);
+        gear2 = simple_gear(ratio = 1.95, efficiency = 0.97);
+        gear3 = simple_gear(ratio = 1.36, efficiency = 0.97);
+        final = driveline.gears.differential(ratio = 4.1, efficiency = 0.97);
+        left = inertia(inertia = {0.9, 'kg*m^2'});
+        right = inertia(inertia = {0.9, 'kg*m^2'});
+        rear = inertia(inertia = {1.8, 'kg*m^2'});
+        tyre_left = driveline.vehicles.tyre;
+        tyre_right = driveline.vehicles.tyre;
+        tyre_rear = driveline.vehicles.tyre;
+        half1 = foundation.signal.arithmetic.gain(K = 0.5);
+        body = driveline.vehicles.vehicle_body(mass = {1400, 'kg'}, drag_area = {0.65, 'm^2'});
+        frame = reference;
+    end
+
+    connections
+        connect(timing1.y, clutch1.u);
+        connect(timing2.y, clutch2.u);
+        connect(timing3.y, clutch3.u);
+        connect(pedal.y, motor.throttle);
+        connect(motor.C, frame.W);
+        connect(motor.R, crank.I);
+        connect(crank.J, clutch1.R, clutch2.R, clutch3.R);
+        connect(clutch1.C, gear1.S);
+        connect(clutch2.C, gear2.S);
+        connect(clutch3.C, gear3.S);
+        connect(gear1.O, gear2.O, gear3.O, final.D);
+        connect(final.A, left.I);
+        connect(final.B, right.I);
+        connect(left.J, tyre_left.A);
+        connect(right.J, tyre_right.A);
+        connect(rear.J, tyre_rear.A);
+        connect(tyre_left.P, tyre_right.P, tyre_rear.P, body.H);
+        connect(body.load_front, half1.u);
+        connect(half1.y, tyre_left.load, tyre_right.load);
+        connect(body.load_rear, tyre_rear.load);
+    end
+end

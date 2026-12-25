@@ -1,0 +1,22 @@
+import foundation.electrical.elements.reference;
+
+component half_discharged
+    % A cell after half an hour with 5 A
+    % The cell of 5 A*hr has given 2.5 A*hr. Its voltage is that without current, 3.71 V, less
+    % 110 mV at the resistance, 55 mV at the fast pair and 53 mV at the slow one.
+    %
+    % Run: 1800 s
+    % Expect: cell.level = 0.50000
+    % Expect: cell.v = 3.49 V
+
+    components
+        cell = battery.cells.cell;
+        load = foundation.electrical.sources.dc_current(i0 = {5, 'A'});
+        ground = reference;
+    end
+
+    connections
+        connect(cell.p, load.p);
+        connect(cell.n, load.n, ground.V);
+    end
+end

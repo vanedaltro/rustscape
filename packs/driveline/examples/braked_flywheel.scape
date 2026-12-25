@@ -1,0 +1,27 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component braked_flywheel
+    % A disk brake that stops a flywheel
+    % 10 bar brake the flywheel of 1 kg*m^2 with 192 N*m. It stops after 1.04 s, and its
+    % 20 kJ warm up the disk by 10.9 K.
+    %
+    % Run: 2 s
+    % Expect: wheel.w = 0.00 rad/s
+    % Expect: disk.T = 30.87 degC
+
+    components
+        pressure = foundation.signal.sources.constant(c = {10, 'bar'});
+        wheel = inertia(inertia = {1, 'kg*m^2'}, w.value = {200, 'rad/s'});
+        brake = driveline.brakes.disk_brake(piston_area = {20, 'cm^2'}, radius = {0.12, 'm'}, friction = 0.4, heat_port = true);
+        disk = foundation.thermal.elements.mass(mass = {4, 'kg'}, sp_heat = {460, 'J/(kg*K)'}, T.value = {20, 'degC'});
+        frame = reference;
+    end
+
+    connections
+        connect(pressure.y, brake.p);
+        connect(wheel.J, brake.R);
+        connect(brake.C, frame.W);
+        connect(brake.H, disk.M);
+    end
+end

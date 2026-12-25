@@ -1,0 +1,42 @@
+component band_brake < driveline.friction_pair( ...
+    hold_ahead = pull * radius * (exp(static_friction * wrap) - 1), ...
+    hold_behind = pull * radius * (1 - exp(-static_friction * wrap)), ...
+    slide_ahead = pull * radius * (exp(friction * wrap) - 1), ...
+    slide_behind = pull * radius * (1 - exp(-friction * wrap)))
+    % Band brake
+    % A band around a drum, fixed at one end and pulled at the other. The drum turns
+    % with R, and C is the frame. If the drum turns forward, it pulls the band tight
+    % itself.
+    %
+    % Assumptions: the band is thin and flexible, touches the whole angle wrap,
+    % and has no weight.
+    % Equations: the tension grows along the band by the factor exp(friction * wrap),
+    % which is the rope formula of Euler and Eytelwein. With F at the pulled end, the
+    % torque is F * radius * (exp(friction * wrap) - 1) forward and
+    % F * radius * (1 - exp(-friction * wrap)) backward. At rest static_friction takes the
+    % place of friction. A negative F counts as zero.
+    % Energy: makes heat of torque times speed, and none while it holds.
+    % Limits: the drum needs an inertia.
+
+    parameters
+        radius = {0.1, 'm'};     % Radius of the drum
+        wrap = {270, 'deg'};     % Angle that the band touches
+        friction = 0.12;         % Friction coefficient while slipping
+        static_friction = 0.15;  % Friction coefficient at rest
+    end
+
+    inputs
+        F = {0, 'N'};  % Force at the pulled end, F:left
+    end
+
+    intermediates(ExternalAccess = observe)
+        pull = max(F, {0, 'N'});  % The force that acts on the band
+    end
+
+    equations
+        assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
+        assert(wrap > {0, 'deg'}, 'wrap must be greater than 0 deg');
+        assert(friction > 0, 'friction must be greater than 0');
+        assert(static_friction >= friction, 'static_friction must be friction or greater');
+    end
+end

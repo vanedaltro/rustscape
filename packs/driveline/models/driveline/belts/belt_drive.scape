@@ -1,0 +1,67 @@
+component belt_drive < driveline.heated
+    % Belt drive
+    % A flat belt or a V-belt between two pulleys, which slips if the load is too
+    % large.
+    %
+    % Assumptions: the belt keeps its length and the sum of its tensions, and bends
+    % without resistance. Both pulleys turn the same way.
+    % Equations: the smaller pulley touches the belt over the angle
+    % wrap = pi - 2 asin(|radius_A - radius_B|/distance). By the rope formula of Euler and
+    % Eytelwein the belt can pass on 2 * T * tanh(friction * wrap/(2 sin(half_angle))), where T is
+    % pretension less belt_mass * speed^2 for the centrifugal force. The force F
+    % on the belt is this limit times tanh(slip/creep), with slip as the difference
+    % between the speeds of the two rims. Torques are positive if they act on the pulleys.
+    % Energy: makes heat of F * slip.
+    % Limits: the tension in the shafts is not computed.
+
+    nodes
+        A = foundation.mechanical.rotational.rotational;  % A:left
+        B = foundation.mechanical.rotational.rotational;  % B:right
+    end
+
+    parameters
+        radius_A = {50, 'mm'};      % Radius of the pulley at A
+        radius_B = {100, 'mm'};     % Radius of the pulley at B
+        distance = {400, 'mm'};     % Distance between the shafts
+        pretension = {300, 'N'};    % Tension of each strand at rest
+        friction = 0.4;             % Friction coefficient between belt and pulley
+        half_angle = {19, 'deg'};   % Half the angle of the groove; 90 deg for a flat belt
+        belt_mass = {0.1, 'kg/m'};  % Mass of the belt for each metre
+        creep = {0.05, 'm/s'};      % Slip at which the force has 76 % of its limit
+    end
+
+    variables
+        slip = {0, 'm/s'};  % Speed of the rim of A relative to that of B
+        F = {0, 'N'};       % Force that the belt passes on from A to B
+        t_A = {0, 'N*m'};   % Torque at the pulley A
+        t_B = {0, 'N*m'};   % Torque at the pulley B
+    end
+
+    branches
+        t_A : A.t -> *;
+        t_B : B.t -> *;
+    end
+
+    intermediates(ExternalAccess = observe)
+        wrap = pi - 2 * asin(abs(radius_A - radius_B) / distance);  % Angle of contact at the smaller pulley
+        belt_speed = (radius_A * A.w + radius_B * B.w) / 2;         % Speed of the belt
+        limit = 2 * max(pretension - belt_mass * belt_speed^2, {0, 'N'}) ...
+            * tanh(friction * wrap / (2 * sin(half_angle)));  % Largest force that the belt passes on
+    end
+
+    equations
+        assert(radius_A > {0, 'm'}, 'radius_A must be greater than 0 m');
+        assert(radius_B > {0, 'm'}, 'radius_B must be greater than 0 m');
+        assert(distance > radius_A + radius_B, 'distance must be greater than radius_A + radius_B');
+        assert(pretension > {0, 'N'}, 'pretension must be greater than 0 N');
+        assert(friction > 0, 'friction must be greater than 0');
+        assert(half_angle > {0, 'deg'} && half_angle <= {90, 'deg'}, 'half_angle must be greater than 0 deg and at most 90 deg');
+        assert(belt_mass >= {0, 'kg/m'}, 'belt_mass must be 0 kg/m or greater');
+        assert(creep > {0, 'm/s'}, 'creep must be greater than 0 m/s');
+        slip == radius_A * A.w - radius_B * B.w;
+        F == limit * tanh(slip / creep);
+        t_A == radius_A * F;
+        t_B == -radius_B * F;
+        heat == F * slip;
+    end
+end

@@ -1,0 +1,27 @@
+import foundation.electrical.elements.reference;
+
+component weak_cell
+    % A module with one weak cell
+    % Four cells in series, of which the second has only 80 % of the capacity. It is the
+    % first to be empty: when 4 A*hr are taken out, its state of charge is 0, and that
+    % of the others 0.2.
+    %
+    % Run: 2880 s
+    % Expect: string.cell(1).level = 0.2000
+    % Expect: string.cell(2).level = 0.0000
+
+    components
+        string = battery.packs.module(series = 4, parallel = 1, capacity_factors = [1, 0.8, 1, 1]);
+        load = foundation.electrical.sources.dc_current(i0 = {5, 'A'});
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+        ground = reference;
+    end
+
+    connections
+        connect(string.p, load.p);
+        connect(string.n, load.n, ground.V);
+        connect(string.H, air.B);
+        connect(air.A, zero.H);
+    end
+end

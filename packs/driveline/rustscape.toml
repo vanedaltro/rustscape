@@ -1,0 +1,5 @@
+[package]
+name = "driveline"
+version = "0.1.0"
+description = "Clutches, brakes, gears, belts, shafts, engines, tyres and vehicles"
+license = "MIT"

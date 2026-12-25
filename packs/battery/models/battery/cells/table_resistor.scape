@@ -1,0 +1,35 @@
+component (Hidden = true) table_resistor < foundation.electrical.branch
+    % Resistance of a battery cell
+    % A resistance that a table gives for the state of charge and the temperature.
+    %
+    % Equations: v = growth * R(level, T) * i
+    % Energy: makes heat of all of it.
+
+    parameters
+        series = 1;                          % Number of cells in series
+        parallel = 1;                        % Number of rows in parallel
+        points = [0, 1];                     % States of charge of the table
+        T_points = {[273.15, 298.15], 'K'};  % Temperatures of the table
+        R = {[1, 1; 1, 1], 'mOhm'};          % Resistance of one cell
+    end
+
+    inputs
+        level = 0;          % State of charge, soc:top
+        T = {298.15, 'K'};  % T:bottom
+        growth = 1;         % Factor for the resistance, growth:bottom
+    end
+
+    outputs
+        heat = {0, 'W'};  % heat:top
+    end
+
+    intermediates(Access = private)
+        now = growth * series / parallel * tablelookup(points, T_points, R, level, T, extrapolation = nearest);
+    end
+
+    equations
+        assert(all(all(R > {0, 'Ohm'})), 'the resistances of a cell must be greater than 0 Ohm');
+        v == now * i;
+        heat == v * i;
+    end
+end

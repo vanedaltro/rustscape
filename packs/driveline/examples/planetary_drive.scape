@@ -1,0 +1,37 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component planetary_drive
+    % A planetary gear with its ring held
+    % A band brake holds the ring, and a motor with 10 N*m drives the sun. With 30 and
+    % 75 teeth, the carrier turns 1 + 75/30 = 3.5 times slower. It delivers
+    % 34.5 N*m, because the teeth lose 2 % of what passes to the ring.
+    %
+    % Run: 20 s
+    % Expect: ring.w = 0.00 rad/s
+    % Expect: carrier.w = 17.25 rad/s
+    % Expect: sun.w = 60.38 rad/s
+
+    components
+        force = foundation.signal.sources.constant(c = {600, 'N'});
+        motor = constant_torque(t0 = {10, 'N*m'});
+        sun = inertia(inertia = {0.01, 'kg*m^2'});
+        gears = driveline.gears.planetary_gear(sun_teeth = 30, ring_teeth = 75);
+        ring = inertia(inertia = {0.05, 'kg*m^2'});
+        brake = driveline.brakes.band_brake;
+        carrier = inertia(inertia = {0.5, 'kg*m^2'});
+        load = damper(D = {2, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(force.y, brake.F);
+        connect(motor.R, sun.I);
+        connect(sun.J, gears.S);
+        connect(gears.R, ring.I);
+        connect(ring.J, brake.R);
+        connect(gears.C, carrier.I);
+        connect(carrier.J, load.R);
+        connect(motor.C, brake.C, load.C, frame.W);
+    end
+end

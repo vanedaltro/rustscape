@@ -1,0 +1,50 @@
+component (Hidden = true) charge_store < foundation.electrical.branch
+    % Charge of a battery cell
+    % The source inside a cell, whose voltage follows the charge.
+    %
+    % Equations: health * capacity * der(soc) = i, charge = soc * health * capacity and
+    % v = ocv(soc) + entropy(soc) * (T - T_ref).
+    % Energy: stores all of it. The heat T * entropy * i belongs to the entropy that moves with the
+    % charge and not to the losses. If health falls, the energy of the lost charge disappears
+    % without heat.
+
+    parameters
+        series = 1;                  % Number of cells in series
+        parallel = 1;                % Number of rows in parallel
+        capacity = {5, 'A*hr'};      % Charge of a new cell
+        points = [0, 1];             % States of charge of the tables
+        ocv = {[3, 4], 'V'};         % Voltage at T_ref
+        entropy = {[0, 0], 'mV/K'};  % Change of the voltage with temperature
+        T_ref = {298.15, 'K'};       % Temperature for ocv
+    end
+
+    inputs
+        T = {298.15, 'K'};  % T:bottom
+        health = 1;         % health:bottom
+    end
+
+    outputs
+        level = 0;           % State of charge, soc:top
+        current = {0, 'A'};  % Current into one cell, i:top
+        heat = {0, 'W'};     % Heat from the change of the entropy, heat:top
+    end
+
+    variables
+        soc = 1;                                             % State of charge
+        charge = {value = capacity, nominal = {1, 'A*hr'}};  % Charge in one cell
+    end
+
+    intermediates(Access = private)
+        slope = tablelookup(points, entropy, soc, extrapolation = nearest);
+    end
+
+    equations
+        assert(capacity > {0, 'C'}, 'capacity must be greater than 0 A*hr');
+        current == i / parallel;
+        health * capacity * der(soc) == current;
+        charge == soc * health * capacity;
+        level == soc;
+        v == series * (tablelookup(points, ocv, soc) + slope * (T - T_ref));
+        heat == series * parallel * T * slope * current;
+    end
+end

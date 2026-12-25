@@ -1,0 +1,34 @@
+component disk_clutch < driveline.friction_pair( ...
+    hold_ahead = capacity * pressed, hold_behind = capacity * pressed, ...
+    slide_ahead = slip_share * capacity * pressed, slide_behind = slip_share * capacity * pressed)
+    % Disk clutch
+    % Connects two shafts by friction disks that a signal presses together.
+    %
+    % Assumptions: the friction does not depend on speed or temperature and the
+    % disks do not wear. The torque follows the signal at once.
+    % Equations: with u as the signal, limited to the range from 0 to 1, the disks
+    % stay locked up to the torque capacity * u and pass on
+    % slip_share * capacity * u while they slip. For a clutch with n surfaces of
+    % the outer radius Ro and the inner radius Ri, pressed by F, the capacity is
+    % mu * F * n * 2/3 * (Ro^3 - Ri^3)/(Ro^2 - Ri^2).
+    % Energy: makes heat of torque times slip speed, and none while it is locked.
+    % Limits: at least one of the shafts needs an inertia.
+
+    parameters
+        capacity = {300, 'N*m'};  % Torque that the closed clutch holds at rest
+        slip_share = 0.8;         % Torque while slipping, relative to that at rest
+    end
+
+    inputs
+        u = 0;  % How far it is closed, from 0 to 1, u:left
+    end
+
+    intermediates(ExternalAccess = observe)
+        pressed = min(max(u, 0), 1);  % The signal within its range
+    end
+
+    equations
+        assert(capacity > {0, 'N*m'}, 'capacity must be greater than 0 N*m');
+        assert(slip_share > 0 && slip_share <= 1, 'slip_share must be greater than 0 and at most 1');
+    end
+end

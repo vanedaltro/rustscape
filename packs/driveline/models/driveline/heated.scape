@@ -1,0 +1,28 @@
+component (Hidden = true) heated
+    % Part with losses
+    % Base for parts that turn work into heat. Their losses are a signal and, if
+    % wanted, flow out at a thermal port.
+
+    parameters
+        heat_port = false;  % Give the heat to a thermal port H?
+    end
+
+    outputs
+        heat = {0, 'W'};  % Heat that the losses make, heat:right
+    end
+
+    if heat_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        variables
+            Q = {0, 'W'};  % Heat flow from the port H into the part
+        end
+        branches
+            Q : H.Q -> *;
+        end
+        equations
+            Q == -heat;
+        end
+    end
+end

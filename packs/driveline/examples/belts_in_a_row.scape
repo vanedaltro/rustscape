@@ -1,0 +1,33 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component belts_in_a_row
+    % A V-belt and a toothed belt
+    % Each belt halves the speed. The V-belt slips by 5.4 mm/s under 60 N, the
+    % toothed belt does not slip.
+    %
+    % Run: 30 s
+    % Expect: load.w = 24.00 rad/s
+    % Expect: motor.w = 96.11 rad/s
+
+    components
+        push = constant_torque(t0 = {3, 'N*m'});
+        motor = inertia(inertia = {0.01, 'kg*m^2'});
+        v_belt = driveline.belts.belt_drive(radius_A = {50, 'mm'}, radius_B = {100, 'mm'}, distance = {400, 'mm'});
+        middle = inertia(inertia = {0.02, 'kg*m^2'});
+        toothed = driveline.belts.toothed_belt(radius_A = {20, 'mm'}, radius_B = {40, 'mm'});
+        load = inertia(inertia = {0.1, 'kg*m^2'});
+        machine = damper(D = {0.5, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(push.C, machine.C, frame.W);
+        connect(push.R, motor.I);
+        connect(motor.J, v_belt.A);
+        connect(v_belt.B, middle.I);
+        connect(middle.J, toothed.A);
+        connect(toothed.B, load.I);
+        connect(load.J, machine.R);
+    end
+end

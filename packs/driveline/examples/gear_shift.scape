@@ -1,0 +1,41 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component gear_shift
+    % A gear shift with two clutches
+    % An engine with 100 N*m drives a load through a gear with the ratio 3. After
+    % 0.2 s the first clutch opens and a second one closes, behind which the
+    % ratio is 2. The second clutch slips for 0.32 s, until the engine has slowed
+    % down. The 2.6 kJ that are lost warm up the clutch by 2.6 K.
+    %
+    % Run: 1 s
+    % Expect: load.w = 105.1 rad/s
+    % Expect: engine.w = 210 rad/s
+    % Expect: disks.T = 22.6 degC
+
+    components
+        timing1 = driveline.controls.clutch_timing(close = {-1, 's'}, open = {0.2, 's'}, fall = {1, 'ms'});
+        timing2 = driveline.controls.clutch_timing(close = {0.2, 's'}, rise = {1, 'ms'});
+        push = constant_torque(t0 = {100, 'N*m'});
+        engine = inertia(inertia = {0.2, 'kg*m^2'}, w.value = {300, 'rad/s'});
+        clutch1 = driveline.clutches.disk_clutch(capacity = {200, 'N*m'}, heat_port = true);
+        clutch2 = driveline.clutches.disk_clutch(capacity = {200, 'N*m'}, heat_port = true);
+        gear1 = driveline.gears.simple_gear(ratio = 3, efficiency = 1);
+        gear2 = driveline.gears.simple_gear(ratio = 2, efficiency = 1);
+        load = inertia(inertia = {50, 'kg*m^2'}, w.value = {100, 'rad/s'});
+        disks = foundation.thermal.elements.mass(mass = {2, 'kg'}, sp_heat = {500, 'J/(kg*K)'}, T.value = {20, 'degC'});
+        frame = reference;
+    end
+
+    connections
+        connect(timing1.y, clutch1.u);
+        connect(timing2.y, clutch2.u);
+        connect(push.C, frame.W);
+        connect(push.R, engine.I);
+        connect(engine.J, clutch1.R, clutch2.R);
+        connect(clutch1.C, gear1.S);
+        connect(clutch2.C, gear2.S);
+        connect(gear1.O, gear2.O, load.I);
+        connect(clutch1.H, clutch2.H, disks.M);
+    end
+end

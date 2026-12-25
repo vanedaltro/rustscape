@@ -514,6 +514,30 @@ fn parallel_switches_share_current() {
     assert!(text.starts_with("error") && text.contains("a.i, b.i"), "{text}");
 }
 
+/// Neither end of the switches is at a fixed voltage, so the rates of both
+/// capacitors stand next to the currents that are open.
+#[test]
+fn parallel_switches_between_capacitors_share_current() {
+    let e = &mut electrical().unwrap();
+    let (s, r, k) = (source(e, 5.0), resistor(e, 10.0), switch(e, 0.0, 1e3));
+    let (left, right) = (capacitor(e, 1.0), capacitor(e, 3.0));
+    let parts = [
+        ("s", s, 1, 0),
+        ("r", r, 1, 2),
+        ("left", left, 2, 0),
+        ("a", k, 2, 3),
+        ("b", k, 2, 3),
+        ("right", right, 3, 0),
+    ];
+    let sim = Simulation::new(&circuit(e, &parts), &Options::default(), &[]);
+    // 0.5 A flow into 4 F, three quarters of them through the switches.
+    close(sim.get("a.i"), 0.1875, 1e-12);
+    close(sim.get("b.i"), 0.1875, 1e-12);
+    assert!(sim.original_error() < 1e-12);
+    let note = sim.system.notes()[0].to_string();
+    assert!(note.contains("a.i") && note.contains("b.i"), "{note}");
+}
+
 #[test]
 fn only_reached_modes_are_analysed() {
     // Two switches that take turns: four modes exist, two occur.

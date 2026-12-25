@@ -1,0 +1,55 @@
+component (Hidden = true) wear
+    % Wear of a battery cell
+    % Counts the cycles and the time and tells how much capacity is left. The equations are
+    % described at cell.
+
+    parameters
+        ageing = false;                 % Does the cell wear?
+        capacity = {5, 'A*hr'};         % Charge of a new cell
+        T_ref = {298.15, 'K'};          % Temperature for calendar_life
+        factor = 1;                     % Factor for the resistances of this cell
+        cycle_life = 800;               % Full cycles to 80 % of the capacity
+        cycle_exponent = 1;             % Power of the number of cycles
+        calendar_life = {70000, 'hr'};  % Time to 80 % of the capacity at T_ref
+        calendar_exponent = 0.5;        % Power of the time
+        activation = {6000, 'K'};       % Activation energy of the calendar divided by the gas constant
+        resistance_rise = 3;            % Rise of the resistances relative to the lost capacity
+    end
+
+    inputs
+        current = {0, 'A'};  % i:left
+        T = {298.15, 'K'};   % T:left
+    end
+
+    outputs
+        capacity_left = 1;  % Capacity relative to that of a new cell, health:right
+        growth = 1;         % Factor for the resistances, growth:right
+    end
+
+    equations
+        assert(factor > 0, 'resistance_factor must be greater than 0');
+        growth == factor * (1 + resistance_rise * (1 - capacity_left));
+    end
+
+    if ageing
+        variables
+            cycles = {value = 0, priority = priority.high};                              % Full cycles so far, counted by charge
+            age = {value = {0, 's'}, priority = priority.high, nominal = {1000, 'hr'}};  % Time so far, as if at T_ref
+        end
+        equations
+            assert(cycle_life > 0 && cycle_exponent > 0, 'cycle_life and cycle_exponent must be greater than 0');
+            assert(calendar_life > {0, 's'} && calendar_exponent > 0, 'calendar_life and calendar_exponent must be greater than 0');
+            assert(activation >= {0, 'K'}, 'activation must be 0 K or greater');
+            assert(resistance_rise >= 0, 'resistance_rise must be 0 or greater');
+            assert(capacity_left > 0.2, 'the cell is worn out');
+            der(cycles) == abs(current) / (2 * capacity);
+            der(age) == exp(activation * (1 / T_ref - 1 / T));
+            capacity_left == 1 - 0.2 * battery.cells.fade(cycles, cycle_life, cycle_exponent, 1e-3) ...
+                - 0.2 * battery.cells.fade(age, calendar_life, calendar_exponent, {1, 'hr'});
+        end
+    else
+        equations
+            capacity_left == 1;
+        end
+    end
+end

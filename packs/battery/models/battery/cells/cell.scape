@@ -1,0 +1,151 @@
+component cell
+    % Battery cell
+    % An equivalent circuit with tables: a voltage source that follows the charge, a
+    % resistance and two pairs of a resistor and a capacitor, which show how the
+    % voltage settles after a change of the current. The defaults are typical of a
+    % cylindrical cell of 5 A*hr with a nickel-rich cathode and graphite, and are not
+    % those of a product.
+    %
+    % Assumptions: the state of the cell is its state of charge; the voltage has no hysteresis, the
+    % whole cell has one temperature T, and charging has the same resistances as
+    % discharging.
+    % Equations: a positive current i enters at p and charges the cell. The state of
+    % charge follows health * capacity * der(soc) = i, and charge = soc * health * capacity. The voltage is
+    % v = ocv(soc) + entropy(soc) * (T - T_ref) + R0 * i + v1 + v2 with
+    % i = C1 * der(v1) + v1/R1 and the same for v2. R0, R1 and R2 depend on soc and T.
+    % Ageing: if ageing is true, health falls from 1 by 20 % after cycle_life full
+    % cycles of charge, with the power cycle_exponent of their number, and by another 20 %
+    % after calendar_life at T_ref, with the power calendar_exponent of the time. At
+    % other temperatures the calendar runs faster by
+    % exp(activation * (1/T_ref - 1/T)). Each per cent of lost capacity raises
+    % all resistances by resistance_rise per cent. The part of
+    % the charge that was in the lost capacity is lost too, so wear alone does not change soc.
+    % Heat: R0 * i^2 + v1^2/R1 + v2^2/R2 + T * entropy * i. If thermal_port is true, it warms up the
+    % cell, which gives it to the port H through surface_resistance; otherwise the
+    % temperature is fixed.
+    % Energy: stores the work ocv * i and that of the capacitors, and makes heat of the rest.
+    % Limits: outside its voltages the cell only warns. Beyond a soc of 0 and 1 the
+    % voltage goes on in a straight line. The depth of the cycles and the current have no
+    % influence of their own on the wear.
+    % With series and parallel, one cell stands for many equal ones: v, i, heat and the
+    % heat capacity are then those of all of them, and the parameters those of one.
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:right
+    end
+
+    parameters
+        capacity = {5, 'A*hr'};                                                                          % Charge of a new cell between a soc of 0 and 1
+        soc_points = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];                          % States of charge of the tables
+        T_points = {[263.15, 283.15, 298.15, 318.15], 'K'};                                              % Temperatures of the tables
+        ocv = {[2.80, 3.20, 3.36, 3.50, 3.57, 3.63, 3.71, 3.83, 3.93, 4.03, 4.09, 4.19], 'V'};           % Voltage without current, at T_ref
+        entropy = {[-0.30, -0.25, -0.20, -0.10, 0, 0.05, 0.05, 0, -0.05, -0.05, -0.05, -0.05], 'mV/K'};  % Change of the voltage with temperature
+        R0 = {[ ...
+            75, 40, 27, 20; ...
+            68, 37, 25, 19; ...
+            64, 35, 24, 18; ...
+            60, 33, 23, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            59, 32, 22, 17; ...
+            60, 33, 23, 17], 'mOhm'};     % Resistance at once, by soc (rows) and temperature (columns)
+        R1 = R0 / 2;                      % Resistance of the fast pair, same order
+        R2 = R0 / 2;                      % Resistance of the slow pair, same order
+        resistance_factor = 1;            % Factor for all three resistances of this cell
+        C1 = {1000, 'F'};                 % Capacitor of the fast pair
+        C2 = {50000, 'F'};                % Capacitor of the slow pair
+        v_max = {4.2, 'V'};               % Highest voltage of a cell
+        v_min = {2.5, 'V'};               % Lowest voltage of a cell
+        T_ref = {298.15, 'K'};            % Temperature for ocv and calendar_life
+        series = 1;                       % Number of equal cells in series that this one stands for
+        parallel = 1;                     % Number of such rows in parallel
+        thermal_port = false;             % Does the cell warm up, with a thermal port H?
+        ageing = false;                   % Does the cell wear?
+        T_fixed = {298.15, 'K'};          % Temperature without a thermal port
+        heat_capacity = {70, 'J/K'};      % Heat capacity of a cell, with a thermal port
+        surface_resistance = {3, 'K/W'};  % From the inside of a cell to H
+        cycle_life = 800;                 % Full cycles to 80 % of the capacity
+        cycle_exponent = 1;               % Power of the number of cycles
+        calendar_life = {70000, 'hr'};    % Time to 80 % of the capacity at T_ref
+        calendar_exponent = 0.5;          % Power of the time
+        activation = {6000, 'K'};         % Activation energy of the calendar divided by the gas constant
+        resistance_rise = 3;              % Rise of the resistances relative to the lost capacity
+    end
+
+    outputs
+        level = 0;          % State of charge, soc:top
+        heat = {0, 'W'};    % Heat that arises in the cell, heat:top
+        cell_v = {0, 'V'};  % Voltage of one cell, vc:top
+    end
+
+    variables
+        v = {0, 'V'};                                        % Voltage of p above n
+        soc = {value = 1, priority = priority.high};         % State of charge
+        charge = {value = capacity, nominal = {1, 'A*hr'}};  % Charge in one cell
+        T = {value = T_fixed, priority = priority.high};     % Temperature
+        health = 1;                                          % Capacity relative to that of a new cell
+    end
+
+    components
+        store = battery.cells.charge_store(capacity = capacity, points = soc_points, ocv = ocv, entropy = entropy, ...
+            T_ref = T_ref, series = series, parallel = parallel);
+        ohmic = battery.cells.table_resistor(points = soc_points, T_points = T_points, R = R0, ...
+            series = series, parallel = parallel);
+        fast = battery.cells.table_pair(points = soc_points, T_points = T_points, R = R1, C = C1, ...
+            series = series, parallel = parallel);
+        slow = battery.cells.table_pair(points = soc_points, T_points = T_points, R = R2, C = C2, ...
+            series = series, parallel = parallel);
+        wear = battery.cells.wear(ageing = ageing, capacity = capacity, T_ref = T_ref, factor = resistance_factor, ...
+            cycle_life = cycle_life, cycle_exponent = cycle_exponent, calendar_life = calendar_life, ...
+            calendar_exponent = calendar_exponent, activation = activation, resistance_rise = resistance_rise);
+        body = battery.cells.warm_body(thermal_port = thermal_port, T_fixed = T_fixed, ...
+            heat_capacity = series * parallel * heat_capacity, resistance = surface_resistance / (series * parallel));
+    end
+
+    connections
+        connect(p, ohmic.p);
+        connect(ohmic.n, fast.p);
+        connect(fast.n, slow.p);
+        connect(slow.n, store.p);
+        connect(store.n, n);
+        connect(store.level, ohmic.level, fast.level, slow.level);
+        connect(store.current, wear.current);
+        connect(wear.capacity_left, store.health);
+        connect(wear.growth, ohmic.growth, fast.growth, slow.growth);
+        connect(body.T, store.T, ohmic.T, fast.T, slow.T, wear.T);
+        connect(store.heat, body.heat1);
+        connect(ohmic.heat, body.heat2);
+        connect(fast.heat, body.heat3);
+        connect(slow.heat, body.heat4);
+    end
+
+    if thermal_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        connections
+            connect(body.H, H);
+        end
+    end
+
+    equations
+        assert(series > 0 && parallel > 0, 'series and parallel must be greater than 0');
+        assert(T_ref > {0, 'K'} && T_fixed > {0, 'K'}, 'T_ref and T_fixed must be greater than 0 K');
+        assert(v_max > v_min, 'v_max must be greater than v_min');
+        assert(cell_v <= v_max + {1, 'mV'}, 'the cell is above its highest voltage', Action = simscape.enum.assert.action.warn);
+        assert(cell_v >= v_min - {1, 'mV'}, 'the cell is below its lowest voltage', Action = simscape.enum.assert.action.warn);
+        v == p.v - n.v;
+        cell_v == v / series;
+        level == soc;
+        soc == store.soc;
+        charge == store.charge;
+        T == body.T;
+        health == wear.capacity_left;
+        heat == store.heat + ohmic.heat + fast.heat + slow.heat;
+    end
+end

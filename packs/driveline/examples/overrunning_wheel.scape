@@ -1,0 +1,27 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component overrunning_wheel
+    % A freewheel that lets a wheel run ahead
+    % The wheel turns with 10 rad/s, and 2 N*m speed up the resting drive of
+    % 0.1 kg*m^2. After 0.5 s it has caught up, and both go faster together.
+    %
+    % Run: 2 s
+    % Expect: wheel.w = 15.00 rad/s
+    % Expect: drive.w = 15.00 rad/s
+
+    components
+        push = constant_torque(t0 = {2, 'N*m'});
+        drive = inertia(inertia = {0.1, 'kg*m^2'});
+        freewheel = driveline.clutches.freewheel(drag = {0, 'N*m*s/rad'});
+        wheel = inertia(inertia = {0.5, 'kg*m^2'}, w.value = {10, 'rad/s'});
+        frame = reference;
+    end
+
+    connections
+        connect(push.C, frame.W);
+        connect(push.R, drive.I);
+        connect(drive.J, freewheel.R);
+        connect(freewheel.C, wheel.I);
+    end
+end

@@ -1,6 +1,7 @@
 //! Development checks. Run `cargo xtask check` before opening a pull request.
 
 mod api;
+mod battery;
 mod c;
 mod declaration;
 mod fluids;
@@ -59,6 +60,7 @@ fn main() -> ExitCode {
         ["header", "update"] => finish("header", header::update()),
         ["api", "release"] => finish("api", api::release().and_then(|()| header::release())),
         ["scenario", files @ ..] => finish("scenario", scenario::compare(files)),
+        ["battery-data", directory] => finish("battery-data", battery::update(directory)),
         ["fluids", "update"] => finish("fluids", fluids::update()),
         [name] if GATES.iter().any(|gate| gate.name == *name) => {
             run(&GATES.iter().filter(|gate| gate.name == *name).collect::<Vec<_>>())
@@ -72,6 +74,7 @@ fn main() -> ExitCode {
             eprintln!("  api release     make the present interface that of a release");
             eprintln!("  c install DIR   build and install the C and C++ interface");
             eprintln!("  c test          install it below target/c and test it with CMake");
+            eprintln!("  battery-data DIR  fetch measured discharges for the battery pack");
             eprintln!("  fluids update   compute the property tables of two-phase fluids again");
             eprintln!("  gases update    compute the property tables of gases again");
             eprintln!("  fmu install DIR build and install the runtime of exported FMI units");

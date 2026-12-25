@@ -1,0 +1,91 @@
+component (Hidden = true) friction_pair < driveline.heated
+    % Two surfaces that slip or lock
+    % Base for clutches and brakes. A part built on it sets four torques: what the
+    % surfaces hold at rest and what they pass on while they slip, in both
+    % directions. The torque from R to C is positive if R is ahead.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:left
+        C = foundation.mechanical.rotational.rotational;  % C:right
+    end
+
+    parameters
+        drag = {0, 'N*m*s/rad'};  % Viscous drag between the surfaces, also if they are open
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed of R relative to C
+        t = {0, 'N*m'};    % Torque from R to C
+    end
+
+    branches
+        t : R.t -> C.t;
+    end
+
+    intermediates(ExternalAccess = observe)
+        hold_ahead = {0, 'N*m'};              % Largest torque at rest if R wants to go ahead
+        hold_behind = {0, 'N*m'};             % Largest torque at rest if R wants to fall behind
+        slide_ahead = {0, 'N*m'};             % Torque while R is faster
+        slide_behind = {0, 'N*m'};            % Torque while R is slower
+        turning = tanh(w / {0.01, 'rad/s'});  % Direction of the slip at the start
+    end
+
+    equations
+        assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or greater');
+        w == R.w - C.w;
+        heat == t * w;
+    end
+
+    modecharts(ExternalAccess = observe)
+        surface = modechart
+            modes
+                mode START  % Only for finding out how the run begins
+                    equations
+                        t == ((slide_ahead + slide_behind) / 2 + (slide_ahead - slide_behind) / 2 * turning) * turning + drag * w;
+                    end
+                end
+                mode LOCKED
+                    equations
+                        w == {0, 'rad/s'};
+                    end
+                end
+                mode AHEAD
+                    equations
+                        t == slide_ahead + drag * w;
+                    end
+                end
+                mode BEHIND
+                    equations
+                        t == -slide_behind + drag * w;
+                    end
+                end
+                mode LEAVING_AHEAD  % Broken loose, but hardly faster yet
+                    equations
+                        t == slide_ahead + drag * w;
+                    end
+                end
+                mode LEAVING_BEHIND  % Broken loose, but hardly slower yet
+                    equations
+                        t == -slide_behind + drag * w;
+                    end
+                end
+            end
+            transitions
+                % Speeds below 1e-9 rad/s are only rounding errors. A slip that was larger
+                % ends exactly at zero: if it ended later, the surfaces would have to stop
+                % the rest of it at once, which a heavy shaft can make too hard for them.
+                START -> AHEAD : w > {1e-9, 'rad/s'};
+                START -> BEHIND : w < {-1e-9, 'rad/s'};
+                START -> LOCKED : w >= {-1e-9, 'rad/s'};
+                LOCKED -> LEAVING_AHEAD : t > hold_ahead;
+                LOCKED -> LEAVING_BEHIND : t < -hold_behind;
+                LEAVING_AHEAD -> AHEAD : w > {1e-9, 'rad/s'};
+                LEAVING_AHEAD -> BEHIND : w < {-1e-9, 'rad/s'};
+                LEAVING_BEHIND -> BEHIND : w < {-1e-9, 'rad/s'};
+                LEAVING_BEHIND -> AHEAD : w > {1e-9, 'rad/s'};
+                AHEAD -> LOCKED : w < {0, 'rad/s'};
+                BEHIND -> LOCKED : w > {0, 'rad/s'};
+            end
+        end
+    end
+end

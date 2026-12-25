@@ -1,0 +1,9 @@
+function share = fade(x, life, exponent, small)
+    % Wear relative to that at the end of life
+    % The power law (x/life)^exponent, moved by a small amount so that its slope at
+    % x = 0 is not infinite. It is 0 at x = 0 and exactly 1 at x = life.
+    definitions
+        share = (((x + small) / life)^exponent - (small / life)^exponent) ...
+            / (((life + small) / life)^exponent - (small / life)^exponent);
+    end
+end

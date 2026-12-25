@@ -1,0 +1,42 @@
+component (Hidden = true) table_pair < foundation.electrical.branch
+    % Resistor and capacitor of a battery cell
+    % A voltage that builds up slowly after a change of the current.
+    %
+    % Equations: i = C * der(v) + v/r with r = growth * R(level, T)
+    % Energy: stores C * v^2/2 and makes heat of v^2/r.
+
+    parameters
+        series = 1;                          % Number of cells in series
+        parallel = 1;                        % Number of rows in parallel
+        points = [0, 1];                     % States of charge of the table
+        T_points = {[273.15, 298.15], 'K'};  % Temperatures of the table
+        R = {[1, 1; 1, 1], 'mOhm'};          % Resistance of one cell
+        C = {1000, 'F'};                     % Capacitor of one cell
+    end
+
+    inputs
+        level = 0;          % State of charge, soc:top
+        T = {298.15, 'K'};  % T:bottom
+        growth = 1;         % Factor for the resistance, growth:bottom
+    end
+
+    outputs
+        heat = {0, 'W'};  % heat:top
+    end
+
+    intermediates(Access = private)
+        now = growth * series / parallel * tablelookup(points, T_points, R, level, T, extrapolation = nearest);
+    end
+
+    variables
+        u = {value = {0, 'V'}, priority = priority.high, nominal = {0.05, 'V'}};  % Voltage of the capacitor
+    end
+
+    equations
+        assert(all(all(R > {0, 'Ohm'})), 'the resistances of a cell must be greater than 0 Ohm');
+        assert(C > {0, 'F'}, 'C1 and C2 must be greater than 0 F');
+        u == v;
+        i == C * parallel / series * der(u) + u / now;
+        heat == u^2 / now;
+    end
+end

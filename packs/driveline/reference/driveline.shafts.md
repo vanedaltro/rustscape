@@ -1,0 +1,81 @@
+<!-- Made by `rustscape doc`. Change the source of the package instead. -->
+
+# driveline.shafts
+
+## `flexible_shaft`
+
+Flexible shaft
+A round shaft that twists, with its mass spread along its length.
+
+**Assumptions:** the material is elastic, and the shaft bends or whirls in no way.
+The shaft is divided into equal segments, each with its inertia in the
+middle of two springs, so that n segments show about the first n/3 natural
+frequencies well.
+
+**Equations:** with Ip = pi/32 \* (outer^4 - inner^4), the shaft has the
+stiffness modulus \* Ip/len and the moment of inertia density \* Ip \* len. The damping
+of each spring is its stiffness times damping\_time.
+Energy: stores what twists and turns it, and makes heat in the dampers.
+Limits: the heat only disappears; there is no thermal port.
+
+![Parts and connections of `flexible_shaft`](diagrams/driveline.shafts.flexible_shaft.svg)
+
+| Node | Domain | Meaning |
+| --- | --- | --- |
+| `R` | `foundation.mechanical.rotational.rotational` | R |
+| `C` | `foundation.mechanical.rotational.rotational` | C |
+
+| Parameter | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `len` | `1` | `m` | Length |
+| `outer` | `30` | `mm` | Outer diameter |
+| `inner` | `0` | `mm` | Inner diameter; 0 mm for a solid shaft |
+| `modulus` | `80` | `GPa` | Shear modulus |
+| `density` | `7850` | `kg/m^3` | Density |
+| `damping_time` | `1e-6` | `s` | Damping relative to the stiffness |
+| `segments` | `4` |  | Number of segments |
+| `section` | `pi / 32 * (outer^4 - inner^4)` | `m^4` | Polar moment of the cross section |
+| `stiffness` | `modulus * section / len` | `kg*m^2*s^-2` | Stiffness of the whole shaft |
+| `moment` | `density * section * len` | `kg*m^2` | Moment of inertia of the whole shaft |
+| `rates` | `stiffness * segments * [2, ones(1, segments - 1), 2]` | `1 by 5 array kg*m^2*s^-2` | Stiffness of each spring |
+
+| Variable | Start | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stress` | `0` | `MPa` | Shear stress at the surface near C |
+
+Equations:
+
+```scape
+for k = 1:segments + 1
+    components
+        twist(k) = spring(spr_rate = rates(k));
+        loss(k) = damper(D = rates(k) * damping_time);
+    end
+    connections
+        connect(twist(k).R, loss(k).R);
+        connect(twist(k).C, loss(k).C);
+    end
+end
+
+for k = 1:segments
+    connections
+        connect(twist(k).C, piece(k).I);
+        connect(piece(k).J, twist(k + 1).R);
+    end
+end
+
+connections
+    connect(R, twist(1).R);
+    connect(twist(segments + 1).C, C);
+end
+
+equations
+    assert(segments >= 1, 'segments must be 1 or greater');
+    assert(len > {0, 'm'}, 'len must be greater than 0 m');
+    assert(inner >= {0, 'm'} && outer > inner, 'inner must be 0 m or greater, and outer must be greater');
+    assert(modulus > {0, 'Pa'}, 'modulus must be greater than 0 Pa');
+    assert(density > {0, 'kg/m^3'}, 'density must be greater than 0 kg/m^3');
+    assert(damping_time >= {0, 's'}, 'damping_time must be 0 s or greater');
+    stress == twist(segments + 1).t * outer / (2 * section);
+end
+```

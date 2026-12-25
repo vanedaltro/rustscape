@@ -1,0 +1,27 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component twisted_shaft
+    % A steel shaft that twists
+    % 500 N*m twist a solid shaft of 30 mm and 1 m by 4.50 deg. The stress at
+    % its surface is 94.3 MPa.
+    %
+    % Run: 5 s
+    % Expect: angle.A = 4.50 deg
+    % Expect: shaft.stress = 94.3 MPa
+
+    components
+        push = constant_torque(t0 = {500, 'N*m'});
+        disk = inertia(inertia = {0.1, 'kg*m^2'});
+        shaft = driveline.shafts.flexible_shaft(len = {1, 'm'}, outer = {30, 'mm'}, modulus = {80, 'GPa'});
+        calm = damper(D = {30, 'N*m*s/rad'});
+        angle = foundation.mechanical.sensors.rotational_motion;
+        frame = reference;
+    end
+
+    connections
+        connect(push.R, disk.I, calm.R, angle.R);
+        connect(disk.J, shaft.R);
+        connect(push.C, calm.C, angle.C, shaft.C, frame.W);
+    end
+end
