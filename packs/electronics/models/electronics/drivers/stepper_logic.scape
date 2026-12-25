@@ -68,12 +68,13 @@ component (Hidden = true) stepper_logic
             up_b = 1;  % Direction of the voltage at winding b
         end
         events
-            when edge(i_a > wanted_a + ripple / 2)
+            % A current that is too large from the start on is no edge.
+            when (initialevent && i_a > wanted_a + ripple / 2) || edge(i_a > wanted_a + ripple / 2)
                 up_a = -1;
             elsewhen edge(i_a < wanted_a - ripple / 2)
                 up_a = 1;
             end
-            when edge(i_b > wanted_b + ripple / 2)
+            when (initialevent && i_b > wanted_b + ripple / 2) || edge(i_b > wanted_b + ripple / 2)
                 up_b = -1;
             elsewhen edge(i_b < wanted_b - ripple / 2)
                 up_b = 1;

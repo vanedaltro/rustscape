@@ -206,6 +206,18 @@ fn curves_come_back_from_two_points() {
         &["A", "Ohm"],
         "V_1, I_1, V_2, I_2 and n_e contradict each other",
     );
+    // Without a positive thermal voltage, any two points would give a resistance.
+    for rest in ["0, {300, 'K'}", "-1, {300, 'K'}", "2, {-300, 'K'}"] {
+        let arguments = format!("{{3, 'V'}}, {{1, 'mA'}}, {{3.3, 'V'}}, {{20, 'mA'}}, {rest}");
+        let message = "n_e and T must be greater than 0";
+        refuses("diode_curve", &arguments, &["A", "Ohm"], message);
+    }
+    refuses(
+        "thermistor_constant",
+        "{-10, 'K'}, {10, 'kOhm'}, {358.15, 'K'}, {1, 'kOhm'}",
+        &["K"],
+        "T_1 and T_2 greater than 0 K",
+    );
 }
 
 #[test]

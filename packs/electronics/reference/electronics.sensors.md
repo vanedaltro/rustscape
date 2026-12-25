@@ -406,7 +406,7 @@ turns forward and down otherwise, and finds the speed from the counts at regular
 filter of a counter.
 
 **Equations:** angle = 2 pi count/(4 lines), and speed is the change of the angle
-since the reading before, divided by T.
+since the reading before, divided by T. The count begins at 0, wherever the shaft stands.
 Energy: exchanges none.
 Limits: the speed has steps of 2 pi/(4 lines T) and is late by half of T on average. Edges that are not
 seen are counted in missed, and the angle stays wrong.
@@ -463,22 +463,24 @@ Equations:
 intermediates(Access = private)
     one = 2 * pi / (4 * lines);
     seen = time - t_edge >= t_least;
+    % An encoder finds its first signals at the start, which is no edge.
+    running = time > {0, 's'};
 end
 
 events
-    when edge(a > 0.5)
+    when edge(a > 0.5) && running
         count = count + (if seen, 1 - 2 * b else 0 end);
         missed = missed + (if seen, 0 else 1 end);
         t_edge = time;
-    elsewhen edge(a <= 0.5)
+    elsewhen edge(a <= 0.5) && running
         count = count + (if seen, 2 * b - 1 else 0 end);
         missed = missed + (if seen, 0 else 1 end);
         t_edge = time;
-    elsewhen edge(b > 0.5)
+    elsewhen edge(b > 0.5) && running
         count = count + (if seen, 2 * a - 1 else 0 end);
         missed = missed + (if seen, 0 else 1 end);
         t_edge = time;
-    elsewhen edge(b <= 0.5)
+    elsewhen edge(b <= 0.5) && running
         count = count + (if seen, 1 - 2 * a else 0 end);
         missed = missed + (if seen, 0 else 1 end);
         t_edge = time;

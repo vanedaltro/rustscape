@@ -48,6 +48,39 @@ fn a_relay_closes_bounces_and_opens() {
     assert!(report.account("k").unwrap().dissipated > 0.0, "{report}");
 }
 
+#[test]
+fn a_relay_starts_where_the_current_of_its_coil_holds_it() {
+    // The start of `pulled` counts only between 10 and 50 mA.
+    for (milliamperes, pulled, wanted) in [
+        (70.0, 0, 1.0),
+        (70.0, 1, 1.0),
+        (30.0, 0, 0.0),
+        (30.0, 1, 1.0),
+        (0.0, 0, 0.0),
+        (0.0, 1, 0.0),
+    ] {
+        let mut bench = bench(&format!(
+            "components
+               u = foundation.electrical.sources.dc_voltage(v0 = {{{}, 'mV'}});
+               k = electronics.protection.relay(i.value = {{{milliamperes}, 'mA'}}, pulled.value = {pulled});
+               s = foundation.electrical.sources.dc_voltage(v0 = {{12, 'V'}});
+               a = foundation.electrical.elements.resistor(R = {{10, 'Ohm'}});
+               b = foundation.electrical.elements.resistor(R = {{20, 'Ohm'}});
+             end
+             connections
+               connect(u.p, k.p); connect(s.p, k.c); connect(k.no, a.p); connect(k.nc, b.p);
+               connect(u.n, k.n, s.n, a.n, b.n, *);
+             end",
+            70.0 * milliamperes
+        ));
+        for time in [1e-6, 0.05] {
+            bench.to(time).is("k.pulled", wanted, 0.0);
+            bench.is("a.i", wanted * 12.0 / 10.02, 1e-6);
+            bench.is("b.i", (1.0 - wanted) * 12.0 / 20.02, 1e-6);
+        }
+    }
+}
+
 /// A fuse with a constant current.
 fn heated(amperes: f64) -> String {
     format!(
@@ -84,6 +117,52 @@ fn a_fuse_melts_on_its_curve() {
     let mut bench = bench(&heated(2.55));
     bench.to(100.0).is("f.blown", 0.0, 0.0);
     bench.is("f.m", (through(2.55) / 2.6).powi(2), 1e-6);
+}
+
+/// Time at which pulses with the width `on` and the period `period` melt the
+/// default fuse, from the exponentials of heating and cooling.
+fn melted_by_pulses(amperes: f64, on: f64, period: f64) -> Option<f64> {
+    let tau = 4.0 / (2.6 * 2.6);
+    let end = (amperes / 2.6).powi(2);
+    let mut heat = 0.0;
+    for k in 0..1000_u32 {
+        let next = end + (heat - end) * f64::exp(-on / tau);
+        if next >= 1.0 {
+            return Some(f64::from(k) * period + tau * f64::ln((end - heat) / (end - 1.0)));
+        }
+        heat = next * f64::exp(-(period - on) / tau);
+    }
+    None
+}
+
+#[test]
+fn pulses_of_current_add_up_in_a_fuse() {
+    for (amperes, on, period) in
+        [(10.0, 0.01, 0.1), (30.0, 0.001, 0.05), (20.0, 0.02, 1.0), (7.0, 0.01, 0.1)]
+    {
+        let mut bench = bench(&format!(
+            "components
+               s = foundation.electrical.sources.controlled_current;
+               way = foundation.signal.sources.pulse_train(high = {{{amperes}, 'A'}}, t_width = {{{on}, 's'}}, t_period = {{{period}, 's'}});
+               r = foundation.electrical.elements.resistor(R = {{1, 'MOhm'}});
+               f = electronics.protection.fuse;
+             end
+             connections
+               connect(way.y, s.iT); connect(s.n, f.p, r.p); connect(f.n, s.p, r.n, *);
+             end"
+        ));
+        match melted_by_pulses(amperes, on, period) {
+            Some(time) => {
+                bench.to(time * (1.0 - 1e-5)).is("f.blown", 0.0, 0.0);
+                bench.to(time * (1.0 + 1e-5)).is("f.blown", 1.0, 0.0);
+            }
+            None => {
+                bench.to(5.0).is("f.blown", 0.0, 0.0);
+            }
+        }
+    }
+    assert!(melted_by_pulses(10.0, 0.01, 0.1).is_some_and(|time| time > 0.5));
+    assert!(melted_by_pulses(7.0, 0.01, 0.1).is_none());
 }
 
 #[test]

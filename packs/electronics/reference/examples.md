@@ -260,7 +260,7 @@ component parking_robot
 end
 ```
 
-After 5 s, `robot.x` is 1.20 m and `robot.servo.angle` is 0.78 rad and `robot.regulator.v_o` is 5.00 V.
+After 5 s, `robot.x` is 1.20 m and `robot.servo.angle` is 0.8 rad and `robot.regulator.v_o` is 5.00 V.
 
 ## Parts from the numbers of their data sheets
 
@@ -420,7 +420,7 @@ component servo_arm
 end
 ```
 
-After 1 s, `servo.angle` is 0.39 rad.
+After 1 s, `servo.angle` is 0.4 rad.
 
 ## Stepper motor with microsteps
 

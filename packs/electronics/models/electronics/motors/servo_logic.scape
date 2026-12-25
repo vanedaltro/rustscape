@@ -49,7 +49,13 @@ component (Hidden = true) servo_logic
         assert(travel > 0, 'travel must be greater than 0 deg');
         assert(dead_band >= 0 && full_error > dead_band, 'dead_band must be 0 deg or more and less than full_error');
         assert(t_lost > {0, 's'}, 't_lost must be greater than 0 s');
-        u == (if abs(wanted - angle) < dead_band, 0 else min(max((wanted - angle) / full_error, -1), 1) end);
+        let
+            e = wanted - angle;
+            % No jump at the ends of the dead band, where a small load would make u switch without end.
+            size = (abs(e) - dead_band) / (full_error - dead_band);
+        in
+            u == (if size <= 0, 0 elseif e > 0, min(size, 1) else -min(size, 1) end);
+        end
         enable == active;
     end
 end

@@ -43,6 +43,21 @@ fn an_encoder_gives_four_edges_for_each_line_and_the_direction() {
 }
 
 #[test]
+fn a_counter_begins_at_zero_wherever_the_shaft_stands() {
+    for way in [1.0, -1.0] {
+        for start in [0.004, 0.008, 0.02, 0.028, -0.0157, -0.1] {
+            let parts = format!(
+                "e = electronics.sensors.quadrature_encoder(phi.value = {{{start}, 'rad'}});
+                 d = electronics.sensors.quadrature_decoder;"
+            );
+            let mut bench = quick(&turning(way * 2.0 * PI, &parts, ENCODER));
+            bench.to(1e-9).is("d.count", 0.0, 0.0);
+            bench.to(1.0 - 1e-6).is("d.count", way * 400.0, 0.0).is("d.missed", 0.0, 0.0);
+        }
+    }
+}
+
+#[test]
 fn a_slow_counter_misses_edges() {
     // Edges come every 2.5 ms, but the filter wants 3 ms.
     let parts = "e = electronics.sensors.quadrature_encoder;

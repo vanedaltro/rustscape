@@ -4,7 +4,7 @@ component servo_arm
     % dead band of 0.3 degrees around 22.5 degrees.
     %
     % Run: 1 s
-    % Expect: servo.angle = 0.39 rad
+    % Expect: servo.angle = 0.4 rad
 
     components
         supply = foundation.electrical.sources.dc_voltage(v0 = {5, 'V'});

@@ -237,3 +237,25 @@ fn pulses_keep_the_current_within_its_band() {
     near(most - least, RIPPLE, 0.1);
     bench.audit(&["s"]);
 }
+
+#[test]
+fn pulses_bring_back_a_current_that_is_too_large_at_the_start() {
+    let text = stepping(
+        1.0,
+        0.001,
+        "model = electronics.drivers.detail.pulses",
+        "D = {2e-3, 'N*m*s/rad'}",
+        "",
+    );
+    for (name, start, wanted) in
+        [("i_a", 3.0, PEAK), ("i_a", -3.0, PEAK), ("i_b", 2.0, 0.0), ("i_b", -2.0, 0.0)]
+    {
+        let motor = format!("{name}.value = {{{start}, 'A'}}, J = ");
+        let mut bench = quick(&text.replace("J = ", &motor));
+        for step in 0..20_u32 {
+            let current = bench.to(4e-3 + 1e-4 * f64::from(step)).value(&format!("m.{name}"));
+            let error = (current - wanted).abs();
+            assert!(error <= RIPPLE / 2.0 + 1e-3, "{name} from {start} A is {current} A");
+        }
+    }
+}

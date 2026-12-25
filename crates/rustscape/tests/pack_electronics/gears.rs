@@ -97,16 +97,36 @@ fn a_loaded_servo_gives_way_a_little_and_a_lost_signal_switches_it_off() {
     // The gear creeps on for seconds, because its losses fade out near rest.
     bench.to(29.95);
     // At rest the gear has no losses, so the motor needs 0.2 N*m/250. The control asks for
-    // the share of 5 V that makes this current in the motor and two switches.
+    // the share of 5 V that makes this current in the motor and two switches. The share grows from
+    // 0 to 1 between the dead band of 0.3 degrees and 5 degrees.
     let free = 60.0 / 0.17 * PI / 180.0;
     let k = (5.0 - 5.0 * 0.12) / (250.0 * free);
     let share = 0.2 / 250.0 / k * (5.0 + 0.2) / 5.0;
     let angle = bench.value("m.angle") * 180.0 / PI;
-    assert!((angle - (22.5 - 5.0 * share)).abs() < 1e-3, "{angle} with the share {share}");
+    assert!((angle - (22.5 - 0.3 - 4.7 * share)).abs() < 1e-3, "{angle} with the share {share}");
     // The last pulse ends at 29.98175 s, and the motor is off 0.1 s later.
     bench.to(30.08).is("m.logic.enable", 1.0, 0.0);
     bench.to(30.083).is("m.logic.enable", 0.0, 0.0);
     let before = bench.value("m.angle");
     bench.to(30.1);
     assert!(bench.value("m.angle") < before - 1e-3, "nothing holds the load any more");
+}
+
+#[test]
+fn a_small_load_does_not_make_a_servo_switch_without_end() {
+    // Such loads need a smaller share than full_error and dead_band would give with a jump at the end of
+    // the dead band. The bridge then changed its state thousands of times in a second.
+    for load in [-0.03, 0.002, 0.01, 0.03] {
+        let mut bench = quick(&servo(
+            1.75,
+            &format!("weight = constant_torque(t0 = {{{}, 'N*m'}});", -load),
+            "connect(m.R, weight.R); connect(weight.C, *);",
+        ));
+        bench.to(1.0);
+        let steps = bench.run.statistics().steps;
+        assert!(steps < 20_000, "{steps} steps with {load} N*m");
+        let angle = bench.value("m.angle") * 180.0 / PI;
+        let error = (22.5 - angle) * f64::signum(load);
+        assert!((0.29..0.8).contains(&error), "{angle} with {load} N*m");
+    }
 }

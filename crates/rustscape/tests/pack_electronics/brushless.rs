@@ -116,6 +116,49 @@ fn torque_falls_in_a_straight_line_with_speed() {
     }
 }
 
+/// Mean torque without inductance, with the diodes of the open winding. The
+/// potential of the star point follows from the sum of the currents.
+fn torque_with_diodes(w: f64, u: f64) -> f64 {
+    let count = 3600_u32;
+    let torques = (0..count).map(|k| {
+        let degrees = (f64::from(k) + 0.5) * 360.0 / f64::from(count);
+        let shape = [0.0, 120.0, 240.0].map(|late| trapezoid(degrees - late));
+        let high = [0.0, 120.0, 240.0].map(|late| {
+            let x = (degrees - late).rem_euclid(360.0);
+            i32::from(x > 30.0 && x < 210.0)
+        });
+        let currents = |star: f64| {
+            [0, 1, 2].map(|k| {
+                let inside = star + K * w * shape[k];
+                match high[k] - high[(k + 1) % 3] {
+                    1 => (24.0 * u - inside) / (R + SWITCH),
+                    -1 => -inside / (R + SWITCH),
+                    _ if inside > 24.7 => (24.7 - inside) / (R + 0.05),
+                    _ if inside < -0.7 => (-0.7 - inside) / (R + 0.05),
+                    _ => 0.0,
+                }
+            })
+        };
+        let (mut low, mut top) = (-100.0, 100.0);
+        for _ in 0..60 {
+            let middle = f64::midpoint(low, top);
+            if currents(middle).iter().sum::<f64>() > 0.0 { low = middle } else { top = middle }
+        }
+        K * currents(low).iter().zip(shape).map(|(i, f)| i * f).sum::<f64>()
+    });
+    torques.sum::<f64>() / f64::from(count)
+}
+
+#[test]
+fn beyond_its_voltage_the_open_winding_conducts() {
+    for (w, u) in [(300.0, 0.3), (400.0, 0.3), (700.0, 1.0)] {
+        let wanted = torque_with_diodes(w, u);
+        assert!(wanted < 1.015 * torque(w, u), "the diodes should add to the braking torque");
+        near(mean(&mut quick(&held(w, u, "", "L_s = {1, 'uH'}")), w), wanted, 3e-3);
+    }
+    near(torque_with_diodes(200.0, 1.0), torque(200.0, 1.0), 1e-9);
+}
+
 #[test]
 fn a_brushless_motor_starts_and_runs_up() {
     let mut bench = quick(&format!(

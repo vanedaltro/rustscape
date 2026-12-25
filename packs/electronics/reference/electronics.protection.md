@@ -129,7 +129,8 @@ current. The polarity of the coil does not matter.
 closes after t\_close. When \|i\| falls below I\_drop, no opens, and nc closes after t\_open.
 From its first touch on, a contact is closed in the first half and open in the second half
 of each of the equal parts, bounces in number, into which t\_bounce is divided, and closed
-after that. A closed contact has R\_contact and an open one G\_open.
+after that. A closed contact has R\_contact and an open one G\_open. At the start, the armature
+rests where the current holds it; between I\_drop and I\_pull the start of pulled decides.
 Energy: stores L i^2/2; the coil makes the heat R i^2, and each contact its voltage times its current.
 The default values are typical of a small relay for 5 V and 10 A. electronics.data\_sheets.relay\_coil
 finds the values of the coil from voltages and times.
@@ -187,7 +188,12 @@ branches
 end
 
 events
-    when edge(abs(i) > I_pull) && pulled < 0.5
+    % A run may start with a current in the coil; the armature then rests where it holds it.
+    when initialevent && abs(i) > I_pull
+        pulled = 1;
+    elsewhen initialevent && abs(i) < I_drop
+        pulled = 0;
+    elsewhen edge(abs(i) > I_pull) && pulled < 0.5
         pulled = 1;
         t_touch = time + t_close;
         changes = 0;

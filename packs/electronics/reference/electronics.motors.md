@@ -210,8 +210,9 @@ angle is measured without error, but differences below dead\_band are ignored. T
 control is proportional; a load therefore moves the output by up to full\_error. There are no end stops: pulses beyond the
 range are limited to it.
 
-**Equations:** wanted = travel (width - middle)/span, between -travel and travel. The bridge gets
-the share (wanted - angle)/full\_error of the voltage, between -1 and 1. Pulses with
+**Equations:** wanted = travel (width - middle)/span, between -travel and travel. With the difference
+e = wanted - angle, the bridge gets no voltage while \|e\| is below dead\_band, and otherwise the
+share (\|e\| - dead\_band)/(full\_error - dead\_band), at most 1, in the direction of e. Pulses with
 impossible widths, below middle - 2 span or above middle + 2 span, change nothing, and without a
 pulse for the time t\_lost the motor is switched off.
 Energy: that of its parts, the motor, the gear and the bridge.
