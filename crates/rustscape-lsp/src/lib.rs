@@ -13,6 +13,7 @@ mod complete;
 mod format;
 mod hover;
 mod jobs;
+mod mechanism;
 mod names;
 mod parts;
 mod project;

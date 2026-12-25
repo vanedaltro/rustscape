@@ -1,12 +1,14 @@
 //! What can be written at a place.
 
 use rustscape::language::model::File;
-use rustscape::language::syntax::ast::{Definition, MemberClass, Name, Section};
+use rustscape::language::syntax::ast::{Definition, MemberClass, Name, PartClass, Section};
 use rustscape::language::syntax::{Profile, Span};
 use rustscape::language::value::{functions, time_operators};
+use rustscape::{ItemClass, Wants};
 use serde_json::{Value, json};
 
 use crate::hover::{UNITS, function_head, summary};
+use crate::mechanism;
 use crate::names::{Class, Declared, EQUATIONS, Names, Thing, sections};
 use crate::snapshot::Snapshot;
 use crate::verilog::{Sort, Verilog};
@@ -26,6 +28,7 @@ mod kind {
     pub const KEYWORD: u32 = 14;
     pub const ENUM_MEMBER: u32 = 20;
     pub const CONSTANT: u32 = 21;
+    pub const STRUCT: u32 = 22;
 }
 
 /// A list of proposals.
@@ -300,6 +303,9 @@ impl Scape<'_, '_> {
         } else if self.is_outside_of_sections() {
             return self.sections(in_domain, place.line.trim().is_empty());
         }
+        if let Some(own) = mechanism::around(self.file, self.offset) {
+            return self.item(place, own.class);
+        }
         self.values(place.around.is_empty() && place.line.trim().is_empty());
     }
 
@@ -345,6 +351,55 @@ impl Scape<'_, '_> {
             }
         }
         true
+    }
+
+    /// A line in a section of a mechanism.
+    fn item(&mut self, place: &Place<'_>, class: PartClass) {
+        let (section, own) = mechanism::section_of(class);
+        let line = place.line.trim_end();
+        if place.around.is_empty() {
+            if line.ends_with('=') {
+                self.kinds(own);
+            } else if line.is_empty() && class == PartClass::Ports {
+                let members = self.names.members(self.file);
+                let nodes = members.iter();
+                for node in nodes.filter(|own| own.class == Class::Member(MemberClass::Nodes)) {
+                    self.assigned(node.name, &summary(node));
+                }
+            } else if line.is_empty() {
+                self.list.words(&["end"]);
+            }
+            return;
+        }
+        // The brackets of a shape are inside those of the contact.
+        let kind = place.around.iter().find_map(|(bracket, before)| match before.as_slice() {
+            [name] if *bracket == '(' => {
+                mechanism::kind(section, name).or_else(|| mechanism::kind(mechanism::SHAPES, name))
+            }
+            _ => None,
+        });
+        let before = line.trim_end_matches('=').trim_end();
+        let last = before.rfind(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+        let last = &before[last.map_or(0, |at| at + 1)..];
+        let settings = kind.map_or(&[][..], |word| &word.settings);
+        if line.ends_with('=') {
+            let own = settings.iter().find(|setting| setting.name == last);
+            if own.is_some_and(|setting| matches!(setting.wants, Wants::Shape)) {
+                return self.kinds(ItemClass::Shape);
+            }
+        } else if matches!(place.around.first(), Some(('(', _))) {
+            for setting in settings {
+                self.assigned(&setting.name, &setting.text);
+            }
+        }
+        self.list.add("ground", kind::STRUCT, "what does not move");
+        self.values(false);
+    }
+
+    fn kinds(&mut self, class: ItemClass) {
+        for word in mechanism::kinds(class) {
+            self.list.add(&word.name, kind::FUNCTION, &word.text);
+        }
     }
 
     fn import(&mut self, place: &Place<'_>) {
@@ -397,6 +452,12 @@ impl Scape<'_, '_> {
                 }
             }
             Some(Thing::Namespace(name)) => self.children(&name),
+            Some(Thing::Item(section, kind)) => {
+                let word = mechanism::kind(section, kind);
+                for (name, text) in word.iter().flat_map(|word| &word.results) {
+                    self.list.add(name, kind::FIELD, text);
+                }
+            }
             Some(Thing::Definition(_) | Thing::Other) | None => {}
         }
     }
@@ -407,6 +468,7 @@ impl Scape<'_, '_> {
             Class::Member(MemberClass::Nodes) => kind::INTERFACE,
             Class::Member(MemberClass::Components) => kind::CLASS,
             Class::Chart => kind::ENUM,
+            Class::Item(_) => kind::STRUCT,
             Class::Member(_) => kind::FIELD,
         };
         self.list.add(member.name, kind, &summary(member));
@@ -419,6 +481,7 @@ impl Scape<'_, '_> {
             sections.iter().any(|section| {
                 let span = match section {
                     Section::Members(block) => block.span,
+                    Section::Mechanism(block) => block.span,
                     Section::Branches(block) => block.span,
                     Section::Connections(block) => block.span,
                     Section::Equations(block) => block.span,
@@ -452,15 +515,20 @@ impl Scape<'_, '_> {
         let Some(definition) = &self.file.ast().definition else {
             self.list.words(&["component", "domain", "function", "import"]);
             if self.file.parse().profile() == Profile::Native {
-                self.list.words(&["edition 2026", "enumeration"]);
+                self.list.words(&["edition 2026", "enumeration", "mechanism"]);
             }
             return;
         };
         if self.offset <= definition.name().span.start {
-            return self.list.words(&["import", "component", "domain"]);
+            return self.list.words(&["import", "component", "domain", "mechanism"]);
         }
         let sections: &[&str] = if in_domain { &DOMAIN_SECTIONS } else { &SECTIONS };
-        for section in sections {
+        let parts = match definition {
+            Definition::Component(own) if own.mechanism => &mechanism::PARTS[..],
+            _ => &[],
+        };
+        let parts = parts.iter().map(|(section, ..)| section);
+        for section in sections.iter().chain(parts) {
             let text = format!("{section}\n\t$0\nend");
             let text = if self.snippets { text.as_str() } else { section };
             self.list.add_as(section, kind::KEYWORD, "section", text, self.snippets);
