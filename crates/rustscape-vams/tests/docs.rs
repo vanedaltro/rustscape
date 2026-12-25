@@ -62,12 +62,13 @@ fn every_code_is_documented_and_tested() {
     let missing: Vec<_> = found.difference(&documented).collect();
     assert!(missing.is_empty(), "not documented: {missing:?}");
     // These need files, more text than belongs into the corpus, a line that
-    // cannot end in a comment, components in Scape, or a model that is built. Other tests of the
-    // crate have them.
+    // cannot end in a comment, components in Scape or from a netlist, or a model
+    // that is built. Other tests of the crate have them.
     let elsewhere = [
         "continued-text",
         "domain-mismatch",
         "floating-node",
+        "hidden-part",
         "invalid-encoding",
         "invalid-format",
         "lost-assignment",

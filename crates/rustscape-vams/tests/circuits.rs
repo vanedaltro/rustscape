@@ -412,3 +412,22 @@ fn parts_from_outside_have_the_temperature_of_the_program() {
         assert_eq!(*sensor.open.lock().unwrap(), ["case"]);
     }
 }
+
+#[test]
+fn a_module_that_hides_a_part_from_outside_is_a_warning() {
+    let check = |name: &str| {
+        let text = format!(
+            "module {name}(p, n); inout p, n; electrical p, n; analog I(p, n) <+ V(p, n); endmodule
+            module top; electrical a, g; ground g; isine #(.dc(1)) i1(g, a);
+            {name} s1(a, g); endmodule"
+        );
+        project(&text).circuits(Arc::new(Sensor::default())).parse().check()
+    };
+    for name in ["Sensor", "sensor"] {
+        let list = check(name);
+        assert_eq!(list.len(), 1, "{}", show(&list));
+        assert_eq!(list[0].severity, Severity::Warning);
+        assert_eq!(list[0].code.as_deref(), Some("hidden-part"));
+    }
+    assert_eq!(check("probe"), []);
+}
