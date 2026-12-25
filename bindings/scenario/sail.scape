@@ -1,0 +1,15 @@
+component sail
+% Speed of a sail
+% The speed follows what `push`, a function of the program, says about the time
+% and the present speed.
+
+  parameters
+    tau = {2, 's'};
+  end
+  variables
+    v = {value = {1, 'm/s'}, priority = priority.high};
+  end
+  equations
+    tau*der(v) == push(time, v) - v;
+  end
+end

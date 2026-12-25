@@ -281,6 +281,32 @@ struct Broken {
   int number;
 };
 
+void functions_in_equations() {
+  Project project = Project::open(SCENARIO "/sail.scape");
+  project.add_function("push", {"s", "m/s"}, "m/s");
+  FAILS("duplicate-name", project.add_function("push", {}, "1"));
+  Options options;
+  options.stop = 4.0;
+  options.rtol = 1e-9;
+  Simulation run = project.model().compile().simulate(options);
+  run.set_function("push", [](Numbers arguments) {
+    if (arguments[0] > 3.0) {
+      throw Broken{77};
+    }
+    return 3.0 * arguments[1];
+  });
+  run.advance_to(2.0);
+  // 2 der(v) = 3 v - v
+  CLOSE(run.value("v"), std::exp(2.0), 1e-6);
+  int caught = 0;
+  try {
+    run.run();
+  } catch (const Broken &broken) {
+    caught = broken.number;
+  }
+  CHECK(caught == 77);
+}
+
 void exceptions_pass_through() {
   Simulation run = tank(100.0);
   const auto counter = std::make_shared<int>(0);
@@ -773,10 +799,11 @@ int main() {
     sweeps();
     slopes_and_fits();
     descriptors();
-  sweeps_with_functions();
-  verilog_a();
-  digital();
-  refused_choices();
+    functions_in_equations();
+    sweeps_with_functions();
+    verilog_a();
+    digital();
+    refused_choices();
     threads();
   } catch (const std::exception &error) {
     ++failures;

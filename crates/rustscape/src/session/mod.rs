@@ -169,7 +169,7 @@ pub use quantity::seconds;
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 
+pub use crate::analysis::{Analysis, NoiseSource};
 pub use crate::documentation::{Diagram, Pages};
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
-pub use crate::analysis::{Analysis, NoiseSource};
 pub use crate::solver::{ModelMessage, RunProfile, StartCause, StartProblem, interruptible};

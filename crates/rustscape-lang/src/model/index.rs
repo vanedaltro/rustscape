@@ -10,6 +10,7 @@ use std::sync::{Arc, LazyLock, OnceLock};
 
 use rustscape_ir::{Diagnostic, Guest, Interface, Origin, Severity};
 
+use super::hosts::Signature;
 use super::{foreign, foundation};
 use crate::spelling::closest;
 use crate::syntax::ast::{self, Definition, Name};
@@ -163,6 +164,8 @@ pub(super) struct Index {
     pub files: Vec<Arc<SourceFile>>,
     /// The front ends for other languages.
     pub guests: Vec<Arc<dyn Guest>>,
+    /// Functions of the program.
+    pub hosts: Vec<Signature>,
     /// Entries of a workspace that come first in `files`, in the order of paths.
     own: usize,
     circles: OnceLock<Vec<Diagnostic>>,

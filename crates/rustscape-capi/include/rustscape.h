@@ -738,6 +738,21 @@ rustscape_status rustscape_project_add_discipline(
     const char *name,
     const char *domain);
 
+/**
+ * Declares a function that equations of components in Scape call by its name,
+ * and that `rustscape_simulation_set_function` supplies to each simulation.
+ *
+ * `arguments` has the unit of each argument and `result` that of the result,
+ * such as `m/s`, or `1` for a number. The function gets and returns numbers in
+ * SI units. A model needs only the functions that it calls.
+ */
+rustscape_status rustscape_project_add_function(
+    rustscape_project *project,
+    const char *name,
+    const char *const *arguments,
+    size_t count,
+    const char *result);
+
 /** Adds a text as if it stood in a file with this path below the root. */
 rustscape_status rustscape_project_add_text(
     rustscape_project *project,

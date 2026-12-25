@@ -2531,6 +2531,16 @@ class Project {
                                                    detail::text(domain)));
     return *this;
   }
+  /// Declares a function that equations of components in Scape call by its name,
+  /// and that `Simulation::set_function` supplies. `arguments` and `result` are
+  /// units, such as `m/s`, or `1` for a number.
+  Project &add_function(const std::string &name, const std::vector<std::string> &arguments,
+                        const std::string &result) {
+    const detail::Texts units(arguments);
+    detail::check(rustscape_project_add_function(handle_.get(), detail::text(name), units.data(),
+                                                 units.size(), detail::text(result)));
+    return *this;
+  }
 
   /// The names of all components that can be built.
   std::vector<std::string> components() const {

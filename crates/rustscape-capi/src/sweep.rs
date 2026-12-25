@@ -134,7 +134,9 @@ pub extern "C" fn rustscape_simulation_sweep(
         let (design, options) = (design.get()?, self::options(options)?);
         let outputs = outputs.get(output_count, "outputs")?;
         let found = with_simulation(simulation, |run| run.sweep(&design, &outputs, &options))?;
-        samples.put(found.into_iter().map(|own| finished(own, |end| (end.outputs, end.results))).collect());
+        samples.put(
+            found.into_iter().map(|own| finished(own, |end| (end.outputs, end.results))).collect(),
+        );
         Ok(())
     })
 }
@@ -147,9 +149,7 @@ fn finished<T>(own: Sample<T>, parts: impl FnOnce(T) -> (Vec<f64>, Option<Result
         SampleOutcome::Failed(error) => {
             (rustscape_sample_outcome::Failed, (Vec::new(), None), Some(error))
         }
-        SampleOutcome::Cancelled => {
-            (rustscape_sample_outcome::Cancelled, (Vec::new(), None), None)
-        }
+        SampleOutcome::Cancelled => (rustscape_sample_outcome::Cancelled, (Vec::new(), None), None),
     };
     Finished { outcome, values, outputs, results, error }
 }
@@ -183,7 +183,8 @@ pub extern "C" fn rustscape_simulation_sweep_with(
             compute(own.handle()).map_err(|error| sample_failed(error, own.time()))
         };
         let found = with_simulation(simulation, |run| run.sweep_with(&design, &options, work))?;
-        samples.put(found.into_iter().map(|own| finished(own, |outputs| (outputs, None))).collect());
+        samples
+            .put(found.into_iter().map(|own| finished(own, |outputs| (outputs, None))).collect());
         Ok(())
     })
 }

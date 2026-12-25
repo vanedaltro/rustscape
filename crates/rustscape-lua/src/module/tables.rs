@@ -1,8 +1,8 @@
 //! What functions of the module give, as tables.
 
 use mlua::{IntoLua, Lua, Table, Value};
-use rustscape::results::{EnergyAccount, EnergyReport, Summary};
 use rustscape::Origin;
+use rustscape::results::{EnergyAccount, EnergyReport, Summary};
 use rustscape::session::{
     Channel, Descriptor, EquationCheck, Fit, FrequencyResponse, Matrix, ModelMessage, NoiseSource,
     NoiseSpectrum, NoiseTotal, Quantity, Sensitivities, Signature, StateSpace, level,
@@ -95,9 +95,11 @@ pub fn descriptor(lua: &Lua, own: &Descriptor) -> mlua::Result<Table> {
 }
 
 fn sources(lua: &Lua, own: &[NoiseSource]) -> mlua::Result<Table> {
-    list(lua, own, |own| {
-        record!(lua, { component: own.component.as_str(), label: own.label.as_str() })
-    })
+    list(
+        lua,
+        own,
+        |own| record!(lua, { component: own.component.as_str(), label: own.label.as_str() }),
+    )
 }
 
 pub fn spectrum(lua: &Lua, own: &NoiseSpectrum) -> mlua::Result<Table> {

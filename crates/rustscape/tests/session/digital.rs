@@ -122,9 +122,8 @@ fn a_run_pauses_ends_and_goes_back() {
 
     let trace = run.trace("counter.count").unwrap();
     // Edges at 2.5 ns + 5 ns k. The first value is there from the start.
-    let times: Vec<f64> = std::iter::once(0.0)
-        .chain((0..12).map(|k| f64::from(25 + 50 * k) / 1e10))
-        .collect();
+    let times: Vec<f64> =
+        std::iter::once(0.0).chain((0..12).map(|k| f64::from(25 + 50 * k) / 1e10)).collect();
     assert_eq!(trace.times, times);
     assert!((0..).zip(&trace.values).all(|(k, own)| *own == f64::from(k)));
     assert_eq!(trace.bits[12], "1100");

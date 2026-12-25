@@ -69,8 +69,13 @@ fn add_running(methods: &Methods<DigitalSimulation>) -> mlua::Result<()> {
 }
 
 fn add_values(methods: &Methods<DigitalSimulation>) -> mlua::Result<()> {
-    methods.read("signals", 0, |lua, own, _| Ok(list(lua, own.signals(), |own| signal(lua, own))?))?;
-    methods.read("value", 1, |_, own, arguments| Ok(own.value(&arguments.next("name").text()?)?))?;
+    methods
+        .read("signals", 0, |lua, own, _| Ok(list(lua, own.signals(), |own| signal(lua, own))?))?;
+    methods.read(
+        "value",
+        1,
+        |_, own, arguments| Ok(own.value(&arguments.next("name").text()?)?),
+    )?;
     methods.read("bits", 1, |_, own, arguments| Ok(own.bits(&arguments.next("name").text()?)?))?;
     methods.change("set", 2, |_, own, arguments| {
         let name = arguments.next("name").text()?;
@@ -80,9 +85,8 @@ fn add_values(methods: &Methods<DigitalSimulation>) -> mlua::Result<()> {
         let name = arguments.next("name").text()?;
         Ok(own.set_bits(&name, &arguments.next("bits").text()?)?)
     })?;
-    methods.change("undrive", 1, |_, own, arguments| {
-        Ok(own.undrive(&arguments.next("name").text()?)?)
-    })
+    methods
+        .change("undrive", 1, |_, own, arguments| Ok(own.undrive(&arguments.next("name").text()?)?))
 }
 
 fn add_records(methods: &Methods<DigitalSimulation>) -> mlua::Result<()> {

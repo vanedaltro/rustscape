@@ -3,8 +3,8 @@
 use super::{Channel, CompiledModel, Error, Options, Outcome, Results, Simulation};
 use crate::Diagnostic;
 use crate::analysis::{
-    self, Analysis, Completion, Design, FitOptions, MOST_STATES, Measurement, NoiseSource, Progress,
-    Residual, Stop, Trial, Trim, Unknown,
+    self, Analysis, Completion, Design, FitOptions, MOST_STATES, Measurement, NoiseSource,
+    Progress, Residual, Stop, Trial, Trim, Unknown,
 };
 use crate::solver::{Progress as Ended, Start};
 

@@ -656,13 +656,13 @@ impl DigitalSimulation {
                 .into());
         }
         let write = || {
-            let mut writer = Writer::new(BufWriter::new(File::create(path)?), format, &self.engine)?;
+            let mut writer =
+                Writer::new(BufWriter::new(File::create(path)?), format, &self.engine)?;
             self.recorded.all().try_for_each(|moments| writer.write(moments))?;
             writer.finish(self.engine.time())
         };
-        write().map_err(|problem| {
-            invalid("unwritable", format!("cannot write `{shown}`: {problem}"))
-        })
+        write()
+            .map_err(|problem| invalid("unwritable", format!("cannot write `{shown}`: {problem}")))
     }
 }
 
@@ -670,7 +670,8 @@ impl DigitalSimulation {
 fn chosen(engine: &Engine, options: &DigitalOptions) -> Outcome<Vec<u32>> {
     let everything = ["**".to_owned()];
     let wanted = if options.record.is_empty() { &everything[..] } else { &options.record };
-    let borrowed = |list: &[String]| list.iter().map(|own| own.trim().to_owned()).collect::<Vec<_>>();
+    let borrowed =
+        |list: &[String]| list.iter().map(|own| own.trim().to_owned()).collect::<Vec<_>>();
     let (wanted, unwanted) = (borrowed(wanted), borrowed(&options.without));
     let selection = Selection::new(&wanted.iter().map(String::as_str).collect::<Vec<_>>())
         .without(&unwanted.iter().map(String::as_str).collect::<Vec<_>>());

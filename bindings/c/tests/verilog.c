@@ -238,6 +238,55 @@ static void descriptors(void) {
   OK(rustscape_simulation_release(run));
 }
 
+/* `user` has the time after which it fails. */
+static int32_t push(void *user, const double *arguments, size_t count, double *result) {
+  CHECK(count == 2);
+  if (arguments[0] > *(const double *)user) {
+    OK(rustscape_callback_error("no wind", user, NULL));
+    return 3;
+  }
+  *result = 3.0 * arguments[1];
+  return 0;
+}
+
+static void functions_in_equations(void) {
+  static const char *const units[] = {"s", "m/s"};
+  double last = 3.0, value = 0.0;
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_options options;
+  rustscape_error *error = NULL;
+  rustscape_error_info info = {.size = sizeof info};
+  OK(rustscape_project_open(SCENARIO "/sail.scape", &project));
+  REFUSED(rustscape_project_add_function(project, "push", NULL, 2, "m/s"), "null");
+  REFUSED(rustscape_project_add_function(project, NULL, units, 2, "m/s"), "null");
+  WRONG_MODEL(rustscape_project_add_function(project, "sin", NULL, 0, "1"), "`sin`");
+  OK(rustscape_project_add_function(project, "push", units, 2, "m/s"));
+  OK(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  OK(rustscape_model_compile(model, NULL, &compiled));
+  OK(rustscape_options_init(&options, sizeof options));
+  options.stop = 4.0;
+  options.rtol = 1e-9;
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  WRONG_MODEL(rustscape_simulation_start(run), "push");
+  OK(rustscape_simulation_set_function(run, "push", push, &last, NULL));
+  OK(rustscape_simulation_advance_to(run, 2.0, NULL));
+  OK(rustscape_simulation_value(run, "v", NULL, &value));
+  /* 2 der(v) = 3 v - v */
+  CLOSE(value, exp(2.0), 1e-6);
+  CHECK(rustscape_simulation_run(run, NULL) != RUSTSCAPE_STATUS_OK);
+  OK(rustscape_last_error(&error));
+  OK(rustscape_error_get(error, &info));
+  CHECK(info.original == &last && info.original_status == 3 && info.time > 3.0);
+  OK(rustscape_error_release(error));
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+  OK(rustscape_model_release(model));
+  OK(rustscape_project_release(project));
+}
+
 typedef struct {
   /* 1: fails for the second sample, 2: releases what it got, 3: writes less. */
   int mistake;
@@ -531,6 +580,7 @@ int main(void) {
   messages();
   noise();
   descriptors();
+  functions_in_equations();
   studies_with_a_function();
   digital_values();
   digital_runs();

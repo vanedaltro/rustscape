@@ -9,10 +9,13 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use rustscape::HostError;
-use rustscape::analysis::{Design, FitOptions, Measurement, Unknown};
+use rustscape::analysis::{Design, Distribution, FitOptions, Measurement, Unknown};
 use rustscape::session::{
-    CompileOptions, CompiledModel, Error, InputFunction, Options, Outcome, Project, SweepOptions,
+    Analysis, CompileOptions, CompiledModel, DigitalOptions, Error, HostFunction, InputFunction,
+    Matrix, ModelMessage, Options, Outcome, Project, SampleOutcome, Simulation, SweepOptions,
+    level, sample_failed,
 };
+use rustscape::solver::{Progress, Trim};
 
 /// Lines of the file format.
 struct Record(String);
@@ -39,6 +42,36 @@ impl Record {
 
     fn text(&mut self, name: &str, text: &str) {
         self.line(&format!("text {name} {text}"));
+    }
+
+    fn matrices(&mut self, all: &[(&str, &Matrix)]) {
+        for (name, matrix) in all {
+            self.column(name, &matrix.values);
+        }
+    }
+
+    fn ended(&mut self, progress: Progress, time: f64) {
+        let name = match progress {
+            Progress::Reached => "reached",
+            Progress::Paused => "paused",
+            Progress::Finished => "finished",
+            _ => "cancelled",
+        };
+        self.text("ended", name);
+        self.value("time", time);
+    }
+
+    fn messages(&mut self, messages: &[ModelMessage]) {
+        for own in messages {
+            self.value("message.time", own.time);
+            let text = own.text.trim_end_matches('\n');
+            self.text("message", &format!("{} {text}", level(own.level)));
+        }
+    }
+
+    /// The number that an error carries.
+    fn original(&mut self, error: &Error) {
+        self.text("original", &error.original::<i32>().map_or(0, |own| *own).to_string());
     }
 }
 
@@ -113,8 +146,7 @@ fn steps(record: &mut Record, compiled: &CompiledModel) -> Outcome<()> {
 
 /// Sections `rest`, `linear`, `sweep`, `sensitivities` and `fit`.
 fn analyses(record: &mut Record, compiled: &CompiledModel) -> Outcome<()> {
-    let mut run = compiled.simulate(&Options { stop: 100.0, ..options() })?;
-    run.set("draw", 1.8, Some("kW"))?;
+    let run = pattern(compiled)?;
     let point = run.operating_point()?.simulation;
     record.section("rest");
     record.value("T", point.value("T", None)?);
@@ -179,6 +211,166 @@ fn errors(record: &mut Record, compiled: &CompiledModel, wrong: &str) -> Outcome
     Ok(())
 }
 
+/// The pattern of the sections from `rest` on.
+fn pattern(compiled: &CompiledModel) -> Outcome<Simulation> {
+    let mut run = compiled.simulate(&Options { stop: 100.0, ..options() })?;
+    run.set("draw", 1.8, Some("kW"))?;
+    Ok(run)
+}
+
+/// Sections `trim`, `state-space` and `descriptor`.
+fn matrices(record: &mut Record, run: &Simulation) -> Outcome<()> {
+    let request = Trim::default().fix("T", 330.0).free_within("draw", 0.0, 2000.0);
+    let point = run.trim(&request)?.simulation;
+    record.section("trim");
+    record.value("draw", point.value("draw", None)?);
+    record.value("loss", point.value("loss", None)?);
+
+    let linear = point.linearise(&["draw", "room"], &["T", "loss"])?;
+    let space = linear.state_space()?;
+    record.section("state-space");
+    record.matrices(&[("a", &space.a), ("b", &space.b), ("c", &space.c), ("d", &space.d)]);
+    for (real, imaginary) in linear.zeros("loss", "room")? {
+        record.value("zero.real", real);
+        record.value("zero.imaginary", imaginary);
+    }
+    let own = linear.descriptor()?;
+    record.section("descriptor");
+    record.matrices(&[("e", &own.e), ("a", &own.a), ("b", &own.b), ("c", &own.c), ("d", &own.d)]);
+    Ok(())
+}
+
+/// Sections `random` and `study`.
+fn studies(record: &mut Record, run: &Simulation) -> Outcome<()> {
+    let conductance = Distribution::normal(5.0, 1.0).within(4.0, 6.0);
+    let taken = Distribution::uniform(1000.0, 1500.0);
+    let design = Design::random(7, 6, &[("G", conductance), ("draw", taken)]);
+    let samples = run.sweep(&design, &["T"], &SweepOptions { threads: 2, ..Default::default() })?;
+    record.section("random");
+    for (position, name) in ["G", "draw"].into_iter().enumerate() {
+        let tried = samples.iter().map(|sample| sample.values[position].1);
+        record.column(name, &tried.collect::<Vec<_>>());
+    }
+    let ends = samples.iter().filter_map(|sample| Some(sample.done()?.outputs[0]));
+    record.column("T", &ends.collect::<Vec<_>>());
+
+    let rows = vec![vec![5.0, 1800.0], vec![8.0, 1700.0], vec![10.0, 1600.0]];
+    let design = Design::list(&["G", "draw"], rows);
+    let samples = run.sweep_with(&design, &SweepOptions::default(), |own| {
+        if own.value("G", None)?.total_cmp(&8.0).is_eq() {
+            return Err(sample_failed(HostError::new("no such wall", 42_i32), own.time()));
+        }
+        let rest = own.operating_point()?.simulation;
+        Ok((rest.value("T", None)?, rest.value("loss", None)?))
+    })?;
+    let done: Vec<(f64, f64)> = samples.iter().filter_map(|own| own.done().copied()).collect();
+    record.section("study");
+    record.column("T", &done.iter().map(|own| own.0).collect::<Vec<_>>());
+    record.column("loss", &done.iter().map(|own| own.1).collect::<Vec<_>>());
+    for sample in &samples {
+        if let SampleOutcome::Failed(error) = &sample.outcome {
+            record.original(error);
+        }
+    }
+    Ok(())
+}
+
+/// Section `equation-function`.
+fn sail(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let mut project = Project::open(directory.join("sail.scape"))?;
+    project.add_function("push", &["s", "m/s"], "m/s")?;
+    let compiled = project.model(None, &[])?.compile(&CompileOptions::default())?;
+    let own = Options { stop: 4.0, rtol: 1e-7, atol: 1e-10, ..Options::default() };
+    let mut run = compiled.simulate(&own)?;
+    let push = |own: &[f64]| {
+        if own[0] > 3.0 {
+            Err(HostError::new("no wind", 42_i32))
+        } else {
+            Ok(3.0 * own[1] - own[0])
+        }
+    };
+    run.set_function("push", HostFunction::new(push))?;
+    run.advance_to(2.0)?;
+    record.section("equation-function");
+    record.value("v", run.value("v", None)?);
+    if let Err(error) = run.run() {
+        record.text("code", error.code());
+        record.original(&error);
+        record.value("time", error.time().unwrap_or(f64::NAN));
+    }
+    let results = run.results();
+    record.column("time", results.times()?);
+    record.column("v", results.column("v")?);
+    Ok(())
+}
+
+/// Sections `verilog-a`, `noise` and `stimulated`.
+fn bench(record: &mut Record, directory: &Path) -> Outcome<()> {
+    const OUTPUT: &str = "stage.b.v";
+    let mut project = Project::open(directory.join("bench.scape"))?;
+    project.add_verilog(directory.join("filter.va"))?;
+    let compiled = project.model(None, &[])?.compile(&CompileOptions::default())?;
+    let own = Options { stop: 0.01, record: vec![OUTPUT.into()], ..Options::default() };
+    let mut run = compiled.simulate(&own)?;
+    record.section("verilog-a");
+    for _ in 0..2 {
+        let progress = run.run()?;
+        record.ended(progress, run.time());
+    }
+    run.finish()?;
+    record.messages(&run.take_messages());
+    let results = run.results();
+    record.column("time", results.times()?);
+    record.column(OUTPUT, results.column(OUTPUT)?);
+
+    let run = compiled.simulate(&own)?;
+    let point = run.operating_point_for(Analysis::Noise)?.simulation;
+    let noise = point.noise(OUTPUT, None, &[1.0, 100.0, 10000.0])?;
+    record.section("noise");
+    record.column("density", &noise.density);
+    for (source, own) in noise.sources.iter().zip(noise.contributions.values.chunks(3)) {
+        record.column(&source.label, own);
+    }
+    let total = point.noise_total(OUTPUT, 1.0, 1000.0)?;
+    record.value("rms", total.rms);
+    record.column("powers", &total.powers);
+
+    let point = run.operating_point_for(Analysis::Frequency)?.simulation;
+    let found = point.stimulated(OUTPUT, "ac", &[0.0, 100.0])?;
+    record.section("stimulated");
+    record.column("real", &found.real);
+    record.column("imaginary", &found.imaginary);
+    Ok(())
+}
+
+/// Section `digital`.
+fn counter(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let model = Project::open(directory.join("counter.v"))?.digital(None, &[("LAST", "6")])?;
+    let own = DigitalOptions {
+        stop: Some(60e-9),
+        record: vec!["counter.*".into()],
+        ..DigitalOptions::default()
+    };
+    let mut run = model.simulate(&own)?;
+    run.set("counter.enable", 1.0)?;
+    record.section("digital");
+    for _ in 0..2 {
+        let progress = run.run()?;
+        record.ended(progress, run.time());
+    }
+    record.messages(&run.take_messages());
+    let trace = run.trace("counter.count")?;
+    record.column("time", &trace.times);
+    record.column("count", &trace.values);
+    record.text("count", trace.bits.last().map_or("-", String::as_str));
+    run.set("counter.enable", 0.0)?;
+    run.set_bits("counter.bus", "01xz")?;
+    run.advance_by(0.0)?;
+    record.text("bus", &run.bits("counter.bus")?);
+    record.text("level", &run.bits("counter.level")?);
+    Ok(())
+}
+
 /// Computes everything and returns the text of the file.
 ///
 /// # Errors
@@ -195,6 +387,12 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     steps(&mut record, &compiled)?;
     analyses(&mut record, &compiled)?;
     errors(&mut record, &compiled, &wrong)?;
+    let run = pattern(&compiled)?;
+    matrices(&mut record, &run)?;
+    studies(&mut record, &run)?;
+    sail(&mut record, directory)?;
+    bench(&mut record, directory)?;
+    counter(&mut record, directory)?;
     record.line("end");
     Ok(record.0)
 }

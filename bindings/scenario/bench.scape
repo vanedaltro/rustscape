@@ -1,6 +1,6 @@
 component bench
 % Filter in Verilog-A
-% A source of 2 V charges the filter in `filter.va`.
+% A source holds the filter in `filter.va` at 2 V.
 
   components
     source = foundation.electrical.sources.dc_voltage(v0 = {2, 'V'});

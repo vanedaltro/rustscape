@@ -11,7 +11,17 @@ from pathlib import Path
 from typing import Any
 
 import rustscape
-from rustscape import CompiledModel, Design, Error, Measurement, Project, Unknown
+from rustscape import (
+    CompiledModel,
+    Design,
+    Distribution,
+    Error,
+    Measurement,
+    ModelMessage,
+    Project,
+    Simulation,
+    Unknown,
+)
 
 OPTIONS: dict[str, Any] = {
     "stop": 300,
@@ -40,6 +50,19 @@ class Record:
 
     def text(self, name: str, text: object) -> None:
         self.lines.append(f"text {name} {text}")
+
+    def matrices(self, own: Any, names: str) -> None:
+        for name in names:
+            self.column(name, getattr(own, name).ravel())
+
+    def ended(self, progress: str, time: float) -> None:
+        self.text("ended", progress)
+        self.value("time", time)
+
+    def messages(self, messages: list[ModelMessage]) -> None:
+        for own in messages:
+            self.value("message.time", own.time)
+            self.text("message", f"{own.level} {own.text}".rstrip("\n"))
 
 
 def draw(time: float) -> float:
@@ -86,9 +109,14 @@ def steps(record: Record, compiled: CompiledModel) -> None:
     record.column("T", values)
 
 
-def analyses(record: Record, compiled: CompiledModel) -> None:
+def pattern(compiled: CompiledModel) -> Simulation:
     run = compiled.simulate(**{**OPTIONS, "stop": 100})
     run.set("draw", 1.8, "kW")
+    return run
+
+
+def analyses(record: Record, compiled: CompiledModel) -> None:
+    run = pattern(compiled)
     point = run.operating_point().simulation
     record.section("rest")
     record.value("T", point.value("T"))
@@ -157,6 +185,123 @@ def errors(record: Record, compiled: CompiledModel, wrong: str) -> None:
             record.text(field, getattr(error, field))
 
 
+def matrices(record: Record, run: Simulation) -> None:
+    point = run.trim({"T": 330}, [Unknown("draw", bounds=(0, 2000))]).simulation
+    record.section("trim")
+    record.value("draw", point.value("draw"))
+    record.value("loss", point.value("loss"))
+
+    linear = point.linearise(["draw", "room"], ["T", "loss"])
+    record.section("state-space")
+    record.matrices(linear.state_space(), "abcd")
+    for zero in linear.zeros("loss", "room"):
+        record.value("zero.real", zero.real)
+        record.value("zero.imaginary", zero.imag)
+    record.section("descriptor")
+    record.matrices(linear.descriptor(), "eabcd")
+
+
+def studies(record: Record, run: Simulation) -> None:
+    conductance = Distribution.normal(5, 1).within(4, 6)
+    design = Design.random(7, 6, {"G": conductance, "draw": Distribution.uniform(1000, 1500)})
+    samples = run.sweep(design, ["T"], threads=2)
+    record.section("random")
+    for name in ["G", "draw"]:
+        record.column(name, [sample.values[name] for sample in samples])
+    record.column("T", [sample.outputs["T"] for sample in samples if sample.outputs])
+
+    def rest(own: Simulation) -> tuple[float, float]:
+        if own.value("G") == 8:
+            raise TapClosed(42)
+        point = own.operating_point().simulation
+        return point.value("T"), point.value("loss")
+
+    samples = run.sweep_with(Design.list(["G", "draw"], [[5, 1800], [8, 1700], [10, 1600]]), rest)
+    done = [sample.value for sample in samples if sample.status == "done"]
+    record.section("study")
+    record.column("T", [own[0] for own in done])
+    record.column("loss", [own[1] for own in done])
+    for sample in samples:
+        if isinstance(sample.error, TapClosed):
+            record.text("original", sample.error.number)
+
+
+def sail(record: Record, directory: Path) -> None:
+    def push(time: float, speed: float) -> float:
+        if time > 3:
+            raise TapClosed(42)
+        return 3 * speed - time
+
+    project = Project(directory / "sail.scape")
+    project.add_function("push", ["s", "m/s"], "m/s")
+    run = project.model().compile().simulate(stop=4, rtol=1e-7, atol=1e-10)
+    run.set_function("push", push)
+    run.advance_to(2)
+    record.section("equation-function")
+    record.value("v", run.value("v"))
+    try:
+        run.run()
+    except Error as error:
+        assert isinstance(error.original, TapClosed) and error.time is not None
+        record.text("code", error.code)
+        record.text("original", error.original.number)
+        record.value("time", error.time)
+    record.column("time", run.results.times)
+    record.column("v", run.results["v"])
+
+
+def bench(record: Record, directory: Path) -> None:
+    output = "stage.b.v"
+    project = Project(directory / "bench.scape")
+    project.add_verilog(directory / "filter.va")
+    compiled = project.model().compile()
+    run = compiled.simulate(stop=0.01, record=[output])
+    record.section("verilog-a")
+    for _ in range(2):
+        progress = run.run()
+        record.ended(progress, run.time)
+    run.finish()
+    record.messages(run.take_messages())
+    record.column("time", run.results.times)
+    record.column(output, run.results[output])
+
+    run = compiled.simulate(stop=0.01, record=[output])
+    point = run.operating_point_for("noise").simulation
+    noise = point.noise(output, [1, 100, 10000])
+    record.section("noise")
+    record.column("density", noise.density)
+    for source, own in zip(noise.sources, noise.contributions, strict=True):
+        record.column(source.label, own)
+    total = point.noise_total(output, 1, 1000)
+    record.value("rms", total.rms)
+    record.column("powers", total.powers)
+
+    found = run.operating_point_for("frequency").simulation.stimulated(output, [0, 100])
+    record.section("stimulated")
+    record.column("real", found.real)
+    record.column("imaginary", found.imaginary)
+
+
+def counter(record: Record, directory: Path) -> None:
+    model = Project(directory / "counter.v").digital(overrides={"LAST": "6"})
+    run = model.simulate(stop=60e-9, record=["counter.*"])
+    run.set("counter.enable", 1)
+    record.section("digital")
+    for _ in range(2):
+        progress = run.run()
+        record.ended(progress, run.time)
+    record.messages(run.take_messages())
+    trace = run.trace("counter.count")
+    record.column("time", trace.times)
+    record.column("count", trace.values)
+    record.text("count", trace.bits[-1])
+    run.set("counter.enable", 0)
+    run.set_bits("counter.bus", "01xz")
+    run.advance_by(0)
+    record.text("bus", run.bits("counter.bus"))
+    record.text("level", run.bits("counter.level"))
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -166,6 +311,12 @@ def compute(directory: Path) -> str:
     steps(record, compiled)
     analyses(record, compiled)
     errors(record, compiled, (directory / "wrong.scape").read_text(encoding="utf-8"))
+    run = pattern(compiled)
+    matrices(record, run)
+    studies(record, run)
+    sail(record, directory)
+    bench(record, directory)
+    counter(record, directory)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 

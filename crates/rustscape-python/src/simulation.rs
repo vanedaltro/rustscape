@@ -339,9 +339,8 @@ impl Simulation {
         py: Python<'py>,
         analysis: &str,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let found = self.work(py, |run| {
-            run.operating_point_for(session::analysis_kind(analysis)?)
-        })?;
+        let found =
+            self.work(py, |run| run.operating_point_for(session::analysis_kind(analysis)?))?;
         point(py, found, self.functions(py))
     }
 

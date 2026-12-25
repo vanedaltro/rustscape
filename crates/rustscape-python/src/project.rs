@@ -90,6 +90,23 @@ impl Project {
         })
     }
 
+    /// Declares a function that equations of components in Scape call by its name.
+    ///
+    /// `Simulation.set_function` supplies it. `arguments` and `result` are units,
+    /// such as "m/s", or "1" for a number. The function gets and returns numbers
+    /// in SI units.
+    #[allow(clippy::needless_pass_by_value, reason = "Python hands over a list")]
+    fn add_function(
+        &self,
+        py: Python<'_>,
+        name: &str,
+        arguments: Vec<String>,
+        result: &str,
+    ) -> PyResult<()> {
+        let units: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        self.change(py, |own| own.add_function(name, &units, result))
+    }
+
     /// Adds a text as if it stood in a file with this path below the root.
     fn add_text(&self, py: Python<'_>, path: String, text: String) -> PyResult<()> {
         self.change(py, |own| {

@@ -118,6 +118,27 @@ pub extern "C" fn rustscape_project_add_discipline(
     })
 }
 
+/// Declares a function that equations of components in Scape call by its name,
+/// and that `rustscape_simulation_set_function` supplies to each simulation.
+///
+/// `arguments` has the unit of each argument and `result` that of the result,
+/// such as `m/s`, or `1` for a number. The function gets and returns numbers in
+/// SI units. A model needs only the functions that it calls.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_project_add_function(
+    project: Use<rustscape_project>,
+    name: Text,
+    arguments: Texts,
+    count: usize,
+    result: Text,
+) -> rustscape_status {
+    call(|| {
+        let units = arguments.get(count, "arguments")?;
+        let (name, result) = (name.get("name")?, result.get("result")?);
+        project.get()?.write().add_function(name, &units, result)
+    })
+}
+
 /// Adds a text as if it stood in a file with this path below the root.
 #[unsafe(no_mangle)]
 pub extern "C" fn rustscape_project_add_text(

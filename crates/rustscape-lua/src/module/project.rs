@@ -34,6 +34,12 @@ impl Class for Project {
             own.add_discipline(&name, &arguments.next("domain").text()?);
             Ok(())
         })?;
+        methods.change("add_function", 3, |_, own, arguments| {
+            let name = arguments.next("name").text()?;
+            let units = arguments.next("arguments").texts()?;
+            let result = arguments.next("result").text()?;
+            Ok(own.add_function(&name, &super::study::names(&units), &result)?)
+        })?;
         methods.change("add_text", 2, |_, own, arguments| {
             let path = arguments.next("path").text()?;
             own.add_text(path, arguments.next("text").text()?);

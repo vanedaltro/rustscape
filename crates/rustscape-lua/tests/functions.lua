@@ -146,6 +146,30 @@ return {
         close(run:value("x"), 4 * (1 - exp(-5)), 1e-4)
     end },
 
+    { "equations call the program", function()
+        local project = rustscape.open("bindings/scenario/sail.scape")
+        project:add_function("push", { "s", "m/s" }, "m/s")
+        fails("duplicate-name", "twice", project.add_function, project, "push", {}, "1")
+        fails("invalid-unit", "parsnip", project.add_function, project, "pull", {}, "parsnip")
+        fails("invalid-argument", "`arguments`", project.add_function, project, "pull", "s", "1")
+        local run = project:model():compile():simulate(support.precise(4))
+        fails("missing-host-function", "`push`", run.run, run)
+        local calm = { "calm" }
+        run:set_function("push", function(t, v)
+            if t > 3 then
+                error(calm)
+            end
+            return 3 * v
+        end)
+        run:advance_to(2)
+        -- 2 der(v) = 3 v - v
+        close(run:value("v"), exp(2), 1e-6)
+        local problem = fails("host-function-failed", "", run.run, run)
+        equal(rawequal(problem.original, calm), true)
+        run:set_function("push", function() return "wind" end)
+        fails("host-function-failed", "instead of a number", run.run, run)
+    end },
+
     { "a function cannot use the simulation that calls it", function()
         local run
         run = run_with(function()

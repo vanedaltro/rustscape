@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 use rustscape_ir::{ComponentId, Diagnostic, Guest, Model, Order, Origin, Severity};
 
 use super::elaborate::DEPTH_LIMIT;
+use super::hosts::Signature;
 use super::index::{self, Index};
 use super::report::{Outcome, Reported};
 use super::scope::Compiled;
@@ -30,6 +31,7 @@ pub struct Project {
     roots: Vec<PathBuf>,
     texts: Vec<(String, String)>,
     guests: Vec<Arc<dyn Guest>>,
+    hosts: Vec<Signature>,
     index: OnceLock<Index>,
 }
 
@@ -68,8 +70,36 @@ impl Project {
         self
     }
 
+    /// Declares a function that the program supplies while a model runs, with the
+    /// units of its arguments and of its result. Equations call it by this
+    /// name. Files at the root with the same name are hidden, and a model
+    /// needs the function only if it calls it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the name is not one, is taken or a unit is not known.
+    pub fn supplied(
+        mut self,
+        name: &str,
+        arguments: &[&str],
+        result: &str,
+    ) -> Result<Self, Diagnostic> {
+        let own = Signature::new(name, arguments, result)?;
+        if self.hosts.iter().any(|other| other.name == name) {
+            let text = format!("the function `{name}` is declared twice");
+            return Err(Diagnostic::error("duplicate-name", text));
+        }
+        self.hosts.push(own);
+        self.index = OnceLock::new();
+        Ok(self)
+    }
+
     pub(super) fn index(&self) -> &Index {
-        self.index.get_or_init(|| Index::new(&self.roots, &self.texts, &self.guests))
+        self.index.get_or_init(|| {
+            let mut index = Index::new(&self.roots, &self.texts, &self.guests);
+            index.hosts.clone_from(&self.hosts);
+            index
+        })
     }
 
     /// The qualified names of all components that can be built, in

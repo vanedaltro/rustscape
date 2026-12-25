@@ -1,10 +1,10 @@
 //! Designs, and what analyses are asked for.
 
 use mlua::{AnyUserData, IntoLua, Lua, Table, Value};
+use rustscape::HostError;
 use rustscape::analysis::{
     Design, Distribution, FitOptions, Free, Measurement, Progress, Stop, Trim, Unknown,
 };
-use rustscape::HostError;
 use rustscape::session::{
     self, RunEnd, Sample, SampleOutcome, Simulation, SweepOptions, sample_failed,
 };
@@ -175,8 +175,8 @@ pub fn sweep(lua: &Lua, object: &Object<Running>, arguments: &mut Arguments) -> 
         // Lua waits for this call, so no other thread may call its functions.
         study.options.threads = 1;
     }
-    let samples =
-        object.read(|own| Ok(own.0.sweep(&*design.value()?, &names(&outputs), &study.options)?))?;
+    let samples = object
+        .read(|own| Ok(own.0.sweep(&*design.value()?, &names(&outputs), &study.options)?))?;
     study.check()?;
     let done = |table: &Table, end: RunEnd| {
         let outputs = outputs.iter().map(String::as_str).zip(end.outputs);
@@ -208,9 +208,8 @@ pub fn sweep_with(lua: &Lua, object: &Object<Running>, arguments: &mut Arguments
             };
             Ok(Value::UserData(sibling(lua, &source, own)?))
         });
-        let kept = made.and_then(|value| {
-            stay(value).map_err(|error| HostError::new(error.to_string(), ()))
-        });
+        let kept = made
+            .and_then(|value| stay(value).map_err(|error| HostError::new(error.to_string(), ())));
         kept.map_err(|error| sample_failed(error, 0.0))
     };
     let samples =
@@ -223,11 +222,7 @@ pub fn sweep_with(lua: &Lua, object: &Object<Running>, arguments: &mut Arguments
 }
 
 /// Calls a function after each sample. If it fails, the sweep stops.
-fn progress(
-    callback: Callback,
-    stop: Stop,
-    failed: Arc<Mutex<Option<HostError>>>,
-) -> Progress {
+fn progress(callback: Callback, stop: Stop, failed: Arc<Mutex<Option<HostError>>>) -> Progress {
     Arc::new(move |done, all| {
         let mut failed = failed.lock().unwrap_or_else(PoisonError::into_inner);
         if failed.is_none()
