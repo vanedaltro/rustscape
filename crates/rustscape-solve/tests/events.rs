@@ -142,23 +142,23 @@ fn states_suit_the_place_where_the_structure_changes() {
             c.initial(&y, Expr::from(0.7 + place.1), Priority::High)?;
             let (along, rate) = if place.0 < 0.5 { (&vx, 1.1) } else { (&vy, 0.9) };
             c.initial(along, Expr::quantity(rate + speed, "1/s"), Priority::High)?;
-            let (a, b) = (c.variable("a", "1")?, c.variable("b", "1")?);
-            c.initial(&a, Expr::from(0.3), Priority::High)?;
-            c.initial(&b, Expr::from(0.7), Priority::High)?;
-            c.equation(a.der(), Expr::quantity(1.1, "1/s"))?;
-            c.equation(b.der(), Expr::quantity(0.9, "1/s"))?;
+            let (across, up) = (c.variable("a", "1")?, c.variable("b", "1")?);
+            c.initial(&across, Expr::from(0.3), Priority::High)?;
+            c.initial(&up, Expr::from(0.7), Priority::High)?;
+            c.equation(across.der(), Expr::quantity(1.1, "1/s"))?;
+            c.equation(up.der(), Expr::quantity(0.9, "1/s"))?;
             c.equation(x.der(), &vx)?;
             c.equation(y.der(), &vy)?;
-            c.equation(vx.der(), -&pull * (&x - &a))?;
-            c.equation(vy.der(), -pull * (&y - &b))?;
-            c.equation((&x - a).pow(2.0) + (&y - b).pow(2.0), Expr::from(1.0))?;
+            c.equation(vx.der(), -&pull * (&x - &across))?;
+            c.equation(vy.der(), -pull * (&y - &up))?;
+            c.equation((&x - across).pow(2.0) + (&y - up).pow(2.0), Expr::from(1.0))?;
             // Either the current or the voltage of the switch is zero.
-            let (i, u) = (c.variable("i", "1")?, c.variable("u", "1")?);
-            c.equation(&i + &u, Expr::from(2.0))?;
-            let s = c.variable("s", "1")?;
-            c.equation(&s, Expr::time() / second() - 1e-9)?;
-            let on = Expr::from(0.0).combine(BinaryOp::Less, &s);
-            c.equation(Expr::from(0.0), on.select(u, i))
+            let (flow, drop) = (c.variable("i", "1")?, c.variable("u", "1")?);
+            c.equation(&flow + &drop, Expr::from(2.0))?;
+            let since = c.variable("s", "1")?;
+            c.equation(&since, Expr::time() / second() - 1e-9)?;
+            let on = Expr::from(0.0).combine(BinaryOp::Less, &since);
+            c.equation(Expr::from(0.0), on.select(drop, flow))
         });
         let mut run = simulator(&model, tight(1e-8));
         run.advance(1.0).unwrap_or_else(|error| panic!("{place:?} {speed}: {error:?}"));

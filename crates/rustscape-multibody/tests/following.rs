@@ -1,6 +1,8 @@
 //! Screws, racks, belts, cables and curves, given motions and sensors, each
 //! against a formula from mechanics.
 
+#![allow(clippy::many_single_char_names)]
+
 mod common;
 
 use std::f64::consts::{PI, TAU};
@@ -263,14 +265,14 @@ fn a_bead_on_a_ring_swings_like_a_pendulum() {
     let mut run = simulator(&own, precise(1e-10));
     let first = own.energy(&own.start()).unwrap();
     // The pendulum by the method of Runge and Kutta.
-    let bend = |q: f64| -G / radius * q.sin();
+    let slope = |q: f64| -G / radius * q.sin();
     let (mut q, mut w, h) = (TAU * 0.3, 0.0, 1e-4);
     for second in 1..=3 {
         for _ in 0..10_000 {
-            let (a, b) = (w, bend(q));
-            let (c, d) = (w + h / 2.0 * b, bend(q + h / 2.0 * a));
-            let (e, f) = (w + h / 2.0 * d, bend(q + h / 2.0 * c));
-            let (i, j) = (w + h * f, bend(q + h * e));
+            let (a, b) = (w, slope(q));
+            let (c, d) = (w + h / 2.0 * b, slope(q + h / 2.0 * a));
+            let (e, f) = (w + h / 2.0 * d, slope(q + h / 2.0 * c));
+            let (i, j) = (w + h * f, slope(q + h * e));
             q += h / 6.0 * (a + 2.0 * c + 2.0 * e + i);
             w += h / 6.0 * (b + 2.0 * d + 2.0 * f + j);
         }
@@ -278,7 +280,7 @@ fn a_bead_on_a_ring_swings_like_a_pendulum() {
         near(common::value(&run, "bead_place.x"), radius * q.sin(), 1e-4);
         near(common::value(&run, "bead_place.z"), -radius * q.cos(), 1e-4);
         // Along the way gravity, and across it the turn.
-        let ax = bend(q) * radius * q.cos() - w * w * radius * q.sin();
+        let ax = slope(q) * radius * q.cos() - w * w * radius * q.sin();
         near(common::value(&run, "bead_place.ax"), ax, 1e-2);
         let (kinetic, potential) = own.energy(&state(&own, &run)).unwrap();
         near(kinetic + potential, first.0 + first.1, 1e-6);
