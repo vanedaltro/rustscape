@@ -1,0 +1,37 @@
+component (Hidden = true) rate_filter < foundation.mechanical.rotational.branch
+    % Delay of a gyroscope
+    % The moving part of electronics.sensors.gyroscope.
+    %
+    % Equations: with w_n = 2 pi bandwidth, d2y/dt2 + sqrt(2) w_n dy/dt + w_n^2 y = w_n^2 w, which passes
+    % half of the power at the frequency bandwidth.
+    % Energy: exchanges none, because the torque is zero.
+
+    parameters
+        bandwidth = {100, 'Hz'};  % Frequency up to which the output follows
+    end
+
+    outputs
+        y = {0, 'rad/s'};  % y:right
+    end
+
+    variables(Access = private)
+        x = {0, 'rad/s'};                                      % Filtered speed
+        z = {value = {0, 'rad/s'}, priority = priority.high};  % Its slope divided by w_n
+    end
+
+    intermediates(Access = private)
+        w_n = value(bandwidth, 'Hz') * {2 * pi, '1/s'};
+    end
+
+    equations(Initial = true)
+        x == w;
+    end
+
+    equations
+        assert(bandwidth > {0, 'Hz'}, 'bandwidth must be greater than 0 Hz');
+        t == {0, 'N*m'};
+        der(x) == w_n * z;
+        der(z) == w_n * (w - x - sqrt(2) * z);
+        y == x;
+    end
+end

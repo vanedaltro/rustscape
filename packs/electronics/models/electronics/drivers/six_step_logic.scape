@@ -1,0 +1,33 @@
+component (Hidden = true) six_step_logic < electronics.drivers.chopped_share
+    % Logic of a bridge with six steps
+    % Finds from three Hall sensors which winding is on the upper side, on the lower side, or open.
+
+    inputs
+        h = [0, 0, 0];  % h:left
+    end
+
+    outputs
+        share_1 = 0;  % s1:right
+        share_2 = 0;  % s2:right
+        share_3 = 0;  % s3:right
+        on_1 = 0;     % on1:right
+        on_2 = 0;     % on2:right
+        on_3 = 0;     % on3:right
+    end
+
+    intermediates(Access = private)
+        way = if u < 0, -1 else 1 end;
+        side_1 = way * (h(1) - h(2));
+        side_2 = way * (h(2) - h(3));
+        side_3 = way * (h(3) - h(1));
+    end
+
+    equations
+        share_1 == (if side_1 > 0.5, share else 0 end);
+        share_2 == (if side_2 > 0.5, share else 0 end);
+        share_3 == (if side_3 > 0.5, share else 0 end);
+        on_1 == (if enable > 0.5 && abs(side_1) > 0.5, 1 else 0 end);
+        on_2 == (if enable > 0.5 && abs(side_2) > 0.5, 1 else 0 end);
+        on_3 == (if enable > 0.5 && abs(side_3) > 0.5, 1 else 0 end);
+    end
+end

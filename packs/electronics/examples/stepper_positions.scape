@@ -1,0 +1,32 @@
+component stepper_positions
+    % Stepper motor with microsteps
+    % A thousand pulses per second come for 0.32 s. Each of the 320 pulses moves the motor by a
+    % sixteenth of 1.8 degrees, which makes 36 degrees.
+    %
+    % Run: 0.5 s
+    % Expect: motor.angle = 0.6283 rad
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {24, 'V'});
+        pulses = foundation.signal.sources.pulse_train(t_width = {0.5, 'ms'}, t_period = {1, 'ms'}, t_delay = {0.2, 'ms'});
+        until = foundation.signal.sources.step(before = 1, after = 0, t_step = {320, 'ms'});
+        gate = foundation.signal.arithmetic.multiply;
+        driver = electronics.drivers.stepper_driver(microsteps = 16);
+        motor = electronics.motors.stepper(J = {5e-6, 'kg*m^2'}, D = {2e-3, 'N*m*s/rad'});
+        frame = foundation.mechanical.rotational.reference;
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(pulses.y, gate.u1);
+        connect(until.y, gate.u2);
+        connect(gate.y, driver.step);
+        connect(supply.p, driver.p);
+        connect(supply.n, driver.n, ground.V);
+        connect(driver.a_p, motor.a_p);
+        connect(driver.a_n, motor.a_n);
+        connect(driver.b_p, motor.b_p);
+        connect(driver.b_n, motor.b_n);
+        connect(motor.C, frame.W);
+    end
+end

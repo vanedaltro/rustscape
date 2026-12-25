@@ -1,0 +1,47 @@
+component battery_holder
+    % Battery holder
+    % Equal cells in series in a holder with springs, as in small devices and robots.
+    %
+    % Assumptions: those of battery.cells.cell, whose cells are all alike and keep their temperature.
+    % Each cell has two contacts with the resistance R_contact.
+    % Equations: those of battery.cells.cell for cells in series, and a resistance of
+    % 2 cells R_contact. The current i into p charges the cells.
+    % Energy: that of the cells, which store the charge, and of the contacts, which make heat.
+    % Limits: nothing protects the cells from being emptied; the cell only warns.
+    % The default values are typical of two cells of 18 mm by 65 mm with 2.5 A*hr.
+
+    parameters
+        cells = 2;                 % Number of cells in series
+        capacity = {2.5, 'A*hr'};  % Charge of a full cell
+        soc_start = 0.9;           % State of charge at the start
+        resistance_factor = 1.5;   % Resistance of a cell relative to the default of battery.cells.cell
+        R_contact = {20, 'mOhm'};  % Resistance of each contact
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:right
+        n = foundation.electrical.electrical;  % -:right
+    end
+
+    outputs
+        level = 0;  % State of charge, soc:top
+    end
+
+    components
+        row = battery.cells.cell(series = cells, capacity = capacity, resistance_factor = resistance_factor, soc.value = soc_start);  % at(1, 1)
+        springs = foundation.electrical.elements.resistor(R = 2 * cells * R_contact);                                                 % at(2, 1)
+    end
+
+    connections
+        connect(p, springs.p);
+        connect(springs.n, row.p);
+        connect(row.n, n);
+        connect(row.level, level);
+    end
+
+    equations
+        assert(cells >= 1 && cells == round(cells), 'cells must be a whole number of 1 or more');
+        assert(soc_start >= 0 && soc_start <= 1, 'soc_start must be between 0 and 1');
+        assert(R_contact >= {0, 'Ohm'}, 'R_contact must be 0 Ohm or more');
+    end
+end

@@ -1,0 +1,23 @@
+component servo_arm
+    % Hobby servo that lifts an arm
+    % Pulses of 1.75 ms ask for half of the way from the middle to 45 degrees. The servo stops within its
+    % dead band of 0.3 degrees around 22.5 degrees.
+    %
+    % Run: 1 s
+    % Expect: servo.angle = 0.39 rad
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {5, 'V'});
+        pulses = foundation.signal.sources.pulse_train(t_width = {1.75, 'ms'}, t_period = {20, 'ms'});
+        servo = electronics.motors.hobby_servo;
+        arm = foundation.mechanical.rotational.inertia(inertia = {2e-5, 'kg*m^2'});
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(supply.p, servo.p);
+        connect(supply.n, servo.n, ground.V);
+        connect(pulses.y, servo.pulse);
+        connect(servo.R, arm.I);
+    end
+end

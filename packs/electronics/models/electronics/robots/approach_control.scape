@@ -1,0 +1,55 @@
+component approach_control < foundation.signal.discrete.sampled
+    % Control that drives to a wall and stops
+    % Finds the speed that suits the distance, and the voltage for a motor from the difference to its
+    % speed. It works at regular times, as a program in a small computer.
+    %
+    % Assumptions: a step of the control takes no time.
+    % Equations: every T, wanted = gain (distance - stop), limited to v_most in both directions, and
+    % e = wanted - speed. Then u = K_p e + s, limited to -1 and 1, where s grows by K_i e T as
+    % long as u is not at its limit. Within rest of the place to stop, wanted is 0.
+    % Energy: exchanges none.
+
+    parameters
+        stop = {0.3, 'm'};      % Distance at which the robot shall stand
+        v_most = {0.4, 'm/s'};  % Largest speed
+        gain = {1.5, '1/s'};    % Speed for each metre that is left
+        K_p = {1, 's/m'};       % Share of the supply for each metre per second of difference
+        K_i = {8, '1/m'};       % The same for each second that the difference lasts
+        rest = {5, 'mm'};       % Difference of the distance that does not matter
+    end
+
+    inputs
+        distance = {1, 'm'};  % d:left
+        speed = {0, 'm/s'};   % v:left
+    end
+
+    outputs
+        u = 0;  % u:right
+    end
+
+    variables(Event = true, Access = private)
+        sum_e = 0;  % Part of u that grows with time
+        held = 0;   % Latest value of u
+    end
+
+    intermediates(Access = private)
+        left = distance - stop;
+        wanted = if abs(left) < rest, {0, 'm/s'} else min(max(gain * left, -v_most), v_most) end;
+        e = wanted - speed;
+        asked = K_p * e + sum_e;
+    end
+
+    events
+        when (initialevent && at_start) || edge(due)
+            held = min(max(asked, -1), 1);
+            sum_e = sum_e + (if abs(asked) < 1, K_i * e * T else 0 end);
+        end
+    end
+
+    equations
+        assert(v_most > {0, 'm/s'} && gain > {0, '1/s'}, 'v_most and gain must be greater than 0');
+        assert(K_p >= {0, 's/m'} && K_i >= {0, '1/m'}, 'K_p and K_i must be 0 or more');
+        assert(rest >= {0, 'm'}, 'rest must be 0 m or more');
+        u == held;
+    end
+end

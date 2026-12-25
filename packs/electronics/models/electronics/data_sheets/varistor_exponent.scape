@@ -1,0 +1,12 @@
+function alpha = varistor_exponent(V_1, I_1, V_2, I_2)
+    % Exponent of a varistor from two points of its curve
+    % V_1 is usually the voltage at 1 mA, and V_2 the clamping voltage at the current I_2.
+    % Equations: alpha = log(I_2/I_1)/log(V_2/V_1), from I = I_1 (V/V_1)^alpha.
+    definitions
+        positive = V_1 > 0 * V_1 && I_1 > 0 * I_1;
+        lower = checked(V_1, positive, 'V_1 and I_1 must be greater than 0');
+        rises = V_2 > V_1 && I_2 > I_1;
+        upper = checked(V_2, rises, 'V_1, I_1, V_2 and I_2 contradict each other: the larger current must have the larger voltage');
+        alpha = log(I_2 / I_1) / log(upper / lower);
+    end
+end

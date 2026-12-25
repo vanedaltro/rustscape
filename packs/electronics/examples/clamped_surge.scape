@@ -1,0 +1,24 @@
+component clamped_surge
+    % Varistor and suppressor in a surge
+    % The same 10 A flow into both parts. The suppressor holds the lower voltage.
+    %
+    % The varistor has 22 V (10 A/1 mA)^(1/25) + 20 mOhm 10 A, and the suppressor 14 V + (20 V - 14 V) 10/30.
+    %
+    % Run: 10 us
+    % Expect: varistor.v = 32.00 V
+    % Expect: suppressor.v = 16.00 V
+
+    components
+        surge_1 = foundation.electrical.sources.dc_current(i0 = {10, 'A'});
+        surge_2 = foundation.electrical.sources.dc_current(i0 = {10, 'A'});
+        varistor = electronics.protection.varistor;
+        suppressor = electronics.protection.transient_suppressor;
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(surge_1.n, varistor.p);
+        connect(surge_2.n, suppressor.p);
+        connect(surge_1.p, surge_2.p, varistor.n, suppressor.n, ground.V);
+    end
+end

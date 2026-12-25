@@ -1,0 +1,111 @@
+component relay
+    % Relay with coil and bouncing contacts
+    % A coil pulls an armature that connects c to no instead of nc. The contacts bounce before they
+    % rest.
+    %
+    % Assumptions: the armature starts to move when the current of the coil passes a limit, and
+    % then needs a fixed time. The movement does not change the inductance of the coil. Opened
+    % contacts block at once, without an arc, so an inductive load needs a path for its
+    % current. The polarity of the coil does not matter.
+    % Equations: v = R i + L di/dt at the coil. When |i| rises above I_pull, nc opens, and no
+    % closes after t_close. When |i| falls below I_drop, no opens, and nc closes after t_open.
+    % From its first touch on, a contact is closed in the first half and open in the second half
+    % of each of the equal parts, bounces in number, into which t_bounce is divided, and closed
+    % after that. A closed contact has R_contact and an open one G_open.
+    % Energy: stores L i^2/2; the coil makes the heat R i^2, and each contact its voltage times its current.
+    % The default values are typical of a small relay for 5 V and 10 A. electronics.data_sheets.relay_coil
+    % finds the values of the coil from voltages and times.
+
+    parameters
+        R = {70, 'Ohm'};           % Resistance of the coil
+        L = {0.1, 'H'};            % Inductance of the coil
+        I_pull = {50, 'mA'};       % Current at which the armature is pulled
+        I_drop = {10, 'mA'};       % Current at which it falls back
+        t_close = {5, 'ms'};       % Time from then until no touches
+        t_open = {3, 'ms'};        % Time from then until nc touches
+        t_bounce = {1, 'ms'};      % Time for which a contact bounces
+        bounces = 3;               % Number of times that it opens again
+        R_contact = {20, 'mOhm'};  % Resistance of a closed contact
+        G_open = {1e-9, '1/Ohm'};  % Conductance of an open contact
+    end
+
+    nodes
+        p = foundation.electrical.electrical;   % +:left
+        n = foundation.electrical.electrical;   % -:left
+        c = foundation.electrical.electrical;   % c:right
+        no = foundation.electrical.electrical;  % no:right
+        nc = foundation.electrical.electrical;  % nc:right
+    end
+
+    variables
+        i = {value = {0, 'A'}, priority = priority.high};  % Current through the coil from p to n
+        v = {0, 'V'};                                      % Voltage of p above n
+        i_no = {0, 'A'};                                   % Current from c to no
+        i_nc = {0, 'A'};                                   % Current from c to nc
+    end
+
+    variables(Event = true)
+        pulled = 0;  % 1 while the armature is pulled
+    end
+
+    variables(Event = true, Access = private)
+        t_touch = {-1e6, 's'};      % Time at which the contact touches for the first time
+        changes = 2 * bounces + 1;  % How often the contact closed or opened since the armature began to move
+    end
+
+    intermediates(Access = private)
+        touching = mod(changes, 2) > 0.5;
+        v_no = c.v - no.v;
+        v_nc = c.v - nc.v;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L * i^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R * i^2 + v_no * i_no + v_nc * i_nc;
+    end
+
+    branches
+        i : p.i -> n.i;
+        i_no : c.i -> no.i;
+        i_nc : c.i -> nc.i;
+    end
+
+    events
+        when edge(abs(i) > I_pull) && pulled < 0.5
+            pulled = 1;
+            t_touch = time + t_close;
+            changes = 0;
+        elsewhen edge(abs(i) < I_drop) && pulled > 0.5
+            pulled = 0;
+            t_touch = time + t_open;
+            changes = 0;
+        elsewhen edge(changes <= 2 * bounces && time >= t_touch + changes * t_bounce / (2 * max(bounces, 1)))
+            changes = changes + 1;
+        end
+    end
+
+    equations
+        assert(R > {0, 'Ohm'} && L > {0, 'H'}, 'R and L must be greater than 0');
+        assert(I_drop > {0, 'A'} && I_drop < I_pull, 'I_drop must be greater than 0 A and less than I_pull');
+        assert(t_close >= {0, 's'} && t_open >= {0, 's'}, 't_close and t_open must be 0 s or more');
+        assert(t_bounce > {0, 's'}, 't_bounce must be greater than 0 s');
+        assert(bounces >= 0 && bounces == round(bounces), 'bounces must be a whole number of 0 or more');
+        assert(R_contact > {0, 'Ohm'}, 'R_contact must be greater than 0 Ohm');
+        assert(G_open > {0, '1/Ohm'} && G_open * R_contact < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R_contact');
+        v == p.v - n.v;
+        v == R * i + L * der(i);
+        if touching && pulled > 0.5
+            v_no == R_contact * i_no;
+        else
+            i_no == G_open * v_no;
+        end
+        if touching && pulled < 0.5
+            v_nc == R_contact * i_nc;
+        else
+            i_nc == G_open * v_nc;
+        end
+    end
+end

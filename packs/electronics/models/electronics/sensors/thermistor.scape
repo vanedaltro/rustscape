@@ -1,0 +1,52 @@
+component thermistor < foundation.electrical.branch
+    % Thermistor
+    % A resistor that conducts better when it is warm. It takes time to follow the
+    % temperature at H, and the current that measures it warms it.
+    %
+    % Assumptions: the whole sensor has one temperature. The constant B does not depend on it.
+    % Equations: v = R(T) i with R(T) = R_25 exp(B (1/T - 1/298.15 K)), and
+    % C_th dT/dt = v i + G_th (T_H - T).
+    % Energy: stores none for the circuit; v i becomes heat, which leaves at H.
+    % Limits: real sensors deviate by up to some 1 K at 0 and 100 degC, because B changes.
+    % The default values are typical of a bead with 10 kOhm. electronics.data_sheets.thermistor_constant
+    % finds B from two points.
+
+    parameters
+        R_25 = {10, 'kOhm'};  % Resistance at 25 degC
+        B = {3950, 'K'};      % Constant of the material
+        G_th = {2, 'mW/K'};   % Heat that flows to H for each kelvin
+        C_th = {20, 'mJ/K'};  % Heat capacity; C_th/G_th is the time constant
+    end
+
+    nodes
+        H = foundation.thermal.thermal;  % H:bottom
+    end
+
+    variables
+        T = {value = {298.15, 'K'}, priority = priority.high};  % Temperature
+        Q = {0, 'W'};                                           % Heat flow into H
+        R = {10, 'kOhm'};                                       % Resistance
+    end
+
+    branches
+        Q : H.Q -> *;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i;
+    end
+
+    equations
+        assert(R_25 > {0, 'Ohm'} && B > {0, 'K'}, 'R_25 and B must be greater than 0');
+        assert(G_th > {0, 'W/K'} && C_th > {0, 'J/K'}, 'G_th and C_th must be greater than 0');
+        assert(T > {1, 'K'}, 'T must stay above 1 K');
+        R == R_25 * exp(B * (1 / T - 1 / {298.15, 'K'}));
+        v == R * i;
+        Q == G_th * (H.T - T);
+        C_th * der(T) == v * i + Q;
+    end
+end

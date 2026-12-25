@@ -1,0 +1,55 @@
+component (Hidden = true) chopped_share
+    % Share of the supply, as an average or as pulses
+    % Base of the logic of the bridges: limits the size of u to 1 and turns it into pulses if model asks
+    % for it.
+    %
+    % Equations: with averages, share = |u|. With pulses, share is 1 while |u| is above a carrier that
+    % rises from 0 to 1 and falls again in each period of 1/f_pwm, and 0 otherwise.
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse
+        f_pwm = {20, 'kHz'};                          % Frequency of the pulses
+    end
+
+    inputs
+        u = 0;       % u:left
+        enable = 1;  % on:left
+    end
+
+    outputs
+        on = 1;  % on:right
+    end
+
+    variables(Access = protected)
+        share = 0;  % Share of the supply that the chopped side has now
+    end
+
+    equations
+        assert(f_pwm > {0, 'Hz'}, 'f_pwm must be greater than 0 Hz');
+        on == (if enable > 0.5, 1 else 0 end);
+    end
+
+    if model == electronics.drivers.detail.averages
+        equations
+            share == min(abs(u), 1);
+        end
+    else
+        variables(Event = true, Access = private)
+            n = 0;  % Finished halves of the periods of the carrier
+        end
+        intermediates(Access = private)
+            % An event at the top of the carrier too, so that no step passes a short pause.
+            phase = 2 * f_pwm * time - n;
+            carrier = if mod(n, 2) < 0.5, phase else 1 - phase end;
+        end
+        events
+            when edge(phase >= 1)
+                n = n + 1;
+            end
+        end
+        equations
+            % A share of 0 or 1 only touches the carrier, which is no edge.
+            share == (if abs(u) >= 1 || (abs(u) > 0 && abs(u) > carrier), 1 else 0 end);
+        end
+    end
+end

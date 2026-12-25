@@ -143,3 +143,16 @@ Methods, from general knowledge and in our own words and code. These works descr
 - Harmonics of pulses from a comparison with a carrier: D. G. Holmes and T. A. Lipo, *Pulse Width Modulation for Power Converters*, IEEE Press (2003).
 
 The default values of devices, machines and network parts are round numbers of our own, typical of their class, and not from a datasheet.
+
+## Small electronics
+
+Used by the package `packs/electronics`. All of it is general knowledge of textbooks in our own words and code. These works describe the methods and were not read for this:
+
+- Stepper motors, their static error and pull-out torque: T. Kenjo and A. Sugawara, *Stepping Motors and Their Microprocessor Controls*, Oxford University Press (1994), and P. Acarnley, *Stepping Motors: A Guide to Theory and Practice*, IET (2002).
+- Brushless motors with trapezoidal voltage and six steps: R. Krishnan, *Permanent Magnet Synchronous and Brushless DC Motor Drives*, CRC Press (2010).
+- Diodes that emit or take up light: the equation of W. Shockley, *The theory of p-n junctions in semiconductors and p-n junction transistors*, Bell System Technical Journal 28, 435 (1949).
+- Normally distributed noise: G. E. P. Box and M. E. Muller, *A note on the generation of random normal deviates*, Annals of Mathematical Statistics 29, 610 (1958). The uniform numbers come from the generator of S. K. Park and K. W. Miller, *Random number generators: good ones are hard to find*, Communications of the ACM 31, 1192 (1988).
+- Thermistors with one constant, varistors with a power law, bridges of strain gauges, accelerometers as a mass on a spring, and the speed of sound in proportion to the root of the temperature: textbooks of sensors and measurement, such as J. Fraden, *Handbook of Modern Sensors*, Springer (2016).
+- Fuses: a wire that warms up with one time constant, so that the melting integral and the smallest melting current fix the whole curve. This is a simplification of our own, and real fuses deviate from it.
+
+The default values are round numbers of our own, typical of such parts, and belong to no product.

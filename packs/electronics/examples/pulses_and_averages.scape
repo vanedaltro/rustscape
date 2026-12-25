@@ -1,0 +1,36 @@
+component pulses_and_averages
+    % Bridge with every pulse and with averages
+    % Two bridges give a quarter of 12 V to equal coils. One computes each of its 20,000 pulses per second, the
+    % other their average, which takes far fewer steps.
+    %
+    % On average both coils carry 3 V/(4 Ohm + 2*0.1 Ohm) = 0.714 A. The current of the pulses follows
+    % exponentials, which bend, so that in the middle of a pulse, at the end of the run, it is 0.716 A.
+    %
+    % Run: 4 ms
+    % Expect: smooth.i_L = 0.714 A
+    % Expect: chopped.i_L = 0.716 A
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+        share = foundation.signal.sources.constant(c = 0.25);
+        average = electronics.drivers.motor_bridge;
+        pulses = electronics.drivers.motor_bridge(model = electronics.drivers.detail.pulses);
+        r_1 = foundation.electrical.elements.resistor(R = {4, 'Ohm'});
+        r_2 = foundation.electrical.elements.resistor(R = {4, 'Ohm'});
+        smooth = foundation.electrical.elements.inductor(l = {1, 'mH'});
+        chopped = foundation.electrical.elements.inductor(l = {1, 'mH'});
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(supply.p, average.p, pulses.p);
+        connect(supply.n, average.n, pulses.n, ground.V);
+        connect(share.y, average.u, pulses.u);
+        connect(average.a, r_1.p);
+        connect(r_1.n, smooth.p);
+        connect(smooth.n, average.b);
+        connect(pulses.a, r_2.p);
+        connect(r_2.n, chopped.p);
+        connect(chopped.n, pulses.b);
+    end
+end

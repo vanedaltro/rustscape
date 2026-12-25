@@ -1,0 +1,55 @@
+component hall_switch
+    % Hall switch
+    % Turns on in a strong magnetic field and off in a weak one. The gap between both limits keeps
+    % it from flickering.
+    %
+    % Assumptions: the output follows after the time t_delay, and a change that is shorter is lost.
+    % Equations: y becomes 1 at t_delay after B rises above B_on, and 0 at t_delay after B falls
+    % below B_off. A negative B_off makes a latch, which only the opposite pole turns off.
+    % Energy: exchanges none.
+    % The default values are typical of a switch for motors and doors.
+
+    parameters
+        B_on = {5, 'mT'};     % Flux density at which the switch turns on
+        B_off = {3, 'mT'};    % Flux density at which it turns off
+        t_delay = {3, 'us'};  % Time until the output follows
+    end
+
+    inputs
+        B = {0, 'T'};  % B:left
+    end
+
+    outputs
+        y = 0;  % y:right
+    end
+
+    variables(Event = true, Access = private)
+        near = 0;             % 1 while the field counts as strong
+        t_change = {0, 's'};  % Time of the last change
+        shown = 0;            % What the output shows
+    end
+
+    equations(Initial = true)
+        near == (if B >= B_on, 1 else 0 end);
+        shown == (if B >= B_on, 1 else 0 end);
+    end
+
+    events
+        when edge(B >= B_on) && near < 0.5
+            near = 1;
+            t_change = time;
+        elsewhen edge(B <= B_off) && near > 0.5
+            near = 0;
+            t_change = time;
+        end
+        when edge(time >= t_change + t_delay)
+            shown = near;
+        end
+    end
+
+    equations
+        assert(B_on > B_off, 'B_on must be greater than B_off');
+        assert(t_delay > {0, 's'}, 't_delay must be greater than 0 s');
+        y == shown;
+    end
+end

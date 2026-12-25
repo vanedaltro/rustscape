@@ -1,0 +1,18 @@
+function [R_s, L_s, K] = brushless_motor(K_v, K_t, R_line, L_line)
+    % Brushless motor from the numbers of its data sheet
+    % Finds the values of one winding for electronics.motors.brushless. K_v is the speed for each
+    % volt without load, K_t the torque for each ampere, and R_line and L_line are measured
+    % between two terminals.
+    % Equations: R_s = R_line/2, L_s = L_line/2 and K = 1/(2 K_v), because two windings in series
+    % carry the current. Energy demands K_t = 1/K_v; data sheets round, so a difference of up to
+    % 10 % is accepted, and K_v counts.
+    definitions
+        positive = K_v > 0 * K_v && K_t > 0 * K_t && R_line > 0 * R_line && L_line > 0 * L_line;
+        speed = checked(K_v, positive, 'K_v, K_t, R_line and L_line must be greater than 0');
+        product = K_t * speed;
+        fits = checked(1, product > 0.9 && product < 1.1, 'K_v and K_t contradict each other: K_t must be 1/K_v within 10 %');
+        K = fits / (2 * speed);
+        R_s = R_line / 2;
+        L_s = L_line / 2;
+    end
+end

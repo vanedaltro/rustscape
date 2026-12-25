@@ -1,0 +1,70 @@
+component hobby_servo
+    % Hobby servo with pulse input
+    % A gear motor, a bridge and a control that turn the output to the angle that the width of a pulse
+    % asks for. The pulses come about every 20 ms. A pulse of the width middle means 0 degrees, and
+    % one that is longer by span means the angle travel.
+    %
+    % Assumptions: those of electronics.motors.gear_motor and electronics.drivers.motor_bridge. The
+    % angle is measured without error, but differences below dead_band are ignored. The
+    % control is proportional; a load therefore moves the output by up to full_error. There are no end stops: pulses beyond the
+    % range are limited to it.
+    % Equations: wanted = travel (width - middle)/span, between -travel and travel. The bridge gets
+    % the share (wanted - angle)/full_error of the voltage, between -1 and 1. Pulses with
+    % impossible widths, below middle - 2 span or above middle + 2 span, change nothing, and without a
+    % pulse for the time t_lost the motor is switched off.
+    % Energy: that of its parts, the motor, the gear and the bridge.
+    % Limits: a servo that is pushed can give energy back to its supply.
+    % The default values are typical of a standard servo: 0.17 s for 60 degrees and 0.4 N*m at 5 V.
+
+    parameters
+        V = {5, 'V'};                   % Voltage for which the following values hold
+        w_free = {60 / 0.17, 'deg/s'};  % Speed of the output without load
+        I_free = {0.12, 'A'};           % Current while it turns without load
+        t_stall = {0.4, 'N*m'};         % Torque of the output at rest
+        I_stall = {1, 'A'};             % Current at rest
+        ratio = 250;                    % Turns of the motor for one turn of the output
+        J = {2e-8, 'kg*m^2'};           % Moment of inertia of the rotor, at the motor
+        L_a = {0.5, 'mH'};              % Inductance of the winding
+        R_on = {0.1, 'Ohm'};            % Resistance of each switch of the bridge
+        middle = {1.5, 'ms'};           % Width of the pulse for 0 degrees
+        span = {0.5, 'ms'};             % Additional width for the angle travel
+        travel = {45, 'deg'};           % Largest angle to both sides
+        dead_band = {0.3, 'deg'};       % Difference of the angles that the control ignores
+        full_error = {5, 'deg'};        % Difference of the angles at which the full voltage is on
+        t_lost = {0.1, 's'};            % Time without pulses after which the motor is switched off
+    end
+
+    nodes
+        p = foundation.electrical.electrical;             % +:left
+        n = foundation.electrical.electrical;             % -:left
+        R = foundation.mechanical.rotational.rotational;  % R:right
+    end
+
+    inputs
+        pulse = 0;  % pulse:left
+    end
+
+    outputs
+        angle = {0, 'rad'};  % angle:right
+    end
+
+    components
+        logic = electronics.motors.servo_logic(middle = middle, span = span, travel = travel, dead_band = dead_band, full_error = full_error, t_lost = t_lost);  % at(1, 1)
+        bridge = electronics.drivers.motor_bridge(R_on = R_on);                                                                                                  % at(2, 1)
+        drive = electronics.motors.gear_motor(V = V, w_free = w_free, I_free = I_free, t_stall = t_stall, I_stall = I_stall, ratio = ratio, J = J, L_a = L_a);   % at(3, 1)
+        feeler = foundation.mechanical.sensors.rotational_motion;                                                                                                % at(3, 2)
+    end
+
+    connections
+        connect(p, bridge.p);
+        connect(n, bridge.n);
+        connect(bridge.a, drive.p);
+        connect(bridge.b, drive.n);
+        connect(drive.R, feeler.R, R);
+        connect(feeler.C, *);
+        connect(pulse, logic.pulse);
+        connect(feeler.A, logic.angle, angle);
+        connect(logic.u, bridge.u);
+        connect(logic.enable, bridge.enable);
+    end
+end

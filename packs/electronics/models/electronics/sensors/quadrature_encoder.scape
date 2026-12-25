@@ -1,0 +1,58 @@
+component quadrature_encoder < foundation.mechanical.rotational.branch
+    % Encoder with two tracks
+    % A disk with lines on the shaft gives two square waves a quarter of a line apart. Forward, a
+    % rises before b. Every turn has 4 lines edges, and z shows one place of it.
+    %
+    % Assumptions: the lines are perfectly even, and the sensors have no friction and no delay.
+    % Equations: with x = lines phi + 45 deg, where phi is the angle of R relative to C, a is 1 while
+    % sin(x) > 0, and b while cos(x) < 0. z is 1 while phi is closer than an eighth of a
+    % line to a whole turn.
+    % Energy: exchanges none, because the torque is zero.
+    % Limits: the angle is only known in steps of 90 deg/lines. Each edge costs the solver a step.
+    % The default is typical of a small optical encoder.
+
+    parameters
+        lines = 100;  % Lines on the disk
+    end
+
+    outputs
+        a = 0;  % a:right
+        b = 0;  % b:right
+        z = 0;  % z:right
+    end
+
+    variables
+        phi = {value = {0, 'rad'}, priority = priority.high};  % Angle of R relative to C
+    end
+
+    variables(Event = true, Access = private)
+        n = 0;  % Finished quarters of a line, counted from an eighth of a line before the start
+    end
+
+    intermediates(Access = private)
+        quarters = 4 * lines * phi / (2 * pi) + 0.5;
+    end
+
+    equations(Initial = true)
+        n == floor(quarters);
+    end
+
+    events
+        % Counting makes sure that no step of the solver passes an edge. The tiny gap keeps the
+        % rounding of phi from moving the count back and forth.
+        when edge(quarters >= n + 1)
+            n = n + 1;
+        elsewhen edge(quarters < n - 1e-9)
+            n = n - 1;
+        end
+    end
+
+    equations
+        assert(lines >= 1 && lines == round(lines), 'lines must be a whole number of 1 or more');
+        t == {0, 'N*m'};
+        der(phi) == w;
+        a == (if mod(n, 4) < 1.5, 1 else 0 end);
+        b == (if abs(mod(n, 4) - 1.5) < 1, 1 else 0 end);
+        z == (if mod(n, 4 * lines) < 0.5, 1 else 0 end);
+    end
+end

@@ -1,0 +1,69 @@
+component transient_suppressor < foundation.electrical.branch
+    % Transient suppressor
+    % A diode that breaks down at a defined voltage and limits surges within an instant. Connect p to the wire that
+    % it protects. In the other direction it conducts like a diode, or limits as well if
+    % both_directions is true.
+    %
+    % Assumptions: the curve consists of straight lines and does not depend on temperature. The capacitance is
+    % constant.
+    % Equations: i = C dv/dt + G_off v + i_z, where i_z = (v - V_br)/R_z for v > V_br with
+    % R_z = (V_clamp - V_br)/I_pulse, and i_z = (v + V_f)/R_f for v < -V_f, or the
+    % mirrored curve of v > V_br if both_directions is true.
+    % Energy: stores C v^2/2; the rest is heat, and W is what it took up so far.
+    % Limits: more power than P_max destroys a real part; here there is only a warning. The limit holds for the
+    % duration of the pulse in the data sheet, usually 1 ms.
+    % The default values are typical of a part of 600 W for 12 V supplies.
+
+    parameters
+        V_br = {14, 'V'};         % Voltage at which it begins to conduct
+        V_clamp = {20, 'V'};      % Voltage at the current I_pulse
+        I_pulse = {30, 'A'};      % Largest current of the pulse for which it is made
+        both_directions = false;  % Does it limit both polarities?
+        V_f = {0.8, 'V'};         % Voltage of the diode in the other direction
+        R_f = {10, 'mOhm'};       % Resistance of the diode in the other direction
+        C = {2, 'nF'};            % Capacitance
+        G_off = {1e-7, '1/Ohm'};  % Conductance while it blocks
+        P_max = {600, 'W'};       % Largest power
+    end
+
+    variables
+        v_c = {value = {0, 'V'}, priority = priority.high};  % Voltage of the capacitance
+        i_z = {0, 'A'};                                      % Current besides that of the capacitance
+        W = {value = {0, 'J'}, priority = priority.high};    % Energy that became heat so far
+    end
+
+    intermediates(Access = private)
+        R_z = (V_clamp - V_br) / I_pulse;
+        beyond = if v > V_br, (v - V_br) / R_z else {0, 'A'} end;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = C * v_c^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i_z;
+    end
+
+    equations
+        assert(V_br > {0, 'V'}, 'V_br must be greater than 0 V');
+        assert(V_clamp > V_br, 'V_clamp must be greater than V_br');
+        assert(I_pulse > {0, 'A'} && P_max > {0, 'W'}, 'I_pulse and P_max must be greater than 0');
+        assert(V_f >= {0, 'V'} && R_f > {0, 'Ohm'}, 'V_f must be 0 V or more and R_f greater than 0 Ohm');
+        assert(C > {0, 'F'} && G_off > {0, '1/Ohm'}, 'C and G_off must be greater than 0');
+        assert(warmth <= P_max, 'the suppressor takes up more power than P_max', Action = simscape.enum.assert.action.warn);
+        v == v_c;
+        i == i_z + C * der(v_c);
+        der(W) == warmth;
+    end
+
+    if both_directions
+        equations
+            i_z == beyond + (if v < -V_br, (v + V_br) / R_z else {0, 'A'} end) + G_off * v;
+        end
+    else
+        equations
+            i_z == beyond + (if v < -V_f, (v + V_f) / R_f else {0, 'A'} end) + G_off * v;
+        end
+    end
+end

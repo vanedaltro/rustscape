@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 423 258" width="423" height="258" role="img">
+<title>electronics.sensors.gyroscope</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="423" height="258" fill="#fff"/>
+<g class="net" data-carrier="foundation.mechanical.rotational.rotational"><title>delay_part.R - R</title><path class="wire" stroke="#6b4fb3" d="M69 146H95M55 40H69M69 40V146"/></g>
+<g class="net" data-carrier="foundation.mechanical.rotational.rotational"><title>delay_part.C - C</title><path class="wire" stroke="#6b4fb3" d="M192 146H206M334 40H368M206 74H334M206 74V146M334 40V74"/></g>
+<g class="net" data-carrier="signal"><title>chip.y - W</title><path class="wire" stroke="#444444" d="M320 146H344M344 110H368M344 110V146"/></g>
+<g class="net" data-carrier="signal"><title>delay_part.y - chip.u</title><path class="wire" stroke="#444444" d="M192 166H216M216 146H240M216 146V166"/></g>
+<g class="part" data-name="delay_part"><title>electronics.sensors.rate_filter</title><rect class="block" x="95" y="98" width="97" height="80" rx="4"/><text class="name" x="143" y="116">delay_part</text><text class="kind" x="143" y="130">rate_filter</text><circle cx="95" cy="146" r="3" fill="#6b4fb3"/><text class="label" x="101" y="149">R</text><circle cx="192" cy="146" r="3" fill="#6b4fb3"/><text class="label end" x="186" y="149">C</text><circle cx="192" cy="166" r="3" fill="#444444"/><text class="label end" x="186" y="169">y</text></g>
+<g class="part" data-name="chip"><title>electronics.sensors.readout</title><rect class="block" x="240" y="98" width="80" height="60" rx="4"/><text class="name" x="280" y="116">chip</text><text class="kind" x="280" y="130">readout</text><circle cx="240" cy="146" r="3" fill="#444444"/><text class="label" x="246" y="149">u</text><circle cx="320" cy="146" r="3" fill="#444444"/><text class="label end" x="314" y="149">y</text></g>
+<g class="port" data-name="R"><rect class="block" x="28" y="28" width="27" height="24" rx="12"/><text class="name" x="41" y="44">R</text><circle cx="55" cy="40" r="3" fill="#6b4fb3"/></g>
+<g class="port" data-name="C"><rect class="block" x="368" y="28" width="27" height="24" rx="12"/><text class="name" x="381" y="44">C</text><circle cx="368" cy="40" r="3" fill="#6b4fb3"/></g>
+<g class="port" data-name="W"><rect class="block" x="368" y="98" width="27" height="24" rx="12"/><text class="name" x="381" y="114">W</text><circle cx="368" cy="110" r="3" fill="#444444"/></g>
+<path class="wire" stroke="#6b4fb3" d="M14 224H34"/><text class="label" x="40" y="228">foundation.mechanical.rotational.rotational</text>
+<path class="wire" stroke="#444444" d="M14 240H34"/><text class="label" x="40" y="244">signal</text>
+</svg>

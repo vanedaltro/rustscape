@@ -1,0 +1,82 @@
+component stepper_driver
+    % Stepper driver with step and direction
+    % Two bridges that lead sine-shaped currents through the windings of a stepper motor. Every rise of
+    % the signal step moves the pattern on by one microstep, forward if dir is above 0.5 and
+    % backward otherwise. A control keeps the currents as long as the supply can.
+    %
+    % Assumptions: those of electronics.drivers.phase_leg. The currents are measured without error. Each bridge
+    % applies the supply in one direction or the other; it does not let the current run
+    % freely in between.
+    % Equations: after k steps the angle of the pattern is y = 90 deg k/microsteps, and the
+    % wanted currents are I_peak cos(y) and I_peak sin(y). With microsteps = 1 and two_phase = true, y is larger
+    % by 45 degrees, so that both windings carry 0.71 I_peak at every step. With averages, each bridge applies
+    % the share (wanted - i)/ripple of the supply, between -1 and 1. With pulses, it
+    % changes the direction when the current is further than ripple/2 from what is wanted.
+    % Energy: that of the four half bridges, which only make heat.
+    % Limits: at high step rates the supply cannot build up the currents in time, and the torque falls. The driver does not
+    % notice lost steps.
+    % The default values are typical of a small integrated driver.
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse
+        I_peak = {1.5, 'A'};                          % Peak of the current in a winding
+        microsteps = 16;                              % Microsteps for each full step; 1 for full and 2 for half steps
+        two_phase = true;                             % With full steps: does the current flow in both windings?
+        ripple = {0.1, 'A'};                          % Width of the band around the wanted current
+        R_on = {0.2, 'Ohm'};                          % Resistance of a closed switch
+        V_diode = {0.7, 'V'};                         % Voltage at which the diode of a switch begins to conduct
+        R_diode = {0.05, 'Ohm'};                      % Resistance of a conducting diode
+    end
+
+    nodes
+        p = foundation.electrical.electrical;    % +:left
+        n = foundation.electrical.electrical;    % -:left
+        a_p = foundation.electrical.electrical;  % a+:right
+        a_n = foundation.electrical.electrical;  % a-:right
+        b_p = foundation.electrical.electrical;  % b+:right
+        b_n = foundation.electrical.electrical;  % b-:right
+    end
+
+    inputs
+        step = 0;    % step:left
+        dir = 1;     % dir:left
+        enable = 1;  % on:left
+    end
+
+    outputs
+        heat = {0, 'W'};  % Heat of all switches, heat:top
+    end
+
+    components
+        logic = electronics.drivers.stepper_logic(model = model, I_peak = I_peak, microsteps = microsteps, two_phase = two_phase, ripple = ripple);  % at(1, 2)
+        leg_a1 = electronics.drivers.phase_leg(R_on = R_on, V_diode = V_diode, R_diode = R_diode);                                                   % at(2, 1)
+        leg_a2 = electronics.drivers.phase_leg(R_on = R_on, V_diode = V_diode, R_diode = R_diode);                                                   % at(2, 2)
+        leg_b1 = electronics.drivers.phase_leg(R_on = R_on, V_diode = V_diode, R_diode = R_diode);                                                   % at(2, 3)
+        leg_b2 = electronics.drivers.phase_leg(R_on = R_on, V_diode = V_diode, R_diode = R_diode);                                                   % at(2, 4)
+    end
+
+    connections
+        connect(p, leg_a1.p, leg_a2.p, leg_b1.p, leg_b2.p);
+        connect(n, leg_a1.n, leg_a2.n, leg_b1.n, leg_b2.n);
+        connect(leg_a1.a, a_p);
+        connect(leg_a2.a, a_n);
+        connect(leg_b1.a, b_p);
+        connect(leg_b2.a, b_n);
+    end
+
+    connections
+        connect(step, logic.step);
+        connect(dir, logic.dir);
+        connect(leg_a1.current, logic.i_a);
+        connect(leg_b1.current, logic.i_b);
+        connect(logic.a1, leg_a1.share);
+        connect(logic.a2, leg_a2.share);
+        connect(logic.b1, leg_b1.share);
+        connect(logic.b2, leg_b2.share);
+        connect(enable, leg_a1.on, leg_a2.on, leg_b1.on, leg_b2.on);
+    end
+
+    equations
+        heat == leg_a1.heat + leg_a2.heat + leg_b1.heat + leg_b2.heat;
+    end
+end

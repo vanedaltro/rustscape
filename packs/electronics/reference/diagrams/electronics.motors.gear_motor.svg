@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 667 378" width="667" height="378" role="img">
+<title>electronics.motors.gear_motor</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="667" height="378" fill="#fff"/>
+<g class="net" data-carrier="foundation.electrical.electrical"><title>motor.p - p</title><path class="wire" stroke="#0b5fa5" d="M69 136H103M55 40H69M69 40V136"/></g>
+<g class="net" data-carrier="foundation.electrical.electrical"><title>motor.n - n</title><path class="wire" stroke="#0b5fa5" d="M79 156H103M447 226H578M79 190H578M79 156V190M578 190V226"/></g>
+<g class="net" data-carrier="foundation.mechanical.rotational.rotational"><title>motor.R - gear.S</title><path class="wire" stroke="#6b4fb3" d="M256 136H270M270 136H304"/></g>
+<g class="net" data-carrier="foundation.mechanical.rotational.rotational"><title>gear.O - R</title><path class="wire" stroke="#6b4fb3" d="M564 136H588M588 40H612M588 40V136"/></g>
+<g class="net" data-carrier="foundation.mechanical.rotational.rotational"><title>motor.C - *</title><path class="wire" stroke="#6b4fb3" d="M256 156H280M280 286H422M280 156V286"/></g>
+<g class="part" data-name="motor"><title>electrical.machines.dc_permanent_magnet</title><rect class="block" x="103" y="88" width="153" height="80" rx="4"/><text class="name" x="179" y="106">motor</text><text class="kind" x="179" y="120">dc_permanent_magnet</text><circle cx="256" cy="136" r="3" fill="#6b4fb3"/><text class="label end" x="250" y="139">R</text><circle cx="256" cy="156" r="3" fill="#6b4fb3"/><text class="label end" x="250" y="159">C</text><circle cx="103" cy="136" r="3" fill="#0b5fa5"/><text class="label" x="109" y="139">+</text><circle cx="103" cy="156" r="3" fill="#0b5fa5"/><text class="label" x="109" y="159">-</text></g>
+<g class="part" data-name="gear"><title>driveline.gears.simple_gear</title><rect class="block" x="304" y="88" width="260" height="80" rx="4"/><text class="name" x="434" y="106">gear</text><text class="kind" x="434" y="120">simple_gear</text><circle cx="304" cy="136" r="3" fill="#6b4fb3"/><text class="label" x="310" y="139">S</text><circle cx="564" cy="136" r="3" fill="#6b4fb3"/><text class="label end" x="558" y="139">O</text><circle cx="564" cy="156" r="3" fill="#444444"/><text class="label end" x="558" y="159">Heat that the losses make, heat</text></g>
+<g class="port" data-name="p"><rect class="block" x="28" y="28" width="27" height="24" rx="12"/><text class="name" x="41" y="44">p</text><circle cx="55" cy="40" r="3" fill="#0b5fa5"/></g>
+<g class="port" data-name="n"><rect class="block" x="420" y="214" width="27" height="24" rx="12"/><text class="name" x="433" y="230">n</text><circle cx="447" cy="226" r="3" fill="#0b5fa5"/></g>
+<g class="port" data-name="R"><rect class="block" x="612" y="28" width="27" height="24" rx="12"/><text class="name" x="625" y="44">R</text><circle cx="612" cy="40" r="3" fill="#6b4fb3"/></g>
+<g class="reference" data-name="*"><title>reference</title><path class="block" d="M422 276V296M427 280V292M432 284V288"/></g>
+<path class="wire" stroke="#0b5fa5" d="M14 344H34"/><text class="label" x="40" y="348">foundation.electrical.electrical</text>
+<path class="wire" stroke="#6b4fb3" d="M14 360H34"/><text class="label" x="40" y="364">foundation.mechanical.rotational.rotational</text>
+</svg>

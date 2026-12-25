@@ -1,0 +1,72 @@
+component strain_gauge_bridge
+    % Strain gauge bridge
+    % Four resistors between a supply at p and n, of which one, two or four are glued to a part that is
+    % strained. The voltage of a above b shows the strain.
+    %
+    % Assumptions: all resistors are equal without strain, and their temperature does not
+    % matter. With two or four gauges, half of them are strained in the opposite direction, as on both
+    % sides of a bent beam.
+    % Equations: a strained gauge has R (1 + x) or R (1 - x) with x = gauge_factor strain. Without
+    % load at a and b, their voltage relative to the supply is x with four gauges, x/2 with
+    % two and x/(4 + 2 x) with one.
+    % Energy: stores none; the currents make heat in the resistors.
+    % The default values are typical of metal foil.
+
+    parameters
+        R = {350, 'Ohm'};  % Resistance of each gauge without strain
+        gauge_factor = 2;  % Relative change of the resistance for each unit of strain
+        active = 4;        % Number of strained gauges: 1, 2 or 4
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        a = foundation.electrical.electrical;  % a:right
+        b = foundation.electrical.electrical;  % b:right
+    end
+
+    inputs
+        strain = 0;  % strain:left
+    end
+
+    variables
+        i_1 = {0, 'A'};  % Current from p to a
+        i_2 = {0, 'A'};  % Current from a to n
+        i_3 = {0, 'A'};  % Current from p to b
+        i_4 = {0, 'A'};  % Current from b to n
+    end
+
+    branches
+        i_1 : p.i -> a.i;
+        i_2 : a.i -> n.i;
+        i_3 : p.i -> b.i;
+        i_4 : b.i -> n.i;
+    end
+
+    intermediates(Access = private)
+        x = gauge_factor * strain;
+        R_1 = R * (if active == 1, 1 else 1 - x end);
+        R_2 = R * (1 + x);
+        R_3 = R * (if active == 4, 1 + x else 1 end);
+        R_4 = R * (if active == 4, 1 - x else 1 end);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_1 * i_1^2 + R_2 * i_2^2 + R_3 * i_3^2 + R_4 * i_4^2;
+    end
+
+    equations
+        assert(R > {0, 'Ohm'}, 'R must be greater than 0 Ohm');
+        assert(gauge_factor > 0, 'gauge_factor must be greater than 0');
+        assert(active == 1 || active == 2 || active == 4, 'active must be 1, 2 or 4');
+        assert(abs(x) < 1, 'gauge_factor*strain must be between -1 and 1');
+        p.v - a.v == R_1 * i_1;
+        a.v - n.v == R_2 * i_2;
+        p.v - b.v == R_3 * i_3;
+        b.v - n.v == R_4 * i_4;
+    end
+end

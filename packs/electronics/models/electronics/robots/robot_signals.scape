@@ -1,0 +1,42 @@
+component (Hidden = true) robot_signals
+    % Signals between the parts of a robot
+    % The distance to the wall, the speed from two wheels, and the pulses for the servo.
+
+    parameters
+        wall = {1.5, 'm'};    % Distance of the wall at the start
+        radius = {33, 'mm'};  % Radius of the wheels
+        t_arm = {1, 's'};     % Time at which the arm is lifted
+    end
+
+    inputs
+        x = {0, 'm'};            % x:left
+        w_left = {0, 'rad/s'};   % wl:left
+        w_right = {0, 'rad/s'};  % wr:left
+    end
+
+    outputs
+        d = {1, 'm'};        % d:right
+        speed = {0, 'm/s'};  % v:right
+        pulse = 0;           % pulse:right
+    end
+
+    variables(Event = true, Access = private)
+        n = 0;  % Number of finished periods of 20 ms
+    end
+
+    intermediates(Access = private)
+        since = time - n * {20, 'ms'};
+    end
+
+    events
+        when edge(since >= {20, 'ms'})
+            n = n + 1;
+        end
+    end
+
+    equations
+        d == wall - x;
+        speed == radius * (w_left + w_right) / 2;
+        pulse == (if since < (if time > t_arm, {2, 'ms'} else {1.5, 'ms'} end), 1 else 0 end);
+    end
+end

@@ -1,0 +1,79 @@
+component ultrasonic_distance
+    % Distance by ultrasound
+    % When trigger rises, the sensor sends a short sound and measures how long the echo takes. The output
+    % echo is 1 in the meantime, and distance changes when it ends.
+    %
+    % Assumptions: the sound meets one flat wall straight ahead. The sensor stands still while the echo
+    % returns. A trigger during a measurement is ignored.
+    % Equations: the speed of sound is c = 331.3 m/s sqrt(T_air/273.15 K). The sound reaches the wall
+    % when c times its time equals the distance d at that moment, and needs the same time
+    % back. The sensor reckons with T_assumed instead, and rounds to resolution.
+    % Energy: exchanges none.
+    % Limits: walls closer than nearest give nearest. Without an echo from within furthest, the measurement
+    % ends after the time for this distance, and lost is 1 until the next good one. For noise, add
+    % electronics.sensors.readout.
+    % The default values are typical of a small sensor with two capsules.
+
+    parameters
+        T_air = {293.15, 'K'};      % Temperature of the air
+        T_assumed = {293.15, 'K'};  % Temperature with which the sensor reckons
+        nearest = {2, 'cm'};        % Smallest distance
+        furthest = {4, 'm'};        % Largest distance
+        resolution = {3, 'mm'};     % Distance between neighbouring readings
+    end
+
+    inputs
+        d = {1, 'm'};  % d:left
+        trigger = 0;   % trigger:left
+    end
+
+    outputs
+        echo = 0;             % echo:right
+        distance = {0, 'm'};  % distance:right
+        lost = 0;             % lost:right
+    end
+
+    variables(Event = true, Access = private)
+        phase = 0;          % 0 at rest, 1 on the way out, 2 on the way back
+        t_sent = {0, 's'};  % Time at which the sound was sent
+        t_back = {0, 's'};  % Time at which the echo arrives
+        shown = furthest;   % Latest distance
+        missing = 0;        % 1 if the last echo did not come
+    end
+
+    intermediates(Access = private)
+        c = {331.3, 'm/s'} * sqrt(T_air / {273.15, 'K'});
+        c_assumed = {331.3, 'm/s'} * sqrt(T_assumed / {273.15, 'K'});
+        way = c * (time - t_sent);
+    end
+
+    events
+        when edge(trigger > 0.5) && phase < 0.5
+            phase = 1;
+            t_sent = time;
+        elsewhen edge(phase == 1 && way >= max(d, {0, 'm'}))
+            phase = 2;
+            t_back = time + (time - t_sent);
+        elsewhen edge(phase == 1 && way >= furthest)
+            phase = 2;
+            t_back = {1e30, 's'};
+        elsewhen edge(phase == 2 && time >= t_back)
+            phase = 0;
+            shown = max(resolution * round(c_assumed * (time - t_sent) / 2 / resolution), nearest);
+            missing = 0;
+        elsewhen edge(phase == 2 && way >= 2 * furthest)
+            phase = 0;
+            shown = furthest;
+            missing = 1;
+        end
+    end
+
+    equations
+        assert(T_air > {0, 'K'} && T_assumed > {0, 'K'}, 'T_air and T_assumed must be greater than 0 K');
+        assert(nearest >= {0, 'm'} && furthest > nearest, 'furthest must be greater than nearest, and nearest 0 m or more');
+        assert(resolution > {0, 'm'}, 'resolution must be greater than 0 m');
+        echo == (if phase > 0.5, 1 else 0 end);
+        distance == shown;
+        lost == missing;
+    end
+end

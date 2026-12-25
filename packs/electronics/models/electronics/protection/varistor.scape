@@ -1,0 +1,52 @@
+component varistor < foundation.electrical.branch
+    % Varistor
+    % A resistor of metal oxide whose current grows with a high power of the voltage. It limits surges in
+    % both directions and takes up their energy.
+    %
+    % Assumptions: the curve does not depend on temperature and does not age. The
+    % capacitance is constant.
+    % Equations: i = C dv/dt + i_o with v = v_o + R_s i_o and
+    % i_o = I_1 (|v_o|/V_1)^alpha in the direction of v_o.
+    % Energy: stores C v^2/2; the rest is heat, and W is what it took up so far.
+    % Limits: a surge with more energy than W_max destroys a real varistor; here there is only a warning.
+    % The default values are typical of a disk of 14 mm for 14 V supplies with 22 V at 1 mA.
+    % electronics.data_sheets.varistor_exponent finds alpha from two points.
+
+    parameters
+        V_1 = {22, 'V'};     % Voltage at the current I_1
+        I_1 = {1, 'mA'};     % Current at which V_1 was measured
+        alpha = 25;          % Exponent of the curve
+        R_s = {20, 'mOhm'};  % Resistance in series, which counts for large currents
+        C = {10, 'nF'};      % Capacitance
+        W_max = {4, 'J'};    % Largest energy of one surge
+    end
+
+    variables
+        v_c = {value = {0, 'V'}, priority = priority.high};  % Voltage of the capacitance
+        v_o = {0, 'V'};                                      % Voltage of the oxide
+        i_o = {0, 'A'};                                      % Current through the oxide
+        W = {value = {0, 'J'}, priority = priority.high};    % Energy that became heat so far
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = C * v_c^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i_o;
+    end
+
+    equations
+        assert(V_1 > {0, 'V'} && I_1 > {0, 'A'}, 'V_1 and I_1 must be greater than 0');
+        assert(alpha > 1, 'alpha must be greater than 1');
+        assert(R_s >= {0, 'Ohm'}, 'R_s must be 0 Ohm or more');
+        assert(C > {0, 'F'}, 'C must be greater than 0 F');
+        assert(W_max > {0, 'J'}, 'W_max must be greater than 0 J');
+        assert(W <= W_max, 'the varistor took up more energy than W_max', Action = simscape.enum.assert.action.warn);
+        v == v_c;
+        v == v_o + R_s * i_o;
+        i_o == I_1 * (v_o / V_1) * (abs(v_o) / V_1)^(alpha - 1);
+        i == i_o + C * der(v_c);
+        der(W) == warmth;
+    end
+end

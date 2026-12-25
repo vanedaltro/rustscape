@@ -1,0 +1,64 @@
+component drive_unit
+    % Driven wheel of a robot
+    % A bridge, a current shunt, a gear motor with an encoder on its output, and a wheel that does not
+    % slip.
+    %
+    % Assumptions: those of electronics.drivers.motor_bridge, electronics.sensors.current_shunt,
+    % electronics.motors.gear_motor and electronics.sensors.quadrature_encoder. The wheel rolls without slip and
+    % without resistance.
+    % Equations: speed of V = radius times the speed of the motor.
+    % Energy: that of its parts. The motor stores the motion of its rotor and the wheel its own.
+    % The default values are typical of a robot for a desk.
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse of the bridge
+        radius = {33, 'mm'};                          % Radius of the wheel
+        J_wheel = {1.5e-5, 'kg*m^2'};                 % Moment of inertia of the wheel
+        lines = 20;                                   % Lines of the encoder for each turn of the wheel
+        T = {40, 'ms'};                               % Time from one reading of the speed to the next
+    end
+
+    nodes
+        p = foundation.electrical.electrical;                   % +:left
+        n = foundation.electrical.electrical;                   % -:left
+        V = foundation.mechanical.translational.translational;  % V:right
+    end
+
+    inputs
+        u = 0;       % u:left
+        enable = 1;  % on:left
+    end
+
+    outputs
+        speed = {0, 'rad/s'};  % w:right
+        current = {0, 'V'};    % i:right
+    end
+
+    components
+        bridge = electronics.drivers.motor_bridge(model = model);                % at(1, 1)
+        shunt = electronics.sensors.current_shunt;                               % at(2, 1)
+        motor = electronics.motors.gear_motor;                                   % at(3, 1)
+        encoder = electronics.sensors.quadrature_encoder(lines = lines);         % at(4, 2)
+        counter = electronics.sensors.quadrature_decoder(lines = lines, T = T);  % at(5, 2)
+        rim = foundation.mechanical.rotational.inertia(inertia = J_wheel);       % at(4, 1)
+        wheel = foundation.mechanical.mechanisms.wheel_axle(radius = radius);    % at(5, 1)
+    end
+
+    connections
+        connect(p, bridge.p);
+        connect(n, bridge.n);
+        connect(u, bridge.u);
+        connect(enable, bridge.enable);
+        connect(bridge.a, shunt.p);
+        connect(shunt.n, motor.p);
+        connect(bridge.b, motor.n);
+        connect(motor.R, encoder.R, rim.I);
+        connect(encoder.C, *);
+        connect(rim.J, wheel.A);
+        connect(wheel.P, V);
+        connect(encoder.a, counter.a);
+        connect(encoder.b, counter.b);
+        connect(counter.speed, speed);
+        connect(shunt.y, current);
+    end
+end

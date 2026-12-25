@@ -1,0 +1,29 @@
+component relay_and_fuse
+    % Relay that connects too much load to a fuse
+    % The relay is turned on at once. Its contact bounces, and then 10 A flow until the fuse melts, long
+    % before the end of the run.
+    %
+    % At 10 A the fuse melts after -(4 A^2*s/(2.6 A)^2) log(1 - (2.6/10)^2) = 41 ms. 5 V make 71.4 mA in the
+    % coil.
+    %
+    % Run: 0.1 s
+    % Expect: fuse.blown = 1
+    % Expect: relay.i = 0.0714 A
+
+    components
+        coil = foundation.electrical.sources.dc_voltage(v0 = {5, 'V'});
+        supply = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+        relay = electronics.protection.relay;
+        fuse = electronics.protection.fuse;
+        load = foundation.electrical.elements.resistor(R = {1.13, 'Ohm'});
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(coil.p, relay.p);
+        connect(supply.p, relay.c);
+        connect(relay.no, fuse.p);
+        connect(fuse.n, load.p);
+        connect(load.n, supply.n, coil.n, relay.n, ground.V);
+    end
+end

@@ -1,0 +1,17 @@
+component parking_robot
+    % Robot that stops in front of a wall
+    % A robot with two driven wheels hears the wall 1.5 m ahead, drives with 0.4 m/s, and stops 0.3 m from it. Its battery
+    % feeds the motors through a fuse and a relay, and a regulator makes 5 V for a servo, which lifts an arm by 45
+    % degrees after a second.
+    %
+    % The control rests within 5 mm, and the sensor has steps of 3 mm. The servo has a dead band of 0.3 degrees.
+    %
+    % Run: 5 s
+    % Expect: robot.x = 1.20 m
+    % Expect: robot.servo.angle = 0.78 rad
+    % Expect: robot.regulator.v_o = 5.00 V
+
+    components
+        robot = electronics.robots.wheeled_robot;
+    end
+end

@@ -1,0 +1,75 @@
+component quadrature_decoder < foundation.signal.discrete.sampled
+    % Counter for an encoder with two tracks
+    % Counts every edge of the signals of electronics.sensors.quadrature_encoder, up if the shaft
+    % turns forward and down otherwise, and finds the speed from the counts at regular times.
+    %
+    % Assumptions: an edge that comes sooner than t_least after the one before is not seen, as in the
+    % filter of a counter.
+    % Equations: angle = 2 pi count/(4 lines), and speed is the change of the angle
+    % since the reading before, divided by T.
+    % Energy: exchanges none.
+    % Limits: the speed has steps of 2 pi/(4 lines T) and is late by half of T on average. Edges that are not
+    % seen are counted in missed, and the angle stays wrong.
+
+    parameters
+        lines = 100;            % Lines on the disk of the encoder
+        t_least = {0.2, 'us'};  % Shortest time between two edges that are seen
+    end
+
+    inputs
+        a = 0;  % a:left
+        b = 0;  % b:left
+    end
+
+    outputs
+        angle = {0, 'rad'};    % angle:right
+        speed = {0, 'rad/s'};  % speed:right
+    end
+
+    variables(Event = true)
+        count = 0;   % Edges forward minus edges backward
+        missed = 0;  % Edges that came too soon
+    end
+
+    variables(Event = true, Access = private)
+        t_edge = {-1, 's'};   % Time of the last edge
+        before = 0;           % Count at the last reading
+        held = {0, 'rad/s'};  % Speed at the last reading
+    end
+
+    intermediates(Access = private)
+        one = 2 * pi / (4 * lines);
+        seen = time - t_edge >= t_least;
+    end
+
+    events
+        when edge(a > 0.5)
+            count = count + (if seen, 1 - 2 * b else 0 end);
+            missed = missed + (if seen, 0 else 1 end);
+            t_edge = time;
+        elsewhen edge(a <= 0.5)
+            count = count + (if seen, 2 * b - 1 else 0 end);
+            missed = missed + (if seen, 0 else 1 end);
+            t_edge = time;
+        elsewhen edge(b > 0.5)
+            count = count + (if seen, 2 * a - 1 else 0 end);
+            missed = missed + (if seen, 0 else 1 end);
+            t_edge = time;
+        elsewhen edge(b <= 0.5)
+            count = count + (if seen, 1 - 2 * a else 0 end);
+            missed = missed + (if seen, 0 else 1 end);
+            t_edge = time;
+        end
+        when edge(due)
+            held = (count - before) * one / T;
+            before = count;
+        end
+    end
+
+    equations
+        assert(lines >= 1 && lines == round(lines), 'lines must be a whole number of 1 or more');
+        assert(t_least >= {0, 's'}, 't_least must be 0 s or more');
+        angle == count * one;
+        speed == held;
+    end
+end

@@ -1,0 +1,77 @@
+component brushless < electrical.machines.machine
+    % Brushless motor with Hall sensors
+    % Three windings in star and magnets whose voltage has the shape of a trapezoid, as in fans,
+    % drones and tools. Three switches in the motor tell the position of the magnets, so that a
+    % driver such as electronics.drivers.six_step_bridge can choose the two windings that carry
+    % current. It works as a motor and as a generator.
+    %
+    % Assumptions: the voltage of a winding is flat for 120 degrees, with straight lines of 60 degrees
+    % between. The windings are equal, and their inductance does not depend on the
+    % position. There is no saturation, no cogging and no loss in iron.
+    % Equations: V_k - v_star = R_s I_k + L_s dI_k/dt + K w f_k with I_1 + I_2 + I_3 = 0,
+    % f_k = trapezoid(theta - (k - 1) 120 deg) and t_e = K (f_1 I_1 + f_2 I_2 + f_3 I_3), where
+    % d(theta)/dt = pole_pairs w. The rotor obeys J dw/dt = t_e - D w - t. With a current I
+    % through the two right windings, t_e = 2 K I.
+    % Sensors: h(k) is 1 from 30 to 210 degrees after the point where the voltage of winding k rises
+    % through zero, moved by hall_error.
+    % Energy: stores L_s (I_1^2 + I_2^2 + I_3^2)/2 + J w^2/2; R_s times the squares of the currents
+    % and D w^2 become heat.
+    % The default values are typical of a motor of 100 W for 24 V with 230 rpm/V.
+
+    parameters
+        pole_pairs = 4;           % Number of pairs of poles
+        R_s = {0.3, 'Ohm'};       % Resistance of one winding, half of that between two terminals
+        L_s = {0.3, 'mH'};        % Inductance of one winding, half of that between two terminals
+        K = {0.0208, 'V*s/rad'};  % Flat voltage of one winding for each radian per second
+        hall_error = {0, 'deg'};  % Electrical angle by which the sensors switch too late
+    end
+
+    nodes
+        s = foundation.electrical.three_phase;  % ~:left
+    end
+
+    outputs
+        h = [0, 0, 0];  % h:top
+    end
+
+    variables
+        theta = {value = {0, 'rad'}, priority = priority.high};  % Electrical angle of the rotor
+        I = {[0, 0, 0], 'A'};                                    % Currents into the windings
+        i_1 = {value = {0, 'A'}, priority = priority.high};      % Current into winding 1
+        i_2 = {value = {0, 'A'}, priority = priority.high};      % Current into winding 2
+        v_star = {0, 'V'};                                       % Potential of the point in which the windings meet
+    end
+
+    intermediates(Access = private)
+        shape = [electronics.motors.trapezoid(theta), electronics.motors.trapezoid(theta - 2 * pi / 3), electronics.motors.trapezoid(theta + 2 * pi / 3)];
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L_s * sum(I.^2) / 2;
+    end
+
+    branches
+        I : s.I -> *;
+    end
+
+    equations
+        assert(pole_pairs >= 1 && pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number of 1 or more');
+        assert(R_s > {0, 'Ohm'}, 'R_s must be greater than 0 Ohm');
+        assert(L_s > {0, 'H'}, 'L_s must be greater than 0 H');
+        assert(K > {0, 'V*s/rad'}, 'K must be greater than 0 V*s/rad');
+        der(theta) == pole_pairs * w;
+        I == [i_1, i_2, -i_1 - i_2];
+        3 * v_star == sum(s.V) - K * w * sum(shape);
+        s.V(1) - v_star == R_s * i_1 + L_s * der(i_1) + K * w * shape(1);
+        s.V(2) - v_star == R_s * i_2 + L_s * der(i_2) + K * w * shape(2);
+        t_e == K * sum(shape .* I);
+        P_copper == R_s * sum(I.^2);
+        let
+            seen = theta - hall_error - pi / 6;
+        in
+            h(1) == (if sin(seen) > 0, 1 else 0 end);
+            h(2) == (if sin(seen - 2 * pi / 3) > 0, 1 else 0 end);
+            h(3) == (if sin(seen + 2 * pi / 3) > 0, 1 else 0 end);
+        end
+    end
+end

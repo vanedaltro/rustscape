@@ -1,0 +1,54 @@
+component gear_motor
+    % Brushed motor with a gear, from data-sheet numbers
+    % A small direct-current motor with magnets and a gear box on its shaft, as robots and toys have.
+    % Its parameters are the numbers that a data sheet lists, for the output shaft. Current that
+    % enters at p turns the output forward.
+    %
+    % Assumptions: the housing is fixed. Friction without load grows with the speed, and the gear passes on
+    % the same share of the torque at all loads, so torque and current are straight lines
+    % over the speed. The gear has no play.
+    % Equations: electronics.data_sheets.gear_motor finds the values of the motor,
+    % electrical.machines.dc_permanent_magnet, and of the gear, driveline.gears.simple_gear.
+    % At the voltage V, the output turns with w_free without load and takes I_free; at rest
+    % the current is I_stall, and just before rest the torque is t_stall.
+    % Energy: that of the motor, which stores L_a i^2/2 and the motion of its rotor, and of the
+    % gear, which only makes heat.
+    % Limits: below 0.1 % of the free speed the losses of the gear fade out, so at perfect rest the
+    % output has t_stall divided by the efficiency. If the numbers contradict each other, the model
+    % is refused.
+    % The default values are typical of a motor of 25 mm with a gear of 47 to 1 for 6 V.
+
+    parameters
+        V = {6, 'V'};            % Voltage for which the following values hold
+        w_free = {200, 'rpm'};   % Speed of the output without load
+        I_free = {0.1, 'A'};     % Current without load
+        t_stall = {0.5, 'N*m'};  % Torque of the output at rest
+        I_stall = {2.4, 'A'};    % Current at rest
+        ratio = 47;              % Turns of the motor for one turn of the output
+        J = {2e-7, 'kg*m^2'};    % Moment of inertia of the rotor, at the motor
+        L_a = {1, 'mH'};         % Inductance of the winding
+    end
+
+    parameters(ExternalAccess = observe)
+        [R_a, K, D, efficiency] = electronics.data_sheets.gear_motor(V, w_free, I_free, t_stall, I_stall, ratio);
+    end
+
+    nodes
+        p = foundation.electrical.electrical;             % +:left
+        n = foundation.electrical.electrical;             % -:left
+        R = foundation.mechanical.rotational.rotational;  % R:right
+    end
+
+    components
+        motor = electrical.machines.dc_permanent_magnet(R_a = R_a, L_a = L_a, K = K, D = D, J = J);                % at(1, 1)
+        gear = driveline.gears.simple_gear(ratio = ratio, efficiency = efficiency, slow = 1e-3 * ratio * w_free);  % at(2, 1)
+    end
+
+    connections
+        connect(p, motor.p);
+        connect(n, motor.n);
+        connect(motor.R, gear.S);
+        connect(motor.C, *);
+        connect(gear.O, R);
+    end
+end

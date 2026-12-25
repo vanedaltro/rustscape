@@ -1,0 +1,80 @@
+component phase_leg < driveline.heated
+    % Two switches that connect a wire to the supply, to ground or to nothing
+    % The half bridge from which all drivers of this package are made. While on is above 0.5, it
+    % connects a to p for the share of the time and to n for the rest. Otherwise both
+    % switches are open, and a current that still flows takes the diodes of the switches.
+    %
+    % Assumptions: the switches are transistors that conduct in both directions, and change without
+    % time and losses. A share between 0 and 1 stands for the average over pulses.
+    % Equations: with v the voltage of p above n, a.v - n.v = share v - R_on i and i_p = share i,
+    % where i flows out of a. While both switches are open, each diode conducts
+    % (u - V_diode)/R_diode if its voltage u is above V_diode, and each switch leaks G_off.
+    % Energy: stores none; what enters and does not leave is heat, R_on i^2 while it is on.
+    % Limits: the voltage of p above n must not be negative.
+    % The default values are typical of a small integrated driver.
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        a = foundation.electrical.electrical;  % a:right
+    end
+
+    inputs
+        share = 0;  % share:left
+        on = 1;     % on:left
+    end
+
+    outputs
+        current = {0, 'A'};  % Current out of a, i:right
+    end
+
+    parameters
+        R_on = {0.1, 'Ohm'};      % Resistance of a closed switch
+        V_diode = {0.7, 'V'};     % Voltage at which a diode begins to conduct
+        R_diode = {0.05, 'Ohm'};  % Resistance of a conducting diode
+        G_off = {1e-6, '1/Ohm'};  % Conductance of an open switch
+    end
+
+    variables
+        i = {0, 'A'};    % Current out of a
+        i_p = {0, 'A'};  % Current into p
+        i_n = {0, 'A'};  % Current into n
+    end
+
+    branches
+        i : * -> a.i;
+        i_p : p.i -> *;
+        i_n : n.i -> *;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = p.v * i_p + n.v * i_n - a.v * i;
+    end
+
+    equations
+        assert(R_on > {0, 'Ohm'} && R_diode > {0, 'Ohm'}, 'R_on and R_diode must be greater than 0 Ohm');
+        assert(V_diode >= {0, 'V'}, 'V_diode must be 0 V or more');
+        assert(G_off > {0, '1/Ohm'}, 'G_off must be greater than 0 1/Ohm');
+        assert(p.v - n.v > {-0.1, 'V'}, 'the voltage of p above n must not be negative');
+        i == i_p + i_n;
+        heat == warmth;
+        current == i;
+        let
+            s = min(max(share, 0), 1);
+            above = a.v - p.v;
+            below = n.v - a.v;
+        in
+            if on > 0.5
+                a.v - n.v == s * (p.v - n.v) - R_on * i;
+                i_p == s * i;
+            else
+                i_p == -(if above > V_diode, (above - V_diode) / R_diode else {0, 'A'} end) - G_off * above;
+                i_n == (if below > V_diode, (below - V_diode) / R_diode else {0, 'A'} end) + G_off * below;
+            end
+        end
+    end
+end

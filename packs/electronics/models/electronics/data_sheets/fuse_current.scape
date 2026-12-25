@@ -1,0 +1,31 @@
+function I_min = fuse_current(I2t, I_test, t_test)
+    % Smallest current that melts a fuse
+    % Finds I_min of electronics.protection.fuse from the melting integral I2t and one point of
+    % the melting curve: the current I_test melts the fuse after the time t_test.
+    % Equations: t_test = -tau log(1 - (I_min/I_test)^2) with tau = I2t/I_min^2. With
+    % u = (I_min/I_test)^2 and a = t_test I_test^2/I2t this is u = 1 - exp(-a u), solved by the
+    % method of Newton. At best the point lies at a = 1, where nothing cools the fuse.
+    definitions
+        positive = I2t > 0 * I2t && I_test > 0 * I_test && t_test > 0 * t_test;
+        current = checked(I_test, positive, 'I2t, I_test and t_test must be greater than 0');
+        ratio = double(t_test * current^2 / I2t);
+        a = checked(ratio, ratio > 1.01, 'I2t, I_test and t_test contradict each other: t_test must be longer than I2t/I_test^2');
+        u1 = closer(1, a);
+        u2 = closer(u1, a);
+        u3 = closer(u2, a);
+        u4 = closer(u3, a);
+        u5 = closer(u4, a);
+        u6 = closer(u5, a);
+        u7 = closer(u6, a);
+        u8 = closer(u7, a);
+        u9 = closer(u8, a);
+        I_min = current * sqrt(closer(u9, a));
+    end
+end
+
+function next = closer(u, a)
+    % One step of the method of Newton
+    definitions
+        next = u - (u - 1 + exp(-a * u)) / (1 - a * exp(-a * u));
+    end
+end

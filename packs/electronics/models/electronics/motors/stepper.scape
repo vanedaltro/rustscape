@@ -1,0 +1,71 @@
+component stepper < electrical.machines.machine
+    % Stepper motor with two windings
+    % A hybrid stepper motor for a bipolar driver. Each full step turns it by 90 degrees divided by
+    % the number of teeth. If the load asks for more torque than the currents can hold, the rotor
+    % falls behind by four steps or a multiple of it: steps are lost, and nothing in the motor
+    % notices.
+    %
+    % Assumptions: voltage and torque of a winding are sine functions of the angle, without
+    % saturation, and the windings do not influence each other. Losses in iron are left out.
+    % Equations: with x = teeth angle,
+    % v_a = R_s i_a + L_s di_a/dt - K w sin(x), v_b = R_s i_b + L_s di_b/dt + K w cos(x) and
+    % t_e = K (i_b cos(x) - i_a sin(x)) - t_detent sin(4 x). The rotor obeys
+    % J dw/dt = t_e - D w - t. Currents i_a = I cos(y) and i_b = I sin(y) therefore pull the rotor to
+    % x = y, with the torque K I sin(y - x).
+    % Energy: stores L_s (i_a^2 + i_b^2)/2 + J w^2/2 and, in its magnets,
+    % t_detent (1 - cos(4 x))/(4 teeth); R_s times the squares of the currents and D w^2 become
+    % heat.
+    % The default values are typical of a motor of 42 mm with 200 steps, 1.5 A and 0.4 N*m.
+
+    parameters
+        teeth = 50;                 % Teeth of the rotor; a full step is 90 deg/teeth
+        R_s = {2, 'Ohm'};           % Resistance of a winding
+        L_s = {3, 'mH'};            % Inductance of a winding
+        K = {0.19, 'N*m/A'};        % Torque for each ampere in one winding, or volts for each radian per second
+        t_detent = {0.015, 'N*m'};  % Torque of the magnets without current
+    end
+
+    nodes
+        a_p = foundation.electrical.electrical;  % a+:left
+        a_n = foundation.electrical.electrical;  % a-:left
+        b_p = foundation.electrical.electrical;  % b+:left
+        b_n = foundation.electrical.electrical;  % b-:left
+    end
+
+    variables
+        angle = {value = {0, 'rad'}, priority = priority.high};  % Angle of the rotor relative to the case
+        i_a = {value = {0, 'A'}, priority = priority.high};      % Current from a_p to a_n
+        i_b = {value = {0, 'A'}, priority = priority.high};      % Current from b_p to b_n
+        v_a = {0, 'V'};                                          % Voltage of a_p above a_n
+        v_b = {0, 'V'};                                          % Voltage of b_p above b_n
+    end
+
+    intermediates(Access = private)
+        x = teeth * angle;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L_s * (i_a^2 + i_b^2) / 2;
+        magnets = t_detent * (1 - cos(4 * x)) / (4 * teeth);
+    end
+
+    branches
+        i_a : a_p.i -> a_n.i;
+        i_b : b_p.i -> b_n.i;
+    end
+
+    equations
+        assert(teeth >= 1 && teeth == round(teeth), 'teeth must be a whole number of 1 or more');
+        assert(R_s > {0, 'Ohm'}, 'R_s must be greater than 0 Ohm');
+        assert(L_s > {0, 'H'}, 'L_s must be greater than 0 H');
+        assert(K > {0, 'N*m/A'}, 'K must be greater than 0 N*m/A');
+        assert(t_detent >= {0, 'N*m'}, 't_detent must be 0 N*m or more');
+        der(angle) == w;
+        v_a == a_p.v - a_n.v;
+        v_b == b_p.v - b_n.v;
+        v_a == R_s * i_a + L_s * der(i_a) - K * w * sin(x);
+        v_b == R_s * i_b + L_s * der(i_b) + K * w * cos(x);
+        t_e == K * (i_b * cos(x) - i_a * sin(x)) - t_detent * sin(4 * x);
+        P_copper == R_s * (i_a^2 + i_b^2);
+    end
+end

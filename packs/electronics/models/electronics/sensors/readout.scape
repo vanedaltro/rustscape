@@ -1,0 +1,45 @@
+component readout < foundation.signal.sources.random_base
+    % Reading of a signal with noise and steps
+    % What a converter makes of a signal: it reads at regular moments, adds an error and noise, limits
+    % the value to its range and rounds it. Runs with the same seed give the same readings.
+    %
+    % Assumptions: a reading takes no time, and the noise of one is independent of the others and
+    % normally distributed.
+    % Equations: at the times t_start + k T, y = resolution round((u + offset + noise g)/resolution), limited
+    % to lowest and highest, where g has the mean 0 and the standard deviation 1 (Box and
+    % Muller, Annals of Mathematical Statistics 29, 610, 1958).
+    % Energy: exchanges none.
+
+    parameters
+        resolution = 0.001 * unit(u);  % Distance between neighbouring readings
+        lowest = -1 * unit(u);         % Smallest reading
+        highest = 1 * unit(u);         % Largest reading
+        noise = 0 * unit(u);           % Standard deviation of the noise
+        offset = 0 * unit(u);          % Error that all readings have in common
+    end
+
+    inputs
+        u;  % u:left
+    end
+
+    outputs
+        y;  % y:right
+    end
+
+    variables(Event = true)
+        held = 0 * unit(u);  % The latest reading
+    end
+
+    events
+        when (initialevent && at_start) || edge(due)
+            held = min(max(resolution * round((u + offset + noise * sqrt(-2 * log(draw)) * cos(2 * pi * second)) / resolution), lowest), highest);
+        end
+    end
+
+    equations
+        assert(resolution > 0 * unit(u), 'resolution must be greater than 0');
+        assert(highest > lowest, 'highest must be greater than lowest');
+        assert(noise >= 0 * unit(u), 'noise must be 0 or more');
+        y == held;
+    end
+end

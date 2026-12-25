@@ -1,0 +1,44 @@
+component gyroscope
+    % Gyroscope for one axis
+    % Shows how fast R turns relative to C, read at regular times. Connect C to the ground.
+    %
+    % Assumptions: the sensor is linear, has no inertia of its own and does not feel accelerations. Its
+    % offset is constant.
+    % Equations: a filter of second order follows the speed up to the frequency bandwidth. The reading adds
+    % offset and noise, is limited to -most and most and rounded to resolution, at the
+    % times k T.
+    % Energy: exchanges none, because the torque is zero.
+    % Limits: whoever adds up the readings to an angle also adds up the offset, which grows without end.
+    % The default values are typical of a chip for telephones with a range of 250 degrees per second.
+
+    parameters
+        bandwidth = {100, 'Hz'};         % Frequency up to which the output follows
+        T = {1, 'ms'};                   % Time from one reading to the next
+        most = {250, 'deg/s'};           % Largest reading
+        resolution = {0.0076, 'deg/s'};  % Distance between neighbouring readings
+        noise = {0.05, 'deg/s'};         % Standard deviation of the noise
+        offset = {0.5, 'deg/s'};         % Error that all readings have in common
+        seed = 1;                        % Whole number that selects the noise
+    end
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:left
+        C = foundation.mechanical.rotational.rotational;  % C:right
+    end
+
+    outputs
+        W = {0, 'rad/s'};  % W:right
+    end
+
+    components
+        delay_part = electronics.sensors.rate_filter(bandwidth = bandwidth);                                                                              % at(1, 1)
+        chip = electronics.sensors.readout(T = T, resolution = resolution, lowest = -most, highest = most, noise = noise, offset = offset, seed = seed);  % at(2, 1)
+    end
+
+    connections
+        connect(R, delay_part.R);
+        connect(C, delay_part.C);
+        connect(delay_part.y, chip.u);
+        connect(chip.y, W);
+    end
+end

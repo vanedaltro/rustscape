@@ -1,0 +1,87 @@
+component fuse < foundation.electrical.branch
+    % Fuse with a melting integral
+    % A wire that becomes warm and melts. A short circuit melts it after the melting integral
+    % I2t has passed; a current slightly above I_min takes much longer, and one below never melts
+    % it. It stays open for the rest of the run.
+    %
+    % Assumptions: the wire has one temperature and gives off heat in proportion to it. Its
+    % resistance is constant. While it melts, an arc holds the voltage V_arc until the current
+    % ends.
+    % Equations: tau dm/dt = (i/I_min)^2 - m with tau = I2t/I_min^2, where m is the
+    % heating relative to that at which the wire melts. A constant current from the cold
+    % state melts it after -tau log(1 - (I_min/i)^2), which is close to I2t/i^2 for large
+    % currents. Before, v = R i. Then |v| = V_arc, until i passes 0, and i = G_open v
+    % after that.
+    % Energy: stores none for the circuit; all that enters is heat.
+    % Limits: if the voltage of the circuit is higher than V_arc, the arc does not end, as in a real
+    % fuse above its rated voltage. The melting curves of slow fuses with two time constants are met only at two
+    % points.
+    % The default values are typical of a quick fuse of 2 A. electronics.data_sheets.fuse_current finds I_min
+    % from a point of the melting curve.
+
+    parameters
+        I2t = {4, 'A^2*s'};        % Melting integral, for short and large currents
+        I_min = {2.6, 'A'};        % Smallest current that melts the fuse
+        R = {50, 'mOhm'};          % Resistance
+        V_arc = {60, 'V'};         % Voltage of the arc
+        G_open = {1e-9, '1/Ohm'};  % Conductance after that
+    end
+
+    outputs
+        blown = 0;  % 1 after the wire melted, blown:top
+    end
+
+    variables
+        m = {value = 0, priority = priority.high};  % Heating relative to that at which the wire melts
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i;
+    end
+
+    equations
+        assert(I2t > {0, 'A^2*s'} && I_min > {0, 'A'}, 'I2t and I_min must be greater than 0');
+        assert(R > {0, 'Ohm'}, 'R must be greater than 0 Ohm');
+        assert(V_arc > {0, 'V'}, 'V_arc must be greater than 0 V');
+        assert(G_open > {0, '1/Ohm'} && G_open * R < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R');
+        I2t * der(m) == i^2 - I_min^2 * m;
+        blown == (if wire > 0.5, 1 else 0 end);
+    end
+
+    modecharts(ExternalAccess = observe)
+        wire = modechart
+            modes
+                mode WHOLE
+                    equations
+                        v == R * i;
+                    end
+                end
+                mode ARC_FORWARD
+                    equations
+                        v == V_arc;
+                    end
+                end
+                mode ARC_BACKWARD
+                    equations
+                        v == -V_arc;
+                    end
+                end
+                mode OPEN
+                    equations
+                        i == G_open * v;
+                    end
+                end
+            end
+            transitions
+                WHOLE -> ARC_FORWARD : m >= 1 && i >= {0, 'A'};
+                WHOLE -> ARC_BACKWARD : m >= 1 && i < {0, 'A'};
+                ARC_FORWARD -> OPEN : i <= {0, 'A'};
+                ARC_BACKWARD -> OPEN : i >= {0, 'A'};
+            end
+        end
+    end
+end

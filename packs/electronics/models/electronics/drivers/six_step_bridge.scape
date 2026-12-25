@@ -1,0 +1,73 @@
+component six_step_bridge
+    % Three-phase bridge with six steps
+    % Drives a brushless motor by its Hall sensors: of its three windings two carry the current,
+    % and the third is open. The signal u from -1 to 1 sets the average voltage between the two as a share
+    % of the supply, and its sign the direction. If enable is 0.5 or less, all
+    % switches are open.
+    %
+    % Assumptions: those of electronics.drivers.phase_leg. The upper side is chopped with the frequency
+    % f_pwm, and the lower side stays at n. The signals of the sensors act at once. When a
+    % winding is opened, its current ends through the diodes.
+    % Equations: winding k is on the upper side if h_k = 1 and h_(k+1) = 0, on the lower side if
+    % h_k = 0 and h_(k+1) = 1, and open otherwise; k + 1 after 3 is 1. A negative u exchanges
+    % the sides. With h = [1, 1, 1] or [0, 0, 0], which cannot come from three good sensors, all is open.
+    % Energy: that of the three half bridges, which only make heat.
+    % The default values are typical of a small integrated driver.
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse
+        f_pwm = {20, 'kHz'};                          % Frequency of the pulses
+        R_on = {0.1, 'Ohm'};                          % Resistance of a closed switch
+        V_diode = {0.7, 'V'};                         % Voltage at which the diode of a switch begins to conduct
+        R_diode = {0.05, 'Ohm'};                      % Resistance of a conducting diode
+    end
+
+    nodes
+        p = foundation.electrical.electrical;   % +:left
+        n = foundation.electrical.electrical;   % -:left
+        a = foundation.electrical.three_phase;  % ~:right
+    end
+
+    inputs
+        u = 0;          % u:left
+        enable = 1;     % on:left
+        h = [0, 0, 0];  % h:left
+    end
+
+    outputs
+        heat = {0, 'W'};  % Heat of all switches, heat:top
+    end
+
+    components
+        logic = electronics.drivers.six_step_logic(model = model, f_pwm = f_pwm);                  % at(1, 2)
+        leg_1 = electronics.drivers.phase_leg(R_on = R_on, V_diode = V_diode, R_diode = R_diode);  % at(2, 1)
+        leg_2 = electronics.drivers.phase_leg(R_on = R_on, V_diode = V_diode, R_diode = R_diode);  % at(2, 2)
+        leg_3 = electronics.drivers.phase_leg(R_on = R_on, V_diode = V_diode, R_diode = R_diode);  % at(2, 3)
+        joined = foundation.electrical.elements.phase_splitter;                                    % at(3, 2)
+    end
+
+    connections
+        connect(p, leg_1.p, leg_2.p, leg_3.p);
+        connect(n, leg_1.n, leg_2.n, leg_3.n);
+        connect(leg_1.a, joined.a);
+        connect(leg_2.a, joined.b);
+        connect(leg_3.a, joined.c);
+        connect(joined.p, a);
+    end
+
+    connections
+        connect(u, logic.u);
+        connect(enable, logic.enable);
+        connect(h, logic.h);
+        connect(logic.share_1, leg_1.share);
+        connect(logic.share_2, leg_2.share);
+        connect(logic.share_3, leg_3.share);
+        connect(logic.on_1, leg_1.on);
+        connect(logic.on_2, leg_2.on);
+        connect(logic.on_3, leg_3.on);
+    end
+
+    equations
+        heat == leg_1.heat + leg_2.heat + leg_3.heat;
+    end
+end

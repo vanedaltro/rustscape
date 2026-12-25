@@ -1,0 +1,49 @@
+component current_shunt < foundation.electrical.branch
+    % Current shunt with amplifier
+    % A small resistance in the path of the current, and an amplifier that makes a voltage of
+    % what falls across it.
+    %
+    % Assumptions: the amplifier takes no current from the circuit, and its supply is not part of the model. The
+    % voltage that both ends of the shunt have in common does not matter.
+    % Equations: v = R i. The amplifier follows gain (v + V_offset) + V_zero with the time constant
+    % 1/(2 pi bandwidth), and its output y stays between 0 V and V_supply.
+    % Energy: stores none for the circuit; R i^2 is heat.
+    % Limits: beyond (V_supply - V_zero)/(gain R) the reading stays at its end. Add
+    % electronics.sensors.readout for the steps and the noise of a converter.
+    % The default values are typical of a motor driver: 1 V for each ampere, for both directions.
+
+    parameters
+        R = {50, 'mOhm'};          % Resistance of the shunt
+        gain = 20;                 % Gain of the amplifier
+        V_offset = {0, 'V'};       % Error at the input of the amplifier
+        V_zero = {1.65, 'V'};      % Output without current
+        V_supply = {3.3, 'V'};     % Supply of the amplifier
+        bandwidth = {100, 'kHz'};  % Frequency up to which the amplifier follows
+    end
+
+    outputs
+        y = {0, 'V'};  % y:right
+    end
+
+    variables(Access = private)
+        x = {value = V_zero, priority = priority.high};  % Output of the amplifier without its limits
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R * i^2;
+    end
+
+    equations
+        assert(R > {0, 'Ohm'}, 'R must be greater than 0 Ohm');
+        assert(gain > 0, 'gain must be greater than 0');
+        assert(V_supply > {0, 'V'} && V_zero >= {0, 'V'} && V_zero < V_supply, 'V_zero must be 0 V or more and less than V_supply');
+        assert(bandwidth > {0, 'Hz'}, 'bandwidth must be greater than 0 Hz');
+        v == R * i;
+        der(x) == value(bandwidth, 'Hz') * {2 * pi, '1/s'} * (gain * (v + V_offset) + V_zero - x);
+        y == min(max(x, {0, 'V'}), V_supply);
+    end
+end

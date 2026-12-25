@@ -1,0 +1,39 @@
+component geared_motor
+    % Gear motor with bridge, current sensor and encoder
+    % The motor pulls 0.2 N*m at 6 V. Its data sheet says 200 rpm and 0.1 A without load, and 0.5 N*m and
+    % 2.4 A at rest.
+    %
+    % From these numbers, R_a = 2.5 Ohm, K = 5.841 mV*s/rad, and the gear passes on 75.9 %. With 0.25 Ohm in the
+    % bridge and the shunt, 6 V = 2.75 Ohm i + K 47 w and K i = 0.2 N*m/(47*0.759) + D 47 w give 11.68 rad/s
+    % and 1.016 A. The sensor shows 1.65 V + 1 V/A i.
+    %
+    % Run: 1 s
+    % Expect: motor.R.w = 11.68 rad/s
+    % Expect: shunt.y = 2.666 V
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {6, 'V'});
+        share = foundation.signal.sources.constant(c = 1);
+        bridge = electronics.drivers.motor_bridge;
+        shunt = electronics.sensors.current_shunt;
+        motor = electronics.motors.gear_motor;
+        load = foundation.mechanical.sources.constant_torque(t0 = {-0.2, 'N*m'});
+        encoder = electronics.sensors.quadrature_encoder;
+        counter = electronics.sensors.quadrature_decoder(T = {20, 'ms'});
+        frame = foundation.mechanical.rotational.reference;
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(supply.p, bridge.p);
+        connect(supply.n, bridge.n, ground.V);
+        connect(share.y, bridge.u);
+        connect(bridge.a, shunt.p);
+        connect(shunt.n, motor.p);
+        connect(motor.n, bridge.b);
+        connect(motor.R, load.R, encoder.R);
+        connect(load.C, encoder.C, frame.W);
+        connect(encoder.a, counter.a);
+        connect(encoder.b, counter.b);
+    end
+end

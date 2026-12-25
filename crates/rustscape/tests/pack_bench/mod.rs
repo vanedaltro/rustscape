@@ -119,6 +119,15 @@ impl Bench {
     /// known, only `sources` bring in energy, and nothing is missing in total.
     #[track_caller]
     pub fn audit(&mut self, sources: &[&str]) -> EnergyReport {
+        self.audit_beside(sources, 0.0)
+    }
+
+    /// Like [`Bench::audit`], for a run in which some part holds `held` joules,
+    /// much more than it gives. The solver knows its state to some digits only,
+    /// and the errors of all steps add up: a hundred-millionth of `held` may be
+    /// missing in what the parts say themselves.
+    #[track_caller]
+    pub fn audit_beside(&mut self, sources: &[&str], held: f64) -> EnergyReport {
         let report = self.meter.report(&self.run).unwrap();
         for account in &report.accounts {
             let name = account.component.as_str();
@@ -132,7 +141,7 @@ impl Bench {
         assert!(doubts.is_empty(), "{}", text(&doubts));
         for account in &report.accounts {
             let missing = account.mismatch.unwrap_or(0.0);
-            let allowed = CLOSED * account.exchanged + 1e-15;
+            let allowed = CLOSED * account.exchanged + 1e-8 * held + 1e-15;
             assert!(missing <= allowed, "`{}` hides {missing} J:\n{report}", account.component);
         }
         let total = report.total();

@@ -1,0 +1,17 @@
+function [R_a, K, D] = brushed_motor(V, w_free, I_free, t_stall)
+    % Brushed motor from four numbers of its data sheet
+    % Finds resistance, constant and friction of a direct-current motor with magnets, for
+    % electrical.machines.dc_permanent_magnet, from the speed w_free and the current I_free
+    % without load and the torque t_stall at rest, all at the voltage V. Without a value for
+    % I_free, 0 A gives a motor without friction.
+    % Equations: K = V/(w_free + V I_free/t_stall), R_a = K V/t_stall and
+    % D = K I_free/w_free, which are the solution of V = R_a I_free + K w_free,
+    % K I_free = D w_free and t_stall = K V/R_a.
+    definitions
+        positive = V > 0 * V && w_free > 0 * w_free && t_stall > 0 * t_stall && I_free >= 0 * I_free;
+        voltage = checked(V, positive, 'V, w_free and t_stall must be greater than 0, and I_free 0 or more');
+        K = voltage / (w_free + voltage * I_free / t_stall);
+        R_a = K * voltage / t_stall;
+        D = K * I_free / w_free;
+    end
+end
