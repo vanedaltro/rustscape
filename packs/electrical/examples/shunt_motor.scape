@@ -1,0 +1,24 @@
+import foundation.electrical.sources.dc_voltage;
+import foundation.mechanical.sources.constant_torque;
+
+component shunt_motor
+    % Motor with its field winding in parallel
+    % Armature and field winding share a supply of 220 V. The field current of 1 A gives
+    % 1.2 V for each radian per second. Against 20 N*m, the armature needs 16.7 A, so the
+    % speed is (220 V - 16.7 A * 1 Ohm)/1.2 V*s.
+    %
+    % Run: 3 s
+    % Expect: motor.i = 16.7 A
+    % Expect: motor.w = 169.4 rad/s
+    components
+        source = dc_voltage(v0 = {220, 'V'});
+        motor = electrical.machines.dc_wound(i_f.value = {1, 'A'});
+        brake = constant_torque(t0 = {-20, 'N*m'});
+    end
+    connections
+        connect(source.p, motor.p, motor.f);
+        connect(source.n, motor.n, motor.g, *);
+        connect(motor.R, brake.R);
+        connect(motor.C, brake.C, *);
+    end
+end

@@ -1,0 +1,55 @@
+component dc_wound < electrical.machines.machine
+    % Direct-current machine with a field winding
+    % The armature lies between p and n and the field winding between f and g. They
+    % can have supplies of their own, or be connected in parallel or in series. If
+    % both currents enter at p and f, they drive R forward.
+    %
+    % Assumptions: the flux is proportional to the current of the field winding,
+    % without saturation. The current of the armature does not weaken it. The brushes
+    % have no voltage of their own, and there are no losses in iron.
+    % Equations: v = R_a i + L_a di/dt + L_af i_f w,
+    % v_f = R_f i_f + L_f di_f/dt, t_e = L_af i_f i and J dw/dt = t_e - D w - t, where
+    % w is the speed of R relative to C and t the torque of the shaft.
+    % Energy: stores L_a i^2/2 + L_f i_f^2/2 + J w^2/2; R_a i^2 + R_f i_f^2 + D w^2
+    % becomes heat.
+    % The default values are typical of a motor for 220 V and 4 kW.
+
+    parameters
+        R_a = {1, 'Ohm'};    % Resistance of the armature
+        L_a = {10, 'mH'};    % Inductance of the armature
+        R_f = {220, 'Ohm'};  % Resistance of the field winding
+        L_f = {40, 'H'};     % Inductance of the field winding
+        L_af = {1.2, 'H'};   % Voltage of the armature for each ampere of the field and radian per second
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        f = foundation.electrical.electrical;  % f+:left
+        g = foundation.electrical.electrical;  % f-:left
+    end
+
+    variables
+        i = {value = {0, 'A'}, priority = priority.high};    % Current from p to n
+        v = {0, 'V'};                                        % Voltage of p above n
+        i_f = {value = {0, 'A'}, priority = priority.high};  % Current from f to g
+        v_f = {0, 'V'};                                      % Voltage of f above g
+    end
+
+    branches
+        i : p.i -> n.i;
+        i_f : f.i -> g.i;
+    end
+
+    equations
+        assert(R_a > {0, 'Ohm'} && R_f > {0, 'Ohm'}, 'R_a and R_f must be greater than 0 Ohm');
+        assert(L_a > {0, 'H'} && L_f > {0, 'H'}, 'L_a and L_f must be greater than 0 H');
+        assert(L_af > {0, 'H'}, 'L_af must be greater than 0 H');
+        v == p.v - n.v;
+        v_f == f.v - g.v;
+        v == R_a * i + L_a * der(i) + L_af * i_f * w;
+        v_f == R_f * i_f + L_f * der(i_f);
+        t_e == L_af * i_f * i;
+        P_copper == R_a * i^2 + R_f * i_f^2;
+    end
+end

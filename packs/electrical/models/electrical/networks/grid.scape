@@ -1,0 +1,50 @@
+component grid
+    % Three-phase grid behind an impedance
+    % A symmetric voltage source with the short-circuit power of a real grid,
+    % connected in star around n.
+    %
+    % Assumptions: the grid is a source of constant voltage and frequency behind the
+    % same impedance in each phase.
+    % Equations: V_k - v_n = E_k + R I_k + L dI_k/dt for currents into the source,
+    % with E_k = sqrt(2/3) V_n sin(2 pi frequency t + shift - (k - 1) 2 pi/3),
+    % Z = V_n^2/S_k, 2 pi frequency L = Z x_r/sqrt(1 + x_r^2) and
+    % R = Z/sqrt(1 + x_r^2).
+    % Energy: supplies what the network takes; R gives heat.
+
+    parameters
+        V_n = {400, 'V'};        % Voltage between phases without load, effective value
+        frequency = {50, 'Hz'};  % Frequency
+        shift = {0, 'deg'};      % Phase of the first voltage at the start of the run
+        S_k = {10000, 'kV*A'};   % Short-circuit power
+        x_r = 10;                % Reactance of the grid for each ohm of its resistance
+    end
+
+    parameters(Access = protected)
+        R = V_n^2 / S_k / sqrt(1 + x_r^2);
+        L = V_n^2 / S_k * x_r / sqrt(1 + x_r^2) / (2 * pi * frequency);
+    end
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:right
+        n = foundation.electrical.electrical;   % n:left
+    end
+
+    variables
+        I = {value = {[0, 0, 0], 'A'}, priority = priority.high};  % Currents into the phases
+        E = {[0, 0, 0], 'V'};                                      % Voltages without load
+        i_n = {0, 'A'};                                            % Current into n
+    end
+
+    branches
+        I : p.I -> *;
+        i_n : n.i -> *;
+    end
+
+    equations
+        assert(V_n > {0, 'V'} && frequency > {0, 'Hz'} && S_k > {0, 'V*A'}, 'V_n, frequency and S_k must be greater than 0');
+        assert(x_r > 0, 'x_r must be greater than 0');
+        E == sqrt(2 / 3) * V_n * sin(2 * pi * frequency * time + shift - [0, 2 * pi / 3, 4 * pi / 3]);
+        p.V - n.v == E + R * I + L * der(I);
+        i_n == -sum(I);
+    end
+end

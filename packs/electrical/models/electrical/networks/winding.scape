@@ -1,0 +1,5 @@
+enumeration winding
+    % How the three windings on one side of a transformer are connected
+    star = 1   % From each phase to a common neutral point
+    delta = 2  % From each phase to the next one
+end

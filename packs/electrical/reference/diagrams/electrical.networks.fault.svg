@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 373 328" width="373" height="328" role="img">
+<title>electrical.networks.fault</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="373" height="328" fill="#fff"/>
+<g class="net" data-carrier="foundation.electrical.three_phase"><title>path.p - p</title><path class="wire" stroke="#a3306b" d="M226 146H250M55 40H69M69 74H226M69 40V74M226 74V146"/></g>
+<g class="net" data-carrier="foundation.electrical.three_phase"><title>path.n - *</title><path class="wire" stroke="#a3306b" d="M335 146H349M155 236H206M206 200H349M206 200V236M349 146V200"/></g>
+<g class="net" data-carrier="signal"><title>timer.y - path.closed</title><path class="wire" stroke="#444444" d="M192 146H216M216 166H250M216 146V166"/></g>
+<g class="part" data-name="timer"><title>foundation.signal.sources.pulse_train</title><rect class="block" x="95" y="98" width="97" height="60" rx="4"/><text class="name" x="143" y="116">timer</text><text class="kind" x="143" y="130">pulse_train</text><circle cx="192" cy="146" r="3" fill="#444444"/><text class="label end" x="186" y="149">y</text></g>
+<g class="part" data-name="path"><title>electrical.networks.breaker</title><rect class="block" x="250" y="98" width="85" height="80" rx="4"/><text class="name" x="292" y="116">path</text><text class="kind" x="292" y="130">breaker</text><circle cx="250" cy="146" r="3" fill="#a3306b"/><text class="label" x="256" y="149">~</text><circle cx="335" cy="146" r="3" fill="#a3306b"/><text class="label end" x="329" y="149">~</text><circle cx="250" cy="166" r="3" fill="#444444"/><text class="label" x="256" y="169">closed</text></g>
+<g class="port" data-name="p"><rect class="block" x="28" y="28" width="27" height="24" rx="12"/><text class="name" x="41" y="44">p</text><circle cx="55" cy="40" r="3" fill="#a3306b"/></g>
+<g class="reference" data-name="*"><title>reference</title><path class="block" d="M155 226V246M150 230V242M145 234V238"/></g>
+<path class="wire" stroke="#a3306b" d="M14 294H34"/><text class="label" x="40" y="298">foundation.electrical.three_phase</text>
+<path class="wire" stroke="#444444" d="M14 310H34"/><text class="label" x="40" y="314">signal</text>
+</svg>

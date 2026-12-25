@@ -107,3 +107,17 @@ External programs, used for checks only:
 | [glTF validator](https://github.com/KhronosGroup/glTF-Validator) 2.0.0-dev.3.10 | Apache-2.0 | Films |
 | [three.js](https://threejs.org/) 0.188.0 | MIT | Plays films; positions are compared |
 | [example-robot-data](https://github.com/Gepetto/example-robot-data) | BSD-3-Clause; each robot has its own | Public robots, fetched by `crates/rustscape-multibody/tests/urdf/fetch.sh`, never stored |
+
+## Electrical pack
+
+Data in the repository:
+
+- IEEE 14 Bus Test Case, [Power Systems Test Case Archive](https://labs.ece.uw.edu/pstca/pf14/ieee14cdf.txt), copyright 1999 by Richard D. Christie, University of Washington, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), as the [Power Grid Library](https://github.com/power-grid-lib/pglib-opf) v23.07 states for `pglib_opf_case14_ieee`. Used in `packs/electrical/examples/ieee_14_bus.scape` and `crates/rustscape/tests/pack_electrical/load_flow.rs`: impedances, ratios, loads and set points, and the published load flow. Changes: other nominal voltages, impedances in ohms, and values of our own for unequal phases.
+
+Methods, from general knowledge and in our own words and code. These works describe them and were not read for this:
+
+- Frame of the rotor and its transform: R. H. Park, Trans. AIEE 48, 716 (1929), in the scaling that keeps power the same.
+- Windings from the reactances and time constants of a synchronous machine, and its short circuit: P. Kundur, *Power System Stability and Control*, McGraw-Hill (1994).
+- Harmonics of pulses from a comparison with a carrier: D. G. Holmes and T. A. Lipo, *Pulse Width Modulation for Power Converters*, IEEE Press (2003).
+
+The default values of devices, machines and network parts are round numbers of our own, typical of their class, and not from a datasheet.

@@ -1,0 +1,131 @@
+component transformer
+    % Three-phase transformer with two windings
+    % Three equal pairs of windings, connected in star or delta on each side. The
+    % values are those of the plate and of the tests with short circuit and without
+    % load. A star has a port for its neutral point.
+    %
+    % Assumptions: no saturation, and the phases do not share iron. The whole
+    % impedance of the short circuit lies in the second winding, and what flows
+    % without load is taken at the first one. With i_0 = 0 there is no such current.
+    % A star whose neutral point is not connected then needs another way to know its
+    % voltage, such as a load to ground on the other side.
+    % Equations: with U and J for voltage and current of each winding,
+    % U_2 = U_1/N + R J_2 + L dJ_2/dt, J_1 = -J_2/N + J_m and
+    % U_1 = R_m J_m + L_m dJ_m/dt. N is tap times the ratio of the nominal voltages of
+    % the windings, R = r_k Z_2 and 2 pi frequency L = x_k Z_2, with the nominal
+    % impedances Z_1 and Z_2 of the windings, R_m = Z_1 p_0/i_0^2 and
+    % 2 pi frequency L_m = Z_1 sqrt(i_0^2 - p_0^2)/i_0^2, so that p_0 and i_0 are right at
+    % the nominal frequency. In a star, U_k = V_k - v_n and I = J. In a delta,
+    % U_k = V_k - V_(k+1) and I_k = J_k - J_(k-1). With delta and star, the voltages of
+    % the star are therefore 30 degrees ahead of those of the delta (Dyn11 and Yd1).
+    % Energy: stores the fields; r_k and p_0 give heat.
+    % The default values are typical of a distribution transformer of 400 kV A.
+
+    parameters
+        S_n = {400, 'kV*A'};                               % Nominal apparent power
+        V_1 = {20, 'kV'};                                  % Nominal voltage of the first side between phases, effective value
+        V_2 = {0.4, 'kV'};                                 % Nominal voltage of the second side between phases, effective value
+        frequency = {50, 'Hz'};                            % Nominal frequency
+        r_k = 0.01;                                        % Resistance in the test with short circuit, as a share of V^2/S_n
+        x_k = 0.04;                                        % Reactance in this test, as a share
+        p_0 = 0.0015;                                      % Losses without load, as a share of S_n
+        i_0 = 0.005;                                       % Current without load, as a share of the nominal one
+        tap = 1;                                           % Turns of the first winding, as a share of the nominal ones
+        connection_1 = electrical.networks.winding.delta;  % Connection of the first side
+        connection_2 = electrical.networks.winding.star;   % Connection of the second side
+    end
+
+    parameters(Access = protected)
+        U_1n = V_1 / (if connection_1 == electrical.networks.winding.star, sqrt(3) else 1 end);
+        U_2n = V_2 / (if connection_2 == electrical.networks.winding.star, sqrt(3) else 1 end);
+        N = tap * U_1n / U_2n;
+        Z_2 = 3 * U_2n^2 / S_n;
+        Z_1 = 3 * U_1n^2 / S_n;
+        L_2 = x_k * Z_2 / (2 * pi * frequency);
+    end
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~1:left
+        s = foundation.electrical.three_phase;  % ~2:right
+    end
+
+    variables
+        I_1 = {[0, 0, 0], 'A'};                                      % Currents that enter at p
+        I_2 = {[0, 0, 0], 'A'};                                      % Currents that enter at s
+        U_1 = {[0, 0, 0], 'V'};                                      % Voltages of the first windings
+        U_2 = {[0, 0, 0], 'V'};                                      % Voltages of the second windings
+        J_1 = {[0, 0, 0], 'A'};                                      % Currents of the first windings
+        J_2 = {value = {[0, 0, 0], 'A'}, priority = priority.high};  % Currents of the second windings
+    end
+
+    branches
+        I_1 : p.I -> *;
+        I_2 : s.I -> *;
+    end
+
+    equations
+        assert(S_n > {0, 'V*A'} && V_1 > {0, 'V'} && V_2 > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_1, V_2 and frequency must be greater than 0');
+        assert(r_k >= 0 && x_k > 0, 'r_k must be 0 or more and x_k greater than 0');
+        assert(tap > 0, 'tap must be greater than 0');
+        assert(p_0 >= 0 && (i_0 > p_0 || i_0 == 0 && p_0 == 0), 'p_0 must be 0 or more and i_0 greater than p_0, or both must be 0');
+        U_2 == U_1 / N + r_k * Z_2 * J_2 + L_2 * der(J_2);
+    end
+
+    if i_0 > 0
+        variables
+            J_m = {value = {[0, 0, 0], 'A'}, priority = priority.high};  % Currents that magnetise the iron
+        end
+        equations
+            J_1 == -J_2 / N + J_m;
+            U_1 == Z_1 * p_0 / i_0^2 * J_m + Z_1 * sqrt(i_0^2 - p_0^2) / i_0^2 / (2 * pi * frequency) * der(J_m);
+        end
+    else
+        equations
+            J_1 == -J_2 / N;
+        end
+    end
+
+    if connection_1 == electrical.networks.winding.star
+        nodes
+            n1 = foundation.electrical.electrical;  % n1:left
+        end
+        variables
+            i_n1 = {0, 'A'};  % Current that enters at n1
+        end
+        branches
+            i_n1 : n1.i -> *;
+        end
+        equations
+            U_1 == p.V - n1.v;
+            I_1 == J_1;
+            i_n1 == -sum(J_1);
+        end
+    else
+        equations
+            U_1 == p.V - [p.V(2), p.V(3), p.V(1)];
+            I_1 == J_1 - [J_1(3), J_1(1), J_1(2)];
+        end
+    end
+
+    if connection_2 == electrical.networks.winding.star
+        nodes
+            n2 = foundation.electrical.electrical;  % n2:right
+        end
+        variables
+            i_n2 = {0, 'A'};  % Current that enters at n2
+        end
+        branches
+            i_n2 : n2.i -> *;
+        end
+        equations
+            U_2 == s.V - n2.v;
+            I_2 == J_2;
+            i_n2 == -sum(J_2);
+        end
+    else
+        equations
+            U_2 == s.V - [s.V(2), s.V(3), s.V(1)];
+            I_2 == J_2 - [J_2(3), J_2(1), J_2(2)];
+        end
+    end
+end

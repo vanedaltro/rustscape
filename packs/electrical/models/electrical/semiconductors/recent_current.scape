@@ -1,0 +1,22 @@
+component (Hidden = true) recent_current
+    % Current of the last moments
+    % Follows a current with the time constant T, so that a device knows what
+    % flowed through it before the current jumped.
+    %
+    % Assumptions: this part of its own stores a signal and no energy, so the
+    % energy of a device is known to be lost.
+    % Equations: T dy/dt = x - y. At the start, y = x.
+
+    parameters
+        T = {0.5, 'us'};  % Time constant
+    end
+
+    variables
+        x = {0, 'A'};                                  % Current, which the device sets with an equation of its own
+        y = {value = {0, 'A'}, nominal = {100, 'A'}};  % Current of the last moments
+    end
+
+    equations
+        T * der(y) == x - y;
+    end
+end

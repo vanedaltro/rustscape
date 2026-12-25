@@ -1,0 +1,26 @@
+component three_phase_sine
+    % Three sine waves
+    % Signals for the three phases of a converter, each a third of a period after
+    % the one before.
+    %
+    % Assumptions: symmetric.
+    % Equations: y_k = amp sin(2 pi frequency t + shift - (k - 1) 2 pi/3)
+
+    parameters(Unit = any)
+        amp = 0.9;  % Peak value; its unit is that of the signal
+    end
+
+    parameters
+        frequency = {50, 'Hz'};  % Frequency
+        shift = {0, 'deg'};      % Phase of the first signal at the start of the run
+    end
+
+    outputs
+        y = [0, 0, 0] * unit(amp);  % y:right
+    end
+
+    equations
+        assert(frequency >= {0, 'Hz'}, 'frequency must be 0 Hz or more');
+        y == amp * sin(2 * pi * frequency * time + shift - [0, 2 * pi / 3, 4 * pi / 3]);
+    end
+end

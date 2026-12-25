@@ -1,0 +1,40 @@
+import foundation.electrical.sources.dc_voltage;
+import foundation.mechanical.sources.constant_torque;
+import foundation.thermal.sources.constant_temperature;
+
+component motor_drive
+    % Direct-current motor at a full bridge
+    % The bridge gives half of 48 V to a motor that is braked with 0.3 N*m. Its switches are
+    % MOSFETs of 5 mOhm. The tables show how to write this down: a voltage in proportion to
+    % the current, in both directions. With i = 0.3 N*m/K, the speed is
+    % (24 V - 0.51 Ohm i)/K.
+    %
+    % Run: 0.2 s
+    % Expect: motor.i = 4.29 A
+    % Expect: motor.w = 311.6 rad/s
+    parameters(Access = private)
+        I_table = {[0, 10], 'A'};
+        V_table = {[0, 0; 0.05, 0.05], 'V'};
+        none = {[0, 0; 0, 0], 'J'};
+    end
+    components
+        source = dc_voltage(v0 = {48, 'V'});
+        share = foundation.signal.sources.constant(c = 0.5);
+        bridge = electrical.converters.full_bridge(model = electrical.converters.fidelity.averaged, ...
+            I_data = I_table, V_switch = V_table, V_diode = V_table, E_on = none, E_off = none, E_rec = none);
+        motor = electrical.machines.dc_permanent_magnet(J = {1e-4, 'kg*m^2'});
+        brake = constant_torque(t0 = {-0.3, 'N*m'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(share.y, bridge.u);
+        connect(source.p, bridge.p);
+        connect(source.n, bridge.n, *);
+        connect(bridge.a, motor.p);
+        connect(bridge.b, motor.n);
+        connect(motor.R, brake.R);
+        connect(motor.C, brake.C, *);
+        connect(bridge.H, housing.B);
+        connect(housing.A, *);
+    end
+end

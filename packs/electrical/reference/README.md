@@ -1,0 +1,102 @@
+<!-- Made by `rustscape doc`. Change the source of the package instead. -->
+
+# electrical 0.1.0
+
+Power semiconductors, converters, machines and three-phase networks
+
+Licence: MIT
+
+## Guides
+
+- [Conventions](guides/conventions.md)
+
+## [electrical.converters](electrical.converters.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`averaged_half_bridge`](electrical.converters.md#averaged_half_bridge) | Half bridge, averaged |
+| [`averaged_three_level_leg`](electrical.converters.md#averaged_three_level_leg) | Leg with three levels, averaged |
+| [`detailed_half_bridge`](electrical.converters.md#detailed_half_bridge) | Half bridge from single devices |
+| [`detailed_three_level_leg`](electrical.converters.md#detailed_three_level_leg) | Leg with three levels from single devices |
+| [`fidelity`](electrical.converters.md#fidelity) |  |
+| [`full_bridge`](electrical.converters.md#full_bridge) | Full bridge |
+| [`pulse_generator`](electrical.converters.md#pulse_generator) | Pulses for the two switches of a half bridge |
+| [`switching_half_bridge`](electrical.converters.md#switching_half_bridge) | Half bridge with pulses |
+| [`switching_three_level_leg`](electrical.converters.md#switching_three_level_leg) | Leg with three levels and pulses |
+| [`three_level`](electrical.converters.md#three_level) | Three-phase bridge with three levels |
+| [`two_level`](electrical.converters.md#two_level) | Three-phase bridge with two levels |
+
+## [electrical.frames](electrical.frames.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`phases_from_rotor`](electrical.frames.md#phases_from_rotor) |  |
+| [`rotor_from_phases`](electrical.frames.md#rotor_from_phases) |  |
+
+## [electrical.machines](electrical.machines.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`dc_permanent_magnet`](electrical.machines.md#dc_permanent_magnet) | Direct-current machine with permanent magnets |
+| [`dc_wound`](electrical.machines.md#dc_wound) | Direct-current machine with a field winding |
+| [`induction`](electrical.machines.md#induction) | Induction machine |
+| [`permanent_magnet_synchronous`](electrical.machines.md#permanent_magnet_synchronous) | Permanent-magnet synchronous machine |
+| [`synchronous`](electrical.machines.md#synchronous) | Synchronous machine with field winding and dampers |
+
+## [electrical.networks](electrical.networks.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`ahead`](electrical.networks.md#ahead) |  |
+| [`breaker`](electrical.networks.md#breaker) | Three-phase breaker |
+| [`droop_source`](electrical.networks.md#droop_source) | Voltage source that shares power by droop |
+| [`effective`](electrical.networks.md#effective) |  |
+| [`fault`](electrical.networks.md#fault) | Short circuit to ground |
+| [`grid`](electrical.networks.md#grid) | Three-phase grid behind an impedance |
+| [`impedance_load`](electrical.networks.md#impedance_load) | Load with constant impedance |
+| [`line`](electrical.networks.md#line) | Three-phase line |
+| [`power_load`](electrical.networks.md#power_load) | Load with constant power |
+| [`power_meter`](electrical.networks.md#power_meter) | Meter for power, voltage and current |
+| [`transformer`](electrical.networks.md#transformer) | Three-phase transformer with two windings |
+| [`winding`](electrical.networks.md#winding) |  |
+
+## [electrical.semiconductors](electrical.semiconductors.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`diode`](electrical.semiconductors.md#diode) | Power diode |
+| [`igbt`](electrical.semiconductors.md#igbt) | IGBT with antiparallel diode |
+| [`mosfet`](electrical.semiconductors.md#mosfet) | MOSFET with body diode |
+
+## [electrical.signals](electrical.signals.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`from_rotor_frame`](electrical.signals.md#from_rotor_frame) | Three phases from values along the axes of a rotor |
+| [`three_phase_sine`](electrical.signals.md#three_phase_sine) | Three sine waves |
+| [`to_rotor_frame`](electrical.signals.md#to_rotor_frame) | Three phases seen from a rotor |
+
+## [electrical.thermal](electrical.thermal.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`cauer_network`](electrical.thermal.md#cauer_network) | Layers between a chip and its case |
+| [`foster_network`](electrical.thermal.md#foster_network) | Thermal impedance from a datasheet |
+
+## [Examples](examples.md)
+
+- [Buck converter with the temperature of its chips](examples.md#buck-converter-with-the-temperature-of-its-chips)
+- [Chopper with one switch](examples.md#chopper-with-one-switch)
+- [A diode that heats itself](examples.md#a-diode-that-heats-itself)
+- [Synchronous generator that gets a load](examples.md#synchronous-generator-that-gets-a-load)
+- [Generator with magnets and three resistors](examples.md#generator-with-magnets-and-three-resistors)
+- [Load flow of the IEEE network with 14 buses](examples.md#load-flow-of-the-ieee-network-with-14-buses)
+- [Induction machine at an inverter](examples.md#induction-machine-at-an-inverter)
+- [Direct-current motor at a full bridge](examples.md#direct-current-motor-at-a-full-bridge)
+- [Pulses against single devices](examples.md#pulses-against-single-devices)
+- [Three phases seen from a rotor](examples.md#three-phases-seen-from-a-rotor)
+- [Short circuit at the end of a cable](examples.md#short-circuit-at-the-end-of-a-cable)
+- [Motor with its field winding in parallel](examples.md#motor-with-its-field-winding-in-parallel)
+- [Step-down converter with two MOSFETs](examples.md#step-down-converter-with-two-mosfets)
+- [Three-level inverter with a load](examples.md#three-level-inverter-with-a-load)
+- [One phase of a three-level converter in three ways](examples.md#one-phase-of-a-three-level-converter-in-three-ways)

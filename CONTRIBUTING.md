@@ -52,6 +52,10 @@ The pages in `docs/library` are made from these files and the introductions in `
 
 The tables of fluids below `library/foundation/two_phase_fluid/media` are made from published equations in `xtask/src/fluids`. `cargo xtask fluids update` writes them.
 
+## The packs
+
+Each directory in `packs` is an ordinary package, described in [docs/packages.md](docs/packages.md), with the same demands on comments and examples as the library. Its tests are the program `crates/rustscape/tests/pack_NAME`. `cargo xtask packs` checks all of this for every pack: mistakes, format, reference pages, examples and tests. `cargo xtask packs update` formats the models and writes the reference pages.
+
 ## The public interface
 
 `cargo xtask api` fails if a program that uses the last release might not compile any more. Undo the change, or declare it in `docs/api/breaking.md` with a reason. [docs/api-stability.md](docs/api-stability.md) has the rules.

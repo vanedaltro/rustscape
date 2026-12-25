@@ -1,0 +1,29 @@
+component rotor_frame
+    % Three phases seen from a rotor
+    % Three voltages with a peak of 100 V are 30 degrees ahead of the d axis of a rotor that
+    % turns with them. In its frame they stand still, with a length of sqrt(3/2) 100 V. The
+    % second transform gives the phases back.
+    %
+    % Run: 12 ms
+    % Expect: there.y(1) = 106.1 V
+    % Expect: there.y(2) = 61.2 V
+    % Expect: there.y(3) = 0.0 V
+    % Expect: difference = 0.0 V
+    variables
+        difference = {0, 'V'};  % Of the first phase, after both transforms
+    end
+    components
+        phases = electrical.signals.three_phase_sine(amp = {100, 'V'}, shift = {120, 'deg'});
+        angle = foundation.signal.sources.ramp(slope = {100 * pi, 'rad/s'});
+        there = electrical.signals.to_rotor_frame(like = {1, 'V'});
+        back = electrical.signals.from_rotor_frame(like = {1, 'V'});
+    end
+    connections
+        connect(phases.y, there.x);
+        connect(angle.y, there.theta, back.theta);
+        connect(there.y, back.y);
+    end
+    equations
+        difference == back.x(1) - phases.y(1);
+    end
+end

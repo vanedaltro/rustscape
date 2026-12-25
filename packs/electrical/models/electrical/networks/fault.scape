@@ -1,0 +1,39 @@
+component fault
+    % Short circuit to ground
+    % Connects one, two or three phases to ground for some time, through a small
+    % resistance. The short circuit ends in each phase when its current passes zero.
+    %
+    % Assumptions: those of electrical.networks.breaker.
+    % Equations: V = R_fault I in the phases with a short circuit from t_start on
+    % until the first zero of the current after t_start + duration, and
+    % I = G_open V otherwise.
+
+    parameters
+        t_start = {0.1, 's'};      % Beginning of the short circuit
+        duration = {0.1, 's'};     % Time until it is switched off
+        R_fault = {10, 'mOhm'};    % Resistance of each phase to ground
+        G_open = {1e-6, '1/Ohm'};  % Conductance without short circuit
+        phases = [1, 1, 1];        % 1 for each phase with a short circuit, 0 for the others
+        at_zero = true;            % Wait for the current to pass zero?
+    end
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:left
+    end
+
+    components
+        timer = foundation.signal.sources.pulse_train(high = 1, low = 0, t_delay = t_start, t_width = duration, t_period = duration + {1e9, 's'});  % at(1, 1)
+        path = electrical.networks.breaker(R_closed = R_fault, G_open = G_open, phases = phases, at_zero = at_zero);                                % at(2, 1)
+    end
+
+    equations
+        assert(t_start >= {0, 's'}, 't_start must be 0 s or more');
+        assert(duration > {0, 's'}, 'duration must be greater than 0 s');
+    end
+
+    connections
+        connect(timer.y, path.closed);
+        connect(p, path.p);
+        connect(path.n, *);
+    end
+end

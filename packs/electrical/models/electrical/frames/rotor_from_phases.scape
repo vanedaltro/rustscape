@@ -1,0 +1,18 @@
+function y = rotor_from_phases(x, theta)
+    % Power-invariant transform from three phases to the frame of a rotor
+    % x has one value for each phase and theta is the electrical angle of the d axis
+    % of the rotor ahead of the axis of phase 1. The result is [d, q, 0], where the
+    % q axis is a quarter of a turn ahead of the d axis:
+    %   d = sqrt(2/3) (x_1 cos(theta) + x_2 cos(theta - 2 pi/3) + x_3 cos(theta + 2 pi/3))
+    %   q = -sqrt(2/3) (x_1 sin(theta) + x_2 sin(theta - 2 pi/3) + x_3 sin(theta + 2 pi/3))
+    %   0 = (x_1 + x_2 + x_3)/sqrt(3)
+    % The transform is a rotation: lengths and power stay the same, so
+    % v_d i_d + v_q i_q + v_0 i_0 = v_1 i_1 + v_2 i_2 + v_3 i_3 without a factor of
+    % 3/2. Balanced phases with the peak X have the length sqrt(3/2) X, which is the
+    % effective value between two phases.
+    definitions
+        c = cos(theta - [0, 2 * pi / 3, 4 * pi / 3]);
+        s = sin(theta - [0, 2 * pi / 3, 4 * pi / 3]);
+        y = [sqrt(2 / 3) * sum(x .* c), -sqrt(2 / 3) * sum(x .* s), sum(x) / sqrt(3)];
+    end
+end

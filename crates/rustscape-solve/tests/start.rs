@@ -197,6 +197,40 @@ fn conflicting_strong_targets_are_approximated_with_a_warning() {
     assert!(warnings.contains("`u`") && warnings.contains("`w`"), "{warnings}");
 }
 
+/// The first guess of `v` belongs to a mode in which `x` cannot be 1.
+#[test]
+fn a_target_that_only_a_first_guess_misses_gives_no_warning() {
+    let model = single(|c| {
+        let (x, y, v) = (c.variable("x", "1")?, c.variable("y", "1")?, c.variable("v", "V")?);
+        c.initial(&x, 1.0, Priority::High)?;
+        c.equation(&v, volts(5.0))?;
+        c.equation(Expr::quantity(1.0, "s") * x.der(), -&y)?;
+        let high = v.combine(BinaryOp::Greater, volts(1.0));
+        c.equation(high.select(&y, &x), high.select(&x, 0.0))
+    });
+    let run = started(&model);
+    close(run.value("x").unwrap(), 1.0, 1e-9);
+    assert_eq!(run.warnings(), []);
+}
+
+/// Here the mode depends on what an initial equation gives to a discrete
+/// variable, which is read only after a first solution.
+#[test]
+fn a_target_that_only_the_time_before_an_initial_event_misses_gives_no_warning() {
+    let model = single(|c| {
+        let (x, y) = (c.variable("x", "1")?, c.variable("y", "1")?);
+        c.initial(&x, 1.0, Priority::High)?;
+        let on = c.discrete("on", "1", 0.0)?;
+        c.when_started(&[(&on, 1.0.into())])?;
+        c.equation(Expr::quantity(1.0, "s") * x.der(), -&y)?;
+        let high = on.combine(BinaryOp::Greater, 0.5);
+        c.equation(high.select(&y, &x), high.select(&x, 0.0))
+    });
+    let run = started(&model);
+    close(run.value("x").unwrap(), 1.0, 1e-9);
+    assert_eq!(run.warnings(), []);
+}
+
 #[test]
 fn weak_targets_choose_what_is_left_open() {
     let model = single(|c| {

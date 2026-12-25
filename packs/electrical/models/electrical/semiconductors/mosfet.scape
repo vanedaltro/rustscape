@@ -1,0 +1,41 @@
+component mosfet < electrical.semiconductors.controlled_device( ...
+    I_data = {[0, 0.1, 5, 20, 50, 100, 200], 'A'}, ...
+    V_diode = {[0, 0; 2, 1.6; 2.6, 2.2; 3.2, 2.8; 3.9, 3.5; 4.9, 4.6; 6.8, 6.6], 'V'}, ...
+    E_on = {[0, 0; 2e-6, 2e-6; 0.1e-3, 0.1e-3; 0.3e-3, 0.3e-3; 0.8e-3, 0.8e-3; 2e-3, 2.1e-3; 5.5e-3, 6e-3], 'J'}, ...
+    E_off = {[0, 0; 1e-6, 1e-6; 0.05e-3, 0.05e-3; 0.1e-3, 0.1e-3; 0.3e-3, 0.3e-3; 0.8e-3, 0.8e-3; 2.4e-3, 2.5e-3], 'J'}, ...
+    E_rec = {[0, 0; 1e-6, 2e-6; 0.05e-3, 0.1e-3; 0.1e-3, 0.2e-3; 0.15e-3, 0.3e-3; 0.2e-3, 0.4e-3; 0.3e-3, 0.6e-3], 'J'}, ...
+    V_data = {800, 'V'}, t_tail = {0.1, 'us'}, t_rec = {0.1, 'us'})
+    % MOSFET with body diode
+    % A resistance in both directions while the signal g is above 0.5, and a diode
+    % from n to p at any time. The energies of switching come from tables of the
+    % datasheet, for the current and the temperature. All losses are taken from the
+    % circuit and leave as heat through H.
+    %
+    % Assumptions: channel and diode have the temperature of H. Switching takes no
+    % time. Its losses are drawn as a constant current that flows for the time
+    % t_tail after the device was turned off, while it blocks; this includes the
+    % energy of the turning on before, for the current at the time t_tail + t_rec after it.
+    % Energies grow in proportion to the voltage. The tail current has to be smaller
+    % than the current that is switched, so t_tail must be longer than
+    % (E_on + E_off)/(V_data i). There is no breakdown and no limit of current.
+    % Equations: i = i_s + i_d. While g > 0.5, v = R_on(T) i_s; otherwise
+    % i_s = G_off v/2 + I_tail, with I_tail = (E_on + E_off)/(V_data t_tail) for the
+    % time t_tail. For v < 0, v = -V_diode(-i_d, T); otherwise i_d = G_off v/2 + I_rec
+    % with I_rec = E_rec/(V_data t_rec) for the time t_rec. Q = -v i, where Q is the
+    % heat that enters at H.
+    % Limits: the tables go on in straight lines beyond their last points. The
+    % default values are typical of silicon carbide for 1200 V and 100 A.
+
+    parameters
+        R_on = {[16, 28], 'mOhm'};  % Resistance of the channel at the temperatures of T_data
+    end
+
+    equations
+        assert(all(R_on > {0, 'Ohm'}), 'R_on must be greater than 0 Ohm');
+        if on > 0.5
+            v == tablelookup(T_data, R_on, H.T) * i_s;
+        else
+            i_s == i_block;
+        end
+    end
+end

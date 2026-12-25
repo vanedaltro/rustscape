@@ -1,0 +1,25 @@
+component short_circuit
+    % Short circuit at the end of a cable
+    % A transformer of 400 kV A supplies 100 kW over 100 m of cable. At 0.1 s all phases are
+    % connected to ground at the load. The impedances of transformer, cable and fault leave
+    % only some thousand amperes, and the voltage at the transformer falls.
+    %
+    % Run: 0.4 s
+    % Expect: meter.A = 5.53 kA
+    % Expect: meter.V = 297 V
+    components
+        supply = electrical.networks.grid(V_n = {20, 'kV'}, S_k = {500, 'kV*kA'});
+        t = electrical.networks.transformer;
+        meter = electrical.networks.power_meter;
+        cable = electrical.networks.line(len = {0.1, 'km'}, R = {0.2, 'Ohm/km'}, X = {0.08, 'Ohm/km'}, B = {0, '1/(Ohm*km)'});
+        load = electrical.networks.impedance_load(P = {100, 'kW'});
+        short = electrical.networks.fault(t_start = {0.1, 's'}, duration = {1, 's'}, R_fault = {10, 'mOhm'});
+    end
+    connections
+        connect(supply.p, t.p);
+        connect(t.s, meter.p);
+        connect(meter.n, cable.p);
+        connect(cable.n, load.p, short.p);
+        connect(supply.n, t.n2, load.n, *);
+    end
+end

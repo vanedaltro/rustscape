@@ -1,0 +1,31 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component chopper
+    % Chopper with one switch
+    % An IGBT and a diode supply a load of 4 Ohm from 600 V. The switch conducts for 0.4
+    % of the time. In the middle of a pulse the current is close to its mean value,
+    % (0.4 (600 V - V_switch) - 0.6 V_diode)/4 Ohm = 59.7 A.
+    %
+    % Run: 10.04 ms
+    % Expect: l.i_L = 60 A
+    components
+        source = dc_voltage(v0 = {600, 'V'});
+        pulses = foundation.signal.sources.pulse_train(t_width = {80, 'us'}, t_period = {200, 'us'});
+        t = electrical.semiconductors.igbt;
+        d = electrical.semiconductors.diode;
+        l = inductor(l = {5, 'mH'}, i_L = {value = {59, 'A'}, priority = priority.high});
+        r = resistor(R = {4, 'Ohm'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(pulses.y, t.g);
+        connect(source.p, t.p);
+        connect(t.n, d.n, l.p);
+        connect(l.n, r.p);
+        connect(source.n, d.p, r.n, *);
+        connect(t.H, d.H, housing.B);
+        connect(housing.A, *);
+    end
+end

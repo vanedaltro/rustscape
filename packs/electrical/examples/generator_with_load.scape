@@ -1,0 +1,46 @@
+import foundation.electrical.sources.dc_voltage;
+import foundation.electrical.elements.three_phase_star_load;
+import foundation.mechanical.sources.constant_angular_velocity;
+
+component generator_with_load
+    % Synchronous generator that gets a load
+    % The field current of 20 A gives 400 V without load. At 50 ms a breaker connects 0.32 Ohm
+    % to each phase. With the reactances of the two axes, X_d = 0.384 Ohm and X_q = 0.224 Ohm,
+    % the voltage falls to 264 V in the end, unless somebody raises the field.
+    %
+    % The voltage of the field is R_f 20 A. The datasheet has R_f only indirectly:
+    % k^2 (L_ad + L_F)/T_d01 in the terms of the reference page.
+    %
+    % Run: 2 s
+    % Expect: machine.i_f = 20.0 A
+    % Expect: meter.A = 477 A
+    parameters(Access = private)
+        L_base = {0.16, 'Ohm'} / {100 * pi, 'rad/s'};
+        L_ad = 2.32 * L_base;
+        L_F = 2.32 * 0.12 / 2.2 * L_base;
+        k = {400, 'V'} / ({100 * pi, 'rad/s'} * L_ad * {20, 'A'});
+        T_field = {0.3, 's'};
+    end
+    components
+        drive = constant_angular_velocity(w0 = {50 * pi, 'rad/s'});
+        field = dc_voltage(v0 = k^2 * (L_ad + L_F) / T_field * {20, 'A'});
+        machine = electrical.machines.synchronous(T_d01 = T_field, w_rotor.value = {50 * pi, 'rad/s'}, ...
+            i_f = {value = {20, 'A'}, priority = priority.high}, psi_F.priority = priority.none, ...
+            i_D = {value = {0, 'A'}, priority = priority.high}, psi_D.priority = priority.none);
+        closing = foundation.signal.sources.step(t_step = {50, 'ms'});
+        switch_1 = electrical.networks.breaker;
+        meter = electrical.networks.power_meter;
+        load = three_phase_star_load(R = {0.32, 'Ohm'});
+    end
+    connections
+        connect(drive.R, machine.R);
+        connect(drive.C, machine.C, *);
+        connect(field.p, machine.f);
+        connect(field.n, machine.g, *);
+        connect(closing.y, switch_1.closed);
+        connect(machine.s, switch_1.p);
+        connect(switch_1.n, meter.p);
+        connect(meter.n, load.p);
+        connect(load.n, *);
+    end
+end

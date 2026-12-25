@@ -1,0 +1,42 @@
+component permanent_magnet_synchronous < electrical.machines.rotor_frame_machine
+    % Permanent-magnet synchronous machine
+    % Three stator windings and a rotor with magnets, for magnets on the surface
+    % (L_d = L_q) or inside the rotor (L_d < L_q). It works as a motor and as a
+    % generator. The d axis points along the flux of the magnets.
+    %
+    % Reference frame: that of the rotor, with the power-invariant transform of
+    % electrical.frames.rotor_from_phases. The q axis is a quarter of an electrical
+    % turn ahead of d. Powers and torques have no factor of 3/2, and balanced phases
+    % with the peak X have the length sqrt(3/2) X.
+    %
+    % Assumptions: sine-shaped distribution of the flux, without saturation and
+    % without losses in iron. Resistance and magnets do not depend on temperature.
+    % Equations: v_d = R_s i_d + d(psi_d)/dt - w_e psi_q,
+    % v_q = R_s i_q + d(psi_q)/dt + w_e psi_d, v_0 = R_s i_0 + L_0 di_0/dt,
+    % psi_d = L_d i_d + sqrt(3/2) psi_m, psi_q = L_q i_q,
+    % t_e = pole_pairs (psi_d i_q - psi_q i_d) and d(theta)/dt = w_e = pole_pairs w.
+    % The rotor obeys J dw/dt = t_e - D w - t. Without current the peak voltage of a
+    % phase is w_e psi_m.
+    % Energy: stores (L_d i_d^2 + L_q i_q^2 + L_0 i_0^2)/2 + J w^2/2; R_s times the
+    % squares of the currents and D w^2 become heat.
+    % The default values are typical of a servo motor of 1 kW.
+
+    parameters
+        R_s = {0.5, 'Ohm'};   % Resistance of a phase
+        L_d = {4, 'mH'};      % Inductance along the magnets
+        L_q = {4, 'mH'};      % Inductance across the magnets
+        L_0 = {1, 'mH'};      % Inductance for a current that all phases have in common
+        psi_m = {0.1, 'Wb'};  % Peak flux of the magnets through a phase
+    end
+
+    equations
+        assert(R_s > {0, 'Ohm'}, 'R_s must be greater than 0 Ohm');
+        assert(L_d > {0, 'H'} && L_q > {0, 'H'} && L_0 > {0, 'H'}, 'L_d, L_q and L_0 must be greater than 0 H');
+        assert(psi_m >= {0, 'Wb'}, 'psi_m must be 0 Wb or more');
+        R_1 == R_s;
+        psi_d == L_d * i_dq0(1) + sqrt(3 / 2) * psi_m;
+        psi_q == L_q * i_dq0(2);
+        psi_0 == L_0 * i_dq0(3);
+        P_copper == R_s * sum(i_dq0.^2);
+    end
+end

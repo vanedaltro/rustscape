@@ -1,0 +1,54 @@
+component (Hidden = true) rotor_frame_machine < electrical.machines.machine
+    % Three-phase machine in the frame of its rotor
+    % Base of all machines for alternating current: a stator with three equal
+    % windings between the phases and the neutral point n, seen from the rotor.
+    % The transform is the power-invariant one of
+    % electrical.frames.rotor_from_phases. All currents are positive if they enter
+    % the machine.
+
+    parameters
+        pole_pairs = 2;  % Number of pairs of poles
+    end
+
+    nodes
+        s = foundation.electrical.three_phase;  % ~:left
+        n = foundation.electrical.electrical;   % n:left
+    end
+
+    variables
+        theta = {value = {0, 'rad'}, priority = priority.high};        % Electrical angle of the d axis of the rotor ahead of phase 1
+        I = {[0, 0, 0], 'A'};                                          % Currents into the phases
+        i_n = {0, 'A'};                                                % Current into n
+        v_dq0 = {[0, 0, 0], 'V'};                                      % Voltages above n along d, along q, and in common
+        i_dq0 = {value = {[0, 0, 0], 'A'}, priority = priority.high};  % Currents along d, along q, and in common
+    end
+
+    variables(Access = protected)
+        psi_d = {0, 'Wb'};  % Flux through the stator along d
+        psi_q = {0, 'Wb'};  % Flux through the stator along q
+        psi_0 = {0, 'Wb'};  % Flux that all phases have in common
+        R_1 = {0, 'Ohm'};   % Resistance of a phase
+    end
+
+    intermediates(Access = protected)
+        w_e = pole_pairs * w;  % Electrical speed
+    end
+
+    branches
+        I : s.I -> *;
+        i_n : n.i -> *;
+    end
+
+    equations
+        assert(pole_pairs >= 1, 'pole_pairs must be 1 or more');
+        assert(pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number');
+        i_n == -sum(I);
+        der(theta) == w_e;
+        v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
+        I == electrical.frames.phases_from_rotor(i_dq0, theta);
+        v_dq0(1) == R_1 * i_dq0(1) + der(psi_d) - w_e * psi_q;
+        v_dq0(2) == R_1 * i_dq0(2) + der(psi_q) + w_e * psi_d;
+        v_dq0(3) == R_1 * i_dq0(3) + der(psi_0);
+        t_e == pole_pairs * (psi_d * i_dq0(2) - psi_q * i_dq0(1));
+    end
+end

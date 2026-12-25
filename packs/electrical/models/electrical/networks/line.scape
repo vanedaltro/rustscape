@@ -1,0 +1,83 @@
+component line
+    % Three-phase line
+    % An overhead line or a cable with resistance, inductance and capacitance. The
+    % capacitance is divided between the two ends.
+    %
+    % Assumptions: the three phases are equal, and the line is short against the
+    % length of a wave, up to some 200 km at 50 Hz. For a longer one connect several
+    % in a row. The values do not depend on the frequency. With a susceptance of zero
+    % the line has no capacitance; changing this means building the model again.
+    % Inductance and capacitance of a short line swing at many kilohertz, which takes
+    % very many steps, so set B to zero unless its charge matters.
+    % Equations: for the current I through the line and V = V_p - V_n,
+    % V = R I + L dI/dt + ((R_0 - R) sum(I) + (L_0 - L) sum(dI/dt))/3 in each phase,
+    % and into each end flows also C/2 dV/dt + (C_0 - C)/6 sum(dV/dt), where V is the
+    % voltage of the phase to ground. R, L = X/(2 pi frequency) and
+    % C = B/(2 pi frequency) hold for three balanced currents, and those with the
+    % index 0 for three equal ones.
+    % Energy: stores the fields; the resistances give heat.
+    % The default values are typical of an overhead line for 110 kV.
+
+    parameters
+        len = {50, 'km'};              % Length
+        frequency = {50, 'Hz'};        % Nominal frequency, for which reactances and susceptances are given
+        R = {0.12, 'Ohm/km'};          % Resistance for balanced currents
+        X = {0.39, 'Ohm/km'};          % Reactance for balanced currents
+        B = {2.9e-6, '1/(Ohm*km)'};    % Susceptance for balanced voltages
+        R_0 = {0.31, 'Ohm/km'};        % Resistance for equal currents in all phases
+        X_0 = {1.2, 'Ohm/km'};         % Reactance for equal currents in all phases
+        B_0 = {1.7e-6, '1/(Ohm*km)'};  % Susceptance for equal voltages in all phases
+    end
+
+    parameters(Access = protected)
+        L_1 = X * len / (2 * pi * frequency);
+        L_c = (X_0 - X) * len / (2 * pi * frequency) / 3;
+        C_1 = B * len / (2 * pi * frequency);
+        C_c = (B_0 - B) * len / (2 * pi * frequency) / 3;
+    end
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:left
+        n = foundation.electrical.three_phase;  % ~:right
+    end
+
+    variables
+        I = {value = {[0, 0, 0], 'A'}, priority = priority.high};  % Currents through the line from p to n
+        V = {[0, 0, 0], 'V'};                                      % Voltages of p above n
+        I_p = {[0, 0, 0], 'A'};                                    % Currents that enter at p
+        I_n = {[0, 0, 0], 'A'};                                    % Currents that enter at n
+    end
+
+    branches
+        I_p : p.I -> *;
+        I_n : n.I -> *;
+    end
+
+    equations
+        assert(len > {0, 'km'}, 'len must be greater than 0 km');
+        assert(frequency > {0, 'Hz'}, 'frequency must be greater than 0 Hz');
+        assert(R >= {0, 'Ohm/km'} && R_0 >= {0, 'Ohm/km'}, 'R and R_0 must be 0 Ohm/km or more');
+        assert(X > {0, 'Ohm/km'} && X_0 > {0, 'Ohm/km'}, 'X and X_0 must be greater than 0 Ohm/km');
+        assert(B >= {0, '1/(Ohm*km)'} && (B == {0, '1/(Ohm*km)'} || B_0 > {0, '1/(Ohm*km)'}), 'B must be 0 or more, and B_0 greater than 0 unless B is 0');
+        V == p.V - n.V;
+        V == R * len * I + L_1 * der(I) + (R_0 - R) * len / 3 * sum(I) + L_c * sum(der(I));
+    end
+
+    if B > {0, '1/(Ohm*km)'}
+        variables
+            V_p = {value = {[0, 0, 0], 'V'}, priority = priority.low};  % Voltages of p to ground
+            V_n = {value = {[0, 0, 0], 'V'}, priority = priority.low};  % Voltages of n to ground
+        end
+        equations
+            V_p == p.V;
+            V_n == n.V;
+            I_p == I + (C_1 * der(V_p) + C_c * sum(der(V_p))) / 2;
+            I_n == -I + (C_1 * der(V_n) + C_c * sum(der(V_n))) / 2;
+        end
+    else
+        equations
+            I_p == I;
+            I_n == -I;
+        end
+    end
+end

@@ -7,6 +7,7 @@ mod fluids;
 mod fmu;
 mod gases;
 mod header;
+mod packs;
 mod provenance;
 mod scenario;
 
@@ -20,7 +21,7 @@ struct Gate {
     run: fn() -> Result<(), String>,
 }
 
-const GATES: [Gate; 14] = [
+const GATES: [Gate; 15] = [
     Gate { name: "fmt", summary: "formatting", run: || cargo(&["fmt", "--all", "--check"]) },
     Gate { name: "clippy", summary: "lints, with warnings as errors", run: clippy },
     Gate { name: "doc", summary: "documentation, with warnings as errors", run: doc },
@@ -30,6 +31,7 @@ const GATES: [Gate; 14] = [
     Gate { name: "fluids", summary: "property tables of two-phase fluids", run: fluids::check },
     Gate { name: "gases", summary: "property tables of gases", run: || gases::run(false) },
     Gate { name: "library", summary: "reference pages of the library", run: || library("check") },
+    Gate { name: "packs", summary: "model packages in `packs`", run: packs::check },
     Gate { name: "api", summary: "public interface against the last release", run: api::check },
     Gate { name: "header", summary: "header of the C interface", run: header::check },
     Gate { name: "provenance", summary: "files that may not be included", run: provenance::check },
@@ -50,6 +52,7 @@ fn main() -> ExitCode {
         ["declaration"] => finish("declaration", declaration::check()),
         ["gases", "update"] => finish("gases", gases::run(true)),
         ["library", "update"] => finish("library", library("update")),
+        ["packs", "update"] => finish("packs", packs::update()),
         ["c", "install", prefix] => finish("c", c::install(prefix)),
         ["c", "test"] => finish("c", c::test()),
         ["fmu", "install", prefix] => finish("fmu", fmu::install(prefix)),
@@ -74,6 +77,9 @@ fn main() -> ExitCode {
             eprintln!("  fmu install DIR build and install the runtime of exported FMI units");
             eprintln!("  header update   write the header of the C interface again");
             eprintln!("  library update  write the reference pages again");
+            eprintln!(
+                "  packs update    format the model packages and write their reference pages"
+            );
             eprintln!("  scenario [FILE ...]  compare what several languages computed");
             ExitCode::from(2)
         }

@@ -1,0 +1,48 @@
+component cauer_network
+    % Layers between a chip and its case
+    % A chain of heat capacities and resistances, from the chip at A to the case at
+    % B. Each step stands for a layer, so chains can be put in series, and heat that
+    % enters at A needs time to appear at B.
+    %
+    % Assumptions: heat flows in one direction, and nothing depends on the
+    % temperature.
+    % Equations: C_k dT_k/dt = Q_k - Q_(k+1) and T_k - T_(k+1) = R_k Q_(k+1), where
+    % T_1 is the temperature of A and the last resistance ends at B.
+    % Heat: stores the sum of C_k T_k.
+    % The default values are typical of a power module of 200 A.
+
+    parameters
+        R = {[0.01, 0.03, 0.05, 0.03], 'K/W'};  % Resistances from the chip to the case
+        C = {[0.05, 0.3, 1, 6], 'J/K'};         % Heat capacities in front of them
+        T_start = {25, 'degC'};                 % Temperature of all layers at the start
+    end
+
+    nodes
+        A = foundation.thermal.thermal;  % A:left
+        B = foundation.thermal.thermal;  % B:right
+    end
+
+    variables
+        T = {value = repmat(T_start, 1, numel(R)), priority = priority.high};  % Temperatures of the layers
+        Q_A = {0, 'W'};                                                        % Heat flow that enters at A
+        Q_B = {0, 'W'};                                                        % Heat flow that enters at B
+    end
+
+    intermediates(Access = private)
+        Q = (T - [T(2:end), B.T]) ./ R;  % Heat flow out of each layer towards B
+    end
+
+    branches
+        Q_A : A.Q -> *;
+        Q_B : B.Q -> *;
+    end
+
+    equations
+        assert(numel(R) == numel(C), 'R and C must have the same number of values');
+        assert(all(R > {0, 'K/W'}), 'every R must be greater than 0 K/W');
+        assert(all(C > {0, 'J/K'}), 'every C must be greater than 0 J/K');
+        T(1) == A.T;
+        C .* der(T) == [Q_A, Q(1:end - 1)] - Q;
+        Q_B == -Q(end);
+    end
+end

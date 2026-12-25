@@ -1,0 +1,138 @@
+import electrical.networks.*;
+
+component ieee_14_bus
+    % Load flow of the IEEE network with 14 buses
+    % A known test network of five generators, 17 lines and three transformers. The
+    % powers of all loads and generators are given, and the voltages of the buses with
+    % generators. The network finds the voltages and angles of the others.
+    %
+    % Data: IEEE 14 Bus Test Case of the Power Systems Test Case Archive, copyright
+    % 1999 by R. D. Christie, University of Washington, licensed under CC BY 4.0
+    % (https://creativecommons.org/licenses/by/4.0/). The archive has values relative
+    % to 100 MV A; the nominal voltages of 132, 33 and 11 kV and the values for unequal
+    % phases are our own. The expected voltages and angles are those of the archive.
+    %
+    % Run: 0.5 s
+    % Expect: V(9) = 1.056
+    % Expect: V(14) = 1.036
+    % Expect: angle(9) = -14.9 deg
+    % Expect: angle(13) = -15.2 deg
+    parameters(Access = private)
+        Z_132 = {132^2 / 100, 'Ohm/km'};  % Base of the impedances at 132 kV
+        Z_33 = {33^2 / 100, 'Ohm/km'};    % Base of the impedances at 33 kV
+    end
+
+    nodes(Access = private)
+        b1 = foundation.electrical.three_phase;   % Bus 1, 132 kV
+        b2 = foundation.electrical.three_phase;   % Bus 2, 132 kV
+        b3 = foundation.electrical.three_phase;   % Bus 3, 132 kV
+        b4 = foundation.electrical.three_phase;   % Bus 4, 132 kV
+        b5 = foundation.electrical.three_phase;   % Bus 5, 132 kV
+        b6 = foundation.electrical.three_phase;   % Bus 6, 33 kV
+        b7 = foundation.electrical.three_phase;   % Bus 7, 33 kV
+        b8 = foundation.electrical.three_phase;   % Bus 8, 11 kV
+        b9 = foundation.electrical.three_phase;   % Bus 9, 33 kV
+        b10 = foundation.electrical.three_phase;  % Bus 10, 33 kV
+        b11 = foundation.electrical.three_phase;  % Bus 11, 33 kV
+        b12 = foundation.electrical.three_phase;  % Bus 12, 33 kV
+        b13 = foundation.electrical.three_phase;  % Bus 13, 33 kV
+        b14 = foundation.electrical.three_phase;  % Bus 14, 33 kV
+    end
+
+    outputs
+        V = zeros(1, 14);               % Voltages of the buses, relative to the nominal ones
+        angle = {zeros(1, 14), 'deg'};  % Angles ahead of bus 1
+    end
+
+    components
+        slack = foundation.electrical.sources.three_phase_voltage(amp = {1.06 * sqrt(2 / 3) * 132, 'kV'}, frequency = {60, 'Hz'});             % Generator at bus 1, which balances the powers
+        source_2 = electrical.networks.droop_source(P = {40, 'MW'}, S_n = {100, 'kV*kA'}, V_n = {1.045 * 132, 'kV'}, frequency = {60, 'Hz'});  % Generator at bus 2
+        source_3 = electrical.networks.droop_source(P = {0, 'MW'}, S_n = {100, 'kV*kA'}, V_n = {1.01 * 132, 'kV'}, frequency = {60, 'Hz'});    % Synchronous condenser at bus 3
+        source_6 = electrical.networks.droop_source(P = {0, 'MW'}, S_n = {100, 'kV*kA'}, V_n = {1.07 * 33, 'kV'}, frequency = {60, 'Hz'});     % Synchronous condenser at bus 6
+        source_8 = electrical.networks.droop_source(P = {0, 'MW'}, S_n = {100, 'kV*kA'}, V_n = {1.09 * 11, 'kV'}, frequency = {60, 'Hz'});     % Synchronous condenser at bus 8
+        load_2 = electrical.networks.power_load(P = {21.7, 'MW'}, Q = {12.7, 'kV*kA'}, V_n = {132, 'kV'}, V_min = {92.4, 'kV'});
+        load_3 = electrical.networks.power_load(P = {94.2, 'MW'}, Q = {19.0, 'kV*kA'}, V_n = {132, 'kV'}, V_min = {92.4, 'kV'});
+        load_4 = electrical.networks.power_load(P = {47.8, 'MW'}, Q = {-3.9, 'kV*kA'}, V_n = {132, 'kV'}, V_min = {92.4, 'kV'});
+        load_5 = electrical.networks.power_load(P = {7.6, 'MW'}, Q = {1.6, 'kV*kA'}, V_n = {132, 'kV'}, V_min = {92.4, 'kV'});
+        load_6 = electrical.networks.power_load(P = {11.2, 'MW'}, Q = {7.5, 'kV*kA'}, V_n = {33, 'kV'}, V_min = {23.1, 'kV'});
+        load_9 = electrical.networks.power_load(P = {29.5, 'MW'}, Q = {16.6, 'kV*kA'}, V_n = {33, 'kV'}, V_min = {23.1, 'kV'});
+        load_10 = electrical.networks.power_load(P = {9.0, 'MW'}, Q = {5.8, 'kV*kA'}, V_n = {33, 'kV'}, V_min = {23.1, 'kV'});
+        load_11 = electrical.networks.power_load(P = {3.5, 'MW'}, Q = {1.8, 'kV*kA'}, V_n = {33, 'kV'}, V_min = {23.1, 'kV'});
+        load_12 = electrical.networks.power_load(P = {6.1, 'MW'}, Q = {1.6, 'kV*kA'}, V_n = {33, 'kV'}, V_min = {23.1, 'kV'});
+        load_13 = electrical.networks.power_load(P = {13.5, 'MW'}, Q = {5.8, 'kV*kA'}, V_n = {33, 'kV'}, V_min = {23.1, 'kV'});
+        load_14 = electrical.networks.power_load(P = {14.9, 'MW'}, Q = {5.0, 'kV*kA'}, V_n = {33, 'kV'}, V_min = {23.1, 'kV'});
+        shunt_9 = electrical.networks.impedance_load(P = {0, 'W'}, Q = {-19, 'kV*kA'}, V_n = {33, 'kV'}, frequency = {60, 'Hz'});  % Capacitors at bus 9
+        line_1_2 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.01938 * Z_132, X = 0.05917 * Z_132, B = 0.0528 / Z_132 / {1, 'km^2'}, R_0 = 3 * 0.01938 * Z_132, X_0 = 3 * 0.05917 * Z_132, B_0 = 0.6 * 0.0528 / Z_132 / {1, 'km^2'});
+        line_1_5 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.05403 * Z_132, X = 0.22304 * Z_132, B = 0.0492 / Z_132 / {1, 'km^2'}, R_0 = 3 * 0.05403 * Z_132, X_0 = 3 * 0.22304 * Z_132, B_0 = 0.6 * 0.0492 / Z_132 / {1, 'km^2'});
+        line_2_3 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.04699 * Z_132, X = 0.19797 * Z_132, B = 0.0438 / Z_132 / {1, 'km^2'}, R_0 = 3 * 0.04699 * Z_132, X_0 = 3 * 0.19797 * Z_132, B_0 = 0.6 * 0.0438 / Z_132 / {1, 'km^2'});
+        line_2_4 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.05811 * Z_132, X = 0.17632 * Z_132, B = 0.034 / Z_132 / {1, 'km^2'}, R_0 = 3 * 0.05811 * Z_132, X_0 = 3 * 0.17632 * Z_132, B_0 = 0.6 * 0.034 / Z_132 / {1, 'km^2'});
+        line_2_5 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.05695 * Z_132, X = 0.17388 * Z_132, B = 0.0346 / Z_132 / {1, 'km^2'}, R_0 = 3 * 0.05695 * Z_132, X_0 = 3 * 0.17388 * Z_132, B_0 = 0.6 * 0.0346 / Z_132 / {1, 'km^2'});
+        line_3_4 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.06701 * Z_132, X = 0.17103 * Z_132, B = 0.0128 / Z_132 / {1, 'km^2'}, R_0 = 3 * 0.06701 * Z_132, X_0 = 3 * 0.17103 * Z_132, B_0 = 0.6 * 0.0128 / Z_132 / {1, 'km^2'});
+        line_4_5 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.01335 * Z_132, X = 0.04211 * Z_132, B = 0 / Z_132 / {1, 'km^2'}, R_0 = 3 * 0.01335 * Z_132, X_0 = 3 * 0.04211 * Z_132, B_0 = 0.6 * 0 / Z_132 / {1, 'km^2'});
+        transformer_4_7 = electrical.networks.transformer(S_n = {100, 'kV*kA'}, V_1 = {132, 'kV'}, V_2 = {33, 'kV'}, frequency = {60, 'Hz'}, r_k = 0, x_k = 0.20912, p_0 = 0, i_0 = 0, tap = 0.978, connection_1 = winding.star, connection_2 = winding.star);
+        transformer_4_9 = electrical.networks.transformer(S_n = {100, 'kV*kA'}, V_1 = {132, 'kV'}, V_2 = {33, 'kV'}, frequency = {60, 'Hz'}, r_k = 0, x_k = 0.55618, p_0 = 0, i_0 = 0, tap = 0.969, connection_1 = winding.star, connection_2 = winding.star);
+        transformer_5_6 = electrical.networks.transformer(S_n = {100, 'kV*kA'}, V_1 = {132, 'kV'}, V_2 = {33, 'kV'}, frequency = {60, 'Hz'}, r_k = 0, x_k = 0.25202, p_0 = 0, i_0 = 0, tap = 0.932, connection_1 = winding.star, connection_2 = winding.star);
+        line_6_11 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.09498 * Z_33, X = 0.1989 * Z_33, B = 0 / Z_33 / {1, 'km^2'}, R_0 = 3 * 0.09498 * Z_33, X_0 = 3 * 0.1989 * Z_33, B_0 = 0.6 * 0 / Z_33 / {1, 'km^2'});
+        line_6_12 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.12291 * Z_33, X = 0.25581 * Z_33, B = 0 / Z_33 / {1, 'km^2'}, R_0 = 3 * 0.12291 * Z_33, X_0 = 3 * 0.25581 * Z_33, B_0 = 0.6 * 0 / Z_33 / {1, 'km^2'});
+        line_6_13 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.06615 * Z_33, X = 0.13027 * Z_33, B = 0 / Z_33 / {1, 'km^2'}, R_0 = 3 * 0.06615 * Z_33, X_0 = 3 * 0.13027 * Z_33, B_0 = 0.6 * 0 / Z_33 / {1, 'km^2'});
+        transformer_7_8 = electrical.networks.transformer(S_n = {100, 'kV*kA'}, V_1 = {33, 'kV'}, V_2 = {11, 'kV'}, frequency = {60, 'Hz'}, r_k = 0, x_k = 0.17615, p_0 = 0, i_0 = 0, tap = 1, connection_1 = winding.star, connection_2 = winding.star);
+        line_7_9 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0 * Z_33, X = 0.11001 * Z_33, B = 0 / Z_33 / {1, 'km^2'}, R_0 = 3 * 0 * Z_33, X_0 = 3 * 0.11001 * Z_33, B_0 = 0.6 * 0 / Z_33 / {1, 'km^2'});
+        line_9_10 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.03181 * Z_33, X = 0.0845 * Z_33, B = 0 / Z_33 / {1, 'km^2'}, R_0 = 3 * 0.03181 * Z_33, X_0 = 3 * 0.0845 * Z_33, B_0 = 0.6 * 0 / Z_33 / {1, 'km^2'});
+        line_9_14 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.12711 * Z_33, X = 0.27038 * Z_33, B = 0 / Z_33 / {1, 'km^2'}, R_0 = 3 * 0.12711 * Z_33, X_0 = 3 * 0.27038 * Z_33, B_0 = 0.6 * 0 / Z_33 / {1, 'km^2'});
+        line_10_11 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.08205 * Z_33, X = 0.19207 * Z_33, B = 0 / Z_33 / {1, 'km^2'}, R_0 = 3 * 0.08205 * Z_33, X_0 = 3 * 0.19207 * Z_33, B_0 = 0.6 * 0 / Z_33 / {1, 'km^2'});
+        line_12_13 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.22092 * Z_33, X = 0.19988 * Z_33, B = 0 / Z_33 / {1, 'km^2'}, R_0 = 3 * 0.22092 * Z_33, X_0 = 3 * 0.19988 * Z_33, B_0 = 0.6 * 0 / Z_33 / {1, 'km^2'});
+        line_13_14 = electrical.networks.line(len = {1, 'km'}, frequency = {60, 'Hz'}, R = 0.17093 * Z_33, X = 0.34802 * Z_33, B = 0 / Z_33 / {1, 'km^2'}, R_0 = 3 * 0.17093 * Z_33, X_0 = 3 * 0.34802 * Z_33, B_0 = 0.6 * 0 / Z_33 / {1, 'km^2'});
+    end
+
+    connections
+        connect(b1, slack.p, line_1_2.p, line_1_5.p);
+        connect(b2, source_2.p, load_2.p, line_1_2.n, line_2_3.p, line_2_4.p, line_2_5.p);
+        connect(b3, source_3.p, load_3.p, line_2_3.n, line_3_4.p);
+        connect(b4, load_4.p, line_2_4.n, line_3_4.n, line_4_5.p, transformer_4_7.p, transformer_4_9.p);
+        connect(b5, load_5.p, line_1_5.n, line_2_5.n, line_4_5.n, transformer_5_6.p);
+        connect(b6, source_6.p, load_6.p, transformer_5_6.s, line_6_11.p, line_6_12.p, line_6_13.p);
+        connect(b7, transformer_4_7.s, transformer_7_8.p, line_7_9.p);
+        connect(b8, source_8.p, transformer_7_8.s);
+        connect(b9, load_9.p, shunt_9.p, transformer_4_9.s, line_7_9.n, line_9_10.p, line_9_14.p);
+        connect(b10, load_10.p, line_9_10.n, line_10_11.p);
+        connect(b11, load_11.p, line_6_11.n, line_10_11.n);
+        connect(b12, load_12.p, line_6_12.n, line_12_13.p);
+        connect(b13, load_13.p, line_6_13.n, line_12_13.n, line_13_14.p);
+        connect(b14, load_14.p, line_9_14.n, line_13_14.n);
+        connect(slack.n, source_2.n, source_3.n, source_6.n, source_8.n, ...
+            shunt_9.n, transformer_4_7.n1, transformer_4_7.n2, ...
+            transformer_4_9.n1, transformer_4_9.n2, transformer_5_6.n1, ...
+            transformer_5_6.n2, transformer_7_8.n1, transformer_7_8.n2, *);
+    end
+
+    equations
+        V(1) == electrical.networks.effective(b1.V) / {132, 'kV'};
+        angle(1) == electrical.networks.ahead(b1.V, b1.V);
+        V(2) == electrical.networks.effective(b2.V) / {132, 'kV'};
+        angle(2) == electrical.networks.ahead(b2.V, b1.V);
+        V(3) == electrical.networks.effective(b3.V) / {132, 'kV'};
+        angle(3) == electrical.networks.ahead(b3.V, b1.V);
+        V(4) == electrical.networks.effective(b4.V) / {132, 'kV'};
+        angle(4) == electrical.networks.ahead(b4.V, b1.V);
+        V(5) == electrical.networks.effective(b5.V) / {132, 'kV'};
+        angle(5) == electrical.networks.ahead(b5.V, b1.V);
+        V(6) == electrical.networks.effective(b6.V) / {33, 'kV'};
+        angle(6) == electrical.networks.ahead(b6.V, b1.V);
+        V(7) == electrical.networks.effective(b7.V) / {33, 'kV'};
+        angle(7) == electrical.networks.ahead(b7.V, b1.V);
+        V(8) == electrical.networks.effective(b8.V) / {11, 'kV'};
+        angle(8) == electrical.networks.ahead(b8.V, b1.V);
+        V(9) == electrical.networks.effective(b9.V) / {33, 'kV'};
+        angle(9) == electrical.networks.ahead(b9.V, b1.V);
+        V(10) == electrical.networks.effective(b10.V) / {33, 'kV'};
+        angle(10) == electrical.networks.ahead(b10.V, b1.V);
+        V(11) == electrical.networks.effective(b11.V) / {33, 'kV'};
+        angle(11) == electrical.networks.ahead(b11.V, b1.V);
+        V(12) == electrical.networks.effective(b12.V) / {33, 'kV'};
+        angle(12) == electrical.networks.ahead(b12.V, b1.V);
+        V(13) == electrical.networks.effective(b13.V) / {33, 'kV'};
+        angle(13) == electrical.networks.ahead(b13.V, b1.V);
+        V(14) == electrical.networks.effective(b14.V) / {33, 'kV'};
+        angle(14) == electrical.networks.ahead(b14.V, b1.V);
+    end
+end

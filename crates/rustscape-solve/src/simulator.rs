@@ -1027,6 +1027,9 @@ impl Simulator {
         self.state.values = values;
         self.choose_mode()?;
         for _ in 0..ROUNDS {
+            // What an earlier mode, or the values before an event at the start,
+            // could not meet says nothing about this attempt.
+            self.warnings.retain(|message| message.code.as_deref() != Some("approximate-start"));
             let mut values = std::mem::take(&mut self.state.values);
             self.fill_known(&mut values);
             self.state.values = values;

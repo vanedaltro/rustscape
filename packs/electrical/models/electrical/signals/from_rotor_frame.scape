@@ -1,0 +1,27 @@
+component from_rotor_frame
+    % Three phases from values along the axes of a rotor
+    % The inverse of to_rotor_frame, for the control of machines and converters.
+    %
+    % Assumptions: the transform is the power-invariant one of
+    % electrical.frames.phases_from_rotor, which all machines of this package use.
+    % The q axis is a quarter of a turn ahead of the d axis.
+    % Equations: x_k = sqrt(2/3) (d cos(theta_k) - q sin(theta_k)) + y_0/sqrt(3) for
+    % y = [d, q, 0], with theta_k = theta - (k - 1) 2 pi/3
+
+    parameters(Unit = any)
+        like = 1;  % Any value with the unit of the signals, such as {1, 'A'}
+    end
+
+    inputs
+        y = [0, 0, 0] * unit(like);  % y:left
+        theta = {0, 'rad'};          % theta:left
+    end
+
+    outputs
+        x = [0, 0, 0] * unit(like);  % x:right
+    end
+
+    equations
+        x == electrical.frames.phases_from_rotor(y, theta);
+    end
+end

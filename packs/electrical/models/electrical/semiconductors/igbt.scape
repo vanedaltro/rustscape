@@ -1,0 +1,35 @@
+component igbt < electrical.semiconductors.controlled_device
+    % IGBT with antiparallel diode
+    % Conducts from p to n while the signal g is above 0.5, and through its diode
+    % from n to p at any time. The voltages and the energies of switching come from
+    % tables of the datasheet, for the current and the temperature. All losses are
+    % taken from the circuit and leave as heat through H.
+    %
+    % Assumptions: switch and diode have the temperature of H. Switching takes no
+    % time. Its losses are drawn as a constant current that flows for the time
+    % t_tail after the device was turned off, while it blocks; this includes the
+    % energy of the turning on before, for the current t_tail + t_rec after it.
+    % Energies grow in proportion to the voltage. The tail current has to be smaller
+    % than the current that is switched, so t_tail must be longer than
+    % (E_on + E_off)/(V_data i). There is no breakdown and no limit of current.
+    % Equations: i = i_s + i_d. While g > 0.5 and v > 0, v = V_on(i_s, T); otherwise
+    % i_s = G_off v/2 + I_tail, with I_tail = (E_on + E_off)/(V_data t_tail) for the
+    % time t_tail. For v < 0, v = -V_diode(-i_d, T); otherwise i_d = G_off v/2 + I_rec
+    % with I_rec = E_rec/(V_data t_rec) for the time t_rec. Q = -v i, where Q is the
+    % heat that enters at H.
+    % Limits: the tables go on in straight lines beyond their last points. The
+    % default values are typical of a module for 1200 V and 200 A.
+
+    parameters
+        V_on = {[0, 0; 0.85, 0.75; 1.15, 1.15; 1.35, 1.45; 1.7, 2; 2.3, 3], 'V'};  % Voltage of the switch when conducting
+    end
+
+    equations
+        assert(V_on(1, 1) == {0, 'V'}, 'the first voltage of V_on must be 0 V');
+        if on > 0.5 && v > {0, 'V'}
+            v == tablelookup(I_data, T_data, V_on, i_s, H.T);
+        else
+            i_s == i_block;
+        end
+    end
+end

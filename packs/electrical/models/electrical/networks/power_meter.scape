@@ -1,0 +1,41 @@
+component power_meter
+    % Meter for power, voltage and current
+    % Sits in a three-phase line and measures what passes from p to n. The values
+    % follow at every moment without averaging over a period.
+    %
+    % Assumptions: there is no voltage across the meter and no current is lost. V, A
+    % and Q leave out what all phases have in common. For balanced sine waves all
+    % values are constant; otherwise they swing around their averages.
+    % Equations: P = sum of V_k I_k,
+    % Q = ((V_2 - V_3) I_1 + (V_3 - V_1) I_2 + (V_1 - V_2) I_3)/sqrt(3), positive for
+    % currents that lag, V^2 = sum of the squares of the voltages less their average,
+    % A^2 = a third of the sum of the squares of the currents less their average.
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:left
+        n = foundation.electrical.three_phase;  % ~:right
+    end
+
+    outputs
+        P = {0, 'W'};    % P:top
+        Q = {0, 'V*A'};  % Q:top
+        V = {0, 'V'};    % V:top
+        A = {0, 'A'};    % A:top
+    end
+
+    variables
+        I = {[0, 0, 0], 'A'};  % Currents from p to n
+    end
+
+    branches
+        I : p.I -> n.I;
+    end
+
+    equations
+        p.V == n.V;
+        P == sum(p.V .* I);
+        Q == ((p.V(2) - p.V(3)) * I(1) + (p.V(3) - p.V(1)) * I(2) + (p.V(1) - p.V(2)) * I(3)) / sqrt(3);
+        V == electrical.networks.effective(p.V);
+        A == electrical.networks.effective(I) / sqrt(3);
+    end
+end

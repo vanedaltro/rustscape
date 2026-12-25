@@ -1,0 +1,63 @@
+component full_bridge < electrical.converters.loss_data
+    % Full bridge
+    % Two half bridges that connect a load between a and b. The signal u sets the
+    % average of the voltage of a above b as a share of the direct voltage, from -1
+    % to 1, so power can flow in all four quadrants.
+    %
+    % Assumptions: those of the half bridge that model chooses: averages without
+    % pulses, pulses with losses from tables, or single devices with dead time. All
+    % have the same ports. Both half bridges compare their share with the same
+    % carrier, so that the voltage has three levels and its ripple twice the
+    % frequency of the carrier.
+    % Equations: those of two half bridges with d = (1 + u)/2 for a and
+    % d = (1 - u)/2 for b. Without losses, v_a - v_b = u v_dc on average.
+    % Limits: the voltage of p above n must not be negative.
+
+    parameters
+        model = electrical.converters.fidelity.switching;  % Averages, pulses, or single devices with dead time
+        t_dead = {1, 'us'};                                % Dead time, only with single devices
+        t_tail = {0.5, 'us'};                              % Time after turning off in which the switching losses occur, only with single devices
+        t_rec = {0.5, 'us'};                               % Duration of the recovery of a diode, only with single devices
+    end
+
+    nodes
+        a = foundation.electrical.electrical;  % a:right
+        b = foundation.electrical.electrical;  % b:right
+    end
+
+    inputs
+        u = 0;  % u:top
+    end
+
+    components
+        shares = electrical.converters.opposite_shares;  % at(1, 1)
+    end
+
+    if model == electrical.converters.fidelity.averaged
+        components
+            leg_a = electrical.converters.averaged_half_bridge(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 1)
+            leg_b = electrical.converters.averaged_half_bridge(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 2)
+        end
+    elseif model == electrical.converters.fidelity.switching
+        components
+            leg_a = electrical.converters.switching_half_bridge(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 1)
+            leg_b = electrical.converters.switching_half_bridge(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 2)
+        end
+    else
+        components
+            leg_a = electrical.converters.detailed_half_bridge(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_dead = t_dead, t_tail = t_tail, t_rec = t_rec);  % at(2, 1)
+            leg_b = electrical.converters.detailed_half_bridge(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_dead = t_dead, t_tail = t_tail, t_rec = t_rec);  % at(2, 2)
+        end
+    end
+
+    connections
+        connect(u, shares.u);
+        connect(shares.a, leg_a.d);
+        connect(shares.b, leg_b.d);
+        connect(p, leg_a.p, leg_b.p);
+        connect(n, leg_a.n, leg_b.n);
+        connect(H, leg_a.H, leg_b.H);
+        connect(leg_a.a, a);
+        connect(leg_b.a, b);
+    end
+end

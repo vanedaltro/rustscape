@@ -1,0 +1,50 @@
+component power_load
+    % Load with constant power
+    % Takes the same active and reactive power at any voltage, as many loads with
+    % electronic control do: it changes its conductance until the powers are right.
+    %
+    % Assumptions: at every moment the load is a conductance and a susceptance for the
+    % voltages without what all phases have in common, and no current flows to ground.
+    % Both follow a change of the voltage with the time constant T. Nothing is
+    % stored, so reactive power is only exchanged between the phases. Below V_min the
+    % load keeps the conductance that it has there, so that it can start and survive
+    % faults. It cannot supply power: a negative conductance behind the inductance of
+    % a network has no stable state. Use electrical.networks.droop_source for that.
+    % Equations: I = g (P V' + Q W)/V_n^2, where V' has the voltages less their
+    % average and W = [V_2 - V_3, V_3 - V_1, V_1 - V_2]/sqrt(3) are the same voltages a
+    % quarter of a period before. With v^2 as the sum of the squares of V', but at
+    % least V_min^2, T dg/dt = V_n^2/v^2 - g. For balanced voltages, v is the
+    % effective voltage between phases, and P and Q are exact in steady state.
+    % Energy: takes g P v^2/V_n^2 at every moment.
+
+    parameters
+        P = {100, 'kW'};     % Active power of all phases
+        Q = {0, 'kV*A'};     % Reactive power of all phases, positive for a current that lags
+        V_n = {400, 'V'};    % Voltage between phases for which the load is prepared at the start, effective value
+        V_min = {280, 'V'};  % Voltage between phases below which the load is an impedance, effective value
+        T = {10, 'ms'};      % Time constant with which the load follows the voltage
+    end
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:left
+    end
+
+    variables
+        I = {[0, 0, 0], 'A'};                        % Currents into the phases
+        g = {value = 1, priority = priority.high};   % Conductance, relative to that at V_n
+        v2 = {value = {0, 'V^2'}, nominal = V_n^2};  % Square of the effective voltage between phases
+    end
+
+    branches
+        I : p.I -> *;
+    end
+
+    equations
+        assert(P >= {0, 'W'}, 'P must be 0 W or more; use droop_source to supply power');
+        assert(V_n > {0, 'V'} && V_min > {0, 'V'}, 'V_n and V_min must be greater than 0 V');
+        assert(T > {0, 's'}, 'T must be greater than 0 s');
+        v2 == sum((p.V - sum(p.V) / 3).^2);
+        I == g / V_n^2 * (P * (p.V - sum(p.V) / 3) + Q * [p.V(2) - p.V(3), p.V(3) - p.V(1), p.V(1) - p.V(2)] / sqrt(3));
+        T * der(g) == V_n^2 / (if v2 > V_min^2, v2 else V_min^2 end) - g;
+    end
+end

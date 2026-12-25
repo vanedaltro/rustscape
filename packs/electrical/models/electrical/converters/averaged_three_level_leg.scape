@@ -1,0 +1,27 @@
+component averaged_three_level_leg < electrical.converters.three_level_tables
+    % Leg with three levels, averaged
+    % One phase of a neutral-point-clamped converter with four switches and six
+    % diodes. Voltages and currents are averages over a period of the carrier, so
+    % steps of the solver can be long. It has the ports of
+    % switching_three_level_leg and detailed_three_level_leg.
+    %
+    % Assumptions: the current changes little within a period, and there is no dead
+    % time. All devices have the temperature of H. Energies of switching grow in
+    % proportion to the voltage. A signal of 0, -1 or 1 does not switch at all, and
+    % u is limited to the range from -1 to 1.
+    % Equations: v_a - v_o = u v_po - drop for u > 0 and u v_on - drop for u < 0,
+    % where v_po and v_on are the voltages of the upper and the lower half. The
+    % phase is connected to p for the share u or to n for the share -u, and
+    % otherwise to o. For a current i out of a, two switches conduct at p, two diodes
+    % at n, and one of each at o; for a current into a, the switches are at n. The
+    % losses of switching are f_sw (E_on + E_off + E_rec) at the voltage of the half
+    % that is in use, and are taken from it. The heat out of H is all that is lost.
+    % Limits: the voltages of both halves must not be negative.
+
+    equations
+        s_p == (if u <= 0, 0 elseif u >= 1, 1 else u end);
+        s_n == (if u >= 0, 0 elseif u <= -1, 1 else -u end);
+        i_u == (if u <= 0 || u >= 1, {0, 'A'} else f_sw * (Q_rise + Q_fall) end);
+        i_l == (if u >= 0 || u <= -1, {0, 'A'} else f_sw * (Q_rise + Q_fall) end);
+    end
+end

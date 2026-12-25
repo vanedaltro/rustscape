@@ -1197,3 +1197,72 @@ fn a_clause_with_a_mistake_is_not_added() {
     assert!(c.clause(&[(rises(late(1.0)), &good), (rises(late(2.0)), &bad)]).is_err());
     c.when(late(3.0), &good).unwrap();
 }
+
+const SOURCES: [f64; 3] = [10.0, -250.0, 240.0];
+const OPENINGS: [f64; 3] = [0.267e-3, 0.07e-3, 0.4e-3];
+
+/// Three inductors of 3 mH and a capacitor of 1 mF without a ground, behind
+/// switches of 10 mOhm, by the method of Runge and Kutta: the currents, whose
+/// sum is zero, and the voltage at the end of a millisecond.
+fn bridge_by_hand() -> [f64; 4] {
+    let mut x = [0.0, 0.0, 0.0, 600.0];
+    let mut begin = 0.0;
+    for end in [0.07e-3, 0.267e-3, 0.4e-3, 1e-3] {
+        let upper = OPENINGS.map(|time| if begin < time { 1.0 } else { 0.0 });
+        let slope = |x: [f64; 4]| {
+            let drop = [0, 1, 2].map(|k| SOURCES[k] - upper[k] * x[3] - 0.01 * x[k]);
+            let middle = drop.iter().sum::<f64>() / 3.0;
+            let charge: f64 = (0..3).map(|k| upper[k] * x[k]).sum();
+            let rate = |k: usize| (drop[k] - middle) / 3e-3;
+            [rate(0), rate(1), rate(2), charge / 1e-3]
+        };
+        let step = (end - begin) / 1000.0;
+        for _ in 0..1000 {
+            let along = |s: [f64; 4], h: f64| [0, 1, 2, 3].map(|k| x[k] + h * s[k]);
+            let a = slope(x);
+            let b = slope(along(a, step / 2.0));
+            let c = slope(along(b, step / 2.0));
+            let d = slope(along(c, step));
+            x = [0, 1, 2, 3].map(|k| x[k] + step / 6.0 * (a[k] + 2.0 * b[k] + 2.0 * c[k] + d[k]));
+        }
+        begin = end;
+    }
+    x
+}
+
+/// The current `s*i` of a switch jumps, and the current of the inductor behind
+/// it does not. Only the latter may be integrated.
+#[test]
+fn switches_leave_the_currents_of_inductors_as_they_are() {
+    let model = single(|c| {
+        let (link, low) = (c.variable("link", "V")?, c.variable("low", "V")?);
+        c.initial(&link, q(600.0, "V"), Priority::High)?;
+        let charging = c.variable("charging", "A")?;
+        let (mut into_top, mut into_bottom) = (q(0.0, "A"), q(0.0, "A"));
+        for (k, (volts, end)) in SOURCES.into_iter().zip(OPENINGS).enumerate() {
+            let i = c.variable(&format!("i{k}"), "A")?;
+            c.initial(&i, q(0.0, "A"), Priority::High)?;
+            let (top, bottom) =
+                (c.variable(&format!("top{k}"), "A")?, c.variable(&format!("bottom{k}"), "A")?);
+            let upper = above(Expr::time(), seconds(end)).select(0.0, 1.0);
+            let own = &low + upper.clone() * &link + q(0.01, "Ohm") * &i;
+            c.equation(q(3e-3, "H") * i.der(), q(volts, "V") - own)?;
+            c.equation(&top, upper * &i)?;
+            c.equation(&bottom, &i - &top)?;
+            into_top = into_top + top;
+            into_bottom = into_bottom + bottom;
+        }
+        c.equation(&charging, q(1e-3, "F") * link.der())?;
+        c.equation(&charging, into_top)?;
+        c.equation(&charging, -into_bottom)
+    });
+    let settings =
+        Settings { relative_tolerance: 1e-8, absolute_tolerance: 1e-10, ..Settings::default() };
+    let mut run = simulator(&model, settings);
+    run.advance(1e-3).unwrap_or_else(|errors| panic!("{}", text(&errors)));
+    assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
+    let wanted = bridge_by_hand();
+    for (name, wanted) in ["i0", "i1", "i2", "link"].into_iter().zip(wanted) {
+        close(run.value(name).unwrap(), wanted, 1e-4);
+    }
+}

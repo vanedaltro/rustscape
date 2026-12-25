@@ -169,6 +169,12 @@ impl Balance {
         self.unknowns.iter().filter(|unknown| unknown.rate.is_some()).map(|u| u.symbol)
     }
 
+    /// The highest derivative that the model has of each variable, or the
+    /// variable itself. These follow from the equations and are free to jump.
+    pub fn highest(&self) -> impl Iterator<Item = usize> + '_ {
+        self.unknowns.iter().map(|unknown| unknown.rate.unwrap_or(unknown.symbol))
+    }
+
     /// Variables after the jump from the given values, or `None` if the balance
     /// does not determine the integrated ones. Those that have no finite value
     /// during the jump, such as impacting forces, are left out. `late` is how

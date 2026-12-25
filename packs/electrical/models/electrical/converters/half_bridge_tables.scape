@@ -1,0 +1,57 @@
+component (Hidden = true) half_bridge_tables < electrical.converters.half_bridge_ports
+    % Half bridge with losses from tables
+    % Base of the half bridges without devices of their own. The upper switch or
+    % diode conducts for the share s, and i_sw is the current that the losses of
+    % switching take from the direct voltage.
+
+    parameters(Access = protected)
+        % The same tables for currents of both signs. The current is positive out of
+        % a: a switch carries it from p to a, or a diode from n to a.
+        I_both = [-fliplr(I_data(2:end)), I_data];
+        V_high = [-flipud(V_diode(2:end, :)); V_switch];             % Voltage lost in the devices on the side of p
+        V_low = [-flipud(V_switch(2:end, :)); V_diode];              % Voltage lost in the devices on the side of n
+        E_rise = [flipud(E_off(2:end, :)); E_on + E_rec];            % Energy lost when the voltage of a rises
+        E_fall = [flipud(E_on(2:end, :) + E_rec(2:end, :)); E_off];  % Energy lost when it falls
+    end
+
+    variables
+        i = {0, 'A'};     % Current out of a
+        i_p = {0, 'A'};   % Current into p
+        i_n = {0, 'A'};   % Current into n
+        loss = {0, 'W'};  % Heat flow out of H
+    end
+
+    intermediates
+        v_dc = p.v - n.v;  % Direct voltage
+    end
+
+    intermediates(Access = protected)
+        V_p = tablelookup(I_both, T_data, V_high, i, H.T);
+        V_n = tablelookup(I_both, T_data, V_low, i, H.T);
+        % Charges, because the energies grow in proportion to the voltage.
+        Q_rise = tablelookup(I_both, T_data, E_rise, i, H.T) / V_data;
+        Q_fall = tablelookup(I_both, T_data, E_fall, i, H.T) / V_data;
+    end
+
+    variables(Access = protected)
+        s = 0.5;          % Share in which a is connected to p
+        i_sw = {0, 'A'};  % Current for the losses of switching
+        drop = {0, 'V'};  % Voltage lost in what conducts, in the direction of i
+    end
+
+    branches
+        i : * -> a.i;
+        i_p : p.i -> *;
+        i_n : n.i -> *;
+        loss : * -> H.Q;
+    end
+
+    equations
+        assert(v_dc > -0.01 * V_data, 'the voltage of p above n must not be negative');
+        drop == s * V_p + (1 - s) * V_n;
+        a.v - n.v == s * v_dc - drop;
+        i_p == s * i + i_sw;
+        i_n == i - i_p;
+        loss == drop * i + i_sw * v_dc;
+    end
+end

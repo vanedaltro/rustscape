@@ -1,0 +1,73 @@
+component three_level < electrical.converters.loss_data
+    % Three-phase bridge with three levels
+    % Three legs of a neutral-point-clamped converter, which connect each phase to p,
+    % n, or the middle o of the direct voltage. The signal u has a value from -1 to
+    % 1 for each phase and sets the average voltage of the phase above the middle as
+    % a share of half the direct voltage.
+    %
+    % Assumptions: those of the leg that model chooses: averages without pulses,
+    % pulses with losses from tables, or single devices with dead time. All have the
+    % same ports. The three phases share the carriers.
+    % Equations: those of three legs. Without losses, the average of the voltage of
+    % phase k above o is u_k (v_p - v_o) for a positive u_k and u_k (v_o - v_n) for
+    % a negative one.
+    % Limits: the voltages of p above o and of o above n must not be negative. They
+    % have to be kept equal from outside, by two sources or by control of two
+    % capacitors.
+
+    parameters
+        model = electrical.converters.fidelity.switching;  % Averages, pulses, or single devices with dead time
+        t_dead = {1, 'us'};                                % Dead time, only with single devices
+        t_tail = {0.5, 'us'};                              % Time after turning off in which the switching losses occur, only with single devices
+        t_rec = {0.5, 'us'};                               % Duration of the recovery of a diode, only with single devices
+    end
+
+    nodes
+        o = foundation.electrical.electrical;   % 0:left
+        a = foundation.electrical.three_phase;  % ~:right
+    end
+
+    inputs
+        u = [0, 0, 0];  % u:top
+    end
+
+    components
+        signals = electrical.converters.phase_signals;           % at(1, 2)
+        joined = foundation.electrical.elements.phase_splitter;  % at(3, 2)
+    end
+
+    if model == electrical.converters.fidelity.averaged
+        components
+            leg_a = electrical.converters.averaged_three_level_leg(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 1)
+            leg_b = electrical.converters.averaged_three_level_leg(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 2)
+            leg_c = electrical.converters.averaged_three_level_leg(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 3)
+        end
+    elseif model == electrical.converters.fidelity.switching
+        components
+            leg_a = electrical.converters.switching_three_level_leg(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 1)
+            leg_b = electrical.converters.switching_three_level_leg(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 2)
+            leg_c = electrical.converters.switching_three_level_leg(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data);  % at(2, 3)
+        end
+    else
+        components
+            leg_a = electrical.converters.detailed_three_level_leg(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_dead = t_dead, t_tail = t_tail, t_rec = t_rec);  % at(2, 1)
+            leg_b = electrical.converters.detailed_three_level_leg(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_dead = t_dead, t_tail = t_tail, t_rec = t_rec);  % at(2, 2)
+            leg_c = electrical.converters.detailed_three_level_leg(f_sw = f_sw, shift = shift, I_data = I_data, T_data = T_data, V_switch = V_switch, V_diode = V_diode, E_on = E_on, E_off = E_off, E_rec = E_rec, V_data = V_data, t_dead = t_dead, t_tail = t_tail, t_rec = t_rec);  % at(2, 3)
+        end
+    end
+
+    connections
+        connect(u, signals.u);
+        connect(signals.a, leg_a.u);
+        connect(signals.b, leg_b.u);
+        connect(signals.c, leg_c.u);
+        connect(p, leg_a.p, leg_b.p, leg_c.p);
+        connect(n, leg_a.n, leg_b.n, leg_c.n);
+        connect(o, leg_a.o, leg_b.o, leg_c.o);
+        connect(H, leg_a.H, leg_b.H, leg_c.H);
+        connect(leg_a.a, joined.a);
+        connect(leg_b.a, joined.b);
+        connect(leg_c.a, joined.c);
+        connect(joined.p, a);
+    end
+end

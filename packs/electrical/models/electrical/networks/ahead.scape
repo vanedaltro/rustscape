@@ -1,0 +1,10 @@
+function a = ahead(x, y)
+    % Angle by which one three-phase voltage is ahead of another
+    % x and y have the voltages of three phases at one moment. For balanced sine waves
+    % of one frequency the result is constant and lies between half a turn behind and
+    % half a turn ahead.
+    definitions
+        before = [x(2) - x(3), x(3) - x(1), x(1) - x(2)] / sqrt(3);  % x a quarter of a period before
+        a = atan2(sum(before .* y), sum((x - sum(x) / 3) .* y));
+    end
+end
