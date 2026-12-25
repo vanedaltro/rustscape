@@ -62,6 +62,12 @@ impl Div for Jet {
 }
 
 impl Scalar for Jet {
+    fn floor(self) -> Self {
+        Self::from(self.0.floor())
+    }
+    fn known(&self) -> Option<f64> {
+        Some(self.0)
+    }
     fn sin(self) -> Self {
         let (sin, cos) = self.0.sin_cos();
         self.through(sin, cos, -sin)

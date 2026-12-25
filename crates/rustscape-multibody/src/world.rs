@@ -115,6 +115,26 @@ pub(crate) fn observed<T: Scalar>(
     (place, speed)
 }
 
+/// The acceleration of a point of a segment, along the axes of the ground,
+/// from the velocities and accelerations of all segments.
+pub(crate) fn accelerated<T: Scalar>(
+    moving: &[Option<Moving<T>>],
+    (speeds, changes): (&[Spatial<T>], &[Spatial<T>]),
+    segment: Option<usize>,
+    point: &Vector,
+    gravity: &Vector,
+) -> Vector<T> {
+    let Some((segment, own)) = segment.and_then(|k| Some((k, moving[k].as_ref()?))) else {
+        return zero();
+    };
+    let point = crate::math::constant(*point);
+    let (speed, change) = (&speeds[segment], &changes[segment]);
+    let turning = cross(&speed.angular, &speed.velocity_at(&point));
+    // The accelerations of segments leave out that of free fall.
+    let whole = times(&own.pose.rotation, &add(&change.velocity_at(&point), &turning));
+    add(&whole, &crate::math::constant(*gravity))
+}
+
 /// Forces on segments, each in the frame of the segment.
 pub(crate) type Loads<T> = Vec<(usize, Spatial<T>)>;
 
@@ -224,6 +244,9 @@ pub(crate) fn access<T: Scalar>(
 /// segment.
 fn effort<T: Scalar>(segment: &Segment, positions: &[T], rates: &[T]) -> Vec<T> {
     let law = &segment.law;
+    if segment.motion == Motion::Still {
+        return Vec::new();
+    }
     if segment.motion == Motion::Ball {
         return ball(segment, law, positions, rates).to_vec();
     }

@@ -9,7 +9,10 @@
 
 mod assemble;
 mod assembled;
+mod cable;
 mod contact;
+mod curve;
+mod drive;
 mod dynamics;
 mod equations;
 mod inverse;
@@ -28,7 +31,9 @@ mod urdf;
 mod world;
 
 pub use assembled::{Assembled, Reaction, State};
+pub use cable::Cable;
 pub use contact::{Contact, Shape};
+pub use curve::Curve;
 pub use equations::Domains;
 pub use inverse::{Reach, Target};
 pub use joint::{Joint, Law, Limits};

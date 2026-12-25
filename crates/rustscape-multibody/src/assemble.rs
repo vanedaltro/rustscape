@@ -4,10 +4,10 @@ use rustscape_ir::Diagnostic;
 
 use crate::dynamics::frames;
 use crate::joint::Motion;
-use crate::layout::Layout;
+use crate::layout::{Layout, Segment};
 use crate::loops::{Loop, Measure, independent, slopes};
 use crate::math::{Frame, normalised, quaternion_product};
-use crate::mechanism::{Mechanism, Port, PortKind};
+use crate::mechanism::{Drive, Mechanism, Port, PortKind};
 
 /// Distances relative to the size of the mechanism, and angles in rad, below
 /// which a loop counts as closed.
@@ -56,6 +56,9 @@ pub(crate) fn moved(layout: &Layout, positions: &[f64], step: &[f64]) -> Vec<f64
     let mut found = positions.to_vec();
     for segment in &layout.segments {
         let (at, v) = (segment.position, segment.velocity);
+        if segment.motion == Motion::Still {
+            continue;
+        }
         if segment.motion == Motion::Ball {
             let turn = [step[v], step[v + 1], step[v + 2]];
             let angle = crate::math::length(&turn);
@@ -190,7 +193,7 @@ impl Closer<'_> {
         let conditions = self.loops.iter().flat_map(|own| own.conditions(&frames, positions));
         conditions
             .map(|condition| {
-                let row = slopes(self.layout, &frames, &condition);
+                let row = slopes(self.layout, (&frames, positions), &condition);
                 let scale = self.scale(condition.measure);
                 let shift = |k: usize| if self.is_shift(k) { self.size } else { 1.0 };
                 row.iter().enumerate().map(|(k, x)| x * shift(k) / scale).collect()
@@ -199,15 +202,12 @@ impl Closer<'_> {
     }
 
     fn scale(&self, measure: Measure) -> f64 {
-        if let Measure::Along(_) = measure { self.size } else { 1.0 }
+        if measure.is_length() { self.size } else { 1.0 }
     }
 
     /// Whether a velocity is one of a shift.
     fn is_shift(&self, velocity: usize) -> bool {
-        self.layout
-            .segments
-            .iter()
-            .any(|s| s.velocity == velocity && matches!(s.motion, Motion::Slide(_)))
+        self.layout.segments.iter().any(|s| s.velocity == velocity && s.motion.shifts())
     }
 
     fn distances(&self, positions: &[f64]) -> Vec<f64> {
@@ -346,6 +346,38 @@ fn open(mechanism: &Mechanism, closer: &Closer, positions: &[f64], released: boo
         .help("the loops close if these joints may start elsewhere; use `starting_at`")
 }
 
+/// Why loops cannot be closed, with what prevents it: exact starts or motions
+/// that are given.
+fn why_open(
+    mechanism: &Mechanism,
+    closer: &Closer,
+    (positions, stay): (&[f64], &[f64]),
+    last: &[f64],
+) -> Diagnostic {
+    let mut free = stay.iter().map(|e| e.max(RELUCTANT)).collect::<Vec<_>>();
+    let given = |(own, _): (&Segment, &Drive)| own.velocity;
+    let given: Vec<usize> = mechanism.driven(closer.layout).map(given).collect();
+    for k in &given {
+        free[*k] = 0.0;
+    }
+    let released = free != stay && closer.search(positions, &free).is_ok();
+    let error = open(mechanism, closer, last, released);
+    if released || given.is_empty() {
+        return error;
+    }
+    for k in &given {
+        free[*k] = RELUCTANT;
+    }
+    if closer.search(positions, &free).is_err() {
+        return error;
+    }
+    let error = mechanism.drives.iter().fold(error, |error, drive| {
+        let name = &mechanism.joints[drive.joint].name;
+        error.at(&drive.origin, format!("`{name}` must start where its motion does"))
+    });
+    error.help("the loops close if a given motion starts elsewhere")
+}
+
 /// How willingly each velocity gives way. `chosen` tells for a joint whether
 /// something was asked for, and whether that is exact.
 fn ease(layout: &Layout, chosen: impl Fn(usize) -> (bool, bool)) -> Vec<f64> {
@@ -376,13 +408,16 @@ pub(crate) fn assemble(
     }
     let closer = Closer { layout, loops, size };
     let given = |joint: usize| &mechanism.joints[joint].joint;
-    let stay = ease(layout, |joint| (given(joint).position.is_some(), given(joint).exact));
+    let ease = |layout: &Layout, chosen: &dyn Fn(usize) -> (bool, bool)| {
+        let mut found = ease(layout, chosen);
+        mechanism.driven(layout).for_each(|(segment, _)| found[segment.velocity] = 0.0);
+        found
+    };
+    let stay = ease(layout, &|joint| (given(joint).position.is_some(), given(joint).exact));
     let positions = match closer.search(&positions, &stay) {
         Ok(found) => found,
         Err(last) => {
-            let free = stay.iter().map(|e| e.max(RELUCTANT)).collect::<Vec<_>>();
-            let released = free != stay && closer.search(&positions, &free).is_ok();
-            return Err(open(mechanism, &closer, &last, released));
+            return Err(why_open(mechanism, &closer, (&positions, &stay), &last));
         }
     };
     let (needed, singular) = closer.needed(&positions, &stay);
@@ -410,8 +445,8 @@ pub(crate) fn assemble(
     let fast = speeds.iter().fold(0.0_f64, |most, x| most.max(x.abs()));
     let mut velocities = velocities;
     if fast > 0.0 {
-        let hold = ease(layout, |joint| (false, given(joint).velocity.is_some()));
-        let loose = ease(layout, |joint| (given(joint).velocity.is_some(), false));
+        let hold = ease(layout, &|joint| (false, given(joint).velocity.is_some()));
+        let loose = ease(layout, &|joint| (given(joint).velocity.is_some(), false));
         let mut done = false;
         for (exact, ease) in [(true, hold), (false, loose)] {
             let (step, independent) = smallest_solution(&rows, &speeds, &ease, needed.len());
@@ -455,9 +490,21 @@ pub(crate) fn assemble(
     };
     let (positions, velocities) = (clean(positions), clean(velocities));
     let leading = leading(mechanism, layout, &rows, needed.iter().map(|(row, _)| *row));
+    if let Some((_, drive)) = mechanism.driven(layout).find(|(own, _)| !leading[own.velocity]) {
+        return Err(too_many(mechanism, drive));
+    }
     let strip = |list: Vec<(usize, (usize, usize))>| list.into_iter().map(|(_, p)| p).collect();
     let (needed, redundant) = (strip(needed), strip(redundant));
     Ok(Closed { positions, velocities, leading, needed, redundant, notes })
+}
+
+/// The loops leave no freedom for a motion that is given.
+fn too_many(mechanism: &Mechanism, drive: &Drive) -> Diagnostic {
+    let name = &mechanism.joints[drive.joint].name;
+    let text = format!("the loops do not let `{name}` follow a motion of its own");
+    Diagnostic::error("over-driven", text)
+        .at(&drive.origin, "is given here")
+        .help("give fewer motions, or open a loop")
 }
 
 /// Which velocities can be chosen while the others follow from the loops. Those
@@ -470,6 +517,7 @@ fn leading(
 ) -> Vec<bool> {
     let needed: Vec<usize> = needed.collect();
     let mut columns = vec![Vec::new(); layout.velocities];
+    let moved: Vec<usize> = mechanism.driven(layout).map(|(own, _)| own.velocity).collect();
     for segment in &layout.segments {
         let own = &mechanism.joints[segment.joint].joint;
         let asked = own.position.is_some() || own.velocity.is_some();
@@ -477,6 +525,7 @@ fn leading(
         let driven = mechanism.ports.iter().any(is_driven);
         let weight = if asked { 0.01 } else { 1.0 } * if driven { 1e-3 } else { 1.0 };
         for k in segment.velocities() {
+            let weight = if moved.contains(&k) { 1e-6 } else { weight };
             columns[k] = needed.iter().map(|row| weight * rows[*row][k]).collect();
         }
     }
@@ -485,7 +534,7 @@ fn leading(
 }
 
 /// Positions and velocities as they were asked for, or zero.
-fn wanted(mechanism: &Mechanism, layout: &Layout) -> (Vec<f64>, Vec<f64>) {
+pub(crate) fn wanted(mechanism: &Mechanism, layout: &Layout) -> (Vec<f64>, Vec<f64>) {
     let mut positions = vec![0.0; layout.positions];
     let mut velocities = vec![0.0; layout.velocities];
     for (joint, segments) in mechanism.joints.iter().zip(&layout.joints) {
@@ -502,6 +551,11 @@ fn wanted(mechanism: &Mechanism, layout: &Layout) -> (Vec<f64>, Vec<f64>) {
                 let own = std::array::from_fn(|k| positions[first + k]);
                 positions[first..first + 4].copy_from_slice(&normalised(own));
             }
+        }
+    }
+    for (segment, drive) in mechanism.driven(layout) {
+        if let Some([place, speed]) = drive.start {
+            (positions[segment.position], velocities[segment.velocity]) = (place, speed);
         }
     }
     (positions, velocities)

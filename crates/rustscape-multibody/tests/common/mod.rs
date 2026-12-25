@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use rustscape_compile::{Options, compile};
 use rustscape_ir::{ComponentBuilder, Diagnostic, Expr, Library};
-use rustscape_multibody::{Assembled, Domains, Joint, Mechanism, State};
+use rustscape_multibody::{Assembled, Curve, Domains, Joint, Mechanism, State};
 use rustscape_solve::{Settings, Simulator};
 
 pub fn assembled(mechanism: &Mechanism) -> Assembled {
@@ -158,5 +158,6 @@ pub fn kinds() -> Vec<Kind> {
         ("planar", Joint::planar(z), 3),
         ("spherical", Joint::spherical(), 3),
         ("free", Joint::free(), 6),
+        ("curve", Joint::curve(Curve::around(&[x, [0.0, 1.0, 0.3], [-0.8, -0.2, 0.0]])), 1),
     ]
 }

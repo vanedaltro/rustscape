@@ -45,9 +45,26 @@ pub trait Scalar:
     /// `yes` if this is above zero, otherwise `no`.
     #[must_use]
     fn if_positive(self, yes: Self, no: Self) -> Self;
+    /// The same for two sides that meet without a jump, so that a simulation
+    /// need not find the moment at which it changes.
+    #[must_use]
+    fn if_positive_quietly(self, yes: Self, no: Self) -> Self {
+        self.if_positive(yes, no)
+    }
+    /// The largest whole number that is not above this one.
+    #[must_use]
+    fn floor(self) -> Self;
+    /// The number, if it is known now.
+    fn known(&self) -> Option<f64>;
 }
 
 impl Scalar for f64 {
+    fn floor(self) -> Self {
+        self.floor()
+    }
+    fn known(&self) -> Option<f64> {
+        Some(*self)
+    }
     fn sin(self) -> Self {
         self.sin()
     }

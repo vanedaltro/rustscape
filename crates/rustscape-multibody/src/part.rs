@@ -48,7 +48,7 @@ fn starts(own: &Mechanism) -> Vec<(JointId, ForeignParameter)> {
     for (index, connection) in own.joints.iter().enumerate() {
         let unit = match connection.joint.kind.motions()[..] {
             [Motion::Turn(_)] => "rad",
-            [Motion::Slide(_)] => "m",
+            [motion] if motion.shifts() => "m",
             _ => continue,
         };
         let value = connection.joint.position.as_ref().and_then(|list| list.first().copied());

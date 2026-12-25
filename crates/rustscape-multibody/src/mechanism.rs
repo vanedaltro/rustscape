@@ -3,10 +3,13 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use rustscape_ir::{Diagnostic, Origin};
+use rustscape_ir::{Diagnostic, Expr, Origin};
 
+use crate::cable::Cable;
 use crate::contact::{Contact, Shape};
+use crate::curve::Curve;
 use crate::joint::{Joint, JointKind, Motion};
+use crate::layout::{Layout, Segment};
 use crate::mass::MassProperties;
 use crate::math::{Frame, Vector, is_turn, length, unit};
 
@@ -71,21 +74,27 @@ pub(crate) enum Closing {
     /// A rod of fixed length with a ball at each end.
     Rod { name: String, ends: [(usize, Vector); 2], length: f64, origin: Origin },
     /// One motion follows another: `driven = ratio * driver + offset`.
-    Gear { name: String, driven: usize, driver: usize, ratio: f64, offset: f64, origin: Origin },
+    /// Each motion is given by its joint and its number there; the driven one
+    /// comes first.
+    Gear { name: String, motions: [(usize, usize); 2], ratio: f64, offset: f64, origin: Origin },
+    /// A cable that stays taut.
+    Cable { name: String, cable: Box<Cable>, origin: Origin },
 }
 
 impl Closing {
     pub fn name(&self) -> &str {
         match self {
             Self::Joint(connection) => &connection.name,
-            Self::Rod { name, .. } | Self::Gear { name, .. } => name,
+            Self::Rod { name, .. } | Self::Gear { name, .. } | Self::Cable { name, .. } => name,
         }
     }
 
     pub fn origin(&self) -> &Origin {
         match self {
             Self::Joint(connection) => &connection.origin,
-            Self::Rod { origin, .. } | Self::Gear { origin, .. } => origin,
+            Self::Rod { origin, .. } | Self::Gear { origin, .. } | Self::Cable { origin, .. } => {
+                origin
+            }
         }
     }
 }
@@ -124,6 +133,27 @@ pub(crate) struct Probe {
     pub name: String,
     pub body: usize,
     pub point: Vector,
+    /// Whether the acceleration is wanted as well.
+    pub accelerates: bool,
+    pub origin: Origin,
+}
+
+/// Records the force in a joint.
+#[derive(Debug, Clone)]
+pub(crate) struct Gauge {
+    pub name: String,
+    pub joint: usize,
+    pub origin: Origin,
+}
+
+/// A motion that is given.
+#[derive(Debug, Clone)]
+pub(crate) struct Drive {
+    pub joint: usize,
+    pub motion: usize,
+    pub value: Expr,
+    /// Position and velocity at the start, as far as they are known.
+    pub start: Option<[f64; 2]>,
     pub origin: Origin,
 }
 
@@ -160,6 +190,8 @@ pub struct Mechanism {
     pub(crate) touches: Vec<Touch>,
     pub(crate) ports: Vec<Port>,
     pub(crate) probes: Vec<Probe>,
+    pub(crate) gauges: Vec<Gauge>,
+    pub(crate) drives: Vec<Drive>,
     pub(crate) warnings: Vec<Diagnostic>,
     pub(crate) origin: Origin,
     /// The place of everything that is added, instead of the calling line.
@@ -187,6 +219,8 @@ impl Mechanism {
             touches: Vec::new(),
             ports: Vec::new(),
             probes: Vec::new(),
+            gauges: Vec::new(),
+            drives: Vec::new(),
             warnings: Vec::new(),
             origin: Origin::caller(),
             place: None,
@@ -264,8 +298,124 @@ impl Mechanism {
     #[track_caller]
     pub fn gear(&mut self, name: &str, joint: JointId, by: JointId, ratio: f64, offset: f64) {
         let origin = self.here();
-        let (name, driven) = (name.into(), joint.0);
-        self.closings.push(Closing::Gear { name, driven, driver: by.0, ratio, offset, origin });
+        let motions = [(joint.0, 0), (by.0, 0)];
+        self.closings.push(Closing::Gear { name: name.into(), motions, ratio, offset, origin });
+    }
+
+    /// Adds a screw: a joint along and about one axis in which the child moves
+    /// by `lead` for each turn. A right-handed thread has a lead above zero.
+    /// Its first motion is the shift and its second one the turn. The thread
+    /// itself is called `<name>_thread`, and its load is the force along the
+    /// axis.
+    #[track_caller]
+    pub fn screw(
+        &mut self,
+        name: &str,
+        parent: BodyId,
+        child: BodyId,
+        joint: Joint,
+        lead: f64,
+    ) -> JointId {
+        let origin = self.here();
+        let own = self.joint(name, parent, child, joint);
+        let (motions, name) = ([(own.0, 0), (own.0, 1)], format!("{name}_thread"));
+        let ratio = lead / std::f64::consts::TAU;
+        self.closings.push(Closing::Gear { name, motions, ratio, offset: 0.0, origin });
+        own
+    }
+
+    /// Lets a rack move along with a pinion: the position of the sliding joint
+    /// is `radius` times the angle of the turning one, plus `offset`. Its load
+    /// is the force on the rack. Below zero, the pinion is on the other side.
+    #[track_caller]
+    pub fn rack(&mut self, name: &str, slide: JointId, pinion: JointId, radius: f64, offset: f64) {
+        let origin = self.here();
+        let motions = [(slide.0, 0), (pinion.0, 0)];
+        let name = name.into();
+        self.closings.push(Closing::Gear { name, motions, ratio: radius, offset, origin });
+    }
+
+    /// Lays a belt around two pulleys whose axes keep their distance, so that
+    /// both have the same speed at their rims. A crossed belt turns them in
+    /// opposite directions.
+    #[track_caller]
+    pub fn belt(&mut self, name: &str, driven: (JointId, f64), by: (JointId, f64), crossed: bool) {
+        let origin = self.here();
+        let motions = [(driven.0.0, 0), (by.0.0, 0)];
+        let size = by.1 / driven.1;
+        let ratio = if crossed { -size } else { size };
+        let name = name.into();
+        self.closings.push(Closing::Gear { name, motions, ratio, offset: 0.0, origin });
+    }
+
+    /// Adds a taut cable that runs over pulleys. Its tension is in the results.
+    #[track_caller]
+    pub fn cable(&mut self, name: &str, cable: Cable) {
+        let origin = self.here();
+        self.closings.push(Closing::Cable { name: name.into(), cable: Box::new(cable), origin });
+    }
+
+    /// Keeps a point of a body on a curve that is fixed to another body, while
+    /// the body turns freely. This adds a joint with this name along the curve,
+    /// which is returned, a massless body `<name>_bead` on it, and the ball
+    /// `<name>_hold` that keeps the point there.
+    #[track_caller]
+    pub fn follow(
+        &mut self,
+        name: &str,
+        track: BodyId,
+        (body, point): (BodyId, Vector),
+        curve: Curve,
+        start: f64,
+    ) -> JointId {
+        let origin = self.here();
+        let outer = self.place.replace(origin);
+        let bead = self.body(&format!("{name}_bead"), MassProperties::NONE);
+        let along = Joint::curve(curve).starting_at(&[start]);
+        let joint = self.joint(name, track, bead, along);
+        let ball = Joint::spherical().on_child(Frame::at(point));
+        self.close(&format!("{name}_hold"), bead, body, ball);
+        self.place = outer;
+        joint
+    }
+
+    /// Makes a motion of a joint, counted from zero, follow a given one,
+    /// whatever effort that takes. The effort on the child is in the results as
+    /// `<joint>.effort`, or with the number of the motion if there are several.
+    ///
+    /// `value` is an angle or a length and may depend on time. Its velocity and
+    /// acceleration must not jump more than the mechanism can bear: a corner
+    /// in it is an impact.
+    ///
+    /// ```
+    /// use rustscape_ir::Expr;
+    /// use rustscape_multibody::{BodyId, Joint, MassProperties, Mechanism};
+    ///
+    /// let mut m = Mechanism::new("wiper");
+    /// let blade = m.body("blade", MassProperties::block(0.4, [0.6, 0.02, 0.01]));
+    /// let hinge = m.joint("hinge", BodyId::GROUND, blade, Joint::revolute([0.0, 0.0, 1.0]));
+    /// let phase = Expr::time() * Expr::quantity(3.0, "rad/s");
+    /// let angle = Expr::quantity(40.0, "deg") * phase.apply(rustscape_ir::UnaryOp::Sin);
+    /// m.drive(hinge, 0, angle);
+    /// ```
+    #[track_caller]
+    pub fn drive(&mut self, joint: JointId, motion: usize, value: impl Into<Expr>) {
+        let value = value.into();
+        let start = crate::drive::start(&value);
+        self.drive_from(joint, motion, value, start);
+    }
+
+    /// The same for a value whose start is known already.
+    #[track_caller]
+    pub(crate) fn drive_from(
+        &mut self,
+        joint: JointId,
+        motion: usize,
+        value: Expr,
+        start: Option<[f64; 2]>,
+    ) {
+        let origin = self.here();
+        self.drives.push(Drive { joint: joint.0, motion, value, start, origin });
     }
 
     /// Lets two bodies touch each other.
@@ -330,7 +480,27 @@ impl Mechanism {
     #[track_caller]
     pub fn observe(&mut self, name: &str, body: BodyId, point: Vector) {
         let origin = self.here();
-        self.probes.push(Probe { name: name.into(), body: body.0, point, origin });
+        let accelerates = false;
+        self.probes.push(Probe { name: name.into(), body: body.0, point, accelerates, origin });
+    }
+
+    /// Records also the acceleration of the point, as `name.ax` to `name.az`.
+    /// It is that of the motion; at rest it is zero.
+    #[track_caller]
+    pub fn sense(&mut self, name: &str, body: BodyId, point: Vector) {
+        let origin = self.here();
+        let accelerates = true;
+        self.probes.push(Probe { name: name.into(), body: body.0, point, accelerates, origin });
+    }
+
+    /// Records the force and the torque that the parent of a joint exerts on
+    /// the child through it, as `name.fx` to `name.tz`. They act at the place of
+    /// the joint on the parent and are given along the axes that the joint has
+    /// there. What springs, motors and drives do in the joint is part of them.
+    #[track_caller]
+    pub fn sense_force(&mut self, name: &str, joint: JointId) {
+        let origin = self.here();
+        self.gauges.push(Gauge { name: name.into(), joint: joint.0, origin });
     }
 
     /// The body with a name.
@@ -354,6 +524,15 @@ impl Mechanism {
     /// Changes a joint, such as its start or its damping.
     pub fn joint_mut(&mut self, joint: JointId) -> Option<&mut Joint> {
         self.joints.get_mut(joint.0).map(|own| &mut own.joint)
+    }
+
+    /// The segments that drives move, with their drives.
+    pub(crate) fn driven<'a>(
+        &'a self,
+        layout: &'a Layout,
+    ) -> impl Iterator<Item = (&'a Segment, &'a Drive)> {
+        let segment = |drive: &Drive| layout.joints[drive.joint].start + drive.motion;
+        self.drives.iter().map(move |drive| (&layout.segments[segment(drive)], drive))
     }
 
     /// The names of the joints, in the order in which they were added.
@@ -381,7 +560,8 @@ impl Mechanism {
         let closings = self.closings.iter().map(|own| (own.name(), own.origin()));
         let touches = self.touches.iter().map(|touch| (touch.name.as_str(), &touch.origin));
         let probes = self.probes.iter().map(|probe| (probe.name.as_str(), &probe.origin));
-        bodies.chain(joints).chain(closings).chain(touches).chain(probes).collect()
+        let gauges = self.gauges.iter().map(|own| (own.name.as_str(), &own.origin));
+        bodies.chain(joints).chain(closings).chain(touches).chain(probes).chain(gauges).collect()
     }
 
     /// Everything that is wrong with the description itself.
@@ -419,6 +599,7 @@ impl Mechanism {
             }));
         }
         self.check_ports(&mut found);
+        self.check_drives(&mut found);
         for probe in &self.probes {
             found.extend(self.missing_body(probe.body, &probe.origin));
             if !probe.point.iter().all(|x| x.is_finite()) {
@@ -509,6 +690,11 @@ impl Mechanism {
                         let help = "give it to one of the other joints, or cut the loop elsewhere";
                         found.push(invalid(&text, &own.origin).help(help));
                     }
+                    if own.joint.kind == JointKind::Curve {
+                        let text = format!("`{}` cannot close a loop", own.name);
+                        let help = "use `follow` to keep a point on a curve";
+                        found.push(invalid(&text, &own.origin).help(help));
+                    }
                     if own.joint.kind == JointKind::Free {
                         let text = format!("`{}` is free and closes nothing", own.name);
                         found.push(invalid(&text, &own.origin));
@@ -528,21 +714,76 @@ impl Mechanism {
                         ));
                     }
                 }
-                Closing::Gear { name, driven, driver, ratio, offset, origin } => {
-                    for joint in [*driven, *driver] {
+                Closing::Cable { name, cable, origin } => {
+                    for support in &cable.supports {
+                        found.extend(self.missing_body(support.body, origin));
+                    }
+                    for (joint, _) in &cable.drums {
+                        found.extend(self.missing_joint(*joint, origin));
+                        let kind = self.joints.get(*joint).map(|own| own.joint.kind);
+                        if kind.is_some_and(|kind| !matches!(kind, JointKind::Revolute(_))) {
+                            let text = format!("a drum of `{name}` is not in a revolute joint");
+                            found.push(invalid(&text, origin));
+                        }
+                    }
+                    found.extend(
+                        cable
+                            .problem()
+                            .map(|text| invalid(&format!("the cable `{name}` {text}"), origin)),
+                    );
+                }
+                Closing::Gear { name, motions, ratio, offset, origin } => {
+                    let screw = motions[0].0 == motions[1].0 && motions[0] != motions[1];
+                    if screw
+                        && let Some(own) = self.joints.get(motions[0].0)
+                        && !matches!(own.joint.kind, JointKind::Cylindrical(_))
+                    {
+                        let text = format!("the screw `{}` needs a cylindrical joint", own.name);
+                        found.push(invalid(&text, origin));
+                    }
+                    for (joint, _) in motions {
+                        let joint = *joint;
                         found.extend(self.missing_joint(joint, origin));
-                        if self.joints.get(joint).is_some_and(|j| j.joint.kind.freedom() != 1) {
+                        if motions[0].0 != motions[1].0
+                            && self.joints.get(joint).is_some_and(|j| j.joint.kind.freedom() != 1)
+                        {
                             let own = &self.joints[joint].name;
                             let text =
                                 format!("`{name}` needs joints with one motion, not `{own}`");
                             found.push(invalid(&text, origin));
                         }
                     }
-                    if !(ratio.is_finite() && offset.is_finite()) || driven == driver {
+                    if !(ratio.is_finite() && offset.is_finite()) || motions[0] == motions[1] {
                         let text = format!("`{name}` needs two joints and finite numbers");
                         found.push(invalid(&text, origin));
                     }
                 }
+            }
+        }
+    }
+
+    /// Drives and sensors in joints.
+    fn check_drives(&self, found: &mut Vec<Diagnostic>) {
+        for gauge in &self.gauges {
+            found.extend(self.missing_joint(gauge.joint, &gauge.origin));
+        }
+        for (index, drive) in self.drives.iter().enumerate() {
+            found.extend(self.missing_joint(drive.joint, &drive.origin));
+            let Some(own) = self.joints.get(drive.joint) else { continue };
+            let motions = own.joint.kind.motions();
+            if motions.get(drive.motion).is_none_or(|motion| motion.sizes().1 != 1) {
+                let text = format!("`{}` has no single motion {} to drive", own.name, drive.motion);
+                found.push(invalid(&text, &drive.origin).help("count motions from zero"));
+            }
+            let same = |other: &&Drive| (other.joint, other.motion) == (drive.joint, drive.motion);
+            if let Some(first) = self.drives[..index].iter().find(same) {
+                let text = format!("a motion of `{}` is given twice", own.name);
+                let error = Diagnostic::error("invalid-mechanism", text);
+                found.push(error.at(&first.origin, "first here").at(&drive.origin, "and here"));
+            }
+            if drive.start.is_some_and(|start| !start.iter().all(|x| x.is_finite())) {
+                let text = format!("the motion of `{}` is not finite at the start", own.name);
+                found.push(invalid(&text, &drive.origin));
             }
         }
     }
@@ -609,6 +850,9 @@ fn check_joint(own: &Connection, found: &mut Vec<Diagnostic>) {
     if *child == BodyId::GROUND.0 {
         let text = format!("`{name}` has the ground as its child");
         found.push(invalid(&text, origin).help("exchange parent and child"));
+    }
+    if let Some(problem) = joint.curve.as_ref().and_then(|curve| curve.problem()) {
+        found.push(invalid(&format!("the curve of `{name}` {problem}"), origin));
     }
     let sizes: Vec<(usize, usize)> = joint.kind.motions().into_iter().map(Motion::sizes).collect();
     let count = |own: &Option<Vec<f64>>, wanted: usize, what: &str| {

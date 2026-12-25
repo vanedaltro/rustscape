@@ -1,9 +1,11 @@
 //! A mechanism as a tree of simple motions.
 
 use std::array::from_fn;
+use std::sync::Arc;
 
 use rustscape_ir::Diagnostic;
 
+use crate::curve::Curve;
 use crate::joint::{Law, Motion};
 use crate::mass::{Inertia, MassProperties};
 use crate::math::{Frame, Scalar, Spatial, Vector, constant, dot, from_quaternion, turn, unit};
@@ -24,6 +26,8 @@ pub(crate) struct Segment {
     /// Which motion of the joint it is.
     pub index: usize,
     pub law: Law,
+    /// What it follows, for a motion along a curve.
+    curve: Option<Arc<Curve>>,
     /// First position and first velocity.
     pub position: usize,
     pub velocity: usize,
@@ -125,8 +129,12 @@ impl Layout {
             let Seat { mut segment, frame } = layout.seats[connection.parent];
             let mut before = frame.then(&own.on_parent);
             let first = layout.segments.len();
+            let mut motions = own.kind.motions();
+            if motions.is_empty() && mechanism.gauges.iter().any(|gauge| gauge.joint == joint) {
+                motions.push(Motion::Still);
+            }
             let (mut position, mut velocity) = numbers[joint];
-            for (index, motion) in own.kind.motions().into_iter().enumerate() {
+            for (index, motion) in motions.into_iter().enumerate() {
                 let (motion, after) = aligned(motion, &mut before);
                 let (positions, velocities) = motion.sizes();
                 layout.segments.push(Segment {
@@ -137,7 +145,8 @@ impl Layout {
                     inertia: MassProperties::NONE.about_origin(),
                     joint,
                     index,
-                    law: own.laws[index],
+                    law: own.laws.get(index).copied().unwrap_or_default(),
+                    curve: own.curve.clone(),
                     position,
                     velocity,
                 });
@@ -202,15 +211,20 @@ impl Segment {
 
     /// Its frame as the parent sees it.
     pub fn frame<T: Scalar>(&self, positions: &[T]) -> Frame<T> {
-        let own = positions[self.position].clone();
+        let own = || positions[self.position].clone();
         let motion = match &self.motion {
             Motion::Turn(axis) => {
-                let rotation = turn(axis, &own.clone().sin(), &own.cos());
+                let rotation = turn(axis, &own().sin(), &own().cos());
                 Frame { rotation, ..Frame::identity() }
             }
             Motion::Slide(axis) => {
-                Frame { position: axis.map(|x| T::from(x) * own.clone()), ..Frame::identity() }
+                Frame { position: axis.map(|x| T::from(x) * own()), ..Frame::identity() }
             }
+            Motion::Track => {
+                let position = self.on_curve(positions, 0);
+                Frame { position, ..Frame::identity() }
+            }
+            Motion::Still => Frame::identity(),
             Motion::Ball => {
                 let rotation = from_quaternion(&Self::values(positions, self.position));
                 Frame { rotation, ..Frame::identity() }
@@ -219,12 +233,35 @@ impl Segment {
         self.before.lift().then(&motion)
     }
 
+    /// The place on its curve, or a derivative of it by the position.
+    fn on_curve<T: Scalar>(&self, positions: &[T], order: usize) -> Vector<T> {
+        let none = || constant([0.0; 3]);
+        self.curve.as_ref().map_or_else(none, |own| own.at(&positions[self.position], order))
+    }
+
+    /// The acceleration that a motion has because its direction changes.
+    pub fn bend<T: Scalar>(&self, positions: &[T], velocities: &[T]) -> Spatial<T> {
+        if self.motion != Motion::Track {
+            return Spatial::zero();
+        }
+        let speed = velocities[self.velocity].clone();
+        let square = speed.clone() * speed;
+        let linear = self.on_curve(positions, 2).map(|x| x * square.clone());
+        Spatial { linear, ..Spatial::zero() }
+    }
+
     /// Its motion relative to the parent, in its own frame.
-    pub fn rate<T: Scalar>(&self, velocities: &[T]) -> Spatial<T> {
+    pub fn rate<T: Scalar>(&self, positions: &[T], velocities: &[T]) -> Spatial<T> {
         let along = |axis: &Vector| axis.map(|x| T::from(x) * velocities[self.velocity].clone());
         match &self.motion {
             Motion::Turn(axis) => Spatial { angular: along(axis), ..Spatial::zero() },
             Motion::Slide(axis) => Spatial { linear: along(axis), ..Spatial::zero() },
+            Motion::Track => {
+                let speed = &velocities[self.velocity];
+                let linear = self.on_curve(positions, 1).map(|x| x * speed.clone());
+                Spatial { linear, ..Spatial::zero() }
+            }
+            Motion::Still => Spatial::zero(),
             Motion::Ball => {
                 Spatial { angular: Self::values(velocities, self.velocity), ..Spatial::zero() }
             }
@@ -232,20 +269,26 @@ impl Segment {
     }
 
     /// The torques or the force that a load exerts along the motion.
-    pub fn along<T: Scalar>(&self, force: &Spatial<T>) -> Vec<T> {
+    pub fn along<T: Scalar>(&self, positions: &[T], force: &Spatial<T>) -> Vec<T> {
         match &self.motion {
             Motion::Turn(axis) => vec![dot(&constant(*axis), &force.angular)],
             Motion::Slide(axis) => vec![dot(&constant(*axis), &force.linear)],
+            Motion::Track => vec![dot(&self.on_curve(positions, 1), &force.linear)],
+            Motion::Still => Vec::new(),
             Motion::Ball => force.angular.to_vec(),
         }
     }
 
     /// The motions of unit velocities.
-    pub fn columns(&self) -> Vec<Spatial> {
+    pub fn columns(&self, positions: &[f64]) -> Vec<Spatial> {
         let turn = |axis| Spatial { angular: axis, ..Spatial::zero() };
         match self.motion {
             Motion::Turn(axis) => vec![turn(axis)],
             Motion::Slide(axis) => vec![Spatial { linear: axis, ..Spatial::zero() }],
+            Motion::Track => {
+                vec![Spatial { linear: self.on_curve(positions, 1), ..Spatial::zero() }]
+            }
+            Motion::Still => Vec::new(),
             Motion::Ball => crate::math::identity().map(turn).to_vec(),
         }
     }

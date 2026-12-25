@@ -2,6 +2,9 @@
 
 use rustscape_ir::Origin;
 
+use crate::assemble::wanted;
+use crate::cable::Path;
+use crate::dynamics::frames;
 use crate::joint::JointKind;
 use crate::layout::{Layout, Seat};
 use crate::math::{
@@ -19,6 +22,8 @@ pub(crate) enum Measure {
     About(usize),
     /// The motion of a gear.
     Motion,
+    /// The length of a cable.
+    Tension,
 }
 
 impl Measure {
@@ -32,7 +37,13 @@ impl Measure {
             Self::About(1) => ("ty", "torque about y"),
             Self::About(_) => ("tz", "torque about z"),
             Self::Motion => ("load", "load"),
+            Self::Tension => ("tension", "tension"),
         }
+    }
+
+    /// Whether its gap is always a length.
+    pub fn is_length(self) -> bool {
+        matches!(self, Self::Along(_) | Self::Tension)
     }
 }
 
@@ -88,6 +99,7 @@ enum Link {
         ratio: f64,
         offset: f64,
     },
+    Cable(Box<Path>),
 }
 
 /// A closing in terms of segments.
@@ -109,7 +121,7 @@ fn rule(kind: JointKind) -> Rule {
         JointKind::Cylindrical(_) => joint(&[0, 1], About::Tilt),
         JointKind::Planar(_) => joint(&[2], About::Tilt),
         JointKind::Spherical => joint(&[0, 1, 2], About::Nothing),
-        JointKind::Free => joint(&[], About::Nothing),
+        JointKind::Free | JointKind::Curve => joint(&[], About::Nothing),
         JointKind::Universal(a, b) => {
             let [first, second] = [a, b].map(|axis| unit(&axis).unwrap_or_default());
             Rule::Universal { first, second, level: dot(&first, &second) }
@@ -119,10 +131,13 @@ fn rule(kind: JointKind) -> Rule {
 
 impl Loop {
     pub fn all(mechanism: &Mechanism, layout: &Layout) -> Vec<Self> {
-        mechanism.closings.iter().map(|closing| Self::new(closing, layout)).collect()
+        let (positions, _) = wanted(mechanism, layout);
+        let frames = frames(layout, &positions);
+        let new = |closing| Self::new(closing, layout, &frames, &positions);
+        mechanism.closings.iter().map(new).collect()
     }
 
-    fn new(closing: &Closing, layout: &Layout) -> Self {
+    fn new(closing: &Closing, layout: &Layout, frames: &[Frame], positions: &[f64]) -> Self {
         let link = match closing {
             Closing::Joint(own) => {
                 let kind = own.joint.kind;
@@ -150,8 +165,11 @@ impl Loop {
                 });
                 Link::Sides { sides: Box::new(sides), rule: Rule::Rod { length: *length } }
             }
-            Closing::Gear { driven, driver, ratio, offset, .. } => {
-                let [a, b] = [*driven, *driver].map(|joint| layout.joints[joint].start);
+            Closing::Cable { cable, .. } => {
+                Link::Cable(Box::new(Path::new(cable, layout, frames, positions)))
+            }
+            Closing::Gear { motions, ratio, offset, .. } => {
+                let [a, b] = motions.map(|(joint, motion)| layout.joints[joint].start + motion);
                 let [a, b] = [a, b].map(|segment| &layout.segments[segment]);
                 Link::Gear {
                     driven: a.position,
@@ -189,6 +207,7 @@ impl Loop {
     /// The conditions for frames relative to parents and positions.
     pub fn conditions<T: Scalar>(&self, frames: &[Frame<T>], positions: &[T]) -> Vec<Condition<T>> {
         let (sides, rule) = match &self.link {
+            Link::Cable(path) => return vec![path.condition(frames, positions)],
             Link::Sides { sides, rule } => (sides, rule),
             Link::Gear { driven, driver, velocities, ratio, offset } => {
                 let follower = T::from(*ratio) * positions[*driver].clone() + T::from(*offset);
@@ -292,6 +311,11 @@ impl Loop {
         found
     }
 
+    /// How far the pulleys of a cable are from lying in one plane.
+    pub fn unevenness(&self, frames: &[Frame]) -> f64 {
+        if let Link::Cable(path) = &self.link { path.unevenness(frames) } else { 0.0 }
+    }
+
     /// The largest distance and the largest angle that are left.
     pub fn remaining(&self, frames: &[Frame], positions: &[f64]) -> (f64, f64) {
         let measures = self.conditions(frames, positions).into_iter().map(|c| c.measure);
@@ -311,7 +335,11 @@ impl Loop {
 }
 
 /// How fast the gap of a condition grows with each velocity.
-pub(crate) fn slopes(layout: &Layout, frames: &[Frame], condition: &Condition<f64>) -> Vec<f64> {
+pub(crate) fn slopes(
+    layout: &Layout,
+    (frames, positions): (&[Frame], &[f64]),
+    condition: &Condition<f64>,
+) -> Vec<f64> {
     let mut found = vec![0.0; layout.velocities];
     for (velocity, factor) in &condition.efforts {
         found[*velocity] += factor;
@@ -320,7 +348,7 @@ pub(crate) fn slopes(layout: &Layout, frames: &[Frame], condition: &Condition<f6
         let (mut next, mut force) = (Some(*start), *force);
         while let Some(index) = next {
             let segment = &layout.segments[index];
-            for (k, part) in segment.velocities().zip(segment.along(&force)) {
+            for (k, part) in segment.velocities().zip(segment.along(positions, &force)) {
                 found[k] += part;
             }
             force = frames[index].force_outward(&force);

@@ -59,12 +59,12 @@ pub(crate) fn poses(layout: &Layout, frames: &[Frame]) -> Vec<Frame> {
 pub(crate) fn velocities<T: Scalar>(
     layout: &Layout,
     frames: &[Frame<T>],
-    rates: &[T],
+    (positions, rates): (&[T], &[T]),
     naming: &mut impl Naming<T>,
 ) -> Vec<Spatial<T>> {
     let mut found: Vec<Spatial<T>> = Vec::with_capacity(frames.len());
     for (index, (segment, frame)) in layout.segments.iter().zip(frames).enumerate() {
-        let own = segment.rate(rates);
+        let own = segment.rate(positions, rates);
         let value = match segment.parent {
             Some(parent) => frame.motion_inward(&found[parent]).plus(&own),
             None => own,
@@ -80,7 +80,7 @@ pub(crate) fn accelerations<T: Scalar>(
     layout: &Layout,
     frames: &[Frame<T>],
     velocities: &[Spatial<T>],
-    (rates, changes): (&[T], &[T]),
+    (positions, rates, changes): (&[T], &[T], &[T]),
     gravity: &Vector,
     naming: &mut impl Naming<T>,
 ) -> Vec<Spatial<T>> {
@@ -88,8 +88,9 @@ pub(crate) fn accelerations<T: Scalar>(
     let mut found: Vec<Spatial<T>> = Vec::with_capacity(frames.len());
     for (index, (segment, frame)) in layout.segments.iter().zip(frames).enumerate() {
         let carried = frame.motion_inward(segment.parent.map_or(&ground, |p| &found[p]));
-        let bent = velocities[index].cross_motion(&segment.rate(rates));
-        let value = carried.plus(&segment.rate(changes)).plus(&bent);
+        let bent = velocities[index].cross_motion(&segment.rate(positions, rates));
+        let bent = bent.plus(&segment.bend(positions, rates));
+        let value = carried.plus(&segment.rate(positions, changes)).plus(&bent);
         found.push(naming.spatial(index, Quantity::Acceleration, value));
     }
     found
@@ -133,12 +134,13 @@ pub(crate) fn inverse(
     outside: &[Spatial],
 ) -> Vec<f64> {
     let frames = frames(layout, positions);
-    let speeds = velocities(layout, &frames, rates, &mut Unnamed);
-    let changes = accelerations(layout, &frames, &speeds, (rates, changes), gravity, &mut Unnamed);
+    let speeds = velocities(layout, &frames, (positions, rates), &mut Unnamed);
+    let states = (positions, rates, changes);
+    let changes = accelerations(layout, &frames, &speeds, states, gravity, &mut Unnamed);
     let loads = loads(layout, &frames, &speeds, &changes, outside, &mut Unnamed);
     let mut efforts = vec![0.0; layout.velocities];
     for (segment, load) in layout.segments.iter().zip(&loads) {
-        for (place, own) in segment.velocities().zip(segment.along(load)) {
+        for (place, own) in segment.velocities().zip(segment.along(positions, load)) {
             efforts[place] = own;
         }
     }
@@ -180,7 +182,7 @@ pub(crate) fn forward(
 ) -> Result<Vec<f64>, Weightless> {
     let count = layout.segments.len();
     let frames = frames(layout, positions);
-    let speeds = velocities(layout, &frames, rates, &mut Unnamed);
+    let speeds = velocities(layout, &frames, (positions, rates), &mut Unnamed);
     let mut inertias: Vec<[Six; 6]> = layout.segments.iter().map(|s| s.inertia.matrix()).collect();
     let mut forces: Vec<Spatial> = (0..count)
         .map(|k| {
@@ -191,7 +193,8 @@ pub(crate) fn forward(
     let mut kept: Vec<Articulated> = Vec::with_capacity(count);
     for index in (0..count).rev() {
         let segment = &layout.segments[index];
-        let columns: Vec<Six> = segment.columns().into_iter().map(Spatial::to_array).collect();
+        let columns: Vec<Six> =
+            segment.columns(positions).into_iter().map(Spatial::to_array).collect();
         let inertia = inertias[index];
         let force = forces[index].to_array();
         let unit: Vec<Six> =
@@ -205,7 +208,8 @@ pub(crate) fn forward(
             .zip(&columns)
             .map(|(k, s)| efforts[k] - inner(s, &force))
             .collect();
-        let bias = speeds[index].cross_motion(&segment.rate(rates));
+        let bias = speeds[index].cross_motion(&segment.rate(positions, rates));
+        let bias = bias.plus(&segment.bend(positions, rates));
         if let Some(parent) = segment.parent {
             // What is left of the inertia once the motion gives way.
             let mut left = inertia;
@@ -244,7 +248,7 @@ pub(crate) fn forward(
         for (k, row) in segment.velocities().zip(&own.inverse) {
             found[k] = weighted(row, &rest);
         }
-        moved.push(carried.plus(&segment.rate(&found)));
+        moved.push(carried.plus(&segment.rate(positions, &found)));
     }
     Ok(found)
 }
@@ -257,6 +261,9 @@ fn weighted(row: &[f64], values: &[f64]) -> f64 {
 /// not clearly positive.
 fn inverted(m: &[Vec<f64>], least: f64) -> Option<Vec<Vec<f64>>> {
     let good = |x: f64| x > least && x.is_finite();
+    if m.is_empty() {
+        return Some(Vec::new());
+    }
     if m.len() == 1 {
         return good(m[0][0]).then(|| vec![vec![m[0][0].recip()]]);
     }
@@ -295,7 +302,7 @@ pub(crate) fn energy(
     rates: &[f64],
 ) -> (f64, f64) {
     let frames = frames(layout, positions);
-    let speeds = velocities(layout, &frames, rates, &mut Unnamed);
+    let speeds = velocities(layout, &frames, (positions, rates), &mut Unnamed);
     let poses = poses(layout, &frames);
     let (mut kinetic, mut potential) = (0.0, 0.0);
     for ((segment, speed), pose) in layout.segments.iter().zip(&speeds).zip(&poses) {
@@ -309,7 +316,7 @@ pub(crate) fn energy(
 /// origin.
 pub(crate) fn momentum(layout: &Layout, positions: &[f64], rates: &[f64]) -> Spatial {
     let frames = frames(layout, positions);
-    let speeds = velocities(layout, &frames, rates, &mut Unnamed);
+    let speeds = velocities(layout, &frames, (positions, rates), &mut Unnamed);
     let poses = poses(layout, &frames);
     let all = layout.segments.iter().zip(&speeds).zip(&poses);
     all.fold(Spatial::zero(), |sum, ((segment, speed), pose)| {

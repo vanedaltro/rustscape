@@ -1,5 +1,8 @@
 //! Joints and what acts in them.
 
+use std::sync::Arc;
+
+use crate::curve::Curve;
 use crate::math::{Frame, Vector};
 
 /// How a joint lets two bodies move. Axes belong to the frames of the joint.
@@ -13,6 +16,8 @@ pub(crate) enum JointKind {
     Planar(Vector),
     Spherical,
     Free,
+    /// Along a curve that the joint has.
+    Curve,
 }
 
 impl JointKind {
@@ -20,7 +25,7 @@ impl JointKind {
     pub fn freedom(self) -> usize {
         match self {
             Self::Fixed => 0,
-            Self::Revolute(_) | Self::Prismatic(_) => 1,
+            Self::Revolute(_) | Self::Prismatic(_) | Self::Curve => 1,
             Self::Cylindrical(_) | Self::Universal(..) => 2,
             Self::Planar(_) | Self::Spherical => 3,
             Self::Free => 6,
@@ -29,7 +34,7 @@ impl JointKind {
 
     pub fn axes(&self) -> Vec<Vector> {
         match *self {
-            Self::Fixed | Self::Spherical | Self::Free => Vec::new(),
+            Self::Fixed | Self::Spherical | Self::Free | Self::Curve => Vec::new(),
             Self::Revolute(a) | Self::Prismatic(a) | Self::Cylindrical(a) | Self::Planar(a) => {
                 vec![a]
             }
@@ -50,6 +55,7 @@ impl JointKind {
                 let [x, y] = in_plane(normal);
                 vec![Motion::Slide(x), Motion::Slide(y), Motion::Turn(normal)]
             }
+            Self::Curve => vec![Motion::Track],
             Self::Spherical => vec![Motion::Ball],
             Self::Free => {
                 let [x, y, z] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -74,12 +80,26 @@ pub(crate) enum Motion {
     Slide(Vector),
     /// Any turn, described by a quaternion.
     Ball,
+    /// Along a curve, without a turn.
+    Track,
+    /// None, which divides a body in two so that the force between them is
+    /// known.
+    Still,
 }
 
 impl Motion {
     /// How many numbers describe its position and its velocity.
     pub fn sizes(self) -> (usize, usize) {
-        if self == Self::Ball { (4, 3) } else { (1, 1) }
+        match self {
+            Self::Ball => (4, 3),
+            Self::Still => (0, 0),
+            Self::Turn(_) | Self::Slide(_) | Self::Track => (1, 1),
+        }
+    }
+
+    /// Whether its position is a length.
+    pub fn shifts(self) -> bool {
+        matches!(self, Self::Slide(_) | Self::Track)
     }
 }
 
@@ -138,6 +158,7 @@ pub struct Law {
 /// | [`planar`](Self::planar) | two shifts in the plane, a turn about its normal |
 /// | [`spherical`](Self::spherical) | any turn, as one motion |
 /// | [`free`](Self::free) | shifts along x, y and z of the parent, then any turn |
+/// | [`curve`](Self::curve) | a shift along a curve |
 ///
 /// The position of a turn is an angle in rad and that of a shift a length in m.
 /// A ball has a quaternion with the real part first, and its velocity is the
@@ -151,6 +172,7 @@ pub struct Joint {
     pub(crate) position: Option<Vec<f64>>,
     pub(crate) exact: bool,
     pub(crate) velocity: Option<Vec<f64>>,
+    pub(crate) curve: Option<Arc<Curve>>,
 }
 
 impl Joint {
@@ -163,6 +185,7 @@ impl Joint {
             position: None,
             exact: false,
             velocity: None,
+            curve: None,
         }
     }
 
@@ -213,6 +236,13 @@ impl Joint {
     #[must_use]
     pub fn free() -> Self {
         Self::new(JointKind::Free)
+    }
+
+    /// A bead on a wire: the child follows a curve that is fixed to the parent,
+    /// without turning. Its position is the parameter of the [`Curve`].
+    #[must_use]
+    pub fn curve(curve: Curve) -> Self {
+        Self { curve: Some(Arc::new(curve)), ..Self::new(JointKind::Curve) }
     }
 
     /// Where the joint is on the parent. Without it, at the origin.

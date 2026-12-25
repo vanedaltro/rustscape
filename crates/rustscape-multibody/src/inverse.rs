@@ -5,7 +5,6 @@ use rustscape_ir::Diagnostic;
 use crate::assemble::{Sequence, moved, smallest_step};
 use crate::assembled::{Assembled, State};
 use crate::dynamics::{frames, poses};
-use crate::joint::Motion;
 use crate::layout::Seat;
 use crate::loops::{Condition, Measure, slopes};
 use crate::math::{Frame, Spatial, Vector, rotation_vector, sub, times_transposed};
@@ -74,8 +73,8 @@ impl Search<'_> {
         let poses = poses(layout, &frames);
         let (mut errors, mut rows) = (Vec::new(), Vec::new());
         let mut add = |condition: &Condition<f64>, error: f64| {
-            let scale = if let Measure::Along(_) = condition.measure { self.own.size } else { 1.0 };
-            let row = slopes(layout, &frames, condition);
+            let scale = if condition.measure.is_length() { self.own.size } else { 1.0 };
+            let row = slopes(layout, (&frames, positions), condition);
             errors.push(error / scale);
             rows.push((0..row.len()).map(|k| row[k] * self.unit(k) / scale).collect());
         };
@@ -125,7 +124,7 @@ impl Search<'_> {
     fn unit(&self, velocity: usize) -> f64 {
         let own = |s: &&crate::layout::Segment| s.velocity == velocity;
         match self.own.layout.segments.iter().find(own).map(|s| s.motion) {
-            Some(Motion::Slide(_)) => self.own.size,
+            Some(motion) if motion.shifts() => self.own.size,
             _ => 1.0,
         }
     }
@@ -133,7 +132,7 @@ impl Search<'_> {
     /// Moves positions back into the limits of their joints.
     fn within(&self, positions: &mut [f64]) {
         for segment in &self.own.layout.segments {
-            if let (Some(limits), true) = (segment.law.limits, segment.motion != Motion::Ball) {
+            if let (Some(limits), true) = (segment.law.limits, segment.motion.sizes() == (1, 1)) {
                 let own = &mut positions[segment.position];
                 *own = own.max(limits.lower).min(limits.upper);
             }
@@ -144,7 +143,7 @@ impl Search<'_> {
     fn blocked(&self, positions: &[f64], step: &[f64]) -> Vec<usize> {
         let mut found = Vec::new();
         for segment in &self.own.layout.segments {
-            if let (Some(limits), true) = (segment.law.limits, segment.motion != Motion::Ball) {
+            if let (Some(limits), true) = (segment.law.limits, segment.motion.sizes() == (1, 1)) {
                 let (own, step) = (positions[segment.position], step[segment.velocity]);
                 if own <= limits.lower && step < 0.0 || own >= limits.upper && step > 0.0 {
                     found.push(segment.velocity);
