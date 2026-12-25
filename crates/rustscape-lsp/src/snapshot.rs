@@ -9,6 +9,7 @@ use rustscape::language::model::{File, Workspace};
 use rustscape::language::syntax::{Profile, Span};
 
 use crate::names::{Names, Target};
+use crate::parts::is_unit;
 use crate::text::Text;
 use crate::verilog::{self, Meaning, Verilog, path_of};
 
@@ -21,7 +22,7 @@ pub const JOINED: &str = "";
 pub struct Snapshot {
     /// The files in Scape.
     pub files: Workspace,
-    /// The programs in Verilog-A by the path of their file, and [`JOINED`].
+    /// The programs in Verilog by the path of their file, and [`JOINED`].
     pub programs: BTreeMap<String, Arc<Verilog>>,
     /// Texts of files that differ from what is stored, except model files.
     pub unsaved: BTreeMap<String, Text>,
@@ -61,11 +62,19 @@ pub fn is_scape(path: &str) -> bool {
     Profile::of_file(path).is_some()
 }
 
-/// Whether a path is that of a program in Verilog-A, which includes what it
-/// needs.
+/// Whether a path is that of a program in Verilog-A or Verilog-AMS, which
+/// includes what it needs.
 #[must_use]
 pub fn is_program(path: &str) -> bool {
-    std::path::Path::new(path).extension().is_some_and(|ending| ending == "va")
+    std::path::Path::new(path).extension().is_some_and(|ending| ending == "va") || is_part(path)
+}
+
+/// Whether a file with this path is a program only if no other includes it.
+/// Files that are made to be included, such as `disciplines.vams`, have the same
+/// ending as programs in Verilog-AMS.
+#[must_use]
+pub fn is_part(path: &str) -> bool {
+    std::path::Path::new(path).extension().is_some_and(|ending| ending == "vams")
 }
 
 impl Snapshot {
@@ -176,7 +185,8 @@ impl Snapshot {
         {
             let mut names = self.names();
             let own = self.files.files().filter(|file| file.interface().is_none());
-            for file in own.filter(|file| !file.is_builtin() && file.mentions(&name)) {
+            let own = own.filter(|file| !file.is_builtin() && !is_unit(file.path()));
+            for file in own.filter(|file| file.mentions(&name)) {
                 let found = names.occurrences(file).into_iter();
                 let found = found.filter(|found| found.target == *target);
                 let found = found.map(|found| Found {

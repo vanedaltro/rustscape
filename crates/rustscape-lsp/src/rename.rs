@@ -8,6 +8,7 @@ use rustscape::language::syntax::{Profile, Span, SyntaxKind, ast, parse};
 use rustscape::{Diagnostic, Severity, verilog};
 
 use crate::names::Target;
+use crate::parts::is_unit;
 use crate::snapshot::{Found, JOINED, Place, Snapshot, is_file, is_program, is_scape, path_in};
 use crate::text::Text;
 use crate::verilog::Sort;
@@ -35,6 +36,9 @@ pub fn prepare(files: &Snapshot, path: &str, offset: usize) -> Result<Found, Str
         Target::Builtin(name) => return Err(format!("`{name}` belongs to the language")),
         Target::Namespace(name) => {
             return Err(format!("`{name}` is a directory; rename that, and then its uses"));
+        }
+        Target::Declared(path, _) if is_unit(path) => {
+            return Err("this belongs to a simulation unit".to_owned());
         }
         Target::Declared(path, _) if !is_file(path) => {
             return Err("this belongs to the built-in library".to_owned());

@@ -231,11 +231,8 @@ impl Index {
                 index.add(name, &parts, text, profile);
             }
         }
-        for External { name, path, text, functions } in externals {
-            let parts: Vec<String> = name.split('.').map(str::to_owned).collect();
-            let parse = parse_generated(path, text);
-            let file = SourceFile::parsed(path, name.clone(), parse);
-            index.push(&parts, Arc::new(SourceFile { functions: Arc::clone(functions), ..file }));
+        for external in externals {
+            index.external(external);
         }
         index.builtin();
         for guest in guests {
@@ -263,6 +260,13 @@ impl Index {
             self.push(name, Arc::clone(file));
         }
         self.namespaces.insert(foundation::ROOT.to_owned());
+    }
+
+    /// Adds a component that a program describes.
+    pub fn external(&mut self, External { name, path, text, functions }: &External) {
+        let parts: Vec<String> = name.split('.').map(str::to_owned).collect();
+        let file = SourceFile::parsed(path, name.clone(), parse_generated(path, text));
+        self.push(&parts, Arc::new(SourceFile { functions: Arc::clone(functions), ..file }));
     }
 
     /// Adds the components of another language, whose names are at the root.

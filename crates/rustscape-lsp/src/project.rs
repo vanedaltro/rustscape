@@ -7,12 +7,14 @@ use std::sync::Arc;
 
 use rustscape::language::model::{Shape, Workspace};
 use rustscape::language::syntax::decode;
-use rustscape::{Diagnostic, Origin, Severity};
+use rustscape::osdi::Devices;
+use rustscape::{Diagnostic, Guest, Origin, Severity};
 use serde_json::Value;
 
 use crate::jobs::{Done, Job, LARGEST, Read, Reading, WHOLE};
+use crate::parts::{Parts, Unit};
 use crate::report::Reporter;
-use crate::snapshot::{JOINED, Snapshot, is_file, is_program, is_scape, path_in};
+use crate::snapshot::{JOINED, Snapshot, is_file, is_part, is_program, is_scape, path_in};
 use crate::text::Text;
 use crate::verilog::Verilog;
 
@@ -31,17 +33,34 @@ pub struct Settings {
     pub verilog: Vec<PathBuf>,
     /// Domains for nets of disciplines.
     pub disciplines: Vec<(String, String)>,
+    /// Descriptions of robots.
+    pub robots: Vec<PathBuf>,
+    /// Simulation units.
+    pub units: Vec<Unit>,
 }
 
 impl Settings {
+    /// The files of robots and units.
+    fn others(&self) -> impl Iterator<Item = &Path> {
+        let units = self.units.iter().map(|unit| &unit.path);
+        self.robots.iter().chain(units).map(PathBuf::as_path)
+    }
+
     /// Reads the settings of an editor, where paths can begin at the first
     /// folder. Without roots, all folders are roots.
     #[must_use]
     pub fn read(value: &Value, folders: &[PathBuf]) -> Self {
         let base = folders.first().cloned().unwrap_or_default();
-        let paths = |name: &str| -> Vec<PathBuf> {
+        let texts = |name: &str| {
             let list = value.get(name).and_then(Value::as_array).into_iter().flatten();
-            list.filter_map(Value::as_str).map(|path| tidy(&base.join(path))).collect()
+            list.filter_map(Value::as_str)
+        };
+        let paths = |name: &str| -> Vec<PathBuf> {
+            texts(name).map(|path| tidy(&base.join(path))).collect()
+        };
+        let unit = |text: &str| {
+            let unit = Unit::read(text, &base);
+            Unit { path: tidy(&unit.path), ..unit }
         };
         let roots = paths("roots");
         let pairs = value.get("disciplines").and_then(Value::as_object).into_iter().flatten();
@@ -51,6 +70,8 @@ impl Settings {
             libraries: paths("libraries"),
             verilog: paths("verilog"),
             disciplines: pairs.map(|(name, domain)| (name, domain.to_owned())).collect(),
+            robots: paths("robots"),
+            units: texts("units").map(unit).collect(),
         }
     }
 }
@@ -84,6 +105,10 @@ pub struct Project {
     /// The mistakes that show only in complete models, with the number of the
     /// result to which they belong.
     wholes: BTreeMap<String, (u64, Vec<Diagnostic>)>,
+    /// Compiled models that somebody named when the server started.
+    compiled: Devices,
+    /// The parts that no text defines.
+    parts: Parts,
     /// Files that cannot be read as text.
     unreadable: BTreeMap<String, Diagnostic>,
     /// Jobs that the engine itself could not do. They wait for a change.
@@ -137,11 +162,19 @@ fn files_below(
 }
 
 impl Project {
+    /// An empty project, whose components can use compiled models.
+    #[must_use]
+    pub fn new(compiled: Devices) -> Self {
+        Self { compiled, ..Self::default() }
+    }
+
     /// Reads all files below the roots.
     pub fn load(&mut self, settings: Settings) {
         let all: Vec<PathBuf> = settings.roots.iter().chain(&settings.libraries).cloned().collect();
+        let mut files = Workspace::open(&all);
+        self.parts = Parts::new(&settings.robots, &settings.units, &self.compiled, &mut files);
         self.files = Snapshot {
-            files: Workspace::open(&all),
+            files,
             directories: settings.libraries.clone(),
             disciplines: settings.disciplines.clone(),
             ..Snapshot::default()
@@ -161,8 +194,46 @@ impl Project {
         if !self.settings.verilog.is_empty() {
             self.stale.insert(JOINED.to_owned(), self.changes);
         }
+        self.join(None);
         for (path, text) in self.open.clone() {
             self.enter(&path, text);
+        }
+    }
+
+    /// Gives components in Scape what other files define.
+    fn join(&mut self, modules: Option<Arc<dyn Guest>>) {
+        let guests: Vec<_> = self.parts.guests.iter().cloned().chain(modules).collect();
+        if !guests.is_empty() {
+            self.files.files.set_foreign(guests);
+        }
+    }
+
+    /// Whether another program includes a file that can be one itself.
+    fn is_included_by_another(&self, path: &str) -> bool {
+        let others = self.files.programs.iter().filter(|(key, _)| *key != path);
+        is_part(path) && others.into_iter().any(|(_, program)| program.texts.contains_key(path))
+    }
+
+    /// Follows which files are programs after a program was read again or has
+    /// disappeared. `old` are the files that it had.
+    fn divide(&mut self, key: &str, old: Option<&Arc<Verilog>>) {
+        let new = self.files.programs.get(key).cloned();
+        let parts = |program: Option<&Arc<Verilog>>| -> BTreeSet<String> {
+            let texts = program.into_iter().flat_map(|program| program.texts.keys());
+            texts.filter(|path| is_part(path) && *path != key).cloned().collect()
+        };
+        let (old, new) = (parts(old), parts(new.as_ref()));
+        for path in &new {
+            self.stale.remove(path);
+            self.programs.remove(path);
+            self.files.programs.remove(path);
+        }
+        for path in old.difference(&new) {
+            let is_wanted =
+                self.open.contains_key(path) || self.belongs(path) && Path::new(path).is_file();
+            if is_wanted && !self.is_joined(path) && !self.is_included_by_another(path) {
+                self.stale.insert(path.clone(), self.changes);
+            }
         }
     }
 
@@ -216,6 +287,7 @@ impl Project {
             let known = known.chain(texts.map(String::as_str));
             let known = known.chain(self.stale.keys().map(String::as_str));
             let known = known.chain(self.unreadable.keys().map(String::as_str));
+            let known = known.chain(self.settings.others().filter_map(Path::to_str));
             let below = |file: &&str| Path::new(file).starts_with(directory) && *file != path;
             let mut files: BTreeSet<String> = known.filter(below).map(ToOwned::to_owned).collect();
             if is_directory && self.belongs(path) {
@@ -233,6 +305,10 @@ impl Project {
     }
 
     fn reread_file(&mut self, path: &str) {
+        if self.settings.others().any(|other| other == Path::new(path)) {
+            self.load(self.settings.clone());
+            return;
+        }
         if self.open.contains_key(path) {
             return;
         }
@@ -245,7 +321,8 @@ impl Project {
             if !belongs || !Path::new(path).is_file() {
                 self.stale.remove(path);
                 self.programs.remove(path);
-                self.files.programs.remove(path);
+                let old = self.files.programs.remove(path);
+                self.divide(path, old.as_ref());
             }
             return;
         }
@@ -293,7 +370,8 @@ impl Project {
             .filter(|(_, program)| program.is_incomplete || program.texts.contains_key(path));
         let concerned: Vec<String> = concerned.map(|(key, _)| key.clone()).collect();
         let is_wanted = self.open.contains_key(path) || self.belongs(path);
-        let own = is_program(path) && is_wanted && !self.is_joined(path);
+        let is_own = !self.is_joined(path) && !self.is_included_by_another(path);
+        let own = is_program(path) && is_wanted && is_own;
         let own = own.then(|| path.to_owned());
         // Whether a program that is being read has the file is not known.
         let reading: Vec<String> = self.stale.keys().cloned().collect();
@@ -306,7 +384,8 @@ impl Project {
     #[must_use]
     pub fn next(&self) -> Option<Job> {
         let known = |key: &&String| !self.failed.contains(&Self::name_of(key));
-        let program = self.stale.keys().find(known);
+        // Those that can be parts of others come last.
+        let program = self.stale.keys().filter(known).min_by_key(|key| is_part(key));
         let file = self.files.files.pending().into_iter().find(|file| !self.failed.contains(file));
         // Without the modules, their users seem to have mistakes.
         if let Some(program) = program
@@ -383,9 +462,10 @@ impl Project {
             return;
         }
         self.stale.remove(&key);
-        self.files.programs.insert(key.clone(), names);
-        if let Some(modules) = modules {
-            self.files.files.set_foreign(vec![modules]);
+        let old = self.files.programs.insert(key.clone(), names);
+        self.divide(&key, old.as_ref());
+        if modules.is_some() {
+            self.join(modules);
         } else {
             self.programs.insert(key, messages);
         }
@@ -446,6 +526,9 @@ impl Project {
         }
         for (path, message) in &self.unreadable {
             reporter.add(Some(path), message);
+        }
+        for (path, message) in &self.parts.problems {
+            reporter.add(Some(&spell(path)), message);
         }
         for (path, messages) in &self.programs {
             for message in messages {

@@ -15,14 +15,14 @@ use crate::project::{Project, Settings};
 use crate::rpc::{self, Refusal};
 use crate::snapshot::{is_file, is_scape};
 use crate::text::{Text, difference};
-use crate::{complete, hover, rename, uri};
+use crate::{complete, hover, parts, rename, uri};
 
 /// How long results are collected before the editor gets them, while there is
 /// more to find.
 const PATIENCE: Duration = Duration::from_millis(200);
 
 /// Files whose changes outside of the editor matter.
-const WATCHED: &str = "**/*.{scape,ssc,m,va,vams,vh,inc}";
+const WATCHED: &str = "**/*.{scape,ssc,m,va,vams,vh,inc,urdf,fmu}";
 
 /// Directories matter as well if they appear or disappear, which is one event
 /// for everything inside. No pattern stands for them alone, so all files are
@@ -64,6 +64,8 @@ struct Abilities {
 struct Server<'o> {
     output: &'o mut dyn Write,
     project: Project,
+    /// What the user has to know from the start.
+    problems: Vec<String>,
     documents: BTreeMap<String, Document>,
     /// The messages that the editor has, by path.
     shown: BTreeMap<String, Vec<Value>>,
@@ -81,11 +83,19 @@ struct Server<'o> {
 /// Answers an editor until it says goodbye. Returns whether it did so in the
 /// order that the protocol asks for.
 ///
+/// `libraries` are complete paths of compiled compact models, whose code this
+/// loads. Nothing in the conversation can name others: settings that an editor
+/// sends can come from a project that somebody only wants to read.
+///
 /// # Errors
 ///
 /// Fails if the input or output fails, if the input does not follow the
 /// protocol, or if no thread can be started.
-pub fn serve(input: impl Read + Send + 'static, output: &mut dyn Write) -> io::Result<bool> {
+pub fn serve(
+    input: impl Read + Send + 'static,
+    output: &mut dyn Write,
+    libraries: &[PathBuf],
+) -> io::Result<bool> {
     let (events, incoming) = channel();
     let done = |done| Event::Done(Box::new(done));
     let workers = [Worker::new(events.clone(), done)?, Worker::new(events.clone(), done)?];
@@ -103,9 +113,11 @@ pub fn serve(input: impl Read + Send + 'static, output: &mut dyn Write) -> io::R
             }
         }
     })?;
+    let (compiled, problems) = parts::load(libraries);
     let server = Server {
         output,
-        project: Project::default(),
+        project: Project::new(compiled),
+        problems,
         documents: BTreeMap::new(),
         shown: BTreeMap::new(),
         folders: Vec::new(),
@@ -272,7 +284,12 @@ impl Server<'_> {
 
     fn notification(&mut self, method: &str, params: &Value) -> io::Result<()> {
         match method {
-            "initialized" => self.watch(),
+            "initialized" => {
+                for problem in std::mem::take(&mut self.problems) {
+                    self.notify("window/showMessage", &json!({ "type": 1, "message": problem }))?;
+                }
+                self.watch()
+            }
             "textDocument/didOpen" => {
                 let document = &params["textDocument"];
                 if let (Ok(path), Some(text)) = (path_of(params), document["text"].as_str())

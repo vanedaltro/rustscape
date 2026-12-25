@@ -1,8 +1,8 @@
 # Editors
 
-`rustscape-lsp` gives editors what the engine knows about a project in Scape and Verilog-A. It speaks the language server protocol through its standard input and output, never uses the network, and changes no files itself.
+`rustscape-lsp` gives editors what the engine knows about a project in Scape, Verilog-A and Verilog-AMS. It speaks the language server protocol through its standard input and output, never uses the network, and changes no files itself.
 
-| Feature | Scape | Verilog-A |
+| Feature | Scape | Verilog-A and Verilog-AMS |
 |---|---|---|
 | Mistakes in syntax, names and units while you type | yes | yes |
 | Mistakes in structure, such as a missing equation or reference | yes, without a simulation | not for a module alone |
@@ -39,15 +39,36 @@ Without settings, every folder that is open is the root of the names in it, as w
 | `libraries` | Directories with more definitions, and with files to include | `--library` |
 | `verilog` | Files in Verilog-A whose modules components use | `--verilog` |
 | `disciplines` | A domain for each discipline without its own | `--discipline` |
+| `robots` | Robots in URDF that components use by the name of the robot | `--robot` |
+| `units` | Simulation units that components use, as `FILE` or `NAME=FILE` | `--unit` |
+| `osdiLibraries` | Libraries of compiled compact models, only in your own settings; see below | `--osdi` |
 
 Paths begin at the first folder:
 
 ```json
 {
   "rustscape.roots": ["models"],
-  "rustscape.verilog": ["verilog/leak.va"]
+  "rustscape.verilog": ["verilog/leak.va"],
+  "rustscape.robots": ["robots/arm.urdf"],
+  "rustscape.units": ["engine=units/engine.fmu"]
 }
 ```
+
+Of a unit, only the description is read, and no code in it runs. Its component can be read as a text in Scape through the definition of its name, but not changed.
+
+### Compiled models
+
+A library of compiled models (`.osdi`) is native code. It can do anything that you can do, as soon as it is loaded, so **opening a folder never loads one**: neither a library in the folder nor a setting that comes with it.
+
+In Visual Studio Code, name the libraries that you trust with complete paths in your own settings. The editor ignores this setting in the settings of a folder:
+
+```json
+{
+  "rustscape.osdiLibraries": ["/opt/models/diode.osdi"]
+}
+```
+
+For other editors, start the server with `rustscape-lsp --osdi /opt/models/diode.osdi`, once with `--osdi` for each library. The server ignores libraries in the settings that an editor sends, because it cannot know whether they come from a project, and refuses paths that are not complete. If your editor takes the command of a server from files in a project, allow that only for projects that you trust.
 
 ## New names
 
@@ -62,7 +83,11 @@ If the main definition of a file gets a new name, its file does too, because the
 
 ## Limits
 
-- Files that end in `.vams` or `.vh` show mistakes only as part of a `.va` file that includes them.
+- A file that ends in `.vams` is checked as a program of its own unless another program of the project includes it. Then, like files that end in `.vh`, it shows mistakes only as a part of that program.
+- Files in purely digital Verilog (`.v`) are not looked at. `rustscape check` finds their mistakes.
+- Models with simulation units or compiled models are not solved for their start, because that would run native code. Mistakes that show only there are found by `rustscape check --model`.
+- Names of robots, compiled models and their ports have no description and no definition to go to.
+- A change of a robot is noticed if its file ends in `.urdf` and is in an open folder, and one of a unit if it is in an open folder. For other places, and for libraries of compiled models, use the command `Rustscape: Restart the language server`.
 - The search for mistakes that need the whole equation system, such as equations that contradict each other, leaves out models with more than 5,000 unknowns, and models so large that building them takes seconds. `rustscape check --model` has much wider limits.
 - Files outside of the project show mistakes only while they are open.
 - A new name in Verilog-A does not reach text that `` `ifdef `` and similar directives leave out.

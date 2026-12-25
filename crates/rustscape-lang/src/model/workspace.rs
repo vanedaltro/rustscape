@@ -12,6 +12,7 @@ use rustscape_ir::{Diagnostic, Guest, Interface, Model, NodeRef, Origin, Port};
 use rustscape_units::Unit;
 
 use super::elaborate;
+use super::external::{External, ExternalFunction};
 use super::index::{self, Entry, Index, SourceFile, Target};
 use super::project::{self, flat, sorted, with_stack};
 use super::scope::{Binding, DomainMember};
@@ -48,6 +49,8 @@ pub struct Workspace {
     entries: BTreeMap<String, Entry>,
     /// Files that cannot be read.
     unreadable: BTreeMap<String, Diagnostic>,
+    /// Components that a program describes.
+    externals: Vec<External>,
     guests: Vec<Supplied>,
     /// Made from the above when it is needed.
     index: OnceLock<Arc<Index>>,
@@ -260,6 +263,9 @@ impl Workspace {
     fn index(&self) -> &Arc<Index> {
         self.index.get_or_init(|| {
             let mut index = Index::assemble(&self.entries);
+            for external in &self.externals {
+                index.external(external);
+            }
             for Supplied { guest, files, .. } in &self.guests {
                 index.guest(Arc::clone(guest), files.clone());
             }
@@ -311,6 +317,24 @@ impl Workspace {
         if self.entries.contains_key(path) {
             self.replace(path, None);
         }
+    }
+
+    /// Adds a component that a program describes, as
+    /// [`Project::external`](super::Project::external) does. Nobody looks for
+    /// mistakes in its text.
+    pub fn add_external(
+        &mut self,
+        name: impl Into<String>,
+        path: impl Into<String>,
+        text: impl Into<String>,
+        functions: Vec<ExternalFunction>,
+    ) {
+        let old = Arc::clone(self.index());
+        let (name, path, text) = (name.into(), path.into(), text.into());
+        self.externals.push(External { name, path, text, functions: functions.into() });
+        self.index = OnceLock::new();
+        self.revision += 1;
+        self.spread(&old, None);
     }
 
     /// Exchanges the components in other languages.

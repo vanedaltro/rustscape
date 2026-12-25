@@ -12,6 +12,7 @@ use rustscape::language::value::{function, time_operator};
 use rustscape::units::Registry;
 
 use crate::names::{Class, Declared, EQUATIONS, Target, names_of, sections};
+use crate::parts::is_unit;
 use crate::snapshot::{Snapshot, is_file};
 use crate::verilog::{Sort, Symbol};
 
@@ -216,7 +217,9 @@ fn definition_text(file: File<'_>, definition: &Definition) -> String {
         Definition::Function(function) => fenced("scape", &function_head(function)),
         Definition::Enumeration(_) => fenced("scape", &format!("enumeration {}", file.name())),
     };
-    if !is_file(file.path()) {
+    if is_unit(file.path()) {
+        shown += "\n\nfrom a simulation unit";
+    } else if !is_file(file.path()) {
         shown += "\n\nfrom the built-in library";
     }
     shown.trim_end().to_owned()

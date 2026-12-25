@@ -4,9 +4,10 @@
 #![allow(clippy::needless_pass_by_value)] // Values are written where they are used.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
@@ -49,6 +50,11 @@ impl Client {
     }
 
     pub fn without_start(name: &str, files: &[(&str, &str)]) -> Self {
+        Self::with_arguments(&Self::directory(name, files), &[])
+    }
+
+    /// A new directory with some files.
+    pub fn directory(name: &str, files: &[(&str, &str)]) -> PathBuf {
         let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("lsp-{name}"));
         drop(fs::remove_dir_all(&directory));
         fs::create_dir_all(&directory).unwrap();
@@ -57,8 +63,16 @@ impl Client {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         }
+        directory
+    }
+
+    /// Starts the program for a directory, in this directory as many editors
+    /// do.
+    pub fn with_arguments(directory: &Path, arguments: &[&OsStr]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_rustscape-lsp"))
             .arg("--stdio")
+            .args(arguments)
+            .current_dir(directory)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -73,6 +87,7 @@ impl Client {
             }
         });
         let input = child.stdin.take();
+        let directory = directory.to_owned();
         Self { child, input, messages, directory, requests: 0, shown: BTreeMap::new() }
     }
 

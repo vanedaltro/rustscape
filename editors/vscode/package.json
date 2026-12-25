@@ -27,9 +27,10 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "The path of the language server is not taken from the workspace.",
+      "description": "The path of the language server and libraries of native code are not taken from the workspace.",
       "restrictedConfigurations": [
-        "rustscape.server.path"
+        "rustscape.server.path",
+        "rustscape.osdiLibraries"
       ]
     },
     "virtualWorkspaces": {
@@ -121,6 +122,31 @@
           },
           "default": {},
           "markdownDescription": "Domains for disciplines of Verilog-A, such as `\"my_wire\": \"foundation.electrical.electrical\"`, like `--discipline` of `rustscape`."
+        },
+        "rustscape.robots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Robots in URDF that components use by the name of the robot, like `--robot` of `rustscape`. Paths begin at the first folder."
+        },
+        "rustscape.units": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Simulation units (`.fmu`) that components use, as `FILE` or `NAME=FILE`, like `--unit` of `rustscape`. Only their description is read; no code in them runs."
+        },
+        "rustscape.osdiLibraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine",
+          "markdownDescription": "Libraries of compiled compact models (`.osdi`) by their complete paths, like `--osdi` of `rustscape`. **They are native code that runs with your rights when the server starts.** This works only in your own settings, never in those of a folder."
         }
       }
     }

@@ -1,0 +1,13 @@
+// Goes high when the voltage passes the level.
+`include "disciplines.vams"
+
+module compare(a, high);
+  input a;
+  electrical a;
+  output high;
+  reg high;
+  parameter real level = 0.5;
+
+  initial high = 0;
+  always @(cross(V(a) - level, 1)) high = 1;
+endmodule

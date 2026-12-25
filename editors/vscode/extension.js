@@ -25,12 +25,22 @@ function program(context) {
   return fs.existsSync(own) ? own : name;
 }
 
+/**
+ * Libraries of native code. They go to the server only here, never with the
+ * settings, which can come from the folder that is open. The scope `machine`
+ * of the setting means that the editor takes it from the user alone.
+ */
+function libraries() {
+  const paths = vscode.workspace.getConfiguration(SECTION).get("osdiLibraries") ?? [];
+  return paths.flatMap((path) => ["--osdi", path]);
+}
+
 async function start(context) {
   const command = program(context);
   client = new LanguageClient(
     SECTION,
     "Rustscape",
-    { command, args: ["--stdio"] },
+    { command, args: ["--stdio", ...libraries()] },
     {
       documentSelector: ["scape", "verilog-a"].flatMap((language) => [
         { scheme: "file", language },
@@ -71,7 +81,8 @@ async function activate(context) {
     vscode.workspace.registerTextDocumentContentProvider(SCHEME, texts),
     vscode.commands.registerCommand("rustscape.restart", restart),
     vscode.workspace.onDidChangeConfiguration((change) => {
-      if (change.affectsConfiguration(`${SECTION}.server.path`)) {
+      const settings = ["server.path", "osdiLibraries"];
+      if (settings.some((name) => change.affectsConfiguration(`${SECTION}.${name}`))) {
         return restart();
       }
     }),

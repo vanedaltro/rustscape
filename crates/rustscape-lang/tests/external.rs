@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use rustscape_compile::{Options, compile};
-use rustscape_lang::model::{ExternalFunction, Project};
+use rustscape_lang::model::{ExternalFunction, Project, Workspace};
 use rustscape_solve::{HostFunctions, Settings, Simulator};
 
 /// A ball that keeps its number of impacts and its last speed outside of the
@@ -57,8 +57,8 @@ fn function(name: &str, arguments: usize, partials: &[Option<usize>]) -> Externa
     ExternalFunction { name: name.into(), host, arguments, partials: partials.to_vec() }
 }
 
-fn project() -> Project {
-    let functions = vec![
+fn functions() -> Vec<ExternalFunction> {
+    vec![
         function("first#", 1, &[None]),
         function("slope#1", 1, &[Some(2)]),
         function("slope#1/1", 1, &[None]),
@@ -66,8 +66,11 @@ fn project() -> Project {
         function("speed#", 1, &[None]),
         function("due#", 3, &[None; 3]),
         function("unused#", 0, &[]),
-    ];
-    Project::new().external("ball", "ball.fmu", BALL, functions)
+    ]
+}
+
+fn project() -> Project {
+    Project::new().external("ball", "ball.fmu", BALL, functions())
 }
 
 #[test]
@@ -144,4 +147,32 @@ fn wrong_calls_and_names_are_errors() {
     let messages = project.check();
     assert!(messages.iter().any(|m| m.message.contains("`speed#` has 1 arguments")));
     assert!(messages.iter().any(|m| m.to_string().contains("ball.fmu:")));
+}
+
+#[test]
+fn a_workspace_has_external_components() {
+    let user = "component user
+      components b = ball(g = {-1.6, 'm/s^2'}); end
+      outputs y = {0, 'm'}; end
+      equations y == b.height; end
+    end";
+    let look = |files: &mut Workspace| {
+        while let Some(file) = files.pending().first() {
+            let found = files.check(file).unwrap().run();
+            files.accept(found);
+        }
+        files.messages()
+    };
+    let mut files = Workspace::new();
+    files.set("user.scape", user);
+    assert_eq!(look(&mut files)[0].code.as_deref(), Some("unknown-name"));
+    files.add_external("ball", "ball.fmu", BALL, functions());
+    // Only what uses the new name is looked at again.
+    assert_eq!(files.pending(), ["user.scape"]);
+    assert_eq!(look(&mut files), []);
+    assert_eq!(files.defining("ball").next().unwrap().path(), "ball.fmu");
+    let model = files.model("user.scape").unwrap();
+    assert!(model.hosts.iter().any(|host| host.name == "ball.first#"));
+    files.set("user.scape", &user.replace("'m/s^2'", "'m/s'"));
+    assert_eq!(look(&mut files)[0].code.as_deref(), Some("unit-mismatch"));
 }
