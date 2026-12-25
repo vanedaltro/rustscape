@@ -23,8 +23,8 @@ const TOLERANCE: f64 = 1e-9;
 const ITERATIONS: usize = 60;
 
 /// How much a typical change of a rate must at least matter to one of its
-/// equations. Otherwise the slack hides it, and it moves only little by little.
-/// The acceleration of a light mass between stiff springs needs this.
+/// equations where these are stiff. Otherwise the slack hides it, and it moves
+/// only little by little.
 const NOTICED: f64 = 1e-1;
 
 /// A wish for one unknown.
@@ -66,6 +66,10 @@ pub(crate) struct Constrained {
     /// Columns whose typical size is only a guess, because they are rates of
     /// change. In a stiff model they can be larger by many orders of magnitude.
     pub rates: Vec<usize>,
+    /// The same with second derivatives, whose typical size follows from the
+    /// slopes, while [`Constrained::stiffen`] is on.
+    pub all_rates: Vec<usize>,
+    stiff: bool,
     /// Weight of the multipliers in Newton steps.
     slack: f64,
     /// Whether the equations surely do not repeat each other.
@@ -133,6 +137,8 @@ impl Constrained {
             rows,
             limits: None,
             rates: Vec::new(),
+            all_rates: Vec::new(),
+            stiff: false,
             slack: SLACK,
             sharp: false,
         })
@@ -145,6 +151,14 @@ impl Constrained {
     pub fn sharpen(&mut self, sharp: bool) {
         self.slack = if sharp { 1e-4 * SLACK } else { SLACK };
         self.sharp = sharp;
+    }
+
+    /// Sets whether rates matter that typical slopes would hide, such as the
+    /// accelerations of light masses between stiff springs. This is sharp too.
+    pub fn stiffen(&mut self, stiff: bool) {
+        self.stiff = stiff;
+        self.sharpen(stiff);
+        std::mem::swap(&mut self.rates, &mut self.all_rates);
     }
 
     /// Whether a part of a step led to a place from where much less is left to go.
@@ -188,7 +202,7 @@ impl Constrained {
         for factor in &mut factors {
             *factor = if *factor > 0.0 { factor.recip() } else { 1.0 };
         }
-        if let Pace::Newton(_) = pace {
+        if self.stiff {
             self.notice_rates(&mut slopes, &factors);
         }
         let slack = if let Pace::Flow(slack) = pace { *slack } else { self.slack };
@@ -230,9 +244,6 @@ impl Constrained {
     /// Makes the typical size of a rate larger where one of that size matters to
     /// none of its equations.
     fn notice_rates(&mut self, slopes: &mut [f64], factors: &[f64]) {
-        if self.rates.is_empty() {
-            return;
-        }
         let mut most = vec![0.0_f64; self.columns.len()];
         for (slope, &(row, column)) in slopes.iter().zip(&self.places) {
             most[column] = most[column].max((slope * factors[row]).abs());

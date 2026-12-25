@@ -804,7 +804,7 @@ fn a_beam_in_text_is_that_in_rust() {
     ];
     for (text, profile) in sections {
         let mut written = Project::new();
-        written.add_text("jib.scape", &JIB.replace("PROFILE", text));
+        written.add_text("jib.scape", JIB.replace("PROFILE", text));
         let mut m = Mechanism::new("jib");
         let material = Material::new(70e9, 0.33, 2700.0).damped(2e-3);
         let boom = m.beam("boom", Beam::new(2.0, profile, material).divided(4));
