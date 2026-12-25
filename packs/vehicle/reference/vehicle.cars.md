@@ -41,7 +41,7 @@ The default values are typical of a small car with 63 kWh and 80 kW.
 
 | Parameter | Default | Unit | Meaning |
 | --- | --- | --- | --- |
-| `model` | `vehicle.drives.detail.turns` | `true or false` | How closely the drive is modelled |
+| `model` | `vehicle.drives.detail.turns` | [`vehicle.drives.detail`](vehicle.drives.md#detail): `turns`, `phases`, `pulses` | How closely the drive is modelled |
 | `v_start` | `0` | `m/s` | Speed at the start |
 | `soc_start` | `0.9` |  | State of charge at the start |
 | `T_start` | `298.15` | `K` | Temperature of the parts at the start |

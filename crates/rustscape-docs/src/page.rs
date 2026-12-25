@@ -228,8 +228,12 @@ impl Writer<'_> {
         };
         line(heads.map(str::to_owned));
         line([(); 4].map(|()| "---".to_owned()));
-        for Row { name, value, kind, text } in rows {
-            let kind = if kind == "any" { "any".to_owned() } else { self.name(kind) };
+        for Row { name, value, kind, choices, text } in rows {
+            let mut kind = if kind == "any" { "any".to_owned() } else { self.name(kind) };
+            if !choices.is_empty() {
+                let choices: Vec<String> = choices.iter().map(|choice| code(choice)).collect();
+                let _ = write!(kind, ": {}", choices.join(", "));
+            }
             line([code(name), code(value), kind, plain(text)]);
         }
     }

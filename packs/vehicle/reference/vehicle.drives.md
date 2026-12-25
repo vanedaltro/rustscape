@@ -280,7 +280,7 @@ possible with the direct voltage.
 
 | Parameter | Default | Unit | Meaning |
 | --- | --- | --- | --- |
-| `model` | `vehicle.drives.detail.turns` | `true or false` | Averages over a turn, sine waves, or pulses |
+| `model` | `vehicle.drives.detail.turns` | [`vehicle.drives.detail`](vehicle.drives.md#detail): `turns`, `phases`, `pulses` | Averages over a turn, sine waves, or pulses |
 | `t_most` | `220` | `N*m` | Largest torque |
 | `P_most` | `80` | `kW` | Largest power at the shaft |
 | `t_c` | `2` | `ms` | Time constant of the currents |

@@ -627,8 +627,8 @@ The default values are typical of a distribution transformer of 400 kV A.
 | `p_0` | `0.0015` |  | Losses without load, as a share of S\_n |
 | `i_0` | `0.005` |  | Current without load, as a share of the nominal one |
 | `tap` | `1` |  | Turns of the first winding, as a share of the nominal ones |
-| `connection_1` | `electrical.networks.winding.delta` | `true or false` | Connection of the first side |
-| `connection_2` | `electrical.networks.winding.star` | `true or false` | Connection of the second side |
+| `connection_1` | `electrical.networks.winding.delta` | [`electrical.networks.winding`](electrical.networks.md#winding): `star`, `delta` | Connection of the first side |
+| `connection_2` | `electrical.networks.winding.star` | [`electrical.networks.winding`](electrical.networks.md#winding): `star`, `delta` | Connection of the second side |
 
 | Variable | Start | Unit | Meaning |
 | --- | --- | --- | --- |

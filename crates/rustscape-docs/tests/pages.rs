@@ -235,6 +235,35 @@ fn a_changed_default_changes_the_page() {
 }
 
 #[test]
+fn a_choice_is_shown_with_its_enumeration_and_values() {
+    let place = Place::new();
+    place.write(
+        "models/heaters/pace.scape",
+        "enumeration pace
+% How fast it warms up
+  slow = 1    % With half the power
+  quick = 2   % With all of it
+end
+",
+    );
+    place.replace(
+        "models/heaters/plate.scape",
+        "    P = {50, 'W'};   % Electrical power",
+        "    P = {50, 'W'};   % Electrical power
+    mode = heaters.pace.quick;   % How it is used
+    lit = true;   % Has it a lamp?",
+    );
+    let page = text(&place.pages(), "heaters.md");
+    for part in [
+        "| `mode` | `heaters.pace.quick` | [`heaters.pace`](heaters.md#pace): `slow`, `quick` | \
+         How it is used |",
+        "| `lit` | `true` | `true or false` | Has it a lamp? |",
+    ] {
+        assert!(page.contains(part), "no {part}\nin\n{page}");
+    }
+}
+
+#[test]
 fn broken_links_are_errors() {
     for (file, from, to, line) in [
         ("models/heaters/plate.scape", "heaters.wires.wire", "heaters.wire", 3),
