@@ -130,7 +130,11 @@ impl Parser<'_> {
             seen.main = Some(name);
         }
         match word {
-            "component" => self.component(),
+            "component" => self.component(Container::Component),
+            "mechanism" => {
+                self.scape_only("`mechanism`");
+                self.component(Container::Mechanism);
+            }
             "domain" => self.domain(),
             "classdef" => self.enumeration_class(),
             _ => self.enumeration(),
@@ -186,12 +190,14 @@ impl Parser<'_> {
         self.close();
     }
 
-    fn component(&mut self) {
+    /// Parses a component, or a mechanism, which is one with more sections.
+    fn component(&mut self, container: Container) {
+        let word = if container == Container::Mechanism { "mechanism" } else { "component" };
         self.open(SyntaxKind::Component);
         let start = self.here();
         self.bump();
         self.attributes();
-        self.name("the name of the component");
+        self.name(&format!("the name of the {word}"));
         if self.at(SyntaxKind::Less) {
             self.open(SyntaxKind::Extends);
             self.bump();
@@ -201,7 +207,7 @@ impl Parser<'_> {
             }
             self.close();
         }
-        self.sections(start, "component", Container::Component);
+        self.sections(start, word, container);
         self.close();
     }
 

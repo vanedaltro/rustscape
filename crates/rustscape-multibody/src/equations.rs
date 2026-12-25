@@ -621,7 +621,14 @@ impl Assembled {
             return Err(error.at(&port.origin, "is connected here").help(help));
         }
         let own = w.c.across(node, &across.name)?;
-        let effort = w.c.branch(&format!("{}.{letter}", port.name), &through.name, node, None)?;
+        let name = format!("{}.{letter}", port.name);
+        let asked = w.known.get(&name).cloned();
+        let own_name = if asked.is_some() { format!("{}.#{letter}", port.name) } else { name };
+        let effort = w.c.branch(&own_name, &through.name, node, None)?;
+        if let Some(asked) = asked {
+            w.c.nominal(&asked, nominal)?;
+            w.c.equation(asked, effort.clone())?;
+        }
         w.c.nominal(&effort, nominal)?;
         // The units of the domain are checked against those of the port.
         let unit = |text: &str| Expr::quantity(1.0, text);

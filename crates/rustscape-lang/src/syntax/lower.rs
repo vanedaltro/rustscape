@@ -4,8 +4,8 @@ use super::ast::{
     Annotation, Argument, Assert, Assignment, Attribute, Base, BinaryOperator, Block, Branch,
     Clause, Comment, Component, Conditional, Connect, Definition, Domain, Edition, Enumeration,
     EnumerationMember, Equation, Expr, ExprKind, File, ForSection, ForStatement, Function, Import,
-    InitialMode, Let, Member, MemberClass, MemberSection, Mode, ModeChart, Name, Path, Section,
-    Statement, Target, Transition, UnaryOperator, When, WhenClause,
+    InitialMode, Let, MechanismSection, Member, MemberClass, MemberSection, Mode, ModeChart, Name,
+    PartClass, Path, Section, Statement, Target, Transition, UnaryOperator, When, WhenClause,
 };
 use super::kind::SyntaxKind;
 use super::span::Span;
@@ -113,6 +113,7 @@ fn component(node: SyntaxNode<'_>) -> Component {
         span: base.span(),
     });
     Component {
+        mechanism: first_text(node) == "mechanism",
         attributes: attributes(node),
         name: name_in(node),
         base,
@@ -268,6 +269,13 @@ fn sections(node: SyntaxNode<'_>) -> Vec<Section> {
 
 fn section(node: SyntaxNode<'_>) -> Option<Section> {
     Some(match node.kind() {
+        SyntaxKind::MemberSection if let Some(class) = part_class(first_text(node)) => {
+            Section::Mechanism(MechanismSection {
+                class,
+                members: items(node).filter_map(member).collect(),
+                span: node.span(),
+            })
+        }
         SyntaxKind::MemberSection => Section::Members(MemberSection {
             class: member_class(first_text(node)),
             attributes: attributes(node),
@@ -298,6 +306,18 @@ fn block<T>(node: SyntaxNode<'_>, item: fn(SyntaxNode<'_>) -> Option<T>) -> Bloc
         items: items(node).filter_map(item).collect(),
         span: node.span(),
     }
+}
+
+fn part_class(word: &str) -> Option<PartClass> {
+    Some(match word {
+        "bodies" => PartClass::Bodies,
+        "joints" => PartClass::Joints,
+        "constraints" => PartClass::Constraints,
+        "contacts" => PartClass::Contacts,
+        "ports" => PartClass::Ports,
+        "sensors" => PartClass::Sensors,
+        _ => return None,
+    })
 }
 
 fn member_class(word: &str) -> MemberClass {

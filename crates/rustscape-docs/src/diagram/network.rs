@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustscape_ir::{
-    ChildId, Component, ComponentId, ExprId, Library, Node, NodeRef, Op, Port, VariableKind,
+    ChildId, Component, ComponentId, ExprId, Library, Node, NodeId, NodeRef, Op, Port, VariableKind,
 };
 use rustscape_lang::model::Project;
 
@@ -133,6 +133,9 @@ pub fn diagram(project: &Project, library: &Library, id: ComponentId, levels: us
     let (blocks, wires) = (Vec::new(), Vec::new());
     let mut builder = Builder { project, library, component, hints, blocks, wires };
     builder.parts(levels);
+    if builder.hints.mechanism {
+        builder.mechanism();
+    }
     builder.nodes();
     builder.signals();
     Diagram { name: component.name.clone(), blocks: builder.blocks, wires: builder.wires }
@@ -156,7 +159,7 @@ impl Builder<'_> {
                     ports.push(signal_port(hints, &variable.name, input));
                 }
             }
-            let composite = !own.children.is_empty();
+            let composite = !own.children.is_empty() || hints.mechanism;
             let inside = (composite && levels > 1).then(|| {
                 Box::new(diagram(self.project, self.library, child.component, levels - 1))
             });
@@ -170,6 +173,25 @@ impl Builder<'_> {
                 place: self.hints.places.get(&child.name).copied(),
             });
         }
+    }
+
+    /// Bodies and joints.
+    fn mechanism(&mut self) {
+        let (mut blocks, mut wires) = (std::mem::take(&mut self.blocks), Vec::new());
+        let project = self.project;
+        let name = self.component.name.clone();
+        super::mechanism::draw(project, &name, &mut blocks, &mut wires, |blocks, name| {
+            std::mem::swap(&mut self.blocks, blocks);
+            let position = self.component.nodes.iter().position(|node| node.name == name);
+            let end = position.and_then(|position| {
+                let node = NodeId::from_index(u32::try_from(position).ok()?);
+                Some(self.end((None, NodeRef { node, member: None }), false))
+            });
+            std::mem::swap(&mut self.blocks, blocks);
+            end
+        });
+        self.blocks = blocks;
+        self.wires.extend(wires);
     }
 
     /// The port for a node. Without a hint, the first is at the left and the

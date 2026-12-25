@@ -20,6 +20,7 @@ mod foreign;
 mod graph;
 mod limit;
 mod lower;
+mod mechanics;
 mod message;
 mod model;
 mod moment;
@@ -44,6 +45,9 @@ pub use foreign::{
 pub use graph::{
     BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, ModeId, NodeId, NodeRef, Op,
     ParameterId, Shape, TableId, UnaryOp, VariableId,
+};
+pub use mechanics::{
+    Assembly, Count, Description, Given, Item, ItemClass, Mechanics, Setting, Wants, Word,
 };
 pub use message::{Fill, Format, Level, Message, Notation, Part};
 pub use model::{

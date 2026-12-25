@@ -11,7 +11,7 @@ use super::{CompileOptions, Error, Outcome};
 use crate::fmi::import::{Imported, UnitOptions};
 use crate::language::model::Project as Files;
 use crate::language::syntax::Profile;
-use crate::multibody::{Import, Mechanism, Mechanisms, Robot};
+use crate::multibody::{Import, Mechanism, Mechanisms, Robot, Vocabulary};
 use crate::osdi::{Devices, Library};
 use crate::solver::Start;
 use crate::spice::{self, Dialect};
@@ -484,7 +484,9 @@ impl Project {
     }
 
     fn read(&self, libraries: &[PathBuf], modules: &[PathBuf], mechanisms: &[Mechanism]) -> Files {
-        let files = Files::new().supplier(Arc::new(Netlists(self.netlist_options())));
+        let files = Files::new()
+            .supplier(Arc::new(Netlists(self.netlist_options())))
+            .mechanics(Arc::new(Vocabulary));
         let files = self.paths.iter().chain(libraries).fold(files, Files::root);
         let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
         let files = self.units.iter().fold(files, |files, unit| {

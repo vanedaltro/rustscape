@@ -17,6 +17,31 @@ pub(super) const SECTIONS: [&str; 13] = [
     "variables",
 ];
 
+/// Sections that only a mechanism has.
+pub(super) const MECHANISM_PARTS: [&str; 6] =
+    ["bodies", "constraints", "contacts", "joints", "ports", "sensors"];
+
+/// All sections of a mechanism.
+pub(super) const MECHANISM_SECTIONS: [&str; 17] = [
+    "annotations",
+    "bodies",
+    "branches",
+    "constraints",
+    "contacts",
+    "equations",
+    "events",
+    "inputs",
+    "intermediates",
+    "joints",
+    "modecharts",
+    "nodes",
+    "outputs",
+    "parameters",
+    "ports",
+    "sensors",
+    "variables",
+];
+
 /// Sections of a domain.
 pub(super) const DOMAIN_SECTIONS: [&str; 5] =
     ["equations", "intermediates", "nodes", "parameters", "variables"];
@@ -31,7 +56,8 @@ pub(super) const CHART_SECTIONS: [&str; 3] = ["initial", "modes", "transitions"]
 pub(super) const MODE_SECTIONS: [&str; 2] = ["entry", "equations"];
 
 /// Definitions that start with a name, not a reserved word.
-pub(super) const DEFINITIONS: [&str; 4] = ["classdef", "component", "domain", "enumeration"];
+pub(super) const DEFINITIONS: [&str; 5] =
+    ["classdef", "component", "domain", "enumeration", "mechanism"];
 
 /// The candidate that a misspelt word most likely stands for.
 pub(super) fn closest(word: &str, candidates: &[&'static str]) -> Option<&'static str> {

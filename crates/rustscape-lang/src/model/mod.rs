@@ -68,6 +68,7 @@ mod index;
 mod inside;
 mod inspect;
 mod lowering;
+mod mechanism;
 mod members;
 mod nodes;
 mod objects;

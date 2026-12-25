@@ -1,0 +1,611 @@
+//! Mechanisms that other languages describe.
+
+use std::collections::{BTreeMap, HashMap};
+
+use rustscape_ir::{
+    Assembly, ComponentBuilder, Description, Diagnostic, DomainId, Expr, Given, Item, ItemClass,
+    Library, Mechanics, NodeRef, Word,
+};
+use rustscape_units::Unit;
+
+use crate::assembled::Assembled;
+use crate::cable::Cable;
+use crate::contact::{Contact, Shape};
+use crate::curve::Curve;
+use crate::equations::{Domains, Nodes};
+use crate::joint::{Joint, Law, Limits};
+use crate::mass::MassProperties;
+use crate::math::{Frame, Vector};
+use crate::mechanism::{BodyId, JointId, Mechanism, Solid, invalid};
+use crate::words::WORDS;
+
+/// The words for mechanisms, which languages use to describe them.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Vocabulary;
+
+impl Mechanics for Vocabulary {
+    fn words(&self) -> &[Word] {
+        &WORDS
+    }
+
+    fn assemble(&self, description: &Description) -> Result<Box<dyn Assembly>, Vec<Diagnostic>> {
+        Ok(Box::new(Mechanism::described(description)?.assemble()?))
+    }
+}
+
+impl Assembly for Assembled {
+    fn results(&self) -> Vec<(String, Unit)> {
+        let mut library = Library::new();
+        let domains = Domains::define(&mut library);
+        // The values of motions refer to another component.
+        let mut own = self.clone();
+        for drive in &mut own.mechanism.drives {
+            let motions = own.mechanism.joints[drive.joint].joint.kind.motions();
+            let shifts = motions.get(drive.motion).is_some_and(|motion| motion.shifts());
+            drive.value = Expr::quantity(0.0, if shifts { "m" } else { "rad" });
+        }
+        let component = domains.and_then(|domains| own.component(&library, &domains));
+        let variables = component.map_or_else(|_| Vec::new(), |own| own.variables);
+        let shown = variables.into_iter().filter(|own| !own.name.contains('#'));
+        shown.map(|own| (own.name, own.unit)).collect()
+    }
+
+    fn warnings(&self) -> Vec<Diagnostic> {
+        self.warnings().to_vec()
+    }
+
+    fn write<'l>(
+        &self,
+        component: &mut ComponentBuilder<'l>,
+        library: &'l Library,
+        nodes: &BTreeMap<String, (NodeRef, DomainId)>,
+        known: &HashMap<String, Expr>,
+    ) -> Result<(), Diagnostic> {
+        let mut list = Vec::new();
+        for port in &self.mechanism().ports {
+            let node = nodes.get(&port.name).copied().ok_or_else(|| {
+                let text = format!("the port `{}` has no node", port.name);
+                Diagnostic::error("unknown-name", text).at(&port.origin, "given here")
+            })?;
+            list.push(node);
+        }
+        self.write(component, library, Nodes::Known(&list), known).map(drop)
+    }
+}
+
+/// The settings of an item.
+#[derive(Clone, Copy)]
+struct Settings<'a>(&'a Item);
+
+impl<'a> Settings<'a> {
+    fn get(self, name: &str) -> Option<&'a Given> {
+        self.0.settings.get(name).map(|(value, _)| value)
+    }
+
+    fn list(self, name: &str) -> Option<&'a [f64]> {
+        match self.get(name)? {
+            Given::Numbers(values, _) => Some(values),
+            _ => None,
+        }
+    }
+
+    fn number(self, name: &str) -> Option<f64> {
+        self.list(name)?.first().copied()
+    }
+
+    /// A number that is needed. One that is not finite is reported later.
+    fn needed(self, name: &str) -> f64 {
+        self.number(name).unwrap_or(f64::NAN)
+    }
+
+    fn vector(self, name: &str) -> Option<Vector> {
+        self.list(name)?.try_into().ok()
+    }
+
+    fn vector_or(self, name: &str, other: f64) -> Vector {
+        self.vector(name).unwrap_or([other; 3])
+    }
+
+    fn truth(self, name: &str) -> bool {
+        matches!(self.get(name), Some(Given::Truth(true)))
+    }
+
+    fn names(self, name: &str) -> &'a [String] {
+        match self.get(name) {
+            Some(Given::Names(names)) => names,
+            _ => &[],
+        }
+    }
+
+    fn points(self, name: &str) -> Vec<Vector> {
+        self.list(name).unwrap_or_default().as_chunks().0.to_vec()
+    }
+
+    fn frame(self, at: &str, turn: &str) -> Frame {
+        Frame::from_angles(self.vector_or(at, 0.0), self.vector_or(turn, 0.0))
+    }
+
+    fn curve(self) -> Curve {
+        let points = self.points("points");
+        if self.truth("closed") { Curve::around(&points) } else { Curve::through(&points) }
+    }
+
+    /// The shape that it is, if it is one.
+    fn solid(self) -> Option<Solid> {
+        let radius = self.needed("radius");
+        let height = self.needed("height");
+        let shape = match self.0.kind.as_str() {
+            "plane" => Shape::Plane,
+            "sphere" => Shape::Sphere { radius },
+            "block" => Shape::Block { size: self.vector_or("size", f64::NAN) },
+            "cylinder" => Shape::Cylinder { radius, height },
+            "tube" => Shape::Cylinder { radius: self.needed("outer"), height },
+            "capsule" => Shape::Capsule { radius, height },
+            "hull" => Shape::Hull { corners: self.points("points") },
+            _ => return None,
+        };
+        Some(shape.at(self.frame("at", "turn")))
+    }
+
+    fn mass(self) -> MassProperties {
+        let mass = self.number("mass").unwrap_or(0.0);
+        let (radius, height) = (self.needed("radius"), self.needed("height"));
+        let own = match self.0.kind.as_str() {
+            "point" => MassProperties::point(mass, [0.0; 3]),
+            "sphere" => MassProperties::sphere(mass, radius),
+            "block" => MassProperties::block(mass, self.vector_or("size", f64::NAN)),
+            "cylinder" => MassProperties::cylinder(mass, radius, height),
+            "capsule" => MassProperties::capsule(mass, radius, height),
+            "tube" => {
+                MassProperties::tube(mass, self.needed("inner"), self.needed("outer"), height)
+            }
+            "general" => {
+                let mut own = MassProperties::principal(mass, self.vector_or("inertia", f64::NAN));
+                let products = self.vector_or("products", 0.0);
+                for (value, (i, k)) in products.into_iter().zip([(0, 1), (1, 2), (2, 0)]) {
+                    (own.inertia[i][k], own.inertia[k][i]) = (value, value);
+                }
+                own.centre = self.vector_or("center", 0.0);
+                own
+            }
+            _ => MassProperties::NONE,
+        };
+        own.placed(&self.frame("at", "turn"))
+    }
+
+    /// A joint without what is said about its motions, for those kinds that can
+    /// also close loops.
+    fn joint(self) -> Joint {
+        let axis = self.vector_or("axis", f64::NAN);
+        let joint = match self.0.kind.as_str() {
+            "revolute" => Joint::revolute(axis),
+            "prismatic" => Joint::prismatic(axis),
+            "cylindrical" | "screw" => Joint::cylindrical(axis),
+            "universal" => Joint::universal(axis, self.vector_or("second", f64::NAN)),
+            "planar" => Joint::planar(self.vector_or("normal", f64::NAN)),
+            "spherical" => Joint::spherical(),
+            "free" => Joint::free(),
+            "curve" => Joint::curve(self.curve()),
+            _ => Joint::fixed(),
+        };
+        joint
+            .on_parent(self.frame("on_parent", "turn_parent"))
+            .on_child(self.frame("on_child", "turn_child"))
+    }
+
+    /// What acts in the motion with a number.
+    fn law(self, number: &str) -> Law {
+        let get = |name: &str| self.number(&format!("{name}{number}"));
+        let ends = (get("lower"), get("upper"));
+        let limits = (ends != (None, None)).then(|| {
+            let usual =
+                Limits::new(ends.0.unwrap_or(f64::NEG_INFINITY), ends.1.unwrap_or(f64::INFINITY));
+            Limits {
+                stiffness: get("stop_stiffness").unwrap_or(usual.stiffness),
+                braking: get("stop_braking").unwrap_or(usual.braking),
+                ..usual
+            }
+        });
+        Law {
+            stiffness: get("stiffness").unwrap_or(0.0),
+            rest: get("rest").unwrap_or(0.0),
+            damping: get("damping").unwrap_or(0.0),
+            friction: get("friction").unwrap_or(0.0),
+            limits,
+        }
+    }
+
+    /// The numbers of the motions of a joint, as they are part of names.
+    fn numbers(self) -> &'static [&'static str] {
+        match self.0.kind.as_str() {
+            "revolute" | "prismatic" | "curve" => &[""],
+            "cylindrical" | "screw" | "universal" => &["1", "2"],
+            "planar" => &["1", "2", "3"],
+            _ => &[],
+        }
+    }
+
+    /// Adds springs, limits and the start.
+    fn moved(self, mut joint: Joint) -> Joint {
+        let numbers = self.numbers();
+        for (motion, number) in numbers.iter().enumerate() {
+            joint = joint.with(motion, self.law(number));
+        }
+        let mut lists: [Option<Vec<f64>>; 2] = [None, None];
+        for (list, name) in lists.iter_mut().zip(["start", "speed"]) {
+            let own = numbers.iter().map(|number| self.number(&format!("{name}{number}")));
+            let own: Vec<Option<f64>> = own.collect();
+            if own.iter().any(Option::is_some) {
+                *list = Some(own.into_iter().map(Option::unwrap_or_default).collect());
+            }
+        }
+        let turned = |name: &str| {
+            let quaternion = |angles| Frame::from_angles([0.0; 3], angles).quaternion();
+            self.vector(name).map(|angles| quaternion(angles).to_vec())
+        };
+        match self.0.kind.as_str() {
+            "spherical" => {
+                joint = joint.with(0, self.law(""));
+                lists = [turned("start"), self.vector("speed").map(Vec::from)];
+            }
+            "free" => {
+                let pairs = [
+                    (self.vector("start"), turned("start_turn"), vec![1.0, 0.0, 0.0, 0.0]),
+                    (self.vector("speed"), self.vector("spin").map(Vec::from), vec![0.0; 3]),
+                ];
+                for (list, (shift, turn, none)) in lists.iter_mut().zip(pairs) {
+                    if shift.is_some() || turn.is_some() {
+                        let mut own = shift.unwrap_or_default().to_vec();
+                        own.extend(turn.unwrap_or(none));
+                        *list = Some(own);
+                    }
+                }
+            }
+            _ => {}
+        }
+        let [start, speed] = lists;
+        if let Some(start) = start {
+            joint = if self.truth("exact") {
+                joint.starting_exactly_at(&start)
+            } else {
+                joint.starting_at(&start)
+            };
+        }
+        match speed {
+            Some(speed) => joint.moving_at(&speed),
+            None => joint,
+        }
+    }
+}
+
+/// Builds a mechanism from its description.
+struct Reader {
+    own: Mechanism,
+    /// Shapes of the bodies.
+    solids: BTreeMap<usize, Solid>,
+    found: Vec<Diagnostic>,
+}
+
+impl Mechanism {
+    /// The mechanism that another language describes.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the numbers of an item do not fit together. Other mistakes are
+    /// found by [`assemble`](Self::assemble).
+    pub fn described(description: &Description) -> Result<Self, Vec<Diagnostic>> {
+        let mut own = Self::new(&description.name);
+        own.origin = description.origin.clone();
+        own.bodies[0].origin = description.origin.clone();
+        let mut reader = Reader { own, solids: BTreeMap::new(), found: Vec::new() };
+        // Names can be used before the items that have them.
+        let order = [
+            ItemClass::Body,
+            ItemClass::Joint,
+            ItemClass::Constraint,
+            ItemClass::Contact,
+            ItemClass::Port,
+            ItemClass::Sensor,
+        ];
+        for class in order {
+            for item in description.items.iter().filter(|item| item.class == class) {
+                reader.own.place = Some(item.origin.clone());
+                reader.item(item);
+            }
+        }
+        reader.own.place = None;
+        if reader.found.is_empty() { Ok(reader.own) } else { Err(reader.found) }
+    }
+}
+
+impl Reader {
+    fn item(&mut self, item: &Item) {
+        match item.class {
+            ItemClass::Body => self.body(item),
+            ItemClass::Joint => self.joint(item),
+            ItemClass::Constraint => self.constraint(item),
+            ItemClass::Contact => self.contact(item),
+            ItemClass::Port => self.port(item),
+            ItemClass::Sensor => self.sensor(item),
+            ItemClass::Shape => {}
+        }
+    }
+
+    /// A body by its name. The language has checked that there is one.
+    fn body_named(&self, name: &str) -> BodyId {
+        self.own.find_body(name).unwrap_or(BodyId(usize::MAX))
+    }
+
+    fn body_of(&self, item: &Item, setting: &str) -> BodyId {
+        let name = Settings(item).names(setting).first().map_or("", String::as_str);
+        self.body_named(name)
+    }
+
+    fn joint_named(&self, name: &str) -> JointId {
+        self.own.find_joint(name).unwrap_or(JointId(usize::MAX))
+    }
+
+    fn joint_of(&self, item: &Item, setting: &str) -> JointId {
+        let name = Settings(item).names(setting).first().map_or("", String::as_str);
+        self.joint_named(name)
+    }
+
+    fn wrong(&mut self, item: &Item, setting: &str, text: &str) {
+        let origin = item.settings.get(setting).map_or(&item.origin, |(_, origin)| origin);
+        self.found.push(invalid(text, origin));
+    }
+
+    fn body(&mut self, item: &Item) {
+        let own = Settings(item);
+        if (item.kind == "world") != (item.name == "ground") {
+            let text = "only `ground` is a `world`, and it is nothing else";
+            self.found.push(invalid(text, &item.origin));
+            return;
+        }
+        if item.kind == "world" {
+            if let Some(gravity) = own.vector("gravity") {
+                self.own.set_gravity(gravity);
+            }
+            return;
+        }
+        let body = self.own.body(&item.name, own.mass());
+        let Some(solid) = own.solid() else { return };
+        let color = own.list("color").unwrap_or(&[0.6, 0.65, 0.7]);
+        let color = match *color {
+            [red, green, blue] => [red, green, blue, 1.0],
+            [red, green, blue, opacity] => [red, green, blue, opacity],
+            _ => {
+                self.wrong(item, "color", "a colour has three or four numbers");
+                return;
+            }
+        };
+        self.own.show(body, solid.clone(), color);
+        self.solids.insert(body.0, solid);
+    }
+
+    fn joint(&mut self, item: &Item) {
+        let own = Settings(item);
+        let (parent, child) = (self.body_of(item, "parent"), self.body_of(item, "child"));
+        let joint = own.moved(own.joint());
+        let id = if item.kind == "screw" {
+            self.own.screw(&item.name, parent, child, joint, own.needed("lead"))
+        } else {
+            self.own.joint(&item.name, parent, child, joint)
+        };
+        for (motion, number) in own.numbers().iter().enumerate() {
+            let name = format!("follow{number}");
+            if let Some((Given::Motion(value, now), origin)) = item.settings.get(&name) {
+                self.own.place = Some(origin.clone());
+                let start = crate::drive::start(now);
+                self.own.drive_from(id, motion, value.clone(), start);
+            }
+        }
+    }
+
+    fn constraint(&mut self, item: &Item) {
+        let own = Settings(item);
+        let name = &item.name;
+        let point = |setting: &str| own.vector_or(setting, 0.0);
+        let offset = own.number("offset").unwrap_or(0.0);
+        match item.kind.as_str() {
+            "rod" => {
+                let first = (self.body_of(item, "first"), point("on_first"));
+                let second = (self.body_of(item, "second"), point("on_second"));
+                self.own.rod(name, first, second, own.needed("length"));
+            }
+            "gear" => {
+                let (joint, by) = (self.joint_of(item, "joint"), self.joint_of(item, "by"));
+                self.check_gear(item, [joint, by]);
+                self.own.gear(name, joint, by, own.needed("ratio"), offset);
+            }
+            "rack" => {
+                let slide = self.joint_of(item, "slide");
+                let pinion = self.joint_of(item, "pinion");
+                self.check_moves(item, "slide", slide, true);
+                self.check_moves(item, "pinion", pinion, false);
+                self.own.rack(name, slide, pinion, own.needed("radius"), offset);
+            }
+            "belt" => {
+                let [own_side, other] = ["driven", "driver"].map(|which| {
+                    let joint = self.joint_of(item, which);
+                    self.check_moves(item, which, joint, false);
+                    (joint, own.needed(&format!("{which}_radius")))
+                });
+                self.own.belt(name, own_side, other, own.truth("crossed"));
+            }
+            "cable" => self.cable(item),
+            "on_curve" => {
+                let (track, body) = (self.body_of(item, "track"), self.body_of(item, "body"));
+                let start = own.number("start").unwrap_or(0.0);
+                self.own.follow(name, track, (body, point("at")), own.curve(), start);
+            }
+            _ => {
+                let ends = (self.body_of(item, "parent"), self.body_of(item, "child"));
+                self.own.close(name, ends.0, ends.1, own.joint());
+            }
+        }
+    }
+
+    /// Whether the only motion of a joint is a shift.
+    fn shifts(&self, joint: JointId) -> Option<bool> {
+        match self.own.joint_of(joint)?.kind.motions()[..] {
+            [motion] if motion.sizes().1 == 1 => Some(motion.shifts()),
+            _ => None,
+        }
+    }
+
+    fn check_moves(&mut self, item: &Item, setting: &str, joint: JointId, shift: bool) {
+        if self.shifts(joint).is_some_and(|own| own != shift) {
+            let motion = if shift { "slides" } else { "turns" };
+            let text = format!("`{}` needs a joint here that {motion}", item.name);
+            self.wrong(item, setting, &text);
+        }
+    }
+
+    fn check_gear(&mut self, item: &Item, [joint, by]: [JointId; 2]) {
+        let (own, other) = (self.shifts(joint), self.shifts(by));
+        if own.is_some() && other.is_some() && own != other {
+            let text = format!("`{}` ties a turn to a shift; use `rack`", item.name);
+            self.wrong(item, "by", &text);
+        }
+        if let (Some(Given::Numbers(_, unit)), Some(shifts)) = (Settings(item).get("offset"), own)
+            && unit.dimension().is_none() == shifts
+        {
+            let unit = if shifts { "m" } else { "rad" };
+            self.wrong(item, "offset", &format!("the offset needs the unit `{unit}`"));
+        }
+    }
+
+    fn cable(&mut self, item: &Item) {
+        let own = Settings(item);
+        let bodies = own.names("bodies");
+        let points = own.points("points");
+        let radii = own.list("radii").map_or_else(|| vec![0.0; bodies.len()], <[f64]>::to_vec);
+        if points.len() != bodies.len() || radii.len() != bodies.len() {
+            let text = format!(
+                "the cable `{}` has {} bodies, {} points and {} radii",
+                item.name,
+                bodies.len(),
+                points.len(),
+                radii.len()
+            );
+            self.found.push(invalid(&text, &item.origin).help("give one of each"));
+            return;
+        }
+        let ids: Vec<BodyId> = bodies.iter().map(|name| self.body_named(name)).collect();
+        let mut supports = ids.into_iter().zip(points).zip(radii);
+        let Some(((body, point), radius)) = supports.next() else {
+            self.wrong(item, "bodies", "a cable needs two ends");
+            return;
+        };
+        let mut cable = Cable::from(body, point);
+        if radius != 0.0 {
+            self.wrong(item, "radii", "a cable begins at a point, with the radius zero");
+        }
+        for ((body, point), radius) in supports {
+            cable = cable.over(body, point, radius);
+        }
+        if let Some(normal) = own.vector("normal") {
+            cable = cable.in_plane(normal);
+        }
+        if let Some(length) = own.number("length") {
+            cable = cable.of_length(length);
+        }
+        let (drums, radii) = (own.names("wound_on"), own.list("drum_radii").unwrap_or_default());
+        if drums.len() != radii.len() {
+            let text = format!(
+                "the cable `{}` has {} drums with {} radii",
+                item.name,
+                drums.len(),
+                radii.len()
+            );
+            self.found.push(invalid(&text, &item.origin).help("give `drum_radii` for `wound_on`"));
+        }
+        for (joint, radius) in drums.iter().zip(radii) {
+            cable = cable.wound_on(self.joint_named(joint), *radius);
+        }
+        self.own.cable(&item.name, cable);
+    }
+
+    fn contact(&mut self, item: &Item) {
+        let own = Settings(item);
+        let mut sides = Vec::new();
+        for which in ["first", "second"] {
+            let body = self.body_of(item, which);
+            let given = match own.get(&format!("{which}_shape")) {
+                Some(Given::Shape(shape)) => Settings(shape).solid(),
+                _ if body == BodyId::GROUND => Some(Shape::Plane.into()),
+                _ => self.solids.get(&body.0).cloned(),
+            };
+            let Some(solid) = given else {
+                let text = format!("the {which} body of `{}` has no shape", item.name);
+                let error = invalid(&text, &item.origin);
+                self.found.push(error.help(format!("give `{which}_shape`")));
+                continue;
+            };
+            sides.push((body, solid));
+        }
+        let Ok([first, second]) = <[_; 2]>::try_from(sides) else { return };
+        let usual = Contact::default();
+        let friction = own.number("friction").unwrap_or(usual.friction);
+        let contact = Contact {
+            stiffness: own.number("stiffness").unwrap_or(usual.stiffness),
+            braking: own.number("braking").unwrap_or(usual.braking),
+            friction,
+            static_friction: own.number("static_friction").unwrap_or(friction),
+            creep: own.number("creep").unwrap_or(usual.creep),
+        };
+        self.own.contact(&item.name, first, second, contact);
+    }
+
+    fn port(&mut self, item: &Item) {
+        let own = Settings(item);
+        let name = &item.name;
+        let point = |setting: &str| own.vector_or(setting, 0.0);
+        match item.kind.as_str() {
+            "joint" => {
+                let joint = self.joint_of(item, "joint");
+                let motion = own.number("motion").unwrap_or(1.0);
+                let several = self.own.joint_of(joint).map_or(0, |own| own.kind.motions().len());
+                let Some(motion) =
+                    (0..several).find(|k| crate::float(*k + 1).total_cmp(&motion).is_eq())
+                else {
+                    let text = format!("the joint has {several} motions, counted from 1");
+                    self.wrong(item, "motion", &text);
+                    return;
+                };
+                self.own.port_on(name, joint, motion);
+            }
+            "spin" => {
+                let body = self.body_of(item, "body");
+                self.own.spin_port(name, body, own.vector_or("axis", f64::NAN));
+            }
+            "push" => {
+                let body = self.body_of(item, "body");
+                let direction = own.vector_or("direction", f64::NAN);
+                self.own.push_port(name, (body, point("at")), direction);
+            }
+            _ => {
+                let first = (self.body_of(item, "first"), point("on_first"));
+                let second = (self.body_of(item, "second"), point("on_second"));
+                self.own.line_port(name, first, second);
+            }
+        }
+    }
+
+    fn sensor(&mut self, item: &Item) {
+        let own = Settings(item);
+        if item.kind == "force" {
+            let joint = self.joint_of(item, "joint");
+            self.own.sense_force(&item.name, joint);
+            return;
+        }
+        let body = self.body_of(item, "body");
+        let point = own.vector_or("at", 0.0);
+        if own.truth("acceleration") {
+            self.own.sense(&item.name, body, point);
+        } else {
+            self.own.observe(&item.name, body, point);
+        }
+    }
+}

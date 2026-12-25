@@ -21,6 +21,7 @@ use super::connect::{SignalName, Wires};
 use super::events::Writers;
 use super::functions::Item;
 use super::index::{SourceFile, Target};
+use super::mechanism::Mechanism;
 use super::parts::PartArray;
 use super::plan::Plan;
 use super::propagation::Block;
@@ -152,6 +153,8 @@ pub(super) struct Elaborator<'s, 'p> {
     pub blocks: Option<Rc<Vec<Block<'p>>>>,
     /// Positions of blocks whose outputs are being looked at.
     pub visited: Vec<usize>,
+    /// The bodies, joints and so on, if it is a mechanism.
+    pub mechanism: Option<Mechanism<'p>>,
     rounds: usize,
 }
 
@@ -288,6 +291,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             loops: HashMap::new(),
             blocks: None,
             visited: Vec::new(),
+            mechanism: None,
             rounds: 0,
         }
     }
@@ -456,6 +460,9 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             self.layer = layer;
             let (_, definition) = self.session.definition(self.layers[layer])?;
             let Definition::Component(component) = definition else { return Err(Reported) };
+            if component.mechanism && self.mechanism.is_none() {
+                self.mechanism = Some(Mechanism::default());
+            }
             let read = self.read_attributes(&component.attributes, Place::Component);
             self.plan.blocks |= read.blocks;
             if let Some(base) = &component.base {
@@ -492,6 +499,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             self.note(result);
         }
         self.check_reached();
+        self.assemble_all();
         self.state_energies();
         self.relations();
         self.finish(file)
@@ -562,6 +570,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         let (layer, scope) = (self.layer, self.scope.clone());
         match section {
             Section::Members(section) => self.members(section),
+            Section::Mechanism(section) => self.mechanism_section(section),
             Section::Branches(block) => {
                 self.read_attributes(&block.attributes, Place::Other);
                 let placed = |item| Placed { item, layer, scope: scope.clone() };
@@ -865,7 +874,8 @@ impl<'s, 'p> Elaborator<'s, 'p> {
         let settled = &self.settled;
         let fixed = |member: usize| settled.contains(&member);
         let plan = std::mem::take(&mut self.plan);
-        let built = plan.build(&self.session.library, name, origin, fixed);
+        let mechanism = self.mechanism.as_ref().and_then(Mechanism::assembly);
+        let built = plan.build(&self.session.library, name, origin, fixed, mechanism);
         let mut built = built.map_err(|errors| {
             for error in errors {
                 self.session.report(error);

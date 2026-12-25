@@ -31,7 +31,7 @@ impl<'s> Parser<'s> {
     /// Checks that `if` or `for` may group sections here.
     fn check_control(&mut self, word: &str) {
         let place = match self.container {
-            Container::File | Container::Component => return,
+            Container::File | Container::Component | Container::Mechanism => return,
             Container::Loop if word == "for" => return,
             Container::Loop => "a `for` section",
             Container::Domain => "a domain",
@@ -51,6 +51,7 @@ impl<'s> Parser<'s> {
         let word = self.nth_text(0);
         let allowed: &[&str] = match self.container {
             Container::File | Container::Component => &words::SECTIONS,
+            Container::Mechanism => &words::MECHANISM_SECTIONS,
             Container::Domain => &words::DOMAIN_SECTIONS,
             Container::Loop => &words::LOOP_SECTIONS,
             Container::ModeChart => &words::CHART_SECTIONS,
@@ -63,6 +64,7 @@ impl<'s> Parser<'s> {
         }
         let known = words::SECTIONS.contains(&word)
             || words::CHART_SECTIONS.contains(&word)
+            || words::MECHANISM_PARTS.contains(&word)
             || word == "entry";
         if known && self.block_header_follows() {
             self.misplaced_section(word, allowed);
@@ -95,6 +97,7 @@ impl<'s> Parser<'s> {
     fn misplaced_section(&mut self, word: &str, allowed: &[&str]) {
         let place = match self.container {
             Container::File | Container::Component => "directly in a component",
+            Container::Mechanism => "in a mechanism",
             Container::Domain => "in a domain",
             Container::Loop => "in a `for` section",
             Container::ModeChart => "directly in a mode chart",
@@ -102,7 +105,13 @@ impl<'s> Parser<'s> {
             Container::Function | Container::Class => "in a function",
         };
         let message = format!("`{word}` is not allowed {place}");
-        self.error(ErrorCode::Misplaced, message, &format!("use {}", list(allowed)));
+        let help =
+            if self.container == Container::Component && words::MECHANISM_PARTS.contains(&word) {
+                "start the definition with `mechanism` instead of `component`".to_owned()
+            } else {
+                format!("use {}", list(allowed))
+            };
+        self.error(ErrorCode::Misplaced, message, &help);
     }
 
     /// Parses the section that a word names. The word itself may be misspelt.

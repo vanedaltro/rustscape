@@ -83,6 +83,7 @@ impl<'p> Elaborator<'_, 'p> {
         }
         let span = match section {
             Section::Members(block) => block.span,
+            Section::Mechanism(block) => block.span,
             Section::Branches(block) => block.span,
             Section::Connections(block) => block.span,
             Section::Events(block) => block.span,

@@ -1,0 +1,448 @@
+//! Mechanisms that are written in files.
+
+use rustscape::Diagnostic;
+use rustscape::multibody::{BodyId, Frame, Joint, MassProperties, Mechanism};
+use rustscape::session::{CompileOptions, Error, Options, Project, Simulation};
+
+const G: f64 = 9.80665;
+
+fn near(actual: f64, expected: f64, tolerance: f64) {
+    assert!((actual - expected).abs() <= tolerance, "{actual} is not {expected}");
+}
+
+fn run(project: &Project, name: &str, time: f64) -> Result<Simulation, Error> {
+    let model = project.model(Some(name), &[])?.compile(&CompileOptions::default())?;
+    let options = Options { rtol: 1e-9, atol: 1e-11, ..Options::until(time) };
+    let mut run = model.simulate(&options)?;
+    run.run()?;
+    Ok(run)
+}
+
+fn done(text: &str, name: &str, time: f64) -> Simulation {
+    let project = Project::from_text(&format!("{name}.scape"), text);
+    run(&project, name, time).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// What is wrong with a mechanism.
+fn mistakes(text: &str) -> String {
+    let project = Project::from_text("wrong.scape", text);
+    let found = project.check();
+    let shown = |own: &Diagnostic| format!("[{}] {own}", own.code.as_deref().unwrap_or_default());
+    found.iter().map(shown).collect::<Vec<_>>().join("\n")
+}
+
+const ARM: &str = "
+mechanism arm
+    % An arm with two links.
+    parameters
+        d = {0.1, 'N*m*s/rad'};  % Damping of the elbow
+        l1 = {0.5, 'm'};         % Length of the upper link
+        first = {-1, 'rad'};     % Angle of the shoulder at the start
+    end
+    nodes
+        motor = foundation.mechanical.rotational.rotational;
+    end
+    bodies
+        upper = general({3, 'kg'}, {[0.07 0.07 0.07], 'kg*m^2'}, center = l1/2 * [1 0 0]);
+        lower = general({2, 'kg'}, {[0.03 0.03 0.03], 'kg*m^2'}, center = {[0.2 0 0], 'm'});
+    end
+    joints
+        shoulder = revolute(ground, upper, [0 -1 0], start = first);
+        elbow = revolute(upper, lower, [0 -1 0], on_parent = l1 * [1 0 0], damping = d);
+    end
+    ports
+        motor = joint(shoulder);
+    end
+end";
+
+const BENCH: &str = "
+component bench
+    components
+        robot = arm;
+        battery = foundation.electrical.sources.dc_voltage(v0 = {24, 'V'});
+        winding = foundation.electrical.elements.resistor(R = {0.5, 'Ohm'});
+        machine = foundation.electrical.elements.rotational_converter(K = {0.8, 'V*s/rad'});
+        ground = foundation.electrical.elements.reference;
+        frame = foundation.mechanical.rotational.reference;
+    end
+    connections
+        connect(battery.p, winding.p);
+        connect(winding.n, machine.p);
+        connect(machine.n, battery.n, ground.V);
+        connect(machine.R, robot.motor);
+        connect(machine.C, frame.W);
+    end
+end";
+
+/// The same arm in Rust.
+fn arm() -> Mechanism {
+    let mut m = Mechanism::new("arm");
+    let link = |mass: f64, inertia: f64, middle: f64| {
+        MassProperties::principal(mass, [inertia; 3]).placed(&Frame::at([middle, 0.0, 0.0]))
+    };
+    let upper = m.body("upper", link(3.0, 0.07, 0.25));
+    let lower = m.body("lower", link(2.0, 0.03, 0.2));
+    let hinge = Joint::revolute([0.0, -1.0, 0.0]);
+    let shoulder = m.joint("shoulder", BodyId::GROUND, upper, hinge.clone().starting_at(&[-1.0]));
+    m.joint("elbow", upper, lower, hinge.on_parent(Frame::at([0.5, 0.0, 0.0])).damped(0.1));
+    m.port_on("motor", shoulder, 0);
+    m
+}
+
+#[test]
+fn an_arm_in_text_moves_like_the_one_in_rust() {
+    let mut written = Project::from_text("bench.scape", BENCH);
+    written.add_text("arm.scape", ARM);
+    let mut built = Project::from_text("bench.scape", BENCH);
+    built.add_mechanism(arm());
+    assert!(written.check().is_empty(), "{:?}", written.check());
+    let [written, built] =
+        [written, built].map(|own| run(&own, "bench", 1.0).unwrap_or_else(|e| panic!("{e}")));
+    for name in ["shoulder.q", "elbow.q", "shoulder.w", "elbow.w", "motor.t"] {
+        let name = format!("robot.{name}");
+        let [own, other] = [&written, &built].map(|run| run.value(&name, None).unwrap());
+        near(own, other, 1e-9 * other.abs());
+    }
+    assert!(written.value("robot.shoulder.w", None).unwrap().abs() > 0.1);
+}
+
+/// The efforts of inverse dynamics, for the arm above with angles from the
+/// horizontal.
+fn efforts([a, b]: [f64; 2], [va, vb]: [f64; 2], [xa, xb]: [f64; 2]) -> [f64; 2] {
+    let ([m1, m2], [i1, i2], [l1, c1, c2]) = ([3.0, 2.0], [0.07, 0.03], [0.5, 0.25, 0.2]);
+    let own = i2 + m2 * c2 * c2;
+    let first = i1 + m1 * c1 * c1 + m2 * l1 * l1;
+    let mixed = m2 * l1 * c2;
+    let weight = m2 * G * c2 * (a + b).cos();
+    [
+        (first + own + 2.0 * mixed * b.cos()) * xa + (own + mixed * b.cos()) * xb
+            - mixed * b.sin() * (2.0 * va * vb + vb * vb)
+            + (m1 * c1 + m2 * l1) * G * a.cos()
+            + weight,
+        (own + mixed * b.cos()) * xa + own * xb + mixed * b.sin() * va * va + weight,
+    ]
+}
+
+/// Motions that parameters and time give, and equations that read results.
+#[test]
+fn a_given_motion_has_its_efforts() {
+    let text = ARM
+        .replace("start = first", "follow = swing * sin(rate * time)")
+        .replace("damping = d", "follow = {0.3, 'rad'}")
+        .replace("nodes\n        motor = foundation.mechanical.rotational.rotational;\n    end", "")
+        .replace("ports\n        motor = joint(shoulder);\n    end", "")
+        .replace("first = {-1, 'rad'};", "swing = {40, 'deg'}; rate = {3, 'rad/s'};")
+        .replace(
+            "    joints",
+            "    outputs
+        work = {0, 'J'};
+        torque = {0, 'N*cm'};
+    end
+    equations
+        der(work) == shoulder.effort * shoulder.w;
+        torque == shoulder.effort + elbow.effort;
+    end
+    sensors
+        tip = point(lower, {[400 0 0], 'mm'}, acceleration = true);
+        foot = force(shoulder);
+    end
+    joints",
+        );
+    let check = |run: &Simulation, swing: f64| {
+        let (t, rate) = (0.8_f64, 3.0);
+        let q = swing * (rate * t).sin();
+        let (v, x) = (swing * rate * (rate * t).cos(), -rate * rate * q);
+        let expected = efforts([q, 0.3], [v, 0.0], [x, 0.0]);
+        let value = |name: &str| run.value(name, None).unwrap();
+        near(value("shoulder.effort"), expected[0], 1e-6);
+        near(value("elbow.effort"), expected[1], 1e-6);
+        near(value("torque"), expected[0] + expected[1], 1e-6);
+        let place =
+            |q: f64| [0.5 * q.cos() + 0.4 * (q + 0.3).cos(), 0.5 * q.sin() + 0.4 * (q + 0.3).sin()];
+        near(value("tip.x"), place(q)[0], 1e-9);
+        near(value("tip.z"), place(q)[1], 1e-9);
+        near(value("tip.az"), x * place(q)[0] - v * v * place(q)[1], 1e-6);
+        // Work of a stiff body: what turns it and what lifts it.
+        let rise = |q: f64| G * (0.75 * q.sin() + 2.0 * (0.5 * q.sin() + 0.2 * (q + 0.3).sin()));
+        let inertia = efforts([1.0, 0.3], [0.0; 2], [1.0, 0.0])[0]
+            - efforts([1.0, 0.3], [0.0; 2], [0.0; 2])[0];
+        let start = 0.5 * inertia * (swing * rate).powi(2) + rise(0.0);
+        near(value("work"), 0.5 * inertia * v * v + rise(q) - start, 1e-6);
+    };
+    check(&done(&text, "arm", 0.8), 40.0_f64.to_radians());
+    // The size of the motion stays adjustable in the compiled model.
+    let project = Project::from_text("arm.scape", &text);
+    let model = project.model(Some("arm"), &[]).unwrap();
+    let model = model.compile(&CompileOptions::adjustable(&["swing"])).unwrap();
+    let options = Options { rtol: 1e-9, atol: 1e-11, ..Options::until(0.8) };
+    let mut run = model.simulate(&options).unwrap();
+    run.set("swing", 0.2, Some("rad")).unwrap();
+    run.run().unwrap();
+    check(&run, 0.2);
+}
+
+/// The same machines as in the tests of `rustscape_multibody`, in text.
+#[test]
+fn machines_in_text_follow_their_formulas() {
+    // A nut on a screw without friction: the work at both is the same.
+    let run = done(
+        "mechanism lift
+            nodes
+                motor = foundation.mechanical.rotational.rotational;
+            end
+            variables
+                torque = {0, 'N*m'};
+                work = {0, 'J'};
+            end
+            branches
+                torque : * -> motor.t;
+            end
+            equations
+                torque == {0.25, 'N*m'};
+                der(work) == torque * motor.w;
+            end
+            bodies
+                nut = general({3, 'kg'}, {[0.01 0.01 0.02], 'kg*m^2'});
+            end
+            joints
+                screw = screw(ground, nut, [0 0 1], lead = {10, 'mm'});
+            end
+            ports
+                motor = joint(screw, motion = 2);
+            end
+        end",
+        "lift",
+        1.0,
+    );
+    let k = 0.01 / std::f64::consts::TAU;
+    let rate = (0.25 - 3.0 * G * k) / (0.02 + 3.0 * k * k);
+    let value = |name: &str| run.value(name, None).unwrap();
+    near(value("screw.q2"), 0.5 * rate, 1e-6 * rate);
+    near(value("screw.q1"), k * 0.5 * rate, 1e-8 * rate);
+    let load = value("screw_thread.load") * value("screw.q1");
+    near(value("work"), 0.25 * 0.5 * rate, 1e-6 * rate);
+    near(value("work"), load + 0.5 * 0.02 * rate * rate, 1e-6 * rate);
+
+    // Two weights on a cable over a pulley.
+    let run = done(
+        "mechanism atwood
+            bodies
+                a = point({3, 'kg'});
+                b = point({2, 'kg'});
+            end
+            joints
+                left = prismatic(ground, a, [0 0 1], on_parent = {[-0.1 0 0], 'm'});
+                right = prismatic(ground, b, [0 0 1], on_parent = {[0.1 0 0], 'm'});
+            end
+            constraints
+                rope = cable([a ground b], {[0 0 0; 0 0 2; 0 0 0], 'm'},
+                    radii = {[0 100 0], 'mm'}, normal = [0 1 0]);
+            end
+        end",
+        "atwood",
+        0.6,
+    );
+    let value = |name: &str| run.value(name, None).unwrap();
+    near(value("left.q"), -0.5 * G / 5.0 * 0.36, 1e-7);
+    near(value("right.q"), 0.5 * G / 5.0 * 0.36, 1e-7);
+    near(value("rope.tension"), 2.4 * G, 1e-6);
+}
+
+/// Everything that has a word is used once and gives a model.
+#[test]
+fn all_words_build() {
+    let run = done(
+        "mechanism all
+            nodes
+                a = foundation.mechanical.rotational.rotational;
+                b = foundation.mechanical.translational.translational;
+                c = foundation.mechanical.translational.translational;
+                d = foundation.mechanical.rotational.rotational;
+            end
+            bodies
+                ground = world(gravity = {[0 0 -1.62], 'm/s^2'});
+                one = sphere({1, 'kg'}, {0.1, 'm'}, color = [1 0 0]);
+                two = block({1, 'kg'}, {[0.1 0.2 0.3], 'm'}, turn = {[0 0 90], 'deg'});
+                three = cylinder({1, 'kg'}, {0.1, 'm'}, {0.2, 'm'}, at = {[0 0 0.1], 'm'});
+                four = capsule({1, 'kg'}, {0.1, 'm'}, {0.2, 'm'});
+                five = tube({1, 'kg'}, {0.1, 'm'}, {0.2, 'm'}, {0.3, 'm'});
+                six = massless();
+                seven = sphere({1, 'kg'}, {0.1, 'm'}, at = {[0 0 -0.2], 'm'});
+                eight = sphere({1, 'kg'}, {0.1, 'm'});
+                nine = sphere({1, 'kg'}, {0.1, 'm'});
+                ten = sphere({1, 'kg'}, {0.1, 'm'});
+                rack = point({1, 'kg'});
+                wheel = cylinder({1, 'kg'}, {0.1, 'm'}, {0.1, 'm'});
+                pinion = cylinder({1, 'kg'}, {0.1, 'm'}, {0.1, 'm'});
+                bead = sphere({1, 'kg'}, {0.1, 'm'});
+                hung = sphere({1, 'kg'}, {0.1, 'm'});
+            end
+            joints
+                j1 = revolute(ground, one, axis = [0 0 1], start = {10, 'deg'},
+                    lower = {-1, 'rad'}, upper = {1, 'rad'}, stiffness = {1, 'N*m/rad'});
+                j2 = prismatic(ground, two, [1 0 0], speed = {1, 'm/s'}, friction = {0.1, 'N'});
+                j3 = cylindrical(ground, three, [1 0 0], start2 = {1, 'rad'});
+                j4 = universal(ground, four, [1 0 0], [0 1 0], damping1 = {1, 'N*m*s/rad'});
+                j5 = planar(ground, five, normal = [0 0 1], start1 = {1, 'm'});
+                j6 = spherical(five, six, start = {[0 90 0], 'deg'});
+                j7 = fixed(six, seven, on_parent = {[0 0 0.1], 'm'});
+                j8 = free(ground, eight, start = {[0 0 5], 'm'}, spin = {[0 0 1], 'rad/s'});
+                j9 = free(ground, nine, start = {[1 0 5], 'm'});
+                j10 = free(ground, ten, start = {[3 0 0.1], 'm'});
+                j11 = prismatic(ground, rack, [1 0 0]);
+                j12 = revolute(ground, wheel, [0 0 1]);
+                j13 = revolute(ground, pinion, [0 0 1]);
+                j14 = curve(ground, bead, {[0 0 0; 1 0 0; 1 1 0], 'm'}, closed = true);
+                j15 = free(ground, hung, start = {[0 1 0], 'm'});
+            end
+            constraints
+                rod = rod(eight, nine, {1, 'm'});
+                mesh = rack(j11, j12, {0.1, 'm'});
+                gear = belt(j13, j12, {0.1, 'm'}, {0.2, 'm'}, crossed = true);
+                wire = on_curve(ground, hung, {[0 1 0; 1 1 0; 2 2 0], 'm'});
+            end
+            contacts
+                floor = touch(ground, ten, friction = 0.5);
+                balls = touch(eight, nine, second_shape = sphere({0.05, 'm'}));
+            end
+            ports
+                a = joint(j1);
+                b = push(two, [1 0 0]);
+                c = line(ground, eight, on_first = {[0 0 9], 'm'});
+                d = spin(eight, [0 0 1]);
+            end
+            sensors
+                place = point(two);
+                force = force(j1);
+            end
+        end",
+        "all",
+        0.2,
+    );
+    let value = |name: &str| run.value(name, None).unwrap();
+    near(value("j9.q3"), value("j8.q3"), 1e-6);
+    near(value("j13.w"), -2.0 * value("j12.w"), 1e-9);
+    near(value("j8.q3"), 5.0 - 0.5 * 1.62 * 0.04, 1e-6);
+    near(value("floor.push"), 1.62, 1e-2);
+    near(value("j15.q3"), 0.0, 1e-8);
+}
+
+/// Sections under a condition, a base, and parameters that decide.
+#[test]
+fn mechanisms_have_the_means_of_components() {
+    let base = "
+mechanism swing
+    parameters
+        long = {1, 'm'};
+        heavy = false;
+    end
+    if heavy
+        bodies
+            bob = point({9, 'kg'});
+        end
+    else
+        bodies
+            bob = point({1, 'kg'});
+        end
+    end
+    joints
+        pivot = revolute(ground, bob, [0 1 0], on_child = long * [0 0 1], start = {0.1, 'rad'});
+    end
+    sensors
+        load = force(pivot);
+    end
+end";
+    let more = "mechanism double < swing(long = {2, 'm'}, heavy = true)
+        bodies
+            other = point({1, 'kg'});
+        end
+        joints
+            hook = fixed(bob, other);
+        end
+    end";
+    let mut project = Project::from_text("swing.scape", base);
+    project.add_text("double.scape", more);
+    assert!(project.check().is_empty(), "{:?}", project.check());
+    let at_start = |name: &str, values: &[(&str, &str)]| {
+        let model = project.model(Some(name), values).unwrap();
+        let model = model.compile(&CompileOptions::default()).unwrap();
+        let mut run = model.simulate(&Options::until(0.0)).unwrap();
+        run.run().unwrap();
+        // Of the weight, the part along the rod is held.
+        run.value("load.fz", None).unwrap() / (0.1_f64.cos().powi(2) * G)
+    };
+    near(at_start("swing", &[]), 1.0, 1e-9);
+    near(at_start("swing", &[("heavy", "true")]), 9.0, 1e-9);
+    near(at_start("double", &[]), 10.0, 1e-9);
+}
+
+#[test]
+fn mistakes_name_their_place_and_what_is_known() {
+    let with = |old: &str, new: &str| {
+        assert!(ARM.contains(old), "{old}");
+        mistakes(&ARM.replace(old, new).replace("mechanism arm", "mechanism wrong"))
+    };
+    let check = |text: &str, parts: &[&str]| {
+        for part in parts {
+            assert!(text.contains(part), "`{part}` is not in\n{text}");
+        }
+    };
+    check(
+        &with("revolute(upper, lower", "revolute(uper, lower"),
+        &[
+            "[unknown-name] error: there is no body `uper`",
+            "wrong.scape:18:26: is no body",
+            "did you mean `upper`? the bodies are `ground`, `upper`, `lower`",
+        ],
+    );
+    check(
+        &with("joint(shoulder)", "joint(wrist)"),
+        &["there is no joint `wrist`", "the joints are `shoulder`, `elbow`"],
+    );
+    check(
+        &with("damping = d", "dampng = d"),
+        &["`revolute` has no setting `dampng`", "did you mean `damping`?", "`stiffness`"],
+    );
+    check(
+        &with("shoulder = revolute", "shoulder = revolut"),
+        &["there is no kind of joint `revolut`", "did you mean `revolute`?", "`prismatic`"],
+    );
+    check(
+        &with("revolute(upper, lower, [0 -1 0],", "revolute(upper,"),
+        &["`revolute` needs `child`, `axis`", "write `revolute(parent, child, axis = ...)`"],
+    );
+    check(
+        &with("l1/2 * [1 0 0]", "[1 0 0]"),
+        &["[unit-mismatch] error: `center` must have the unit `m`", "`{1, 'm'}`"],
+    );
+    check(&with("l1/2 * [1 0 0]", "l1"), &["`center` must be 3 numbers in a row"]);
+    check(
+        &with("motor = joint", "moter = joint"),
+        &["there is no node `moter`", "did you mean `motor`?", "[unused-node] warning"],
+    );
+    check(&with("        lower =", "        upper ="), &["`upper` is declared twice"]);
+    check(&with("        lower =", "        d ="), &["`d` is declared twice", "first declared"]);
+    check(
+        &with("motor = joint(shoulder)", "motor = push(lower, [0 0 1])"),
+        &["[domain-mismatch] error", "moves along a line", "translational"],
+    );
+    check(
+        &with("elbow = revolute(upper, lower", "elbow = revolute(lower, upper"),
+        &["error: ", "wrong.scape:"],
+    );
+    check(&with("start = first", "start = first, 1"), &["error: "]);
+    check(
+        &with("start = first", "follow = elbow.q"),
+        &["[cyclic-value] error: a motion that is given cannot depend on the mechanism"],
+    );
+    check(&with("joints", "joint"), &["`joint` is not a section", "did you mean `joints`?"]);
+    check(
+        &with("mechanism arm", "component arm").replace("arm", "wrong"),
+        &["start the definition with `mechanism`"],
+    );
+    let mut project = Project::new();
+    project.add_text("arm.ssc", ARM);
+    let found = project.check();
+    let found = found.iter().map(ToString::to_string).collect::<String>();
+    check(&found, &["`mechanism` is not part of the Simscape language"]);
+}

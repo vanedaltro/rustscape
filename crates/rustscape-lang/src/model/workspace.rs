@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component as PathPart, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use rustscape_ir::{Diagnostic, Guest, Interface, Model, NodeRef, Origin, Port};
+use rustscape_ir::{Diagnostic, Guest, Interface, Mechanics, Model, NodeRef, Origin, Port};
 use rustscape_units::Unit;
 
 use super::elaborate;
@@ -52,6 +52,7 @@ pub struct Workspace {
     /// Components that a program describes.
     externals: Vec<External>,
     guests: Vec<Supplied>,
+    mechanics: Option<Arc<dyn Mechanics>>,
     /// Made from the above when it is needed.
     index: OnceLock<Arc<Index>>,
     results: BTreeMap<Subject, Arc<Checked>>,
@@ -269,6 +270,7 @@ impl Workspace {
             for Supplied { guest, files, .. } in &self.guests {
                 index.guest(Arc::clone(guest), files.clone());
             }
+            index.mechanics.clone_from(&self.mechanics);
             Arc::new(index)
         })
     }
@@ -335,6 +337,15 @@ impl Workspace {
         self.index = OnceLock::new();
         self.revision += 1;
         self.spread(&old, None);
+    }
+
+    /// Lets files describe mechanisms, as
+    /// [`Project::mechanics`](super::Project::mechanics) does. All files are
+    /// looked at again.
+    pub fn set_mechanics(&mut self, mechanics: Arc<dyn Mechanics>) {
+        self.mechanics = Some(mechanics);
+        self.index = OnceLock::new();
+        self.look_everywhere();
     }
 
     /// Exchanges the components in other languages.
