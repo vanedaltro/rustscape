@@ -2,12 +2,12 @@
 
 use mlua::{AnyUserData, IntoLua, Lua, Table, Value};
 use rustscape::session::{
-    HostFunction, InputFunction, OperatingPoint, Options, Simulation, Snapshot, analysis_kind,
-    method,
+    HostFunction, InputFunction, OperatingPoint, Options, Outcome, Simulation, Snapshot,
+    analysis_kind, method,
 };
 use rustscape::solver::{Cancel, Progress};
 
-use super::arguments::{Arguments, Given};
+use super::arguments::{Arguments, Fields, Given};
 use super::call::Callback;
 use super::failure::{Answer, messages, wrong};
 use super::object::{Class, Methods, Object, create};
@@ -28,6 +28,22 @@ pub struct Running(pub Simulation);
 impl Running {
     pub fn new(simulation: Simulation) -> Self {
         Self(simulation)
+    }
+}
+
+/// An object with a simulation in it.
+pub trait Analog: Class {
+    fn analog(&self) -> &Simulation;
+    fn analog_mut(&mut self) -> &mut Simulation;
+}
+
+impl Analog for Running {
+    fn analog(&self) -> &Simulation {
+        &self.0
+    }
+
+    fn analog_mut(&mut self) -> &mut Simulation {
+        &mut self.0
     }
 }
 
@@ -81,8 +97,17 @@ const OPTIONS: [&str; 12] = [
 /// Reads the options of a run.
 pub fn options(arguments: &mut Arguments) -> Answer<Options> {
     let given = arguments.options(&OPTIONS)?;
-    let mut own = Options::default();
+    let mut own = settings(&given, Options::default())?;
     given.read("stop", &mut own.stop, Given::number)?;
+    Ok(own)
+}
+
+/// Reads all options but `stop`. The others stay as they are.
+pub fn options_without_stop(arguments: &mut Arguments, own: Options) -> Answer<Options> {
+    settings(&arguments.options(&OPTIONS[1..])?, own)
+}
+
+fn settings(given: &Fields, mut own: Options) -> Answer<Options> {
     given.read("rtol", &mut own.rtol, Given::number)?;
     given.read("atol", &mut own.atol, Given::number)?;
     given.read("method", &mut own.method, |given| Ok(method(&given.text()?)?))?;
@@ -122,11 +147,12 @@ impl Class for Running {
     }
 }
 
-fn add_inputs(methods: &Methods<Running>) -> mlua::Result<()> {
+/// Adds the methods for inputs, parameters and functions of the program.
+pub fn add_inputs<T: Analog>(methods: &Methods<T>) -> mlua::Result<()> {
     methods.object("set", 3, |lua, object, arguments| {
         let name = arguments.next("name").text()?;
         let (value, unit) = (arguments.next("value").number()?, arguments.unit()?);
-        object.change(|own| Ok(own.0.set(&name, value, unit.as_deref())?))?;
+        object.change(|own| Ok(own.analog_mut().set(&name, value, unit.as_deref())?))?;
         // The value takes the place of a function.
         Ok(kept(lua, &object.data, INPUTS)?.raw_set(name, Value::Nil)?)
     })?;
@@ -134,7 +160,8 @@ fn add_inputs(methods: &Methods<Running>) -> mlua::Result<()> {
         let name = arguments.next("name").text()?;
         let (value, rate) = (arguments.next("value").number()?, arguments.next("rate").number()?);
         let unit = arguments.unit()?;
-        object.change(|own| Ok(own.0.set_ramp(&name, value, rate, unit.as_deref())?))?;
+        object
+            .change(|own| Ok(own.analog_mut().set_ramp(&name, value, rate, unit.as_deref())?))?;
         Ok(kept(lua, &object.data, INPUTS)?.raw_set(name, Value::Nil)?)
     })?;
     methods.object("set_input_function", 3, |lua, object, arguments| {
@@ -163,7 +190,7 @@ fn add_inputs(methods: &Methods<Running>) -> mlua::Result<()> {
         if let Some(unit) = given.get("unit") {
             own = own.in_unit(unit.text()?);
         }
-        object.change(|run| Ok(run.0.set_input_function(&name, own)?))?;
+        object.change(|run| Ok(run.analog_mut().set_input_function(&name, own)?))?;
         let both = lua.create_table()?;
         both.raw_set("value", function)?;
         both.raw_set("rate", rate)?;
@@ -176,7 +203,7 @@ fn add_inputs(methods: &Methods<Running>) -> mlua::Result<()> {
         let own = HostFunction::new(move |given: &[f64]| {
             callback.number(mlua::Variadic::from_iter(given.iter().copied()))
         });
-        object.change(|run| Ok(run.0.set_function(&name, own)?))?;
+        object.change(|run| Ok(run.analog_mut().set_function(&name, own)?))?;
         Ok(kept(lua, &object.data, EQUATIONS)?.raw_set(name, function)?)
     })
 }
@@ -195,14 +222,23 @@ fn add_running(methods: &Methods<Running>) -> mlua::Result<()> {
     methods.read("time", 0, |_, own, _| Ok(own.0.time()))?;
     methods.read("is_started", 0, |_, own, _| Ok(own.0.is_started()))?;
     methods.read("canceller", 0, |lua, own, _| create(lua, Canceller(own.0.canceller())))?;
-    methods.object("snapshot", 0, |lua, object, _| {
-        let made = create(lua, object.read(|own| Ok(own.0.snapshot()))?)?;
+    add_snapshots(methods, |own| own.0.snapshot(), |own, snapshot| own.0.restore(snapshot))
+}
+
+/// Adds `snapshot` and `restore`, which concern functions of the program too.
+pub fn add_snapshots<T: Class, S: Class>(
+    methods: &Methods<T>,
+    save: impl Fn(&T) -> S + 'static,
+    restore: impl Fn(&mut T, &S) -> Outcome<()> + 'static,
+) -> mlua::Result<()> {
+    methods.object("snapshot", 0, move |lua, object, _| {
+        let made = create(lua, object.read(|own| Ok(save(own)))?)?;
         keep_too(lua, &object.data, &made, INPUTS)?;
         Ok(made)
     })?;
-    methods.object("restore", 1, |lua, object, arguments| {
-        let snapshot: Object<Snapshot> = arguments.next("snapshot").object()?;
-        let result = object.change(|run| Ok(run.0.restore(&*snapshot.value()?)?));
+    methods.object("restore", 1, move |lua, object, arguments| {
+        let snapshot: Object<S> = arguments.next("snapshot").object()?;
+        let result = object.change(|run| Ok(restore(run, &*snapshot.value()?)?));
         if result.is_ok() {
             keep_too(lua, &snapshot.data, &object.data, INPUTS)?;
         } else {
@@ -217,15 +253,16 @@ fn add_running(methods: &Methods<Running>) -> mlua::Result<()> {
     })
 }
 
-fn add_found(methods: &Methods<Running>) -> mlua::Result<()> {
+/// Adds what a run has found.
+pub fn add_found<T: Analog>(methods: &Methods<T>) -> mlua::Result<()> {
     methods.read("value", 2, |_, own, arguments| {
         let (name, unit) = (arguments.next("name").text()?, arguments.unit()?);
-        Ok(own.0.value(&name, unit.as_deref())?)
+        Ok(own.analog().value(&name, unit.as_deref())?)
     })?;
-    methods.read("results", 0, |lua, own, _| create(lua, own.0.results()))?;
-    methods.read("energy", 0, |lua, own, _| Ok(energy(lua, &own.0.energy()?)?))?;
-    methods.read("summary", 0, |lua, own, _| Ok(summary(lua, &own.0.summary())?))?;
-    methods.read("warnings", 0, |lua, own, _| Ok(messages(lua, &own.0.warnings())?))
+    methods.read("results", 0, |lua, own, _| create(lua, own.analog().results()))?;
+    methods.read("energy", 0, |lua, own, _| Ok(energy(lua, &own.analog().energy()?)?))?;
+    methods.read("summary", 0, |lua, own, _| Ok(summary(lua, &own.analog().summary())?))?;
+    methods.read("warnings", 0, |lua, own, _| Ok(messages(lua, &own.analog().warnings())?))
 }
 
 fn add_analyses(methods: &Methods<Running>) -> mlua::Result<()> {

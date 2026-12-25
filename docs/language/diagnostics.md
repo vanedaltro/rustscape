@@ -27,6 +27,7 @@ The parser finds these in the text of a file.
 | `missing-end` | A block has no `end` |
 | `missing-expression` | A value is missing |
 | `not-an-equation` | A statement in `equations` is not an equation |
+| `reserved-name` | A part from another file, such as a robot, has a name that belongs to the language |
 | `scape-only` | A native addition in a compatible file |
 | `stray-end` | An `end` closes nothing |
 | `too-deep` | A limit is exceeded |

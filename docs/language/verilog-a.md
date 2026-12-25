@@ -390,7 +390,7 @@ This says something about these parameters and circuits, all at 27 degrees Celsi
 - `**` groups from the left like all other operators with two operands: `2 ** 3 ** 2` is 64.
 - A whole number must fit into 32 bits. Write `3e9` or `3000000000.0` for a larger one.
 - `&&` and `||` leave out their second operand if the first one decides, unless it contains an operator with a memory.
-- A parameter may have a default such as `$simparam("minr", 1e-3)`. It takes the value that the caller gives the simulator parameter with `Project::simulator_value`, or else the second argument.
+- A parameter may have a default such as `$simparam("minr", 1e-3)`. It takes the value that the caller gives the simulator parameter with `Project::set_simulator_value`, or else the second argument.
 - A text may go on in the next line after a backslash, as published models do. The language does not allow it, so there is a warning.
 - The flow of an instance is multiplied by `$mfactor` by itself. A model that also does so gets a warning.
 

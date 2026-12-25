@@ -111,7 +111,7 @@ An assembled mechanism also answers questions about single moments:
 rustscape run bench.scape --robot arm.urdf --stop "2 s"
 ```
 
-In Rust, `Project::add_robot` does the same: the first link is fixed to the ground, and each driven joint has a port. `Robot::open` has more choices, such as a robot that stands freely on the ground.
+In Rust, C, C++, Python and Lua, `add_robot` of a project does the same: the first link is fixed to the ground, and each driven joint has a port. A robot whose name is a word of Scape, such as `end`, runs alone but cannot be a part of a component; the error `reserved-name` says so. `Robot::open` has more choices, such as a robot that stands freely on the ground.
 
 | URDF | Here |
 |---|---|

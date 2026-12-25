@@ -5,12 +5,15 @@ mod call;
 mod digital;
 mod failure;
 mod linear;
+mod mixed;
+mod netlist;
 mod object;
 mod project;
 mod results;
 mod simulation;
 mod study;
 mod tables;
+mod unit;
 
 use std::ffi::c_int;
 
@@ -50,6 +53,8 @@ fn open(lua: &Lua) -> mlua::Result<Table> {
         let (path, text) = (arguments.next("path").text()?, arguments.next("text").text()?);
         create(lua, Project::from_text(&path, &text))
     })?;
+    add(lua, &module, "netlist", 2, netlist::open)?;
+    add(lua, &module, "netlist_from_text", 3, netlist::from_text)?;
     add(lua, &module, "seconds", 1, |_, arguments| Ok(seconds(&arguments.next("text").text()?)?))?;
     add(lua, &module, "stop", 0, |lua, _| create(lua, StopHandle::default()))?;
     add(lua, &module, "logarithmic", 3, |lua, arguments| {

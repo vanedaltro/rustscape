@@ -292,6 +292,65 @@ print(digital.trace("counter.count").values)
 [0. 1. 2. 3.]
 ```
 
+## Digital and analog parts
+
+`project.mixed()` builds a program in Verilog-AMS, and `model.coupled(digital, links)` joins a model with a digital design or with pins of your program. Links are pairs of `End`, and pins change at exact times, in picoseconds. Here a coil gets 0 V or 5 V from a pin, and another pin tells when the current is above 0.3 A. The resistance is 10 ohms and the time constant 1 ms:
+
+```python
+from rustscape import Edge, End
+
+COIL = """component coil
+  inputs
+    u = {0, 'V'};
+  end
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+  end
+  equations
+    {10, 'mH'}*der(i) == u - {10, 'Ohm'}*i;
+  end
+end
+"""
+links = [
+    (End.pin("switch"), End.levels("u", 0, 5)),
+    (End.threshold("i", 0.3), End.pin("pulled")),
+]
+coil = rustscape.Project.from_text("coil.scape", COIL).model().coupled(None, links)
+run = coil.simulate(stop=0.01, rtol=1e-9, atol=1e-12)
+for edge in run.exchange([Edge(1_000_000_000, 0, True)], 5_000_000_000):
+    print(coil.pins[edge.pin], edge.level, f"{edge.time * 1e-9:.3f} ms")
+```
+
+```text
+pulled True 1.916 ms
+```
+
+[bindings.md](../bindings.md#digital-and-analog-parts) lists what a `MixedSimulation` can do.
+
+## Netlists, robots and simulation units
+
+A `Netlist` computes what a [SPICE netlist](../spice.md) asks for:
+
+```python
+NETLIST = """A divider
+v1 in 0 12
+r1 in out {r}
+r2 out 0 1k
+.param r=1k
+.op
+.end
+"""
+divider = rustscape.Netlist.from_text("divider.cir", NETLIST, parameters={"r": "2k"})
+table = divider.run(0)
+print(divider.analyses, f"{table['out.v'][0]:.3f}", table.units["out.v"])
+```
+
+```text
+['op'] 4.000 V
+```
+
+`run` returns a `NetlistTable` for `op`, `dc` and `ac`, and `Results` for `tran`. `project.add_robot(path)` adds a robot from a file, `project.set_simulator_value("gmin", 1e-12)` answers programs in Verilog-A, and `project.set_dialect("ltspice")` says how to read netlists. `project.add_unit(path, isolate=True)` uses a simulation unit in a process of its own, and `model.export_unit("tank.fmu")` writes one. A wheel does not contain the runtime library that a unit needs; name one with `runtimes=[...]`. [bindings.md](../bindings.md#simulation-units) has all options.
+
 ## Building models in Python
 
 `rustscape.build` makes models without a file. A `Library` holds domains and components. Equations are written with the usual operators:

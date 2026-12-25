@@ -4,8 +4,9 @@ use mlua::{IntoLua, Lua, Table, Value};
 use rustscape::Origin;
 use rustscape::results::{EnergyAccount, EnergyReport, Summary};
 use rustscape::session::{
-    Channel, Descriptor, EquationCheck, Fit, FrequencyResponse, Matrix, ModelMessage, NoiseSource,
-    NoiseSpectrum, NoiseTotal, Quantity, Sensitivities, Signature, StateSpace, level,
+    Channel, Descriptor, DigitalSignal, EquationCheck, Fit, FrequencyResponse, Matrix,
+    ModelMessage, NoiseSource, NoiseSpectrum, NoiseTotal, Quantity, Sensitivities, Signature,
+    StateSpace, Trace, level,
 };
 
 use super::failure::{messages, set_place};
@@ -123,6 +124,30 @@ pub fn noise_total(lua: &Lua, own: &NoiseTotal) -> mlua::Result<Table> {
         power: own.power,
         sources: sources(lua, &own.sources)?,
         powers: numbers(lua, &own.powers)?,
+    })
+}
+
+/// Everything there is in a design in digital Verilog.
+pub fn signals(lua: &Lua, own: Vec<DigitalSignal>) -> mlua::Result<Table> {
+    let pair = |own: (i64, i64)| lua.create_sequence_from([own.0, own.1]);
+    list(lua, own, |own| {
+        record!(lua, {
+            name: own.name,
+            kind: own.kind,
+            width: own.width,
+            is_signed: own.signed,
+            range: own.range.map(pair).transpose()?,
+            elements: own.elements.map(pair).transpose()?,
+        })
+    })
+}
+
+/// What was recorded of a signal.
+pub fn trace(lua: &Lua, own: Trace) -> mlua::Result<Table> {
+    record!(lua, {
+        times: numbers(lua, &own.times)?,
+        values: numbers(lua, &own.values)?,
+        bits: own.bits,
     })
 }
 

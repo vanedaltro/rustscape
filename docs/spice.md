@@ -19,6 +19,8 @@ for analysis in netlist.analyses() {
 }
 ```
 
+C, C++, Python and Lua have [the same operations](bindings.md#netlists).
+
 Nothing is dropped silently. What could change the circuit and is not supported is an error; what could not is a warning. Both name the directive or element and its line.
 
 All elements are compared with ngspice 47 in the tests, and the results agree within 0.1 percent. For each kind of diode and transistor, that covers currents and small signals in all regions at several temperatures, more than 900 curves together; [some points](#differences-from-ngspice) differ on purpose. A subcircuit can also be [a part of a model in Scape](#subcircuits-in-scape).

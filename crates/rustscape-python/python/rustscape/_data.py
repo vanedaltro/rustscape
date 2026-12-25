@@ -153,7 +153,7 @@ class Converter:
     digital: str
     above: str
     below: tuple[str, ...]
-    parameters: dict[str, float]
+    parameters: dict[str, str]
 
 
 @dataclass(frozen=True)
