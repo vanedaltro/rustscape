@@ -260,7 +260,15 @@ impl<'t> Elaborator<'_, 't> {
 
     /// The complete name of a bit, for messages.
     fn shown_bit(&self, bit: u32) -> String {
-        let own = &self.nets[self.net_at(bit)];
+        let number = self.net_at(bit);
+        let own = &self.nets[number];
+        let outside = self.mixed.as_ref().and_then(|mixed| mixed.outside.get(&number));
+        if let Some((name, first)) = outside {
+            return match first {
+                Some(first) => format!("bit {} of {name}", first + bit - own.first),
+                None => name.clone(),
+            };
+        }
         format!("{}.{}{}", self.scopes[own.scope].path, own.name, self.bit_name(bit).1)
     }
 
@@ -290,6 +298,18 @@ impl<'t> Elaborator<'_, 't> {
             mixed.hidden_nets.insert(number);
         }
         bits
+    }
+
+    /// Notes what a net without a name of its own stands for.
+    fn name_outside(&mut self, scope: usize, node: Node<'t>, bit: u32, first: Option<u32>) {
+        let text = node.text().split_whitespace().collect::<Vec<_>>().join(" ");
+        let path = &self.scopes[scope].path;
+        let is_name = is_interconnection(node) && !text.starts_with('{');
+        let name = if is_name { format!("{path}.{text}") } else { format!("{text} in {path}") };
+        let net = self.net_at(bit);
+        if let Some(mixed) = &mut self.mixed {
+            mixed.outside.insert(net, (name, first));
+        }
     }
 
     // --- Ports
@@ -338,6 +358,9 @@ impl<'t> Elaborator<'_, 't> {
             None if *direction == Direction::Input => {
                 let real = self.kind(joint.outer, outer)? == Type::Real;
                 let to = self.hidden_net(joint.inner, name, if real { 1 } else { width }, real);
+                let first = slice.map_or(0, |(_, first)| first);
+                let first = (own_width > 1).then_some(first);
+                self.name_outside(joint.outer, outer, to[0], first);
                 let from = Side::Expression(joint.outer, outer);
                 links.push(Link { from, to: to.clone(), slice });
                 to

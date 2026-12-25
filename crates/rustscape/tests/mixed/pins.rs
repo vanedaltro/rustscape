@@ -166,3 +166,53 @@ fn a_program_in_verilog_ams_can_have_pins() {
     // 5 V behind 100 ohms, 1 nF, and half of the transition of 1 ns.
     close(seconds(found), 105e-9 + 0.5e-9 + 1e-7 * (5.0_f64 / 3.0).ln(), 1e-11);
 }
+
+#[test]
+fn an_edge_at_a_pin_that_the_model_drives_changes_nothing() {
+    let mut run = lag().simulate(&Options::until(1.0)).unwrap();
+    // The pin `in` belongs to the model, which raises it after ln(33/13) ms.
+    let edges = [edge(0, 0, true), edge(1_000, 1, true)];
+    let found = run.exchange(&edges, 500_000_000).unwrap();
+    assert_eq!((found, run.level(1)), (vec![], Some(false)));
+    let found = run.exchange(&[], 2_000_000_000).unwrap();
+    let [up] = found[..] else { panic!("{found:?}") };
+    assert_eq!((up.pin, up.level), (1, true));
+    close(seconds(up), 1e-3 * (3.3_f64 / 1.3).ln(), 1e-6);
+}
+
+#[test]
+fn edges_keep_their_order_after_a_pause() {
+    let directory = Directory::new();
+    let text = "`timescale 1ns/1ns
+        module watch(input a, output reg b);
+            initial begin b = 0; #100 $stop; end
+            always @(a) b = a;
+        endmodule";
+    let digital = Project::open(directory.write("watch.v", text)).unwrap();
+    let digital = digital.digital(None, &[]).unwrap();
+    let model = Project::from_text("lag.scape", LAG).model(None, &[]).unwrap();
+    let links = [
+        Link::new(End::pin("a"), End::net("watch.a")),
+        Link::new(End::net("watch.b"), End::pin("b")),
+    ];
+    let model = model.coupled(Some(&digital), &links, &CompileOptions::default()).unwrap();
+    let mut run = model.simulate(&Options::until(1.0)).unwrap();
+    // The run pauses after 100 ns, before the edges have come.
+    assert_eq!(run.exchange(&[edge(300_000, 0, true)], 400_000).unwrap(), []);
+    close(run.time(), 1e-7, 1e-18);
+    let found = run.exchange(&[edge(200_000, 0, true), edge(250_000, 0, false)], 400_000);
+    let expected = [(200_000, true), (250_000, false), (300_000, true)];
+    assert_eq!(found.unwrap(), expected.map(|(time, level)| edge(time, 1, level)));
+}
+
+#[test]
+fn a_pin_has_one_direction_and_one_source() {
+    let model = Project::from_text("lag.scape", LAG).model(None, &[]).unwrap();
+    let drives = || Link::new(End::pin("p"), End::levels("u", 0.0, 1.0));
+    let shows = |value| Link::new(End::threshold("v", value), End::pin("p"));
+    for links in [[drives(), shows(0.5)], [shows(0.5), drives()], [shows(0.5), shows(0.7)]] {
+        let error = model.coupled(None, &links, &CompileOptions::default()).unwrap_err();
+        assert_eq!(error.code(), "invalid-request");
+        assert!(error.to_string().contains("`p`"), "{error}");
+    }
+}

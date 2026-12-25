@@ -1,8 +1,10 @@
 //! Times of events against integration with a step of one picosecond.
 
-use rustscape::session::Options;
+use rustscape::digital::{Bit, Bits, Value};
+use rustscape::session::{MixedSimulation, Options};
+use rustscape::solver::Progress;
 
-use crate::common::{build, close, numbers};
+use crate::common::{build, close, fails, numbers, run, start};
 
 /// A digital inverter with a delay drives two stages with a resistor and a
 /// capacitor each. Two comparators with hysteresis look at the second one.
@@ -116,5 +118,97 @@ fn a_run_is_the_same_however_it_is_divided() {
     assert_eq!(all.len(), whole.len());
     for (one, other) in all.iter().zip(&whole) {
         close(*one, *other, 0.5);
+    }
+}
+
+#[test]
+fn digital_events_go_on_when_a_time_stands_for_several_ticks() {
+    // From about 9 s on, neighbouring numbers for the time in seconds are more
+    // than one femtosecond apart.
+    let mut run = run(
+        "`timescale 1s/1ms
+        module top;
+            electrical a, gnd; ground gnd;
+            integer n;
+            analog V(a, gnd) <+ sin($abstime);
+            initial n = 0;
+            always #0.7 begin
+                n = n + 1;
+                if (n == 100) $display(\"%.9f\", V(a));
+            end
+        endmodule",
+        100.0,
+    );
+    let [value] = numbers(&mut run)[..] else { panic!("the event must come once") };
+    close(value, 70.0_f64.sin(), 1e-6);
+    assert_eq!(real_or_whole(&run, "top.n"), 142.0);
+}
+
+/// An integer as a number.
+fn real_or_whole(run: &MixedSimulation, path: &str) -> f64 {
+    let engine = run.digital().unwrap();
+    match engine.value(engine.find(path).unwrap()) {
+        Some(Value::Bits(bits)) => f64::from(u32::try_from(bits.to_u64().unwrap()).unwrap()),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_step_that_fails_after_a_digital_event_is_made_again_up_to_it() {
+    // The equation of `b` has no solution if `on` is one at 1.0015 ms. The
+    // digital part turns it off half a microsecond before.
+    let text = "`timescale 1ms/1fs
+        module top;
+            electrical a, b, gnd; ground gnd;
+            reg on; real bad;
+            analog begin
+                @(initial_step) bad = 0;
+                I(a, gnd) <+ 1m * ddt(V(a)) - on;
+                @(timer(1.0015m)) bad = on;
+                I(b, gnd) <+ exp(V(b)) - (1.5 - 2 * bad);
+            end
+            initial begin on = 0; #0.001 on = 1; #OFF on = 0; end
+        endmodule";
+    let done = run(&text.replace("OFF", "1"), 2e-3);
+    close(done.analog().value("a.V", None).unwrap(), 1.0, 1e-6);
+    close(done.analog().value("b.V", None).unwrap(), 1.5_f64.ln(), 1e-6);
+    // Without that, the failure is reported.
+    assert_eq!(fails(&text.replace("OFF", "1.5"), 2e-3).0, "no-solution");
+}
+
+#[test]
+fn a_value_from_outside_comes_at_the_present_time() {
+    let mut run = start(
+        "module top;
+            electrical a, gnd; ground gnd;
+            reg d;
+            analog V(a, gnd) <+ $abstime;
+            initial d = 0;
+            always @(posedge d) begin
+                $display(\"%.6f\", $realtime);
+                #10 $display(\"%.6f\", $realtime);
+            end
+        endmodule",
+        1e-6,
+    );
+    run.advance_to(1e-7).unwrap();
+    run.set_digital("top.d", &Value::Bits(Bits::single(Bit::One))).unwrap();
+    run.run().unwrap();
+    assert_eq!(numbers(&mut run), [100.0, 110.0]);
+}
+
+#[test]
+fn a_run_that_has_finished_stays_so_in_a_snapshot() {
+    for end in ["analog @(timer(50n)) $finish;", "initial #50 $finish;"] {
+        let text = format!(
+            "module top; electrical a, gnd; ground gnd; analog V(a, gnd) <+ 1; {end} endmodule"
+        );
+        let mut run = start(&text, 1e-6);
+        assert_eq!(run.run().unwrap(), Progress::Finished);
+        close(run.time(), 5e-8, 1e-18);
+        let state = run.snapshot();
+        run.restore(&state).unwrap();
+        assert_eq!(run.run().unwrap(), Progress::Finished, "{end}");
+        close(run.time(), 5e-8, 1e-18);
     }
 }

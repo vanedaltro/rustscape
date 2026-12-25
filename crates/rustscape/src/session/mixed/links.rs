@@ -114,7 +114,7 @@ impl Wiring<'_> {
             }
             (Kind::Pin(pin), Kind::Levels { input, low, high, .. }) => {
                 check(&[*low, *high])?;
-                let pin = self.pin(pin);
+                let pin = self.input(pin)?;
                 self.feed(input, Giver::Pin { pin, low: *low, high: *high })
             }
             (Kind::Net(net), Kind::Number(input)) => {
@@ -132,24 +132,30 @@ impl Wiring<'_> {
                     let text = format!("`{net}` is no real number, which `{variable}` needs");
                     return Err(impossible(text));
                 }
+                self.free(item, net)?;
                 self.coupling.samples.push(Sample { variable: variable.clone(), item });
                 Ok(())
             }
             (Kind::Threshold { variable, rising, falling }, to) => {
                 let taker = match to {
-                    Kind::Net(net) => Taker::Item(self.bit(net)?),
-                    Kind::Pin(pin) => Taker::Pin(self.pin(pin)),
+                    Kind::Net(net) => {
+                        let item = self.bit(net)?;
+                        self.free(item, net)?;
+                        Taker::Item(item)
+                    }
+                    Kind::Pin(pin) => Taker::Pin(self.output(pin)?),
                     _ => return Err(misfit()),
                 };
                 self.watch(variable, (*rising, *falling), taker)
             }
             (Kind::Net(net), Kind::Pin(pin)) => {
-                let wire = Wire { item: self.bit(net)?, pin: self.pin(pin) };
+                let wire = Wire { item: self.bit(net)?, pin: self.output(pin)? };
                 self.coupling.shown.push(wire);
                 Ok(())
             }
             (Kind::Pin(pin), Kind::Net(net)) => {
-                let wire = Wire { item: self.bit(net)?, pin: self.pin(pin) };
+                let wire = Wire { item: self.bit(net)?, pin: self.input(pin)? };
+                self.free(wire.item, net)?;
                 self.coupling.driven.push(wire);
                 Ok(())
             }
@@ -163,6 +169,37 @@ impl Wiring<'_> {
             pins.push(name.to_owned());
             pins.len() - 1
         })
+    }
+
+    /// A pin whose levels come from the program that uses the model.
+    fn input(&mut self, name: &str) -> Outcome<usize> {
+        let pin = self.pin(name);
+        if self.coupling.is_output(pin) {
+            let text = format!("the pin `{name}` cannot be both an input and an output");
+            return Err(impossible(text));
+        }
+        Ok(pin)
+    }
+
+    /// A pin whose levels come from the model.
+    fn output(&mut self, name: &str) -> Outcome<usize> {
+        let pin = self.pin(name);
+        if self.coupling.is_output(pin) {
+            return Err(impossible(format!("the pin `{name}` has two sources")));
+        }
+        if self.coupling.is_input(pin) {
+            let text = format!("the pin `{name}` cannot be both an input and an output");
+            return Err(impossible(text));
+        }
+        Ok(pin)
+    }
+
+    /// Fails if another link gives this digital value.
+    fn free(&self, item: u32, name: &str) -> Outcome {
+        if self.coupling.is_given(item) {
+            return Err(impossible(format!("two links give `{name}` its value")));
+        }
+        Ok(())
     }
 
     fn declared(&self, item: u32) -> Option<&Item> {

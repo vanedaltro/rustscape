@@ -113,6 +113,30 @@ struct Coupling {
     pins: Vec<String>,
 }
 
+impl Coupling {
+    /// Whether the model drives a pin, so that nobody else can.
+    fn is_output(&self, pin: usize) -> bool {
+        self.shown.iter().any(|wire| wire.pin == pin)
+            || self.thresholds.iter().any(|own| own.taker == Taker::Pin(pin))
+    }
+
+    /// Whether the program that uses the model gives the levels of a pin.
+    fn is_input(&self, pin: usize) -> bool {
+        self.driven.iter().any(|wire| wire.pin == pin)
+            || self
+                .feeds
+                .iter()
+                .any(|feed| matches!(feed.giver, Giver::Pin { pin: own, .. } if own == pin))
+    }
+
+    /// Whether a link already gives a digital net or variable its value.
+    fn is_given(&self, item: u32) -> bool {
+        self.samples.iter().any(|own| own.item == item)
+            || self.driven.iter().any(|wire| wire.item == item)
+            || self.thresholds.iter().any(|own| own.taker == Taker::Item(item))
+    }
+}
+
 /// A model with an analog part, a digital one or none, and their connections.
 ///
 /// ```

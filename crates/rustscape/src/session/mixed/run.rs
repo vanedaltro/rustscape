@@ -85,6 +85,7 @@ pub struct MixedSnapshot {
     analog: Snapshot,
     engine: Option<digital::Snapshot>,
     memory: Memory,
+    finished: bool,
 }
 
 /// A run of a model with a digital and an analog part.
@@ -244,6 +245,7 @@ impl MixedSimulation {
     /// Fails if there is no such name, or it cannot have this value.
     pub fn set_digital(&mut self, path: &str, value: &Value) -> Outcome<()> {
         self.start()?;
+        let tick = self.present(self.time());
         let Some(engine) = &mut self.engine else {
             let text = "the model has no digital part";
             return Err(Diagnostic::error("invalid-request", text).into());
@@ -252,7 +254,14 @@ impl MixedSimulation {
             let text = format!("there is no digital net or variable `{path}`");
             return Err(Diagnostic::error("unknown-name", text).into());
         };
-        match engine.set(item, value) {
+        // The digital part has only come to its last event.
+        let result =
+            engine.approach(tick).and_then(|status| Ok((status, engine.set(item, value)?)));
+        let result = result.map(|(status, set)| {
+            self.note(status);
+            set
+        });
+        match result {
             Ok(true) => Ok(()),
             Ok(false) => {
                 let text = format!("`{path}` cannot have such a value");
@@ -269,6 +278,7 @@ impl MixedSimulation {
             analog: self.analog.snapshot(),
             engine: self.engine.as_ref().map(Engine::snapshot),
             memory: self.memory.clone(),
+            finished: self.finished,
         }
     }
 
@@ -285,7 +295,7 @@ impl MixedSimulation {
         }
         self.memory = snapshot.memory.clone();
         self.started = self.analog.is_started();
-        (self.finished, self.paused) = (false, false);
+        (self.finished, self.paused) = (snapshot.finished, false);
         self.written.clear();
         self.moments.clear();
         self.changes.clear();
@@ -353,8 +363,12 @@ impl MixedSimulation {
     }
 
     /// Advances to a time in picoseconds while pins change at exact times, and
-    /// returns how other pins have changed since the last call. Pins that
-    /// nothing drives from outside are ignored in `edges`.
+    /// returns how other pins have changed since the last call. Edges of pins
+    /// that the model drives are ignored.
+    ///
+    /// If the program pauses or finishes, or someone cancels the run, it is not
+    /// at `until` afterwards, as [`time`](Self::time) shows. Edges that are
+    /// still to come then wait for the next call.
     ///
     /// The times are exact in both directions: a step of the solver ends at each
     /// edge, and a crossing has the first picosecond that is not before the
@@ -378,7 +392,10 @@ impl MixedSimulation {
             };
             return Err(Diagnostic::error("invalid-request", text).into());
         }
+        edges.retain(|edge| !self.model.coupling.is_output(edge.pin));
         self.memory.edges.extend(edges);
+        // After a pause, earlier ones may still be waiting.
+        self.memory.edges.make_contiguous().sort_by_key(|edge| edge.time);
         self.advance_to(number(until) / PICO)?;
         Ok(std::mem::take(&mut self.changes))
     }
@@ -418,6 +435,15 @@ impl MixedSimulation {
     fn tick(&self, time: f64) -> u64 {
         let near = whole((time * self.ticks()).round());
         if self.seconds(near) < time { near.saturating_add(1) } else { near }
+    }
+
+    /// The tick up to which the digital part goes at a time. Late in a long
+    /// run, one time in seconds stands for several ticks, and a digital event
+    /// at any of them is due.
+    fn present(&self, time: f64) -> u64 {
+        let tick = self.tick(time);
+        let due = self.next_digital().filter(|next| self.seconds(*next) <= time);
+        due.map_or(tick, |due| due.max(tick))
     }
 
     fn next_digital(&self) -> Option<u64> {
@@ -679,7 +705,7 @@ impl MixedSimulation {
             }
             self.observe();
             if self.engine.is_some() {
-                let tick = self.tick(time);
+                let tick = self.present(time);
                 let waits = !self.memory.crossed.is_empty();
                 if waits && self.seconds(tick) > time {
                     // It comes at the next tick, which the analog part meets.
@@ -769,7 +795,12 @@ impl MixedSimulation {
             return self.step(next).map(drop);
         }
         let state = self.analog.run.snapshot();
-        let reached = self.step(limit)?;
+        let Ok(reached) = self.step(limit) else {
+            // The digital event may prevent what went wrong after it. If not,
+            // the next step fails too.
+            self.memory.barrier = self.next_digital();
+            return Ok(());
+        };
         if next >= reached {
             return Ok(());
         }

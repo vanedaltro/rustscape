@@ -132,3 +132,26 @@ fn analog_disciplines_that_do_not_fit_are_an_error() {
     );
     assert_eq!(code, "incompatible-disciplines", "{text}");
 }
+
+#[test]
+fn a_report_names_what_is_connected_even_if_it_is_no_net() {
+    let text = |wiring: &str| {
+        format!(
+            "module load(input d); electrical d; analog I(d) <+ V(d) / 1k; endmodule
+            module pair(input [1:0] d); electrical [1:0] d; endmodule
+            module top; reg c, b; reg [1:0] v; {wiring} endmodule"
+        )
+    };
+    let above = |wiring: &str| -> Vec<String> {
+        converters(&text(wiring), false).into_iter().map(|(above, _)| above).collect()
+    };
+    assert_eq!(above("load u(c);"), ["top.c"]);
+    assert_eq!(above("load u(c & b);"), ["c & b in top"]);
+    assert_eq!(above("pair u(v);"), ["bit 0 of top.v", "bit 1 of top.v"]);
+    assert_eq!(above("load u[1:0](v);"), ["bit 0 of top.v", "bit 1 of top.v"]);
+    // Without a rule, the error names it too.
+    let bare = format!("connectrules none; endconnectrules {}", text("load u(c);"));
+    let (code, message) = fails(&bare, 1e-9);
+    assert_eq!(code, "no-connect-rule");
+    assert!(message.contains("`top.c`") && message.contains("`top.u.d`"), "{message}");
+}

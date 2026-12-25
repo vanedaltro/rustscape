@@ -55,6 +55,9 @@ pub(super) struct Mixed<'t> {
     pub shared: super::convert::Shared,
     /// Nets that the program does not write.
     pub hidden_nets: HashSet<usize>,
+    /// For those that carry the value of an expression or a variable outside:
+    /// how to name it, and which of its bits comes first if it has several.
+    pub outside: HashMap<usize, (String, Option<u32>)>,
     /// The bits of converters that are read or driven elsewhere.
     pub reads: HashMap<u32, u32>,
     pub drives: HashMap<u32, u32>,
@@ -90,6 +93,7 @@ impl<'t> Mixed<'t> {
             rules: None,
             shared: BTreeMap::new(),
             hidden_nets: HashSet::new(),
+            outside: HashMap::new(),
             reads: HashMap::new(),
             drives: HashMap::new(),
             converters: Vec::new(),
