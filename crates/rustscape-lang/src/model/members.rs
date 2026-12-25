@@ -282,6 +282,16 @@ impl<'p> Elaborator<'_, 'p> {
                 let origin = this.origin(span);
                 let (items, _) = Run::clone(&run).into_numbers(&origin);
                 if let [item] = items.items() {
+                    if let Some(operator) = this.operator_in(item) {
+                        let message = format!("what is stored or lost cannot use `{operator}`");
+                        let label = "depends on the past";
+                        let error = this.error("misplaced", span, message, label);
+                        return Err(this.report(error.help(
+                            "it would become a part of the simulated model, but a statement about \
+                             energy has no influence on that; give the result to a variable in the \
+                             equations and use this here",
+                        )));
+                    }
                     let item = Expr::new(item.kind().clone(), origin);
                     this.plan.energies.push((item, kind));
                     return Ok(());

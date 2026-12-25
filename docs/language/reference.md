@@ -199,7 +199,7 @@ A plain value such as `x = {0, 'm'}` is a first guess. With `Event = true` a var
 |---|---|---|
 | `Access`, `ExternalAccess` | members | see above |
 | `Conversion` | parameters, variables, signals | `relative` reads temperatures as differences |
-| `Energy` | intermediates of components | `stored` or `lost`, for [energy accounts](#energy); a native addition |
+| `Energy` | intermediates of components, balancing variables of a domain | `stored` or `lost`; `power`, `product`, `rate` or `none`; for [energy accounts](#energy); a native addition |
 | `Event` | variables | changes only at events |
 | `Balancing` | variables of a domain | adds up to zero in a junction |
 | `Initial` | equations | holds only at the start |
@@ -419,10 +419,37 @@ end
 - Everything in a section with `Energy = stored` is an energy, and everything with `Energy = lost` a power. Several members add up, with those of the components that are extended. Each is a single value. Otherwise they are ordinary intermediates, which equations can use.
 - A component says both or nothing (`incomplete-energy`). One that stores nothing says `{0, 'J'}`, one without losses `{0, 'W'}`.
 - A power counts as lost if it leaves in another way than through the ports. It is negative if it enters, like that of a source or of a signal that moves something. It can contain `der` of any variable or input, which the solver does not see; the stored energy cannot.
-- If a signal or an event changes the stored energy at once, the difference counts as lost or supplied. The lost power says nothing about this moment, so such a jump is not compared.
-- Only the ports that carry power count. Heat takes no part, and heat that a component gives off is a loss.
+- Neither can contain `integ` or `delay`, nor an intermediate that does (`misplaced`), because these would become a part of the simulated model. Give their result to a variable in the equations and use that.
+- If a signal or an event changes the stored energy at once, the difference counts as lost or supplied. The lost power says nothing about this moment, so such a jump is not compared. If a flow that counts by its rate jumps, what enters is the jump times the mean of the across variable before and after. In iron that saturates this is not what its field takes up, and the rest appears as lost or supplied.
+- All ports that carry energy count, see below. Heat that a component gives off is a loss here, also if it leaves through a thermal port, and heat that enters there is a negative loss: a volume with a heat flow `Q` into it says `warmth = -Q`. The account shows it apart.
 
 Energy accounts compare this with the equations at every step. If what enters is not what is stored and lost, there is the warning `energy-mismatch` after the run, with the place in the file. It appears if more is missing than 1 % of the stored and lost amounts, 0.01 % of what passed the ports and a millionth of the largest store together, plus what the solver may get wrong: twice `--rtol` of the largest store in each step. With a large `--rtol` only large mistakes are therefore found. A run with fixed steps has no known error and gets this warning only for values that are infinite or not a number. A mistake that has no effect in a run is not found by it. A component without such ports gets the warning `energy-unused`. Runs without energy accounts are not affected.
+
+**What ports carry.** The power at a port follows from the units of the domain:
+
+| Flow | Counts as |
+|---|---|
+| In watts, such as a flow of heat, or the energy flow of a fluid beside its mass flow | itself; the mass flow counts for nothing then |
+| Whose product with an across variable is in watts, such as current and voltage | that product, also in watts if the across variables have no unit |
+| Whose product with an across variable is in joules, such as magnetic flux and force, or torque and angle | nothing, because the units do not tell what it means |
+| Others, such as a mass flow with a pressure, and flows in `var` or `VA` | nothing |
+
+What counts for nothing without a reason is listed after the accounts as left out. A domain can say what is right with `Energy` in the section of its flows:
+
+```scape
+domain field
+  variables
+    mmf = {0, 'A'};
+  end
+  variables (Balancing = true, Energy = rate)
+    phi = {0, 'Wb'};
+  end
+end
+```
+
+`power` means that the flow is itself a power, `product` that its product with the across variable is, `rate` that the product of its rate of change and the across variable is, and `none` that it carries no energy. The units must fit (`unit-mismatch`). What a component with a `rate` stores does not follow from its equations, so it must say it, or it stays unresolved.
+
+**Heat.** What leaves a component through a thermal port is not dissipated there, because other parts receive it. The column `heat/J` has it, as what left minus what entered. It is there if any component has a thermal port. A resistor that gives its heat to a port dissipates nothing and shows the energy under `heat/J`; the body that it warms has it as stored, and what flows into the reference of the thermal network is dissipated in the component that is the reference, or in the model itself if it connects a node with `*`. So each amount is lost only once, and the sum of the column is zero.
 
 The attribute is a native addition.
 

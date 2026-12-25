@@ -190,6 +190,39 @@ fn a_capacitor_gives_back_all_that_it_held() {
     }
 }
 
+/// A winding of 200 turns around 4e6 A/Wb is a coil of 10 mH. Its poles carry a flux and a
+/// force that alternate, so the rate of the flux is mostly that of its amplitude turning.
+#[test]
+fn a_field_holds_the_mean_energy_of_its_inductance() {
+    let text = "components
+           s = ac_voltage(amp = {10, 'V'}, frequency = {50, 'Hz'});
+           r = resistor(R = {1, 'Ohm'});
+           w = foundation.magnetic.elements.electromagnetic_converter(n_turns = 200);
+           e = foundation.magnetic.elements.fundamental_reluctance(R = {4e6, 'A/Wb'});
+           g = foundation.magnetic.elements.reference;
+         end
+         connections
+           connect(s.p, r.p);
+           connect(r.n, w.p);
+           connect(s.n, w.n, *);
+           connect(w.N, e.N);
+           connect(w.S, e.S, g.N);
+         end";
+    let options = Options { energy: true, ..narrow(0.15) };
+    let square = 100.0 / (1.0 + (W * 0.01).powi(2));
+    let held = 0.01 * square / 4.0;
+    let runs = both(text, &[], &options);
+    let [full, slow] = runs.each_ref().map(|run| run.energy().unwrap());
+    let field = slow.account("e").unwrap();
+    close(field.absorbed, held, 0.01 * held);
+    close(field.stored, field.absorbed, 1e-6);
+    // The winding hands on all of it.
+    close(slow.account("w").unwrap().absorbed, 0.0, 1e-6);
+    assert!(slow.left_out.is_empty() && slow.imbalance().abs() < 1e-9, "{slow}");
+    let lost = [slow, full].map(|report| report.account("r").unwrap().dissipated);
+    close(lost[0], lost[1], ripple(square / 2.0));
+}
+
 #[test]
 fn heat_passes_through_the_parts_of_the_library() {
     // The resistance grows with the temperature, and the heat goes on.
@@ -484,4 +517,49 @@ fn a_condition_on_an_average_keeps_the_plain_one_and_warns() {
     let run = slow(&text, &[], &narrow(0.1));
     assert!(format!("{:?}", run.warnings()).contains("an offset that decays"));
     close(run.value("A", None).unwrap(), 0.0, 1e-9);
+}
+
+/// A direct and an alternating voltage together heat a reference. The part of the heat that
+/// alternates with the network must arrive there as it leaves the resistor.
+#[test]
+fn heat_that_alternates_reaches_the_reference() {
+    let warm = "component warm < foundation.electrical.branch
+           nodes
+             H = foundation.thermal.thermal;
+           end
+           variables
+             Q = {0, 'W'};
+           end
+           branches
+             Q : H.Q -> *;
+           end
+           equations
+             v == {2, 'Ohm'}*i;
+             Q == -v*i;
+           end
+         end";
+    let text = "components
+           s = ac_voltage(amp = {10, 'V'}, frequency = {50, 'Hz'});
+           d = dc_voltage(v0 = {3, 'V'});
+           r = warm;
+           l = inductor(l = {10, 'mH'}, r = {0, 'Ohm'}, g = {0, '1/Ohm'});
+           zero = foundation.thermal.elements.reference;
+         end
+         connections
+           connect(s.p, r.p);
+           connect(r.n, l.p);
+           connect(l.n, d.p);
+           connect(d.n, s.n, *);
+           connect(r.H, zero.H);
+         end";
+    // Not after a whole number of periods.
+    let options = Options { energy: true, ..narrow(0.313) };
+    let run = slow(text, &[("warm", warm)], &options);
+    let report = run.energy().unwrap();
+    let [given, taken] = ["r", "zero"].map(|name| report.account(name).unwrap());
+    // The means are 1.5 A and half the square of the amplitude; both start from nothing.
+    let power = 2.0 * (1.5_f64.powi(2) + 50.0 / (4.0 + (W * 0.01).powi(2)));
+    assert!((given.heat / (power * 0.313) - 1.0).abs() < 0.2, "{report}");
+    close(taken.dissipated, given.heat, 1e-9);
+    close(report.total().heat, 0.0, 1e-9);
 }

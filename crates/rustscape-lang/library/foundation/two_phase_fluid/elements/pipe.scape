@@ -101,6 +101,14 @@ component pipe
     resistance = [{0, 'Pa*s/kg'}, left] + [right, {0, 'Pa*s/kg'}];
   end
 
+  intermediates (Access = private, Energy = stored)
+    contents = sum([cell.energy]);
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = -Q;   % Heat that leaves at H
+  end
+
   equations
     assert(segments >= 1 && segments <= 1000, 'segments must be from 1 to 1000');
     assert(length > {0, 'm'}, 'length must be greater than 0 m');

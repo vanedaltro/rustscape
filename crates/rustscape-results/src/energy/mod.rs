@@ -1,82 +1,62 @@
 //! Energy accounting: where the energy of a run comes from and where it goes.
 //!
-//! The power into a component is the sum, over its ports, of each flow times
-//! the across variable there. It is integrated during the run from the solver's
-//! own interpolation between steps, which is at least as accurate as the steps.
+//! The power into a component is the sum over its ports of what each flow
+//! carries. It is integrated during the run from the solver's own interpolation
+//! between steps, which is at least as accurate as the steps.
+//!
+//! A flow carries energy in one of these ways:
+//!
+//! - It is itself a power, such as a flow of heat, or the energy flow of a fluid.
+//!   The mass flow beside it then counts for nothing.
+//! - Times the across variable it is a power, for example current times voltage.
+//! - Its rate of change times the across variable is a power, as for magnetic flux
+//!   and magnetomotive force. The units cannot tell this, so a domain must say it
+//!   with [`FlowEnergy::Rate`](rustscape_ir::FlowEnergy::Rate).
+//!
+//! [`EnergyReport::left_out`] lists other flows. The mass flow of a fluid
+//! without temperature is one: nothing tells how much energy it carries.
+//!
+//! Heat that a component gives off through a thermal port is not lost, because
+//! it goes on to other parts. [`EnergyAccount::heat`] has it. What a reference
+//! takes up leaves the model, so it is dissipated in the account of the component
+//! that is the reference. If this has other flows too, one account has both.
 //!
 //! When something hits a stop or is connected suddenly, speeds or voltages jump.
 //! The energy exchanged is then the impulse times the mean of the values before
 //! and after. If the solver cannot tell the impulse, it warns, and the accounts
 //! leave this moment out.
 //!
-//! Only flows that give a power in watts take part, for example current times
-//! voltage. Mass flow times pressure is not a power, nor is heat flow times
-//! temperature. [`EnergyReport::left_out`] lists such flows. Energy that a
-//! component turns into heat therefore counts as dissipated, even if a thermal
-//! port carries it on.
-//!
 //! In a model with amplitudes, the power is the mean over a period, and the
 //! square of an offset that decays counts in full.
 
 mod audit;
+mod claim;
 mod offset;
+mod part;
 pub(crate) mod ports;
 mod report;
 mod split;
 
-use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::f64::consts::TAU;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
-use rustscape_compile::{CompiledModel, EnergyPlan};
-use rustscape_ir::{ComponentId, Diagnostic, EnergyKind, ExprId, Library, Origin};
-use rustscape_solve::tape::{Inputs, Tape};
+use rustscape_compile::CompiledModel;
+use rustscape_ir::{ComponentId, Diagnostic, ExprId, Library, Origin};
 use rustscape_solve::{Sample, Simulator};
 
 pub use audit::Audit;
 pub use ports::LeftOut;
 pub use report::{EnergyAccount, EnergyReport};
 
-use crate::names::{error, unknown};
-use offset::{Pulsations, Waves};
-use ports::{Crossing, Flow, Ports, owner};
+pub(crate) use claim::Rule;
+use claim::{Claim, Statements};
+use part::{Part, Slot, Workspace, add_step};
+use ports::{Extras, Flow, Ports, Reference, owner};
 use split::{Split, rates, symbols_in};
 
-/// What is added up for each component, by position.
-#[derive(Debug, Clone, Copy)]
-enum Slot {
-    /// Energy received through the ports.
-    Absorbed,
-    /// Size of all energy that passed the ports in either direction.
-    Exchanged,
-    /// Increase of the stored energy.
-    Stored,
-    /// Energy lost in steps with a loss.
-    Lost,
-    /// Energy that came from nowhere in steps with a gain.
-    Gained,
-    /// The least energy received up to any moment.
-    Lowest,
-    /// Moments at which the split was not possible.
-    Unknown,
-    /// Difference to the loss that was declared, step by step.
-    Mismatch,
-    /// Size of all changes of the declared store and all declared losses.
-    Varied,
-    /// Largest size of the declared store. Not a sum.
-    Level,
-    /// The declared store at the end of the last step. Not a sum.
-    Held,
-    /// Whether there was a last step.
-    Begun,
-}
-
-/// Number of slots. The last ones have what the oscillations of the power and of
-/// the stored energy had added at the end of the last step, and whether there
-/// was one. After the slots of all components follows the mark of the meter.
-const SLOTS: usize = 12 + offset::ENDS;
+use crate::names::{error, unknown};
 
 /// How much of what is declared may be missing before it is doubted.
 const DOUBTFUL: f64 = 0.01;
@@ -88,193 +68,6 @@ const UNCERTAIN: f64 = 1e-4;
 /// The same relative to the largest amount that is stored: the solver keeps the
 /// states of a full store at rest only up to its tolerance.
 const RESTLESS: f64 = 1e-6;
-
-pub(crate) type Function = Arc<dyn Fn(&[f64]) -> f64 + Send + Sync>;
-
-/// A function of some variables that a user declared.
-#[derive(Clone)]
-pub(crate) struct Rule {
-    symbols: Vec<usize>,
-    function: Function,
-}
-
-impl Rule {
-    /// Looks up the variables by name.
-    pub(crate) fn new(
-        names: &BTreeMap<String, usize>,
-        variables: &[&str],
-        function: Function,
-    ) -> Result<Self, Diagnostic> {
-        let find = |name: &&str| {
-            let known = names.keys().map(String::as_str);
-            names.get(*name).copied().ok_or_else(|| unknown("there is no variable", name, known))
-        };
-        let symbols = variables.iter().map(find).collect::<Result<_, _>>()?;
-        Ok(Self { symbols, function })
-    }
-
-    pub(crate) fn evaluate(&self, sample: &Sample) -> f64 {
-        let values: Vec<f64> = self.symbols.iter().map(|k| sample.values[*k]).collect();
-        (self.function)(&values)
-    }
-}
-
-/// What a user or the model says about a component.
-#[derive(Clone)]
-enum Claim {
-    Rule(Rule),
-    Term(Arc<Term>),
-    Sum(Vec<Self>),
-}
-
-/// The rate of change of a value at one sample of a step. The solver
-/// interpolates with polynomials of degree five at most, and the six samples of a
-/// step determine such a polynomial.
-///
-/// A step can be so short that rounding gives samples the same time. Only the
-/// first of them counts, or the last at the end of the step.
-fn rate(samples: &[Sample], position: usize, value: impl Fn(usize) -> f64) -> f64 {
-    let here = samples[position].time;
-    let end = samples.len() - 1;
-    let distinct = |k: &usize| {
-        let time = samples[*k].time;
-        *k == end || time < samples[end].time && samples[..*k].iter().all(|own| own.time < time)
-    };
-    let places: Vec<usize> = (0..=end).filter(distinct).collect();
-    // The derivative of the polynomial through all samples, by Lagrange.
-    let weight = |own: usize| {
-        let others = |skipped: usize| {
-            let rest = places.iter().filter(move |k| **k != own && **k != skipped);
-            rest.map(|k| samples[*k].time)
-        };
-        let base: f64 = others(own).map(|time| samples[own].time - time).product();
-        let slopes = places.iter().filter(|k| **k != own);
-        let slopes = slopes.map(|k| others(*k).map(|time| here - time).product::<f64>());
-        slopes.sum::<f64>() / base
-    };
-    // Differences keep a constant from leaving anything but zero.
-    let present = value(position);
-    let change = |k: &usize| value(*k) - present;
-    places.iter().filter(|k| **k != position).map(|k| weight(*k) * change(k)).sum()
-}
-
-impl Claim {
-    /// The value at one sample of a step.
-    fn evaluate(&self, samples: &[Sample], position: usize) -> f64 {
-        let sample = &samples[position];
-        match self {
-            Self::Rule(rule) => rule.evaluate(sample),
-            Self::Sum(terms) => terms.iter().map(|term| term.evaluate(samples, position)).sum(),
-            Self::Term(term) => term.evaluate(samples, position)[0],
-        }
-    }
-
-    /// What oscillates of a store at each sample of a step, if anything does.
-    fn waves(&self, samples: &[Sample]) -> Option<Vec<Waves>> {
-        match self {
-            Self::Sum(terms) => {
-                let add = |mut sum: Vec<Waves>, more: Vec<Waves>| {
-                    let pairs = sum.iter_mut().flatten().flatten();
-                    pairs.zip(more.iter().flatten().flatten()).for_each(|(a, b)| *a += b);
-                    sum
-                };
-                terms.iter().filter_map(|term| term.waves(samples)).reduce(add)
-            }
-            Self::Term(term) if term.alternates => {
-                let at = |position| {
-                    let found = term.evaluate(samples, position);
-                    [[found[1], found[2]], [found[3], found[4]]]
-                };
-                Some((0..samples.len()).map(at).collect())
-            }
-            Self::Rule(_) | Self::Term(_) => None,
-        }
-    }
-}
-
-/// An expression of the model.
-struct Term {
-    /// Its value, and what oscillates of it if it `alternates`.
-    tape: Tape,
-    alternates: bool,
-    /// The symbols of which it needs the rates.
-    rates: Vec<usize>,
-}
-
-impl Term {
-    fn evaluate(&self, samples: &[Sample], position: usize) -> Vec<f64> {
-        let sample = &samples[position];
-        let mut symbols = Cow::Borrowed(sample.values);
-        if !self.rates.is_empty() {
-            let own = |symbol: &usize| rate(samples, position, |k| samples[k].values[*symbol]);
-            symbols.to_mut().extend(self.rates.iter().map(own));
-        }
-        let inputs = Inputs {
-            time: sample.time,
-            symbols: &symbols,
-            parameters: sample.parameters,
-            fixed: &[],
-            host: sample.host,
-        };
-        let (mut work, mut results) = (Vec::new(), Vec::new());
-        self.tape.run(&inputs, &mut work, &mut results);
-        results
-    }
-}
-
-/// What each component of a model says itself: the energy it stores, the power
-/// it loses, and where this is written.
-struct Statements<'m> {
-    model: &'m CompiledModel,
-    owners: BTreeMap<&'m str, Vec<&'m EnergyPlan>>,
-}
-
-impl<'m> Statements<'m> {
-    fn new(model: &'m CompiledModel) -> Self {
-        let mut owners: BTreeMap<&str, Vec<&EnergyPlan>> = BTreeMap::new();
-        for plan in &model.runtime().energies {
-            owners.entry(plan.owner.as_str()).or_default().push(plan);
-        }
-        Self { model, owners }
-    }
-
-    /// The store and the loss of a component, if it states both.
-    fn take(&mut self, path: &str) -> Option<([Claim; 2], Origin)> {
-        let plans = self.owners.remove(path)?;
-        let [stored, lost] = [EnergyKind::Stored, EnergyKind::Lost].map(|kind| {
-            let own = plans.iter().filter(|plan| plan.kind == kind);
-            own.map(|plan| self.claim(plan)).collect::<Vec<Claim>>()
-        });
-        let both = !stored.is_empty() && !lost.is_empty();
-        both.then(|| ([Claim::Sum(stored), Claim::Sum(lost)], plans[0].origin.clone()))
-    }
-
-    /// Each term numbers its rates anew, so it has a tape of its own.
-    fn claim(&self, plan: &EnergyPlan) -> Claim {
-        let (graph, parameters) = (self.model.graph(), self.model.adjustable().len());
-        let symbols = self.model.symbol_count() + plan.rates.len();
-        let wanted: Vec<ExprId> = std::iter::once(plan.value).chain(plan.waves.clone()).collect();
-        let tape = Tape::new(graph, &wanted, symbols, parameters, &[]);
-        let rates = plan.rates.iter().map(|symbol| symbol.index()).collect();
-        Claim::Term(Arc::new(Term { tape, alternates: !plan.waves.is_empty(), rates }))
-    }
-}
-
-/// A component with ports.
-#[derive(Clone)]
-struct Part {
-    path: String,
-    origin: Origin,
-    flows: Vec<Flow>,
-    crossings: Vec<Crossing>,
-    split: Arc<Split>,
-    /// In radians per second, if the model has amplitudes.
-    speed: f64,
-    stored: Option<Claim>,
-    lost: Option<Claim>,
-    /// Where the model says what it stores and loses.
-    stated: Option<Origin>,
-}
 
 /// Measures the energy that each component exchanges during a run.
 ///
@@ -296,6 +89,7 @@ pub struct EnergyMeter {
     model: String,
     names: Arc<BTreeMap<String, usize>>,
     parts: Vec<Part>,
+    extras: Extras,
     left_out: Vec<LeftOut>,
     /// Components that say something about their energy, but have no ports that
     /// carry power.
@@ -312,77 +106,43 @@ impl EnergyMeter {
     /// Finds the ports of all components of a model.
     #[must_use]
     pub fn new(model: &CompiledModel) -> Self {
-        let Ports { flows, mut crossings, origins, left_out } = Ports::find(model);
+        let Ports { flows, mut crossings, mut swings, origins, references, extras, left_out } =
+            Ports::find(model);
         let source = model.model();
-        let variables: std::collections::HashSet<&str> =
-            source.variables.iter().map(|variable| variable.name.as_str()).collect();
-        let mut equations: BTreeMap<&str, Vec<ExprId>> = BTreeMap::new();
-        for (row, residual) in model.residuals().into_iter().enumerate() {
-            let Some(equation) = model.equation_behind(row) else { continue };
-            // The balance of the flows at a point says nothing about a part.
-            if matches!(equation.origin, Origin::Generated { .. }) {
-                continue;
-            }
-            // Equations of an operator are named after its result.
-            let name = equation.owner.as_str();
-            let path = if variables.contains(name) { owner(name) } else { name };
-            equations.entry(path).or_default().push(residual);
-        }
+        let equations = equations(model);
         let rates = rates(model);
         let speed = model.phasors().map_or(0.0, |phasors| TAU * phasors.frequency());
         let mut statements = Statements::new(model);
-        let mut parts = Vec::with_capacity(flows.len());
+        let mut parts = Vec::with_capacity(flows.len() + references.len());
         for (path, flows) in flows {
             let origin = origins[&path].clone();
-            let crossings = crossings.remove(&path).unwrap_or_default();
-            if let Some(([stored, lost], place)) = statements.take(&path) {
-                let split = Arc::new(Split::Unknown);
-                let (stored, lost, stated) = (Some(stored), Some(lost), Some(place));
-                parts.push(Part {
-                    path,
-                    origin,
-                    flows,
-                    crossings,
-                    split,
-                    speed,
-                    stored,
-                    lost,
-                    stated,
-                });
+            let own = Part {
+                crossings: crossings.remove(&path).unwrap_or_default(),
+                swings: swings.remove(&path).unwrap_or_default(),
+                ..Part::new(path, origin, flows, speed)
+            };
+            let Some(([stored, lost], place)) = statements.take(&own.path) else {
+                let split = Arc::new(derive(model, &extras, (&equations, &rates), &own));
+                parts.push(Part { split, ..own });
                 continue;
-            }
-            let mut own = equations.get(path.as_str()).cloned().unwrap_or_default();
-            // Equations of a domain, such as that between position and speed,
-            // hold at the ports of the component. They matter if it uses what
-            // they integrate, as a spring uses the positions of its ends.
-            let points: BTreeSet<String> = flows
-                .iter()
-                .map(|flow| {
-                    let symbol = model.symbol_info(model.symbol_at(flow.across));
-                    owner(ports::whole(model, symbol.variable).0).to_owned()
-                })
-                .collect();
-            let shared = points.iter().filter_map(|p| equations.get(p.as_str())).flatten();
-            let shared: Vec<ExprId> = shared.copied().collect();
-            let used = symbols_in(model.graph(), &own);
-            let derived = symbols_in(model.graph(), &shared);
-            if derived.iter().filter_map(|symbol| rates.get(symbol)).any(|base| used.contains(base))
-            {
-                own.extend(shared);
-            }
-            let split = Arc::new(Split::new(model, &rates, &own, (&flows, &crossings)));
-            let (stored, lost, stated) = (None, None, None);
-            parts.push(Part { path, origin, flows, crossings, split, speed, stored, lost, stated });
+            };
+            let (stored, lost, stated) = (Some(stored), Some(lost), Some(place));
+            parts.push(Part { split: Arc::new(Split::Unknown), stored, lost, stated, ..own });
         }
-        let idle = statements.owners.into_iter();
+        for (path, Reference { flows, crossings, origin }) in references {
+            let own = Part::new(path, origin, flows, speed);
+            parts.push(Part { reference: true, crossings, ..own });
+        }
+        parts.sort_by(|a, b| a.path.cmp(&b.path));
         let names = (0..model.symbol_count()).map(|k| (model.name(model.symbol_at(k)), k));
         Self {
             mark: new_mark(),
             model: source.name.clone(),
             names: Arc::new(names.collect()),
             parts,
+            extras,
             left_out,
-            idle: idle.map(|(path, own)| (path.to_owned(), own[0].origin.clone())).collect(),
+            idle: statements.rest(),
         }
     }
 
@@ -459,18 +219,37 @@ impl EnergyMeter {
         if !same {
             return Err(error("the energy meter was made for another model"));
         }
-        let (parts, own) = (self.parts.clone(), self.mark);
+        let (parts, extras, own) = (self.parts.clone(), self.extras.clone(), self.mark);
+        let workspace = Mutex::new(Workspace::default());
         let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
-            for (part, totals) in parts.iter().zip(totals.as_chunks_mut::<SLOTS>().0) {
-                part.add(samples, totals);
+            // Another simulator with the same tally can be in it at the same
+            // moment. Nothing in it lasts from one step to the next.
+            match workspace.try_lock() {
+                Ok(mut own) => add_step(&parts, &extras, samples, totals, &mut own),
+                Err(_) => add_step(&parts, &extras, samples, totals, &mut Workspace::default()),
             }
             if let Some(mark) = totals.last_mut() {
                 // Totals of another meter can come from a snapshot.
                 *mark = if *mark == 0.0 || *mark == own { own } else { f64::NAN };
             }
         };
-        simulator.set_tally(SLOTS * self.parts.len() + 1, Arc::new(tally));
+        simulator.set_tally(self.count(), Arc::new(tally));
         Ok(())
+    }
+
+    /// The number of totals. After those of all components follows the mark of
+    /// the meter.
+    fn count(&self) -> usize {
+        self.parts.iter().map(Part::slots).sum::<usize>() + 1
+    }
+
+    /// Each component with its totals.
+    fn parts<'a>(&'a self, mut totals: &'a [f64]) -> impl Iterator<Item = (&'a Part, &'a [f64])> {
+        self.parts.iter().map(move |part| {
+            let (own, rest) = totals.split_at(part.slots());
+            totals = rest;
+            (part, own)
+        })
     }
 
     /// The accounts of a run so far.
@@ -480,14 +259,32 @@ impl EnergyMeter {
     /// Fails if this meter is not attached to the simulator, or got another
     /// declaration since then.
     pub fn report(&self, simulator: &Simulator) -> Result<EnergyReport, Diagnostic> {
+        let mut report = self.detailed(simulator)?;
+        let mut last = None;
+        let mut accounts: Vec<EnergyAccount> = Vec::with_capacity(report.accounts.len());
+        for (part, account) in self.parts.iter().zip(report.accounts) {
+            // What a component does as a reference follows what it does otherwise.
+            match accounts.last_mut() {
+                Some(own) if last == Some(&part.path) => own.join(&account),
+                _ => accounts.push(account),
+            }
+            last = Some(&part.path);
+        }
+        report.accounts = accounts;
+        Ok(report)
+    }
+
+    /// A report with an account for each part, so that a component which is also
+    /// a reference has two.
+    fn detailed(&self, simulator: &Simulator) -> Result<EnergyReport, Diagnostic> {
         let totals = simulator.totals();
         let own = |mark: &f64| *mark == 0.0 || *mark == self.mark;
-        if totals.len() != SLOTS * self.parts.len() + 1 || !totals.last().is_some_and(own) {
+        if totals.len() != self.count() || !totals.last().is_some_and(own) {
             return Err(error("this energy meter is not attached to the simulator")
                 .help("attach it before the run, after all declarations"));
         }
-        let accounts = self.parts.iter().zip(totals.as_chunks::<SLOTS>().0);
-        let accounts = accounts.map(|(part, totals)| part.account(&self.model, totals)).collect();
+        let accounts = self.parts(totals).map(|(part, own)| part.account(&self.model, own));
+        let accounts = accounts.collect();
         Ok(EnergyReport { model: self.model.clone(), accounts, left_out: self.left_out.clone() })
     }
 }
@@ -508,8 +305,7 @@ impl EnergyMeter {
     /// There is no warning about a simulator that this meter does not measure.
     #[must_use]
     pub fn doubts(&self, simulator: &Simulator) -> Vec<Diagnostic> {
-        let Ok(report) = self.report(simulator) else { return Vec::new() };
-        let totals = simulator.totals().as_chunks::<SLOTS>().0;
+        let Ok(report) = self.detailed(simulator) else { return Vec::new() };
         let mut doubts = Vec::new();
         // The energy of a store goes with the square of its state, so that a
         // relative error of the state counts twice.
@@ -521,7 +317,8 @@ impl EnergyMeter {
         } else {
             2.0 * settings.relative_tolerance * steps
         };
-        for ((part, account), totals) in self.parts.iter().zip(&report.accounts).zip(totals) {
+        let parts = self.parts(simulator.totals()).zip(&report.accounts);
+        for ((part, totals), account) in parts {
             let Some(mismatch) = account.mismatch else { continue };
             let level = totals[Slot::Level as usize];
             let limit = DOUBTFUL * totals[Slot::Varied as usize]
@@ -562,7 +359,7 @@ impl EnergyMeter {
             doubts.push(
                 Diagnostic::warning("energy-unused", text)
                     .at(origin, "has no effect")
-                    .help("say it in the parts with these ports; heat takes no part"),
+                    .help("say it in the parts with these ports"),
             );
         }
         doubts
@@ -579,171 +376,71 @@ impl std::fmt::Debug for EnergyMeter {
     }
 }
 
-/// What the oscillations had added at the end of the last step.
-fn ends(totals: &mut [f64; SLOTS]) -> &mut [f64; offset::ENDS] {
-    totals.split_last_chunk_mut().expect("there are more slots").1
+/// The equations of each component and each connection point.
+fn equations(model: &CompiledModel) -> BTreeMap<&str, Vec<ExprId>> {
+    let variables: HashSet<&str> =
+        model.model().variables.iter().map(|variable| variable.name.as_str()).collect();
+    let mut equations: BTreeMap<&str, Vec<ExprId>> = BTreeMap::new();
+    for (row, residual) in model.residuals().into_iter().enumerate() {
+        let Some(equation) = model.equation_behind(row) else { continue };
+        // The balance of the flows at a point says nothing about a part.
+        if matches!(equation.origin, Origin::Generated { .. }) {
+            continue;
+        }
+        // Equations of an operator are named after its result.
+        let name = equation.owner.as_str();
+        let path = if variables.contains(name) { owner(name) } else { name };
+        equations.entry(path).or_default().push(residual);
+    }
+    equations
 }
 
-impl Part {
-    /// Adds one step to the totals of this component.
-    fn add(&self, samples: &[Sample], totals: &mut [f64; SLOTS]) {
-        let (mut absorbed, mut exchanged, mut stored, mut declared) = (0.0, 0.0, 0.0, 0.0);
-        let (mut varied, mut rounding) = (0.0, 0.0);
-        let mut pulsations = Pulsations::default();
-        // What oscillates of a stated store, at each sample.
-        let swings = self.stored.as_ref().filter(|_| self.speed != 0.0);
-        let swings = swings.and_then(|store| store.waves(samples));
-        let jump = matches!(samples, [first, .., last] if first.time >= last.time);
-        let inner = samples.iter().enumerate().filter(|(_, sample)| sample.weight > 0.0);
-        for (position, (place, sample)) in inner.enumerate() {
-            let powers = self.flows.iter().map(|flow| flow.power(sample.values));
-            let (power, size) = powers.fold((0.0, 0.0), |(sum, size), p| (sum + p, size + p.abs()));
-            absorbed += sample.weight * power;
-            let waves = offset::waves(&self.flows, &self.crossings, sample.values);
-            exchanged += sample.weight * size;
-            // A declared power says nothing about a sudden loss.
-            if let Some(lost) = self.lost.as_ref().filter(|_| !jump) {
-                let power = sample.weight * lost.evaluate(samples, place);
-                declared += power;
-                varied += power.abs();
-            }
-            let mut kept = offset::Waves::default();
-            if let Some(swings) = swings.as_ref().filter(|_| !jump) {
-                let rate = [0, 1].map(|harmonic| {
-                    [0, 1].map(|part| rate(samples, place, |k| swings[k][harmonic][part]))
-                });
-                kept = offset::power(swings[place], rate, self.speed);
-            }
-            match &*self.split {
-                // One moment without an answer leaves the whole run without one,
-                // so there is no need to ask again.
-                _ if self.stored.is_some() || totals[Slot::Unknown as usize] > 0.0 => {}
-                Split::Memoryless => {}
-                // What keeps its state in a jump, such as a stop that is hit,
-                // stores nothing then.
-                Split::Reversible(reversal) if jump && !reversal.moved(samples) => {}
-                // Once in each step is often enough for the costly check.
-                Split::Reversible(reversal) => {
-                    let whole = (power, waves);
-                    match reversal.stored(sample, whole, position == 0 && !jump) {
-                        Some((power, waves)) => {
-                            stored += sample.weight * power;
-                            kept = waves;
-                        }
-                        None => totals[Slot::Unknown as usize] += 1.0,
-                    }
-                }
-                Split::Unknown => totals[Slot::Unknown as usize] += 1.0,
-            }
-            pulsations.add(sample, [waves, kept]);
-        }
-        if let (Some(store), [_, .., _]) = (&self.stored, samples) {
-            let (before, after) =
-                (store.evaluate(samples, 0), store.evaluate(samples, samples.len() - 1));
-            stored = after - before;
-            // What oscillates counts here only if it jumps.
-            let swing = |k: usize| {
-                let own = swings.as_ref().map_or_else(Default::default, |own| own[k]);
-                offset::now(own, self.speed, samples[k].time)
-            };
-            let swing = (swing(0), swing(samples.len() - 1));
-            varied += stored.abs();
-            let level = &mut totals[Slot::Level as usize];
-            *level = level.max(before.abs()).max(after.abs());
-            rounding = 4.0 * f64::EPSILON * (before.abs() + after.abs());
-            // Between two steps, a signal or a discrete variable can change the
-            // store without any motion of the states.
-            if totals[Slot::Begun as usize] > 0.0 {
-                let sudden = before + swing.0 - totals[Slot::Held as usize];
-                totals[Slot::Stored as usize] += sudden;
-                totals[Slot::Lost as usize] += (-sudden).max(0.0);
-                totals[Slot::Gained as usize] += sudden.max(0.0);
-            }
-            totals[Slot::Held as usize] = after + swing.1;
-            totals[Slot::Begun as usize] = 1.0;
-        }
-        // The means must agree by themselves, whatever an offset adds to them.
-        let explained = stored + declared;
-        let mean = absorbed;
-        let [more, kept] = pulsations.offsets(samples, self.speed, ends(totals));
-        absorbed += more;
-        stored += kept;
-        if jump && let Some(own) = &swings {
-            let at = |k: usize| offset::now(own[k], self.speed, samples[k].time);
-            stored += at(samples.len() - 1) - at(0);
-        }
-        let rest = absorbed - stored;
-        totals[Slot::Absorbed as usize] += absorbed;
-        totals[Slot::Exchanged as usize] += exchanged;
-        totals[Slot::Stored as usize] += stored;
-        totals[Slot::Lost as usize] += rest.max(0.0);
-        totals[Slot::Gained as usize] += (-rest).max(0.0);
-        totals[Slot::Lowest as usize] =
-            totals[Slot::Lowest as usize].min(totals[Slot::Absorbed as usize]);
-        if self.lost.is_some() && !jump {
-            // Not a number must stay one.
-            let missing = (mean - explained).abs();
-            totals[Slot::Mismatch as usize] += if missing <= rounding { 0.0 } else { missing };
-            totals[Slot::Varied as usize] += varied;
-        }
+/// Finds out from the equations how a component handles energy.
+fn derive(
+    model: &CompiledModel,
+    extras: &Extras,
+    (equations, rates): (&BTreeMap<&str, Vec<ExprId>>, &BTreeMap<usize, usize>),
+    part: &Part,
+) -> Split {
+    let flows = without_opposites(&part.flows);
+    if flows.is_empty() && part.crossings.is_empty() {
+        return Split::Memoryless;
     }
-
-    fn account(&self, model: &str, totals: &[f64; SLOTS]) -> EnergyAccount {
-        let total = |slot: Slot| totals[slot as usize];
-        let absorbed = total(Slot::Absorbed);
-        let resolved = total(Slot::Unknown) == 0.0;
-        let (stored, rest) = if resolved {
-            (total(Slot::Stored), absorbed - total(Slot::Stored))
-        } else {
-            (0.0, 0.0)
-        };
-        EnergyAccount {
-            component: if self.path.is_empty() { model } else { &self.path }.to_owned(),
-            absorbed,
-            supplied: (-rest).max(0.0),
-            stored,
-            dissipated: rest.max(0.0),
-            unresolved: if resolved { 0.0 } else { absorbed },
-            exchanged: total(Slot::Exchanged),
-            lost: if resolved { total(Slot::Lost) } else { 0.0 },
-            gained: if resolved { total(Slot::Gained) } else { 0.0 },
-            lowest: total(Slot::Lowest),
-            mismatch: (resolved && self.lost.is_some()).then(|| total(Slot::Mismatch)),
-            resolved,
-        }
+    // The equations of the reversed motion do not have the rate of a flow.
+    if flows.iter().any(|flow| flow.through > extras.one()) || !part.swings.is_empty() {
+        return Split::Unknown;
     }
+    let mut own = equations.get(part.path.as_str()).cloned().unwrap_or_default();
+    // Equations of a domain, such as that between position and speed, hold at
+    // the ports of the component. They matter if it uses what they integrate, as
+    // a spring uses the positions of its ends.
+    let across = flows.iter().map(|flow| flow.across).filter(|symbol| *symbol < extras.one());
+    let points: BTreeSet<String> = across
+        .map(|across| {
+            let symbol = model.symbol_info(model.symbol_at(across));
+            owner(ports::whole(model, symbol.variable).0).to_owned()
+        })
+        .collect();
+    let shared = points.iter().filter_map(|p| equations.get(p.as_str())).flatten();
+    let shared: Vec<ExprId> = shared.copied().collect();
+    let used = symbols_in(model.graph(), &own);
+    let derived = symbols_in(model.graph(), &shared);
+    if derived.iter().filter_map(|symbol| rates.get(symbol)).any(|base| used.contains(base)) {
+        own.extend(shared);
+    }
+    Split::new(model, rates, &own, (&flows, &part.crossings))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{Sample, rate};
-
-    /// The rate of `3 t` at each of six samples in a step of some rounding units.
-    fn rates(units: u32) -> Vec<f64> {
-        let start = 1000.0_f64;
-        let unit = start.next_up() - start;
-        let places = [0.0, 0.07, 0.33, 0.67, 0.93, 1.0];
-        let times = places.map(|place| start + place * f64::from(units) * unit);
-        let values = times.map(|time| [3.0 * (time - start)]);
-        let samples = times.iter().zip(&values);
-        let samples: Vec<Sample> = samples
-            .map(|(time, values)| Sample {
-                time: *time,
-                weight: 0.0,
-                values,
-                parameters: &[],
-                host: None,
-            })
-            .collect();
-        (0..samples.len()).map(|position| rate(&samples, position, |k| values[k][0])).collect()
-    }
-
-    #[test]
-    fn a_rate_is_a_number_in_the_shortest_steps() {
-        for units in [1, 2, 3, 4, 7, 16, 1 << 30] {
-            for rate in rates(units) {
-                assert!((rate - 3.0).abs() < 1e-9, "{rate} in {units} units");
-            }
+/// The flows without pairs of which one brings in what the other takes out, as
+/// at both ends of what conducts heat.
+fn without_opposites(flows: &[Flow]) -> Vec<Flow> {
+    let mut rest: Vec<Flow> = Vec::with_capacity(flows.len());
+    for flow in flows {
+        let opposite = Flow { outward: !flow.outward, ..*flow };
+        match rest.iter().position(|own| *own == opposite) {
+            Some(place) => _ = rest.remove(place),
+            None => rest.push(*flow),
         }
     }
+    rest
 }

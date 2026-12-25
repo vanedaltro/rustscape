@@ -9,6 +9,14 @@ component mmf < foundation.magnetic.branch
     MMF = {0, 'A'};   % MMF:right
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = {0, 'J'};
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     phi == {0, 'Wb'};
     MMF == mmf;

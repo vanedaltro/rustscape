@@ -144,8 +144,8 @@ fn a_shift_loses_what_the_clutch_turns_into_heat() {
     let heat = 160.0 * slip * time / 2.0;
     bench.is("disks.T", 300.0 + heat / 1000.0, 2e-3);
     let report = bench.audit(&["push"]);
-    let clutches = ["clutch1", "clutch2"].map(|name| report.account(name).unwrap().dissipated);
-    // What the clutches lost arrived in the disks.
+    let clutches = ["clutch1", "clutch2"].map(|name| report.account(name).unwrap().heat);
+    // What left the clutches as heat arrived in the disks.
     let warmth = 1000.0 * (bench.value("disks.T") - 300.0);
     let lost: f64 = clutches.iter().sum();
     assert!((lost - warmth).abs() < 1e-5 * warmth, "{lost} J against {warmth} J");

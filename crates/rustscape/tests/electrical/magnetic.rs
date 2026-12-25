@@ -43,9 +43,9 @@ fn a_winding_around_a_reluctance_is_an_inductor() {
         close(i, wanted, 3.0);
         close(phi, 200.0 * wanted / reluctance, 600.0 / reluctance);
         let report =
-            bench.check_field(time, &["w"], &["e.phi"], |x| reluctance / 2.0 * x[0] * x[0]);
+            bench.check_field(time, &["w", "e"], &["e.phi"], |x| reluctance / 2.0 * x[0] * x[0]);
         close(
-            report.account("w").unwrap().absorbed,
+            report.account("e").unwrap().absorbed,
             inductance / 2.0 * wanted * wanted,
             inductance,
         );
@@ -75,7 +75,7 @@ fn the_flux_of_a_saturating_core_follows_its_table() {
         most = most.max(h.abs());
     }
     assert!(most > 200.0, "the core never saturates: {most} A/m");
-    bench.check_field(0.13, &["w"], &["e.B"], |x| density(x[0]) * 0.2 * 2e-4);
+    bench.check_field(0.13, &["w", "e"], &["e.B"], |x| density(x[0]) * 0.2 * 2e-4);
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn the_energy_of_a_solenoid_balances() {
     // of it away as motion.
     let bench = Bench::new(&SOLENOID.replace("STIFFNESS", "40"));
     for time in [2e-3, 8e-3, 0.03, 0.3] {
-        let report = bench.check_field(time, &["w", "gap"], &["gap.phi", "gap.x"], field);
+        let report = bench.check_field(time, &["w", "core", "gap"], &["gap.phi", "gap.x"], field);
         let part = |name| report.account(name).unwrap();
         // All that the source supplied is found somewhere.
         let run = bench.run(time);
@@ -170,7 +170,8 @@ fn the_energy_of_a_solenoid_balances() {
         let kept = field(&[phi, x]) + 0.025 * v * v + 20_000.0 * s * s;
         let lost = part("r").dissipated + part("d").dissipated;
         close(part("s").supplied, kept + lost, part("s").supplied);
-        assert!(part("gap").absorbed < 0.0, "the plunger does no work\n{report}");
+        let work: f64 = ["m", "k", "d"].map(|name| part(name).absorbed).iter().sum();
+        assert!(work > 0.0, "the plunger does no work\n{report}");
     }
     // At rest, the pull equals the force of the spring, and the current is that
     // of the resistor alone.
@@ -185,7 +186,7 @@ fn the_energy_of_a_solenoid_balances() {
 #[test]
 fn a_weak_spring_lets_the_plunger_close_the_gap() {
     let bench = Bench::new(&SOLENOID.replace("STIFFNESS", "8"));
-    bench.check_field(0.03, &["w", "gap"], &["gap.phi", "gap.x"], field);
+    bench.check_field(0.03, &["w", "core", "gap"], &["gap.phi", "gap.x"], field);
     // It swings around the closed gap, where the field pulls no more.
     assert!(bench.at(0.03, ["gap.x"])[0] < 2e-6);
 }
@@ -208,7 +209,7 @@ fn a_smooth_actuator_agrees_away_from_the_closed_gap() {
         (5e-5 + gap) / (MU0 * 1e-4) / 2.0 * x[0] * x[0]
     };
     let weak = bench("8");
-    weak.check_field(0.03, &["w", "gap"], &["gap.phi", "gap.x"], field);
+    weak.check_field(0.03, &["w", "core", "gap"], &["gap.phi", "gap.x"], field);
     assert!(weak.at(0.03, ["gap.x"])[0] < 1e-4);
 }
 
@@ -228,7 +229,7 @@ fn a_wrong_force_breaks_the_balance_of_a_solenoid() {
         circuit.replace("foundation.magnetic.elements.reluctance_force_actuator", "wrong_actuator");
     let bench = Bench::with(&circuit, &[("wrong_actuator", &wrong)]).unwrap();
     let result = std::panic::catch_unwind(|| {
-        bench.check_field(8e-3, &["w", "gap"], &["gap.phi", "gap.x"], field)
+        bench.check_field(8e-3, &["w", "core", "gap"], &["gap.phi", "gap.x"], field)
     });
     let reason = result.unwrap_err();
     let reason = reason.downcast_ref::<String>().expect("a message");

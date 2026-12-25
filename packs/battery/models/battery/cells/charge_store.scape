@@ -17,6 +17,7 @@ component (Hidden = true) charge_store < foundation.electrical.branch
         ocv = {[3, 4], 'V'};         % Voltage at T_ref
         entropy = {[0, 0], 'mV/K'};  % Change of the voltage with temperature
         T_ref = {298.15, 'K'};       % Temperature for ocv
+        thermal_port = false;        % Does the heat leave at a thermal port H?
     end
 
     inputs
@@ -57,5 +58,20 @@ component (Hidden = true) charge_store < foundation.electrical.branch
         level == soc;
         v == series * (tablelookup(points, ocv, soc) + slope * (T - T_ref));
         heat == series * parallel * T * slope * current;
+    end
+
+    if thermal_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        variables
+            Q = {0, 'W'};  % Heat flow from the port H into the part
+        end
+        branches
+            Q : H.Q -> *;
+        end
+        equations
+            Q == -heat;
+        end
     end
 end

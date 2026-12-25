@@ -205,7 +205,8 @@ class EnergyAccount:
         absorbed: What it received through its nodes minus what it gave away.
         supplied: What it brought into the model, as a source does.
         stored: The increase of what is stored in it.
-        dissipated: What was lost, usually as heat.
+        dissipated: What was lost, usually as heat. What leaves through a thermal
+            node is not lost.
         unresolved: What it received if it is not known how much is stored.
         exchanged: The size of all energy that passed its nodes in either
             direction. It tells which other numbers are only rounding errors.
@@ -215,6 +216,8 @@ class EnergyAccount:
         mismatch: If losses were declared, how much they differ from
             `absorbed - stored`.
         resolved: Whether it is known how much is stored.
+        heat: What left as heat through thermal nodes minus what entered there.
+            It is a part of `absorbed` with the opposite sign.
     """
 
     component: str
@@ -229,6 +232,7 @@ class EnergyAccount:
     lowest: float
     mismatch: float | None
     resolved: bool
+    heat: float = 0.0
 
 
 @dataclass(frozen=True)

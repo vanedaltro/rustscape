@@ -142,7 +142,7 @@ impl Bench {
     }
 }
 
-/// Checks what a part stored and dissipated.
+/// Checks what a part stored and dissipated, also if this left it as heat at a port.
 #[track_caller]
 pub fn account(report: &EnergyReport, name: &str, stored: f64, dissipated: f64) {
     let account = report.account(name).unwrap();
@@ -150,7 +150,7 @@ pub fn account(report: &EnergyReport, name: &str, stored: f64, dissipated: f64) 
     let close = |actual: f64, expected: f64| (actual - expected).abs() <= allowed;
     assert!(close(account.stored, stored), "`{name}` should store {stored} J:\n{report}");
     assert!(
-        close(account.dissipated - account.supplied, dissipated),
+        close(account.dissipated + account.heat - account.supplied, dissipated),
         "`{name}` should dissipate {dissipated} J:\n{report}"
     );
 }

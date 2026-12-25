@@ -6,7 +6,7 @@ format = 1
 name = "battery"
 version = "0.1.0"
 path = "../battery"
-checksum = "sha256:a0580047cc0e1593e63e42f7e577204f121d1d0a6bd450add3d06cf84f61b71b"
+checksum = "sha256:5c2979bd8142c91c6113d02aaac0ffb360f4ed2212ccec4e55dbdff1e1539b91"
 
 [[package]]
 name = "driveline"
@@ -18,4 +18,4 @@ checksum = "sha256:4b06442595e69c78a7dc6c62463271a755e50d9baafca60441c455bf40022
 name = "electrical"
 version = "0.1.0"
 path = "../electrical"
-checksum = "sha256:7cc11bc0a48a539f08349d2ca5980868e42a6d24e979807c5f35085cab361237"
+checksum = "sha256:8683155483dc3ccca8a2f39658438d341f63809e7ac91594eb508ac6f6c9d4c9"

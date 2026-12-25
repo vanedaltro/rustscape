@@ -11,6 +11,7 @@ component (Hidden = true) table_resistor < foundation.electrical.branch
         points = [0, 1];                     % States of charge of the table
         T_points = {[273.15, 298.15], 'K'};  % Temperatures of the table
         R = {[1, 1; 1, 1], 'mOhm'};          % Resistance of one cell
+        thermal_port = false;                % Does the heat leave at a thermal port H?
     end
 
     inputs
@@ -31,5 +32,20 @@ component (Hidden = true) table_resistor < foundation.electrical.branch
         assert(all(all(R > {0, 'Ohm'})), 'the resistances of a cell must be greater than 0 Ohm');
         v == now * i;
         heat == v * i;
+    end
+
+    if thermal_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        variables
+            Q = {0, 'W'};  % Heat flow from the port H into the part
+        end
+        branches
+            Q : H.Q -> *;
+        end
+        equations
+            Q == -heat;
+        end
     end
 end

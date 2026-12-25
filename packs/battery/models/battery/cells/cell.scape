@@ -93,13 +93,13 @@ component cell
 
     components
         store = battery.cells.charge_store(capacity = capacity, points = soc_points, ocv = ocv, entropy = entropy, ...
-            T_ref = T_ref, series = series, parallel = parallel);
+            T_ref = T_ref, series = series, parallel = parallel, thermal_port = thermal_port);
         ohmic = battery.cells.table_resistor(points = soc_points, T_points = T_points, R = R0, ...
-            series = series, parallel = parallel);
+            series = series, parallel = parallel, thermal_port = thermal_port);
         fast = battery.cells.table_pair(points = soc_points, T_points = T_points, R = R1, C = C1, ...
-            series = series, parallel = parallel);
+            series = series, parallel = parallel, thermal_port = thermal_port);
         slow = battery.cells.table_pair(points = soc_points, T_points = T_points, R = R2, C = C2, ...
-            series = series, parallel = parallel);
+            series = series, parallel = parallel, thermal_port = thermal_port);
         wear = battery.cells.wear(ageing = ageing, capacity = capacity, T_ref = T_ref, factor = resistance_factor, ...
             cycle_life = cycle_life, cycle_exponent = cycle_exponent, calendar_life = calendar_life, ...
             calendar_exponent = calendar_exponent, activation = activation, resistance_rise = resistance_rise);
@@ -118,10 +118,6 @@ component cell
         connect(wear.capacity_left, store.health);
         connect(wear.growth, ohmic.growth, fast.growth, slow.growth);
         connect(body.T, store.T, ohmic.T, fast.T, slow.T, wear.T);
-        connect(store.heat, body.heat1);
-        connect(ohmic.heat, body.heat2);
-        connect(fast.heat, body.heat3);
-        connect(slow.heat, body.heat4);
     end
 
     if thermal_port
@@ -129,6 +125,7 @@ component cell
             H = foundation.thermal.thermal;  % H:bottom
         end
         connections
+            connect(store.H, ohmic.H, fast.H, slow.H, body.W);
             connect(body.H, H);
         end
     end

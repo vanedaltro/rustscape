@@ -231,7 +231,7 @@ const ATTRIBUTES: [(&str, &[&str]); 10] = [
     ("Hidden", &["true", "false"]),
     ("Propagation", &["propagates", "blocks"]),
     ("Unit", &["any"]),
-    ("Energy", &["stored", "lost"]),
+    ("Energy", &["stored", "lost", "power", "product", "rate", "none"]),
 ];
 
 /// Which attributes a section or definition can have.
@@ -241,7 +241,7 @@ fn attributes_of(head: &str, in_domain: bool) -> &'static [&'static str] {
         ("domain", _) => &["Hidden"],
         ("equations", _) => &["Initial"],
         ("parameters", false) => &["Access", "ExternalAccess", "Conversion", "Unit"],
-        ("variables", true) => &["Balancing"],
+        ("variables", true) => &["Balancing", "Energy"],
         ("variables", false) => &["Access", "ExternalAccess", "Event", "Conversion"],
         ("inputs" | "outputs", _) => &["Access", "ExternalAccess", "Conversion"],
         ("intermediates", false) => &["Access", "ExternalAccess", "Energy"],

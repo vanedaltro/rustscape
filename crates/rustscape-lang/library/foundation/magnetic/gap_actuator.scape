@@ -24,6 +24,14 @@ component (Hidden = true) gap_actuator < foundation.magnetic.branch
     f : R.f -> C.f;
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = mmf*phi/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
     assert(mu_r > 0, 'mu_r must be greater than 0');

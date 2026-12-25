@@ -32,6 +32,14 @@ component constant_volume_chamber < foundation.two_phase_fluid.volume
     Q : H.Q -> *;
   end
 
+  intermediates (Access = private, Energy = stored)
+    contents = energy;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = -Q;   % Heat that leaves at H
+  end
+
   equations
     assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
     assert(conductance > {0, 'W/K'}, 'conductance must be greater than 0 W/K');

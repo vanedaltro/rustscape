@@ -1,6 +1,6 @@
 //! Attributes in the header of a section or definition.
 
-use rustscape_ir::{Diagnostic, EnergyKind, Severity};
+use rustscape_ir::{Diagnostic, EnergyKind, FlowEnergy, Severity};
 
 use super::index::SourceFile;
 use crate::spelling::closest;
@@ -47,6 +47,8 @@ pub(super) struct Attributes {
     pub any_unit: bool,
     /// What it says about the energy of the component.
     pub energy: Option<EnergyKind>,
+    /// What a domain says about how its flows carry energy.
+    pub carries: Option<FlowEnergy>,
 }
 
 impl Attributes {
@@ -61,6 +63,7 @@ impl Attributes {
         relative: false,
         any_unit: false,
         energy: None,
+        carries: None,
     };
 
     /// What the user of a model may do, if nothing else is said.
@@ -105,7 +108,7 @@ impl Place {
             Self::Members(_)
             | Self::DomainMembers(MemberClass::Intermediates)
             | Self::ModeCharts => &["Access", VISIBLE],
-            Self::DomainMembers(MemberClass::Variables) => &["Balancing"],
+            Self::DomainMembers(MemberClass::Variables) => &["Balancing", "Energy"],
             Self::DomainMembers(MemberClass::Parameters) => &["Size"],
             Self::DomainMembers(_) | Self::Other => &[],
             Self::Equations => &["Initial"],
@@ -152,7 +155,13 @@ pub(super) fn read(
             found.push(error.help("rename the file to `.scape`"));
             continue;
         }
-        let expected = set(&mut result, name, word(&attribute.value));
+        let value = word(&attribute.value);
+        let expected = match (name, place) {
+            ("Energy", Place::DomainMembers(_)) => {
+                carried(value).map(|energy| result.carries = Some(energy))
+            }
+            _ => set(&mut result, name, value),
+        };
         if let Err(expected) = expected {
             let message = format!("`{name}` must be {expected}");
             let text = file.parse.text(attribute.value.span);
@@ -171,6 +180,13 @@ pub(super) fn read(
             found.push(note);
         }
     }
+    if result.carries.is_some() && !result.balancing {
+        let message = "only a flow can say how it carries energy";
+        let attribute = attributes.iter().find(|a| a.name.text == "Energy");
+        let span = attribute.map_or_else(Default::default, |a| a.span);
+        let error = file.error("misplaced", span, message, "is no section of flows");
+        found.push(error.help("add `Balancing = true`, or remove `Energy`"));
+    }
     if result.external == Some(External::Modify) && result.access != Access::Public {
         let message = "members that are not public cannot be modified from outside";
         let attribute = attributes.iter().find(|a| a.name.text == "ExternalAccess");
@@ -183,6 +199,17 @@ pub(super) fn read(
         result.external = Some(External::Observe);
     }
     result
+}
+
+/// How the flows of a domain carry energy.
+fn carried(value: Option<&str>) -> Result<FlowEnergy, &'static str> {
+    match value {
+        Some("power") => Ok(FlowEnergy::Power),
+        Some("product") => Ok(FlowEnergy::Product),
+        Some("rate") => Ok(FlowEnergy::Rate),
+        Some("none") => Ok(FlowEnergy::Nothing),
+        _ => Err("`power`, `product`, `rate` or `none`"),
+    }
 }
 
 /// Sets one attribute, or tells what values it can have.

@@ -30,6 +30,14 @@ component (Hidden = true) volume
     growth = {0, 'm^3/s'};
   end
 
+  intermediates (Access = private, Energy = stored)
+    contents = energy;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = -Q;   % Heat that leaves at H
+  end
+
   equations
     assert(space > {0, 'm^3'}, 'the volume of the gas must stay above 0 m^3');
     p == A.p;

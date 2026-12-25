@@ -12,6 +12,7 @@ component (Hidden = true) table_pair < foundation.electrical.branch
         T_points = {[273.15, 298.15], 'K'};  % Temperatures of the table
         R = {[1, 1; 1, 1], 'mOhm'};          % Resistance of one cell
         C = {1000, 'F'};                     % Capacitor of one cell
+        thermal_port = false;                % Does the heat leave at a thermal port H?
     end
 
     inputs
@@ -46,5 +47,20 @@ component (Hidden = true) table_pair < foundation.electrical.branch
         u == v;
         i == C * parallel / series * der(u) + u / now;
         heat == u^2 / now;
+    end
+
+    if thermal_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        variables
+            Q = {0, 'W'};  % Heat flow from the port H into the part
+        end
+        branches
+            Q : H.Q -> *;
+        end
+        equations
+            Q == -heat;
+        end
     end
 end

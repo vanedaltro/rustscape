@@ -35,6 +35,14 @@ component rotational_mechanical_converter < foundation.moist_air.volume(usual_vo
     t : R.t -> C.t;
   end
 
+  intermediates (Access = private, Energy = stored)
+    pushed_back = p_environment*space;   % Work against the environment
+  end
+
+  intermediates (Access = private, Energy = lost)
+    friction = {0, 'W'};
+  end
+
   equations
     assert(displacement > {0, 'm^3/rad'}, 'displacement must be greater than 0 m^3/rad');
     assert(dead_volume > {0, 'm^3'}, 'dead_volume must be greater than 0 m^3');

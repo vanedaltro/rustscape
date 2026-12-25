@@ -13,6 +13,14 @@ component reluctance < foundation.magnetic.branch
     mu_r = 1;                % Permeability relative to vacuum
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = mmf*phi/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     assert(len > {0, 'm'}, 'len must be greater than 0 m');
     assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');

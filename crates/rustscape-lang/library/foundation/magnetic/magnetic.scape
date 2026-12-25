@@ -13,7 +13,7 @@ domain magnetic
     mmf = {0, 'A'};
   end
 
-  variables (Balancing = true)
+  variables (Balancing = true, Energy = rate)
     phi = {value = {0, 'Wb'}, nominal = {1, 'mWb'}};
   end
 end

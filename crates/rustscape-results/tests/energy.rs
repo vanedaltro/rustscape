@@ -5,8 +5,8 @@ mod common;
 
 use common::{Kit, Outcome, close, domain, q, switched, text};
 use rustscape_ir::{
-    BinaryOp, ChartBuilder, ComponentBuilder, ComponentId, DomainBuilder, Expr, Priority, Shape,
-    UnaryOp,
+    BinaryOp, ChartBuilder, ComponentBuilder, ComponentId, DomainBuilder, DomainId, Expr,
+    FlowEnergy, Priority, Shape, UnaryOp,
 };
 use rustscape_results::{Audit, EnergyMeter, EnergyReport};
 use rustscape_solve::{Method, Settings, Simulator};
@@ -593,21 +593,25 @@ fn flows_that_are_no_power_are_left_out() {
     let report = meter.report(&run).unwrap();
     account(&report, "pump", [1e3, 0.0, 0.0], 1e-6);
     account(&report, "orifice", [0.0, 0.0, 1e3], 1e-6);
-    assert_eq!(report.accounts.len(), 2);
+    // 300 K over 3 K/W are 100 W. The window takes them out of the model.
+    account(&report, "heater", [100.0, 0.0, 0.0], 1e-6);
+    account(&report, "window", [0.0, 0.0, 100.0], 1e-6);
+    assert_eq!(report.accounts.len(), 4);
     let names: Vec<&str> = report.left_out.iter().map(|l| l.domain.as_deref().unwrap()).collect();
-    assert_eq!(names, ["gas", "heat"]);
+    assert_eq!(names, ["gas"]);
     let text = report.to_string();
     let line = "domain `gas`: `mdot` in kg/s is not a power times `p` in Pa (at compressor.p)";
     assert!(text.contains(line), "{text}");
 }
 
 /// A flow of heat beside another flow hides its power only where matter flows: a warm
-/// wire at 10 V and 2 ohm takes 50 W, but the enthalpy of a fluid is in its energy flow.
+/// wire at 10 V and 2 ohm takes 50 W and 100 W of heat, but the enthalpy of a fluid is
+/// in its energy flow.
 #[test]
 fn a_flow_of_heat_hides_only_what_a_fluid_carries() {
     for (across, through, resistance, power) in [
-        (("v", "V"), ("i", "A"), q(2.0, "Ohm"), Some(50.0)),
-        (("u", "J/kg"), ("mdot", "kg/s"), q(2.0, "J*s/kg^2"), None),
+        (("v", "V"), ("i", "A"), q(2.0, "Ohm"), 150.0),
+        (("u", "J/kg"), ("mdot", "kg/s"), q(2.0, "J*s/kg^2"), 100.0),
     ] {
         let mut kit = Kit::new();
         let mut warm = DomainBuilder::new(&kit.library, "warm");
@@ -633,12 +637,9 @@ fn a_flow_of_heat_hides_only_what_a_fluid_carries() {
         });
         let id = kit.assemble("Bench", &[("source", source), ("load", load)], &["source.p load.p"]);
         let report = measure(&mut kit.simulator(id, 1e-8), 1.0);
-        if let Some(power) = power {
-            account(&report, "source", [power, 0.0, 0.0], 1e-6);
-            account(&report, "load", [0.0, 0.0, power], 1e-6);
-        } else {
-            assert!(report.accounts.is_empty(), "{report}");
-        }
+        account(&report, "source", [power, 0.0, 0.0], 1e-6);
+        account(&report, "load", [0.0, 0.0, power], 1e-6);
+        assert!(report.left_out.is_empty(), "{report}");
     }
 }
 
@@ -826,16 +827,16 @@ fn a_declaration_that_is_not_a_number_fails_the_audit() {
 #[test]
 fn an_audit_without_any_power_is_an_error() {
     let mut kit = Kit::new();
-    let heat = domain(&mut kit.library, "heat", ["T", "K"], ["Q", "W"]);
+    let gas = domain(&mut kit.library, "gas", ["p", "Pa"], ["mdot", "kg/s"]);
     let source = kit.add("Source", |c| {
-        let p = c.node("p", heat)?;
-        c.branch("flow", "Q", p, None)?;
-        c.equation(c.across(p, "T")?, q(300.0, "K"))
+        let p = c.node("p", gas)?;
+        c.branch("flow", "mdot", p, None)?;
+        c.equation(c.across(p, "p")?, q(2e5, "Pa"))
     });
-    let id = kit.assemble("Oven", &[("source", source)], &[]);
+    let id = kit.assemble("Tank", &[("source", source)], &[]);
     let message = text(&Audit::new(&kit.library, id).run(1.0).unwrap_err());
     assert!(message.contains("nothing was checked"), "{message}");
-    assert!(message.contains("domain `heat`"), "{message}");
+    assert!(message.contains("domain `gas`"), "{message}");
 }
 
 #[test]
@@ -962,4 +963,256 @@ fn equations_of_a_domain_belong_to_its_ports() {
     // The source does not care about positions, so what it gives is not taken
     // out of a store.
     account(&report, "push", [x, 0.0, 0.0], 1e-6);
+}
+
+/// 10 V on 2 ohm warm a body of 25 J/K in a room of 300 K for 2 s. The heat is not lost in
+/// the resistor, because the body gets it, and what the room gets is.
+#[test]
+fn heat_goes_on_through_thermal_ports() {
+    let (volts, ohms, heat_capacity, resistance, until) = (10.0, 2.0, 25.0, 0.04, 2.0);
+    let mut kit = Kit::new();
+    let thermal = domain(&mut kit.library, "thermal", ["T", "K"], ["Q", "W"]);
+    let electrical = kit.electrical;
+    let resistor = kit.add("Resistor", |c| {
+        let (p, n) = (c.node("p", electrical)?, c.node("n", electrical)?);
+        let h = c.node("h", thermal)?;
+        let i = c.branch("i", "i", p, Some(n))?;
+        let heat = c.branch("heat", "Q", h, None)?;
+        let v = c.across(p, "v")? - c.across(n, "v")?;
+        c.equation(v.clone(), q(ohms, "Ohm") * i.clone())?;
+        c.equation(heat, -(v * i))
+    });
+    let body = kit.add("Body", |c| {
+        let h = c.node("h", thermal)?;
+        let heat = c.branch("heat", "Q", h, None)?;
+        let warmth = c.variable("T", "K")?;
+        c.initial(&warmth, q(300.0, "K"), Priority::High)?;
+        c.equation(&warmth, c.across(h, "T")?)?;
+        c.equation(heat, q(heat_capacity, "J/K") * warmth.der())
+    });
+    let wall = kit.dipole(thermal, |c, drop, heat| c.equation(drop, q(resistance, "K/W") * heat));
+    let room = kit.add("Room", |c| {
+        let h = c.node("h", thermal)?;
+        c.branch("heat", "Q", h, None)?;
+        c.equation(c.across(h, "T")?, q(300.0, "K"))
+    });
+    let (battery, ground) = (kit.battery(volts), kit.ground(electrical));
+    let parts = [
+        ("battery", battery),
+        ("ground", ground),
+        ("r", resistor),
+        ("body", body),
+        ("wall", wall),
+        ("room", room),
+    ];
+    let points = ["battery.p r.p", "battery.n r.n ground.p", "r.h body.h wall.p", "wall.n room.h"];
+    let id = kit.assemble("Warm", &parts, &points);
+    let mut run = kit.simulator(id, 1e-10);
+    let report = measure(&mut run, until);
+    // The body follows a law of first order with 1 s. The solver keeps 300 K to 1e-10, which
+    // are 7.5e-7 J in the body.
+    let power = volts * volts / ohms;
+    let kept = power * resistance * heat_capacity * (1.0 - f64::exp(-until));
+    let given = power * until - kept;
+    let heat = |name: &str| report.account(name).unwrap().heat;
+    account(&report, "battery", [power * until, 0.0, 0.0], 1e-6);
+    account(&report, "r", [0.0; 3], 1e-6);
+    close(heat("r"), power * until, 1e-6);
+    account(&report, "body", [0.0, kept, 0.0], 1e-6);
+    close(heat("body"), -kept, 1e-6);
+    account(&report, "wall", [0.0; 3], 1e-6);
+    close(heat("wall"), 0.0, 1e-6);
+    account(&report, "room", [0.0, 0.0, given], 1e-6);
+    close(heat("room"), -given, 1e-6);
+    close(report.total().heat, 0.0, 1e-9);
+    assert!(report.left_out.is_empty(), "{report}");
+    assert!(report.to_string().contains("heat/J"), "{report}");
+    // A declared loss contains the heat that leaves, as it does without a thermal port.
+    for (factor, doubts) in [(1.0, 0), (0.9, 1)] {
+        let mut run = kit.simulator(id, 1e-8);
+        let mut meter = EnergyMeter::new(run.model());
+        meter.stores("r", &[], |_| 0.0).unwrap();
+        meter.dissipates("r", &["r.i"], move |x| factor * ohms * x[0] * x[0]).unwrap();
+        meter.attach(&mut run).unwrap();
+        run.advance(until).unwrap();
+        assert_eq!(meter.doubts(&run).len(), doubts, "{factor}");
+        account(&meter.report(&run).unwrap(), "r", [0.0; 3], 1e-5);
+    }
+    // The body may give away heat that it had at the start. The audit knows nothing of it
+    // unless it is told how much there is.
+    let audit = Audit::new(&kit.library, id).source("battery").source("room");
+    assert!(audit.lossless("wall").lossless("body").lossless("r").run(until).is_ok());
+}
+
+/// The resistor with a thermal port that takes in the heat it should give off.
+#[test]
+fn heat_with_a_wrong_sign_is_found() {
+    let mut kit = Kit::new();
+    let thermal = domain(&mut kit.library, "thermal", ["T", "K"], ["Q", "W"]);
+    let electrical = kit.electrical;
+    let resistor = kit.add("Resistor", |c| {
+        let (p, h) = (c.node("p", electrical)?, c.node("h", thermal)?);
+        let i = c.branch("i", "i", p, None)?;
+        let heat = c.branch("heat", "Q", h, None)?;
+        c.equation(c.across(p, "v")?, q(2.0, "Ohm") * i.clone())?;
+        c.equation(heat, c.across(p, "v")? * i)
+    });
+    let source = kit.add("Source", |c| {
+        let p = c.node("p", electrical)?;
+        c.branch("i", "i", p, None)?;
+        c.equation(c.across(p, "v")?, q(10.0, "V"))
+    });
+    let room = kit.add("Room", |c| {
+        let h = c.node("h", thermal)?;
+        c.branch("heat", "Q", h, None)?;
+        c.equation(c.across(h, "T")?, q(300.0, "K"))
+    });
+    let parts = [("r", resistor), ("source", source), ("room", room)];
+    let id = kit.assemble("Wrong", &parts, &["source.p r.p", "room.h r.h"]);
+    let audit = Audit::new(&kit.library, id).source("source").source("room").lossless("r");
+    let message = text(&audit.run(1.0).unwrap_err());
+    assert!(message.contains("`r` lost 1.0000e2 J"), "{message}");
+}
+
+/// A domain of magnetomotive force and flux, which says how it carries energy or not.
+fn magnetic(kit: &mut Kit, energy: Option<FlowEnergy>) -> DomainId {
+    let mut magnetic = DomainBuilder::new(&kit.library, "magnetic");
+    magnetic.across("mmf", "A", Shape::SCALAR).unwrap();
+    magnetic.through("phi", "Wb", Shape::SCALAR).unwrap();
+    if let Some(energy) = energy {
+        magnetic.carries("phi", energy).unwrap();
+    }
+    let magnetic = magnetic.finish().unwrap();
+    kit.library.add_domain(magnetic)
+}
+
+/// A winding of 100 turns on a core of 1e6 A/Wb, with 0.5 ohm at 2 V.
+fn core(kit: &mut Kit, energy: Option<FlowEnergy>, stated: bool) -> ComponentId {
+    let magnetic = magnetic(kit, energy);
+    let electrical = kit.electrical;
+    let winding = kit.add("Winding", |c| {
+        let (p, n) = (c.node("p", electrical)?, c.node("n", electrical)?);
+        let (north, south) = (c.node("north", magnetic)?, c.node("south", magnetic)?);
+        let i = c.branch("i", "i", p, Some(n))?;
+        let phi = c.branch("phi", "phi", north, Some(south))?;
+        c.initial(&phi, q(0.0, "Wb"), Priority::High)?;
+        let force = c.across(north, "mmf")? - c.across(south, "mmf")?;
+        c.equation(force, 100.0 * i)?;
+        c.equation(c.across(p, "v")? - c.across(n, "v")?, -100.0 * phi.der())?;
+        if stated {
+            c.stores(q(0.0, "J"))?;
+            c.loses(q(0.0, "W"))?;
+        }
+        Ok(())
+    });
+    let iron = kit.dipole(magnetic, |c, force, phi| {
+        if stated {
+            c.stores(force.clone() * phi.clone() / 2.0)?;
+            c.loses(q(0.0, "W"))?;
+        }
+        c.equation(force, q(1e6, "A/Wb") * phi)
+    });
+    let (wire, battery) = (kit.resistor(0.5), kit.battery(2.0));
+    let (ground, zero) = (kit.ground(electrical), kit.ground(magnetic));
+    let parts = [
+        ("wire", wire),
+        ("battery", battery),
+        ("ground", ground),
+        ("winding", winding),
+        ("iron", iron),
+        ("zero", zero),
+    ];
+    let points = [
+        "battery.p wire.p",
+        "wire.n winding.p",
+        "winding.n battery.n ground.p",
+        "winding.north iron.p",
+        "winding.south iron.n zero.p",
+    ];
+    kit.assemble("Core", &parts, &points)
+}
+
+/// The winding on the core is an inductor of n^2/R, 10 mH. After 30 ms its current has
+/// risen for one and a half time constants.
+#[test]
+fn the_field_of_a_core_has_the_energy_of_an_inductor() {
+    let mut kit = Kit::new();
+    let id = core(&mut kit, Some(FlowEnergy::Rate), true);
+    let mut run = kit.simulator(id, 1e-10);
+    let meter = EnergyMeter::new(run.model());
+    meter.attach(&mut run).unwrap();
+    run.advance(0.03).unwrap();
+    let report = meter.report(&run).unwrap();
+    let (last, lag, inductance) = (4.0, 0.02, 0.01);
+    let decay = f64::exp(-0.03 / lag);
+    let current = last * (1.0 - decay);
+    let field = inductance * current * current / 2.0;
+    let charge = last * (0.03 - lag * (1.0 - decay));
+    account(&report, "iron", [0.0, field, 0.0], 1e-8);
+    account(&report, "winding", [0.0; 3], 1e-8);
+    account(&report, "battery", [2.0 * charge, 0.0, 0.0], 1e-8);
+    account(&report, "wire", [0.0, 0.0, 2.0 * charge - field], 1e-8);
+    assert!(report.account("winding").unwrap().exchanged > field, "{report}");
+    assert!(meter.doubts(&run).is_empty() && report.left_out.is_empty(), "{report}");
+    // Without a statement, the equations do not tell what a core stores.
+    let mut kit = Kit::new();
+    let id = core(&mut kit, Some(FlowEnergy::Rate), false);
+    let report = measure(&mut kit.simulator(id, 1e-10), 0.03);
+    let iron = report.account("iron").unwrap();
+    assert!(!iron.resolved && iron.stored == 0.0, "{report}");
+    close(iron.absorbed, field, 1e-8);
+}
+
+/// Force times flux is an energy, but so is torque times angle, whose rate means nothing.
+#[test]
+fn only_the_domain_knows_that_a_rate_carries_energy() {
+    let mut kit = Kit::new();
+    let id = core(&mut kit, None, false);
+    let report = measure(&mut kit.simulator(id, 1e-8), 0.03);
+    let text = report.to_string();
+    let hint = "`phi` in Wb is not a power times `mmf` in A, but an energy; the domain can say \
+                `Energy = rate`";
+    assert!(text.contains(hint), "{text}");
+    assert!(!report.account("winding").unwrap().resolved && report.account("iron").is_err());
+    // It can also say that there is nothing to count. Then nothing is left out.
+    let mut kit = Kit::new();
+    let id = core(&mut kit, Some(FlowEnergy::Nothing), false);
+    let report = measure(&mut kit.simulator(id, 1e-8), 0.03);
+    assert!(report.left_out.is_empty() && report.account("iron").is_err(), "{report}");
+    // What it says must be possible.
+    let library = rustscape_ir::Library::new();
+    for energy in [FlowEnergy::Power, FlowEnergy::Product] {
+        let mut wrong = DomainBuilder::new(&library, "magnetic");
+        wrong.across("mmf", "A", Shape::SCALAR).unwrap();
+        wrong.through("phi", "Wb", Shape::SCALAR).unwrap();
+        wrong.carries("phi", energy).unwrap();
+        let error = wrong.finish().unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("unit-mismatch"), "{error:?}");
+    }
+}
+
+/// In a network that is scaled to rated voltages, the flow is in watts and its product with
+/// the voltage is the power. Reactive power is none.
+#[test]
+fn a_scaled_network_keeps_its_products() {
+    let mut kit = Kit::new();
+    let scaled = domain(&mut kit.library, "scaled", ["v", "1"], ["i", "W"]);
+    let reactive = domain(&mut kit.library, "reactive", ["v", "V"], ["reactive", "kvar"]);
+    let source = kit.dipole(scaled, |c, v, _| c.equation(v, q(1.1, "1")));
+    let load = kit.dipole(scaled, |c, v, i| c.equation(v, q(0.01, "1/W") * i));
+    let ground = kit.ground(scaled);
+    let other = kit.add("Other", |c| {
+        let p = c.node("p", reactive)?;
+        c.branch("flow", "reactive", p, None)?;
+        c.equation(c.across(p, "v")?, q(1.0, "V"))
+    });
+    let parts = [("source", source), ("load", load), ("ground", ground), ("other", other)];
+    let points = ["source.p load.p", "source.n load.n ground.p"];
+    let id = kit.assemble("Scaled", &parts, &points);
+    let report = measure(&mut kit.simulator(id, 1e-8), 2.0);
+    let energy = 1.1 * 1.1 / 0.01 * 2.0;
+    account(&report, "source", [energy, 0.0, 0.0], 1e-6);
+    account(&report, "load", [0.0, 0.0, energy], 1e-6);
+    assert_eq!(report.left_out.len(), 1, "{report}");
+    assert_eq!(report.left_out[0].through, "reactive");
 }

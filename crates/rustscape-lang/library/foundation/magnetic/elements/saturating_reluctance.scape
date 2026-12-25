@@ -20,6 +20,26 @@ component saturating_reluctance < foundation.magnetic.branch
     B = {0, 'T'};                                       % Flux density
   end
 
+  parameters (Access = private)
+    points = reshape(H_table, 1, numel(H_table));   % Field strengths as a row
+    slopes = diff(reshape(B_table, 1, numel(B_table)))./diff(points);   % Of each line
+    bends = [slopes, slopes(end)] - [0*slopes(1), slopes];   % Change of the slope at each point
+  end
+
+  intermediates (Access = private)
+    strength = abs(H);
+    % The integral of B over H. H B minus this is the integral of H over B.
+    other = sum(bends.*max(strength - points, {0, 'A/m'}).^2)/2;
+  end
+
+  intermediates (Access = private, Energy = stored)
+    field = area*len*(H*B - other);
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     assert(len > {0, 'm'}, 'len must be greater than 0 m');
     assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');

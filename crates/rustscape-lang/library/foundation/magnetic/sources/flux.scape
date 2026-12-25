@@ -10,6 +10,14 @@ component flux < foundation.magnetic.branch
     phi0 = {0.1, 'mWb'};   % Flux
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = {0, 'J'};
+  end
+
+  intermediates (Access = private, Energy = lost)
+    given = mmf*der(phi);   % Negative if the source gives energy
+  end
+
   equations
     phi == phi0;
   end

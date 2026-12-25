@@ -7,7 +7,9 @@ use rustscape_compile::{Options, compile};
 use rustscape_ir::{ComponentId, Diagnostic, Library, Model};
 use rustscape_solve::{Settings, Simulator};
 
-use super::{EnergyAccount, EnergyMeter, EnergyReport, Function, Slot};
+use super::claim::Function;
+use super::part::{Part, Slot};
+use super::{EnergyAccount, EnergyMeter, EnergyReport};
 use crate::names::error;
 
 /// A function that a test declares for a component.
@@ -37,6 +39,10 @@ enum Circuit<'a> {
 /// such a component behaves with [`Audit::lossless`], or with
 /// [`Audit::dissipates`] and, if it stores energy, [`Audit::stores`]. Any wrong
 /// sign that matters in the test circuit is then found.
+///
+/// What can store heat, or a fluid that carries energy, holds some of it at the
+/// start. Only [`Audit::charged`] tells how much, so without that a component may
+/// give away any of it.
 ///
 /// If the report says that a component is not `resolved`, only the first of the
 /// two rules above was checked for it.
@@ -210,9 +216,12 @@ impl<'a> Audit<'a> {
         let mut simulator = Simulator::new(compiled, self.settings.clone())?;
         meter.attach(&mut simulator).map_err(|problem| vec![problem])?;
         simulator.advance(until)?;
-        let report = meter.report(&simulator).map_err(|problem| vec![problem])?;
-        let errors = self.check(&meter, &report);
-        if errors.is_empty() { Ok(report) } else { Err(errors) }
+        let detailed = meter.detailed(&simulator).map_err(|problem| vec![problem])?;
+        let errors = self.check(&meter, &detailed);
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        meter.report(&simulator).map_err(|problem| vec![problem])
     }
 
     /// Hands declarations to the meter and checks all names.
@@ -240,7 +249,7 @@ impl<'a> Audit<'a> {
             errors.push(error(text).help(left_out.join("; ")));
         }
         for (part, account) in meter.parts.iter().zip(&report.accounts) {
-            let problems = self.problems(account, part.stored.is_some());
+            let problems = self.problems(account, part, part.is_full_at_start(&meter.extras));
             let place = format!("`{}` has a port here", account.component);
             errors.extend(problems.into_iter().map(|p| p.at(&part.origin, place.clone())));
         }
@@ -254,7 +263,7 @@ impl<'a> Audit<'a> {
         errors
     }
 
-    fn problems(&self, account: &EnergyAccount, declared: bool) -> Vec<Diagnostic> {
+    fn problems(&self, account: &EnergyAccount, part: &Part, full: bool) -> Vec<Diagnostic> {
         let name = &account.component;
         let allowed = self.tolerance * account.exchanged;
         let mut errors = Vec::new();
@@ -264,7 +273,7 @@ impl<'a> Audit<'a> {
         if let Some(mismatch) = account.mismatch
             && exceeds(mismatch, allowed)
         {
-            let rest = account.absorbed - account.stored;
+            let rest = account.absorbed - account.stored + account.heat;
             let text = format!(
                 "`{name}` lost {rest:.4e} J, which differs from the declared loss by {mismatch:.4e} J"
             );
@@ -277,7 +286,8 @@ impl<'a> Audit<'a> {
         if self.lossless.contains(name) && exceeds(account.lost, allowed) {
             errors.push(error(format!("`{name}` lost {:.4e} J", account.lost)));
         }
-        if self.sources.contains(name) {
+        // A reference takes and gives any heat.
+        if self.sources.contains(name) || part.reference {
             return errors;
         }
         if exceeds(account.gained, allowed) {
@@ -287,10 +297,13 @@ impl<'a> Audit<'a> {
             );
         }
         let own = self.charged.iter().filter(|(other, _)| other == name);
+        let is_told = own.clone().next().is_some();
         let own: f64 = own.map(|(_, energy)| energy).sum();
         let given = -account.lowest;
-        // Declared energy already explains what a component gives away.
-        if !declared && exceeds(given, own + allowed + self.tolerance * own.abs()) {
+        // Declared energy already explains what a component gives away. Nothing
+        // tells how much heat it holds, unless the test does.
+        let explained = part.stored.is_some() || (full && !is_told);
+        if !explained && exceeds(given, own + allowed + self.tolerance * own.abs()) {
             let text =
                 format!("`{name}` gave away {given:.4e} J although it held only {own:.4e} J");
             errors.push(error(text).help(

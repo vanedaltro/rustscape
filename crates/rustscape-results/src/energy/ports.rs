@@ -1,14 +1,22 @@
 //! Finds the ports through which components exchange power.
+//!
+//! A flow carries energy in one of three ways, see [`FlowEnergy`]: it is itself
+//! a power, or times an across variable, or its rate of change is. To treat all
+//! of them as a product of two values, accounts use some values more than the
+//! symbols of the model, see [`Extras`].
 
 use std::collections::{BTreeMap, HashMap};
+use std::f64::consts::TAU;
 
 use rustscape_compile::{CompiledModel, PhasorKind};
 use rustscape_ir::{
-    BinaryOp, Component, ComponentId, ExprId, Library, Model, Op, Origin, UnaryOp, VariableId,
+    BinaryOp, Component, ComponentId, ExprId, FlowEnergy, Library, Model, Op, Origin, UnaryOp,
+    Variable, VariableId,
 };
 use rustscape_units::{Dimension, Registry};
 
-/// A flow into a component at a port, times the across variable there.
+/// A flow into a component at a port, times the across variable there. Positions
+/// behind the symbols of the model are those of [`Extras`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Flow {
     /// Positions of the symbols.
@@ -22,6 +30,71 @@ pub(crate) struct Flow {
     /// If this is the factor of the sine, the positions of those of the cosine,
     /// for the flow and the across variable.
     pub cosines: Option<(usize, usize)>,
+    /// Whether it is a flow of heat, and not of a fluid that carries it.
+    pub heat: bool,
+}
+
+/// The rate of change of a flow.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Rate {
+    pub symbol: usize,
+    /// An amplitude `X` stands for a quantity with the rate `dX/dt + j w X`. The
+    /// other part of the amplitude, and by what it adds to this rate.
+    pub turned: Option<(usize, f64)>,
+}
+
+/// Values that accounts need beside those of the symbols. They come behind
+/// these: first the number one, then the rates.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Extras {
+    /// Number of symbols in the model.
+    pub symbols: usize,
+    pub rates: Vec<Rate>,
+    /// Whether anything uses the number one.
+    pub direct: bool,
+}
+
+impl Extras {
+    /// The position of the number one, the partner of a flow that is a power.
+    pub fn one(&self) -> usize {
+        self.symbols
+    }
+
+    /// Whether a flow is the product of two symbols of the model.
+    pub fn is_product(&self, flow: &Flow) -> bool {
+        flow.through < self.symbols && flow.across < self.symbols
+    }
+
+    /// The rate at a position, if there is one.
+    pub fn rate_at(&self, position: usize) -> Option<&Rate> {
+        self.rates.get(position.checked_sub(self.symbols + 1)?)
+    }
+
+    fn rate(&mut self, rate: Rate) -> usize {
+        let known = self.rates.iter().position(|own| *own == rate);
+        let place = known.unwrap_or_else(|| {
+            self.rates.push(rate);
+            self.rates.len() - 1
+        });
+        self.symbols + 1 + place
+    }
+}
+
+/// The value of a quantity at one moment, of which one part does not alternate.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Moment {
+    pub steady: Option<usize>,
+    /// The positions of the factors of the sine and the cosine.
+    pub wave: Option<[usize; 2]>,
+}
+
+/// A flow whose rate of change carries energy. If it jumps between two steps,
+/// what passes is the jump times the mean of the across variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Swing {
+    pub through: Moment,
+    pub across: Moment,
+    pub outward: bool,
 }
 
 /// The product of a part that does not alternate and an amplitude, of which one
@@ -34,6 +107,8 @@ pub(crate) struct Crossing {
     pub steady: usize,
     pub wave: [usize; 2],
     pub outward: bool,
+    /// Whether it is a flow of heat.
+    pub heat: bool,
 }
 
 /// A kind of flow that takes no part in energy accounting, because no across
@@ -51,6 +126,10 @@ pub struct LeftOut {
     pub across: Vec<(String, String)>,
     /// The connection points where it occurs.
     pub points: Vec<String>,
+    /// Whether it gives an energy with one of these. Then its rate of change may
+    /// be what carries power, but only the domain can tell; see
+    /// [`FlowEnergy::Rate`].
+    pub is_energy: bool,
 }
 
 impl std::fmt::Display for LeftOut {
@@ -62,7 +141,25 @@ impl std::fmt::Display for LeftOut {
         for (position, (name, unit)) in self.across.iter().enumerate() {
             write!(f, "{} `{name}` in {unit}", if position == 0 { " times" } else { " or" })?;
         }
+        if self.is_energy {
+            write!(f, ", but an energy; the domain can say `Energy = rate`")?;
+        }
         write!(f, " (at {})", self.points.join(", "))
+    }
+}
+
+/// What flows into a reference.
+#[derive(Debug)]
+pub(crate) struct Reference {
+    pub flows: Vec<Flow>,
+    pub crossings: Vec<Crossing>,
+    /// Where the first flow was declared.
+    pub origin: Origin,
+}
+
+impl Reference {
+    fn new(origin: Origin) -> Self {
+        Self { flows: Vec::new(), crossings: Vec::new(), origin }
     }
 }
 
@@ -73,8 +170,14 @@ pub(crate) struct Ports {
     pub flows: BTreeMap<String, Vec<Flow>>,
     /// The products of a steady part and an amplitude at the same ports.
     pub crossings: BTreeMap<String, Vec<Crossing>>,
+    /// Flows that carry energy by their rate of change.
+    pub swings: BTreeMap<String, Vec<Swing>>,
     /// Where the first flow of each component was declared.
     pub origins: BTreeMap<String, Origin>,
+    /// What flows into references, by the path of the component that is one. A
+    /// flow that is itself a power leaves the model there.
+    pub references: BTreeMap<String, Reference>,
+    pub extras: Extras,
     pub left_out: Vec<LeftOut>,
 }
 
@@ -84,6 +187,23 @@ pub(crate) struct Balance<'a> {
     pub through: &'a str,
     /// Flow variables and whether they count the flow out of a component.
     pub terms: Vec<(VariableId, bool)>,
+    /// For a reference, the component that is one.
+    reference: Option<&'a str>,
+}
+
+/// What the energy of a flow consists of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Carried {
+    /// The flow itself, which is heat or not.
+    Power { heat: bool },
+    /// The product with this across variable.
+    Product(usize),
+    /// The product of the rate of change and this across variable.
+    Rate(usize),
+    /// Nothing, or what another flow has already.
+    Nothing,
+    /// Not known.
+    LeftOut,
 }
 
 /// The name that a variable has without phasors, and which part it is of that:
@@ -130,7 +250,12 @@ pub(crate) fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
         let mut list = Vec::new();
         terms(model, equation.residual, false, &mut list);
         let point = equation.owner.as_str();
-        points.entry(point).or_default().push(Balance { point, through, terms: list });
+        points.entry(point).or_default().push(Balance {
+            point,
+            through,
+            terms: list,
+            reference: None,
+        });
     }
     for flow in &model.reference_flows {
         let (point, through) = (flow.point.as_str(), flow.through.as_str());
@@ -138,6 +263,7 @@ pub(crate) fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
             point,
             through,
             terms: flow.terms.clone(),
+            reference: Some(flow.component.as_str()),
         });
     }
     points
@@ -159,50 +285,164 @@ pub(crate) fn first_symbols(compiled: &CompiledModel) -> Vec<usize> {
     first
 }
 
+/// What does not change while the ports are searched.
+struct Search<'m> {
+    compiled: &'m CompiledModel,
+    model: &'m Model,
+    first: Vec<usize>,
+    watt: Option<Dimension>,
+    joule: Option<Dimension>,
+    /// What domains say, by point and through variable.
+    stated: HashMap<(&'m str, &'m str), FlowEnergy>,
+}
+
+impl<'m> Search<'m> {
+    fn new(compiled: &'m CompiledModel) -> Self {
+        let model = compiled.model();
+        let dimension =
+            |unit: &str| Registry::standard().parse(unit).ok().map(|unit| unit.dimension());
+        let stated = model.stated_flows.iter();
+        Self {
+            compiled,
+            model,
+            first: first_symbols(compiled),
+            watt: dimension("W"),
+            joule: dimension("J"),
+            stated: stated
+                .map(|own| ((own.point.as_str(), own.through.as_str()), own.energy))
+                .collect(),
+        }
+    }
+
+    /// The name of a variable without phasors, and which part of that it is.
+    fn name(&self, index: usize) -> (&'m str, u8) {
+        whole(self.compiled, variable_at(index))
+    }
+
+    fn unit(&self, index: usize) -> Dimension {
+        self.model.variables[index].unit.dimension()
+    }
+
+    fn flow(&self, balance: &Balance) -> Option<&'m Variable> {
+        balance.terms.first().map(|(id, _)| &self.model.variables[id.index()])
+    }
+
+    fn is_power(&self, balance: &Balance) -> bool {
+        self.flow(balance).is_some_and(|own| Some(own.unit.dimension()) == self.watt)
+    }
+
+    /// Finds out how one of the flows at a point carries energy.
+    ///
+    /// A flow in watts is itself a power. If the across variables of the domain
+    /// have no unit, their product with the flow is one as well, and then this
+    /// counts, as in a network that is scaled to rated voltages. Reactive and
+    /// apparent power also have the dimension of a power, but carry no energy.
+    ///
+    /// Where a fluid has a flow that is itself a power, that one carries all
+    /// energy already. A mass flow times a specific energy would count a part of
+    /// it again. Other pairs count: a warm wire has a flow of heat and still an
+    /// electrical power.
+    fn carried(&self, balances: &[&Balance], position: usize, across: &[usize]) -> Carried {
+        let own = balances[position];
+        let Some(flow) = self.flow(own) else { return Carried::LeftOut };
+        let moves_matter = |balance: &&Balance| {
+            self.flow(balance).is_some_and(|flow| {
+                ["kg/s", "mol/s"].iter().any(|unit| {
+                    let unit = Registry::standard().parse(unit);
+                    unit.is_ok_and(|unit| unit.dimension() == flow.unit.dimension())
+                })
+            })
+        };
+        let matter = balances.iter().any(moves_matter);
+        let partner = |wanted| self.partner(balances, position, across, wanted);
+        match self.stated.get(&(own.point, own.through)) {
+            Some(FlowEnergy::Power) => return Carried::Power { heat: !matter },
+            Some(FlowEnergy::Product) => {
+                return partner(self.watt).map_or(Carried::LeftOut, Carried::Product);
+            }
+            Some(FlowEnergy::Rate) => {
+                return partner(self.joule).map_or(Carried::LeftOut, Carried::Rate);
+            }
+            Some(FlowEnergy::Nothing) => return Carried::Nothing,
+            _ => {}
+        }
+        if self.is_power(own) {
+            let plain = across.iter().all(|k| self.model.variables[*k].unit.dimension().is_none());
+            if plain && let Some(partner) = partner(self.watt) {
+                return Carried::Product(partner);
+            }
+            let unit = flow.unit.to_string();
+            let apparent = ["var", "VA"].iter().any(|name| unit.ends_with(name));
+            return if apparent { Carried::LeftOut } else { Carried::Power { heat: !matter } };
+        }
+        if moves_matter(&own) && balances.iter().any(|other| self.is_power(other)) {
+            return Carried::Nothing;
+        }
+        partner(self.watt).map_or(Carried::LeftOut, Carried::Product)
+    }
+
+    /// The across variable whose product with a flow has a dimension. If a domain
+    /// has several such pairs, they belong together in their order, which is
+    /// known only if all of them are present.
+    fn partner(
+        &self,
+        balances: &[&Balance],
+        position: usize,
+        across: &[usize],
+        wanted: Option<Dimension>,
+    ) -> Option<usize> {
+        let own = self.flow(balances[position])?;
+        let like_own =
+            |other: &Variable| other.unit.is_commensurate(&own.unit) && other.shape == own.shape;
+        let flows = (0..balances.len()).filter(|k| self.flow(balances[*k]).is_some_and(like_own));
+        let flows: Vec<usize> = flows.collect();
+        let fits = |k: &usize| {
+            let product = self.unit(*k).multiply(&own.unit.dimension());
+            product == wanted && self.model.variables[*k].shape == own.shape
+        };
+        let across: Vec<usize> = across.iter().copied().filter(fits).collect();
+        let place = flows.iter().position(|k| *k == position)?;
+        (flows.len() == across.len()).then(|| across[place])
+    }
+}
+
+/// The across variable of a flow, as the variables of its parts.
+#[derive(Clone, Copy)]
+enum Partner {
+    /// The flow is itself the power.
+    One { heat: bool },
+    Parts {
+        steady: Option<usize>,
+        wave: Option<[usize; 2]>,
+        /// Whether the rate of the flow counts.
+        rate: bool,
+    },
+}
+
 impl Ports {
     pub fn find(compiled: &CompiledModel) -> Self {
-        let model = compiled.model();
-        let first = first_symbols(compiled);
+        let search = Search::new(compiled);
         let mut across: HashMap<&str, Vec<usize>> = HashMap::new();
-        let points = balances(model);
-        for index in 0..model.variables.len() {
-            let point = owner(whole(compiled, variable_at(index)).0);
+        let points = balances(search.model);
+        for index in 0..search.model.variables.len() {
+            let point = owner(search.name(index).0);
             if points.contains_key(point) {
                 across.entry(point).or_default().push(index);
             }
         }
-        let watt = Registry::standard().parse("W").ok().map(|unit| unit.dimension());
         let mut ports = Self::default();
+        ports.extras.symbols = compiled.symbol_count();
         for (point, list) in &points {
             let across = across.get(point).map_or(&[][..], Vec::as_slice);
-            if compiled.phasors().is_some() {
-                ports.add_parts(compiled, &first, list, across, watt);
-                continue;
-            }
-            let all: Vec<&Balance> = list.iter().collect();
-            for (position, balance) in list.iter().enumerate() {
-                match partner(model, &all, position, across, watt) {
-                    Some(partner) => ports.add(compiled, &first, balance, (partner, None)),
-                    None => ports.leave_out(model, balance, across, watt),
-                }
-            }
+            ports.add_point(&search, list, across);
         }
         ports
     }
 
-    /// Pairs the parts of alternating quantities. Those of a flow go with those
-    /// of the same kind; a mean voltage and an alternating current have no mean
-    /// power, but one that oscillates.
-    fn add_parts(
-        &mut self,
-        compiled: &CompiledModel,
-        first: &[usize],
-        balances: &[Balance],
-        across: &[usize],
-        watt: Option<Dimension>,
-    ) {
-        let model = compiled.model();
-        let name = |index: usize| whole(compiled, variable_at(index));
+    /// Adds the flows at one point. The parts of alternating quantities go with
+    /// those of the same kind; a mean voltage and an alternating current have no
+    /// mean power, but one that oscillates.
+    fn add_point(&mut self, search: &Search, balances: &[Balance], across: &[usize]) {
         let mut flows: Vec<&Balance> = Vec::new();
         for balance in balances {
             if flows.iter().all(|own| own.through != balance.through) {
@@ -211,115 +451,143 @@ impl Ports {
         }
         let mut single: Vec<usize> = Vec::new();
         for index in across {
-            if single.iter().all(|own| name(*own).0 != name(*index).0) {
+            if single.iter().all(|own| search.name(*own).0 != search.name(*index).0) {
                 single.push(*index);
             }
         }
         for (position, flow) in flows.iter().enumerate() {
-            let Some(partner) = partner(model, &flows, position, &single, watt) else {
-                self.leave_out(model, flow, &single, watt);
-                continue;
+            let parts = |partner: usize, rate: bool| {
+                let whole = search.name(partner).0;
+                let [steady, sine, cosine] = [0, 1, 2].map(|place| {
+                    across.iter().copied().find(|k| search.name(*k) == (whole, place))
+                });
+                let wave = sine.zip(cosine).map(|(sine, cosine)| [sine, cosine]);
+                Partner::Parts { steady, wave, rate }
+            };
+            let partner = match search.carried(&flows, position, &single) {
+                Carried::Power { heat } => Partner::One { heat },
+                Carried::Product(partner) => parts(partner, false),
+                Carried::Rate(partner) => parts(partner, true),
+                Carried::Nothing => continue,
+                Carried::LeftOut => {
+                    self.leave_out(search, flow, &single);
+                    continue;
+                }
             };
             for balance in balances.iter().filter(|own| own.through == flow.through) {
-                let Some((id, _)) = balance.terms.first() else { continue };
-                let (whole, place) = (name(partner).0, name(id.index()).1);
-                let [steady, sine, cosine] = [0, 1, 2]
-                    .map(|place| across.iter().copied().find(|k| name(*k) == (whole, place)));
-                self.cross(compiled, first, balance, (steady, sine.zip(cosine)));
-                let Some(own) = [steady, sine, cosine][usize::from(place)] else { continue };
-                self.add(compiled, first, balance, (own, cosine));
+                for &term in &balance.terms {
+                    self.add(search, balance, term, partner);
+                }
             }
         }
     }
 
-    /// Adds the products of the flows of one kind with across variables of the
-    /// other.
-    fn cross(
-        &mut self,
-        compiled: &CompiledModel,
-        first: &[usize],
-        balance: &Balance,
-        (steady, wave): (Option<usize>, Option<(usize, usize)>),
-    ) {
-        for &(id, outward) in &balance.terms {
-            let (name, place) = whole(compiled, id);
-            let own = id.index();
-            let parts = match (place, steady, wave) {
-                (0, _, Some((sine, cosine))) => (own, [sine, cosine]),
-                // The parts of a variable follow each other.
-                (1, Some(steady), _) => (steady, [own, own + 1]),
-                _ => continue,
-            };
-            let list = self.crossings.entry(owner(name).to_owned()).or_default();
-            let count = compiled.model().variables[own].shape.count();
-            list.extend((0..count).map(|element| Crossing {
-                steady: first[parts.0] + element,
-                wave: parts.1.map(|k| first[k] + element),
-                outward,
-            }));
-        }
-    }
-
-    /// Adds a flow with its across variable and, for one that alternates, the
-    /// part of this that belongs to the cosine.
+    /// Adds one flow with its across variable: the products of parts of the same
+    /// kind, and those of different kinds.
     fn add(
         &mut self,
-        compiled: &CompiledModel,
-        first: &[usize],
+        search: &Search,
         balance: &Balance,
-        (across, cosine): (usize, Option<usize>),
+        (id, outward): (VariableId, bool),
+        partner: Partner,
     ) {
-        for &(id, outward) in &balance.terms {
-            let variable = &compiled.model().variables[id.index()];
-            let (name, place) = whole(compiled, id);
-            let path = owner(name);
-            if !self.flows.contains_key(path) {
-                self.origins.insert(path.to_owned(), variable.origin.clone());
-            }
-            // The parts of a variable follow each other.
-            let next = variable_at(id.index() + 1);
-            let own = (place == 1 && next.index() < first.len())
-                .then(|| next.index())
-                .filter(|_| whole(compiled, next) == (name, 2));
-            let flows = self.flows.entry(path.to_owned()).or_default();
-            flows.extend((0..variable.shape.count()).map(|element| {
-                Flow {
-                    through: first[id.index()] + element,
-                    across: first[across] + element,
-                    outward,
-                    alternates: place != 0,
-                    cosines: own
-                        .zip(cosine)
-                        .map(|(own, other)| (first[own] + element, first[other] + element)),
+        let (own, (name, place)) = (id.index(), search.name(id.index()));
+        let variable = &search.model.variables[own];
+        let path = owner(name);
+        // The parts of a variable follow each other.
+        let next = place == 1 && own + 1 < search.first.len() && search.name(own + 1) == (name, 2);
+        let origin = &variable.origin;
+        for element in 0..variable.shape.count() {
+            let at = |index: usize| search.first[index] + element;
+            let speed = search.compiled.phasors().map_or(0.0, |own| TAU * own.frequency());
+            let mut through = |index: usize, turned: Option<(usize, f64)>, rate: bool| {
+                let turned = turned.map(|(other, sign)| (at(other), sign * speed));
+                let rate = rate.then(|| self.extras.rate(Rate { symbol: at(index), turned }));
+                rate.unwrap_or_else(|| at(index))
+            };
+            // The flow and, for the factor of a sine, that of the cosine.
+            let rate = matches!(partner, Partner::Parts { rate: true, .. });
+            let flow = match place {
+                0 => through(own, None, rate),
+                1 => through(own, next.then_some((own + 1, -1.0)), rate),
+                _ => through(own, own.checked_sub(1).map(|other| (other, 1.0)), rate),
+            };
+            let cosine = next.then(|| through(own + 1, Some((own, 1.0)), rate));
+            let wave = cosine.map(|cosine| [flow, cosine]);
+            let (heat, steady, other) = match partner {
+                Partner::One { heat } => {
+                    self.extras.direct = true;
+                    (heat, Some(self.extras.one()), None)
                 }
-            }));
+                Partner::Parts { steady, wave, .. } => {
+                    (false, steady.map(at), wave.map(|own| own.map(at)))
+                }
+            };
+            let mut crossing = None;
+            if place == 0 {
+                crossing = other.map(|wave| Crossing { steady: flow, wave, outward, heat });
+            } else if let (Some(steady), Some(wave)) = (steady, wave) {
+                crossing = Some(Crossing { steady, wave, outward, heat });
+            }
+            let across = match place {
+                0 => steady,
+                1 => other.map(|own| own[0]),
+                _ => other.map(|own| own[1]),
+            };
+            let made = across.map(|across| Flow {
+                through: flow,
+                across,
+                outward,
+                alternates: place != 0,
+                cosines: cosine.zip(other).map(|(own, other)| (own, other[1])),
+                heat,
+            });
+            if let (Some(component), Partner::One { .. }) = (balance.reference, partner) {
+                // What leaves a component enters the reference.
+                let entry = self.references.entry(component.to_owned());
+                let list = entry.or_insert_with(|| Reference::new(origin.clone()));
+                list.flows.extend(made.map(|flow| Flow { outward: !outward, ..flow }));
+                let crossing = crossing.map(|own| Crossing { outward: !outward, ..own });
+                list.crossings.extend(crossing);
+            }
+            if made.is_none() && crossing.is_none() {
+                continue;
+            }
+            self.origins.entry(path.to_owned()).or_insert_with(|| origin.clone());
+            self.flows.entry(path.to_owned()).or_default().extend(made);
+            if let Some(crossing) = crossing {
+                self.crossings.entry(path.to_owned()).or_default().push(crossing);
+            }
+            if let Partner::Parts { steady, wave, rate: true } = partner
+                && place != 2
+            {
+                let across = Moment { steady: steady.map(at), wave: wave.map(|own| own.map(at)) };
+                let through = if place == 0 {
+                    Moment { steady: Some(at(own)), wave: None }
+                } else {
+                    Moment { steady: None, wave: next.then(|| [at(own), at(own + 1)]) }
+                };
+                let swings = self.swings.entry(path.to_owned()).or_default();
+                swings.push(Swing { through, across, outward });
+            }
         }
     }
 
-    fn leave_out(
-        &mut self,
-        model: &Model,
-        balance: &Balance,
-        across: &[usize],
-        watt: Option<Dimension>,
-    ) {
-        let Some((id, _)) = balance.terms.first() else { return };
-        let own = model.variables[id.index()].unit.dimension();
-        let power = |k: &&usize| {
-            let other = model.variables[**k].unit.dimension();
-            other.multiply(&own) == watt
-        };
+    fn leave_out(&mut self, search: &Search, balance: &Balance, across: &[usize]) {
+        let Some(flow) = search.flow(balance) else { return };
+        let gives = |k: &usize, wanted| search.unit(*k).multiply(&flow.unit.dimension()) == wanted;
         let short = |name: &str| name.rsplit('.').next().unwrap_or_default().to_owned();
+        let named = |k: &usize| {
+            let own = &search.model.variables[*k];
+            (short(&own.name), own.unit.to_string())
+        };
         let entry = LeftOut {
             domain: None,
             through: balance.through.to_owned(),
-            unit: model.variables[id.index()].unit.to_string(),
-            across: across
-                .iter()
-                .filter(|k| !power(k))
-                .map(|k| (short(&model.variables[*k].name), model.variables[*k].unit.to_string()))
-                .collect(),
+            unit: flow.unit.to_string(),
+            across: across.iter().filter(|k| !gives(k, search.watt)).map(named).collect(),
             points: Vec::new(),
+            is_energy: across.iter().any(|k| gives(k, search.joule)),
         };
         let same = |other: &&mut LeftOut| {
             (&other.through, &other.unit, &other.across)
@@ -350,8 +618,9 @@ impl Ports {
                     continue;
                 }
                 let (through, unit) = (entry.through.clone(), entry.unit.clone());
-                let across = entry.across.clone();
-                named.push(LeftOut { domain, through, unit, across, points: vec![point] });
+                let (across, is_energy) = (entry.across.clone(), entry.is_energy);
+                let points = vec![point];
+                named.push(LeftOut { domain, through, unit, across, points, is_energy });
             }
         }
         self.left_out = named;
@@ -379,47 +648,4 @@ fn collect_domains(
         let path = join(&child.name);
         collect_domains(library, library.component(child.component), &path, domains);
     }
-}
-
-/// The across variable whose product with a flow is a power. If a domain has
-/// several such pairs, they belong together in their order, which is known only
-/// if all of them are present.
-///
-/// Where a fluid has a flow that is itself a power, that one carries all energy
-/// already. A mass flow times a specific energy would count a part of it again.
-/// Other pairs count: a warm wire has a flow of heat and still an electrical power.
-fn partner(
-    model: &Model,
-    balances: &[&Balance],
-    position: usize,
-    across: &[usize],
-    watt: Option<Dimension>,
-) -> Option<usize> {
-    let flow =
-        |balance: &Balance| balance.terms.first().map(|(id, _)| &model.variables[id.index()]);
-    let own = flow(balances[position])?;
-    let moves_matter = ["kg/s", "mol/s"].iter().any(|unit| {
-        let unit = Registry::standard().parse(unit);
-        unit.is_ok_and(|unit| unit.dimension() == own.unit.dimension())
-    });
-    let power = |other: &rustscape_ir::Variable| Some(other.unit.dimension()) == watt;
-    if moves_matter && balances.iter().copied().filter_map(flow).any(power) {
-        return None;
-    }
-    let like_own = |other: &rustscape_ir::Variable| {
-        other.unit.is_commensurate(&own.unit) && other.shape == own.shape
-    };
-    let flows: Vec<usize> =
-        (0..balances.len()).filter(|k| flow(balances[*k]).is_some_and(like_own)).collect();
-    let across: Vec<usize> = across
-        .iter()
-        .copied()
-        .filter(|k| {
-            let other = &model.variables[*k];
-            let product = other.unit.dimension().multiply(&own.unit.dimension());
-            product == watt && other.shape == own.shape
-        })
-        .collect();
-    let place = flows.iter().position(|k| *k == position)?;
-    (flows.len() == across.len()).then(|| across[place])
 }

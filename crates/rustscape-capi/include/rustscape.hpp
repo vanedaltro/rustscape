@@ -1022,6 +1022,8 @@ struct EnergyAccount {
   double lowest = 0.0;
   /// The difference to losses that the component declares.
   std::optional<double> mismatch;
+  /// What left as heat through thermal ports, minus what entered there.
+  double heat = 0.0;
 };
 
 /// The energy accounts of all components with ports.
@@ -1064,7 +1066,8 @@ inline Energy read(const EnergyHandle &handle) {
   const auto convert = [](const rustscape_energy_account &own) {
     EnergyAccount account{own.component,  own.resolved != 0, own.absorbed,  own.supplied,
                           own.stored,     own.dissipated,    own.unresolved, own.exchanged,
-                          own.lost,       own.gained,        own.lowest,     std::nullopt};
+                          own.lost,       own.gained,        own.lowest,     std::nullopt,
+                          own.heat};
     if (own.mismatch == own.mismatch) {
       account.mismatch = own.mismatch;
     }

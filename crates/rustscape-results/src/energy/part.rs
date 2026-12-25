@@ -1,0 +1,431 @@
+//! The account of one component, step by step.
+
+use std::sync::Arc;
+
+use rustscape_ir::Origin;
+use rustscape_solve::Sample;
+
+use super::claim::{Claim, Memory, Weights};
+use super::offset::{self, Pulsations, Waves};
+use super::ports::{Crossing, Extras, Flow, Moment, Swing};
+use super::report::EnergyAccount;
+use super::split::{Room, Split};
+
+/// What is added up for each component, by position.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Slot {
+    /// Energy received through the ports.
+    Absorbed,
+    /// Size of all energy that passed the ports in either direction.
+    Exchanged,
+    /// Increase of the stored energy.
+    Stored,
+    /// Energy lost in steps with a loss.
+    Lost,
+    /// Energy that came from nowhere in steps with a gain.
+    Gained,
+    /// The least energy received up to any moment.
+    Lowest,
+    /// Moments at which the split was not possible.
+    Unknown,
+    /// Difference to the loss that was declared, step by step.
+    Mismatch,
+    /// Size of all changes of the declared store and all declared losses.
+    Varied,
+    /// Largest size of the declared store. Not a sum.
+    Level,
+    /// The declared store at the end of the last step. Not a sum.
+    Held,
+    /// Whether there was a last step.
+    Begun,
+    /// Energy received as heat, which is a part of what was absorbed.
+    Heat,
+}
+
+/// Number of slots. The last ones have what the oscillations of the power, of
+/// the stored energy and of the heat had added at the end of the last step, and
+/// whether there was one. Behind them come two for each [`Swing`]: the flow and
+/// the across variable at the end of the last step.
+pub(super) const SLOTS: usize = 13 + offset::ENDS;
+
+/// A component with ports.
+#[derive(Clone)]
+pub(super) struct Part {
+    pub path: String,
+    pub origin: Origin,
+    pub flows: Vec<Flow>,
+    pub crossings: Vec<Crossing>,
+    pub swings: Vec<Swing>,
+    pub split: Arc<Split>,
+    /// In radians per second, if the model has amplitudes.
+    pub speed: f64,
+    pub stored: Option<Claim>,
+    pub lost: Option<Claim>,
+    /// Where the model says what it stores and loses.
+    pub stated: Option<Origin>,
+    /// Whether it stands for a reference, which takes and gives any energy.
+    pub reference: bool,
+}
+
+/// Memory that every step uses again.
+#[derive(Default)]
+pub(super) struct Workspace {
+    weights: Weights,
+    /// The values at each sample with those of [`Extras`].
+    values: Vec<Vec<f64>>,
+    memory: Memory,
+    room: Room,
+}
+
+/// The samples of one step, and how to find rates from them.
+struct Step<'a> {
+    samples: &'a [Sample<'a>],
+    extras: &'a Extras,
+    weights: &'a Weights,
+    /// Whether something happens at once.
+    jump: bool,
+}
+
+/// Hands one step to all parts.
+pub(super) fn add_step(
+    parts: &[Part],
+    extras: &Extras,
+    samples: &[Sample],
+    mut totals: &mut [f64],
+    workspace: &mut Workspace,
+) {
+    let Workspace { weights, values, memory, room } = workspace;
+    let jump = matches!(samples, [first, .., last] if first.time >= last.time);
+    let needed = |claim: &Option<Claim>| claim.as_ref().is_some_and(Claim::has_rates);
+    if !extras.rates.is_empty() || parts.iter().any(|own| needed(&own.stored) || needed(&own.lost))
+    {
+        weights.set(samples);
+    }
+    let more = extras.direct || !extras.rates.is_empty();
+    let extended: Vec<Sample>;
+    let samples = if more {
+        values.resize_with(samples.len().max(values.len()), Vec::new);
+        for (position, list) in values.iter_mut().enumerate().take(samples.len()) {
+            extend(list, extras, (samples, weights), position, jump);
+        }
+        let pairs = samples.iter().zip(&*values);
+        extended = pairs.map(|(own, values)| Sample { values, ..*own }).collect();
+        &extended[..]
+    } else {
+        samples
+    };
+    let step = Step { samples, extras, weights, jump };
+    for part in parts {
+        let Some((own, rest)) = totals.split_at_mut_checked(part.slots()) else { return };
+        part.add(&step, own, (memory, room));
+        totals = rest;
+    }
+}
+
+/// Lists the symbols at one sample, then the number one and the rates.
+fn extend(
+    list: &mut Vec<f64>,
+    extras: &Extras,
+    (samples, weights): (&[Sample], &Weights),
+    position: usize,
+    jump: bool,
+) {
+    let sample = &samples[position];
+    list.clear();
+    list.extend_from_slice(sample.values);
+    list.push(1.0);
+    let ends = (samples[0].values, samples[samples.len() - 1].values);
+    list.extend(extras.rates.iter().map(|rate| {
+        let own = rate.symbol;
+        let change = if !jump {
+            weights.rate(position, |k| samples[k].values[own])
+        } else if sample.weight > 0.0 {
+            (ends.1[own] - ends.0[own]) / sample.weight
+        } else {
+            0.0
+        };
+        rate.turned.map_or(change, |(other, by)| change + by * sample.values[other])
+    }));
+}
+
+impl Moment {
+    fn value(&self, values: &[f64], speed: f64, time: f64) -> f64 {
+        let steady = self.steady.map_or(0.0, |k| values[k]);
+        let wave = self.wave.map(|own| own.map(|k| values[k]));
+        steady + wave.map_or(0.0, |pair| offset::present(pair, 1, speed, time))
+    }
+}
+
+/// What enters during one step.
+#[derive(Default)]
+struct Sums {
+    absorbed: f64,
+    exchanged: f64,
+    heat: f64,
+    stored: f64,
+    /// By declaration.
+    lost: f64,
+    varied: f64,
+    pulsations: Pulsations,
+}
+
+impl Part {
+    /// A component of which nothing else is known.
+    pub fn new(path: String, origin: Origin, flows: Vec<Flow>, speed: f64) -> Self {
+        Self {
+            path,
+            origin,
+            flows,
+            crossings: Vec::new(),
+            swings: Vec::new(),
+            split: Arc::new(Split::Memoryless),
+            speed,
+            stored: None,
+            lost: None,
+            stated: None,
+            reference: false,
+        }
+    }
+
+    /// How many totals it needs.
+    pub fn slots(&self) -> usize {
+        SLOTS + 2 * self.swings.len()
+    }
+
+    /// Whether it can give away energy that it holds at the start, because this
+    /// has no natural zero, such as that of heat or of a fluid.
+    pub fn is_full_at_start(&self, extras: &Extras) -> bool {
+        self.flows.iter().any(|flow| flow.across == extras.one())
+            && !matches!(&*self.split, Split::Memoryless)
+    }
+
+    /// Adds up what happens at the samples between the ends of a step.
+    fn integrate(
+        &self,
+        step: &Step,
+        unknown: &mut f64,
+        swings: Option<&[Waves]>,
+        (memory, room): (&mut Memory, &mut Room),
+    ) -> Sums {
+        let mut sums = Sums::default();
+        let samples = step.samples;
+        let turning = self.speed != 0.0;
+        let inner = samples.iter().enumerate().filter(|(_, sample)| sample.weight > 0.0);
+        for (position, (place, sample)) in inner.enumerate() {
+            let weight = sample.weight;
+            let powers = self.flows.iter().map(|flow| flow.power(sample.values));
+            let (power, size) = powers.fold((0.0, 0.0), |(sum, size), p| (sum + p, size + p.abs()));
+            sums.absorbed += weight * power;
+            sums.exchanged += weight * size;
+            let hot = self.flows.iter().filter(|flow| flow.heat);
+            sums.heat += weight * hot.map(|flow| flow.power(sample.values)).sum::<f64>();
+            let waves = |only_heat: bool| {
+                let chosen = |heat: bool| heat || !only_heat;
+                let own = || offset::waves(&self.flows, &self.crossings, sample.values, chosen);
+                if turning { own() } else { Waves::default() }
+            };
+            let (all, hot) = (waves(false), waves(true));
+            // A declared power says nothing about a sudden loss.
+            if let Some(lost) = self.lost.as_ref().filter(|_| !step.jump) {
+                let power = weight * lost.evaluate((samples, step.weights), place, memory);
+                sums.lost += power;
+                sums.varied += power.abs();
+            }
+            let mut kept = Waves::default();
+            if let Some(swings) = swings.filter(|_| !step.jump) {
+                let rate = [0, 1].map(|harmonic| {
+                    [0, 1].map(|part| step.weights.rate(place, |k| swings[k][harmonic][part]))
+                });
+                kept = offset::power(swings[place], rate, self.speed);
+            }
+            match &*self.split {
+                // One moment without an answer leaves the whole run without one,
+                // so there is no need to ask again.
+                _ if self.stored.is_some() || *unknown > 0.0 => {}
+                Split::Memoryless => {}
+                // What keeps its state in a jump, such as a stop that is hit,
+                // stores nothing then.
+                Split::Reversible(reversal) if step.jump && !reversal.moved(samples) => {}
+                // Once in each step is often enough for the costly check.
+                Split::Reversible(reversal) => {
+                    let check = position == 0 && !step.jump;
+                    match reversal.stored(sample, (power, all), check, room) {
+                        Some((power, waves)) => {
+                            sums.stored += weight * power;
+                            kept = waves;
+                        }
+                        None => *unknown += 1.0,
+                    }
+                }
+                Split::Unknown => *unknown += 1.0,
+            }
+            if turning {
+                sums.pulsations.add(sample, [all, kept, hot]);
+            }
+        }
+        sums
+    }
+
+    /// Adds one step to the totals of this component.
+    fn add(&self, step: &Step, totals: &mut [f64], (memory, room): (&mut Memory, &mut Room)) {
+        let Some((totals, held)) = totals.split_first_chunk_mut::<SLOTS>() else { return };
+        let samples = step.samples;
+        // What oscillates of a stated store, at each sample.
+        let swings = self.stored.as_ref().filter(|_| self.speed != 0.0);
+        let swings = swings.and_then(|own| own.waves((samples, step.weights), memory));
+        let unknown = &mut totals[Slot::Unknown as usize];
+        let mut sums = self.integrate(step, unknown, swings.as_deref(), (memory, room));
+        // Between two steps, a signal or a discrete variable can change a flow or
+        // a store without any motion of the states.
+        let begun = totals[Slot::Begun as usize] > 0.0;
+        let mut sudden = self.sudden(samples, held);
+        if !begun {
+            sudden = 0.0;
+        }
+        let mut rounding = 0.0;
+        if let (Some(store), [_, .., _]) = (&self.stored, samples) {
+            let mut at = |k: usize| store.evaluate((samples, step.weights), k, memory);
+            let (before, after) = (at(0), at(samples.len() - 1));
+            sums.stored = after - before;
+            // What oscillates counts here only if it jumps.
+            let swing = |k: usize| {
+                let own = swings.as_ref().map_or_else(Default::default, |own| own[k]);
+                offset::now(own, self.speed, samples[k].time)
+            };
+            let swing = (swing(0), swing(samples.len() - 1));
+            sums.varied += sums.stored.abs();
+            let level = &mut totals[Slot::Level as usize];
+            *level = level.max(before.abs()).max(after.abs());
+            rounding = 4.0 * f64::EPSILON * (before.abs() + after.abs());
+            if begun {
+                let change = before + swing.0 - totals[Slot::Held as usize];
+                totals[Slot::Stored as usize] += change;
+                settle(totals, sudden - change);
+            }
+            totals[Slot::Held as usize] = after + swing.1;
+        } else {
+            settle(totals, sudden);
+        }
+        totals[Slot::Begun as usize] = 1.0;
+        totals[Slot::Absorbed as usize] += sudden;
+        totals[Slot::Exchanged as usize] += sudden.abs();
+        let torn = self.torn(step);
+        sums.absorbed += torn.unwrap_or(0.0);
+        // The means must agree by themselves, whatever an offset adds to them.
+        // Heat that leaves through a port is a part of what is lost.
+        let missing = ((sums.absorbed - sums.heat) - (sums.stored + sums.lost)).abs();
+        let ends = totals.split_last_chunk_mut().expect("there are more slots").1;
+        let [more, kept, hot] = sums.pulsations.offsets(samples, self.speed, ends);
+        sums.absorbed += more;
+        sums.stored += kept;
+        sums.heat += hot;
+        if step.jump
+            && let Some(own) = &swings
+        {
+            let at = |k: usize| offset::now(own[k], self.speed, samples[k].time);
+            sums.stored += at(samples.len() - 1) - at(0);
+        }
+        totals[Slot::Absorbed as usize] += sums.absorbed;
+        totals[Slot::Exchanged as usize] += sums.exchanged;
+        totals[Slot::Heat as usize] += sums.heat;
+        totals[Slot::Stored as usize] += sums.stored;
+        settle(totals, sums.absorbed - sums.stored);
+        totals[Slot::Lowest as usize] =
+            totals[Slot::Lowest as usize].min(totals[Slot::Absorbed as usize]);
+        // Rates in a statement are as wrong as those of the flows.
+        if self.lost.is_some() && !step.jump && torn.is_none() {
+            // Not a number must stay one.
+            totals[Slot::Mismatch as usize] += if missing <= rounding { 0.0 } else { missing };
+            totals[Slot::Varied as usize] += sums.varied;
+        }
+    }
+
+    /// What the samples miss of the energy that rates bring in, if a signal jumps
+    /// within the step. Events are found a little late, so the last values of a
+    /// step can be those behind the jump. The time between them is so short that
+    /// a power hardly counts, but a rate becomes as large as this time is short.
+    ///
+    /// The mean between neighbours times the change of the flow is rough, but
+    /// right for a jump. In a step without one, which gives `None`, both agree far
+    /// better than here.
+    fn torn(&self, step: &Step) -> Option<f64> {
+        let mut sum = None;
+        for flow in self.flows.iter().filter(|_| !step.jump) {
+            let Some(rate) = step.extras.rate_at(flow.through) else { continue };
+            let values = |k: usize| {
+                let values = step.samples[k].values;
+                (values[rate.symbol], values[flow.across])
+            };
+            let (mut rough, mut size, mut fine) = (0.0, 0.0, 0.0);
+            for (k, sample) in step.samples.iter().enumerate() {
+                let now = values(k);
+                if k > 0 {
+                    let before = values(k - 1);
+                    let part = (now.0 - before.0) * f64::midpoint(now.1, before.1);
+                    rough += part;
+                    size += part.abs();
+                }
+                if sample.weight > 0.0 {
+                    fine += sample.weight * now.1 * step.weights.rate(k, |other| values(other).0);
+                }
+            }
+            if (rough - fine).abs() > 0.1 * size {
+                *sum.get_or_insert(0.0) += flow.sign() * (rough - fine);
+            }
+        }
+        sum
+    }
+
+    /// The energy that enters because flows jumped since the last step. Then
+    /// notes the present ones.
+    fn sudden(&self, samples: &[Sample], held: &mut [f64]) -> f64 {
+        let [first, .., last] = samples else { return 0.0 };
+        let mut sum = 0.0;
+        for (swing, held) in self.swings.iter().zip(held.as_chunks_mut::<2>().0) {
+            let at = |sample: &Sample| {
+                [swing.through, swing.across]
+                    .map(|own| own.value(sample.values, self.speed, sample.time))
+            };
+            let now = at(first);
+            let energy = (now[0] - held[0]) * f64::midpoint(now[1], held[1]);
+            sum += if swing.outward { -energy } else { energy };
+            *held = at(last);
+        }
+        sum
+    }
+
+    pub fn account(&self, model: &str, totals: &[f64]) -> EnergyAccount {
+        let total = |slot: Slot| totals[slot as usize];
+        let absorbed = total(Slot::Absorbed);
+        let resolved = total(Slot::Unknown) == 0.0;
+        let (stored, rest) = if resolved {
+            (total(Slot::Stored), absorbed - total(Slot::Stored))
+        } else {
+            (0.0, 0.0)
+        };
+        EnergyAccount {
+            component: if self.path.is_empty() { model } else { &self.path }.to_owned(),
+            absorbed,
+            supplied: (-rest).max(0.0),
+            stored,
+            dissipated: rest.max(0.0),
+            unresolved: if resolved { 0.0 } else { absorbed },
+            exchanged: total(Slot::Exchanged),
+            lost: if resolved { total(Slot::Lost) } else { 0.0 },
+            gained: if resolved { total(Slot::Gained) } else { 0.0 },
+            lowest: total(Slot::Lowest),
+            mismatch: (resolved && self.lost.is_some()).then(|| total(Slot::Mismatch)),
+            resolved,
+            // Not minus zero.
+            heat: 0.0 - total(Slot::Heat),
+            thermal: self.flows.iter().any(|own| own.heat)
+                || self.crossings.iter().any(|own| own.heat),
+        }
+    }
+}
+
+/// Counts what is not stored as a loss or a gain.
+fn settle(totals: &mut [f64; SLOTS], rest: f64) {
+    totals[Slot::Lost as usize] += rest.max(0.0);
+    totals[Slot::Gained as usize] += (-rest).max(0.0);
+}

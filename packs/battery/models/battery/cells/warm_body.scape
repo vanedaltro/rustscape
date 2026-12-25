@@ -1,7 +1,7 @@
 component (Hidden = true) warm_body
     % Temperature of a battery cell
-    % Collects the heat of a cell. With a thermal port it warms up and gives heat to the port; without
-    % one its temperature is fixed.
+    % With a thermal port it takes up the heat of a cell at W, warms up and gives heat to the port H.
+    % Without one its temperature is fixed.
 
     parameters
         thermal_port = false;         % Does it warm up, with a thermal port H?
@@ -10,32 +10,29 @@ component (Hidden = true) warm_body
         resistance = {3, 'K/W'};      % From the inside to H
     end
 
-    inputs
-        heat1 = {0, 'W'};  % q1:left
-        heat2 = {0, 'W'};  % q2:left
-        heat3 = {0, 'W'};  % q3:left
-        heat4 = {0, 'W'};  % q4:left
-    end
-
     outputs
         T = {298.15, 'K'};  % T:right
     end
 
     if thermal_port
         nodes
+            W = foundation.thermal.thermal;  % W:left
             H = foundation.thermal.thermal;  % H:bottom
         end
         variables
-            Q = {0, 'W'};  % Heat flow from the port H into the body
+            heat = {0, 'W'};  % Heat flow from the parts of the cell into the body
+            Q = {0, 'W'};     % Heat flow from the port H into the body
         end
         branches
+            heat : W.Q -> *;
             Q : H.Q -> *;
         end
         equations
             assert(heat_capacity > {0, 'J/K'}, 'heat_capacity must be greater than 0 J/K');
             assert(resistance > {0, 'K/W'}, 'surface_resistance must be greater than 0 K/W');
             Q == (H.T - T) / resistance;
-            heat_capacity * der(T) == heat1 + heat2 + heat3 + heat4 + Q;
+            T == W.T;
+            heat_capacity * der(T) == heat + Q;
         end
     else
         equations

@@ -55,7 +55,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 | Licence | MIT, with the whole source |
 | Without MATLAB | A command line and a library for Rust, C, C++, Python and Lua, with the same results in each |
 | Circuit languages | Verilog-A, digital Verilog and both together as part of the same model; the netlists of SPICE run as they are |
-| Energy accounts | For each part, and parts can state in the language what they store and lose |
+| Energy accounts | For each part, with the heat, fluids and magnetic fields at its ports, and parts can state in the language what they store and lose |
 | Models as text | Each change is visible in version control, and editors complete and rename names |
 
 Simscape can convert a SPICE netlist to its own parts, and it logs power losses. The table names what goes beyond that.

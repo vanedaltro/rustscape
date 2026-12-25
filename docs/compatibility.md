@@ -90,7 +90,7 @@ From IEEE 1364, the target is behavioural code, hierarchy, gates and user-define
 | Run-time adjustable parameters | `add-dae-compiler` |
 | Scaling by nominal value, input derivatives and filtering | `add-simulation-kernel` |
 | Trimming, linearisation, logging | `add-analysis-suite` |
-| Energy accounting | `add-analysis-suite`; components can [state what they store and lose](language/reference.md#energy), which is an addition to the language and refused in `.ssc` files |
+| Energy accounting | `add-analysis-suite`; components can [state what they store and lose](language/reference.md#energy), and domains can state how their flows carry energy. Both are additions to the language and refused in `.ssc` files |
 | Fixed-cost local solvers, partitioning | `add-realtime-codegen` |
 | Tunable parameters in generated code | `add-realtime-codegen` |
 | Nominal-frequency simulation | `add-domain-packs`; available in every language; see [phasors](phasors.md) for what is neglected, with or without a warning |

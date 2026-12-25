@@ -32,6 +32,14 @@ component translational_mechanical_converter < foundation.gas.volume(space = dea
     f : R.f -> C.f;
   end
 
+  intermediates (Access = private, Energy = stored)
+    pushed_back = p_environment*space;   % Work against the environment
+  end
+
+  intermediates (Access = private, Energy = lost)
+    friction = {0, 'W'};
+  end
+
   equations
     assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
     assert(dead_volume > {0, 'm^3'}, 'dead_volume must be greater than 0 m^3');

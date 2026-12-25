@@ -14,7 +14,7 @@ use crate::verilog::Verilog;
 use crate::{complete, format, hover, rename};
 
 /// Words of the language and of its options, which are no names.
-const WORDS: [&str; 63] = [
+const WORDS: [&str; 64] = [
     "Access",
     "Action",
     "Balancing",
@@ -65,6 +65,7 @@ const WORDS: [&str; 63] = [
     "propagates",
     "protected",
     "public",
+    "rate",
     "relative",
     "smooth",
     "transitions",

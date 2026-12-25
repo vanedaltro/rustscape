@@ -179,10 +179,10 @@ impl Bench {
         Audit::of_model(&self.model).settings(settings()).tolerance(1e-6)
     }
 
-    /// Checks parts that exchange magnetic energy. Potential times flux is not
-    /// a power, so accounts do not cover magnetic poles. Hence all energy that
-    /// `parts` receive through their other ports must be found in the field,
-    /// whose energy is a function of some variables.
+    /// Checks all parts of a magnetic circuit. What they receive through other
+    /// ports than their magnetic ones must be found in the field, whose energy
+    /// is a function of some variables, and must be what they say that they
+    /// store.
     pub fn check_field(
         &self,
         until: f64,
@@ -204,10 +204,14 @@ impl Bench {
         run.advance(until).unwrap();
         let (stored, report) = (field(&run) - before, meter.report(&run).unwrap());
         let accounts = parts.iter().map(|part| report.account(part).unwrap());
-        let (absorbed, exchanged) =
-            accounts.fold((0.0, 0.0), |(a, e), part| (a + part.absorbed, e + part.exchanged));
+        let (absorbed, exchanged, said) = accounts.fold((0.0, 0.0, 0.0), |(a, e, s), part| {
+            (a + part.absorbed, e + part.exchanged, s + part.stored)
+        });
         let error = (absorbed - stored).abs();
         assert!(error < 1e-6 * exchanged, "{absorbed} J became {stored} J of field\n{report}");
+        assert!((said - stored).abs() < 1e-6 * exchanged, "{said} J, not {stored} J\n{report}");
+        assert!(report.left_out.is_empty(), "{report}");
+        assert!(meter.doubts(&run).is_empty(), "{}", text(&meter.doubts(&run)));
         assert!(exchanged > 0.0 && report.imbalance().abs() < 1e-6 * exchanged, "{report}");
         report
     }

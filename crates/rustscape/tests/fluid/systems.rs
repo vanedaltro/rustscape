@@ -6,22 +6,22 @@ use rustscape::solver::Simulator;
 
 use crate::bench::{advance, close, try_run_within};
 
-const ACTUATOR: &str = include_str!(
+pub const ACTUATOR: &str = include_str!(
     "../../../rustscape-lang/library/examples/thermal_liquid/hydraulic_actuator.scape"
 );
-const COOLING: &str =
+pub const COOLING: &str =
     include_str!("../../../rustscape-lang/library/examples/thermal_liquid/cooling_loop.scape");
-const PNEUMATICS: &str =
+pub const PNEUMATICS: &str =
     include_str!("../../../rustscape-lang/library/examples/gas/pneumatic_cylinder.scape");
 const WATER: &str =
     include_str!("../../../rustscape-lang/library/examples/thermal_liquid/water_at_work.scape");
-const REFRIGERATOR: &str = include_str!(
+pub const REFRIGERATOR: &str = include_str!(
     "../../../rustscape-lang/library/examples/two_phase_fluid/refrigeration_cycle.scape"
 );
 
 /// An example as the part `x` of a bench. It also sums up the heat that flows into the
 /// system from a thermal reference, which the meter sees only where it arrives.
-fn system(name: &str, source: &str, heat: &str) -> Simulator {
+pub fn system(name: &str, source: &str, heat: &str) -> Simulator {
     let file = format!("{name}.scape");
     let whole = source.trim_end().strip_suffix("end").unwrap();
     let source = format!(
@@ -39,7 +39,7 @@ end
         .unwrap_or_else(|errors| panic!("{errors}"))
 }
 
-fn value(run: &Simulator, name: &str) -> f64 {
+pub fn value(run: &Simulator, name: &str) -> f64 {
     run.value(name).unwrap_or_else(|| panic!("there is no `{name}`"))
 }
 

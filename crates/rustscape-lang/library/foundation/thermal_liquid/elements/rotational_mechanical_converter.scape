@@ -34,6 +34,14 @@ component rotational_mechanical_converter < foundation.thermal_liquid.volume(spa
     t : R.t -> C.t;
   end
 
+  intermediates (Access = private, Energy = stored)
+    pushed_back = p_environment*space;   % Work against the environment
+  end
+
+  intermediates (Access = private, Energy = lost)
+    friction = {0, 'W'};
+  end
+
   equations
     T == H.T;
     assert(displacement > {0, 'm^3/rad'}, 'displacement must be greater than 0 m^3/rad');

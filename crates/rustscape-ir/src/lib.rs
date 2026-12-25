@@ -50,9 +50,9 @@ pub use message::{Fill, Format, Level, Message, Notation, Part};
 pub use model::{
     Action, Assertion, Branch, Child, Component, Connection, Crossing, DataSource, Direction,
     Domain, DomainData, DomainParameter, DomainVariable, EnergyKind, EnergyTerm, Equation, Event,
-    FlowEnd, HostFunction, Initial, Library, Model, Node, NumberArray, Operator, OperatorInstance,
-    Parameter, ParameterSource, Port, Priority, Query, ReferenceFlow, START_AID, Stop, Storage,
-    Target, Trigger, Variable, VariableKind,
+    FlowEnd, FlowEnergy, HostFunction, Initial, Library, Model, Node, NumberArray, Operator,
+    OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, ReferenceFlow, START_AID,
+    StatedFlow, Stop, Storage, Target, Trigger, Variable, VariableKind,
 };
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{

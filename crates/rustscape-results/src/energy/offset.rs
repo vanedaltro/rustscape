@@ -31,21 +31,31 @@ pub(super) type Pair = [f64; 2];
 /// What oscillates with the nominal frequency, and with twice that.
 pub(super) type Waves = [Pair; 2];
 
+/// The quantities whose oscillations are followed: all power, what is stored of
+/// it, and heat.
+const KINDS: usize = 3;
+
 /// How many numbers an account keeps from one step to the next.
-pub(super) const ENDS: usize = 5;
+pub(super) const ENDS: usize = 2 * KINDS + 1;
 
 /// Samples in a step between its ends.
 const COUNT: usize = 4;
 
-/// What oscillates of the power through some flows.
-pub(super) fn waves(flows: &[Flow], crossings: &[Crossing], values: &[f64]) -> Waves {
+/// What oscillates of the power through some flows. `chosen` gets whether one is
+/// heat.
+pub(super) fn waves(
+    flows: &[Flow],
+    crossings: &[Crossing],
+    values: &[f64],
+    chosen: impl Fn(bool) -> bool,
+) -> Waves {
     let (mut slow, mut sum) = ([0.0; 2], [0.0; 2]);
-    for own in crossings {
+    for own in crossings.iter().filter(|own| chosen(own.heat)) {
         let steady = if own.outward { -values[own.steady] } else { values[own.steady] };
         slow[0] += steady * values[own.wave[0]];
         slow[1] += steady * values[own.wave[1]];
     }
-    for flow in flows {
+    for flow in flows.iter().filter(|own| chosen(own.heat)) {
         let Some((through, across)) = flow.cosines else { continue };
         let (i, v) = ([flow.through, through], [flow.across, across]);
         let (i, v) = (i.map(|k| values[k]), v.map(|k| values[k]));
@@ -107,6 +117,10 @@ pub(super) fn turns(
     // By the name of the whole, the element and the order.
     let mut found: BTreeMap<(&str, u32, u32), [Option<usize>; 2]> = BTreeMap::new();
     for (place, symbol) in symbols.iter().enumerate() {
+        // The number one comes behind the symbols.
+        if *symbol >= model.symbol_count() {
+            continue;
+        }
         let info = model.symbol_info(model.symbol_at(*symbol));
         let Some(part) = phasors.part(info.variable) else { continue };
         let which = match part.kind {
@@ -126,15 +140,15 @@ pub(super) fn turns(
         .collect()
 }
 
-/// The oscillations at the samples of a step, of all power and of what is stored.
+/// The oscillations at the samples of a step.
 #[derive(Default)]
 pub(super) struct Pulsations {
     count: usize,
-    list: [(f64, f64, [Waves; 2]); COUNT],
+    list: [(f64, f64, [Waves; KINDS]); COUNT],
 }
 
 impl Pulsations {
-    pub fn add(&mut self, sample: &Sample, pairs: [Waves; 2]) {
+    pub fn add(&mut self, sample: &Sample, pairs: [Waves; KINDS]) {
         if let Some(place) = self.list.get_mut(self.count) {
             *place = (sample.time, sample.weight, pairs);
         }
@@ -144,10 +158,10 @@ impl Pulsations {
     /// The energies that belong to offsets and not to an oscillation. `ends` has
     /// what these had added at the end of the last step, and whether there was
     /// one; an event can have changed that.
-    pub fn offsets(&self, samples: &[Sample], speed: f64, ends: &mut [f64; ENDS]) -> [f64; 2] {
-        let [first, .., last] = samples else { return [0.0; 2] };
+    pub fn offsets(&self, samples: &[Sample], speed: f64, ends: &mut [f64; ENDS]) -> [f64; KINDS] {
+        let [first, .., last] = samples else { return [0.0; KINDS] };
         if speed == 0.0 {
-            return [0.0; 2];
+            return [0.0; KINDS];
         }
         let length = last.time - first.time;
         if self.count != COUNT || length <= 0.0 {
@@ -157,7 +171,7 @@ impl Pulsations {
         }
         let [.., begun] = ends;
         let begun = std::mem::replace(begun, 1.0) != 0.0;
-        [0, 1].map(|which| {
+        [0, 1, 2].map(|which| {
             let parts = [1, 2].map(|harmonic: u8| {
                 let shape = Shape::new(&self.list, (which, harmonic), first.time, length);
                 // The integral of Re(P exp(h j a)) for a constant P.
@@ -176,7 +190,7 @@ impl Pulsations {
 }
 
 /// `Re(P exp(h j a))` with `exp(j a) = -j exp(j w t)`, for the harmonics 1 and 2.
-fn present([re, im]: Pair, harmonic: u8, speed: f64, time: f64) -> f64 {
+pub(super) fn present([re, im]: Pair, harmonic: u8, speed: f64, time: f64) -> f64 {
     let (sine, cosine) = (f64::from(harmonic) * speed * time).sin_cos();
     if harmonic == 1 { re * sine + im * cosine } else { im * sine - re * cosine }
 }
@@ -189,7 +203,7 @@ struct Shape {
 
 impl Shape {
     fn new(
-        list: &[(f64, f64, [Waves; 2]); COUNT],
+        list: &[(f64, f64, [Waves; KINDS]); COUNT],
         (which, harmonic): (usize, u8),
         start: f64,
         length: f64,

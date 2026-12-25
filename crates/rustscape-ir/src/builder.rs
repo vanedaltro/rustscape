@@ -13,9 +13,9 @@ use crate::graph::{
 use crate::lower::{Term, commensurate, second};
 use crate::model::{
     Action, Assertion, Branch, Child, Component, Connection, DataSource, Domain, DomainData,
-    DomainParameter, DomainVariable, EnergyKind, EnergyTerm, Equation, Event, FlowEnd, Initial,
-    Library, Node, NumberArray, Operator, OperatorInstance, Parameter, ParameterSource, Port,
-    Priority, START_AID, Storage, Target, Trigger, Variable, VariableKind,
+    DomainParameter, DomainVariable, EnergyKind, EnergyTerm, Equation, Event, FlowEnd, FlowEnergy,
+    Initial, Library, Node, NumberArray, Operator, OperatorInstance, Parameter, ParameterSource,
+    Port, Priority, START_AID, Storage, Target, Trigger, Variable, VariableKind,
 };
 use crate::moment::Operand;
 
@@ -80,6 +80,8 @@ pub struct DomainBuilder<'a> {
     scope: Component,
     defaults: Vec<f64>,
     through: Vec<DomainVariable>,
+    /// Positions of flows with a statement about their energy, and its place.
+    stated: Vec<(usize, Origin)>,
     reference: Option<String>,
     storage: Option<Storage>,
     data: Vec<DomainData>,
@@ -98,6 +100,7 @@ impl<'a> DomainBuilder<'a> {
             scope: Component::new(name, Origin::caller()),
             defaults: Vec::new(),
             through: Vec::new(),
+            stated: Vec::new(),
             reference: None,
             storage: None,
             data: Vec::new(),
@@ -188,7 +191,29 @@ impl<'a> DomainBuilder<'a> {
             nominal: None,
             bounds: None,
             start: None,
+            energy: None,
         });
+        Ok(())
+    }
+
+    /// Says how the flow of a through variable carries energy, for energy
+    /// accounts. This is needed only where its unit does not tell; see
+    /// [`FlowEnergy`]. It does not affect a simulation.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such through variable. [`DomainBuilder::finish`]
+    /// fails if the units of the domain contradict this.
+    #[track_caller]
+    pub fn carries(&mut self, through: &str, energy: FlowEnergy) -> Built<()> {
+        let origin = self.here();
+        let name = self.scope.name.clone();
+        let index = position(self.through.iter().map(|v| &v.name), through, || {
+            format!("domain `{name}` has no through variable")
+        });
+        let index = index.map_err(|error| error.at(&origin, "used here"))?;
+        self.through[index as usize].energy = Some(energy);
+        self.stated.push((index as usize, origin));
         Ok(())
     }
 
@@ -344,14 +369,18 @@ impl<'a> DomainBuilder<'a> {
             )
             .at(&origin, "declared here"));
         }
-        let across = variables
+        let across: Vec<DomainVariable> = variables
             .into_iter()
             .map(|v| {
                 let start = v.initial.and_then(|initial| graph.as_constant(initial.value));
                 let Variable { name, unit, shape, nominal, bounds, .. } = v;
-                DomainVariable { name, unit, shape, nominal, bounds, start }
+                DomainVariable { name, unit, shape, nominal, bounds, start, energy: None }
             })
             .collect();
+        for (index, origin) in &self.stated {
+            check_carried(self.library, &self.through, &across, *index)
+                .map_err(|error| error.at(origin, "said here"))?;
+        }
         let parameters = parameters
             .into_iter()
             .zip(self.defaults)
@@ -546,6 +575,45 @@ fn add_energy(
     let (owner, origin) = (String::new(), value.origin().clone());
     component.energies.push(EnergyTerm { owner, kind, value: term.id, waves: Vec::new(), origin });
     Ok(())
+}
+
+/// Checks what a domain says about the energy of a flow against its units.
+fn check_carried(
+    library: &Library,
+    through: &[DomainVariable],
+    across: &[DomainVariable],
+    index: usize,
+) -> Built<()> {
+    let own = &through[index];
+    let unit = match own.energy {
+        None | Some(FlowEnergy::Nothing) => return Ok(()),
+        Some(FlowEnergy::Power | FlowEnergy::Product) => "W",
+        Some(FlowEnergy::Rate) => "J",
+    };
+    let wanted = parse_unit(library, unit, &Origin::caller())?.dimension();
+    let problem = |text: String| Diagnostic::error("unit-mismatch", text);
+    if own.energy == Some(FlowEnergy::Power) {
+        let message = format!("`{}` in {} is not a power", own.name, own.unit);
+        return if own.unit.dimension() == wanted { Ok(()) } else { Err(problem(message)) };
+    }
+    let fits = |other: &&DomainVariable| {
+        let product = other.unit.dimension().multiply(&own.unit.dimension());
+        product == Some(wanted) && other.shape == own.shape
+    };
+    let alike =
+        |other: &&DomainVariable| other.unit.is_commensurate(&own.unit) && other.shape == own.shape;
+    let (partners, flows) =
+        (across.iter().filter(fits).count(), through.iter().filter(alike).count());
+    if partners == flows {
+        return Ok(());
+    }
+    let what = if unit == "W" { "a power" } else { "an energy" };
+    let message = format!("the across variable that makes {what} of `{}` is not clear", own.name);
+    Err(problem(message).help(format!(
+        "{partners} across variables times a flow in {} give {unit}, for {flows} such flows; there \
+         must be one for each, in the same order",
+        own.unit
+    )))
 }
 
 fn own_variable(component: &Component, expr: &Expr) -> Built<VariableId> {
@@ -1192,7 +1260,8 @@ impl<'a> ComponentBuilder<'a> {
 
     /// Says that the component loses a power, such as `R*i^2`. See
     /// [`ComponentBuilder::stores`]. A negative power is one that it receives
-    /// in another way than through its ports.
+    /// in another way than through its ports. Heat that leaves through a thermal
+    /// port is a part of the loss; accounts show it apart.
     ///
     /// The power may contain derivatives of any variable, also of inputs: they
     /// are taken from the finished steps, and the solver does not see them.

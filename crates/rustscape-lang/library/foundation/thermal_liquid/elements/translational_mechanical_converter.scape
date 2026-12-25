@@ -33,6 +33,14 @@ component translational_mechanical_converter < foundation.thermal_liquid.volume(
     f : R.f -> C.f;
   end
 
+  intermediates (Access = private, Energy = stored)
+    pushed_back = p_environment*space;   % Work against the environment
+  end
+
+  intermediates (Access = private, Energy = lost)
+    friction = {0, 'W'};
+  end
+
   equations
     T == H.T;
     assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');

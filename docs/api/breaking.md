@@ -47,3 +47,9 @@ rules are in [api-stability.md](../api-stability.md).
 - `+ pub rustscape_ir::Model::energies: alloc::vec::Vec<rustscape_ir::EnergyTerm>`: what a component says about its energy. Use `stores` and `loses` of the builder, or give an empty list.
 - `+ pub rustscape_lang::syntax::ast::Enumeration::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>`: comments that describe a definition. The parser fills them in; give an empty list otherwise.
 - `+ pub rustscape_lang::syntax::ast::Function::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>`: comments that describe a definition. The parser fills them in; give an empty list otherwise.
+- `+ pub rustscape_ir::DomainVariable::energy: core::option::Option<rustscape_ir::FlowEnergy>`: what a domain says about the energy that its flows carry. Use `carries` of the builder, or give `None`.
+- `+ pub rustscape_ir::Model::stated_flows: alloc::vec::Vec<rustscape_ir::StatedFlow>`: what a domain says about the energy that its flows carry. Flattening fills it in; give an empty list otherwise.
+- `+ pub rustscape_ir::ReferenceFlow::component: alloc::string::String`: energy that leaves a model at a reference has an account of its own. Give the path of the component that is the reference.
+- `+ pub rustscape_results::EnergyAccount::heat: f64`: heat that left through thermal ports. It is no longer a part of `dissipated`: add both for all that a component turned into heat. Give 0 for a component without thermal ports.
+- `+ pub rustscape_results::EnergyAccount::thermal: bool`: whether a component has thermal ports, so that reports show their heat. Give `false` for one without them.
+- `+ pub rustscape_results::LeftOut::is_energy: bool`: whether the rate of a flow that was left out may carry energy. Give `false`, or ignore it with `..`.

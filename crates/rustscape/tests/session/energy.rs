@@ -1,6 +1,7 @@
 //! What models say about their energy.
 
 use rustscape::Diagnostic;
+use rustscape::results::EnergyReport;
 use rustscape::session::{CompileOptions, Options, Project};
 
 use crate::{close, precise};
@@ -288,4 +289,277 @@ fn a_table_that_only_the_energy_uses_ends_the_run() {
         // exp(-t) = 0.5 at 0.693 s
         assert!(error.contains("outside its data") && error.contains("0.693"), "{error}");
     }
+}
+
+const MU0: f64 = 4e-7 * std::f64::consts::PI;
+
+fn accounts(bench: &str, until: f64) -> EnergyReport {
+    accounts_of(&Project::from_text("bench.scape", bench), until)
+}
+
+fn accounts_of(project: &Project, until: f64) -> EnergyReport {
+    let compiled = project.model(Some("bench"), &[]).unwrap();
+    let compiled = compiled.compile(&CompileOptions::default()).unwrap();
+    let mut run = compiled.simulate(&Options { energy: true, ..precise(until) }).unwrap();
+    run.run().unwrap();
+    assert!(run.warnings().is_empty(), "{:?}", run.warnings());
+    run.energy().unwrap().clone()
+}
+
+/// The ideal of the example with an air gap: n^2 over the reluctance is its inductance.
+#[test]
+fn a_core_with_a_gap_has_the_energy_of_its_inductance() {
+    let text =
+        include_str!("../../../rustscape-lang/library/examples/magnetic/core_with_gap.scape");
+    let report = accounts(&text.replace("component core_with_gap", "component bench"), 1e-3);
+    let [iron, gap] = [0.2 / 1000.0, 1e-3].map(|length| length / (MU0 * 1e-4));
+    let inductance = 500.0 * 500.0 / (iron + gap);
+    let decay = f64::exp(-1e-3 * 50.0 / inductance);
+    let current = 0.2 * (1.0 - decay);
+    let flux = inductance * current / 500.0;
+    assert!(decay > 0.1 && decay < 0.9, "{decay}");
+    close(report.account("iron").unwrap().stored, iron * flux * flux / 2.0, 1e-9);
+    close(report.account("gap").unwrap().stored, gap * flux * flux / 2.0, 1e-9);
+    let winding = report.account("winding").unwrap();
+    assert!(winding.resolved && winding.exchanged > 1e-4, "{report}");
+    close(winding.stored + winding.dissipated + winding.supplied, 0.0, 1e-9);
+    assert!(report.left_out.is_empty() && !report.to_string().contains("heat/J"), "{report}");
+}
+
+/// Sources of force and flux, a gap that a signal opens and iron that saturates. A flux
+/// that a source changes suddenly brings its energy at once.
+#[test]
+fn every_magnetic_part_accounts_for_its_field() {
+    let report = accounts(
+        "component bench
+  components
+    step = foundation.signal.sources.step(before = {0, 'A'}, after = {40, 'A'}, t_step = {0.5, 's'});
+    pushed = foundation.magnetic.sources.controlled_mmf;
+    r1 = foundation.magnetic.elements.fundamental_reluctance(R = {2e6, 'A/Wb'});
+    ramp = foundation.signal.sources.ramp(slope = {0.3, 'mWb/s'});
+    driven = foundation.magnetic.sources.controlled_flux;
+    iron = foundation.magnetic.elements.saturating_reluctance;
+    hold = foundation.magnetic.sources.flux(phi0 = {0.1, 'mWb'});
+    opens = foundation.signal.sources.ramp(slope = {2, 'mm/s'}, start = {1, 'mm'});
+    gap = foundation.magnetic.elements.variable_reluctance;
+    flow = foundation.magnetic.sensors.flux;
+    drop = foundation.magnetic.sensors.mmf;
+    fixed = foundation.magnetic.sources.mmf(mmf0 = {10, 'A'});
+    r2 = foundation.magnetic.elements.reluctance;
+    zero = foundation.magnetic.elements.reference;
+  end
+  connections
+    connect(step.y, pushed.mmfT);
+    connect(pushed.N, r1.N, drop.N);
+    connect(pushed.S, r1.S, drop.S, zero.N, driven.S, hold.S, gap.S, fixed.S, r2.S);
+    connect(ramp.y, driven.phiT);
+    connect(driven.N, flow.N);
+    connect(flow.S, iron.N);
+    connect(iron.S, zero.N);
+    connect(hold.N, gap.N);
+    connect(opens.y, gap.x);
+    connect(fixed.N, r2.N);
+  end
+end",
+        1.0,
+    );
+    let part = |name: &str| report.account(name).unwrap();
+    // The force and the flux rise together from nothing, so half of their product enters.
+    let field = 40.0 * 40.0 / 2e6 / 2.0;
+    close(part("r1").stored, field, 1e-9);
+    close(part("pushed").supplied, field, 1e-9);
+    // The integral of H dB up to 3 T with the table of the iron, 200 A/m to each tesla
+    // and so on, times 1e-5 m^3. Beyond 2 T the last line goes on.
+    let table =
+        [(0.0, 0.0), (100.0, 0.6), (200.0, 1.0), (400.0, 1.3), (1000.0, 1.5), (4000.0, 1.7)];
+    let mut points = table.to_vec();
+    points.push((20_000.0 + 16_000.0 / 0.3, 3.0));
+    let area = |pair: &[(f64, f64)]| f64::midpoint(pair[0].0, pair[1].0) * (pair[1].1 - pair[0].1);
+    let field: f64 = points.windows(2).map(area).sum::<f64>() * 1e-5;
+    close(part("iron").stored, field, 1e-6 * field);
+    close(part("driven").supplied, field, 1e-6 * field);
+    // The flux stays, so the source gives nothing. Whoever opens the gap from 1 to 3 mm does.
+    let opened = 2e-3 / (MU0 * 1e-4) * 1e-4 * 1e-4 / 2.0;
+    close(part("gap").stored, opened, 1e-8);
+    close(part("gap").supplied, opened, 1e-8);
+    close(part("hold").exchanged, 0.0, 1e-12);
+    for name in ["flow", "drop", "fixed", "r2"] {
+        close(part(name).supplied + part(name).dissipated + part(name).stored, 0.0, 1e-9);
+    }
+    assert!(report.left_out.is_empty(), "{report}");
+}
+
+/// Gaps that jump from 1 to 3 mm, at a constant flux and at a constant force, beside iron
+/// whose bends end steps elsewhere.
+#[test]
+fn a_gap_that_opens_at_once_is_followed() {
+    let report = accounts(
+        "component bench
+  components
+    hold = foundation.magnetic.sources.flux(phi0 = {0.1, 'mWb'});
+    push = foundation.magnetic.sources.mmf(mmf0 = {100, 'A'});
+    ramp = foundation.signal.sources.ramp(slope = {0.3, 'mWb/s'});
+    driven = foundation.magnetic.sources.controlled_flux;
+    iron = foundation.magnetic.elements.saturating_reluctance;
+    opens = foundation.signal.sources.step(before = {1, 'mm'}, after = {3, 'mm'}, t_step = {0.5, 's'});
+    gap = foundation.magnetic.elements.variable_reluctance;
+    gap2 = foundation.magnetic.elements.variable_reluctance;
+    zero = foundation.magnetic.elements.reference;
+  end
+  connections
+    connect(hold.N, gap.N);
+    connect(push.N, gap2.N);
+    connect(ramp.y, driven.phiT);
+    connect(driven.N, iron.N);
+    connect(iron.S, driven.S, hold.S, gap.S, push.S, gap2.S, zero.N);
+    connect(opens.y, gap.x, gap2.x);
+  end
+end",
+        1.0,
+    );
+    let part = |name: &str| report.account(name).unwrap();
+    let per_metre = 1.0 / (MU0 * 1e-4);
+    // At a constant flux whoever opens the gap brings all of the energy.
+    let opened = per_metre * 2e-3 * 1e-8 / 2.0;
+    close(part("gap").stored, opened, 1e-9);
+    close(part("gap").supplied, opened, 1e-9);
+    // At a constant force the source takes back twice what the field loses.
+    let [before, after] = [1e-3, 3e-3].map(|length| 100.0 * 100.0 / (per_metre * length) / 2.0);
+    close(part("gap2").stored, after - before, 1e-9);
+    close(part("gap2").supplied, before - after, 1e-9);
+    close(part("push").dissipated, 2.0 * (before - after), 1e-9);
+}
+
+/// Heat from a resistance of the library into a body and a room.
+#[test]
+fn heat_is_lost_only_where_it_leaves_the_model() {
+    let mut project = Project::from_text(
+        "bench.scape",
+        "component bench
+  components
+    s = foundation.electrical.sources.dc_voltage(v0 = {10, 'V'});
+    r = warm;
+    body = foundation.thermal.elements.mass(mass = {0.1, 'kg'}, sp_heat = {500, 'J/(kg*K)'});
+    wall = foundation.thermal.elements.resistance(resistance = {0.02, 'K/W'});
+    room = foundation.thermal.sources.constant_temperature(T0 = {300, 'K'});
+    zero = foundation.thermal.elements.reference;
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(s.p, r.p);
+    connect(s.n, r.n, ground.V);
+    connect(r.H, body.M, wall.A);
+    connect(wall.B, room.B);
+    connect(room.A, zero.H);
+  end
+end",
+    );
+    project.add_text(
+        "warm.scape",
+        "component warm < foundation.electrical.branch
+  nodes
+    H = foundation.thermal.thermal;
+  end
+  variables
+    Q = {0, 'W'};
+  end
+  intermediates (Energy = stored)
+    nothing = {0, 'J'};
+  end
+  intermediates (Energy = lost)
+    warmth = v*i;
+  end
+  branches
+    Q : H.Q -> *;
+  end
+  equations
+    v == {2, 'Ohm'}*i;
+    Q == -v*i;
+  end
+end",
+    );
+    let report = accounts_of(&project, 2.0);
+    // 50 W into a lag of 50 J/K * 0.02 K/W = 1 s
+    let kept = 50.0 * (1.0 - f64::exp(-2.0));
+    let part = |name: &str| report.account(name).unwrap();
+    let all = [
+        ("s", [100.0, 0.0, 0.0, 0.0]),
+        ("r", [0.0, 0.0, 0.0, 100.0]),
+        ("body", [0.0, kept, 0.0, -kept]),
+        ("wall", [0.0; 4]),
+        ("room", [0.0; 4]),
+        ("zero", [0.0, 0.0, 100.0 - kept, kept - 100.0]),
+    ];
+    for (name, [supplied, stored, dissipated, heat]) in all {
+        let own = part(name);
+        close(own.supplied, supplied, 1e-5);
+        close(own.stored, stored, 1e-5);
+        close(own.dissipated, dissipated, 1e-5);
+        close(own.heat, heat, 1e-5);
+    }
+    assert!(report.to_string().contains("heat/J"), "{report}");
+}
+
+/// A part that is itself the reference, and a model that connects a node to it. Each has one
+/// account, and that of a part has nothing of what the model gives.
+#[test]
+fn a_reference_shares_the_account_of_its_component() {
+    let sink = "component sink
+  nodes
+    H = foundation.thermal.thermal;
+  end
+  variables
+    Q = {0, 'W'};
+  end
+  branches
+    Q : H.Q -> *;
+  end
+  connections
+    connect(H, *);
+  end
+  equations
+    Q == {60, 'W'};
+  end
+end";
+    let bench = |connections: &str| {
+        let mut project = Project::from_text(
+            "bench.scape",
+            &format!(
+                "component bench
+  components
+    burner = foundation.thermal.sources.constant_heat_flow(Q0 = {{100, 'W'}});
+    s = sink;
+    wall = foundation.thermal.elements.resistance;
+  end
+  connections
+    connect(burner.B, wall.A);
+{connections}
+  end
+end"
+            ),
+        );
+        project.add_text("sink.scape", sink);
+        accounts_of(&project, 2.0)
+    };
+    // What the burner gives comes from the same reference, so nothing is left over.
+    let report = bench("    connect(wall.B, s.H, burner.A);");
+    let names: Vec<&str> = report.accounts.iter().map(|own| own.component.as_str()).collect();
+    assert_eq!(names, ["burner", "s", "wall"], "{report}");
+    let own = report.account("s").unwrap();
+    for found in [own.absorbed, own.supplied, own.stored, own.dissipated, own.heat] {
+        close(found, 0.0, 1e-9);
+    }
+    // Two references: 100 J come from the model for each second, and go to the sink.
+    let report = bench("    connect(wall.B, s.H);\n    connect(burner.A, *);");
+    let names: Vec<&str> = report.accounts.iter().map(|own| own.component.as_str()).collect();
+    assert_eq!(names, ["bench", "burner", "s", "wall"], "{report}");
+    for (name, supplied, dissipated) in
+        [("bench", 200.0, 0.0), ("s", 0.0, 200.0), ("burner", 0.0, 0.0), ("wall", 0.0, 0.0)]
+    {
+        let own = report.account(name).unwrap();
+        close(own.supplied, supplied, 1e-9);
+        close(own.dissipated, dissipated, 1e-9);
+        close(own.heat, supplied - dissipated, 1e-9);
+    }
+    close(report.within("burner").unwrap().heat, 0.0, 1e-9);
 }

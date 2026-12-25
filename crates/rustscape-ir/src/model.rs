@@ -35,6 +35,26 @@ mod limits {
     }
 }
 
+/// How the flow of a through variable carries energy.
+///
+/// Energy accounts find this out from the units where they leave no doubt: a
+/// flow in watts is a power, and so is a flow times an across variable if this
+/// gives watts. A domain states what they do not tell; see
+/// [`DomainBuilder::carries`](crate::DomainBuilder::carries).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum FlowEnergy {
+    /// The flow is itself a power, such as a flow of heat.
+    Power,
+    /// The flow times an across variable is the power, as current times voltage.
+    Product,
+    /// The rate of change of the flow times an across variable is the power, as
+    /// for magnetic flux and magnetomotive force.
+    Rate,
+    /// It carries no energy, or another flow of the domain has it already.
+    Nothing,
+}
+
 /// An across or through variable of a domain.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DomainVariable {
@@ -53,6 +73,10 @@ pub struct DomainVariable {
     /// Value in SI units from which the search for a start begins.
     #[serde(default)]
     pub start: Option<f64>,
+    /// How this flow carries energy, if the domain says so. Always `None` for an
+    /// across variable.
+    #[serde(default)]
+    pub energy: Option<FlowEnergy>,
 }
 
 /// A value shared by everything on one network.
@@ -997,6 +1021,21 @@ pub struct ReferenceFlow {
     pub through: String,
     /// Flow variables, and whether they count the flow out of a component.
     pub terms: Vec<(VariableId, bool)>,
+    /// The component that connects this point to the reference; empty for the
+    /// outermost.
+    #[serde(default)]
+    pub component: String,
+}
+
+/// What a domain says about the energy of a flow, at one connection point.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatedFlow {
+    /// Hierarchical name of the connection point.
+    pub point: String,
+    /// The through variable of its domain.
+    pub through: String,
+    /// How it carries energy.
+    pub energy: FlowEnergy,
 }
 
 /// A complete system of equations without hierarchy.
@@ -1028,6 +1067,10 @@ pub struct Model {
     pub hosts: Vec<HostFunction>,
     #[serde(default)]
     pub reference_flows: Vec<ReferenceFlow>,
+    /// Where a domain says how a flow carries energy. Energy accounts use it; it
+    /// has no influence on a simulation.
+    #[serde(default)]
+    pub stated_flows: Vec<StatedFlow>,
     pub warnings: Vec<Diagnostic>,
 }
 
