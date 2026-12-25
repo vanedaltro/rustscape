@@ -16,11 +16,11 @@ component (Hidden = true) rotor_frame_machine < electrical.machines.machine
     end
 
     variables
-        theta = {value = {0, 'rad'}, priority = priority.high};  % Electrical angle of the d axis of the rotor ahead of phase 1
-        I = {[0, 0, 0], 'A'};                                    % Currents into the phases
-        i_n = {0, 'A'};                                          % Current into n
-        v_dq0 = {[0, 0, 0], 'V'};                                % Voltages above n along d, along q, and in common
-        i_dq0 = {[0, 0, 0], 'A'};                                % Currents along d, along q, and in common
+        theta = {value = {0, 'rad'}, priority = priority.high};        % Electrical angle of the d axis of the rotor ahead of phase 1
+        I = {[0, 0, 0], 'A'};                                          % Currents into the phases
+        i_n = {0, 'A'};                                                % Current into n
+        v_dq0 = {[0, 0, 0], 'V'};                                      % Voltages above n along d, along q, and in common
+        i_dq0 = {value = {[0, 0, 0], 'A'}, priority = priority.high};  % Currents along d, along q, and in common
     end
 
     variables(Access = protected)
