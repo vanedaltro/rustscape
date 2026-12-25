@@ -514,6 +514,27 @@ void parts(Record &record, const std::string &directory) {
   record.value("source.i", rest.value("source.i"));
 }
 
+void feeder(Record &record, const std::string &directory) {
+  CompileOptions compiling;
+  Options options;
+  options.stop = 0.5;
+  compiling.phasor = "50 Hz";
+  compiling.rotating = {"theta"};
+  const Project project = Project::open(directory + "/feeder.scape");
+  Simulation run = project.model().compile(compiling).simulate(options);
+  run.run();
+  const Results results = run.results();
+  record.section("phasor");
+  record.column("time", results.times());
+  for (const char *name : {"i.re", "T", "P"}) {
+    record.column(name, results.column(name));
+  }
+  record.column("amplitude", results.amplitude("i", "mA"));
+  record.column("phase", results.phase("i"));
+  record.column("waveform", results.waveform("i", {0.0, 0.001, 0.25, 0.5}, "mA"));
+  record.value("frequency", results.phasor_frequency().value_or(0.0));
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -535,6 +556,7 @@ std::string compute(const std::string &directory) {
   relay(record, directory);
   filter(record, directory);
   parts(record, directory);
+  feeder(record, directory);
   return record.finish();
 }
 

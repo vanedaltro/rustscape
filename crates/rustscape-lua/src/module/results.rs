@@ -123,6 +123,19 @@ impl Class for Results {
             let (name, unit) = (arguments.next("name").text()?, arguments.unit()?);
             Ok(numbers(lua, &own.values(&name, unit.as_deref())?)?)
         })?;
+        methods.read("phasor_frequency", 0, |_, own, _| Ok(own.phasor_frequency()))?;
+        methods.read("amplitude", 2, |lua, own, arguments| {
+            let (name, unit) = (arguments.next("name").text()?, arguments.unit()?);
+            Ok(numbers(lua, &own.amplitude(&name, unit.as_deref())?)?)
+        })?;
+        methods.read("phase", 1, |lua, own, arguments| {
+            Ok(numbers(lua, &own.phase(&arguments.next("name").text()?)?)?)
+        })?;
+        methods.read("waveform", 3, |lua, own, arguments| {
+            let name = arguments.next("name").text()?;
+            let times = arguments.next("times").numbers()?;
+            Ok(numbers(lua, &own.waveform(&name, &times, arguments.unit()?.as_deref())?)?)
+        })?;
         methods.read("modes", 1, |_, own, arguments| {
             let modes = own.modes(&arguments.next("name").text()?)?;
             Ok(modes.map(<[String]>::to_vec))

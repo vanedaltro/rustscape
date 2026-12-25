@@ -279,4 +279,51 @@ end
         local other = compiled:simulate()
         fails("invalid-request", "option `energy`", other.energy, other)
     end },
+
+    { "amplitudes at one frequency", function()
+        local rustscape = require "rustscape"
+        local model = rustscape.from_text("coil.scape", [[
+component coil
+  parameters
+    L = {10, 'mH'};
+  end
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    theta = {value = {0, 'rad'}, priority = priority.high};
+    P = {0, 'W'};
+  end
+  equations
+    der(theta) == {100*pi, 'rad/s'};
+    {100, 'V'}*sin(theta) == L*der(i) + {2, 'Ohm'}*i;
+    P == {2, 'Ohm'}*i^2;
+  end
+end
+]]):model()
+        local compiled = model:compile { phasor = "50 Hz", rotating = { "theta" } }
+        local run = compiled:simulate(support.precise(0.2))
+        run:run()
+        local results = run:results()
+        equal(results:phasor_frequency(), 50)
+        -- 100 V over 2 Ohm and 10 mH, whose current is behind.
+        local size, angle = 100 / math.sqrt(4 + math.pi ^ 2), -math.atan(math.pi / 2)
+        local sizes, phases = results:amplitude("i", "mA"), results:phase("i")
+        equal(#sizes, #results)
+        close(sizes[#sizes], 1000 * size, 1e-3)
+        close(phases[#phases], angle, 1e-7)
+        local waves = results:waveform("i", { 0.18, 0.1925 })
+        close(waves[2], size * math.sin(100 * math.pi * 0.1925 + angle), 1e-5)
+        fails("unit-mismatch", "`i`", results.waveform, results, "i", { 0.1 }, "V")
+        fails("invalid-argument", "`times`", results.waveform, results, "i", 0.1)
+        equal(support.relax():simulate():results():phasor_frequency(), nil)
+
+        close(rustscape.hertz("0.4 kHz"), 400, 1e-9)
+        model:compile { phasor = 50, rotating = { "theta" } }
+        local function refused(code, part, options)
+            fails(code, part, model.compile, model, options)
+        end
+        refused("invalid-value", "50 V", { phasor = "50 V" })
+        refused("invalid-argument", "`phasor`", { phasor = true })
+        refused("invalid-setting", "frequency", { phasor = 0 })
+        refused("invalid-setting", "`phasor`", { rotating = { "theta" } })
+    end },
 }

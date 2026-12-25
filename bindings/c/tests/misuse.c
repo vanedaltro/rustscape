@@ -228,6 +228,9 @@ static void null_pointers(const rustscape_compiled *compiled) {
   REFUSED(rustscape_messages_count(NULL, &count), "null");
   REFUSED(rustscape_options_init(NULL, sizeof options), "null");
   REFUSED(rustscape_seconds(NULL, &value), "null");
+  REFUSED(rustscape_hertz(NULL, &value), "null");
+  REFUSED(rustscape_results_amplitude(NULL, "i", NULL, NULL, 0, &count), "null");
+  REFUSED(rustscape_results_waveform(NULL, "i", NULL, NULL, 0, NULL), "null");
   REFUSED(rustscape_object_count(NULL), "null");
 
   /* Releasing nothing is allowed, as with `free`. */

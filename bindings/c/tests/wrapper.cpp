@@ -711,6 +711,35 @@ void digital() {
   FAILS("unknown-value", whole.value("counter.enable"));
 }
 
+void amplitudes() {
+  const double pi = std::acos(-1.0);
+  const double size = 100.0 / std::hypot(2.0, pi);
+  CompileOptions options;
+  options.phasor = "50 Hz";
+  options.rotating = {"theta"};
+  Simulation run = compile(COIL, options).simulate(precise(0.2));
+  run.run();
+  const Results results = run.results();
+  CHECK(results.phasor_frequency() == 50.0);
+  const std::vector<double> sizes = results.amplitude("i", "mA");
+  CHECK(sizes.size() == results.size());
+  CLOSE(sizes.back(), 1000.0 * size, 1e-3);
+  CLOSE(results.phase("i").back(), -std::atan2(pi, 2.0), 1e-7);
+  const std::vector<double> waves = results.waveform("i", {0.18, 0.1925});
+  CLOSE(waves.at(1), size * std::sin(100.0 * pi * 0.1925 - std::atan2(pi, 2.0)), 1e-5);
+  CHECK(results.waveform("i", {}).empty());
+  FAILS("unit-mismatch", results.waveform("i", {0.1}, "V"));
+  CHECK(!tank(1.0).results().phasor_frequency());
+
+  options.phasor = 50.0;
+  CHECK(options.phasor->hertz() == hertz("50 Hz"));
+  options.phasor = 0.0;
+  FAILS("invalid-setting", compile(COIL, options));
+  options.phasor = std::nullopt;
+  FAILS("invalid-setting", compile(COIL, options));
+  FAILS("invalid-value", options.phasor = "50 V");
+}
+
 void refused_choices() {
   const CompiledModel model = compile(TANK);
   Options options;
@@ -908,6 +937,7 @@ int main() {
     sweeps_with_functions();
     verilog_a();
     digital();
+    amplitudes();
     refused_choices();
     mixed();
     functions_in_coupled_runs();

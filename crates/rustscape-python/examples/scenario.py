@@ -394,6 +394,21 @@ def parts(record: Record, directory: Path) -> None:
     record.value("source.i", run.value("source.i"))
 
 
+def feeder(record: Record, directory: Path) -> None:
+    model = Project(directory / "feeder.scape").model()
+    run = model.compile(phasor="50 Hz", rotating=["theta"]).simulate(stop=0.5)
+    run.run()
+    results = run.results
+    record.section("phasor")
+    record.column("time", results.times)
+    for name in ["i.re", "T", "P"]:
+        record.column(name, results[name])
+    record.column("amplitude", results.amplitude("i", "mA"))
+    record.column("phase", results.phase("i"))
+    record.column("waveform", results.waveform("i", [0, 0.001, 0.25, 0.5], "mA"))
+    record.value("frequency", results.phasor_frequency or 0)
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -413,6 +428,7 @@ def compute(directory: Path) -> str:
     relay(record, directory)
     circuit(record, directory)
     parts(record, directory)
+    feeder(record, directory)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 

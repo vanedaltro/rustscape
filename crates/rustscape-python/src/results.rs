@@ -10,7 +10,7 @@ use rustscape::results::ExportUnits;
 use rustscape::session;
 use rustscape::session::Outcome;
 
-use crate::data::{array, channels, make, view};
+use crate::data::{Floats, array, channels, make, view};
 use crate::error::{raise, refuse};
 use crate::running::computed;
 
@@ -144,6 +144,50 @@ impl Results {
         unit: Option<&str>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let values = computed(py, || self.0.values(name, unit))?;
+        array(py, Self::done(py, values)?)
+    }
+
+    /// The nominal frequency in hertz, or `None` if the model was compiled without
+    /// `phasor`.
+    #[getter]
+    fn phasor_frequency(&self) -> Option<f64> {
+        self.0.phasor_frequency()
+    }
+
+    /// The peak amplitude of a variable that alternates, such as `load.i`, at each
+    /// recorded time, in a unit, or in SI units without one.
+    #[pyo3(signature = (name, unit=None))]
+    fn amplitude<'py>(
+        &self,
+        py: Python<'py>,
+        name: &str,
+        unit: Option<&str>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let values = computed(py, || self.0.amplitude(name, unit))?;
+        array(py, Self::done(py, values)?)
+    }
+
+    /// The phase of a variable that alternates in radians: zero for
+    /// `sin(2*pi*f*time)`, and positive for what is ahead of it.
+    fn phase<'py>(&self, py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
+        let values = computed(py, || self.0.phase(name))?;
+        array(py, Self::done(py, values)?)
+    }
+
+    /// The values of a variable of the model without phasors at some times in
+    /// seconds, in a unit, or in SI units without one.
+    ///
+    /// Between recorded moments, amplitudes are interpolated linearly.
+    #[pyo3(signature = (name, times, unit=None))]
+    #[allow(clippy::needless_pass_by_value)]
+    fn waveform<'py>(
+        &self,
+        py: Python<'py>,
+        name: &str,
+        times: Floats,
+        unit: Option<&str>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let values = computed(py, || self.0.waveform(name, &times.0, unit))?;
         array(py, Self::done(py, values)?)
     }
 

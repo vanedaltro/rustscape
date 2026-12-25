@@ -18,7 +18,7 @@ mod unit;
 use std::ffi::c_int;
 
 use mlua::{Function, Lua, Table};
-use rustscape::session::{Project, seconds};
+use rustscape::session::{Project, hertz, seconds};
 
 use arguments::Arguments;
 use call::{function, prelude, prepare};
@@ -55,6 +55,7 @@ fn open(lua: &Lua) -> mlua::Result<Table> {
     })?;
     add(lua, &module, "netlist", 2, netlist::open)?;
     add(lua, &module, "netlist_from_text", 3, netlist::from_text)?;
+    add(lua, &module, "hertz", 1, |_, arguments| Ok(hertz(&arguments.next("text").text()?)?))?;
     add(lua, &module, "seconds", 1, |_, arguments| Ok(seconds(&arguments.next("text").text()?)?))?;
     add(lua, &module, "stop", 0, |lua, _| create(lua, StopHandle::default()))?;
     add(lua, &module, "logarithmic", 3, |lua, arguments| {

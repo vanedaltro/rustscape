@@ -35,6 +35,22 @@ impl CompileOptions {
         Self { phasor: Some(Phasor::new(frequency)), ..Self::default() }
     }
 
+    /// Sets or removes [`phasor`](Self::phasor) from choices that are separate
+    /// in other languages: a frequency in hertz, and the names of angles that
+    /// turn with the network.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there are names without a frequency, which would be ignored.
+    pub fn set_phasor(&mut self, frequency: Option<f64>, rotating: Vec<String>) -> Outcome<()> {
+        if frequency.is_none() && !rotating.is_empty() {
+            let text = "`rotating` has a meaning only with `phasor`";
+            return Err(Diagnostic::error("invalid-setting", text).into());
+        }
+        self.phasor = frequency.map(|frequency| Phasor { frequency, rotating });
+        Ok(())
+    }
+
     pub(super) fn for_compiler(&self) -> crate::compiler::Options {
         crate::compiler::Options {
             adjustable: self.adjustable.clone(),

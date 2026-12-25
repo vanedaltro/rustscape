@@ -1,6 +1,8 @@
 /* Uses every part of the C interface in the way it is meant. The expected
  * numbers are the closed forms in `models.h`. */
 
+#include <stddef.h>
+
 #include "check.h"
 #include "models.h"
 
@@ -864,12 +866,89 @@ static void fits(void) {
   OK(rustscape_simulation_release(fast));
 }
 
+static void amplitudes(void) {
+  const double size = 100.0 / hypot(2.0, PI), angle = -atan2(PI, 2.0);
+  const char *theta = "theta", *adjustable = "L";
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_results *results = NULL;
+  rustscape_compile_options choices;
+  rustscape_options options = precise(0.2);
+  double values[4096], times[2] = {0.18, 0.1925}, waves[2] = {0.0, 0.0}, frequency = 0.0;
+  size_t rows = 0, count = 0;
+  int k;
+  OK(rustscape_project_from_text("coil.scape", COIL, &project));
+  OK(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  OK(rustscape_compile_options_init(&choices, sizeof choices));
+  CHECK(choices.phasor == 0.0 && choices.rotating == NULL && choices.rotating_count == 0);
+  choices.adjustable = &adjustable;
+  choices.adjustable_count = 1;
+  OK(rustscape_hertz("0.05 kHz", &choices.phasor));
+  CLOSE(choices.phasor, 50.0, 1e-12);
+  choices.phasor = 50.0;
+  choices.rotating = &theta;
+  choices.rotating_count = 1;
+  OK(rustscape_model_compile(model, &choices, &compiled));
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_results(run, &results));
+  OK(rustscape_results_phasor_frequency(results, &frequency));
+  CHECK(frequency == 50.0);
+  OK(rustscape_results_count(results, &rows));
+  OK(rustscape_results_amplitude(results, "i", "mA", NULL, 0, &count));
+  CHECK(count == rows && rows > 2 && rows <= 4096);
+  OK(rustscape_results_amplitude(results, "i", "mA", values, 4096, &count));
+  CLOSE(values[rows - 1], 1000.0 * size, 1e-3);
+  OK(rustscape_results_phase(results, "i", values, 4096, &count));
+  CLOSE(values[rows - 1], angle, 1e-7);
+  OK(rustscape_results_waveform(results, "i", NULL, times, 2, waves));
+  for (k = 0; k < 2; ++k) {
+    CLOSE(waves[k], size * sin(100.0 * PI * times[k] + angle), 1e-5);
+  }
+  OK(rustscape_results_waveform(results, "i", NULL, NULL, 0, NULL));
+  REFUSED(rustscape_results_waveform(results, "i", NULL, times, 2, NULL), "null");
+  WRONG_MODEL(rustscape_results_amplitude(results, "i", "V", values, 4096, &count), "converted");
+  REFUSED(rustscape_results_amplitude(results, "i", NULL, values, 1, &count),
+          "there is room for");
+  WRONG_MODEL(rustscape_results_phase(results, "none", values, 4096, &count), "none");
+  OK(rustscape_results_release(results));
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+
+  /* A program that was made with version 1.0 has a smaller struct, after which
+   * anything can follow. */
+  choices.size = offsetof(rustscape_compile_options, phasor);
+  OK(rustscape_model_compile(model, &choices, &compiled));
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  OK(rustscape_simulation_start(run));
+  OK(rustscape_simulation_results(run, &results));
+  OK(rustscape_results_phasor_frequency(results, &frequency));
+  CHECK(frequency == 0.0);
+  OK(rustscape_results_release(results));
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+  OK(rustscape_compile_options_init(&choices, offsetof(rustscape_compile_options, phasor)));
+
+  OK(rustscape_compile_options_init(&choices, sizeof choices));
+  choices.rotating = &theta;
+  choices.rotating_count = 1;
+  WRONG_MODEL(rustscape_model_compile(model, &choices, &compiled), "only with `phasor`");
+  choices.phasor = -50.0;
+  WRONG_MODEL(rustscape_model_compile(model, &choices, &compiled), "frequency");
+  WRONG_MODEL(rustscape_hertz("50 V", &frequency), "50 V");
+  OK(rustscape_model_release(model));
+  OK(rustscape_project_release(project));
+}
+
 int main(void) {
   versions();
   projects();
   compiled_models();
   running();
   rates();
+  amplitudes();
   recorded_values();
   recording_options();
   modes_and_events();
