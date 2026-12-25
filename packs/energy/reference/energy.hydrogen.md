@@ -20,7 +20,7 @@ Heat: the electric power, less 285.83 kJ for each mole of hydrogen and the warmt
 1.48 V for each cell, where the cells cool down.
 Energy: takes electric power, which leaves with the gases and as heat. With thermal\_port = true, the heat flows out of H, whose
 temperature the cells have; otherwise their temperature is T\_fixed.
-Limits: below the reversible voltage it takes gas back and gives current, as real cells do for a while; put a diode in front of it
+Limits: no voltage belongs to a current of j\_lim area or more; a run stops there, and one that begins above it finds no start. Below the reversible voltage it takes gas back and gives current, as real cells do for a while; put a diode in front of it
 if this must not happen. The pumps and the drying of the gas need power that is not in it.
 The default values are typical of a stack of 4 kW. energy.data\_sheets.electrolyser finds alpha, j\_0 and r from three
 points of the curve.
@@ -177,7 +177,8 @@ Equations:
 ```scape
 equations
     v / cells == E + b * asinh(d / (2 * j_0)) + r * d + v_c;
-    d == j_lim * (1 - exp(-v_c / B));
+    assert(d <= 1.000001 * j_lim, 'the current must stay below j_lim*area');
+    d == j_lim * energy.hydrogen.limited(v_c / B);
     hydrogen == made * {2.01588e-3, 'kg/mol'};
     oxygen == made / 2 * {31.9988e-3, 'kg/mol'};
     water == made * {18.01528e-3, 'kg/mol'};
@@ -203,7 +204,8 @@ make as much water.
 Heat: 285.83 kJ for each mole of hydrogen, less the electric power, and what the gases and the water carry.
 Energy: gives away electric power that comes from the gases. With thermal\_port = true, the heat flows out of H, whose
 temperature the cells have; otherwise their temperature is T\_fixed.
-Limits: only what is used flows in, so a real cell with an excess of air needs a stream that passes by O2. From air, only
+Limits: no voltage belongs to a current of (j\_lim - j\_leak) area or more; a run stops there, and one that begins above it finds no start.
+Only what is used flows in, so a real cell with an excess of air needs a stream that passes by O2. From air, only
 the oxygen is taken, and x\_O2 does not change. A current from outside into p makes a poor electrolyser of it, which
 destroys real cells. Water that floods or dries the cells, and the charge of their surfaces, are left out.
 The default values are typical of a cooled stack of 2 kW with air. energy.data\_sheets.fuel\_cell finds alpha, j\_0 and r from three points
@@ -362,7 +364,8 @@ Equations:
 ```scape
 equations
     v / cells == E - b * asinh((j_leak - d) / (2 * j_0)) + r * d - v_c;
-    j_leak - d == j_lim * (1 - exp(-v_c / B));
+    assert(j_leak - d <= 1.000001 * j_lim, 'the current out of the cells must stay below (j_lim - j_leak)*area');
+    j_leak - d == j_lim * energy.hydrogen.limited(v_c / B);
     power == -v * i;
     hydrogen == -made * {2.01588e-3, 'kg/mol'};
     oxygen == -made / 2 * {31.9988e-3, 'kg/mol'};
@@ -440,6 +443,15 @@ equations
   assert(tablelookup(used_h_T, T_TLU, used_h_T(1)) > {0, 'K'}, 'h_T must rise with the temperature');
   assert(tablelookup(rising, 1:numel(rising), rising(1)) > 0, 'rho_pT must rise with the pressure');
 end
+```
+
+## `limited`
+
+The function 1 - exp(-x), which goes on as a straight line above 25
+It never reaches 1 in theory. The line gives a current that is too large a solution, so that a message can name it.
+
+```scape
+y = limited(x)
 ```
 
 ## `oxygen_gas`

@@ -41,6 +41,7 @@ component array
     parameters(Access = private)
         rows = checked(strings, strings >= 1 && strings == round(strings), 'strings must be a whole number of 1 or more');
         length = checked(modules, modules >= 1 && modules == round(modules), 'modules must be a whole number of 1 or more');
+        pieces = checked(groups, groups >= 1 && groups == round(groups), 'groups must be a whole number of 1 or more');
     end
 
     nodes
@@ -50,7 +51,7 @@ component array
 
     inputs
         E = {0, 'W/m^2'};                         % E:left
-        light = ones(1, rows * length * groups);  % Share of E that reaches each group, S:left
+        light = ones(1, rows * length * pieces);  % Share of E that reaches each group, S:left
     end
 
     outputs
@@ -64,8 +65,8 @@ component array
 
     for s = 1:rows
         components
-            string(s) = energy.solar.row(cells = length * cells, groups = length * groups, lights = rows * length * groups, ...
-                first = (s - 1) * length * groups + 1, I_ph = I_ph, I_01 = I_01, n_1 = n_1, I_02 = I_02, n_2 = n_2, R_s = R_s, ...
+            string(s) = energy.solar.row(cells = length * cells, groups = length * pieces, lights = rows * length * pieces, ...
+                first = (s - 1) * length * pieces + 1, I_ph = I_ph, I_01 = I_01, n_1 = n_1, I_02 = I_02, n_2 = n_2, R_s = R_s, ...
                 R_sh = R_sh, dark = dark, alpha = alpha, E_g = E_g, area = area, absorptance = absorptance, E_ref = E_ref, T_ref = T_ref, ...
                 thermal_port = thermal_port, I_s_bypass = I_s_bypass, n_bypass = n_bypass, R_bypass = R_bypass);
         end

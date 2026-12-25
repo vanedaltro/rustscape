@@ -15,7 +15,8 @@ component (Propagation = blocks) fuel_cell < energy.hydrogen.stack(x_O2 = 0.21)
     % Heat: 285.83 kJ for each mole of hydrogen, less the electric power, and what the gases and the water carry.
     % Energy: gives away electric power that comes from the gases. With thermal_port = true, the heat flows out of H, whose
     % temperature the cells have; otherwise their temperature is T_fixed.
-    % Limits: only what is used flows in, so a real cell with an excess of air needs a stream that passes by O2. From air, only
+    % Limits: no voltage belongs to a current of (j_lim - j_leak) area or more; a run stops there, and one that begins above it finds no start.
+    % Only what is used flows in, so a real cell with an excess of air needs a stream that passes by O2. From air, only
     % the oxygen is taken, and x_O2 does not change. A current from outside into p makes a poor electrolyser of it, which
     % destroys real cells. Water that floods or dries the cells, and the charge of their surfaces, are left out.
     % The default values are typical of a cooled stack of 2 kW with air. energy.data_sheets.fuel_cell finds alpha, j_0 and r from three points
@@ -34,7 +35,8 @@ component (Propagation = blocks) fuel_cell < energy.hydrogen.stack(x_O2 = 0.21)
 
     equations
         v / cells == E - b * asinh((j_leak - d) / (2 * j_0)) + r * d - v_c;
-        j_leak - d == j_lim * (1 - exp(-v_c / B));
+        assert(j_leak - d <= 1.000001 * j_lim, 'the current out of the cells must stay below (j_lim - j_leak)*area');
+        j_leak - d == j_lim * energy.hydrogen.limited(v_c / B);
         power == -v * i;
         hydrogen == -made * {2.01588e-3, 'kg/mol'};
         oxygen == -made / 2 * {31.9988e-3, 'kg/mol'};

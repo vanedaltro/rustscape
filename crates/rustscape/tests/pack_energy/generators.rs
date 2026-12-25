@@ -94,3 +94,36 @@ fn a_set_holds_speed_and_voltage_and_uses_fuel_for_its_losses() {
     // Willans: friction and pumping cost 18 N*m, and 38 % of the fuel of 42.5 MJ/kg becomes work.
     near(value("set.fuel_flow"), (torque + 18.0) * FULL / (0.38 * 42.5e6), 1e-4);
 }
+
+#[test]
+fn a_set_runs_without_a_load() {
+    // Without a load from the beginning, one that vanishes suddenly, and one that arrives
+    for (before, after) in [(0.0, 0.0), (1000.0, 0.0), (0.0, 5000.0)] {
+        let mut run = amplitudes(
+            &format!(
+                "components
+                   set = energy.generators.generator_set;
+                   active = SS.step(before = {{{before}, 'W'}}, after = {{{after}, 'W'}}, t_step = {{0.2, 's'}});
+                   reactive = SS.constant(c = {{0, 'var'}});
+                   load = energy.converters.variable_load;
+                 end
+                 connections
+                   connect(active.y, load.P); connect(reactive.y, load.Q); connect(set.a, load.a); connect(set.n, *);
+                 end"
+            ),
+            &["set.machine.theta"],
+            1e-6,
+        );
+        for step in 1..=100 {
+            run.advance(0.1 * f64::from(step))
+                .unwrap_or_else(|errors| panic!("{}", crate::bench::text(&errors)));
+            if before == after {
+                // The set begins with the field that it needs without a load.
+                near(run.value("set.meter.V").unwrap(), 400.0, 1e-2);
+            }
+        }
+        near(run.value("set.meter.V").unwrap(), 400.0, 1e-4);
+        near(run.value("set.speed").unwrap(), FULL, 1e-4);
+        assert!((run.value("set.P").unwrap() - after).abs() < 0.1);
+    }
+}

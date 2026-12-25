@@ -15,6 +15,7 @@ whose case the ground holds. The source of the field takes its power from outsid
 shaft to its speed: J = P\_n T\_run/w^2.
 Energy: the engine supplies the work from its fuel, and the field some per cent of the power. The shaft stores motion and the
 generator its fields. The losses of the generator are heat; those of the engine are not counted, but the fuel is.
+A resistance of 100000 V\_n^2/S\_n in each phase takes 0.001 % of S\_n, so that the set can run without a load.
 Limits: a load that needs more torque than the engine has slows it down until the voltage breaks down. Starting is not part of it.
 The default values are typical of a small set with 15 kVA. For another size, scale torque\_map too.
 
@@ -50,6 +51,7 @@ The default values are typical of a small set with 15 kVA. For another size, sca
 | `engine` | `driveline.engines.engine` | at(1, 1) |
 | `flywheel` | `foundation.mechanical.rotational.inertia` | at(2, 1) |
 | `machine` | `electrical.machines.synchronous` | at(3, 1) |
+| `idle` | `foundation.electrical.elements.three_phase_star_load` | at(3, 0) |
 | `field` | `foundation.electrical.sources.controlled_voltage` | at(3, 2) |
 | `meter` | `electrical.networks.power_meter` | at(4, 1) |
 | `motion` | `foundation.mechanical.sensors.rotational_motion` | at(2, 2) |
@@ -67,9 +69,9 @@ connections
     connect(motion.W, speed);
     connect(governor.throttle, engine.throttle);
     connect(engine.fuel_flow, fuel_flow);
-    connect(machine.s, meter.p);
+    connect(machine.s, idle.p, meter.p);
     connect(meter.n, a);
-    connect(machine.n, n);
+    connect(machine.n, idle.n, n);
     connect(meter.V, regulator.V);
     connect(meter.P, P);
     connect(regulator.v_field, field.vT);

@@ -236,6 +236,18 @@ fn losses_come_back_from_three_efficiencies() {
     let share = |x: f64| x / (x + 0.004 + 0.01 * x + 0.02 * x * x);
     let three = format!("[0.1, 0.5, 1], [{}, {}, {}]", share(0.1), share(0.5), share(1.0));
     gives("converter_losses", &three, &[("1", 0.004), ("1", 0.01), ("1", 0.02)], 1e-6);
+    // Parts of the loss that are absent come back as 0 and not as a hair less, which the converters refuse.
+    for k in [[0.004, 0.0, 0.02], [0.0, 0.0, 0.03], [0.005, 0.0, 0.0], [0.0, 0.01, 0.02]] {
+        for x in [[0.1, 0.5, 1.0], [0.2, 0.6, 1.0], [0.25, 0.5, 1.0]] {
+            let good = x.map(|x| x / (x + k[0] + k[1] * x + k[2] * x * x));
+            let mut run = bench(&calling("converter_losses", &format!("{x:?}, {good:?}"), &ONE));
+            run.to(1e-3);
+            for (name, wanted) in ["xp1", "xp2", "xp3"].iter().zip(k) {
+                let found = run.value(name);
+                assert!(found >= 0.0 && (found - wanted).abs() < 1e-12, "{found}, not {wanted}");
+            }
+        }
+    }
     for (arguments, message) in [
         // Better at full power than at half: the loss would have to fall
         ("[0.1, 0.5, 1], [0.95, 0.9, 0.99]", "contradict each other"),

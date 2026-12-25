@@ -27,13 +27,19 @@ const CASES: &[Case] = &[
         &[
             ("cells = 60.5", "cells must be"),
             ("groups = 7", "groups must be"),
+            ("groups = 0", "groups must be a whole number of 1"),
+            ("groups = 1.5", "groups must be a whole number of 1"),
             ("R_bypass = {0, 'Ohm'}", "I_s_bypass, n_bypass and R_bypass"),
         ],
     ),
     (
         "solar.array",
         "p n",
-        &[("strings = 1.5", "strings must be"), ("modules = 0.5", "modules must be")],
+        &[
+            ("strings = 1.5", "strings must be"),
+            ("modules = 0.5", "modules must be"),
+            ("groups = 0", "groups must be"),
+        ],
     ),
     ("solar.nominal_temperature", "", &[("T_nominal = {290, 'K'}", "T_nominal must be")]),
     (

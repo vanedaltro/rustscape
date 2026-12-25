@@ -1,6 +1,6 @@
 //! Fuel cells and electrolysers.
 
-use crate::bench::Bench;
+use crate::bench::{Bench, text};
 use crate::{bench, near};
 
 const FARADAY: f64 = 96_485.332_12;
@@ -213,4 +213,69 @@ fn the_heat_warms_what_is_at_the_thermal_port() {
         run.is("x.T", run.value("body.T"), 1e-9);
         run.audit(&["x", "s"]);
     }
+}
+
+#[test]
+fn a_current_beyond_the_largest_one_is_named() {
+    // The limits are (1.5 - 0.002) A/cm^2 and 4 A/cm^2 on 100 cm^2.
+    for (part, slope, limit) in [("fuel_cell", 20.0, 149.8), ("electrolyser", -50.0, 400.0_f64)] {
+        let mut run = bench(&format!(
+            "components
+               x = energy.hydrogen.{part};
+               s = ES.controlled_current;
+               ramp = SS.ramp(slope = {{{slope}, 'A/s'}});
+             end
+             connections
+               connect(ramp.y, s.iT); connect(x.p, s.p); connect(x.n, s.n, *);
+             end"
+        ));
+        let errors = text(&run.run.advance(20.0).unwrap_err());
+        assert!(errors.contains("must stay below"), "{errors}");
+        near(run.value("x.i").abs(), limit, 1e-4);
+    }
+}
+
+#[test]
+fn only_the_oxygen_of_air_counts() {
+    let mut run = bench(
+        "components
+           x = energy.hydrogen.fuel_cell(gas_ports = true);
+           s = ES.dc_current(i0 = {50, 'A'});
+           tank = GE.reservoir(p0 = {1.5, 'bar'});
+           fuel = energy.hydrogen.hydrogen_gas;
+           air = GE.reservoir(p0 = {2, 'bar'});
+         end
+         connections
+           connect(x.p, s.p); connect(x.n, s.n, *); connect(x.H2, tank.A, fuel.A); connect(x.O2, air.A);
+         end",
+    );
+    run.to(1e-3);
+    let volts = reversible(333.15, 1.5, 0.21 * 2.0) - FUEL.at(333.15, 5020.0, 5000.0);
+    run.is("x.v", 50.0 * volts, 1e-6);
+}
+
+#[test]
+fn hydrogen_warms_a_tank_that_lets_no_heat_out() {
+    let mut run = bench(
+        "components
+           x = energy.hydrogen.electrolyser(gas_ports = true);
+           s = ES.dc_current(i0 = {-100, 'A'});
+           tank = GE.constant_volume_chamber(volume = {0.05, 'm^3'}, p.value = {2, 'bar'}, T.value = {300, 'K'});
+           wall = TE.perfect_insulator;
+           fuel = energy.hydrogen.hydrogen_gas;
+           open = GE.reservoir;
+         end
+         connections
+           connect(x.p, s.p); connect(x.n, s.n, *); connect(x.H2, tank.A, fuel.A); connect(x.O2, open.A);
+           connect(tank.H, wall.H);
+         end",
+    );
+    run.to(600.0);
+    // The gas arrives with 333.15 K, and its enthalpy becomes internal energy: cv (m T - m_0 T_0) = cp m_in 333.15 K.
+    let (gas, cp) = (4124.5, 14_290.0);
+    let first = 2e5 * 0.05 / (gas * 300.0);
+    let added = 20.0 * 99.5 / (2.0 * FARADAY) * 600.0 * 2.015_88e-3;
+    let warm = first * 300.0 + cp / (cp - gas) * added * 333.15;
+    near(run.value("tank.T"), warm / (first + added), 1e-6);
+    near(run.value("tank.p"), gas * warm / 0.05, 1e-6);
 }

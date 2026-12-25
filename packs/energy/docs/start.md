@@ -62,7 +62,7 @@ There are functions for modules with [one](energy.data_sheets.solar_module) and 
 - A real shadow on one cell counts for its whole group of cells with one bypass diode.
 - Under partial shade there are several maxima, and the search stays at the one it finds first. Start it with another `v_begin` to see the others.
 - The search needs a module that has settled before its next step. Choose `T` longer than the time constants around the module.
-- A solar converter does not stop when the battery is full. The house sends the rest to the grid; without a grid, watch the voltage of the battery.
+- A solar converter does not stop when the battery is full. The house sends the rest to the grid, but no more than `P_inverter`; the battery of a house whose modules give more is overcharged, with a warning. Without a grid, watch the voltage of the battery.
 - The converters need a voltage at their direct output, so begin with a charged battery or supercapacitor.
 - The inverter follows a grid. It cannot run alone, also not beside a generator set that has stopped.
 - Without a gas of its own, a network contains air. Connect `hydrogen_gas` to that of `H2`, and `oxygen_gas` to that of `O2` unless it is air. The two networks may hold different gases.

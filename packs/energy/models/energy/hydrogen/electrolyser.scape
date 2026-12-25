@@ -16,7 +16,7 @@ component (Propagation = blocks) electrolyser < energy.hydrogen.stack( ...
     % 1.48 V for each cell, where the cells cool down.
     % Energy: takes electric power, which leaves with the gases and as heat. With thermal_port = true, the heat flows out of H, whose
     % temperature the cells have; otherwise their temperature is T_fixed.
-    % Limits: below the reversible voltage it takes gas back and gives current, as real cells do for a while; put a diode in front of it
+    % Limits: no voltage belongs to a current of j_lim area or more; a run stops there, and one that begins above it finds no start. Below the reversible voltage it takes gas back and gives current, as real cells do for a while; put a diode in front of it
     % if this must not happen. The pumps and the drying of the gas need power that is not in it.
     % The default values are typical of a stack of 4 kW. energy.data_sheets.electrolyser finds alpha, j_0 and r from three
     % points of the curve.
@@ -33,7 +33,8 @@ component (Propagation = blocks) electrolyser < energy.hydrogen.stack( ...
 
     equations
         v / cells == E + b * asinh(d / (2 * j_0)) + r * d + v_c;
-        d == j_lim * (1 - exp(-v_c / B));
+        assert(d <= 1.000001 * j_lim, 'the current must stay below j_lim*area');
+        d == j_lim * energy.hydrogen.limited(v_c / B);
         hydrogen == made * {2.01588e-3, 'kg/mol'};
         oxygen == made / 2 * {31.9988e-3, 'kg/mol'};
         water == made * {18.01528e-3, 'kg/mol'};

@@ -51,6 +51,7 @@ Uses: battery 0.1.0, driveline 0.1.0, electrical 0.1.0
 | [`electrolyser`](energy.hydrogen.md#electrolyser) | Electrolyser |
 | [`fuel_cell`](energy.hydrogen.md#fuel_cell) | Fuel cell |
 | [`hydrogen_gas`](energy.hydrogen.md#hydrogen_gas) | Hydrogen |
+| [`limited`](energy.hydrogen.md#limited) | The function 1 - exp(-x), which goes on as a straight line above 25 |
 | [`oxygen_gas`](energy.hydrogen.md#oxygen_gas) | Oxygen |
 
 ## [energy.solar](energy.solar.md)

@@ -72,8 +72,8 @@ Equations:
 ```scape
 for s = 1:rows
     components
-        string(s) = energy.solar.row(cells = length * cells, groups = length * groups, lights = rows * length * groups, ...
-            first = (s - 1) * length * groups + 1, I_ph = I_ph, I_01 = I_01, n_1 = n_1, I_02 = I_02, n_2 = n_2, R_s = R_s, ...
+        string(s) = energy.solar.row(cells = length * cells, groups = length * pieces, lights = rows * length * pieces, ...
+            first = (s - 1) * length * pieces + 1, I_ph = I_ph, I_01 = I_01, n_1 = n_1, I_02 = I_02, n_2 = n_2, R_s = R_s, ...
             R_sh = R_sh, dark = dark, alpha = alpha, E_g = E_g, area = area, absorptance = absorptance, E_ref = E_ref, T_ref = T_ref, ...
             thermal_port = thermal_port, I_s_bypass = I_s_bypass, n_bypass = n_bypass, R_bypass = R_bypass);
     end
@@ -334,7 +334,7 @@ finds them from the numbers of a data sheet.
 | `I_s_bypass` | `1e-6` | `A` | Saturation current of a bypass diode |
 | `n_bypass` | `1.05` |  | Emission coefficient of a bypass diode |
 | `R_bypass` | `5` | `mOhm` | Series resistance of a bypass diode |
-| `lights` | `groups` |  | Number of values of light |
+| `lights` | `count` |  | Number of values of light |
 | `first` | `1` |  | Which of them belongs to the first group |
 
 | Variable | Start | Unit | Meaning |
@@ -349,7 +349,7 @@ branches
     i : p.i -> inner.i;
 end
 
-for k = 1:groups
+for k = 1:count
     components
         group(k) = energy.solar.cell(series = series * cells / groups, parallel = parallel, I_ph = I_ph, I_01 = I_01, n_1 = n_1, ...
             I_02 = I_02, n_2 = n_2, R_s = R_s, R_sh = R_sh, dark = dark, alpha = alpha, E_g = E_g, area = area, absorptance = absorptance, ...
@@ -367,7 +367,7 @@ for k = 1:groups
     end
 end
 
-for k = 1:groups - 1
+for k = 1:count - 1
     connections
         connect(group(k).n, group(k + 1).p);
     end
@@ -375,12 +375,12 @@ end
 
 connections
     connect(inner, group(1).p);
-    connect(group(groups).n, n);
+    connect(group(count).n, n);
 end
 
 equations
     assert(cells >= 1 && cells == round(cells), 'cells must be a whole number of 1 or more');
-    assert(groups >= 1 && groups == round(groups) && cells / groups == round(cells / groups), 'groups must be a whole number that divides cells');
+    assert(cells / groups == round(cells / groups), 'groups must be a whole number that divides cells');
     assert(I_s_bypass > {0, 'A'} && n_bypass > 0 && R_bypass > {0, 'Ohm'}, 'I_s_bypass, n_bypass and R_bypass must be greater than 0');
     assert(all(light >= -1e-6), 'light must be 0 or more');
     p.v == inner.v;

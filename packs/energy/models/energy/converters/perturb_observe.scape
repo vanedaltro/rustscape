@@ -6,7 +6,8 @@ component perturb_observe < foundation.signal.discrete.sampled
     %
     % Assumptions: a step of the control takes no time, and the module has settled before the next one.
     % Equations: every T, P = v i. The change of P in a time without a step is the drift; the change after a step, less the
-    % drift, is its effect. If the effect is negative, the direction turns round. Every 2 T, v_ref changes by v_step in the
+    % drift, is its effect. If the effect is negative, or v_ref has reached v_min or v_max,
+    % the direction turns round. Every 2 T, v_ref changes by v_step in the
     % direction, within v_min and v_max. While P is below P_min, v_ref is v_begin.
     % Energy: exchanges none.
     % Limits: at rest the voltage walks to and fro over two steps around the best one. Under partial shade it stays at the first
@@ -40,7 +41,8 @@ component perturb_observe < foundation.signal.discrete.sampled
 
     intermediates(Access = private)
         P = v * i;
-        turned = if waits < 0.5 && P - before < drift, -way else way end;
+        ends = (way > 0 && held >= v_max) || (way < 0 && held <= v_min);
+        turned = if waits < 0.5 && (P - before < drift || ends), -way else way end;
     end
 
     events

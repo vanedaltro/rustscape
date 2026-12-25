@@ -9,6 +9,7 @@ component generator_set
     % shaft to its speed: J = P_n T_run/w^2.
     % Energy: the engine supplies the work from its fuel, and the field some per cent of the power. The shaft stores motion and the
     % generator its fields. The losses of the generator are heat; those of the engine are not counted, but the fuel is.
+    % A resistance of 100000 V_n^2/S_n in each phase takes 0.001 % of S_n, so that the set can run without a load.
     % Limits: a load that needs more torque than the engine has slows it down until the voltage breaks down. Starting is not part of it.
     % The default values are typical of a small set with 15 kVA. For another size, scale torque_map too.
 
@@ -43,6 +44,7 @@ component generator_set
         L_F = L_ad * (x_d1 - x_l) / (x_d - x_d1);
         k = V_n / (w_n * pole_pairs * L_ad * i_f0);
         R_f = k^2 * (L_ad + L_F) / T_d01;
+        R_idle = 1e5 * V_n^2 / S_n;  % Without a load, the current of the stator needs a path
     end
 
     nodes
@@ -63,6 +65,7 @@ component generator_set
             r_a = 0.03, x_l = x_l, x_d = x_d, x_d1 = x_d1, T_d01 = T_d01, i_f0 = i_f0, J = 0.2 * P_n * T_run / w_n^2, w_rotor.value = w_n, ...
             i_f = {value = i_f0, priority = priority.high}, psi_F.priority = priority.none, ...
             i_D = {value = {0, 'A'}, priority = priority.high}, psi_D.priority = priority.none);  % at(3, 1)
+        idle = foundation.electrical.elements.three_phase_star_load(R = R_idle);                  % at(3, 0)
         field = foundation.electrical.sources.controlled_voltage;                                 % at(3, 2)
         meter = electrical.networks.power_meter;                                                  % at(4, 1)
         motion = foundation.mechanical.sensors.rotational_motion;                                 % at(2, 2)
@@ -78,9 +81,9 @@ component generator_set
         connect(motion.W, speed);
         connect(governor.throttle, engine.throttle);
         connect(engine.fuel_flow, fuel_flow);
-        connect(machine.s, meter.p);
+        connect(machine.s, idle.p, meter.p);
         connect(meter.n, a);
-        connect(machine.n, n);
+        connect(machine.n, idle.n, n);
         connect(meter.V, regulator.V);
         connect(meter.P, P);
         connect(regulator.v_field, field.vT);

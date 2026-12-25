@@ -156,15 +156,42 @@ fn tracking_is_not_misled_by_light_that_changes_evenly() {
 
 #[test]
 fn tracking_stays_at_the_first_maximum_under_partial_shade() {
-    // As the guide says: from 25 V, the search cannot see the higher maximum below 20 V.
+    // The power has a minimum near 25.4 V. From below, the search climbs to the higher maximum at the left, and
+    // from above to the lower one at the right.
     let shares = "[1, 0.3, 1]";
     let (left, right) = (most(1000.0, shares, 12.0, 25.0), most(1000.0, shares, 26.0, 38.0));
     assert!(left.1 > 1.3 * right.1, "{left:?} {right:?}");
-    let mut run = quick(&tracking("SS.constant(c = {1000, 'W/m^2'})", shares));
-    run.run.advance(20.0).unwrap();
-    let volts = run.value("panel.v");
-    let nearest = if (volts - left.0).abs() < (volts - right.0).abs() { left } else { right };
-    assert!((volts - nearest.0).abs() < 0.45, "{volts} V, maxima at {left:?} and {right:?}");
+    for (begin, nearest) in [(22, left), (28, right)] {
+        let sections = tracking("SS.constant(c = {1000, 'W/m^2'})", shares)
+            .replace("v_begin = {25, 'V'}", &format!("v_begin = {{{begin}, 'V'}}"));
+        let mut run = quick(&sections);
+        run.to(20.0);
+        let volts = run.value("panel.v");
+        assert!((volts - nearest.0).abs() < 0.45, "{volts} V from {begin} V, not {nearest:?}");
+    }
+}
+
+#[test]
+fn tracking_leaves_a_limit_when_the_best_voltage_moves_away() {
+    // With a current of a - v 1 A/V, the power is largest at a/2: first at 40 V, above v_max, then at 25 V. The
+    // power does not change at all while the voltage rests at the limit. The step comes in both halves of a cycle.
+    for step in [20.05, 20.15] {
+        let mut run = quick(&format!(
+            "components
+               x = energy.converters.perturb_observe(T = {{0.1, 's'}}, v_begin = {{28, 'V'}}, v_step = {{0.2, 'V'}}, ...
+                   v_min = {{15, 'V'}}, v_max = {{32, 'V'}});
+               a = SS.step(before = {{80, 'A'}}, after = {{50, 'A'}}, t_step = {{{step}, 's'}});
+               slope = foundation.signal.arithmetic.gain(K = {{1, 'A/V'}});
+               less = foundation.signal.arithmetic.subtract;
+             end
+             connections
+               connect(x.v_ref, x.v, slope.u); connect(a.y, less.u1); connect(slope.y, less.u2); connect(less.y, x.i);
+             end"
+        ));
+        run.to(20.0);
+        assert!(run.value("x.v_ref") > 31.7, "{}", run.value("x.v_ref"));
+        run.to(40.0).is("x.v_ref", 25.0, 0.45);
+    }
 }
 
 /// A grid without impedance, whose voltage is a share of 400 V.

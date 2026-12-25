@@ -13,9 +13,13 @@ function [k_0, k_1, k_2] = converter_losses(shares, efficiencies)
         y = x .* (1 ./ share - 1);
         first = (y(2) - y(1)) / (x(2) - x(1));
         second = (y(3) - y(2)) / (x(3) - x(2));
-        k_2 = (second - first) / (x(3) - x(1));
-        k_1 = first - k_2 * (x(1) + x(2));
-        rest = y(1) - k_1 * x(1) - k_2 * x(1)^2;
-        k_0 = checked(rest, rest >= 0 && k_1 >= -1e-12 && k_2 >= -1e-12, 'shares and efficiencies contradict each other: a loss that is constant, in proportion to the power or to its square cannot be below 0');
+        square = (second - first) / (x(3) - x(1));
+        straight = first - square * (x(1) + x(2));
+        rest = y(1) - straight * x(1) - square * x(1)^2;
+        % Rounding may leave a part that is absent a hair below 0.
+        fits = min(min(rest, straight), square) >= -1e-9;
+        k_0 = checked(max(rest, 0), fits, 'shares and efficiencies contradict each other: a loss that is constant, in proportion to the power or to its square cannot be below 0');
+        k_1 = max(straight, 0);
+        k_2 = max(square, 0);
     end
 end

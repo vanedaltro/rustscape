@@ -129,7 +129,8 @@ steps it waits once, to learn how the power changes by itself, because the light
 **Assumptions:** a step of the control takes no time, and the module has settled before the next one.
 
 **Equations:** every T, P = v i. The change of P in a time without a step is the drift; the change after a step, less the
-drift, is its effect. If the effect is negative, the direction turns round. Every 2 T, v\_ref changes by v\_step in the
+drift, is its effect. If the effect is negative, or v\_ref has reached v\_min or v\_max,
+the direction turns round. Every 2 T, v\_ref changes by v\_step in the
 direction, within v\_min and v\_max. While P is below P\_min, v\_ref is v\_begin.
 Energy: exchanges none.
 Limits: at rest the voltage walks to and fro over two steps around the best one. Under partial shade it stays at the first
@@ -187,7 +188,8 @@ Equations:
 ```scape
 intermediates(Access = private)
     P = v * i;
-    turned = if waits < 0.5 && P - before < drift, -way else way end;
+    ends = (way > 0 && held >= v_max) || (way < 0 && held <= v_min);
+    turned = if waits < 0.5 && (P - before < drift || ends), -way else way end;
 end
 
 events

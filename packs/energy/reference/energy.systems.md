@@ -58,7 +58,8 @@ solar time.
 add up the powers since the start; grid\_energy counts what leaves at a.
 Energy: that of its parts. The modules bring in power, the battery stores it, and the losses of the converters, of the battery and of the wires are
 heat.
-Limits: without the grid the inverter has no voltage to follow. For more than some seconds, run it with phasors, as in
+Limits: nothing holds the solar power back. If the battery is full and the modules give more than the load or P\_inverter lets through, the
+battery is overcharged, of which it only warns; choose P\_inverter for the power of the modules. Without the grid the inverter has no voltage to follow. For more than some seconds, run it with phasors, as in
 rustscape run --phasor "50 Hz"; otherwise the solver follows every wave.
 The default values are typical of a house with 12 modules of 260 W, 10 kWh in a battery of iron phosphate, and a use of 11 kWh
 on a clear day in June.
