@@ -202,15 +202,22 @@ pub fn sweep_with(lua: &Lua, object: &Object<Running>, arguments: &mut Arguments
         // The function gets the run itself, and leaves one that is not used.
         let other = run.model().simulate(run.options())?;
         let own = std::mem::replace(run, other);
+        let mut given = None;
         let made = compute.call_with(|lua| {
             let Some(Value::UserData(source)) = original(source) else {
                 return Err(mlua::Error::runtime("the simulation was lost"));
             };
-            Ok(Value::UserData(sibling(lua, &source, own)?))
+            let own = Value::UserData(sibling(lua, &source, own)?);
+            given = Object::<Running>::from(&own);
+            Ok(own)
         });
         let kept = made
             .and_then(|value| stay(value).map_err(|error| HostError::new(error.to_string(), ())));
-        kept.map_err(|error| sample_failed(error, 0.0))
+        kept.map_err(|error| {
+            // The function may have closed it.
+            let time = given.and_then(|run| run.read(|own| Ok(own.0.time())).ok());
+            sample_failed(error, time.unwrap_or(0.0))
+        })
     };
     let samples =
         object.read(|own| Ok(own.0.sweep_with(&*design.value()?, &study.options, work)?))?;

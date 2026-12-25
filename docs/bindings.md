@@ -84,8 +84,8 @@ A design in [digital Verilog](language/verilog.md) has no equations, so it has a
 | | `time`, `next_time`, `precision` | `next_time` is that of the next event, if there is one |
 | | `value(name)`, `bits(name)` | A number, which fails with `unknown-value` if a bit is `x` or `z`; or all bits as text, the highest one first |
 | | `set(name, value)`, `set_bits(name, bits)`, `undrive(name)` | Drives a net or changes a variable. Other parts see it at the next advance, also one by 0 |
-| | `snapshot`, `restore`, `canceller`, `take_messages` | As for a simulation |
-| | `signals`, `trace(name)` | What there is to ask; every recorded change with its time |
+| | `snapshot`, `restore`, `canceller`, `take_messages` | As for a simulation. If the options name what to record, this stays so with the snapshot of a run that recorded something else, and the records begin anew |
+| | `signals`, `trace(name)` | What there is to ask; every recorded change with its time. A named event has the value 1 each time it happens |
 | | `save(path)` | `.vcd` |
 
 ## Options
@@ -120,7 +120,7 @@ Names, meanings and defaults are the same everywhere. Languages with keyword arg
 
 A binding refuses an option that it does not know, and names it.
 
-Requests that would fill the memory or never end are errors: more than a billion samples of results or of an input in one advance (`invalid-setting`), more than a million samples in a sweep or ten million frequencies (`invalid-argument`), and more than two million values in the variables of a model (`too-large`).
+Requests that would fill the memory or never end are errors: more than a billion samples of results or of an input in one advance (`invalid-setting`), more than a million samples in a sweep, ten million frequencies or, in C and C++, a hundred million outputs of `sweep_with` (`invalid-argument`), and more than two million values in the variables of a model (`too-large`).
 
 ## Functions of the program
 

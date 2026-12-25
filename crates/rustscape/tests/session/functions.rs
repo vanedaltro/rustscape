@@ -287,6 +287,17 @@ fn equations_in_files_can_call_the_program() {
     run.advance_to(0.5).unwrap();
     close(run.value("v", None).unwrap(), 6.0 * (1.0 - (-1.0_f64).exp()), 1e-6);
     assert_eq!(run.run().unwrap_err().original::<Disconnected>().unwrap().port, 5);
+    // A result that is no number has its own code, and the run can go on.
+    let mut run = compiled.simulate(&precise(1.0)).unwrap();
+    for bad in [f64::NAN, f64::INFINITY] {
+        let wind = move |own: &[f64]| Ok::<_, HostError>(if own[0] > 0.5 { bad } else { 6.0 });
+        run.set_function("wind", HostFunction::new(wind)).unwrap();
+        let error = fails(run.run(), "invalid-value", "the function `wind` gave");
+        assert_eq!(error.code(), "invalid-value");
+    }
+    run.set_function("wind", HostFunction::new(|_: &[f64]| Ok::<_, HostError>(6.0))).unwrap();
+    run.run().unwrap();
+    close(run.value("v", None).unwrap(), 6.0 * (1.0 - (-2.0_f64).exp()), 1e-6);
     fails(run.set_function("rain", HostFunction::new(wind)), "unknown-name", "`rain`");
 }
 
@@ -294,6 +305,10 @@ fn equations_in_files_can_call_the_program() {
 fn functions_of_the_program_are_checked() {
     let mut project = Project::from_text("sail.scape", SAIL);
     fails(project.add_function("wind blows", &[], "1"), "invalid-name", "`wind blows`");
+    // Equations could never call these.
+    for word in ["if", "end", "function", "while"] {
+        fails(project.add_function(word, &["1"], "1"), "invalid-name", "word of the language");
+    }
     fails(project.add_function("max", &["1"], "1"), "duplicate-name", "`max`");
     fails(project.add_function("der", &["1"], "1"), "duplicate-name", "`der`");
     fails(project.add_function("wind", &["1", "parsnip"], "1"), "invalid-unit", "parsnip");

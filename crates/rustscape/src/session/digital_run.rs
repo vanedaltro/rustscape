@@ -56,7 +56,8 @@ pub struct DigitalSignal {
 pub struct Trace {
     /// The times in seconds. A named event has one for each time it happened.
     pub times: Vec<f64>,
-    /// The value from each time on. It is not a number if some bits are unknown.
+    /// The value from each time on. It is not a number if some bits are unknown,
+    /// and 1 for events.
     pub values: Vec<f64>,
     /// The same bit by bit, the highest one first, in the letters `0`, `1`, `x`
     /// and `z`. Empty for real numbers.
@@ -109,6 +110,8 @@ pub struct DigitalSnapshot {
     model: DigitalModel,
     state: State,
     recorded: Recorded,
+    /// The patterns of the run, for what to record and what not.
+    patterns: [Vec<String>; 2],
 }
 
 /// A run of a design in digital Verilog.
@@ -232,8 +235,8 @@ impl DigitalSimulation {
     pub(super) fn new(model: &DigitalModel, options: &DigitalOptions) -> Outcome<Self> {
         let mut engine = model.engine()?;
         let stop = options.stop.map(|stop| to_ticks(stop, engine.program().tick)).transpose()?;
-        if !(options.record.is_empty() && options.without.is_empty()) {
-            engine.record(&chosen(&engine, options)?);
+        if let Some(items) = chosen(&engine, options)? {
+            engine.record(&items);
         }
         Ok(Self {
             model: model.clone(),
@@ -575,18 +578,24 @@ impl DigitalSimulation {
 
     // --- Going back
 
+    fn patterns(&self) -> [Vec<String>; 2] {
+        [self.options.record.clone(), self.options.without.clone()]
+    }
+
     /// Saves the present state. This is cheap; recorded values are not copied.
     pub fn snapshot(&mut self) -> DigitalSnapshot {
         DigitalSnapshot {
             model: self.model.clone(),
             state: self.engine.snapshot(),
             recorded: self.recorded.share(),
+            patterns: self.patterns(),
         }
     }
 
     /// Returns to a saved state, any number of times, with what was driven and
     /// recorded then. The snapshot can be one of another simulation of the same
-    /// design.
+    /// design. If that one recorded something else than the options of this one
+    /// name, this one records its own choice anew from here on.
     ///
     /// # Errors
     ///
@@ -595,8 +604,16 @@ impl DigitalSimulation {
         if !self.model.is_same(&snapshot.model) {
             return Err(invalid("wrong-snapshot", "this snapshot belongs to another design"));
         }
+        let items = chosen(&self.engine, &self.options)?;
         self.engine.restore(&snapshot.state);
-        self.recorded.clone_from(&snapshot.recorded);
+        match items.filter(|_| snapshot.patterns != self.patterns()) {
+            None => self.recorded.clone_from(&snapshot.recorded),
+            Some(items) => {
+                self.engine.record_anew(&items);
+                self.recorded = Recorded::default();
+                self.recorded.add(self.engine.take_moments());
+            }
+        }
         self.is_broken = false;
         Ok(())
     }
@@ -666,8 +683,11 @@ impl DigitalSimulation {
     }
 }
 
-/// The items that the options choose.
-fn chosen(engine: &Engine, options: &DigitalOptions) -> Outcome<Vec<u32>> {
+/// The items that the options choose, or nothing if the design does it.
+fn chosen(engine: &Engine, options: &DigitalOptions) -> Outcome<Option<Vec<u32>>> {
+    if options.record.is_empty() && options.without.is_empty() {
+        return Ok(None);
+    }
     let everything = ["**".to_owned()];
     let wanted = if options.record.is_empty() { &everything[..] } else { &options.record };
     let borrowed =
@@ -683,5 +703,6 @@ fn chosen(engine: &Engine, options: &DigitalOptions) -> Outcome<Vec<u32>> {
     if !names.is_empty() {
         selection.choose(&names).map_err(Error::from)?;
     }
-    Ok(paths.iter().filter(|(_, path)| selection.contains(path)).map(|(item, _)| *item).collect())
+    let chosen = paths.iter().filter(|(_, path)| selection.contains(path));
+    Ok(Some(chosen.map(|(item, _)| *item).collect()))
 }

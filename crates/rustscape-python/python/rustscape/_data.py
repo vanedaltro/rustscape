@@ -332,7 +332,7 @@ class Trace:
 
     `values` are not a number where some bits are unknown. `bits` has the highest
     bit first and is empty for real numbers. A named event has a time for each
-    time it happened, and no values.
+    time it happened, with the value 1.
     """
 
     times: _Floats

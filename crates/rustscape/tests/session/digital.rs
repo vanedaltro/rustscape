@@ -143,6 +143,14 @@ fn a_run_pauses_ends_and_goes_back() {
     other.restore(&snapshot).unwrap();
     close(other.time(), 10e-9, 0.0);
     assert_eq!(other.trace("counter.count").unwrap().times.len(), 3);
+    // One that records something else does so from there on: the bus at 10 ns,
+    // and after the edges at 12.5 and 17.5 ns.
+    let mut own = run.model().simulate(&recording(&["counter.bus"])).unwrap();
+    own.restore(&snapshot).unwrap();
+    own.advance_to(20e-9).unwrap();
+    let trace = own.trace("counter.bus").unwrap();
+    assert_eq!((trace.times, trace.values), (vec![10e-9, 12.5e-9, 17.5e-9], vec![2.0, 3.0, 4.0]));
+    fails(own.trace("counter.count"), "unknown-name", "was not recorded");
     let mut foreign = counter().simulate(&options).unwrap();
     fails(foreign.restore(&snapshot), "wrong-snapshot", "another design");
 
@@ -235,4 +243,41 @@ endmodule";
     assert!(run.trace("top.a").unwrap().times.len() >= 1000);
     run.restore(&snapshot).unwrap();
     assert_eq!(run.advance_to(1e-6).unwrap(), Progress::Reached);
+}
+
+#[test]
+fn an_event_at_the_start_is_recorded() {
+    let here = Directory::new("start");
+    let text = "`timescale 1us/1us
+module top; event go, never; initial begin -> go; #3 -> go; end endmodule";
+    let mut run = design(&here, text).simulate(&recording(&["top.*"])).unwrap();
+    run.run().unwrap();
+    assert_eq!(run.trace("top.go").unwrap().times, [0.0, 3e-6]);
+    assert_eq!(run.trace("top.never").unwrap().times, [] as [f64; 0]);
+    run.save(here.0.join("a.vcd")).unwrap();
+    let vcd = std::fs::read_to_string(here.0.join("a.vcd")).unwrap();
+    assert_eq!(vcd.matches("\n1").count(), 2, "{vcd}");
+}
+
+/// The time for a step must not grow with what nobody has taken yet. Before, it
+/// went through all messages at each step, which took a minute here.
+#[test]
+fn many_messages_cost_little() {
+    let here = Directory::new("messages");
+    let text = "`timescale 1us/1us
+module top; integer n = 0; always #1 begin n = n + 1; $display(\"%0d\", n); end endmodule";
+    let model = design(&here, text);
+    // The time must not grow with what waits to be taken.
+    let measure = |parts: u32| {
+        let mut run = model.simulate(&DigitalOptions::default()).unwrap();
+        let (begin, mut messages) = (std::time::Instant::now(), Vec::new());
+        for part in 1..=parts {
+            run.advance_to(0.32 * f64::from(part) / f64::from(parts)).unwrap();
+            messages.extend(run.take_messages());
+        }
+        assert_eq!((messages.len(), &*messages[319_999].text), (320_000, "320000\n"));
+        begin.elapsed()
+    };
+    let (often, once) = (measure(320), measure(1));
+    assert!(once < 8 * often, "{once:?} instead of {often:?}");
 }

@@ -374,6 +374,10 @@ static void studies_with_a_function(void) {
   CHECK(isnan(sample.outputs[0]) && sample.outputs[1] == 100.0);
   OK(rustscape_samples_release(samples));
   REFUSED(rustscape_simulation_sweep_with(run, design, NULL, NULL, 2, NULL, &samples), "null");
+  REFUSED(rustscape_simulation_sweep_with(run, design, rest_level, &own, (size_t)-1, NULL,
+                                          &samples), "too many");
+  REFUSED(rustscape_simulation_sweep_with(run, design, rest_level, &own, (size_t)1 << 28, NULL,
+                                          &samples), "too many");
   REFUSED(rustscape_simulation_sweep_with(run, design, rest_level, &own, 2, NULL, NULL), "null");
   OK(rustscape_design_release(design));
   OK(rustscape_simulation_release(run));

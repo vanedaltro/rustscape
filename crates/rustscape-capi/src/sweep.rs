@@ -22,6 +22,10 @@ use crate::simulation::{
 };
 use crate::status::{Problem, call, invalid, rustscape_error, rustscape_status};
 
+/// Outputs of all samples of a study with a function. The caller only names their
+/// number, which can be a mistake such as -1, and the library makes room for it.
+const MOST_OUTPUTS: usize = 100_000_000;
+
 /// How a study is computed. None of this changes its numbers.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -161,7 +165,8 @@ fn finished<T>(own: Sample<T>, parts: impl FnOnce(T) -> (Vec<f64>, Option<Result
 /// The function computes `output_count` numbers, which become the outputs of the
 /// sample. It is called from several threads at the same time unless the options
 /// say otherwise. If it fails, only its sample does, with the object that it
-/// attached to the error. The option `keep` has no effect.
+/// attached to the error. The option `keep` has no effect. All samples together
+/// can have a hundred million outputs.
 #[unsafe(no_mangle)]
 pub extern "C" fn rustscape_simulation_sweep_with(
     simulation: In<rustscape_simulation>,
@@ -176,6 +181,10 @@ pub extern "C" fn rustscape_simulation_sweep_with(
         samples.clear("samples")?;
         let compute = sample_function(compute, user, output_count)?;
         let (design, options) = (design.get()?, self::options(options)?);
+        if design.len().checked_mul(output_count).is_none_or(|all| all > MOST_OUTPUTS) {
+            let text = format!("{output_count} outputs for each sample are too many");
+            return Err(invalid(text));
+        }
         let work = |run: &mut Simulation| {
             // The program gets the run itself, and leaves one that is not used.
             let other = run.model().simulate(run.options())?;

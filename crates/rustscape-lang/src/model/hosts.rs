@@ -6,8 +6,8 @@ use super::access::is_operator;
 use super::elaborate::Elaborator;
 use super::report::{Outcome, Reported};
 use super::term::{Run, Term, Varies};
-use crate::syntax::Span;
 use crate::syntax::ast::Argument;
+use crate::syntax::{Span, SyntaxKind, tokenize};
 use crate::value::{self, Array};
 
 /// What equations must know about a function of the program.
@@ -29,6 +29,10 @@ impl Signature {
             let text = format!("`{name}` cannot be the name of a function");
             return Err(Diagnostic::error("invalid-name", text)
                 .help("use letters, digits and `_`, with a letter first"));
+        }
+        if tokenize(name).0.first().is_none_or(|own| own.kind != SyntaxKind::Ident) {
+            let text = format!("`{name}` is a word of the language and cannot name a function");
+            return Err(Diagnostic::error("invalid-name", text).help("choose another name"));
         }
         if value::function(name).is_some() || is_operator(name) {
             let text = format!("`{name}` is already a function of the language");

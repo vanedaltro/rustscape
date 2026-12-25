@@ -87,7 +87,8 @@ impl State {
             messages: Vec::new(),
             recording: Recording::default(),
             moments: Vec::new(),
-            output: 0,
+            written: 0,
+            recorded: 0,
             dump: Dump::default(),
         }
     }

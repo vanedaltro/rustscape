@@ -258,8 +258,10 @@ struct State {
     messages: Vec<(u64, String)>,
     recording: Recording,
     moments: Vec<Moment>,
-    /// Bytes in messages and moments, about.
-    output: usize,
+    /// Bytes in messages, about.
+    written: usize,
+    /// Bytes in moments, about.
+    recorded: usize,
     dump: Dump,
 }
 
@@ -452,6 +454,18 @@ impl Engine {
         self.state.recording.outside = true;
     }
 
+    /// Forgets what was selected and recorded, and begins again at the present
+    /// time with other items.
+    pub fn record_anew(&mut self, items: &[u32]) {
+        self.state.recording = Recording::default();
+        self.take_moments();
+        self.record(items);
+        // Otherwise the first step does this, when all values are there.
+        if self.state.started {
+            self.run().record();
+        }
+    }
+
     /// Whether anything is recorded.
     #[must_use]
     pub fn is_recording(&self) -> bool {
@@ -466,17 +480,14 @@ impl Engine {
 
     /// What was recorded since the last call.
     pub fn take_moments(&mut self) -> Vec<Moment> {
-        let result = std::mem::take(&mut self.state.moments);
-        self.state.output = self.state.messages.iter().map(|(_, text)| text.len()).sum();
-        result
+        self.state.recorded = 0;
+        std::mem::take(&mut self.state.moments)
     }
 
     /// What the program has written since the last call, with the times.
     pub fn take_messages(&mut self) -> Vec<(u64, String)> {
-        let result = std::mem::take(&mut self.state.messages);
-        let taken: usize = result.iter().map(|(_, text)| text.len()).sum();
-        self.state.output = self.state.output.saturating_sub(taken);
-        result
+        self.state.written = 0;
+        std::mem::take(&mut self.state.messages)
     }
 
     /// What the program says about the file for its recorded values.

@@ -2010,7 +2010,8 @@ rustscape_status rustscape_simulation_sweep(
  * The function computes `output_count` numbers, which become the outputs of the
  * sample. It is called from several threads at the same time unless the options
  * say otherwise. If it fails, only its sample does, with the object that it
- * attached to the error. The option `keep` has no effect.
+ * attached to the error. The option `keep` has no effect. All samples together
+ * can have a hundred million outputs.
  */
 rustscape_status rustscape_simulation_sweep_with(
     const rustscape_simulation *simulation,

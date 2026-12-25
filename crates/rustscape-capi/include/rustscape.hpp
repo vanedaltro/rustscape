@@ -2410,7 +2410,7 @@ class DigitalSimulation {
                 {}};
     for (std::size_t index = 0; index < trace.times.size(); ++index) {
       const char *bits = nullptr;
-      // Real numbers and events have no bits at all.
+      // Real numbers have no bits at all.
       if (rustscape_trace_bits(own, index, &bits) != RUSTSCAPE_STATUS_OK) {
         clear_last_error();
         break;

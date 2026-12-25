@@ -135,6 +135,17 @@ return {
         equal(rawequal(samples[2].error.original, cause), true)
         equal(samples[2].value, nil)
 
+        -- The error has the time that the run has reached.
+        samples = run:sweep_with(design, function(own)
+            own:advance_to(3)
+            if own:value("tau") == 4 then
+                own:close()
+            end
+            error("late")
+        end)
+        close(samples[1].error.time, 3, 0)
+        close(samples[3].error.time, 0, 0)
+
         samples = run:sweep_with(design, function() end)
         equal(samples[2].status, "done")
         equal(samples[2].value, nil)
