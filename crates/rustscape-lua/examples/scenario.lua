@@ -48,6 +48,36 @@ local function text(name, words)
     line("text", name, words)
 end
 
+-- The elements of a matrix, row by row.
+local function matrices(own, names)
+    for name in names:gmatch "." do
+        local values = {}
+        for row = 1, own[name].rows do
+            for k = 1, own[name].columns do
+                values[#values + 1] = own[name][row][k]
+            end
+        end
+        column(name, values)
+    end
+end
+
+local function ended(progress, time)
+    text("ended", progress)
+    value("time", time)
+end
+
+local function messages(list)
+    for _, own in ipairs(list) do
+        value("message.time", own.time)
+        text("message", own.level .. " " .. own.text:gsub("\n+$", ""))
+    end
+end
+
+-- The number that an error carries.
+local function original(problem)
+    text("original", string.format("%d", problem.original.number))
+end
+
 local function options(stop)
     return {
         stop = stop or 300,
@@ -177,6 +207,143 @@ do
     text("file", problem.file)
     text("line", string.format("%d", problem.line))
     text("column", string.format("%d", problem.column))
+end
+
+-- Sections `trim` to `study`.
+do
+    local run = compiled:simulate(options(100))
+    run:set("draw", 1.8, "kW")
+    local free = { { name = "draw", bounds = { 0, 2000 } } }
+    local point = run:trim({ fixed = { T = 330 }, free = free }).simulation
+    section("trim")
+    value("draw", point:value("draw"))
+    value("loss", point:value("loss"))
+
+    local linear = point:linearise({ "draw", "room" }, { "T", "loss" })
+    section("state-space")
+    matrices(linear:state_space(), "abcd")
+    for _, zero in ipairs(linear:zeros("loss", "room")) do
+        value("zero.real", zero.real)
+        value("zero.imaginary", zero.imaginary)
+    end
+    section("descriptor")
+    matrices(linear:descriptor(), "eabcd")
+
+    local design = rustscape.random(7, 6, {
+        { name = "G", distribution = "normal", mean = 5, deviation = 1, lower = 4, upper = 6 },
+        { name = "draw", distribution = "uniform", lower = 1000, upper = 1500 },
+    })
+    local tried, ends = { G = {}, draw = {} }, {}
+    for k, sample in ipairs(run:sweep(design, { "T" }, { threads = 2 })) do
+        tried.G[k], tried.draw[k] = sample.values.G, sample.values.draw
+        ends[k] = sample.outputs.T
+    end
+    section("random")
+    column("G", tried.G)
+    column("draw", tried.draw)
+    column("T", ends)
+
+    design = rustscape.list({ "G", "draw" }, { { 5, 1800 }, { 8, 1700 }, { 10, 1600 } })
+    local samples = run:sweep_with(design, function(own)
+        if own:value("G") == 8 then
+            error { number = 42 }
+        end
+        local rest = own:operating_point().simulation
+        return { T = rest:value("T"), loss = rest:value("loss") }
+    end)
+    local temperatures, losses, failed = {}, {}, nil
+    for _, sample in ipairs(samples) do
+        if sample.status == "done" then
+            temperatures[#temperatures + 1] = sample.value.T
+            losses[#losses + 1] = sample.value.loss
+        else
+            failed = sample.error
+        end
+    end
+    section("study")
+    column("T", temperatures)
+    column("loss", losses)
+    original(failed)
+end
+
+-- Section `equation-function`.
+do
+    local sail = rustscape.open(directory .. "sail.scape")
+    sail:add_function("push", { "s", "m/s" }, "m/s")
+    local run = sail:model():compile():simulate { stop = 4, rtol = 1e-7, atol = 1e-10 }
+    run:set_function("push", function(t, v)
+        if t > 3 then
+            error { number = 42 }
+        end
+        return 3 * v - t
+    end)
+    run:advance_to(2)
+    section("equation-function")
+    value("v", run:value("v"))
+    local ok, problem = pcall(run.run, run)
+    assert(not ok, "the run must fail")
+    text("code", problem.code)
+    original(problem)
+    value("time", problem.time)
+    column("time", run:results():times())
+    column("v", run:results():column("v"))
+end
+
+-- Sections `verilog-a`, `noise` and `stimulated`.
+do
+    local output = "stage.b.v"
+    local bench = rustscape.open(directory .. "bench.scape")
+    bench:add_verilog(directory .. "filter.va")
+    local model = bench:model():compile()
+    local run = model:simulate { stop = 0.01, record = { output } }
+    section("verilog-a")
+    for _ = 1, 2 do
+        local progress = run:run()
+        ended(progress, run:time())
+    end
+    run:finish()
+    messages(run:take_messages())
+    column("time", run:results():times())
+    column(output, run:results():column(output))
+
+    run = model:simulate { stop = 0.01, record = { output } }
+    local point = run:operating_point_for("noise").simulation
+    local noise = point:noise(output, { 1, 100, 10000 })
+    section("noise")
+    column("density", noise.density)
+    for k, source in ipairs(noise.sources) do
+        column(source.label, noise.contributions[k])
+    end
+    local total = point:noise_total(output, 1, 1000)
+    value("rms", total.rms)
+    column("powers", total.powers)
+
+    local found = run:operating_point_for("frequency").simulation:stimulated(output, { 0, 100 })
+    section("stimulated")
+    column("real", found.real)
+    column("imaginary", found.imaginary)
+end
+
+-- Section `digital`.
+do
+    local model = rustscape.open(directory .. "counter.v"):digital(nil, { LAST = "6" })
+    local run = model:simulate { stop = 60e-9, record = { "counter.*" } }
+    run:set("counter.enable", 1)
+    section("digital")
+    for _ = 1, 2 do
+        local progress = run:run()
+        ended(progress, run:time())
+    end
+    messages(run:take_messages())
+    local trace = run:trace("counter.count")
+    column("time", trace.times)
+    column("count", trace.values)
+    text("count", trace.bits[#trace.bits])
+    run:set("counter.enable", 0)
+    run:set_bits("counter.bus", "01xz")
+    run:advance_by(0)
+    text("bus", run:bits("counter.bus"))
+    text("level", run:bits("counter.level"))
 end
 
 line("end")

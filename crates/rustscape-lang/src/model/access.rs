@@ -157,6 +157,9 @@ impl<'p> Elaborator<'_, 'p> {
                 if value::function(name).is_some() || is_operator(name) {
                     return self.function(name, &[], expr.span).map(Thing::Value);
                 }
+                if self.is_of_program(name) {
+                    return self.call_program(name, &[], expr.span).map(Thing::Value);
+                }
                 self.defined_elsewhere(expr)
             }
             Kind::Field(object, name) => {
@@ -296,6 +299,13 @@ impl<'p> Elaborator<'_, 'p> {
             }
             return self.function(name, arguments, span).map(Thing::Value);
         }
+        if let Kind::Name(name) = &callee.kind
+            && !self.is_local(name)
+            && self.local_function(name).is_none()
+            && self.is_of_program(name)
+        {
+            return self.call_program(name, arguments, span).map(Thing::Value);
+        }
         match self.nested(callee.span, |this| this.thing(callee))? {
             Thing::Value(term) => {
                 let origin = self.origin(callee.span);
@@ -331,7 +341,7 @@ impl<'p> Elaborator<'_, 'p> {
     }
 
     /// Arguments of a function, which have no names.
-    fn plain_operands(&mut self, arguments: &'p [Argument]) -> Outcome<Vec<Operand>> {
+    pub fn plain_operands(&mut self, arguments: &'p [Argument]) -> Outcome<Vec<Operand>> {
         if let Some(named) = arguments.iter().find(|argument| argument.name.is_some()) {
             let message = "the arguments of a function have no names";
             return Err(self.fail("argument-count", named.span, message, "here"));
@@ -831,7 +841,7 @@ fn seen_from_outside(term: &Term, child: ChildId) -> Option<Term> {
 }
 
 /// Names with a meaning only in equations.
-fn is_operator(name: &str) -> bool {
+pub(super) fn is_operator(name: &str) -> bool {
     matches!(
         name,
         "der"

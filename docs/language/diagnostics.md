@@ -383,4 +383,5 @@ Its engine can stop a run with these, some of which have the same name as one ab
 | `out-of-range` | An address in such a file, or in its task, does not belong to the memory |
 | `too-deep` | Tasks or functions call each other too deep |
 | `too-large` | A design needs more memory, events or processes than it may have |
+| `unknown-value` | A number was asked for, but some of the bits are `x` or `z` |
 | `unreadable-file` | Such a file cannot be read |

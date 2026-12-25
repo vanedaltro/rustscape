@@ -87,8 +87,14 @@ fn refusal() -> Option<HostError> {
     ASKED.with(|asked| asked.borrow().clone())?.refusal()
 }
 
-/// Fails if the work should end.
-pub(crate) fn poll(time: f64) -> Outcome<()> {
+/// Fails if the work on this thread should end. The time of the run becomes
+/// part of the error. Every step of a [`Simulator`](crate::Simulator) begins
+/// with this; other engines do the same.
+///
+/// # Errors
+///
+/// Has the code `interrupted` and the error of the function that was asked.
+pub fn poll(time: f64) -> Outcome<()> {
     let Some(error) = refusal() else { return Ok(()) };
     let text = format!("interrupted at {time} s: {}", error.message());
     Err(vec![Diagnostic::error("interrupted", text).caused_by(error, time)])

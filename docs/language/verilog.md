@@ -41,7 +41,7 @@ What the program displays goes to standard output. A run ends with `$finish` or 
 
 **Waveforms.** `--output` writes all nets and variables, or those that `--record` and `--without` choose, as VCD or FST: the ending of the file decides. The tasks of the program for this have no effect then. Without `--output`, `$dumpfile` and `$dumpvars` decide. They can only write files that end in `.vcd` or `.fst`, in the current directory or below it. Arrays are not part of waveforms, as usual.
 
-In Rust, `Project::digital` of the module `session` builds a design, and the engine can be advanced, asked for values, given values and set back; see [the engine](#the-engine).
+In Rust, C, C++, Python and Lua, the project of a file that ends in `.v` has the operation `digital`, whose run can be advanced, asked for values, given values and set back; see [what all languages share](../bindings.md#digital-verilog). Rust can also use [the engine](#the-engine) itself.
 
 ## Choices of rustscape
 

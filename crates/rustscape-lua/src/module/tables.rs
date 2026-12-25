@@ -1,9 +1,12 @@
 //! What functions of the module give, as tables.
 
 use mlua::{IntoLua, Lua, Table, Value};
+use rustscape::Origin;
 use rustscape::results::{EnergyAccount, EnergyReport, Summary};
-use rustscape::session::{Channel, EquationCheck, Fit, FrequencyResponse, Matrix, Quantity};
-use rustscape::session::{Sensitivities, Signature, StateSpace};
+use rustscape::session::{
+    Channel, Descriptor, EquationCheck, Fit, FrequencyResponse, Matrix, ModelMessage, NoiseSource,
+    NoiseSpectrum, NoiseTotal, Quantity, Sensitivities, Signature, StateSpace, level,
+};
 
 use super::failure::{messages, set_place};
 
@@ -35,12 +38,14 @@ macro_rules! record {
 pub(super) use record;
 
 pub fn channels(lua: &Lua, own: &[Channel]) -> mlua::Result<Table> {
-    list(lua, own, |own| {
-        record!(lua, {
-            name: own.name.as_str(),
-            unit: own.unit.as_str(),
-            si_unit: own.si_unit.as_str(),
-        })
+    list(lua, own, |own| channel(lua, own))
+}
+
+fn channel(lua: &Lua, own: &Channel) -> mlua::Result<Table> {
+    record!(lua, {
+        name: own.name.as_str(),
+        unit: own.unit.as_str(),
+        si_unit: own.si_unit.as_str(),
     })
 }
 
@@ -73,6 +78,68 @@ pub fn state_space(lua: &Lua, own: &StateSpace) -> mlua::Result<Table> {
         b: matrix(lua, &own.b)?,
         c: matrix(lua, &own.c)?,
         d: matrix(lua, &own.d)?,
+    })
+}
+
+pub fn descriptor(lua: &Lua, own: &Descriptor) -> mlua::Result<Table> {
+    record!(lua, {
+        variables: channels(lua, &own.variables)?,
+        inputs: channels(lua, &own.inputs)?,
+        outputs: channels(lua, &own.outputs)?,
+        e: matrix(lua, &own.e)?,
+        a: matrix(lua, &own.a)?,
+        b: matrix(lua, &own.b)?,
+        c: matrix(lua, &own.c)?,
+        d: matrix(lua, &own.d)?,
+    })
+}
+
+fn sources(lua: &Lua, own: &[NoiseSource]) -> mlua::Result<Table> {
+    list(
+        lua,
+        own,
+        |own| record!(lua, { component: own.component.as_str(), label: own.label.as_str() }),
+    )
+}
+
+pub fn spectrum(lua: &Lua, own: &NoiseSpectrum) -> mlua::Result<Table> {
+    let input_density = own.input_density.as_ref().map(|own| numbers(lua, own)).transpose()?;
+    record!(lua, {
+        frequencies: numbers(lua, &own.frequencies)?,
+        output: channel(lua, &own.output)?,
+        input: own.input.as_ref().map(|own| channel(lua, own)).transpose()?,
+        density: numbers(lua, &own.density)?,
+        input_density: input_density,
+        sources: sources(lua, &own.sources)?,
+        contributions: matrix(lua, &own.contributions)?,
+    })
+}
+
+pub fn noise_total(lua: &Lua, own: &NoiseTotal) -> mlua::Result<Table> {
+    record!(lua, {
+        band: vec![own.band.0, own.band.1],
+        output: channel(lua, &own.output)?,
+        rms: own.rms,
+        power: own.power,
+        sources: sources(lua, &own.sources)?,
+        powers: numbers(lua, &own.powers)?,
+    })
+}
+
+/// What a model wrote.
+pub fn written(lua: &Lua, own: Vec<ModelMessage>) -> mlua::Result<Table> {
+    list(lua, own, |own| {
+        let (file, line) = match &own.origin {
+            Origin::Source { file, line, .. } => (Some(file.to_string()), Some(*line)),
+            Origin::Generated { .. } => (None, None),
+        };
+        record!(lua, {
+            time: own.time,
+            level: level(own.level),
+            text: own.text,
+            file: file,
+            line: line,
+        })
     })
 }
 

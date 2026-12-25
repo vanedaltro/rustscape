@@ -47,8 +47,26 @@ pub struct Project {
     dialect: Dialect,
     /// Mechanisms that the components use.
     mechanisms: Vec<Mechanism>,
+    /// Functions of the program that equations can call.
+    functions: Vec<Function>,
     files: OnceLock<Arc<Files>>,
     program: OnceLock<Arc<verilog::Program>>,
+}
+
+/// A function of the program.
+#[derive(Debug)]
+struct Function {
+    name: String,
+    /// The units of the arguments.
+    arguments: Vec<String>,
+    result: String,
+}
+
+impl Function {
+    fn declare(&self, files: Files) -> Result<Files, Diagnostic> {
+        let units: Vec<&str> = self.arguments.iter().map(String::as_str).collect();
+        files.supplied(&self.name, &units, &self.result)
+    }
 }
 
 fn is_verilog(path: &Path) -> bool {
@@ -126,8 +144,11 @@ impl Project {
         if path.extension().is_some_and(|own| own.eq_ignore_ascii_case("fmu")) {
             return self.add_unit(path, None, UnitOptions::default()).map(|_| ());
         }
-        let others = !(self.paths.is_empty() && self.texts.is_empty() && self.modules.is_empty());
-        let others = others || !self.units.is_empty();
+        let others = !(self.paths.is_empty()
+            && self.texts.is_empty()
+            && self.modules.is_empty()
+            && self.units.is_empty()
+            && self.functions.is_empty());
         if self.is_program() || is_verilog(&path) && others {
             let text = "a program in Verilog is a project of its own";
             return Err(Diagnostic::error("invalid-request", text)
@@ -222,6 +243,35 @@ impl Project {
     /// Fails if the file cannot be read or has mistakes.
     pub fn add_robot(&mut self, path: impl AsRef<Path>) -> Outcome<()> {
         self.add_mechanism(Robot::open(path, &Import::default())?.mechanism);
+        Ok(())
+    }
+
+    /// Declares a function that the program supplies to each simulation with
+    /// [`set_function`](super::Simulation::set_function). Equations of components
+    /// in Scape call it by its name.
+    ///
+    /// `arguments` and `result` are units, such as `m/s`, or `1` for a number.
+    /// The function gets and returns numbers in SI units.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the name is not one or is taken, if a unit is not known, and for
+    /// a program in Verilog.
+    pub fn add_function(&mut self, name: &str, arguments: &[&str], result: &str) -> Outcome<()> {
+        if self.is_program() {
+            let text = "a program in Verilog cannot call functions of the program";
+            return Err(Diagnostic::error("invalid-request", text).into());
+        }
+        let own = Function {
+            name: name.to_owned(),
+            arguments: arguments.iter().map(|unit| (*unit).to_owned()).collect(),
+            result: result.to_owned(),
+        };
+        // This finds every mistake now, so that reading has none.
+        let known = self.functions.iter().try_fold(Files::new(), |files, own| own.declare(files));
+        own.declare(known?)?;
+        self.functions.push(own);
+        self.forget();
         Ok(())
     }
 
@@ -355,6 +405,8 @@ impl Project {
             let mechanisms = mechanisms.iter().cloned();
             files.foreign(mechanisms.fold(Mechanisms::new(), Mechanisms::with))
         };
+        let known = |files: Files, own: &Function| own.declare(files).unwrap_or_default();
+        let files = self.functions.iter().fold(files, known);
         if modules.is_empty() {
             return files;
         }

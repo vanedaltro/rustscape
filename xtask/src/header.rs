@@ -14,7 +14,7 @@ const HEADER: &str = "crates/rustscape-capi/include/rustscape.h";
 const LISTING: &str = "docs/api/rustscape-c.txt";
 
 /// The modules in the order of the header.
-const MODULES: [&str; 18] = [
+const MODULES: [&str; 21] = [
     "status",
     "version",
     "message",
@@ -24,14 +24,17 @@ const MODULES: [&str; 18] = [
     "project",
     "model",
     "simulation",
+    "output",
     "results",
     "report",
     "point",
     "linear",
+    "noise",
     "design",
     "sweep",
     "sensitivity",
     "fit",
+    "digital",
     "object",
 ];
 
@@ -411,6 +414,7 @@ fn c_type(own: &Type) -> Outcome<String> {
                 "c_void" => "void ".into(),
                 "f64" => "double ".into(),
                 "i32" => "int32_t ".into(),
+                "i64" => "int64_t ".into(),
                 "u32" => "uint32_t ".into(),
                 "u64" => "uint64_t ".into(),
                 "usize" => "size_t ".into(),
@@ -420,6 +424,7 @@ fn c_type(own: &Type) -> Outcome<String> {
                 "OutText" => "const char **".into(),
                 "OutNumbers" => "const double **".into(),
                 "Buffer" => "double *".into(),
+                "Letters" => "char *".into(),
                 "In" | "RecordIn" => of("const ", "*")?,
                 "Give" | "Out" | "RecordOut" | "Use" => of("", "*")?,
                 "Made" => of("", "**")?,

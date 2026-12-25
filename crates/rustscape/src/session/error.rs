@@ -3,7 +3,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use crate::{Diagnostic, HostError, HostFailure, Origin, Severity};
+use crate::{Diagnostic, HostError, HostFailure, Level, Origin, Severity};
 
 /// Why something failed.
 ///
@@ -153,6 +153,28 @@ pub fn severity(message: &Diagnostic) -> &'static str {
         Severity::Error => "error",
         Severity::Warning => "warning",
         Severity::Note => "note",
+    }
+}
+
+/// The error for a function of the program that failed while it computed a sample
+/// of [`sweep_with`](super::Simulation::sweep_with) at a time. Its
+/// [`original`](Error::original) is the value of the program.
+#[must_use]
+pub fn sample_failed(error: HostError, time: f64) -> Error {
+    let text = format!("the function for a sample failed: {}", error.message());
+    Diagnostic::error("host-function-failed", text).caused_by(error, time).into()
+}
+
+/// The name of the level of something that a model wrote: `output`, `info`,
+/// `warning`, `error` or `fatal`.
+#[must_use]
+pub const fn level(level: Level) -> &'static str {
+    match level {
+        Level::Output => "output",
+        Level::Info => "info",
+        Level::Warning => "warning",
+        Level::Error => "error",
+        Level::Fatal => "fatal",
     }
 }
 

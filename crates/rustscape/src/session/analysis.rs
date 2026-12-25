@@ -3,8 +3,8 @@
 use super::{Channel, CompiledModel, Error, Options, Outcome, Results, Simulation, UnitKind};
 use crate::Diagnostic;
 use crate::analysis::{
-    self, Completion, Design, FitOptions, Measurement, Progress, Residual, Stop, Trial, Trim,
-    Unknown,
+    self, Analysis, Completion, Design, FitOptions, MOST_STATES, Measurement, NoiseSource,
+    Progress, Residual, Stop, Trial, Trim, Unknown,
 };
 use crate::solver::{Progress as Ended, Start};
 
@@ -105,6 +105,77 @@ pub struct StateSpace {
     pub d: Matrix,
 }
 
+/// A linear model with all variables of the equations, in SI units:
+///
+/// ```text
+/// E dx/dt = A x + B u
+///       y = C x + D u
+/// ```
+///
+/// `E` is singular if there are algebraic equations. This form exists also
+/// where [`Linear::state_space`] finds none.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Descriptor {
+    /// The variables `x`.
+    pub variables: Vec<Channel>,
+    /// The inputs `u`.
+    pub inputs: Vec<Channel>,
+    /// The outputs `y`.
+    pub outputs: Vec<Channel>,
+    /// Factors of the rates of change.
+    pub e: Matrix,
+    /// Factors of the variables in the equations.
+    pub a: Matrix,
+    /// Factors of the inputs in the equations.
+    pub b: Matrix,
+    /// Factors of the variables in the outputs.
+    pub c: Matrix,
+    /// Factors of the inputs in the outputs.
+    pub d: Matrix,
+}
+
+/// The density of noise at an output, for positive frequencies only.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct NoiseSpectrum {
+    /// The frequencies in Hz.
+    pub frequencies: Vec<f64>,
+    /// Where the noise is observed.
+    pub output: Channel,
+    /// Where equivalent noise would have to enter, if this was asked for.
+    pub input: Option<Channel>,
+    /// The density at each frequency, in the square of the SI unit of the output
+    /// for each hertz.
+    pub density: Vec<f64>,
+    /// The density at the input that would cause that of the output, in the
+    /// square of its SI unit for each hertz. It is infinite where the input has
+    /// no effect.
+    pub input_density: Option<Vec<f64>>,
+    /// All sources. Those of one component with the same label count as one.
+    pub sources: Vec<NoiseSource>,
+    /// What each source (row) adds to the density at each frequency (column).
+    pub contributions: Matrix,
+}
+
+/// Noise at an output over a band of frequencies.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct NoiseTotal {
+    /// The begin and the end of the band in Hz.
+    pub band: (f64, f64),
+    /// Where the noise is observed.
+    pub output: Channel,
+    /// The root of the mean square of all noise, in the SI unit of the output.
+    pub rms: f64,
+    /// The mean square of all noise, in the square of this unit.
+    pub power: f64,
+    /// All sources. Those of one component with the same label count as one.
+    pub sources: Vec<NoiseSource>,
+    /// The mean square that each source causes. Their sum is `power`.
+    pub powers: Vec<f64>,
+}
+
 /// The response of one output to one input over a range of frequencies.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -129,7 +200,31 @@ pub struct Linear {
 }
 
 fn channels(list: &[analysis::Channel]) -> Vec<Channel> {
-    list.iter().map(|own| Channel::new(&own.name, &own.unit)).collect()
+    list.iter().map(channel).collect()
+}
+
+/// Reads the name of what a point is needed for: `operating-point`, `transient`,
+/// `frequency` or `noise`.
+///
+/// # Errors
+///
+/// Fails for any other text.
+pub fn analysis_kind(name: &str) -> Outcome<Analysis> {
+    Ok(match name {
+        "operating-point" => Analysis::OperatingPoint,
+        "transient" => Analysis::Transient,
+        "frequency" => Analysis::Frequency,
+        "noise" => Analysis::Noise,
+        _ => {
+            let text = format!("`{name}` is not a kind of analysis");
+            let help = "these are `operating-point`, `transient`, `frequency` and `noise`";
+            return Err(Diagnostic::error("invalid-setting", text).help(help).into());
+        }
+    })
+}
+
+fn channel(own: &analysis::Channel) -> Channel {
+    Channel::new(&own.name, &own.unit)
 }
 
 impl Linear {
@@ -166,6 +261,39 @@ impl Linear {
             b: (&space.b).into(),
             c: (&space.c).into(),
             d: (&space.d).into(),
+        })
+    }
+
+    /// The matrices with all variables of the equations.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a signal is delayed, which these matrices cannot express, and
+    /// above [`MOST_STATES`] variables. [`inner`](Self::inner) has both, with
+    /// matrices that leave out zeros.
+    pub fn descriptor(&self) -> Outcome<Descriptor> {
+        let own = &self.linear;
+        if !own.delays.is_empty() {
+            let text = "matrices cannot express the delayed signals of this model";
+            let help = "`frequency_response` takes them into account";
+            return Err(Diagnostic::error("invalid-request", text).help(help).into());
+        }
+        let count = own.variables.len();
+        if count > MOST_STATES {
+            let text = format!("matrices for {count} variables would be too large");
+            let help = format!("there can be {MOST_STATES}; `state_space` has fewer states");
+            return Err(Diagnostic::error("too-large", text).help(help).into());
+        }
+        let dense = |matrix: &analysis::SparseMatrix| Matrix::from(&matrix.to_dense());
+        Ok(Descriptor {
+            variables: channels(&own.variables),
+            inputs: channels(&own.inputs),
+            outputs: channels(&own.outputs),
+            e: dense(&own.e),
+            a: dense(&own.a),
+            b: dense(&own.b),
+            c: dense(&own.c),
+            d: dense(&own.d),
         })
     }
 
@@ -441,6 +569,22 @@ impl Simulation {
         copy.into_point()
     }
 
+    /// Like [`operating_point`](Self::operating_point), but for an analysis of
+    /// small signals ([`Analysis::Frequency`]) or noise ([`Analysis::Noise`])
+    /// around it. This makes a difference only for programs in Verilog-A that ask
+    /// for the kind of analysis.
+    ///
+    /// # Errors
+    ///
+    /// Fails if no such values were found.
+    pub fn operating_point_for(&self, analysis: Analysis) -> Outcome<OperatingPoint> {
+        let mut copy = self.copy().map_err(|errors| self.explain(errors))?;
+        copy.run.set_analysis(analysis);
+        copy.start_from(&Start::Steady)?;
+        copy.run.enter_small_signals().map_err(|errors| copy.explain(errors))?;
+        copy.into_point()
+    }
+
     /// Finds inputs and parameters that hold the model in a wanted condition.
     /// All numbers of the request are in SI units.
     ///
@@ -508,6 +652,90 @@ impl Simulation {
             Diagnostic::warning("no-linear-equivalent", text)
         }));
         Ok(Linear { linear, model: self.model().clone() })
+    }
+
+    /// The density of the noise at an output around the present values, at
+    /// frequencies in Hz. With an `input`, noise is also referred to that.
+    ///
+    /// Every source acts through the linear model of this point, and different
+    /// sources are independent. [`operating_point_for`](Self::operating_point_for)
+    /// gives a point at rest.
+    ///
+    /// # Errors
+    ///
+    /// Fails for the reasons of [`linearise`](Self::linearise), if a frequency is
+    /// invalid or the response is unbounded there, or if the density of a source
+    /// is negative or infinite.
+    pub fn noise(
+        &self,
+        output: &str,
+        input: Option<&str>,
+        frequencies: &[f64],
+    ) -> Outcome<NoiseSpectrum> {
+        let found = analysis::noise(&self.run, output, input, frequencies);
+        let found = found.map_err(|errors| self.explain(errors))?;
+        let count = found.sources.len();
+        Ok(NoiseSpectrum {
+            density: found.density(),
+            input_density: found.input_density(),
+            contributions: Matrix {
+                rows: count,
+                columns: frequencies.len(),
+                values: (0..count).flat_map(|source| found.contribution(source)).collect(),
+            },
+            output: channel(&found.output),
+            input: found.input.as_ref().map(channel),
+            frequencies: found.frequencies,
+            sources: found.sources,
+        })
+    }
+
+    /// Adds up the noise at an output between two frequencies in Hz. The lower
+    /// one can be zero. The result has about six correct digits.
+    ///
+    /// # Errors
+    ///
+    /// Fails for the reasons of [`noise`](Self::noise), if the band is invalid,
+    /// or if the noise in it has no limit.
+    pub fn noise_total(&self, output: &str, lowest: f64, highest: f64) -> Outcome<NoiseTotal> {
+        let found = analysis::noise_total(&self.run, output, (lowest, highest));
+        let found = found.map_err(|errors| self.explain(errors))?;
+        Ok(NoiseTotal {
+            band: found.band,
+            output: channel(&found.output),
+            rms: found.rms(),
+            power: found.power(),
+            sources: found.sources,
+            powers: found.powers,
+        })
+    }
+
+    /// The oscillation of an output that the sources of a program in Verilog-A
+    /// cause together, at frequencies in Hz. Only those count that act in the
+    /// named analysis, which is usually `ac`, as in `ac_stim("ac", 1)`.
+    ///
+    /// The size of a value is the amplitude in the SI unit of the output, its
+    /// angle the phase.
+    ///
+    /// # Errors
+    ///
+    /// Fails for the reasons of [`linearise`](Self::linearise), or if a frequency
+    /// is invalid or the response is unbounded there.
+    pub fn stimulated(
+        &self,
+        output: &str,
+        analysis: &str,
+        frequencies: &[f64],
+    ) -> Outcome<FrequencyResponse> {
+        let found = analysis::stimulated(&self.run, analysis, &[output], frequencies);
+        let values = found.map_err(|errors| self.explain(errors))?.concat();
+        Ok(FrequencyResponse {
+            frequencies: frequencies.to_vec(),
+            real: values.iter().map(|value| value.re).collect(),
+            imaginary: values.iter().map(|value| value.im).collect(),
+            gain_db: values.iter().map(|value| 20.0 * value.abs().log10()).collect(),
+            phase: analysis::continuous_phase(&values),
+        })
     }
 
     /// Computes a run to the `stop` time for each sample of a design, and keeps

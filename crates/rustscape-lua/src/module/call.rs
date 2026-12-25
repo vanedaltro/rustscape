@@ -111,8 +111,16 @@ pub fn raised(error: &HostError) -> Option<u64> {
     error.value::<Raised>().map(|own| own.0)
 }
 
-/// What a function of the program raised during this call, the same value and
-/// not a copy.
+/// Keeps a value until the end of the present call. The engine can carry its
+/// number, but no value of Lua.
+pub fn stay(value: Value) -> mlua::Result<u64> {
+    let own = number();
+    keep(own, value)?;
+    Ok(own)
+}
+
+/// What stays until the end of this call, such as what a function of the program
+/// raised: the same value and not a copy.
 pub fn original(wanted: u64) -> Option<Value> {
     let raised = FRAMES.with_borrow(|frames| frames.last()?.raised.clone())?;
     raised.raw_get(key(wanted)).ok()
@@ -129,6 +137,16 @@ pub struct Callback(mlua::Integer);
 impl Callback {
     pub fn new(lua: &Lua, function: &Function) -> mlua::Result<Self> {
         Ok(Self(prelude::<Function>(lua, "number")?.call(function)?))
+    }
+
+    /// Calls the function with a value that is made for it.
+    pub fn call_with(
+        self,
+        make: impl FnOnce(&Lua) -> mlua::Result<Value>,
+    ) -> Result<Value, HostError> {
+        let lua = FRAMES.with_borrow(|frames| frames.last().map(|frame| frame.lua.clone()));
+        let lua = lua.ok_or_else(|| failed("a function of Lua was called from another thread"))?;
+        self.call(make(&lua).map_err(|error| failed(&error.to_string()))?)
     }
 
     /// Calls the function in the coroutine that called the module.

@@ -152,8 +152,8 @@ impl Run<'_> {
 
     /// Counts output that waits to be taken.
     fn produce(&mut self, bytes: usize) -> Outcome {
-        self.state.output += bytes + 32;
-        if self.state.output > MOST_OUTPUT {
+        self.state.written += bytes + 32;
+        if self.state.written + self.state.recorded > MOST_OUTPUT {
             let message = "the output that nobody has taken needs too much memory";
             return Err(self.failure("too-large", message));
         }
@@ -239,18 +239,20 @@ impl Run<'_> {
     /// Records the changes of a moment.
     pub fn record(&mut self) {
         let recording = &mut self.state.recording;
-        let mut items = std::mem::take(&mut recording.changed);
-        items.sort_unstable();
-        for item in &items {
+        let mut changed = std::mem::take(&mut recording.changed);
+        changed.sort_unstable();
+        for item in &changed {
             recording.marked[*item as usize] = false;
         }
         let record = recording.wanted.take().unwrap_or(Record::Changes);
-        if record != Record::Changes {
+        let items = if record != Record::Changes {
             let all = (0..).zip(&recording.selected).filter(|(_, selected)| **selected);
-            items = all.map(|(item, _)| item).collect();
-        } else if items.is_empty() {
+            all.map(|(item, _)| item).collect()
+        } else if changed.is_empty() {
             return;
-        }
+        } else {
+            changed.clone()
+        };
         let program = &self.program.program;
         let mut values = Vec::with_capacity(items.len());
         for item in items {
@@ -258,7 +260,11 @@ impl Run<'_> {
             let event = parts.first().is_some_and(|part| {
                 program.signals[part.signal as usize].kind == SignalKind::Event
             });
-            if event && record == Record::Changes {
+            if event {
+                // It has no value, but may have happened at this time.
+                if record == Record::Off || changed.binary_search(&item).is_err() {
+                    continue;
+                }
                 values.push((item, Value::Bits(Bits::single(Bit::One))));
             } else if let Some(value) = self.state.item(parts) {
                 let hidden = record == Record::Off;
@@ -278,7 +284,7 @@ impl Run<'_> {
                 Value::Real(_) => 48,
             })
             .sum();
-        self.state.output += size + 64;
+        self.state.recorded += size + 64;
         self.state.moments.push(Moment { time: self.state.time, record, values });
     }
 }

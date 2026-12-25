@@ -2,6 +2,7 @@
 
 mod arguments;
 mod call;
+mod digital;
 mod failure;
 mod linear;
 mod object;

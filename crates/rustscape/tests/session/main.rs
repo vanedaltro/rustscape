@@ -3,12 +3,14 @@
 #![allow(clippy::unwrap_used)]
 
 mod analyses;
+mod digital;
 mod explain;
 mod functions;
 mod loading;
 mod packages;
 mod profiling;
 mod running;
+mod small_signals;
 mod verilog;
 
 use rustscape::session::{CompileOptions, CompiledModel, Error, Options, Project};

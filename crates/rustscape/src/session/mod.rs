@@ -10,8 +10,8 @@
 //!   and be analysed,
 //! - [`Results`] are the recorded values, in a list for each variable.
 //!
-//! A project in digital Verilog gives a [`DigitalModel`] instead, which an event
-//! engine runs.
+//! A project in digital Verilog gives a [`DigitalModel`] instead, and this a
+//! [`DigitalSimulation`], which an event engine runs.
 //!
 //! Options have the names of the command line. Numbers without a unit are in SI
 //! units. `docs/bindings.md` describes what is the same in all languages.
@@ -148,6 +148,7 @@
 mod analysis;
 mod compiled;
 mod digital;
+mod digital_run;
 mod error;
 mod explain;
 mod export;
@@ -163,12 +164,14 @@ mod results;
 mod simulation;
 
 pub use analysis::{
-    EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, OperatingPoint, Quantity,
-    RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace, SweepOptions, fit, logarithmic,
+    Descriptor, EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, NoiseSpectrum,
+    NoiseTotal, OperatingPoint, Quantity, RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace,
+    SweepOptions, analysis_kind, fit, logarithmic,
 };
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;
-pub use error::{Error, Outcome, readable, severity};
+pub use digital_run::{DigitalOptions, DigitalSignal, DigitalSimulation, DigitalSnapshot, Trace};
+pub use error::{Error, Outcome, level, readable, sample_failed, severity};
 pub use export::{ExportOptions, export_kinds};
 pub use functions::{HostFunction, InputFunction};
 pub use mixed::{
@@ -182,10 +185,11 @@ pub use quantity::seconds;
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 
+pub use crate::analysis::{Analysis, NoiseSource};
 pub use crate::documentation::{Diagram, Pages};
 pub use crate::fmi::import::{
     Imported as Unit, Isolation, Kind as UnitKind, UnitOptions, UnitPort,
 };
 pub use crate::fmi::{Export, Kinds};
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
-pub use crate::solver::{RunProfile, StartCause, StartProblem, interruptible};
+pub use crate::solver::{ModelMessage, RunProfile, StartCause, StartProblem, interruptible};

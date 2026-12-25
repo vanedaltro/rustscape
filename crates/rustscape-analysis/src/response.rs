@@ -53,15 +53,22 @@ impl FrequencyResponse {
     /// frequencies must be close enough together for that to be right.
     #[must_use]
     pub fn phase(&self, output: usize, input: usize) -> Vec<f64> {
-        let mut last: Option<f64> = None;
-        let unwrap = |value: Complex| {
-            let angle = value.arg().to_degrees();
-            let turns = last.map_or(0.0, |last| ((last - angle) / 360.0).round());
-            last = Some(angle + 360.0 * turns);
-            angle + 360.0 * turns
-        };
-        self.values(output, input).into_iter().map(unwrap).collect()
+        continuous_phase(&self.values(output, input))
     }
+}
+
+/// The angles of a row of responses in degrees, as
+/// [`FrequencyResponse::phase`] gives them.
+#[must_use]
+pub fn continuous_phase(values: &[Complex]) -> Vec<f64> {
+    let mut last: Option<f64> = None;
+    let unwrap = |value: &Complex| {
+        let angle = value.arg().to_degrees();
+        let turns = last.map_or(0.0, |last| ((last - angle) / 360.0).round());
+        last = Some(angle + 360.0 * turns);
+        angle + 360.0 * turns
+    };
+    values.iter().map(unwrap).collect()
 }
 
 /// Frequencies from `from` to `to` in Hz that grow by a constant factor, with

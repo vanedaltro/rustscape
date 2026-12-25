@@ -12,10 +12,12 @@ use rustscape::session::{Outcome, RunEnd, SampleOutcome};
 use rustscape::solver::{Cancel, Progress};
 
 use crate::analysis::{
-    Design, Linear, Measurement, Stop, Study, Wanted, borrowed, fit, items, point, sample,
+    Design, Linear, Measurement, Stop, Study, Wanted, borrowed, fit, items, noise_total, point,
+    response, sample, spectrum,
 };
 use crate::compiled::CompiledModel;
 use crate::data::{Floats, array, channels, make, matrix};
+use crate::digital::written;
 use crate::error::{check_callable, messages, raise, refuse, unusable};
 use crate::exclusive::Exclusive;
 use crate::functions::{Input, Manner, Owned, equation, failure};
@@ -92,12 +94,17 @@ impl Simulation {
         py: Python<'_>,
         work: impl FnOnce(&mut session::Simulation) -> Outcome<Progress> + Send,
     ) -> PyResult<&'static str> {
-        self.work(py, work).map(|progress| match progress {
-            Progress::Reached => "reached",
-            Progress::Cancelled => "cancelled",
-            Progress::Paused => "paused",
-            Progress::Finished => "finished",
-        })
+        self.work(py, work).map(ending)
+    }
+}
+
+/// How an advance ended.
+pub fn ending(progress: Progress) -> &'static str {
+    match progress {
+        Progress::Reached => "reached",
+        Progress::Cancelled => "cancelled",
+        Progress::Paused => "paused",
+        Progress::Finished => "finished",
     }
 }
 
@@ -221,7 +228,8 @@ impl Simulation {
     }
 
     /// Advances to a time in seconds. Returns `reached`, or `cancelled` if a
-    /// `Canceller` stopped the run, which can then go on.
+    /// `Canceller` stopped the run, which can then go on. A program in Verilog-A
+    /// can also cause `paused`, after which the run can go on, and `finished`.
     fn advance_to(&self, py: Python<'_>, time: f64) -> PyResult<&'static str> {
         self.advance(py, |run| run.advance_to(time))
     }
@@ -234,6 +242,19 @@ impl Simulation {
     /// Advances to the `stop` time of the options, like `advance_to`.
     fn run(&self, py: Python<'_>) -> PyResult<&'static str> {
         self.advance(py, session::Simulation::run)
+    }
+
+    /// Lets everything happen that the model does at the end, such as
+    /// `@(final_step)` in Verilog-A. The run is over then and advances no
+    /// further. Models without such events need no end.
+    fn finish(&self, py: Python<'_>) -> PyResult<()> {
+        self.work(py, session::Simulation::finish)
+    }
+
+    /// Takes what the model has written since the start or the last call, for
+    /// example with `$display` in Verilog-A, as a list of `ModelMessage`.
+    fn take_messages<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        written(py, &self.with(py, |run| Ok(run.take_messages()))?)
     }
 
     /// The present time in seconds.
@@ -310,6 +331,19 @@ impl Simulation {
         point(py, found, self.functions(py))
     }
 
+    /// The same for an analysis around the point: `operating-point`,
+    /// `transient`, `frequency` or `noise`. This makes a difference only for
+    /// programs in Verilog-A that ask for the kind of analysis.
+    fn operating_point_for<'py>(
+        &self,
+        py: Python<'py>,
+        analysis: &str,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let found =
+            self.work(py, |run| run.operating_point_for(session::analysis_kind(analysis)?))?;
+        point(py, found, self.functions(py))
+    }
+
     /// Finds inputs and parameters that hold the model at rest in a wanted
     /// condition, as an `OperatingPoint`. All numbers are in SI units.
     ///
@@ -345,6 +379,47 @@ impl Simulation {
     ) -> PyResult<Linear> {
         let (inputs, outputs) = (borrowed(&inputs), borrowed(&outputs));
         self.work(py, |run| run.linearise(&inputs, &outputs)).map(Linear)
+    }
+
+    /// The density of the noise at an output around the present values, at
+    /// frequencies in Hz, as a `NoiseSpectrum`. With an `input`, noise is also
+    /// referred to that. `operating_point_for("noise")` gives a point at rest.
+    #[pyo3(signature = (output, frequencies, *, input=None))]
+    fn noise<'py>(
+        &self,
+        py: Python<'py>,
+        output: &str,
+        frequencies: Floats,
+        input: Option<&str>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        spectrum(py, self.work(py, |run| run.noise(output, input, &frequencies.0))?)
+    }
+
+    /// The noise at an output between two frequencies in Hz, as a `NoiseTotal`.
+    /// The lower one can be zero.
+    fn noise_total<'py>(
+        &self,
+        py: Python<'py>,
+        output: &str,
+        lowest: f64,
+        highest: f64,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        noise_total(py, self.work(py, |run| run.noise_total(output, lowest, highest))?)
+    }
+
+    /// The oscillation of an output that the sources of a program in Verilog-A
+    /// cause together, at frequencies in Hz, as a `FrequencyResponse` with
+    /// amplitudes in the SI unit of the output. Only those sources count that act
+    /// in the named analysis, as in `ac_stim("ac", 1)`.
+    #[pyo3(signature = (output, frequencies, *, analysis="ac"))]
+    fn stimulated<'py>(
+        &self,
+        py: Python<'py>,
+        output: &str,
+        frequencies: Floats,
+        analysis: &str,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        response(py, self.work(py, |run| run.stimulated(output, analysis, &frequencies.0))?)
     }
 
     /// Computes a run to the `stop` time for each sample of a design. Returns a
@@ -536,9 +611,9 @@ impl Snapshot {
     }
 }
 
-/// Stops a simulation from any thread at any time.
+/// Stops a simulation or a digital run from any thread at any time.
 #[pyclass(module = "rustscape", frozen)]
-pub struct Canceller(Cancel);
+pub struct Canceller(pub Cancel);
 
 #[pymethods]
 impl Canceller {

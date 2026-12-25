@@ -46,8 +46,8 @@ pub(super) struct External {
 impl Session<'_> {
     /// Declares a function when it is first called, so that a model contains
     /// only those that it needs.
-    fn host(&mut self, file: usize, position: usize) -> Option<HostId> {
-        if let Some(known) = self.hosts.get(&(file, position)) {
+    fn external_host(&mut self, file: usize, position: usize) -> Option<HostId> {
+        if let Some(known) = self.externals.get(&(file, position)) {
             return Some(*known);
         }
         let function = self.index.files[file].functions.get(position)?;
@@ -61,7 +61,7 @@ impl Session<'_> {
     }
 
     fn derivative(&mut self, file: usize, position: usize) -> Option<HostId> {
-        if let Some(known) = self.hosts.get(&(file, position)) {
+        if let Some(known) = self.externals.get(&(file, position)) {
             return Some(*known);
         }
         let count = self.index.files[file].functions.get(position)?.arguments;
@@ -77,7 +77,7 @@ impl Session<'_> {
         let function = self.index.files[file].functions.get(position)?;
         let units = vec!["1"; function.arguments];
         let made = self.library.add_host_function(&function.host, &units, "1", partials).ok()?;
-        self.hosts.insert((file, position), made);
+        self.externals.insert((file, position), made);
         Some(made)
     }
 }
@@ -105,7 +105,7 @@ impl<'p> Elaborator<'_, 'p> {
         }
         let function = &self.file().functions[position];
         let file = self.file_index();
-        let host = self.session.host(file, position);
+        let host = self.session.external_host(file, position);
         let Some(host) = host.filter(|_| given.len() == function.arguments) else {
             let message = format!("`{}` has {} arguments", function.name, function.arguments);
             return Err(self.fail("argument-count", span, message, "called here"));

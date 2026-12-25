@@ -292,6 +292,365 @@ static void errors(const rustscape_compiled *compiled, const char *wrong) {
   must(rustscape_project_release(project));
 }
 
+/* Writes the number that an error carries, and gives its time. */
+static double failure(rustscape_error *error, int with_code) {
+  rustscape_error_info info = {.size = sizeof info};
+  must(rustscape_error_get(error, &info));
+  if (with_code) {
+    fprintf(record, "text code %s\n", info.code);
+  }
+  fprintf(record, "text original %d\n", info.original == NULL ? 0 : *(const int *)info.original);
+  must(rustscape_error_release(error));
+  return info.time;
+}
+
+static void ended(int32_t progress, double time) {
+  static const char *const names[] = {"reached", "cancelled", "paused", "finished"};
+  fprintf(record, "text ended %s\n", names[progress]);
+  write_value("time", time);
+}
+
+static void write_messages(rustscape_model_messages *messages) {
+  static const char *const levels[] = {"output", "info", "warning", "error", "fatal"};
+  size_t count = 0, index, length;
+  must(rustscape_model_messages_count(messages, &count));
+  for (index = 0; index < count; ++index) {
+    rustscape_model_message own = {.size = sizeof own};
+    must(rustscape_model_messages_get(messages, index, &own));
+    write_value("message.time", own.time);
+    length = strlen(own.text);
+    while (length > 0 && own.text[length - 1] == '\n') {
+      --length;
+    }
+    fprintf(record, "text message %s %.*s\n", levels[own.level], (int)length, own.text);
+  }
+  must(rustscape_model_messages_release(messages));
+}
+
+/* Sections `trim`, `state-space` and `descriptor`. */
+static void matrices(const rustscape_simulation *run) {
+  static const char *const inputs[] = {"draw", "room"}, *const outputs[] = {"T", "loss"};
+  static const char *const names[] = {"a", "b", "c", "d"};
+  static const double held = 330.0, lower = 0.0, upper = 2000.0;
+  rustscape_trim_request request;
+  rustscape_unknowns unknowns;
+  rustscape_simulation *point = NULL;
+  rustscape_linear *linear = NULL;
+  rustscape_state_space *space = NULL;
+  rustscape_descriptor *own = NULL;
+  rustscape_matrix matrix = {.size = sizeof matrix};
+  double value = 0.0, real[8], imaginary[8];
+  size_t count = 0, index;
+  must(rustscape_unknowns_init(&unknowns, sizeof unknowns));
+  unknowns.names = inputs;
+  unknowns.lower = &lower;
+  unknowns.upper = &upper;
+  unknowns.count = 1;
+  must(rustscape_trim_request_init(&request, sizeof request));
+  request.fixed_names = outputs;
+  request.fixed_values = &held;
+  request.fixed_count = 1;
+  request.free = &unknowns;
+  must(rustscape_simulation_trim(run, &request, &point, NULL));
+  fprintf(record, "section trim\n");
+  must(rustscape_simulation_value(point, "draw", NULL, &value));
+  write_value("draw", value);
+  must(rustscape_simulation_value(point, "loss", NULL, &value));
+  write_value("loss", value);
+
+  must(rustscape_simulation_linearise(point, inputs, 2, outputs, 2, &linear));
+  must(rustscape_linear_state_space(linear, &space));
+  fprintf(record, "section state-space\n");
+  for (index = 0; index < 4; ++index) {
+    must(rustscape_state_space_matrix(space, (int32_t)index, &matrix));
+    write_column(names[index], matrix.values, matrix.rows * matrix.columns);
+  }
+  must(rustscape_linear_zeros(linear, "loss", "room", real, imaginary, 8, &count));
+  for (index = 0; index < count; ++index) {
+    write_value("zero.real", real[index]);
+    write_value("zero.imaginary", imaginary[index]);
+  }
+  must(rustscape_linear_descriptor(linear, &own));
+  fprintf(record, "section descriptor\n");
+  must(rustscape_descriptor_matrix(own, RUSTSCAPE_STATE_MATRIX_E, &matrix));
+  write_column("e", matrix.values, matrix.rows * matrix.columns);
+  for (index = 0; index < 4; ++index) {
+    must(rustscape_descriptor_matrix(own, (int32_t)index, &matrix));
+    write_column(names[index], matrix.values, matrix.rows * matrix.columns);
+  }
+  must(rustscape_descriptor_release(own));
+  must(rustscape_state_space_release(space));
+  must(rustscape_linear_release(linear));
+  must(rustscape_simulation_release(point));
+}
+
+/* Section `random`. */
+static void random_samples(const rustscape_simulation *run) {
+  static const char *const names[] = {"G", "draw"}, *const output = "T";
+  static const rustscape_distribution shapes[] = {
+      {RUSTSCAPE_DISTRIBUTION_KIND_NORMAL, 5.0, 1.0, 4.0, 6.0},
+      {RUSTSCAPE_DISTRIBUTION_KIND_UNIFORM, 0.0, 0.0, 1000.0, 1500.0}};
+  rustscape_design *design = NULL;
+  rustscape_samples *samples = NULL;
+  rustscape_sweep_options options;
+  double columns[3][6];
+  size_t index;
+  must(rustscape_design_random(7, 6, names, shapes, 2, &design));
+  must(rustscape_sweep_options_init(&options, sizeof options));
+  options.threads = 2;
+  must(rustscape_simulation_sweep(run, design, &output, 1, &options, &samples));
+  for (index = 0; index < 6; ++index) {
+    rustscape_sample sample = {.size = sizeof sample};
+    must(rustscape_samples_get(samples, index, &sample));
+    columns[0][index] = sample.values[0];
+    columns[1][index] = sample.values[1];
+    columns[2][index] = sample.outputs == NULL ? NAN : sample.outputs[0];
+  }
+  fprintf(record, "section random\n");
+  write_column("G", columns[0], 6);
+  write_column("draw", columns[1], 6);
+  write_column("T", columns[2], 6);
+  must(rustscape_samples_release(samples));
+  must(rustscape_design_release(design));
+}
+
+static int32_t resting(void *user, rustscape_simulation *run, double *outputs, size_t count) {
+  rustscape_simulation *rest = NULL;
+  double conductance = 0.0;
+  (void)count;
+  must(rustscape_simulation_value(run, "G", NULL, &conductance));
+  if (conductance == 8.0) {
+    must(rustscape_callback_error("no such wall", user, NULL));
+    return 1;
+  }
+  must(rustscape_simulation_operating_point(run, &rest, NULL));
+  must(rustscape_simulation_value(rest, "T", NULL, &outputs[0]));
+  must(rustscape_simulation_value(rest, "loss", NULL, &outputs[1]));
+  must(rustscape_simulation_release(rest));
+  return 0;
+}
+
+/* Section `study`. */
+static void study(const rustscape_simulation *run) {
+  static const char *const names[] = {"G", "draw"};
+  static const double rows[] = {5.0, 1800.0, 8.0, 1700.0, 10.0, 1600.0};
+  int number = 42;
+  rustscape_design *design = NULL;
+  rustscape_samples *samples = NULL;
+  rustscape_error *error = NULL;
+  double temperatures[3], losses[3];
+  size_t index, done = 0, failed = 0;
+  must(rustscape_design_list(names, 2, rows, 3, &design));
+  must(rustscape_simulation_sweep_with(run, design, resting, &number, 2, NULL, &samples));
+  for (index = 0; index < 3; ++index) {
+    rustscape_sample sample = {.size = sizeof sample};
+    must(rustscape_samples_get(samples, index, &sample));
+    if (sample.outcome == RUSTSCAPE_SAMPLE_OUTCOME_DONE) {
+      temperatures[done] = sample.outputs[0];
+      losses[done++] = sample.outputs[1];
+    } else {
+      failed = index;
+    }
+  }
+  fprintf(record, "section study\n");
+  write_column("T", temperatures, done);
+  write_column("loss", losses, done);
+  must(rustscape_samples_error(samples, failed, &error));
+  failure(error, 0);
+  must(rustscape_samples_release(samples));
+  must(rustscape_design_release(design));
+}
+
+static rustscape_compiled *compile(const rustscape_project *project) {
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  must(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  must(rustscape_model_compile(model, NULL, &compiled));
+  must(rustscape_model_release(model));
+  return compiled;
+}
+
+static int32_t push(void *user, const double *arguments, size_t count, double *result) {
+  (void)count;
+  if (arguments[0] > 3.0) {
+    must(rustscape_callback_error("no wind", user, NULL));
+    return 1;
+  }
+  *result = 3.0 * arguments[1] - arguments[0];
+  return 0;
+}
+
+/* The path of a model. It is overwritten by the next call. */
+static const char *in(const char *directory, const char *file) {
+  static char path[4096];
+  snprintf(path, sizeof path, "%s/%s", directory, file);
+  return path;
+}
+
+/* Section `equation-function`. */
+static void sail(const char *directory) {
+  static const char *const units[] = {"s", "m/s"}, *const names[] = {"v"};
+  int number = 42;
+  rustscape_project *project = NULL;
+  rustscape_compiled *compiled;
+  rustscape_simulation *run = NULL;
+  rustscape_error *error = NULL;
+  rustscape_options options;
+  double value = 0.0;
+  must(rustscape_project_open(in(directory, "sail.scape"), &project));
+  must(rustscape_project_add_function(project, "push", units, 2, "m/s"));
+  compiled = compile(project);
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 4.0;
+  options.rtol = 1e-7;
+  options.atol = 1e-10;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_simulation_set_function(run, "push", push, &number, NULL));
+  must(rustscape_simulation_advance_to(run, 2.0, NULL));
+  must(rustscape_simulation_value(run, "v", NULL, &value));
+  fprintf(record, "section equation-function\n");
+  write_value("v", value);
+  if (rustscape_simulation_run(run, NULL) != RUSTSCAPE_STATUS_OK) {
+    must(rustscape_last_error(&error));
+    write_value("time", failure(error, 1));
+  }
+  write_results(run, names, 1);
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_project_release(project));
+}
+
+/* Sections `noise` and `stimulated`. */
+static void small_signals(const rustscape_simulation *run, const char *output) {
+  static const double frequencies[] = {1.0, 100.0, 10000.0}, tones[] = {0.0, 100.0};
+  rustscape_simulation *point = NULL;
+  rustscape_noise *noise = NULL;
+  const double *values = NULL;
+  double rms = 0.0, powers[8], real[2], imaginary[2];
+  size_t count = 0, index;
+  must(rustscape_simulation_operating_point_for(run, RUSTSCAPE_ANALYSIS_NOISE, &point, NULL));
+  must(rustscape_simulation_noise(point, output, NULL, frequencies, 3, &noise));
+  must(rustscape_noise_density(noise, &values, &count));
+  fprintf(record, "section noise\n");
+  write_column("density", values, count);
+  must(rustscape_noise_source_count(noise, &count));
+  for (index = 0; index < count; ++index) {
+    rustscape_noise_source source = {.size = sizeof source};
+    must(rustscape_noise_get_source(noise, index, &source));
+    write_column(source.label, source.values, source.value_count);
+  }
+  must(rustscape_noise_release(noise));
+  must(rustscape_simulation_noise_total(point, output, 1.0, 1000.0, &rms, &noise));
+  must(rustscape_noise_source_count(noise, &count));
+  for (index = 0; index < count && index < 8; ++index) {
+    rustscape_noise_source source = {.size = sizeof source};
+    must(rustscape_noise_get_source(noise, index, &source));
+    powers[index] = source.values[0];
+  }
+  write_value("rms", rms);
+  write_column("powers", powers, index);
+  must(rustscape_noise_release(noise));
+  must(rustscape_simulation_release(point));
+
+  must(rustscape_simulation_operating_point_for(run, RUSTSCAPE_ANALYSIS_FREQUENCY, &point, NULL));
+  must(rustscape_simulation_stimulated(point, output, "ac", tones, 2, real, imaginary, NULL,
+                                       NULL));
+  fprintf(record, "section stimulated\n");
+  write_column("real", real, 2);
+  write_column("imaginary", imaginary, 2);
+  must(rustscape_simulation_release(point));
+}
+
+/* Section `verilog-a`, and those after it with the same model. */
+static void bench(const char *directory) {
+  static const char *const names[] = {"stage.b.v"};
+  rustscape_project *project = NULL;
+  rustscape_compiled *compiled;
+  rustscape_simulation *run = NULL;
+  rustscape_model_messages *messages = NULL;
+  rustscape_options options;
+  double time = 0.0;
+  int32_t progress = 0;
+  int count;
+  must(rustscape_project_open(in(directory, "bench.scape"), &project));
+  must(rustscape_project_add_verilog(project, in(directory, "filter.va")));
+  compiled = compile(project);
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 0.01;
+  options.record = names;
+  options.record_count = 1;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  fprintf(record, "section verilog-a\n");
+  for (count = 0; count < 2; ++count) {
+    must(rustscape_simulation_run(run, &progress));
+    must(rustscape_simulation_time(run, &time));
+    ended(progress, time);
+  }
+  must(rustscape_simulation_finish(run));
+  must(rustscape_simulation_take_messages(run, &messages));
+  write_messages(messages);
+  write_results(run, names, 1);
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  small_signals(run, names[0]);
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_project_release(project));
+}
+
+/* Section `digital`. */
+static void counter(const char *directory) {
+  static const char *const names[] = {"counter.*"};
+  static const char *const parameter = "LAST", *const last = "6";
+  rustscape_project *project = NULL;
+  rustscape_digital_model *model = NULL;
+  rustscape_digital *run = NULL;
+  rustscape_digital_options options;
+  rustscape_model_messages *messages = NULL;
+  rustscape_trace *trace = NULL;
+  const double *times = NULL, *values = NULL;
+  const char *text = NULL;
+  char bits[9];
+  double time = 0.0;
+  int32_t progress = 0;
+  size_t rows = 0;
+  int count;
+  must(rustscape_project_open(in(directory, "counter.v"), &project));
+  must(rustscape_project_digital(project, NULL, &parameter, &last, 1, &model));
+  must(rustscape_digital_options_init(&options, sizeof options));
+  options.stop = 60e-9;
+  options.record = names;
+  options.record_count = 1;
+  must(rustscape_digital_model_simulate(model, &options, &run));
+  must(rustscape_digital_set(run, "counter.enable", 1.0));
+  fprintf(record, "section digital\n");
+  for (count = 0; count < 2; ++count) {
+    must(rustscape_digital_run(run, &progress));
+    must(rustscape_digital_time(run, &time));
+    ended(progress, time);
+  }
+  must(rustscape_digital_take_messages(run, &messages));
+  write_messages(messages);
+  must(rustscape_digital_trace(run, "counter.count", &trace));
+  must(rustscape_trace_times(trace, &times, &rows));
+  must(rustscape_trace_values(trace, &values, &rows));
+  must(rustscape_trace_bits(trace, rows - 1, &text));
+  write_column("time", times, rows);
+  write_column("count", values, rows);
+  fprintf(record, "text count %s\n", text);
+  must(rustscape_digital_set(run, "counter.enable", 0.0));
+  must(rustscape_digital_set_bits(run, "counter.bus", "01xz"));
+  must(rustscape_digital_advance_by(run, 0.0, NULL));
+  must(rustscape_digital_bits(run, "counter.bus", bits, sizeof bits, NULL));
+  fprintf(record, "text bus %s\n", bits);
+  must(rustscape_digital_bits(run, "counter.level", bits, sizeof bits, NULL));
+  fprintf(record, "text level %s\n", bits);
+  must(rustscape_trace_release(trace));
+  must(rustscape_digital_release(run));
+  must(rustscape_digital_model_release(model));
+  must(rustscape_project_release(project));
+}
+
 static rustscape_compiled *load(const char *file) {
   const char *changed = "C", *value = "8 kJ/K", *adjustable = "G";
   rustscape_project *project = NULL;
@@ -339,9 +698,15 @@ int main(int count, char **arguments) {
   rest_and_linear(run);
   sweep(run);
   slopes_and_fit(run);
-  must(rustscape_simulation_release(run));
   errors(compiled, wrong);
+  matrices(run);
+  random_samples(run);
+  study(run);
+  must(rustscape_simulation_release(run));
   must(rustscape_compiled_release(compiled));
+  sail(arguments[1]);
+  bench(arguments[1]);
+  counter(arguments[1]);
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;
 }

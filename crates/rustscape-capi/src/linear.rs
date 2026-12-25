@@ -1,6 +1,6 @@
 //! Linear models.
 
-use rustscape::session::{Channel, Linear, Outcome, StateSpace};
+use rustscape::session::{Channel, Descriptor, Error, Linear, Outcome, StateSpace};
 
 use crate::foreign::{Buffer, Give, In, Made, Numbers, Out, RecordOut, Text, Texts};
 use crate::list::{channels, matrix, rustscape_channels, rustscape_matrix};
@@ -209,6 +209,18 @@ pub enum rustscape_state_matrix {
     C = 2,
     /// How outputs depend directly on inputs.
     D = 3,
+    /// Factors of the rates of change, which only a descriptor form has.
+    E = 4,
+}
+
+const A: i32 = rustscape_state_matrix::A as i32;
+const B: i32 = rustscape_state_matrix::B as i32;
+const C: i32 = rustscape_state_matrix::C as i32;
+const D: i32 = rustscape_state_matrix::D as i32;
+const E: i32 = rustscape_state_matrix::E as i32;
+
+fn no_matrix(which: i32) -> Error {
+    invalid(format!("{which} is not one of `rustscape_state_matrix`"))
 }
 
 /// Gives a matrix, whose numbers belong to the state space. `which` is one of
@@ -219,10 +231,6 @@ pub extern "C" fn rustscape_state_space_matrix(
     which: i32,
     matrix: RecordOut<rustscape_matrix>,
 ) -> rustscape_status {
-    const A: i32 = rustscape_state_matrix::A as i32;
-    const B: i32 = rustscape_state_matrix::B as i32;
-    const C: i32 = rustscape_state_matrix::C as i32;
-    const D: i32 = rustscape_state_matrix::D as i32;
     call(|| {
         let own = space.get()?;
         let found = match which {
@@ -230,7 +238,8 @@ pub extern "C" fn rustscape_state_space_matrix(
             B => &own.b,
             C => &own.c,
             D => &own.d,
-            _ => return Err(invalid(format!("{which} is not one of `rustscape_state_matrix`"))),
+            E => return Err(invalid("a state space has no matrix E, which would be the identity")),
+            _ => return Err(no_matrix(which)),
         };
         matrix.put(&self::matrix(found), "matrix")
     })
@@ -242,6 +251,76 @@ pub extern "C" fn rustscape_state_space_release(
     space: Give<rustscape_state_space>,
 ) -> rustscape_status {
     call(|| space.release())
+}
+
+/// A linear model with all variables of the equations, in SI units:
+/// `E dx/dt = A x + B u` and `y = C x + D u`. It exists also where there is no
+/// state space.
+pub struct rustscape_descriptor {
+    _private: [u8; 0],
+}
+
+impl Opaque for rustscape_descriptor {
+    type Value = Descriptor;
+    const NAME: &'static str = "descriptor form";
+}
+
+/// Gives the matrices with all variables of the equations. Fails if a signal is
+/// delayed, and above 4000 variables.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_linear_descriptor(
+    linear: In<rustscape_linear>,
+    descriptor: Made<rustscape_descriptor>,
+) -> rustscape_status {
+    call(|| {
+        descriptor.clear("descriptor")?;
+        descriptor.put(linear.get()?.descriptor()?);
+        Ok(())
+    })
+}
+
+/// Gives the names of the variables x.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_descriptor_variables(
+    descriptor: In<rustscape_descriptor>,
+    list: Made<rustscape_channels>,
+) -> rustscape_status {
+    call(|| {
+        list.clear("list")?;
+        list.put(channels(&descriptor.get()?.variables));
+        Ok(())
+    })
+}
+
+/// Gives a matrix, whose numbers belong to the descriptor form. `which` is one of
+/// `rustscape_state_matrix`. Inputs and outputs are in the order of the linear
+/// model.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_descriptor_matrix(
+    descriptor: In<rustscape_descriptor>,
+    which: i32,
+    matrix: RecordOut<rustscape_matrix>,
+) -> rustscape_status {
+    call(|| {
+        let own = descriptor.get()?;
+        let found = match which {
+            A => &own.a,
+            B => &own.b,
+            C => &own.c,
+            D => &own.d,
+            E => &own.e,
+            _ => return Err(no_matrix(which)),
+        };
+        matrix.put(&self::matrix(found), "matrix")
+    })
+}
+
+/// Releases a descriptor form.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_descriptor_release(
+    descriptor: Give<rustscape_descriptor>,
+) -> rustscape_status {
+    call(|| descriptor.release())
 }
 
 /// Computes frequencies from `from` to `to` in Hz that grow by a constant

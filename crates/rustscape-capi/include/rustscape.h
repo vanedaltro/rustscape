@@ -94,6 +94,11 @@ typedef struct rustscape_snapshot rustscape_snapshot;
 /** Stops a run or a study from any thread, also from a function that it calls. */
 typedef struct rustscape_canceller rustscape_canceller;
 
+/** What a model has written. */
+typedef struct rustscape_model_messages rustscape_model_messages;
+
+typedef struct rustscape_model_message rustscape_model_message;
+
 /** The recorded values of a run. */
 typedef struct rustscape_results rustscape_results;
 
@@ -129,6 +134,18 @@ typedef struct rustscape_linear rustscape_linear;
  */
 typedef struct rustscape_state_space rustscape_state_space;
 
+/**
+ * A linear model with all variables of the equations, in SI units:
+ * `E dx/dt = A x + B u` and `y = C x + D u`. It exists also where there is no
+ * state space.
+ */
+typedef struct rustscape_descriptor rustscape_descriptor;
+
+/** Noise at an output, with what each source adds. */
+typedef struct rustscape_noise rustscape_noise;
+
+typedef struct rustscape_noise_source rustscape_noise_source;
+
 /** The samples of a study. */
 typedef struct rustscape_design rustscape_design;
 
@@ -156,6 +173,25 @@ typedef struct rustscape_estimate rustscape_estimate;
 typedef struct rustscape_fit_outcome rustscape_fit_outcome;
 
 typedef struct rustscape_residual rustscape_residual;
+
+/** A design in digital Verilog with everything it contains. It never changes. */
+typedef struct rustscape_digital_model rustscape_digital_model;
+
+typedef struct rustscape_digital_options rustscape_digital_options;
+
+/** A run of a design in digital Verilog. */
+typedef struct rustscape_digital rustscape_digital;
+
+/** The state of a digital run at one moment, with what was recorded until then. */
+typedef struct rustscape_digital_snapshot rustscape_digital_snapshot;
+
+/** The nets, variables and named events of a design. */
+typedef struct rustscape_digital_signals rustscape_digital_signals;
+
+typedef struct rustscape_digital_signal rustscape_digital_signal;
+
+/** What was recorded of a net or variable: every change, with the first value. */
+typedef struct rustscape_trace rustscape_trace;
 
 /* --------------------------------------------------------------------------
  * Errors.
@@ -271,7 +307,7 @@ rustscape_status rustscape_error_release(rustscape_error *error);
 #define RUSTSCAPE_ABI_MAJOR 1
 
 /** Grows when functions, fields at the end of structs, or constants are added. */
-#define RUSTSCAPE_ABI_MINOR 0
+#define RUSTSCAPE_ABI_MINOR 1
 
 /** Gives the version of the binary interface of the library that is loaded. */
 rustscape_status rustscape_abi_version(uint32_t *major, uint32_t *minor);
@@ -463,8 +499,9 @@ rustscape_status rustscape_signatures_release(rustscape_signatures *signatures);
  *
  * A function must return normally: a C++ exception or `longjmp` must not leave
  * it. It must not use the simulation that calls it, which is refused, and must
- * depend on nothing but its arguments. `rustscape_simulation_sweep` calls it
- * from several threads at the same time.
+ * depend on nothing but its arguments. `rustscape_simulation_sweep` and
+ * `rustscape_simulation_sweep_with` call it from several threads at the same
+ * time.
  * -------------------------------------------------------------------------- */
 
 /** Gives the value of an input, or its rate of change, at a time in seconds. */
@@ -478,6 +515,13 @@ typedef int32_t (*rustscape_equation_function)(void *user, const double *argumen
  * The study stops if it returns something else than 0.
  */
 typedef int32_t (*rustscape_progress_function)(void *user, size_t finished, size_t count);
+
+/**
+ * Computes `count` numbers from the simulation of a sample, which has not
+ * started yet. The simulation belongs to the library and exists only during the
+ * call; do not release it.
+ */
+typedef int32_t (*rustscape_sample_function)(void *user, rustscape_simulation *simulation, double *outputs, size_t count);
 
 /** Frees something of the program. */
 typedef void (*rustscape_release_function)(void *object);
@@ -675,6 +719,39 @@ rustscape_status rustscape_project_add_path(
 rustscape_status rustscape_project_add_library(
     rustscape_project *project,
     const char *path);
+
+/**
+ * Adds a file in Verilog-A, which ends in `.va`, whose modules the components
+ * use. To a project in digital Verilog, it adds another file of this language,
+ * which ends in `.v`.
+ */
+rustscape_status rustscape_project_add_verilog(
+    rustscape_project *project,
+    const char *path);
+
+/**
+ * Says which domain nets of a discipline have in files in Verilog-A, such as
+ * `foundation.electrical.electrical`. The usual disciplines have one.
+ */
+rustscape_status rustscape_project_add_discipline(
+    rustscape_project *project,
+    const char *name,
+    const char *domain);
+
+/**
+ * Declares a function that equations of components in Scape call by its name,
+ * and that `rustscape_simulation_set_function` supplies to each simulation.
+ *
+ * `arguments` has the unit of each argument and `result` that of the result,
+ * such as `m/s`, or `1` for a number. The function gets and returns numbers in
+ * SI units. A model needs only the functions that it calls.
+ */
+rustscape_status rustscape_project_add_function(
+    rustscape_project *project,
+    const char *name,
+    const char *const *arguments,
+    size_t count,
+    const char *result);
 
 /** Adds a text as if it stood in a file with this path below the root. */
 rustscape_status rustscape_project_add_text(
@@ -908,6 +985,13 @@ rustscape_status rustscape_simulation_run(
     rustscape_simulation *simulation,
     int32_t *progress);
 
+/**
+ * Lets everything happen that the model does at the end, such as
+ * `@(final_step)` in Verilog-A. The run is over then and advances no further.
+ * Models without such events need no end. Fails if the run has not started.
+ */
+rustscape_status rustscape_simulation_finish(rustscape_simulation *simulation);
+
 /** Gives the present time in seconds. */
 rustscape_status rustscape_simulation_time(
     const rustscape_simulation *simulation,
@@ -991,6 +1075,70 @@ rustscape_status rustscape_simulation_warnings(
 
 /** Releases a simulation. Its results and snapshots stay. */
 rustscape_status rustscape_simulation_release(rustscape_simulation *simulation);
+
+/* --------------------------------------------------------------------------
+ * What a model writes.
+ *
+ * Programs in Verilog-A and digital Verilog show texts, for example with
+ * `$display` and `$warning`.
+ * -------------------------------------------------------------------------- */
+
+/** How serious something is that a model wrote. */
+typedef int32_t rustscape_level;
+enum {
+  /** Ordinary output, as with `$display`. */
+  RUSTSCAPE_LEVEL_OUTPUT = 0,
+  /** Information about the run. */
+  RUSTSCAPE_LEVEL_INFO = 1,
+  /** A warning. */
+  RUSTSCAPE_LEVEL_WARNING = 2,
+  /** An error, after which the run went on. */
+  RUSTSCAPE_LEVEL_ERROR = 3,
+  /** An error that ended the run. */
+  RUSTSCAPE_LEVEL_FATAL = 4
+};
+
+/**
+ * Something that a model wrote. Set `size` before asking for it. The texts
+ * belong to the list.
+ */
+struct rustscape_model_message {
+  /** The size of this struct. */
+  size_t size;
+  /** The time in seconds. */
+  double time;
+  /** One of `rustscape_level`. */
+  int32_t level;
+  /** The line of the task in the file, from one, or 0 if it is not known. */
+  uint32_t line;
+  /** The file, or null if it is not known. */
+  const char *file;
+  /**
+   * What it says. Ordinary output has its own line breaks, others have none at
+   * the end.
+   */
+  const char *text;
+};
+
+/** Takes what the model has written since the start or the last call. */
+rustscape_status rustscape_simulation_take_messages(
+    rustscape_simulation *simulation,
+    rustscape_model_messages **messages);
+
+/** Gives the number of messages. */
+rustscape_status rustscape_model_messages_count(
+    const rustscape_model_messages *messages,
+    size_t *count);
+
+/** Gives a message. The first has the index 0. */
+rustscape_status rustscape_model_messages_get(
+    const rustscape_model_messages *messages,
+    size_t index,
+    rustscape_model_message *message);
+
+/** Releases a list of messages. */
+rustscape_status rustscape_model_messages_release(
+    rustscape_model_messages *messages);
 
 /* --------------------------------------------------------------------------
  * Results.
@@ -1267,6 +1415,19 @@ rustscape_status rustscape_summary_release(rustscape_summary *summary);
  * as it is, but cannot be used by others meanwhile.
  * -------------------------------------------------------------------------- */
 
+/** What a point is needed for. Programs in Verilog-A can ask for this. */
+typedef int32_t rustscape_analysis;
+enum {
+  /** Only an operating point. */
+  RUSTSCAPE_ANALYSIS_OPERATING_POINT = 0,
+  /** A simulation in time. */
+  RUSTSCAPE_ANALYSIS_TRANSIENT = 1,
+  /** Small signals around an operating point. */
+  RUSTSCAPE_ANALYSIS_FREQUENCY = 2,
+  /** Noise around an operating point. */
+  RUSTSCAPE_ANALYSIS_NOISE = 3
+};
+
 /**
  * What to hold and what to find. There must be as many unknown quantities as
  * fixed ones; fixing a moving state does not count.
@@ -1336,6 +1497,18 @@ rustscape_status rustscape_simulation_operating_point(
     rustscape_simulation **rest,
     rustscape_point **report);
 
+/**
+ * Finds an operating point like `rustscape_simulation_operating_point`, but for
+ * an analysis of small signals or noise around it. `analysis` is one of
+ * `rustscape_analysis`. This makes a difference only for programs in Verilog-A
+ * that ask for the kind of analysis.
+ */
+rustscape_status rustscape_simulation_operating_point_for(
+    const rustscape_simulation *simulation,
+    int32_t analysis,
+    rustscape_simulation **rest,
+    rustscape_point **report);
+
 /** Sets the defaults. Pass the size of the struct. */
 rustscape_status rustscape_trim_request_init(
     rustscape_trim_request *request,
@@ -1399,7 +1572,9 @@ enum {
   /** How outputs depend on states. */
   RUSTSCAPE_STATE_MATRIX_C = 2,
   /** How outputs depend directly on inputs. */
-  RUSTSCAPE_STATE_MATRIX_D = 3
+  RUSTSCAPE_STATE_MATRIX_D = 3,
+  /** Factors of the rates of change, which only a descriptor form has. */
+  RUSTSCAPE_STATE_MATRIX_E = 4
 };
 
 /**
@@ -1500,6 +1675,32 @@ rustscape_status rustscape_state_space_matrix(
 rustscape_status rustscape_state_space_release(rustscape_state_space *space);
 
 /**
+ * Gives the matrices with all variables of the equations. Fails if a signal is
+ * delayed, and above 4000 variables.
+ */
+rustscape_status rustscape_linear_descriptor(
+    const rustscape_linear *linear,
+    rustscape_descriptor **descriptor);
+
+/** Gives the names of the variables x. */
+rustscape_status rustscape_descriptor_variables(
+    const rustscape_descriptor *descriptor,
+    rustscape_channels **list);
+
+/**
+ * Gives a matrix, whose numbers belong to the descriptor form. `which` is one of
+ * `rustscape_state_matrix`. Inputs and outputs are in the order of the linear
+ * model.
+ */
+rustscape_status rustscape_descriptor_matrix(
+    const rustscape_descriptor *descriptor,
+    int32_t which,
+    rustscape_matrix *matrix);
+
+/** Releases a descriptor form. */
+rustscape_status rustscape_descriptor_release(rustscape_descriptor *descriptor);
+
+/**
  * Computes frequencies from `from` to `to` in Hz that grow by a constant
  * factor, with about `per_decade` of them for each factor of ten.
  *
@@ -1514,6 +1715,122 @@ rustscape_status rustscape_logarithmic(
     double *frequencies,
     size_t capacity,
     size_t *count);
+
+/* --------------------------------------------------------------------------
+ * Noise, and responses to the sources of a model.
+ *
+ * Every source of noise acts through the linear model of small changes around
+ * the present values of a simulation. `rustscape_simulation_operating_point_for`
+ * gives a simulation at rest. Densities are for positive frequencies only, in
+ * the square of the SI unit for each hertz.
+ * -------------------------------------------------------------------------- */
+
+/**
+ * A source of noise. Set `size` before asking for it. Texts and numbers belong
+ * to `noise`.
+ */
+struct rustscape_noise_source {
+  /** The size of this struct. */
+  size_t size;
+  /** The component. Empty for the model itself. */
+  const char *component;
+  /**
+   * Its label, or the name of the source if it has none. Sources of one
+   * component with the same label count as one.
+   */
+  const char *label;
+  /** What it adds to each number of the density. */
+  const double *values;
+  /** How many there are. */
+  size_t value_count;
+};
+
+/**
+ * Computes the density of the noise at an output.
+ *
+ * `frequencies` are `count` numbers in Hz. `input` can be null; otherwise it is
+ * an input or adjustable parameter, and noise is also referred to that.
+ */
+rustscape_status rustscape_simulation_noise(
+    const rustscape_simulation *simulation,
+    const char *output,
+    const char *input,
+    const double *frequencies,
+    size_t count,
+    rustscape_noise **noise);
+
+/**
+ * Adds up the noise at an output between two frequencies in Hz. The lower one
+ * can be zero.
+ *
+ * `rms` gets the root of the mean square in the SI unit of the output. `noise`
+ * can be null; otherwise it gets the mean square itself in the place of the
+ * density, as a list with one number, and what each source adds to it.
+ */
+rustscape_status rustscape_simulation_noise_total(
+    const rustscape_simulation *simulation,
+    const char *output,
+    double lowest,
+    double highest,
+    double *rms,
+    rustscape_noise **noise);
+
+/** Gives the output, and after it the input if there is one. */
+rustscape_status rustscape_noise_channels(
+    const rustscape_noise *noise,
+    rustscape_channels **list);
+
+/**
+ * Gives the density of all noise at each frequency. The numbers belong to
+ * `noise`.
+ */
+rustscape_status rustscape_noise_density(
+    const rustscape_noise *noise,
+    const double **values,
+    size_t *count);
+
+/**
+ * Gives the density at the input that would cause that of the output. It is
+ * infinite where the input has no effect. Fails if no input was named.
+ */
+rustscape_status rustscape_noise_input_density(
+    const rustscape_noise *noise,
+    const double **values,
+    size_t *count);
+
+/** Gives the number of sources. */
+rustscape_status rustscape_noise_source_count(
+    const rustscape_noise *noise,
+    size_t *count);
+
+/** Gives a source. The first has the index 0. */
+rustscape_status rustscape_noise_get_source(
+    const rustscape_noise *noise,
+    size_t index,
+    rustscape_noise_source *source);
+
+/** Releases noise. */
+rustscape_status rustscape_noise_release(rustscape_noise *noise);
+
+/**
+ * Computes the oscillation of an output that the sources of a program in
+ * Verilog-A cause together.
+ *
+ * Only those count that act in the named analysis, as in `ac_stim("ac", 1)`;
+ * null stands for `ac`. The lists are those of
+ * `rustscape_linear_frequency_response`, with amplitudes in the SI unit of the
+ * output instead of ratios.
+ */
+rustscape_status rustscape_simulation_stimulated(
+    const rustscape_simulation *simulation,
+    const char *output,
+    const char *analysis,
+    const double *frequencies,
+    size_t count,
+    double *real,
+    double *imaginary,
+    double *gain_db,
+    double *phase);
 
 /* --------------------------------------------------------------------------
  * Designs: which values a study tries.
@@ -1681,6 +1998,26 @@ rustscape_status rustscape_simulation_sweep(
     const rustscape_simulation *simulation,
     const rustscape_design *design,
     const char *const *outputs,
+    size_t output_count,
+    const rustscape_sweep_options *options,
+    rustscape_samples **samples);
+
+/**
+ * Calls a function of the program for each sample of a design, with a
+ * simulation that has the values of the sample and has not started yet. This is
+ * the way to study operating points or linear models.
+ *
+ * The function computes `output_count` numbers, which become the outputs of the
+ * sample. It is called from several threads at the same time unless the options
+ * say otherwise. If it fails, only its sample does, with the object that it
+ * attached to the error. The option `keep` has no effect. All samples together
+ * can have a hundred million outputs.
+ */
+rustscape_status rustscape_simulation_sweep_with(
+    const rustscape_simulation *simulation,
+    const rustscape_design *design,
+    rustscape_sample_function compute,
+    void *user,
     size_t output_count,
     const rustscape_sweep_options *options,
     rustscape_samples **samples);
@@ -1937,6 +2274,310 @@ rustscape_status rustscape_fit_warnings(
 
 /** Releases a fit. */
 rustscape_status rustscape_fit_release(rustscape_fit *fit);
+
+/* --------------------------------------------------------------------------
+ * Designs in digital Verilog.
+ *
+ * A project whose file ends in `.v` is a design in digital Verilog. It has no
+ * equations; an event engine runs it. Times are in seconds and rounded to the
+ * precision of the design. Names are paths from the uppermost module on, such
+ * as `top.counter.q`, and `top.memory[3]` for an element of an array.
+ *
+ * Only one thread can use a run at a time, as with simulations.
+ * -------------------------------------------------------------------------- */
+
+/** How a design runs and what to record. Times are in seconds. */
+struct rustscape_digital_options {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * Where a complete run ends, or 0 to go on until `$finish` or until nothing
+   * happens any more, the default. Many designs do neither.
+   */
+  double stop;
+  /**
+   * Patterns of nets and variables to record, such as `top.**`. If this and
+   * `without` are empty, the design decides with `$dumpvars`.
+   */
+  const char *const *record;
+  /** How many there are. */
+  size_t record_count;
+  /**
+   * Patterns of those not to record. On its own, it leaves out some of
+   * everything.
+   */
+  const char *const *without;
+  /** How many there are. */
+  size_t without_count;
+};
+
+/**
+ * A net, a variable or a named event. Set `size` before asking for it. The texts
+ * belong to the list.
+ */
+struct rustscape_digital_signal {
+  /** The size of this struct. */
+  size_t size;
+  /** The path. */
+  const char *name;
+  /** The word that declares it, such as `wire`, `reg` or `real`. */
+  const char *kind;
+  /**
+   * The number of bits, those of one element for an array, or 0 for real
+   * numbers and events.
+   */
+  uint32_t width;
+  /** 1 if the number has a sign, otherwise 0. */
+  int32_t is_signed;
+  /** 1 if it is a vector with a range, otherwise 0. */
+  int32_t is_vector;
+  /** 1 if it is an array, otherwise 0. */
+  int32_t is_array;
+  /** The first index of a vector. */
+  int64_t first;
+  /** The last index of a vector. */
+  int64_t last;
+  /** The first index of an array. */
+  int64_t first_element;
+  /** The last index of an array. */
+  int64_t last_element;
+};
+
+/** Gives 1 if a project is a design in digital Verilog, otherwise 0. */
+rustscape_status rustscape_project_is_digital(
+    const rustscape_project *project,
+    int32_t *digital);
+
+/**
+ * Builds a design in digital Verilog.
+ *
+ * If `module` is null, all modules that no other one uses are its uppermost
+ * ones. The parameters called `names`, such as `WIDTH` or `stage.WIDTH`, get the
+ * `values`, which are written as in the language, such as `8` or `4'b0101`; both
+ * lists have `count` entries.
+ */
+rustscape_status rustscape_project_digital(
+    const rustscape_project *project,
+    const char *module,
+    const char *const *names,
+    const char *const *values,
+    size_t count,
+    rustscape_digital_model **model);
+
+/** Gives what is probably wrong but does not prevent using the design. */
+rustscape_status rustscape_digital_model_warnings(
+    const rustscape_digital_model *model,
+    rustscape_messages **messages);
+
+/** Releases a design. Runs of it stay. */
+rustscape_status rustscape_digital_model_release(
+    rustscape_digital_model *model);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_digital_options_init(
+    rustscape_digital_options *options,
+    size_t size);
+
+/** Prepares a run at the time zero. `options` can be null. */
+rustscape_status rustscape_digital_model_simulate(
+    const rustscape_digital_model *model,
+    const rustscape_digital_options *options,
+    rustscape_digital **run);
+
+/**
+ * Does everything up to a time in seconds, and at this time.
+ *
+ * `progress` gets one of `rustscape_progress`, and can be null. If the design
+ * fails, only restoring a snapshot helps; what was recorded can still be read.
+ */
+rustscape_status rustscape_digital_advance_to(
+    rustscape_digital *run,
+    double time,
+    int32_t *progress);
+
+/**
+ * Advances by a time in seconds, like `rustscape_digital_advance_to`. A time of
+ * 0 does what follows from values that were set.
+ */
+rustscape_status rustscape_digital_advance_by(
+    rustscape_digital *run,
+    double time,
+    int32_t *progress);
+
+/**
+ * Advances to the `stop` time of the options, or without one until `$finish` or
+ * until nothing happens any more.
+ */
+rustscape_status rustscape_digital_run(
+    rustscape_digital *run,
+    int32_t *progress);
+
+/** Gives the present time in seconds. */
+rustscape_status rustscape_digital_time(
+    const rustscape_digital *run,
+    double *time);
+
+/**
+ * Gives the time in seconds at which something happens next, or infinity if only
+ * a change from outside can cause anything.
+ */
+rustscape_status rustscape_digital_next_time(
+    const rustscape_digital *run,
+    double *time);
+
+/** Gives the shortest step of the design in seconds. */
+rustscape_status rustscape_digital_precision(
+    const rustscape_digital *run,
+    double *precision);
+
+/**
+ * Gives the present value of a net, a variable or an element of an array. It is
+ * exact up to 53 bits. Fails with the code `unknown-value` if some bits are `x`
+ * or `z`.
+ */
+rustscape_status rustscape_digital_value(
+    const rustscape_digital *run,
+    const char *name,
+    double *value);
+
+/**
+ * Copies the present bits as a text, the highest bit first, with the letters
+ * `0`, `1`, `x` and `z`.
+ *
+ * `bits` has room for `capacity` bytes, one more than there are bits. `length`
+ * gets the number of bits, and can be null. If `bits` is null, only `length` is
+ * written.
+ */
+rustscape_status rustscape_digital_bits(
+    const rustscape_digital *run,
+    const char *name,
+    char *bits,
+    size_t capacity,
+    size_t *length);
+
+/**
+ * Gives a net or variable a value from outside. What follows from it happens
+ * with the next advance.
+ *
+ * A net gets one more driver, which stays until the next call or
+ * `rustscape_digital_undrive`. A variable keeps the value until the design
+ * assigns another one.
+ */
+rustscape_status rustscape_digital_set(
+    rustscape_digital *run,
+    const char *name,
+    double value);
+
+/**
+ * Like `rustscape_digital_set` with one letter for each bit, the highest one
+ * first: `0`, `1`, `x` or `z`. A `z` does not drive a net.
+ */
+rustscape_status rustscape_digital_set_bits(
+    rustscape_digital *run,
+    const char *name,
+    const char *bits);
+
+/** Ends what `rustscape_digital_set` drives a net with. */
+rustscape_status rustscape_digital_undrive(
+    rustscape_digital *run,
+    const char *name);
+
+/**
+ * Takes what the design has written since the start or the last call, as with
+ * `$display`.
+ */
+rustscape_status rustscape_digital_take_messages(
+    rustscape_digital *run,
+    rustscape_model_messages **messages);
+
+/** Makes a canceller for a run. Make it before the run begins. */
+rustscape_status rustscape_digital_canceller(
+    const rustscape_digital *run,
+    rustscape_canceller **canceller);
+
+/** Saves the present state. */
+rustscape_status rustscape_digital_take_snapshot(
+    rustscape_digital *run,
+    rustscape_digital_snapshot **snapshot);
+
+/**
+ * Returns to a saved state, any number of times. The snapshot can be one of
+ * another run of the same design.
+ */
+rustscape_status rustscape_digital_restore(
+    rustscape_digital *run,
+    const rustscape_digital_snapshot *snapshot);
+
+/** Releases a snapshot. */
+rustscape_status rustscape_digital_snapshot_release(
+    rustscape_digital_snapshot *snapshot);
+
+/**
+ * Writes what was recorded so far to a file for viewers of waveforms, whose name
+ * ends in `.vcd` or `.fst`.
+ */
+rustscape_status rustscape_digital_save(
+    const rustscape_digital *run,
+    const char *path);
+
+/** Releases a run. Its snapshots stay. */
+rustscape_status rustscape_digital_release(rustscape_digital *run);
+
+/** Gives every net, variable and named event, sorted by module. */
+rustscape_status rustscape_digital_get_signals(
+    const rustscape_digital *run,
+    rustscape_digital_signals **signals);
+
+/** Gives the number of signals. */
+rustscape_status rustscape_digital_signals_count(
+    const rustscape_digital_signals *signals,
+    size_t *count);
+
+/** Gives a signal. The first has the index 0. */
+rustscape_status rustscape_digital_signals_get(
+    const rustscape_digital_signals *signals,
+    size_t index,
+    rustscape_digital_signal *signal);
+
+/** Releases a list of signals. */
+rustscape_status rustscape_digital_signals_release(
+    rustscape_digital_signals *signals);
+
+/**
+ * Gives what was recorded of a net, a variable or an event so far. It does not
+ * change any more if the run goes on.
+ */
+rustscape_status rustscape_digital_trace(
+    const rustscape_digital *run,
+    const char *name,
+    rustscape_trace **trace);
+
+/**
+ * Gives the times of the changes in seconds. A named event has one for each time
+ * it happened.
+ */
+rustscape_status rustscape_trace_times(
+    const rustscape_trace *trace,
+    const double **values,
+    size_t *count);
+
+/**
+ * Gives the value from each time on. It is not a number if some bits are
+ * unknown.
+ */
+rustscape_status rustscape_trace_values(
+    const rustscape_trace *trace,
+    const double **values,
+    size_t *count);
+
+/** Gives the bits from a time on, the highest one first. Real numbers have none. */
+rustscape_status rustscape_trace_bits(
+    const rustscape_trace *trace,
+    size_t index,
+    const char **bits);
+
+/** Releases a trace. */
+rustscape_status rustscape_trace_release(rustscape_trace *trace);
 
 /* --------------------------------------------------------------------------
  * The objects that a program holds.

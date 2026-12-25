@@ -107,12 +107,16 @@ impl Faults {
     /// Like `ask`, for a function that must give a finite number.
     fn ask_number(&self, name: &str, time: f64, function: &TimeFunction) -> f64 {
         let value = self.ask(name, time, || function(time));
+        self.expect_finite(name, time, value);
+        value
+    }
+
+    fn expect_finite(&self, name: &str, time: f64, value: f64) {
         if !value.is_finite() && !self.failed.load(Ordering::Relaxed) {
             let text =
                 format!("the function `{name}` gave {value} at {time} s, not a finite number");
             self.record(Diagnostic::error("invalid-value", text));
         }
-        value
     }
 
     pub fn clear(&self) {
@@ -146,7 +150,12 @@ impl Caller {
         let evaluate = move |id: HostId, arguments: &[f64]| {
             let time = f64::from_bits(own.load(Ordering::Relaxed));
             let name = names.get(id.index()).map_or("?", String::as_str);
-            faults.ask(name, time, || functions(id, arguments, time))
+            let value = faults.ask(name, time, || functions(id, arguments, time));
+            // Without good arguments, the equations have failed and not the function.
+            if arguments.iter().all(|own| own.is_finite()) {
+                faults.expect_finite(name, time, value);
+            }
+            value
         };
         Self { evaluate: Box::new(evaluate), time }
     }

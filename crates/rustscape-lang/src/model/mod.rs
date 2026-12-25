@@ -63,6 +63,7 @@ mod external;
 mod foreign;
 mod foundation;
 mod functions;
+mod hosts;
 mod index;
 mod inside;
 mod inspect;

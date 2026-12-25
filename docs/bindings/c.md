@@ -271,15 +271,119 @@ pump 1234
 0.65 m
 ```
 
+Equations can call a function too. Declare its name and its units before building the model, and supply it to each simulation:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <rustscape.h>
+
+static const char BOAT[] =
+    "component boat\n"
+    "  variables\n"
+    "    v = {value = {0, 'm/s'}, priority = priority.high};\n"
+    "  end\n"
+    "  equations\n"
+    "    {2, 's'}*der(v) == wind(time) - v;\n"
+    "  end\n"
+    "end\n";
+
+static void must(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
+    exit(1);
+  }
+}
+
+static int32_t wind(void *user, const double *arguments, size_t count, double *result) {
+  (void)user;
+  (void)count;
+  *result = 1.0 + arguments[0];
+  return 0;
+}
+
+int main(void) {
+  const char *seconds = "s";
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  double v = 0.0;
+  must(rustscape_project_from_text("boat.scape", BOAT, &project));
+  must(rustscape_project_add_function(project, "wind", &seconds, 1, "m/s"));
+  must(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  must(rustscape_model_compile(model, NULL, &compiled));
+  must(rustscape_compiled_simulate(compiled, NULL, &run));
+  must(rustscape_simulation_set_function(run, "wind", wind, NULL, NULL));
+  must(rustscape_simulation_run(run, NULL));
+  must(rustscape_simulation_value(run, "v", "m/s", &v));
+  printf("%.3f m/s\n", v);
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+  return 0;
+}
+```
+
+```text
+9.007 m/s
+```
+
 The library calls `release` of a function once when nothing needs the function any more, also if setting it failed. Until then the memory behind `user` must stay. A snapshot, a sweep or another simulation can keep the function longer than the run.
 
 A function must not leave with `longjmp` or an exception. The C++ interface takes care of exceptions.
 
 ## Analyses
 
-`rustscape_simulation_operating_point`, `_trim`, `_linearise`, `_sweep`, `_sensitivities` and `rustscape_fit_run` do what [bindings.md](../bindings.md#analyses) says. A sweep calls functions of the program from several threads at the same time unless `threads` is 1.
+`rustscape_simulation_operating_point`, `_trim`, `_linearise`, `_sweep`, `_sweep_with`, `_noise`, `_noise_total`, `_stimulated`, `_sensitivities` and `rustscape_fit_run` do what [bindings.md](../bindings.md#analyses) says. A sweep calls functions of the program from several threads at the same time unless `threads` is 1.
 
 `rustscape_canceller_cancel` stops a run or a sweep from any thread. A run that was cancelled returns `RUSTSCAPE_STATUS_OK` with the progress `RUSTSCAPE_PROGRESS_CANCELLED`. Fits, sensitivities and operating points cannot be cancelled.
+
+The function of `rustscape_simulation_sweep_with` gets a simulation that exists only during the call, and writes its results into a list. If it fails, only its sample does.
+
+## Verilog
+
+`rustscape_project_open` also opens programs in Verilog-A and digital Verilog, and `rustscape_project_add_verilog` adds modules in Verilog-A to components. `rustscape_simulation_take_messages` gives what a program wrote. A [digital design](../bindings.md#digital-verilog) has functions of its own, from `rustscape_project_digital` to `rustscape_digital_save`. This program runs a [counter](../../bindings/scenario/counter.v) whose clock rises at 2.5 ns and every 5 ns after it:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <rustscape.h>
+
+static void must(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
+    exit(1);
+  }
+}
+
+int main(void) {
+  rustscape_project *project = NULL;
+  rustscape_digital_model *model = NULL;
+  rustscape_digital *run = NULL;
+  double count = 0.0;
+  char bits[5];
+  must(rustscape_project_open("../bindings/scenario/counter.v", &project));
+  must(rustscape_project_digital(project, NULL, NULL, NULL, 0, &model));
+  must(rustscape_digital_model_simulate(model, NULL, &run));
+  must(rustscape_digital_set(run, "counter.enable", 1.0));
+  must(rustscape_digital_advance_to(run, 20e-9, NULL));
+  must(rustscape_digital_value(run, "counter.count", &count));
+  must(rustscape_digital_bits(run, "counter.count", bits, sizeof bits, NULL));
+  printf("%.0f or %s\n", count, bits);
+  must(rustscape_digital_release(run));
+  must(rustscape_digital_model_release(model));
+  must(rustscape_project_release(project));
+  return 0;
+}
+```
+
+```text
+4 or 0100
+```
 
 ## What the library notices, and what it cannot
 

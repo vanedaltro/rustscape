@@ -248,3 +248,87 @@ fn one_thread_calls_functions_only_from_its_caller() {
         assert_eq!(elsewhere.load(Ordering::Relaxed) > 0, is_elsewhere, "{threads}");
     }
 }
+
+/// `v` follows the program: `tau*der(v) = wind(t, v) - v`, in other units.
+const SAIL: &str = "component sail
+  inputs
+    gust = {2, 'm/s'};
+  end
+  parameters
+    tau = {500, 'ms'};
+  end
+  variables
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  equations
+    tau*der(v) == wind(time, gust) - v;
+  end
+end
+";
+
+#[test]
+fn equations_in_files_can_call_the_program() {
+    let mut project = Project::from_text("sail.scape", SAIL);
+    let error = project.model(None, &[]).unwrap_err();
+    assert_eq!((error.code(), error.line()), ("unknown-name", Some(12)));
+    project.add_function("wind", &["s", "km/hr"], "km/hr").unwrap();
+    project.add_function("rain", &[], "mm").unwrap();
+    assert_eq!(project.check(), []);
+    let compiled = project.model(None, &[]).unwrap().compile(&CompileOptions::default()).unwrap();
+    // Only what is called is needed.
+    assert_eq!(compiled.functions().len(), 1);
+    let mut run = compiled.simulate(&precise(1.0)).unwrap();
+    fails(run.start(), "missing-host-function", "`wind`");
+    // The numbers are in SI units, whatever was declared.
+    let wind = |own: &[f64]| {
+        if own[0] > 0.75 { Err(Disconnected { port: 5 }) } else { Ok(3.0 * own[1]) }
+    };
+    run.set_function("wind", HostFunction::new(wind)).unwrap();
+    run.advance_to(0.5).unwrap();
+    close(run.value("v", None).unwrap(), 6.0 * (1.0 - (-1.0_f64).exp()), 1e-6);
+    assert_eq!(run.run().unwrap_err().original::<Disconnected>().unwrap().port, 5);
+    // A result that is no number has its own code, and the run can go on.
+    let mut run = compiled.simulate(&precise(1.0)).unwrap();
+    for bad in [f64::NAN, f64::INFINITY] {
+        let wind = move |own: &[f64]| Ok::<_, HostError>(if own[0] > 0.5 { bad } else { 6.0 });
+        run.set_function("wind", HostFunction::new(wind)).unwrap();
+        let error = fails(run.run(), "invalid-value", "the function `wind` gave");
+        assert_eq!(error.code(), "invalid-value");
+    }
+    run.set_function("wind", HostFunction::new(|_: &[f64]| Ok::<_, HostError>(6.0))).unwrap();
+    run.run().unwrap();
+    close(run.value("v", None).unwrap(), 6.0 * (1.0 - (-2.0_f64).exp()), 1e-6);
+    fails(run.set_function("rain", HostFunction::new(wind)), "unknown-name", "`rain`");
+}
+
+#[test]
+fn functions_of_the_program_are_checked() {
+    let mut project = Project::from_text("sail.scape", SAIL);
+    fails(project.add_function("wind blows", &[], "1"), "invalid-name", "`wind blows`");
+    // Equations could never call these.
+    for word in ["if", "end", "function", "while"] {
+        fails(project.add_function(word, &["1"], "1"), "invalid-name", "word of the language");
+    }
+    fails(project.add_function("max", &["1"], "1"), "duplicate-name", "`max`");
+    fails(project.add_function("der", &["1"], "1"), "duplicate-name", "`der`");
+    fails(project.add_function("wind", &["1", "parsnip"], "1"), "invalid-unit", "parsnip");
+    let places = [
+        ("wind(time)", "argument-count", "takes 2 arguments, not 1"),
+        ("wind(gust, gust)", "unit-mismatch", "unit s"),
+        ("wind([time, time], gust)", "size-mismatch", "single"),
+        ("wind(time, gust, x = 1)", "argument-count", "no names"),
+    ];
+    for (call, code, part) in places {
+        let mut own = Project::from_text("sail.scape", &SAIL.replace("wind(time, gust)", call));
+        own.add_function("wind", &["s", "m/s"], "m/s").unwrap();
+        fails(own.model(None, &[]), code, part);
+    }
+    project.add_function("wind", &["s", "m/s"], "1").unwrap();
+    fails(project.add_function("wind", &[], "1"), "duplicate-name", "twice");
+    fails(project.model(None, &[]), "unit-mismatch", "");
+    // Values that are needed before a run cannot come from it.
+    let early = SAIL.replace("{500, 'ms'}", "wind({0, 's'}, {1, 'm/s'})");
+    let mut project = Project::from_text("sail.scape", &early);
+    project.add_function("wind", &["s", "m/s"], "s").unwrap();
+    fails(project.model(None, &[]), "time-dependent", "`wind`");
+}

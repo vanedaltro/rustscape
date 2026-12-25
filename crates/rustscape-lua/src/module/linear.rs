@@ -5,7 +5,7 @@ use rustscape::session::Linear;
 use super::arguments::{Arguments, Given};
 use super::failure::{Answer, messages};
 use super::object::{Class, Methods};
-use super::tables::{response, roots, state_space};
+use super::tables::{descriptor, response, roots, state_space};
 
 fn path(arguments: &mut Arguments) -> Answer<(String, String)> {
     Ok((arguments.next("output").text()?, arguments.next("input").text()?))
@@ -21,6 +21,7 @@ impl Class for Linear {
 
     fn add_methods(methods: &Methods<Self>) -> mlua::Result<()> {
         methods.read("state_space", 0, |lua, own, _| Ok(state_space(lua, &own.state_space()?)?))?;
+        methods.read("descriptor", 0, |lua, own, _| Ok(descriptor(lua, &own.descriptor()?)?))?;
         methods.read("poles", 0, |lua, own, _| Ok(roots(lua, own.poles()?)?))?;
         methods.read("zeros", 2, |lua, own, arguments| {
             let (output, input) = path(arguments)?;

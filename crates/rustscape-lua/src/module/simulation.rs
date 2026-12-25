@@ -2,7 +2,8 @@
 
 use mlua::{AnyUserData, IntoLua, Lua, Table, Value};
 use rustscape::session::{
-    HostFunction, InputFunction, OperatingPoint, Options, Simulation, Snapshot, method,
+    HostFunction, InputFunction, OperatingPoint, Options, Simulation, Snapshot, analysis_kind,
+    method,
 };
 use rustscape::solver::{Cancel, Progress};
 
@@ -11,7 +12,9 @@ use super::call::Callback;
 use super::failure::{Answer, messages, wrong};
 use super::object::{Class, Methods, Object, create};
 use super::study;
-use super::tables::{energy, equations, quantities, record, summary};
+use super::tables::{
+    energy, equations, noise_total, quantities, record, response, spectrum, summary, written,
+};
 
 /// Where a Lua object keeps the functions that supply inputs, by name.
 const INPUTS: usize = 1;
@@ -39,8 +42,16 @@ fn kept(lua: &Lua, data: &AnyUserData, place: usize) -> mlua::Result<Table> {
     )
 }
 
+/// Gives a new simulation to Lua that uses the functions of another one.
+pub fn sibling(lua: &Lua, from: &AnyUserData, own: Simulation) -> mlua::Result<AnyUserData> {
+    let made = create(lua, Running::new(own)).map_err(mlua::Error::from)?;
+    keep_too(lua, from, &made, INPUTS)?;
+    keep_too(lua, from, &made, EQUATIONS)?;
+    Ok(made)
+}
+
 /// Lets another object keep the same functions.
-fn keep_too(lua: &Lua, from: &AnyUserData, to: &AnyUserData, place: usize) -> mlua::Result<()> {
+pub fn keep_too(lua: &Lua, from: &AnyUserData, to: &AnyUserData, place: usize) -> mlua::Result<()> {
     let copy = lua.create_table()?;
     kept(lua, from, place)?.for_each(|name: Value, own: Value| copy.raw_set(name, own))?;
     to.set_nth_user_value(place, copy)
@@ -87,7 +98,7 @@ pub fn options(arguments: &mut Arguments) -> Answer<Options> {
 }
 
 /// How advancing ended.
-fn ending(progress: Progress) -> &'static str {
+pub fn ending(progress: Progress) -> &'static str {
     match progress {
         Progress::Reached => "reached",
         Progress::Cancelled => "cancelled",
@@ -179,6 +190,8 @@ fn add_running(methods: &Methods<Running>) -> mlua::Result<()> {
         Ok(ending(own.0.advance_by(arguments.next("time").number()?)?))
     })?;
     methods.change("run", 0, |_, own, _| Ok(ending(own.0.run()?)))?;
+    methods.change("finish", 0, |_, own, _| Ok(own.0.finish()?))?;
+    methods.change("take_messages", 0, |lua, own, _| Ok(written(lua, own.0.take_messages())?))?;
     methods.read("time", 0, |_, own, _| Ok(own.0.time()))?;
     methods.read("is_started", 0, |_, own, _| Ok(own.0.is_started()))?;
     methods.read("canceller", 0, |lua, own, _| create(lua, Canceller(own.0.canceller())))?;
@@ -219,6 +232,10 @@ fn add_analyses(methods: &Methods<Running>) -> mlua::Result<()> {
     methods.object("operating_point", 0, |lua, object, _| {
         point(lua, object, object.read(|own| Ok(own.0.operating_point()?))?)
     })?;
+    methods.object("operating_point_for", 1, |lua, object, arguments| {
+        let analysis = analysis_kind(&arguments.next("analysis").text()?)?;
+        point(lua, object, object.read(|own| Ok(own.0.operating_point_for(analysis)?))?)
+    })?;
     methods.object("trim", 1, |lua, object, arguments| {
         let request = study::trim(&arguments.next("request"))?;
         point(lua, object, object.read(|own| Ok(own.0.trim(&request)?))?)
@@ -228,16 +245,36 @@ fn add_analyses(methods: &Methods<Running>) -> mlua::Result<()> {
             (arguments.next("inputs").texts()?, arguments.next("outputs").texts()?);
         create(lua, own.0.linearise(&study::names(&inputs), &study::names(&outputs))?)
     })?;
+    methods.read("noise", 3, |lua, own, arguments| {
+        let output = arguments.next("output").text()?;
+        let frequencies = arguments.next("frequencies").numbers()?;
+        let given = arguments.options(&["input"])?;
+        let input = given.get("input").map(Given::text).transpose()?;
+        Ok(spectrum(lua, &own.0.noise(&output, input.as_deref(), &frequencies)?)?)
+    })?;
+    methods.read("noise_total", 3, |lua, own, arguments| {
+        let output = arguments.next("output").text()?;
+        let lowest = arguments.next("lowest").number()?;
+        let highest = arguments.next("highest").number()?;
+        Ok(noise_total(lua, &own.0.noise_total(&output, lowest, highest)?)?)
+    })?;
+    methods.read("stimulated", 3, |lua, own, arguments| {
+        let output = arguments.next("output").text()?;
+        let frequencies = arguments.next("frequencies").numbers()?;
+        let given = arguments.options(&["analysis"])?;
+        let mut analysis = "ac".to_owned();
+        given.read("analysis", &mut analysis, Given::text)?;
+        Ok(response(lua, &own.0.stimulated(&output, &analysis, &frequencies)?)?)
+    })?;
     methods.object("sweep", 3, study::sweep)?;
+    methods.object("sweep_with", 3, study::sweep_with)?;
     methods.read("sensitivities", 3, study::sensitivities)?;
     methods.read("fit", 3, study::fit)
 }
 
 /// An operating point, whose simulation uses the same functions.
 fn point(lua: &Lua, object: &Object<Running>, own: OperatingPoint) -> Answer<Table> {
-    let simulation = create(lua, Running::new(own.simulation))?;
-    keep_too(lua, &object.data, &simulation, INPUTS)?;
-    keep_too(lua, &object.data, &simulation, EQUATIONS)?;
+    let simulation = sibling(lua, &object.data, own.simulation)?;
     Ok(record!(lua, {
         simulation: simulation.into_lua(lua)?,
         satisfied: own.satisfied,
@@ -259,7 +296,7 @@ impl Class for Snapshot {
 }
 
 /// Stops a run, for example from a function that the run calls.
-pub struct Canceller(Cancel);
+pub struct Canceller(pub Cancel);
 
 impl Class for Canceller {
     const NAME: &'static str = "canceller";

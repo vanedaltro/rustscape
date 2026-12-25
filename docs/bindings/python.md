@@ -156,6 +156,31 @@ host-function-failed 150.0 SensorLost('no signal')
 
 A function must not use the simulation that calls it; that raises an error.
 
+Equations can call a function too. Declare its name, the units of its arguments and the unit of its result before building the model, and supply it to each simulation:
+
+```python
+BOAT = """component boat
+  variables
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  equations
+    {2, 's'}*der(v) == wind(time) - v;
+  end
+end
+"""
+
+project = rustscape.Project.from_text("boat.scape", BOAT)
+project.add_function("wind", ["s"], "m/s")
+boat = project.model().compile().simulate(stop=10)
+boat.set_function("wind", lambda t: 1 + t)
+boat.run()
+print(f"{boat.value('v'):.3f} m/s")
+```
+
+```text
+9.007 m/s
+```
+
 ## Errors
 
 Every problem in a model or a run raises `rustscape.Error`. Its text has the source lines, and its [fields](../bindings.md#errors) are for programs:
@@ -236,7 +261,36 @@ pole [-0.003333]
 G = 2.00 W/K
 ```
 
-`sweep_with(design, function)` calls a function with a simulation for each sample, for example to linearise each of them. `rustscape.fit` fits several simulations at once.
+`sweep_with(design, function)` calls a function with a simulation for each sample, for example to linearise each of them. What it returns is the `value` of the sample. If it raises an exception, only its sample fails, which gets the exception as `error`. `rustscape.fit` fits several simulations at once.
+
+`noise(output, frequencies, input=None)`, `noise_total(output, lowest, highest)` and `stimulated(output, frequencies, analysis="ac")` look at small signals around the present point. Ask the `simulation` of `operating_point_for("noise")` or `operating_point_for("frequency")`.
+
+## Verilog
+
+`Project` also opens programs in Verilog-A and digital Verilog, and `project.add_verilog(path)` adds modules in Verilog-A to components. `simulation.take_messages()` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a run of its own:
+
+```python
+from pathlib import Path
+
+COUNTER = """module counter(input clock, output reg [3:0] count);
+  initial count = 0;
+  always @(posedge clock) count <= count + 1;
+endmodule
+"""
+
+Path("counter.v").write_text(COUNTER)
+digital = rustscape.Project("counter.v").digital().simulate(record=["counter.*"])
+for k in range(6):
+    digital.set("counter.clock", k % 2)
+    digital.advance_by(0)
+print(digital.value("counter.count"), digital.bits("counter.count"))
+print(digital.trace("counter.count").values)
+```
+
+```text
+3.0 0011
+[0. 1. 2. 3.]
+```
 
 ## Building models in Python
 

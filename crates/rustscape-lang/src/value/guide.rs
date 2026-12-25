@@ -142,6 +142,10 @@ pub fn guide() -> String {
     for operator in time_operators() {
         let _ = writeln!(page, "- `{}`: {}", operator.name, operator.summary);
     }
+    page += "\nA program that runs a model can declare [functions of its own]\
+             (../bindings.md#functions-of-the-program) with other names. They can be used in the \
+             same places as `time`. Each argument is one value with the declared unit or one that \
+             can be converted.\n";
     for (group, title) in GROUPS {
         let _ = write!(
             page,

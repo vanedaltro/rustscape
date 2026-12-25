@@ -145,8 +145,9 @@ impl Cancel {
         self.0.store(true, Ordering::Relaxed);
     }
 
-    /// Whether the simulator should stop, for someone who makes single steps.
-    /// This takes the request back, as an advance does.
+    /// Whether somebody has asked to stop. This also takes the request back, so
+    /// that the next advance is not stopped by it. Other engines that run beside
+    /// this one use it.
     #[must_use]
     pub fn take(&self) -> bool {
         self.0.swap(false, Ordering::Relaxed)
@@ -1301,7 +1302,7 @@ impl Simulator {
             return Ok(progress);
         }
         while self.state.time < to {
-            if self.cancel.0.swap(false, Ordering::Relaxed) {
+            if self.cancel.take() {
                 return Ok(Progress::Cancelled);
             }
             self.step(to)?;

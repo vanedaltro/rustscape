@@ -1,0 +1,32 @@
+`include "disciplines.vams"
+
+// A low-pass filter with noise. Its resistor of 1 kOhm and its capacitor of
+// 1 uF leave 1 / (1 + 2j pi f 1 ms) of a voltage at a frequency f.
+module filter(a, b, g);
+  inout a, b, g;
+  electrical a, b, g;
+  parameter real r = 1k from (0:inf);
+  parameter real c = 1u from (0:inf);
+  parameter real white = 4e-24;    // A^2/Hz
+  parameter real flicker = 1e-21;  // A^2/Hz at 1 Hz
+  integer count;
+
+  analog begin
+    I(a, b) <+ V(a, b) / r;
+    I(a, b) <+ white_noise(white, "thermal") + flicker_noise(flicker, 1, "flicker");
+    I(b, g) <+ c * ddt(V(b, g));
+    // 1 mA through 1 kOhm: at low frequencies, 1 V at `b`.
+    I(g, b) <+ ac_stim("ac", 1m);
+
+    @(initial_step) begin
+      count = 0;
+      $display("starts with %g V", V(a, g));
+    end
+    @(timer(1m, 1m)) begin
+      count = count + 1;
+      if (count == 2) $stop;
+      if (count == 4) $finish;
+    end
+    @(final_step) $strobe("ends after %d ms", count);
+  end
+endmodule

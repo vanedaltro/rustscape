@@ -49,6 +49,31 @@ impl Run {
     }
 }
 
+/// A simulation that a function of the program gets for a while.
+pub struct Lent(Use<rustscape_simulation>);
+
+impl Lent {
+    pub fn new(run: Run) -> Self {
+        Self(Use::lend(run))
+    }
+
+    pub fn handle(&self) -> Use<rustscape_simulation> {
+        self.0
+    }
+
+    /// The time that it has reached, or zero if the program has released it.
+    pub fn time(&self) -> f64 {
+        with_simulation(self.0, |run| Ok(run.time())).unwrap_or(0.0)
+    }
+}
+
+impl Drop for Lent {
+    fn drop(&mut self) {
+        // The program may have released it, although it should not.
+        let _ = self.0.take_back();
+    }
+}
+
 /// Runs a function with a simulation, which only one can use at a time.
 pub fn with_simulation<R>(
     handle: In<rustscape_simulation>,
@@ -154,15 +179,20 @@ fn advance(
     body: impl FnOnce(&mut Simulation) -> Outcome<Progress>,
 ) -> rustscape_status {
     call(|| {
-        let ended = match with_simulation(simulation, body)? {
-            Progress::Reached => rustscape_progress::Reached,
-            Progress::Cancelled => rustscape_progress::Cancelled,
-            Progress::Paused => rustscape_progress::Paused,
-            Progress::Finished => rustscape_progress::Finished,
-        };
-        progress.offer(ended as i32);
+        progress.offer(ending(with_simulation(simulation, body)?));
         Ok(())
     })
+}
+
+/// One of `rustscape_progress`.
+pub fn ending(progress: Progress) -> i32 {
+    let ended = match progress {
+        Progress::Reached => rustscape_progress::Reached,
+        Progress::Cancelled => rustscape_progress::Cancelled,
+        Progress::Paused => rustscape_progress::Paused,
+        Progress::Finished => rustscape_progress::Finished,
+    };
+    ended as i32
 }
 
 /// Finds the values that the run starts from. Advancing does this too if it was
@@ -206,6 +236,16 @@ pub extern "C" fn rustscape_simulation_run(
     progress: Out<i32>,
 ) -> rustscape_status {
     advance(simulation, &progress, Simulation::run)
+}
+
+/// Lets everything happen that the model does at the end, such as
+/// `@(final_step)` in Verilog-A. The run is over then and advances no further.
+/// Models without such events need no end. Fails if the run has not started.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_simulation_finish(
+    simulation: Use<rustscape_simulation>,
+) -> rustscape_status {
+    call(|| with_simulation(simulation, Simulation::finish))
 }
 
 /// Gives the present time in seconds.

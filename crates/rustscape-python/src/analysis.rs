@@ -300,15 +300,24 @@ impl Linear {
         input: &str,
         frequencies: Floats,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let own = done(py, self.0.frequency_response(output, input, &frequencies.0))?;
+        response(py, done(py, self.0.frequency_response(output, input, &frequencies.0))?)
+    }
+
+    /// The matrices with all variables of the equations, as a `Descriptor`. They
+    /// exist also where there is no state space, but not if a signal is delayed.
+    fn descriptor<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let own = done(py, self.0.descriptor())?;
         let fields = (
-            array(py, own.frequencies)?,
-            array(py, own.real)?,
-            array(py, own.imaginary)?,
-            array(py, own.gain_db)?,
-            array(py, own.phase)?,
+            channels(py, &own.variables)?,
+            channels(py, &own.inputs)?,
+            channels(py, &own.outputs)?,
+            matrix(py, &own.e)?,
+            matrix(py, &own.a)?,
+            matrix(py, &own.b)?,
+            matrix(py, &own.c)?,
+            matrix(py, &own.d)?,
         );
-        make(py, "FrequencyResponse", fields)
+        make(py, "Descriptor", fields)
     }
 
     fn __repr__(&self) -> String {
@@ -318,6 +327,54 @@ impl Linear {
         let own = self.0.inner();
         format!("<rustscape.Linear from {} to {}>", names(&own.inputs), names(&own.outputs))
     }
+}
+
+/// A `FrequencyResponse`.
+pub fn response(py: Python<'_>, own: session::FrequencyResponse) -> PyResult<Bound<'_, PyAny>> {
+    let fields = (
+        array(py, own.frequencies)?,
+        array(py, own.real)?,
+        array(py, own.imaginary)?,
+        array(py, own.gain_db)?,
+        array(py, own.phase)?,
+    );
+    make(py, "FrequencyResponse", fields)
+}
+
+// --- Noise
+
+/// A list of `NoiseSource`.
+fn sources<'py>(
+    py: Python<'py>,
+    list: &[analysis::NoiseSource],
+) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    list.iter().map(|own| make(py, "NoiseSource", (&own.component, &own.label))).collect()
+}
+
+/// The only one of some channels, as a `Channel`.
+fn one<'py>(py: Python<'py>, own: &session::Channel) -> PyResult<Bound<'py, PyAny>> {
+    make(py, "Channel", (&own.name, &own.unit, &own.si_unit))
+}
+
+/// A `NoiseSpectrum`.
+pub fn spectrum(py: Python<'_>, own: session::NoiseSpectrum) -> PyResult<Bound<'_, PyAny>> {
+    let fields = (
+        array(py, own.frequencies)?,
+        one(py, &own.output)?,
+        own.input.as_ref().map(|own| one(py, own)).transpose()?,
+        array(py, own.density)?,
+        own.input_density.map(|own| array(py, own)).transpose()?,
+        sources(py, &own.sources)?,
+        matrix(py, &own.contributions)?,
+    );
+    make(py, "NoiseSpectrum", fields)
+}
+
+/// A `NoiseTotal`.
+pub fn noise_total(py: Python<'_>, own: session::NoiseTotal) -> PyResult<Bound<'_, PyAny>> {
+    let (output, sources) = (one(py, &own.output)?, sources(py, &own.sources)?);
+    let fields = (own.band, output, own.rms, own.power, sources, array(py, own.powers)?);
+    make(py, "NoiseTotal", fields)
 }
 
 // --- Sweeps

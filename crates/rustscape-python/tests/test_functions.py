@@ -8,11 +8,12 @@ import threading
 import time
 import traceback
 import weakref
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from rustscape import CompiledModel, Design, Error
+from rustscape import CompiledModel, Design, Error, Project
 from rustscape.build import Library, der, quantity
 
 
@@ -215,6 +216,29 @@ def test_functions_in_equations() -> None:
     simulation.set_function("cooling", broken)
     with pytest.raises(Error) as caught:
         simulation.advance_by(1)
+    assert isinstance(caught.value.original, Broken)
+
+
+def test_equations_in_files_call_the_program() -> None:
+    project = Project(Path(__file__).parents[3] / "bindings/scenario/sail.scape")
+    project.add_function("push", ["s", "m/s"], "m/s")
+    with pytest.raises(Error, match="twice"):
+        project.add_function("push", [], "1")
+    with pytest.raises(Error, match="parsnip"):
+        project.add_function("pull", ["parsnip"], "1")
+    simulation = project.model().compile().simulate(stop=4, rtol=1e-9)
+
+    def push(time: float, v: float) -> float:
+        if time > 3:
+            raise Broken
+        return 3 * v
+
+    simulation.set_function("push", push)
+    simulation.advance_to(2)
+    # 2 der(v) = 3 v - v
+    assert simulation.value("v") == pytest.approx(math.exp(2), rel=1e-6)
+    with pytest.raises(Error) as caught:
+        simulation.run()
     assert isinstance(caught.value.original, Broken)
 
 

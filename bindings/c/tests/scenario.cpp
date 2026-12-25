@@ -39,6 +39,24 @@ class Record {
     text_ << "text " << name << ' ' << text << '\n';
   }
 
+  void ended(Progress progress, double time) {
+    text("ended", progress == Progress::reached    ? "reached"
+                  : progress == Progress::paused   ? "paused"
+                  : progress == Progress::finished ? "finished"
+                                                   : "cancelled");
+    value("time", time);
+  }
+
+  void messages(const std::vector<ModelMessage> &messages) {
+    static const char *const levels[] = {"output", "info", "warning", "error", "fatal"};
+    for (const ModelMessage &own : messages) {
+      value("message.time", own.time);
+      const std::size_t length = own.text.find_last_not_of('\n') + 1;
+      text("message", std::string(levels[static_cast<std::size_t>(own.level)]) + ' ' +
+                          own.text.substr(0, length));
+    }
+  }
+
   std::string finish() const { return "rustscape-scenario 1\n" + text_.str() + "end\n"; }
 
  private:
@@ -110,9 +128,13 @@ void steps(Record &record, const CompiledModel &compiled) {
   record.column("T", values);
 }
 
-void analyses(Record &record, const CompiledModel &compiled) {
+Simulation pattern(const CompiledModel &compiled) {
   Simulation run = compiled.simulate(options(100.0));
   run.set("draw", 1.8, "kW");
+  return run;
+}
+
+void analyses(Record &record, const Simulation &run) {
   const OperatingPoint point = run.operating_point();
   record.section("rest");
   record.value("T", point.simulation.value("T"));
@@ -190,6 +212,182 @@ void errors(Record &record, const CompiledModel &compiled, const std::string &wr
   }
 }
 
+void matrices(Record &record, const Simulation &run) {
+  const Unknown draw{"draw", std::nullopt, 0.0, 2000.0};
+  const Simulation point = run.trim({{{"T", 330.0}}, {draw}, {}}).simulation;
+  record.section("trim");
+  record.value("draw", point.value("draw"));
+  record.value("loss", point.value("loss"));
+
+  const Linear linear = point.linearise({"draw", "room"}, {"T", "loss"});
+  const StateSpace space = linear.state_space();
+  record.section("state-space");
+  record.column("a", space.a.values);
+  record.column("b", space.b.values);
+  record.column("c", space.c.values);
+  record.column("d", space.d.values);
+  for (const std::complex<double> &zero : linear.zeros("loss", "room")) {
+    record.value("zero.real", zero.real());
+    record.value("zero.imaginary", zero.imag());
+  }
+  const Descriptor own = linear.descriptor();
+  record.section("descriptor");
+  record.column("e", own.e.values);
+  record.column("a", own.a.values);
+  record.column("b", own.b.values);
+  record.column("c", own.c.values);
+  record.column("d", own.d.values);
+}
+
+void studies(Record &record, const Simulation &run) {
+  SweepOptions two;
+  two.threads = 2;
+  const Design random =
+      Design::random(7, 6,
+                     {{"G", Distribution::normal(5.0, 1.0).within(4.0, 6.0)},
+                      {"draw", Distribution::uniform(1000.0, 1500.0)}});
+  std::vector<double> conductances;
+  std::vector<double> draws;
+  std::vector<double> ends;
+  for (const Sample &sample : run.sweep(random, {"T"}, two)) {
+    conductances.push_back(sample.values.at(0));
+    draws.push_back(sample.values.at(1));
+    ends.push_back(sample.outputs.at(0));
+  }
+  record.section("random");
+  record.column("G", conductances);
+  record.column("draw", draws);
+  record.column("T", ends);
+
+  const Design list = Design::list({"G", "draw"}, {{5.0, 1800.0}, {8.0, 1700.0}, {10.0, 1600.0}});
+  const std::vector<Sample> samples =
+      run.sweep_with(list, 2, [](Simulation &own) -> std::vector<double> {
+        if (own.value("G") == 8.0) {
+          throw TapClosed{42};
+        }
+        const OperatingPoint point = own.operating_point();
+        return {point.simulation.value("T"), point.simulation.value("loss")};
+      });
+  std::vector<double> temperatures;
+  std::vector<double> losses;
+  for (const Sample &sample : samples) {
+    if (sample.outcome == SampleOutcome::done) {
+      temperatures.push_back(sample.outputs.at(0));
+      losses.push_back(sample.outputs.at(1));
+    }
+  }
+  record.section("study");
+  record.column("T", temperatures);
+  record.column("loss", losses);
+  for (const Sample &sample : samples) {
+    if (sample.original) {
+      try {
+        std::rethrow_exception(sample.original);
+      } catch (const TapClosed &tap) {
+        record.text("original", tap.number);
+      }
+    }
+  }
+}
+
+void sail(Record &record, const std::string &directory) {
+  Project project = Project::open(directory + "/sail.scape");
+  project.add_function("push", {"s", "m/s"}, "m/s");
+  Options own;
+  own.stop = 4.0;
+  own.rtol = 1e-7;
+  own.atol = 1e-10;
+  Simulation run = project.model().compile().simulate(own);
+  run.set_function("push", [](Numbers arguments) {
+    if (arguments[0] > 3.0) {
+      throw TapClosed{42};
+    }
+    return 3.0 * arguments[1] - arguments[0];
+  });
+  run.advance_to(2.0);
+  record.section("equation-function");
+  record.value("v", run.value("v"));
+  try {
+    run.run();
+  } catch (const TapClosed &tap) {
+    const std::optional<Error> error = last_error();
+    record.text("code", error.value().code());
+    record.text("original", tap.number);
+    record.value("time", error->time().value());
+  }
+  const Results results = run.results();
+  record.column("time", results.times());
+  record.column("v", results.column("v"));
+}
+
+void bench(Record &record, const std::string &directory) {
+  const std::string output = "stage.b.v";
+  Project project = Project::open(directory + "/bench.scape");
+  project.add_verilog(directory + "/filter.va");
+  const CompiledModel compiled = project.model().compile();
+  Options own;
+  own.stop = 0.01;
+  own.record = {output};
+  Simulation run = compiled.simulate(own);
+  record.section("verilog-a");
+  for (int count = 0; count < 2; ++count) {
+    const Progress progress = run.run();
+    record.ended(progress, run.time());
+  }
+  run.finish();
+  record.messages(run.take_messages());
+  const Results results = run.results();
+  record.column("time", results.times());
+  record.column(output, results.column(output));
+
+  run = compiled.simulate(own);
+  const Simulation point = run.operating_point_for(Analysis::noise).simulation;
+  const NoiseSpectrum noise = point.noise(output, "", {1.0, 100.0, 10000.0});
+  record.section("noise");
+  record.column("density", noise.density);
+  for (std::size_t row = 0; row < noise.sources.size(); ++row) {
+    std::vector<double> values;
+    for (std::size_t k = 0; k < noise.contributions.columns; ++k) {
+      values.push_back(noise.contributions(row, k));
+    }
+    record.column(noise.sources[row].label, values);
+  }
+  const NoiseTotal total = point.noise_total(output, 1.0, 1000.0);
+  record.value("rms", total.rms);
+  record.column("powers", total.powers);
+
+  const FrequencyResponse found =
+      run.operating_point_for(Analysis::frequency).simulation.stimulated(output, "ac",
+                                                                         {0.0, 100.0});
+  record.section("stimulated");
+  record.column("real", found.real);
+  record.column("imaginary", found.imaginary);
+}
+
+void counter(Record &record, const std::string &directory) {
+  const DigitalModel model = Project::open(directory + "/counter.v").digital("", {{"LAST", "6"}});
+  DigitalOptions own;
+  own.stop = 60e-9;
+  own.record = {"counter.*"};
+  DigitalSimulation run = model.simulate(own);
+  run.set("counter.enable", 1.0);
+  record.section("digital");
+  for (int count = 0; count < 2; ++count) {
+    const Progress progress = run.run();
+    record.ended(progress, run.time());
+  }
+  record.messages(run.take_messages());
+  const Trace trace = run.trace("counter.count");
+  record.column("time", trace.times);
+  record.column("count", trace.values);
+  record.text("count", trace.bits.back());
+  run.set("counter.enable", 0.0);
+  run.set_bits("counter.bus", "01xz");
+  run.advance_by(0.0);
+  record.text("bus", run.bits("counter.bus"));
+  record.text("level", run.bits("counter.level"));
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -199,8 +397,14 @@ std::string compute(const std::string &directory) {
   Record record;
   runs(record, compiled);
   steps(record, compiled);
-  analyses(record, compiled);
+  const Simulation run = pattern(compiled);
+  analyses(record, run);
   errors(record, compiled, wrong);
+  matrices(record, run);
+  studies(record, run);
+  sail(record, directory);
+  bench(record, directory);
+  counter(record, directory);
   return record.finish();
 }
 

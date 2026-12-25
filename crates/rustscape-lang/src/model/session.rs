@@ -9,6 +9,7 @@ use rustscape_units::Unit;
 
 use super::elaborate;
 use super::functions::{Item, Members};
+use super::hosts::Signature;
 use super::index::{self, Index, SourceFile};
 use super::inside::Inside;
 use super::report::{Attention, Outcome, Reported, Reports};
@@ -143,6 +144,8 @@ pub(super) struct Session<'p> {
     pub index: &'p Index,
     pub library: Library,
     pub reports: Reports,
+    /// Functions of the program that something calls, as the library has them.
+    hosts: HashMap<String, HostId>,
     /// Files whose definitions are being compiled, outermost first.
     pub stack: Vec<usize>,
     /// Whether components are compiled on their own, only to find mistakes.
@@ -173,7 +176,7 @@ pub(super) struct Session<'p> {
     components: HashMap<(usize, String), Vec<Group>>,
     /// Functions of external components that are in the library, by file and
     /// position.
-    pub hosts: HashMap<(usize, usize), HostId>,
+    pub externals: HashMap<(usize, usize), HostId>,
 }
 
 impl<'p> Session<'p> {
@@ -181,6 +184,7 @@ impl<'p> Session<'p> {
         Self {
             index,
             library: Library::new(),
+            hosts: HashMap::new(),
             reports: Reports::new(),
             stack: Vec::new(),
             checking: false,
@@ -197,8 +201,22 @@ impl<'p> Session<'p> {
             domains: HashMap::new(),
             described: HashMap::new(),
             components: HashMap::new(),
-            hosts: HashMap::new(),
+            externals: HashMap::new(),
         }
+    }
+
+    /// A function of the program as expressions name it. A model needs only
+    /// those that are called.
+    pub fn host(&mut self, own: &Signature) -> Outcome<HostId> {
+        if let Some(id) = self.hosts.get(&own.name) {
+            return Ok(*id);
+        }
+        let units: Vec<&str> = own.arguments.iter().map(String::as_str).collect();
+        let partials = vec![None; units.len()];
+        let made = self.library.add_host_function(&own.name, &units, &own.result, &partials);
+        let id = made.map_err(|problem| self.report(problem))?;
+        self.hosts.insert(own.name.clone(), id);
+        Ok(id)
     }
 
     pub fn report(&mut self, diagnostic: Diagnostic) -> Reported {

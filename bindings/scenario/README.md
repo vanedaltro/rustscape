@@ -2,7 +2,7 @@
 
 Each binding computes this scenario with its own functions and writes the
 numbers to a file. On one machine, the files of all languages must be the same to
-the last bit. `boiler.scape` and `wrong.scape` are the models. The Rust version is
+the last bit. The models are the files in this directory. The Rust version is
 `crates/rustscape/examples/scenario.rs`; follow it if this text leaves a doubt.
 
 ```sh
@@ -91,3 +91,51 @@ Open `boiler.scape` as a project. Build its only component with the override
 11. **`model-error`** Build the only component of the text of `wrong.scape`, given
     as text with this name, which must fail. Write the texts `code`, `file`, `line`
     and `column` of the error.
+12. **`trim`** With the simulation of section 5, find the `draw` between 0 and 2000
+    at which everything rests while `T` is 330. Write the values `draw` and `loss`
+    of this point.
+13. **`state-space`** Linearise at the point of section 12 from `draw` and `room` to
+    `T` and `loss`. Write the matrices row by row as the columns `a`, `b`, `c` and
+    `d`, and for each zero from `room` to `loss` the values `zero.real` and
+    `zero.imaginary`.
+14. **`descriptor`** Write the matrices of the descriptor form of the same linear
+    model as the columns `e`, `a`, `b`, `c` and `d`.
+15. **`random`** Sweep the simulation of section 5 on two threads over 6 random
+    samples with the seed 7: first `G`, normal with the mean 5 and the deviation
+    1 within 4 and 6, then `draw`, uniform between 1000 and 1500. Write the samples
+    as the columns `G` and `draw`, and `T` at the end as the column `T`.
+16. **`study`** Call a function for each sample of a list, with the simulation of
+    section 5 as the pattern: `G`, `draw` = 5, 1800; 8, 1700; 10, 1600. If `G` is 8, the
+    function fails with an error that carries the number 42. Otherwise it finds
+    the operating point and returns `T` and `loss`. Write both as columns for the
+    samples that succeeded, then the number from the error of the other as the
+    text `original`.
+17. **`equation-function`** Open `sail.scape` and declare the function `push` with
+    arguments in `s` and `m/s` and a result in `m/s`. Simulate with `stop` 4, `rtol`
+    1e-7 and `atol` 1e-10. `push(t, v)` is `3*v - t`, and fails after 3 s with an
+    error that carries the number 42. Advance to 2 s and write `v` as the value
+    `v`. Run on, which must fail. Write the texts `code` and `original` and the value
+    `time` of the error, then the columns `time` and `v`.
+18. **`verilog-a`** Open `bench.scape`, add `filter.va` as Verilog-A, and simulate
+    with `stop` 0.01, recording `stage.b.v`. Run twice. After each, write how it
+    ended as the text `ended` (`paused`, then `finished`) and the value `time`. Finish
+    the run and take the messages. For each, write the value `message.time` and
+    the text `message` with its level (`output`, `info`, ...), a space and what it
+    says without line breaks at the end. Then write the columns `time` and
+    `stage.b.v`.
+19. **`noise`** With a new simulation of this model, find the operating point for
+    noise. Write the density at `stage.b.v` for 1, 100 and 10000 Hz as the column
+    `density`, and what each source adds as a column with its label. Then write
+    the noise between 1 and 1000 Hz as the value `rms`, and what each source adds
+    to its square as the column `powers`.
+20. **`stimulated`** With the same simulation, find the operating point for
+    frequency analysis. Write what the stimuli named `ac` cause at `stage.b.v` for 0
+    and 100 Hz as the columns `real` and `imaginary`.
+21. **`digital`** Open `counter.v` and build its only module with the override
+    `LAST` = `6`. Make a run with `stop` 60e-9, recording `counter.*`, and set
+    `counter.enable` to 1. Run twice, and write `ended` and `time` as in section 18.
+    Take the messages and write them in the same way. Write the recorded times
+    and values of `counter.count` as the columns `time` and `count`, and its last
+    bits as the text `count`. Set `counter.enable` to 0 and `counter.bus` to the bits
+    `01xz`, advance by 0, and write the bits of `counter.bus` as the text `bus` and
+    those of `counter.level` as the text `level`.

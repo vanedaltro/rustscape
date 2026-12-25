@@ -229,6 +229,33 @@ impl Buffer {
     }
 }
 
+/// Room for a text that the library writes.
+#[derive(Debug)]
+#[repr(transparent)]
+pub struct Letters(*mut c_char);
+
+impl Letters {
+    /// Copies a text with a zero byte at its end into room for `capacity`
+    /// bytes, and says how many bytes it has without the zero. With a null
+    /// pointer it only does the latter.
+    pub fn fill(&self, capacity: usize, length: &Out<usize>, text: &CStr) -> Outcome<()> {
+        let bytes = text.to_bytes_with_nul();
+        length.offer(text.count_bytes());
+        if self.0.is_null() {
+            return length.check("length");
+        }
+        if capacity < bytes.len() {
+            let wanted = bytes.len();
+            return Err(invalid(format!("there is room for {capacity} of {wanted} bytes")));
+        }
+        // SAFETY: the pointer is not null, and the caller promises room for
+        // `capacity` bytes, which are enough. The text belongs to this library,
+        // so both cannot overlap.
+        unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), self.0.cast::<u8>(), bytes.len()) }
+        Ok(())
+    }
+}
+
 /// An object that the caller uses.
 #[repr(transparent)]
 pub struct In<T>(*const T);
@@ -258,6 +285,16 @@ impl<T: Opaque> In<T> {
     /// The object, which stays alive as long as the result.
     pub fn get(&self) -> Outcome<Ref<T::Value>> {
         object::find::<T>(self.0.addr())
+    }
+
+    /// Keeps an object that the library lends to a function of the program.
+    pub fn lend(value: T::Value) -> Self {
+        Self(ptr::without_provenance(object::add::<T>(value)))
+    }
+
+    /// Takes back what was lent.
+    pub fn take_back(&self) -> Outcome<()> {
+        object::remove::<T>(self.0.addr())
     }
 
     /// The object, or nothing for a null pointer.
@@ -367,6 +404,8 @@ pub(crate) use records;
 
 records! {
     crate::callback::rustscape_input_function { .. unit }
+    crate::digital::rustscape_digital_options { .. without_count }
+    crate::digital::rustscape_digital_signal { .. last_element }
     crate::fit::rustscape_estimate { .. upper }
     crate::fit::rustscape_fit_options { .. confidence }
     crate::fit::rustscape_fit_outcome { .. evaluations }
@@ -376,9 +415,11 @@ records! {
     crate::list::rustscape_matrix { .. values }
     crate::message::rustscape_message { .. place_count }
     crate::message::rustscape_place { .. text }
+    crate::noise::rustscape_noise_source { .. value_count }
     crate::options::rustscape_compile_options { .. input_derivative_count }
     crate::options::rustscape_options { .. memory_limit }
     crate::options::rustscape_unknowns { .. count }
+    crate::output::rustscape_model_message { .. text }
     crate::point::rustscape_equation { .. relative_error }
     crate::point::rustscape_quantity { .. value }
     crate::point::rustscape_trim_request { .. free }

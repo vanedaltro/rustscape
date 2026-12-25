@@ -37,6 +37,9 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | On | Operation | Meaning |
 |---|---|---|
 | Project | `add_path`, `add_library`, `add_text` | Files, directories, and texts with the path they would have. A file can be a [simulation unit](fmi.md#import). [Subcircuits of SPICE netlists](spice.md#subcircuits-in-scape) among them are parts for models |
+| | `add_verilog`, `add_discipline` | Files in Verilog-A whose modules the components use; the domain of a discipline of their own |
+| | `add_function(name, arguments, result)` | Declares a function that equations call, with the units of its arguments and its result |
+| | `is_digital`, `digital(module, overrides)` | See [digital Verilog](#digital-verilog) |
 | | `components`, `check` | Names that can be built; mistakes in all files |
 | | `model(component, overrides)` | Builds a component; without a name the only one |
 | Model | `name`, `warnings`, `parameters` | |
@@ -50,6 +53,8 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `start`, `advance_to(time)`, `advance_by(time)`, `run` | `run` goes to `stop`. Each starts the run if necessary |
 | | `time`, `value(name, unit)` | Before the start, only inputs and parameters have values |
 | | `snapshot`, `restore` | Values, inputs, parameters and results return to that moment |
+| | `finish` | Runs what a program in Verilog-A does at its end |
+| | `take_messages` | What the model wrote since the last call: time, level, text and, if known, file and line |
 | | `canceller` | Stops the run from another thread |
 | | `results`, `energy`, `summary`, `warnings` | |
 | Results | `times`, `column(name)` | Numbers without a copy, in SI units |
@@ -59,13 +64,29 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 
 Advancing tells how it ended: `reached`, `cancelled`, or `paused` and `finished` if the model itself stopped it with `$stop` or `$finish`.
 
-Programs [with a digital part](language/mixed-signal.md), and models that run together with one, are only for Rust and the command line so far. A path that ends in `.va` is a program in [Verilog-A](language/verilog-a.md) and a project of its own. Its modules are the components, libraries are directories for included files, overrides are written as in the language, and runs begin at the operating point. So far only Rust and the command line can combine modules with components (`add_verilog`, `add_discipline`), run what a program does at its end (`finish`) and read what it displays (`take_messages`). A path that ends in `.v` is a program in [digital Verilog](language/verilog.md), which only Rust (`Project::digital`) and the command line can run.
+Programs [with a digital and an analog part](language/mixed-signal.md), and models that run together with a digital one, are only for Rust and the command line so far. A path that ends in `.va` is a program in [Verilog-A](language/verilog-a.md) and a project of its own. Its modules are the components, libraries are directories for included files, overrides are written as in the language, and runs begin at the operating point. With `add_verilog`, components in Scape can contain modules, and modules components. A path that ends in `.v` is a design in [digital Verilog](#digital-verilog).
 
 Results never change once they were given out. If the simulation goes on, it continues with a list of its own. The memory of a column is valid as long as the results that it came from.
 
 After `restore`, results that were recorded later are dropped. If the snapshot belongs to another simulation or to a branch that was left, the results begin anew at the snapshot. Functions in equations are not part of a snapshot; those of the simulation stay.
 
 So far only Rust and the command line [install and describe packages](packages.md), draw diagrams, [explain a start and profile a run](debugging.md) (`explain_start`, `profile`).
+
+### Digital Verilog
+
+A design in [digital Verilog](language/verilog.md) has no equations, so it has a model and a run of its own. Names are paths such as `top.counter.q`, and `top.memory[3]` is an element of an array.
+
+| On | Operation | Meaning |
+|---|---|---|
+| Project | `digital(module, overrides)` | Builds a module, or the uppermost one. Overrides are written as in Verilog |
+| Model | `simulate(options)` | Options: `stop` (none), and `record` and `without`, patterns of what to record. Without patterns, the design decides with `$dumpvars` |
+| Run | `advance_to(time)`, `advance_by(time)`, `run` | Times are rounded to the precision of the design. Without `stop`, `run` ends at `$finish` or when nothing happens any more |
+| | `time`, `next_time`, `precision` | `next_time` is that of the next event, if there is one |
+| | `value(name)`, `bits(name)` | A number, which fails with `unknown-value` if a bit is `x` or `z`; or all bits as text, the highest one first |
+| | `set(name, value)`, `set_bits(name, bits)`, `undrive(name)` | Drives a net or changes a variable. Other parts see it at the next advance, also one by 0 |
+| | `snapshot`, `restore`, `canceller`, `take_messages` | As for a simulation. If the options name what to record, this stays so with the snapshot of a run that recorded something else, and the records begin anew |
+| | `signals`, `trace(name)` | What there is to ask; every recorded change with its time. A named event has the value 1 each time it happens |
+| | `save(path)` | `.vcd` |
 
 ## Options
 
@@ -99,7 +120,7 @@ Names, meanings and defaults are the same everywhere. Languages with keyword arg
 
 A binding refuses an option that it does not know, and names it.
 
-Requests that would fill the memory or never end are errors: more than a billion samples of results or of an input in one advance (`invalid-setting`), more than a million samples in a sweep or ten million frequencies (`invalid-argument`), and more than two million values in the variables of a model (`too-large`).
+Requests that would fill the memory or never end are errors: more than a billion samples of results or of an input in one advance (`invalid-setting`), more than a million samples in a sweep, ten million frequencies or, in C and C++, a hundred million outputs of `sweep_with` (`invalid-argument`), and more than two million values in the variables of a model (`too-large`).
 
 ## Functions of the program
 
@@ -113,6 +134,8 @@ Requests that would fill the memory or never end are errors: more than a billion
 Setting an input, or choosing its values in `sweep`, `trim` or `fit`, takes the place of its function. A function that is set during a run applies from the present time on, as an event.
 
 An input function is **sampled** by default: it is called at the start and at multiples of `every`, which is `stop`/100 if it is not given, and the input keeps each value until the next sample. The solver treats each sample as an event. A function that is declared **continuous** is called whenever the solver needs a value, also for times that it then rejects. This is more exact for smooth functions and wrong for noisy ones.
+
+A component in a file calls a function by the name that `add_function` gave it, as in `tau*der(v) == push(time, v) - v`. It can be used where `time` can. A model needs only the functions that its equations call, and a run cannot start without them. A program that builds its model declares functions with its library instead.
 
 A function must depend on nothing but its arguments. It can be called more than once for one time, and by several threads in a sweep.
 
@@ -142,14 +165,19 @@ A binding adds two codes for what cannot happen in Rust: `invalid-argument` for 
 
 ## Analyses
 
-A simulation is also the pattern for analyses. They make runs of their own, from the beginning, with its options, functions and present inputs and parameters, and leave it as it is. The exception is `linearise`, which looks at the present moment of the simulation itself.
+A simulation is also the pattern for analyses. They make runs of their own, from the beginning, with its options, functions and present inputs and parameters, and leave it as it is. The exceptions are `linearise`, `noise`, `noise_total` and `stimulated`, which look at the present moment of the simulation itself. Ask the simulation that an operating point gives.
 
 | Operation | Gives |
 |---|---|
 | `operating_point()` | A simulation at rest, how well each equation holds, and the rates of change |
-| `trim(request)` | The same with values that are held, and inputs or parameters that are free |
-| `linearise(inputs, outputs)` | `state_space` (matrices row by row), `poles`, `zeros`, `frequency_response` (in Hz) |
+| `operating_point_for(analysis)` | The same for `operating-point`, `transient`, `frequency` or `noise`. This matters only for programs in Verilog-A that ask for the kind of analysis |
+| `trim(request)` | An operating point with values that are held, and inputs or parameters that are free |
+| `linearise(inputs, outputs)` | `state_space` (matrices row by row), `descriptor` (the same with all variables of the equations), `poles`, `zeros`, `frequency_response` (in Hz) |
 | `sweep(design, outputs, options)` | The outputs at the end of a run for each sample of a grid, a list or random numbers. Options: `threads` (0 for all), `keep` for the whole results, `stop`, `progress` |
+| `sweep_with(design, function, options)` | What a function of the program returns for each sample. It gets a simulation with the values of the sample, which has not started |
+| `noise(output, frequencies, input)` | At the present point: the density of the noise at an output, the part of each source and, with an input, the density there that would cause it |
+| `noise_total(output, lowest, highest)` | The noise between two frequencies: root of the mean square, and the part of each source |
+| `stimulated(output, analysis, frequencies)` | The oscillation that sources such as `ac_stim("ac", 1)` in Verilog-A cause together; `analysis` is `ac` if it is not given |
 | `logarithmic(lowest, highest, per_decade)` | A free function: frequencies in Hz that grow by a constant factor |
 | `sensitivities(outputs, parameters, times)` | Outputs and their derivatives |
 | `fit(measurements, unknowns, options)` | Parameters, deviations, intervals and residuals. Options: `evaluations` 100, `tolerance` 1e-8, `confidence` 0.95. A free function `fit` takes several simulations |
