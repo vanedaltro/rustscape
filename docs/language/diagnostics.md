@@ -118,6 +118,8 @@ These come from putting the definitions together.
 | `unknown-name` | A name means nothing here, or a pattern matches nothing |
 | `unpaired-root` | A complex pole or zero of a filter has no conjugate |
 | `unreadable` | A file, directory or recorded result cannot be read |
+| `unsupported` | The program that reads the file cannot build mechanisms. All programs of rustscape can |
+| `unused-node` | A node of a mechanism has no item in `ports`, so it acts on nothing; a warning |
 
 ## Solving the equations
 

@@ -47,3 +47,5 @@ rules are in [api-stability.md](../api-stability.md).
 - `+ pub rustscape_ir::Model::energies: alloc::vec::Vec<rustscape_ir::EnergyTerm>`: what a component says about its energy. Use `stores` and `loses` of the builder, or give an empty list.
 - `+ pub rustscape_lang::syntax::ast::Enumeration::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>`: comments that describe a definition. The parser fills them in; give an empty list otherwise.
 - `+ pub rustscape_lang::syntax::ast::Function::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>`: comments that describe a definition. The parser fills them in; give an empty list otherwise.
+- `+ pub rustscape_lang::syntax::ast::Component::mechanism: bool`: a definition can describe a mechanism. The parser fills it in; give `false` otherwise.
+- `+ pub rustscape_lang::syntax::ast::Section::Mechanism(rustscape_lang::syntax::ast::MechanismSection)`: a definition can describe a mechanism. Add a case for it, or `_`; only mechanisms have it.
