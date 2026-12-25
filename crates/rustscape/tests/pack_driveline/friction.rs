@@ -3,7 +3,7 @@
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::Duration;
 
-use rustscape::solver::Progress;
+use rustscape::solver::{Progress, Settings};
 
 use crate::bench::{Bench, account, text};
 
@@ -355,6 +355,39 @@ fn a_band_brake_is_stronger_in_one_direction() {
     let mut bench = braking("band_brake", "F {500,'N'}", -50.0, 0.0);
     bench.to(0.5).is("wheel.w", -50.0 + 0.5 * behind, 1e-6);
     bench.audit(&[]);
+}
+
+#[test]
+fn a_freewheel_without_drag_grips_without_an_impact() {
+    let sections = "components
+            wave = foundation.signal.sources.sine(amp = {40, 'N*m'}, frequency = {50, 'Hz'});
+            push = torque;
+            drive = inertia(inertia = {0.01, 'kg*m^2'});
+            freewheel = driveline.clutches.freewheel(drag = {0, 'N*m*s/rad'});
+            load = inertia(inertia = {0.1, 'kg*m^2'});
+            loss = damper(D = {0.1, 'N*m*s/rad'});
+            frame = reference;
+          end
+          connections
+            connect(wave.y, push.S);
+            connect(push.R, drive.I);
+            connect(drive.J, freewheel.R);
+            connect(freewheel.C, load.I, loss.R);
+            connect(push.C, loss.C, frame.W);
+          end";
+    for relative_tolerance in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8] {
+        let settings = Settings { relative_tolerance, ..Settings::default() };
+        let mut bench = Bench::with("driveline", sections, settings, &[]);
+        // Until the torque turns, both inertias J move together with damping D:
+        // J w' + D w = A sin(W t).
+        let (j, d, omega, time) = (0.11, 0.1, 100.0 * std::f64::consts::PI, 0.01);
+        let moving = j * omega * (1.0 + f64::exp(-d * time / j));
+        let speed = 40.0 * moving / ((j * omega).powi(2) + d * d);
+        bench.to(time).is("load.w", speed, 0.01 * speed);
+        bench.to(2.0);
+        let warnings = bench.run.warnings();
+        assert!(warnings.is_empty(), "{relative_tolerance}: {}", text(warnings));
+    }
 }
 
 #[test]
