@@ -63,6 +63,20 @@ impl Project {
 }
 
 impl DigitalModel {
+    pub(super) fn from_parts(
+        design: verilog::DigitalDesign,
+        program: Arc<verilog::Program>,
+        directories: Vec<PathBuf>,
+    ) -> Self {
+        Self { design, program, directories }
+    }
+
+    /// What the engine runs, with the names of all nets and variables.
+    #[must_use]
+    pub fn program(&self) -> &crate::digital::Program {
+        &self.design.program
+    }
+
     /// What is probably wrong but does not prevent using the design.
     #[must_use]
     pub fn warnings(&self) -> &[Diagnostic] {
@@ -78,6 +92,10 @@ impl DigitalModel {
     pub fn engine(&self) -> Outcome<Engine> {
         let settings = Settings { directories: self.directories.clone(), ..Settings::default() };
         Engine::new(self.design.program.clone(), settings).map_err(|error| self.explain(error))
+    }
+
+    pub(super) fn explain_all(&self, errors: Error) -> Error {
+        errors.explained(|message| self.program.with_line(message))
     }
 
     /// Adds the source line to an error of the engine.

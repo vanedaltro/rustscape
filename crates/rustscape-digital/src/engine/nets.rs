@@ -5,7 +5,7 @@ use super::{Event, Outcome, Piece, Run, Stored};
 use crate::bits::{Bit, Bits};
 use crate::program::{Address, Delay, Part, SignalId, SignalKind, Source};
 use crate::show::Value;
-use crate::strength::{Drive, NetKind, Strength};
+use crate::strength::{Drive, NetKind, Resolution, Strength};
 
 /// How long a change takes. A value that may be off instead is not known, even
 /// if it can only be one of 0 and 1.
@@ -50,7 +50,38 @@ fn cut(pieces: &mut Vec<Piece>, force: bool, offset: u32, width: u32) {
     *pieces = kept;
 }
 
+/// The bits that stand for a real number on its way to a net.
+fn bits_of(value: f64) -> Bits {
+    Bits::from_u64(64, value.to_bits())
+}
+
+/// The number that a driver gives a net, or nothing if it is off or has not
+/// given one yet.
+fn number_of(bits: &Bits) -> Option<f64> {
+    bits.to_u64().map(f64::from_bits)
+}
+
 impl Run<'_> {
+    /// The value of a net with a real number from all of its drivers.
+    fn resolved_real(&self, signal: SignalId, resolution: Resolution) -> f64 {
+        let links = self.program.links[signal as usize].iter();
+        let own = links.filter_map(|link| {
+            let value = &self.state.drivers[link.driver as usize].value;
+            number_of(&value.slice(i64::from(link.from), link.width))
+        });
+        let outside = self.state.outside.get(&signal).and_then(number_of);
+        resolution.resolve(own.chain(outside))
+    }
+
+    /// The present value of a net as the bits that its drivers give.
+    fn present(&self, signal: SignalId) -> Option<Bits> {
+        match &self.state.values[signal as usize] {
+            Stored::Bits(bits) => Some(bits.clone()),
+            Stored::Real(value) => Some(bits_of(*value)),
+            _ => None,
+        }
+    }
+
     /// What each bit of a net is driven with, all drivers together.
     fn driven(&self, signal: SignalId, bit: u32, kind: NetKind, kept: Bit) -> Drive {
         let program = &self.program.program;
@@ -171,7 +202,7 @@ impl Run<'_> {
         let (value, doubtful) = match own.source {
             Source::Code(entry) => match self.evaluate(entry, None)? {
                 Value::Bits(value) => (value, false),
-                Value::Real(_) => return Ok(()),
+                Value::Real(value) => (bits_of(value), false),
             },
             Source::Switch { entry, active, inverted } => {
                 let mut values = self.evaluate_all(entry, None)?;
@@ -264,22 +295,26 @@ impl Run<'_> {
     /// Finds the value of a net again after a driver has changed.
     fn resolve(&mut self, signal: SignalId) -> Outcome {
         let program = self.program;
-        let SignalKind::Net { width, delay, decay, .. } =
-            &program.program.signals[signal as usize].kind
-        else {
-            return Ok(());
-        };
         self.spend(program.links[signal as usize].len() as u64 / 4)?;
-        let value = self.resolved(signal, *width);
-        if decay.is_some() {
-            self.age(signal)?;
-        }
+        let (value, delay) = match &program.program.signals[signal as usize].kind {
+            SignalKind::Net { width, delay, decay, .. } => {
+                let value = self.resolved(signal, *width);
+                if decay.is_some() {
+                    self.age(signal)?;
+                }
+                (value, delay)
+            }
+            SignalKind::RealNet { resolution, delay } => {
+                (bits_of(self.resolved_real(signal, *resolution)), delay)
+            }
+            _ => return Ok(()),
+        };
         if delay.is_zero() {
             return self.show_net(signal, value);
         }
-        let Stored::Bits(present) = &self.state.values[signal as usize] else { return Ok(()) };
-        let ticks = wait(*delay, present, &value, false);
-        let same = *present == value;
+        let Some(present) = self.present(signal) else { return Ok(()) };
+        let ticks = wait(*delay, &present, &value, false);
+        let same = present == value;
         let late = self.state.late.entry(signal).or_default();
         if late.pending.as_ref() == Some(&value) {
             return Ok(());
@@ -313,9 +348,13 @@ impl Run<'_> {
     fn show_net(&mut self, signal: SignalId, mut value: Bits) -> Outcome {
         if let Some(pieces) = self.state.pieces.get(&signal) {
             for piece in pieces {
-                if let Some(Value::Bits(held)) = &self.state.bound[piece.binding as usize] {
-                    let part = held.slice(i64::from(piece.from), piece.width);
-                    value.splice(i64::from(piece.offset), &part);
+                match &self.state.bound[piece.binding as usize] {
+                    Some(Value::Bits(held)) => {
+                        let part = held.slice(i64::from(piece.from), piece.width);
+                        value.splice(i64::from(piece.offset), &part);
+                    }
+                    Some(Value::Real(held)) => value = bits_of(*held),
+                    None => {}
                 }
             }
         }
@@ -385,6 +424,20 @@ impl Run<'_> {
                     whole.splice(i64::from(part.offset), &own);
                     offset += part.width;
                 }
+                self.state.steps = 0;
+                self.resolve_all(parts)?;
+                return Ok(true);
+            }
+            (SignalKind::RealNet { .. }, value) => {
+                let value = match value {
+                    Value::Real(value) => bits_of(*value),
+                    // `z` turns the driver off; other bits are no number.
+                    Value::Bits(bits) if (0..bits.width()).all(|bit| bits.get(bit) == Bit::Z) => {
+                        Bits::filled(64, Bit::Z)
+                    }
+                    Value::Bits(_) => return Ok(false),
+                };
+                self.state.outside.insert(first.signal, value);
                 self.state.steps = 0;
                 self.resolve_all(parts)?;
                 return Ok(true);

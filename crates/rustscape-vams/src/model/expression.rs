@@ -59,6 +59,9 @@ pub enum ExpressionKind {
     VariableElement(VariableId, Vec<ExpressionId>),
     /// In the statements of a paramset: a variable of the module.
     ModuleVariable(VariableId),
+    /// A value of the digital part: the position in
+    /// [`super::Module::digital`], and what of it is meant.
+    Digital(u32, crate::mixed::Plane),
     /// The operand in the type of this expression.
     Convert(ExpressionId),
     /// A sign and its operand.
@@ -296,6 +299,7 @@ impl ExpressionKind {
             | Self::SystemParameter(_)
             | Self::Variable(_)
             | Self::ModuleVariable(_)
+            | Self::Digital(..)
             | Self::Probe(_)
             | Self::Analysis(_) => Vec::new(),
             Self::ParameterElement(_, list)

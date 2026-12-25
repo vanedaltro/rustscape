@@ -1,0 +1,10 @@
+// clauses: 3.7
+// Without a driver, a real net is zero, and wires become real nets.
+`include "connect.vams"
+`timescale 1ns/1ps
+module drive(output wreal y); assign y = 1.5; endmodule
+module pass(input a, output b); wire a, b; drive d(b); show s(a); endmodule
+module show(input wreal u); initial #1 $display("%.1f", u); endmodule
+module top; wreal free, w; wire n; pass p(free, n); show s(n); endmodule
+//= 0.0
+//= 1.5

@@ -1,0 +1,7 @@
+// clauses: 3.7
+// Only `wire` and `tri` become real nets.
+`include "connect.vams"
+`timescale 1ns/1ps
+module drive(output wreal y); assign y = 1.5; endmodule
+module top; wand n; drive d(n); electrical e; analog V(e) <+ 1; endmodule
+//! type-mismatch 6

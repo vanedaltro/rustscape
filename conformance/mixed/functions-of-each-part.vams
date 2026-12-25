@@ -1,0 +1,11 @@
+// clauses: 7.3.7
+// Each part has functions of its own.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; electrical e; reg [3:0] d;
+  analog function real half; input x; real x; half = x / 2; endfunction
+  function [3:0] twice(input [3:0] x); twice = 2 * x; endfunction
+  analog V(e) <+ half(d);
+  initial begin d = twice(3); #10 $display("%.1f", V(e)); end
+endmodule
+//= 3.0

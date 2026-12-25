@@ -128,14 +128,7 @@ impl Compiled {
     }
 
     pub fn path(&self, item: &Item) -> String {
-        let mut names = vec![item.name.as_str()];
-        let mut scope = Some(item.scope);
-        while let Some(inner) = scope.and_then(|scope| self.program.scopes.get(scope as usize)) {
-            names.push(&inner.name);
-            scope = inner.parent;
-        }
-        names.reverse();
-        names.join(".")
+        self.program.path(item)
     }
 
     /// Adds the place of an operation to a message.

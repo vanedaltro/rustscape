@@ -1,6 +1,8 @@
 //! Tasks of the system.
 
-use rustscape_digital::{Argument, Memory, Op, Radix, Show, ShowKind, Variable as Place, formats};
+use rustscape_digital::{
+    Argument, Memory, Op, Radix, Show, ShowKind, Variable as Place, formats_with,
+};
 
 use super::select::{Thing, plain};
 use super::target::Use;
@@ -196,7 +198,8 @@ impl<'t> Elaborator<'_, 't> {
         let mut nodes = nodes.iter();
         while let Some(node) = nodes.next() {
             let Some(text) = Self::fixed_text(*node) else { continue };
-            let count = formats(&text).map_err(|letter| {
+            let more = if self.mixed.is_some() { "r" } else { "" };
+            let count = formats_with(&text, more).map_err(|letter| {
                 let message = format!("there is no format `%{}`", letter.escape_default());
                 let help = "the formats are %b %o %d %h %x %c %s %t %v %e %f %g %m and %%";
                 self.error_help(node.place(), "invalid-format", message, help)

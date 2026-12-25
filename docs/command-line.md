@@ -26,6 +26,7 @@ Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`
 
 `check` and `run` also take programs in [digital Verilog](language/verilog.md), which end in `.v`. Further files of the program are given with `--verilog FILE.v`. A run goes on until the program ends it, nothing is left to do, or `--stop` is reached. `--output` ends in `.vcd` or `.fst` and gets the nets and variables that `--record` and `--without` choose; without it, the program itself can write such files below the current directory. Options about equations and tables are refused.
 
+Files in Verilog-AMS with a digital and an analog part end in `.vams`. `run` writes the analog variables as a table and, with `--waves FILE`, the digital ones as `.vcd` or `.fst`; `--converters` lists the inserted converters. With `--digital FILE.v` and `--link`, a model in Scape runs together with digital Verilog. [Mixed signals](language/mixed-signal.md) has the rules.
 `run` and `check` use simulation units of other tools with `--unit [NAME=]FILE`, as described in [fmi.md](fmi.md#import).
 
 `rustscape run` also takes a [SPICE netlist](spice.md): a file that ends in `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice` or `.cki`. It runs the analysis of the netlist, or the one that `--analysis` names, by its kind (`op`, `dc`, `ac`, `tran`) or its number. `--dialect` says which program it was written for, `--set load=4k7` changes a parameter of `.param` or the temperature `temp`, and `--library` allows including files from a directory.
@@ -51,6 +52,7 @@ With code 2, the reason is on standard error.
 | `check` | What was found | The number of files and mistakes |
 | `run` | The table, as CSV | Errors and warnings; the tables of `--summary`, `--energy` and [`--profile`](debugging.md#where-the-time-goes) |
 | `run` with digital Verilog | What the program displays | Errors and warnings |
+| `run` with both parts | The table, or with `--output` what `--converters` lists | Errors, warnings and what the program displays |
 | `run --output FILE` | The same tables | Errors and warnings |
 | `explain` | The explanation | Mistakes that prevent any run |
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |

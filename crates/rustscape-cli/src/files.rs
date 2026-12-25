@@ -34,10 +34,15 @@ pub fn models(path: &Path) -> Outcome<PathBuf> {
     Ok(package.models())
 }
 
-/// Whether a file is a program in Verilog-A or digital Verilog, which includes
-/// what it needs.
+/// Whether a file is a program in Verilog-A, digital Verilog or both, which
+/// includes what it needs.
 pub fn is_verilog(path: &Path) -> bool {
-    path.extension().is_some_and(|ending| ending == "va") || is_digital(path)
+    path.extension().is_some_and(|ending| ending == "va") || is_digital(path) || is_mixed(path)
+}
+
+/// Whether a file is a program in Verilog-AMS with a digital and an analog part.
+pub fn is_mixed(path: &Path) -> bool {
+    path.extension().is_some_and(|ending| ending == "vams")
 }
 
 /// Whether a file is a program in digital Verilog.

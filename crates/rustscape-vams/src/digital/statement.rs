@@ -327,7 +327,11 @@ impl<'t> Elaborator<'_, 't> {
         self.no_function(node, "`wait`")?;
         let condition = node.expressions().next().ok_or(Reported)?;
         let begin = self.here();
-        let (_, inputs) = self.reads(|own| own.natural(scope, condition))?;
+        // Nothing would wake it when an analog value changes.
+        let procedure = self.in_procedure(false);
+        let read = self.reads(|own| own.natural(scope, condition));
+        self.in_procedure(procedure);
+        let (_, inputs) = read?;
         let end = self.jump(Op::If(0));
         let watch = self.new_watch(Self::changes_of(&inputs));
         self.op(Op::WaitEvent(watch));
@@ -380,7 +384,9 @@ impl<'t> Elaborator<'_, 't> {
             return Ok(());
         };
         let before = std::mem::replace(&mut self.out.reads_local, false);
+        let procedure = self.in_procedure(false);
         let code = self.reads(|own| own.aside(|own| own.assigned(scope, value, kind)));
+        self.in_procedure(procedure);
         let local = std::mem::replace(&mut self.out.reads_local, before);
         let (entry, inputs) = code?;
         if local {

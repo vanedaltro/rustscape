@@ -61,7 +61,7 @@ fn kind(declared: Declared) -> &'static str {
         Declared::Register => "reg",
         Declared::Integer => "integer",
         Declared::Time => "time",
-        Declared::Real => "real",
+        Declared::Real | Declared::RealNet => "real",
         Declared::RealTime => "realtime",
         Declared::Event => "event",
     }
@@ -70,7 +70,7 @@ fn kind(declared: Declared) -> &'static str {
 /// The number of bits that a declaration has.
 pub(super) fn width(item: &Item) -> u32 {
     match item.declared {
-        Declared::Real | Declared::RealTime => 64,
+        Declared::Real | Declared::RealNet | Declared::RealTime => 64,
         Declared::Event => 1,
         _ => item.parts.iter().map(|part| part.width).sum(),
     }

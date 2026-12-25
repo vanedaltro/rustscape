@@ -48,9 +48,9 @@ Every language meets at the equation model. Components from different languages 
 | `xtask` | Development checks (not published) | none |
 | `rustscape-capi`, `-python`, `-lua`, `-cli`, `-lsp` | Interfaces and tools | facade |
 
-Front ends never depend on the solver, and the solver never depends on a language. The front end for Verilog uses the digital engine to calculate constant functions, so both follow the same rules. The engine knows neither the solver nor a language; what couples it to a solver stands above both.
+Front ends never depend on the solver, and the solver never depends on a language. The front end for Verilog uses the digital engine to calculate constant functions, so both follow the same rules. The engine knows neither the solver nor a language; what couples it to a solver stands above both, in `session` of the facade. There, the solver leads and goes back if a digital event within a step changes something for it.
 
-[The digital engine](language/verilog.md#the-engine) has its interface.
+[The digital engine](language/verilog.md#the-engine) has its interface, and [mixed signals](language/mixed-signal.md#time-and-synchronisation) the rules for both.
 
 ## Main decisions
 

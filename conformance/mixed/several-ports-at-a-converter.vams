@@ -1,0 +1,14 @@
+// clauses: 7.7.4, 7.8.3, 7.8.4
+// `split` gives each port its own converter.
+`include "disciplines.vams"
+`timescale 1ns/1ps
+connectmodule down(a, d);
+  input a; output d; electrical a; logic d; reg d; analog I(a) <+ V(a) / 1k;
+  always @(above(V(a) - 0.5)) d = 1;
+endmodule
+connectrules own; connect down split; endconnectrules
+module leaf(input d); logic d; endmodule
+module top; electrical x; analog I(x) <+ -3m + V(x) / 1k; leaf a(x); leaf b(x); endmodule
+//# top.x down top.a.d
+//# top.x down top.b.d
+//~ x.V 5e-7 1 1e-9

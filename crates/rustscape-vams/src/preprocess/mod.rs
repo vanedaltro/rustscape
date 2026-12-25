@@ -76,6 +76,9 @@ pub struct Settings {
     pub transition: Option<f64>,
     /// What unconnected inputs are pulled to, from `unconnected_drive`.
     pub unconnected: Option<bool>,
+    /// The discipline of digital nets that have none, from
+    /// `default_discipline`.
+    pub discipline: Option<std::sync::Arc<str>>,
 }
 
 /// What a net without a declaration is.

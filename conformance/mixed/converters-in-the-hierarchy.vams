@@ -1,0 +1,9 @@
+// clauses: 6.9.3, 7.8, 7.8.2
+// A converter stands in the module of the upper net.
+`include "connect.vams"
+`timescale 1ns/1ps
+module out(output d); logic d; assign d = 1; endmodule
+module load(inout p); electrical p; analog I(p) <+ V(p) / 900; endmodule
+module top; wire x; out u(x); load l(x); endmodule
+//# top.x logic_to_electrical top.u.d
+//~ x.V 5e-7 4.5 1e-6

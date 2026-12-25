@@ -1,0 +1,12 @@
+// clauses: 8.5, 8.5.1, 8.5.3
+// Assignments with `<=` come after all others of the same time.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical v; reg a, b; analog V(v) <+ a + 2 * b;
+  initial begin a = 0; b = 1; #10 a <= b; b <= a; #0 $display("%b%b", a, b); $strobe("%b%b", a, b); end
+endmodule
+//= 01
+//= 10
+//~ v.V 5e-9 2 1e-12
+//~ v.V 15e-9 1 1e-12

@@ -195,7 +195,11 @@ pub(crate) fn build<'s, 't>(session: &'s Session<'t>, request: &Request<'t>) -> 
     let settings = session.settings(node.place());
     unit.module.default_transition = settings.transition;
     unit.module.timescale = settings.timescale;
-    if node.has("connectmodule") {
+    let converter = || {
+        let mixed = session.mixed.borrow();
+        mixed.as_ref().is_some_and(|info| info.converters.iter().any(|own| own.path == unit.path))
+    };
+    if node.has("connectmodule") && !converter() {
         session.digital(node.place(), "a `connectmodule`");
     }
     unit.later = declared(node);
@@ -304,7 +308,18 @@ impl<'t> Unit<'_, 't> {
     fn item(&mut self, item: &Item<'t>) {
         let node = item.node;
         let place = node.place();
+        let mixed = self.is_shared();
         let digital = match node.kind() {
+            Kind::Initial
+            | Kind::Always
+            | Kind::ContinuousAssign
+            | Kind::GateInstantiation
+            | Kind::Function
+            | Kind::Task
+                if mixed =>
+            {
+                return;
+            }
             Kind::Parameter => {
                 if self.scope != 0 && !node.has("localparam") {
                     let message = "a generate block cannot have a parameter";
@@ -343,6 +358,12 @@ impl<'t> Unit<'_, 't> {
             if declarator.nodes().next().is_some() {
                 let message = "a genvar or event has neither a range nor a value";
                 self.error(declarator.place(), "misplaced", message);
+            }
+            if node.kind() == Kind::EventDeclaration
+                && matches!(self.known_name(name.text()), Some(crate::mixed::Known::Digital(_)))
+            {
+                self.digital_name(name);
+                continue;
             }
             let symbol = if node.kind() == Kind::GenvarDeclaration {
                 Symbol::Genvar(None)

@@ -78,6 +78,7 @@ impl<'t> Elaborator<'_, 't> {
         self.origin(node.place());
         let entry = self.here();
         let before = std::mem::replace(&mut self.in_function, function);
+        let procedure = self.in_procedure(true);
         let result = self.guarded(scope, |own| {
             let mut result = Ok(());
             for statement in node.nodes().filter(is_statement) {
@@ -86,6 +87,7 @@ impl<'t> Elaborator<'_, 't> {
             }
             result
         });
+        self.in_procedure(procedure);
         self.in_function = before;
         self.op(Op::Return);
         result?;

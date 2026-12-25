@@ -103,6 +103,10 @@ impl<'t> Elaborator<'_, 't> {
                 None => self.error(name.place(), "unknown-module", message),
             });
         };
+        if module.has("connectmodule") && self.mixed.is_some() {
+            let what = "converters that a program places itself; `connectrules` insert them";
+            return Err(self.refuse_mixed(name.place(), what, "7.5"));
+        }
         for part in [Kind::Strength, Kind::Delay] {
             if let Some(part) = node.child(part) {
                 let message = "an instance of a module has neither strengths nor delays";
@@ -187,13 +191,17 @@ impl<'t> Elaborator<'_, 't> {
             let message = "there are more values than parameters";
             return Err(self.error(value.place(), "unknown-parameter", message));
         };
+        if self.mixed.is_some() && super::cross::foreign_parameter(self.scopes[inner].node, name) {
+            // The analog side takes it.
+            return Ok(());
+        }
         let value = self.constant(scope, value)?;
         self.passed.insert(format!("{}.{name}", self.scopes[inner].path), value);
         Ok(())
     }
 
     /// The values in `#(...)`.
-    fn pass_parameters(
+    pub(super) fn pass_parameters(
         &mut self,
         scope: usize,
         inner: usize,
@@ -210,8 +218,14 @@ impl<'t> Elaborator<'_, 't> {
                 }
                 continue;
             }
+            if self.mixed.is_some() && connection.leaves().any(|leaf| leaf.raw().starts_with('$')) {
+                // `$mfactor` and the like belong to the analog part.
+                continue;
+            }
             let Some(name) = connection.name() else { return Err(Reported) };
-            let Some(known) = names.iter().find(|known| **known == name.text()) else {
+            let alias = self.mixed.is_some().then(|| super::cross::alias_of(module, name.text()));
+            let wanted = alias.flatten().unwrap_or(name.text());
+            let Some(known) = names.iter().find(|known| **known == wanted) else {
                 let message = format!(
                     "`{}` has no parameter `{}` that can be set",
                     self.scopes[inner].name,

@@ -354,6 +354,33 @@ impl Engine {
         }
     }
 
+    /// Gives all variables their first values, before any process runs. Values
+    /// that are set later, but before the first advance, then stay.
+    ///
+    /// # Errors
+    ///
+    /// As [`Engine::advance`].
+    pub fn prepare(&mut self) -> Outcome<()> {
+        if self.state.started { Ok(()) } else { self.run().start() }
+    }
+
+    /// Makes a time the present one, without what happens at this time. What is
+    /// due before happens. Values that are set then come before it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Engine::advance`].
+    pub fn approach(&mut self, time: u64) -> Outcome<Status> {
+        if time > self.state.time {
+            let status = self.advance(time - 1)?;
+            if matches!(status, Status::Stopped | Status::Finished) {
+                return Ok(status);
+            }
+            self.state.time = time;
+        }
+        Ok(self.status())
+    }
+
     /// Does everything at the time of the next event, which becomes the
     /// present one.
     ///

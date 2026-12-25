@@ -93,8 +93,13 @@ impl Preprocessor<'_> {
             "timescale" => self.timescale(token),
             "default_nettype" => self.default_nettype(token),
             "default_transition" => self.default_transition(token),
-            // Have no effect here.
-            "default_discipline" | "pragma" => {
+            "default_discipline" => {
+                let line = self.expanded_line(token);
+                self.current.discipline = line.first().map(|name| self.text(*name).into());
+                self.settle();
+            }
+            // Has no effect here.
+            "pragma" => {
                 self.expanded_line(token);
             }
             "unconnected_drive" => {

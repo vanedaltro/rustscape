@@ -1,12 +1,12 @@
 //! Nets that ports connect, and the signals that hold them.
 
 use rustscape_digital::{
-    Declared, Delay, Item, NetKind, Part, Scope as Place, ScopeKind, Signal, SignalKind,
+    Declared, Delay, Item, NetKind, Part, Resolution, Scope as Place, ScopeKind, Signal, SignalKind,
 };
 
 use super::routine::storage;
 use super::select::{Bits, Thing, plain};
-use super::{Elaborator, Named, Symbol, elements};
+use super::{Elaborator, Named, Symbol, Type, elements};
 use crate::report::Outcome;
 use crate::syntax::{Kind, Node};
 
@@ -22,7 +22,7 @@ fn joined_kind(outer: NetKind, inner: NetKind) -> NetKind {
 
 impl<'t> Elaborator<'_, 't> {
     /// The bit that stands for a bit and all that are joined with it.
-    fn root(&mut self, bit: u32) -> u32 {
+    pub(super) fn root(&mut self, bit: u32) -> u32 {
         let mut present = bit;
         while self.joined[present as usize] != present {
             let next = self.joined[self.joined[present as usize] as usize];
@@ -42,6 +42,13 @@ impl<'t> Elaborator<'_, 't> {
         let (first, other) = (outer.min(inner), outer.max(inner));
         self.joined[other as usize] = first;
         self.kinds[first as usize] = kind;
+        let real = match (self.reals.get(&first), self.reals.get(&other)) {
+            (None | Some(Resolution::Single), Some(own)) | (Some(own), _) => Some(*own),
+            (None, None) => None,
+        };
+        if let Some(real) = real {
+            self.reals.insert(first, real);
+        }
     }
 
     /// The bits of nets that an expression with constant indices stands for,
@@ -87,11 +94,24 @@ impl<'t> Elaborator<'_, 't> {
         })
     }
 
+    /// The bits that a driver of some bits drives.
+    pub(super) fn driven_parts(&self, bits: &[u32]) -> Vec<Part> {
+        let drives = self.mixed.as_ref().map(|mixed| &mixed.drives);
+        let own = |bit: &u32| drives.and_then(|drives| drives.get(bit)).copied().unwrap_or(*bit);
+        self.bit_parts(bits.iter().map(own))
+    }
+
     /// Bits as parts of signals, the highest ones first.
-    pub(super) fn bit_parts(&self, bits: impl DoubleEndedIterator<Item = u32>) -> Vec<Part> {
+    fn bit_parts(&self, bits: impl DoubleEndedIterator<Item = u32>) -> Vec<Part> {
         let mut result: Vec<Part> = Vec::new();
         for bit in bits.rev() {
             let root = self.joined[bit as usize];
+            if self.reals.contains_key(&root)
+                && let Some(signal) = self.net_signals.get(&root)
+            {
+                result.push(Part { signal: *signal, offset: 0, width: 64 });
+                continue;
+            }
             let Some((first, signal)) = self.net_signals.range(..=root).next_back() else {
                 continue;
             };
@@ -107,8 +127,60 @@ impl<'t> Elaborator<'_, 't> {
         result
     }
 
+    /// Where some bits are read.
     pub(super) fn parts_of(&self, first: u32, width: u32) -> Vec<Part> {
-        self.bit_parts(first..first + width)
+        let Some(mixed) = &self.mixed else { return self.bit_parts(first..first + width) };
+        let own = |bit: u32| match mixed.reads.get(&bit) {
+            Some(driven) => *driven,
+            None => mixed.seen_by.get(&self.joined[bit as usize]).copied().unwrap_or(bit),
+        };
+        self.bit_parts((first..first + width).map(own))
+    }
+
+    /// Notes what receivers see of nets behind which converters for both
+    /// directions stand.
+    pub(super) fn join_received(&mut self) {
+        let Some(mixed) = &mut self.mixed else { return };
+        let received = std::mem::take(&mut mixed.received);
+        let mut result: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+        for (digital, seen) in received {
+            let digital = self.root(digital);
+            match result.get(&digital) {
+                Some(first) => self.join(*first, seen),
+                None => {
+                    result.insert(digital, seen);
+                }
+            }
+        }
+        if let Some(mixed) = &mut self.mixed {
+            mixed.seen_by = result;
+        }
+    }
+
+    /// The type of what drives some bits.
+    pub(super) fn driven_type(&self, bits: &[u32]) -> Type {
+        match bits {
+            [bit] if self.reals.contains_key(&self.joined[*bit as usize]) => Type::Real,
+            _ => Type::Bits { width: super::emit::position(bits.len()), signed: false },
+        }
+    }
+
+    /// Rejects something that has no meaning for some nets: digital drivers
+    /// of analog nets, and gates at nets with real numbers.
+    pub(super) fn only_bits(
+        &self,
+        bits: &[u32],
+        real: bool,
+        place: crate::syntax::Place,
+    ) -> Outcome {
+        for bit in bits {
+            self.only_discrete(self.net_at(*bit), place)?;
+            if !real && self.reals.contains_key(&self.joined[*bit as usize]) {
+                let message = "a net with a real number has no bits to drive";
+                return Err(self.error(place, "type-mismatch", message));
+            }
+        }
+        Ok(())
     }
 
     // --- Signals
@@ -146,11 +218,14 @@ impl<'t> Elaborator<'_, 't> {
             for element in 0..count {
                 let bits = start..start + width;
                 if bits.clone().any(|bit| self.joined[bit as usize] == bit) {
-                    let kind = SignalKind::Net {
-                        width,
-                        kinds: self.kinds_of(bits),
-                        delay,
-                        decay: lasting,
+                    let kind = match self.reals.get(&start) {
+                        Some(resolution) => SignalKind::RealNet { resolution: *resolution, delay },
+                        None => SignalKind::Net {
+                            width,
+                            kinds: self.kinds_of(bits),
+                            delay,
+                            decay: lasting,
+                        },
                     };
                     let name = if count > 1 || !self.nets[net].dimensions.is_empty() {
                         format!("{name}[{}]", self.element_name(net, element))
@@ -173,7 +248,7 @@ impl<'t> Elaborator<'_, 't> {
         }
     }
 
-    fn signal(&mut self, name: String, kind: SignalKind) -> u32 {
+    pub(super) fn signal(&mut self, name: String, kind: SignalKind) -> u32 {
         let signals = &mut self.out.program.signals;
         signals.push(Signal { name, kind });
         super::emit::position(signals.len() - 1)
@@ -250,6 +325,10 @@ impl<'t> Elaborator<'_, 't> {
     }
 
     fn net_items(&self, net: usize, items: &mut Vec<Item>) {
+        // The analog side has those of its own.
+        if self.mixed.as_ref().is_some_and(|mixed| mixed.continuous.contains(&net)) {
+            return;
+        }
         let own = &self.nets[net];
         let width = own.shape.width;
         for element in 0..elements(&own.dimensions).unwrap_or(1) {

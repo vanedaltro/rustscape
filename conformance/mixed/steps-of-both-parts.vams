@@ -1,0 +1,15 @@
+// clauses: 8.4.3, 8.4.4, 8.4.5, 7.3.6
+// stop: 1e-5
+// A digital event ends an analog step, and a crossing starts digital code at once.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical a; reg down; integer turns;
+  // It takes 1 us to 1 V, and then 0.5 us down to 0.5 V and up again.
+  analog V(a) <+ idt(down ? -1e6 : 1e6, 0);
+  initial begin down = 0; turns = 0; end
+  always @(cross(V(a) - 1, +1, 1f)) begin down = 1; turns = turns + 1; end
+  always @(cross(V(a) - 0.5, -1, 1f)) begin down = 0; turns = turns + 1; end
+  initial #9750 $display("%0d %.4f", turns, V(a));
+endmodule
+//= 18 0.7500

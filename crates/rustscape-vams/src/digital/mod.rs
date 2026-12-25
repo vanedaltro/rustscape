@@ -8,7 +8,10 @@
 //! expressions run on the same machine, so both follow the same rules.
 
 mod connect;
+mod convert;
+mod cross;
 mod declare;
+mod discipline;
 mod emit;
 mod expression;
 mod gate;
@@ -31,12 +34,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use rustscape_digital::{Declared, NetKind, ScopeKind, Value};
 use rustscape_ir::Diagnostic;
 
+use crate::mixed::Choice;
 use crate::model::session::Session;
 use crate::model::{Program, with_stack};
 use crate::preprocess::is_digital;
 use crate::report::{Outcome, Reported, closest};
 use crate::syntax::{Kind, Leaf, Node, Place};
 use emit::Output;
+pub(crate) use literal::sized_number;
 
 /// A digital design, ready to run.
 #[derive(Debug, Clone)]
@@ -106,6 +111,8 @@ enum Symbol<'t> {
     Routine(Node<'t>),
     /// Instances, blocks and what is no value.
     Scope,
+    /// Something of the analog part.
+    Analog(cross::Analog),
 }
 
 /// Something with names of its own.
@@ -172,7 +179,7 @@ struct Shape {
 
 impl Shape {
     fn is_real(self) -> bool {
-        matches!(self.declared, Declared::Real | Declared::RealTime)
+        matches!(self.declared, Declared::Real | Declared::RealTime | Declared::RealNet)
     }
 
     fn kind(self) -> Type {
@@ -269,6 +276,8 @@ struct Elaborator<'s, 't> {
     /// Bits of unconnected inputs, and whether they are pulled up.
     pulled: Vec<(Vec<u32>, bool)>,
     defparams: Vec<(usize, Node<'t>)>,
+    /// Values for parameters of converters, which come later.
+    awaited: Vec<Awaited<'t>>,
     /// New values for parameters, by path.
     given: BTreeMap<String, Constant>,
     /// Values from `#(...)` of instances, by the path of the parameter.
@@ -284,6 +293,19 @@ struct Elaborator<'s, 't> {
     tick: i32,
     /// Whether the present code belongs to a function.
     in_function: bool,
+    /// The bits of nets with real numbers, which have only one, and what their
+    /// drivers make together.
+    reals: HashMap<u32, rustscape_digital::Resolution>,
+    /// What only a program with an analog part needs.
+    mixed: Option<cross::Mixed<'t>>,
+}
+
+/// A new value for a parameter of a converter: the path of the converter, the
+/// name of the parameter, and where this is written.
+struct Awaited<'t> {
+    path: String,
+    parameter: &'t str,
+    name: Node<'t>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -293,7 +315,11 @@ enum Named {
 }
 
 impl<'s, 't> Elaborator<'s, 't> {
-    fn new(session: &'s Session<'t>, given: BTreeMap<String, Constant>) -> Self {
+    fn new(
+        session: &'s Session<'t>,
+        given: BTreeMap<String, Constant>,
+        mixed: Option<Choice<'t>>,
+    ) -> Self {
         let mut disabled = HashSet::new();
         let mut waiting = vec![session.tree.root()];
         while let Some(node) = waiting.pop() {
@@ -318,6 +344,7 @@ impl<'s, 't> Elaborator<'s, 't> {
             tables: HashMap::new(),
             pulled: Vec::new(),
             defparams: Vec::new(),
+            awaited: Vec::new(),
             given,
             passed: BTreeMap::new(),
             used: HashSet::new(),
@@ -326,6 +353,8 @@ impl<'s, 't> Elaborator<'s, 't> {
             quiet: false,
             tick: 0,
             in_function: false,
+            reals: HashMap::new(),
+            mixed: mixed.map(cross::Mixed::new),
         }
     }
 
@@ -349,6 +378,16 @@ impl<'s, 't> Elaborator<'s, 't> {
         }
     }
 
+    /// Rejects something that Verilog-AMS has, with its clause there.
+    fn refuse_mixed(&self, place: Place, what: &str, clause: &str) -> Reported {
+        let message = format!("rustscape does not support {what}");
+        let help = format!(
+            "clause {clause} of the Verilog-AMS manual describes it; \
+             `docs/language/mixed-signal.md` lists what is supported"
+        );
+        self.error_help(place, "unsupported", message, help)
+    }
+
     /// Rejects something that the standard has, with its clause there.
     fn refuse(&self, place: Place, what: &str, clause: &str) -> Reported {
         let message = format!("rustscape does not support {what}");
@@ -365,12 +404,13 @@ fn hierarchy<'s, 't>(
     session: &'s Session<'t>,
     tops: &[Node<'t>],
     overrides: &[(String, Constant)],
+    mixed: Option<Choice<'t>>,
 ) -> Option<Elaborator<'s, 't>> {
     let before = session.saved();
     let mut given: BTreeMap<String, Constant> = overrides.iter().cloned().collect();
     for _ in 0..MOST_ROUNDS {
         session.restore(before.clone());
-        let mut elaborator = Elaborator::new(session, given.clone());
+        let mut elaborator = Elaborator::new(session, given.clone(), mixed);
         for top in tops {
             elaborator.top(*top);
         }
@@ -401,7 +441,9 @@ fn build<'t>(
     tops: &[Node<'t>],
     overrides: &[(String, Constant)],
 ) -> Outcome<rustscape_digital::Program> {
-    let Some(mut elaborator) = hierarchy(session, tops, overrides) else { return Err(Reported) };
+    let Some(mut elaborator) = hierarchy(session, tops, overrides, None) else {
+        return Err(Reported);
+    };
     if session.aborted.get() {
         return Err(Reported);
     }
@@ -414,8 +456,42 @@ fn build<'t>(
     if session.has_errors() { Err(Reported) } else { program }
 }
 
+/// Builds the digital part of a program with both. `analog` gets what the
+/// analog part needs to know, and returns the events for which it waits. The
+/// result has an item for each of them that counts it.
+pub(crate) fn with_analog<'t>(
+    session: &Session<'t>,
+    tops: &[Node<'t>],
+    overrides: &[(&str, &str)],
+    choice: Choice<'t>,
+    analog: impl FnOnce(crate::mixed::Info<'t>) -> Outcome<Vec<crate::mixed::Count<'t>>>,
+) -> Outcome<(rustscape_digital::Program, Vec<u32>)> {
+    let first = tops[0].name().map_or("", Leaf::text);
+    let mut given = Vec::new();
+    for (name, text) in overrides {
+        let value = literal::given(name, text).map_err(|error| session.push(error))?;
+        given.push((format!("{first}.{name}"), value));
+    }
+    let mut own = hierarchy(session, tops, &given, Some(choice)).ok_or(Reported)?;
+    if session.aborted.get() {
+        return Err(Reported);
+    }
+    own.finish()?;
+    own.check_awaited();
+    for scope in own.scopes.iter().filter(|scope| scope.kind == ScopeKind::Module) {
+        session.reached.borrow_mut().insert(scope.node.place());
+    }
+    if session.has_errors() {
+        return Err(Reported);
+    }
+    let info = own.info();
+    let counts = analog(info)?;
+    let counts = own.counters(&counts);
+    if session.has_errors() { Err(Reported) } else { Ok((own.take_program(), counts)) }
+}
+
 /// The modules that no other one uses.
-fn unused<'t>(session: &Session<'t>) -> Vec<Node<'t>> {
+pub(crate) fn unused<'t>(session: &Session<'t>) -> Vec<Node<'t>> {
     let mut used = HashSet::new();
     let mut waiting: Vec<Node<'t>> = session.library.modules.clone();
     while let Some(node) = waiting.pop() {
@@ -432,6 +508,8 @@ fn unused<'t>(session: &Session<'t>) -> Vec<Node<'t>> {
         }
     }
     let modules = session.library.modules.iter().copied();
+    // Only rules use these.
+    let modules = modules.filter(|node| !node.has("connectmodule"));
     modules.filter(|node| node.name().is_some_and(|name| !used.contains(name.text()))).collect()
 }
 
@@ -446,7 +524,7 @@ pub(crate) fn check(session: &Session<'_>) {
             let _ = build(session, &[*module], &[]);
         }
     }
-    let empty = Elaborator::new(session, BTreeMap::new());
+    let empty = Elaborator::new(session, BTreeMap::new(), None);
     for node in session.tree.root().all(Kind::Primitive) {
         let _ = empty.table(node);
     }
@@ -526,7 +604,7 @@ impl Program {
     }
 }
 
-fn tops_of<'t>(session: &Session<'t>, names: &[&str]) -> Outcome<Vec<Node<'t>>> {
+pub(crate) fn tops_of<'t>(session: &Session<'t>, names: &[&str]) -> Outcome<Vec<Node<'t>>> {
     if names.is_empty() {
         let tops = unused(session);
         if tops.is_empty() {

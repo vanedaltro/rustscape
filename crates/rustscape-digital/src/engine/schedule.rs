@@ -28,7 +28,7 @@ impl Stored {
         match kind {
             SignalKind::Net { width, .. } => Self::Bits(Bits::filled(*width, Bit::Z)),
             SignalKind::Bits(width) => Self::Bits(Bits::unknown(*width)),
-            SignalKind::Real => Self::Real(0.0),
+            SignalKind::Real | SignalKind::RealNet { .. } => Self::Real(0.0),
             SignalKind::Array { width, length } => {
                 Self::Array(Arc::new(vec![Bits::unknown(*width); *length as usize]))
             }
@@ -121,7 +121,7 @@ impl Run<'_> {
     }
 
     /// Everything that starts at the time zero.
-    fn start(&mut self) -> Outcome {
+    pub fn start(&mut self) -> Outcome {
         self.state.started = true;
         let program = &self.program.program;
         let processes = |kind| program.processes.iter().filter(move |own| own.kind == kind);

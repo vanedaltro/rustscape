@@ -113,7 +113,7 @@ impl<'t> Elaborator<'_, 't> {
         own.module = scope;
         own.definition = node.name().map_or("", Leaf::text);
         own.timescale = (exponent(unit), exponent(precision));
-        if node.has("connectmodule") {
+        if node.has("connectmodule") && !self.converting() {
             self.session.digital(node.place(), "`connectmodule`");
             return;
         }
@@ -135,6 +135,7 @@ impl<'t> Elaborator<'_, 't> {
             let direction = match self.scopes[scope].names.get(name) {
                 Some((Symbol::Net(net), _)) => self.nets[*net].direction,
                 Some((Symbol::Variable(variable), _)) => self.variables[*variable].direction,
+                Some((Symbol::Analog(_), _)) => continue,
                 _ => None,
             };
             if direction.is_none() {
@@ -195,6 +196,11 @@ impl<'t> Elaborator<'_, 't> {
             }
             Kind::Specify => {
                 self.refuse(node.place(), "`specify`, which describes delays of paths", "14");
+            }
+            Kind::Analog | Kind::AnalogFunction | Kind::BranchDeclaration
+                if self.mixed.is_some() =>
+            {
+                self.analog_part(scope, node);
             }
             Kind::Analog | Kind::AnalogFunction | Kind::BranchDeclaration => {
                 self.session.digital(node.place(), "an analog part");
@@ -434,6 +440,13 @@ impl<'t> Elaborator<'_, 't> {
         for (scope, node) in std::mem::take(&mut self.defparams) {
             let mut parts = node.expressions();
             let (Some(name), Some(value)) = (parts.next(), parts.next()) else { continue };
+            if let Some((path, parameter)) = self.converter_parameter(scope, name) {
+                if let Ok(value) = self.constant(scope, value) {
+                    result.insert(format!("{path}.{parameter}"), value);
+                }
+                self.awaited.push(super::Awaited { path, parameter, name });
+                continue;
+            }
             let Some((target, last)) = self.quietly(|own| own.path_of(scope, name)) else {
                 let message = format!("there is no parameter `{}`", name.text());
                 self.error(name.place(), "unused-override", message);
@@ -450,6 +463,33 @@ impl<'t> Elaborator<'_, 't> {
             }
         }
         result
+    }
+
+    /// The path of a converter and the name of its parameter, if a name can
+    /// only stand for this: converters come after everything else.
+    fn converter_parameter(&mut self, scope: usize, name: Node<'t>) -> Option<(String, &'t str)> {
+        self.mixed.as_ref()?;
+        if self.quietly(|own| own.path_of(scope, name)).is_some() {
+            return None;
+        }
+        self.quietly(|own| own.path_below(scope, name)).filter(|(path, _)| path.contains("__"))
+    }
+
+    /// Reports new values for parameters of converters that do not exist.
+    pub(super) fn check_awaited(&mut self) {
+        for super::Awaited { path, parameter, name } in std::mem::take(&mut self.awaited) {
+            let node = self.scopes.iter().find(|scope| scope.path == path).map(|scope| scope.node);
+            let Some(node) = node.filter(|node| Self::parameter_nodes(*node, parameter)) else {
+                let message = format!("there is no parameter `{}`", name.text());
+                let help = "the list of the inserted converters shows their names";
+                self.error_help(name.place(), "unused-override", message, help);
+                continue;
+            };
+            if super::cross::foreign_parameter(node, parameter) {
+                let what = "a new value for a parameter of a converter that is a text or an array";
+                self.refuse_mixed(name.place(), what, "7.8.5");
+            }
+        }
     }
 
     /// Whether a scope declares a parameter that can be set.
@@ -480,7 +520,7 @@ pub(super) fn number(value: i64) -> Constant {
 }
 
 /// The ports in the head of a module.
-fn port_list(node: Node<'_>) -> Vec<Port<'_>> {
+pub(super) fn port_list(node: Node<'_>) -> Vec<Port<'_>> {
     let mut result = Vec::new();
     for node in node.nodes() {
         match node.kind() {

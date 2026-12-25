@@ -16,6 +16,7 @@ mod instance;
 mod interface;
 mod limits;
 mod lower;
+mod mixed;
 mod module;
 mod name;
 mod nature;
@@ -35,14 +36,15 @@ use std::sync::Arc;
 
 use rustscape_ir::{Diagnostic, Origin};
 
+pub use crate::mixed::Plane;
 pub use design::{Design, DesignNode, Instance, Paramset};
 pub use expression::{
     Access, AnalogOperator, Argument, ArrayId, BinaryOperator, Body, CallArgument, Expression,
     ExpressionId, ExpressionKind, MathFunction, NoiseFunction, Target, UnaryOperator, Variability,
 };
 pub use module::{
-    Branch, BranchId, BranchKind, Direction, Function, FunctionArgument, FunctionId, InstanceId,
-    Module, ModuleNode, Net, NetId, NodeId, Parameter, ParameterId, Port, RangeValues,
+    Branch, BranchId, BranchKind, DigitalValue, Direction, Function, FunctionArgument, FunctionId,
+    InstanceId, Module, ModuleNode, Net, NetId, NodeId, Parameter, ParameterId, Port, RangeValues,
     RemoteBranch, ValueRange, Variable, VariableId,
 };
 pub use nature::{Discipline, DisciplineId, Domain, Nature, NatureId, Natures};
@@ -51,6 +53,7 @@ pub use system::{SystemFunction, SystemParameter, SystemTask, SystemValues};
 pub use value::{Range, Type, Value};
 
 pub(crate) use interface::{constant, interface, unit};
+pub(crate) use name::simple_name;
 pub(crate) use value::round as whole;
 
 use crate::preprocess::{Input, Settings, preprocess};
@@ -238,6 +241,8 @@ impl Program {
             let session = self.session();
             if self.is_digital() {
                 crate::digital::check(&session);
+            } else if self.is_mixed() {
+                crate::mixed::check(&session);
             } else {
                 check(&session);
             }
@@ -297,8 +302,92 @@ impl Program {
     }
 }
 
+/// The analog part of a program with both.
+pub(crate) struct Elaborated<'t> {
+    pub design: Design,
+    pub counts: Vec<crate::mixed::Count<'t>>,
+    pub outputs: Vec<crate::AnalogOutput>,
+    pub converters: Vec<crate::InsertedConverter>,
+}
+
+impl<'t> Elaborated<'t> {
+    /// Builds the instances in which the digital side has found something
+    /// analog, and the converters.
+    pub fn mixed(
+        session: &Session<'t>,
+        tops: &[crate::syntax::Node<'t>],
+        outside: &BTreeMap<String, Given>,
+        info: crate::mixed::Info<'t>,
+    ) -> Outcome<Self> {
+        let top = |name: String, module: crate::syntax::Node<'t>| Top {
+            name,
+            target: Instantiated::Module(module),
+            given: Vec::new(),
+            instantiated: true,
+            place: module.name().map_or(module.place(), Leaf::place),
+        };
+        let named = tops.iter().filter_map(|node| Some((node.name()?.text().to_owned(), *node)));
+        let mut list: Vec<Top<'t>> = named
+            .filter(|(name, _)| info.analog.contains(name))
+            .map(|(name, node)| top(name, node))
+            .collect();
+        list.extend(info.converters.iter().map(|own| top(own.path.clone(), own.module)));
+        let info = std::rc::Rc::new(info);
+        *session.mixed.borrow_mut() = Some(std::rc::Rc::clone(&info));
+        let design = elaborate(session, &list, outside)?;
+        let outputs = info.seen.iter().enumerate().map(|(index, seen)| crate::AnalogOutput {
+            variable: crate::mixed::hidden_name(seen.event, index),
+            item: seen.item,
+            event: seen.event,
+        });
+        let converters = info.converters.iter().map(|own| inserted(session, &design, own));
+        Ok(Self {
+            outputs: outputs.collect(),
+            converters: converters.collect(),
+            counts: info.counts.borrow().clone(),
+            design,
+        })
+    }
+}
+
+/// The report about a converter.
+fn inserted(
+    session: &Session<'_>,
+    design: &Design,
+    own: &crate::mixed::Converter<'_>,
+) -> crate::InsertedConverter {
+    let parameters = design.instance(&own.path).map_or(Vec::new(), |instance| {
+        let all = instance.module.parameters.iter().filter(|parameter| !parameter.local);
+        all.map(|parameter| {
+            let values: Vec<String> = parameter.values.iter().map(ToString::to_string).collect();
+            let text = match &values[..] {
+                [one] => one.clone(),
+                _ => format!("{{{}}}", values.join(", ")),
+            };
+            (parameter.name.to_string(), text)
+        })
+        .collect()
+    });
+    let place = own.rule.place();
+    let rule = own.rule.text();
+    crate::InsertedConverter {
+        path: own.path.clone(),
+        module: own.module.name().map_or("", Leaf::text).to_owned(),
+        rule: rule.trim_end_matches(';').split_whitespace().collect::<Vec<_>>().join(" "),
+        origin: session.tree.sources().origin(session.tree.span(place)),
+        flow: own.flow,
+        disciplines: (own.analog.to_string(), own.digital.to_string()),
+        above: own.above.clone(),
+        below: own.below.clone(),
+        parameters,
+    }
+}
+
 /// Values from outside the program.
-fn given_values(values: &[(&str, Vec<Value>)], place: Place) -> impl Iterator<Item = Given> {
+pub(crate) fn given_values(
+    values: &[(&str, Vec<Value>)],
+    place: Place,
+) -> impl Iterator<Item = Given> {
     values.iter().map(move |(name, values)| Given {
         name: (*name).to_owned(),
         values: values.clone(),

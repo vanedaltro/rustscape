@@ -128,6 +128,16 @@ impl<'a> Lowering<'a> {
         let unit = self.library.units.parse(units).ok().filter(|unit| unit.offset() == 0.0);
         let (units, scale) = unit.map_or(("1", 1.0), |unit| (units, unit.scale()));
         for (element, value) in values.iter().enumerate() {
+            if variable.name.starts_with('#') {
+                // Only the digital part of the program reads it.
+                let made = self.c.variable(&variable.name, "1");
+                let hidden = self.built(variable.place, made)?;
+                let (left, right) = (Num::Id(self.kept(&hidden)), self.read(*value));
+                let (left, right) = (self.plain(left), self.plain(right));
+                let made = self.c.equation(&left, &right);
+                self.built(variable.place, made)?;
+                continue;
+            }
             let name = element_name(&variable.name, &variable.dimensions, element);
             let name = self.unique(&format!("{}{name}", self.own.prefix));
             let made = self.c.variable(&name, units);

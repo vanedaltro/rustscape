@@ -8,7 +8,7 @@ use rustscape_ir::Origin;
 
 use crate::arithmetic::{Binary, Unary};
 use crate::bits::Bits;
-use crate::strength::{NetKind, Strength};
+use crate::strength::{NetKind, Resolution, Strength};
 use crate::table::Table;
 
 /// The number of a signal in [`Program::signals`].
@@ -81,6 +81,14 @@ pub enum SignalKind {
         delay: Delay,
         /// How long a charge lasts.
         decay: Option<u64>,
+    },
+    /// A net with a real number. A driver gives it all 64 bits of the number,
+    /// or `z` for each of them if it is off.
+    RealNet {
+        /// What several drivers make together.
+        resolution: Resolution,
+        /// How late changes of its drivers arrive.
+        delay: Delay,
     },
     /// A variable with bits.
     Bits(u32),
@@ -394,11 +402,37 @@ pub struct Item {
     pub parts: Vec<Part>,
 }
 
+impl Item {
+    /// How many bits a value has, one for a named event and a real number.
+    #[must_use]
+    pub fn width(&self) -> u32 {
+        let width = self.range.map_or(1, |(first, last)| first.abs_diff(last).saturating_add(1));
+        u32::try_from(width).unwrap_or(u32::MAX)
+    }
+}
+
+impl Program {
+    /// The path of an item, such as `top.counter.q`.
+    #[must_use]
+    pub fn path(&self, item: &Item) -> String {
+        let mut names = vec![item.name.as_str()];
+        let mut scope = Some(item.scope);
+        while let Some(inner) = scope.and_then(|scope| self.scopes.get(scope as usize)) {
+            names.push(&inner.name);
+            scope = inner.parent;
+        }
+        names.reverse();
+        names.join(".")
+    }
+}
+
 /// The kind of a declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Declared {
     /// A net of some kind.
     Net(NetKind),
+    /// `wreal`: a net with a real number.
+    RealNet,
     /// `reg`
     Register,
     /// `integer`

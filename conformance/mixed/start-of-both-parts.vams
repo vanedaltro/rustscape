@@ -1,0 +1,11 @@
+// clauses: 8.4.1, 8.4.2
+// The start is repeated until both parts agree.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical a, b; reg d;
+  analog begin V(a) <+ 2 + 3 * d; V(b) <+ V(a) * 2; end
+  initial begin d = V(b) > 3; $strobe("%b %.1f", d, V(b)); end
+endmodule
+//= 1 10.0
+//~ a.V 0 5 1e-9

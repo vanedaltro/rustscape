@@ -1,0 +1,9 @@
+// clauses: 7.6, 7.7.3
+// A rule cannot give values to a converter with texts.
+`include "disciplines.vams"
+`timescale 1ns/1ps
+connectmodule down(a, d); input a; output d; electrical a; logic d; parameter string s = "a"; assign d = 1; endmodule
+connectrules own; connect down #(.s("b")); endconnectrules
+module leaf(input d); logic d; endmodule
+module top; electrical x; analog V(x) <+ 1; leaf a(x); endmodule
+//! unsupported 6

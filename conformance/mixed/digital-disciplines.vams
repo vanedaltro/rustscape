@@ -1,0 +1,10 @@
+// clauses: 7.4.1, 7.4.2, 7.7.2
+// A rule says which of two digital disciplines a net has.
+`include "disciplines.vams"
+`timescale 1ns/1ps
+discipline fast; domain discrete; enddiscipline
+connectrules own; connect logic, fast resolveto logic; endconnectrules
+module a(output x); logic x; assign x = 1; endmodule
+module b(input x); fast x; initial #1 $display("%b", x); endmodule
+module top; wire w; a u(w); b v(w); endmodule
+//= 1

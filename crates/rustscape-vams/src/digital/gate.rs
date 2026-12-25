@@ -2,8 +2,9 @@
 
 use rustscape_digital::{Binary, Bits, Op, Source, Strength, Unary};
 
-use super::connect::STRONG;
-use super::{Elaborator, Type};
+use super::connect::{Link, STRONG};
+use super::convert::Meeting;
+use super::{Direction, Elaborator, Type};
 use crate::report::{Outcome, Reported};
 use crate::syntax::{Kind, Node};
 
@@ -32,7 +33,16 @@ impl<'t> Elaborator<'_, 't> {
         position: u32,
         count: Option<u32>,
     ) -> Outcome {
-        let kind = self.natural(scope, node)?;
+        let kind = match self.crossed_terminal(scope, node) {
+            Some(bits) => {
+                let width = super::emit::position(bits.len());
+                let parts = bits.first().map_or_else(Vec::new, |bit| self.parts_of(*bit, width));
+                self.out.reads.extend(&parts);
+                self.load_parts(parts);
+                Type::Bits { width, signed: false }
+            }
+            None => self.natural(scope, node)?,
+        };
         if kind == Type::Real {
             let message = "a gate needs bits, not a real number";
             return Err(self.error(node.place(), "type-mismatch", message));
@@ -72,16 +82,60 @@ impl<'t> Elaborator<'_, 't> {
             let message = "the output is missing";
             return Err(self.error(instance.place(), "wrong-arguments", message));
         };
-        let Some(bits) = self.net_bits(scope, node)? else {
+        let crossed = self.crossed_terminal(scope, node);
+        let bits = if crossed.is_some() { crossed } else { self.net_bits(scope, node)? };
+        let Some(bits) = bits else {
             let message = "the output needs a net";
             return Err(self.error(node.place(), "invalid-target", message));
         };
+        self.only_bits(&bits, false, node.place())?;
         let wanted = count.unwrap_or(1);
         if bits.len() != wanted as usize {
             let message = format!("expected {wanted} bits for the output, not {}", bits.len());
             return Err(self.error(node.place(), "wrong-size", message));
         }
         bits.get(position as usize).copied().ok_or(Reported)
+    }
+
+    /// The bits behind the converters of a terminal at analog nets.
+    fn crossed_terminal(&self, scope: usize, node: Node<'t>) -> Option<Vec<u32>> {
+        self.mixed.as_ref()?.terminals.get(&(scope, node.place())).cloned()
+    }
+
+    /// Puts converters between a gate and analog nets.
+    pub(super) fn cross_gate(
+        &mut self,
+        scope: usize,
+        (node, instance): (Node<'t>, Node<'t>),
+        definition: Option<Node<'t>>,
+        links: &mut Vec<Link<'t>>,
+    ) -> Outcome {
+        let kind = node.leaves().next().map_or("", |leaf| leaf.raw());
+        let terminals = terminals(instance);
+        let ports = match definition {
+            Some(own) => self.primitive_ports(own)?.into_iter().map(str::to_owned).collect(),
+            None => port_names(kind, terminals.len()),
+        };
+        let outputs = match kind {
+            "buf" | "not" if definition.is_none() => terminals.len().saturating_sub(1),
+            _ => 1,
+        };
+        let name = instance.name().map_or_else(
+            || format!("{kind}{}", instance.place().first),
+            |name| name.text().to_owned(),
+        );
+        for (index, (terminal, port)) in terminals.iter().zip(ports).enumerate() {
+            let Some(terminal) = *terminal else { continue };
+            let Some(bits) = self.quietly(|own| own.net_bits(scope, terminal)).flatten() else {
+                continue;
+            };
+            let direction = if index < outputs { Direction::Output } else { Direction::Input };
+            let lower = format!("{}.{name}.{port}", self.scopes[scope].path);
+            let meeting =
+                Meeting { outer: scope, instance: name.clone(), port, lower: Some(lower) };
+            self.cross_terminal(&meeting, terminal, &bits, direction, links)?;
+        }
+        Ok(())
     }
 
     /// Writes the drivers for an instance of a gate.
@@ -155,7 +209,7 @@ impl<'t> Elaborator<'_, 't> {
             })?;
             for output in &terminals[..outputs] {
                 let bit = self.output_bit(scope, *output, instance, position, count)?;
-                let targets = self.bit_parts(std::iter::once(bit));
+                let targets = self.driven_parts(&[bit]);
                 let source = if switch {
                     let (active, inverted) = (name.ends_with('1'), name.starts_with("not"));
                     Source::Switch { entry, active, inverted }
@@ -179,6 +233,22 @@ impl<'t> Elaborator<'_, 't> {
             }
             _ => {}
         }
+    }
+}
+
+/// The names that the Verilog-AMS manual gives to the terminals of gates, or for
+/// those with an enable, that rustscape does.
+fn port_names(gate: &str, count: usize) -> Vec<String> {
+    let numbered =
+        |name: &'static str, last: usize| (1..=last).map(move |index| format!("{name}{index}"));
+    let last = count.saturating_sub(1);
+    match gate {
+        "pullup" | "pulldown" => vec!["out".to_owned(); count],
+        "buf" | "not" => numbered("out", last).chain(["in".to_owned()]).collect(),
+        "bufif0" | "bufif1" | "notif0" | "notif1" => {
+            ["out", "in", "enable"].map(str::to_owned).to_vec()
+        }
+        _ => ["out".to_owned()].into_iter().chain(numbered("in", last)).collect(),
     }
 }
 

@@ -1,0 +1,9 @@
+// clauses: 3.7, 6.5.3
+// A net with a real number goes through ports without an analog part.
+`include "connect.vams"
+`timescale 1ns/1ps
+module source(output wreal y); real v; assign y = v; initial begin v = 0.25; #10 v = -1.5; end endmodule
+module sink(input wreal u); always @(u) $display("%.2f at %0t", u, $time); endmodule
+module top; wreal w; source s(w); sink t(w); endmodule
+//= 0.25 at 0
+//= -1.50 at 10000

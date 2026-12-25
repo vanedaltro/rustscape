@@ -10,6 +10,7 @@ pub mod digital;
 pub mod engine;
 pub mod expr;
 pub mod manifest;
+pub mod mixed;
 pub mod report;
 pub mod suite;
 pub mod trajectory;

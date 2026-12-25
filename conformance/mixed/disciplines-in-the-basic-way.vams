@@ -1,0 +1,8 @@
+// clauses: 7.4.4.1, F.2.1
+// A net without a discipline takes that of what is below it.
+`include "connect.vams"
+`timescale 1ns/1ps
+module leaf(input d); logic d; endmodule
+module middle(input m); wire m; leaf a(m); leaf b(m); endmodule
+module top; electrical e; analog V(e) <+ 5; middle u(e); endmodule
+//# top.e electrical_to_logic top.u.m

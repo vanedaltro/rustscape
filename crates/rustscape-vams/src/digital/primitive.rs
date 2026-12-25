@@ -77,7 +77,7 @@ fn entries(signs: &str) -> Option<Vec<Entry>> {
 
 impl<'t> Elaborator<'_, 't> {
     /// The names of the ports, the output first.
-    fn primitive_ports(&self, node: Node<'t>) -> Outcome<Vec<&'t str>> {
+    pub(super) fn primitive_ports(&self, node: Node<'t>) -> Outcome<Vec<&'t str>> {
         let mut ports: Vec<&'t str> = Vec::new();
         let mut directions = std::collections::HashMap::new();
         let mut listed = node.child(Kind::Port).is_none();
@@ -248,7 +248,7 @@ impl<'t> Elaborator<'_, 't> {
                 })
             })?;
             let bit = self.output_bit(scope, terminals[0], instance, position, count)?;
-            let targets = self.bit_parts(std::iter::once(bit));
+            let targets = self.driven_parts(&[bit]);
             self.driver(Source::Table { entry, table }, reads, targets, strength, delay);
         }
         Ok(())

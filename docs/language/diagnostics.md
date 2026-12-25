@@ -294,7 +294,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `missing-end` | A block or condition has no end |
 | `missing-name` | An instance has no name |
 | `more-messages` | There are more messages than are shown; a note |
-| `needs-mixed-signal` | The analog and the digital part of the language cannot be used together yet; release 0.7 will bring it |
+| `needs-mixed-signal` | Something digital stands in a file that ends in `.va`; one that ends in `.vams` can have it |
 | `no-direction` | A port has no direction |
 | `no-discipline` | A net has no discipline, so it has neither potential nor flow |
 | `no-domain` | A net that meets a component in Scape has a discipline without a domain |
@@ -331,6 +331,16 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `wrong-arguments` | A call has too many, too few or unsuitable arguments |
 | `wrong-size` | Lists, arrays or buses do not have the same size |
 
+## Mixed signals
+
+Programs with [a digital and an analog part](mixed-signal.md), and models that run together with one, also have these.
+
+| Code | Meaning |
+|---|---|
+| `ambiguous-rule` | Several `connectrules`, or several of their lines, fit |
+| `no-connect-rule` | An analog and a digital net are connected, but no rule names a converter for them |
+| `unknown-digital-value` | A digital value with unknown bits goes to an input that needs a number |
+
 ## Digital Verilog
 
 The front end for [digital Verilog](verilog.md) has the codes of Verilog-A, and these:
@@ -338,7 +348,7 @@ The front end for [digital Verilog](verilog.md) has the codes of Verilog-A, and 
 | Code | Meaning |
 |---|---|
 | `never-runs` | A block waits for something that never changes; a warning |
-| `several-drivers` | A net of the kind `uwire` has more than one driver |
+| `several-drivers` | A net of the kind `uwire` or `wreal` has more than one driver |
 
 Its engine can stop a run with these, some of which have the same name as one above:
 

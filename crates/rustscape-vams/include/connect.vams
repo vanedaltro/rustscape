@@ -1,0 +1,21 @@
+// Rules that connect `logic` and nets with real numbers to `electrical`, for
+// logic of 5 V. For other levels, include "connect_modules.vams" and write
+// your own `connectrules` with parameters, as in
+//     connect logic_to_electrical #(.high(3.3), .rout(50));
+// This file is part of rustscape and has its licence.
+
+`ifdef CONNECT_VAMS
+`else
+`define CONNECT_VAMS 1
+
+`include "connect_modules.vams"
+
+connectrules logic_5v;
+    connect logic_to_electrical;
+    connect electrical_to_logic;
+    connect electrical_and_logic;
+    connect wreal_to_electrical;
+    connect electrical_to_wreal;
+endconnectrules
+
+`endif

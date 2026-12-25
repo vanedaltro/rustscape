@@ -271,7 +271,7 @@ impl Netlist {
             }
         }
         let source = Source::from(Arc::clone(&self.netlist));
-        Ok((Model::new(model, source), circuit))
+        Ok((Model::from_parts(model, Arc::new(source)), circuit))
     }
 
     fn prepare(&self, analysis: &Analysis, held: Hold) -> Outcome<Prepared> {

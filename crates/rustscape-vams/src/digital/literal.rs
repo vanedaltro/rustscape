@@ -135,15 +135,18 @@ pub(super) fn read(
     Ok(Literal { value: Value::Bits(value), signed, sized, fill: fill.filter(|_| !sized) })
 }
 
+/// Whether a number ends with a scale letter, as only Verilog-AMS has them.
+pub(super) fn is_scaled(node: Node<'_>) -> bool {
+    let first = node.leaves().next().filter(|first| first.kind() == TokenKind::Real);
+    first.is_some_and(|first| !first.raw().ends_with(|c: char| c.is_ascii_digit()))
+}
+
 /// Reads a node of the syntax tree.
 pub(super) fn literal(node: Node<'_>) -> Result<Literal, Mistake> {
     let leaves: Vec<_> = node.leaves().collect();
     let first = leaves.first().ok_or_else(|| wrong("expected a number"))?;
     if first.kind() == TokenKind::Real {
         let text = first.raw();
-        if !text.ends_with(|c: char| c.is_ascii_digit()) {
-            return Err(wrong("only Verilog-AMS has numbers with a scale letter"));
-        }
         let value = number(text).filter(|value| value.is_finite());
         let value = value.ok_or_else(|| wrong("the number is too large"))?;
         return Ok(Literal { value: Value::Real(value), signed: true, sized: false, fill: None });
@@ -155,6 +158,15 @@ pub(super) fn literal(node: Node<'_>) -> Result<Literal, Mistake> {
         }
         [size, base, digits] => read(Some(size.raw()), Some(base.raw()), digits.raw()),
         _ => Err(wrong("expected a number")),
+    }
+}
+
+/// The bits of a number that has a base and a size, or an unknown digit.
+pub(crate) fn sized_number(node: Node<'_>) -> Option<Bits> {
+    let own = literal(node).ok()?;
+    match own.value {
+        Value::Bits(bits) if own.sized || !bits.is_known() => Some(bits),
+        _ => None,
     }
 }
 

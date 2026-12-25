@@ -1,0 +1,8 @@
+// clauses: 7.3.1
+// The index of a digital array must be constant in an analog block.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; electrical e; reg [3:0] m[0:3]; integer i;
+  analog begin i = $abstime * 1e9; V(e) <+ m[i]; end
+endmodule
+//! not-constant 6

@@ -1,0 +1,12 @@
+// clauses: 4.2.6, 7.3.2
+// An analog block can ask for unknown bits.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical a; reg d; initial begin #10 d = 1'bz; #10 d = 1; #10 d = 0; end
+  analog if (d === 1'bx) V(a) <+ 1; else if (d === 1'bz) V(a) <+ 2; else if (d !== 1'b0) V(a) <+ 3; else V(a) <+ 4;
+endmodule
+//~ a.V 5e-9 1 1e-12
+//~ a.V 15e-9 2 1e-12
+//~ a.V 25e-9 3 1e-12
+//~ a.V 35e-9 4 1e-12

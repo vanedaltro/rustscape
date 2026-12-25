@@ -92,4 +92,6 @@ pub enum Event {
     Timer(Vec<Argument>),
     /// `->` was executed.
     Named(EventId),
+    /// An event of the digital part, by its number in the design.
+    Digital(u32),
 }

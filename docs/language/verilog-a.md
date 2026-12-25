@@ -148,7 +148,7 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | 3.6.3 | Nets with a discipline | supported | 1 |  |
 | 3.6.4 | The reference | supported | 1 |  |
 | 3.6.5 | Implicit nets | supported | 1 |  |
-| 3.7 | Nets with real values | later | 1 | Release 0.7 |
+| 3.7 | Nets with real values | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 3.8 | Default discipline | supported | 1 |  |
 | 3.9 | Disciplines of primitives | later | 1 | Release 0.6 |
 | 3.10 | Precedence of disciplines | supported | 1 |  |
@@ -165,11 +165,11 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | 4.2.3 | Order of evaluation | supported | 1 |  |
 | 4.2.4 | Arithmetic | supported | 1 |  |
 | 4.2.5 | Comparisons | supported | 1 |  |
-| 4.2.6 | Equality with unknown bits | later | 1 | Release 0.7 |
+| 4.2.6 | Equality with unknown bits | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 4.2.7 | Equality | supported | 1 |  |
 | 4.2.8 | Logic | supported | 1 |  |
 | 4.2.9 | Bits | supported | 1 |  |
-| 4.2.10 | Reduction | later | 1 | Release 0.7 |
+| 4.2.10 | Reduction | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 4.2.11 | Shifts | supported | 1 |  |
 | 4.2.12 | Choice | supported | 1 |  |
 | 4.2.13 | Joining | partly | 2 | Texts, not bits |
@@ -231,7 +231,7 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | 5.10.2 | Start and end | supported | 2 |  |
 | 5.10.3 | Crossings and timers | supported | 1 |  |
 | 5.10.4 | Named events | supported | 1 |  |
-| 5.10.5 | Digital events | later | 1 | Release 0.7 |
+| 5.10.5 | Digital events | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 5.11 | Jumps | supported | 1 |  |
 | 6.2.1 | Uppermost modules | supported | 1 |  |
 | 6.2.2 | Instances | supported | 1 |  |
@@ -246,7 +246,7 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | 6.4.3 | Outputs of paramsets | supported | 1 |  |
 | 6.5.1 | Lists of ports | supported | 1 |  |
 | 6.5.2 | Declarations of ports | supported | 1 |  |
-| 6.5.3 | Ports with real values | later | 1 | Release 0.7 |
+| 6.5.3 | Ports with real values | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 6.5.4 | Connections by order | supported | 1 |  |
 | 6.5.5 | Connections by name | supported | 1 |  |
 | 6.5.6 | Questions about connections | supported | 1 |  |
@@ -260,22 +260,22 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | 6.8 | Scopes | supported | 1 |  |
 | 6.9.1 | Joining of analog blocks | supported | 1 |  |
 | 6.9.2 | Elaboration of paramsets | supported | 1 |  |
-| 6.9.3 | Elaboration of connect modules | later | 1 | Release 0.7 |
+| 6.9.3 | Elaboration of connect modules | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 6.9.4 | Order of elaboration | supported | 1 |  |
-| 7 | Mixed signals | later | 1 | Release 0.7 |
+| 7 | Mixed signals | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 8.2 | Start of a simulation | supported | 1 |  |
 | 8.3.1 | Equations of nodes | supported | 1 |  |
 | 8.3.2 | Simulation in time | supported | 1 |  |
 | 8.3.3 | Convergence | supported | 1 |  |
-| 8.4 | Simulation of mixed signals | later | 1 | Release 0.7 |
-| 8.5 | Order of digital events | later | 1 | Release 0.7 |
+| 8.4 | Simulation of mixed signals | an error | 1 | Only in [`.vams`](mixed-signal.md) |
+| 8.5 | Order of digital events | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 9.4.1 | Output | supported | 1 |  |
 | 9.4.2 | Special characters | supported | 1 |  |
 | 9.4.3 | Formats | supported | 1 |  |
 | 9.4.4 | Path of an instance | supported | 1 |  |
 | 9.4.5 | Texts in output | supported | 1 |  |
 | 9.4.6 | Output while a solution is sought | supported | 1 |  |
-| 9.4.7 | Output of digital values | later | 1 | Release 0.7 |
+| 9.4.7 | Output of digital values | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 9.5.1 | Opening files | an error | 1 | Not planned |
 | 9.5.2 | Writing files | an error | 1 | Not planned |
 | 9.5.3 | Texts from values | partly | 2 | Without `$sscanf` |
@@ -285,12 +285,12 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | 9.5.7 | Errors of files | an error | 1 | Not planned |
 | 9.5.8 | End of files | an error | 1 | Not planned |
 | 9.5.9 | Files while a solution is sought | an error | 1 | Not planned |
-| 9.6 | Time scales | later | 1 | Release 0.7 |
+| 9.6 | Time scales | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 9.7.1 | `$finish` | supported | 1 |  |
 | 9.7.2 | `$stop` | supported | 1 |  |
 | 9.7.3 | Messages of a severity | supported | 2 |  |
-| 9.8 | Arrays of logic | later | 1 | Release 0.7 |
-| 9.9 | Queues | later | 1 | Release 0.7 |
+| 9.8 | Arrays of logic | an error | 1 | Not planned |
+| 9.9 | Queues | an error | 1 | Not planned |
 | 9.10 | Time | partly | 2 | `$abstime`, not the digital `$time`, `$stime` and `$realtime` |
 | 9.11 | Conversions | partly | 2 | Without bit patterns of real numbers |
 | 9.12 | Arguments of the command line | supported | 1 | There are none |
@@ -310,7 +310,7 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | 9.21.1 | Data of tables | supported | 1 |  |
 | 9.21.2 | Control text of tables | supported | 1 |  |
 | 9.21.4 | Interpolation | supported | 1 |  |
-| 9.22 | Drivers of digital nets | later | 1 | Release 0.7 |
+| 9.22 | Drivers of digital nets | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | 10.2 | `` `default_discipline `` | supported | 1 |  |
 | 10.3 | `` `default_transition `` | supported | 1 |  |
 | 10.4 | Macros | supported | 1 |  |
@@ -324,7 +324,7 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 | D.2 | `constants.vams` | supported | 1 |  |
 | D.3 | `driver_access.vams` | supported | 1 |  |
 | E | Parts of circuit simulators | later | 1 | Release 0.6 |
-| F | Resolution of disciplines with digital nets | later | 1 | Release 0.7 |
+| F | Resolution of disciplines with digital nets | an error | 1 | Only in [`.vams`](mixed-signal.md) |
 | G | Changes of the manual |  |  | For information |
 <!-- coverage: end -->
 
@@ -334,7 +334,7 @@ Nothing is left out silently. These give an error:
 
 | Construct | Code | |
 |---|---|---|
-| `reg`, `always`, gates, tasks, `wait`, `connectrules` and the rest of the digital part | `needs-mixed-signal` | Release 0.7 |
+| `reg`, `always`, gates, tasks, `wait`, `connectrules` and the rest of the digital part | `needs-mixed-signal` | Only in files that end in [`.vams`](mixed-signal.md) |
 | Circuit primitives such as `vsine` without a module of that name | `not-available` | Release 0.6 |
 | Random numbers in parameters and paramsets | `not-available` | Later in 0.4 |
 | Contributions to branches of other instances | `invalid-target` | Missing so far |

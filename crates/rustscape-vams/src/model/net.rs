@@ -95,13 +95,15 @@ impl<'t> Unit<'_, 't> {
                 "output" => result.direction = Some(Direction::Output),
                 "inout" => result.direction = Some(Direction::InOut),
                 "," | ";" => {}
+                // The digital side has looked at the rest.
+                _ if self.is_shared() => {}
                 other => {
                     return Err(self.session.digital(leaf.place(), &format!("`{other}`")));
                 }
             }
         }
         for digital in [Kind::Strength, Kind::Delay] {
-            if let Some(node) = node.child(digital) {
+            if let Some(node) = node.child(digital).filter(|_| !self.is_shared()) {
                 return Err(self.session.digital(node.place(), "the strength or delay of a net"));
             }
         }
@@ -118,11 +120,61 @@ impl<'t> Unit<'_, 't> {
         let [description, _] = self.description(attributes);
         for declarator in node.all(Kind::Declarator) {
             let Some(name) = declarator.name() else { continue };
+            if self.is_shared() {
+                if !declarator.has(".") {
+                    let first = declarator.expressions().next();
+                    self.shared_net(&common, declarator, name, first);
+                }
+                continue;
+            }
             let Ok(common) = &common else {
                 self.failed(name);
                 continue;
             };
             let _ = self.net_declarator(common, declarator, name, description.clone());
+        }
+    }
+
+    /// Declares a net in a program with both parts. The digital side has
+    /// checked the declaration and decided whether the net is analog.
+    fn shared_net(
+        &mut self,
+        common: &Outcome<Statement>,
+        declarator: Node<'t>,
+        name: Leaf<'t>,
+        first: Option<Node<'t>>,
+    ) {
+        let Some(crate::mixed::Known::Continuous(discipline)) = self.known_name(name.text()) else {
+            return self.digital_name(name);
+        };
+        let Ok(common) = common else { return self.failed(name) };
+        let dimension = self.dimensions(declarator);
+        let own = dimension.ok().and_then(|own| own.first().copied());
+        let known = self.scopes[self.scope].symbols.get(name.text()).cloned();
+        let result = if let Some((Symbol::Net(id), _)) = known {
+            // Each declaration can add something.
+            let net = &mut self.module.nets[id.index()];
+            net.ground |= common.ground;
+            let facts = &mut self.net_facts[id.index()];
+            facts.direction = facts.direction.or(common.direction);
+            Ok(id)
+        } else {
+            let statement = Statement {
+                range: common.range.or(own),
+                discipline,
+                direction: common.direction,
+                wire: false,
+                ground: common.ground,
+                description: common.description.clone(),
+            };
+            self.net(name, statement)
+        };
+        match (result, first) {
+            (Ok(net), Some(value)) => {
+                let _ = self.start(net, value);
+            }
+            (Ok(_), None) => {}
+            (Err(Reported), _) => self.failed(name),
         }
     }
 
@@ -299,6 +351,17 @@ impl<'t> Unit<'_, 't> {
                     if self.lookup(name.text()).is_some() {
                         continue;
                     }
+                    if self.is_shared() {
+                        match self.known_name(name.text()) {
+                            Some(crate::mixed::Known::Continuous(discipline)) => {
+                                let new = Statement { discipline, ..Statement::default() };
+                                let id = self.new_net(name, &new, true);
+                                let _ = self.declare(name.text(), Symbol::Net(id), name.place());
+                            }
+                            _ => self.digital_name(name),
+                        }
+                        continue;
+                    }
                     match self.session.settings(node.place()).implicit_nets {
                         ImplicitNets::Wire => {
                             let id = self.new_net(name, &Statement::default(), true);
@@ -352,6 +415,10 @@ impl<'t> Unit<'_, 't> {
                 self.error(wrong.place(), "misplaced", message);
             }
             let statement = Statement { description: description.clone(), ..*common };
+            if self.is_shared() {
+                self.shared_net(&Ok(statement), declarator, name, None);
+                continue;
+            }
             if self.net(name, statement).is_err() {
                 self.failed(name);
             }
@@ -394,6 +461,19 @@ impl<'t> Unit<'_, 't> {
 
     fn port(&mut self, head: &Head<'t>) -> Outcome<Port> {
         let mut nodes = Vec::new();
+        let declared = head
+            .declared
+            .is_some_and(|name| matches!(self.lookup(name.text()), Some((Symbol::Digital, _))));
+        if declared || head.nets.iter().any(|net| self.is_digital_connection(*net)) {
+            // The digital side connects it.
+            return Ok(Port {
+                name: head.name.unwrap_or_default().into(),
+                direction: Direction::InOut,
+                nodes,
+                bus: false,
+                place: head.place,
+            });
+        }
         let mut bus = head.nets.len() > 1;
         if let Some(name) = head.declared {
             let Some((Symbol::Net(id), _)) = self.lookup(name.text()) else { return Err(Reported) };

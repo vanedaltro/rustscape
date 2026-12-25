@@ -185,7 +185,13 @@ impl Run<'_> {
 
     /// Gives a signal a new vector, whatever holds it.
     pub fn replace(&mut self, signal: SignalId, new: Bits) -> Outcome {
-        match put(&mut self.state.values[signal as usize], None, None, Slot::Bits(new)) {
+        let place = &mut self.state.values[signal as usize];
+        let new = match place {
+            // A net with a real number gets its bits.
+            Stored::Real(_) => Slot::Real(new.to_u64().map_or(0.0, f64::from_bits)),
+            _ => Slot::Bits(new),
+        };
+        match put(place, None, None, new) {
             Change::Bits(before) => self.changed(signal, Some(&before)),
             Change::Other => self.changed(signal, None),
             Change::None => Ok(()),

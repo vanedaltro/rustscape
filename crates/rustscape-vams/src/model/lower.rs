@@ -43,6 +43,10 @@ fn binary_operator(text: &str) -> Option<B> {
     })
 }
 
+fn is_identity(sign: Leaf<'_>) -> bool {
+    sign.is("===") || sign.is("!==")
+}
+
 impl<'t> Unit<'_, 't> {
     /// Checks an expression and adds it to the present body.
     pub fn expression(&mut self, node: Node<'t>) -> Outcome<ExpressionId> {
@@ -111,6 +115,11 @@ impl<'t> Unit<'_, 't> {
         let Some(digits) = leaves.get(base + 1) else { return Err(Reported) };
         let number = match literal::based(leaves[base].raw(), digits.raw()) {
             Ok(number) => number,
+            Err(message) if message.starts_with("x and z") && self.session.both.get() => {
+                let help = "an analog block can only compare with x and z, by `===`, `!==` and \
+                    `case`";
+                return Err(self.error_help(node.place(), "type-mismatch", message, help));
+            }
             Err(message) if message.starts_with("x and z") => {
                 let message = format!("{message}, which need mixed-signal simulation");
                 return Err(self.error_help(
@@ -173,6 +182,9 @@ impl<'t> Unit<'_, 't> {
 
     /// A condition: any number.
     pub fn condition(&mut self, node: Node<'t>) -> Outcome<ExpressionId> {
+        if let Some(value) = self.digital_condition(node)? {
+            return Ok(value);
+        }
         self.numeric(node)
     }
 
@@ -189,6 +201,11 @@ impl<'t> Unit<'_, 't> {
             });
         if least && signs.last().is_some_and(|sign| sign.is("-")) && signs.len() == 1 {
             return Ok(self.literal(Value::Integer(i32::MIN), place));
+        }
+        if let [sign] = signs[..]
+            && let Some(value) = self.digital_reduction(sign.raw(), operand)?
+        {
+            return Ok(value);
         }
         let mut value = self.numeric(operand)?;
         for sign in signs.into_iter().rev() {
@@ -212,11 +229,30 @@ impl<'t> Unit<'_, 't> {
 
     fn binary(&mut self, node: Node<'t>) -> Outcome<ExpressionId> {
         let mut result = None;
-        let mut operator = None;
+        let mut operator: Option<Leaf<'t>> = None;
+        let mixed = self.session.mixed.borrow().is_some();
+        let mut before = None;
         for child in node.children() {
             match child {
                 Element::Leaf(leaf) => operator = Some(leaf),
                 Element::Node(next) if next.kind().is_expression() => {
+                    let first = before.take();
+                    if result.is_none() {
+                        before = Some(next);
+                        if mixed && node.leaves().next().is_some_and(is_identity) {
+                            // Its unknown bits count, too.
+                            result = Some(self.literal(Value::Integer(0), next.place()));
+                            continue;
+                        }
+                    }
+                    if let (Some(first), Some(sign)) = (first, operator)
+                        && mixed
+                        && is_identity(sign)
+                    {
+                        let equal = sign.is("===");
+                        result = Some(self.case_equality(first, next, equal)?);
+                        continue;
+                    }
                     let right = self.expression(next)?;
                     result = Some(match (result, operator) {
                         (Some(left), Some(operator)) => self.combine(operator, left, right)?,
@@ -313,6 +349,11 @@ impl<'t> Unit<'_, 't> {
         } else {
             None
         };
+        if count.is_none()
+            && let Some(value) = self.digital_joined(node)?
+        {
+            return Ok(value);
+        }
         let mut texts = Vec::new();
         for part in parts {
             let id = self.expression(part)?;
@@ -353,6 +394,9 @@ impl<'t> Unit<'_, 't> {
         {
             let value = self.attribute(root, start, bound.name.is("flow"), attribute.name)?;
             return Ok(self.literal(value, place));
+        }
+        if let Some(value) = self.digital_expression(node)? {
+            return Ok(value);
         }
         let found = self.resolve_segments(root, &parts, place)?;
         let text = found.last.name.text();
@@ -398,6 +442,7 @@ impl<'t> Unit<'_, 't> {
                 return Err(self.error_help(place, "type-mismatch", message, help));
             }
             Symbol::Failed => return Err(Reported),
+            Symbol::Digital => "a digital name",
             Symbol::Branch(..) => "a branch, whose potential or flow can be read",
             Symbol::Function(_) => "a function, which needs arguments",
             Symbol::Event(_) => "an event",

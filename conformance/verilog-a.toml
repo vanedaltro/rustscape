@@ -149,8 +149,8 @@ coverage = "supported"
 [[clause]]
 number = "3.7"
 title = "Nets with real values"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "3.8"
@@ -236,8 +236,8 @@ coverage = "supported"
 [[clause]]
 number = "4.2.6"
 title = "Equality with unknown bits"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "4.2.7"
@@ -257,8 +257,8 @@ coverage = "supported"
 [[clause]]
 number = "4.2.10"
 title = "Reduction"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "4.2.11"
@@ -570,8 +570,8 @@ coverage = "supported"
 [[clause]]
 number = "5.10.5"
 title = "Digital events"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "5.11"
@@ -646,8 +646,8 @@ coverage = "supported"
 [[clause]]
 number = "6.5.3"
 title = "Ports with real values"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "6.5.4"
@@ -717,8 +717,8 @@ coverage = "supported"
 [[clause]]
 number = "6.9.3"
 title = "Elaboration of connect modules"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "6.9.4"
@@ -728,8 +728,8 @@ coverage = "supported"
 [[clause]]
 number = "7"
 title = "Mixed signals"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "8.2"
@@ -754,14 +754,14 @@ coverage = "supported"
 [[clause]]
 number = "8.4"
 title = "Simulation of mixed signals"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "8.5"
 title = "Order of digital events"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "9.4.1"
@@ -796,8 +796,8 @@ coverage = "supported"
 [[clause]]
 number = "9.4.7"
 title = "Output of digital values"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "9.5.1"
@@ -856,8 +856,8 @@ note = "Not planned"
 [[clause]]
 number = "9.6"
 title = "Time scales"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "9.7.1"
@@ -877,14 +877,14 @@ coverage = "supported"
 [[clause]]
 number = "9.8"
 title = "Arrays of logic"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Not planned"
 
 [[clause]]
 number = "9.9"
 title = "Queues"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Not planned"
 
 [[clause]]
 number = "9.10"
@@ -989,8 +989,8 @@ coverage = "supported"
 [[clause]]
 number = "9.22"
 title = "Drivers of digital nets"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "10.2"
@@ -1064,8 +1064,8 @@ note = "Release 0.6"
 [[clause]]
 number = "F"
 title = "Resolution of disciplines with digital nets"
-coverage = "later"
-note = "Release 0.7"
+coverage = "refused"
+note = "Only in [`.vams`](mixed-signal.md)"
 
 [[clause]]
 number = "G"

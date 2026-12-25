@@ -1,0 +1,120 @@
+// Converters between digital and electrical nets, for `connectrules`.
+// They are part of rustscape and have its licence.
+
+`ifdef CONNECT_MODULES_VAMS
+`else
+`define CONNECT_MODULES_VAMS 1
+
+`include "disciplines.vams"
+
+// A digital output drives an electrical net with a voltage behind a
+// resistance. While nothing drives the digital net, only `roff` is left.
+connectmodule logic_to_electrical(d, a);
+    input d;
+    output a;
+    logic d;
+    electrical a;
+    parameter real high = 5;                      // volts for a one
+    parameter real low = 0;                       // volts for a zero
+    parameter real unknown = (high + low) / 2;    // volts for an `x`
+    parameter real rout = 100 from (0:inf);       // ohms
+    parameter real roff = 1e9 from (0:inf);       // ohms for a `z`
+    parameter real rise = 1n from (0:inf);        // seconds
+    parameter real fall = 1n from (0:inf);        // seconds
+    real level, conductance;
+    analog begin
+        conductance = 1 / rout;
+        case (d)
+            1'b1: level = high;
+            1'b0: level = low;
+            1'bz: begin
+                level = low;
+                conductance = 1 / roff;
+            end
+            default: level = unknown;
+        endcase
+        I(a) <+ (V(a) - transition(level, 0, rise, fall))
+                * transition(conductance, 0, rise, fall);
+    end
+endmodule
+
+// The potential of an electrical net becomes a digital value. Between both
+// thresholds it keeps the last one.
+connectmodule electrical_to_logic(a, d);
+    input a;
+    output d;
+    electrical a;
+    logic d;
+    parameter real up = 2.5;                      // volts above which it is one
+    parameter real down = 2.5;                    // volts below which it is zero
+    parameter real rin = 1e12 from (0:inf);       // ohms
+    reg d;
+    analog I(a) <+ V(a) / rin;
+    initial d = V(a) > up ? 1'b1 : V(a) < down ? 1'b0 : 1'bx;
+    always @(cross(V(a) - up, +1)) d = 1'b1;
+    always @(cross(V(a) - down, -1)) d = 1'b0;
+endmodule
+
+// Both directions. The digital net has what the electrical one says, and
+// drives it whenever something drives the digital net.
+connectmodule electrical_and_logic(a, d);
+    inout a, d;
+    electrical a;
+    logic d;
+    parameter real high = 5;
+    parameter real low = 0;
+    parameter real unknown = (high + low) / 2;
+    parameter real rout = 100 from (0:inf);
+    parameter real roff = 1e9 from (0:inf);
+    parameter real rise = 1n from (0:inf);
+    parameter real fall = 1n from (0:inf);
+    parameter real up = 2.5;
+    parameter real down = 2.5;
+    real level, conductance;
+    reg value;
+    assign d = value;
+    analog begin
+        conductance = 1 / rout;
+        case (d)
+            1'b1: level = high;
+            1'b0: level = low;
+            1'bz: begin
+                level = low;
+                conductance = 1 / roff;
+            end
+            default: level = unknown;
+        endcase
+        I(a) <+ (V(a) - transition(level, 0, rise, fall))
+                * transition(conductance, 0, rise, fall);
+    end
+    initial value = V(a) > up ? 1'b1 : V(a) < down ? 1'b0 : 1'bx;
+    always @(cross(V(a) - up, +1)) value = 1'b1;
+    always @(cross(V(a) - down, -1)) value = 1'b0;
+endmodule
+
+// A net with a real number gives an electrical net its potential.
+connectmodule wreal_to_electrical(r, a);
+    input r;
+    output a;
+    wreal r;
+    electrical a;
+    parameter real rout = 1m from (0:inf);
+    parameter real rise = 1n from (0:inf);
+    parameter real fall = 1n from (0:inf);
+    analog I(a) <+ (V(a) - transition(r, 0, rise, fall)) / rout;
+endmodule
+
+// The potential of an electrical net at moments of the same distance.
+connectmodule electrical_to_wreal(a, r);
+    input a;
+    output r;
+    electrical a;
+    wreal r;
+    parameter real period = 10n from (0:inf);
+    real held;
+    assign r = held;
+    initial held = V(a);
+    always @(timer(period, period)) held = V(a);
+endmodule
+
+`endif

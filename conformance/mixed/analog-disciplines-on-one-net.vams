@@ -1,0 +1,8 @@
+// clauses: 7.4.3, 7.4.5
+// A net without a discipline takes the analog one below it.
+`include "connect.vams"
+`timescale 1ns/1ps
+module r(inout p); electrical p; analog I(p) <+ V(p) / 1k; endmodule
+module i(inout p); electrical p; analog I(p) <+ -1m; endmodule
+module top; wire e; r a(e); i b(e); endmodule
+//~ e.V 1e-7 1 1e-9

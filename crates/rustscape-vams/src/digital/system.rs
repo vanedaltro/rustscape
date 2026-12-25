@@ -105,6 +105,10 @@ impl<'t> Elaborator<'_, 't> {
     /// Reports a function or task of the system that cannot be used.
     pub(super) fn unknown(&self, name: Leaf<'t>) -> crate::report::Reported {
         let text = name.raw();
+        let drivers = ["$driver_count", "$driver_state", "$driver_strength", "$receiver_count"];
+        if self.mixed.is_some() && drivers.contains(&text) {
+            return self.refuse_mixed(name.place(), &format!("`{text}`"), "9.22");
+        }
         if let Some(clause) = clause(text) {
             return self.refuse(name.place(), &format!("`{text}`"), clause);
         }

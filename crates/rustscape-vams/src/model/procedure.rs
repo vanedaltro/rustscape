@@ -48,6 +48,7 @@ impl<'t> Unit<'_, 't> {
                 self.module.body.statements.append(&mut list);
             }
         }
+        self.seen_by_digital();
         for slot in &self.functions {
             if let SlotState::Done(function) = &slot.state {
                 self.module.functions.push((**function).clone());
@@ -517,6 +518,9 @@ impl<'t> Unit<'_, 't> {
     }
 
     fn case_statement(&mut self, node: Node<'t>, list: &mut Vec<Statement>) -> Outcome {
+        if self.is_digital_case(node) {
+            return self.digital_case(node, list);
+        }
         if !node.has("case") {
             return Err(self.session.digital(node.place(), "`casex` or `casez`"));
         }
@@ -655,7 +659,10 @@ impl<'t> Unit<'_, 't> {
         Ok(())
     }
 
-    fn event(&mut self, node: Node<'t>) -> Outcome<Event> {
+    pub fn event(&mut self, node: Node<'t>) -> Outcome<Event> {
+        if let Some(event) = self.digital_event(node)? {
+            return Ok(event);
+        }
         match node.kind() {
             Kind::EdgeEvent => {
                 Err(self.session.digital(node.place(), "waiting for the edge of a signal"))

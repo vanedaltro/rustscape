@@ -1,0 +1,8 @@
+// clauses: 9.22
+// The drivers of a digital net are not visible.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; reg d; integer n; electrical e; analog V(e) <+ 1;
+  initial n = $driver_count(d);
+endmodule
+//! unsupported 6

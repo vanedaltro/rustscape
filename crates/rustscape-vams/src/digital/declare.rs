@@ -2,8 +2,11 @@
 
 use std::collections::HashMap;
 
-use rustscape_digital::{Declared, MAX_WIDTH, NetKind, ScopeKind, Strength, Value, to_real};
+use rustscape_digital::{
+    Declared, MAX_WIDTH, NetKind, Resolution, ScopeKind, Strength, Value, to_real,
+};
 
+use super::select::Thing;
 use super::{
     Constant, Direction, Elaborator, Limits, Named, Net, Shape, Symbol, Type, Variable, Work,
     elements,
@@ -57,6 +60,13 @@ pub(super) fn direction(node: Node<'_>) -> Direction {
     }
 }
 
+/// Whether a declaration of nets has only a discipline.
+fn names_discipline(node: Node<'_>) -> bool {
+    node.kind() == Kind::NetDeclaration
+        && node.child(Kind::TypeName).is_some()
+        && !node.leaves().any(|leaf| leaf.is("wreal") || net_kind(leaf.raw()).is_some())
+}
+
 impl<'t> Declarations<'t> {
     /// Finds the declarations directly below some nodes.
     pub fn new(nodes: &[Node<'t>]) -> Self {
@@ -68,8 +78,11 @@ impl<'t> Declarations<'t> {
                 _ => continue,
             };
             for declarator in node.all(Kind::Declarator) {
-                if let Some(name) = declarator.name() {
-                    list.entry(name.text()).or_insert((*node, declarator));
+                let Some(name) = declarator.name() else { continue };
+                let known = list.entry(name.text()).or_insert((*node, declarator));
+                if names_discipline(known.0) {
+                    // The one that says what it is matters more.
+                    *known = (*node, declarator);
                 }
             }
         }
@@ -113,7 +126,7 @@ impl<'t> Elaborator<'_, 't> {
             let (width, signed) = match declared {
                 Declared::Integer => (32, true),
                 Declared::Time => (64, signed),
-                Declared::Real | Declared::RealTime => (1, true),
+                Declared::Real | Declared::RealTime | Declared::RealNet => (1, true),
                 _ => (1, signed),
             };
             let range = match declared {
@@ -141,7 +154,30 @@ impl<'t> Elaborator<'_, 't> {
     /// block. Those of a routine are all variables.
     pub(super) fn declarations(&mut self, scope: usize, nodes: &[Node<'t>]) {
         let known = Declarations::new(nodes);
-        for node in nodes {
+        let mut resolution = None;
+        // `logic q; reg q;` declares a variable, which then has a discipline.
+        let (later, first): (Vec<Node<'t>>, Vec<Node<'t>>) = nodes.iter().partition(|node| {
+            let other = |one: Node<'t>| {
+                let own = one.name().and_then(|name| known.others.get(name.text()));
+                own.is_some_and(|(own, _)| own.place() != node.place())
+            };
+            names_discipline(**node) && node.all(Kind::Declarator).any(other)
+        });
+        for node in first.iter().chain(&later) {
+            if node.kind() == Kind::Attributes {
+                resolution = self.resolution(*node).or(resolution);
+                continue;
+            }
+            if let Some(resolution) = resolution.take()
+                && node.kind() == Kind::NetDeclaration
+            {
+                let _ = self.net_declaration(scope, *node, &known);
+                self.set_resolution(scope, *node, resolution);
+                continue;
+            }
+            if self.mixed.is_some() && self.analog_declaration(scope, *node) {
+                continue;
+            }
             match node.kind() {
                 Kind::PortDeclaration => {
                     for declarator in node.all(Kind::Declarator) {
@@ -158,6 +194,9 @@ impl<'t> Elaborator<'_, 't> {
                     let shape =
                         Shape { declared: Declared::Event, signed: false, range: None, width: 1 };
                     for declarator in node.all(Kind::Declarator) {
+                        if self.owned(scope, *node, declarator) {
+                            continue;
+                        }
                         if let Some(dimension) = declarator.child(Kind::Dimension) {
                             self.refuse(dimension.place(), "arrays of events", "9.7.3");
                             continue;
@@ -172,6 +211,45 @@ impl<'t> Elaborator<'_, 't> {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// What the drivers of a net with a real number make together, from the
+    /// attribute `resolution`.
+    fn resolution(&self, node: Node<'t>) -> Option<Resolution> {
+        self.mixed.as_ref()?;
+        let named = |own: &Node<'t>| own.leaves().next().is_some_and(|leaf| leaf.is("resolution"));
+        let own = node.all(Kind::Attribute).find(named)?;
+        let value = own.expressions().next()?;
+        Some(match value.text().trim_matches('"') {
+            "sum" => Resolution::Sum,
+            "average" => Resolution::Average,
+            "min" => Resolution::Minimum,
+            "max" => Resolution::Maximum,
+            "single" => Resolution::Single,
+            _ => {
+                let message = "there is no such resolution";
+                let help = "it is `sum`, `average`, `min`, `max` or `single`";
+                self.error_help(value.place(), "invalid-value", message, help);
+                return None;
+            }
+        })
+    }
+
+    fn set_resolution(&mut self, scope: usize, node: Node<'t>, resolution: Resolution) {
+        for name in node.all(Kind::Declarator).filter_map(Node::name) {
+            let Some((Symbol::Net(net), _)) = self.scopes[scope].names.get(name.text()) else {
+                continue;
+            };
+            let own = &self.nets[*net];
+            if !own.shape.is_real() {
+                let message = "only a net with a real number has a resolution";
+                self.error(name.place(), "misplaced", message);
+                continue;
+            }
+            let count = u32::try_from(elements(&own.dimensions).unwrap_or(1)).unwrap_or(1);
+            let first = own.first;
+            self.reals.extend((first..first + count).map(|bit| (bit, resolution)));
         }
     }
 
@@ -198,8 +276,10 @@ impl<'t> Elaborator<'_, 't> {
             .filter(|node| node.kind() == Kind::VariableDeclaration)
             .and_then(variable_type));
         let net = |node: Node<'t>| node.leaves().find_map(|leaf| net_kind(leaf.raw()));
+        let real = node.has("wreal") || other_node.is_some_and(|other| other.has("wreal"));
         let declared = match variable {
             Some(declared) => declared,
+            None if real => Declared::RealNet,
             None if routine => Declared::Register,
             None => {
                 let kind = net(node).or(other_node.and_then(net));
@@ -218,16 +298,18 @@ impl<'t> Elaborator<'_, 't> {
             let signed = own.signed || shape.signed;
             shape = Shape { signed, ..if two { own } else { shape } };
         }
-        if let Declared::Net(kind) = declared {
+        if let Declared::Net(_) | Declared::RealNet = declared {
+            let kind = if let Declared::Net(kind) = declared { kind } else { NetKind::Wire };
             let delay = other_node.and_then(|other| other.child(Kind::Delay));
-            self.net(scope, name, shape, kind, Vec::new(), delay, Some(direction))?;
-            return Ok(());
+            let net = self.net(scope, name, shape, kind, Vec::new(), delay, Some(direction))?;
+            return self.set_discipline(scope, Thing::Net(net), node);
         }
         if direction != Direction::Output && !routine {
             let message = format!("the input `{}` must be a net", name.text());
             return Err(self.error(name.place(), "misplaced", message));
         }
         let variable = self.variable(scope, declarator, shape, Some(direction))?;
+        self.set_discipline(scope, Thing::Variable(variable), node)?;
         if declarator.expressions().next().is_some() && !routine {
             self.work.push(Work::First(scope, variable, declarator));
         }
@@ -236,6 +318,9 @@ impl<'t> Elaborator<'_, 't> {
 
     /// Rejects what a declaration has only in Verilog-AMS.
     fn only_digital(&self, node: Node<'t>) -> Outcome {
+        if self.mixed.is_some() {
+            return Ok(());
+        }
         if let Some(name) = node.child(Kind::TypeName) {
             let what = format!("the discipline `{}`", name.text());
             return Err(self.session.digital(name.place(), &what));
@@ -266,6 +351,7 @@ impl<'t> Elaborator<'_, 't> {
         known: &Declarations<'t>,
     ) -> Outcome {
         self.only_digital(node)?;
+        let real = node.has("wreal");
         let word = node.leaves().find_map(|leaf| net_kind(leaf.raw()));
         let mut kind = word.unwrap_or_default();
         if let (NetKind::Charge(_), Some(size)) = (kind, node.child(Kind::Strength)) {
@@ -275,13 +361,23 @@ impl<'t> Elaborator<'_, 't> {
                 () => Strength::Medium,
             });
         }
-        let shape = self.shape(scope, node, Declared::Net(kind))?;
+        let declared = if real { Declared::RealNet } else { Declared::Net(kind) };
+        let shape = self.shape(scope, node, declared)?;
         for declarator in node.all(Kind::Declarator) {
             let Some(name) = declarator.name() else { continue };
+            if self.foreign_net(scope, node, declarator)? {
+                continue;
+            }
             let valued = declarator.expressions().next().is_some();
-            let net = if known.ports.contains_key(name.text()) {
+            let again = known.ports.contains_key(name.text())
+                || self.only_discipline(scope, node, name.text(), shape)?;
+            let net = if again {
                 match self.scopes[scope].names.get(name.text()) {
                     Some((Symbol::Net(net), _)) => *net,
+                    Some((Symbol::Variable(variable), _)) => {
+                        self.set_discipline(scope, Thing::Variable(*variable), node)?;
+                        continue;
+                    }
                     _ => continue,
                 }
             } else {
@@ -289,7 +385,10 @@ impl<'t> Elaborator<'_, 't> {
                 let delay = node.child(Kind::Delay).filter(|_| !valued);
                 self.net(scope, name, shape, kind, dimensions, delay, None)?
             };
-            if valued {
+            self.set_discipline(scope, Thing::Net(net), node)?;
+            // For a continuous net, this is where the search for a solution
+            // begins.
+            if valued && !self.is_declared_continuous(net) {
                 self.work.push(Work::NetValue(scope, net, node, declarator));
             }
         }
@@ -318,6 +417,10 @@ impl<'t> Elaborator<'_, 't> {
         let first = u32::try_from(self.joined.len()).unwrap_or(u32::MAX);
         self.joined.extend((first..).take(usize::try_from(bits).unwrap_or(0)));
         self.kinds.resize(self.joined.len(), kind);
+        if shape.declared == Declared::RealNet {
+            let bits = first..super::emit::position(self.joined.len());
+            self.reals.extend(bits.map(|bit| (bit, rustscape_digital::Resolution::default())));
+        }
         self.nets.push(Net {
             name: name.text(),
             scope,
@@ -343,6 +446,9 @@ impl<'t> Elaborator<'_, 't> {
         let shape = self.shape(scope, node, declared)?;
         for declarator in node.all(Kind::Declarator) {
             let Some(name) = declarator.name() else { continue };
+            if self.owned(scope, node, declarator) {
+                continue;
+            }
             let variable = if known.ports.contains_key(name.text()) {
                 match self.scopes[scope].names.get(name.text()) {
                     Some((Symbol::Variable(variable), _)) => *variable,
@@ -425,9 +531,15 @@ impl<'t> Elaborator<'_, 't> {
             match node.kind() {
                 Kind::Parameter => {
                     for declarator in node.all(Kind::Declarator) {
-                        let _ = self.parameter(scope, *node, declarator);
+                        if self.mixed.is_some() {
+                            self.mixed_parameter(scope, *node, declarator);
+                        } else {
+                            let _ = self.parameter(scope, *node, declarator);
+                        }
                     }
                 }
+                // The analog part gives the value to the parameter.
+                Kind::AliasParameter if self.mixed.is_some() => {}
                 Kind::AliasParameter => {
                     self.session.digital(node.place(), "`aliasparam`");
                 }
@@ -442,7 +554,12 @@ impl<'t> Elaborator<'_, 't> {
         }
     }
 
-    fn parameter(&mut self, scope: usize, node: Node<'t>, declarator: Node<'t>) -> Outcome {
+    pub(super) fn parameter(
+        &mut self,
+        scope: usize,
+        node: Node<'t>,
+        declarator: Node<'t>,
+    ) -> Outcome {
         let Some(name) = declarator.name() else { return Ok(()) };
         self.only_digital(node)?;
         if let Some(dimension) = declarator.child(Kind::Dimension) {

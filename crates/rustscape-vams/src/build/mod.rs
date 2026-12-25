@@ -34,6 +34,7 @@ use crate::preprocess::Input;
 use crate::report::{Outcome, Reported, Reports, locate};
 use crate::syntax::{Place, SyntaxTree};
 pub use foreign::Modules;
+pub(crate) use overrides::read as read_overrides;
 
 use event::{Assigned, Named, Reaction, Retained};
 use foreign::Outside;
@@ -167,8 +168,16 @@ struct Lowering<'a> {
 
     wires: Vec<Wire>,
     branches: Vec<Branches>,
+    /// The inputs for digital values, by item, element, bits and plane.
+    digital: BTreeMap<DigitalKey, ExprId>,
+    inputs: Vec<crate::DigitalInput>,
+    /// The items that count digital events.
+    counts: Vec<u32>,
     own: Own,
 }
+
+/// The item, the element, the lowest bit, the number of bits and the plane.
+type DigitalKey = (u32, u32, u32, u32, crate::Plane);
 
 /// The name of an element of a variable.
 fn element_name(name: &str, dimensions: &[Range], mut element: usize) -> String {
@@ -186,7 +195,10 @@ fn element_name(name: &str, dimensions: &[Range], mut element: usize) -> String 
 fn short_path(design: &Design, path: &str, wrapped: bool) -> String {
     let mut rest = path;
     let known = design.instances.first().map_or("", |instance| &instance.path);
-    let single = design.instances.iter().filter(|instance| instance.parent.is_none()).count() == 1;
+    // Converters stand alone, but below another instance.
+    let below = |path: &str| path.strip_prefix(known).is_some_and(|rest| rest.starts_with('.'));
+    let tops = design.instances.iter().filter(|instance| instance.parent.is_none());
+    let single = tops.filter(|instance| !below(&instance.path)).count() == 1;
     if single {
         rest = rest.strip_prefix(known).unwrap_or(rest).trim_start_matches('.');
         if wrapped {
@@ -239,7 +251,20 @@ impl Program {
         wrapped: bool,
     ) -> Result<Model, Vec<Diagnostic>> {
         check_conditions(conditions)?;
-        crate::model::with_stack(|| build(self, design, conditions, wrapped))
+        let built = crate::model::with_stack(|| build(self, design, conditions, wrapped, &[]));
+        built.map(|(model, _)| model)
+    }
+
+    /// Like [`Program::lower`] for the analog part of a program with both.
+    /// `counts` are the items that count digital events.
+    pub(crate) fn mixed_model(
+        &self,
+        design: &Design,
+        conditions: Conditions,
+        counts: &[u32],
+    ) -> Result<(Model, Vec<crate::DigitalInput>), Vec<Diagnostic>> {
+        check_conditions(conditions)?;
+        crate::model::with_stack(|| build(self, design, conditions, false, counts))
     }
 }
 
@@ -297,18 +322,20 @@ fn build(
     design: &Design,
     conditions: Conditions,
     wrapped: bool,
-) -> Result<Model, Vec<Diagnostic>> {
+    counts: &[u32],
+) -> Result<(Model, Vec<crate::DigitalInput>), Vec<Diagnostic>> {
     let mut library = Library::new();
     let domains = network::domains(&mut library, design).map_err(|error| vec![error])?;
     let name = design.instances.get(usize::from(wrapped)).map_or("", |top| &*top.module.name);
-    let (component, mut reports) = {
+    let (component, mut reports, inputs) = {
         let outside = Outside::default();
         let mut lowering = Lowering::new(program, design, &library, name, conditions, &outside);
         lowering.reports.extend(design.warnings.iter().cloned());
+        lowering.counts = counts.to_vec();
         let done = lowering.everything(&domains, wrapped);
-        let Lowering { c, mut reports, .. } = lowering;
+        let Lowering { c, mut reports, inputs, .. } = lowering;
         let component = done.and_then(|()| c.finish().map_err(|error| reports.push(error)));
-        (component, reports)
+        (component, reports, inputs)
     };
     let (Ok(component), false) = (component, reports.has_errors()) else {
         return Err(reports.into_list());
@@ -318,7 +345,7 @@ fn build(
         Ok(mut model) => {
             reports.extend(std::mem::take(&mut model.warnings));
             model.warnings = reports.into_list();
-            Ok(model)
+            Ok((model, inputs))
         }
         Err(errors) => {
             reports.extend(errors);
@@ -370,6 +397,9 @@ impl<'a> Lowering<'a> {
             loud: HashMap::new(),
             wires: Vec::new(),
             branches: Vec::new(),
+            digital: BTreeMap::new(),
+            inputs: Vec::new(),
+            counts: Vec::new(),
             own: Own::new(0, String::new(), Rc::default(), Vec::new()),
         }
     }
@@ -611,6 +641,68 @@ impl<'a> Lowering<'a> {
             self.still.insert(*id);
         }
         made
+    }
+
+    /// The input for something of the digital part. It changes only at events.
+    fn digital_input(&mut self, input: crate::DigitalInput, place: Place) -> ExprId {
+        let key = (input.item, input.element, input.offset, input.width, input.plane);
+        if let Some(known) = self.digital.get(&key) {
+            return *known;
+        }
+        let made = self.c.input(&input.input, "1", 0.0);
+        let Ok(made) = self.built(place, made) else {
+            self.aborted = true;
+            return self.c.graph_mut().constant(0.0);
+        };
+        if let ExprKind::Variable(id) = made.kind() {
+            self.still.insert(*id);
+        }
+        let id = self.kept(&made);
+        self.digital.insert(key, id);
+        self.inputs.push(input);
+        id
+    }
+
+    /// The value of the digital part that an analog block reads.
+    fn digital_value(&mut self, index: u32, wanted: crate::Plane, place: Place) -> Num {
+        use crate::Plane;
+        let own = &self.module().digital[index as usize];
+        let one = |lowering: &mut Self, plane: Plane| {
+            let input = crate::DigitalInput {
+                input: format!("#digital{}", lowering.inputs.len()),
+                item: own.item,
+                element: own.element,
+                offset: own.offset,
+                width: own.width,
+                signed: own.signed,
+                plane,
+            };
+            let id = lowering.digital_input(input, place);
+            if !own.real {
+                let range = if own.width == 32 {
+                    number::WHOLE
+                } else {
+                    let size = 2_f64.powi(own.width.cast_signed());
+                    if own.signed { (-size / 2.0, size / 2.0 - 1.0) } else { (0.0, size - 1.0) }
+                };
+                lowering.ranges.insert(id, range);
+            }
+            Num::Id(id)
+        };
+        if wanted != Plane::Known || own.real {
+            return one(self, wanted);
+        }
+        let value = one(self, Plane::Known);
+        for (plane, letter) in [(Plane::Unknown, 'x'), (Plane::Off, 'z')] {
+            let bits = one(self, plane);
+            let known = self.compare(rustscape_ir::BinaryOp::Equal, bits, Num::Known(0.0));
+            let text = format!(
+                "the digital value `{}` is unknown (`{letter}`) where a number is needed",
+                own.name
+            );
+            self.demand(known, &text, place);
+        }
+        value
     }
 
     /// Whether the present analysis has one of the names.

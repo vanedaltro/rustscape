@@ -15,7 +15,7 @@ use rustscape::session::{
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
 use crate::report::{complain, print};
-use crate::{Outcome, Verdict, check, digital, files, netlist, refuse, unit};
+use crate::{Outcome, Verdict, check, digital, files, mixed, netlist, refuse, unit};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -79,6 +79,39 @@ pub const COMMAND: Command = Command {
             "--conserve-impulses",
             "keep momentum and charge when a change of mode makes states jump",
         ),
+        Flag::with(
+            "--connect-rules",
+            "NAME",
+            "which `connectrules` of a program in Verilog-AMS insert converters, if it has\n\
+             several",
+        ),
+        Flag::with(
+            "--discipline-resolution",
+            "WAY",
+            "where converters stand: `basic` (default) puts them as high in the hierarchy as\n\
+             possible, `detailed` as low as possible",
+        ),
+        Flag::switch("--converters", "show which converters were inserted, and why"),
+        Flag::with(
+            "--waves",
+            "FILE",
+            "write the digital nets and variables of a model with both parts to a file:\n\
+             `.vcd` or `.fst`",
+        ),
+        Flag::list(
+            "--digital",
+            "FILE",
+            "a file in digital Verilog that runs together with a model in Scape; `--link`\n\
+             connects them",
+        ),
+        Flag::list(
+            "--link",
+            "TO=FROM[,LOW,HIGH]",
+            "with `--digital`: an input gets the level of a net as one of two values, as in\n\
+             `u=control.pwm,0,12`; a net is one above the second value of a variable, and\n\
+             zero below the first, as in `control.mark=speed,99,101`; without values, a\n\
+             number goes from one to the other. Values are in SI units",
+        ),
         check::LIBRARY,
         check::VERILOG,
         check::DISCIPLINE,
@@ -112,6 +145,10 @@ waveforms to the file of `--output` or `$dumpfile`. More files of the program ar
 given with `--verilog`. COMPONENT is the uppermost module; without it, these are
 all modules that no other one uses.
 
+A file in Verilog-AMS, with a digital and an analog part, ends in `.vams`. The
+analog variables make the table, and `--waves` or `$dumpfile` name a file for the
+digital ones. What the program displays goes to standard error.
+
 A SPICE netlist (`.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice`, `.cki`) runs its
 own analysis. `--set` then changes a parameter of `.param` or `temp`, as in
 `--set load=4k7`.
@@ -124,6 +161,8 @@ and the exit code is 1.
 examples:
   rustscape run bench.scape --stop \"5 ms\"
   rustscape run bench.v --verilog counter.v -o bench.fst
+  rustscape run converter.vams --stop 1ms --converters --waves run.fst -o run.csv
+  rustscape run motor.scape --digital control.v --link u=control.pwm,0,12
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
   rustscape run car.scape --unit engine=vendor/engine.fmu --isolate
   rustscape run filter.cir --analysis ac --record \"v(out)\"
@@ -135,7 +174,7 @@ examples:
 const MEMORY: usize = 256 << 20;
 
 /// A file for the results, or none for standard output.
-type Target = Option<(PathBuf, Format)>;
+pub type Target = Option<(PathBuf, Format)>;
 
 fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let (path, component) = match arguments.free.as_slice() {
@@ -147,15 +186,28 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     if files::is_digital(path.as_ref()) {
         return digital::work(arguments, path.as_ref(), component.as_deref());
     }
+    if !Netlist::is_netlist(path) && arguments.has("--analysis") {
+        return refuse("`--analysis` has a meaning only for a SPICE netlist");
+    }
+    if let Some(name) = mixed::OWN.iter().find(|name| arguments.has(name))
+        && Netlist::is_netlist(path)
+    {
+        return refuse(format!("`{name}` has no meaning for a SPICE netlist"));
+    }
+    if files::is_mixed(path.as_ref()) || arguments.has("--digital") {
+        return mixed::work(arguments, path.as_ref(), component.as_deref());
+    }
+    if let Some(name) = mixed::OWN.iter().find(|name| arguments.has(name)) {
+        return refuse(format!(
+            "`{name}` is for a file in Verilog-AMS, which ends in `.vams`, or with `--digital`"
+        ));
+    }
     // Everything that can be wrong with the arguments comes first.
     let overrides = overrides(arguments)?;
     let options = options(arguments)?;
     let target = target(arguments.raw("--output"))?;
     if Netlist::is_netlist(path) {
         return netlist::work(arguments, path.as_ref(), overrides, options, target.as_ref());
-    }
-    if arguments.has("--analysis") {
-        return refuse("`--analysis` has a meaning only for a SPICE netlist");
     }
     let project = check::project(arguments, &[PathBuf::from(path)])?;
     let name = match component {
@@ -209,7 +261,7 @@ pub fn finish(
 }
 
 /// What was asked for about a finished run.
-fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> Vec<String> {
+pub fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> Vec<String> {
     let mut tables = Vec::new();
     if arguments.has("--summary") {
         tables.push(run.summary().to_string());
@@ -289,7 +341,7 @@ pub fn overrides(arguments: &Arguments) -> Outcome<Vec<(String, String)>> {
     arguments.texts("--set")?.into_iter().map(read).collect()
 }
 
-fn options(arguments: &Arguments) -> Outcome<Options> {
+pub fn options(arguments: &Arguments) -> Outcome<Options> {
     let list = |name| -> Outcome<Vec<String>> {
         Ok(arguments.texts(name)?.into_iter().map(str::to_owned).collect())
     };
@@ -320,7 +372,7 @@ fn options(arguments: &Arguments) -> Outcome<Options> {
     Ok(options)
 }
 
-fn target(output: Option<&OsStr>) -> Outcome<Target> {
+pub fn target(output: Option<&OsStr>) -> Outcome<Target> {
     let Some(output) = output.filter(|output| *output != "-") else { return Ok(None) };
     let path = PathBuf::from(output);
     let format = Format::of(&path)?;
@@ -356,7 +408,7 @@ impl Write for Screen {
 }
 
 /// Writes a table to standard output, whose reader may leave early.
-fn show(results: &Results, units: ExportUnits) -> Outcome<()> {
+pub fn show(results: &Results, units: ExportUnits) -> Outcome<()> {
     on_screen(|screen| results.write(screen, Format::Csv, units))
 }
 

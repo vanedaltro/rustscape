@@ -1,0 +1,14 @@
+// clauses: 7.3.5, 7.3.6.1
+// Crossings and timers start digital processes.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical a; analog V(a) <+ 1e7 * $abstime;
+  always @(cross(V(a) - 2.5, +1)) $display("cross %0t", $time);
+  always @(timer(100n, 300n)) $display("timer %0t", $time);
+endmodule
+//= timer 100000
+//= cross 250000
+//= timer 400000
+//= timer 700000
+//= timer 1000000

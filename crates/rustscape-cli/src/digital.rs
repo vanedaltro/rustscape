@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 use rustscape::digital::wave::{Format, Writer};
-use rustscape::digital::{Engine, Status};
+use rustscape::digital::{Engine, Moment, Status};
 use rustscape::results::Selection;
 use rustscape::session::Error;
 
@@ -15,7 +15,7 @@ use crate::run::{fail, overrides, tell};
 use crate::{Outcome, Verdict, check, refuse};
 
 /// Options that are about equations.
-const OTHERS: [&str; 16] = [
+const OTHERS: [&str; 22] = [
     "--interval",
     "--events",
     "--si",
@@ -32,6 +32,12 @@ const OTHERS: [&str; 16] = [
     "--unit-step",
     "--isolate",
     "--unit-timeout",
+    "--connect-rules",
+    "--discipline-resolution",
+    "--converters",
+    "--waves",
+    "--digital",
+    "--link",
 ];
 
 /// The name of the file if the program does not choose one.
@@ -56,7 +62,7 @@ pub fn work(arguments: &Arguments, path: &OsStr, module: Option<&str>) -> Outcom
         Err(error) => return Ok(fail(&error)),
     };
     let stop = stop.map(|stop| ticks(stop, engine.program().tick)).transpose()?;
-    let mut waves = Waves { writer: None, path: PathBuf::new(), refused: false };
+    let mut waves = Waves::new();
     if let Some((path, format)) = output {
         engine.record(&chosen(arguments, &engine)?);
         waves.open(path, format, &engine)?;
@@ -91,7 +97,8 @@ fn run(
         if !text.is_empty() {
             print(&text)?;
         }
-        waves.follow(engine)?;
+        let moments = engine.take_moments();
+        waves.follow(engine, &moments)?;
         match result {
             Ok(Status::Reached | Status::Idle) => {}
             other => return Ok(other),
@@ -100,7 +107,7 @@ fn run(
 }
 
 /// The file with waveforms, if there is one.
-struct Waves {
+pub struct Waves {
     writer: Option<Writer>,
     path: PathBuf,
     /// The program has named a file that it must not write.
@@ -108,7 +115,11 @@ struct Waves {
 }
 
 impl Waves {
-    fn open(&mut self, path: PathBuf, format: Format, engine: &Engine) -> Outcome<()> {
+    pub const fn new() -> Self {
+        Self { writer: None, path: PathBuf::new(), refused: false }
+    }
+
+    pub fn open(&mut self, path: PathBuf, format: Format, engine: &Engine) -> Outcome<()> {
         self.path = path;
         self.writer = Some(self.good(Writer::create(&self.path, format, engine))?);
         Ok(())
@@ -121,8 +132,7 @@ impl Waves {
 
     /// Writes what was recorded, to the file that the program wants if there is
     /// no other.
-    fn follow(&mut self, engine: &mut Engine) -> Outcome<()> {
-        let moments = engine.take_moments();
+    pub fn follow(&mut self, engine: &Engine, moments: &[Moment]) -> Outcome<()> {
         if self.writer.is_none() && engine.is_recording() && !self.refused {
             let name = engine.dump().file.clone().unwrap_or_else(|| USUAL.to_owned());
             if let Some(format) = permitted(&name) {
@@ -137,12 +147,12 @@ impl Waves {
             }
         }
         let Some(mut writer) = self.writer.take() else { return Ok(()) };
-        self.good(writer.write(&moments))?;
+        self.good(writer.write(moments))?;
         self.writer = Some(writer);
         Ok(())
     }
 
-    fn finish(&mut self, time: u64) -> Outcome<()> {
+    pub fn finish(&mut self, time: u64) -> Outcome<()> {
         let Some(writer) = self.writer.take() else { return Ok(()) };
         self.good(writer.finish(time))
     }
@@ -181,13 +191,18 @@ fn chosen(arguments: &Arguments, engine: &Engine) -> Outcome<Vec<u32>> {
     let wanted = arguments.texts("--record")?;
     let wanted = if wanted.is_empty() { vec!["**"] } else { wanted };
     let selection = Selection::new(&wanted).without(&arguments.texts("--without")?);
-    let count = engine.program().items.len();
-    let paths: Vec<String> = (0..).take(count).filter_map(|item| engine.path(item)).collect();
+    let paths = paths(engine);
     let names: Vec<&str> = paths.iter().map(String::as_str).collect();
     if !names.is_empty() {
         selection.choose(&names).map_err(Error::from)?;
     }
     Ok((0..).zip(&names).filter(|(_, name)| selection.contains(name)).map(|(n, _)| n).collect())
+}
+
+/// The paths of all nets and variables.
+pub fn paths(engine: &Engine) -> Vec<String> {
+    let count = engine.program().items.len();
+    (0..).take(count).filter_map(|item| engine.path(item)).collect()
 }
 
 /// A time in seconds as a number of ticks, to the nearest one.
@@ -196,7 +211,7 @@ fn chosen(arguments: &Arguments, engine: &Engine) -> Outcome<Vec<u32>> {
     clippy::cast_sign_loss,
     reason = "the range is checked before"
 )]
-fn ticks(seconds: f64, tick: i32) -> Outcome<u64> {
+pub fn ticks(seconds: f64, tick: i32) -> Outcome<u64> {
     // Both factors are exact, unlike a negative power of ten.
     let count = (seconds * 10_f64.powi(-tick)).round();
     if count >= 2_f64.powi(63) {

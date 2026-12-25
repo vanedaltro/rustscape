@@ -3,7 +3,6 @@
 use std::path::{Path, PathBuf};
 
 use rustscape_conformance::clauses::{self, Shown};
-use rustscape_conformance::digital;
 use rustscape_conformance::engine::{RustModels, TextModels, VerilogModels};
 use rustscape_conformance::manifest::{Case, Manifest};
 use rustscape_conformance::report::{Report, Status, describe};
@@ -11,6 +10,7 @@ use rustscape_conformance::suite::{
     End, Observed, Outcome, Runner, load_cases, load_features, run_cases,
 };
 use rustscape_conformance::trajectory::Trajectories;
+use rustscape_conformance::{digital, mixed};
 
 /// Treats a CSV "model" as an already simulated result.
 struct TraceRunner;
@@ -141,6 +141,24 @@ fn the_coverage_of_digital_verilog_is_shown_by_cases_and_published() {
     let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/digital");
     let cases: Vec<Shown> = digital::load(&suite).unwrap().iter().map(Shown::from).collect();
     check_coverage(&cases, "verilog.toml", "verilog.md");
+}
+
+#[test]
+fn programs_with_both_parts_do_what_the_manual_says() {
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/mixed");
+    let cases = mixed::load(&suite).unwrap();
+    let failed: Vec<String> = cases
+        .iter()
+        .filter_map(|case| Some(format!("{}: {}", case.name, case.judge(&suite).err()?)))
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}
+
+#[test]
+fn the_coverage_of_mixed_signals_is_shown_by_cases_and_published() {
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/mixed");
+    let cases: Vec<Shown> = mixed::load(&suite).unwrap().iter().map(Shown::from).collect();
+    check_coverage(&cases, "verilog-ams.toml", "mixed-signal.md");
 }
 
 #[test]

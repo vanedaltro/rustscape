@@ -1,0 +1,10 @@
+// clauses: 7.5
+// A converter contains no instances.
+`include "disciplines.vams"
+`timescale 1ns/1ps
+module inner(input d); logic d; endmodule
+connectmodule down(a, d); input a; output d; electrical a; logic d; assign d = 1; inner i(d); endmodule
+connectrules own; connect down; endconnectrules
+module leaf(input d); logic d; endmodule
+module top; electrical x; analog V(x) <+ 1; leaf a(x); endmodule
+//! unsupported 6

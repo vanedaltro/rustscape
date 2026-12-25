@@ -35,6 +35,7 @@ mod build;
 mod digital;
 mod lexer;
 mod literal;
+mod mixed;
 pub mod model;
 mod preprocess;
 mod report;
@@ -44,6 +45,9 @@ mod token;
 
 pub use build::{Conditions, Modules};
 pub use digital::DigitalDesign;
+pub use mixed::{
+    AnalogOutput, DigitalInput, Flow, InsertedConverter, MixedDesign, MixedOptions, Plane,
+};
 pub use model::{Program, Project};
 pub use preprocess::{MAX_INCLUDE_DEPTH, MAX_MACRO_DEPTH};
 pub use source::{FileId, Sources, Span};

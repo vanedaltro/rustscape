@@ -1,0 +1,8 @@
+// clauses: 7.3.5, 9.22
+// `driver_update` is not supported.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top; electrical e; analog V(e) <+ 1; reg d;
+  always @(driver_update d) $display("x");
+endmodule
+//! unsupported 6

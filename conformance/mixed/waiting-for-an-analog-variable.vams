@@ -1,0 +1,13 @@
+// clauses: 7.3.6.1
+// Digital code waits for each assignment of an analog variable.
+`include "connect.vams"
+`timescale 1ns/1ps
+module top;
+  electrical a; analog V(a) <+ 1e7 * $abstime;
+  real held; analog @(timer(100n, 300n)) held = V(a);
+  always @(held) $display("%.3f", held);
+endmodule
+//= 1.000
+//= 4.000
+//= 7.000
+//= 10.000
