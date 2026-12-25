@@ -112,7 +112,11 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
         project.add_verilog(file)?;
     }
     for file in machines {
-        project.add_robot(file)?;
+        if let Err(error) = project.add_robot(file) {
+            let place = error.file().zip(error.line());
+            let place = place.map_or_else(String::new, |(file, line)| format!("{file}:{line}: "));
+            return refuse(format!("{place}{}", error.message()));
+        }
     }
     for text in disciplines {
         match text.split_once('=').map(|(name, domain)| (name.trim(), domain.trim())) {
@@ -140,9 +144,10 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let roots: Vec<PathBuf> =
         roots.iter().map(|root| files::models(root)).collect::<Outcome<_>>()?;
     let paths = if scape { files::collect(&roots)? } else { Vec::new() };
-    let modules = arguments.texts("--verilog")?;
+    let mut added = arguments.texts("--verilog")?;
+    added.extend(arguments.texts("--robot")?);
     let mut own: BTreeSet<String> = paths.iter().map(|path| path.display().to_string()).collect();
-    own.extend(modules.iter().map(ToString::to_string));
+    own.extend(added.iter().map(ToString::to_string));
     let mut found = Vec::new();
     let mut names = arguments.texts("--model")?;
     let mut wanted = Vec::new();
@@ -185,7 +190,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         let text: String = found.iter().map(|message| readable(message) + "\n\n").collect();
         print(&text)?;
         let counts = [
-            count(paths.len() + checked + modules.len(), "file"),
+            count(paths.len() + checked + added.len(), "file"),
             count(errors, "error"),
             count(found.len() - errors, "warning or note"),
         ];

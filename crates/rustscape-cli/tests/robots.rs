@@ -43,6 +43,6 @@ fn a_robot_is_a_component() {
 
     here.write("broken.urdf", DOOR.replace("</robot>", ""));
     let done = here.run(&["check", "push.scape", "--robot", "broken.urdf"]).with(2);
-    assert!(done.errors.contains("error[invalid-urdf]"), "{done:?}");
+    assert!(done.errors.contains("broken.urdf:1: this is no valid XML"), "{done:?}");
     here.run(&["run", "push.scape", "--robot", "missing.urdf"]).with(2);
 }
