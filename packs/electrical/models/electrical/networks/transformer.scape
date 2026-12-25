@@ -22,7 +22,7 @@ component transformer
     % The default values are typical of a distribution transformer of 400 kV A.
 
     parameters
-        S_n = {400, 'kV*A'};                               % Nominal apparent power
+        S_n = {400, 'kVA'};                               % Nominal apparent power
         V_1 = {20, 'kV'};                                  % Nominal voltage of the first side between phases, effective value
         V_2 = {0.4, 'kV'};                                 % Nominal voltage of the second side between phases, effective value
         frequency = {50, 'Hz'};                            % Nominal frequency
@@ -64,7 +64,7 @@ component transformer
     end
 
     equations
-        assert(S_n > {0, 'V*A'} && V_1 > {0, 'V'} && V_2 > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_1, V_2 and frequency must be greater than 0');
+        assert(S_n > {0, 'VA'} && V_1 > {0, 'V'} && V_2 > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_1, V_2 and frequency must be greater than 0');
         assert(r_k >= 0 && x_k > 0, 'r_k must be 0 or more and x_k greater than 0');
         assert(tap > 0, 'tap must be greater than 0');
         assert(p_0 >= 0 && (i_0 > p_0 || i_0 == 0 && p_0 == 0), 'p_0 must be 0 or more and i_0 greater than p_0, or both must be 0');

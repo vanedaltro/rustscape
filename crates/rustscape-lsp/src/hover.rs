@@ -214,8 +214,14 @@ fn definition_text(file: File<'_>, definition: &Definition) -> String {
                 + "\n\n"
                 + &comments(&domain.description)
         }
-        Definition::Function(function) => fenced("scape", &function_head(function)),
-        Definition::Enumeration(_) => fenced("scape", &format!("enumeration {}", file.name())),
+        Definition::Function(function) => {
+            fenced("scape", &function_head(function)) + "\n\n" + &comments(&function.description)
+        }
+        Definition::Enumeration(own) => {
+            fenced("scape", &format!("enumeration {}", file.name()))
+                + "\n\n"
+                + &comments(&own.description)
+        }
     };
     if is_unit(file.path()) {
         shown += "\n\nfrom a simulation unit";

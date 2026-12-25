@@ -63,6 +63,8 @@ const DERIVED: &[(&str, f64, &str)] = &[
     ("lbf", 0.453_592_37 * 9.806_65, "N"),
     // Energy
     ("J", 1.0, "N*m"),
+    ("uJ", 1e-6, "J"),
+    ("mJ", 1e-3, "J"),
     ("kJ", 1e3, "J"),
     ("MJ", 1e6, "J"),
     ("Wh", 3600.0, "J"),
@@ -76,6 +78,13 @@ const DERIVED: &[(&str, f64, &str)] = &[
     ("kW", 1e3, "W"),
     ("MW", 1e6, "W"),
     ("hp", 550.0 * 0.3048 * 0.453_592_37 * 9.806_65, "W"),
+    // Apparent and reactive power, which are watts to the rules for units
+    ("VA", 1.0, "W"),
+    ("kVA", 1e3, "VA"),
+    ("MVA", 1e6, "VA"),
+    ("var", 1.0, "W"),
+    ("kvar", 1e3, "var"),
+    ("Mvar", 1e6, "var"),
     // Pressure
     ("Pa", 1.0, "N/m^2"),
     ("kPa", 1e3, "Pa"),

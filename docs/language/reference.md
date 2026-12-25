@@ -90,6 +90,8 @@ Members may be used before they are declared, in any order.
 
 `{4.7, 'kOhm'}` is a value with a unit. A parameter or variable has the unit and size of its declared value. Later values may have any unit of the same kind and are converted. Adding metres to seconds is an error, as is a plain number in the place of a quantity.
 
+Units are the names that the editor offers after `{1, '`, and their products, quotients and powers, such as `'N*m/rad'`. The case of letters counts. A prefix does not work with every unit: `mJ` and `kvar` exist, `kbar` does not. `VA` and `var`, with `kVA`, `MVA`, `kvar` and `Mvar`, are for apparent and reactive power. To the language they are the same kind as `W`, so nothing prevents a sum of `kvar` and `kW`.
+
 A value may be an array, as in `{[1, 2, 3], 'm'}`. In results the elements have names of their own: `x(1)`, or `x(2,1)` in a matrix.
 
 Temperatures in `degC` and `degF` are absolute, so `{20, 'degC'}` is 293.15 K. A section of parameters, variables or signals with `Conversion = relative` reads them as differences, so `{20, 'degC'}` is 20 K. This holds for values, limits and typical sizes, whether they come from the declaration, a parent or the user.

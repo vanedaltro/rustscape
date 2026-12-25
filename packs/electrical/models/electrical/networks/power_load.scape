@@ -19,7 +19,7 @@ component power_load
 
     parameters
         P = {100, 'kW'};     % Active power of all phases
-        Q = {0, 'kV*A'};     % Reactive power of all phases, positive for a current that lags
+        Q = {0, 'kvar'};     % Reactive power of all phases, positive for a current that lags
         V_n = {400, 'V'};    % Voltage between phases for which the load is prepared at the start, effective value
         V_min = {280, 'V'};  % Voltage between phases below which the load is an impedance, effective value
         T = {10, 'ms'};      % Time constant with which the load follows the voltage

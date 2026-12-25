@@ -280,6 +280,25 @@ fn shows_units_on_hover() {
 }
 
 #[test]
+fn shows_comments_of_functions_and_enumerations() {
+    let twice =
+        "function y = twice(x)\n% Two times a value\n  definitions\n    y = 2*x;\n  end\nend\n";
+    let grip = "enumeration grip\n% How firmly it is held\n  loose = 1\n  firm = 2\nend\n";
+    let user = "component user\n  parameters\n    a = parts.twice(3);\n    b = parts.grip.firm;\n  end\nend\n";
+    let files = [("parts/twice.scape", twice), ("parts/grip.scape", grip), ("user.scape", user)];
+    let mut client = Client::new("comments", &files, Value::Null);
+    for (name, head, comment) in [
+        ("twice(3)", "function y = twice(x)", "Two times a value"),
+        ("grip.firm", "enumeration parts.grip", "How firmly it is held"),
+    ] {
+        let place = client.at("user.scape", name, 0);
+        let answer = client.request("textDocument/hover", place);
+        let shown = answer["contents"]["value"].as_str().unwrap();
+        assert!(shown.contains(head) && shown.contains(comment), "{shown}");
+    }
+}
+
+#[test]
 fn completes_names_units_and_arguments() {
     let mut client = Client::new("complete", &FILES, Value::Null);
     client.open("bench.scape");

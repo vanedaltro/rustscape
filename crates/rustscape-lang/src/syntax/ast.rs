@@ -165,6 +165,8 @@ pub struct Function {
     pub name: Name,
     /// The names of its arguments.
     pub inputs: Vec<Name>,
+    /// The comment lines right after the header.
+    pub description: Vec<Comment>,
     /// The assignments in its `definitions` block. For `setup` and for
     /// methods of a class, all its statements.
     pub body: Vec<Statement>,
@@ -179,6 +181,8 @@ pub struct Enumeration {
     pub name: Name,
     /// The base class, if it is written as a class.
     pub base: Option<Path>,
+    /// The comment lines right after the header.
+    pub description: Vec<Comment>,
     /// Its members in source order.
     pub members: Vec<EnumerationMember>,
     /// The methods of the class, such as `displayText`.
