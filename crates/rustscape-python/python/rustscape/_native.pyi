@@ -11,8 +11,11 @@ from numpy.typing import ArrayLike, NDArray
 
 from ._data import (
     Channel,
+    Converter,
     Descriptor,
     DigitalSignal,
+    Edge,
+    End,
     EnergyReport,
     Fit,
     FrequencyResponse,
@@ -48,7 +51,12 @@ __all__ = [
     "Function",
     "Library",
     "Linear",
+    "MixedModel",
+    "MixedSimulation",
+    "MixedSnapshot",
     "Model",
+    "Netlist",
+    "NetlistTable",
     "Node",
     "Numbers",
     "Project",
@@ -72,6 +80,7 @@ _Method: TypeAlias = Literal[
 ]
 _Progress: TypeAlias = Literal["reached", "cancelled", "paused", "finished"]
 _Analysis: TypeAlias = Literal["operating-point", "transient", "frequency", "noise"]
+_Dialect: TypeAlias = Literal["ngspice", "ltspice", "pspice"]
 _Units: TypeAlias = Literal["declared", "si"]
 
 # --- Models
@@ -87,6 +96,22 @@ class Project:
     def add_discipline(self, name: str, domain: str) -> None: ...
     def add_function(self, name: str, arguments: Sequence[str], result: str) -> None: ...
     def add_text(self, path: str, text: str) -> None: ...
+    def add_robot(self, path: _Path) -> None: ...
+    def add_unit(
+        self,
+        path: _Path,
+        name: str | None = None,
+        *,
+        kind: Literal["auto", "me", "cs"] = "auto",
+        step: float | None = None,
+        tolerance: float | None = None,
+        outputs: Sequence[str] = (),
+        isolate: bool = False,
+        host: _Path | None = None,
+        time_limit: float | None = None,
+    ) -> list[Message]: ...
+    def set_simulator_value(self, name: str, value: float) -> None: ...
+    def set_dialect(self, name: _Dialect) -> None: ...
     def components(self) -> list[str]: ...
     def check(self) -> list[Message]: ...
     def model(
@@ -97,6 +122,19 @@ class Project:
     def digital(
         self, module: str | None = None, overrides: Mapping[str, str] | None = None
     ) -> DigitalModel: ...
+    @property
+    def is_mixed(self) -> bool: ...
+    def mixed(
+        self,
+        module: str | None = None,
+        overrides: Mapping[str, str] | None = None,
+        *,
+        rules: str | None = None,
+        detailed: bool = False,
+        links: Sequence[tuple[End, End]] = (),
+        adjustable: Sequence[str] = (),
+        input_derivatives: Mapping[str, str] | None = None,
+    ) -> MixedModel: ...
 
 @final
 class Model:
@@ -112,6 +150,30 @@ class Model:
         adjustable: Sequence[str] = (),
         input_derivatives: Mapping[str, str] | None = None,
     ) -> CompiledModel: ...
+    def coupled(
+        self,
+        digital: DigitalModel | None,
+        links: Sequence[tuple[End, End]],
+        *,
+        adjustable: Sequence[str] = (),
+        input_derivatives: Mapping[str, str] | None = None,
+    ) -> MixedModel: ...
+    def export_unit(
+        self,
+        path: _Path,
+        *,
+        kinds: Literal["auto", "cs", "me", "both"] = "auto",
+        name: str | None = None,
+        outputs: Sequence[str] = (),
+        runtimes: Sequence[_Path] = (),
+        adjustable: Sequence[str] = (),
+        input_derivatives: Mapping[str, str] | None = None,
+        stop: float = 10.0,
+        rtol: float = 1e-6,
+        atol: float = 1e-9,
+        method: _Method = "bdf",
+        max_step: float | None = None,
+    ) -> list[Message]: ...
 
 @final
 class CompiledModel:
@@ -318,6 +380,156 @@ class DigitalSimulation:
 class DigitalSnapshot:
     @property
     def time(self) -> float: ...
+
+# --- Models with a digital and an analog part
+
+@final
+class MixedModel:
+    @property
+    def analog(self) -> CompiledModel: ...
+    @property
+    def digital(self) -> DigitalModel | None: ...
+    @property
+    def pins(self) -> list[str]: ...
+    @property
+    def converters(self) -> list[Converter]: ...
+    @property
+    def warnings(self) -> list[Message]: ...
+    def simulate(
+        self,
+        *,
+        stop: float = 10.0,
+        rtol: float = 1e-6,
+        atol: float = 1e-9,
+        method: _Method = "bdf",
+        max_step: float | None = None,
+        record: Sequence[str] | None = None,
+        without: Sequence[str] = (),
+        interval: float | None = None,
+        events: bool = False,
+        conserve_impulses: bool = False,
+        energy: bool = False,
+        memory_limit: int | None = None,
+    ) -> MixedSimulation: ...
+
+@final
+class MixedSimulation:
+    @property
+    def model(self) -> MixedModel: ...
+    @property
+    def time(self) -> float: ...
+    @property
+    def signals(self) -> list[DigitalSignal]: ...
+    @property
+    def results(self) -> Results: ...
+    @property
+    def warnings(self) -> list[Message]: ...
+    def start(self) -> None: ...
+    def advance_to(self, time: float) -> _Progress: ...
+    def advance_by(self, time: float) -> _Progress: ...
+    def run(self) -> _Progress: ...
+    def finish(self) -> None: ...
+    def exchange(self, edges: Sequence[Edge], until: int) -> list[Edge]: ...
+    def level(self, pin: int) -> bool: ...
+    def set(self, name: str, value: float, unit: str | None = None) -> None: ...
+    def set_ramp(self, name: str, value: float, rate: float, unit: str | None = None) -> None: ...
+    def set_input_function(
+        self,
+        name: str,
+        function: Callable[[float], float],
+        *,
+        every: float | None = None,
+        continuous: bool = False,
+        rate: Callable[[float], float] | None = None,
+        unit: str | None = None,
+    ) -> None: ...
+    def set_function(self, name: str, function: Callable[..., float]) -> None: ...
+    def value(self, name: str, unit: str | None = None) -> float: ...
+    def digital_value(self, name: str) -> float: ...
+    def digital_bits(self, name: str) -> str: ...
+    def set_digital(self, name: str, value: float) -> None: ...
+    def set_digital_bits(self, name: str, bits: str) -> None: ...
+    def undrive_digital(self, name: str) -> None: ...
+    def record_digital(self, record: Sequence[str], without: Sequence[str] = ()) -> None: ...
+    def trace(self, name: str) -> Trace: ...
+    def save_digital(self, path: _Path) -> None: ...
+    def take_messages(self) -> list[ModelMessage]: ...
+    def summary(self) -> Summary: ...
+    def energy(self) -> EnergyReport: ...
+    def canceller(self) -> Canceller: ...
+    def snapshot(self) -> MixedSnapshot: ...
+    def restore(self, snapshot: MixedSnapshot) -> None: ...
+
+@final
+class MixedSnapshot:
+    @property
+    def time(self) -> float: ...
+
+# --- Netlists
+
+@final
+class Netlist:
+    def __new__(
+        cls,
+        path: _Path,
+        *,
+        dialect: _Dialect = "ngspice",
+        libraries: Sequence[_Path] = (),
+        parameters: Mapping[str, str] | None = None,
+    ) -> Netlist: ...
+    @staticmethod
+    def from_text(
+        name: str,
+        text: str,
+        *,
+        dialect: _Dialect = "ngspice",
+        libraries: Sequence[_Path] = (),
+        parameters: Mapping[str, str] | None = None,
+    ) -> Netlist: ...
+    @property
+    def title(self) -> str: ...
+    @property
+    def warnings(self) -> list[Message]: ...
+    @property
+    def analyses(self) -> list[Literal["op", "dc", "ac", "tran"]]: ...
+    def model(self, analysis: int) -> Model: ...
+    def run(
+        self,
+        analysis: int,
+        *,
+        rtol: float | None = None,
+        atol: float | None = None,
+        record: Sequence[str] | None = None,
+        without: Sequence[str] = (),
+    ) -> NetlistTable | Results: ...
+    def simulate(
+        self,
+        analysis: int,
+        *,
+        rtol: float | None = None,
+        atol: float | None = None,
+        method: _Method = "bdf",
+        max_step: float | None = None,
+        record: Sequence[str] | None = None,
+        without: Sequence[str] = (),
+        interval: float | None = None,
+        events: bool = False,
+        conserve_impulses: bool = False,
+        energy: bool = False,
+        memory_limit: int | None = None,
+    ) -> Simulation: ...
+
+@final
+class NetlistTable:
+    @property
+    def names(self) -> list[str]: ...
+    @property
+    def units(self) -> dict[str, str]: ...
+    @property
+    def warnings(self) -> list[Message]: ...
+    def save(self, path: _Path) -> None: ...
+    def __len__(self) -> int: ...
+    def __getitem__(self, name: str, /) -> _Floats: ...
 
 # --- Analyses
 

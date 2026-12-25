@@ -18,7 +18,7 @@ use crate::analysis::{
 use crate::compiled::CompiledModel;
 use crate::data::{Floats, array, channels, make, matrix};
 use crate::digital::written;
-use crate::error::{check_callable, messages, raise, refuse, unusable};
+use crate::error::{check_callable, messages, raise, unusable};
 use crate::exclusive::Exclusive;
 use crate::functions::{Input, Manner, Owned, equation, failure};
 use crate::report::{energy, method_name, summary};
@@ -193,14 +193,7 @@ impl Simulation {
         rate: Option<Bound<'_, PyAny>>,
         unit: Option<String>,
     ) -> PyResult<()> {
-        check_callable("function", &function)?;
-        rate.iter().try_for_each(|rate| check_callable("rate", rate))?;
-        if continuous && every.is_some() {
-            let text = "a continuous function has no time between samples, so `every` has no use";
-            return Err(refuse(py, "invalid-argument", text));
-        }
-        let manner = Manner { every, continuous, unit };
-        let input = Input::new(py, function.unbind(), rate.map(Bound::unbind), manner)?;
+        let input = Input::checked(py, function, rate, Manner { every, continuous, unit })?;
         self.with(py, |run| {
             run.set_input_function(name, input.function.clone())?;
             let before = self.owned().set_input(name, input);

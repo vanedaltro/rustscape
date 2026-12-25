@@ -28,6 +28,18 @@ pub fn written<'py>(py: Python<'py>, list: &[ModelMessage]) -> PyResult<Vec<Boun
     list.iter().map(convert).collect()
 }
 
+/// A list of `DigitalSignal`.
+pub fn signals(
+    py: Python<'_>,
+    list: Vec<session::DigitalSignal>,
+) -> PyResult<Vec<Bound<'_, PyAny>>> {
+    let convert = |own: session::DigitalSignal| {
+        let fields = (own.name, own.kind, own.width, own.signed, own.range, own.elements);
+        make(py, "DigitalSignal", fields)
+    };
+    list.into_iter().map(convert).collect()
+}
+
 /// A design in digital Verilog with everything it contains.
 ///
 /// It comes from `Project.digital`, never changes, and any number of threads can
@@ -129,11 +141,7 @@ impl DigitalSimulation {
     /// Every net, variable and named event, as a list of `DigitalSignal`.
     #[getter]
     fn signals<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
-        let convert = |own: session::DigitalSignal| {
-            let fields = (own.name, own.kind, own.width, own.signed, own.range, own.elements);
-            make(py, "DigitalSignal", fields)
-        };
-        self.with(py, |run| Ok(run.signals()))?.into_iter().map(convert).collect()
+        signals(py, self.with(py, |run| Ok(run.signals()))?)
     }
 
     /// The shortest step of the design in seconds.

@@ -83,6 +83,80 @@ class ModelMessage:
 
 
 @dataclass(frozen=True)
+class End:
+    """One end of a link between a digital part, an analog part and pins.
+
+    The methods make one; the fields are what they need.
+    """
+
+    kind: Literal["pin", "net", "levels", "threshold", "number"]
+    name: str
+    low: float = 0.0
+    high: float = 0.0
+
+    @staticmethod
+    def pin(name: str) -> End:
+        """A pin, which `MixedSimulation.exchange` drives or reads."""
+        return End("pin", name)
+
+    @staticmethod
+    def net(path: str) -> End:
+        """A net or variable of the digital part by its path, such as `top.pwm`."""
+        return End("net", path)
+
+    @staticmethod
+    def levels(input: str, low: float, high: float) -> End:
+        """An input of the analog part that has one of two values, in SI units."""
+        return End("levels", input, low, high)
+
+    @staticmethod
+    def threshold(variable: str, rising: float, falling: float | None = None) -> End:
+        """A variable of the analog part that is a level: one above `rising`, and
+        zero below `falling`, in SI units. Without `falling`, both are the same."""
+        return End("threshold", variable, rising if falling is None else falling, rising)
+
+    @staticmethod
+    def number(name: str) -> End:
+        """A number in SI units: an input that gets the value of a digital vector or
+        real number, or a variable that the digital part reads."""
+        return End("number", name)
+
+
+@dataclass(frozen=True)
+class Edge:
+    """A change of a pin.
+
+    `time` is in picoseconds since the beginning of the run, and `pin` a position
+    in `MixedModel.pins`.
+    """
+
+    time: int
+    pin: int
+    level: bool
+
+
+@dataclass(frozen=True)
+class Converter:
+    """A converter that was inserted between nets of the analog and the digital
+    part.
+
+    `module` is what it is made of, and `rule` the `connectrules` that asked for it.
+    `analog` and `digital` are the disciplines at its ends, `above` the net to which
+    it belongs, and `below` the nets that it connects with that.
+    """
+
+    path: str
+    module: str
+    rule: str
+    flow: Literal["to-digital", "to-analog", "both"]
+    analog: str
+    digital: str
+    above: str
+    below: tuple[str, ...]
+    parameters: dict[str, float]
+
+
+@dataclass(frozen=True)
 class ModeChange:
     """A change of the active mode of a chart. `before` is `None` at the start."""
 
