@@ -465,3 +465,67 @@ end",
     }
     assert!(report.to_string().contains("heat/J"), "{report}");
 }
+
+/// A part that is itself the reference, and a model that connects a node to it. Each has one
+/// account, and that of a part has nothing of what the model gives.
+#[test]
+fn a_reference_shares_the_account_of_its_component() {
+    let sink = "component sink
+  nodes
+    H = foundation.thermal.thermal;
+  end
+  variables
+    Q = {0, 'W'};
+  end
+  branches
+    Q : H.Q -> *;
+  end
+  connections
+    connect(H, *);
+  end
+  equations
+    Q == {60, 'W'};
+  end
+end";
+    let bench = |connections: &str| {
+        let mut project = Project::from_text(
+            "bench.scape",
+            &format!(
+                "component bench
+  components
+    burner = foundation.thermal.sources.constant_heat_flow(Q0 = {{100, 'W'}});
+    s = sink;
+    wall = foundation.thermal.elements.resistance;
+  end
+  connections
+    connect(burner.B, wall.A);
+{connections}
+  end
+end"
+            ),
+        );
+        project.add_text("sink.scape", sink);
+        accounts_of(&project, 2.0)
+    };
+    // What the burner gives comes from the same reference, so nothing is left over.
+    let report = bench("    connect(wall.B, s.H, burner.A);");
+    let names: Vec<&str> = report.accounts.iter().map(|own| own.component.as_str()).collect();
+    assert_eq!(names, ["burner", "s", "wall"], "{report}");
+    let own = report.account("s").unwrap();
+    for found in [own.absorbed, own.supplied, own.stored, own.dissipated, own.heat] {
+        close(found, 0.0, 1e-9);
+    }
+    // Two references: 100 J come from the model for each second, and go to the sink.
+    let report = bench("    connect(wall.B, s.H);\n    connect(burner.A, *);");
+    let names: Vec<&str> = report.accounts.iter().map(|own| own.component.as_str()).collect();
+    assert_eq!(names, ["bench", "burner", "s", "wall"], "{report}");
+    for (name, supplied, dissipated) in
+        [("bench", 200.0, 0.0), ("s", 0.0, 200.0), ("burner", 0.0, 0.0), ("wall", 0.0, 0.0)]
+    {
+        let own = report.account(name).unwrap();
+        close(own.supplied, supplied, 1e-9);
+        close(own.dissipated, dissipated, 1e-9);
+        close(own.heat, supplied - dissipated, 1e-9);
+    }
+    close(report.within("burner").unwrap().heat, 0.0, 1e-9);
+}

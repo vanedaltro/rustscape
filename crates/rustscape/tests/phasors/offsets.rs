@@ -518,3 +518,48 @@ fn a_condition_on_an_average_keeps_the_plain_one_and_warns() {
     assert!(format!("{:?}", run.warnings()).contains("an offset that decays"));
     close(run.value("A", None).unwrap(), 0.0, 1e-9);
 }
+
+/// A direct and an alternating voltage together heat a reference. The part of the heat that
+/// alternates with the network must arrive there as it leaves the resistor.
+#[test]
+fn heat_that_alternates_reaches_the_reference() {
+    let warm = "component warm < foundation.electrical.branch
+           nodes
+             H = foundation.thermal.thermal;
+           end
+           variables
+             Q = {0, 'W'};
+           end
+           branches
+             Q : H.Q -> *;
+           end
+           equations
+             v == {2, 'Ohm'}*i;
+             Q == -v*i;
+           end
+         end";
+    let text = "components
+           s = ac_voltage(amp = {10, 'V'}, frequency = {50, 'Hz'});
+           d = dc_voltage(v0 = {3, 'V'});
+           r = warm;
+           l = inductor(l = {10, 'mH'}, r = {0, 'Ohm'}, g = {0, '1/Ohm'});
+           zero = foundation.thermal.elements.reference;
+         end
+         connections
+           connect(s.p, r.p);
+           connect(r.n, l.p);
+           connect(l.n, d.p);
+           connect(d.n, s.n, *);
+           connect(r.H, zero.H);
+         end";
+    // Not after a whole number of periods.
+    let options = Options { energy: true, ..narrow(0.313) };
+    let run = slow(text, &[("warm", warm)], &options);
+    let report = run.energy().unwrap();
+    let [given, taken] = ["r", "zero"].map(|name| report.account(name).unwrap());
+    // The means are 1.5 A and half the square of the amplitude; both start from nothing.
+    let power = 2.0 * (1.5_f64.powi(2) + 50.0 / (4.0 + (W * 0.01).powi(2)));
+    assert!((given.heat / (power * 0.313) - 1.0).abs() < 0.2, "{report}");
+    close(taken.dissipated, given.heat, 1e-9);
+    close(report.total().heat, 0.0, 1e-9);
+}

@@ -216,9 +216,12 @@ impl<'a> Audit<'a> {
         let mut simulator = Simulator::new(compiled, self.settings.clone())?;
         meter.attach(&mut simulator).map_err(|problem| vec![problem])?;
         simulator.advance(until)?;
-        let report = meter.report(&simulator).map_err(|problem| vec![problem])?;
-        let errors = self.check(&meter, &report);
-        if errors.is_empty() { Ok(report) } else { Err(errors) }
+        let detailed = meter.detailed(&simulator).map_err(|problem| vec![problem])?;
+        let errors = self.check(&meter, &detailed);
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        meter.report(&simulator).map_err(|problem| vec![problem])
     }
 
     /// Hands declarations to the meter and checks all names.

@@ -71,6 +71,15 @@ impl EnergyAccount {
         self.heat += other.heat;
         self.thermal |= other.thermal;
     }
+
+    /// Adds another account of the same component. What it supplies in one and
+    /// takes back in the other cancels.
+    pub(super) fn join(&mut self, other: &Self) {
+        self.add(other);
+        let rest = self.dissipated - self.supplied;
+        self.supplied = (-rest).max(0.0);
+        self.dissipated = rest.max(0.0);
+    }
 }
 
 /// The energy accounts of all components with ports.
@@ -79,7 +88,7 @@ pub struct EnergyReport {
     /// The name of the model.
     pub model: String,
     /// One account for each component that has a port of its own which carries
-    /// power, and for each reference that takes up a flow which is itself a power,
+    /// power, or that is a reference and takes up a flow which is itself a power,
     /// sorted by name.
     pub accounts: Vec<EnergyAccount>,
     /// Flows that take no part, because they give no power.

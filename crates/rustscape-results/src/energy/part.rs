@@ -418,7 +418,8 @@ impl Part {
             resolved,
             // Not minus zero.
             heat: 0.0 - total(Slot::Heat),
-            thermal: self.flows.iter().any(|flow| flow.heat),
+            thermal: self.flows.iter().any(|own| own.heat)
+                || self.crossings.iter().any(|own| own.heat),
         }
     }
 }

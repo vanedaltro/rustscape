@@ -18,8 +18,8 @@
 //!
 //! Heat that a component gives off through a thermal port is not lost, because
 //! it goes on to other parts. [`EnergyAccount::heat`] has it. What a reference
-//! takes up leaves the model, so the component that is a reference has an account
-//! of its own, in which it is dissipated.
+//! takes up leaves the model, so it is dissipated in the account of the component
+//! that is the reference. If this has other flows too, one account has both.
 //!
 //! When something hits a stop or is connected suddenly, speeds or voltages jump.
 //! The energy exchanged is then the impulse times the mean of the values before
@@ -53,7 +53,7 @@ pub use report::{EnergyAccount, EnergyReport};
 pub(crate) use claim::Rule;
 use claim::{Claim, Statements};
 use part::{Part, Slot, Workspace, add_step};
-use ports::{Extras, Flow, Ports, owner};
+use ports::{Extras, Flow, Ports, Reference, owner};
 use split::{Split, rates, symbols_in};
 
 use crate::names::{error, unknown};
@@ -129,11 +129,9 @@ impl EnergyMeter {
             let (stored, lost, stated) = (Some(stored), Some(lost), Some(place));
             parts.push(Part { split: Arc::new(Split::Unknown), stored, lost, stated, ..own });
         }
-        for (path, list) in references {
-            let Some((_, origin)) = list.first() else { continue };
-            let origin = origin.clone();
-            let flows = list.into_iter().map(|(flow, _)| flow).collect();
-            parts.push(Part { reference: true, ..Part::new(path, origin, flows, speed) });
+        for (path, Reference { flows, crossings, origin }) in references {
+            let own = Part::new(path, origin, flows, speed);
+            parts.push(Part { reference: true, crossings, ..own });
         }
         parts.sort_by(|a, b| a.path.cmp(&b.path));
         let names = (0..model.symbol_count()).map(|k| (model.name(model.symbol_at(k)), k));
@@ -261,6 +259,24 @@ impl EnergyMeter {
     /// Fails if this meter is not attached to the simulator, or got another
     /// declaration since then.
     pub fn report(&self, simulator: &Simulator) -> Result<EnergyReport, Diagnostic> {
+        let mut report = self.detailed(simulator)?;
+        let mut last = None;
+        let mut accounts: Vec<EnergyAccount> = Vec::with_capacity(report.accounts.len());
+        for (part, account) in self.parts.iter().zip(report.accounts) {
+            // What a component does as a reference follows what it does otherwise.
+            match accounts.last_mut() {
+                Some(own) if last == Some(&part.path) => own.join(&account),
+                _ => accounts.push(account),
+            }
+            last = Some(&part.path);
+        }
+        report.accounts = accounts;
+        Ok(report)
+    }
+
+    /// A report with an account for each part, so that a component which is also
+    /// a reference has two.
+    fn detailed(&self, simulator: &Simulator) -> Result<EnergyReport, Diagnostic> {
         let totals = simulator.totals();
         let own = |mark: &f64| *mark == 0.0 || *mark == self.mark;
         if totals.len() != self.count() || !totals.last().is_some_and(own) {
@@ -286,7 +302,7 @@ impl EnergyMeter {
     /// There is no warning about a simulator that this meter does not measure.
     #[must_use]
     pub fn doubts(&self, simulator: &Simulator) -> Vec<Diagnostic> {
-        let Ok(report) = self.report(simulator) else { return Vec::new() };
+        let Ok(report) = self.detailed(simulator) else { return Vec::new() };
         let mut doubts = Vec::new();
         let parts = self.parts(simulator.totals()).zip(&report.accounts);
         for ((part, totals), account) in parts {

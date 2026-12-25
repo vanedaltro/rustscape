@@ -148,6 +148,21 @@ impl std::fmt::Display for LeftOut {
     }
 }
 
+/// What flows into a reference.
+#[derive(Debug)]
+pub(crate) struct Reference {
+    pub flows: Vec<Flow>,
+    pub crossings: Vec<Crossing>,
+    /// Where the first flow was declared.
+    pub origin: Origin,
+}
+
+impl Reference {
+    fn new(origin: Origin) -> Self {
+        Self { flows: Vec::new(), crossings: Vec::new(), origin }
+    }
+}
+
 /// The ports of all components.
 #[derive(Debug, Default)]
 pub(crate) struct Ports {
@@ -159,9 +174,9 @@ pub(crate) struct Ports {
     pub swings: BTreeMap<String, Vec<Swing>>,
     /// Where the first flow of each component was declared.
     pub origins: BTreeMap<String, Origin>,
-    /// What flows into references. A flow that is itself a power leaves the
-    /// model there.
-    pub references: BTreeMap<String, Vec<(Flow, Origin)>>,
+    /// What flows into references, by the path of the component that is one. A
+    /// flow that is itself a power leaves the model there.
+    pub references: BTreeMap<String, Reference>,
     pub extras: Extras,
     pub left_out: Vec<LeftOut>,
 }
@@ -527,13 +542,13 @@ impl Ports {
                 cosines: cosine.zip(other).map(|(own, other)| (own, other[1])),
                 heat,
             });
-            if let (Some(component), Partner::One { .. }) = (balance.reference, partner)
-                && let Some(flow) = made
-            {
+            if let (Some(component), Partner::One { .. }) = (balance.reference, partner) {
                 // What leaves a component enters the reference.
-                let flow = Flow { outward: !outward, ..flow };
-                let list = self.references.entry(reference_name(component, balance)).or_default();
-                list.push((flow, origin.clone()));
+                let entry = self.references.entry(component.to_owned());
+                let list = entry.or_insert_with(|| Reference::new(origin.clone()));
+                list.flows.extend(made.map(|flow| Flow { outward: !outward, ..flow }));
+                let crossing = crossing.map(|own| Crossing { outward: !outward, ..own });
+                list.crossings.extend(crossing);
             }
             if made.is_none() && crossing.is_none() {
                 continue;
@@ -633,10 +648,4 @@ fn collect_domains(
         let path = join(&child.name);
         collect_domains(library, library.component(child.component), &path, domains);
     }
-}
-
-/// The name of the account of a reference: that of the component, unless it is
-/// the outermost, which has no name.
-fn reference_name(component: &str, balance: &Balance) -> String {
-    if component.is_empty() { balance.point.to_owned() } else { component.to_owned() }
 }
