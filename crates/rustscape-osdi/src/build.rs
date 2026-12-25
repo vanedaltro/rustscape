@@ -342,10 +342,10 @@ impl Builder<'_, '_> {
                 None => more,
             });
         };
-        let mut rates = vec![None; count];
+        let mut rates = Vec::with_capacity(count);
         for row in 0..count {
-            let Some(charge) = self.call(Function::Residual(Part::Reactive, row)) else { continue };
-            rates[row] = Some(self.rate(row, &charge)?);
+            let charge = self.call(Function::Residual(Part::Reactive, row));
+            rates.push(charge.map(|charge| self.rate(row, &charge)).transpose()?);
         }
         for (row, charge) in self.plan.charges.iter().enumerate() {
             match charge {

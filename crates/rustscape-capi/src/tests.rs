@@ -328,3 +328,49 @@ fn texts_with_zero_bytes_stay_whole() {
     let error = Project::from_text("a.scape", "component a\0\nend").model(None, &[]);
     assert_ne!(call(|| error.map(|_| ())), rustscape_status::Ok);
 }
+
+#[cfg(unix)]
+mod compiled_models {
+    use super::*;
+    use crate::foreign::{Texts, Use};
+    use crate::project::{
+        rustscape_project, rustscape_project_add_path, rustscape_project_from_text,
+        rustscape_project_model, rustscape_project_release,
+    };
+
+    include!("../../rustscape-osdi/tests/library/build.rs");
+
+    /// The other languages have the same operation.
+    #[test]
+    fn a_library_is_loaded_by_its_path() {
+        let name = |end| format!("rustscape-c-{}.{end}", std::process::id());
+        let [library, trace] = ["osdi", "loaded"].map(|end| std::env::temp_dir().join(name(end)));
+        compile_models(5, &library, &trace);
+        let text = c"component bench\ncomponents\nd = diode;\nend\nend\n";
+        let mut project: *mut rustscape_project = ptr::null_mut();
+        let made = Made::test(&raw mut project);
+        let status = rustscape_project_from_text(Text::of(c"bench.scape"), Text::of(text), made);
+        assert_eq!(status, rustscape_status::Ok, "{}", last_text());
+        let build = || {
+            let mut model = ptr::null_mut();
+            let made = Made::test(&raw mut model);
+            let (none, own) = (Texts::NONE, In::test(project));
+            let status = rustscape_project_model(own, Text::NONE, none, Texts::NONE, 0, made);
+            if !model.is_null() {
+                crate::model::rustscape_model_release(Give::test(model));
+            }
+            status
+        };
+        assert_eq!(build(), rustscape_status::Error);
+        assert!(last_text().contains("nothing is called `diode`"), "{}", last_text());
+        let path = CString::new(library.to_str().unwrap()).unwrap();
+        let status = rustscape_project_add_path(Use::test(project), Text::of(&path));
+        assert_eq!(status, rustscape_status::Ok, "{}", last_text());
+        assert_eq!(build(), rustscape_status::Ok, "{}", last_text());
+        assert!(trace.exists());
+        rustscape_project_release(Give::test(project));
+        for path in [library, trace] {
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+}

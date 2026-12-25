@@ -2,6 +2,7 @@
 //! circuits: between sources without resistance, and in an amplifier that is
 //! given a pulse and a small signal.
 
+use std::fmt::Write;
 use std::path::Path;
 
 use rustscape_analysis::{Analysis, Complex, noise, small_signal_point, stimulated};
@@ -52,24 +53,18 @@ pub struct Measured {
     time: [Vec<f64>; 2],
 }
 
-impl Bench {
-    fn circuit(
-        &self,
-        devices: &Devices,
-        modules: Option<&Path>,
-        text: &str,
-        open: &[&str],
-    ) -> Circuit {
-        let model = project_with(devices, text, modules).model("bench", &[]);
-        prepared(good(model), devices, open)
-    }
+fn circuit(devices: &Devices, modules: Option<&Path>, text: &str, open: &[&str]) -> Circuit {
+    let model = project_with(devices, text, modules).model("bench", &[]);
+    prepared(good(model), devices, open)
+}
 
+impl Bench {
     fn direct(&self, device: &str) -> String {
         let mut parts = format!("x = {device}; g = ground;");
         let mut lines = self.ground.map_or(String::new(), |name| format!("x.{name}, g.V;"));
         for (name, value, ..) in &self.sources {
-            parts += &format!("s{name} = source({value:e});");
-            lines += &format!("s{name}.p, x.{name}; s{name}.n, g.V;");
+            let _ = write!(parts, "s{name} = source({value:e});");
+            let _ = write!(lines, "s{name}.p, x.{name}; s{name}.n, g.V;");
         }
         super::scape(&parts, &lines)
     }
@@ -95,7 +90,7 @@ impl Bench {
             self.input, self.output
         );
         for name in self.grounded {
-            lines += &format!("x.{name}, g.V;");
+            let _ = write!(lines, "x.{name}, g.V;");
         }
         super::scape(&parts, &lines)
     }
@@ -156,9 +151,9 @@ impl Bench {
     pub fn measure(&self, devices: &Devices, modules: Option<&Path>, device: &str) -> Measured {
         let open = [0, 1].map(|k| format!("s{}.v0", self.sources[k].0));
         let open = open.each_ref().map(String::as_str);
-        let direct = self.circuit(devices, modules, &self.direct(device), &open);
+        let direct = circuit(devices, modules, &self.direct(device), &open);
         assert_eq!(direct.parts.is_empty(), modules.is_some());
-        let amplifier = self.circuit(devices, modules, &self.amplifier(device), &[]);
+        let amplifier = circuit(devices, modules, &self.amplifier(device), &[]);
         Measured {
             sweep: self.sweep(&direct),
             response: self.response(&amplifier),

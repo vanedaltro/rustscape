@@ -14,6 +14,7 @@ mod files;
 mod fmt;
 mod generate;
 mod netlist;
+mod osdi;
 mod package;
 mod quantity;
 mod realtime;
@@ -58,7 +59,7 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 11] = [
+const COMMANDS: [&Command; 12] = [
     &check::COMMAND,
     &run::COMMAND,
     &explain::COMMAND,
@@ -66,6 +67,7 @@ const COMMANDS: [&Command; 11] = [
     &generate::COMMAND,
     &export::COMMAND,
     &unit::COMMAND,
+    &osdi::COMMAND,
     &fmt::COMMAND,
     &package::COMMAND,
     &doc::COMMAND,

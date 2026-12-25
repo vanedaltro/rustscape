@@ -126,17 +126,18 @@ impl Sample {
     }
 }
 
+fn root(first: &[usize], mut at: usize) -> usize {
+    while first[at] != at {
+        at = first[at];
+    }
+    at
+}
+
 /// Which nodes are one: the smallest number of each group, and that of the
 /// reference for those that belong to it.
 fn joined(count: usize, pairs: impl Iterator<Item = (usize, Option<usize>)>) -> Vec<usize> {
     // The reference has the smallest number.
     let mut first: Vec<usize> = (0..=count).collect();
-    fn root(first: &[usize], mut at: usize) -> usize {
-        while first[at] != at {
-            at = first[at];
-        }
-        at
-    }
     for (a, b) in pairs {
         let a = root(&first, a + 1);
         let b = root(&first, b.map_or(0, |b| b + 1));

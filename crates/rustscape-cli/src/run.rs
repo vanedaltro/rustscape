@@ -15,7 +15,7 @@ use rustscape::session::{
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
 use crate::report::{complain, print};
-use crate::{Outcome, Verdict, check, digital, files, netlist, refuse, unit};
+use crate::{Outcome, Verdict, check, digital, files, netlist, osdi, refuse, unit};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -87,6 +87,8 @@ pub const COMMAND: Command = Command {
         unit::FLAGS[2],
         unit::FLAGS[3],
         unit::FLAGS[4],
+        osdi::FLAGS[0],
+        osdi::FLAGS[1],
         Flag::with(
             "--analysis",
             "NAME",
@@ -126,6 +128,7 @@ examples:
   rustscape run bench.v --verilog counter.v -o bench.fst
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
   rustscape run car.scape --unit engine=vendor/engine.fmu --isolate
+  rustscape run amplifier.scape --osdi transistor.osdi
   rustscape run filter.cir --analysis ac --record \"v(out)\"
 ",
     work,

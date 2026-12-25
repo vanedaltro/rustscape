@@ -144,7 +144,7 @@ mod tests {
         memory.write(16, 7_u32);
         assert_eq!((memory.read::<f64>(8), memory.read::<u32>(16)), (2.5, 7));
         assert_eq!(memory.read::<f64>(0), 0.0);
-        let at = |offset: usize| memory.address::<u8>().wrapping_add(offset).cast::<f64>();
+        let at = |offset: usize| memory.address::<f64>().wrapping_byte_add(offset);
         assert_eq!(memory.offset_of(at(8), 1), Some(8));
         for (offset, count) in [(16, 1), (4, 1), (8, 2), (8, usize::MAX)] {
             assert_eq!(memory.offset_of(at(offset), count), None, "{offset}, {count}");

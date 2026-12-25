@@ -576,13 +576,13 @@ impl Guest for Devices {
             }
         }
         // A terminal that is not connected has no points.
-        let nodes = 0..entry.ports.len();
-        let nodes: Vec<Vec<NodeRef>> =
-            nodes.map(|k| points.get(k).copied().into_iter().collect()).collect();
+        let ends = (0..entry.ports.len()).map(|k| points.get(k).copied().into_iter().collect());
+        let ends: Vec<Vec<NodeRef>> = ends.collect();
         let key = plan.key.clone();
         let mut plans = self.0.plans.lock().unwrap_or_else(PoisonError::into_inner);
         plans.entry(key).or_insert_with(|| Arc::new(plan));
-        Ok(Made { component, nodes, interface, settings: Vec::new(), warnings: here(warnings) })
+        let warnings = here(warnings);
+        Ok(Made { component, nodes: ends, interface, settings: Vec::new(), warnings })
     }
 
     fn check(&self, _host: &mut dyn Host) -> Vec<Diagnostic> {

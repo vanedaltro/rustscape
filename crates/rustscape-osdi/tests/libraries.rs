@@ -7,7 +7,7 @@ mod common;
 use common::{circuit, devices, good, library, path, project, scape, show};
 use rustscape_analysis::{Analysis, noise, small_signal_point};
 use rustscape_ir::{Constant, Guest};
-use rustscape_osdi::{Devices, ValueKind, Version};
+use rustscape_osdi::{Description, Devices, ValueKind, Version};
 use rustscape_solve::Start;
 
 #[test]
@@ -15,9 +15,9 @@ fn a_library_describes_its_models() {
     for minor in [4, 5] {
         let library = library(minor);
         assert_eq!(library.version(), Version(0, minor));
-        let names: Vec<&str> = library.models().map(|model| model.name()).collect();
+        let names: Vec<&str> = library.models().map(Description::name).collect();
         let expected = ["diode", "transistor", "heater", "coil", "talker", "line"];
-        assert_eq!(names, expected[..minor as usize + 1]);
+        assert_eq!(names, expected[..=minor as usize]);
         let diode = library.models().next().unwrap();
         let nodes = |list: &[rustscape_osdi::Node]| -> Vec<String> {
             list.iter().map(|node| format!("{} {}", node.name, node.unit)).collect()

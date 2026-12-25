@@ -24,6 +24,7 @@ rustscape-fmi = { workspace = true, features = ["import"] }
 rustscape-ir.workspace = true
 rustscape-jit = { workspace = true, optional = true }
 rustscape-lang.workspace = true
+rustscape-osdi.workspace = true
 rustscape-pkg.workspace = true
 rustscape-realtime.workspace = true
 rustscape-results.workspace = true

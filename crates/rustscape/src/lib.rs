@@ -109,6 +109,7 @@ pub use rustscape_ir::*;
 #[cfg(feature = "jit")]
 pub use rustscape_jit as jit;
 pub use rustscape_lang as language;
+pub use rustscape_osdi as osdi;
 pub use rustscape_pkg as packages;
 pub use rustscape_realtime as realtime;
 pub use rustscape_results as results;

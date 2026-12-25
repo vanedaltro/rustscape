@@ -128,7 +128,7 @@ impl CompiledModel {
     }
 
     /// The functions that the program must supply. Those of simulation units
-    /// are not among them.
+    /// and compiled models are not among them.
     #[must_use]
     pub fn functions(&self) -> Vec<Signature> {
         let text = |unit: &Unit| si_unit(unit, 0).to_string();

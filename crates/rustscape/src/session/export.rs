@@ -68,6 +68,11 @@ impl Model {
                 .help("add it with `--verilog` and export a component or module of that project")
                 .into());
         }
+        if !self.source().units().is_empty() {
+            let text = "the model contains simulation units or compiled models of others, which \
+                        an exported unit cannot contain";
+            return Err(Diagnostic::error("not-exportable", text).into());
+        }
         let mut outputs = self.outputs();
         outputs.extend(options.outputs.iter().cloned());
         let runtimes = match options.runtimes.as_slice() {

@@ -63,7 +63,9 @@ impl Project {
         Self(RwLock::new(session::Project::from_text(path, text)))
     }
 
-    /// Adds a model file or a directory.
+    /// Adds a model file or a directory. A file that ends in `.osdi` holds compiled
+    /// compact models. It is native code, which can do anything from now on: name
+    /// only a file that you trust.
     fn add_path(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
         self.change(py, |own| own.add_path(path))
     }

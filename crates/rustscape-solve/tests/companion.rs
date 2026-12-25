@@ -6,8 +6,8 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use common::{close, compiled, single, text};
-use rustscape_ir::{Diagnostic, Expr, Priority};
-use rustscape_solve::{Companion, Place, Read, Settings, Simulator};
+use rustscape_ir::{Diagnostic, Expr, Level, Priority, Stop};
+use rustscape_solve::{Companion, ModelMessage, Place, Progress, Read, Said, Settings, Simulator};
 
 /// Writes down what it is told, and lets no step pass a multiple of 0.3 s.
 #[derive(Default)]
@@ -132,4 +132,78 @@ fn an_event_after_every_step_does_not_stop_a_run() {
     close(run.time(), 1.0, 0.0);
     close(run.value("x").unwrap(), (-1.0_f64).exp(), 1e-2);
     assert!(*eager.0.lock().unwrap() > 10);
+}
+
+/// Says something at the start and after each step, and wants to end the run
+/// after a time.
+struct Speaker {
+    name: &'static str,
+    end: f64,
+    said: Mutex<Said>,
+}
+
+impl Speaker {
+    fn new(name: &'static str, end: f64) -> Arc<Self> {
+        Arc::new(Self { name, end, said: Mutex::default() })
+    }
+
+    fn say(&self, time: f64, what: &str) {
+        let text = format!("{} {what}", self.name);
+        let origin = rustscape_ir::Origin::Source { file: "speaker".into(), line: 1, column: 1 };
+        let message = ModelMessage { time, level: Level::Info, text, origin };
+        self.said.lock().unwrap().messages.push(message);
+    }
+}
+
+impl Companion for Speaker {
+    fn begin(&self) {}
+
+    fn horizon(&self, _time: f64, _read: Read<'_>) -> Result<f64, Diagnostic> {
+        Ok(self.end)
+    }
+
+    fn mark(&self) -> Place {
+        Arc::new(self.name)
+    }
+
+    fn rewind(&self, place: &Place) -> Result<(), Diagnostic> {
+        assert_eq!(*place.downcast_ref::<&str>().unwrap(), self.name);
+        Ok(())
+    }
+
+    fn accept(&self, time: f64, _read: Read<'_>) -> Result<bool, Diagnostic> {
+        if time >= self.end {
+            self.say(time, "ends");
+            self.said.lock().unwrap().stop = Some(Stop::Finish);
+        }
+        Ok(false)
+    }
+
+    fn started(&self, time: f64, read: Read<'_>) -> Result<(), Diagnostic> {
+        close(read("x"), 1.0, 1e-9);
+        self.say(time, "starts");
+        Ok(())
+    }
+
+    fn said(&self) -> Said {
+        std::mem::take(&mut self.said.lock().unwrap())
+    }
+}
+
+#[test]
+fn companions_can_speak_and_end_a_run_beside_each_other() {
+    let (mut run, diary) = run();
+    run.add_companion(Speaker::new("one", 0.5));
+    run.add_companion(Speaker::new("two", 9.0));
+    run.advance(0.1).unwrap();
+    let snapshot = run.snapshot();
+    let before = diary.0.lock().unwrap().len();
+    assert_eq!(run.advance(1.0).unwrap(), Progress::Finished);
+    close(run.time(), 0.5, 1e-9);
+    let texts: Vec<_> = run.take_messages().into_iter().map(|own| (own.text, own.time)).collect();
+    let expected = [("one starts", 0.0), ("two starts", 0.0), ("one ends", 0.5)];
+    assert_eq!(texts, expected.map(|(text, time)| (text.to_owned(), time)));
+    // Each returns to a place of its own.
+    run.restore(&snapshot).unwrap();
+    assert_eq!(diary.0.lock().unwrap().len(), before);
 }

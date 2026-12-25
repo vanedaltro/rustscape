@@ -11,6 +11,7 @@
 | `rustscape generate PATH [COMPONENT]` | Writes [C source](realtime.md#c-source) for steps with a fixed cost |
 | `rustscape export PATH [COMPONENT]` | Writes an [FMI 3.0 unit](fmi.md) for other simulation tools |
 | `rustscape unit FILE` | Shows the inputs, outputs and parameters of an [FMI unit](fmi.md#import) |
+| `rustscape osdi FILE` | Loads a library of [compiled compact models](osdi.md) and shows its models |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
 | `rustscape package install\|update\|list` | Installs and lists the [packages](packages.md) that a project uses |
 | `rustscape doc [DIRECTORY]` | Writes [reference pages](packages.md#reference-pages) for a package |
@@ -27,6 +28,8 @@ Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`
 `check` and `run` also take programs in [digital Verilog](language/verilog.md), which end in `.v`. Further files of the program are given with `--verilog FILE.v`. A run goes on until the program ends it, nothing is left to do, or `--stop` is reached. `--output` ends in `.vcd` or `.fst` and gets the nets and variables that `--record` and `--without` choose; without it, the program itself can write such files below the current directory. Options about equations and tables are refused.
 
 `run` and `check` use simulation units of other tools with `--unit [NAME=]FILE`, as described in [fmi.md](fmi.md#import).
+
+`run` and `check` use [compiled compact models](osdi.md) with `--osdi FILE`. The file is native code and [runs with your rights](osdi.md#libraries-from-others); without this option, none is ever loaded. `--simulator-value NAME=NUMBER` answers models that ask for `$simparam("NAME")`, compiled or in Verilog-A.
 
 `rustscape run` also takes a [SPICE netlist](spice.md): a file that ends in `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice` or `.cki`. It runs the analysis of the netlist, or the one that `--analysis` names, by its kind (`op`, `dc`, `ac`, `tran`) or its number. `--dialect` says which program it was written for, `--set load=4k7` changes a parameter of `.param` or the temperature `temp`, and `--library` allows including files from a directory.
 

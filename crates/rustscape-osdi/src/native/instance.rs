@@ -106,6 +106,9 @@ pub struct Instance {
     model: Model,
 }
 
+/// A device, and the parameters that it does not take as given.
+type SetUp = (Instance, Vec<usize>);
+
 /// The address that the library gets as the simulator's own. It must hand it
 /// back to our functions, which ignore it.
 fn handle() -> *mut c_void {
@@ -120,10 +123,7 @@ impl Instance {
     /// # Errors
     ///
     /// Fails if the model does not accept a value.
-    pub fn new(
-        model: &Model,
-        settings: &Settings,
-    ) -> (Result<(Self, Vec<usize>), Problems>, Vec<Message>) {
+    pub fn new(model: &Model, settings: &Settings) -> (Result<SetUp, Problems>, Vec<Message>) {
         let own = Self::empty(model, settings);
         let (result, heard) = callback::listen(|| own.set_up(settings));
         (result, heard.messages)
@@ -152,7 +152,7 @@ impl Instance {
         }
     }
 
-    fn set_up(mut self, settings: &Settings) -> Result<(Self, Vec<usize>), Problems> {
+    fn set_up(mut self, settings: &Settings) -> Result<SetUp, Problems> {
         let mut problems = Problems::default();
         let mut unnoticed = Vec::new();
         for (index, items) in &settings.parameters {

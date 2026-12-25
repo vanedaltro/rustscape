@@ -133,10 +133,8 @@ endmodule
         scape("s = source(3); x = pair(r = 500); g = ground", "s.p, x.p; x.n, g.V; s.n, g.V");
     for minor in [4, 5] {
         let devices = devices(minor);
-        let project = Project::new()
-            .foreign(devices.clone())
-            .foreign(modules())
-            .source("bench.scape", &text);
+        let project =
+            Project::new().foreign(devices.clone()).foreign(modules()).source("bench.scape", &text);
         let mut run = prepared(good(project.model("bench", &[])), &devices, &[]).run();
         good(run.start(&Start::Steady));
         close(-run.value("s.i").unwrap(), diode_current(3.0, 500.0, [2e-13, 1.5, 300.15]), 1e-6);
@@ -156,7 +154,7 @@ fn a_node_that_stays_inside_is_an_unknown() {
     // The power heats a resistance of 100 Ohm by 1 % for each kelvin.
     let warm = |rth: f64| {
         let power = |rise: f64| 100.0 / (100.0 * (1.0 + 0.01 * rise));
-        (0..200).fold(0.0, |rise, _| 0.5 * (rise + rth * power(rise)))
+        (0..200).fold(0.0, |rise, _| f64::midpoint(rise, rth * power(rise)))
     };
     let mut run = started(
         &devices,
@@ -357,10 +355,10 @@ fn ramp(parameters: &str) -> Simulator {
 fn a_model_can_write_and_end_a_run() {
     let mut run = ramp("loud = 0.5");
     good(run.advance(0.4));
-    assert!(run.messages().is_empty());
+    assert_eq!(run.messages(), []);
     good(run.advance(1.0));
     let messages = run.take_messages();
-    assert!(!messages.is_empty());
+    assert_ne!(messages, []);
     for message in messages {
         // It says the voltage, which follows the time.
         let volts: f64 = message.text.strip_suffix(" V\n").unwrap().parse().unwrap();

@@ -5,11 +5,13 @@ use std::sync::{Arc, OnceLock};
 
 use super::compiled::{Channel, CompiledModel};
 use super::netlist::Netlist;
+use super::outside::{Outside, is_library, not_loaded};
 use super::parts::Netlists;
 use super::{CompileOptions, Error, Outcome};
-use crate::fmi::import::{Imported, UnitOptions, Units};
+use crate::fmi::import::{Imported, UnitOptions};
 use crate::language::model::Project as Files;
 use crate::language::syntax::Profile;
+use crate::osdi::{Devices, Library};
 use crate::solver::Start;
 use crate::spice::{self, Dialect};
 use crate::verilog;
@@ -43,7 +45,13 @@ pub struct Project {
     /// Disciplines with their domains.
     disciplines: Vec<(String, String)>,
     units: Vec<Arc<Imported>>,
+    /// Compiled models from the libraries that were named.
+    devices: Devices,
+    /// What the simulator says about itself, to them and in Verilog-A.
+    simulator: Vec<(String, f64)>,
     dialect: Dialect,
+    /// Libraries of compiled models that were found but not named.
+    unnamed: OnceLock<Vec<Diagnostic>>,
     files: OnceLock<Arc<Files>>,
     program: OnceLock<Arc<verilog::Program>>,
 }
@@ -109,7 +117,9 @@ impl Project {
     }
 
     /// Adds a model file or a directory. A simulation unit, whose name ends in
-    /// `.fmu`, is added as by [`add_unit`](Self::add_unit) without options.
+    /// `.fmu`, is added as by [`add_unit`](Self::add_unit) without options, and a
+    /// library of compiled models, whose name ends in `.osdi`, as by
+    /// [`add_compiled_models`](Self::add_compiled_models), which loads it.
     ///
     /// # Errors
     ///
@@ -119,8 +129,11 @@ impl Project {
         if path.extension().is_some_and(|own| own.eq_ignore_ascii_case("fmu")) {
             return self.add_unit(path, None, UnitOptions::default()).map(|_| ());
         }
+        if is_library(&path) {
+            return self.add_compiled_models(path).map(|_| ());
+        }
         let others = !(self.paths.is_empty() && self.texts.is_empty() && self.modules.is_empty());
-        let others = others || !self.units.is_empty();
+        let others = others || !self.units.is_empty() || !self.devices.is_empty();
         if self.is_program() || is_verilog(&path) && others {
             let text = "a program in Verilog is a project of its own";
             return Err(Diagnostic::error("invalid-request", text)
@@ -202,6 +215,7 @@ impl Project {
     fn forget(&mut self) {
         self.files = OnceLock::new();
         self.program = OnceLock::new();
+        self.unnamed = OnceLock::new();
     }
 
     /// Whether the project is a program in digital Verilog.
@@ -238,7 +252,9 @@ impl Project {
     }
 
     fn with_directories(&self, project: verilog::Project) -> verilog::Project {
-        self.libraries.iter().fold(project, verilog::Project::include_directory)
+        let project = self.libraries.iter().fold(project, verilog::Project::include_directory);
+        let values = self.simulator.iter();
+        values.fold(project, |project, (name, value)| project.simulator_value(name, *value))
     }
 
     /// Adds a text as if it stood in a file with this path below the root.
@@ -286,6 +302,70 @@ impl Project {
         &self.units
     }
 
+    /// Loads a library of compiled compact models, as a compiler such as `OpenVAF`
+    /// writes them from Verilog-A, in version 0.4 or 0.5 of the interface OSDI.
+    /// Its models become components with their names, for models in Scape and
+    /// for modules of [`add_verilog`](Self::add_verilog).
+    ///
+    /// **The library is native code, which runs from now on and can do anything
+    /// this program can.** Checks find mistakes, but do not make it harmless.
+    /// Therefore only this method and [`add_path`](Self::add_path) with the file
+    /// itself load one. A library in a directory of the project is never loaded,
+    /// and [`check`](Self::check) says so. See `docs/osdi.md`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file is no such library, or another one has a model with the
+    /// same name.
+    pub fn add_compiled_models(&mut self, path: impl AsRef<Path>) -> Outcome<Arc<Library>> {
+        if self.is_program() {
+            let text =
+                "a program in Verilog is a project of its own and cannot use compiled models";
+            return Err(Diagnostic::error("invalid-request", text)
+                .help("add it as Verilog-A to use them in its modules")
+                .into());
+        }
+        let library = Devices::load(path)?;
+        for model in library.models() {
+            let known = self.devices.libraries().iter().flat_map(|own| own.models());
+            if known.into_iter().any(|own| own.name() == model.name()) {
+                let text =
+                    format!("there are two compiled models with the name `{}`", model.name());
+                return Err(Diagnostic::error("duplicate-name", text).into());
+            }
+        }
+        let mut libraries = self.devices.libraries().to_vec();
+        libraries.push(Arc::clone(&library));
+        self.devices = Devices::with_simulator_values(libraries, self.simulator.clone());
+        self.forget();
+        Ok(library)
+    }
+
+    /// The libraries of compiled models, in the order in which they were added.
+    #[must_use]
+    pub fn compiled_models(&self) -> &[Arc<Library>] {
+        self.devices.libraries()
+    }
+
+    /// Answers compiled models and those in Verilog-A that ask the simulator for
+    /// a value with `$simparam`, such as `gmin`. Without an answer, they use the
+    /// default that they name themselves, or refuse to work if there is none.
+    pub fn set_simulator_value(&mut self, name: impl Into<String>, value: f64) {
+        let name = name.into();
+        self.simulator.retain(|(other, _)| *other != name);
+        self.simulator.push((name, value));
+        let libraries = self.devices.libraries().to_vec();
+        self.devices = Devices::with_simulator_values(libraries, self.simulator.clone());
+        self.forget();
+    }
+
+    /// Notes about libraries of compiled models that are in the directories of
+    /// the project, but that nobody has named.
+    fn unnamed(&self) -> &[Diagnostic] {
+        self.unnamed
+            .get_or_init(|| not_loaded(self.paths.iter().chain(&self.libraries), &self.devices))
+    }
+
     /// Says for which program the netlists among the files were written. Without
     /// this, it is ngspice.
     pub fn set_dialect(&mut self, dialect: Dialect) {
@@ -308,6 +388,8 @@ impl Project {
             let path = format!("{} as {}", unit.path().display(), unit.name());
             files.external(unit.name(), path, unit.source(), unit.functions().to_vec())
         });
+        let files =
+            if self.devices.is_empty() { files } else { files.foreign(self.devices.clone()) };
         if modules.is_empty() {
             return files;
         }
@@ -348,7 +430,7 @@ impl Project {
     pub fn check(&self) -> Vec<Diagnostic> {
         let notes = self.units.iter().flat_map(|unit| unit.notes().iter().cloned());
         let found = self.program().map_or_else(|| self.files().check(), |program| program.check());
-        notes.chain(found).collect()
+        notes.chain(found).chain(self.unnamed().iter().cloned()).collect()
     }
 
     /// Builds a component with everything it contains.
@@ -388,18 +470,25 @@ impl Project {
         };
         // Programs in Verilog-A begin at their operating point.
         let start = if self.is_program() { Start::Steady } else { Start::Targets };
-        let mut source = Source { text, given, start, units: Units::default(), netlist: None };
+        let mut source = Source { text, given, start, units: Outside::default(), netlist: None };
         match made {
             Ok(mut model) => {
-                source.units = Units::find(&mut model, &self.units);
+                source.units = Outside::find(&mut model, &self.units, &self.devices);
                 for (unit, _) in source.units.members() {
                     let new = unit.notes().iter().filter(|note| !model.warnings.contains(note));
                     let new: Vec<Diagnostic> = new.cloned().collect();
                     model.warnings.extend(new);
                 }
+                model.warnings.extend(self.unnamed().iter().cloned());
                 Ok(Model { model: Arc::new(model), source: Arc::new(source) })
             }
-            Err(errors) => Err(source.explain(errors)),
+            Err(mut errors) => {
+                // The unknown name may be that of a compiled model.
+                if errors.iter().any(|error| error.code.as_deref() == Some("unknown-name")) {
+                    errors.extend(self.unnamed().iter().cloned());
+                }
+                Err(source.explain(errors))
+            }
         }
     }
 
@@ -432,7 +521,11 @@ impl Project {
             }
         }
         let kind = if self.is_program() { "module" } else { "component" };
-        let is_unit = |name: &String| self.units.iter().any(|unit| unit.name() == name);
+        let compiled = || self.devices.libraries().iter().flat_map(|library| library.models());
+        let is_unit = |name: &String| {
+            self.units.iter().any(|unit| unit.name() == name)
+                || compiled().any(|model| model.name() == name)
+        };
         if !names.iter().all(is_unit) {
             // They are meant to be parts of the others.
             names.retain(|name| !is_unit(name));
@@ -456,8 +549,8 @@ pub(super) struct Source {
     given: Vec<(String, String)>,
     /// How runs begin.
     start: Start,
-    /// The simulation units in the model.
-    units: Units,
+    /// The simulation units and compiled models in the model.
+    units: Outside,
     netlist: Option<Arc<crate::spice::Netlist>>,
 }
 
@@ -477,7 +570,7 @@ impl From<Arc<crate::spice::Netlist>> for Source {
 
 impl Default for Source {
     fn default() -> Self {
-        let (start, units) = (Start::Targets, Units::default());
+        let (start, units) = (Start::Targets, Outside::default());
         Self { text: Text::None, given: Vec::new(), start, units, netlist: None }
     }
 }
@@ -487,7 +580,7 @@ impl Source {
         &self.start
     }
 
-    pub fn units(&self) -> &Units {
+    pub fn units(&self) -> &Outside {
         &self.units
     }
 

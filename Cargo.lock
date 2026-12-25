@@ -1204,6 +1204,7 @@ dependencies = [
  "rustscape-ir",
  "rustscape-jit",
  "rustscape-lang",
+ "rustscape-osdi",
  "rustscape-pkg",
  "rustscape-realtime",
  "rustscape-results",
