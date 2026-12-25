@@ -18,7 +18,7 @@ use rustscape_ir::Diagnostic;
 use rustscape_solve::{Sample, Simulator};
 use rustscape_units::Registry;
 
-use crate::energy::ports::{Flow, Ports, balances, first_symbols, owner};
+use crate::energy::ports::{Flow, Ports, balances, first_symbols, owner, whole};
 use crate::energy::{Rule, new_mark};
 use crate::names::{error, unknown};
 
@@ -95,7 +95,7 @@ impl FluidMeter {
             for balance in list {
                 for &(id, outward) in &balance.terms {
                     let variable = &model.variables[id.index()];
-                    let path = owner(&variable.name).to_owned();
+                    let path = owner(whole(compiled, id).0).to_owned();
                     let quantity = match unit(id.index()) {
                         unit if unit == mass => balance.through,
                         unit if unit == watt => ENERGY,

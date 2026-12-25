@@ -18,6 +18,9 @@ use rustscape_ir::{Diagnostic, Severity};
 /// and `x` chooses both `x(1)` and `x[0]`. Derivatives, such as
 /// `der(motor.w)`, are chosen only by patterns that begin with `der(`; that in
 /// `der(motor.**)` applies to the name in the parentheses.
+///
+/// In a model with amplitudes, a recording also finds the parts of a variable
+/// by its original name: `motor.i` or `motor.*` choose `motor.i.re`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Selection {
     wanted: Vec<String>,
@@ -58,12 +61,26 @@ impl Selection {
         any(&self.wanted) && !any(&self.unwanted)
     }
 
+    /// Whether something with several names is chosen, by any of them.
+    pub(crate) fn takes(&self, names: &[&str]) -> bool {
+        let any = |patterns: &[String]| {
+            patterns.iter().any(|pattern| names.iter().any(|name| matches(pattern, name)))
+        };
+        any(&self.wanted) && !any(&self.unwanted)
+    }
+
     /// The chosen names, in their order.
     ///
     /// # Errors
     ///
     /// Fails if a pattern of wanted variables matches nothing.
     pub fn choose<'a>(&self, names: &[&'a str]) -> Result<Vec<&'a str>, Vec<Diagnostic>> {
+        self.check(names)?;
+        Ok(names.iter().copied().filter(|name| self.contains(name)).collect())
+    }
+
+    /// Reports patterns of wanted variables that match nothing.
+    pub(crate) fn check(&self, names: &[&str]) -> Result<(), Vec<Diagnostic>> {
         let idle = self
             .wanted
             .iter()
@@ -73,7 +90,7 @@ impl Selection {
         if !errors.is_empty() {
             return Err(errors);
         }
-        Ok(names.iter().copied().filter(|name| self.contains(name)).collect())
+        Ok(())
     }
 }
 

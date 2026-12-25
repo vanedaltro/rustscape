@@ -7,7 +7,7 @@
 
 use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_compile::{Check, CompiledModel, Stage, Subject};
-use rustscape_ir::{Action, BinaryOp, Diagnostic, ExprId, Op, Severity};
+use rustscape_ir::{Action, BinaryOp, Diagnostic, ExprId, Op, Severity, UnaryOp};
 
 use super::{Outcome, PROBES, Simulator};
 use crate::tape::Tape;
@@ -77,7 +77,12 @@ impl Simulator {
                     text = format!("{text}: {}", assertion.message);
                 }
                 let mut place = format!("in `{}`", owner(&assertion.owner));
-                if let Some(condition) = model.expression_text(assertion.condition) {
+                // A generated condition would say nothing to the user.
+                let generated =
+                    matches!(model.graph.op(assertion.condition), Op::Unary(UnaryOp::Quiet, _));
+                if let Some(condition) =
+                    model.expression_text(assertion.condition).filter(|_| !generated)
+                {
                     place = format!("`{}` requires {condition}", owner(&assertion.owner));
                 }
                 let mut violated =

@@ -207,3 +207,25 @@ fn wrong_options_are_refused() {
     fails(&model, &with(&|o| o.compiler.adjustable = vec!["z".to_owned()]), "unknown-name", "`z`");
     fails(&model, &with(&|o| o.settings.relative_tolerance = -1.0), "invalid-setting", "");
 }
+
+#[test]
+fn an_output_that_alternates_has_two_parts() {
+    let wave = model(|c| {
+        let v = c.variable("v", "V")?;
+        let angle = q(100.0 * std::f64::consts::PI, "1/s") * Expr::time();
+        c.equation(&v, q(3.0, "V") * angle.apply(rustscape_ir::UnaryOp::Sin))
+    });
+    let runtime = Runtime::new(62);
+    let mut options = options(&runtime);
+    options.outputs = vec!["v".to_owned()];
+    options.compiler.phasor = Some(rustscape_compile::Phasor::new(50.0));
+    let unit = export(&wave, &options).unwrap();
+    for name in ["v.re", "v.im"] {
+        assert!(line(&unit, name).contains("causality=\"output\""));
+    }
+    // The library in the unit compiles the model again with these options.
+    let package = file(&unit, "resources/model.json");
+    assert!(package.contains("\"phasor\":{\"frequency\":50.0,\"rotating\":[]}"), "{package}");
+    options.compiler.phasor = Some(rustscape_compile::Phasor::new(60.0));
+    fails(&wave, &options, "phasor-frequency", "50 Hz");
+}

@@ -8,12 +8,12 @@ use std::path::PathBuf;
 use rustscape::Diagnostic;
 use rustscape::results::ExportUnits;
 use rustscape::session::{
-    CompileOptions, CompiledModel, Error, Format, Model, Netlist, Options, Results, Simulation,
-    method, readable,
+    CompileOptions, CompiledModel, Error, Format, Model, Netlist, Options, Phasor, Results,
+    Simulation, method, readable,
 };
 
 use crate::arguments::{Arguments, Command, Flag};
-use crate::quantity::{number, time};
+use crate::quantity::{frequency, number, time};
 use crate::report::{complain, print};
 use crate::{Outcome, Verdict, check, digital, files, mixed, netlist, osdi, refuse, unit};
 
@@ -130,6 +130,8 @@ pub const COMMAND: Command = Command {
         ),
         check::DIALECT,
         check::ROBOT,
+        PHASOR[0],
+        PHASOR[1],
     ],
     notes: "\
 PATH is a model file, a directory or a simulation unit (`.fmu`). A file with one
@@ -169,6 +171,7 @@ examples:
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
   rustscape run car.scape --unit engine=vendor/engine.fmu --isolate
   rustscape run amplifier.scape --osdi transistor.osdi
+  rustscape run network.scape --phasor \"50 Hz\" --rotating generator.theta --stop 60
   rustscape run filter.cir --analysis ac --record \"v(out)\"
 ",
     work,
@@ -209,8 +212,12 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     // Everything that can be wrong with the arguments comes first.
     let overrides = overrides(arguments)?;
     let options = options(arguments)?;
+    let compiling = compiling(arguments)?;
     let target = target(arguments.raw("--output"))?;
     if Netlist::is_netlist(path) {
+        if compiling.phasor.is_some() {
+            return refuse("`--phasor` is for models; a netlist has the analysis `.ac`");
+        }
         return netlist::work(arguments, path.as_ref(), overrides, options, target.as_ref());
     }
     let project = check::project(arguments, &[PathBuf::from(path)])?;
@@ -226,7 +233,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     };
     let known = model.warnings();
     tell(&known);
-    let compiled = model.compile(&CompileOptions::default());
+    let compiled = model.compile(&compiling);
     match compiled.and_then(|compiled| compiled.simulate(&options)) {
         Ok(run) => finish(arguments, run, target.as_ref(), &known),
         Err(error) => Ok(fail(&error)),
@@ -328,6 +335,35 @@ pub fn compiled(arguments: &Arguments, adjustable: Vec<String>) -> Outcome<Optio
             Ok(None)
         }
     }
+}
+
+/// Amplitudes around one frequency.
+pub const PHASOR: [Flag; 2] = [
+    Flag::with(
+        "--phasor",
+        "FREQUENCY",
+        "compute amplitudes of everything that alternates with this frequency, as in\n\
+         `50 Hz`, so that steps can be longer than a period; `x` becomes `x.re` and\n\
+         `x.im`",
+    ),
+    Flag::list(
+        "--rotating",
+        "NAME",
+        "with `--phasor`: a variable that holds an angle turning with the network, such\n\
+         as that of a synchronous rotor",
+    ),
+];
+
+/// The options for the compiler that the arguments give.
+pub fn compiling(arguments: &Arguments) -> Outcome<CompileOptions> {
+    let rotating: Vec<String> =
+        arguments.texts("--rotating")?.into_iter().map(str::to_owned).collect();
+    let phasor = match frequency(arguments, "--phasor")? {
+        Some(frequency) => Some(Phasor { frequency, rotating }),
+        None if rotating.is_empty() => None,
+        None => return refuse("`--rotating` has a meaning only with `--phasor`"),
+    };
+    Ok(CompileOptions { phasor, ..CompileOptions::default() })
 }
 
 pub fn fail(error: &Error) -> Verdict {

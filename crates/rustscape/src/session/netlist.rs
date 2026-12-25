@@ -285,7 +285,11 @@ impl Netlist {
         let signals = circuit.signals.iter();
         let input_derivatives =
             signals.map(|(name, ..)| (name.clone(), InputDerivative::Supplied)).collect();
-        let model = model.compile(&CompileOptions { adjustable, input_derivatives })?;
+        let model = model.compile(&CompileOptions {
+            adjustable,
+            input_derivatives,
+            ..CompileOptions::default()
+        })?;
         Ok(Prepared { circuit, model })
     }
 

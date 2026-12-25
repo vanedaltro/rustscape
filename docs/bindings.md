@@ -98,6 +98,7 @@ Names, meanings and defaults are the same everywhere. Languages with keyword arg
 |---|---|---|
 | `adjustable` | none | Parameters that can change without compiling again |
 | `input_derivatives` | none | For inputs whose rate of change matters: `zero`, `supplied`, or the time constant of a filter such as `10 ms` |
+| `phasor` | none | Computes [amplitudes at one frequency](phasors.md), with the angles in `rotating`. Only for Rust and the command line so far, as are `amplitude`, `phase` and `waveform` of the results |
 
 ### Running
 

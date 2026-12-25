@@ -153,7 +153,10 @@ impl EnergyMeter {
             // they integrate, as a spring uses the positions of its ends.
             let points: BTreeSet<String> = flows
                 .iter()
-                .map(|flow| owner(&model.name(model.symbol_at(flow.across))).to_owned())
+                .map(|flow| {
+                    let symbol = model.symbol_info(model.symbol_at(flow.across));
+                    owner(ports::whole(model, symbol.variable).0).to_owned()
+                })
                 .collect();
             let shared = points.iter().filter_map(|p| equations.get(p.as_str())).flatten();
             let shared: Vec<ExprId> = shared.copied().collect();

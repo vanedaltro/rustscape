@@ -16,6 +16,7 @@ mod explore;
 mod fold;
 mod hybrid;
 pub mod native;
+mod phasor;
 mod reduce;
 mod runtime;
 mod scalar;
@@ -28,6 +29,7 @@ mod whole;
 
 pub use compiled::{CompiledModel, Mode, Options, compile};
 pub use fold::simplify;
+pub use phasor::{Phasor, PhasorKind, PhasorPart, Phasors};
 pub use reduce::Selection;
 pub use runtime::{
     ChartPlan, Check, DelayPlan, EventPlan, IntegralPlan, LimitPlan, NoisePlan, NominalSource,

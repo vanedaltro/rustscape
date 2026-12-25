@@ -3,7 +3,7 @@
 use super::Outcome;
 use super::quantity::seconds;
 use crate::Diagnostic;
-use crate::compiler::InputDerivative;
+use crate::compiler::{InputDerivative, Phasor};
 use crate::results::{Recording, Selection};
 use crate::solver::{Method, Sampling, Settings};
 
@@ -15,6 +15,10 @@ pub struct CompileOptions {
     /// What is known about the rate of change of inputs, by name. It is needed
     /// only for inputs whose rate matters to the model.
     pub input_derivatives: Vec<(String, InputDerivative)>,
+    /// Computes the amplitudes of everything that alternates with one frequency,
+    /// if given, so that steps can be longer than a period. A variable `x` that
+    /// alternates then consists of `x.re` and `x.im`; see [`Phasor`].
+    pub phasor: Option<Phasor>,
 }
 
 impl CompileOptions {
@@ -25,10 +29,17 @@ impl CompileOptions {
         Self { adjustable, ..Self::default() }
     }
 
+    /// Options for the amplitudes at a frequency in hertz.
+    #[must_use]
+    pub fn phasor(frequency: f64) -> Self {
+        Self { phasor: Some(Phasor::new(frequency)), ..Self::default() }
+    }
+
     pub(super) fn for_compiler(&self) -> crate::compiler::Options {
         crate::compiler::Options {
             adjustable: self.adjustable.clone(),
             input_derivatives: self.input_derivatives.iter().cloned().collect(),
+            phasor: self.phasor.clone(),
             ..crate::compiler::Options::default()
         }
     }

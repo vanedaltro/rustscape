@@ -71,25 +71,7 @@ pub(crate) fn expand_operators(model: &mut Model) -> Expanded {
                 equate(model, output, difference, id, origin);
             }
             Operator::Laplace { input, numerator, denominator } => {
-                // N(s)/D(s) u: let D z = u and y = N z, with the derivatives
-                // of z as variables.
-                let count = numerator.len().max(denominator.len());
-                added = (0..count).map(|k| add(model, id, &k.to_string())).collect();
-                let chain: Vec<ExprId> =
-                    added.iter().map(|z| model.graph.variable(*z, Shape::SCALAR)).collect();
-                for pair in chain.windows(2) {
-                    let rate = model.graph.derivative(pair[0]);
-                    equate(model, rate, pair[1], id, origin);
-                }
-                for (coefficients, result) in [(denominator, input), (numerator, output)] {
-                    let terms: Vec<ExprId> = coefficients
-                        .iter()
-                        .zip(&chain)
-                        .map(|(c, z)| model.graph.binary(BinaryOp::Multiply, *c, *z))
-                        .collect();
-                    let sum = model.graph.sum(&terms);
-                    equate(model, sum, result, id, origin);
-                }
+                added = expand_laplace(model, id, input, (&numerator, &denominator), origin);
             }
             Operator::Slew { input, .. } => {
                 // Equal to the input, or to a level that moves at the limit.
@@ -110,6 +92,37 @@ pub(crate) fn expand_operators(model: &mut Model) -> Expanded {
         expanded.added.push(added);
     }
     expanded
+}
+
+/// Writes a transfer function as equations. Returns the variables added for it.
+pub(crate) fn expand_laplace(
+    model: &mut Model,
+    id: VariableId,
+    input: ExprId,
+    (numerator, denominator): (&[ExprId], &[ExprId]),
+    origin: &Origin,
+) -> Vec<VariableId> {
+    // N(s)/D(s) u: let D z = u and y = N z, with the derivatives of z as
+    // variables.
+    let output = model.graph.variable(id, Shape::SCALAR);
+    let count = numerator.len().max(denominator.len());
+    let added: Vec<VariableId> = (0..count).map(|k| add(model, id, &k.to_string())).collect();
+    let chain: Vec<ExprId> =
+        added.iter().map(|z| model.graph.variable(*z, Shape::SCALAR)).collect();
+    for pair in chain.windows(2) {
+        let rate = model.graph.derivative(pair[0]);
+        equate(model, rate, pair[1], id, origin);
+    }
+    for (coefficients, result) in [(denominator, input), (numerator, output)] {
+        let terms: Vec<ExprId> = coefficients
+            .iter()
+            .zip(&chain)
+            .map(|(c, z)| model.graph.binary(BinaryOp::Multiply, *c, *z))
+            .collect();
+        let sum = model.graph.sum(&terms);
+        equate(model, sum, result, id, origin);
+    }
+    added
 }
 
 /// Turns the time of the last crossing into a discrete variable with events.

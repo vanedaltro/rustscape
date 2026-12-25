@@ -247,7 +247,7 @@ impl Model {
         let input_derivatives = pairs(input_derivatives)?.into_iter().map(known);
         let input_derivatives = input_derivatives.collect::<Result<_, Error>>();
         let input_derivatives = input_derivatives.map_err(|error| raise(py, &error))?;
-        let options = CompileOptions { adjustable, input_derivatives };
+        let options = CompileOptions { adjustable, input_derivatives, ..CompileOptions::default() };
         let compiled = computed(py, || self.0.compile(&options))?;
         compiled.map(CompiledModel).map_err(|error| raise(py, &error))
     }

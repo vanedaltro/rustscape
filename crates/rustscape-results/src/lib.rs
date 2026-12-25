@@ -94,6 +94,7 @@
 //! units = {f.name: f.metadata[b"unit"].decode() for f in schema if f.metadata}
 //! ```
 
+mod amplitudes;
 #[cfg(feature = "arrow")]
 mod columnar;
 mod energy;

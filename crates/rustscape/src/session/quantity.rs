@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use super::Outcome;
 use crate::Diagnostic;
-use crate::units::{Base, Dimension, Registry, Temperature, Unit};
+use crate::units::{Base, Dimension, Ratio, Registry, Temperature, Unit};
 
 fn registry() -> &'static Registry {
     static UNITS: LazyLock<Registry> = LazyLock::new(Registry::standard);
@@ -89,7 +89,33 @@ pub fn seconds(text: &str) -> Outcome<f64> {
     Ok(read_seconds(text).ok_or_else(wrong)?)
 }
 
+/// A frequency such as `50 Hz`, or in hertz such as `50`, as on the command
+/// line. An angular frequency in `rad/s` is not one.
+///
+/// # Errors
+///
+/// Fails if the text is not a number with a unit of frequency.
+pub fn hertz(text: &str) -> Outcome<f64> {
+    let wrong = || {
+        let message = format!("`{text}` is not a frequency such as `50 Hz` or `16.7 Hz`");
+        Diagnostic::error("invalid-value", message)
+    };
+    let angular = text.contains("rad") || text.contains("deg") || text.contains("rpm");
+    let found = if angular { None } else { read_frequency(text) };
+    Ok(found.ok_or_else(wrong)?)
+}
+
+fn read_frequency(text: &str) -> Option<f64> {
+    let second = Dimension::base(Base::Second);
+    read(text, second.power(Ratio::MINUS_ONE)?)
+}
+
 fn read_seconds(text: &str) -> Option<f64> {
+    read(text, Dimension::base(Base::Second))
+}
+
+/// A number with a unit of a dimension, or without one in SI units.
+fn read(text: &str, dimension: Dimension) -> Option<f64> {
     let text = text.trim();
     // The longest number wins: the `e` of `1e3 s` belongs to it.
     let ends = (1..=text.len()).rev().filter(|end| text.is_char_boundary(*end));
@@ -100,8 +126,7 @@ fn read_seconds(text: &str) -> Option<f64> {
         return Some(number);
     }
     let unit = registry().parse(unit).ok()?;
-    let time = unit.dimension() == Dimension::base(Base::Second);
-    time.then(|| unit.to_si(number, Temperature::Difference))
+    (unit.dimension() == dimension).then(|| unit.to_si(number, Temperature::Difference))
 }
 
 #[cfg(test)]
@@ -130,6 +155,16 @@ mod tests {
             };
             assert!(close, "`{text}` is {found:?}");
         }
+    }
+
+    #[test]
+    fn frequencies_are_in_hertz() {
+        for (text, expected) in
+            [("50 Hz", Some(50.0)), ("0.4kHz", Some(400.0)), ("60", Some(60.0)), ("20 ms", None)]
+        {
+            assert_eq!(super::hertz(text).ok(), expected, "`{text}`");
+        }
+        assert!(super::hertz("314 rad/s").is_err());
     }
 
     #[test]

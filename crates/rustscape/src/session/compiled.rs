@@ -173,6 +173,15 @@ impl CompiledModel {
         self.unit(name).ok_or_else(|| {
             let text = format!("there is no variable, input or adjustable parameter `{name}`");
             let message = Diagnostic::error("unknown-name", text);
+            let divided = self
+                .0
+                .compiled
+                .phasors()
+                .is_some_and(|phasors| phasors.parts().any(|part| part.name == name));
+            if divided {
+                let text = format!("with phasors, it consists of parts such as `{name}.re`");
+                return message.help(text);
+            }
             match self.0.compiled.model().parameter(name) {
                 Some(_) => message.help("name the parameter as adjustable when compiling"),
                 None => message.help("only derivatives that the equations contain can be named"),
