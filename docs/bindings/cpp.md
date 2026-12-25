@@ -208,32 +208,24 @@ If a sample of a sweep fails, it has the outcome `failed`, an `error` and, if a 
 
 ## Verilog
 
-`Project::open` also opens programs in Verilog-A and digital Verilog, and `add_verilog` adds modules in Verilog-A to components. `take_messages` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a `DigitalModel` and a `DigitalSimulation`:
+`Project::open` also opens programs in Verilog-A and digital Verilog, and `add_verilog` adds modules in Verilog-A to components. `take_messages` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a `DigitalModel` and a `DigitalSimulation`. This program runs a [counter](../../bindings/scenario/counter.v) whose clock rises at 2.5 ns and every 5 ns after it:
 
 ```cpp
 #include <cstdio>
-#include <fstream>
 
 #include <rustscape.hpp>
 
 int main() {
-  std::ofstream("counter.v") << R"(
-module counter(input clock, output reg [3:0] count);
-  initial count = 0;
-  always @(posedge clock) count <= count + 1;
-endmodule
-)";
-  auto run = rustscape::Project::open("counter.v").digital().simulate();
-  for (int k = 0; k < 6; ++k) {
-    run.set("counter.clock", k % 2);
-    run.advance_by(0.0);
-  }
+  const auto project = rustscape::Project::open("../bindings/scenario/counter.v");
+  auto run = project.digital().simulate();
+  run.set("counter.enable", 1.0);
+  run.advance_to(20e-9);
   std::printf("%.0f or %s\n", run.value("counter.count"), run.bits("counter.count").c_str());
 }
 ```
 
 ```text
-3 or 0011
+4 or 0100
 ```
 
 ## Threads

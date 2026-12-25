@@ -273,7 +273,7 @@ fn equations_in_files_can_call_the_program() {
     assert_eq!((error.code(), error.line()), ("unknown-name", Some(12)));
     project.add_function("wind", &["s", "km/hr"], "km/hr").unwrap();
     project.add_function("rain", &[], "mm").unwrap();
-    assert!(project.check().is_empty());
+    assert_eq!(project.check(), []);
     let compiled = project.model(None, &[]).unwrap().compile(&CompileOptions::default()).unwrap();
     // Only what is called is needed.
     assert_eq!(compiled.functions().len(), 1);

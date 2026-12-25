@@ -345,19 +345,13 @@ The function of `rustscape_simulation_sweep_with` gets a simulation that exists 
 
 ## Verilog
 
-`rustscape_project_open` also opens programs in Verilog-A and digital Verilog, and `rustscape_project_add_verilog` adds modules in Verilog-A to components. `rustscape_simulation_take_messages` gives what a program wrote. A [digital design](../bindings.md#digital-verilog) has functions of its own, from `rustscape_project_digital` to `rustscape_digital_save`:
+`rustscape_project_open` also opens programs in Verilog-A and digital Verilog, and `rustscape_project_add_verilog` adds modules in Verilog-A to components. `rustscape_simulation_take_messages` gives what a program wrote. A [digital design](../bindings.md#digital-verilog) has functions of its own, from `rustscape_project_digital` to `rustscape_digital_save`. This program runs a [counter](../../bindings/scenario/counter.v) whose clock rises at 2.5 ns and every 5 ns after it:
 
 ```c
 #include <stdio.h>
 #include <stdlib.h>
 
 #include <rustscape.h>
-
-static const char COUNTER[] =
-    "module counter(input clock, output reg [3:0] count);\n"
-    "  initial count = 0;\n"
-    "  always @(posedge clock) count <= count + 1;\n"
-    "endmodule\n";
 
 static void must(rustscape_status status) {
   if (status != RUSTSCAPE_STATUS_OK) {
@@ -372,17 +366,11 @@ int main(void) {
   rustscape_digital *run = NULL;
   double count = 0.0;
   char bits[5];
-  FILE *file = fopen("counter.v", "w");
-  if (file == NULL || fputs(COUNTER, file) < 0 || fclose(file) != 0) {
-    return 1;
-  }
-  must(rustscape_project_open("counter.v", &project));
+  must(rustscape_project_open("../bindings/scenario/counter.v", &project));
   must(rustscape_project_digital(project, NULL, NULL, NULL, 0, &model));
   must(rustscape_digital_model_simulate(model, NULL, &run));
-  for (int k = 0; k < 6; ++k) {
-    must(rustscape_digital_set(run, "counter.clock", k % 2));
-    must(rustscape_digital_advance_by(run, 0.0, NULL));
-  }
+  must(rustscape_digital_set(run, "counter.enable", 1.0));
+  must(rustscape_digital_advance_to(run, 20e-9, NULL));
   must(rustscape_digital_value(run, "counter.count", &count));
   must(rustscape_digital_bits(run, "counter.count", bits, sizeof bits, NULL));
   printf("%.0f or %s\n", count, bits);
@@ -394,7 +382,7 @@ int main(void) {
 ```
 
 ```text
-3 or 0011
+4 or 0100
 ```
 
 ## What the library notices, and what it cannot

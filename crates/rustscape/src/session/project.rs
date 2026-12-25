@@ -222,8 +222,8 @@ impl Project {
             result: result.to_owned(),
         };
         // This finds every mistake now, so that reading has none.
-        let all = self.functions.iter().chain([&own]);
-        all.fold(Ok(Files::new()), |files, own| own.declare(files?))?;
+        let known = self.functions.iter().try_fold(Files::new(), |files, own| own.declare(files));
+        own.declare(known?)?;
         self.functions.push(own);
         self.forget();
         Ok(())

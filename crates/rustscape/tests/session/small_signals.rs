@@ -100,7 +100,7 @@ fn a_module_pauses_ends_and_writes() {
         ("output", "ends after 4 ms"),
     ];
     assert_eq!(written, expected);
-    assert!(run.take_messages().is_empty());
+    assert_eq!(run.take_messages(), []);
 }
 
 #[test]
