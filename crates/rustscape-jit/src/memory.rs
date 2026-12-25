@@ -118,9 +118,10 @@ impl Code {
         // signature and follows the C convention of the platform. It reads only the
         // first numbers of `memory` and of the lists behind `addresses`, and writes
         // only the first ones of `memory`, as many as `rooms` says. All of these
-        // exist. It also reads numbers of tables that `_tables` keeps, which nobody can
-        // change; `grid.rs` limits each position to a cell of the table. It calls only functions of `functions.rs`, which do not panic. The
-        // code stays in place and unchanged as long as `self` lives.
+        // exist. It also reads numbers of the tables that `_tables` keeps and nobody
+        // can change; the search in `grid.rs` ends in a cell of the table for every
+        // coordinate. It calls only functions of `functions.rs`, which do not panic.
+        // The code stays in place and unchanged as long as `self` lives.
         unsafe {
             let address = self.pages.as_ptr::<u8>().add(start);
             let code = std::mem::transmute::<*const u8, extern "C" fn(*const *const f64, *mut f64)>(
