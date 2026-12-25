@@ -145,6 +145,7 @@ fn analyses(found: &Scenario) {
     found.near("fit=sum_of_squares", &[squares(best)], 1e-3 * squares(best));
 }
 
+#[allow(clippy::many_single_char_names, reason = "these are the usual names")]
 fn matrices(found: &Scenario) {
     // 2 kW heat, and 5 W/K leave to the room.
     found.near("trim=draw", &[2000.0 - 5.0 * (330.0 - ROOM)], 1e-6);
@@ -163,8 +164,7 @@ fn matrices(found: &Scenario) {
     let (e, a, b, c, d) = (part("e"), part("a"), part("b"), part("c"), part("d"));
     let (size, s) = (c.len() / 2, 1e-3);
     assert_eq!((e.len(), a.len(), b.len(), d.len()), (size * size, size * size, size * 2, 4));
-    let responses =
-        [[-1.0, 5.0], [-5.0, 5.0 * s * C * -1.0]].map(|row| row.map(|x| x / (s * C + 5.0)));
+    let responses = [[-1.0, 5.0], [-5.0, -(5.0 * s * C)]].map(|row| row.map(|x| x / (s * C + 5.0)));
     for input in 0..2 {
         let rows = (0..size).map(|row| {
             let mut own: Vec<f64> =
@@ -213,7 +213,7 @@ fn studies(found: &Scenario) {
 
 /// 2 dv/dt = 3 v - t - v, from 1.
 fn sail(found: &Scenario) {
-    let speed = |t: f64| 0.5 * (t + 1.0) + 0.5 * t.exp();
+    let speed = |t: f64| f64::midpoint(t + 1.0, t.exp());
     found.near("equation-function=v", &[speed(2.0)], 1e-5);
     let times = &found.numbers["equation-function/time"];
     let speeds: Vec<f64> = times.iter().map(|time| speed(*time)).collect();

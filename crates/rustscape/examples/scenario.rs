@@ -55,7 +55,7 @@ impl Record {
             Progress::Reached => "reached",
             Progress::Paused => "paused",
             Progress::Finished => "finished",
-            _ => "cancelled",
+            Progress::Cancelled => "cancelled",
         };
         self.text("ended", name);
         self.value("time", time);
