@@ -17,7 +17,7 @@ run.run()?;
 let size = run.results().amplitude("load.i", Some("A"))?;
 ```
 
-`rustscape export` has the same options, so a unit for other tools can compute amplitudes too.
+`rustscape export` has the same options, so a unit for other tools can compute amplitudes too. C, C++, Python and Lua have the options `phasor` and `rotating` for compiling, and `amplitude`, `phase`, `waveform` and `phasor_frequency` on results; [bindings.md](bindings.md#compiling) lists them.
 
 ## Results
 
@@ -86,7 +86,23 @@ The result is only approximate if something else uses such a mean:
 
 The run warns if the pulsation there exceeds a tenth of the mean. The compiler follows it for this through other variables, through linear equations and, as an estimate, through integrals. If it cannot tell the size, it gives the warning `phasor-pulsation`. **A synchronous machine in a network that is not balanced is such a case:** currents of the negative sequence make those of the rotor frame pulsate, and what they induce back into the stator is missing. In a test with a fault of one phase at its terminals, currents were wrong by as much as their own size. Simulate such cases without phasors. An induction machine in the frame of the stator has no such products with waves; only the pulsation of its torque is missing.
 
-There is no warning about an offset that decays. In the turning frame it is a wave as well, so its square counts only half: a capacitor that discharges from an initial voltage heats a resistor with half of its energy, and the losses that an offset adds after a fault are too small by the same factor. Energy accounts show the same. Voltages and currents are right. If a direct source belongs to the network, its part is a mean and counts in full.
+### Offsets that decay
+
+In the turning frame, an offset `D` that decays after a fault is a wave as well, `D exp(-j a)`. Its square belongs half to the mean and half to the pulsation, and there the two rotations cancel, so nothing pulsates. The mean alone would make the losses of the offset, and the energy of a capacitor that discharges, too small by half.
+
+So the compiler does not neglect all of a pulsation `Re(P exp(2 j a))`. For any slow `Q`, the function `s = Re(Q exp(2 j a)/(2 j w))` oscillates around zero, and `p - ds/dt` has the same integral as the product `p` except for this bounded oscillation. If `Q` follows `P` with `dQ/dt = k (P - Q)`,
+
+```text
+p - ds/dt = mean + Re( (1 + j k/(2 w)) (P - Q) exp(2 j a) )
+```
+
+holds exactly. At rest, `Q` equals `P` and the mean is left. An offset passes in full. The step is applied four times with `k = 1.5 w`, so that an amplitude that swings slowly leaves next to nothing. This has consequences:
+
+- **Heat and energy after a fault are right** once some periods have passed. In the first periods after a sudden change, the power itself oscillates around its mean; its integral differs from the ordinary one by no more than a part of a period of the pulsation.
+- The model gets states for `Q` where a product of waves can change and its pulsations do not cancel in an obvious way. Their names contain `#`, so they are not recorded. A linear model has poles at `-1.5 w` for them, which cancel in a steady network.
+- Where a function that is not linear, a condition or another product with a wave uses the mean, the equation keeps the plain mean, because the corrected power can fall below zero for a moment. The run then warns, with the name of the part, as soon as the missing part exceeds a tenth of the waves' product. That can also happen just after a sudden change. A network at rest gives no such warning. An effective value from an integral over a whole number of periods is right.
+
+Energy accounts count offsets in full too, without additional states.
 
 ### Which quantities alternate
 
@@ -154,6 +170,8 @@ Measured in December 2026 on an Apple M2 with other programs running, with defau
 | Three-phase line, cable and load with a lasting fault | 60 s | 276,489 | 5,944 | 1.86 s | 0.08 s |
 | Synchronous machine at a line, step of torque | 60 s | 301,000 | 4,069 | 12.4 s | 0.18 s |
 | Chain of 20 lines with 20 loads, from rest | 1 s | 5,062 | 198 | 1.98 s | 0.23 s |
+
+The numbers are from before offsets counted in full. A synchronous machine like the second one then took 4,127 steps instead of 4,062, and a load of one phase, which has to be followed after each change, up to 1.8 times as many.
 
 These are medians of three runs. The model with amplitudes has twice as many equations for the network, so a run in which waves must be followed closely all the time gains nothing. Finding the values for the start also takes longer: for a chain of 100 such lines, 8 s instead of 0.4 s.
 

@@ -261,6 +261,23 @@ If the function raises an error, only its sample fails, and `sample.error.origin
 
 `noise(output, frequencies, { input = name })`, `noise_total(output, lowest, highest)` and `stimulated(output, frequencies, { analysis = "ac" })` look at small signals around the present point. Ask the `simulation` of `operating_point_for("noise")` or `operating_point_for("frequency")`.
 
+## Amplitudes at one frequency
+
+With `phasor`, a compiled model computes [amplitudes](../phasors.md) instead of waves, and `rotating` names angles that turn with the network. `phasor` is a number in hertz or a string with a unit. This [coil](../../bindings/scenario/feeder.scape) has a source whose speed settles:
+
+```lua
+local feeder = rustscape.open("bindings/scenario/feeder.scape"):model()
+local coil = feeder:compile { phasor = "50 Hz", rotating = { "theta" } }:simulate()
+coil:advance_to(0.5)
+local slow = coil:results()
+local sizes = slow:amplitude("i", "A")
+print(string.format("%.1f A", sizes[#sizes])) --> 77.1 A
+print(string.format("%.1f A", slow:waveform("i", { 0.005 }, "A")[1])) --> 91.8 A
+print(slow:phasor_frequency()) --> 50.0
+```
+
+`slow:phase("i")` gives the phase in radians.
+
 ## Verilog
 
 `rustscape.open` also opens programs in Verilog-A and digital Verilog, and `project:add_verilog(path)` adds modules in Verilog-A to components. `run:take_messages()` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a run of its own:

@@ -265,6 +265,35 @@ G = 2.00 W/K
 
 `noise(output, frequencies, input=None)`, `noise_total(output, lowest, highest)` and `stimulated(output, frequencies, analysis="ac")` look at small signals around the present point. Ask the `simulation` of `operating_point_for("noise")` or `operating_point_for("frequency")`.
 
+## Amplitudes at one frequency
+
+With `phasor`, a compiled model computes [amplitudes](../phasors.md) instead of waves, and `rotating` names angles that turn with the network. `phasor` is a number in hertz or a text with a unit:
+
+```python
+COIL = """component coil
+  variables
+    i = {value = {0, 'A'}, priority = priority.high};
+    theta = {value = {0, 'rad'}, priority = priority.high};
+  end
+  equations
+    der(theta) == {100*pi, 'rad/s'};
+    {325, 'V'}*sin(theta) == {10, 'mH'}*der(i) + {2, 'Ohm'}*i;
+  end
+end
+"""
+coil = rustscape.Project.from_text("coil.scape", COIL).model()
+waves = coil.compile(phasor="50 Hz", rotating=["theta"]).simulate(stop=60)
+waves.run()
+slow = waves.results
+print(f"{slow.amplitude('i', 'A')[-1]:.1f} A", f"{slow.phase('i')[-1]:.3f} rad")
+print([f"{own:.1f}" for own in slow.waveform("i", [59.99, 59.995])], slow.phasor_frequency)
+```
+
+```text
+87.3 A -1.004 rad
+['73.6', '-46.9'] 50.0
+```
+
 ## Verilog
 
 `Project` also opens programs in Verilog-A and digital Verilog, and `project.add_verilog(path)` adds modules in Verilog-A to components. `simulation.take_messages()` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a run of its own:
