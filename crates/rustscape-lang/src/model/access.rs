@@ -13,7 +13,7 @@ use super::index::{self, Target};
 use super::lowering::Operand;
 use super::objects::node_list;
 use super::reduction;
-use super::report::{Outcome, Reported};
+use super::report::{NOT_CHOSEN, Outcome, Reported};
 use super::scope::{Binding, DomainMember, Member, NodeValue, Nodes, Part, Parts, renamed};
 use super::term::{Needs, Run, Term, Varies, quantity, union};
 use crate::spelling::closest;
@@ -238,8 +238,7 @@ impl<'p> Elaborator<'_, 'p> {
                     if self.incomplete {
                         return Err(Reported);
                     }
-                    let help = "the condition of the section that declares it does not hold";
-                    return Err(self.report(error.help(help)));
+                    return Err(self.report(error.help(NOT_CHOSEN)));
                 }
                 let error = match (unknown, error.help.is_some()) {
                     (true, false) => match self.suggestion(&first.text) {

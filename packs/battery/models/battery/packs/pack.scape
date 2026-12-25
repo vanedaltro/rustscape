@@ -125,6 +125,7 @@ component pack
     end
 
     equations
+        assert(modules >= 1 && floor(modules) == modules, 'modules must be a whole number from 1 on');
         assert(numel(capacity_factors) == modules * count, 'capacity_factors must have one value for each cell');
         assert(numel(resistance_factors) == modules * count, 'resistance_factors must have one value for each cell');
         assert(numel(soc_start) == modules * count, 'soc_start must have one value for each cell');

@@ -196,8 +196,12 @@ pub(super) fn component(
     file: usize,
     given: &Given,
 ) -> (Vec<String>, Outcome<Rc<Compiled>>) {
+    let before = session.reports.count();
     let mut elaborator = Elaborator::new(session, given, false);
     let result = elaborator.component(file);
+    if result.is_err() {
+        elaborator.explain_failure(before);
+    }
     let settled = elaborator.settled.iter();
     let mut consulted: Vec<String> =
         settled.map(|id| elaborator.entries[*id].name.to_owned()).collect();
