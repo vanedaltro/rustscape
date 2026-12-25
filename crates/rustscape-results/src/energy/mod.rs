@@ -427,8 +427,9 @@ impl EnergyMeter {
     /// Together they must explain what passed the ports in every step, apart
     /// from the errors of the solver. There is a warning if more is missing than
     /// 1 % of the changes that are declared plus 0.01 % of all energy that
-    /// passed the ports plus a millionth of the most that was stored. A mistake that made no difference in this run is not
-    /// found. There is none about a simulator that this meter does not measure.
+    /// passed the ports plus a millionth of the most that was stored. A mistake
+    /// that made no difference in this run is not found. There is no warning
+    /// about a simulator that this meter does not measure.
     #[must_use]
     pub fn doubts(&self, simulator: &Simulator) -> Vec<Diagnostic> {
         let Ok(report) = self.report(simulator) else { return Vec::new() };
