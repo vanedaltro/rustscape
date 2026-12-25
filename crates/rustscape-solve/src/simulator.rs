@@ -1106,8 +1106,9 @@ impl Simulator {
     }
 
     /// Chooses other states if the first ones do not determine the rest at the
-    /// values of the start. Until then, only the wishes were known.
-    fn suit_states(&mut self, index: usize) -> Outcome<usize> {
+    /// present values. Before a start or a change of the structure, these were
+    /// not known.
+    pub(crate) fn suit_states(&mut self, index: usize) -> Outcome<usize> {
         let system = Arc::clone(&self.plan(index).system);
         let time = self.state.time;
         match self.reselect(&system, time, &self.state.values)? {

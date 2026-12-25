@@ -518,7 +518,11 @@ impl Simulator {
                 return Ok(moved);
             }
             moved |= changed;
-            let index = self.current();
+            let mut index = self.current();
+            if changed {
+                // The first states of a new system may not suit this place.
+                index = self.suit_states(index)?;
+            }
             let mode = self.state.mode.clone().expect("the mode was just chosen");
             if conserve && (changed || round == 0) {
                 self.jump(index, &mode, (&before, &slopes))?;

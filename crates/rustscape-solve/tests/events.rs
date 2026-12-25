@@ -125,6 +125,50 @@ fn an_ideal_rectifier_changes_its_structure() {
     assert_eq!(run.model().modes_analysed(), 2);
 }
 
+/// A new structure begins with a choice of states of its own, which need not suit
+/// the place where the model is. A point on a circle that moves along is where
+/// one of its coordinates tells nothing about the other, while a switch
+/// elsewhere closes.
+#[test]
+fn states_suit_the_place_where_the_structure_changes() {
+    for (place, speed) in
+        [((1.0, 1e-110), 0.0), ((1e-110, 1.0), 0.0), ((1.0, 0.0), 0.5), ((0.0, 1.0), 0.5)]
+    {
+        let model = single(|c| {
+            let (x, y) = (c.variable("x", "1")?, c.variable("y", "1")?);
+            let (vx, vy) = (c.variable("vx", "1/s")?, c.variable("vy", "1/s")?);
+            let pull = c.variable("pull", "1/s^2")?;
+            c.initial(&x, Expr::from(0.3 + place.0), Priority::High)?;
+            c.initial(&y, Expr::from(0.7 + place.1), Priority::High)?;
+            let (along, rate) = if place.0 < 0.5 { (&vx, 1.1) } else { (&vy, 0.9) };
+            c.initial(along, Expr::quantity(rate + speed, "1/s"), Priority::High)?;
+            let (a, b) = (c.variable("a", "1")?, c.variable("b", "1")?);
+            c.initial(&a, Expr::from(0.3), Priority::High)?;
+            c.initial(&b, Expr::from(0.7), Priority::High)?;
+            c.equation(a.der(), Expr::quantity(1.1, "1/s"))?;
+            c.equation(b.der(), Expr::quantity(0.9, "1/s"))?;
+            c.equation(x.der(), &vx)?;
+            c.equation(y.der(), &vy)?;
+            c.equation(vx.der(), -&pull * (&x - &a))?;
+            c.equation(vy.der(), -pull * (&y - &b))?;
+            c.equation((&x - a).pow(2.0) + (&y - b).pow(2.0), Expr::from(1.0))?;
+            // Either the current or the voltage of the switch is zero.
+            let (i, u) = (c.variable("i", "1")?, c.variable("u", "1")?);
+            c.equation(&i + &u, Expr::from(2.0))?;
+            let s = c.variable("s", "1")?;
+            c.equation(&s, Expr::time() / second() - 1e-9)?;
+            let on = Expr::from(0.0).combine(BinaryOp::Less, &s);
+            c.equation(Expr::from(0.0), on.select(u, i))
+        });
+        let mut run = simulator(&model, tight(1e-8));
+        run.advance(1.0).unwrap_or_else(|error| panic!("{place:?} {speed}: {error:?}"));
+        assert_eq!(run.model().modes_analysed(), 2);
+        close(run.value("i").unwrap(), 2.0, 1e-12);
+        let (along, centre) = if place.0 < 0.5 { ("x", 1.4) } else { ("y", 1.6) };
+        close(run.value(along).unwrap(), centre + speed.sin(), 1e-6);
+    }
+}
+
 #[test]
 fn a_pendulum_passes_every_position() {
     // Swings through more than a full right angle, so no coordinate can be the
