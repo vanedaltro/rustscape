@@ -1,0 +1,23 @@
+import foundation.thermal.sources.constant_temperature;
+import foundation.signal.sources.time_table;
+
+component braking
+    % A stop that charges the battery
+    % A car slows down from 15 m/s to a stop within 12 s. With all turning parts, it had 187 kJ. A
+    % separate calculation in the tests of this package says where they go: 20 kJ to the air and
+    % the tyres, 7 kJ to the gears, 11 kJ to the machine and the inverter, 4 kJ to everything else that needs
+    % electricity and 1 kJ to the disk brakes. The battery gets 143 kJ, which are 0.040 kW*hr.
+    %
+    % Run: 14 s
+    % Expect: car.used = -0.040 kW*hr
+    components
+        plan = time_table(t_table = {[0, 12], 's'}, y_table = {[15, 0], 'm/s'});  % at(1, 1)
+        car = vehicle.cars.electric_car(v_start = {15, 'm/s'});                   % at(2, 1)
+        coolant = constant_temperature(T0 = {25, 'degC'});                        % at(2, 2)
+    end
+    connections
+        connect(plan.y, car.wanted);
+        connect(car.H, coolant.B);
+        connect(coolant.A, *);
+    end
+end

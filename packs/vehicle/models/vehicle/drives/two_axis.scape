@@ -1,0 +1,15 @@
+domain two_axis
+    % Three phases seen from a rotor
+    % One connection carries what flows between an inverter and a machine, as values
+    % along the d and the q axis of the rotor. The transform is the power-invariant one
+    % of the package electrical, so the voltages times the currents are the power of
+    % all three phases. There is no part that all phases have in common.
+
+    variables
+        v = {[0, 0], 'V'};  % Voltages above the neutral point, along d and along q
+    end
+
+    variables(Balancing = true)
+        i = {[0, 0], 'A'};  % Currents along d and along q
+    end
+end

@@ -1,0 +1,76 @@
+component averaged_inverter < electrical.converters.loss_data
+    % Three-phase inverter, averaged over a turn of the field
+    % Two levels between a direct voltage and the frame of a rotor. There are neither
+    % pulses nor sine waves, so steps of the solver can be much longer than a period of the output.
+    % The losses come from the same tables as those of electrical.converters.two_level.
+    %
+    % Assumptions: the currents and voltages of the three phases are sine waves that
+    % change little within a turn. All devices have the temperature of H. Energies of
+    % switching grow in proportion to the direct voltage. There is no dead time.
+    % Equations: v = u v_dc/2 - R_loss i for both axes, where u is the voltage of a phase
+    % as a share of half the direct voltage, seen from the rotor. R_loss is chosen so that R_loss |i|^2 is what
+    % the devices of the three phases lose while they conduct, on average over a turn: for a phase with the
+    % peak current I at the angle x, the switch carries I cos(x) for the share
+    % (1 + m cos(x))/2 of the time and the diode for the rest, where m is the part of u in
+    % phase with the current. The current from p to n is u i/2 + i_sw, where i_sw v_dc are the
+    % losses of switching at the same currents. The averages are sums over points values of x.
+    % Energy: R_loss |i|^2 + i_sw v_dc leaves as heat at H.
+    % Limits: the length of u must not exceed sqrt(3/2), which belongs to sine waves
+    % between -1 and 1. The switches differ from the diodes, which gives a small voltage across
+    % the current; it is left out because it carries no power.
+
+    parameters(Access = private)
+        points = 8;                                       % Values of x in a quarter of a turn
+        c = cos(((1:points) - 0.5) * pi / (2 * points));  % Current at each of them relative to the peak
+        tiny = {0.1, 'A'};                                % Added to the current so that R_loss exists without one
+        E_all = E_on + E_off + E_rec;                     % Energy lost in one period of the carrier
+    end
+
+    nodes
+        s = vehicle.drives.two_axis;  % dq:right
+    end
+
+    inputs
+        u = [0, 0];  % u:top
+    end
+
+    outputs
+        i_dq = {[0, 0], 'A'};  % Currents to the machine, i:top
+    end
+
+    variables
+        i = {[0, 0], 'A'};    % Currents out of s
+        i_p = {0, 'A'};       % Current from p to n
+        R_loss = {0, 'Ohm'};  % Resistance with the losses of conduction
+        i_sw = {0, 'A'};      % Current for the losses of switching
+        loss = {0, 'W'};      % Heat flow out of H
+        v_dc = {0, 'V'};      % Direct voltage
+    end
+
+    intermediates(Access = private)
+        size_i = sqrt(i(1)^2 + i(2)^2 + tiny^2);
+        now = sqrt(2 / 3) * size_i * c;  % Current of a phase at each point
+        m = sqrt(2 / 3) * (u(1) * i(1) + u(2) * i(2)) / size_i;
+        V_s = tablelookup(I_data, T_data, V_switch, now, repmat(H.T, 1, points));
+        V_d = tablelookup(I_data, T_data, V_diode, now, repmat(H.T, 1, points));
+        E = tablelookup(I_data, T_data, E_all, now, repmat(H.T, 1, points));
+    end
+
+    branches
+        i : * -> s.i;
+        i_p : p.i -> n.i;
+        loss : * -> H.Q;
+    end
+
+    equations
+        assert(v_dc > -0.01 * V_data, 'the voltage of p above n must not be negative');
+        assert(u(1)^2 + u(2)^2 < 1.5 * 1.001, 'the inverter cannot give this voltage', Action = simscape.enum.assert.action.warn);
+        v_dc == p.v - n.v;
+        R_loss * size_i^2 == 3 / points * sum(now .* ((1 + m * c) / 2 .* V_s + (1 - m * c) / 2 .* V_d));
+        i_sw == 3 / points * f_sw * sum(E) / V_data;
+        s.v == u * v_dc / 2 - R_loss * i;
+        i_p == (u(1) * i(1) + u(2) * i(2)) / 2 + i_sw;
+        loss == R_loss * (i(1)^2 + i(2)^2) + i_sw * v_dc;
+        i_dq == i;
+    end
+end

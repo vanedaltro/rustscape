@@ -1,0 +1,22 @@
+import foundation.thermal.sources.constant_temperature;
+
+component urban_cycle
+    % An electric car in the city
+    % A driver follows the urban cycle of the US EPA. This run ends after 50 s, when the car has
+    % started once and drives at about 36 km/h. A separate calculation in the tests of this
+    % package gives 0.048 kW*hr for the way. The whole cycle takes 1369 s.
+    %
+    % Run: 50 s
+    % Expect: car.distance = 0.23 km
+    % Expect: car.used = 0.05 kW*hr
+    components
+        plan = vehicle.cycles.urban;                        % at(1, 1)
+        car = vehicle.cars.electric_car;                    % at(2, 1)
+        coolant = constant_temperature(T0 = {25, 'degC'});  % at(2, 2)
+    end
+    connections
+        connect(plan.v, car.wanted);
+        connect(car.H, coolant.B);
+        connect(coolant.A, *);
+    end
+end

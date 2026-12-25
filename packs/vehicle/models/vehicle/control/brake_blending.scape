@@ -1,0 +1,61 @@
+component brake_blending
+    % Braking with the machine and with the brakes
+    % Divides the force that the driver asks for. The machine drives, and it brakes
+    % as far as it can; the friction brakes do the rest.
+    %
+    % Assumptions: the gears between the machine and the wheels have no losses here, so the wheels
+    % are braked a little more than asked.
+    % Equations: the torque of the machine is force * radius/ratio, between -limit and most. For
+    % braking, limit = share * min(most, P_charge/w) and is reached only above w_full; from there
+    % it falls in a straight line to zero at w_none, because a machine brakes badly at rest. The pressure is the
+    % rest of the torque at the wheels divided by brake_gain. Both signals follow with the
+    % time constant t_c.
+
+    parameters
+        radius = {0.31, 'm'};              % Radius of the wheels
+        ratio = 9;                         % Turns of the machine for one turn of the wheels
+        brake_gain = {5.76e-4, 'N*m/Pa'};  % Torque of all brakes together for each pascal
+        share = 1;                         % How much of its largest torque the machine may use for braking; 0 brakes with friction only
+        P_charge = {50, 'kW'};             % Largest power of the machine as a generator
+        w_none = {25, 'rad/s'};            % Speed of the machine below which it does not brake
+        w_full = {75, 'rad/s'};            % Speed of the machine above which it brakes fully
+        t_c = {50, 'ms'};                  % Time constant of both signals
+    end
+
+    inputs
+        force = {0, 'N'};     % F:left
+        w = {0, 'rad/s'};     % w:left
+        most = {220, 'N*m'};  % max:left
+    end
+
+    outputs
+        torque = {0, 'N*m'};  % t:right
+        p = {0, 'Pa'};        % p:right
+    end
+
+    variables(Access = protected)
+        t_machine = {value = {0, 'N*m'}, priority = priority.high};  % Torque of the machine
+        t_brakes = {value = {0, 'N*m'}, priority = priority.high};   % Torque of all brakes
+    end
+
+    intermediates(Access = private)
+        asked = force * radius;
+        fade = max(0, min(1, (w - w_none) / (w_full - w_none)));
+        limit = share * fade * min(most, P_charge / max(w, w_none));
+        electric = max(-limit, min(most, asked / ratio));
+    end
+
+    equations
+        assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
+        assert(ratio > 0, 'ratio must be greater than 0');
+        assert(brake_gain > {0, 'N*m/Pa'}, 'brake_gain must be greater than 0 N*m/Pa');
+        assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+        assert(P_charge >= {0, 'W'}, 'P_charge must be 0 W or greater');
+        assert(w_none > {0, 'rad/s'} && w_full > w_none, 'w_none must be greater than 0 rad/s and less than w_full');
+        assert(t_c > {0, 's'}, 't_c must be greater than 0 s');
+        t_c * der(t_machine) == electric - t_machine;
+        t_c * der(t_brakes) == max(ratio * electric - asked, {0, 'N*m'}) - t_brakes;
+        torque == t_machine;
+        p == t_brakes / brake_gain;
+    end
+end

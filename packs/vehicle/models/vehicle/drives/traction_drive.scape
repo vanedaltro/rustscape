@@ -1,0 +1,132 @@
+import foundation.thermal.elements.mass;
+import foundation.thermal.elements.resistance;
+import vehicle.drives.detail;
+
+component traction_drive
+    % Electric drive for a car
+    % An inverter, a permanent-magnet machine and the control of its currents in the frame of
+    % the rotor. The signal torque is what the machine shall give.
+    %
+    % Assumptions: with model = turns there are only averages over a turn of the field; with
+    % phases, the three phases carry sine waves; with pulses, every pulse of the
+    % inverter is computed. All three have the same ports, parameters and control. The inverter and
+    % the machine have one temperature each. There are no losses in the iron.
+    % Equations: those of the parts. The inverter and the machine warm up by
+    % capacity der(T) = loss - (T - H.T)/resistance. The capacitor C_dc supports the
+    % direct voltage and is charged at the start. The search for that voltage begins at 350 V, so a heavy load
+    % beside the drive starts at the higher of its two possible voltages. The control does not know the voltage that the switches lose, about 1 V;
+    % its integral parts make up for it within about L_q/R_s.
+    % Energy: stores that of the machine and the capacitor; all losses leave as heat at H.
+    % Limits: control and machine have the same parameters. t_most and P_most must be
+    % possible with the direct voltage.
+
+    parameters
+        model = vehicle.drives.detail.turns;  % Averages over a turn, sine waves, or pulses
+        t_most = {220, 'N*m'};                % Largest torque
+        P_most = {80, 'kW'};                  % Largest power at the shaft
+        t_c = {2, 'ms'};                      % Time constant of the currents
+        pole_pairs = 4;                       % Number of pairs of poles
+        R_s = {10, 'mOhm'};                   % Resistance of a phase
+        L_d = {0.15, 'mH'};                   % Inductance along the magnets
+        L_q = {0.35, 'mH'};                   % Inductance across the magnets
+        psi_m = {0.075, 'Wb'};                % Peak flux of the magnets through a phase
+        J = {0.03, 'kg*m^2'};                 % Moment of inertia of the rotor
+        D = {1e-3, 'N*m*s/rad'};              % Friction of the rotor for each radian per second
+        w_start = {0, 'rad/s'};               % Speed at the start
+        C_dc = {0.5, 'mF'};                   % Capacitor at the direct voltage
+        f_sw = {10, 'kHz'};                   % Frequency of the pulses
+        T_start = {298.15, 'K'};              % Temperature at the start
+        inverter_capacity = {3, 'kJ/K'};      % Heat capacity of the inverter
+        inverter_resistance = {0.02, 'K/W'};  % From the inverter to the coolant
+        machine_capacity = {20, 'kJ/K'};      % Heat capacity of the machine
+        machine_resistance = {0.03, 'K/W'};   % From the machine to the coolant
+    end
+
+    nodes
+        p = foundation.electrical.electrical;             % +:left
+        n = foundation.electrical.electrical;             % -:left
+        R = foundation.mechanical.rotational.rotational;  % R:right
+        C = foundation.mechanical.rotational.rotational;  % C:right
+        H = foundation.thermal.thermal;                   % H:bottom
+    end
+
+    inputs
+        torque = {0, 'N*m'};  % t:left
+    end
+
+    outputs
+        w = {0, 'rad/s'};         % Speed, w:right
+        most = {220, 'N*m'};      % Largest torque at this speed, max:right
+        T_inverter = {300, 'K'};  % Temperature of the inverter, Ti:top
+        T_machine = {300, 'K'};   % Temperature of the machine, Tm:top
+    end
+
+    components
+        link = foundation.electrical.elements.capacitor(c = C_dc, r = {0, 'Ohm'}, vc.value = {350, 'V'}, vc.priority = priority.none);  % at(1, 3)
+        voltage = foundation.electrical.sensors.voltage;                                                                                % at(1, 1)
+        speed = foundation.mechanical.sensors.rotational_motion;                                                                        % at(5, 1)
+        reference = vehicle.control.current_reference(pole_pairs = pole_pairs, L_d = L_d, L_q = L_q, psi_m = psi_m, ...
+            t_most = t_most, P_most = P_most);  % at(1, 2)
+        controller = vehicle.control.current_controller(t_c = t_c, pole_pairs = pole_pairs, R_s = R_s, L_d = L_d, L_q = L_q, ...
+            psi_m = psi_m);                                                                           % at(2, 2)
+        case_i = mass(mass = {1, 'kg'}, sp_heat = inverter_capacity / {1, 'kg'}, T.value = T_start);  % at(3, 4)
+        case_m = mass(mass = {1, 'kg'}, sp_heat = machine_capacity / {1, 'kg'}, T.value = T_start);   % at(4, 4)
+        wall_i = resistance(resistance = inverter_resistance);                                        % at(3, 5)
+        wall_m = resistance(resistance = machine_resistance);                                         % at(4, 5)
+    end
+
+    if model == vehicle.drives.detail.turns
+        components
+            inverter = vehicle.drives.averaged_inverter(f_sw = f_sw);  % at(3, 3)
+            machine = vehicle.drives.magnet_machine(heat_port = true, pole_pairs = pole_pairs, R_s = R_s, L_d = L_d, L_q = L_q, ...
+                psi_m = psi_m, J = J, D = D, w_rotor.value = w_start);  % at(4, 3)
+        end
+        connections
+            connect(controller.u, inverter.u);
+            connect(inverter.s, machine.s);
+            connect(inverter.i_dq, controller.i);
+        end
+    else
+        components
+            inverter = electrical.converters.two_level(f_sw = f_sw, ...
+                model = electrical.converters.fidelity(double(model) - 1));  % at(3, 3)
+            machine = electrical.machines.permanent_magnet_synchronous(heat_port = true, pole_pairs = pole_pairs, ...
+                R_s = R_s, L_d = L_d, L_q = L_q, psi_m = psi_m, J = J, D = D, w_rotor.value = w_start);  % at(5, 3)
+            currents = foundation.electrical.sensors.three_phase;                                        % at(4, 3)
+            frame = vehicle.drives.frame_change(pole_pairs = pole_pairs);                                % at(3, 2)
+        end
+        connections
+            connect(controller.u, frame.u_dq);
+            connect(frame.u, inverter.u);
+            connect(inverter.a, currents.p);
+            connect(currents.n, machine.s);
+            connect(currents.I, frame.i);
+            connect(speed.A, frame.angle);
+            connect(frame.i_dq, controller.i);
+        end
+    end
+
+    connections
+        connect(p, link.p, voltage.p, inverter.p);
+        connect(n, link.n, voltage.n, inverter.n);
+        connect(torque, reference.torque);
+        connect(speed.W, reference.w, controller.w, w);
+        connect(voltage.V, reference.v_dc, controller.v_dc);
+        connect(reference.i, controller.i_ref);
+        connect(reference.most, most);
+        connect(machine.R, speed.R, R);
+        connect(machine.C, speed.C, C);
+        connect(inverter.H, case_i.M, wall_i.A);
+        connect(machine.H, case_m.M, wall_m.A);
+        connect(wall_i.B, wall_m.B, H);
+    end
+
+    equations
+        T_inverter == case_i.T;
+        T_machine == case_m.T;
+    end
+
+    equations(Initial = true)
+        link.i == {0, 'A'};  % The capacitor is charged at the start
+    end
+end

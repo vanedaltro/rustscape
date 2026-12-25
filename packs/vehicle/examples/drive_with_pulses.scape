@@ -1,0 +1,34 @@
+import foundation.electrical.sources.dc_voltage;
+import foundation.mechanical.sources.constant_angular_velocity;
+import foundation.signal.sources.constant;
+import foundation.thermal.sources.constant_temperature;
+
+component drive_with_pulses
+    % Pulses of an inverter for some milliseconds
+    % The drive of a car at 100 rad/s is asked for 50 N*m, once with averages and once with every
+    % pulse of its inverter, which add a ripple. The torque rises with the time constant of the
+    % currents, 2 ms. The voltage that the switches lose, about 1 V, is not known to the control, so some
+    % N*m are missing at first; the integral parts of the control add them within some 30 ms.
+    %
+    % Run: 5 ms
+    % Expect: averages.machine.t_e = 42 N*m
+    components
+        source = dc_voltage(v0 = {360, 'V'});                                                                    % at(1, 2)
+        wanted = constant(c = {50, 'N*m'});                                                                      % at(1, 1)
+        averages = vehicle.drives.traction_drive(w_start = {100, 'rad/s'});                                      % at(2, 1)
+        pulses = vehicle.drives.traction_drive(model = vehicle.drives.detail.pulses, w_start = {100, 'rad/s'});  % at(2, 3)
+        road1 = constant_angular_velocity(w0 = {100, 'rad/s'});                                                  % at(3, 1)
+        road2 = constant_angular_velocity(w0 = {100, 'rad/s'});                                                  % at(3, 3)
+        coolant = constant_temperature(T0 = {25, 'degC'});                                                       % at(2, 4)
+    end
+    connections
+        connect(wanted.y, averages.torque, pulses.torque);
+        connect(source.p, averages.p, pulses.p);
+        connect(source.n, averages.n, pulses.n, *);
+        connect(averages.R, road1.R);
+        connect(pulses.R, road2.R);
+        connect(averages.C, pulses.C, road1.C, road2.C, *);
+        connect(averages.H, pulses.H, coolant.B);
+        connect(coolant.A, *);
+    end
+end

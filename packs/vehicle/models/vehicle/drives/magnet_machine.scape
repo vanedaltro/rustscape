@@ -1,0 +1,58 @@
+component magnet_machine < electrical.machines.machine
+    % Permanent-magnet machine without sine waves
+    % The machine electrical.machines.permanent_magnet_synchronous, connected in the
+    % frame of its rotor. All voltages and currents are constant while torque and
+    % speed are, so steps of the solver can be much longer than a period.
+    %
+    % Reference frame: that of the rotor, with the power-invariant transform of
+    % electrical.frames.rotor_from_phases. The d axis points along the flux of the magnets,
+    % and the q axis is a quarter of an electrical turn ahead of it.
+    %
+    % Assumptions: those of the machine with three phases, and a neutral point that
+    % carries no current.
+    % Equations: v_d = R_s i_d + L_d di_d/dt - w_e L_q i_q,
+    % v_q = R_s i_q + L_q di_q/dt + w_e (L_d i_d + psi),
+    % t_e = pole_pairs (psi + (L_d - L_q) i_d) i_q with psi = sqrt(3/2) psi_m and
+    % w_e = pole_pairs w. The rotor obeys J dw/dt = t_e - D w - t.
+    % Energy: stores (L_d i_d^2 + L_q i_q^2)/2 + J w^2/2; R_s times the squares of
+    % the currents and D w^2 become heat.
+    % The default values are typical of a car with 80 kW.
+
+    parameters
+        pole_pairs = 4;         % Number of pairs of poles
+        R_s = {10, 'mOhm'};     % Resistance of a phase
+        L_d = {0.15, 'mH'};     % Inductance along the magnets
+        L_q = {0.35, 'mH'};     % Inductance across the magnets
+        psi_m = {0.075, 'Wb'};  % Peak flux of the magnets through a phase
+    end
+
+    nodes
+        s = vehicle.drives.two_axis;  % dq:left
+    end
+
+    variables
+        i = {value = {[0, 0], 'A'}, priority = priority.high};  % Currents along d and along q
+    end
+
+    intermediates(Access = private)
+        w_e = pole_pairs * w;
+        psi_d = L_d * i(1) + sqrt(3 / 2) * psi_m;
+        psi_q = L_q * i(2);
+    end
+
+    branches
+        i : s.i -> *;
+    end
+
+    equations
+        assert(pole_pairs >= 1, 'pole_pairs must be 1 or more');
+        assert(pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number');
+        assert(R_s > {0, 'Ohm'}, 'R_s must be greater than 0 Ohm');
+        assert(L_d > {0, 'H'} && L_q > {0, 'H'}, 'L_d and L_q must be greater than 0 H');
+        assert(psi_m >= {0, 'Wb'}, 'psi_m must be 0 Wb or more');
+        s.v(1) == R_s * i(1) + L_d * der(i(1)) - w_e * psi_q;
+        s.v(2) == R_s * i(2) + L_q * der(i(2)) + w_e * psi_d;
+        t_e == pole_pairs * (psi_d * i(2) - psi_q * i(1));
+        P_copper == R_s * (i(1)^2 + i(2)^2);
+    end
+end

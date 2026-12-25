@@ -1,0 +1,6 @@
+enumeration detail
+    % How closely the inverter and the machine are modelled
+    turns = 1   % Averages over a turn of the field, for whole journeys
+    phases = 2  % Three sine waves without pulses, for some seconds
+    pulses = 3  % Every pulse of the inverter, for some milliseconds
+end

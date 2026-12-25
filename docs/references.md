@@ -56,6 +56,12 @@ Used by the package `packs/driveline`:
 - Belts and band brakes: the rope formula of L. Euler and J. A. Eytelwein. Planetary gears: the equation of R. Willis for the speeds, and the efficiency with a resting carrier for the losses. All of them are in textbooks of machine elements.
 - Fuel: the straight line of Willans between fuel and torque, as in L. Guzzella and C. H. Onder, *Introduction to Modeling and Control of Internal Combustion Engine Systems*, Springer (2010).
 
+Used by the package `packs/vehicle`:
+
+- Urban Dynamometer Driving Schedule (UDDS): [uddscol.txt](https://www.epa.gov/sites/default/files/2015-10/uddscol.txt) from the [US Environmental Protection Agency](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules). It is a work of the government of the United States, which has no copyright there ([17 U.S.C. 105](https://www.law.cornell.edu/uscode/text/17/105)). All 1370 speeds agree with the regulation, [40 CFR part 86, appendix I (a)](https://www.law.cornell.edu/cfr/text/40/appendix-I_to_part_86), whose copy at this address prints second 1218 as 1318. `cargo xtask drive-cycle DIRECTORY` fetches the file and writes the component `vehicle.cycles.urban`.
+- Permitted deviation of the speed: [40 CFR 1066.425 (b)](https://www.law.cornell.edu/cfr/text/40/1066.425).
+- Smallest currents for a torque and weakening of the field: general knowledge of permanent-magnet machines, in our own words. The default values are round numbers of our own, typical of a small electric car.
+
 ## Batteries
 
 Used by the package `packs/battery`:

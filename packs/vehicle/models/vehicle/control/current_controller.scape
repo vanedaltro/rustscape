@@ -1,0 +1,57 @@
+component current_controller
+    % Control of the currents in the frame of the rotor
+    % Two controllers with a proportional and an integral part, one for each axis, that find
+    % the voltages for an inverter. What the rotation induces is added beforehand, so
+    % both axes work independently of each other.
+    %
+    % Assumptions: the control works continuously, without a delay for computing. The
+    % parameters are those of the machine.
+    % Equations: v_d = L_d/t_c (i_ref_d - i_d) + x_d - w_e L_q i_q,
+    % v_q = L_q/t_c (i_ref_q - i_q) + x_q + w_e (L_d i_d + sqrt(3/2) psi_m), and the integral parts obey
+    % dx/dt = R_s/t_c (i_ref - i). The currents then follow like a first-order lag with the time constant t_c.
+    % The length of the voltage is limited to that of sine waves with a peak of v_dc/2. While
+    % it is, the integral parts follow what is left of it instead of growing. u is the voltage
+    % divided by v_dc/2.
+
+    parameters
+        t_c = {2, 'ms'};        % Time constant of the currents
+        pole_pairs = 4;         % Number of pairs of poles
+        R_s = {10, 'mOhm'};     % Resistance of a phase
+        L_d = {0.15, 'mH'};     % Inductance along the magnets
+        L_q = {0.35, 'mH'};     % Inductance across the magnets
+        psi_m = {0.075, 'Wb'};  % Peak flux of the magnets through a phase
+    end
+
+    inputs
+        i_ref = {[0, 0], 'A'};  % ref:left
+        i = {[0, 0], 'A'};      % i:left
+        w = {0, 'rad/s'};       % w:left
+        v_dc = {350, 'V'};      % v:left
+    end
+
+    outputs
+        u = [0, 0];  % u:right
+    end
+
+    variables(Access = protected)
+        x = {value = {[0, 0], 'V'}, priority = priority.high};  % Integral parts
+        v = {[0, 0], 'V'};                                      % Voltages before the limit
+    end
+
+    intermediates(Access = private)
+        w_e = pole_pairs * w;
+        gain = [L_d, L_q] / t_c;
+        most = sqrt(3 / 2) * v_dc / 2;
+        cut = most / max(most, sqrt(v(1)^2 + v(2)^2 + {1, 'mV'}^2));
+    end
+
+    equations
+        assert(t_c > {0, 's'}, 't_c must be greater than 0 s');
+        assert(R_s > {0, 'Ohm'}, 'R_s must be greater than 0 Ohm');
+        assert(L_d > {0, 'H'} && L_q > {0, 'H'}, 'L_d and L_q must be greater than 0 H');
+        v(1) == gain(1) * (i_ref(1) - i(1)) + x(1) - w_e * L_q * i(2);
+        v(2) == gain(2) * (i_ref(2) - i(2)) + x(2) + w_e * (L_d * i(1) + sqrt(3 / 2) * psi_m);
+        der(x) == R_s / t_c * (i_ref - i + (cut - 1) * v ./ gain);
+        u == cut * v / (v_dc / 2);
+    end
+end

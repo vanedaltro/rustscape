@@ -30,7 +30,8 @@ pub fn text(messages: &[Diagnostic]) -> String {
     messages.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
 }
 
-/// Compiles a component `bench` with the given sections.
+/// Compiles a component `bench` with the given sections. Packages that a package
+/// needs follow its name after a space.
 pub fn try_compile(pack: &str, sections: &str) -> Result<CompiledModel, String> {
     compile_with(pack, sections, &[])
 }
@@ -41,14 +42,16 @@ fn compile_with(
     sections: &str,
     values: &[(&str, &str)],
 ) -> Result<CompiledModel, String> {
-    let models =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs").join(pack).join("models");
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let file = format!(
         "import foundation.mechanical.rotational.*;\n\
          import foundation.mechanical.sources.*;\n\
          component bench\n{sections}\nend\n"
     );
-    let project = Project::new().root(models).source("bench.scape", file);
+    let project = pack
+        .split_whitespace()
+        .fold(Project::new(), |project, name| project.root(packs.join(name).join("models")))
+        .source("bench.scape", file);
     let model = project.model("bench", values).map_err(|errors| text(&errors))?;
     compile(&model, &Options::default()).map_err(|errors| text(&errors))
 }

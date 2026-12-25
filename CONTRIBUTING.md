@@ -54,7 +54,7 @@ The tables of fluids below `library/foundation/two_phase_fluid/media` are made f
 
 ## The packs
 
-Each directory in `packs` is an ordinary package, described in [docs/packages.md](docs/packages.md), with the same demands on comments and examples as the library. Its tests are the program `crates/rustscape/tests/pack_NAME`. `cargo xtask packs` checks all of this for every pack: mistakes, format, reference pages, examples and tests. `cargo xtask packs update` formats the models and writes the reference pages.
+Each directory in `packs` is an ordinary package, described in [docs/packages.md](docs/packages.md), with the same demands on comments and examples as the library. Its tests are the program `crates/rustscape/tests/pack_NAME`. `cargo xtask packs` checks all of this for every pack: mistakes, format, reference pages, examples and tests. `cargo xtask packs update` formats the models and writes the reference pages. A package that needs others has a lock file with their checksums, so run it after every change in `packs`.
 
 ## The public interface
 
