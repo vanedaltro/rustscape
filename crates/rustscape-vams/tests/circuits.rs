@@ -257,6 +257,17 @@ fn lines_with_one_point_or_a_past() {
     follows(text, "b.V", &times, past, 1e-9);
 }
 
+/// The parameters with the tables of the points are nobody's to give.
+#[test]
+fn no_message_names_the_tables_of_a_line() {
+    let text = "module top; electrical a, g; ground g;
+        vpwl #(.wave_count(3), .wave('{0,0, 1m,1})) v1(a, g); resistor r1(a, g);
+        endmodule";
+    let message = failure(text, "unknown-parameter");
+    assert!(message.contains("no parameter `wave_count`"), "{message}");
+    assert!(!message.contains("wave.count"), "{message}");
+}
+
 #[test]
 fn a_line_delays_what_enters_it() {
     // Matched at the source; the open end doubles the wave.

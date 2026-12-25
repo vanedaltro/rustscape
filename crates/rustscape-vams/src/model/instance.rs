@@ -176,6 +176,7 @@ impl<'t> Session<'t> {
             }
             let message = format!("`{}` has no parameter `{name}`", unit.module.name);
             let known = unit.module.parameters.iter().map(|parameter| &*parameter.name);
+            let known = known.filter(|name| !super::circuit::is_internal(name));
             let error = Diagnostic::error("unknown-parameter", message);
             let mut error = self.at(error, given.place, "");
             if let Some(near) = closest(name, known) {
