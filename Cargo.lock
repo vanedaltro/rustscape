@@ -1338,6 +1338,7 @@ dependencies = [
  "libc",
  "proptest",
  "region",
+ "rustix",
  "rustscape-compile",
  "rustscape-ir",
  "rustscape-lang",

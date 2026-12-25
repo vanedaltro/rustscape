@@ -10,7 +10,9 @@ use std::collections::{HashMap, HashSet};
 use rustscape_compile::native::{Listing, Operand, Step};
 use rustscape_ir::MAX_AXES;
 
-/// Most steps in one native function. The time to translate a function grows
+use crate::grid;
+
+/// Most operations in one native function. The time to translate a function grows
 /// faster than its length.
 const LONGEST: usize = 1000;
 
@@ -81,8 +83,39 @@ pub(crate) fn operands(step: &Step, mut visit: impl FnMut(Operand)) {
     }
 }
 
-pub(crate) fn is_native(step: &Step) -> bool {
-    matches!(step, Step::Unary(..) | Step::Binary(..) | Step::Select(..))
+/// Whether machine code can do a step of a listing without [`problem`].
+fn is_native(listing: &Listing, step: &Step) -> bool {
+    match step {
+        Step::Unary(..) | Step::Binary(..) | Step::Select(..) => true,
+        Step::Lookup(table, _, point) | Step::Inside(table, point) => {
+            grid::is_native(&listing.tables[*table as usize], point.len())
+        }
+        Step::Call(..) | Step::CallDifference(..) | Step::Draw(..) => false,
+    }
+}
+
+/// About how many operations a native step takes.
+fn size(listing: &Listing, step: &Step) -> usize {
+    match step {
+        Step::Lookup(table, ..) => grid::size(&listing.tables[*table as usize]),
+        _ => 1,
+    }
+}
+
+/// Divides native steps into parts that are not too long.
+fn parts(listing: &Listing, steps: &[u32]) -> Vec<Vec<u32>> {
+    let (mut parts, mut length) = (Vec::new(), LONGEST);
+    for step in steps {
+        let own = size(listing, &listing.steps[*step as usize]);
+        if length + own > LONGEST {
+            (length, _) = (0, parts.push(Vec::new()));
+        }
+        length += own;
+        if let Some(part) = parts.last_mut() {
+            part.push(*step);
+        }
+    }
+    parts
 }
 
 /// A place that is read or written although something else is written there.
@@ -162,7 +195,11 @@ impl Schedule {
                     layer = layer.max(layers[k as usize]);
                 }
             });
-            layers.push(if is_native(step) { layer.next_multiple_of(2) } else { layer | 1 });
+            layers.push(if is_native(listing, step) {
+                layer.next_multiple_of(2)
+            } else {
+                layer | 1
+            });
         }
         // A host function that needs another one of the same layer comes later in
         // the list, so the order within a layer is right.
@@ -173,7 +210,7 @@ impl Schedule {
         let mut stages = Vec::new();
         for (layer, steps) in sorted.into_iter().enumerate() {
             if layer % 2 == 0 {
-                stages.extend(steps.chunks(LONGEST).map(|part| Stage::Native(part.to_vec())));
+                stages.extend(parts(listing, &steps).into_iter().map(Stage::Native));
             } else {
                 stages.extend(steps.into_iter().map(Stage::Step));
             }

@@ -96,6 +96,7 @@
 
 mod emit;
 mod functions;
+mod grid;
 mod memory;
 mod program;
 mod schedule;

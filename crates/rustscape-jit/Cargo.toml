@@ -27,6 +27,10 @@ rustscape-solve.workspace = true
 # Counts allocations, to show that steps make none.
 stats_alloc = "0.1"
 
+# Processor time, for measurements on a busy computer.
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { workspace = true, features = ["time"] }
+
 [[bench]]
 name = "evaluation"
 harness = false

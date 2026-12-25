@@ -8,7 +8,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rustscape_compile::CompiledModel;
 use rustscape_compile::native::Acceleration;
@@ -21,17 +21,31 @@ use rustscape_solve::tape::{Inputs, Tape};
 /// How often both sides are measured, one after the other.
 const ROUNDS: usize = 15;
 
+/// The time that the processor spent on this thread. Unlike that of a clock it does
+/// not grow while other programs run.
+#[cfg(unix)]
+fn processor_time() -> Duration {
+    let now = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+    Duration::try_from(now).unwrap()
+}
+
+#[cfg(not(unix))]
+fn processor_time() -> Duration {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed()
+}
+
 /// Nanoseconds for one evaluation.
 fn time(tape: &Tape, now: f64, values: &[f64], repeats: u32) -> f64 {
     let (mut work, mut results) = (Vec::new(), Vec::new());
-    let start = Instant::now();
+    let start = processor_time();
     for _ in 0..repeats {
         let symbols = black_box(values);
         let inputs = Inputs { time: now, symbols, parameters: &[], fixed: &[], host: None };
         tape.run(&inputs, &mut work, &mut results);
         black_box(&results);
     }
-    start.elapsed().as_secs_f64() * 1e9 / f64::from(repeats)
+    (processor_time() - start).as_secs_f64() * 1e9 / f64::from(repeats)
 }
 
 /// The best times of the bytecode and of native code, and by how much the

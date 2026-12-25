@@ -4,6 +4,7 @@
 #![allow(unsafe_code)]
 
 use region::{Allocation, Protection};
+use rustscape_ir::Table;
 
 use crate::emit::Function;
 use crate::schedule::{LISTS, Rooms};
@@ -18,6 +19,8 @@ pub(crate) struct Code {
     starts: Vec<usize>,
     /// How many numbers the functions may read and write.
     rooms: Rooms,
+    /// The functions contain addresses of numbers in these tables.
+    _tables: Vec<Table>,
 }
 
 // SAFETY: `Code` owns its pages. After `new` nobody writes to them, so it does not
@@ -91,7 +94,14 @@ impl Code {
         let flushed =
             flushed.and_then(|()| wasmtime_internal_jit_icache_coherence::pipeline_flush_mt());
         flushed.map_err(|_| region::Error::UnmappedRegion)?;
-        Ok(Self { pages, starts, rooms: rooms.clone() })
+        // Functions of one program mostly have the same tables.
+        let mut tables: Vec<Table> = Vec::new();
+        for table in functions.iter().flat_map(Function::tables) {
+            if !tables.iter().any(|known| std::ptr::eq(known.axes(), table.axes())) {
+                tables.push(table.clone());
+            }
+        }
+        Ok(Self { pages, starts, rooms: rooms.clone(), _tables: tables })
     }
 
     /// Runs one of the functions.
@@ -104,7 +114,8 @@ impl Code {
         // signature and follows the C convention of the platform. It reads only the
         // first numbers of `memory` and of the lists behind `addresses`, and writes
         // only the first ones of `memory`, as many as `rooms` says. All of these
-        // exist. It calls only functions of `functions.rs`, which do not panic. The
+        // exist. It also reads numbers of tables that `_tables` keeps, which nobody can
+        // change; `grid.rs` limits each position to a cell of the table. It calls only functions of `functions.rs`, which do not panic. The
         // code stays in place and unchanged as long as `self` lives.
         unsafe {
             let address = self.pages.as_ptr::<u8>().add(start);
