@@ -327,7 +327,8 @@ impl Simulator {
             let states = states_behind(system, *id);
             if states.is_empty() {
                 let states = system.states().iter().map(|state| system.name(state.symbol));
-                let help = format!("the states are {}", list(states));
+                let help =
+                    format!("the states are {}", list(states.filter(|name| !name.contains('#'))));
                 let text = format!("`{}` is not a state, so it cannot be moving", system.name(*id));
                 return Err(vec![
                     Diagnostic::error("invalid-request", text)

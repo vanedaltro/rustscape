@@ -278,7 +278,11 @@ pub(super) fn variables(graph: &Graph, roots: &[ExprId]) -> HashSet<VariableId> 
 /// A frequency for messages.
 pub(super) fn hertz(frequency: f64) -> String {
     let digits = format!("{frequency:.5e}").parse::<f64>().unwrap_or(frequency);
-    if digits < 1e7 { format!("{digits} Hz") } else { format!("{digits:e} Hz") }
+    if (1e-3..1e7).contains(&digits.abs()) || digits == 0.0 {
+        format!("{digits} Hz")
+    } else {
+        format!("{digits:e} Hz")
+    }
 }
 
 impl Turning {

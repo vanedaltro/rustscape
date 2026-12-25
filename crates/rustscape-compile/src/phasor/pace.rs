@@ -108,11 +108,12 @@ pub(super) fn warnings(source: &Source, turning: &Turning, phasor: &Phasor) -> V
         let variable = &model.variables[id.index()];
         let frequency = hertz(phasor.frequency);
         // The angle may be that of a rotor with several pairs of poles.
-        let text = match rate {
-            Some(rate) => format!(
+        let own = rate.map(|rate| phasor.frequency * rate / nominal);
+        let text = match own {
+            Some(own) => format!(
                 "`{}` is named as rotating with {frequency}, but turns with {} at the start",
                 variable.name,
-                hertz(phasor.frequency * rate / nominal)
+                hertz(own)
             ),
             None => format!(
                 "`{}` is named as rotating with {frequency}, which is more than any machine",
@@ -124,7 +125,8 @@ pub(super) fn warnings(source: &Source, turning: &Turning, phasor: &Phasor) -> V
             .help(format!(
                 "choose the nominal frequency that the angle turns with; otherwise steps are as \
                  short as a part of a period, {:.0e} s",
-                1.0 / phasor.frequency
+                // The amplitude turns with the difference of both.
+                1.0 / own.map_or(phasor.frequency, |own| own.max(phasor.frequency))
             ));
         found.push(message);
     }

@@ -1,8 +1,10 @@
 //! Signals, operators, energy and analyses with amplitudes.
 
 use std::f64::consts::PI;
+use std::sync::Arc;
 
 use rustscape::session::{CompileOptions, Options};
+use rustscape::solver::{Settings, Simulator, Trim};
 
 use crate::bench::{Both, build, close, compiled, narrow, phasor, run};
 
@@ -216,6 +218,9 @@ fn a_nominal_frequency_far_from_the_rotation_warns_before_the_run() {
         let found = warnings(&known, frequency);
         assert!(found.contains("turns with 50.3183 Hz at the start"), "{frequency}: {found}");
     }
+    // The faster of both turns the amplitude: 1/(50.3183 Hz) = 0.0199 s.
+    let found = warnings(&known, 1e-6);
+    assert!(found.contains("rotating with 1e-6 Hz") && found.contains("2e-2 s"), "{found}");
     // Where the speed at the start is not known, only what no machine does.
     assert_eq!(warnings(&open, 1e3), "");
     let found = warnings(&open, 1e6);
@@ -246,6 +251,12 @@ fn a_profile_and_messages_name_parts_and_not_what_was_added() {
         "{blamed:?}"
     );
     assert!(!blamed.iter().any(|name| name.contains(['#', '.'])), "{blamed:?}");
+
+    let other = compiled(&model, &phasor(50.0, &["theta"]));
+    let mut other = Simulator::new(Arc::clone(other.inner()), Settings::default()).unwrap();
+    let error = &other.trim(&Trim::default().moving("v.re")).unwrap_err()[0];
+    let help = error.help.as_deref().unwrap_or_default();
+    assert!(help.starts_with("the states are") && !help.contains('#'), "{help}");
 
     // The squares of this speed are beyond all numbers, so nothing starts.
     let hopeless = compiled(&model, &phasor(1e200, &["theta"]));
