@@ -1,0 +1,50 @@
+component regulator
+    % Pressure regulator with relief
+    % Feeds A from the higher pressure at P, and closes as the pressure at A comes near the limit. If something raises
+    % the pressure at A above it, gas leaves through the exhaust R.
+    %
+    % Assumptions: a spring holds the poppet, which needs some time but has no mass that swings. It has no hysteresis.
+    % The spring side is open to R. No exchange of heat, and no gas inside.
+    % Equations: with the pressure p of A above R, the way from P closes in proportion between p_set - p_range and
+    % p_set, and that to R opens between p_set + p_gap and p_set + p_gap + p_range. Each follows with the time constant
+    % tau. The flow is the open share of the law of ISO 6358, see fluid_power.pneumatics.sonic_flow.
+    % Energy: passes on the enthalpy of the gas unchanged.
+    % Limits: the gas at A needs a chamber, because both ways can be closed.
+    % The default values are typical of a small service unit.
+
+    nodes
+        P = foundation.gas.gas;  % 1 (P):left
+        A = foundation.gas.gas;  % 2 (A):right
+        R = foundation.gas.gas;  % R:bottom
+    end
+
+    parameters
+        p_set = {6, 'bar'};             % Pressure of A above R at which the way from P is closed
+        p_range = {1, 'bar'};           % Range of pressure for the whole way of the poppet
+        p_gap = {0.2, 'bar'};           % Pressure above p_set from which A is relieved
+        C = {5, 'l/(s*bar)'};           % Sonic conductance from P to A when open
+        C_relief = {0.3, 'l/(s*bar)'};  % Sonic conductance from A to R when open
+        b = 0.3;                        % Critical pressure ratio of both ways
+        tau = {10, 'ms'};               % Time constant of the poppet
+    end
+
+    components(ExternalAccess = observe)
+        supply = fluid_power.pneumatics.path(C = C, b = b);
+        relief = fluid_power.pneumatics.path(C = C_relief, b = b);
+        closer = fluid_power.pneumatics.pilot(p_set = p_set - p_range, p_range = p_range, tau = tau, closing = true);
+        opener = fluid_power.pneumatics.pilot(p_set = p_set + p_gap, p_range = p_range, tau = tau);
+    end
+
+    connections
+        connect(P, supply.A);
+        connect(supply.B, A, relief.A, closer.X, opener.X);
+        connect(relief.B, R, closer.Y, closer.Z, opener.Y, opener.Z);
+        connect(closer.s, supply.s);
+        connect(opener.s, relief.s);
+    end
+
+    equations
+        assert(p_set > p_range, 'p_set must be greater than p_range');
+        assert(p_gap >= {0, 'Pa'}, 'p_gap must be 0 Pa or more');
+    end
+end

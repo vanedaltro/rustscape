@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 562 326" width="562" height="326" role="img">
+<title>lifting</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="562" height="326" fill="#fff"/>
+<g class="net" data-carrier="signal"><title>command.y - circuit.u</title><path class="wire" stroke="#444444" d="M341 104H538M42 210H68M42 138H538M42 138V210M538 104V138"/></g>
+<g class="part" data-name="command"><title>foundation.signal.sources.time_table</title><rect class="block" x="251" y="56" width="90" height="60" rx="4"/><text class="name" x="296" y="74">command</text><text class="kind" x="296" y="88">time_table</text><circle cx="341" cy="104" r="3" fill="#444444"/><text class="label end" x="335" y="107">y</text></g>
+<g class="part" data-name="circuit"><title>fluid_power.systems.lifting_circuit</title><rect class="block" x="68" y="162" width="456" height="100" rx="4"/><rect fill="none" stroke="#999" x="71" y="165" width="450" height="94" rx="2"/><text class="name" x="296" y="180">circuit</text><text class="kind" x="296" y="194">lifting_circuit</text><circle cx="68" cy="210" r="3" fill="#444444"/><text class="label" x="74" y="213">Command from -1 (down) to 1 (up), u</text><circle cx="524" cy="210" r="3" fill="#444444"/><text class="label end" x="518" y="213">Height of the load, x</text><circle cx="524" cy="230" r="3" fill="#444444"/><text class="label end" x="518" y="233">Power of the motor, in</text><circle cx="524" cy="250" r="3" fill="#444444"/><text class="label end" x="518" y="253">Power of all losses, heat</text></g>
+<path class="wire" stroke="#444444" d="M14 308H34"/><text class="label" x="40" y="312">signal</text>
+</svg>

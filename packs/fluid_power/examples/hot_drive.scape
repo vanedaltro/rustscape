@@ -1,0 +1,42 @@
+component hot_drive
+    % A motor with hot oil
+    % A valve leads warm oil from a pump to a motor and back to a tank that gives off heat.
+    %
+    % The pump gives 45 cm^3 for each turn at 1500 rpm, and the motor takes as much, less what leaks in both. The oil has 60 degC at the
+    % start, and hardly changes its temperature within three seconds.
+    %
+    % Run: 3 s
+    % Expect: rotor.w = 1.5e2 rad/s
+    % Expect: tank.T = 3.3e2 K
+
+    components
+        shaft = foundation.mechanical.sources.constant_angular_velocity(w0 = {1500, 'rpm'});                                % at(1, 1)
+        full = foundation.signal.sources.constant;                                                                          % at(1, 2)
+        start = foundation.signal.sources.time_table(t_table = {[0, 1], 's'}, y_table = [0, 1]);                            % at(1, 3)
+        pump = fluid_power.thermal.variable_pump;                                                                           % at(2, 1)
+        oil = fluid_power.thermal.oil;                                                                                      % at(3, 1)
+        line = foundation.thermal_liquid.elements.constant_volume_chamber(volume = {1, 'l'}, T.value = {333.15, 'K'});      % at(2, 2)
+        valve = fluid_power.thermal.valve_4_3;                                                                              % at(2, 3)
+        front = foundation.thermal_liquid.elements.constant_volume_chamber(volume = {0.2, 'l'}, T.value = {333.15, 'K'});   % at(1, 4)
+        behind = foundation.thermal_liquid.elements.constant_volume_chamber(volume = {0.2, 'l'}, T.value = {333.15, 'K'});  % at(3, 4)
+        motor = fluid_power.thermal.variable_motor;                                                                         % at(2, 5)
+        rotor = foundation.mechanical.rotational.inertia(inertia = {0.05, 'kg*m^2'});                                       % at(2, 6)
+        load = foundation.mechanical.rotational.damper(D = {0.1, 'N*m*s/rad'});                                             % at(3, 6)
+        tank = fluid_power.thermal.tank(T.value = {333.15, 'K'});                                                           % at(3, 2)
+        room = foundation.thermal.sources.constant_temperature;                                                             % at(4, 2)
+    end
+
+    connections
+        connect(shaft.R, pump.R);
+        connect(start.y, pump.u);
+        connect(full.y, valve.s, motor.u);
+        connect(oil.A, tank.A, pump.A, valve.T);
+        connect(pump.B, line.A, valve.P);
+        connect(valve.A, front.A, motor.A);
+        connect(valve.B, behind.A, motor.B);
+        connect(motor.R, rotor.I, load.R);
+        connect(tank.H, room.B);
+        connect(room.A, *);
+        connect(shaft.C, pump.C, motor.C, load.C, *);
+    end
+end

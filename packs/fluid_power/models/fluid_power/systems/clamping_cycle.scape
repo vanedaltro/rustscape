@@ -1,0 +1,75 @@
+component clamping_cycle
+    % Pneumatic clamp
+    % A regulator feeds a valve with five ports that moves a cylinder out and back. On its way out the rod meets a
+    % workpiece and presses on it. Two speed controllers throttle the air that leaves the cylinder.
+    %
+    % Assumptions: the supply and the room are so large that their pressures stay the same. The pipes are short: their
+    % volume counts as part of the cylinder and of the tank behind the regulator. The workpiece is a stiff spring with some damping.
+    % Equations: those of its parts. force is the force on the workpiece.
+    % Energy: the supply gives the enthalpy of the air. The work of the piston becomes heat in friction and in the
+    % workpiece.
+    % Limits: the solenoid is not part of it; fluid_power.control.solenoid can give the command.
+    % The default values are typical of a clamp with a bore of 40 mm.
+
+    inputs
+        u = 0;  % Command, 0 open and 1 clamped, u:left
+    end
+
+    outputs
+        x = {0, 'm'};      % Position of the rod, x:right
+        force = {0, 'N'};  % Force on the workpiece, F:right
+    end
+
+    parameters
+        p_supply = {8, 'bar'};      % Absolute pressure of the supply
+        p_clamp = {5, 'bar'};       % Pressure above the room at which the regulator is closed
+        way = {80, 'mm'};           % Way of the rod to the workpiece
+        mass = {2, 'kg'};           % Mass that moves
+        bore = {40, 'mm'};          % Diameter of the piston
+        stroke = {0.1, 'm'};        % Stroke of the cylinder
+        stiffness = {2e6, 'N/m'};   % Stiffness of the workpiece
+        damping = {2000, 'N*s/m'};  % Damping of the workpiece
+        opening = 0.5;              % Share of both speed controllers that is open
+    end
+
+    components(ExternalAccess = observe)
+        supply = foundation.gas.elements.reservoir(p0 = p_supply);      % at(1, 3)
+        room = foundation.gas.elements.reservoir;                       % at(4, 5)
+        regulator = fluid_power.pneumatics.regulator(p_set = p_clamp);  % at(2, 3)
+        store = foundation.gas.elements.constant_volume_chamber(volume = {0.5, 'l'}, ...
+            p.value = {101325, 'Pa'} + p_clamp - {0.5, 'bar'});                                   % at(3, 3)
+        spool = fluid_power.control.spool(f_n = {30, 'Hz'}, damping = 1, t_stroke = {15, 'ms'});  % at(3, 1)
+        valve = fluid_power.pneumatics.valve_5_2;                                                 % at(4, 3)
+        screw = foundation.signal.sources.constant(c = opening);                                  % at(4, 1)
+        out = fluid_power.pneumatics.speed_controller;                                            % at(5, 4)
+        back = fluid_power.pneumatics.speed_controller;                                           % at(5, 2)
+        cylinder = fluid_power.pneumatics.cylinder(bore = bore, stroke = stroke);                 % at(6, 3)
+        walls = foundation.thermal.sources.constant_temperature(T0 = {293.15, 'K'});              % at(6, 5)
+        arm = foundation.mechanical.translational.mass(mass = mass);                              % at(7, 3)
+        work = foundation.mechanical.translational.hard_stop(upper_bnd = way, lower_bnd = -stroke, ...
+            stiff_up = stiffness, D_up = damping);  % at(8, 3)
+    end
+
+    connections
+        connect(u, spool.u);
+        connect(spool.s, valve.s);
+        connect(supply.A, regulator.P);
+        connect(regulator.A, store.A, valve.P);
+        connect(room.A, regulator.R, valve.RA, valve.RB);
+        connect(valve.A, back.B);
+        connect(back.A, cylinder.A);
+        connect(valve.B, out.B);
+        connect(out.A, cylinder.B);
+        connect(screw.y, out.s, back.s);
+        connect(cylinder.H, walls.B);
+        connect(walls.A, *);
+        connect(cylinder.R, arm.M, work.R);
+        connect(cylinder.C, work.C, *);
+        connect(cylinder.x, x);
+    end
+
+    equations
+        assert(way > {0, 'm'} && way < stroke, 'way must be above 0 m and below stroke');
+        force == work.f;
+    end
+end

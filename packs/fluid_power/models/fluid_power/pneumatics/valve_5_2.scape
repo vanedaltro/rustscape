@@ -1,0 +1,57 @@
+component valve_5_2
+    % Pneumatic valve with five ports and two positions
+    % At rest, s = 0, the supply P feeds B, and A empties through the exhaust RA. Switched, s = 1, P feeds A, and B empties
+    % through RB. Separate exhausts allow a throttle for each direction.
+    %
+    % Assumptions: all ways have the same sonic conductance, which is in proportion to the open share. No exchange of
+    % heat, and no gas inside.
+    % Equations: the edges open and close around s = 0.5. overlap is the share of half the stroke in which all ways are
+    % closed; if it is negative, all are partly open there. The flow is the open share of the law of ISO 6358, see
+    % fluid_power.pneumatics.sonic_flow. fluid_power.data_sheets.pneumatic_flow finds C and b from two flows.
+    % Energy: passes on the enthalpy of the gas unchanged.
+    % Limits: gas at a port that can be shut off needs a chamber.
+    % The default values are typical of a valve with threads of 1/8 inch.
+
+    nodes
+        P = foundation.gas.gas;   % 1 (P):left
+        A = foundation.gas.gas;   % 4 (A):right
+        B = foundation.gas.gas;   % 2 (B):right
+        RA = foundation.gas.gas;  % 5 (RA):left
+        RB = foundation.gas.gas;  % 3 (RB):left
+    end
+
+    inputs
+        s = 0;  % Position of the spool, s:top
+    end
+
+    parameters
+        C = {2.5, 'l/(s*bar)'};  % Sonic conductance of each way
+        b = 0.35;                % Critical pressure ratio
+        overlap = 0.1;           % Share of the stroke before an edge opens; negative if it is open in the middle
+        leak = 1e-5;             % Share that leaks when closed
+    end
+
+    components(ExternalAccess = observe)
+        edges = fluid_power.valves.spool_edges(overlap = overlap, two_positions = true);
+        pa = fluid_power.pneumatics.path(C = C, b = b, leak = leak);
+        pb = fluid_power.pneumatics.path(C = C, b = b, leak = leak);
+        ar = fluid_power.pneumatics.path(C = C, b = b, leak = leak);
+        br = fluid_power.pneumatics.path(C = C, b = b, leak = leak);
+    end
+
+    connections
+        connect(s, edges.s);
+        connect(P, pa.A);
+        connect(pa.B, A);
+        connect(P, pb.A);
+        connect(pb.B, B);
+        connect(A, ar.A);
+        connect(ar.B, RA);
+        connect(B, br.A);
+        connect(br.B, RB);
+        connect(edges.pa, pa.s);
+        connect(edges.pb, pb.s);
+        connect(edges.at, ar.s);
+        connect(edges.bt, br.s);
+    end
+end

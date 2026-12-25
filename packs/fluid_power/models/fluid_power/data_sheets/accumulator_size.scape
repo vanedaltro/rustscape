@@ -1,0 +1,15 @@
+function V_gas = accumulator_size(V_use, p_gas, p_low, p_high, exponent)
+    % Size of an accumulator from what it has to give
+    % Finds the volume of the gas for fluid_power.storage.accumulator that gives the volume V_use of liquid
+    % between the absolute pressures p_high and p_low, if it is charged to the absolute pressure p_gas without liquid.
+    % exponent is 1 if it is filled and emptied slowly, and 1.4 if both happen quickly.
+    % Equations: V_gas = V_use/((p_gas/p_low)^(1/exponent) - (p_gas/p_high)^(1/exponent)).
+    % The numbers contradict each other if p_gas is above p_low, because the accumulator is empty before then.
+    definitions
+        volume = checked(V_use, V_use > 0 * V_use && p_gas > 0 * p_gas, 'V_use and p_gas must be greater than 0');
+        low = checked(p_low, p_gas <= p_low, 'p_gas and p_low contradict each other: the accumulator is empty before the pressure falls to p_low');
+        high = checked(p_high, p_high > p_low, 'p_high must be greater than p_low');
+        n = checked(exponent, exponent >= 1 && exponent < 1.7, 'exponent must be at least 1 and below 1.7');
+        V_gas = volume / ((p_gas / low)^(1 / n) - (p_gas / high)^(1 / n));
+    end
+end

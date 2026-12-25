@@ -1,0 +1,53 @@
+component spool
+    % Spool that follows a command
+    % The position of the spool of a valve whose own control or pilot stage moves it, as in proportional and servo
+    % valves. It follows the command like a mass on a spring with a damper, and not faster than the
+    % stroke time allows.
+    %
+    % Assumptions: pressure and flow do not act back on the spool.
+    % Equations: dx/dt = v and dv/dt = 2 damping w_n (v_wanted - v), where v_wanted = w_n (command - x)/(2 damping) is
+    % held between -1/t_stroke and 1/t_stroke, and w_n = 2 pi f_n. Below this limit that is the
+    % transfer function w_n^2/(s^2 + 2 damping w_n s + w_n^2).
+    % fluid_power.data_sheets.spool_dynamics finds f_n and damping from a frequency response.
+    % Energy: none; it only passes on signals.
+    % Limits: with little damping the position swings beyond the command; valves hold it at the end of the stroke.
+    % The default values are typical of a proportional valve of size 6.
+
+    inputs
+        u = 0;  % Command, u:left
+    end
+
+    outputs
+        s = 0;  % Position of the spool relative to its stroke, s:right
+    end
+
+    parameters
+        f_n = {40, 'Hz'};       % Natural frequency
+        damping = 0.8;          % Damping ratio
+        t_stroke = {15, 'ms'};  % Shortest time for the way from 0 to 1
+        s_start = 0;            % Position at the start
+    end
+
+    variables
+        x = {value = s_start, priority = priority.high};                            % Position
+        v = {value = {0, '1/s'}, priority = priority.high, nominal = {10, '1/s'}};  % Speed
+    end
+
+    parameters(Access = private)
+        w_n = 2 * pi * f_n;
+    end
+
+    equations
+        assert(f_n > {0, 'Hz'}, 'f_n must be greater than 0 Hz');
+        assert(damping > 0, 'damping must be greater than 0');
+        assert(t_stroke > {0, 's'}, 't_stroke must be greater than 0 s');
+        let
+            wanted = w_n * (nozc(min(max(u, -1), 1)) - x) / (2 * damping);
+            held = nozc(min(max(wanted, -1 / t_stroke), 1 / t_stroke));
+        in
+            der(v) == 2 * damping * w_n * (held - v);
+        end
+        der(x) == v;
+        s == x;
+    end
+end

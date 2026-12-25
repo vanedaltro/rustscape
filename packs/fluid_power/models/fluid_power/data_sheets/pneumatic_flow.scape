@@ -1,0 +1,20 @@
+function [C, b] = pneumatic_flow(q_free, p_free, q, p_1, p_2)
+    % Sonic conductance and critical pressure ratio from two flows
+    % Finds the values for the pneumatic valves of this package from two points of a data sheet: q_free, the
+    % largest flow at the absolute pressure p_free if the air leaves freely, and q at the absolute pressures
+    % p_1 before and p_2 behind the valve, such as the nominal flow from 7 bar to 6 bar. Both flows are volumes of
+    % air at 1 bar and 20 degC, as data sheets give them, and the air is at 20 degC.
+    % Equations: C = q_free/p_free. With w = sqrt(1 - (q/(C p_1))^2) and r = p_2/p_1, b = (r - w)/(1 - w).
+    % The numbers contradict each other if q is more than C allows at p_1, or if b is not between 0 and 1.
+    definitions
+        positive = q_free > 0 * q_free && p_free > 0 * p_free && q > 0 * q && p_2 > 0 * p_2;
+        before = checked(p_1, positive && p_2 < p_1, 'the flows and pressures must be greater than 0, and p_2 less than p_1');
+        C = q_free / p_free;
+        used = q / (C * before);
+        share = checked(used, used < 1, 'q_free and q contradict each other: q is as large as the flow that leaves freely from the pressure p_1');
+        w = sqrt(1 - share^2);
+        ratio = (p_2 / before - w) / (1 - w);
+        b = checked(ratio, ratio >= 0 && ratio < 1, ...
+            'the two points contradict each other: no critical pressure ratio from 0 to 1 gives both flows');
+    end
+end

@@ -1,0 +1,7 @@
+function share = soft_step(x)
+    % A smooth step from 0 at x = 0 to 1 at x = 1
+    definitions
+        s = fluid_power.valves.ramp(x);
+        share = s^2 * (3 - 2 * s);
+    end
+end

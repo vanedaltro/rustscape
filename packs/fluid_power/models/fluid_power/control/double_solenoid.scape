@@ -1,0 +1,66 @@
+component double_solenoid
+    % Two solenoids that move a spool from its middle
+    % A voltage at pa and na moves the spool to s = 1, and one at pb and nb to s = -1. Springs bring it back to the
+    % middle. It switches valves with three positions.
+    %
+    % Assumptions: those of fluid_power.control.solenoid_coil. The forces of the flow are left out, and the friction
+    % of the spool is viscous. Both springs together act like one that is relaxed in the middle.
+    % Equations: mass d2x/dt2 = pull_a - pull_b - stiffness x - damping dx/dt, between stops at -stroke and stroke;
+    % s = x/stroke. At x = 0 both gaps are stroke wide.
+    % Energy: that of its parts: the coils make heat and store their fields, the spring and the spool store
+    % theirs, and damper and stops make heat.
+    % Limits: the stops give way by some micrometres.
+    % The default values are typical of a valve of size 6 for 24 V.
+
+    nodes
+        pa = foundation.electrical.electrical;  % a+:left
+        na = foundation.electrical.electrical;  % a-:left
+        pb = foundation.electrical.electrical;  % b+:left
+        nb = foundation.electrical.electrical;  % b-:left
+    end
+
+    outputs
+        s = 0;  % Position of the spool from -1 to 1, s:right
+    end
+
+    parameters
+        R_coil = {19.2, 'Ohm'};         % Resistance of each coil
+        L_closed = {0.4, 'H'};          % Inductance of each coil with a closed gap
+        g_rest = {3, 'mm'};             % Gap in the iron that stays when the plunger has arrived
+        stroke = {3, 'mm'};             % Way of the spool to each side
+        mass = {80, 'g'};               % Mass of spool and plungers
+        stiffness = {8, 'N/mm'};        % Stiffness of both springs together
+        damping = {20, 'N*s/m'};        % Damping of the spool
+        stop_stiffness = {1e7, 'N/m'};  % Stiffness of the stops
+        stop_damping = {500, 'N*s/m'};  % Damping of the stops
+    end
+
+    components(ExternalAccess = observe)
+        coil_a = fluid_power.control.solenoid_coil(R_coil = R_coil, L_closed = L_closed, g_rest = g_rest, gap_start = stroke);  % at(1, 1)
+        coil_b = fluid_power.control.solenoid_coil(R_coil = R_coil, L_closed = L_closed, g_rest = g_rest, gap_start = stroke);  % at(1, 3)
+        spool = foundation.mechanical.translational.mass(mass = mass);                                                          % at(2, 2)
+        spring = foundation.mechanical.translational.spring(spr_rate = stiffness, x.nominal = {1, 'mm'});                       % at(3, 1)
+        friction = foundation.mechanical.translational.damper(D = damping);                                                     % at(3, 2)
+        ends = foundation.mechanical.translational.hard_stop(lower_bnd = -stroke, upper_bnd = stroke, ...
+            stiff_up = stop_stiffness, stiff_low = stop_stiffness, D_up = stop_damping, D_low = stop_damping, ...
+            transition = {5, 'um'}, x.nominal = {1, 'mm'});                               % at(3, 3)
+        way = foundation.mechanical.sensors.translational_motion(x.nominal = {1, 'mm'});  % at(3, 4)
+        scale = foundation.signal.arithmetic.gain(K = 1 / stroke);                        % at(4, 4)
+    end
+
+    connections
+        connect(pa, coil_a.p);
+        connect(na, coil_a.n);
+        connect(pb, coil_b.p);
+        connect(nb, coil_b.n);
+        connect(coil_a.R, coil_b.C, spool.M, spring.R, friction.R, ends.R, way.R);
+        connect(coil_a.C, coil_b.R, spring.C, friction.C, ends.C, way.C, *);
+        connect(way.P, scale.u);
+        connect(scale.y, s);
+    end
+
+    equations
+        assert(stroke > {0, 'm'}, 'stroke must be greater than 0 m');
+        assert(stiffness > {0, 'N/m'}, 'stiffness must be greater than 0 N/m');
+    end
+end

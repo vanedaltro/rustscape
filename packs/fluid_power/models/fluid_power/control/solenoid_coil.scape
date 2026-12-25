@@ -1,0 +1,60 @@
+component solenoid_coil < foundation.electrical.branch
+    % Coil with a plunger
+    % A current pulls the plunger R forward against the housing C, whatever its direction. The force grows as the gap closes.
+    %
+    % Assumptions: the iron does not saturate and has no losses. The gap decides the inductance.
+    % Equations: with the gap g = gap_start - x, the inductance is L = L_closed g_rest/(g_rest + g). The force is
+    % i^2/2 L_closed g_rest/(g_rest + g)^2, and v = R_coil i + d(L i)/dt.
+    % fluid_power.data_sheets.solenoid_coil finds R_coil, L_closed and g_rest from the numbers of a data sheet.
+    % Energy: stores L i^2/2, turns R_coil i^2 into heat, and gives the rest to the plunger.
+    % Limits: real coils pull less than this near the closed gap, because their iron saturates.
+    % The default values are typical of a solenoid for 24 V and 30 W.
+
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:right
+        C = foundation.mechanical.translational.translational;  % C:right
+    end
+
+    parameters
+        R_coil = {19.2, 'Ohm'};  % Resistance
+        L_closed = {0.4, 'H'};   % Inductance with a closed gap
+        g_rest = {3, 'mm'};      % Gap in the iron that stays when the plunger has arrived
+        gap_start = {3, 'mm'};   % Gap at x = 0
+    end
+
+    variables
+        current = {value = {0, 'A'}, priority = priority.high};                 % Current
+        x = {value = {0, 'm'}, priority = priority.high, nominal = {1, 'mm'}};  % Position of R relative to C
+        speed = {0, 'm/s'};                                                     % Speed of R relative to C
+        f = {0, 'N'};                                                           % Force from R to C
+    end
+
+    branches
+        f : R.f -> C.f;
+    end
+
+    intermediates(Access = private)
+        reach = g_rest + gap_start - x;
+        L = L_closed * g_rest / reach;
+        slope = L_closed * g_rest / reach^2;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L * current^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_coil * current^2;
+    end
+
+    equations
+        assert(R_coil > {0, 'Ohm'} && L_closed > {0, 'H'}, 'R_coil and L_closed must be greater than 0');
+        assert(g_rest > {0, 'm'} && gap_start > {0, 'm'}, 'g_rest and gap_start must be greater than 0 m');
+        assert(reach > {0, 'm'}, 'the plunger went through the iron; a stop must hold it');
+        current == i;
+        speed == R.v - C.v;
+        der(x) == speed;
+        v == R_coil * i + L * der(current) + slope * speed * i;
+        f == -slope * i^2 / 2;
+    end
+end

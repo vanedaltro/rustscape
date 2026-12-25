@@ -1,0 +1,30 @@
+component valve_2_2 < fluid_power.valves.restriction( ...
+    share = leak + (1 - leak) * fluid_power.valves.ramp(((if normally_open, 1 - s else s end) - overlap) / (1 - overlap)))
+    % Directional valve with two ports and two positions
+    % Closes or opens the way between A and B. Liquid can pass in both directions.
+    %
+    % Assumptions: the way through the valve acts like a sharp opening, whose area grows in proportion to the
+    % way of the spool or poppet. The forces of the flow are left out. The valve holds no liquid.
+    % Equations: open share = (s - overlap)/(1 - overlap) between 0 and 1, with 1 - s instead of s for a valve that is normally
+    % open; mass flow = share times that of foundation.fluid.liquid_orifice. area comes from a
+    % point of a data sheet with fluid_power.data_sheets.area_from_flow.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: put a chamber or a pipe at each port that can be shut off, because liquid there has no
+    % pressure of its own.
+    % The default values are typical of a seat valve of size 6, which is tight.
+
+    inputs
+        s = 0;  % Position of the spool, s:top
+    end
+
+    parameters
+        normally_open = false;  % Is it open at rest?
+        overlap = 0.1;          % Share of the stroke before it opens
+        leak = 0;               % Share of the area that leaks when closed
+    end
+
+    equations
+        assert(overlap >= 0 && overlap < 1, 'overlap must be at least 0 and below 1');
+        assert(leak >= 0 && leak < 1, 'leak must be at least 0 and below 1');
+    end
+end

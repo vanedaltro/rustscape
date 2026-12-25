@@ -1,0 +1,21 @@
+component lifting
+    % Lift a load, hold it and lower it
+    % A proportional valve leads the oil of a pump to a cylinder with a load of 1 t. While the valve rests, a
+    % counterbalance valve holds the load.
+    %
+    % The weight of 9.81 kN rests on the piston of 19.6 cm^2, so the oil below it has 50 bar above the air.
+    %
+    % Run: 2 s
+    % Expect: circuit.cylinder.body.a.p = 51 bar
+
+    components
+        command = foundation.signal.sources.time_table( ...
+            t_table = {[0, 0.1, 0.15, 1.15, 1.2, 2.2, 2.25, 2.75, 2.8], 's'}, ...
+            y_table = [0, 0, 1, 1, 0, 0, -1, -1, 0]);   % at(1, 1)
+        circuit = fluid_power.systems.lifting_circuit;  % at(1, 2)
+    end
+
+    connections
+        connect(command.y, circuit.u);
+    end
+end

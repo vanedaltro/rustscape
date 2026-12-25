@@ -1,0 +1,51 @@
+component power_unit
+    % Hydraulic power unit that warms up
+    % A pump drives oil round through a throttle, which stands for the work and its losses, back to the tank. All power
+    % of the motor warms the oil, which becomes thinner, until the walls of the tank give off as much heat.
+    %
+    % Assumptions: the motor keeps its speed. Only the tank gives off heat.
+    % Equations: those of its parts. In the end the oil is warmer than the room by the power over the
+    % conductance of the tank.
+    % Energy: the motor gives work_in, all of which becomes heat.
+    % Limits: the inertia of the oil and the heat stored in metal are left out.
+    % The default values are typical of a unit with 1 kW and 40 l.
+
+    outputs
+        T = {293.15, 'K'};   % Temperature of the oil in the tank, T:right
+        work_in = {0, 'W'};  % Power of the motor, in:right
+    end
+
+    parameters
+        speed = {1500, 'rpm'};           % Speed of the motor
+        displacement = {8, 'cm^3/rev'};  % Displacement of the pump
+        area = {3.2, 'mm^2'};            % Area of the throttle
+        p_relief = {120, 'bar'};         % Pressure at which the relief valve begins to open
+        K = {20, 'W/K'};                 % Conductance of the walls of the tank
+        T_room = {293.15, 'K'};          % Temperature of the room and of the oil at the start
+    end
+
+    components(ExternalAccess = observe)
+        oil = fluid_power.thermal.oil;                                                                                 % at(1, 3)
+        motor = foundation.mechanical.sources.constant_angular_velocity(w0 = speed);                                   % at(1, 1)
+        pump = fluid_power.thermal.variable_pump(displacement = displacement);                                         % at(2, 1)
+        line = foundation.thermal_liquid.elements.constant_volume_chamber(volume = {0.3, 'l'}, T.value = T_room);      % at(3, 1)
+        relief = foundation.thermal_liquid.elements.pressure_relief_valve(dp_set = p_relief, dp_range = {10, 'bar'});  % at(4, 3)
+        throttle = fluid_power.thermal.throttle(area = area);                                                          % at(4, 2)
+        tank = fluid_power.thermal.tank(K = K, T.value = T_room);                                                      % at(2, 3)
+        room = foundation.thermal.sources.constant_temperature(T0 = T_room);                                           % at(3, 4)
+    end
+
+    connections
+        connect(motor.R, pump.R);
+        connect(motor.C, pump.C, *);
+        connect(oil.A, tank.A, pump.A, throttle.B, relief.B);
+        connect(pump.B, line.A, throttle.A, relief.A);
+        connect(tank.H, room.B);
+        connect(room.A, *);
+    end
+
+    equations
+        T == tank.T;
+        work_in == pump.t * pump.w;
+    end
+end

@@ -1,0 +1,45 @@
+component (Hidden = true) machine < foundation.thermal_liquid.branch(power = t * w)
+    % Machine with a variable displacement
+    % Base of pumps and motors for thermal liquids. A part built on it sets the intermediate `share`, which
+    % says how much of the displacement is used, with a sign.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:top
+        C = foundation.mechanical.rotational.rotational;  % C:bottom
+    end
+
+    parameters
+        displacement = {45, 'cm^3/rev'};  % Largest volume moved by each turn
+        leakage = 1.6e-8;                 % Coefficient of the leak
+        drag = 8e4;                       % Coefficient of the viscous friction
+        friction = 0.06;                  % Coefficient of the friction in proportion to the pressure
+        no_load_torque = {0, 'N*m'};      % Friction that depends on nothing
+        w_transition = {5, 'rpm'};        % Speed over which the friction changes its sign
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed of R relative to C
+        t = {0, 'N*m'};    % Torque from R to C
+    end
+
+    branches
+        t : R.t -> C.t;
+    end
+
+    intermediates
+        share = 1;
+        mu = rho * nu;
+        [leak, rub] = fluid_power.machines.losses(dp, w, mu, displacement, leakage, drag, friction, no_load_torque, ...
+            {1, 'bar'}, w_transition);
+    end
+
+    equations
+        assert(displacement > {0, 'm^3/rad'}, 'displacement must be greater than 0 m^3/rad');
+        assert(leakage >= 0 && drag >= 0 && friction >= 0, 'leakage, drag and friction must be 0 or more');
+        assert(no_load_torque >= {0, 'N*m'}, 'no_load_torque must be 0 N*m or more');
+        assert(w_transition > {0, 'rad/s'}, 'w_transition must be greater than 0 rad/s');
+        w == R.w - C.w;
+        mdot == rho * (share * displacement * w + leak);
+        t == rub - share * displacement * dp;
+    end
+end

@@ -1,0 +1,10 @@
+function share = cushion(distance, length, share_closed, dp, dp_open)
+    % Open share of the way out of a chamber whose piston comes near its end
+    % At a distance of `length` a plunger begins to close the way, until only share_closed of it is
+    % left at the end. A check valve opens the way for a flow into the chamber, from the pressure
+    % difference 0 on until dp_open.
+    definitions
+        left = share_closed + (1 - share_closed) * fluid_power.valves.soft_step(distance / length);
+        share = left + (1 - left) * fluid_power.valves.soft_step(dp / dp_open);
+    end
+end

@@ -1,0 +1,37 @@
+component speed_controller
+    % Pneumatic throttle with a check valve
+    % Throttles the gas from A to B, and lets it pass freely from B to A. With A at a cylinder, it holds back
+    % the exhaust, which makes the piston run evenly.
+    %
+    % Assumptions: those of fluid_power.pneumatics.throttle and fluid_power.pneumatics.check_valve, which lie side by side.
+    % Equations: those of the two parts; the flows add up.
+    % Energy: passes on the enthalpy of the gas unchanged.
+    % The default values are typical of a fitting for a cylinder with a bore of 40 mm.
+
+    nodes
+        A = foundation.gas.gas;  % A:left
+        B = foundation.gas.gas;  % B:right
+    end
+
+    inputs
+        s = 1;  % Share of the throttle that is open, s:top
+    end
+
+    parameters
+        C = {0.4, 'l/(s*bar)'};        % Sonic conductance of the throttle when fully open
+        b = 0.3;                       % Critical pressure ratio of the throttle
+        C_check = {1.2, 'l/(s*bar)'};  % Sonic conductance of the check valve
+        b_check = 0.3;                 % Critical pressure ratio of the check valve
+    end
+
+    components(ExternalAccess = observe)
+        throttle = fluid_power.pneumatics.throttle(C = C, b = b);
+        check = fluid_power.pneumatics.check_valve(C = C_check, b = b_check);
+    end
+
+    connections
+        connect(A, throttle.A, check.B);
+        connect(B, throttle.B, check.A);
+        connect(s, throttle.s);
+    end
+end

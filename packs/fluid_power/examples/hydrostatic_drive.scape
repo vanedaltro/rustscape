@@ -1,0 +1,37 @@
+component hydrostatic_drive
+    % Pump and motor as a gear
+    % A pump whose displacement a signal sets drives a motor, first forward and then backward.
+    %
+    % With 80 % of the displacement, an ideal pair would turn the motor at 0.8 * 1500 rpm = 126 rad/s, and backward with
+    % the opposite signal. The leaks of both take some of it away.
+    %
+    % Run: 4 s
+    % Expect: rotor.w = -1.2e2 rad/s
+
+    components
+        shaft = foundation.mechanical.sources.constant_angular_velocity(w0 = {1500, 'rpm'});                                % at(1, 2)
+        command = foundation.signal.sources.time_table(t_table = {[0, 0.5, 2, 3], 's'}, y_table = [0, 0.8, 0.8, -0.8]);     % at(1, 1)
+        full = foundation.signal.sources.constant;                                                                          % at(1, 5)
+        oil = fluid_power.liquids.oil;                                                                                      % at(3, 1)
+        pump = fluid_power.machines.variable_pump;                                                                          % at(2, 2)
+        motor = fluid_power.machines.variable_motor;                                                                        % at(2, 5)
+        upper = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {0.5, 'l'}, p.value = {30, 'bar'});  % at(2, 3)
+        lower = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {0.5, 'l'}, p.value = {30, 'bar'});  % at(3, 3)
+        boost = foundation.isothermal_liquid.elements.reservoir(p0 = {30, 'bar'});                                          % at(4, 2)
+        feed_upper = fluid_power.valves.check_valve;                                                                        % at(2, 4)
+        feed_lower = fluid_power.valves.check_valve;                                                                        % at(3, 4)
+        rotor = foundation.mechanical.rotational.inertia(inertia = {0.1, 'kg*m^2'});                                        % at(2, 6)
+        load = foundation.mechanical.rotational.damper(D = {0.2, 'N*m*s/rad'});                                             % at(3, 6)
+    end
+
+    connections
+        connect(shaft.R, pump.R);
+        connect(command.y, pump.u);
+        connect(full.y, motor.u);
+        connect(oil.A, boost.A, feed_upper.A, feed_lower.A);
+        connect(pump.B, upper.A, motor.A, feed_upper.B);
+        connect(motor.B, lower.A, pump.A, feed_lower.B);
+        connect(motor.R, rotor.I, load.R);
+        connect(shaft.C, pump.C, motor.C, load.C, *);
+    end
+end

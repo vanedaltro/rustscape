@@ -1,0 +1,16 @@
+component throttle < fluid_power.pneumatics.restriction(share = fluid_power.valves.ramp(s))
+    % Pneumatic throttle
+    % An opening with a sonic conductance and a critical pressure ratio, as data sheets describe
+    % valves, silencers and fittings. A signal sets it from closed to fully open.
+    %
+    % Assumptions: no exchange of heat, and no gas inside. The critical pressure ratio does not depend on the
+    % opening.
+    % Equations: the law of ISO 6358, see fluid_power.pneumatics.sonic_flow, times s.
+    % fluid_power.data_sheets.pneumatic_flow finds C and b from two flows.
+    % Energy: passes on the enthalpy of the gas unchanged.
+    % Limits: C holds for the gas for which it was measured, usually air.
+
+    inputs
+        s = 1;  % Share that is open, s:top
+    end
+end

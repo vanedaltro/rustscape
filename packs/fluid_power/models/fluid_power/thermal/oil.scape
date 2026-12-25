@@ -1,0 +1,43 @@
+component oil < foundation.thermal_liquid.utilities.properties( ...
+    T_TLU = temperatures, p_TLU = pressures, rho_TLU = densities, u_TLU = energies, ...
+    nu_TLU = fluid_power.data_sheets.oil_viscosity(nu_40, nu_100, temperatures) * ones(1, 5), ...
+    cp_TLU = cp * ones(13, 5), k_TLU = k * ones(13, 5), p_vapor_TLU = {1, 'Pa'} * ones(13, 1), ...
+    T_min = {263.15, 'K'}, T_max = {383.15, 'K'})
+    % Hydraulic oil that becomes thin as it warms up
+    % Makes the liquid of the network that it is connected to a mineral oil. Its viscosity follows from
+    % those at 40 degC and 100 degC. Without it, a network contains water.
+    %
+    % Assumptions: specific heat and conductivity are constant, the density changes in proportion to pressure and
+    % temperature, and the pressure does not change the viscosity. The oil hardly evaporates.
+    % Equations: density = rho_40 (1 + (p - p_ref)/beta - alpha (T - T_ref)) and enthalpy = cp (T - T_ref) +
+    % (1 - alpha T_ref) (p - p_ref)/rho_40, with T_ref = 40 degC and p_ref = 1 atm; the viscosity is that of
+    % fluid_power.data_sheets.oil_viscosity.
+    % Energy: none passes through it.
+    % Limits: from -10 degC to 110 degC and up to 500 bar.
+    % The default values are typical of an oil of the class ISO VG 46.
+
+    parameters
+        nu_40 = {46, 'mm^2/s'};    % Kinematic viscosity at 40 degC
+        nu_100 = {6.8, 'mm^2/s'};  % Kinematic viscosity at 100 degC
+        rho_40 = {860, 'kg/m^3'};  % Density at 40 degC
+        beta = {1.5e9, 'Pa'};      % Bulk modulus
+        alpha = {7e-4, '1/K'};     % Thermal expansion
+        cp = {1950, 'J/(kg*K)'};   % Specific heat
+        k = {0.13, 'W/(m*K)'};     % Thermal conductivity
+    end
+
+    parameters(Access = protected)
+        T_ref = {313.15, 'K'};
+        p_ref = {101325, 'Pa'};
+        temperatures = {263.15, 'K'} + {10, 'K'} * transpose(0:12);
+        pressures = {[0.1, 125, 250, 375, 500], 'bar'};
+        densities = rho_40 * (1 + ones(13, 1) * (pressures - p_ref) / beta - alpha * (temperatures - T_ref) * ones(1, 5));
+        energies = cp * (temperatures - T_ref) * ones(1, 5) + (1 - alpha * T_ref) * ones(13, 1) * (pressures - p_ref) / rho_40 ...
+            - ones(13, 1) * pressures ./ densities;
+    end
+
+    equations
+        assert(rho_40 > {0, 'kg/m^3'} && beta > {0, 'Pa'}, 'rho_40 and beta must be greater than 0');
+        assert(cp > {0, 'J/(kg*K)'} && k > {0, 'W/(m*K)'}, 'cp and k must be greater than 0');
+    end
+end

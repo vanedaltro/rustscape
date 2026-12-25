@@ -1,0 +1,7 @@
+function gone = rest(volume, soft)
+    % How far a volume is below zero, blended in over `soft`
+    definitions
+        x = nozc(max(-volume / soft, 0));
+        gone = soft * (if nozc(x < 1), x^2 / 2 else x - 0.5 end);
+    end
+end

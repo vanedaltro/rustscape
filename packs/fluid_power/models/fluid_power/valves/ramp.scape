@@ -1,0 +1,7 @@
+function share = ramp(x)
+    % x held between 0 and 1
+    % It makes no event, because a signal that rests at a limit would cause many.
+    definitions
+        share = nozc(min(max(x, 0), 1));
+    end
+end

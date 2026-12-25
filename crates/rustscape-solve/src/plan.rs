@@ -153,12 +153,17 @@ pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
     found
 }
 
-/// Whatever jumps within quiet parts of the equations.
+/// Whatever may jump unseen: what lies within quiet parts of the equations, and all
+/// other conditions if there are such parts, because an unknown that jumps can be
+/// needed only there.
 pub(crate) fn quiet_conditions(model: &CompiledModel) -> Option<Tape> {
     let graph = model.graph();
     let all = graph.reachable(&model.residuals());
     let quiet: Vec<ExprId> = all.iter().copied().filter(|id| is_quiet(graph, *id)).collect();
-    let mut found: BTreeSet<ExprId> = BTreeSet::new();
+    if quiet.is_empty() {
+        return None;
+    }
+    let mut found: BTreeSet<ExprId> = conditions(graph, &model.residuals()).into_iter().collect();
     for id in all {
         if let Op::Select(condition, ..) = graph.op(id)
             && is_quiet(graph, *condition)

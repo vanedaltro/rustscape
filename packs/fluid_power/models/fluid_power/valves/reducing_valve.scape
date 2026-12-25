@@ -1,0 +1,57 @@
+component reducing_valve
+    % Pressure reducing valve
+    % Feeds A from the higher pressure at P, and closes as the pressure at A comes near the limit. If something
+    % pushes the pressure at A above it, the valve lets liquid out to the tank at T.
+    %
+    % Assumptions: a spring holds the spool, which needs some time but has no mass that swings. It has no
+    % hysteresis. The spring chamber is joined with T. The valve holds no liquid.
+    % Equations: with the pressure p of A above T, the way from P closes in proportion between
+    % p_set - p_range and p_set, and that to T opens between p_set + p_gap and p_set + p_gap + p_range.
+    % Each follows with the time constant tau. The flow is the open share times that of
+    % foundation.fluid.liquid_orifice.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: the liquid at A needs a chamber, because both ways can be closed.
+    % The default values are typical of a cartridge for 40 l/min.
+
+    nodes
+        P = foundation.isothermal_liquid.isothermal_liquid;  % P:left
+        A = foundation.isothermal_liquid.isothermal_liquid;  % A:right
+        T = foundation.isothermal_liquid.isothermal_liquid;  % T:bottom
+    end
+
+    outputs
+        heat = {0, 'W'};  % Power that the liquid loses, heat:bottom
+    end
+
+    parameters
+        p_set = {60, 'bar'};        % Pressure of A above T at which the way from P is closed
+        p_range = {5, 'bar'};       % Range of pressure for the whole way of the spool
+        p_gap = {3, 'bar'};         % Pressure above p_set from which A is relieved
+        area = {30, 'mm^2'};        % Area of each way when fully open
+        tau = {2, 'ms'};            % Time constant of the spool
+        port_area = {1e-3, 'm^2'};  % Area of the flow at the ports
+        Cd = 0.64;                  % Discharge coefficient
+        Re_critical = 150;          % Reynolds number at which the flow turns laminar
+    end
+
+    components(ExternalAccess = observe)
+        supply = fluid_power.valves.path(area = area, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+        relief = fluid_power.valves.path(area = area, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+        closer = fluid_power.valves.pilot(p_set = p_set - p_range, p_range = p_range, tau = tau, closing = true);
+        opener = fluid_power.valves.pilot(p_set = p_set + p_gap, p_range = p_range, tau = tau);
+    end
+
+    connections
+        connect(P, supply.A);
+        connect(supply.B, A, relief.A, closer.X, opener.X);
+        connect(relief.B, T, closer.Y, closer.Z, opener.Y, opener.Z);
+        connect(closer.s, supply.s);
+        connect(opener.s, relief.s);
+    end
+
+    equations
+        assert(p_set > p_range, 'p_set must be greater than p_range');
+        assert(p_gap >= {0, 'Pa'}, 'p_gap must be 0 Pa or more');
+        heat == supply.heat + relief.heat;
+    end
+end

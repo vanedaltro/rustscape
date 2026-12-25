@@ -1,0 +1,14 @@
+function area = area_from_flow(q, dp, rho, Cd, port_area)
+    % Area of an opening from one point of its curve
+    % Finds the area for the valves of this package from a volume flow q at the pressure difference dp and
+    % the density rho. If the curve of a directional valve holds for the way there and back, dp is half of it.
+    % Equations: with K = q/sqrt(2 dp/rho), area = K/sqrt(Cd^2 + (K/port_area)^2), which turns the
+    % equation of foundation.fluid.liquid_orifice round, for a flow that is not laminar.
+    definitions
+        positive = q > 0 * q && dp > 0 * dp && rho > 0 * rho && port_area > 0 * port_area;
+        pressure = checked(dp, positive, 'q, dp, rho and port_area must be greater than 0');
+        coefficient = checked(Cd, Cd > 0 && Cd <= 1, 'Cd must be above 0 and at most 1');
+        K = q / sqrt(2 * pressure / rho);
+        area = K / sqrt(coefficient^2 + (K / port_area)^2);
+    end
+end

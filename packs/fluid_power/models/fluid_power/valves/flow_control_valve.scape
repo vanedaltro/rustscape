@@ -1,0 +1,63 @@
+component flow_control_valve
+    % Flow control valve with pressure compensation
+    % Keeps the flow from A to B the same while the pressures change. A compensator behind the metering
+    % edge closes just so far that the edge always has the same small pressure difference.
+    %
+    % Assumptions: a spring holds the compensator, which needs some time but has no mass that swings.
+    % Friction and forces of the flow are left out. The valve holds no liquid.
+    % Equations: two openings in a row, each with the flow of foundation.fluid.liquid_orifice: the
+    % metering edge with the share s of area, and the compensator with area_compensator. The latter
+    % closes in proportion while the pressure difference of the edge rises from dp_set to dp_set + p_range,
+    % and follows with the time constant tau. So the flow stays between those that belong to these two
+    % differences. If the pressures differ by less than that, the valve is a plain throttle.
+    % fluid_power.data_sheets.area_from_flow finds area from the wanted flow at dp_set.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: at the first moment the compensator is open, so the flow jumps before it is held, as in real
+    % valves. From B to A the valve is a plain throttle.
+    % The default values are typical of a valve for 25 l/min.
+
+    nodes
+        A = foundation.isothermal_liquid.isothermal_liquid;  % A:left
+        B = foundation.isothermal_liquid.isothermal_liquid;  % B:right
+    end
+
+    inputs
+        s = 1;  % Share of the metering edge that is open, s:top
+    end
+
+    outputs
+        heat = {0, 'W'};  % Power that the liquid loses, heat:bottom
+    end
+
+    parameters
+        dp_set = {8, 'bar'};              % Pressure difference that the compensator holds
+        p_range = {1, 'bar'};             % Further difference until it is closed
+        area = {15, 'mm^2'};              % Area of the metering edge when fully open
+        area_compensator = {40, 'mm^2'};  % Area of the compensator when fully open
+        tau = {3, 'ms'};                  % Time constant of the compensator
+        port_area = {1e-3, 'm^2'};        % Area of the flow at the ports
+        Cd = 0.64;                        % Discharge coefficient
+        Re_critical = 150;                % Reynolds number at which the flow turns laminar
+    end
+
+    components(ExternalAccess = observe)
+        edge = fluid_power.valves.throttle(area = area, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+        % It never closes completely, so that the liquid between both has a pressure.
+        compensator = fluid_power.valves.path(area = area_compensator, leak = 1e-4, port_area = port_area, Cd = Cd, ...
+            Re_critical = Re_critical);
+        closer = fluid_power.valves.pilot(p_set = dp_set, p_range = p_range, tau = tau, closing = true);
+    end
+
+    connections
+        connect(A, edge.A, closer.X);
+        connect(edge.B, compensator.A, closer.Y, closer.Z);
+        connect(compensator.B, B);
+        connect(s, edge.s);
+        connect(closer.s, compensator.s);
+    end
+
+    equations
+        assert(dp_set > {0, 'Pa'}, 'dp_set must be greater than 0 Pa');
+        heat == edge.heat + compensator.heat;
+    end
+end

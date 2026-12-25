@@ -1,0 +1,49 @@
+component compensated_pump < fluid_power.machines.machine(leakage = k_leak, drag = k_drag, friction = k_friction, ...
+    share = y)
+    % Pump with a pressure compensator
+    % Moves liquid from A to B, as much as is needed to hold a pressure. It works with its full
+    % displacement until the pressure difference comes near p_set, and then reduces it, down to what its leak takes.
+    %
+    % Assumptions: the leak goes from one port to the other, not to a separate drain. The machine holds no liquid
+    % and has no inertia. The flow does not pulse. The density is that at the mean pressure.
+    % Equations: mass flow = density (y D w + leakage D dp/mu) and torque from R to C = friction - y D dp, where D is the
+    % displacement, dp the pressure of A above B, w the speed of R relative to C and mu the dynamic viscosity.
+    % The friction is drag D mu w + friction D |dp|, against the motion. This is the model of W. E. Wilson.
+    % fluid_power.data_sheets.pump_losses finds the coefficients from the efficiencies.
+    % The share y of the displacement follows (p_set + dp)/p_range, held between 0 and 1, with the time constant tau.
+    % Energy: turns the power of the shaft into that of the liquid; heat is the difference, which leaves the network.
+    % Limits: without a flow, the pressure stays a little below p_set, where the pump covers its leak. If the flow
+    % stops suddenly, the pressure rises above p_set until the pump has turned back, so a relief valve is needed.
+    % The default values are typical of an axial piston machine of 45 cm^3.
+
+    parameters
+        dp_nominal = {200, 'bar'};      % Pressure difference at which the efficiencies hold
+        w_nominal = {1500, 'rpm'};      % Speed at which they hold
+        nu_nominal = {46, 'mm^2/s'};    % Kinematic viscosity at which they hold
+        rho_nominal = {870, 'kg/m^3'};  % Density at which they hold
+        efficiency_volumetric = 0.95;   % Volumetric efficiency there, with full displacement
+        efficiency_total = 0.88;        % Total efficiency there, with full displacement
+        viscous_share = 0.3;            % Part of the friction there that comes from the viscosity
+        p_set = {200, 'bar'};           % Pressure difference at which nothing is moved any more
+        p_range = {10, 'bar'};          % Range below it over which the displacement falls
+        tau = {30, 'ms'};               % Time constant of the displacement
+        y_start = 1;                    % Share of the displacement at the start
+    end
+
+    parameters(ExternalAccess = observe)
+        % Coefficients of leak, viscous friction and friction in proportion to the pressure
+        [k_leak, k_drag, k_friction] = fluid_power.data_sheets.pump_losses(displacement, dp_nominal, w_nominal, ...
+            nu_nominal, rho_nominal, efficiency_volumetric, efficiency_total, viscous_share);
+    end
+
+    variables
+        y = {value = y_start, priority = priority.high};  % Share of the displacement
+    end
+
+    equations
+        assert(p_range > {0, 'Pa'} && p_range < p_set, 'p_range must be above 0 Pa and below p_set');
+        assert(tau > {0, 's'}, 'tau must be greater than 0 s');
+        assert(y_start >= 0 && y_start <= 1, 'y_start must be between 0 and 1');
+        tau * der(y) == fluid_power.valves.ramp((p_set + dp) / p_range) - y;
+    end
+end

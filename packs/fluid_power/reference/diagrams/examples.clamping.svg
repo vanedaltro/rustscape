@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 541 306" width="541" height="306" role="img">
+<title>clamping</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="541" height="306" fill="#fff"/>
+<g class="net" data-carrier="signal"><title>command.y - clamp.u</title><path class="wire" stroke="#444444" d="M334 104H517M42 210H68M42 138H517M42 138V210M517 104V138"/></g>
+<g class="part" data-name="command"><title>foundation.signal.sources.pulse_train</title><rect class="block" x="237" y="56" width="97" height="60" rx="4"/><text class="name" x="285" y="74">command</text><text class="kind" x="285" y="88">pulse_train</text><circle cx="334" cy="104" r="3" fill="#444444"/><text class="label end" x="328" y="107">y</text></g>
+<g class="part" data-name="clamp"><title>fluid_power.systems.clamping_cycle</title><rect class="block" x="68" y="162" width="435" height="80" rx="4"/><rect fill="none" stroke="#999" x="71" y="165" width="429" height="74" rx="2"/><text class="name" x="285" y="180">clamp</text><text class="kind" x="285" y="194">clamping_cycle</text><circle cx="68" cy="210" r="3" fill="#444444"/><text class="label" x="74" y="213">Command, 0 open and 1 clamped, u</text><circle cx="503" cy="210" r="3" fill="#444444"/><text class="label end" x="497" y="213">Position of the rod, x</text><circle cx="503" cy="230" r="3" fill="#444444"/><text class="label end" x="497" y="233">Force on the workpiece, F</text></g>
+<path class="wire" stroke="#444444" d="M14 288H34"/><text class="label" x="40" y="292">signal</text>
+</svg>

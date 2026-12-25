@@ -1,0 +1,8 @@
+enumeration centre
+    % What a valve with three positions joins in its middle position
+    closed = 0        % Nothing
+    open = 1          % P, A, B and T
+    tandem = 2        % P with T; A and B are blocked
+    float = 3         % A and B with T; P is blocked
+    regenerative = 4  % P with A and B; T is blocked
+end

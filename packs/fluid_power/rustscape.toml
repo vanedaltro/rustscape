@@ -1,0 +1,5 @@
+[package]
+name = "fluid_power"
+version = "0.1.0"
+description = "Valves, pumps, motors, cylinders and storage for hydraulics and pneumatics"
+license = "MIT"

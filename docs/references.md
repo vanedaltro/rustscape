@@ -156,3 +156,19 @@ Used by the package `packs/electronics`. All of it is general knowledge of textb
 - Fuses: a wire that warms up with one time constant, so that the melting integral and the smallest melting current fix the whole curve. This is a simplification of our own, and real fuses deviate from it.
 
 The default values are round numbers of our own, typical of such parts, and belong to no product.
+
+## Hydraulics and pneumatics
+
+Used by the package `packs/fluid_power`. All of it is general knowledge of textbooks in our own words and code. These works describe the methods and were not read for this:
+
+- Orifices, spools with overlap, valves and cylinders: H. E. Merritt, *Hydraulic Control Systems*, Wiley (1967).
+- Losses of pumps and motors, with a laminar leak and a friction from viscosity and pressure: W. E. Wilson, *Positive-Displacement Pumps and Fluid Motors*, Pitman (1950).
+- Gas in an accumulator that exchanges heat with one time constant: A. Pourmovahed and D. R. Otis, *An experimental thermal time-constant correlation for hydraulic accumulators*, Journal of Dynamic Systems, Measurement, and Control 112, 116 (1990).
+- Flow through pneumatic valves, with sonic conductance and critical pressure ratio: ISO 6358-1:2013, and P. Beater, *Pneumatic Drives*, Springer (2007).
+- Viscosity of oils over the temperature: the formula of C. Walther as in ASTM D341.
+- Flow coefficients Kv and Cv: IEC 60534-2-1. The factor 1.156 between them follows from the definitions of the units.
+- Force of a plunger as the change of its inductance: H. H. Woodson and J. R. Melcher, *Electromechanical Dynamics*, Wiley (1968).
+- Friction with a maximum at low speed: R. Stribeck, Zeitschrift des Vereines deutscher Ingenieure 46 (1902).
+- Vacuum ejectors as a straight line between the largest flow and the deepest vacuum, and cushions as an opening that a polynomial closes, are simplifications of our own.
+
+The default values are round numbers of our own, typical of such parts, and belong to no product.

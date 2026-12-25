@@ -1,0 +1,33 @@
+component held_load
+    % A pilot opens a check valve
+    % A pilot-operated check valve keeps a load of 500 kg in its place. After one second, pressure at the pilot port opens
+    % it, and the load sinks as fast as a throttle allows.
+    %
+    % Before that, the load rests where it was put, on 4905 N/19.6 cm^2 = 25 bar.
+    %
+    % Run: 0.9 s
+    % Expect: load.x = 0.200 m
+    % Expect: cylinder.body.a.p = 26 bar
+
+    components
+        oil = fluid_power.liquids.oil;                                                                       % at(1, 1)
+        tank = foundation.isothermal_liquid.elements.reservoir;                                              % at(3, 1)
+        push = foundation.signal.sources.step(after = {80, 'bar'});                                          % at(1, 2)
+        pilot = foundation.isothermal_liquid.sources.pressure;                                               % at(2, 2)
+        holder = fluid_power.valves.pilot_check_valve;                                                       % at(2, 3)
+        brake = fluid_power.valves.throttle(area = {3, 'mm^2'});                                             % at(3, 3)
+        cylinder = fluid_power.cylinders.cylinder(x_start = {0.2, 'm'}, p_A_start = {26, 'bar'});            % at(2, 4)
+        load = foundation.mechanical.translational.weighted_mass(mass = {500, 'kg'}, x.value = {0.2, 'm'});  % at(2, 5)
+        frame = foundation.mechanical.translational.reference;                                               % at(3, 5)
+    end
+
+    connections
+        connect(push.y, pilot.S);
+        connect(oil.A, tank.A, pilot.A, brake.B, cylinder.B);
+        connect(pilot.B, holder.X);
+        connect(cylinder.A, holder.B);
+        connect(holder.A, brake.A);
+        connect(cylinder.R, load.M);
+        connect(cylinder.C, frame.V);
+    end
+end

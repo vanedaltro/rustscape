@@ -1,0 +1,22 @@
+component check_valve < fluid_power.valves.restriction( ...
+    share = fluid_power.valves.soft_step((dp - dp_crack) / (dp_open - dp_crack)))
+    % Tight check valve
+    % Lets liquid pass from A to B and holds back all that would return. Unlike the check valve of the
+    % library, it has no leak.
+    %
+    % Assumptions: the poppet has no mass and follows the pressure at once. The valve holds no liquid.
+    % Equations: the open share rises from 0 at dp_crack to 1 at dp_open by the polynomial 3 x^2 - 2 x^3;
+    % mass flow = share times that of foundation.fluid.liquid_orifice.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % Limits: liquid between two closed valves needs a chamber.
+    % The default values are typical of a valve in a pipe of 10 mm.
+
+    parameters
+        dp_crack = {0.5, 'bar'};  % Pressure of A above B at which it begins to open
+        dp_open = {2, 'bar'};     % Pressure of A above B at which it is fully open
+    end
+
+    equations
+        assert(dp_crack >= {0, 'Pa'} && dp_crack < dp_open, 'dp_crack must be 0 Pa or more and below dp_open');
+    end
+end

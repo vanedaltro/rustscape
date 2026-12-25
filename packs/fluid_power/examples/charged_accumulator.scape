@@ -1,0 +1,24 @@
+component charged_accumulator
+    % Charge an accumulator quickly
+    % A pump presses 1 l of oil into an accumulator within half a second. The gas has no time to give off its heat, and does so later.
+    %
+    % With 4 l of gas at 90 bar, quick charging gives 90 bar * (4/3)^1.4 = 135 bar. Cooled down, it would be 120 bar.
+    %
+    % Run: 0.5 s
+    % Expect: storage.p = 1.3e7 Pa
+    % Expect: storage.T = 3.3e2 K
+
+    components
+        oil = fluid_power.liquids.oil;                                                                                  % at(1, 1)
+        tank = foundation.isothermal_liquid.elements.reservoir;                                                         % at(2, 1)
+        flow = foundation.signal.sources.pulse_train(high = {2, 'l/s'}, t_width = {0.5, 's'}, t_period = {1000, 's'});  % at(1, 2)
+        pump = foundation.isothermal_liquid.sources.volume_flow;                                                        % at(2, 2)
+        storage = fluid_power.storage.accumulator;                                                                      % at(2, 3)
+    end
+
+    connections
+        connect(flow.y, pump.S);
+        connect(oil.A, tank.A, pump.A);
+        connect(pump.B, storage.A);
+    end
+end

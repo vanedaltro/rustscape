@@ -1,0 +1,24 @@
+component (Hidden = true) path < foundation.thermal_liquid.branch
+    % One way through a valve, for thermal liquids
+    % The signal s says which share of the area is open.
+
+    inputs
+        s = 1;  % s:top
+    end
+
+    parameters
+        area = {30, 'mm^2'};  % Area when fully open
+        leak = 0;             % Share that stays open when the valve is closed
+        Cd = 0.64;            % Discharge coefficient
+        Re_critical = 150;    % Reynolds number at which the flow turns laminar
+    end
+
+    equations
+        assert(area > {0, 'm^2'} && area < port_area, 'area must be above 0 m^2 and below port_area');
+        assert(leak >= 0 && leak < 1, 'leak must be at least 0 and below 1');
+        assert(Cd > 0, 'Cd must be greater than 0');
+        assert(Re_critical > 0, 'Re_critical must be greater than 0');
+        mdot == (leak + (1 - leak) * fluid_power.valves.ramp(s)) ...
+            * foundation.fluid.liquid_orifice(dp, rho, nu, area, port_area, Cd, Re_critical);
+    end
+end

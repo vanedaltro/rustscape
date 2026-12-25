@@ -1,0 +1,11 @@
+component throttle < fluid_power.thermal.path
+    % Adjustable throttle, for thermal liquids
+    % An opening that a signal sets from closed to fully open. The liquid becomes warmer as it loses pressure.
+    %
+    % Assumptions: sharp edges, so that the viscosity matters only for tiny flows. The throttle holds no
+    % liquid and exchanges no heat with its surroundings.
+    % Equations: mass flow = share times that of foundation.fluid.liquid_orifice, where the share is s, but at
+    % least leak. The enthalpy of the liquid stays the same.
+    % Energy: passes on all of it.
+    % Limits: it is tight if s and leak are 0; then liquid behind it needs a chamber.
+end

@@ -1,0 +1,48 @@
+component throttle_check_valve
+    % Throttle with a check valve
+    % Throttles the flow from A to B, and lets liquid pass freely from B to A.
+    %
+    % Assumptions: those of fluid_power.valves.throttle and fluid_power.valves.check_valve, which lie side by side.
+    % Equations: those of the two parts; the flows add up.
+    % Energy: all pressure that is lost becomes heat, which leaves the network.
+    % The default values are typical of a valve of size 6.
+
+    nodes
+        A = foundation.isothermal_liquid.isothermal_liquid;  % A:left
+        B = foundation.isothermal_liquid.isothermal_liquid;  % B:right
+    end
+
+    inputs
+        s = 1;  % Share of the throttle that is open, s:top
+    end
+
+    outputs
+        heat = {0, 'W'};  % Power that the liquid loses, heat:bottom
+    end
+
+    parameters
+        area = {5, 'mm^2'};         % Area of the throttle when fully open
+        area_check = {30, 'mm^2'};  % Area of the check valve when open
+        dp_crack = {0.5, 'bar'};    % Pressure of B above A at which the check valve begins to open
+        dp_open = {2, 'bar'};       % Pressure of B above A at which it is fully open
+        port_area = {1e-3, 'm^2'};  % Area of the flow at the ports
+        Cd = 0.64;                  % Discharge coefficient
+        Re_critical = 150;          % Reynolds number at which the flow turns laminar
+    end
+
+    components(ExternalAccess = observe)
+        throttle = fluid_power.valves.throttle(area = area, port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+        check = fluid_power.valves.check_valve(area = area_check, dp_crack = dp_crack, dp_open = dp_open, ...
+            port_area = port_area, Cd = Cd, Re_critical = Re_critical);
+    end
+
+    connections
+        connect(A, throttle.A, check.B);
+        connect(B, throttle.B, check.A);
+        connect(s, throttle.s);
+    end
+
+    equations
+        heat == throttle.heat + check.heat;
+    end
+end

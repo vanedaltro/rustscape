@@ -1,0 +1,10 @@
+function area = area_from_cv(Cv, Cd, port_area)
+    % Area of an opening from its flow coefficient Cv
+    % Cv is the flow of water in US gallons for each minute at a pressure difference of 1 psi, a number
+    % without a unit in data sheets. It is 1.156 times Kv.
+    % Equations: those of fluid_power.data_sheets.area_from_flow, with water of 1000 kg/m^3.
+    definitions
+        flow = checked(Cv, Cv > 0, 'Cv must be greater than 0') * {1, 'gpm'};
+        area = fluid_power.data_sheets.area_from_flow(flow, {1, 'psi'}, {1000, 'kg/m^3'}, Cd, port_area);
+    end
+end

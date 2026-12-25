@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 351 144" width="351" height="144" role="img">
+<title>warming_oil</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="351" height="144" fill="#fff"/>
+<g class="part" data-name="unit"><title>fluid_power.systems.power_unit</title><rect class="block" x="28" y="28" width="295" height="80" rx="4"/><rect fill="none" stroke="#999" x="31" y="31" width="289" height="74" rx="2"/><text class="name" x="175" y="46">unit</text><text class="kind" x="175" y="60">power_unit</text><circle cx="323" cy="76" r="3" fill="#444444"/><text class="label end" x="317" y="79">Temperature of the oil in the tank, T</text><circle cx="323" cy="96" r="3" fill="#444444"/><text class="label end" x="317" y="99">Power of the motor, in</text></g>
+</svg>

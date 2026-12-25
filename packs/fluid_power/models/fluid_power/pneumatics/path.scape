@@ -1,0 +1,16 @@
+component (Hidden = true) path < fluid_power.pneumatics.restriction(share = leak + (1 - leak) * fluid_power.valves.ramp(s))
+    % One way through a pneumatic valve
+    % The signal s says which share is open.
+
+    inputs
+        s = 0;  % s:top
+    end
+
+    parameters
+        leak = 0;  % Share that stays open when the valve is closed
+    end
+
+    equations
+        assert(leak >= 0 && leak < 1, 'leak must be at least 0 and below 1');
+    end
+end

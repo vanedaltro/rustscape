@@ -1,0 +1,34 @@
+component (Hidden = true) restriction < foundation.isothermal_liquid.branch
+    % Opening for a liquid
+    % Base for everything that throttles a liquid. A part built on it sets the intermediate
+    % `share`, how much of the area is open. With a share of 0 it is tight.
+
+    parameters
+        area = {30, 'mm^2'};        % Area when fully open
+        port_area = {1e-3, 'm^2'};  % Area of the flow at the ports
+        Cd = 0.64;                  % Discharge coefficient
+        Re_critical = 150;          % Reynolds number at which the flow turns laminar
+    end
+
+    outputs
+        heat = {0, 'W'};  % Power that the liquid loses, heat:bottom
+    end
+
+    intermediates
+        share = 1;
+        [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+            A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+        work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+            A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+        work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+            A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+    end
+
+    equations
+        assert(area > {0, 'm^2'} && area < port_area, 'area must be above 0 m^2 and below port_area');
+        assert(Cd > 0, 'Cd must be greater than 0');
+        assert(Re_critical > 0, 'Re_critical must be greater than 0');
+        mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
+        heat == mdot * (work_A - work_B);
+    end
+end

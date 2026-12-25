@@ -1,0 +1,40 @@
+component switched_cylinder
+    % Two solenoids move a cylinder
+    % 24 V at one solenoid move the spool of a valve, which lets a cylinder with 50 kg run out into its cushion.
+    %
+    % The rated current is 24 V/19.2 Ohm = 1.25 A. In the end the rod is at its stop at 0.3 m.
+    %
+    % Run: 2.5 s
+    % Expect: magnet.coil_a.current = 1.25 A
+    % Expect: load.v = 0.000 m/s
+    % Expect: cylinder.way.x = 0.300 m
+
+    components
+        battery = foundation.electrical.sources.dc_voltage(v0 = {24, 'V'});          % at(1, 1)
+        ground = foundation.electrical.elements.reference;                           % at(2, 1)
+        magnet = fluid_power.control.double_solenoid;                                % at(1, 2)
+        valve = fluid_power.valves.valve_4_3(area = {5, 'mm^2'});                    % at(2, 3)
+        oil = fluid_power.liquids.oil;                                               % at(3, 2)
+        supply = foundation.isothermal_liquid.elements.reservoir(p0 = {51, 'bar'});  % at(1, 3)
+        tank = foundation.isothermal_liquid.elements.reservoir;                      % at(3, 3)
+        return_line = fluid_power.storage.filter;                                    % at(3, 4)
+        clean = foundation.signal.sources.constant(c = 0);                           % at(4, 4)
+        cylinder = fluid_power.cylinders.cylinder;                                   % at(2, 5)
+        load = foundation.mechanical.translational.mass(mass = {50, 'kg'});          % at(2, 6)
+        frame = foundation.mechanical.translational.reference;                       % at(3, 6)
+    end
+
+    connections
+        connect(battery.p, magnet.pa);
+        connect(battery.n, ground.V, magnet.na, magnet.pb, magnet.nb);
+        connect(magnet.s, valve.s);
+        connect(oil.A, tank.A, return_line.B);
+        connect(supply.A, valve.P);
+        connect(valve.T, return_line.A);
+        connect(clean.y, return_line.clogging);
+        connect(valve.A, cylinder.A);
+        connect(valve.B, cylinder.B);
+        connect(cylinder.R, load.M);
+        connect(cylinder.C, frame.V);
+    end
+end

@@ -1,0 +1,74 @@
+component accumulator
+    % Accumulator charged with gas
+    % A vessel with a bladder. Liquid that enters at A presses the gas behind it together, which gives it back
+    % later. Slow changes leave the gas at the temperature of its surroundings, and in quick ones it keeps its heat.
+    %
+    % Assumptions: the gas is perfect, and the bladder has neither mass nor strength. Heat passes with one time
+    % constant. The neck does not throttle; put a fluid_power.valves.throttle in front of the port for that.
+    % Equations: with the mass m of the gas, p V = m R T and m c_v dT/dt = -p dV/dt + m c_v (T_environment - T)/tau.
+    % So p V^kappa stays the same for changes much faster than tau, and p V for much slower ones. The liquid fills
+    % V_gas - V besides dead_volume. When all liquid is out, the bladder rests on the valve of the port, a stop with
+    % the stiffness 1/softness.
+    % Energy: stores that of the gas, m c_v T; heat is what the gas gives to its surroundings.
+    % Limits: nitrogen above 200 bar is stiffer than a perfect gas. tau is typically 10 s to 100 s and grows
+    % with the size.
+    % The default values are typical of a bladder accumulator of 4 l.
+
+    nodes
+        A = foundation.isothermal_liquid.isothermal_liquid;  % A:bottom
+    end
+
+    outputs
+        heat = {0, 'W'};  % Heat from the gas to its surroundings, heat:right
+    end
+
+    parameters
+        V_gas = {4, 'l'};               % Volume of the gas without liquid
+        p_gas = {90, 'bar'};            % Absolute pressure of the gas then, at T_environment
+        kappa = 1.4;                    % Isentropic exponent of the gas
+        tau = {30, 's'};                % Time constant of the exchange of heat
+        T_environment = {293.15, 'K'};  % Temperature of the surroundings
+        V_start = {0, 'l'};             % Volume of liquid at the start, with the gas at T_environment
+        dead_volume = {50, 'ml'};       % Volume of liquid that stays when it is empty
+        softness = {0.05, 'ml/bar'};    % Volume by which the resting bladder gives way for each pressure
+    end
+
+    variables
+        V_liquid = {value = V_start, priority = priority.high, nominal = {1, 'l'}};   % Volume of liquid that entered
+        T = {value = T_environment, priority = priority.high, nominal = {300, 'K'}};  % Temperature of the gas
+        p = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};                          % Pressure of the liquid
+        p_inside = {value = p_gas, nominal = {1e5, 'Pa'}};                            % Pressure of the gas
+        mdot = {value = {0, 'kg/s'}, nominal = {10, 'kg/s'}};                         % Mass flow into the accumulator
+        mass = {1, 'kg'};                                                             % Mass of the liquid
+    end
+
+    branches
+        mdot : A.mdot -> *;
+    end
+
+    intermediates(Access = private)
+        [rho, density_slope] = foundation.isothermal_liquid.density(p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
+            A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+        % m c_v of the gas
+        capacity = p_gas * V_gas / (T_environment * (kappa - 1));
+        missing = fluid_power.storage.rest(V_liquid, {1, 'ml'});
+    end
+
+    equations
+        assert(V_gas > {0, 'm^3'}, 'V_gas must be greater than 0 m^3');
+        assert(p_gas > {0, 'Pa'}, 'p_gas must be greater than 0 Pa');
+        assert(kappa > 1, 'kappa must be greater than 1');
+        assert(tau > {0, 's'}, 'tau must be greater than 0 s');
+        assert(T_environment > {0, 'K'}, 'T_environment must be greater than 0 K');
+        assert(V_start >= {0, 'm^3'} && V_start < V_gas, 'V_start must be at least 0 m^3 and below V_gas');
+        assert(dead_volume > {0, 'm^3'} && softness > {0, 'm^3/Pa'}, 'dead_volume and softness must be greater than 0');
+        assert(V_liquid < 0.98 * V_gas, 'the accumulator is full');
+        p == A.p;
+        p_inside * (V_gas - V_liquid) == p_gas * V_gas * T / T_environment;
+        p == p_inside - missing / softness;
+        mass == rho * (dead_volume + V_liquid);
+        mdot == (dead_volume + V_liquid) * density_slope * der(p) + rho * der(V_liquid);
+        capacity * der(T) == p_inside * der(V_liquid) - heat;
+        heat == capacity * (T - T_environment) / tau;
+    end
+end
