@@ -409,6 +409,18 @@ def feeder(record: Record, directory: Path) -> None:
     record.value("frequency", results.phasor_frequency or 0)
 
 
+def reach(record: Record, directory: Path) -> None:
+    model = Project(directory / "reach").model("reach")
+    run = model.compile().simulate(stop=1, record=["arm.**"])
+    run.run()
+    results = run.results
+    record.section("mechanism")
+    record.column("time", results.times)
+    for name in ["arm.shoulder.q", "arm.elbow.effort", "arm.bearing.fz"]:
+        record.column(name, results[name])
+    record.value("arm.tip.x", run.value("arm.tip.x", "mm"))
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -429,6 +441,7 @@ def compute(directory: Path) -> str:
     circuit(record, directory)
     parts(record, directory)
     feeder(record, directory)
+    reach(record, directory)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 

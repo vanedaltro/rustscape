@@ -1,0 +1,37 @@
+mechanism lift
+    % A lead screw lifts a load
+    % A constant torque turns the screw. `work` is what it has done, and `raised`
+    % what the load has received.
+    parameters
+        torque = {0.5, 'N*m'};  % Torque at the screw
+        lead = {10, 'mm'};      % Way of the load for each turn
+        m = {20, 'kg'};         % Mass of the load
+    end
+    outputs
+        work = {0, 'J'};
+        raised = {0, 'J'};
+    end
+    nodes
+        shaft = foundation.mechanical.rotational.rotational;
+    end
+    branches
+        torque_in : * -> shaft.t;
+    end
+    variables
+        torque_in = {0, 'N*m'};
+    end
+    equations
+        torque_in == torque;
+        der(work) == torque * thread.w2;
+        der(raised) == thread_thread.load * thread.v1;
+    end
+    bodies
+        load = general(m, {[0.02 0.02 0.03], 'kg*m^2'});
+    end
+    joints
+        thread = screw(ground, load, [0 0 1], lead);
+    end
+    ports
+        shaft = joint(thread, motion = 2);
+    end
+end

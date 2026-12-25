@@ -984,6 +984,35 @@ static void feeder(const char *directory) {
   must(rustscape_project_release(project));
 }
 
+/* Section `mechanism`. */
+static void reach(const char *directory) {
+  static const char *const names[] = {"arm.shoulder.q", "arm.elbow.effort", "arm.bearing.fz"};
+  static const char *const wanted[] = {"arm.**"};
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_options options;
+  double value = 0.0;
+  must(rustscape_project_open(in(directory, "reach"), &project));
+  must(rustscape_project_model(project, "reach", NULL, NULL, 0, &model));
+  must(rustscape_model_compile(model, NULL, &compiled));
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 1.0;
+  options.record = wanted;
+  options.record_count = 1;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_simulation_run(run, NULL));
+  fprintf(record, "section mechanism\n");
+  write_results(run, names, 3);
+  must(rustscape_simulation_value(run, "arm.tip.x", "mm", &value));
+  write_value("arm.tip.x", value);
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+}
+
 static rustscape_compiled *load(const char *file) {
   const char *changed = "C", *value = "8 kJ/K", *adjustable = "G";
   rustscape_project *project = NULL;
@@ -1045,6 +1074,7 @@ int main(int count, char **arguments) {
   filter(arguments[1]);
   parts(arguments[1]);
   feeder(arguments[1]);
+  reach(arguments[1]);
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;
 }

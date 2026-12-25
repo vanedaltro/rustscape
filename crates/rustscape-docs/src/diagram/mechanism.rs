@@ -99,16 +99,12 @@ pub fn draw(
     for item in listed {
         known.insert(&item.name, add(blocks, &item.name, &item.kind));
     }
-    // One port at each side is enough for all wires that end there.
-    let port = |blocks: &mut Vec<Block>, block: usize, side: Side| {
-        let ports: &mut Vec<BlockPort> = &mut blocks[block].ports;
-        let position = ports.iter().position(|port| port.side == side).unwrap_or_else(|| {
-            let name = if side == Side::Left { "in" } else { "out" };
-            let (name, label) = (name.to_owned(), String::new());
-            ports.push(BlockPort { name, label, side, carrier: frame() });
-            ports.len() - 1
-        });
-        End { block, port: position }
+    // Every wire has ports of its own, so that none can be read as two.
+    let port = |blocks: &mut Vec<Block>, block: usize, side: Side, other: &str, carrier| {
+        let (name, label) = (other.to_owned(), String::new());
+        let ports = &mut blocks[block].ports;
+        ports.push(BlockPort { name, label, side, carrier });
+        End { block, port: ports.len() - 1 }
     };
     for item in items.iter().filter(|item| item.class != PartClass::Sensors) {
         let mut needs: Vec<usize> =
@@ -117,8 +113,8 @@ pub fn draw(
         if item.class == PartClass::Ports {
             let Some(end) = node(blocks, &item.name) else { continue };
             for block in needs {
-                let other = port(blocks, block, Side::Left);
                 let carrier = blocks[end.block].ports[end.port].carrier.clone();
+                let other = port(blocks, block, Side::Left, &item.name, carrier.clone());
                 wires.push(Wire { carrier, ends: vec![end, other] });
             }
             continue;
@@ -127,7 +123,11 @@ pub fn draw(
         // A joint is between its parent at the left and its child at the right.
         for (position, block) in needs.into_iter().enumerate() {
             let (from, to) = if position == 0 { (block, own) } else { (own, block) };
-            let ends = vec![port(blocks, from, Side::Right), port(blocks, to, Side::Left)];
+            let (left, right) = (blocks[from].name.clone(), blocks[to].name.clone());
+            let ends = vec![
+                port(blocks, from, Side::Right, &right, frame()),
+                port(blocks, to, Side::Left, &left, frame()),
+            ];
             wires.push(Wire { carrier: frame(), ends });
         }
     }

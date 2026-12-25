@@ -465,6 +465,20 @@ do
     value("frequency", results:phasor_frequency())
 end
 
+-- Section `mechanism`.
+do
+    local model = rustscape.open(directory .. "reach"):model("reach")
+    local run = model:compile():simulate { stop = 1, record = { "arm.**" } }
+    run:run()
+    local results = run:results()
+    section("mechanism")
+    column("time", results:times())
+    for _, name in ipairs { "arm.shoulder.q", "arm.elbow.effort", "arm.bearing.fz" } do
+        column(name, results:column(name))
+    end
+    value("arm.tip.x", run:value("arm.tip.x", "mm"))
+end
+
 line("end")
 local name = assert(arg[1], "name the file to write")
 local file = assert(io.open(name, "wb"))

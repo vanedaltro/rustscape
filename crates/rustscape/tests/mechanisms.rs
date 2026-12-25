@@ -1,5 +1,7 @@
 //! Mechanisms that are written in files.
 
+use std::f64::consts::TAU;
+
 use rustscape::Diagnostic;
 use rustscape::multibody::{BodyId, Frame, Joint, MassProperties, Mechanism};
 use rustscape::session::{CompileOptions, Error, Options, Project, Simulation};
@@ -108,8 +110,17 @@ fn an_arm_in_text_moves_like_the_one_in_rust() {
 
 /// The efforts of inverse dynamics, for the arm above with angles from the
 /// horizontal.
-fn efforts([a, b]: [f64; 2], [va, vb]: [f64; 2], [xa, xb]: [f64; 2]) -> [f64; 2] {
-    let ([m1, m2], [i1, i2], [l1, c1, c2]) = ([3.0, 2.0], [0.07, 0.03], [0.5, 0.25, 0.2]);
+fn efforts(q: [f64; 2], v: [f64; 2], x: [f64; 2]) -> [f64; 2] {
+    efforts_with([0.07, 0.03], q, v, x)
+}
+
+fn efforts_with(
+    [i1, i2]: [f64; 2],
+    [a, b]: [f64; 2],
+    [va, vb]: [f64; 2],
+    [xa, xb]: [f64; 2],
+) -> [f64; 2] {
+    let ([m1, m2], [l1, c1, c2]) = ([3.0, 2.0], [0.5, 0.25, 0.2]);
     let own = i2 + m2 * c2 * c2;
     let first = i1 + m1 * c1 * c1 + m2 * l1 * l1;
     let mixed = m2 * l1 * c2;
@@ -214,7 +225,7 @@ fn machines_in_text_follow_their_formulas() {
         "lift",
         1.0,
     );
-    let k = 0.01 / std::f64::consts::TAU;
+    let k = 0.01 / TAU;
     let rate = (0.25 - 3.0 * G * k) / (0.02 + 3.0 * k * k);
     let value = |name: &str| run.value(name, None).unwrap();
     near(value("screw.q2"), 0.5 * rate, 1e-6 * rate);
@@ -445,4 +456,72 @@ fn mistakes_name_their_place_and_what_is_known() {
     let found = project.check();
     let found = found.iter().map(ToString::to_string).collect::<String>();
     check(&found, &["`mechanism` is not part of the Simscape language"]);
+}
+
+/// The files that the guide names.
+#[test]
+fn examples_follow_their_formulas() {
+    let project =
+        Project::open(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/examples/mechanisms"))
+            .unwrap();
+    assert!(project.check().is_empty(), "{:?}", project.check());
+    let run = |name: &str, changes: &[(&str, &str)], time: f64| {
+        let model = project.model(Some(name), changes).unwrap();
+        let model = model.compile(&CompileOptions::default()).unwrap();
+        let options = Options { rtol: 1e-9, atol: 1e-11, ..Options::until(time) };
+        let mut run = model.simulate(&options).unwrap();
+        run.run().unwrap();
+        run
+    };
+    let get = |run: &Simulation, name: &str| run.value(name, None).unwrap();
+
+    // Frictionless: the work at the screw is that at the nut and in its turning.
+    for (lead, k) in [("10 mm", 0.01 / TAU), ("-4 mm", -0.004 / TAU)] {
+        let run = run("lift", &[("lead", lead)], 1.0);
+        let rate = (0.5 - 20.0 * G * k) / (0.03 + 20.0 * k * k);
+        near(get(&run, "thread.w2"), rate, 1e-7);
+        let (height, speed) = (0.5 * k * rate, k * rate);
+        let raised = 20.0 * (G * height + 0.5 * speed * speed);
+        near(get(&run, "raised"), raised, 1e-7);
+        near(get(&run, "work"), raised + 0.5 * 0.03 * rate * rate, 1e-7);
+        near(get(&run, "work"), 0.5 * 0.5 * rate, 1e-7);
+    }
+
+    let hoist = run("hoist", &[], 1.0);
+    near(get(&hoist, "left.v"), -G / 5.0, 1e-7);
+    near(get(&hoist, "rope.tension"), 2.4 * G, 1e-6);
+    near(get(&hoist, "stretch"), 0.0, 1e-9);
+
+    let energy = |run: &Simulation| {
+        let speed = ["place.vx", "place.vy", "place.vz"].map(|name| get(run, name).powi(2));
+        0.5 * speed.iter().sum::<f64>() + G * get(run, "place.z")
+    };
+    let (rest, track) = (run("track", &[], 0.0), run("track", &[], 1.0));
+    near(get(&rest, "place.z"), 2.0, 1e-12);
+    near(energy(&track), energy(&rest), 1e-6);
+    assert!(get(&track, "place.z") < 1.0);
+    // What holds the cart does no work: its pull is across the way.
+    let power: f64 = ["x", "y", "z"]
+        .map(|k| get(&track, &format!("held.f{k}")) * get(&track, &format!("place.v{k}")))
+        .iter()
+        .sum();
+    near(power, 0.0, 1e-5);
+
+    let moved = run("moved_arm", &[], 0.7);
+    let (a, b, r, t) = (40.0_f64.to_radians(), 70.0_f64.to_radians(), 3.0_f64, 0.7);
+    let (sin, cos) = (r * t).sin_cos();
+    let inertia = [3.0 / 12.0 * (0.25 + 0.0016), 2.0 / 12.0 * (0.16 + 0.0009)];
+    let wanted = efforts_with(
+        inertia,
+        [a * sin, b * (1.0 - cos) / 2.0],
+        [a * r * cos, b * r * sin / 2.0],
+        [-a * r * r * sin, b * r * r * cos / 2.0],
+    );
+    near(get(&moved, "shoulder.effort"), wanted[0], 1e-6);
+    near(get(&moved, "elbow.effort"), wanted[1], 1e-6);
+    // The ground holds the torque of the motion about y.
+    near(get(&moved, "bearing.ty"), -wanted[0], 1e-6);
+
+    let driven = run("driven_arm", &[], 0.5);
+    assert!(get(&driven, "robot.shoulder.q") > 0.0);
 }

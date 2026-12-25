@@ -1,0 +1,25 @@
+mechanism moved_arm
+    % An arm that follows a given motion
+    % The results `shoulder.effort` and `elbow.effort` are the torques that the
+    % motion takes, and `bearing` is the load of the shoulder.
+    parameters
+        l1 = {0.5, 'm'};      % Length of the upper link
+        l2 = {0.4, 'm'};      % Length of the lower link
+        swing = {40, 'deg'};  % Size of the motion of the shoulder
+        bend = {70, 'deg'};   % Size of the motion of the elbow
+        rate = {3, 'rad/s'};  % How fast both are
+    end
+    bodies
+        upper = block({3, 'kg'}, [l1, {[0.04 0.04], 'm'}], at = l1 / 2 * [1 0 0]);
+        lower = block({2, 'kg'}, [l2, {[0.03 0.03], 'm'}], at = l2 / 2 * [1 0 0]);
+    end
+    joints
+        shoulder = revolute(ground, upper, [0 -1 0], follow = swing * sin(rate * time));
+        elbow = revolute(upper, lower, [0 -1 0], on_parent = l1 * [1 0 0], ...
+            follow = bend * (1 - cos(rate * time)) / 2);
+    end
+    sensors
+        tip = point(lower, l2 * [1 0 0], acceleration = true);
+        bearing = force(shoulder);
+    end
+end

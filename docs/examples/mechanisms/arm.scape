@@ -1,0 +1,28 @@
+mechanism arm
+    % An arm with two links
+    % Its shoulder has a port for a motor. Gravity points against z, and about
+    % `[0 -1 0]` angles grow from x to z.
+    parameters
+        l1 = {0.5, 'm'};           % Length of the upper link
+        l2 = {0.4, 'm'};           % Length of the lower link
+        rub = {0.1, 'N*m*s/rad'};  % Damping of the elbow
+        first = {-60, 'deg'};      % Angle of the shoulder at the start
+    end
+    nodes
+        motor = foundation.mechanical.rotational.rotational;  % motor
+    end
+    bodies
+        upper = block({3, 'kg'}, [l1, {[0.04 0.04], 'm'}], at = l1 / 2 * [1 0 0]);
+        lower = block({2, 'kg'}, [l2, {[0.03 0.03], 'm'}], at = l2 / 2 * [1 0 0]);
+    end
+    joints
+        shoulder = revolute(ground, upper, [0 -1 0], start = first);
+        elbow = revolute(upper, lower, [0 -1 0], on_parent = l1 * [1 0 0], damping = rub);
+    end
+    ports
+        motor = joint(shoulder);
+    end
+    sensors
+        tip = point(lower, l2 * [1 0 0]);
+    end
+end

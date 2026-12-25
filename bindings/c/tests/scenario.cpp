@@ -535,6 +535,22 @@ void feeder(Record &record, const std::string &directory) {
   record.value("frequency", results.phasor_frequency().value_or(0.0));
 }
 
+void reach(Record &record, const std::string &directory) {
+  Options options;
+  options.stop = 1.0;
+  options.record = {"arm.**"};
+  const Project project = Project::open(directory + "/reach");
+  Simulation run = project.model("reach").compile().simulate(options);
+  run.run();
+  const Results results = run.results();
+  record.section("mechanism");
+  record.column("time", results.times());
+  for (const char *name : {"arm.shoulder.q", "arm.elbow.effort", "arm.bearing.fz"}) {
+    record.column(name, results.column(name));
+  }
+  record.value("arm.tip.x", run.value("arm.tip.x", "mm"));
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -557,6 +573,7 @@ std::string compute(const std::string &directory) {
   filter(record, directory);
   parts(record, directory);
   feeder(record, directory);
+  reach(record, directory);
   return record.finish();
 }
 
