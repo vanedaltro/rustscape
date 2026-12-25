@@ -93,18 +93,19 @@ fn motion() -> [f64; 3] {
         let v = y[0];
         [(30.0 - 20.0 * slope(t) - 0.5 * v) / 2.0, v * slope(t), 0.5 * v * v]
     };
-    let (count, mut y) = (3000, [0.0; 3]);
-    let h = 3.0 / f64::from(count);
+    let (count, mut now) = (3000, [0.0; 3]);
+    let step = 3.0 / f64::from(count);
     for k in 0..count {
-        let t = h * f64::from(k);
-        let ahead = |s: f64, r: [f64; 3]| std::array::from_fn(|n| y[n] + s * r[n]);
-        let a = rate(t, y);
-        let b = rate(t + h / 2.0, ahead(h / 2.0, a));
-        let c = rate(t + h / 2.0, ahead(h / 2.0, b));
-        let d = rate(t + h, ahead(h, c));
-        y = std::array::from_fn(|n| y[n] + h / 6.0 * (a[n] + 2.0 * b[n] + 2.0 * c[n] + d[n]));
+        let time = step * f64::from(k);
+        let ahead = |by: f64, rate: [f64; 3]| std::array::from_fn(|n| now[n] + by * rate[n]);
+        let a = rate(time, now);
+        let b = rate(time + step / 2.0, ahead(step / 2.0, a));
+        let c = rate(time + step / 2.0, ahead(step / 2.0, b));
+        let d = rate(time + step, ahead(step, c));
+        now =
+            std::array::from_fn(|n| now[n] + step / 6.0 * (a[n] + 2.0 * b[n] + 2.0 * c[n] + d[n]));
     }
-    y
+    now
 }
 
 #[test]

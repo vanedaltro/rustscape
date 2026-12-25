@@ -468,7 +468,7 @@ fn a_component_can_say_what_it_stores() {
         let mut run = kit.simulator(circuit, 1e-9);
         let meter = EnergyMeter::new(run.model());
         // Nothing is known about a run that it does not measure.
-        assert!(meter.doubts(&run).is_empty());
+        assert_eq!(text(&meter.doubts(&run)), "");
         meter.attach(&mut run).unwrap();
         run.advance(0.05).unwrap();
         let doubts = text(&meter.doubts(&run));

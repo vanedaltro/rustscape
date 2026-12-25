@@ -436,12 +436,10 @@ impl Simulator {
                 before.copy_from_slice(&self.state.values[..count]);
                 continue;
             }
-            match passage.filter(|passage| self.explains(&before, passage)) {
-                Some(passage) => self.tally_jump(&before, passage),
-                None => {
-                    let (Some(system), _, values, ..) = &old else { return Ok(changed) };
-                    self.warn_guessed(&before, &states, (system, values));
-                }
+            if let Some(passage) = passage.filter(|passage| self.explains(&before, passage)) {
+                self.tally_jump(&before, passage);
+            } else if let (Some(system), _, values, ..) = &old {
+                self.warn_guessed(&before, &states, (system, values));
             }
             return Ok(changed);
         }
