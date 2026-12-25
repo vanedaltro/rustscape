@@ -25,9 +25,15 @@ const DIGITS: f64 = 4.0;
 /// A run that needs more steps than this does not end while somebody waits.
 const PATIENCE: f64 = 1e11;
 
-/// How many groups of steps in a row must be too short for that. Something quick
-/// may well happen once in a long run.
+/// How many groups of steps in a row must be too short. Something quick may well
+/// happen once in a long run.
 const REPEATS: u32 = 10;
+
+/// A run is given up if the product of the short steps in a row and of those
+/// still needed is above this. Many steps for a tiny part of the run can be a
+/// quick beginning of something slow, such as a converter that runs for a second
+/// before days of rest. The more of them follow each other, the less likely.
+const HOPELESS: f64 = 1e19;
 
 /// Where the last steps began.
 #[derive(Debug, Default)]
@@ -39,8 +45,10 @@ pub(super) struct Crawl {
     /// Whether the run is meant to reach the time that steps are asked for, and
     /// nothing in the model can end it earlier.
     pub aims: bool,
-    /// How many groups of steps in a row were too short.
+    /// How many groups of steps in a row were too short for this.
     short: u32,
+    /// How many were at the limit of what changes the time.
+    lost: u32,
 }
 
 impl Simulator {
@@ -63,6 +71,7 @@ impl Simulator {
         if self.counts.steps < self.crawl.steps || now < self.crawl.time {
             // The run began again or went back.
             self.mark_progress();
+            (self.crawl.short, self.crawl.lost) = (0, 0);
         }
         if self.counts.steps - self.crawl.steps < u64::from(WINDOW)
             || self.settings.fixed_step.is_some()
@@ -71,10 +80,16 @@ impl Simulator {
         }
         let mean = (now - self.crawl.time) / f64::from(WINDOW);
         let needed = (limit - now) / mean;
-        let lost = mean < DIGITS * self.smallest_step(limit) && needed > f64::from(WINDOW);
-        let short = self.crawl.aims && needed > PATIENCE;
-        self.crawl.short = if short { self.crawl.short + 1 } else { 0 };
-        if !lost && self.crawl.short < REPEATS {
+        let count = |yes: bool, before: u32| if yes { before.saturating_add(1) } else { 0 };
+        let smallest = self.smallest_step(limit);
+        let lost = mean < DIGITS * smallest && needed > f64::from(WINDOW);
+        self.crawl.lost = count(lost, self.crawl.lost);
+        self.crawl.short = count(self.crawl.aims && needed > PATIENCE, self.crawl.short);
+        // Nothing gets better while the model asks for no progress at all.
+        let refused = lost && self.least_bound().is_some_and(|(bound, _)| bound <= smallest);
+        let made = f64::from(self.crawl.short) * f64::from(WINDOW);
+        let short = self.crawl.short >= REPEATS && made * needed > HOPELESS;
+        if !refused && self.crawl.lost < REPEATS && !short {
             self.mark_progress();
             return Ok(());
         }
@@ -82,7 +97,11 @@ impl Simulator {
             "the simulation cannot reach {limit:?} s; at {now:e} s its steps are only {mean:.1e} s \
              long, and about {needed:.0e} more would be needed"
         );
-        Err(vec![self.blame_crawl(Diagnostic::error("too-many-steps", text), mean)])
+        let message = self.blame_crawl(Diagnostic::error("too-many-steps", text), mean);
+        // Whoever removes the cause can go on.
+        self.mark_progress();
+        (self.crawl.short, self.crawl.lost) = (0, 0);
+        Err(vec![message])
     }
 
     /// Names what keeps the steps so short.

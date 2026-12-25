@@ -363,6 +363,14 @@ impl<'a> Maker<'a> {
         repeat: Option<f64>,
         delay: f64,
     ) -> Built<Expr> {
+        // Whole repetitions can have passed before the start.
+        let delay = match (repeat, times.last()) {
+            (Some(from), Some(end)) if -delay > *end => {
+                let period = end - from;
+                delay + period * ((-delay - from) / period).floor()
+            }
+            _ => delay,
+        };
         let curve = self.table((times, "s"), (values, unit))?;
         let index: Vec<f64> = (0..times.len()).map(as_number).collect();
         let corners = self.table((&index, "1"), (times, "s"))?;

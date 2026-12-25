@@ -69,6 +69,6 @@ fn a_source_far_too_quick_for_the_run_is_named() {
     assert!(named && !found.contains("steps became too small"), "{found}");
     let found = failure("t\nv1 a 0 pwl(0 0 1e-30 1 2e-30 0) r=0\nr1 a 0 1\n.tran 1u 1m");
     assert!(found.contains("repeat too quickly") && found.contains("`v1`"), "{found}");
-    let found = failure("t\nv1 a 0 sin(0 1 1e28)\nr1 a b 1k\nc1 b 0 1n\n.tran 1u 1m");
+    let found = failure("t\nv1 a 0 sin(0 1 1e28)\nr1 a b 1k\nc1 b 0 1n\n.tran 1m 1");
     assert!(found.contains("too-many-steps") && found.contains("`c1.v`"), "{found}");
 }

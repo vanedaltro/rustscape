@@ -29,12 +29,12 @@ fn follows(c: &mut ComponentBuilder, f: impl Into<Expr>) -> Result<Expr, Diagnos
     Ok(x)
 }
 
-/// A bound of `during` up to 0.1 s and of 1 s later.
+/// A bound of `during` up to 0.1 s, and none later.
 fn bounded(during: f64) -> Model {
     single(|c| {
         follows(c, 1.0)?;
         let early = Expr::time().combine(BinaryOp::Less, seconds(0.1));
-        c.bound_step(early.select(seconds(during), seconds(1.0)))
+        c.bound_step(early.select(seconds(during), seconds(f64::INFINITY)))
     })
 }
 
@@ -60,6 +60,53 @@ fn short_bounds_that_end_are_no_mistake() {
     assert_eq!(run.advance(1.0).unwrap(), Progress::Reached);
     assert!(run.statistics().steps > 50_000);
     close(run.value("x").unwrap(), 1.0 - (-1.0_f64).exp(), 1e-6);
+}
+
+/// The bound lasts for 200000 steps. If they went on, 1e12 would be needed.
+#[test]
+fn a_long_run_may_begin_with_many_short_steps() {
+    let mut run = simulator(&bounded(5e-7), Settings::default());
+    assert_eq!(run.advance(1e6).unwrap(), Progress::Reached);
+    assert!(run.statistics().steps > 150_000);
+    close(run.value("x").unwrap(), 1.0, 1e-6);
+}
+
+/// Late in a run, the time has few digits left for something quick. It may last
+/// for more than 40000 steps all the same.
+#[test]
+fn a_quick_event_late_in_a_run_may_take_many_steps() {
+    let model = single(|c| {
+        follows(c, 1.0)?;
+        let mut passed = |name: &str, time: f64| {
+            let flag = c.discrete(name, "1", 0.0)?;
+            let reached = Expr::time().combine(BinaryOp::GreaterEqual, seconds(time));
+            c.when(reached, &[(&flag, 1.0.into())])?;
+            Ok::<Expr, Diagnostic>(flag)
+        };
+        let busy = passed("begun", 1000.0)? - passed("ended", 1000.0 + 3e-7)?;
+        let busy = busy.combine(BinaryOp::Greater, 0.5);
+        c.bound_step(busy.select(seconds(5e-12), seconds(f64::INFINITY)))
+    });
+    let mut run = simulator(&model, Settings::default());
+    assert_eq!(run.advance(2000.0).unwrap(), Progress::Reached);
+    assert!(run.statistics().steps > 40_000);
+}
+
+/// The run stays where it was, and goes on once the bound allows it.
+#[test]
+fn a_run_goes_on_after_its_bound_is_lifted() {
+    let model = single(|c| {
+        let bound = c.input("bound", "s", seconds(0.0))?;
+        follows(c, 1.0)?;
+        c.bound_step(bound)
+    });
+    let mut run = simulator(&model, Settings::default());
+    failure(&run.advance(1.0).unwrap_err());
+    // Nothing has changed yet.
+    failure(&run.advance(1.0).unwrap_err());
+    run.set_input("bound", 1.0).unwrap();
+    assert_eq!(run.advance(1.0).unwrap(), Progress::Reached);
+    close(run.value("x").unwrap(), 1.0 - (-1.0_f64).exp(), 1e-5);
 }
 
 #[test]
