@@ -36,7 +36,7 @@ All converters of a kind have the same ports, and `model` chooses how they work:
 
 The first two differ by less than 2 % over a period of the output. The third gives a lower voltage by about `t_dead*f_sw` of the direct voltage. Use it for some periods of the carrier.
 
-Connect one point of the direct voltage, or the neutral point on the side of the phases, to ground. If single devices lie between a grid that has a ground and a capacitor that has none, add a resistance of 1 MOhm from the capacitor to ground; otherwise the run can stop with steps that are too small.
+Connect one point of the direct voltage, or the neutral point on the side of the phases, to ground. A capacitor between converter and load needs no ground of its own if the grid has one.
 
 The tables have voltages and energies as a datasheet has them. A MOSFET whose channel conducts backwards has the same table for `V_switch` and `V_diode`, with voltages in proportion to the current; the example `motor_drive` does this.
 
