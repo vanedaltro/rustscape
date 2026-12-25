@@ -67,6 +67,65 @@ fn supports_programs_in_verilog_ams() {
     client.wait("compare.vams", |version, list| *version == 4 && list.is_empty());
 }
 
+const FOLLOWER: &str = "`include \"disciplines.vams\"
+module follower;
+  electrical in, out, gnd;
+  ground gnd;
+  vsine #(.dc(2)) v1(in, gnd);
+  Divider #(.r(2k)) x1(in, out, gnd);
+  diode d1(out, gnd);
+endmodule
+";
+
+const DIVIDER: &str = "* parts
+.subckt divider a b c r=1k
+r1 a b {r}
+r2 b c {r}
+.ends
+";
+
+/// The devices need no netlist, and netlists are used if the settings name
+/// them, as with `rustscape check`.
+#[test]
+fn modules_use_parts_of_netlists() {
+    let files = [("follower.va", FOLLOWER), ("parts/divider.cir", DIVIDER)];
+    let options = json!({ "libraries": ["parts"] });
+    let mut client = Client::new("netlist", &files, options);
+    client.open("follower.va");
+    let found = client.wait("follower.va", |version, _| *version == 1);
+    let codes: Vec<_> = found.iter().map(code).collect();
+    assert_eq!(codes, ["unknown-module"], "a netlist in a directory is not searched: {found:?}");
+
+    let options = json!({ "libraries": ["parts/divider.cir"] });
+    let settings = json!({ "settings": { "rustscape": options } });
+    client.notify("workspace/didChangeConfiguration", settings);
+    client.wait("follower.va", |_, list| list.is_empty());
+    // A change of the netlist is noticed.
+    let path = client.directory.join("parts/divider.cir");
+    fs::write(&path, DIVIDER.replace("divider", "other")).unwrap();
+    report(&mut client, "parts/divider.cir");
+    let found = client.wait("follower.va", |_, list| !list.is_empty());
+    assert_eq!(code(&found[0]), "unknown-module");
+}
+
+/// Settings can come with a folder, so a path without an end must not take all
+/// memory.
+#[cfg(unix)]
+#[test]
+fn devices_in_the_settings_are_not_read() {
+    let files = [("follower.va", "module follower; endmodule\n")];
+    let device = ["/dev/zero"];
+    let units = ["/dev/zero", "own=/dev/zero"];
+    let options = json!({
+        "robots": device, "verilog": device, "libraries": device, "units": units,
+    });
+    let mut client = Client::new("device", &files, options);
+    client.open("follower.va");
+    client.wait("follower.va", |version, _| *version == 1);
+    assert!(client.shown.keys().all(|name| !name.contains("zero")), "{:?}", client.shown);
+    assert_eq!(client.end(), Some(0));
+}
+
 const ARM: &str = "<robot name=\"arm\">
   <link name=\"base\"/>
   <link name=\"rod\">

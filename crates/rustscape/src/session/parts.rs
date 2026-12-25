@@ -121,6 +121,16 @@ pub(super) struct Circuits {
     opened: OnceLock<Result<Vec<spice::Netlist>, Vec<Diagnostic>>>,
 }
 
+/// What programs in Verilog can use besides their own modules, for hosts that
+/// read them with [`verilog::Project::circuits`](crate::verilog::Project::circuits):
+/// the devices `diode`, `bjt`, `mosfet` and `jfet`, and the subcircuits and models
+/// of all netlists among some files. A [`Project`](super::Project) does this for
+/// its own programs.
+#[must_use]
+pub fn circuits(files: &[PathBuf], options: &Options) -> Arc<dyn Guest> {
+    Arc::new(Circuits::new(options.clone(), files.iter(), &[]))
+}
+
 impl Circuits {
     /// The netlists among files and texts.
     pub fn new<'p>(

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use rustscape::language::model::{Shape, Workspace};
 use rustscape::language::syntax::decode;
 use rustscape::osdi::Devices;
+use rustscape::session::Netlist;
 use rustscape::{Diagnostic, Guest, Origin, Severity};
 use serde_json::Value;
 
@@ -40,10 +41,11 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// The files of robots and units.
+    /// The files of robots, units and netlists.
     fn others(&self) -> impl Iterator<Item = &Path> {
         let units = self.units.iter().map(|unit| &unit.path);
-        self.robots.iter().chain(units).map(PathBuf::as_path)
+        let netlists = self.libraries.iter().filter(|path| Netlist::is_netlist(path));
+        self.robots.iter().chain(units).chain(netlists).map(PathBuf::as_path)
     }
 
     /// Reads the settings of an editor, where paths can begin at the first
@@ -55,8 +57,13 @@ impl Settings {
             let list = value.get(name).and_then(Value::as_array).into_iter().flatten();
             list.filter_map(Value::as_str)
         };
+        // The settings can come with a folder. Reading a device or a pipe could
+        // take for ever.
+        let has_end = |path: &PathBuf| {
+            std::fs::metadata(path).map_or(true, |own| own.is_file() || own.is_dir())
+        };
         let paths = |name: &str| -> Vec<PathBuf> {
-            texts(name).map(|path| tidy(&base.join(path))).collect()
+            texts(name).map(|path| tidy(&base.join(path))).filter(has_end).collect()
         };
         let unit = |text: &str| {
             let unit = Unit::read(text, &base);
@@ -71,7 +78,7 @@ impl Settings {
             verilog: paths("verilog"),
             disciplines: pairs.map(|(name, domain)| (name, domain.to_owned())).collect(),
             robots: paths("robots"),
-            units: texts("units").map(unit).collect(),
+            units: texts("units").map(unit).filter(|unit| has_end(&unit.path)).collect(),
         }
     }
 }
@@ -170,7 +177,8 @@ impl Project {
 
     /// Reads all files below the roots.
     pub fn load(&mut self, settings: Settings) {
-        let all: Vec<PathBuf> = settings.roots.iter().chain(&settings.libraries).cloned().collect();
+        let all = settings.roots.iter().chain(&settings.libraries);
+        let all: Vec<PathBuf> = all.filter(|path| !Netlist::is_netlist(path)).cloned().collect();
         let mut files = Workspace::open(&all);
         self.parts = Parts::new(&settings.robots, &settings.units, &self.compiled, &mut files);
         self.files = Snapshot {

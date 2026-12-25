@@ -46,6 +46,8 @@ return {
         equal(run:digital_bits("charge.go"), "0")
         fails("invalid-argument", "no pin 2", run.level, run, 2)
         fails("invalid-argument", "no pin 0", run.level, run, 0)
+        local edge = { time = 1000000000, pin = 2, level = true }
+        fails("invalid-argument", "no pin 2", run.exchange, run, { edge }, edge.time)
         run:canceller():cancel()
         equal(run:run(), "cancelled")
         equal(run:run(), "reached")

@@ -195,3 +195,12 @@ fn hostile_texts_are_survived() {
     let robot = Robot::from_urdf("long.urdf", &long, &Import::default()).unwrap();
     assert_eq!(assembled(&robot.mechanism).degrees_of_freedom(), count);
 }
+
+/// Such a file would otherwise take all memory.
+#[cfg(unix)]
+#[test]
+fn a_file_without_end_is_an_error() {
+    let messages = Robot::open("/dev/zero", &Import::default()).unwrap_err();
+    assert_eq!(messages[0].code.as_deref(), Some("unreadable-file"));
+    assert!(messages[0].message.contains("64 MiB"), "{}", messages[0].message);
+}

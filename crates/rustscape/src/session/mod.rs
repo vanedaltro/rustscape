@@ -182,6 +182,7 @@ pub use mixed::{
 pub use netlist::{Column, Computed, Netlist, Table, dialect};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
+pub use parts::circuits;
 pub use project::{Model, Project};
 pub use quantity::seconds;
 pub use results::{Format, Results};

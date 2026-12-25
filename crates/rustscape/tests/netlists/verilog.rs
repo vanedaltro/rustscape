@@ -180,6 +180,63 @@ fn a_module_hides_a_part_with_a_warning() {
     close(first(&run.results(), "a.V"), 3.0, 1e-9);
 }
 
+/// Whichever part counts, nobody has to guess it.
+#[test]
+fn a_name_with_several_meanings_is_a_warning() {
+    let other = "other\n.subckt DIVIDER a b c\nr1 a b 1\nr2 b c 1\n.ends\n\
+                 .subckt resistor p n\nr1 p n 7\n.ends\n";
+    let head = "module top; electrical a, b, g; ground g; vsine #(.dc(8)) v1(a, g);";
+    let module = "module Divider(a, b, c); inout a, b, c; electrical a, b, c;
+        analog begin V(a, b) <+ I(a, b); V(b, c) <+ 3*I(b, c); end endmodule";
+    let codes = |text: &str, libraries: &[&str]| {
+        let text = format!("{HEAD}{text}");
+        let files = [("a.va", &*text), ("p.cir", DIVIDER), ("o.cir", other)];
+        let folder = Folder::new("several", &files);
+        let project = folder.project("a.va", libraries);
+        let list = project.check();
+        assert!(list.iter().all(|own| own.severity == Severity::Warning), "{list:?}");
+        let codes = list.iter().filter(|own| own.code.as_deref() == Some("hidden-part"));
+        codes.map(ToString::to_string).collect::<Vec<_>>()
+    };
+    let used = format!("{head} divider x1(a, b, g); endmodule");
+    // Two netlists define it.
+    let list = codes(&used, &["p.cir", "o.cir"]);
+    let [message] = &list[..] else { panic!("{list:?}") };
+    assert!(message.contains("p.cir:2:1: is used"), "{message}");
+    assert!(message.contains("o.cir:2:1: is not used"), "{message}");
+    assert_eq!(codes(&used, &["p.cir"]), [""; 0]);
+    // The primitive hides a subcircuit, and only where someone wants it.
+    let list = codes(&format!("{head} resistor r1(a, b); endmodule"), &["o.cir"]);
+    let [message] = &list[..] else { panic!("{list:?}") };
+    assert!(message.contains("primitive `resistor`") && message.contains("o.cir:6"), "{message}");
+    // Names of netlists have no case, so this module has the same one.
+    let list = codes(&format!("{module} {head} Divider x1(a, b, g); endmodule"), &["p.cir"]);
+    assert_eq!(list.len(), 1, "{list:?}");
+}
+
+/// Equations of a primitive are not in a file of the user, whichever netlists the
+/// program uses.
+#[test]
+fn a_primitive_has_no_place_in_a_netlist() {
+    let text = "module top; electrical a, g; ground g;
+        vsine #(.dc(1)) v1(a, g), v2(a, g); divider x1(a, , g);
+        endmodule";
+    let folder = Folder::new("place", &[("a.va", &format!("{HEAD}{text}")), ("p.cir", DIVIDER)]);
+    let project = folder.project("a.va", &["p.cir"]);
+    let model = project.model(Some("top"), &[]).unwrap();
+    let compiled = model.compile(&CompileOptions::default());
+    let run = compiled.and_then(|own| own.simulate(&Options::until(1.0))?.run());
+    let message = run.unwrap_err().to_string();
+    assert!(message.contains("`top`") && message.contains("circuit parts"), "{message}");
+    let lines = DIVIDER.lines().count();
+    for (_, rest) in
+        message.match_indices("p.cir:").map(|(at, own)| message.split_at(at + own.len()))
+    {
+        let line: usize = rest.split(':').next().unwrap().parse().unwrap();
+        assert!(line <= lines, "{message}");
+    }
+}
+
 /// The analog side of a program with a digital part.
 #[test]
 fn a_program_with_both_parts_uses_a_netlist() {

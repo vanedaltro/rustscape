@@ -9,6 +9,7 @@
 
 mod primitives;
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -400,29 +401,36 @@ impl Project {
         if program.reports.has_errors() || program.is_digital() {
             return program;
         }
-        let mut offered = HashMap::new();
+        let mut offered: HashMap<String, Interface> = HashMap::new();
+        let mut unused: Vec<Interface> = Vec::new();
         for guest in &self.input.circuits {
             match guest.interfaces() {
                 Ok(list) => {
                     for own in list {
-                        offered.entry(own.name.to_ascii_lowercase()).or_insert(own);
+                        match offered.entry(own.name.to_ascii_lowercase()) {
+                            Entry::Occupied(_) => unused.push(own),
+                            Entry::Vacant(entry) => drop(entry.insert(own)),
+                        }
                     }
                 }
                 Err(messages) => program.reports.extend(messages),
             }
         }
         program.warn_of_hidden(&offered);
-        let mut text = String::new();
+        // The places in netlists count from the first of these modules on, so
+        // those of the primitives stand before them.
+        let (mut text, mut circuits) = (String::new(), String::new());
         let mut parts = Parts::default();
         let mut written = BTreeSet::new();
         let missing: Vec<String> =
             program.missing(None).into_iter().map(|name| name.to_ascii_lowercase()).collect();
         for name in missing {
+            program.warn_of_rivals(&name, offered.get(&name), &unused);
             if Primitive::find(&name).is_some() {
                 continue;
             }
             if let Some(own) = offered.remove(&name) {
-                text += &stand_in(&name, &own);
+                circuits += &stand_in(&name, &own);
                 parts.circuits.insert(name, own);
             }
         }
@@ -433,6 +441,7 @@ impl Project {
                 text += &primitive.module(&own);
             }
         }
+        text += &circuits;
         parts.others = offered.into_values().map(|own| own.name).collect();
         parts.others.sort();
         if text.is_empty() {
@@ -457,10 +466,12 @@ impl Program {
         for node in self.tree.root().nodes() {
             let Some(name) = node.name() else { continue };
             let device = DEVICES.contains(&name.text());
-            if !matches!(node.kind(), Kind::Module | Kind::Paramset) || device {
+            let kinds = [Kind::Module, Kind::Paramset, Kind::Primitive];
+            if !kinds.contains(&node.kind()) || device {
                 continue;
             }
-            let Some(own) = offered.get(name.text()) else { continue };
+            // Netlists make no difference between upper and lower case.
+            let Some(own) = offered.get(&name.text().to_ascii_lowercase()) else { continue };
             let message = format!("`{}` hides the part of a netlist with this name", name.text());
             let warning = Diagnostic::warning("hidden-part", message);
             if let Some(token) = self.tree.tokens().get(name.place().first as usize) {
@@ -470,6 +481,27 @@ impl Program {
             }
         }
         self.reports.extend(found);
+    }
+
+    /// Warns if a name that the program uses could mean several parts. `first`
+    /// is the part of a netlist that comes first, and `unused` has all others.
+    fn warn_of_rivals(&mut self, name: &str, first: Option<&Interface>, unused: &[Interface]) {
+        let Some(first) = first else { return };
+        let warning = if Primitive::find(name).is_some() {
+            let message = format!("the primitive `{name}` hides the part of a netlist");
+            Diagnostic::warning("hidden-part", message).at(&first.origin, "is not used")
+        } else {
+            // A model may replace the device of the same name, which stands in no
+            // netlist. A file can also be there twice.
+            let mut rivals = unused.iter().filter(|own| own.name.eq_ignore_ascii_case(name));
+            let other = rivals.find(|own| own.origin != first.origin);
+            let Some(other) = other.filter(|_| !DEVICES.contains(&name)) else { return };
+            let message = format!("several netlists define `{name}`, and the first one counts");
+            let warning = Diagnostic::warning("hidden-part", message);
+            warning.at(&first.origin, "is used").at(&other.origin, "is not used")
+        };
+        let warning = self.with_line(warning.help("give one of them another name"));
+        self.reports.extend([warning]);
     }
 }
 

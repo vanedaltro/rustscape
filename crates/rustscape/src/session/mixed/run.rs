@@ -346,20 +346,7 @@ impl MixedSimulation {
     ///
     /// Fails like [`advance_to`](Self::advance_to).
     pub fn advance_once(&mut self, time: f64) -> Outcome<Option<Progress>> {
-        if !time.is_finite() || time < self.time() {
-            let text = format!("cannot advance from {} s to {time} s", self.time());
-            return Err(Diagnostic::error("invalid-request", text).into());
-        }
-        if self.engine.is_some() && self.tick(time) == u64::MAX {
-            let text = format!("the digital part cannot count its time up to {time} s");
-            // A `timescale` can make ticks finer, but not coarser than these.
-            let help = if self.model.program().is_some_and(|program| program.tick == FEMTO) {
-                "it counts femtoseconds, which is enough for five hours"
-            } else {
-                "a coarser precision in `` `timescale `` allows longer runs"
-            };
-            return Err(Diagnostic::error("too-large", text).help(help).into());
-        }
+        self.check_time(time)?;
         self.start()?;
         if self.finished {
             return Ok(Some(Progress::Finished));
@@ -376,6 +363,25 @@ impl MixedSimulation {
         }
         self.lead(time)?;
         Ok(None)
+    }
+
+    /// Fails for a time that no advance can reach.
+    fn check_time(&self, time: f64) -> Outcome<()> {
+        if !time.is_finite() || time < self.time() {
+            let text = format!("cannot advance from {} s to {time} s", self.time());
+            return Err(Diagnostic::error("invalid-request", text).into());
+        }
+        if self.engine.is_some() && self.tick(time) == u64::MAX {
+            let text = format!("the digital part cannot count its time up to {time} s");
+            // A `timescale` can make ticks finer, but not coarser than these.
+            let help = if self.model.program().is_some_and(|program| program.tick == FEMTO) {
+                "it counts femtoseconds, which is enough for five hours"
+            } else {
+                "a coarser precision in `` `timescale `` allows longer runs"
+            };
+            return Err(Diagnostic::error("too-large", text).help(help).into());
+        }
+        Ok(())
     }
 
     /// Advances to the `stop` time of the options.
@@ -433,6 +439,8 @@ impl MixedSimulation {
             };
             return Err(Diagnostic::error("invalid-request", text).into());
         }
+        // Edges of a call that fails before anything happens must not wait.
+        self.check_time(number(until) / PICO)?;
         edges.retain(|edge| !self.model.coupling.is_output(edge.pin));
         self.memory.edges.extend(edges);
         // After a pause, earlier ones may still be waiting.

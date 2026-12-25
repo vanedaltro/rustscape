@@ -398,6 +398,7 @@ This says something about these parameters and circuits, all at 27 degrees Celsi
 
 | Limit | |
 |---|---|
+| Size of a file | 256 MiB |
 | Included files within each other | 64 |
 | Macros within each other | 200 |
 | Blocks and brackets within each other | 200 |

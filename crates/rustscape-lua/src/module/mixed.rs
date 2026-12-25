@@ -161,6 +161,10 @@ fn add_running(methods: &Methods<MixedSimulation>) -> mlua::Result<()> {
     methods.read("canceller", 0, |lua, own, _| create(lua, Canceller(own.canceller())))?;
     methods.change("exchange", 2, |lua, own, arguments| {
         let edges = arguments.next("edges").list(edge)?;
+        let pins = own.model().pins().len();
+        if let Some(edge) = edges.iter().find(|edge| edge.pin >= pins) {
+            return Err(wrong(format!("there is no pin {}", edge.pin + 1)).into());
+        }
         let changed = own.exchange(&edges, arguments.next("time").whole()?)?;
         Ok(list(
             lua,

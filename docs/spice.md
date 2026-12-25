@@ -236,7 +236,8 @@ Here `bipolar` is a subcircuit of a netlist that belongs to the project: name th
 | A `.model` of the type `sw` | `p`, `n`, `ps`, `ns` | |
 | A `.subckt` outside of others | Its pins, with the names that Scape sees, such as `n1` for `1` | Those of the subcircuit |
 
-- A module, paramset or digital primitive of the program with exactly the same name comes first. If it hides a part of a netlist, there is a warning. Otherwise upper and lower case are the same, also for ports and parameters of netlists.
+- A module, paramset or digital primitive of the program with exactly the same name comes first. Otherwise upper and lower case are the same, also for ports and parameters of netlists. Only `defparam` needs the small letters that Scape sees for the parameters of netlists.
+- A model or subcircuit named `diode`, `bjt`, `mosfet` or `jfet` replaces that primitive. The other primitives come before a netlist, and if several netlists define a name, the first counts. There is a warning if a used name hides a part of a netlist in one of these ways, also if a module does so whose name differs only in case.
 - Primitives also work at nets of other disciplines, such as a `resistor` as a damper. The attribute `port_discipline` at the instance or at a connection decides, then the discipline of the net or of other instances at it, then `electrical`. Instances in one statement need the same disciplines. In a paramset, and for everything of a netlist, the discipline is `electrical`.
 - Sources have the value `dc` in all analyses but a run in time. Without `dc`, the first value of the waveform counts. `mag` and `phase` are for small signals. All phases are in degrees.
 - A sine is that of SPICE: `offset + ampl*sin(...)*exp(-damp*(t - td))`, and before `td` its first value. The table in the manual has a cosine and a linear damping. The modulation is that of the table. `vexp` begins with `val0`, where the table has `dc`.

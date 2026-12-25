@@ -36,7 +36,7 @@ Without settings, every folder that is open is the root of the names in it, as w
 | Setting | Means | Option of `rustscape` |
 |---|---|---|
 | `roots` | Directories of the project, instead of the open folders | first argument |
-| `libraries` | Directories with more definitions, and with files to include | `--library` |
+| `libraries` | Directories with more definitions, and with files to include; [netlists](spice.md#parts-in-verilog) whose parts modules in Verilog use, by their files | `--library` |
 | `verilog` | Files in Verilog-A whose modules components use | `--verilog` |
 | `disciplines` | A domain for each discipline without its own | `--discipline` |
 | `robots` | Robots in URDF that components use by the name of the robot | `--robot` |
@@ -84,6 +84,7 @@ If the main definition of a file gets a new name, its file does too, because the
 ## Limits
 
 - A file that ends in `.vams` is checked as a program of its own unless another program of the project includes it. Then, like files that end in `.vh`, it shows mistakes only as a part of that program.
+- Netlists are read for modules in Verilog, in the dialect of ngspice. Their subcircuits are unknown as components in Scape; `rustscape check` knows them.
 - Files in purely digital Verilog (`.v`) are not looked at. `rustscape check` finds their mistakes.
 - Models with simulation units or compiled models are not solved for their start, because that would run native code. Mistakes that show only there are found by `rustscape check --model`.
 - Names of robots, compiled models and their ports have no description and no definition to go to.

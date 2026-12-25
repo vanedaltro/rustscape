@@ -99,10 +99,6 @@ const PRIMITIVES: [(&str, [&str; 2]); 4] = [
     ("jfet", ["njf", "pjf"]),
 ];
 
-/// The name of the card for a device without one. No name in a netlist has a
-/// blank, but words end there.
-const CARD: &str = "own_card";
-
 /// The parameter with the temperature.
 const TEMPERATURE: &str = "temper";
 
@@ -171,6 +167,7 @@ pub fn primitive(
             return Err(vec![Diagnostic::error("invalid-value", text)]);
         }
     };
+    // The card has the name of the device, which messages show.
     let mut netlist = Netlist::parse(name, "", &Options::default())?;
     let origin = netlist.deck.scopes[0].origin.clone();
     let element = |name: &str| own.parameters.iter().any(|(own, _)| *own == name);
@@ -183,15 +180,22 @@ pub fn primitive(
         origin: origin.clone(),
     });
     let card = Card {
-        name: CARD.to_owned(),
+        name: (*name).to_owned(),
         kind: kind.to_owned(),
         parameters: parameters.collect(),
         origin: origin.clone(),
     };
-    netlist.deck.scopes[0].models.insert(CARD.to_owned(), card);
+    netlist.deck.scopes[0].models.insert((*name).to_owned(), card);
     let own = values.iter().filter(|(name, _)| element(name) || *name == TEMPERATURE);
     let own = own.map(|(name, value)| (name.clone(), *value)).collect();
-    netlist.device(library, electrical, CARD, &own, open)
+    let made = netlist.device(library, electrical, name, &own, open);
+    made.map_err(|mut list| {
+        // There is no text that a place could be in.
+        for own in &mut list {
+            own.labels.clear();
+        }
+        list
+    })
 }
 
 impl Netlist {
@@ -342,5 +346,10 @@ mod tests {
         let wrong = BTreeMap::from([("type".to_owned(), 0.5)]);
         let error = primitive(&mut library, domain, "bjt", &wrong, &[]).unwrap_err();
         assert_eq!(error[0].code.as_deref(), Some("invalid-value"));
+        // Messages name what the program wrote, and no place that nobody has.
+        let wrong = BTreeMap::from([("level".to_owned(), 54.0)]);
+        let error = primitive(&mut library, domain, "MOSFET", &wrong, &[]).unwrap_err();
+        assert!(error[0].message.contains("`mosfet`"), "{}", error[0]);
+        assert!(error[0].labels.is_empty(), "{}", error[0]);
     }
 }

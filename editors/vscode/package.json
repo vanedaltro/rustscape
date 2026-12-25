@@ -105,7 +105,7 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Directories with more definitions, like `--library` of `rustscape`."
+          "markdownDescription": "Directories with more definitions, or netlists for modules in Verilog, like `--library` of `rustscape`."
         },
         "rustscape.verilog": {
           "type": "array",

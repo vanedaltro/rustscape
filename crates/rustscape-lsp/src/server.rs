@@ -22,7 +22,7 @@ use crate::{complete, hover, parts, rename, uri};
 const PATIENCE: Duration = Duration::from_millis(200);
 
 /// Files whose changes outside of the editor matter.
-const WATCHED: &str = "**/*.{scape,ssc,m,va,vams,vh,inc,urdf,fmu}";
+const WATCHED: &str = "**/*.{scape,ssc,m,va,vams,vh,inc,urdf,fmu,cir,ckt,net,sp,spi,spice,cki}";
 
 /// Directories matter as well if they appear or disappear, which is one event
 /// for everything inside. No pattern stands for them alone, so all files are

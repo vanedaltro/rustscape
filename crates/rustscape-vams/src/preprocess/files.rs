@@ -1,5 +1,6 @@
 //! Finding and reading include files.
 
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -8,6 +9,9 @@ use rustscape_ir::Diagnostic;
 use super::{MAX_INCLUDE_DEPTH, Preprocessor, standard};
 use crate::source::decode;
 use crate::token::{Token, TokenKind};
+
+/// The most bytes of a file.
+const LARGEST_FILE: u64 = 256 << 20;
 
 /// A path without `.` and without `..` where that is possible.
 fn tidy(path: &Path) -> PathBuf {
@@ -38,8 +42,15 @@ impl Preprocessor<'_> {
         if let Some(text) = self.known.get(path) {
             return Some((name, Arc::clone(text)));
         }
-        let message = match std::fs::read(path) {
-            Ok(bytes) => {
+        let mut bytes = Vec::new();
+        // Some paths, such as those of devices, have no end.
+        let read = std::fs::File::open(path)
+            .and_then(|file| file.take(LARGEST_FILE + 1).read_to_end(&mut bytes));
+        let message = match read {
+            Ok(size) if size as u64 > LARGEST_FILE => {
+                format!("cannot read `{name}`: it has more than 256 MiB")
+            }
+            Ok(_) => {
                 let (text, latin) = decode(bytes);
                 if latin {
                     let message = format!("`{name}` is not UTF-8 text and is read as Latin-1");
