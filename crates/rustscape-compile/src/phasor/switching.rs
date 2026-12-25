@@ -32,6 +32,29 @@ impl Line {
 
 /// Reads an expression as a line, if it is one with known coefficients.
 fn line(graph: &Graph, root: ExprId, variable: VariableId) -> Option<Line> {
+    read(graph, root, variable, false)
+}
+
+/// Reads the new value of a variable in an event. An event that can do for
+/// several periods at once, as `n = max(n + 1, ...)`, counts as one that does
+/// for the fewest, since that is what it does unless periods are tiny.
+fn update(graph: &Graph, root: ExprId, variable: VariableId) -> Option<Line> {
+    read(graph, root, variable, true)
+}
+
+/// The larger of two values, or the known one if `least` is enough.
+fn larger(a: Option<Line>, b: Option<Line>, least: bool) -> Option<Line> {
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            let apart = a.plus(b, -1.0);
+            let parallel = apart.rate == 0.0 && apart.factor == 0.0;
+            parallel.then_some(if apart.constant < 0.0 { b } else { a })
+        }
+        (one, None) | (None, one) => one.filter(|_| least),
+    }
+}
+
+fn read(graph: &Graph, root: ExprId, variable: VariableId, least: bool) -> Option<Line> {
     let mut known: BTreeMap<ExprId, Option<Line>> = BTreeMap::new();
     for id in graph.reachable(&[root]) {
         let of = |id: ExprId| known.get(&id).copied().flatten();
@@ -54,6 +77,7 @@ fn line(graph: &Graph, root: ExprId, variable: VariableId) -> Option<Line> {
                     _ => None,
                 }
             }
+            Op::Binary(BinaryOp::Maximum, a, b) => larger(of(a), of(b), least),
             Op::Binary(BinaryOp::Divide, a, b) => {
                 of(a).zip(graph.as_constant(b)).map(|(a, b)| a.scaled(1.0 / b))
             }
@@ -78,7 +102,7 @@ fn period(graph: &Graph, trigger: &Trigger, updates: &[(VariableId, ExprId)]) ->
             }
             updates.iter().find_map(|(id, value)| {
                 let limit = line(graph, a, *id)?.plus(line(graph, b, *id)?, -1.0);
-                let next = line(graph, *value, *id)?;
+                let next = update(graph, *value, *id)?;
                 // Between two events, time makes up for what the update changed.
                 let (moved, slope) = if next.rate == 0.0 {
                     (next.constant, limit.rate)

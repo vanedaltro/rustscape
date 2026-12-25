@@ -136,6 +136,35 @@ fn a_pulse_source_is_named() {
 }
 
 #[test]
+fn a_pulse_train_that_drives_a_source_is_named() {
+    let train = "g = foundation.signal.sources.pulse_train(t_period = {1, 'ms'},
+             t_width = {0.4, 'ms'}, high = {10, 'V'}, low = {0, 'V'});";
+    let sections = around("controlled_voltage", train);
+    let sections = sections.replace("connect(s.p, z.p);", "connect(s.p, z.p); connect(g.y, x.vT);");
+    has(&refused(&sections, &[], 50.0), &["phasor-switching", "`x`"]);
+}
+
+#[test]
+fn pulses_that_can_skip_periods_are_named() {
+    // Events may do for several periods at once, with the fewest named last.
+    let part = "component skipping < foundation.electrical.branch
+           variables (Event = true)
+             start = {0, 's'};
+           end
+           events
+             when edge(time >= start + {1, 'ms'})
+               start = start + max(floor((time - start)/{1, 'ms'}), 1)*{1, 'ms'};
+             end
+           end
+           equations
+             v == (if time - start < {0.4, 'ms'}, {10, 'V'} else {0, 'V'} end);
+           end
+         end";
+    let error = refused(&around("skipping", ""), &[("skipping", part)], 50.0);
+    has(&error, &["phasor-switching", "`x`"]);
+}
+
+#[test]
 fn a_load_of_constant_power_is_undetermined() {
     let part = "component fixed < foundation.electrical.branch
            parameters
