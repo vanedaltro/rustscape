@@ -208,3 +208,20 @@ fn braking_charges_the_battery() {
     assert!((simulated / hand.battery - 1.0).abs() < 0.02, "{simulated} J, by hand {hand:?}");
     assert!(used(", regeneration = 0") > 12.0 * 300.0);
 }
+
+/// In hard braking, the machine takes `P_charge` at its shaft and no more. The torque
+/// follows with a lag of 50 ms, in which the speed changes by some 3 %.
+#[test]
+fn the_machine_charges_with_the_power_allowed() {
+    let plan = "foundation.signal.sources.constant(c = {0, 'm/s'})";
+    for kilowatts in [20.0, 50.0] {
+        let options = format!("v_start = {{25, 'm/s'}}, P_charge = {{{kilowatts}, 'kW'}}");
+        let mut run = simulator(&car(plan, &options));
+        run.advance(1.0).unwrap_or_else(|errors| panic!("{}", text(&errors)));
+        let value = |name: &str| run.value(&format!("car.{name}")).unwrap();
+        let shaft = -value("drive.machine.t_e") * value("drive.machine.w");
+        assert!((shaft / 1e3 / kilowatts - 1.0).abs() < 0.04, "{shaft} W, not {kilowatts} kW");
+        assert!(-value("P") < 1e3 * kilowatts, "{} W reach the battery", -value("P"));
+        assert!(value("blending.p") > 0.0, "the disk brakes do not help");
+    }
+}

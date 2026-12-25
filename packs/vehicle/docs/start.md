@@ -41,7 +41,7 @@ For another cycle, connect a `foundation.signal.sources.time_table` to `wanted`,
 | `phases` | Three sine waves | Seconds |
 | `pulses` | Every pulse of the inverter | Milliseconds |
 
-`phases` and `pulses` take the inverter and the machine of the package `electrical`. At full speed, the field turns 470 times in a second, so a cycle with sine waves would need hundreds of millions of steps. `turns` therefore has [an inverter](vehicle.drives.averaged_inverter) and [a machine](vehicle.drives.magnet_machine) of its own, which are joined in the frame of the rotor. They have the same equations and tables, without the angle.
+`phases` and `pulses` take the inverter and the machine of the package `electrical`. At the highest speed of the cycle, the field turns 470 times in a second, so a cycle with sine waves would need hundreds of millions of steps. `turns` therefore has [an inverter](vehicle.drives.averaged_inverter) and [a machine](vehicle.drives.magnet_machine) of its own, which are joined in the frame of the rotor. They have the same equations and tables, without the angle.
 
 ## Where the energy goes
 
@@ -57,7 +57,7 @@ On the urban cycle, with the defaults:
 | Machine | 6 % |
 | Disk brakes | 0.3 % |
 
-The tyres include their slip. The battery and its cables lose another 64 kJ, or 1.4 %, before the terminals. `rustscape run --energy` shows such a table for any run, but takes several times as long.
+The tyres include their slip. The battery and its cables lose another 64 kJ, or 1.4 %, before the terminals. `rustscape run --energy` shows a similar table for any run, but takes several times as long. It has the losses of gears, tyres, brakes and inverter; body, machine and cells both store and lose energy, and what it cannot tell apart there is in its column `unresolved`.
 
 ## How it was checked
 
@@ -72,4 +72,4 @@ This compares calculations with each other. No real car was measured, and the de
 
 ## What is missing
 
-Losses in the iron of the machine, magnets and windings whose values change with temperature, a heat pump or air conditioning, heat that warms the coolant itself, slip control, steering, and hills other than those given by the input `slope`.
+A battery management: cells that are full, empty or cold are charged and discharged like all others, and only warn when they leave the range of their voltage. Losses in the iron of the machine, magnets and windings whose values change with temperature, a heat pump or air conditioning, heat that warms the coolant itself, slip control, steering, and hills other than those given by the input `slope`.

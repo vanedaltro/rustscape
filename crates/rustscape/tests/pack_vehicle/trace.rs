@@ -2,6 +2,9 @@
 
 use std::path::Path;
 
+use crate::PACKS;
+use crate::bench::Bench;
+
 const MPH: f64 = 0.447_04;
 
 /// The speeds that the package has, in metres per second, one for each second.
@@ -46,6 +49,20 @@ fn the_cycle_is_the_published_one() {
     assert!((miles / 1369.0 * 3600.0 - 19.59).abs() < 0.01, "{miles} miles");
     let highest = speeds.iter().copied().fold(0.0, f64::max);
     assert!((highest / MPH - 56.7).abs() < 1e-9, "{highest} m/s");
+}
+
+/// A run can begin within the cycle, also between two seconds, and stands after its end.
+#[test]
+fn a_run_can_show_a_part_of_the_cycle() {
+    let speeds = speeds();
+    for (start, times) in [(163.7, [0.0, 0.5, 17.25]), (1340.0, [0.0, 10.5, 100.0])] {
+        let part =
+            format!("components\nplan = vehicle.cycles.urban(t_from = {{{start}, 's'}});\nend");
+        let mut bench = Bench::new(PACKS, &part);
+        for time in times {
+            bench.to(time).is("plan.v", at(&speeds, start + time).0, 1e-6);
+        }
+    }
 }
 
 #[test]
