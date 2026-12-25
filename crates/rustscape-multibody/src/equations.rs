@@ -103,6 +103,7 @@ struct Recorder<'a> {
 struct Names {
     segments: Vec<String>,
     contacts: Vec<String>,
+    joints: Vec<String>,
     /// How many points each contact has.
     points: Vec<usize>,
 }
@@ -126,7 +127,12 @@ impl Names {
             segments: segments.collect(),
             contacts: touches.iter().map(|touch| touch.name.clone()).collect(),
             points: touches.iter().map(count).collect(),
+            joints: own.mechanism.joints.iter().map(|joint| joint.name.clone()).collect(),
         }
+    }
+
+    fn section(&self, joint: usize, what: &str) -> String {
+        format!("{}.{what}", self.joints[joint])
     }
 
     /// Names with `#` are internal and do not appear in results.
@@ -184,6 +190,10 @@ impl Naming<f64> for Recorder<'_> {
         self.values.insert(self.names.contact(contact, point, what), value);
         value
     }
+    fn section(&mut self, joint: usize, what: &'static str, value: f64) -> f64 {
+        self.values.insert(self.names.section(joint, what), value);
+        value
+    }
 }
 
 /// Typical sizes in one mechanism.
@@ -206,6 +216,7 @@ struct Writer<'a, 'l> {
     /// For each segment, contact and so on, where it was described.
     segments: Vec<Origin>,
     contacts: Vec<Origin>,
+    joints: Vec<Origin>,
     first: HashMap<String, f64>,
     /// Segments that only pass on what they get, which need no variables.
     light: Vec<bool>,
@@ -370,6 +381,12 @@ impl Naming<Symbol> for Writer<'_, '_> {
         self.named(&self.names.contact(contact, point, what), kind, value, &origin)
     }
 
+    fn section(&mut self, joint: usize, what: &'static str, value: Symbol) -> Symbol {
+        let kind = self.load()[usize::from(what.starts_with('f'))];
+        let origin = self.joints[joint].clone();
+        self.named(&self.names.section(joint, what), kind, value, &origin)
+    }
+
     fn keep(&mut self, value: Symbol) -> Symbol {
         let Symbol::Term(expr) = &value else { return value };
         if self.failure.is_some() {
@@ -405,6 +422,7 @@ impl Assembled {
                 outside[segment] = outside[segment].plus(&load);
             }
         }
+        world::efforts(&self.mechanism, layout, (&positions, &rates), &mut naming);
         let states = (&positions[..], &rates[..], &changes[..]);
         let moved = accelerations(layout, &frames, &speeds, states, gravity, &mut naming);
         loads(layout, &frames, &speeds, &moved, &outside, &mut naming);
@@ -421,7 +439,13 @@ impl Assembled {
         // gravity, the rounding of velocities would look like an error where
         // friction makes bodies stick.
         let impact = (stiffest / mass).sqrt();
-        let acceleration = if gravity > 0.0 { gravity } else { 1.0 }.max(impact);
+        // So has a section of a beam: at a strain where many materials yield,
+        // the plates would have this one.
+        let elastic = self.mechanism.beams.iter().fold(0.0_f64, |most, own| {
+            let material = &own.beam.material;
+            most.max(1e-3 * material.young / (material.density * own.beam.section()))
+        });
+        let acceleration = if gravity > 0.0 { gravity } else { 1.0 }.max(impact).max(elastic);
         Sizes { length: self.size, acceleration, force: mass * acceleration }
     }
 
@@ -477,6 +501,7 @@ impl Assembled {
             names: &names,
             segments: self.layout.segments.iter().map(|s| joint_of(s).origin.clone()).collect(),
             contacts: mechanism.touches.iter().map(|touch| touch.origin.clone()).collect(),
+            joints: mechanism.joints.iter().map(|joint| joint.origin.clone()).collect(),
             first: self.guesses(&names),
             light: self.layout.light(),
             sizes: self.sizes(),
@@ -497,8 +522,8 @@ impl Assembled {
         for (index, touch) in mechanism.touches.iter().enumerate() {
             push(world::touch(index, touch, layout, &moving, &mut w));
         }
+        let mut efforts = world::efforts(mechanism, layout, (&positions, &rates), &mut w);
         w.done()?;
-        let mut efforts = world::efforts(layout, &positions, &rates);
         for (index, port) in mechanism.ports.iter().enumerate() {
             let access = access(&port.kind, self, &rates, &speeds, &moving);
             let Access { speed, loads, effort } = access;
@@ -552,6 +577,13 @@ impl Assembled {
                 Motion::Slide(_) | Motion::Track => (LENGTH, SPEED[1]),
                 Motion::Still => continue,
                 Motion::Ball => (RATIO, SPEED[0]),
+            };
+            // The plates of a beam move little against each other.
+            let (place, speed) = match &joint.joint.elastic {
+                Some(own) if segment.motion.shifts() => {
+                    (Kind { nominal: own.length.abs(), ..place }, speed)
+                }
+                _ => (place, speed),
             };
             // What follows from the loops must not compete with the rest.
             let leading = segment.velocities().all(|k| self.leading[k]);

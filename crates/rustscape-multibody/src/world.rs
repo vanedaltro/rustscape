@@ -4,6 +4,7 @@
 use crate::contact::{Meeting, Way, meetings, moving_with, near_hull, push};
 use crate::convex::Pair;
 use crate::dynamics::{Naming, ball_axis, ball_spring};
+use crate::elastic::{Elastic, Shifted};
 use crate::joint::{Law, Motion};
 use crate::layout::{Layout, Seat, Segment};
 use crate::math::{
@@ -394,13 +395,72 @@ fn ball<T: Scalar>(segment: &Segment, law: &Law, positions: &[T], rates: &[T]) -
     sum
 }
 
-/// The same for all motions of a mechanism.
-pub(crate) fn efforts<T: Scalar>(layout: &Layout, positions: &[T], rates: &[T]) -> Vec<T> {
+/// Place, turn and their rates in a section of a beam.
+struct Bending<T> {
+    place: Vector<T>,
+    turn: [T; 4],
+    speed: Vector<T>,
+    spin: Vector<T>,
+}
+
+impl<T: Scalar> Bending<T> {
+    fn new(first: &Segment, positions: &[T], rates: &[T]) -> Self {
+        let (p, v) = (first.position, first.velocity);
+        Self {
+            place: std::array::from_fn(|k| positions[p + k].clone()),
+            turn: std::array::from_fn(|k| positions[p + 3 + k].clone()),
+            speed: std::array::from_fn(|k| rates[v + k].clone()),
+            spin: std::array::from_fn(|k| rates[v + 3 + k].clone()),
+        }
+    }
+}
+
+/// The sections of all beams: the joint, its first segment and what acts.
+fn sections<'a>(
+    mechanism: &'a Mechanism,
+    layout: &'a Layout,
+) -> impl Iterator<Item = (usize, &'a Segment, &'a Elastic)> {
+    mechanism.joints.iter().enumerate().filter_map(|(index, own)| {
+        let first = layout.segments.get(layout.joints[index].start)?;
+        Some((index, first, own.joint.elastic.as_ref()?))
+    })
+}
+
+/// What acts along all motions of a mechanism.
+pub(crate) fn efforts<T: Scalar>(
+    mechanism: &Mechanism,
+    layout: &Layout,
+    (positions, rates): (&[T], &[T]),
+    naming: &mut impl Naming<T>,
+) -> Vec<T> {
     let mut found = vec![T::from(0.0); layout.velocities];
     for segment in &layout.segments {
         for (place, own) in segment.velocities().zip(effort(segment, positions, rates)) {
             found[place] = own;
         }
     }
+    for (joint, first, elastic) in sections(mechanism, layout) {
+        let Bending { place, turn, speed, spin } = &Bending::new(first, positions, rates);
+        // Both what is kept and what gets a name goes to the same place.
+        let naming = std::cell::RefCell::new(&mut *naming);
+        let loads = elastic.act(
+            &Shifted { place, turn, speed, spin },
+            &mut |x| naming.borrow_mut().keep(x),
+            &mut |what, x| naming.borrow_mut().section(joint, what, x),
+        );
+        for (place, own) in (first.velocity..).zip(loads.into_iter().flatten()) {
+            found[place] = found[place].clone() + own;
+        }
+    }
     found
+}
+
+/// The energy that the strains of all beams hold.
+pub(crate) fn strain_energy(mechanism: &Mechanism, layout: &Layout, positions: &[f64]) -> f64 {
+    let still = vec![0.0; layout.velocities];
+    let own = |(_, first, elastic): (usize, &Segment, &Elastic)| {
+        let Bending { place, turn, .. } = Bending::new(first, positions, &still);
+        elastic.energy(&place, &turn)
+    };
+    sections(mechanism, layout).map(own).sum()
 }

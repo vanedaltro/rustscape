@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use rustscape_ir::{Diagnostic, Expr, Origin};
 
+use crate::beam::Beam;
 use crate::cable::Cable;
 use crate::contact::{Contact, Shape, Way};
 use crate::curve::Curve;
@@ -21,6 +22,10 @@ impl BodyId {
     /// What does not move.
     pub const GROUND: Self = Self(0);
 }
+
+/// A beam of a mechanism.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BeamId(pub(crate) usize);
 
 /// A joint of a mechanism that is not a closing one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -55,6 +60,25 @@ pub(crate) struct Body {
     pub mass: MassProperties,
     pub looks: Vec<(Solid, [f64; 4])>,
     pub origin: Origin,
+}
+
+/// A beam with its plates and sections, which follow each other from its start
+/// to its end.
+#[derive(Debug, Clone)]
+pub(crate) struct Chain {
+    pub name: String,
+    pub beam: Beam,
+    /// The first body and the first joint.
+    pub body: usize,
+    pub joint: usize,
+    pub origin: Origin,
+}
+
+impl Chain {
+    /// The joints of its sections.
+    pub fn joints(&self) -> Range<usize> {
+        part(self.joint, self.beam.count())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -187,6 +211,7 @@ pub struct Mechanism {
     pub(crate) name: String,
     pub(crate) gravity: Vector,
     pub(crate) bodies: Vec<Body>,
+    pub(crate) beams: Vec<Chain>,
     pub(crate) joints: Vec<Connection>,
     pub(crate) closings: Vec<Closing>,
     pub(crate) touches: Vec<Touch>,
@@ -216,6 +241,7 @@ impl Mechanism {
             name: name.into(),
             gravity: [0.0, 0.0, -9.80665],
             bodies: vec![ground],
+            beams: Vec::new(),
             joints: Vec::new(),
             closings: Vec::new(),
             touches: Vec::new(),
@@ -255,6 +281,84 @@ impl Mechanism {
         let origin = self.here();
         self.bodies.push(Body { name: name.into(), mass, looks: Vec::new(), origin });
         BodyId(self.bodies.len() - 1)
+    }
+
+    /// Adds a beam that stretches, bends and twists. At the start it is
+    /// straight and without any load.
+    ///
+    /// It becomes a chain of plates, which are bodies: the first one has the
+    /// name of the beam, and the others `<name>_plate1` and so on.
+    /// [`on_beam`](Self::on_beam) gives the plate at a place, which can have
+    /// joints, ports and everything else that bodies have. One joint has to
+    /// lead to one of the plates. The sections between them are joints with the
+    /// names `<name>_1` and so on. The results of a section are its force `fx`,
+    /// `fy`, `fz` and its torque `tx`, `ty`, `tz` in the middle, along its own
+    /// axes: what the side of the end exerts on the side of the start.
+    #[track_caller]
+    pub fn beam(&mut self, name: &str, beam: Beam) -> BeamId {
+        let origin = self.here();
+        let outer = self.place.replace(origin.clone());
+        let (body, joint) = (self.bodies.len(), self.joints.len());
+        for k in 0..=beam.count() {
+            let own = if k == 0 { name.into() } else { format!("{name}_plate{k}") };
+            let plate = self.body(&own, beam.plate(k));
+            for solid in beam.look(k) {
+                self.show(plate, solid, beam.color);
+            }
+            if k > 0 {
+                let section = Joint::elastic(beam.elastic(1.0), beam.step(1.0));
+                self.joint(&format!("{name}_{k}"), BodyId(plate.0 - 1), plate, section);
+            }
+        }
+        self.place = outer;
+        self.beams.push(Chain { name: name.into(), beam, body, joint, origin });
+        BeamId(self.beams.len() - 1)
+    }
+
+    /// The plate of a beam that is nearest to a place, and this place on the
+    /// plate. The place is given in m along the axes of the straight beam,
+    /// which begins at its origin and lies along x.
+    ///
+    /// Between two plates, what is fixed there moves with the nearer one.
+    #[must_use]
+    pub fn on_beam(&self, beam: BeamId, place: Vector) -> (BodyId, Vector) {
+        let Some(own) = self.beams.get(beam.0) else { return (BodyId(usize::MAX), place) };
+        let (plate, at) = own.beam.nearest(place[0]);
+        (BodyId(own.body + plate), [place[0] - at, place[1], place[2]])
+    }
+
+    /// The sections of a beam from its start to its end.
+    pub fn sections(&self, beam: BeamId) -> impl Iterator<Item = JointId> + use<> {
+        let own = self.beams.get(beam.0);
+        own.map_or(0..0, Chain::joints).map(JointId)
+    }
+
+    /// The beam with a name.
+    #[must_use]
+    pub fn find_beam(&self, name: &str) -> Option<BeamId> {
+        self.beams.iter().position(|own| own.name == name).map(BeamId)
+    }
+
+    /// Turns the sections of beams such that all lead away from the plate to
+    /// which a joint leads.
+    pub(crate) fn hang_beams(&mut self) {
+        for own in &self.beams {
+            let plates = part(own.body, own.beam.count() + 1);
+            let inner = own.joints();
+            let mut others = self.joints.iter().enumerate();
+            let first =
+                others.find(|(k, joint)| !inner.contains(k) && plates.contains(&joint.child));
+            let Some(first) = first.map(|(_, joint)| joint.child) else { continue };
+            for (k, joint) in own.joints().enumerate() {
+                let (start, end) = (own.body + k, own.body + k + 1);
+                let side = if end <= first { -1.0 } else { 1.0 };
+                let section = &mut self.joints[joint];
+                (section.parent, section.child) =
+                    if side < 0.0 { (end, start) } else { (start, end) };
+                section.joint.on_parent = own.beam.step(side);
+                section.joint.elastic = Some(own.beam.elastic(side));
+            }
+        }
     }
 
     /// Shows a shape on a body in exported motions, with a colour of red,
@@ -574,7 +678,16 @@ impl Mechanism {
             found.push(invalid("gravity is not a finite vector", &self.origin));
         }
         self.check_names(&mut found);
-        for body in &self.bodies {
+        for own in &self.beams {
+            let text = |problem| format!("the beam `{}` is impossible: {problem}", own.name);
+            found.extend(own.beam.problem().map(|own_text| invalid(&text(own_text), &own.origin)));
+        }
+        for (index, body) in self.bodies.iter().enumerate() {
+            // A beam reports its own problems.
+            let plate = |own: &Chain| part(own.body, own.beam.count() + 1).contains(&index);
+            if self.beams.iter().any(|own| plate(own) && own.beam.problem().is_some()) {
+                continue;
+            }
             let own = body.mass.problem();
             found.extend(own.map(|text| {
                 invalid(&format!("the body `{}` is impossible: {text}", body.name), &body.origin)

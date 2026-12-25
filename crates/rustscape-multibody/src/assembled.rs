@@ -79,7 +79,8 @@ fn typical_size(mechanism: &Mechanism) -> f64 {
         [length(&joint.on_parent.position), length(&joint.on_child.position), curve]
     });
     let bodies = mechanism.bodies.iter().map(|body| body.mass.extent());
-    let largest = places.chain(rods).chain(bodies).fold(0.0_f64, f64::max);
+    let beams = mechanism.beams.iter().map(|own| own.beam.length);
+    let largest = places.chain(rods).chain(bodies).chain(beams).fold(0.0_f64, f64::max);
     if largest > 0.0 { largest } else { 1.0 }
 }
 
@@ -124,6 +125,7 @@ impl Mechanism {
             return Err(mistakes);
         }
         let mut own = self.clone();
+        own.hang_beams();
         let notes = own.prepare_contacts()?;
         own.put_together(notes)
     }
@@ -438,7 +440,7 @@ impl Assembled {
     fn present(&self, state: &State) -> (Vec<f64>, Vec<Spatial>) {
         let State { positions, velocities: rates } = state;
         let layout = &self.layout;
-        let efforts = world::efforts(layout, positions, rates);
+        let efforts = world::efforts(&self.mechanism, layout, (positions, rates), &mut Unnamed);
         let mut outside = vec![Spatial::zero(); layout.segments.len()];
         if !self.mechanism.touches.is_empty() {
             let frames = frames(layout, positions);
@@ -745,6 +747,22 @@ impl Assembled {
         self.check(state)?;
         let State { positions, velocities } = state;
         Ok(dynamics::energy(&self.layout, &self.mechanism.gravity, positions, velocities))
+    }
+
+    /// The energy in J that the strains of all beams hold.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the state has the wrong length.
+    pub fn strain_energy(&self, state: &State) -> Result<f64, Diagnostic> {
+        self.check(state)?;
+        Ok(world::strain_energy(&self.mechanism, &self.layout, &state.positions))
+    }
+
+    /// Whether a velocity belongs to a section of a beam.
+    pub(crate) fn is_elastic(&self, velocity: usize) -> bool {
+        let own = self.layout.segments.iter().find(|own| own.velocities().contains(&velocity));
+        own.is_some_and(|own| self.mechanism.joints[own.joint].joint.elastic.is_some())
     }
 
     /// Angular momentum about the origin of the ground in kg*m^2/s, and

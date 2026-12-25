@@ -22,6 +22,11 @@ const TOLERANCE: f64 = 1e-9;
 
 const ITERATIONS: usize = 60;
 
+/// How much a typical change of a rate must at least matter to one of its
+/// equations. Otherwise the slack hides it, and it moves only little by little.
+/// The acceleration of a light mass between stiff springs needs this.
+const NOTICED: f64 = 1e-1;
+
 /// A wish for one unknown.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Goal {
@@ -183,6 +188,9 @@ impl Constrained {
         for factor in &mut factors {
             *factor = if *factor > 0.0 { factor.recip() } else { 1.0 };
         }
+        if let Pace::Newton(_) = pace {
+            self.notice_rates(&mut slopes, &factors);
+        }
         let slack = if let Pace::Flow(slack) = pace { *slack } else { self.slack };
         let matrix: Vec<f64> = self
             .entries
@@ -217,6 +225,29 @@ impl Constrained {
         }
         *multipliers = right.split_off(self.columns.len());
         Some((right, factors))
+    }
+
+    /// Makes the typical size of a rate larger where one of that size matters to
+    /// none of its equations.
+    fn notice_rates(&mut self, slopes: &mut [f64], factors: &[f64]) {
+        if self.rates.is_empty() {
+            return;
+        }
+        let mut most = vec![0.0_f64; self.columns.len()];
+        for (slope, &(row, column)) in slopes.iter().zip(&self.places) {
+            most[column] = most[column].max((slope * factors[row]).abs());
+        }
+        let mut growth = vec![1.0; self.columns.len()];
+        for &column in self.rates.iter().filter(|column| most[**column] > 0.0) {
+            let needed = NOTICED / most[column];
+            if needed > 1.0 && needed.is_finite() {
+                growth[column] = needed;
+                self.sizes[column] *= needed;
+            }
+        }
+        for (slope, (_, column)) in slopes.iter_mut().zip(&self.places) {
+            *slope *= growth[*column];
+        }
     }
 
     fn moved(&self, values: &[f64], step: &[f64], part: f64, bounds: &[(f64, f64)]) -> Vec<f64> {

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::curve::Curve;
+use crate::elastic::Elastic;
 use crate::math::{Frame, Vector};
 
 /// How a joint lets two bodies move. Axes belong to the frames of the joint.
@@ -173,6 +174,8 @@ pub struct Joint {
     pub(crate) exact: bool,
     pub(crate) velocity: Option<Vec<f64>>,
     pub(crate) curve: Option<Arc<Curve>>,
+    /// What acts if the joint is a section of a beam.
+    pub(crate) elastic: Option<Elastic>,
 }
 
 impl Joint {
@@ -186,6 +189,7 @@ impl Joint {
             exact: false,
             velocity: None,
             curve: None,
+            elastic: None,
         }
     }
 
@@ -243,6 +247,11 @@ impl Joint {
     #[must_use]
     pub fn curve(curve: Curve) -> Self {
         Self { curve: Some(Arc::new(curve)), ..Self::new(JointKind::Curve) }
+    }
+
+    /// A section of a beam: all motions, which start at rest.
+    pub(crate) fn elastic(elastic: Elastic, on_parent: Frame) -> Self {
+        Self { elastic: Some(elastic), on_parent, ..Self::free() }
     }
 
     /// Where the joint is on the parent. Without it, at the origin.

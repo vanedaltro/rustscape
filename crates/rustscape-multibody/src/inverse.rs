@@ -165,7 +165,9 @@ impl Search<'_> {
                 break;
             }
             let change: Vec<f64> = errors.iter().map(|x| -x).collect();
-            let mut ease = vec![1.0; self.own.layout.velocities];
+            // Beams keep their form.
+            let gives = |k: usize| f64::from(u8::from(!self.own.is_elastic(k)));
+            let mut ease: Vec<f64> = (0..self.own.layout.velocities).map(gives).collect();
             // A joint at its limit takes no part if it would have to leave it.
             let step = loop {
                 let Some(step) = smallest_step(&rows, &change, &ease, damping) else {
@@ -204,7 +206,7 @@ impl Search<'_> {
 impl Assembled {
     /// Positions of the joints that bring points of bodies to wanted places,
     /// within the limits of the joints. The search begins at the given state
-    /// and prefers the nearest positions; other beginnings are tried only if it
+    /// and prefers the nearest positions; beams keep their form in it. Other beginnings are tried only if it
     /// ends too early.
     ///
     /// If the targets are out of reach, the result has the positions that come
@@ -257,7 +259,10 @@ impl Assembled {
             }
             let reach = 0.3 + 2.8 * crate::float(attempt) / crate::float(BEGINNINGS);
             let step: Vec<f64> = (0..self.layout.velocities)
-                .map(|k| reach * numbers.next() * search.unit(k))
+                .map(|k| {
+                    let step = reach * numbers.next() * search.unit(k);
+                    if self.is_elastic(k) { 0.0 } else { step }
+                })
                 .collect();
             let begin = moved(&self.layout, &near.positions, &step);
             let (found, error) = search.descend(&begin);

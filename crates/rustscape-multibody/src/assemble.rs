@@ -336,7 +336,12 @@ fn open(mechanism: &Mechanism, closer: &Closer, positions: &[f64], released: boo
     let text = format!("the loop of `{}` cannot be closed: a gap of {gap} remains", worst.name);
     let error = Diagnostic::error("cannot-assemble", text).at(&worst.origin, "closes the loop");
     if !released {
-        return error.help("check the lengths of the bodies and the places of the joints");
+        let help = "check the lengths of the bodies and the places of the joints";
+        return error.help(if mechanism.beams.is_empty() {
+            help.to_owned()
+        } else {
+            format!("{help}; beams are straight at the start")
+        });
     }
     let exact = mechanism.joints.iter().filter(|joint| joint.joint.exact);
     exact
@@ -357,7 +362,14 @@ fn why_open(
     let mut free = stay.iter().map(|e| e.max(RELUCTANT)).collect::<Vec<_>>();
     let given = |(own, _): (&Segment, &Drive)| own.velocity;
     let given: Vec<usize> = mechanism.driven(closer.layout).map(given).collect();
-    for k in &given {
+    let straight: Vec<usize> = closer
+        .layout
+        .segments
+        .iter()
+        .filter(|own| mechanism.joints[own.joint].joint.elastic.is_some())
+        .flat_map(Segment::velocities)
+        .collect();
+    for k in given.iter().chain(&straight) {
         free[*k] = 0.0;
     }
     let released = free != stay && closer.search(positions, &free).is_ok();
@@ -414,7 +426,11 @@ pub(crate) fn assemble(
         mechanism.driven(layout).for_each(|(segment, _)| found[segment.velocity] = 0.0);
         found
     };
-    let stay = ease(layout, &|joint| (given(joint).position.is_some(), given(joint).exact));
+    // Beams start straight.
+    let stay = ease(layout, &|joint| {
+        let own = given(joint);
+        (own.position.is_some(), own.exact || own.elastic.is_some())
+    });
     let positions = match closer.search(&positions, &stay) {
         Ok(found) => found,
         Err(last) => {
@@ -520,7 +536,7 @@ fn leading(
     let moved: Vec<usize> = mechanism.driven(layout).map(|(own, _)| own.velocity).collect();
     for segment in &layout.segments {
         let own = &mechanism.joints[segment.joint].joint;
-        let asked = own.position.is_some() || own.velocity.is_some();
+        let asked = own.position.is_some() || own.velocity.is_some() || own.elastic.is_some();
         let is_driven = |port: &Port| matches!(port.kind, PortKind::Joint { joint, .. } if joint == segment.joint);
         let driven = mechanism.ports.iter().any(is_driven);
         let weight = if asked { 0.01 } else { 1.0 } * if driven { 1e-3 } else { 1.0 };
