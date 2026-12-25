@@ -4,7 +4,9 @@ component variable_reluctance < foundation.magnetic.branch
 %
 % Assumptions: as for reluctance. Whoever changes the gap does the work that
 % this needs, which is phi^2/2 dR/dt; use reluctance_force_actuator if the
-% motion belongs to the model. Below len_min the length stays at len_min.
+% motion belongs to the model. In energy accounts this work appears as a loss or
+% gain, because the signal carries no energy. Below len_min the length stays at
+% len_min.
 % Equations: mmf = R phi with R = max(x, len_min)/(mu0 mu_r area). The energy
 % is R phi^2 / 2.
 
@@ -16,6 +18,15 @@ component variable_reluctance < foundation.magnetic.branch
 
   inputs
     x = {1, 'mm'};   % x:left
+  end
+
+  intermediates (Access = private, Energy = stored)
+    field = mmf*phi/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    % What opens the gap
+    moving = if x > len_min, -phi^2/2*der(x)/(N.mu0*mu_r*area) else {0, 'W'} end;
   end
 
   equations

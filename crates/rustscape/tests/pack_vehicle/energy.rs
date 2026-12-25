@@ -47,15 +47,19 @@ fn no_part_makes_or_loses_energy() {
             let error = (own.stored - stored).abs();
             assert!(error <= 1e-5 * own.exchanged, "`{name}` stores {stored} J:\n{report}");
         }
-        // The heat of the entropy leaves the cells, so this is not all stored.
+        // The heat of the entropy leaves the cells, so what came in at the terminals is
+        // not all stored.
         let passed = level(bench.value("car.pack.cells.store.soc"));
         let own = report.account("car.pack.cells.store").unwrap();
-        let error = (own.absorbed - passed).abs();
+        let error = (own.absorbed + own.heat - passed).abs();
         assert!(error <= 1e-3 * own.exchanged, "{passed} J went into the cells:\n{report}");
         // It is T times -0.05 mV/K times the charge, with cells near 25 degrees.
         let charge = 96.0 * 36.0 * 18_000.0 * (value("pack.cells.store.soc") - 0.9);
-        let (heat, given) = (298.15 * -0.05e-3 * charge, own.dissipated - own.supplied);
+        let (heat, given) = (298.15 * -0.05e-3 * charge, own.dissipated + own.heat - own.supplied);
         assert!((given - heat).abs() <= 0.01 * heat.abs(), "{heat} J of heat:\n{report}");
+        // Heat only moves on: what leaves one part enters another or the reference.
+        let total = report.total();
+        assert!(total.heat.abs() <= 1e-9 * total.exchanged && own.heat != 0.0, "{report}");
         if time > 6.0 {
             let used = report.account("car.brake_left").unwrap().dissipated;
             assert!(used > 1.0, "the brakes did nothing:\n{report}");

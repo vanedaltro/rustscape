@@ -85,8 +85,8 @@ fn switching_costs_the_energies_of_the_datasheet() {
     let audit = bench.audit().source("s").source("load");
     let (first, last) = (balanced(&audit, 0.5e-3), balanced(&audit, 1.5e-3));
     let heat = |part: &str| {
-        let loss =
-            |report: &rustscape::results::EnergyReport| report.account(part).unwrap().dissipated;
+        // All of it leaves through the thermal port.
+        let loss = |report: &rustscape::results::EnergyReport| report.account(part).unwrap().heat;
         (loss(&last) - loss(&first)) / 10.0
     };
     let voltage = |tail: f64| 450.0 + along(&V_DIODE, 150.0 - tail);

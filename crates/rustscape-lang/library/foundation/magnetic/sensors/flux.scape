@@ -9,6 +9,14 @@ component flux < foundation.magnetic.branch
     PHI = {0, 'Wb'};   % PHI:right
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = {0, 'J'};
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     mmf == {0, 'A'};
     PHI == phi;

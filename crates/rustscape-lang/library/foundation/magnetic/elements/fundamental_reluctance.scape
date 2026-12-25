@@ -9,6 +9,14 @@ component fundamental_reluctance < foundation.magnetic.branch
     R = {1e6, 'A/Wb'};   % Reluctance
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = mmf*phi/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     assert(R > {0, 'A/Wb'}, 'R must be greater than 0 A/Wb');
     mmf == R*phi;

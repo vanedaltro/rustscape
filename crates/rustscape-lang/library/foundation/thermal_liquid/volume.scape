@@ -35,6 +35,14 @@ component (Hidden = true) volume
     p_vapor = tablelookup(A.T_TLU, A.p_vapor_TLU, T, interpolation = smooth, extrapolation = nearest);
   end
 
+  intermediates (Access = private, Energy = stored)
+    contents = energy;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = -Q;   % Heat that leaves at H
+  end
+
   equations
     assert(space > {0, 'm^3'}, 'the volume of the liquid must stay above 0 m^3');
     assert(p >= p_vapor || A.properties_range_check ~= 1, ...

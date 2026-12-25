@@ -8,7 +8,8 @@ Networks of magnetic potentials and fluxes, with windings that join them to elec
 - A flux source drives its flux from `N` to `S` *through itself*, so the flux enters the rest of the network at `S`.
 - A value that makes no physical sense is an error. The message has the name of the parameter and the valid range.
 - Every separate network needs a reference.
-- Magnetic potential times flux is an energy and not a power. Energy accounts therefore leave magnetic ports out and show the energy that enters a winding as unresolved. It is found again in the field and in what an actuator does.
+- Magnetic potential times flux is an energy and not a power. What enters a part is its potential times the rate of its flux, and energy accounts count that: a winding passes on all that enters, a reluctance stores it in its field, and an actuator turns some of it into work.
+- A signal that changes a gap does work on the field. A signal carries no energy, so in energy accounts this work appears as a loss or a gain of the part.
 
 ## `foundation.magnetic`
 
@@ -175,7 +176,7 @@ Example: [Force of a lifting magnet](#force-of-a-lifting-magnet)
 
 **Variable reluctance.** An air gap whose length is given by the signal x.
 
-**Assumptions:** as for reluctance. Whoever changes the gap does the work that this needs, which is phi^2/2 dR/dt; use reluctance\_force\_actuator if the motion belongs to the model. Below len\_min the length stays at len\_min.
+**Assumptions:** as for reluctance. Whoever changes the gap does the work that this needs, which is phi^2/2 dR/dt; use reluctance\_force\_actuator if the motion belongs to the model. In energy accounts this work appears as a loss or gain, because the signal carries no energy. Below len\_min the length stays at len\_min.
 
 **Equations:** mmf = R phi with R = max(x, len\_min)/(mu0 mu\_r area). The energy is R phi^2 / 2.
 

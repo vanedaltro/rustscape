@@ -56,6 +56,10 @@ fn account<'py>(py: Python<'py>, own: &EnergyAccount) -> PyResult<Bound<'py, PyA
         own.mismatch,
         own.resolved,
     );
+    // Conversion ends at twelve values.
+    let fields = fields.into_pyobject(py)?;
+    let more = (own.heat,).into_pyobject(py)?;
+    let fields = fields.as_sequence().concat(more.as_sequence())?.to_tuple()?;
     make(py, "EnergyAccount", fields)
 }
 

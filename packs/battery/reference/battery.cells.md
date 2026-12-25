@@ -122,10 +122,6 @@ connections
     connect(wear.capacity_left, store.health);
     connect(wear.growth, ohmic.growth, fast.growth, slow.growth);
     connect(body.T, store.T, ohmic.T, fast.T, slow.T, wear.T);
-    connect(store.heat, body.heat1);
-    connect(ohmic.heat, body.heat2);
-    connect(fast.heat, body.heat3);
-    connect(slow.heat, body.heat4);
 end
 
 if thermal_port
@@ -133,6 +129,7 @@ if thermal_port
         H = foundation.thermal.thermal;  % H:bottom
     end
     connections
+        connect(store.H, ohmic.H, fast.H, slow.H, body.W);
         connect(body.H, H);
     end
 end
@@ -246,10 +243,6 @@ connections
     connect(wear.capacity_left, store.health);
     connect(wear.growth, ohmic.growth, fast.growth, slow.growth);
     connect(body.T, store.T, ohmic.T, fast.T, slow.T, wear.T);
-    connect(store.heat, body.heat1);
-    connect(ohmic.heat, body.heat2);
-    connect(fast.heat, body.heat3);
-    connect(slow.heat, body.heat4);
 end
 
 if thermal_port
@@ -257,6 +250,7 @@ if thermal_port
         H = foundation.thermal.thermal;  % H:bottom
     end
     connections
+        connect(store.H, ohmic.H, fast.H, slow.H, body.W);
         connect(body.H, H);
     end
 end

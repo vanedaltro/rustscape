@@ -54,7 +54,8 @@ pub struct rustscape_energy_account {
     pub supplied: f64,
     /// Increase of the energy stored in the component.
     pub stored: f64,
-    /// Energy that was lost, usually as heat.
+    /// Energy that was lost, usually as heat. What leaves through a thermal port
+    /// is not lost.
     pub dissipated: f64,
     /// Energy received by a component for which it is not known how much of it
     /// is stored.
@@ -70,6 +71,10 @@ pub struct rustscape_energy_account {
     /// The difference to losses that the component declares, or NaN if it
     /// declares none.
     pub mismatch: f64,
+    /// Energy that left as heat through thermal ports, minus what entered there.
+    /// It is a part of `absorbed`, with the opposite sign, and not of
+    /// `dissipated`.
+    pub heat: f64,
 }
 
 fn account(name: Text, own: &EnergyAccount) -> rustscape_energy_account {
@@ -87,6 +92,7 @@ fn account(name: Text, own: &EnergyAccount) -> rustscape_energy_account {
         lowest: own.lowest,
         mismatch: own.mismatch.unwrap_or(f64::NAN),
         resolved: i32::from(own.resolved),
+        heat: own.heat,
     }
 }
 

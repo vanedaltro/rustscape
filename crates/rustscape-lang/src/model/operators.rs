@@ -3,7 +3,7 @@
 //! Each is an operator of the equation model with a variable for its result,
 //! which appears in results under a name such as `delay_1`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
 use rustscape_ir::{Expr, ExprKind, Operator, Origin};
@@ -228,6 +228,25 @@ impl<'p> Elaborator<'_, 'p> {
             }
         });
         self.remember("integ", &operators, &result, span)
+    }
+
+    /// The name of an operator on the past whose result is a part of a value.
+    pub fn operator_in(&self, value: &Expr) -> Option<&'static str> {
+        let found = Cell::new(None);
+        // This visits every name once. The copy is not needed.
+        let _ = Expr::rename(std::slice::from_ref(value), |name| {
+            let mut operators = self.plan.operators.iter();
+            let own = operators.find(|(output, ..)| match (output.kind(), name.kind()) {
+                (ExprKind::Variable(a), ExprKind::Variable(b)) => a == b,
+                _ => false,
+            });
+            if let Some((_, operator, _)) = own {
+                let delay = matches!(operator, Operator::Delay { .. });
+                found.set(Some(if delay { "delay" } else { "integ" }));
+            }
+            name.clone()
+        });
+        found.get()
     }
 
     /// Plans an operator and a variable for each element.

@@ -64,6 +64,31 @@ def test_a_circuit() -> None:
     assert simulation.value("drop") == pytest.approx(10 - level, rel=1e-4)
     accounts = {own.component: own for own in simulation.energy().accounts}
     assert accounts["c"].stored == pytest.approx(0.5e-6 * level**2, rel=1e-3)
+    assert accounts["r"].heat == 0.0
+
+
+def test_heat_that_goes_on() -> None:
+    """A heater of 50 W on a body of 100 J/K that starts at 0 K."""
+    library = Library()
+    domain = library.domain("thermal", across={"T": "K"}, through={"Q": "W"})
+    heater = library.component("heater")
+    node = heater.node("n", domain)
+    flow = heater.branch("Q", "Q", node, None)
+    heater.equation(flow, b.quantity(-50, "W"))
+    body = library.component("body")
+    node = body.node("n", domain)
+    flow = body.branch("Q", "Q", node, None)
+    body.equation(flow, b.quantity(100, "J/K") * der(node["T"]))
+    whole = library.component("circuit")
+    a, c = whole.child("heater", heater.finish()), whole.child("body", body.finish())
+    whole.connect(a.node("n"), c.node("n"))
+    simulation = library.model(whole.finish()).compile().simulate(stop=2.0, energy=True)
+    simulation.run()
+    accounts = {own.component: own for own in simulation.energy().accounts}
+    assert accounts["heater"].heat == pytest.approx(100, rel=1e-6)
+    assert accounts["heater"].supplied == pytest.approx(100, rel=1e-6)
+    assert accounts["body"].heat == pytest.approx(-100, rel=1e-6)
+    assert accounts["body"].stored == pytest.approx(100, rel=1e-6)
 
 
 def test_events_and_charts() -> None:

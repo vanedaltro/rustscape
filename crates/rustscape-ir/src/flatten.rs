@@ -9,7 +9,8 @@ use crate::graph::{
 use crate::message::Message;
 use crate::model::{
     Assertion, Component, Domain, EnergyTerm, Equation, Event, FlowEnd, Initial, Library, Model,
-    OperatorInstance, Parameter, Port, Priority, Query, ReferenceFlow, Variable, VariableKind,
+    OperatorInstance, Parameter, Port, Priority, Query, ReferenceFlow, StatedFlow, Variable,
+    VariableKind,
 };
 use crate::network::{NetworkData, Tables};
 
@@ -186,6 +187,7 @@ impl<'a> Flattener<'a> {
                 analog: crate::analog::Analog::default(),
                 hosts: library.hosts().to_vec(),
                 reference_flows: Vec::new(),
+                stated_flows: Vec::new(),
                 warnings: Vec::new(),
             },
         };
@@ -260,14 +262,14 @@ impl<'a> Flattener<'a> {
         (self.slot(owner, node), width)
     }
 
-    /// Connection points that are a reference, with the place that says so.
-    fn grounded_points(&mut self) -> BTreeMap<usize, &'a Origin> {
+    /// Connection points that are a reference, with the instance and the place that say so.
+    fn grounded_points(&mut self) -> BTreeMap<usize, (usize, &'a Origin)> {
         let mut points = BTreeMap::new();
         for index in 0..self.instances.len() {
             for (port, origin) in &self.instances[index].component.grounds {
                 let (first, width) = self.port(index, *port);
                 for slot in first..first + width {
-                    points.entry(self.points.find(slot)).or_insert(origin);
+                    points.entry(self.points.find(slot)).or_insert((index, origin));
                 }
             }
         }
@@ -631,8 +633,12 @@ impl<'a> Flattener<'a> {
     }
 
     /// Makes the across variables of each reference zero.
-    fn reference_equations(&mut self, grounded: &BTreeMap<usize, &Origin>, across: &[usize]) {
-        for (point, origin) in grounded {
+    fn reference_equations(
+        &mut self,
+        grounded: &BTreeMap<usize, (usize, &Origin)>,
+        across: &[usize],
+    ) {
+        for (point, (_, origin)) in grounded {
             let Slot { name, domain, .. } = &self.slots[*point];
             for id in across[*point]..across[*point] + domain.across.len() {
                 let shape = self.model.variables[id].shape;
@@ -748,6 +754,18 @@ impl<'a> Flattener<'a> {
         self.model.analog.extend(component.analog.map(&instance.path, &expr, &variable));
     }
 
+    /// Notes what domains say about the energy of flows, given by point and
+    /// through variable.
+    fn state_flows(&mut self, used: &BTreeSet<(usize, u32)>) {
+        for (point, through) in used {
+            let Slot { name, domain, .. } = &self.slots[*point];
+            let flow = &domain.through[*through as usize];
+            let Some(energy) = flow.energy else { continue };
+            let (point, through) = (name.clone(), flow.name.clone());
+            self.model.stated_flows.push(StatedFlow { point, through, energy });
+        }
+    }
+
     /// Adds conservation and domain equations for each connection point.
     fn connection_equations(&mut self, first: &Firsts) {
         let grounded = self.grounded_points();
@@ -778,6 +796,8 @@ impl<'a> Flattener<'a> {
                 }
             }
         }
+        let used: BTreeSet<(usize, u32)> = flows.keys().chain(returned.keys()).copied().collect();
+        self.state_flows(&used);
         for ((point, through), (ports, terms)) in flows {
             let from = ports.into_iter().map(|slot| self.slots[slot].name.clone()).collect();
             let Slot { name, domain, .. } = &self.slots[point];
@@ -791,7 +811,8 @@ impl<'a> Flattener<'a> {
             .map(|((point, through), terms)| {
                 let Slot { name, domain, .. } = &self.slots[point];
                 let through = domain.through[through as usize].name.clone();
-                ReferenceFlow { point: name.clone(), through, terms }
+                let component = self.instances[grounded[&point].0].path.clone();
+                ReferenceFlow { point: name.clone(), through, terms, component }
             })
             .collect();
         self.reference_equations(&grounded, &first.across);

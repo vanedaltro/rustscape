@@ -190,6 +190,39 @@ fn a_capacitor_gives_back_all_that_it_held() {
     }
 }
 
+/// A winding of 200 turns around 4e6 A/Wb is a coil of 10 mH. Its poles carry a flux and a
+/// force that alternate, so the rate of the flux is mostly that of its amplitude turning.
+#[test]
+fn a_field_holds_the_mean_energy_of_its_inductance() {
+    let text = "components
+           s = ac_voltage(amp = {10, 'V'}, frequency = {50, 'Hz'});
+           r = resistor(R = {1, 'Ohm'});
+           w = foundation.magnetic.elements.electromagnetic_converter(n_turns = 200);
+           e = foundation.magnetic.elements.fundamental_reluctance(R = {4e6, 'A/Wb'});
+           g = foundation.magnetic.elements.reference;
+         end
+         connections
+           connect(s.p, r.p);
+           connect(r.n, w.p);
+           connect(s.n, w.n, *);
+           connect(w.N, e.N);
+           connect(w.S, e.S, g.N);
+         end";
+    let options = Options { energy: true, ..narrow(0.15) };
+    let square = 100.0 / (1.0 + (W * 0.01).powi(2));
+    let held = 0.01 * square / 4.0;
+    let runs = both(text, &[], &options);
+    let [full, slow] = runs.each_ref().map(|run| run.energy().unwrap());
+    let field = slow.account("e").unwrap();
+    close(field.absorbed, held, 0.01 * held);
+    close(field.stored, field.absorbed, 1e-6);
+    // The winding hands on all of it.
+    close(slow.account("w").unwrap().absorbed, 0.0, 1e-6);
+    assert!(slow.left_out.is_empty() && slow.imbalance().abs() < 1e-9, "{slow}");
+    let lost = [slow, full].map(|report| report.account("r").unwrap().dissipated);
+    close(lost[0], lost[1], ripple(square / 2.0));
+}
+
 #[test]
 fn heat_passes_through_the_parts_of_the_library() {
     // The resistance grows with the temperature, and the heat goes on.

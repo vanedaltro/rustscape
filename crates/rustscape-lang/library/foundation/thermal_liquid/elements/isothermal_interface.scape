@@ -4,12 +4,12 @@ component isothermal_interface
 % circuit to its cooler. Both should describe the same liquid.
 %
 % Assumptions: whatever keeps the isothermal liquid at the temperature T0 also
-% supplies or takes the heat for that, which appears in no account of energy. The
-% element holds no liquid.
+% supplies or takes the heat for that. Accounts of energy end here: they show all that
+% passes B as supplied or taken by this element. The element holds no liquid.
 % Equations: both ports have one pressure and one mass flow. Liquid that enters the
 % thermal network brings the enthalpy at T0, and what leaves it takes that at B.
 % Mass: passes on all of it.
-% Energy: is created or destroyed on the side of A, where nothing accounts for it.
+% Energy: is created or destroyed on the side of A, whose ports say nothing about it.
 
   nodes
     A = foundation.isothermal_liquid.isothermal_liquid;   % A:left

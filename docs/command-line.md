@@ -71,7 +71,7 @@ With code 2, the reason is on standard error.
 | `doc` | The number of files, or with `--check` those not up to date | Errors, warnings and links to the web |
 | `diagram` | The picture, without `--output` | Errors |
 
-`run --energy` also warns if what a component [says about its energy](language/reference.md#energy) does not agree with its equations.
+`run --energy` prints what each part supplied, stored and dissipated, and what left as heat through thermal ports. [What ports carry](language/reference.md#energy) tells which ports count. It also warns if what a component [says about its energy](language/reference.md#energy) does not agree with its equations.
 
 If a run fails, the results up to that moment are written. It is no error if the reader of standard output stops early, as with `| head`.
 

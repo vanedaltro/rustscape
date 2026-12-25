@@ -110,8 +110,15 @@ impl FluidMeter {
                 }
             }
         }
-        for (path, flows) in Ports::find(compiled).flows {
-            account(&mut parts, &path, ENERGY).pairs.extend(flows);
+        // Flows that are themselves a power are above, and this meter does not
+        // know the rate of any.
+        let Ports { flows, extras, .. } = Ports::find(compiled);
+        for (path, flows) in flows {
+            let products = flows.into_iter().filter(|flow| extras.is_product(flow));
+            let products: Vec<Flow> = products.collect();
+            if !products.is_empty() {
+                account(&mut parts, &path, ENERGY).pairs.extend(products);
+            }
         }
         parts.retain(|(path, quantity), _| quantity != ENERGY || !incomplete.contains(path));
         let names = (0..compiled.symbol_count()).map(|k| (compiled.name(compiled.symbol_at(k)), k));

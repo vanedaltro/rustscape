@@ -72,6 +72,15 @@ component (Hidden = true) volume < foundation.moist_air.contents
     dried = if A.enable_droplets == 1, mass_d*lack/(sqrt(mass_d^2 + few^2) + lack)/tau else {0, 'kg/s'} end;
   end
 
+  intermediates (Access = private, Energy = stored)
+    contents = energy;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = -Q;            % Heat that leaves at H
+    removed = W*A.h_d;       % What the water at W takes along
+  end
+
   equations
     assert(space > {0, 'm^3'}, 'the volume of the air must stay above 0 m^3');
     assert(RH_ws > 0, 'RH_ws must be greater than 0');

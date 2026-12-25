@@ -10,6 +10,14 @@ component controlled_flux < foundation.magnetic.branch
     phiT = {0, 'Wb'};   % phiT:left
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = {0, 'J'};
+  end
+
+  intermediates (Access = private, Energy = lost)
+    given = mmf*der(phi);   % Negative if the source gives energy
+  end
+
   equations
     phi == phiT;
   end

@@ -3,7 +3,7 @@
 
 mod support;
 
-use rustscape_ir::EnergyKind;
+use rustscape_ir::{EnergyKind, FlowEnergy};
 use support::models::{error_of, errors_of, model_of};
 
 const COIL: &str = "component coil < foundation.electrical.branch
@@ -70,6 +70,14 @@ fn mistakes_are_explained() {
     refused("unit-mismatch", "l*j^2/2", "l*j", "J");
     refused("unit-mismatch", "r*j^2", "r*j", "W");
     refused("misplaced", "l*j^2/2", "l*j^2/2 + 0*{1, 's'}*l*j*der(j)", "`der`");
+    // An operator would become a part of the simulated model.
+    refused("misplaced", "l*j^2/2", "l*j^2/2 + integ({1, 'W'}*(v/v))", "`integ`");
+    refused(
+        "misplaced",
+        "r*j^2",
+        "r*delay(j, {1, 'ms'}, History = {0, 'A'}, MaximumDelay = {1, 's'})^2",
+        "`delay`",
+    );
     refused("type-mismatch", "r*j^2", "r*[j, j].^2", "sum");
 }
 
@@ -88,4 +96,99 @@ fn only_intermediates_of_components_say_it() {
     let text = COIL.replace("  variables\n", "  variables (Energy = stored)\n");
     let message = error_of("unknown-attribute", &[("coil.scape", &text)], "coil", &[]);
     assert!(message.contains("Energy"), "{message}");
+}
+
+const CIRCUIT: &str = "component circuit
+  components
+    c = coil; g = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(c.p, c.n, g.V);
+  end
+end";
+
+/// Another intermediate can hide the operator.
+#[test]
+fn an_operator_is_found_behind_names() {
+    let hidden = COIL.replace(
+        "  intermediates (Access = private, Energy = stored)",
+        "  intermediates\n    total = integ(r*j^2);\n    twice = 2*total;\n  end
+  intermediates (Access = private, Energy = stored)",
+    );
+    let used = hidden.replace("l*j^2/2", "l*j^2/2 + twice");
+    let message = error_of("misplaced", &[("coil.scape", &used)], "coil", &[]);
+    assert!(message.contains("`integ`") && message.contains("in the equations"), "{message}");
+    // Beside the statements it is allowed, and so is a variable that has its result.
+    assert_eq!(kinds(&[("coil.scape", &hidden), ("circuit.scape", CIRCUIT)], "circuit").len(), 2);
+    let named = COIL
+        .replace("    j = {", "    e = {0, 'J'};\n    j = {")
+        .replace("l*j^2/2", "l*j^2/2 + e - e")
+        .replace("i == j;", "i == j; e == integ(r*j^2);");
+    assert_eq!(kinds(&[("coil.scape", &named), ("circuit.scape", CIRCUIT)], "circuit").len(), 2);
+}
+
+/// A table that ends a run beyond its data does not do so in a statement.
+#[test]
+fn a_statement_adds_nothing_to_the_model() {
+    let table = COIL.replace(
+        "l*j^2/2",
+        "l*j^2/2*tablelookup([0, 1], [1, 1], j/{1, 'A'}, extrapolation = error)",
+    );
+    let count = |coil: &str| {
+        let model = model_of(&[("coil.scape", coil), ("circuit.scape", CIRCUIT)], "circuit", &[]);
+        (model.variables.len(), model.equations.len(), model.assertions.len(), model.queries.len())
+    };
+    assert_eq!(count(&table), count(COIL));
+}
+
+const FIELD: &str = "domain field
+  variables
+    mmf = {0, 'A'};
+  end
+  variables (Balancing = true, Energy = rate)
+    phi = {0, 'Wb'};
+  end
+end";
+
+const LOOP: &str = "component circuit
+  nodes
+    n = field;
+  end
+  variables
+    phi = {0, 'Wb'};
+  end
+  branches
+    phi : n.phi -> *;
+  end
+  equations
+    n.mmf == phi*{1, 'A/Wb'};
+  end
+end";
+
+#[test]
+fn a_domain_says_what_carries_energy() {
+    for (word, wanted) in
+        [("rate", Some(FlowEnergy::Rate)), ("none", Some(FlowEnergy::Nothing)), ("", None)]
+    {
+        let own = if word.is_empty() { String::new() } else { format!(", Energy = {word}") };
+        let field = FIELD.replace(", Energy = rate", &own);
+        let model = model_of(&[("field.scape", &field), ("circuit.scape", LOOP)], "circuit", &[]);
+        let found: Vec<FlowEnergy> = model.stated_flows.iter().map(|own| own.energy).collect();
+        assert_eq!(found, wanted.into_iter().collect::<Vec<_>>(), "{word}");
+    }
+}
+
+#[test]
+fn what_a_domain_says_must_make_sense() {
+    let refused = |code: &str, from: &str, to: &str, part: &str| {
+        let field = FIELD.replace(from, to);
+        assert_ne!(field, FIELD);
+        let files = [("field.scape", field.as_str()), ("circuit.scape", LOOP)];
+        let message = error_of(code, &files, "circuit", &[]);
+        assert!(message.contains(part), "{message}");
+    };
+    refused("invalid-attribute", "= rate", "= stored", "`rate`");
+    refused("unit-mismatch", "= rate", "= power", "phi");
+    refused("unit-mismatch", "= rate", "= product", "phi");
+    refused("misplaced", "Balancing = true, ", "", "Balancing");
 }

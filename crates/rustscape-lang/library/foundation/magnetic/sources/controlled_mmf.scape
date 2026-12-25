@@ -9,6 +9,14 @@ component controlled_mmf < foundation.magnetic.branch
     mmfT = {0, 'A'};   % mmfT:left
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = {0, 'J'};
+  end
+
+  intermediates (Access = private, Energy = lost)
+    given = mmf*der(phi);   % Negative if the source gives energy
+  end
+
   equations
     mmf == mmfT;
   end

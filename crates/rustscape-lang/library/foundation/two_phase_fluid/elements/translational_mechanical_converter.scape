@@ -39,6 +39,15 @@ component translational_mechanical_converter < foundation.two_phase_fluid.volume
     Q : H.Q -> *;
   end
 
+  intermediates (Access = private, Energy = stored)
+    contents = energy;
+    pushed_back = p_environment*volume_now;   % Work against the environment
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = -Q;   % Heat that leaves at H
+  end
+
   equations
     assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
     assert(dead_volume > {0, 'm^3'}, 'dead_volume must be greater than 0 m^3');

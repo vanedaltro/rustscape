@@ -5,7 +5,7 @@
 Liquids that carry heat, as in cooling and heating circuits.
 
 - Pressures and temperatures are absolute. Flows are positive from `A` to `B`.
-- The energy flow `Phi` is the enthalpy that the liquid carries plus the heat it conducts. It is itself a power. `FluidMeter` accounts for mass and energy.
+- The energy flow `Phi` is the enthalpy that the liquid carries plus the heat it conducts. It is itself a power, which energy accounts count. `FluidMeter` also accounts for the mass.
 - Every network needs something that stores liquid, such as a chamber, a pipe or a reservoir.
 - A network contains water from 0 to 100 degC and up to 500 bar unless a component below `utilities` is connected to it. The table comes from the equations of IAPWS. At 1500 random places between its points, the largest relative errors against them were 3.3e-5 for the density, 5e-5 for heat capacity and conductivity and 1.1e-3 for the viscosity.
 - A liquid without dissolved or undissolved gas is stiff: a closed vessel gains 5 bar for each kelvin. Real circuits have an expansion vessel, for which a reservoir behind a resistance can stand.
@@ -271,9 +271,9 @@ Example: [A heat exchanger with opposite flows](#a-heat-exchanger-with-opposite-
 
 **Interface to an isothermal liquid.** Joins a network that ignores temperature to one that has it, such as a hydraulic circuit to its cooler. Both should describe the same liquid.
 
-**Assumptions:** whatever keeps the isothermal liquid at the temperature T0 also supplies or takes the heat for that, which appears in no account of energy. The element holds no liquid.
+**Assumptions:** whatever keeps the isothermal liquid at the temperature T0 also supplies or takes the heat for that. Accounts of energy end here: they show all that passes B as supplied or taken by this element. The element holds no liquid.
 
-**Equations:** both ports have one pressure and one mass flow. Liquid that enters the thermal network brings the enthalpy at T0, and what leaves it takes that at B. Mass: passes on all of it. Energy: is created or destroyed on the side of A, where nothing accounts for it.
+**Equations:** both ports have one pressure and one mass flow. Liquid that enters the thermal network brings the enthalpy at T0, and what leaves it takes that at B. Mass: passes on all of it. Energy: is created or destroyed on the side of A, whose ports say nothing about it.
 
 | Port | Kind | Domain or unit |
 |---|---|---|

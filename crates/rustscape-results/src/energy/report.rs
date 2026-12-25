@@ -21,7 +21,8 @@ pub struct EnergyAccount {
     /// Increase of the energy stored in the component; negative if it gave
     /// some of it away.
     pub stored: f64,
-    /// Energy that was lost, usually as heat.
+    /// Energy that was lost, usually as heat. What leaves through a thermal port
+    /// is not lost; see `heat`.
     pub dissipated: f64,
     /// Energy received by a component for which it is not known how much of it
     /// is stored.
@@ -44,6 +45,12 @@ pub struct EnergyAccount {
     pub mismatch: Option<f64>,
     /// Whether it is known how much of the energy is stored.
     pub resolved: bool,
+    /// Energy that left as heat through thermal ports, minus what entered there.
+    /// It is a part of `absorbed`, with the opposite sign, and not of
+    /// `dissipated`, because other components receive it.
+    pub heat: f64,
+    /// Whether the component has a thermal port.
+    pub thermal: bool,
 }
 
 impl EnergyAccount {
@@ -61,6 +68,8 @@ impl EnergyAccount {
             *self.mismatch.get_or_insert(0.0) += more;
         }
         self.resolved &= other.resolved;
+        self.heat += other.heat;
+        self.thermal |= other.thermal;
     }
 }
 
@@ -70,7 +79,8 @@ pub struct EnergyReport {
     /// The name of the model.
     pub model: String,
     /// One account for each component that has a port of its own which carries
-    /// power, sorted by name.
+    /// power, and for each reference that takes up a flow which is itself a power,
+    /// sorted by name.
     pub accounts: Vec<EnergyAccount>,
     /// Flows that take no part, because they give no power.
     pub left_out: Vec<LeftOut>,
@@ -138,23 +148,32 @@ impl EnergyReport {
     }
 }
 
-/// Writes a table in joules, followed by what was left out.
+/// Writes a table in joules, followed by what was left out. There is a column
+/// for heat if any component has a thermal port.
 impl fmt::Display for EnergyReport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let total = self.total();
         let names = self.accounts.iter().map(|account| account.component.chars().count());
         let width = names.max().unwrap_or(0).max("component".len());
+        let heat =
+            |text: String| if total.thermal { format!(" {text:>13}") } else { String::new() };
         writeln!(
             f,
-            "{:<width$} {:>13} {:>13} {:>13} {:>13}",
-            "component", "supplied/J", "stored/J", "dissipated/J", "unresolved/J"
+            "{:<width$} {:>13} {:>13} {:>13} {:>13}{}",
+            "component",
+            "supplied/J",
+            "stored/J",
+            "dissipated/J",
+            "unresolved/J",
+            heat("heat/J".to_owned())
         )?;
         for account in self.accounts.iter().chain([&total]) {
             let EnergyAccount { component, supplied, stored, dissipated, unresolved, .. } = account;
             writeln!(
                 f,
                 "{component:<width$} {supplied:>13.5e} {stored:>13.5e} {dissipated:>13.5e} \
-                 {unresolved:>13.5e}"
+                 {unresolved:>13.5e}{}",
+                heat(format!("{:.5e}", account.heat))
             )?;
         }
         for entry in &self.left_out {

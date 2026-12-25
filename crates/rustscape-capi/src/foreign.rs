@@ -434,7 +434,7 @@ records! {
     crate::point::rustscape_equation { .. relative_error }
     crate::point::rustscape_quantity { .. value }
     crate::point::rustscape_trim_request { .. free }
-    crate::report::rustscape_energy_account { .. mismatch }
+    crate::report::rustscape_energy_account { .. heat }
     crate::report::rustscape_event_source { .. text }
     crate::report::rustscape_work { .. elapsed }
     crate::results::rustscape_mode_change { .. to }

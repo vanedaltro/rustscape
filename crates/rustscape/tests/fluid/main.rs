@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod bench;
+mod energy;
 
 mod gas;
 mod gas_parts;

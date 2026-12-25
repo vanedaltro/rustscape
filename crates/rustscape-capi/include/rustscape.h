@@ -1436,7 +1436,10 @@ struct rustscape_energy_account {
   double supplied;
   /** Increase of the energy stored in the component. */
   double stored;
-  /** Energy that was lost, usually as heat. */
+  /**
+   * Energy that was lost, usually as heat. What leaves through a thermal port
+   * is not lost.
+   */
   double dissipated;
   /**
    * Energy received by a component for which it is not known how much of it
@@ -1456,6 +1459,12 @@ struct rustscape_energy_account {
    * declares none.
    */
   double mismatch;
+  /**
+   * Energy that left as heat through thermal ports, minus what entered there.
+   * It is a part of `absorbed`, with the opposite sign, and not of
+   * `dissipated`.
+   */
+  double heat;
 };
 
 /** The numbers of a summary. Set `size` before asking for them. */

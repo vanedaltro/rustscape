@@ -260,6 +260,9 @@ impl<'p> Elaborator<'_, 'p> {
             let unit = run.unit.as_ref().map_or_else(|| "1".to_owned(), ToString::to_string);
             for name in element_names(entry.name, run.items.dims()) {
                 builder.through(&name, &unit, Shape::SCALAR)?;
+                if let Some(energy) = entry.attributes.carries {
+                    builder.carries(&name, energy)?;
+                }
             }
         }
         if let Some((through, advice)) = foundation::storage_advice(name) {

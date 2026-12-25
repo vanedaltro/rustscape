@@ -292,6 +292,7 @@ fn account(lua: &Lua, own: &EnergyAccount) -> mlua::Result<Table> {
         lowest: own.lowest,
         mismatch: own.mismatch,
         resolved: own.resolved,
+        heat: own.heat,
     })
 }
 

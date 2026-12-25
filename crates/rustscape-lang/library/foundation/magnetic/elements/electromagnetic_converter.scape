@@ -29,6 +29,14 @@ component electromagnetic_converter < foundation.electrical.branch
     phi : N.phi -> S.phi;
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = {0, 'J'};
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     assert(n_turns > 0, 'n_turns must be greater than 0');
     mmf == N.mmf - S.mmf;

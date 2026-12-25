@@ -41,6 +41,14 @@ intermediates(Access = private)
     Q = (T - [T(2:end), B.T]) ./ R;  % Heat flow out of each layer towards B
 end
 
+intermediates(Access = private, Energy = stored)
+    warmth = sum(C .* T);
+end
+
+intermediates(Access = private, Energy = lost)
+    given = -(Q_A + Q_B);  % Heat that leaves at A and B
+end
+
 branches
     Q_A : A.Q -> *;
     Q_B : B.Q -> *;
