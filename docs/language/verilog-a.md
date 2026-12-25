@@ -47,7 +47,7 @@ A variable of type `string` is no result.
 rustscape run bench.scape --verilog devices.va
 ```
 
-Modules are components with the same name, and components are modules. Each can contain the other, to any depth. In Rust, `Project::foreign` of the Scape front end takes the `Modules` of a program:
+Modules are components with the same name, and components are modules. Each can contain the other, to any depth. In every language, `add_verilog` of a project adds the modules of a file. In Rust, `Project::foreign` of the Scape front end takes the `Modules` of a program:
 
 ```rust
 let devices = rustscape::verilog::Project::new().file("devices.va");

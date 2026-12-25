@@ -134,7 +134,7 @@ The library keeps the last error of each thread, and with it the exception. `rus
 
 ## Functions
 
-`set_input_function` takes a function of time. `InputFunction` has the choices `every`, `continuous`, `rate` and `unit`. `set_function` supplies a function that the equations of a model call. Functions are kept as long as a simulation, snapshot or study needs them, so what they capture by reference must live as long.
+`set_input_function` takes a function of time. `InputFunction` has the choices `every`, `continuous`, `rate` and `unit`. `Project::add_function("wind", {"s"}, "m/s")` declares a function that equations call as `wind(time)`, with the units of its arguments and its result. `set_function` supplies it to a simulation; it takes a `rustscape::Numbers`, the list of the arguments. Functions are kept as long as a simulation, snapshot or study needs them, so what they capture by reference must live as long.
 
 A function can be called by several threads at the same time during a sweep, unless `threads` is 1.
 
@@ -202,9 +202,39 @@ drain 100: 0.632 m
 the fit agrees
 ```
 
-`trim`, `sensitivities` and the free function `fit` for several simulations work alike. [bindings.md](../bindings.md#analyses) describes them.
+`trim`, `sensitivities`, `noise`, `noise_total`, `stimulated` and the free function `fit` for several simulations work alike. `sweep_with(design, count, function)` calls a function with a simulation for each sample, and keeps the `count` numbers that it returns. [bindings.md](../bindings.md#analyses) describes them.
 
 If a sample of a sweep fails, it has the outcome `failed`, an `error` and, if a function threw, the exception as `original`. If `progress` throws, the sweep stops and its caller gets the exception. A `Canceller` stops a run or a sweep from another thread.
+
+## Verilog
+
+`Project::open` also opens programs in Verilog-A and digital Verilog, and `add_verilog` adds modules in Verilog-A to components. `take_messages` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a `DigitalModel` and a `DigitalSimulation`:
+
+```cpp
+#include <cstdio>
+#include <fstream>
+
+#include <rustscape.hpp>
+
+int main() {
+  std::ofstream("counter.v") << R"(
+module counter(input clock, output reg [3:0] count);
+  initial count = 0;
+  always @(posedge clock) count <= count + 1;
+endmodule
+)";
+  auto run = rustscape::Project::open("counter.v").digital().simulate();
+  for (int k = 0; k < 6; ++k) {
+    run.set("counter.clock", k % 2);
+    run.advance_by(0.0);
+  }
+  std::printf("%.0f or %s\n", run.value("counter.count"), run.bits("counter.count").c_str());
+}
+```
+
+```text
+3 or 0011
+```
 
 ## Threads
 

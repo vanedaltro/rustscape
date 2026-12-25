@@ -169,7 +169,27 @@ print(problem.code, problem.original.sensor, problem.time) --> host-function-fai
 
 A function can use other simulations, whose functions can use others again, up to 10 inside each other. It can use neither the simulation that calls it nor `coroutine.yield`. To stop the run without an error, take `local canceller = run:canceller()` before and call `canceller:cancel()` inside.
 
-`set_function(name, function)` supplies a function that the equations call. Models from text cannot declare such functions yet.
+Equations can call a function too. Declare its name, the units of its arguments and the unit of its result before building the model, and supply it to each run:
+
+```lua
+local lake = rustscape.from_text("boat.scape", [[
+component boat
+  variables
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  equations
+    {2, 's'}*der(v) == wind(time) - v;
+  end
+end
+]])
+lake:add_function("wind", { "s" }, "m/s")
+local boat = lake:model():compile():simulate { stop = 10 }
+boat:set_function("wind", function(t)
+    return 1 + t
+end)
+boat:run()
+print(string.format("%.3f m/s", boat:value("v"))) --> 9.007 m/s
+```
 
 ## Analyses
 
@@ -222,16 +242,37 @@ A distribution is `uniform` with `lower` and `upper`, `normal` with `mean` and `
 
 A sample of a sweep has a `status`: `"done"` with `outputs`, and `results` with the option `keep`; `"failed"` with `error`; or `"cancelled"`. The option `stop` takes an object from `rustscape.stop()`, whose method `stop()` ends the sweep, for example from the function `progress`. A sweep that calls functions of Lua uses one thread, whatever `threads` says; other sweeps use all processors.
 
-Matrices are lists of rows with the fields `rows` and `columns`. To study something other than values at the end of a run, go through a design yourself:
+Matrices are lists of rows with the fields `rows` and `columns`. To study something other than values at the end of a run, use a function. It gets a run that has the values of the sample and has not started. What it returns is the `value` of the sample:
 
 ```lua
-for _, values in rustscape.grid({ { "drain", { 50, 200 } } }):each() do
-    pattern:set("drain", values.drain)
-    local linear = pattern:operating_point().simulation:linearise({ "inflow" }, { "level" })
-    print(string.format("%.2f", linear:poles()[1].real))
+local drains = rustscape.grid { { "drain", { 50, 200 } } }
+local samples = pattern:sweep_with(drains, function(own)
+    local linear = own:operating_point().simulation:linearise({ "inflow" }, { "level" })
+    return linear:poles()[1].real
+end)
+for _, sample in ipairs(samples) do
+    print(string.format("%.2f", sample.value))
 end
 --> -0.04
 --> -0.01
+```
+
+If the function raises an error, only its sample fails, and `sample.error.original` is what was raised.
+
+`noise(output, frequencies, { input = name })`, `noise_total(output, lowest, highest)` and `stimulated(output, frequencies, { analysis = "ac" })` look at small signals around the present point. Ask the `simulation` of `operating_point_for("noise")` or `operating_point_for("frequency")`.
+
+## Verilog
+
+`rustscape.open` also opens programs in Verilog-A and digital Verilog, and `project:add_verilog(path)` adds modules in Verilog-A to components. `run:take_messages()` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a run of its own:
+
+```lua
+local design = rustscape.open("bindings/scenario/counter.v"):digital(nil, { LAST = 2 })
+local digital = design:simulate { record = { "counter.*" } }
+digital:set("counter.enable", 1)
+print(digital:run(), (digital:take_messages()[1].text:gsub("\n", ""))) --> paused full at 2
+digital:advance_by(0)
+print(string.format("%d", digital:value("counter.count")), digital:bits("counter.count")) --> 3 0011
+print(#digital:trace("counter.count").times) --> 4
 ```
 
 ## Memory

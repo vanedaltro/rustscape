@@ -52,6 +52,8 @@ These names depend on time. They are allowed in equations, but not in constant e
 - `edge`: the moment a condition becomes true
 - `initialevent`: the start of the simulation
 
+A program that runs a model can declare [functions of its own](../bindings.md#functions-of-the-program) with other names. They can be used in the same places as `time`. Each argument is one value with the declared unit or one that can be converted.
+
 ## Constants
 
 | Function | Usage | Result | Units | In equations |
