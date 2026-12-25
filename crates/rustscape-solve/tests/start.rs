@@ -213,6 +213,24 @@ fn a_target_that_only_a_first_guess_misses_gives_no_warning() {
     assert_eq!(run.warnings(), []);
 }
 
+/// Here the mode depends on what an initial equation gives to a discrete
+/// variable, which is read only after a first solution.
+#[test]
+fn a_target_that_only_the_time_before_an_initial_event_misses_gives_no_warning() {
+    let model = single(|c| {
+        let (x, y) = (c.variable("x", "1")?, c.variable("y", "1")?);
+        c.initial(&x, 1.0, Priority::High)?;
+        let on = c.discrete("on", "1", 0.0)?;
+        c.when_started(&[(&on, 1.0.into())])?;
+        c.equation(Expr::quantity(1.0, "s") * x.der(), -&y)?;
+        let high = on.combine(BinaryOp::Greater, 0.5);
+        c.equation(high.select(&y, &x), high.select(&x, 0.0))
+    });
+    let run = started(&model);
+    close(run.value("x").unwrap(), 1.0, 1e-9);
+    assert_eq!(run.warnings(), []);
+}
+
 #[test]
 fn weak_targets_choose_what_is_left_open() {
     let model = single(|c| {

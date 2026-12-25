@@ -15,6 +15,14 @@ use crate::structure::{Incidence, Matching};
 /// singular in a way the structure does not show.
 const MAX_ORDER: u32 = 30;
 
+/// How much rather a quantity is computed than integrated if the model has no
+/// derivative of it. Such a quantity may jump at an event, as the current `s*i`
+/// of a switch does, while the solver keeps what it integrates.
+const COMPUTED: f64 = 10.0;
+
+/// The preference counts only for entries of at least this size.
+const RELIABLE: f64 = 0.05;
+
 /// An equation, possibly the time derivative of another.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Reduced {
@@ -56,6 +64,8 @@ pub(crate) struct Index {
     pub highest: Vec<SymbolId>,
     /// Constraint rows of each block that has any.
     constraints: Vec<Vec<Row>>,
+    /// Derivatives that only the differentiated equations have.
+    added: BTreeSet<SymbolId>,
 }
 
 /// The time derivative of an expression.
@@ -122,6 +132,8 @@ impl Index {
             }
         }
 
+        let own = highest.clone();
+
         // Most equations need no differentiation and are matched at once.
         let columns: Vec<SymbolId> = bases.iter().map(|b| highest[b]).collect();
         let position: HashMap<SymbolId, usize> =
@@ -179,7 +191,9 @@ impl Index {
             }
         }
         let highest: Vec<SymbolId> = bases.iter().map(|b| highest[b]).collect();
-        let mut index = Self { equations, highest, constraints: Vec::new() };
+        let added = bases.iter().zip(&highest).filter(|(base, top)| own[*base] != **top);
+        let added = added.map(|(_, top)| *top).collect();
+        let mut index = Self { equations, highest, constraints: Vec::new(), added };
         index.collect_constraints(graph, symbols, hosts, &matched, nominal, parameters, notes)?;
         Ok(index)
     }
@@ -305,8 +319,9 @@ impl Index {
     }
 
     /// Eliminates the constraint rows, taking the largest entry of each as the
-    /// derivative it determines. Lower orders of the same constraint have the
-    /// same entries, one derivative down.
+    /// derivative it determines, with a preference for those the model lacks.
+    /// Lower orders of the same constraint have the same entries, one
+    /// derivative down.
     fn pivot(
         &self,
         graph: &Graph,
@@ -336,6 +351,7 @@ impl Index {
                 });
                 rows.push((row.order, entries.collect()));
             }
+            self.level_columns(&mut rows);
             // Symbols still available at this level, by highest derivative.
             let mut available: Option<BTreeSet<SymbolId>> = None;
             let mut level = 0;
@@ -353,13 +369,18 @@ impl Index {
                         }
                     }
                     let mut best: Option<(SymbolId, f64)> = None;
+                    let worth = |unknown: SymbolId, size: f64| {
+                        let preferred = size > RELIABLE && self.added.contains(&unknown);
+                        if preferred { COMPUTED * size } else { size }
+                    };
                     for (unknown, value) in &row {
                         let lowered = lower(symbols, *unknown, level);
                         let open = available.as_ref().is_none_or(|a| a.contains(unknown))
                             && lowered.is_some_and(|l| {
                                 symbols.get(l).order > 0 && allowed.is_none_or(|a| a.contains(&l))
                             });
-                        if open && best.is_none_or(|(_, size)| value.abs() > size) {
+                        let own = worth(*unknown, value.abs());
+                        if open && best.is_none_or(|(other, size)| own > worth(other, size)) {
                             best = Some((*unknown, value.abs()));
                         }
                     }
@@ -378,6 +399,21 @@ impl Index {
             }
         }
         Some((dummies, quality))
+    }
+}
+
+impl Index {
+    /// Nobody knows the typical size of a derivative that the model lacks, so
+    /// its largest entry counts as one.
+    fn level_columns(&self, rows: &mut [(u32, BTreeMap<SymbolId, f64>)]) {
+        for unknown in &self.added {
+            let column = || rows.iter().filter_map(|(_, row)| row.get(unknown));
+            let largest = column().fold(0.0_f64, |largest, value| largest.max(value.abs()));
+            if largest > 1e-12 {
+                let own = rows.iter_mut().filter_map(|(_, row)| row.get_mut(unknown));
+                own.for_each(|value| *value /= largest);
+            }
+        }
     }
 }
 

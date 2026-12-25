@@ -680,15 +680,27 @@ impl Simulator {
         system.derivative(system.symbol_at(symbol)).map(SymbolId::index)
     }
 
-    /// The integrated symbols that differ from the values before an event.
-    fn moved_states(&self, before: &[f64]) -> Vec<usize> {
+    /// The integrated symbols that differ from the values before an event. What
+    /// only the reduced equations differentiate, such as the current `s*i` of a
+    /// switch, may jump without an impulse.
+    fn moved_states(&mut self, before: &[f64]) -> Vec<usize> {
         let jumped = |k: &usize| {
             let size = self.model.scaling(self.model.symbol_at(*k)).0;
             (self.state.values[*k] - before[*k]).abs() > 1e-12 * (before[*k].abs() + size)
         };
         let system = &self.plan(self.current()).system;
         let state = |k: &usize| system.derivative(system.symbol_at(*k)).is_some();
-        (0..before.len()).filter(|k| state(k) && jumped(k)).collect()
+        let mut moved: Vec<usize> = (0..before.len()).filter(|k| state(k) && jumped(k)).collect();
+        if !moved.is_empty()
+            && let Some(mode) = self.state.mode.clone()
+        {
+            let position = self.balance(&mode);
+            if let Some(balance) = &self.balances[position].1 {
+                let free: Vec<usize> = balance.highest().collect();
+                moved.retain(|k| !free.contains(k));
+            }
+        }
+        moved
     }
 
     /// What acts during a jump from the given values in the current mode, or
