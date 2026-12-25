@@ -244,7 +244,7 @@ title = "Lexical rules, compiler directives (clause 2, 10)"
 id = "vams-data-types-natures-disciplines"
 area = "Verilog-AMS 2023"
 title = "Data types, natures, disciplines (clause 3)"
-missing = "nets with real values, disciplines of primitives"
+missing = "nets with real values"
 
 [[feature]]
 id = "vams-expressions-analog-operators-noise-sources"
