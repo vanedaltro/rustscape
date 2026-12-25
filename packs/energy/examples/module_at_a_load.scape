@@ -1,0 +1,27 @@
+component module_at_a_load
+    % Solar module at its point of most power
+    % A module with 31.0 V and 8.40 A at the point of most power feeds a resistance of 31.0 V/8.40 A at
+    % 1000 W/m^2 and 25 degC.
+    %
+    % Run: 1 s
+    % Expect: panel.v = 31.0 V
+    % Expect: panel.power = 260 W
+
+    parameters(Access = protected)
+        [I_ph, I_01, n_1, R_s, R_sh] = energy.data_sheets.solar_module({38, 'V'}, {9, 'A'}, {31, 'V'}, {8.4, 'A'}, ...
+            {4.5, 'mA/K'}, {-118, 'mV/K'}, 60);
+    end
+
+    components
+        panel = energy.solar.cell(series = 60, I_ph = I_ph, I_01 = I_01, n_1 = n_1, R_s = R_s, R_sh = R_sh);
+        light = foundation.signal.sources.constant(c = {1000, 'W/m^2'});
+        load = foundation.electrical.elements.resistor(R = {31 / 8.4, 'Ohm'});
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(light.y, panel.E);
+        connect(panel.p, load.p);
+        connect(panel.n, load.n, ground.V);
+    end
+end

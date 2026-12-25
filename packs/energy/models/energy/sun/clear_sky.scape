@@ -1,0 +1,57 @@
+component clear_sky
+    % Light of the sky
+    % Estimates the light on the ground from the position of the sun, the height of the place, the haze and the clouds.
+    %
+    % Assumptions: a cloudless sky follows the model of P. Ineichen and R. Perez, Solar Energy 73, 151 (2002), with the mass of
+    % air of F. Kasten and A. T. Young, Applied Optics 28, 4735 (1989), and the pressure of a standard atmosphere. Clouds take
+    % light away as F. Kasten and G. Czeplak found, Solar Energy 24, 177 (1980), and hide the sun for a share clouds of the time.
+    % Equations: with the height h, a = exp(-h/8000 m), b = exp(-h/1250 m), the turbidity T_L, the mass of air m and
+    % s = sin(elevation), a clear sky gives total = (5.09e-5 h + 0.868) strength s exp(-(3.92e-5 h + 0.0387) m (a + b (T_L - 1)))
+    % and direct = (0.664 + 0.163/a) strength exp(-0.09 m (T_L - 1)), but no more than
+    % total (1 - (0.1 - 0.2 exp(-T_L))/(0.1 + 0.882/a))/s. Clouds multiply total by 1 - 0.75 clouds^3.4 and
+    % direct by 1 - clouds. diffuse = total - s direct.
+    % Energy: exchanges none; it is a signal.
+    % Limits: the light is 0 while the sun is below the horizon, without dawn. Measured light is better where it exists; connect
+    % it to energy.sun.tilted_plane instead.
+
+    parameters
+        altitude = {500, 'm'};  % Height above the sea
+        turbidity = 3;          % Turbidity of Linke: 2 for very clear air, 3 for clean air, 5 and more for haze over cities
+    end
+
+    inputs
+        direction = [0, 0, 1];       % S:left
+        strength = {1361, 'W/m^2'};  % E0:left
+        clouds = 0;                  % Share of the sky that clouds cover, from 0 to 1, c:left
+    end
+
+    outputs
+        direct = {0, 'W/m^2'};   % Direct light on a plane across the rays, Eb:right
+        diffuse = {0, 'W/m^2'};  % Light from the sky on a level plane, Ed:right
+        total = {0, 'W/m^2'};    % All light on a level plane, Eg:right
+    end
+
+    parameters(Access = private)
+        h = value(altitude, 'm');
+        a = exp(-h / 8000);
+        b = exp(-h / 1250);
+        pressure = ((44331.514 - min(h, 11000)) / 11880.516)^(1 / 0.1902632) * 100 / 101325;
+    end
+
+    intermediates(Access = private)
+        s = min(max(direction(3), 0), 1);
+        air = pressure / (s + 0.50572 * (6.07995 + 180 / pi * asin(s))^(-1.6364));
+        all_clear = (5.09e-5 * h + 0.868) * strength * s * exp(-(3.92e-5 * h + 0.0387) * air * (a + b * (turbidity - 1)));
+        beam_clear = (0.664 + 0.163 / a) * strength * exp(-0.09 * air * (turbidity - 1));
+        beam_most = all_clear * (1 - (0.1 - 0.2 * exp(-turbidity)) / (0.1 + 0.882 / a)) / max(s, 1e-6);
+        cover = min(max(clouds, 0), 1);
+    end
+
+    equations
+        assert(altitude >= {-500, 'm'} && altitude <= {9000, 'm'}, 'altitude must be between -500 m and 9000 m');
+        assert(turbidity >= 1 && turbidity <= 20, 'turbidity must be between 1 and 20');
+        total == all_clear * (1 - 0.75 * cover^3.4);
+        direct == min(beam_clear, beam_most) * (1 - cover);
+        diffuse == total - s * direct;
+    end
+end

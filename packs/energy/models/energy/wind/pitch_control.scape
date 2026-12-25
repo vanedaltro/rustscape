@@ -1,0 +1,48 @@
+component pitch_control
+    % Control of the pitch of a wind rotor
+    % Turns the blades out of the wind as soon as the rotor becomes faster than it should, so that more wind
+    % does not bring more power.
+    %
+    % Assumptions: the drive of the blades follows its command with the time constant T_blades.
+    % Equations: with e = w - w_max, wanted = K_p e + s, limited to 0 and pitch_max, ds/dt = K_i e + (limited - wanted)/T_back, and
+    % T_blades d(pitch)/dt = limited - pitch.
+    % Energy: exchanges none; the drive of the blades needs power that is not in it.
+    % The default values suit a small turbine of 5 kW.
+
+    parameters
+        w_max = {28, 'rad/s'};    % Speed that the rotor should not exceed
+        K_p = {2, 'deg*s/rad'};   % Pitch for each radian per second above it
+        K_i = {1, 'deg/rad'};     % The same for each second that this lasts
+        pitch_max = {45, 'deg'};  % Largest pitch
+        T_blades = {0.3, 's'};    % Time constant of the blades
+        T_back = {1, 's'};        % Time constant with which the sum leaves a limit
+    end
+
+    inputs
+        w = {0, 'rad/s'};  % w:left
+    end
+
+    outputs
+        pitch = {0, 'deg'};  % b:right
+    end
+
+    variables(Access = private)
+        s = {value = {0, 'deg'}, priority = priority.high};      % Part of the command that grows with time
+        angle = {value = {0, 'deg'}, priority = priority.high};  % Pitch of the blades
+    end
+
+    intermediates(Access = private)
+        e = w - w_max;
+        wanted = K_p * e + s;
+        limited = min(max(wanted, 0), pitch_max);
+    end
+
+    equations
+        assert(w_max > {0, 'rad/s'} && T_blades > {0, 's'} && T_back > {0, 's'}, 'w_max, T_blades and T_back must be greater than 0');
+        assert(K_p >= {0, 'deg*s/rad'} && K_i >= {0, 'deg/rad'}, 'K_p and K_i must be 0 or more');
+        assert(pitch_max > 0 && pitch_max <= pi / 2, 'pitch_max must be above 0 and at most 90 degrees');
+        der(s) == K_i * e + (limited - wanted) / T_back;
+        T_blades * der(angle) == limited - angle;
+        pitch == angle;
+    end
+end

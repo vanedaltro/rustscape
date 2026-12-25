@@ -1,0 +1,31 @@
+component hydrogen_in_a_tank
+    % Electrolyser that fills a tank
+    % 100 A pass 20 cells for ten minutes. The hydrogen fills a tank of 50 l, whose walls stay at 300 K, and the oxygen leaves into the open.
+    %
+    % By the law of Faraday, 20 (100 A - 0.5 A)/(2 F) is 10.3 mmol/s, where 0.5 A stand for the gas that is lost through the membrane.
+    % After 600 s, that is 6.19 mol or 12.5 g, which raise the pressure from 2 bar to 5.09 bar.
+    %
+    % Run: 600 s
+    % Expect: tank.p = 5.09e5 Pa
+
+    components
+        supply = foundation.electrical.sources.dc_current(i0 = {100, 'A'});                                                          % at(1, 1)
+        ground = foundation.electrical.elements.reference;                                                                           % at(1, 2)
+        cells = energy.hydrogen.electrolyser(gas_ports = true);                                                                      % at(2, 1)
+        fuel = energy.hydrogen.hydrogen_gas;                                                                                         % at(3, 0)
+        other = energy.hydrogen.oxygen_gas;                                                                                          % at(3, 2)
+        tank = foundation.gas.elements.constant_volume_chamber(volume = {0.05, 'm^3'}, p.value = {2, 'bar'}, T.value = {300, 'K'});  % at(4, 0)
+        open = foundation.gas.elements.reservoir;                                                                                    % at(4, 2)
+        room = foundation.thermal.sources.constant_temperature(T0 = {300, 'K'});                                                     % at(5, 0)
+        zero = foundation.thermal.elements.reference;                                                                                % at(5, 1)
+    end
+
+    connections
+        connect(supply.n, cells.p);
+        connect(supply.p, cells.n, ground.V);
+        connect(cells.H2, tank.A, fuel.A);
+        connect(cells.O2, open.A, other.A);
+        connect(tank.H, room.B);
+        connect(room.A, zero.H);
+    end
+end

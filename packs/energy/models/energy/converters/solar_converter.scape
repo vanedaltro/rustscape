@@ -1,0 +1,48 @@
+component solar_converter
+    % Solar converter with tracking of the point of most power
+    % Takes the power of a solar module at the voltage at which it is largest, and gives it to a battery or a line for
+    % direct voltage between o and n.
+    %
+    % Assumptions: those of energy.converters.voltage_stage and energy.converters.perturb_observe.
+    % Equations: those of its parts.
+    % Energy: that of voltage_stage: stores none, and gives its loss as heat.
+    % Limits: those of its parts. It does not limit the voltage of a battery that is full.
+    % The default values are typical of a charge controller for two modules in series.
+
+    parameters
+        P_n = {3000, 'W'};    % Nominal power
+        k_0 = 0.001;          % Loss without power, as a share of P_n
+        k_1 = 0.012;          % Loss in proportion to the power
+        k_2 = 0.012;          % Loss in proportion to its square, as a share of P_n at nominal power
+        T = {1, 's'};         % Half the time from one step of the search to the next
+        v_begin = {60, 'V'};  % Voltage with which the search begins, about 80 % of the open voltage
+        v_step = {0.4, 'V'};  % Step of the voltage
+        v_min = {15, 'V'};    % Lowest voltage
+        v_max = {90, 'V'};    % Highest voltage
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        o = foundation.electrical.electrical;  % o:right
+    end
+
+    outputs
+        P_out = {0, 'W'};  % Power that leaves at o, P:right
+    end
+
+    components
+        search = energy.converters.perturb_observe(T = T, v_begin = v_begin, v_step = v_step, v_min = v_min, v_max = v_max, P_min = P_n / 1000);  % at(1, 2)
+        stage = energy.converters.voltage_stage(P_n = P_n, k_0 = k_0, k_1 = k_1, k_2 = k_2);                                                      % at(1, 1)
+    end
+
+    connections
+        connect(p, stage.p);
+        connect(n, stage.n);
+        connect(stage.o, o);
+        connect(stage.v, search.v);
+        connect(stage.i, search.i);
+        connect(search.v_ref, stage.v_ref);
+        connect(stage.P_out, P_out);
+    end
+end

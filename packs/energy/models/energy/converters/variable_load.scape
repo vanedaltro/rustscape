@@ -1,0 +1,26 @@
+component variable_load < energy.converters.power_follower
+    % Three-phase load that follows a signal
+    % Takes the active power P and the reactive power Q, which can change during a run, as the load of a house does.
+    %
+    % Assumptions: at every moment the load is a conductance and a susceptance for the voltages without what all phases have in
+    % common; for that, there is only a large resistance R_g to ground. Both follow the voltage with the time constant T_v, so that the powers
+    % are right in steady state at any voltage. Nothing is stored; reactive power is only exchanged between the phases.
+    % Equations: I = (P V' + Q W)/v2 + sum(V)/(3 R_g), where V' has the voltages less their average and W the same voltages a quarter of a period
+    % before, and T_v d(v2)/dt = sum(V'^2) - v2. Below V_min, v2 counts as V_min^2.
+    % Energy: stores none, and takes P sum(V'^2)/v2 + sum(V)^2/(3 R_g).
+    % Limits: P must be 0 W or more; energy.converters.inverter supplies power. It suits a calculation with phasors.
+    % electrical.networks.power_load is the same with fixed powers.
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};  % The filter belongs to its control
+    end
+
+    intermediates(Access = private, Energy = lost)
+        taken = P * sum(above.^2) / max(v2, V_min^2) + 3 * R_g * leak^2;
+    end
+
+    equations
+        assert(P >= {0, 'W'}, 'P must be 0 W or more; use energy.converters.inverter to supply power');
+        I == wanted + leak;
+    end
+end

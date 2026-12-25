@@ -1,0 +1,96 @@
+component voltage_stage
+    % Direct-voltage converter that holds its input voltage
+    % Takes the power of a solar module at the voltage v_ref and gives it to a battery or a line for direct
+    % voltage between o and n, whatever voltage that has.
+    %
+    % Assumptions: averages over the pulses. The input has the voltage v_ref at once. Input and output share the terminal n.
+    % Equations: v = v_ref while current flows into p; if it would flow out, the input is open until the voltage of the source
+    % is above v_ref. The power P into p leaves at o except for the loss: P = P_out + loss with
+    % loss = P_n (k_0 + k_1 |x| + k_2 x^2) and x = P_out/P_n.
+    % Energy: stores none, and gives the loss as heat. k_0 is needed at night too, and then comes from o.
+    % Limits: does not start by itself: the voltage of o above n must be greater than 0. Do not connect a capacitor across the input, because
+    % the voltage there jumps. Above P_n it only warns.
+    % The default values are typical of a charge controller for some modules. energy.data_sheets.converter_losses finds k_0,
+    % k_1 and k_2 from efficiencies.
+
+    parameters
+        P_n = {3000, 'W'};  % Nominal power
+        k_0 = 0.001;        % Loss without power, as a share of P_n
+        k_1 = 0.012;        % Loss in proportion to the power
+        k_2 = 0.012;        % Loss in proportion to its square, as a share of P_n at nominal power
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        o = foundation.electrical.electrical;  % o:right
+    end
+
+    inputs
+        v_ref = {30, 'V'};  % vr:top
+    end
+
+    outputs
+        v = {0, 'V'};      % Voltage of p above n, v:bottom
+        i = {0, 'A'};      % Current into p, i:bottom
+        P_out = {0, 'W'};  % Power that leaves at o, P:right
+        heat = {0, 'W'};   % Loss, heat:right
+    end
+
+    variables
+        i_p = {0, 'A'};  % Current into p
+        i_o = {0, 'A'};  % Current out of o
+        i_n = {0, 'A'};  % Current out of n
+        v_o = {0, 'V'};  % Voltage of o above n
+    end
+
+    branches
+        i_p : p.i -> *;
+        i_o : * -> o.i;
+        i_n : * -> n.i;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = heat;
+    end
+
+    equations
+        assert(P_n > {0, 'W'}, 'P_n must be greater than 0 W');
+        assert(k_0 >= 0 && k_1 >= 0 && k_2 >= 0, 'k_0, k_1 and k_2 must be 0 or more');
+        assert(v_ref > {0, 'V'}, 'v_ref must be greater than 0 V');
+        assert(v_o > {0, 'V'}, 'the voltage of o above n must be greater than 0 V');
+        assert(P_out <= 1.2 * P_n, 'the converter gives more than 1.2 times P_n', Action = simscape.enum.assert.action.warn);
+        v == p.v - n.v;
+        v_o == o.v - n.v;
+        i == i_p;
+        i_p == i_o + i_n;
+        v_o * i_o == P_out;
+        heat == energy.converters.loss(P_out, P_n, k_0, k_1, k_2);
+        v * i_p == P_out + heat;
+    end
+
+    modecharts(ExternalAccess = observe)
+        input = modechart
+            modes
+                mode TAKING
+                    equations
+                        v == v_ref;
+                    end
+                end
+                mode OPEN
+                    equations
+                        i_p == {0, 'A'};
+                    end
+                end
+            end
+            transitions
+                TAKING -> OPEN : i_p < {0, 'A'};
+                OPEN -> TAKING : v > v_ref;
+            end
+        end
+    end
+end

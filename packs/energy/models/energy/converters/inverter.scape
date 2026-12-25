@@ -1,0 +1,68 @@
+component inverter < energy.converters.power_follower
+    % Inverter that supplies a three-phase grid
+    % Gives the active power P and the reactive power Q to a grid that already has a voltage, and takes
+    % what it needs from a battery or a line for direct voltage. A negative P charges the battery.
+    %
+    % Assumptions: averages over the pulses. A fast control leads the currents to their wanted values with the time constant T_i.
+    % The three phases are balanced. A large resistance R_g leads what all phases have in common to ground.
+    % Equations: with the currents I_c into the phases, w = 2 pi frequency, and I_w = -(P V' + Q W)/v2, where V' has the voltages less their
+    % average and W the same voltages a quarter of a period before, dI_c/dt = (I_w - I_c)/T_i - w J, where J are the currents a quarter
+    % of a period before. So I_c is I_w in steady state. T_v d(v2)/dt = sum(V'^2) - v2, and below V_min, v2 counts as V_min^2. The direct side supplies
+    % P_out = -sum(V I_c) and the loss P_n (k_0 + k_1 |x| + k_2 x^2) with x = P_out/P_n.
+    % Energy: stores none, and gives the loss as heat.
+    % Limits: it follows a grid and cannot form one; without another source the voltage is undefined. Above P_n it only warns.
+    % It suits a calculation with phasors. electrical.converters.two_level shows the pulses, harmonics and losses of the switches.
+    % The default values are typical of a household inverter. energy.data_sheets.converter_losses finds k_0, k_1 and k_2
+    % from efficiencies.
+
+    parameters
+        P_n = {5000, 'W'};       % Nominal power
+        frequency = {50, 'Hz'};  % Frequency of the grid
+        T_i = {5, 'ms'};         % Time constant of the control of the current
+        k_0 = 0.003;             % Loss without power, as a share of P_n
+        k_1 = 0.012;             % Loss in proportion to the power
+        k_2 = 0.016;             % Loss in proportion to its square, as a share of P_n at nominal power
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+    end
+
+    outputs
+        P_out = {0, 'W'};  % Active power that leaves at a, Po:right
+        heat = {0, 'W'};   % Loss, heat:right
+    end
+
+    variables
+        I_c = {value = {[0, 0, 0], 'A'}, priority = priority.high};  % Currents that the control leads
+        i = {0, 'A'};                                                % Current from p to n
+        v = {0, 'V'};                                                % Voltage of p above n
+    end
+
+    branches
+        i : p.i -> n.i;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};  % The states belong to its control
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = heat + 3 * R_g * leak^2;
+    end
+
+    equations
+        assert(P_n > {0, 'W'} && frequency > {0, 'Hz'} && T_i > {0, 's'}, 'P_n, frequency and T_i must be greater than 0');
+        assert(k_0 >= 0 && k_1 >= 0 && k_2 >= 0, 'k_0, k_1 and k_2 must be 0 or more');
+        assert(v > {0, 'V'}, 'the voltage of p above n must be greater than 0 V');
+        assert(abs(P_out) <= 1.2 * P_n, 'the inverter gives more than 1.2 times P_n', Action = simscape.enum.assert.action.warn);
+        v == p.v - n.v;
+        I == I_c + leak;
+        der(I_c) == (-wanted - I_c) / T_i ...
+            - 2 * pi * value(frequency, 'Hz') * {1, '1/s'} * [I_c(2) - I_c(3), I_c(3) - I_c(1), I_c(1) - I_c(2)] / sqrt(3);
+        P_out == -sum(a.V .* I_c);
+        heat == energy.converters.loss(P_out, P_n, k_0, k_1, k_2);
+        v * i == P_out + heat;
+    end
+end

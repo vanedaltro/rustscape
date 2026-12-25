@@ -1,0 +1,62 @@
+component perturb_observe < foundation.signal.discrete.sampled
+    % Tracking of the point of most power
+    % Looks for the voltage at which a solar module gives the most power, as the controllers of solar converters do:
+    % it changes the voltage by a small step and goes on in the same direction as long as the power rises. Between two
+    % steps it waits once, to learn how the power changes by itself, because the light does.
+    %
+    % Assumptions: a step of the control takes no time, and the module has settled before the next one.
+    % Equations: every T, P = v i. The change of P in a time without a step is the drift; the change after a step, less the
+    % drift, is its effect. If the effect is negative, the direction turns round. Every 2 T, v_ref changes by v_step in the
+    % direction, within v_min and v_max. While P is below P_min, v_ref is v_begin.
+    % Energy: exchanges none.
+    % Limits: at rest the voltage walks to and fro over two steps around the best one. Under partial shade it stays at the first
+    % maximum that it finds, which need not be the highest. The method with a drift is that of D. Sera et al., Proc. IEEE Int. Symp.
+    % Industrial Electronics, 1420 (2006).
+
+    parameters
+        v_begin = {30, 'V'};  % Voltage with which the search begins, about 80 % of the open voltage
+        v_step = {0.2, 'V'};  % Step of the voltage
+        v_min = {10, 'V'};    % Lowest voltage
+        v_max = {45, 'V'};    % Highest voltage
+        P_min = {1, 'W'};     % Power below which it does not search
+    end
+
+    inputs
+        v = {0, 'V'};  % v:left
+        i = {0, 'A'};  % Current out of the module, i:left
+    end
+
+    outputs
+        v_ref = v_begin;  % vr:right
+    end
+
+    variables(Event = true, Access = private)
+        held = v_begin;     % Latest voltage
+        before = {0, 'W'};  % Power at the last instant
+        drift = {0, 'W'};   % Its last change without a step
+        way = -1;           % Direction of the steps
+        waits = 0;          % 1 if there was no step at the last instant
+    end
+
+    intermediates(Access = private)
+        P = v * i;
+        turned = if waits < 0.5 && P - before < drift, -way else way end;
+    end
+
+    events
+        when (initialevent && at_start) || edge(due)
+            before = P;
+            drift = (if waits > 0.5, P - before else drift end);
+            way = turned;
+            held = (if P < P_min, v_begin elseif waits > 0.5, min(max(held + way * v_step, v_min), v_max) else held end);
+            waits = (if P < P_min, 1 else 1 - waits end);
+        end
+    end
+
+    equations
+        assert(v_step > {0, 'V'}, 'v_step must be greater than 0 V');
+        assert(v_min > {0, 'V'} && v_min <= v_begin && v_begin <= v_max, 'v_begin must be between v_min and v_max, and v_min greater than 0 V');
+        assert(P_min >= {0, 'W'}, 'P_min must be 0 W or more');
+        v_ref == held;
+    end
+end

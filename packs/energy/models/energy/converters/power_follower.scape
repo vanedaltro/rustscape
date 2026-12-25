@@ -1,0 +1,43 @@
+component (Hidden = true) power_follower
+    % Three-phase part whose currents follow wanted powers
+    % Base of energy.converters.inverter and energy.converters.variable_load. It measures the voltage through a filter and finds the
+    % currents that belong to P and Q.
+
+    parameters
+        V_n = {400, 'V'};    % Nominal voltage between phases, effective value
+        V_min = {280, 'V'};  % Voltage between phases below which the currents no longer grow, effective value
+        T_v = {20, 'ms'};    % Time constant of the filter for the voltage
+        R_g = {1, 'MOhm'};   % Resistance to ground for the voltage that all phases have in common
+    end
+
+    nodes
+        a = foundation.electrical.three_phase;  % ~:right
+    end
+
+    inputs
+        P = {0, 'W'};    % P:left
+        Q = {0, 'var'};  % Q:left
+    end
+
+    variables
+        I = {[0, 0, 0], 'A'};                            % Currents into the phases
+        v2 = {value = V_n^2, priority = priority.high};  % Square of the effective voltage between phases, behind the filter
+    end
+
+    intermediates(Access = protected)
+        above = a.V - sum(a.V) / 3;                                               % Voltages less what they have in common
+        quarter = [a.V(2) - a.V(3), a.V(3) - a.V(1), a.V(1) - a.V(2)] / sqrt(3);  % The same a quarter of a period before
+        wanted = (P * above + Q * quarter) / max(v2, V_min^2);                    % Currents that take P and Q
+        leak = sum(a.V) / 3 / R_g;                                                % Current of each phase to ground
+    end
+
+    branches
+        I : a.I -> *;
+    end
+
+    equations
+        assert(V_n > {0, 'V'} && V_min > {0, 'V'} && V_min < V_n, 'V_min must be greater than 0 V and less than V_n');
+        assert(T_v > {0, 's'} && R_g > {0, 'Ohm'}, 'T_v and R_g must be greater than 0');
+        T_v * der(v2) == sum(above.^2) - v2;
+    end
+end

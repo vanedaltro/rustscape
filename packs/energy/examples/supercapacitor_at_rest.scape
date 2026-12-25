@@ -1,0 +1,22 @@
+component supercapacitor_at_rest
+    % Supercapacitor after a quick charge
+    % A cell was charged to 2.5 V within seconds. Nobody uses it, yet its voltage falls within a quarter of an hour, because charge
+    % moves deep into its pores.
+    %
+    % The charge 280 F * 2.5 V + 17.5 F/V * (2.5 V)^2 = 809 C stays, apart from the small leakage. It belongs to both branches in the end,
+    % (280 F + 30 F) v + 17.5 F/V * v^2 = 809 C at v = 2.31 V.
+    %
+    % Run: 1000 s
+    % Expect: cell.v = 2.31 V
+
+    components
+        cell = energy.storage.supercapacitor(v_1.value = {2.5, 'V'});       % at(1, 1)
+        meter = foundation.electrical.elements.resistor(R = {1e6, 'Ohm'});  % at(2, 1)
+        ground = foundation.electrical.elements.reference;                  % at(1, 2)
+    end
+
+    connections
+        connect(cell.p, meter.p);
+        connect(cell.n, meter.n, ground.V);
+    end
+end

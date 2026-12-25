@@ -1,0 +1,26 @@
+function [C_0, C_v, R_1, C_2, R_2, R_leak] = supercapacitor(V_rated, C_rated, W_rated, R_dc, I_leak, rising, slow, t_slow)
+    % Supercapacitor from the numbers of its data sheet
+    % Finds the values of a cell for energy.storage.supercapacitor. V_rated, C_rated and the energy W_rated belong together;
+    % R_dc is the resistance for direct current and I_leak the leakage at V_rated after some days. C_rated is measured in seconds, while
+    % the voltage falls from V_rated to half of it at a constant current. Data sheets rarely tell the
+    % other three: rising is the share of C_rated that comes from the voltage, slow the slow capacitance as a share of C_rated, and
+    % t_slow the time constant of the slow branch. 0.2, 0.1 and {240, 's'} are typical.
+    % Equations: C_v = rising C_rated/(3/4 V_rated), because 3/4 V_rated is the mean voltage of the measurement,
+    % C_0 = (1 - rising) C_rated, C_2 = slow C_rated, R_2 = t_slow/C_2, R_1 = R_dc and R_leak = V_rated/I_leak.
+    % The numbers contradict each other if W_rated differs from C_rated V_rated^2/2 by more than 5 %.
+    definitions
+        positive = V_rated > 0 * V_rated && C_rated > 0 * C_rated && R_dc > 0 * R_dc && I_leak > 0 * I_leak && t_slow > 0 * t_slow;
+        volts = checked(V_rated, positive, 'V_rated, C_rated, R_dc, I_leak and t_slow must be greater than 0');
+        share = checked(rising, rising >= 0 && rising < 1, 'rising must be 0 or more and less than 1');
+        deep = checked(slow, slow > 0 && slow < 1, 'slow must be above 0 and below 1');
+        holds = C_rated * volts^2 / 2;
+        agree = abs(W_rated - holds) <= 0.05 * holds;
+        farads = checked(C_rated, agree, 'V_rated, C_rated and W_rated contradict each other: the energy must be C_rated*V_rated^2/2 within 5 %');
+        C_v = share * farads / (0.75 * volts);
+        C_0 = (1 - share) * farads;
+        C_2 = deep * farads;
+        R_2 = t_slow / C_2;
+        R_1 = R_dc;
+        R_leak = volts / I_leak;
+    end
+end

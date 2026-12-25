@@ -1,0 +1,35 @@
+component electricity_meter
+    % Electricity meter
+    % Sits in a three-phase line and counts the energy that passes from p to n, as the meter of a house does.
+    %
+    % Assumptions: there is no voltage across the meter, and it needs no power itself.
+    % Equations: P = sum of V_k I_k and d(energy)/dt = P. What flows back is subtracted.
+    % Energy: exchanges none.
+    % Unlike electrical.networks.power_meter it does not show effective values, whose slope has no limit at a current of 0.
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:left
+        n = foundation.electrical.three_phase;  % ~:right
+    end
+
+    outputs
+        P = {0, 'W'};           % P:top
+        energy = {0, 'kW*hr'};  % W:top
+    end
+
+    variables
+        I = {[0, 0, 0], 'A'};                                  % Currents from p to n
+        W = {value = {0, 'kW*hr'}, priority = priority.high};  % Energy since the start
+    end
+
+    branches
+        I : p.I -> n.I;
+    end
+
+    equations
+        p.V == n.V;
+        P == sum(p.V .* I);
+        der(W) == P;
+        energy == W;
+    end
+end

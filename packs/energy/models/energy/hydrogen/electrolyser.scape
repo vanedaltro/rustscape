@@ -1,0 +1,41 @@
+component (Propagation = blocks) electrolyser < energy.hydrogen.stack( ...
+    cells = 20, area = {100, 'cm^2'}, alpha = 1, j_0 = {1e-7, 'A/cm^2'}, r = {0.18, 'Ohm*cm^2'}, j_lim = {4, 'A/cm^2'}, ...
+    j_leak = {5, 'mA/cm^2'})
+    % Electrolyser
+    % Cells with a membrane that split water into hydrogen and oxygen. Current that enters at p, the positive terminal, makes gas.
+    %
+    % Assumptions: all cells are alike and have one temperature and one pressure of each gas. The voltage follows the
+    % current at once. The gases are dry in the equation of the voltage, and the water arrives as a liquid of 25 degC.
+    % Equations: with the current c = i/area, a = R T/(alpha F) and v_c as the loss near j_lim, the voltage of a cell is
+    % v/cells = E + a asinh(c/(2 j_0)) + r c + v_c with
+    % E = E_0 + dE_dT (T - 298.15 K) + R T/(2 F) log(p_H2 sqrt(p_O2)) for pressures in bar, p_O2 = x_O2 p(O2) and
+    % c = j_lim (1 - exp(-v_c/B)). The losses are those of activation, resistance and concentration.
+    % By the law of Faraday the cells make cells (i - j_leak area)/(2 F) moles of hydrogen each second and half as many of oxygen,
+    % where j_leak stands for gas that passes the membrane and becomes water again.
+    % Heat: the electric power, less 285.83 kJ for each mole of hydrogen and the warmth of the gases. It is negative below
+    % 1.48 V for each cell, where the cells cool down.
+    % Energy: takes electric power, which leaves with the gases and as heat. With thermal_port = true, the heat flows out of H, whose
+    % temperature the cells have; otherwise their temperature is T_fixed.
+    % Limits: below the reversible voltage it takes gas back and gives current, as real cells do for a while; put a diode in front of it
+    % if this must not happen. The pumps and the drying of the gas need power that is not in it.
+    % The default values are typical of a stack of 4 kW. energy.data_sheets.electrolyser finds alpha, j_0 and r from three
+    % points of the curve.
+
+    outputs
+        hydrogen = {0, 'g/s'};  % Hydrogen that the cells make, mH:top
+        oxygen = {0, 'g/s'};    % Oxygen that they make, mO:top
+        water = {0, 'g/s'};     % Water that they use, mW:top
+    end
+
+    variables
+        v_c = {0, 'V'};  % Loss near the largest current
+    end
+
+    equations
+        v / cells == E + b * asinh(d / (2 * j_0)) + r * d + v_c;
+        d == j_lim * (1 - exp(-v_c / B));
+        hydrogen == made * {2.01588e-3, 'kg/mol'};
+        oxygen == made / 2 * {31.9988e-3, 'kg/mol'};
+        water == made * {18.01528e-3, 'kg/mol'};
+    end
+end

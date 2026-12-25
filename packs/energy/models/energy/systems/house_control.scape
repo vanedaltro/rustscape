@@ -1,0 +1,40 @@
+component house_control
+    % Control of a house with solar modules and a battery
+    % Decides how much power the inverter of a house gives. The solar power first serves the house, then fills the battery, and
+    % only what is left goes to the grid. When there is too little of it, the battery helps until it is empty.
+    %
+    % Assumptions: it knows all powers and the state of charge at every moment.
+    % Equations: with share(x) = x limited to 0 and 1, low = share((level - level_min)/band) and high = share((level - level_max)/band),
+    % P_wanted = min(P_load, P_solar) + low max(P_load - P_solar, 0) + high max(P_solar - P_load, 0), at most P_n.
+    % Energy: exchanges none.
+    % Limits: it does not charge the battery from the grid. The losses of the inverter come from the battery or the solar power.
+
+    parameters
+        P_n = {5, 'kW'};   % Largest power of the inverter
+        level_min = 0.1;   % State of charge below which the battery no longer helps
+        level_max = 0.95;  % State of charge above which solar power goes to the grid
+        band = 0.02;       % Range of the state of charge in which this changes
+    end
+
+    inputs
+        P_load = {0, 'W'};   % PL:left
+        P_solar = {0, 'W'};  % Ps:left
+        level = 0.5;         % soc:left
+    end
+
+    outputs
+        P_wanted = {0, 'W'};  % P:right
+    end
+
+    intermediates(Access = private)
+        low = min(max((level - level_min) / band, 0), 1);
+        high = min(max((level - level_max) / band, 0), 1);
+        solar = max(P_solar, {0, 'W'});
+    end
+
+    equations
+        assert(P_n > {0, 'W'} && band > 0, 'P_n and band must be greater than 0');
+        assert(level_min >= 0 && level_min + band <= level_max && level_max + band <= 1, 'level_min and level_max must lie between 0 and 1, with band between them and above level_max');
+        P_wanted == min(min(P_load, solar) + low * max(P_load - solar, {0, 'W'}) + high * max(solar - P_load, {0, 'W'}), P_n);
+    end
+end

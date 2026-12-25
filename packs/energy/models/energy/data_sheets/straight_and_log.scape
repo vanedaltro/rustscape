@@ -1,0 +1,15 @@
+function [a, b, r] = straight_and_log(x, y)
+    % Curve y = a log(x) + b + r x through three points
+    % Used by energy.data_sheets.fuel_cell and energy.data_sheets.electrolyser.
+    % Equations: the differences between neighbours are two linear equations for a and r.
+    definitions
+        p = log(x(2) / x(1));
+        q = log(x(3) / x(2));
+        dx = [x(2) - x(1), x(3) - x(2)];
+        dy = [y(2) - y(1), y(3) - y(2)];
+        det = p * dx(2) - q * dx(1);
+        a = (dy(1) * dx(2) - dy(2) * dx(1)) / det;
+        r = (p * dy(2) - q * dy(1)) / det;
+        b = y(1) - a * log(x(1)) - r * x(1);
+    end
+end

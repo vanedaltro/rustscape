@@ -1,0 +1,123 @@
+component (Hidden = true, Propagation = blocks) stack < foundation.electrical.branch
+    % Cells that join or split water
+    % Base of energy.hydrogen.fuel_cell and energy.hydrogen.electrolyser: the reversible voltage, the use of gas and
+    % water, and the heat. A component that extends it gives the equation of the voltage.
+
+    parameters
+        cells = 50;                % Number of cells in series
+        area = {100, 'cm^2'};      % Active area of a cell
+        alpha = 1;                 % Transfer coefficient of the slower electrode
+        j_0 = {1e-7, 'A/cm^2'};    % Exchange current for each area
+        r = {0.15, 'Ohm*cm^2'};    % Resistance of a cell times its area
+        j_lim = {1.5, 'A/cm^2'};   % Largest current for each area
+        B = {40, 'mV'};            % Size of the loss near j_lim
+        j_leak = {2, 'mA/cm^2'};   % Current for each area that stands for the gas that passes the membrane
+        E_0 = {1.229, 'V'};        % Reversible voltage at 25 degC and 1 bar
+        dE_dT = {-0.846, 'mV/K'};  % Its change with temperature
+        x_O2 = 1;                  % Share of oxygen in the volume of the gas at O2
+        p_hydrogen = {1, 'bar'};   % Pressure of the hydrogen, without gas ports
+        p_oxygen = {1, 'bar'};     % Pressure of the gas with oxygen, without gas ports
+        T_fixed = {333.15, 'K'};   % Temperature of the cells, without a thermal port
+        gas_ports = false;         % Take and give the gases at ports H2 and O2?
+        thermal_port = false;      % Take the temperature from a thermal port H?
+    end
+
+    outputs
+        heat = {0, 'W'};  % Heat that arises in the cells, heat:top
+    end
+
+    variables
+        T = {value = T_fixed, nominal = {300, 'K'}};               % Temperature of the cells
+        E = {1.2, 'V'};                                            % Reversible voltage of a cell
+        made = {value = {0, 'mol/s'}, nominal = {1e-3, 'mol/s'}};  % Hydrogen that the cells make, negative if they use it
+    end
+
+    variables(Access = protected)
+        p_H = {value = {1, 'bar'}, nominal = {1, 'bar'}};  % Pressure of the hydrogen
+        p_O = {value = {1, 'bar'}, nominal = {1, 'bar'}};  % Pressure of the oxygen alone
+        carried = {0, 'W'};                                % Heat that the gases carry away, counted from 25 degC
+    end
+
+    intermediates(Access = protected)
+        d = i / area;  % Current for each area, positive if it splits water
+        v_t = {8.314462618, 'J/(mol*K)'} * T / {96485.33212, 'C/mol'};
+        b = v_t / alpha;  % Slope of the voltage over the logarithm of the current
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        taken = v * i;  % Leaves with the gases and as heat
+    end
+
+    equations
+        assert(cells >= 1 && cells == round(cells), 'cells must be a whole number of 1 or more');
+        assert(area > {0, 'cm^2'} && alpha > 0 && j_0 > {0, 'A/cm^2'}, 'area, alpha and j_0 must be greater than 0');
+        assert(r >= {0, 'Ohm*cm^2'} && B > {0, 'V'}, 'r must be 0 Ohm*cm^2 or more and B greater than 0 V');
+        assert(j_leak >= {0, 'A/cm^2'} && j_lim > j_leak, 'j_leak must be 0 A/cm^2 or more and less than j_lim');
+        assert(x_O2 > 0 && x_O2 <= 1, 'x_O2 must be above 0 and at most 1');
+        assert(T_fixed > {0, 'K'} && p_hydrogen > {0, 'Pa'} && p_oxygen > {0, 'Pa'}, 'T_fixed, p_hydrogen and p_oxygen must be greater than 0');
+        E == E_0 + dE_dT * (T - {298.15, 'K'}) + v_t / 2 * log(p_H / {1, 'bar'} * sqrt(p_O / {1, 'bar'}));
+        made == cells * (i - j_leak * area) / (2 * {96485.33212, 'C/mol'});
+        % 285.83 kJ/mol join hydrogen and oxygen to liquid water at 25 degC. Water that is made leaves with T.
+        heat == v * i - made * {285.83e3, 'J/mol'} - carried + min(made, {0, 'mol/s'}) * {75.3, 'J/(mol*K)'} * (T - {298.15, 'K'});
+    end
+
+    if gas_ports
+        nodes
+            H2 = foundation.gas.gas;  % H2:left
+            O2 = foundation.gas.gas;  % O2:left
+        end
+        variables
+            flow_H2 = {value = {0, 'kg/s'}, nominal = {1e-5, 'kg/s'}};  % Mass flow out of H2
+            flow_O2 = {value = {0, 'kg/s'}, nominal = {1e-4, 'kg/s'}};  % Mass flow out of O2
+            Phi_H2 = {value = {0, 'W'}, nominal = {30, 'W'}};           % Energy flow out of H2
+            Phi_O2 = {value = {0, 'W'}, nominal = {30, 'W'}};           % Energy flow out of O2
+        end
+        branches
+            flow_H2 : * -> H2.mdot;
+            flow_O2 : * -> O2.mdot;
+            Phi_H2 : * -> H2.Phi;
+            Phi_O2 : * -> O2.Phi;
+        end
+        equations
+            p_H == H2.p;
+            p_O == x_O2 * O2.p;
+            flow_H2 == made * {2.01588e-3, 'kg/mol'};
+            flow_O2 == made / 2 * {31.9988e-3, 'kg/mol'};
+            % Gas that is used comes with the temperature of its port, gas that is made leaves with T.
+            Phi_H2 == flow_H2 * (if made > {0, 'mol/s'}, H2.h + H2.cp * (T - H2.T) else H2.h end);
+            Phi_O2 == flow_O2 * (if made > {0, 'mol/s'}, O2.h + O2.cp * (T - O2.T) else O2.h end);
+            carried == flow_H2 * H2.cp * ((if made > {0, 'mol/s'}, T else H2.T end) - {298.15, 'K'}) ...
+                + flow_O2 * O2.cp * ((if made > {0, 'mol/s'}, T else O2.T end) - {298.15, 'K'});
+        end
+    else
+        equations
+            p_H == p_hydrogen;
+            p_O == x_O2 * p_oxygen;
+            carried == max(made, {0, 'mol/s'}) * {43.5, 'J/(mol*K)'} * (T - {298.15, 'K'});
+        end
+    end
+
+    if thermal_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        variables
+            Q_out = {0, 'W'};  % Heat flow out of H
+        end
+        branches
+            Q_out : * -> H.Q;
+        end
+        equations
+            T == H.T;
+            Q_out == heat;
+        end
+    else
+        equations
+            T == T_fixed;
+        end
+    end
+end

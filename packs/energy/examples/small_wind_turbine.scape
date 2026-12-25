@@ -1,0 +1,41 @@
+component small_wind_turbine
+    % Small wind turbine from its data sheet
+    % A turbine for 5 kW at 10 m/s has a rotor of 5.4 m that turns at 260 rpm then, and a generator with an efficiency of 90 %. The
+    % generator heats water. If the wind became stronger, the control would turn the blades at 28 rad/s.
+    %
+    % At 260 rpm the generator makes 10 V*s/rad * 27.2 rad/s = 272 V. 5 kW/0.9 on the shaft are 20.4 A, for which it needs
+    % 1.334 Ohm in its winding and 12.01 Ohm in the heater. It starts at a lower speed.
+    %
+    % Run: 60 s
+    % Expect: shaft.w = 27.2 rad/s
+    % Expect: rotor.power = 5.56e3 W
+    % Expect: heater.v = 245 V
+
+    parameters(Access = protected)
+        [C_p_max, lambda_opt] = energy.data_sheets.wind_turbine({5, 'kW'}, {10, 'm/s'}, {5.4, 'm'}, {260, 'rpm'}, 0.9, {1.225, 'kg/m^3'});
+    end
+
+    components
+        wind = foundation.signal.sources.constant(c = {10, 'm/s'});                                           % at(1, 1)
+        control = energy.wind.pitch_control(w_max = {28, 'rad/s'});                                           % at(1, 2)
+        rotor = energy.wind.turbine(radius = {2.7, 'm'}, C_p_max = C_p_max, lambda_opt = lambda_opt);         % at(2, 1)
+        motion = foundation.mechanical.sensors.rotational_motion;                                             % at(2, 2)
+        shaft = foundation.mechanical.rotational.inertia(inertia = {15, 'kg*m^2'}, w.value = {20, 'rad/s'});  % at(3, 1)
+        machine = electrical.machines.dc_permanent_magnet(R_a = {1.3344, 'Ohm'}, L_a = {5, 'mH'}, K = {10, 'V*s/rad'}, ...
+            J = {0.5, 'kg*m^2'}, D = {0, 'N*m*s/rad'}, w_rotor.priority = priority.none);  % at(4, 1)
+        heater = foundation.electrical.elements.resistor(R = {12.01, 'Ohm'});              % at(5, 1)
+        tower = foundation.mechanical.rotational.reference;                                % at(3, 2)
+        ground = foundation.electrical.elements.reference;                                 % at(5, 2)
+    end
+
+    connections
+        connect(wind.y, rotor.wind);
+        connect(motion.W, control.w);
+        connect(control.pitch, rotor.pitch);
+        connect(rotor.R, shaft.I, motion.R);
+        connect(shaft.J, machine.R);
+        connect(rotor.C, machine.C, motion.C, tower.W);
+        connect(machine.p, heater.p);
+        connect(machine.n, heater.n, ground.V);
+    end
+end

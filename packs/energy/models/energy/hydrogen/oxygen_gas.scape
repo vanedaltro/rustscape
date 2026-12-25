@@ -1,0 +1,12 @@
+component oxygen_gas < foundation.gas.utilities.properties( ...
+    R_gas = {259.84, 'J/(kg*K)'}, cp_ref = {919, 'J/(kg*K)'}, h_ref = {270e3, 'J/kg'}, ...
+    mu_ref = {20.3e-6, 'Pa*s'}, k_ref = {0.0259, 'W/(m*K)'}, p_max = {50, 'bar'})
+    % Oxygen
+    % Makes the gas of the network that it is connected to oxygen. Without it, a network contains air.
+    %
+    % Assumptions: a perfect gas with constant specific heat.
+    % Equations: those of foundation.gas.utilities.properties.
+    % Energy: none passes through it.
+    % Limits: p_max is the highest pressure at which a run goes on.
+    % The values hold at 20 degC and 101325 Pa.
+end

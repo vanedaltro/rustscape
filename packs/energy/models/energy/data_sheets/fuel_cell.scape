@@ -1,0 +1,29 @@
+function [alpha, j_0, r] = fuel_cell(cells, area, I, V, T, p_hydrogen, p_oxygen, j_lim)
+    % Fuel cell from three points of its curve
+    % Finds transfer coefficient, exchange current and resistance for energy.hydrogen.fuel_cell from the voltages V of the stack
+    % at three rising currents I, as in {[5, 40, 80], 'A'}, all at the temperature T and with the pressure p_hydrogen of the hydrogen and
+    % p_oxygen of the oxygen alone, which is 0.21 times that of dry air. The part must keep its values for E_0, dE_dT and
+    % B = 40 mV, get the same j_lim, and have j_leak = 0 A/cm^2.
+    % Equations: with c = I/area, a = R T/(alpha F) and the known reversible voltage E and loss B log(1 - c/j_lim) of the concentration,
+    % V/cells = E - a log(c/j_0) - r c + B log(1 - c/j_lim), three linear equations for a, a log(j_0) and r.
+    % The logarithm stands for asinh(c/(2 j_0)), which is right for currents far above j_0.
+    % The numbers contradict each other if this needs a negative resistance or slope.
+    definitions
+        three = numel(I) == 3 && numel(V) == 3;
+        given = checked(I, three && cells >= 1 && area > 0 * area && T > 0 * T, 'I and V must have three values each, and cells, area and T be greater than 0');
+        current = checked(given, given(1) > 0 * given(1) && given(2) > given(1) && given(3) > given(2), 'I must rise and be greater than 0 A');
+        c = value(current / area, 'A/cm^2');
+        largest = checked(value(j_lim, 'A/cm^2'), j_lim * area > max(I), 'j_lim and I contradict each other: j_lim*area must be greater than all currents');
+        gases = p_hydrogen > 0 * p_hydrogen && p_oxygen > 0 * p_oxygen;
+        u = value(checked(V, gases, 'p_hydrogen and p_oxygen must be greater than 0 Pa'), 'V') / cells;
+        v_t = 8.314462618 * value(T, 'K') / 96485.33212;
+        E = 1.229 - 0.846e-3 * (value(T, 'K') - 298.15) + v_t / 2 * log(value(p_hydrogen, 'bar') * sqrt(value(p_oxygen, 'bar')));
+        % Losses of activation and resistance: a log(c) - a log(j_0) + r c
+        y = E - u + 0.04 * log(1 - c / largest);
+        [a, zero, slope] = energy.data_sheets.straight_and_log(c, y);
+        fits = a > 0 && slope >= 0;
+        alpha = v_t / checked(a, fits, 'I and V contradict each other: no curve with positive losses of activation and resistance passes through the three points');
+        j_0 = {exp(-zero / a), 'A/cm^2'};
+        r = {slope, 'Ohm*cm^2'};
+    end
+end

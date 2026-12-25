@@ -1,0 +1,7 @@
+function y = growth(x)
+    % Exponential function that goes on as a straight line above 80
+    % Keeps numbers finite while the solver looks for a voltage.
+    definitions
+        y = if x > 80, exp(80) * (x - 79) else exp(x) end;
+    end
+end

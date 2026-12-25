@@ -1,0 +1,27 @@
+component shaded_array
+    % Solar array with a shadow
+    % Two strings of two modules feed a line of 60 V. A chimney leaves 20 % of the light on the last two groups of cells in the
+    % second string. That string cannot reach 60 V with four groups alone, so it gives only the current of the shaded ones.
+    %
+    % The curves of the groups, bypass diodes and blocking diodes, solved one by one, give 8.56 A for the first string and
+    % 1.78 A for the second.
+    %
+    % Run: 1 s
+    % Expect: line.i = 10.3 A
+    % Expect: roof.string(2).i = -1.78 A
+
+    components
+        light = foundation.signal.sources.constant(c = {1000, 'W/m^2'});                            % at(1, 1)
+        shadow = foundation.signal.sources.constant(c = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.2, 0.2]);  % at(1, 2)
+        roof = energy.solar.array(strings = 2, modules = 2, blocking = true);                       % at(2, 1)
+        line = foundation.electrical.sources.dc_voltage(v0 = {60, 'V'});                            % at(3, 1)
+        ground = foundation.electrical.elements.reference;                                          % at(3, 2)
+    end
+
+    connections
+        connect(light.y, roof.E);
+        connect(shadow.y, roof.light);
+        connect(roof.p, line.p);
+        connect(roof.n, line.n, ground.V);
+    end
+end

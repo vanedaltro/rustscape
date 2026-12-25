@@ -172,3 +172,25 @@ Used by the package `packs/fluid_power`. All of it is general knowledge of textb
 - Vacuum ejectors as a straight line between the largest flow and the deepest vacuum, and cushions as an opening that a polynomial closes, are simplifications of our own.
 
 The default values are round numbers of our own, typical of such parts, and belong to no product.
+
+## Energy
+
+Used by the package `packs/energy`. All of it is general knowledge of textbooks and papers in our own words and code. These works describe the methods and were not read for this:
+
+- Solar cells with one diode, and how their values follow from a data sheet and change with light and temperature: W. De Soto, S. A. Klein and W. A. Beckman, *Improvement and validation of a model for photovoltaic array performance*, Solar Energy 80, 78 (2006). With two diodes: W. Shockley, Bell System Technical Journal 28, 435 (1949), and C.-T. Sah, R. N. Noyce and W. Shockley, Proceedings of the IRE 45, 1228 (1957).
+- Position of the sun: J. J. Michalsky, *The Astronomical Almanac's algorithm for approximate solar position (1950-2050)*, Solar Energy 40, 227 (1988). The day number is a common formula for the Gregorian calendar. The tests compare it with I. Reda and A. Andreas, *Solar position algorithm for solar radiation applications*, Solar Energy 76, 577 (2004).
+- Light of a clear sky: P. Ineichen and R. Perez, Solar Energy 73, 151 (2002), with the mass of air of F. Kasten and A. T. Young, Applied Optics 28, 4735 (1989). Clouds: F. Kasten and G. Czeplak, Solar Energy 24, 177 (1980). 1361 W/m^2 outside the atmosphere: G. Kopp and J. L. Lean, Geophysical Research Letters 38, L01706 (2011).
+- Light on a tilted plane: B. Y. H. Liu and R. C. Jordan, Solar Energy 7, 53 (1963), with the reflection of the glass after A. F. Souka and H. H. Safwat, Solar Energy 10, 170 (1966).
+- Search for the point of most power with a correction for light that changes: D. Sera et al., Proceedings of the IEEE International Symposium on Industrial Electronics, 1420 (2006).
+- Fuel cells and electrolysers: J. Larminie and A. Dicks, *Fuel Cell Systems Explained*, Wiley (2003), and R. O'Hayre et al., *Fuel Cell Fundamentals*, Wiley (2016).
+- Supercapacitors with two branches: L. Zubieta and R. Bonert, IEEE Transactions on Industry Applications 36, 199 (2000).
+- Power coefficient of a wind rotor: J. G. Slootweg et al., IEEE Transactions on Power Systems 18, 144 (2003). Its limit is that of A. Betz, *Wind-Energie*, Vandenhoeck & Ruprecht (1926).
+
+These external programs were run for comparison only. None of their code is part of rustscape:
+
+| Program | Licence | Use |
+|---|---|---|
+| pvlib 0.15.2 | BSD-3-Clause | Expected values for the sun, its light and solar modules |
+| CoolProp 8.1.0 | MIT | Properties of hydrogen and oxygen at 20 °C, whose rounded values `hydrogen_gas` and `oxygen_gas` have |
+
+The default values of parts are round numbers of our own, typical of such parts, and belong to no product.
