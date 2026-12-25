@@ -386,7 +386,7 @@ impl<'a> Reader<'a> {
 /// Reports links that are not in one tree.
 fn order<'a>(
     reader: &mut Reader<'a>,
-    robot: Node<'a, 'a>,
+    whole: Node<'a, 'a>,
     links: &BTreeMap<&'a str, Node<'a, 'a>>,
     joints: &[Described<'a>],
 ) -> Option<&'a str> {
@@ -420,7 +420,7 @@ fn order<'a>(
         } else {
             format!("the links `{}` and `{}` are not connected", roots[0], roots[1])
         };
-        reader.error(robot, text);
+        reader.error(whole, text);
         return None;
     };
     let (mut reached, mut open) = (BTreeSet::from([root]), vec![root]);
@@ -633,8 +633,8 @@ fn read<'a>(reader: &mut Reader<'a>, root: Node<'a, 'a>, import: &Import) -> Opt
     let joints = reader.joints(root);
     let first = order(reader, root, &links, &joints)?;
 
-    let robot = root.attribute("name").unwrap_or("robot");
-    let name = reader.name(robot, "robot");
+    let given = root.attribute("name").unwrap_or("robot");
+    let name = reader.name(given, "robot");
     reader.names.remove(&name);
     let mut mechanism = Mechanism::new(&name);
     mechanism.origin = reader.places.at(root);
@@ -648,8 +648,12 @@ fn read<'a>(reader: &mut Reader<'a>, root: Node<'a, 'a>, import: &Import) -> Opt
     let base = base.on_parent(import.place);
     let first = builder.links[first];
     builder.mechanism.joint("to_ground", BodyId::GROUND, first, base);
-    joints.iter().for_each(|own| builder.joint(reader, own));
-    joints.iter().for_each(|own| builder.follow(reader, own));
+    for own in &joints {
+        builder.joint(reader, own);
+    }
+    for own in &joints {
+        builder.follow(reader, own);
+    }
     if import.ports {
         for index in 0..builder.drives.len() {
             builder.mechanism.port(builder.drives[index].joint);

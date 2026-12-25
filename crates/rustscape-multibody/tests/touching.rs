@@ -5,7 +5,7 @@ mod common;
 use common::{advance, all_near, assembled, march, near, precise, simulator, state, text};
 use rustscape_multibody::{BodyId, Contact, Frame, Joint, MassProperties, Mechanism, Shape};
 
-const G: f64 = 9.80665;
+const G: f64 = 9.806_65;
 /// 20 degrees.
 const SLOPE: f64 = std::f64::consts::PI / 9.0;
 

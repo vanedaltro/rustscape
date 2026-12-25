@@ -254,7 +254,7 @@ impl MassProperties {
         Inertia {
             mass: self.mass,
             moment: scale(&self.centre, &self.mass),
-            inertia: self.inertia_at_origin(),
+            second: self.inertia_at_origin(),
         }
     }
 
@@ -275,14 +275,14 @@ pub(crate) struct Inertia {
     mass: f64,
     /// Mass times centre of mass.
     moment: Vector,
-    inertia: Matrix,
+    second: Matrix,
 }
 
 impl Inertia {
     /// The momentum of a motion, or the force for an acceleration.
     pub fn times<T: Scalar>(&self, m: &Spatial<T>) -> Spatial<T> {
         let moment = constant::<T>(self.moment);
-        let turned: Vector<T> = from_fn(|i| dot(&constant(self.inertia[i]), &m.angular));
+        let turned: Vector<T> = from_fn(|i| dot(&constant(self.second[i]), &m.angular));
         Spatial {
             angular: add(&turned, &cross(&moment, &m.linear)),
             linear: sub(&scale(&m.linear, &T::from(self.mass)), &cross(&moment, &m.angular)),
@@ -313,10 +313,10 @@ mod tests {
     #[test]
     fn published_tetrahedron() {
         let corners = [
-            [8.33220, -11.86875, 0.93355],
-            [0.75523, 5.00000, 16.37072],
-            [52.61236, 5.00000, -5.38580],
-            [2.00000, 5.00000, 3.00000],
+            [8.332_20, -11.868_75, 0.933_55],
+            [0.755_23, 5.000_00, 16.370_72],
+            [52.612_36, 5.000_00, -5.385_80],
+            [2.000_00, 5.000_00, 3.000_00],
         ];
         let faces = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]];
         let edge = |k: usize| sub(&corners[k], &corners[0]);
@@ -327,12 +327,12 @@ mod tests {
             faces.map(|[a, b, c]| [a, c, b])
         };
         let body = MassProperties::solid(volume, &corners, &faces).unwrap();
-        near(&body.centre, &[15.92492, 0.78281, 3.72962], 2e-6);
+        near(&body.centre, &[15.924_92, 0.782_81, 3.729_62], 2e-6);
         let [[xx, xy, xz], [_, yy, yz], [_, _, zz]] = body.inertia;
-        let published = [43520.33257, 194_711.28938, 191_168.76173];
+        let published = [43_520.332_57, 194_711.289_38, 191_168.761_73];
         near(&[xx, yy, zz], &published, 1e-6);
         // The paper calls the products of inertia a', b' and c'.
-        near(&[yz.abs(), xz.abs(), xy.abs()], &[4417.66150, 46343.16662, 11996.20119], 1e-6);
+        near(&[yz.abs(), xz.abs(), xy.abs()], &[4_417.661_50, 46_343.166_62, 11_996.201_19], 1e-6);
     }
 
     #[test]

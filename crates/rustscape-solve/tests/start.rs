@@ -348,14 +348,17 @@ fn states_suit_the_values_of_the_start() {
             c.equation(place_of.der(), &speed)?;
             all.push((place_of, speed));
         }
-        let (a, b) = (c.variable("a", "1/s^2")?, c.variable("b", "1/s^2")?);
+        let pulls = [c.variable("a", "1/s^2")?, c.variable("b", "1/s^2")?];
         let [(x, vx), (y, vy), (s, vs)] = &all[..] else { unreachable!() };
         let square = x.pow(2.0) + y.pow(2.0);
         c.equation(&square + s * x, 1.0)?;
         c.equation(&square + s * y, 1.0)?;
-        c.equation(vx.der(), -(&a * (2.0 * x + s)) - 2.0 * &b * x)?;
-        c.equation(vy.der(), -(2.0 * &a * y) - &b * (2.0 * y + s) - Expr::quantity(9.0, "1/s^2"))?;
-        c.equation(vs.der(), -(&a * x) - &b * y)
+        c.equation(vx.der(), -(&pulls[0] * (2.0 * x + s)) - 2.0 * &pulls[1] * x)?;
+        c.equation(
+            vy.der(),
+            -(2.0 * &pulls[0] * y) - &pulls[1] * (2.0 * y + s) - Expr::quantity(9.0, "1/s^2"),
+        )?;
+        c.equation(vs.der(), -(&pulls[0] * x) - &pulls[1] * y)
     });
     let mut run = started(&model);
     let value = |run: &Simulator, name: &str| run.value(name).unwrap();

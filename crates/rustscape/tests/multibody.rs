@@ -13,6 +13,7 @@ fn near(actual: f64, expected: f64, tolerance: f64) {
     assert!((actual - expected).abs() <= tolerance, "{actual} is not {expected}");
 }
 
+#[allow(clippy::many_single_char_names)]
 /// Integrates ordinary differential equations with the method of Runge and
 /// Kutta.
 fn march<const N: usize>(

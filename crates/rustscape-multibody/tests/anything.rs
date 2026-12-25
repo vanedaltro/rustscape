@@ -1,11 +1,15 @@
 //! Mechanisms and files that nobody would write on purpose. Every function
 //! answers or says what is wrong; none panics.
 
+use std::sync::Arc;
+
+use rustscape_compile::{Options, compile};
 use rustscape_ir::Library;
 use rustscape_multibody::{
-    BodyId, Contact, Domains, Frame, Import, Joint, JointId, Law, Limits, MassProperties,
-    Mechanism, Robot, Shape, State, Target,
+    Assembled, BodyId, Contact, Domains, Frame, Import, Joint, JointId, Law, Limits,
+    MassProperties, Mechanism, Robot, Shape, State, Target,
 };
+use rustscape_solve::{Settings, Simulator, Start};
 
 /// Numbers from a generator of the kind xorshift.
 struct Dice(u64);
@@ -40,8 +44,8 @@ impl Dice {
         [(); 3].map(|()| self.number())
     }
 
-    fn list(&mut self, longest: usize) -> Vec<f64> {
-        (0..self.roll(longest + 1)).map(|_| self.number()).collect()
+    fn list(&mut self, count: usize) -> Vec<f64> {
+        (0..count).map(|_| self.number()).collect()
     }
 
     fn frame(&mut self) -> Frame {
@@ -50,7 +54,7 @@ impl Dice {
 
     fn mass(&mut self) -> MassProperties {
         let size = self.number();
-        match self.roll(9) {
+        match self.roll(60) {
             0 => MassProperties::point(self.number(), self.vector()),
             1 => MassProperties::principal(self.number(), self.vector()),
             2 => MassProperties::tube(self.number(), size, self.number(), self.number()),
@@ -61,20 +65,23 @@ impl Dice {
     }
 
     fn shape(&mut self) -> Shape {
-        let (radius, height) = (self.number(), self.number());
+        let any = self.roll(50) == 0;
+        let mut size = || if any { self.number() } else { self.number().abs().max(0.05) };
+        let (radius, height, size) = (size(), size(), [size(), size(), size()]);
         match self.roll(6) {
             0 => Shape::Plane,
             1 => Shape::Sphere { radius },
             2 => Shape::Capsule { radius, height },
-            3 => Shape::Block { size: self.vector() },
+            3 => Shape::Block { size },
             4 => Shape::Cylinder { radius, height },
-            _ => Shape::Hull { corners: (0..self.roll(6)).map(|_| self.vector()).collect() },
+            _ => Shape::Hull { corners: (0..=self.roll(5)).map(|_| self.vector()).collect() },
         }
     }
 
     fn joint(&mut self) -> Joint {
         let axis = self.vector();
-        let mut joint = match self.roll(8) {
+        let kind = self.roll(8);
+        let mut joint = match kind {
             0 => Joint::fixed(),
             1 => Joint::prismatic(axis),
             2 => Joint::cylindrical(axis),
@@ -85,15 +92,24 @@ impl Dice {
             _ => Joint::revolute(axis),
         };
         joint = joint.on_parent(self.frame()).on_child(self.frame());
+        // Quaternions have one number more than motions.
+        let count = joint.degrees_of_freedom();
+        let places = count + usize::from(kind == 5 || kind == 6);
         for _ in 0..self.roll(3) {
-            let (motion, value) = (self.roll(4), self.number());
+            let (motion, value) = (self.roll(count.max(1)), self.number().abs());
             joint = match self.roll(6) {
-                0 => joint.starting_at(&self.list(7)),
-                1 => joint.moving_at(&self.list(6)),
+                0 => {
+                    let count = if self.roll(10) == 0 { 3 } else { places };
+                    joint.starting_at(&self.list(count))
+                }
+                1 => {
+                    let count = if self.roll(10) == 0 { 3 } else { joint.degrees_of_freedom() };
+                    joint.moving_at(&self.list(count))
+                }
                 2 => joint.damped(value),
                 3 => joint.sprung(value, self.number()),
                 4 => joint.with(motion, Law { damping: value, ..Law::default() }),
-                _ => joint.limited(Limits::new(value, self.number())),
+                _ => joint.limited(Limits::new(-value, self.number().abs())),
             };
         }
         joint
@@ -122,17 +138,17 @@ impl Dice {
         }
         for k in 0..self.roll(3) {
             let (a, b) = (bodies[self.roll(bodies.len())], bodies[self.roll(bodies.len())]);
-            let (c, d) = (joints[self.roll(joints.len())], joints[self.roll(joints.len())]);
+            let geared = [(); 2].map(|()| joints[self.roll(joints.len())]);
             let name = format!("x{k}");
             match self.roll(8) {
                 0 => m.close(&name, a, b, self.joint()),
                 1 => m.rod(&name, (a, self.vector()), (b, self.vector()), self.number()),
-                2 => m.gear(&name, c, d, self.number(), self.number()),
+                2 => m.gear(&name, geared[0], geared[1], self.number(), self.number()),
                 3 => {
                     let one = self.shape().at(self.frame());
                     m.contact(&name, (a, one), (b, self.shape()), Contact::with_friction(0.5));
                 }
-                4 => m.port_on(&name, c, self.roll(4)),
+                4 => m.port_on(&name, geared[0], self.roll(4)),
                 5 => m.push_port(&name, (a, self.vector()), self.vector()),
                 6 => m.line_port(&name, (a, self.vector()), (b, self.vector())),
                 _ => m.observe(&name, a, self.vector()),
@@ -142,13 +158,29 @@ impl Dice {
     }
 }
 
+/// Takes some steps, if the mechanism can start. Returns whether it did.
+fn simulated(own: &Assembled) -> bool {
+    let mut library = Library::new();
+    let domains = Domains::define(&mut library).unwrap();
+    let Ok(component) = own.component(&library, &domains) else { return false };
+    let id = library.add(component);
+    let model = library.flatten(id).unwrap_or_else(|errors| panic!("{errors:?}"));
+    let Ok(model) = compile(&model, &Options::default()) else { return false };
+    let mut run = Simulator::new(Arc::new(model), Settings::default()).unwrap();
+    run.start(&Start::Targets).is_ok() && (0..20).all(|_| run.step(0.1).is_ok())
+}
+
 #[test]
 fn no_mechanism_makes_a_function_panic() {
     let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
-    let (mut good, mut bad) = (0, 0);
-    for _ in 0..4000 {
+    let mut kinds = std::collections::BTreeMap::<String, u32>::new();
+    let (mut good, mut bad, mut ran) = (0, 0, 0);
+    for _ in 0..1500 {
         let m = dice.mechanism();
-        let Ok(own) = m.assemble().map_err(|errors| assert!(!errors.is_empty())) else {
+        let Ok(own) = m.assemble().map_err(|errors| {
+            assert_ne!(errors.len(), 0);
+            *kinds.entry(errors[0].message.clone()).or_insert(0) += 1;
+        }) else {
             bad += 1;
             continue;
         };
@@ -162,7 +194,11 @@ fn no_mechanism_makes_a_function_panic() {
                 state.positions.iter_mut().for_each(|x| *x = dice.number());
             }
             if round > 1 {
-                state = State { positions: dice.list(9), velocities: dice.list(9) };
+                state = {
+                    let sizes = [dice.roll(9), dice.roll(9)];
+                    let [positions, velocities] = sizes.map(|count| dice.list(count));
+                    State { positions, velocities }
+                };
             }
             let efforts: Vec<f64> = (0..count).map(|_| dice.number()).collect();
             let _ = own.forward_dynamics(&state, &efforts);
@@ -179,11 +215,15 @@ fn no_mechanism_makes_a_function_panic() {
             let _ = film.add(dice.number(), &state);
             let _ = film.to_glb();
         }
-        let mut library = Library::new();
-        let domains = Domains::define(&mut library).unwrap();
-        let _ = own.component(&library, &domains);
+        if good % 15 == 0 {
+            ran += u32::from(simulated(&own));
+        }
     }
-    assert!(good > 500 && bad > 500, "{good} good, {bad} bad");
+    // Both ways are taken often, and for many reasons.
+    assert!(
+        good > 300 && bad > 300 && kinds.len() > 20 && ran > 20,
+        "{ran} of {good} good, {kinds:#?}"
+    );
 }
 
 /// Files with single characters or pieces changed.
@@ -220,7 +260,7 @@ fn no_file_makes_the_reader_panic() {
             }
             Err(errors) => {
                 bad += 1;
-                assert!(!errors.is_empty());
+                assert_ne!(errors.len(), 0);
             }
         }
     }

@@ -375,14 +375,14 @@ impl Assembled {
     /// Fails if a domain does not have a velocity and a force of the right
     /// units.
     pub fn component(&self, library: &Library, domains: &Domains) -> Built<Component> {
-        self.with_nodes(library, domains).map(|(component, _)| component)
+        self.with_nodes(library, *domains).map(|(component, _)| component)
     }
 
     /// The component and the nodes of its ports.
     pub(crate) fn with_nodes(
         &self,
         library: &Library,
-        domains: &Domains,
+        domains: Domains,
     ) -> Built<(Component, Vec<NodeRef>)> {
         let mut nodes = Vec::new();
         let names = Names::new(self);
@@ -505,7 +505,7 @@ impl Assembled {
         w: &mut Writer,
         port: &crate::mechanism::Port,
         speed: &Symbol,
-        domains: &Domains,
+        domains: Domains,
     ) -> Built<(NodeRef, Symbol)> {
         let turns = match &port.kind {
             PortKind::Joint { joint, motion } => {

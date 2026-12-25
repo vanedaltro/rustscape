@@ -91,11 +91,11 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     }
     let modules = arguments.texts("--verilog")?;
     let disciplines = arguments.texts("--discipline")?;
-    let robots = arguments.texts("--robot")?;
+    let machines = arguments.texts("--robot")?;
     if let [program] = roots
         && files::is_verilog(program)
         && let Some(name) =
-            [(&modules, "--verilog"), (&disciplines, "--discipline"), (&robots, "--robot")]
+            [(&modules, "--verilog"), (&disciplines, "--discipline"), (&machines, "--robot")]
                 .iter()
                 .filter(|(_, name)| *name != "--verilog" || !files::is_digital(program))
                 .find_map(|(given, name)| (!given.is_empty()).then_some(name))
@@ -111,7 +111,7 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     for file in modules {
         project.add_verilog(file)?;
     }
-    for file in robots {
+    for file in machines {
         project.add_robot(file)?;
     }
     for text in disciplines {

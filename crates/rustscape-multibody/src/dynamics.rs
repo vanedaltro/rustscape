@@ -199,7 +199,7 @@ pub(crate) fn forward(
         let along: Vec<Vec<f64>> =
             columns.iter().map(|s| unit.iter().map(|u| inner(s, u)).collect()).collect();
         let size = inertia.iter().enumerate().fold(0.0_f64, |most, (i, row)| most.max(row[i]));
-        let inverse = inverted(along, 1e-13 * size).ok_or(Weightless(index))?;
+        let inverse = inverted(&along, 1e-13 * size).ok_or(Weightless(index))?;
         let rest: Vec<f64> = segment
             .velocities()
             .zip(&columns)
@@ -255,7 +255,7 @@ fn weighted(row: &[f64], values: &[f64]) -> f64 {
 
 /// The inverse of a symmetric matrix with up to three rows, or `None` if it is
 /// not clearly positive.
-fn inverted(m: Vec<Vec<f64>>, least: f64) -> Option<Vec<Vec<f64>>> {
+fn inverted(m: &[Vec<f64>], least: f64) -> Option<Vec<Vec<f64>>> {
     let good = |x: f64| x > least && x.is_finite();
     if m.len() == 1 {
         return good(m[0][0]).then(|| vec![vec![m[0][0].recip()]]);

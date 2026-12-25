@@ -5,6 +5,9 @@
 //! it. The rules are those of R. Featherstone, *Rigid Body Dynamics
 //! Algorithms*, Springer (2008).
 
+// Formulas with components are easier to compare with a book this way.
+#![allow(clippy::many_single_char_names)]
+
 use std::array::from_fn;
 use std::fmt::Debug;
 use std::ops::{Add, Div, Mul, Neg, Sub};
@@ -146,8 +149,8 @@ pub(crate) fn turn<T: Scalar>(axis: &Vector, sin: &T, cos: &T) -> Matrix<T> {
                 return T::from(axis[i] * axis[i]) + cos.clone() * T::from(1.0 - axis[i] * axis[i]);
             }
             let other = 3 - i - k;
-            let sign = if (i + 1) % 3 == k { -1.0 } else { 1.0 };
-            outer + sin.clone() * T::from(sign * axis[other])
+            let sense = if (i + 1) % 3 == k { -1.0 } else { 1.0 };
+            outer + sin.clone() * T::from(sense * axis[other])
         })
     })
 }

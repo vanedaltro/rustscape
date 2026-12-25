@@ -176,7 +176,9 @@ impl Search<'_> {
                 if blocked.iter().all(|k| ease[*k] == 0.0) {
                     break step;
                 }
-                blocked.into_iter().for_each(|k| ease[k] = 0.0);
+                for k in blocked {
+                    ease[k] = 0.0;
+                }
             };
             let part = size(&step).max(1.0).recip();
             let step: Vec<f64> =

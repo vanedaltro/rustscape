@@ -96,7 +96,7 @@ fn component(own: &Mechanism, host: &mut dyn Host) -> Result<Built, Vec<Diagnost
         rotational: domain(host, ROTATIONAL)?,
         translational: domain(host, TRANSLATIONAL)?,
     };
-    let built = assembled.with_nodes(host.library(), &domains).map_err(|error| vec![error])?;
+    let built = assembled.with_nodes(host.library(), domains).map_err(|error| vec![error])?;
     Ok((built.0, built.1, assembled.warnings().to_vec()))
 }
 

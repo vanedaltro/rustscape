@@ -131,7 +131,7 @@ fn reactions_carry_the_weight() {
         .filter(|own| own.direction.starts_with('f'))
         .map(|own| own.value * own.value)
         .sum();
-    near(force.sqrt(), 5.0 * 9.80665, 1e-9);
+    near(force.sqrt(), 5.0 * 9.806_65, 1e-9);
 }
 
 #[test]

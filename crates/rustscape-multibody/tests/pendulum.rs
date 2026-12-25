@@ -24,7 +24,7 @@ fn a_double_pendulum_keeps_its_energy() {
     let height = -1.5 * 2.0_f64.cos() - 0.5 * 2.5_f64.cos();
     let (kinetic, before) = own.energy(&state(&own, &run)).unwrap();
     near(kinetic, 0.0, 1e-20);
-    near(before, 9.80665 * height, 1e-12);
+    near(before, 9.806_65 * height, 1e-12);
     let (mut worst, mut largest) = (0.0_f64, 0.0_f64);
     for step in 1..=1000 {
         advance(&mut run, 0.1 * f64::from(step));
@@ -47,7 +47,7 @@ fn a_large_swing_has_the_known_period() {
     for _ in 0..8 {
         (a, b) = (f64::midpoint(a, b), (a * b).sqrt());
     }
-    let period = std::f64::consts::TAU / a * (0.7_f64 / 9.80665).sqrt();
+    let period = std::f64::consts::TAU / a * (0.7_f64 / 9.806_65).sqrt();
     let mut run = simulator(&own, precise(1e-10));
     advance(&mut run, period / 4.0);
     near(run.value("m.hinge.q").unwrap(), 0.0, 1e-7);

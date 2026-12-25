@@ -78,7 +78,7 @@ enum About {
 enum Link {
     /// Between two sides that are fixed to segments.
     Sides {
-        sides: [Seat; 2],
+        sides: Box<[Seat; 2]>,
         rule: Rule,
     },
     Gear {
@@ -141,14 +141,14 @@ impl Loop {
                 };
                 let joint = &own.joint;
                 let sides = [side(own.parent, &joint.on_parent), side(own.child, &joint.on_child)];
-                Link::Sides { sides, rule: rule(kind) }
+                Link::Sides { sides: Box::new(sides), rule: rule(kind) }
             }
             Closing::Rod { ends, length, .. } => {
                 let sides = ends.map(|(body, point)| {
                     let Seat { segment, frame } = layout.seats[body];
                     Seat { segment, frame: frame.then(&Frame::at(point)) }
                 });
-                Link::Sides { sides, rule: Rule::Rod { length: *length } }
+                Link::Sides { sides: Box::new(sides), rule: Rule::Rod { length: *length } }
             }
             Closing::Gear { driven, driver, ratio, offset, .. } => {
                 let [a, b] = [*driven, *driver].map(|joint| layout.joints[joint].start);

@@ -94,11 +94,11 @@ impl Shape {
         match self {
             Self::Hull { corners } => {
                 let mut own: Vec<Vector> = Vec::new();
-                corners.iter().for_each(|c| {
-                    if !own.contains(c) {
-                        own.push(*c);
+                for corner in corners {
+                    if !own.contains(corner) {
+                        own.push(*corner);
                     }
-                });
+                }
                 Some(own)
             }
             Self::Block { size } => {
@@ -248,8 +248,8 @@ fn on_plane<T: Scalar>(
     let normal = column(&plane.rotation, 2);
     let meeting = |place: Vector<T>, radius: f64| {
         let height = dot(&normal, &sub(&place, &plane.position));
-        let place = sub(&place, &scale(&normal, &T::from(radius)));
-        Meeting { gap: height - T::from(radius), normal: normal.clone(), place }
+        let lowest = sub(&place, &scale(&normal, &T::from(radius)));
+        Meeting { gap: height - T::from(radius), normal: normal.clone(), place: lowest }
     };
     let axis = column(&frame.rotation, 2);
     let along = |by: f64| add(&frame.position, &scale(&axis, &T::from(by)));

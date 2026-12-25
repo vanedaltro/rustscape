@@ -67,7 +67,7 @@ pub(crate) struct Connection {
 #[derive(Debug, Clone)]
 pub(crate) enum Closing {
     /// A joint between two bodies that are connected already.
-    Joint(Connection),
+    Joint(Box<Connection>),
     /// A rod of fixed length with a ball at each end.
     Rod { name: String, ends: [(usize, Vector); 2], length: f64, origin: Origin },
     /// One motion follows another: `driven = ratio * driver + offset`.
@@ -247,7 +247,7 @@ impl Mechanism {
     pub fn close(&mut self, name: &str, a: BodyId, b: BodyId, joint: Joint) {
         let origin = self.here();
         let connection = Connection { name: name.into(), parent: a.0, child: b.0, joint, origin };
-        self.closings.push(Closing::Joint(connection));
+        self.closings.push(Closing::Joint(Box::new(connection)));
     }
 
     /// Keeps the distance between two points, like a light rod with a ball at
@@ -260,12 +260,12 @@ impl Mechanism {
     }
 
     /// Makes a joint with one motion follow another one, like gears or a belt:
-    /// `driven = ratio * driver + offset`.
+    /// `joint = ratio * by + offset`.
     #[track_caller]
-    pub fn gear(&mut self, name: &str, driven: JointId, driver: JointId, ratio: f64, offset: f64) {
+    pub fn gear(&mut self, name: &str, joint: JointId, by: JointId, ratio: f64, offset: f64) {
         let origin = self.here();
-        let (name, driven, driver) = (name.into(), driven.0, driver.0);
-        self.closings.push(Closing::Gear { name, driven, driver, ratio, offset, origin });
+        let (name, driven) = (name.into(), joint.0);
+        self.closings.push(Closing::Gear { name, driven, driver: by.0, ratio, offset, origin });
     }
 
     /// Lets two bodies touch each other.
@@ -406,7 +406,7 @@ impl Mechanism {
         }
         for connection in &self.joints {
             self.check_connection(connection, &mut found);
-            self.check_joint(connection, &mut found);
+            check_joint(connection, &mut found);
         }
         self.check_closings(&mut found);
         for touch in &self.touches {
@@ -496,38 +496,6 @@ impl Mechanism {
         }
     }
 
-    fn check_joint(&self, own: &Connection, found: &mut Vec<Diagnostic>) {
-        let Connection { name, joint, origin, child, .. } = own;
-        if *child == BodyId::GROUND.0 {
-            let text = format!("`{name}` has the ground as its child");
-            found.push(invalid(&text, origin).help("exchange parent and child"));
-        }
-        let sizes: Vec<(usize, usize)> =
-            joint.kind.motions().into_iter().map(super::joint::Motion::sizes).collect();
-        let count = |own: &Option<Vec<f64>>, wanted: usize, what: &str| {
-            let given = own.as_ref()?;
-            let fits = given.len() == wanted && given.iter().all(|x| x.is_finite());
-            let text = format!("`{name}` needs {wanted} finite numbers as its {what}");
-            (!fits).then(|| invalid(&text, origin))
-        };
-        found.extend(count(&joint.position, sizes.iter().map(|s| s.0).sum(), "start"));
-        found.extend(count(&joint.velocity, sizes.iter().map(|s| s.1).sum(), "velocity"));
-        for law in &joint.laws {
-            let mut parts = vec![law.stiffness, law.damping, law.friction];
-            parts.extend(law.limits.iter().flat_map(|l| [l.stiffness, l.braking]));
-            if !(parts.iter().all(|x| *x >= 0.0 && x.is_finite()) && law.rest.is_finite()) {
-                let text =
-                    format!("stiffness, damping and friction of `{name}` must not be negative");
-                found.push(invalid(&text, origin));
-            }
-            if law.limits.is_some_and(|l| l.lower.is_nan() || l.upper.is_nan() || l.lower > l.upper)
-            {
-                let text = format!("the lower limit of `{name}` is above the upper one");
-                found.push(invalid(&text, origin));
-            }
-        }
-    }
-
     fn check_closings(&self, found: &mut Vec<Diagnostic>) {
         for closing in &self.closings {
             match closing {
@@ -606,7 +574,9 @@ impl Mechanism {
                     finite(point) && directed(direction)
                 }
                 PortKind::Line { ends } => {
-                    ends.iter().for_each(|(k, _)| found.extend(self.missing_body(*k, origin)));
+                    for (body, _) in ends {
+                        found.extend(self.missing_body(*body, origin));
+                    }
                     ends.iter().all(|(_, point)| finite(point)) && ends[0].0 != ends[1].0
                 }
             };
@@ -631,4 +601,35 @@ pub(crate) fn is_name(name: &str) -> bool {
 /// Which numbers of a list belong to something.
 pub(crate) fn part(first: usize, count: usize) -> Range<usize> {
     first..first + count
+}
+
+/// What is wrong with the numbers of a joint.
+fn check_joint(own: &Connection, found: &mut Vec<Diagnostic>) {
+    let Connection { name, joint, origin, child, .. } = own;
+    if *child == BodyId::GROUND.0 {
+        let text = format!("`{name}` has the ground as its child");
+        found.push(invalid(&text, origin).help("exchange parent and child"));
+    }
+    let sizes: Vec<(usize, usize)> =
+        joint.kind.motions().into_iter().map(super::joint::Motion::sizes).collect();
+    let count = |own: &Option<Vec<f64>>, wanted: usize, what: &str| {
+        let given = own.as_ref()?;
+        let fits = given.len() == wanted && given.iter().all(|x| x.is_finite());
+        let text = format!("`{name}` needs {wanted} finite numbers as its {what}");
+        (!fits).then(|| invalid(&text, origin))
+    };
+    found.extend(count(&joint.position, sizes.iter().map(|s| s.0).sum(), "start"));
+    found.extend(count(&joint.velocity, sizes.iter().map(|s| s.1).sum(), "velocity"));
+    for law in &joint.laws {
+        let mut parts = vec![law.stiffness, law.damping, law.friction];
+        parts.extend(law.limits.iter().flat_map(|l| [l.stiffness, l.braking]));
+        if !(parts.iter().all(|x| *x >= 0.0 && x.is_finite()) && law.rest.is_finite()) {
+            let text = format!("stiffness, damping and friction of `{name}` must not be negative");
+            found.push(invalid(&text, origin));
+        }
+        if law.limits.is_some_and(|l| l.lower.is_nan() || l.upper.is_nan() || l.lower > l.upper) {
+            let text = format!("the lower limit of `{name}` is above the upper one");
+            found.push(invalid(&text, origin));
+        }
+    }
 }

@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::fmt::Write;
+
 use common::{all_near, assembled, near, text};
 use rustscape_multibody::{Contact, Frame, Import, Robot, State};
 
@@ -174,7 +176,8 @@ fn hostile_texts_are_survived() {
     let mut long = String::from("<robot name=\"long\"><link name=\"l0\"/>");
     for k in 1..=count {
         let before = k - 1;
-        long += &format!(
+        let _ = write!(
+            long,
             r#"<link name="l{k}">{LINK}</link><joint name="j{k}" type="continuous">
             <parent link="l{before}"/><child link="l{k}"/></joint>"#
         );

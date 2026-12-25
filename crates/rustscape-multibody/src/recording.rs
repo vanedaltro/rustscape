@@ -79,7 +79,7 @@ impl Assembled {
             return found;
         }
         let closings = mechanism.closings.iter().filter_map(|closing| match closing {
-            Closing::Joint(own) => Some(own),
+            Closing::Joint(own) => Some(&**own),
             _ => None,
         });
         let joints = mechanism.joints.iter().chain(closings);
@@ -337,7 +337,7 @@ impl Recording<'_> {
             channels.push(json!({ "sampler": samplers.len() - 1, "target": target }));
         };
         for body in 1..self.own.mechanism.bodies.len() {
-            let own = || moments.iter().map(|(index, _)| &self.poses[*index][body]);
+            let own = || moments.iter().filter_map(|(index, _)| self.poses[*index].get(body));
             let places: Vec<[f32; 3]> = own().map(|pose| pose.position.map(small)).collect();
             let mut before: Option<[f64; 4]> = None;
             let turns: Vec<[f32; 4]> = own()

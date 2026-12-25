@@ -11,7 +11,7 @@ use rustscape_multibody::{
 const L: [f64; 2] = [0.5, 0.4];
 const M: [f64; 2] = [3.0, 2.0];
 const I: [f64; 2] = [0.07, 0.03];
-const G: f64 = 9.80665;
+const G: f64 = 9.806_65;
 
 /// The links move in the plane x-z, and angles grow from x to z.
 fn arm() -> Mechanism {
@@ -33,6 +33,7 @@ fn at(positions: [f64; 2], velocities: [f64; 2]) -> State {
 }
 
 /// The torques from the equations of Lagrange.
+#[allow(clippy::many_single_char_names)]
 fn torques([p, q]: [f64; 2], [v, w]: [f64; 2], [a, b]: [f64; 2]) -> [f64; 2] {
     let (c1, c2) = (L[0] / 2.0, L[1] / 2.0);
     let coupling = M[1] * L[0] * c2;

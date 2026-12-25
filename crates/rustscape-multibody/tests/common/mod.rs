@@ -1,5 +1,6 @@
 //! Runs mechanisms with the solver, and without it.
-#![allow(dead_code)]
+// Formulas are easier to compare with a book with names of one letter.
+#![allow(dead_code, clippy::many_single_char_names)]
 
 use std::sync::Arc;
 
@@ -13,7 +14,7 @@ pub fn assembled(mechanism: &Mechanism) -> Assembled {
 }
 
 pub fn text(errors: &[Diagnostic]) -> String {
-    errors.iter().map(|error| format!("{error}\n")).collect()
+    errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
 }
 
 /// A mechanism `m` in a model that pushes some of its ports with constant
@@ -39,14 +40,14 @@ pub fn pushed(own: &Assembled, efforts: &[(&str, f64)], settings: Settings) -> S
         let port = c.port(m, name).unwrap();
         // Only a source of the same kind can be connected.
         let kinds = sources.iter().enumerate();
-        let fitting = kinds.filter(|(k, _)| {
+        let mut fitting = kinds.filter(|(k, _)| {
             let mut c = ComponentBuilder::new(&library, "trial");
             let (m, source) =
                 (c.child("m", mechanism).unwrap(), c.child("s", sources[*k].0).unwrap());
             let ports = [c.port(m, name).unwrap(), c.port(source, "p").unwrap()];
             c.connect(ports[0], ports[1]).is_ok() && c.finish().is_ok()
         });
-        let (_, (source, unit)) = fitting.last().unwrap();
+        let (_, (source, unit)) = fitting.next_back().unwrap();
         let child = c.child(&format!("{name}_source"), *source).unwrap();
         c.set(child, "level", Expr::quantity(*value, unit)).unwrap();
         let end = c.port(child, "p").unwrap();
@@ -102,7 +103,7 @@ pub fn rates(own: &Assembled, state: &State) -> Vec<f64> {
     let (q, v) = (&state.positions, &state.velocities);
     let (mut found, mut k, mut n) = (Vec::new(), 0, 0);
     while k < names.len() {
-        if names[k].ends_with(".Q0") {
+        if names[k].split('.').next_back() == Some("Q0") {
             let [w, x, y, z] = [q[k], q[k + 1], q[k + 2], q[k + 3]];
             let [a, b, c] = [v[n] / 2.0, v[n + 1] / 2.0, v[n + 2] / 2.0];
             found.push(-x * a - y * b - z * c);

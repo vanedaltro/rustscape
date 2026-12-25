@@ -41,7 +41,7 @@ fn a_robot_is_a_component() {
     let checked = here.run(&["check", "push.scape", "--robot", "door.urdf"]).with(0);
     assert!(checked.output.contains("`mesh`"), "{checked:?}");
 
-    here.write("broken.urdf", &DOOR.replace("</robot>", ""));
+    here.write("broken.urdf", DOOR.replace("</robot>", ""));
     let done = here.run(&["check", "push.scape", "--robot", "broken.urdf"]).with(2);
     assert!(done.errors.contains("error[invalid-urdf]"), "{done:?}");
     here.run(&["run", "push.scape", "--robot", "missing.urdf"]).with(2);

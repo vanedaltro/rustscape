@@ -12,7 +12,7 @@ use crate::joint::Motion;
 use crate::layout::Layout;
 use crate::loops::{Condition, Loop, slopes};
 use crate::math::{Frame, Spatial, Vector, length};
-use crate::mechanism::{BodyId, JointId, Mechanism, invalid};
+use crate::mechanism::{BodyId, JointId, Mechanism, PortKind, invalid};
 use crate::world;
 
 /// The positions and velocities of all motions of a mechanism, in the order in
@@ -166,8 +166,9 @@ impl Assembled {
     /// Every motion without a port has to move some mass.
     fn check_masses(&self) -> Result<(), Vec<Diagnostic>> {
         let mechanism = &self.mechanism;
-        let held = |joint: usize| {
-            let own = |kind: &crate::mechanism::PortKind| matches!(kind, crate::mechanism::PortKind::Joint { joint: k, .. } if *k == joint);
+        let driven = |joint: usize| {
+            let own =
+                |kind: &PortKind| matches!(kind, PortKind::Joint { joint: k, .. } if *k == joint);
             mechanism.ports.iter().any(|port| own(&port.kind))
         };
         // Another joint can lend its mass through a loop.
@@ -181,7 +182,7 @@ impl Assembled {
         };
         match self.tree_accelerations(&self.start, &vec![0.0; self.layout.velocities], &[]) {
             Err(dynamics::Weightless(segment))
-                if !held(self.layout.segments[segment].joint) && !lent(segment) =>
+                if !driven(self.layout.segments[segment].joint) && !lent(segment) =>
             {
                 let joint = &mechanism.joints[self.layout.segments[segment].joint];
                 let text = format!("nothing with mass moves in the joint `{}`", joint.name);
@@ -246,8 +247,8 @@ impl Assembled {
         }
     }
 
-    /// Names of all positions, such as `elbow.q`; those of [`component`]
-    /// (Self::component) are the same.
+    /// Names of all positions, such as `elbow.q`. Those of
+    /// [`component`](Self::component) are the same.
     #[must_use]
     pub fn position_names(&self) -> Vec<String> {
         self.names().0
@@ -502,8 +503,8 @@ impl Assembled {
         let pushes = smallest_step(&columns, &follows(&efforts), &vec![1.0; rows.len()], 0.0);
         let pushes = pushes.ok_or_else(|| self.locked())?;
         let rest = |k: usize| -> f64 {
-            let pushed: f64 = rows.iter().zip(&pushes).map(|(row, push)| row[k] * push).sum();
-            if self.leading[k] { efforts[k] - pushed } else { 0.0 }
+            let own: f64 = rows.iter().zip(&pushes).map(|(row, push)| row[k] * push).sum();
+            if self.leading[k] { efforts[k] - own } else { 0.0 }
         };
         Ok((0..changes.len()).map(rest).collect())
     }

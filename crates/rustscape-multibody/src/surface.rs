@@ -144,11 +144,12 @@ fn hull(points: &[Vector]) -> Vec<[usize; 3]> {
     let [a, b] = if height(d) > 0.0 { [b, a] } else { [a, b] };
     let mut faces = vec![[a, b, c], [a, d, b], [b, d, c], [c, d, a]];
     for k in 0..points.len() {
-        let sees = |face: &[usize; 3]| {
+        let visible = |face: &[usize; 3]| {
             let up = unit(&normal(*face));
             up.is_some_and(|up| dot(&up, &sub(&points[k], &points[face[0]])) > tolerance)
         };
-        let (seen, mut kept): (Vec<[usize; 3]>, Vec<_>) = faces.iter().partition(|face| sees(face));
+        let (seen, mut kept): (Vec<[usize; 3]>, Vec<_>) =
+            faces.iter().partition(|face| visible(face));
         let edges: Vec<[usize; 2]> =
             seen.iter().flat_map(|[a, b, c]| [[*a, *b], [*b, *c], [*c, *a]]).collect();
         // The outline of what the new corner sees is joined to it.
@@ -200,6 +201,6 @@ mod tests {
                 assert!(dot(&normal, &surface.points[triangle[0]].1) > 0.0, "{shape:?}");
             }
         }
-        assert!(hull(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]).is_empty());
+        assert_eq!(hull(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]).len(), 0);
     }
 }

@@ -150,6 +150,7 @@ fn sunk(mass: f64) -> f64 {
 }
 
 /// A body above two wheels that begins with a lean of 5 degrees.
+#[must_use]
 pub fn segway() -> Mechanism {
     let mut m = Mechanism::new("segway");
     floor(&mut m);
@@ -169,6 +170,7 @@ pub fn segway() -> Mechanism {
 }
 
 /// A box on four wheels.
+#[must_use]
 pub fn vehicle() -> Mechanism {
     let mut m = Mechanism::new("vehicle");
     floor(&mut m);
@@ -191,6 +193,7 @@ pub fn vehicle() -> Mechanism {
 }
 
 /// The two robots in their circuits.
+#[must_use]
 pub fn project() -> Project {
     let mut project = Project::from_text("drive.scape", DRIVE);
     project.add_text("balance.scape", BALANCE);
@@ -202,6 +205,10 @@ pub fn project() -> Project {
 }
 
 /// Runs a model for some seconds, and calls a function 25 times a second.
+///
+/// # Errors
+///
+/// Fails if the model cannot run, or if the function fails.
 pub fn drive(
     model: &str,
     values: &[(&str, &str)],
@@ -234,6 +241,10 @@ fn film(
 }
 
 /// Runs both robots.
+///
+/// # Errors
+///
+/// Fails if one of them cannot run or a film cannot be written.
 pub fn main() -> Result<(), Error> {
     let place = std::env::args().nth(1).map(std::path::PathBuf::from);
     for (model, values, seconds, robot) in [

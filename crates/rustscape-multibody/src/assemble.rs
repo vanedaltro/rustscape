@@ -55,17 +55,18 @@ pub(crate) struct Closed {
 pub(crate) fn moved(layout: &Layout, positions: &[f64], step: &[f64]) -> Vec<f64> {
     let mut found = positions.to_vec();
     for segment in &layout.segments {
-        let (p, v) = (segment.position, segment.velocity);
+        let (at, v) = (segment.position, segment.velocity);
         if segment.motion == Motion::Ball {
             let turn = [step[v], step[v + 1], step[v + 2]];
             let angle = crate::math::length(&turn);
             let factor = if angle > 1e-9 { (0.5 * angle).sin() / angle } else { 0.5 };
-            let [x, y, z] = turn.map(|x| x * factor);
-            let own = [positions[p], positions[p + 1], positions[p + 2], positions[p + 3]];
-            let turned = quaternion_product(&own, &[(0.5 * angle).cos(), x, y, z]);
-            found[p..p + 4].copy_from_slice(&normalised(turned));
+            let own = [positions[at], positions[at + 1], positions[at + 2], positions[at + 3]];
+            let joined =
+                [(0.5 * angle).cos(), turn[0] * factor, turn[1] * factor, turn[2] * factor];
+            let turned = quaternion_product(&own, &joined);
+            found[at..at + 4].copy_from_slice(&normalised(turned));
         } else {
-            found[p] += step[v];
+            found[at] += step[v];
         }
     }
     found
@@ -274,10 +275,9 @@ fn open(mechanism: &Mechanism, closer: &Closer, positions: &[f64], released: boo
         return Diagnostic::error("cannot-assemble", "the loops cannot be closed");
     };
     let (distance, angle) = worst.remaining(&frames, positions);
-    let mut gap = format!("{:.4} mm", 1e3 * distance);
-    if angle > 1e-6 {
-        gap += &format!(" and {:.3} deg", angle.to_degrees());
-    }
+    let angle = angle.to_degrees();
+    let turned = if angle > 1e-4 { format!(" and {angle:.3} deg") } else { String::new() };
+    let gap = format!("{:.4} mm{turned}", 1e3 * distance);
     let text = format!("the loop of `{}` cannot be closed: a gap of {gap} remains", worst.name);
     let error = Diagnostic::error("cannot-assemble", text).at(&worst.origin, "closes the loop");
     if !released {
