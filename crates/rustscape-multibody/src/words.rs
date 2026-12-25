@@ -86,6 +86,28 @@ fn shape(name: &str) -> Vec<Setting> {
     }
 }
 
+/// The file of a mesh.
+fn file() -> Vec<Setting> {
+    let file = "A file with triangles: STL, OBJ or glTF. Its path begins where this text is, and \
+                does not leave that folder.";
+    let scale = "The length that a unit in the file has, such as `{1, 'mm'}`; 1 m if left out.";
+    vec![must("file", Wants::File, file), may("scale", one(LENGTH), scale)]
+}
+
+fn mesh() -> Word {
+    let mut settings = file();
+    settings.extend([
+        may("density", one(&["kg/m^3"]), "What a volume of it weighs. This or `mass` is needed."),
+        may("mass", one(MASS), "Its mass, spread evenly over its volume."),
+        may("at", three(LENGTH), "Where the origin of the file is on the body."),
+        may("turn", three(ANGLE), &angles("its axes")),
+        color(),
+    ]);
+    let text = "A solid with the closed surface that a file has, which gives its centre of mass \
+                and its inertia.";
+    word(ItemClass::Body, "mesh", text, settings)
+}
+
 fn bodies() -> Vec<Word> {
     let mass = || must("mass", one(MASS), "Its mass.");
     let solid = |name: &str, text: &str| {
@@ -115,6 +137,7 @@ fn bodies() -> Vec<Word> {
         solid("cylinder", "A solid cylinder along z."),
         solid("capsule", "A solid cylinder along z with half balls on its ends."),
         word(ItemClass::Body, "tube", "A tube along z.", tube),
+        mesh(),
         word(
             ItemClass::Body,
             "general",
@@ -515,6 +538,12 @@ fn shapes() -> Vec<Word> {
             "hull",
             "The convex hull of points.",
             vec![must("points", Wants::Numbers(LENGTH, Count::Rows(3)), corners)],
+        ),
+        word(
+            ItemClass::Shape,
+            "mesh",
+            "The convex hull of the triangles in a file, with at most 32 corners.",
+            file().into_iter().chain(placed(true)).collect(),
         ),
     ]
 }

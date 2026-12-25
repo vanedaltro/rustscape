@@ -926,6 +926,26 @@ void threads() {
   CLOSE(run.value("level"), level(0.01, drain, 100.0), 1e-7);
 }
 
+void views() {
+  Project project = Project::from_text("pendulum.scape", PENDULUM);
+  Simulation run = project.model().compile().simulate();
+  run.advance_to(0.1);
+  run.save_view("wrapper.html");
+  run.save_view("wrapper.html", {"hinge.q"}, "A pendulum");
+  std::ifstream page("wrapper.html");
+  std::string start;
+  CHECK(std::getline(page, start) && start == "<!DOCTYPE html>");
+  bool failed = false;
+  try {
+    run.save_view("wrapper.html", {"nothing"});
+  } catch (const Error &) {
+    failed = true;
+  }
+  CHECK(failed);
+  std::ofstream("wrapper.urdf") << ROBOT;
+  project.add_robot("wrapper.urdf", ".");
+}
+
 }  // namespace
 
 int main() {
@@ -955,6 +975,7 @@ int main() {
     netlists();
     units();
     threads();
+    views();
   } catch (const std::exception &error) {
     ++failures;
     std::printf("an exception was not expected: %s\n", error.what());

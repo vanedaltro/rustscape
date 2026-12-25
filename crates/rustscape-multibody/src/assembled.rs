@@ -133,9 +133,8 @@ impl Mechanism {
         let (mut notes, mut errors) = (Vec::new(), Vec::new());
         for touch in &mut self.touches {
             let shapes = [0, 1].map(|k| &touch.solids[k].shape);
-            touch.way = Way::of(shapes[0], shapes[1]);
             let [a, b] = shapes.map(Shape::name);
-            let Some(way) = &touch.way else {
+            let Some((way, lost)) = Way::of(shapes[0], shapes[1]) else {
                 let text = format!("contact between a {a} and a {b} is not possible here");
                 let help = if a == "plane" && b == "plane" {
                     "one of the two needs a solid shape"
@@ -147,19 +146,18 @@ impl Mechanism {
                 errors.push(error.help(help));
                 continue;
             };
-            let Way::Pair(pair) = way else { continue };
-            let lost = pair.lost[0].max(pair.lost[1]);
+            touch.way = Some(way);
             if lost > 0.0 {
                 let text = format!(
-                    "a hull of `{}` has more than {} corners; the others stand out by up to \
-                     {lost:.1e} m and are left out",
+                    "a shape of `{}` has more than {} corners; the others stand out by up to \
+                     {lost:.1e} m and do not touch",
                     touch.name,
                     crate::convex::TOUCHING
                 );
                 notes.push(
                     Diagnostic::warning("simplified-hull", text)
                         .at(&touch.origin, "given here")
-                        .help("only planes and balls touch all corners"),
+                        .help("a simple shape, or several, can come closer"),
                 );
             }
         }

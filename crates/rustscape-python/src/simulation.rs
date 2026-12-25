@@ -1,5 +1,6 @@
 //! Runs.
 
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pyo3::PyTraverseError;
@@ -8,7 +9,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use rustscape::analysis::{Free, Trim};
 use rustscape::session;
-use rustscape::session::{Outcome, RunEnd, SampleOutcome};
+use rustscape::session::{Outcome, RunEnd, SampleOutcome, ViewOptions};
 use rustscape::solver::{Cancel, Progress};
 
 use crate::analysis::{
@@ -298,6 +299,26 @@ impl Simulation {
     #[getter]
     fn results(&self, py: Python<'_>) -> PyResult<Results> {
         self.with(py, |run| Ok(Results(run.results())))
+    }
+
+    /// Writes a page in HTML that shows the mechanisms of the model in motion.
+    /// All is in this one file, which works without a network.
+    ///
+    /// Args:
+    ///     path: The file, which usually ends in `.html`.
+    ///     plots: Patterns of recorded variables to be plotted beside the motion.
+    ///     title: The title. Without it, this is the name of the model.
+    #[pyo3(signature = (path, plots=vec![], title=None))]
+    fn save_view(
+        &self,
+        py: Python<'_>,
+        path: PathBuf,
+        plots: Vec<String>,
+        title: Option<String>,
+    ) -> PyResult<()> {
+        let mut options = ViewOptions::default();
+        (options.plots, options.title) = (plots, title);
+        self.work(py, |run| run.save_view(path, &options))
     }
 
     /// Problems that did not prevent the run, as a list of `Message`.

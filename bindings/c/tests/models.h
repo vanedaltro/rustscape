@@ -21,6 +21,25 @@ static const char TANK[] =
     "  end\n"
     "end\n";
 
+/* A pendulum of one body. */
+static const char PENDULUM[] =
+    "mechanism pendulum\n"
+    "  bodies\n"
+    "    bob = sphere({1, 'kg'}, {0.1, 'm'}, at = {[0.5 0 0], 'm'});\n"
+    "  end\n"
+    "  joints\n"
+    "    hinge = revolute(ground, bob, [0 -1 0]);\n"
+    "  end\n"
+    "end\n";
+
+/* A robot with one body that has a mesh. */
+static const char ROBOT[] =
+    "<robot name=\"brick\"><link name=\"base\"/><link name=\"arm\"><inertial>"
+    "<mass value=\"1\"/><inertia ixx=\"1\" iyy=\"1\" izz=\"1\"/></inertial><visual>"
+    "<geometry><mesh filename=\"package://missing.stl\"/></geometry></visual></link>"
+    "<joint name=\"hinge\" type=\"continuous\"><parent link=\"base\"/>"
+    "<child link=\"arm\"/></joint></robot>\n";
+
 /* A lamp that is switched on after 1 s. */
 static const char LAMP[] =
     "component lamp\n"

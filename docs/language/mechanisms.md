@@ -134,6 +134,20 @@ A tube along z.
 | `turn` | 3 numbers in `rad` | Turns of its axes about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `color` | Numbers | Red, green, blue and perhaps opacity from 0 to 1, for pictures. |
 
+### `mesh`
+
+A solid with the closed surface that a file has, which gives its centre of mass and its inertia.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `file`, needed | A path, `'part.stl'` | A file with triangles: STL, OBJ or glTF. Its path begins where this text is, and does not leave that folder. |
+| `scale` | A number in `m` | The length that a unit in the file has, such as `{1, 'mm'}`; 1 m if left out. |
+| `density` | A number in `kg/m^3` | What a volume of it weighs. This or `mass` is needed. |
+| `mass` | A number in `kg` | Its mass, spread evenly over its volume. |
+| `at` | 3 numbers in `m` | Where the origin of the file is on the body. |
+| `turn` | 3 numbers in `rad` | Turns of its axes about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
+| `color` | Numbers | Red, green, blue and perhaps opacity from 0 to 1, for pictures. |
+
 ### `general`
 
 A body with given inertia.
@@ -880,6 +894,17 @@ The convex hull of points.
 | Setting | Takes | Meaning |
 |---|---|---|
 | `points`, needed | Rows of 3 numbers in `m` | Points that include all corners, one in each row. |
+
+### `mesh`
+
+The convex hull of the triangles in a file, with at most 32 corners.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `file`, needed | A path, `'part.stl'` | A file with triangles: STL, OBJ or glTF. Its path begins where this text is, and does not leave that folder. |
+| `scale` | A number in `m` | The length that a unit in the file has, such as `{1, 'mm'}`; 1 m if left out. |
+| `at` | 3 numbers in `m` | Its centre on the body; the origin if left out. |
+| `turn` | 3 numbers in `rad` | Turns of its axes about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 
 ## Ports
 

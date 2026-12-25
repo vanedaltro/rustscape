@@ -14,6 +14,7 @@ mod profiling;
 mod running;
 mod small_signals;
 mod verilog;
+mod view;
 
 use rustscape::session::{CompileOptions, CompiledModel, Error, Options, Project};
 

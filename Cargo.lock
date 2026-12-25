@@ -1213,6 +1213,7 @@ dependencies = [
  "rustscape-spice",
  "rustscape-units",
  "rustscape-vams",
+ "serde_json",
 ]
 
 [[package]]

@@ -149,7 +149,7 @@ fn ring(corners: &[Vector], side: &Side, near: f64) -> Vec<usize> {
 
 /// Corners of the hull of points, those first that are farthest outside of the
 /// others, and how far the rest is outside of their hull.
-fn extreme(points: &[Vector], most: usize) -> Option<(Vec<Vector>, f64)> {
+pub(crate) fn extreme(points: &[Vector], most: usize) -> Option<(Vec<Vector>, f64)> {
     let size = extent(points);
     if !(size > 0.0 && size.is_finite()) {
         return None;

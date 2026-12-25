@@ -64,6 +64,8 @@ pub enum Wants {
     Motion(&'static str),
     /// A nested item of the class [`ItemClass::Shape`].
     Shape,
+    /// The path of a file.
+    File,
 }
 
 /// A setting that an item can have.
@@ -109,6 +111,9 @@ pub enum Given {
     Motion(Expr, Expr),
     /// A nested item.
     Shape(Box<Item>),
+    /// The path of a file as it was written. The file with the description is
+    /// part of the place of the setting.
+    File(String),
 }
 
 /// One item of a mechanism.

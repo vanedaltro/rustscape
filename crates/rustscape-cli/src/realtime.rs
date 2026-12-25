@@ -53,6 +53,7 @@ pub const COMMAND: Command = Command {
         check::DISCIPLINE,
         check::DIALECT,
         check::ROBOT,
+        check::MESHES,
     ],
     notes: "\
 Runs the model with variable steps and tight tolerances and compares constant

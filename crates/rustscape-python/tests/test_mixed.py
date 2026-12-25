@@ -192,3 +192,41 @@ def test_everything_that_compiles_takes_a_phasor(tmp_path: Path) -> None:
     assert "i.re" in str(error.value)
     with pytest.raises(TypeError, match="bool"):
         model.compile(phasor=True)
+
+
+def test_a_page_shows_a_mechanism(tmp_path: Path) -> None:
+    text = """mechanism pendulum
+  bodies
+    bob = sphere({1, 'kg'}, {0.1, 'm'}, at = {[0.5 0 0], 'm'});
+  end
+  joints
+    hinge = revolute(ground, bob, [0 -1 0]);
+  end
+end"""
+    project = Project.from_text("pendulum.scape", text)
+    run = project.model("pendulum").compile().simulate(stop=0.1)
+    page = tmp_path / "view.html"
+    run.save_view(page, ["hinge.*"], title="<A pendulum>")
+    shown = page.read_text(encoding="utf-8")
+    assert "&lt;A pendulum&gt;" in shown and "hinge.w" in shown
+    run.save_view(page)
+    assert "hinge.w" not in page.read_text(encoding="utf-8")
+    with pytest.raises(Error):
+        run.save_view(page, plots=["nothing"])
+
+
+def test_robots_have_meshes(tmp_path: Path) -> None:
+    (tmp_path / "a.obj").write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    robot = tmp_path / "brick.urdf"
+    robot.write_text(
+        """<robot name="brick"><link name="base"/><link name="arm"><inertial>
+        <mass value="1"/><inertia ixx="1" iyy="1" izz="1"/></inertial><visual>
+        <geometry><mesh filename="a.obj"/></geometry></visual></link>
+        <joint name="hinge" type="continuous"><parent link="base"/>
+        <child link="arm"/></joint></robot>"""
+    )
+    use = "component use\n  components\n    robot = brick;\n  end\nend"
+    for meshes, count in ((None, 1), (tmp_path, 0)):
+        project = Project.from_text("use.scape", use)
+        project.add_robot(robot, meshes)
+        assert len(project.model("use").warnings) == count

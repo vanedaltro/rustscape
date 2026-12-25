@@ -9,14 +9,14 @@ use std::ffi::c_void;
 use std::sync::{Mutex, MutexGuard, TryLockError};
 
 use rustscape::analysis::Stop;
-use rustscape::session::{Outcome, Simulation, Snapshot};
+use rustscape::session::{Outcome, Simulation, Snapshot, ViewOptions};
 use rustscape::solver::{Cancel, Progress};
 
 use crate::callback::{
     self, equation_function, rustscape_equation_function, rustscape_input_function,
     rustscape_release_function,
 };
-use crate::foreign::{Give, In, Made, Out, RecordIn, Text, Use};
+use crate::foreign::{Give, In, Made, Out, RecordIn, Text, Texts, Use};
 use crate::message::{Messages, rustscape_messages};
 use crate::object::{Opaque, broken};
 use crate::report::{Accounts, Work, rustscape_energy, rustscape_summary};
@@ -408,6 +408,33 @@ pub extern "C" fn rustscape_simulation_results(
         results.put(Recorded::new(with_simulation(simulation, |run| Ok(run.results()))?));
         Ok(())
     })
+}
+
+/// Writes a page in HTML that shows the mechanisms of the model in motion. All
+/// is in this one file, which works without a network. `plots` are patterns of
+/// recorded variables to be plotted beside it, and may be null if `plot_count`
+/// is 0. `title` may be null, and is then the name of the model. The positions
+/// of all joints must be recorded, as they are by default.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_simulation_save_view(
+    simulation: In<rustscape_simulation>,
+    path: Text,
+    plots: Texts,
+    plot_count: usize,
+    title: Text,
+) -> rustscape_status {
+    call(|| {
+        let path = path.get("path")?;
+        let options = view_options(plots, plot_count, title)?;
+        with_simulation(simulation, |run| run.save_view(path, &options))
+    })
+}
+
+/// The options that C gives in pieces.
+pub fn view_options(plots: Texts, count: usize, title: Text) -> Outcome<ViewOptions> {
+    let mut options = ViewOptions::plotting(&plots.get(count, "plots")?);
+    options.title = title.optional("title")?.map(str::to_owned);
+    Ok(options)
 }
 
 /// Gives the energy accounts so far, for a run with the option `energy`.

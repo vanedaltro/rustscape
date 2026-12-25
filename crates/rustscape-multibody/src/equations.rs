@@ -9,6 +9,7 @@
 //! matrix, so everything is solved together.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rustscape_ir::{
     Component, ComponentBuilder, Diagnostic, DomainBuilder, DomainId, Expr, ExprKind, Library,
@@ -466,6 +467,7 @@ impl Assembled {
         let names = Names::new(self);
         let mechanism = &self.mechanism;
         c.permit_any_names();
+        c.draw_with(Arc::new(self.clone()));
         let joint_of = |segment: &crate::layout::Segment| &mechanism.joints[segment.joint];
         let mut w = Writer {
             c,

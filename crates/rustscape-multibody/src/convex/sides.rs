@@ -95,7 +95,7 @@ impl Body {
                 let capsule = matches!(shape, Shape::Capsule { .. });
                 Some((Self::Round { radius: *radius, half: 0.5 * height, capsule }, 0.0))
             }
-            Shape::Plane | Shape::Sphere { .. } => None,
+            Shape::Plane | Shape::Sphere { .. } | Shape::Mesh(_) => None,
         }
     }
 

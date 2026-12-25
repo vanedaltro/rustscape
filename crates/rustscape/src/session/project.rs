@@ -250,13 +250,26 @@ impl Project {
 
     /// Adds a robot from a file in URDF as a mechanism with the name of the
     /// robot. Its first link is fixed to the ground, and each driven joint has a
-    /// port with its name. [`Robot::open`] has more choices.
+    /// port with its name. Its meshes are left out, since no folder with their
+    /// files is given; [`add_robot_with`](Self::add_robot_with) has this choice
+    /// and others.
     ///
     /// # Errors
     ///
     /// Fails if the file cannot be read or has mistakes.
     pub fn add_robot(&mut self, path: impl AsRef<Path>) -> Outcome<()> {
-        self.add_mechanism(Robot::open(path, &Import::default())?.mechanism);
+        self.add_robot_with(path, &Import::default())
+    }
+
+    /// Adds a robot like [`add_robot`](Self::add_robot), with choices such as
+    /// the folder that has the files of its meshes.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file or the folder cannot be read, or has mistakes. What is
+    /// wrong with a mesh is a warning of the model.
+    pub fn add_robot_with(&mut self, path: impl AsRef<Path>, import: &Import) -> Outcome<()> {
+        self.add_mechanism(Robot::open(path, import)?.mechanism);
         Ok(())
     }
 

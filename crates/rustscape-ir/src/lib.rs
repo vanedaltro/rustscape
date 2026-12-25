@@ -26,6 +26,7 @@ mod model;
 mod moment;
 mod network;
 mod noise;
+mod scene;
 mod special;
 mod table;
 
@@ -57,6 +58,7 @@ pub use model::{
     Parameter, ParameterSource, Port, Priority, Query, ReferenceFlow, START_AID, Stop, Storage,
     Target, Trigger, Variable, VariableKind,
 };
+pub use scene::{Facets, Figure, Pose, Scene, Scenery};
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{
     Ending, Extrapolation, Interpolation, Layout, Line, MAX_AXES, Partial, RANGE_SLACK, Samples,

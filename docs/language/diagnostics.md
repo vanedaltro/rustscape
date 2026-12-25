@@ -400,8 +400,11 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 | `unknown-name` | A mechanism, joint or variable with this name does not exist |
 | `unreadable-file` | A robot description cannot be opened |
 | `unsupported-contact` | Two planes cannot touch each other, nor can a hull whose corners lie in one plane touch anything but a plane |
+| `open-mesh` | The surface of a mesh is not closed or its triangles face different ways, so it has no volume; the message names an edge |
+| `invalid-mesh` | A file with triangles is broken, or of an unknown kind |
 | `simplified-hull` | A hull has more corners than contact can use; the message says how far the others stood out. A warning |
 | `urdf-simplified` | Something in a robot description is wrong or inexact and was changed as little as possible; a warning |
+| `urdf-mesh` | A mesh of a robot could not be used and was left out; a warning that says why |
 | `urdf-unsupported` | Elements of a robot description were left out; a warning |
 
 ## Digital Verilog

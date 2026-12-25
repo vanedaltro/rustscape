@@ -55,6 +55,7 @@ pub const COMMAND: Command = Command {
         check::DISCIPLINE,
         check::DIALECT,
         check::ROBOT,
+        check::MESHES,
     ],
     notes: "\
 Writes NAME.c and NAME.h, which replace files of the same name. They are C99, need

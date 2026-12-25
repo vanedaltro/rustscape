@@ -1,10 +1,11 @@
 //! Mechanisms that other languages describe.
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 
 use rustscape_ir::{
     Assembly, ComponentBuilder, Description, Diagnostic, DomainId, Expr, Given, Item, ItemClass,
-    Library, Mechanics, NodeRef, Word,
+    Library, Mechanics, NodeRef, Origin, Word,
 };
 use rustscape_units::Unit;
 
@@ -17,6 +18,7 @@ use crate::joint::{Joint, Law, Limits};
 use crate::mass::MassProperties;
 use crate::math::{Frame, Vector};
 use crate::mechanism::{BodyId, JointId, Mechanism, Solid, invalid};
+use crate::mesh::{Mesh, within};
 use crate::words::WORDS;
 
 /// The words for mechanisms, which languages use to describe them.
@@ -286,6 +288,50 @@ impl<'a> Settings<'a> {
     }
 }
 
+impl Settings<'_> {
+    /// The mesh of an item of that kind.
+    fn mesh(self) -> Result<Mesh, Diagnostic> {
+        let Some((Given::File(name), origin)) = self.0.settings.get("file") else {
+            return Err(invalid("a mesh needs a file", &self.0.origin));
+        };
+        let text = match origin {
+            Origin::Source { file, .. } => Path::new(&**file),
+            Origin::Generated { .. } => Path::new(""),
+        };
+        let folder = text.parent().filter(|own| !own.as_os_str().is_empty());
+        let folder = folder.unwrap_or(Path::new("."));
+        let scale = self.number("scale").unwrap_or(1.0);
+        within(folder, folder, name)
+            .and_then(|path| Mesh::open_within(&path, folder, [scale; 3]))
+            .map_err(|error| error.at(origin, "given here"))
+    }
+
+    /// The shape that it is, if it is one, read from a file if need be.
+    fn loaded(self) -> Result<Option<Solid>, Diagnostic> {
+        if self.0.kind != "mesh" {
+            return Ok(self.solid());
+        }
+        Ok(Some(Shape::Mesh(self.mesh()?).at(self.frame("at", "turn"))))
+    }
+
+    /// The mass of a solid with a closed surface.
+    fn mass_of(self, mesh: &Mesh) -> Result<MassProperties, Diagnostic> {
+        let origin = &self.0.origin;
+        let own = match (self.number("density"), self.number("mass")) {
+            (Some(density), None) => mesh.mass_properties(density),
+            (None, Some(mass)) => mesh.mass_properties(1.0).map(|own| {
+                let by = mass / own.mass;
+                let inertia = own.inertia.map(|row| row.map(|x| by * x));
+                MassProperties { mass, inertia, ..own }
+            }),
+            _ => Err(Diagnostic::error("invalid-argument", "a mesh needs `density` or `mass`")
+                .help("give one of them, and not both")),
+        };
+        own.map(|own| own.placed(&self.frame("at", "turn")))
+            .map_err(|error| error.at(origin, "needed here"))
+    }
+}
+
 /// Builds a mechanism from its description.
 struct Reader {
     own: Mechanism,
@@ -376,8 +422,17 @@ impl Reader {
             }
             return;
         }
-        let body = self.own.body(&item.name, own.mass());
-        let Some(solid) = own.solid() else { return };
+        let solid = own.loaded().and_then(|solid| match &solid {
+            Some(Solid { shape: Shape::Mesh(mesh), .. }) => Ok((own.mass_of(mesh)?, solid)),
+            _ => Ok((own.mass(), solid)),
+        });
+        let (mass, solid) = solid.unwrap_or_else(|error| {
+            self.found.push(error);
+            // Others still find the body.
+            (MassProperties::NONE, None)
+        });
+        let body = self.own.body(&item.name, mass);
+        let Some(solid) = solid else { return };
         let color = own.list("color").unwrap_or(&[0.6, 0.65, 0.7]);
         let color = match *color {
             [red, green, blue] => [red, green, blue, 1.0],
@@ -567,7 +622,13 @@ impl Reader {
         for which in ["first", "second"] {
             let body = self.body_of(item, which);
             let given = match own.get(&format!("{which}_shape")) {
-                Some(Given::Shape(shape)) => Settings(shape).solid(),
+                Some(Given::Shape(shape)) => match Settings(shape).loaded() {
+                    Ok(solid) => solid,
+                    Err(error) => {
+                        self.found.push(error);
+                        continue;
+                    }
+                },
                 _ if body == BodyId::GROUND => Some(Shape::Plane.into()),
                 _ => self.solids.get(&body.0).cloned(),
             };

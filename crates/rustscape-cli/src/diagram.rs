@@ -33,6 +33,7 @@ pub const COMMAND: Command = Command {
         check::VERILOG,
         check::DISCIPLINE,
         check::ROBOT,
+        check::MESHES,
     ],
     notes: "\
 PATH and COMPONENT are as for `rustscape run`. Lines have the colour of their

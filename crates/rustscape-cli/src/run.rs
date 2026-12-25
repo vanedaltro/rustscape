@@ -9,7 +9,7 @@ use rustscape::Diagnostic;
 use rustscape::results::ExportUnits;
 use rustscape::session::{
     CompileOptions, CompiledModel, Error, Format, Model, Netlist, Options, Phasor, Results,
-    Simulation, method, readable,
+    Simulation, ViewOptions, method, readable,
 };
 
 use crate::arguments::{Arguments, Command, Flag};
@@ -54,6 +54,17 @@ pub const COMMAND: Command = Command {
             help: "write to a file: `.csv`, `.parquet` or `.arrow`; without it, or with `-`,\n\
                    CSV goes to standard output; for digital Verilog `.vcd` or `.fst`",
         },
+        Flag::with(
+            "--view",
+            "FILE.html",
+            "write a page that shows the mechanisms of the model in motion, to be opened with\n\
+             a browser; the table is then written only with `--output`",
+        ),
+        Flag::list(
+            "--plot",
+            "PATTERN",
+            "with `--view`: also plot the recorded variables that match, as in `robot.*.q`",
+        ),
         Flag::switch("--si", "write values in SI units, not in those of the declarations"),
         Flag::switch("--energy", "show which components supplied, stored and lost energy"),
         Flag::switch("--summary", "show steps, iterations, events and elapsed time"),
@@ -130,6 +141,7 @@ pub const COMMAND: Command = Command {
         ),
         check::DIALECT,
         check::ROBOT,
+        check::MESHES,
         PHASOR[0],
         PHASOR[1],
     ],
@@ -169,6 +181,7 @@ examples:
   rustscape run converter.vams --stop 1ms --converters --waves run.fst -o run.csv
   rustscape run motor.scape --digital control.v --link u=control.pwm,0,12
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
+  rustscape run crane.scape --stop 5 --view crane.html --plot \"load.*\"
   rustscape run car.scape --unit engine=vendor/engine.fmu --isolate
   rustscape run amplifier.scape --osdi transistor.osdi
   rustscape run network.scape --phasor \"50 Hz\" --rotating generator.theta --stop 60
@@ -196,7 +209,8 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     if !Netlist::is_netlist(path) && arguments.has("--analysis") {
         return refuse("`--analysis` has a meaning only for a SPICE netlist");
     }
-    if let Some(name) = mixed::OWN.iter().find(|name| arguments.has(name))
+    let others = ["--view", "--plot"];
+    if let Some(name) = mixed::OWN.iter().chain(&others).find(|name| arguments.has(name))
         && Netlist::is_netlist(path)
     {
         return refuse(format!("`{name}` has no meaning for a SPICE netlist"));
@@ -211,7 +225,10 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     }
     // Everything that can be wrong with the arguments comes first.
     let overrides = overrides(arguments)?;
-    let options = options(arguments)?;
+    let mut options = options(arguments)?;
+    if arguments.has("--plot") && !arguments.has("--view") {
+        return refuse("`--plot` has a meaning only with `--view`");
+    }
     let compiling = compiling(arguments)?;
     let target = target(arguments.raw("--output"))?;
     if Netlist::is_netlist(path) {
@@ -231,6 +248,16 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         Ok(model) => model,
         Err(error) => return Ok(fail(&error)),
     };
+    if arguments.has("--view") {
+        let scenes = &model.equations().scenes;
+        if scenes.is_empty() {
+            return refuse(format!("`{name}` has no mechanism that `--view` can show"));
+        }
+        // Everything is recorded anyway unless there is a choice.
+        if arguments.has("--record") {
+            options.record.extend(scenes.iter().flat_map(rustscape::Scene::needed));
+        }
+    }
     let known = model.warnings();
     tell(&known);
     let compiled = model.compile(&compiling);
@@ -250,6 +277,11 @@ pub fn finish(
 ) -> Outcome<Verdict> {
     // Before the run, so that a wrong name costs no time.
     let output = target.map(open).transpose()?;
+    if arguments.has("--view")
+        && let Err(error) = run.check_view(&ViewOptions::plotting(&arguments.texts("--plot")?))
+    {
+        return Ok(fail(&error));
+    }
     // Some models have something to do at the end.
     let ended = run.run().and_then(|_| run.finish());
     for message in run.take_messages() {
@@ -258,17 +290,37 @@ pub fn finish(
     tell(run.warnings().iter().filter(|warning| !known.contains(warning)));
     let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
     let mut verdict = ended.map_or_else(|error| fail(&error), |()| Verdict::Good);
+    let shown = output.is_none() && !quiet(arguments);
     match output {
         Some((file, format)) => run.results().write(file, format, units)?,
-        None => show(&run.results(), units)?,
+        None if shown => show(&run.results(), units)?,
+        None => {}
     }
+    view(arguments, &run, &mut verdict)?;
     for table in tables(arguments, &run, &mut verdict) {
-        match target {
-            None => complain(table.trim_end()),
-            Some(_) => print(&table)?,
+        if shown {
+            complain(table.trim_end());
+        } else {
+            print(&table)?;
         }
     }
     Ok(verdict)
+}
+
+/// Whether the page of `--view` takes the place of the table.
+pub fn quiet(arguments: &Arguments) -> bool {
+    arguments.has("--view") && !arguments.has("--output")
+}
+
+/// Writes the page of `--view`, if there is one.
+pub fn view(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> Outcome<()> {
+    if let Some(path) = arguments.raw("--view") {
+        let options = ViewOptions::plotting(&arguments.texts("--plot")?);
+        if let Err(error) = run.save_view(path, &options) {
+            *verdict = fail(&error);
+        }
+    }
+    Ok(())
 }
 
 /// What was asked for about a finished run.

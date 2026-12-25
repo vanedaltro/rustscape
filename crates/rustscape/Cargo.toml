@@ -33,6 +33,7 @@ rustscape-solve.workspace = true
 rustscape-spice.workspace = true
 rustscape-units.workspace = true
 rustscape-vams.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

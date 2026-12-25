@@ -7,6 +7,7 @@ use std::time::Duration;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyBool;
+use rustscape::multibody::Import;
 use rustscape::session;
 use rustscape::session::{
     CompileOptions, Error, ExportOptions, Isolation, MixedOptions, Options, UnitOptions, dialect,
@@ -101,9 +102,13 @@ impl Project {
 
     /// Adds a robot from a file in URDF as a component with the name of the robot.
     /// Its first link is fixed to the ground, and each driven joint has a port with
-    /// its name.
-    fn add_robot(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
-        self.change(py, |own| own.add_robot(path))
+    /// its name. `meshes` is the folder with the files of its meshes, where paths
+    /// with `package://` begin; no file outside it is read. Without it, meshes are
+    /// left out.
+    #[pyo3(signature = (path, meshes=None))]
+    fn add_robot(&self, py: Python<'_>, path: PathBuf, meshes: Option<PathBuf>) -> PyResult<()> {
+        let import = Import { meshes, ..Import::default() };
+        self.change(py, |own| own.add_robot_with(path, &import))
     }
 
     /// Adds a simulation unit of FMI 2.0 or 3.0 as a component.

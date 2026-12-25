@@ -117,6 +117,7 @@ pub(super) fn build(
         hosts: old.hosts.clone(),
         reference_flows,
         warnings,
+        scenes: old.scenes.clone(),
     };
     Ok((model, Phasors { frequency, parts: builder.parts }))
 }

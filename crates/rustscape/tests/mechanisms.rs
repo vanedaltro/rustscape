@@ -729,6 +729,60 @@ fn examples_follow_their_formulas() {
     assert!(get(&driven, "robot.shoulder.q") > 0.0);
 }
 
+/// A pendulum from a drawing in millimetres swings like one of a block, and
+/// falls on a table with the same shape.
+#[test]
+fn a_mesh_in_text_moves_like_its_block() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("mesh_in_text");
+    std::fs::create_dir_all(root.join("parts")).unwrap();
+    let mut drawing = String::new();
+    for k in 0..8 {
+        let end = |bit: usize, low: i32, high: i32| if k >> bit & 1 == 1 { high } else { low };
+        let (x, y, z) = (end(0, 0, 400), end(1, -20, 20), end(2, -30, 30));
+        writeln!(drawing, "v {x} {y} {z}").unwrap();
+    }
+    drawing += "f 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n";
+    std::fs::write(root.join("parts/rod.obj"), drawing).unwrap();
+    let text = |body: &str| {
+        format!(
+            "mechanism swing
+              bodies
+                rod = {body};
+              end
+              joints
+                hinge = revolute(ground, rod, [0 -1 0], start = {{0.3, 'rad'}});
+              end
+              contacts
+                table = touch(ground, rod,
+                  first_shape = block({{[4 4 0.1], 'm'}}, at = {{[0 0 -0.4], 'm'}}));
+              end
+            end"
+        )
+    };
+    let run = |body: &str| {
+        std::fs::write(root.join("swing.scape"), text(body)).unwrap();
+        let project = Project::open(&root).unwrap();
+        run(&project, "swing", 0.6).map_err(|error| error.to_string())
+    };
+    let mesh = "mesh('parts/rod.obj', {1, 'mm'}, density = {2700, 'kg/m^3'})";
+    let mesh = run(mesh).unwrap();
+    let block = "block({2.592, 'kg'}, {[0.4 0.04 0.06], 'm'}, at = {[0.2 0 0], 'm'})";
+    let block = run(block).unwrap();
+    let end = block.value("hinge.q", None).unwrap();
+    assert!(end < -0.7, "the rod did not reach the table: {end}");
+    near(mesh.value("hinge.q", None).unwrap(), end, 1e-5);
+    for (body, part) in [
+        ("mesh('parts/rod.obj')", "`density` or `mass`"),
+        ("mesh('../rod.obj', density = {1, 'kg/m^3'})", "is not in the folder"),
+        ("mesh('parts/none.obj', density = {1, 'kg/m^3'})", "cannot read"),
+        ("mesh(3, density = {1, 'kg/m^3'})", "path of a file"),
+        ("mesh('swing.scape', density = {1, 'kg/m^3'})", "`.stl`"),
+    ] {
+        let message = run(body).unwrap_err();
+        assert!(message.contains(part) && message.contains("swing.scape"), "{part}: {message}");
+    }
+}
+
 /// A value of the right kind for a setting.
 fn plain(wants: &Wants, number: &str) -> String {
     match wants {
@@ -738,6 +792,7 @@ fn plain(wants: &Wants, number: &str) -> String {
         Wants::Joints => "[ja jb]".into(),
         Wants::Truth => "true".into(),
         Wants::Shape => format!("sphere({{{number}, 'm'}})"),
+        Wants::File => "'missing.stl'".into(),
         Wants::Motion(unit) => format!("{{{number}, '{unit}'}} * sin(time * {{1, '1/s'}})"),
         Wants::Numbers(units, count) => {
             let row = |count: usize| vec![number; count].join(" ");
@@ -826,6 +881,7 @@ fn takes(wants: &Wants) -> String {
         Wants::Joints => "Joints, `[a b]`".into(),
         Wants::Truth => "`true` or `false`".into(),
         Wants::Shape => "A shape".into(),
+        Wants::File => "A path, `'part.stl'`".into(),
         Wants::Motion(unit) => format!("A value in `{unit}`"),
         Wants::Numbers(own, Count::One) => format!("A number{}", units(own)),
         Wants::Numbers(own, Count::Exactly(count)) => format!("{count} numbers{}", units(own)),

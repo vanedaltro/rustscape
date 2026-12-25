@@ -806,6 +806,16 @@ rustscape_status rustscape_project_add_robot(
     const char *path);
 
 /**
+ * Adds a robot like `rustscape_project_add_robot`, with its meshes. `meshes` is
+ * the folder with their files, where paths with `package://` begin; no file
+ * outside it is read.
+ */
+rustscape_status rustscape_project_add_robot_with_meshes(
+    rustscape_project *project,
+    const char *path,
+    const char *meshes);
+
+/**
  * Answers models in Verilog-A and compiled ones that ask the simulator for a
  * value with `$simparam`, such as `gmin`. Without an answer, they use the default
  * that they name themselves, or fail if there is none.
@@ -1142,6 +1152,20 @@ rustscape_status rustscape_canceller_release(rustscape_canceller *canceller);
 rustscape_status rustscape_simulation_results(
     const rustscape_simulation *simulation,
     rustscape_results **results);
+
+/**
+ * Writes a page in HTML that shows the mechanisms of the model in motion. All
+ * is in this one file, which works without a network. `plots` are patterns of
+ * recorded variables to be plotted beside it, and may be null if `plot_count`
+ * is 0. `title` may be null, and is then the name of the model. The positions
+ * of all joints must be recorded, as they are by default.
+ */
+rustscape_status rustscape_simulation_save_view(
+    const rustscape_simulation *simulation,
+    const char *path,
+    const char *const *plots,
+    size_t plot_count,
+    const char *title);
 
 /** Gives the energy accounts so far, for a run with the option `energy`. */
 rustscape_status rustscape_simulation_energy(
@@ -3121,6 +3145,17 @@ rustscape_status rustscape_mixed_save_digital(
 rustscape_status rustscape_mixed_results(
     const rustscape_mixed *run,
     rustscape_results **results);
+
+/**
+ * Writes a page that shows the mechanisms of the analog part in motion, like
+ * `rustscape_simulation_save_view`.
+ */
+rustscape_status rustscape_mixed_save_view(
+    const rustscape_mixed *run,
+    const char *path,
+    const char *const *plots,
+    size_t plot_count,
+    const char *title);
 
 /** Gives the energy that components of the analog part took and gave. */
 rustscape_status rustscape_mixed_energy(

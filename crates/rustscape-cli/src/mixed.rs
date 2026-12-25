@@ -13,7 +13,9 @@ use rustscape::session::{
 use crate::arguments::Arguments;
 use crate::digital::{Waves, paths, ticks};
 use crate::report::{complain, print};
-use crate::run::{compiling, fail, open, options, overrides, show, tables, target, tell};
+use crate::run::{
+    compiling, fail, open, options, overrides, quiet, show, tables, target, tell, view,
+};
 use crate::{Outcome, Verdict, check, files, refuse};
 
 /// Options that only such models have.
@@ -71,15 +73,19 @@ pub fn work(arguments: &Arguments, path: &OsStr, component: Option<&str>) -> Out
     let known = model.warnings();
     tell(run.analog().warnings().iter().filter(|warning| !known.contains(warning)));
     let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
+    let shown = output.is_none() && !quiet(arguments);
     match output {
         Some((file, format)) => run.results().write(file, format, units)?,
-        None => show(&run.results(), units)?,
+        None if shown => show(&run.results(), units)?,
+        None => {}
     }
+    view(arguments, run.analog(), &mut verdict)?;
     reports.extend(tables(arguments, run.analog(), &mut verdict));
     for report in reports {
-        match table {
-            None => complain(report.trim_end()),
-            Some(_) => print(&report)?,
+        if shown {
+            complain(report.trim_end());
+        } else {
+            print(&report)?;
         }
     }
     Ok(verdict)

@@ -90,6 +90,7 @@ pub fn wanted(setting: &Setting) -> String {
         Wants::Joints => "joints".into(),
         Wants::Truth => "`true` or `false`".into(),
         Wants::Shape => "a shape".into(),
+        Wants::File => "the path of a file".into(),
         Wants::Motion(unit) => format!("a value in `{unit}`"),
         Wants::Numbers(units, count) => {
             let units = units.join("` or `");

@@ -160,10 +160,10 @@ pub(crate) fn touch<T: Scalar>(
             let order = [&frames[own], &frames[1 - own]];
             vec![near_hull((hull, *radius, *first), order, &mut |x| naming.keep(x))]
         }
-        _ => {
-            let shapes = [&touch.solids[0].shape, &touch.solids[1].shape];
-            meetings(shapes[0], &frames[0], shapes[1], &frames[1]).unwrap_or_default()
+        Some(Way::Points(shapes, _)) => {
+            meetings(&shapes[0], &frames[0], &shapes[1], &frames[1]).unwrap_or_default()
         }
+        None => Vec::new(),
     };
     let mut loads = Vec::new();
     for (point, Meeting { gap, normal, place }) in found.into_iter().enumerate() {

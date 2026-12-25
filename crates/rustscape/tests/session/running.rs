@@ -393,3 +393,29 @@ fn a_step_does_not_move_what_is_stored_behind_a_filter() {
         }
     }
 }
+
+/// Generated equations can have hundreds of conditions.
+#[test]
+fn causes_of_events_stay_readable() {
+    let conditions: String = (1..=20)
+        .fold(String::new(), |all, k| all + " + if x > " + &k.to_string() + ", 1 else 0 end");
+    let text = format!(
+        "component steps
+          variables
+            x = 0;
+            y = 0;
+          end
+          equations
+            der(x) == {{1, '1/s'}};
+            y == 0{conditions};
+          end
+        end"
+    );
+    let model = rustscape::session::Project::from_text("steps.scape", &text);
+    let model = model.model(None, &[]).unwrap().compile(&CompileOptions::default()).unwrap();
+    let mut run = model.simulate(&Options::until(3.5)).unwrap();
+    run.run().unwrap();
+    let shown = run.summary().to_string();
+    assert!(shown.contains("or 16 more"), "{shown}");
+    assert!(shown.lines().all(|line| line.len() < 1000), "{shown}");
+}

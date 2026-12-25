@@ -35,7 +35,7 @@ use crate::output::{rustscape_model_messages, written_by_both};
 use crate::project::rustscape_project;
 use crate::report::{Accounts, Work, rustscape_energy, rustscape_summary};
 use crate::results::{Recorded, rustscape_results};
-use crate::simulation::{Canceller, ending, rustscape_canceller};
+use crate::simulation::{Canceller, ending, rustscape_canceller, view_options};
 use crate::status::{c_text, call, invalid, rustscape_status};
 
 /// Connections that are not part of a model.
@@ -862,6 +862,23 @@ pub extern "C" fn rustscape_mixed_results(
         results.clear("results")?;
         results.put(Recorded::new(with_run(run, |own| Ok(own.results()))?));
         Ok(())
+    })
+}
+
+/// Writes a page that shows the mechanisms of the analog part in motion, like
+/// `rustscape_simulation_save_view`.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_mixed_save_view(
+    run: In<rustscape_mixed>,
+    path: Text,
+    plots: Texts,
+    plot_count: usize,
+    title: Text,
+) -> rustscape_status {
+    call(|| {
+        let path = path.get("path")?;
+        let options = view_options(plots, plot_count, title)?;
+        with_run(run, |own| own.analog().save_view(path, &options))
     })
 }
 

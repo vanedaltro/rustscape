@@ -43,6 +43,11 @@ impl Surface {
                     own.face(&[corners[a], corners[b], corners[c]]);
                 }
             }
+            Shape::Mesh(mesh) => {
+                for triangle in mesh.triangles() {
+                    own.face(&triangle.map(|k| mesh.corners()[k]));
+                }
+            }
         }
         own
     }

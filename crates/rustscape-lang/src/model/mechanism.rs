@@ -448,6 +448,16 @@ impl<'p> Elaborator<'_, 'p> {
                 let item = self.worded(mechanics, ItemClass::Shape, value)?;
                 Ok(Given::Shape(Box::new(item)))
             }
+            Wants::File => {
+                let term = self.expr(value)?;
+                let known = self.known(&term, value.span)?;
+                known.as_text().map(Given::File).ok_or_else(|| {
+                    let message = format!("`{}` must be the path of a file", setting.name);
+                    let label = format!("is {}", known.describe());
+                    let error = self.error("type-mismatch", value.span, message, label);
+                    self.report(error.help("write it in quotes, as in `'part.stl'`"))
+                })
+            }
         }
     }
 

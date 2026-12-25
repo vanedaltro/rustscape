@@ -1,11 +1,12 @@
 //! Motions as glTF, for viewers of 3-D scenes.
 
-use rustscape_ir::Diagnostic;
+use rustscape_ir::{Diagnostic, Facets, Figure, Pose, Scenery};
 use serde_json::{Value, json};
 
 use crate::assembled::{Assembled, State};
+use crate::contact::Shape;
 use crate::math::{Frame, Vector};
-use crate::mechanism::{Closing, Solid};
+use crate::mechanism::{Body, Closing, Solid};
 use crate::surface::{Surface, bone};
 
 /// The colours of bodies without a picture, one after another.
@@ -98,10 +99,41 @@ impl Assembled {
         let bones = others.iter().filter_map(|other| bone(first, other, radius));
         found.extend(bones.map(|solid| (solid, color)));
         if found.is_empty() {
-            let ball = crate::Shape::Sphere { radius: 2.0 * radius };
+            let ball = Shape::Sphere { radius: 2.0 * radius };
             found.push((ball.at(Frame::at(*first)), color));
         }
         found
+    }
+}
+
+impl Scenery for Assembled {
+    fn needed(&self) -> Vec<String> {
+        self.position_names()
+    }
+
+    fn poses(&self, values: &[f64]) -> Result<Vec<Pose>, Diagnostic> {
+        let velocities = vec![0.0; self.layout.velocities];
+        let poses = Self::poses(self, &State { positions: values.to_vec(), velocities })?;
+        let pose = |own: &Frame| Pose { position: own.position, turn: own.quaternion() };
+        Ok(poses.iter().map(pose).collect())
+    }
+
+    fn figures(&self, far: f64) -> Vec<Figure> {
+        let facets = |(solid, color): (Solid, [f64; 4])| {
+            let Surface { points, triangles } = Surface::of(&solid.shape, far);
+            Facets {
+                color,
+                points: points.iter().map(|(own, _)| solid.frame.point(own)).collect(),
+                normals: points.iter().map(|(_, own)| solid.frame.direction(own)).collect(),
+                triangles,
+                endless: solid.shape == Shape::Plane,
+            }
+        };
+        let figure = |(index, body): (usize, &Body)| Figure {
+            name: body.name.clone(),
+            facets: self.looks(index).into_iter().map(facets).collect(),
+        };
+        self.mechanism.bodies.iter().enumerate().map(figure).collect()
     }
 }
 

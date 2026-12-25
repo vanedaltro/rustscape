@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use rustscape::multibody::Import;
 use rustscape::session::{CompileOptions, MixedOptions, Project, readable};
 use rustscape::spice::Dialect;
 use rustscape::{Diagnostic, Origin};
@@ -36,6 +37,7 @@ pub const COMMAND: Command = Command {
         osdi::FLAGS[1],
         DIALECT,
         ROBOT,
+        MESHES,
     ],
     notes: "\
 Each PATH is a model file or a directory with model files, which are checked
@@ -106,6 +108,15 @@ pub const ROBOT: Flag = Flag::list(
      and a port for each driven joint; can be given several times",
 );
 
+/// Goes with [`ROBOT`].
+pub const MESHES: Flag = Flag::with(
+    "--meshes",
+    "FOLDER",
+    "with `--robot`: the folder with the files that elements `mesh` name; paths with\n\
+     `package://` begin there, and no file outside it is read. Without it, meshes are\n\
+     left out",
+);
+
 /// A project with the paths, libraries, modules and robots of a command.
 pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     let mut project = Project::new();
@@ -144,8 +155,13 @@ pub fn project(arguments: &Arguments, roots: &[PathBuf]) -> Outcome<Project> {
     for file in modules {
         project.add_verilog(file)?;
     }
+    let meshes = arguments.raw("--meshes").map(PathBuf::from);
+    if machines.is_empty() && meshes.is_some() {
+        return refuse("`--meshes` has a meaning only with `--robot`");
+    }
+    let import = Import { meshes, ..Import::default() };
     for file in machines {
-        if let Err(error) = project.add_robot(file) {
+        if let Err(error) = project.add_robot_with(file, &import) {
             let place = error.file().zip(error.line());
             let place = place.map_or_else(String::new, |(file, line)| format!("{file}:{line}: "));
             return refuse(format!("{place}{}", error.message()));

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use rustscape_ir::{ExprId, Model, Op, Origin};
+use rustscape_ir::{ExprId, Model, Op, Origin, UnaryOp};
 
 use crate::event::Cause;
 use crate::profile::Shared;
@@ -87,20 +87,30 @@ pub(crate) fn component(model: &Model, name: &str) -> String {
 }
 
 /// The conditions of the conditionals in an expression of the model, as text.
+/// Generated equations can have hundreds of them, and long ones.
 fn conditions_text(model: &Model, root: ExprId) -> String {
+    const MOST: usize = 4;
+    const LONGEST: usize = 200;
     let mut texts: Vec<String> = Vec::new();
+    let mut others = 0;
     for id in model.graph.reachable(&[root]) {
-        if let Op::Select(condition, ..) = model.graph.op(id) {
-            let text = model.expression_text(*condition).unwrap_or_else(|| "...".to_owned());
-            if !texts.contains(&text) {
-                texts.push(text);
-            }
+        let Op::Select(condition, ..) = model.graph.op(id) else { continue };
+        if matches!(model.graph.op(*condition), Op::Unary(UnaryOp::Quiet, _)) {
+            continue;
+        }
+        let text = model.expression_text(*condition).filter(|own| own.len() <= LONGEST);
+        match text {
+            Some(text) if texts.contains(&text) => {}
+            Some(text) if texts.len() < MOST => texts.push(text),
+            _ => others += 1,
         }
     }
-    match texts.as_slice() {
-        [] => "a condition".to_owned(),
-        [only] => format!("the condition `{only}`"),
-        _ => format!("one of the conditions `{}`", texts.join("`, `")),
+    match (texts.as_slice(), others) {
+        ([], 0) => "a condition".to_owned(),
+        ([], _) => "the condition `...`".to_owned(),
+        ([only], 0) => format!("the condition `{only}`"),
+        (_, 0) => format!("one of the conditions `{}`", texts.join("`, `")),
+        _ => format!("one of the conditions `{}` or {others} more", texts.join("`, `")),
     }
 }
 

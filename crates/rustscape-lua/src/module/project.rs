@@ -1,6 +1,7 @@
 //! Projects, models and compiled models.
 
 use mlua::Value;
+use rustscape::multibody::Import;
 use rustscape::session::{
     CompileOptions, CompiledModel, DigitalModel, Model, Project, dialect, hertz, input_derivative,
 };
@@ -36,8 +37,11 @@ impl Class for Project {
         methods.change("add_verilog", 1, |_, own, arguments| {
             Ok(own.add_verilog(arguments.next("path").text()?)?)
         })?;
-        methods.change("add_robot", 1, |_, own, arguments| {
-            Ok(own.add_robot(arguments.next("path").text()?)?)
+        methods.change("add_robot", 2, |_, own, arguments| {
+            let path = arguments.next("path").text()?;
+            let meshes = arguments.next_if("meshes").map(|own| own.text()).transpose()?;
+            let import = Import { meshes: meshes.map(Into::into), ..Import::default() };
+            Ok(own.add_robot_with(path, &import)?)
         })?;
         methods.change("add_unit", 3, unit::add)?;
         methods.change("set_simulator_value", 2, |_, own, arguments| {
