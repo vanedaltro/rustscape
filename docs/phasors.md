@@ -77,7 +77,16 @@ a(t) b(t) = 1/2 Re(A B*) + 1/2 Re( A B exp(2 j a) )
 
 `B*` is the conjugate. The first term is the active power if the factors are a voltage and a current. Products of a slow quantity `m` and a wave have the amplitude `m A`. Inside an expression, products are computed with all their harmonics, so `sin(w t)^2 * sin(w t)` is right. **Equations keep the mean and the nominal frequency, and neglect the pulsation.**
 
-In balanced three-phase networks, the pulsations of the phases cancel, so nothing is neglected in their power, in the torque of machines and in rotor frames. A power of one phase, or of unbalanced ones, appears as its mean. What follows such a power through an inertia, a heat capacity or a filter sees nearly the same. If a function that is not linear uses it, such as a square root, the run warns when the pulsation exceeds a tenth of the mean, since the function of a mean is not the mean of the function.
+In balanced three-phase networks, the pulsations of the phases cancel, so nothing is neglected in their power, in the torque of machines and in rotor frames. A power of one phase, or of unbalanced ones, appears as its mean. What follows such a power through a large inertia, a heat capacity or a slow filter sees nearly the same.
+
+The result is only approximate if something else uses such a mean:
+
+- a function that is not linear, such as a square root, or a condition, such as `p > limit`;
+- a product with a wave or with another mean that pulsates. If `R` depends on `i^2`, the current in `R*i` meets a pulsating resistance, which changes the amplitude.
+
+The run warns if the pulsation there exceeds a tenth of the mean. The compiler follows it for this through other variables, through linear equations and, as an estimate, through integrals. If it cannot tell the size, it gives the warning `phasor-pulsation`. **A synchronous machine in a network that is not balanced is such a case:** currents of the negative sequence make those of the rotor frame pulsate, and what they induce back into the stator is missing. In a test with a fault of one phase at its terminals, currents were wrong by as much as their own size. Simulate such cases without phasors. An induction machine in the frame of the stator has no such products with waves; only the pulsation of its torque is missing.
+
+There is no warning about an offset that decays. In the turning frame it is a wave as well, so its square counts only half: a capacitor that discharges from an initial voltage heats a resistor with half of its energy, and the losses that an offset adds after a fault are too small by the same factor. Energy accounts show the same. Voltages and currents are right. If a direct source belongs to the network, its part is a mean and counts in full.
 
 ### Which quantities alternate
 
@@ -88,7 +97,7 @@ The compiler finds this out from the equations, for each variable:
 3. Products pass on what their factors have, by the rule above. If an equation alternates and has a product such as `R*i` with a resistance that varies, the current alternates.
 4. Everything else is slow: positions, speeds and temperatures, control signals, and always variables of events and inputs. **Mechanics and control therefore stay ordinary equations**, coupled by mean torques and powers.
 
-A part that remembers the past is transformed as well. A delay `T` multiplies the amplitude by `exp(-j w T)`. An integral over a window is the difference of two integrals. If the window is a whole number of periods, as in an average or effective value, its result is an ordinary signal. What an amplitude that changes within the window would leave in it is neglected.
+A part that remembers the past is transformed as well. A delay `T` multiplies the amplitude by `exp(-j w T)`. An integral over a window is the difference of two integrals. If the window is a whole number of periods, as in an average or effective value, its result is an ordinary signal. This holds only if all sources have the nominal frequency; near it, something is left of the wave in an average, and it alternates. What an amplitude that changes within the window would leave in it is neglected.
 
 ### Angles of machines
 
@@ -136,7 +145,7 @@ There is one nominal frequency, and no harmonics beside it. Networks that are jo
 
 ## Accuracy and time
 
-Tests compare models with the ordinary simulation of the same text. With narrow tolerances for both, waveforms of a balanced load step agree within 0.01 % of the largest value, and those of faults in one and three phases and the swing of a synchronous machine, also after a fault close to it, within 0.1 %.
+Tests compare models with the ordinary simulation of the same text. With narrow tolerances for both, waveforms of a balanced load step agree within 0.01 % of the largest value, and those of faults in one and three phases and the swing of a synchronous machine, also after a fault of all phases close to it, within 0.1 %.
 
 Measured in December 2026 on an Apple M2 with other programs running, with default tolerances and an interval of 0.1 s for recording:
 

@@ -125,6 +125,16 @@ fn a_fault_near_a_machine_gives_the_same_swing() {
     let parts = [SYNCHRONOUS, TORQUE, ("pulse_signal", pulse)];
     let both = Both::new(&build(&grid(more, links), &parts), 50.0, &["m.theta"], 0.4);
     both.same_waves(&["m.w", "m.torque", "m.I(1)", "fault.I(3)"], 0.0, 1e-3);
+    assert!(both.phasor.warnings().is_empty(), "{:?}", both.phasor.warnings());
+
+    // With one phase alone, currents in the frame of the rotor pulsate, which
+    // the amplitudes in the stator miss. This must not pass in silence.
+    let more = more.replace("[0.02, 0.02, 0.02]", "[0.02, 1e5, 1e5]");
+    let model = compiled(&build(&grid(&more, links), &parts), &phasor(50.0, &["m.theta"]));
+    let run = run(&model, &Options::until(0.2));
+    let text: String = run.warnings().iter().map(ToString::to_string).collect();
+    assert!(text.contains("pulsates with twice the frequency"), "{text}");
+    assert!(text.contains("in `m`") && text.contains("at 0.15"), "{text}");
 }
 
 #[test]

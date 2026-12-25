@@ -147,6 +147,7 @@ A model that is compiled [with phasors](../phasors.md) has to suit them.
 | `phasor-angle` | An angle that was named as rotating is not in a sine or cosine, or one that was not named may have to be; the latter can be a warning |
 | `phasor-frequency` | Sources oscillate with other frequencies than the nominal one, or nothing alternates |
 | `phasor-nonlinear` | A function of an alternating quantity is not linear |
+| `phasor-pulsation` | Something uses a mean value that may pulsate with twice the frequency, by an amount that is not known; a warning |
 | `phasor-switching` | A part switches with an alternating quantity, or faster than the network alternates |
 | `phasor-unchecked` | An `assert` about an alternating quantity is left out; a warning |
 | `phasor-undetermined` | Equations for products leave open the phase of their factors |

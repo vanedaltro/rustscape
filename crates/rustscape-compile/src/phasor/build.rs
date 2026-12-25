@@ -11,11 +11,18 @@ use rustscape_ir::{
 use super::source::{From, Source};
 use super::support::Supports;
 use super::turning::Turning;
-use super::value::{Image, Pair, Problem, Rewriter};
-use super::{Parts, PhasorKind, PhasorPart, Phasors, Place, switching};
+use super::value::{Image, Problem, Rewriter, Ripple};
+use super::{Parts, PhasorKind, PhasorPart, Phasors, Place, pulsation, switching};
 
 /// From which share of a mean value on its pulsation is worth a warning.
 const LARGE_RIPPLE: f64 = 0.1;
+
+/// Up to which share of the pulsations that it consists of a sum counts as one
+/// in which they cancel, as in balanced phases.
+const CANCELLED: f64 = 1e-3;
+
+/// A pulsation in SI units that is only what rounding leaves of zero.
+const NOTHING: f64 = 1e-11;
 
 pub(super) struct Builder<'a> {
     pub source: &'a Source,
@@ -31,6 +38,8 @@ pub(super) struct Builder<'a> {
     errors: Vec<Diagnostic>,
     /// Problems that were reported, by component.
     reported: BTreeSet<(String, Problem)>,
+    /// Components with a warning about a pulsation of unknown size.
+    unsure: BTreeSet<String>,
 }
 
 /// Rewrites all of a model.
@@ -52,8 +61,10 @@ pub(super) fn build(
         warnings: Vec::new(),
         errors: Vec::new(),
         reported: BTreeSet::new(),
+        unsure: BTreeSet::new(),
     };
     builder.divide_variables(supports);
+    pulsation::find(source, supports, &mut builder.rewriter);
     builder.initial_values();
     let charts = builder.rows(supports);
     let initial_equations = builder.initial_equations();
@@ -137,11 +148,23 @@ impl Builder<'_> {
     fn report(&mut self, place: &Place) -> bool {
         let problems = std::mem::take(&mut self.rewriter.problems);
         let ripples = std::mem::take(&mut self.rewriter.ripples);
-        for (mean, ripple) in ripples {
-            self.watch(place, mean, ripple);
+        for ripple in ripples {
+            self.watch(place, ripple);
         }
         let found = !problems.is_empty();
         let name = place.name(&self.source.model);
+        if std::mem::take(&mut self.rewriter.unsure) && self.unsure.insert(name.clone()) {
+            let text = format!(
+                "`{name}` uses a mean value that may pulsate with twice the frequency, which is \
+                 neglected"
+            );
+            self.warnings.push(
+                Diagnostic::warning("phasor-pulsation", text).at(&place.origin, "used here").help(
+                    "in balanced phases the pulsations cancel; otherwise compare with a \
+                         simulation without phasors",
+                ),
+            );
+        }
         for problem in problems {
             if self.reported.insert((name.clone(), problem)) && self.errors.len() < 20 {
                 self.errors.push(describe(problem, &name, &place.origin));
@@ -150,14 +173,19 @@ impl Builder<'_> {
         found
     }
 
-    /// Warns during a run if a function uses the mean of something that
-    /// pulsates much, as the power of unbalanced phases does.
-    fn watch(&mut self, place: &Place, mean: ExprId, (re, im): Pair) {
-        let square = |own: &mut Self, id| own.rewriter.binary(BinaryOp::Multiply, id, id);
-        let (re, im, mean) = (square(self, re), square(self, im), square(self, mean));
-        let size = self.rewriter.binary(BinaryOp::Add, re, im);
+    /// Warns during a run if something uses the mean of what pulsates much, as
+    /// the power of unbalanced phases does.
+    fn watch(&mut self, place: &Place, ripple: Ripple) {
+        let size = self.rewriter.size(ripple.pair);
+        let mean = self.rewriter.binary(BinaryOp::Multiply, ripple.mean, ripple.mean);
         let share = self.rewriter.graph.constant(LARGE_RIPPLE * LARGE_RIPPLE);
         let most = self.rewriter.binary(BinaryOp::Multiply, share, mean);
+        // Beside a mean of zero, rounding would count.
+        let share = self.rewriter.graph.constant(CANCELLED * CANCELLED);
+        let rounding = self.rewriter.binary(BinaryOp::Multiply, share, ripple.squares);
+        let most = self.rewriter.binary(BinaryOp::Add, most, rounding);
+        let nothing = self.rewriter.graph.constant(NOTHING * NOTHING);
+        let most = self.rewriter.binary(BinaryOp::Add, most, nothing);
         let holds = self.rewriter.binary(BinaryOp::LessEqual, size, most);
         let condition = self.rewriter.graph.unary(UnaryOp::Quiet, holds);
         if self.assertions.iter().any(|own| own.condition == condition) {
@@ -166,8 +194,9 @@ impl Builder<'_> {
         self.assertions.push(Assertion {
             owner: place.owner.clone(),
             condition,
-            message: "a function uses the mean of a product that pulsates with twice the \
-                      frequency, as with unbalanced phases, so its result is approximate"
+            message: "a function or a product uses the mean of something that pulsates with \
+                      twice the frequency, as the power of unbalanced phases does, so its \
+                      result is approximate"
                 .to_owned(),
             action: Action::Warn,
             only_at_start: false,
@@ -415,6 +444,7 @@ impl Builder<'_> {
             }
             self.rewriter.problems.clear();
             self.rewriter.ripples.clear();
+            self.rewriter.unsure = false;
             if own.action != Action::Ignore {
                 let name = place.name(&self.source.model);
                 let text = format!(

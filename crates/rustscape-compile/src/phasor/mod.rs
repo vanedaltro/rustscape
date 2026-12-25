@@ -11,6 +11,7 @@
 
 mod build;
 mod operators;
+mod pulsation;
 mod source;
 mod support;
 mod switching;
@@ -161,12 +162,18 @@ pub(crate) fn transform(
         return Err(vec![Diagnostic::error("invalid-setting", text)]);
     }
     refuse_analog(model)?;
-    let source = Source::new(model, &options.adjustable, frequency)?;
+    let mut source = Source::new(model, &options.adjustable, Some(frequency))?;
     let switching = switching::converters(&source, 1.0 / frequency);
     if !switching.is_empty() {
         return Err(switching);
     }
-    let turning = turning::analyse(&source, phasor)?;
+    let mut turning = turning::analyse(&source, phasor)?;
+    if turning.drifts() {
+        // Whole periods of the nominal frequency are not those of the sources,
+        // so something is left of an oscillation in an average over them.
+        source = Source::new(model, &options.adjustable, None)?;
+        turning = turning::analyse(&source, phasor)?;
+    }
     let supports = support::divide(&source, &turning)
         .map_err(|errors| with_angles(errors, &source, &turning.doubtful(&source, |_| true)))?;
     let doubtful = turning.doubtful(&source, |id| supports.variables[id.index()].wave);

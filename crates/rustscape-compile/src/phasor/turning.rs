@@ -46,6 +46,8 @@ pub(super) struct Turning {
     pub waves: HashMap<ExprId, Wave>,
     /// How fast variables grow on top of an offset.
     pub rates: BTreeMap<VariableId, f64>,
+    /// The rates of the angles of oscillations with about the nominal frequency.
+    nominal_rates: Vec<f64>,
 }
 
 /// The angle whose sine is taken, without a remainder by full turns.
@@ -257,7 +259,9 @@ pub(super) fn analyse(source: &Source, phasor: &Phasor) -> Result<Turning, Vec<D
     }
     let waves: HashMap<ExprId, Wave> =
         angles.iter().map(|(id, angle)| (*id, classify(all[angle.index()], speed))).collect();
-    let turning = Turning { speed, turns: all, waves, rates };
+    let nominal = angles.iter().filter(|(id, _)| matches!(waves[id], Wave::Nominal { .. }));
+    let nominal_rates = nominal.map(|(_, angle)| all[angle.index()].rate).collect();
+    let turning = Turning { speed, turns: all, waves, rates, nominal_rates };
     turning.check_frequencies(source, phasor.frequency, !asked.is_empty())?;
     Ok(turning)
 }
@@ -278,6 +282,11 @@ pub(super) fn hertz(frequency: f64) -> String {
 }
 
 impl Turning {
+    /// Whether a source has a constant frequency beside the nominal one.
+    pub fn drifts(&self) -> bool {
+        self.nominal_rates.iter().any(|rate| (rate.abs() / self.speed - 1.0).abs() > 1e-6)
+    }
+
     /// Variables in the argument of a sine or cosine that multiplies something
     /// that alternates or is added to it, although they seem to turn slowly.
     pub fn doubtful(

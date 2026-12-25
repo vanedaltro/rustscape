@@ -20,6 +20,7 @@ type Harmonics = u16;
 
 const STEADY: Harmonics = 1;
 const WAVE: Harmonics = 2;
+const PULSATION: Harmonics = 4;
 
 /// What every variable and every row consists of.
 #[derive(Debug)]
@@ -27,6 +28,8 @@ pub(super) struct Supports {
     pub variables: Vec<Parts>,
     /// Of each row of the source.
     pub rows: Vec<Parts>,
+    /// Which rows contain a product that oscillates with twice the frequency.
+    pub pulsating: Vec<bool>,
 }
 
 /// Sets of variables that are merged step by step.
@@ -218,8 +221,13 @@ impl<'a> Division<'a> {
         terms
     }
 
-    /// The harmonics of expressions, given those of the variables.
+    /// The harmonics of expressions that equations keep.
     fn harmonics(&mut self, roots: &[ExprId]) -> Harmonics {
+        self.all_harmonics(roots) & (STEADY | WAVE)
+    }
+
+    /// The harmonics of expressions, given those of the variables.
+    fn all_harmonics(&mut self, roots: &[ExprId]) -> Harmonics {
         let graph = &self.source.graph;
         let mut known: HashMap<ExprId, Harmonics> = HashMap::new();
         for id in graph.reachable(roots) {
@@ -250,7 +258,7 @@ impl<'a> Division<'a> {
             };
             known.insert(id, own);
         }
-        roots.iter().fold(0, |all, root| all | known[root]) & (STEADY | WAVE)
+        roots.iter().fold(0, |all, root| all | known[root])
     }
 
     fn settle(&mut self) {
@@ -360,7 +368,7 @@ impl<'a> Division<'a> {
             let rate = self.turning.rates.get(&id).copied().unwrap_or(0.0);
             variables.push(Parts { rate, ..parts(self.groups.harmonics[group]) });
         }
-        let mut rows = Vec::new();
+        let (mut rows, mut pulsating) = (Vec::new(), Vec::new());
         for (index, row) in self.source.rows.iter().enumerate() {
             let harmonics = match self.terms[index].linear.first().copied() {
                 Some(first) => {
@@ -370,8 +378,9 @@ impl<'a> Division<'a> {
                 None => self.harmonics(&row.residuals),
             };
             rows.push(parts(harmonics));
+            pulsating.push(self.all_harmonics(&row.residuals) & PULSATION != 0);
         }
-        Supports { variables, rows }
+        Supports { variables, rows, pulsating }
     }
 
     /// Amplitudes need as many equations as there are unknowns.

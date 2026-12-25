@@ -64,10 +64,11 @@ fn fill(
 }
 
 impl Source {
+    /// With a frequency, integrals over whole periods of it do not alternate.
     pub fn new(
         model: &Model,
         adjustable: &[String],
-        frequency: f64,
+        frequency: Option<f64>,
     ) -> Result<Self, Vec<Diagnostic>> {
         let mut model = model.clone();
         for instance in std::mem::take(&mut model.operators) {
@@ -167,7 +168,7 @@ impl Source {
 
     /// Operators that pass on what alternates count as equations between their
     /// input and their result.
-    fn collect_operators(&mut self, frequency: f64) {
+    fn collect_operators(&mut self, frequency: Option<f64>) {
         for (index, instance) in self.model.operators.clone().into_iter().enumerate() {
             let output = self.graph.variable(instance.output, Shape::SCALAR);
             let (output, input) = match &instance.operator {
@@ -175,7 +176,7 @@ impl Source {
                     (self.graph.derivative(output), self.scalars(*input)[0])
                 }
                 Operator::MovingIntegral { window, .. }
-                    if self.counts_periods(*window, frequency) =>
+                    if frequency.is_some_and(|own| self.counts_periods(*window, own)) =>
                 {
                     // Nothing is left of an oscillation in whole periods.
                     (output, self.graph.constant(1.0))

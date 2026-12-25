@@ -37,6 +37,38 @@ pub(super) struct Value {
     pub turn: f64,
     pub steady: Option<ExprId>,
     pub waves: BTreeMap<u32, Pair>,
+    /// Pulsation with twice the frequency that variables have although their
+    /// equations neglect it.
+    pub hidden: Option<Pair>,
+    /// Sum of the squares of all pulsations that were added up, including
+    /// those that cancel each other.
+    pub squares: Option<ExprId>,
+    /// Whether there may be a pulsation whose size is not known.
+    pub unsure: bool,
+}
+
+impl Value {
+    fn pulsates(&self) -> bool {
+        self.hidden.is_some() || self.unsure
+    }
+}
+
+/// A mean value that is used although it pulsates.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Ripple {
+    /// What the pulsation is compared with.
+    pub mean: ExprId,
+    pub pair: Pair,
+    /// See [`Value::squares`].
+    pub squares: ExprId,
+}
+
+/// The pulsation of a variable.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Hidden {
+    Nothing,
+    Known { pair: Pair, squares: ExprId },
+    Unsure,
 }
 
 /// Why an expression has no amplitudes.
@@ -59,9 +91,12 @@ pub(super) struct Rewriter<'a> {
     known: HashMap<ExprId, Value>,
     /// What went wrong since this was last emptied.
     pub problems: Vec<Problem>,
-    /// Mean values that a function uses although they pulsate, with the
-    /// amplitude of the pulsation.
-    pub ripples: Vec<(ExprId, Pair)>,
+    /// Mean values that a function uses although they pulsate.
+    pub ripples: Vec<Ripple>,
+    /// Whether something uses a mean value that may pulsate by an unknown size.
+    pub unsure: bool,
+    /// The pulsation of elements of variables and, if marked, of their rates.
+    pub hidden: HashMap<(VariableId, u32, bool), Hidden>,
 }
 
 /// Which problem it is if the operand of an operation alternates.
@@ -95,7 +130,17 @@ impl<'a> Rewriter<'a> {
             known: HashMap::new(),
             problems: Vec::new(),
             ripples: Vec::new(),
+            unsure: false,
+            hidden: HashMap::new(),
         }
+    }
+
+    /// Forgets all values, because the pulsation of variables has changed.
+    pub fn forget(&mut self) {
+        self.known.clear();
+        self.problems.clear();
+        self.ripples.clear();
+        self.unsure = false;
     }
 
     /// The value of an expression of the source.
@@ -186,10 +231,75 @@ impl<'a> Rewriter<'a> {
             self.problems.push(problem);
         }
         let mean = self.mean(value, 0.0);
-        if let Some(pair) = value.waves.get(&2) {
-            self.ripples.push((mean, *pair));
+        if let Some((pair, squares)) = self.pulsation(value) {
+            self.ripples.push(Ripple { mean, pair, squares });
         }
+        self.unsure |= value.unsure;
         mean
+    }
+
+    /// All that oscillates with twice the frequency, and its sum of squares.
+    pub fn pulsation(&mut self, value: &Value) -> Option<(Pair, ExprId)> {
+        let pair = match (value.waves.get(&2).copied(), value.hidden) {
+            (Some(a), Some(b)) => {
+                (self.binary(BinaryOp::Add, a.0, b.0), self.binary(BinaryOp::Add, a.1, b.1))
+            }
+            (a, b) => a.or(b)?,
+        };
+        let squares = value.squares.unwrap_or_else(|| self.size(pair));
+        Some((pair, squares))
+    }
+
+    /// The square of an amplitude.
+    pub fn size(&mut self, (re, im): Pair) -> ExprId {
+        let (re, im) =
+            (self.binary(BinaryOp::Multiply, re, re), self.binary(BinaryOp::Multiply, im, im));
+        self.binary(BinaryOp::Add, re, im)
+    }
+
+    /// A pulsation times a number.
+    pub fn scaled(&mut self, (re, im): Pair, squares: ExprId, factor: f64) -> (Pair, ExprId) {
+        let pair = (self.times(factor, re), self.times(factor, im));
+        (pair, self.times(factor * factor, squares))
+    }
+
+    /// The sum of pulsations.
+    pub fn added(&mut self, parts: Vec<(Pair, ExprId)>) -> Option<(Pair, ExprId)> {
+        parts.into_iter().reduce(|(a, all), (b, more)| {
+            let re = self.binary(BinaryOp::Add, a.0, b.0);
+            let im = self.binary(BinaryOp::Add, a.1, b.1);
+            ((re, im), self.binary(BinaryOp::Add, all, more))
+        })
+    }
+
+    /// The pulsation of a rate, if that of the variable is known.
+    pub fn rate(&mut self, (re, im): Pair, squares: ExprId) -> Hidden {
+        let speed = 2.0 * self.turning.speed;
+        let (pair, squares) = self.scaled((im, re), squares, speed);
+        Hidden::Known { pair: (negate(&mut self.graph, pair.0), pair.1), squares }
+    }
+
+    /// The pulsation of an integral, if that of the rate is known.
+    pub fn integrated(&mut self, (re, im): Pair, squares: ExprId) -> Hidden {
+        let speed = 2.0 * self.turning.speed;
+        let (pair, squares) = self.scaled((im, re), squares, 1.0 / speed);
+        Hidden::Known { pair: (pair.0, negate(&mut self.graph, pair.1)), squares }
+    }
+
+    /// Notes that something uses the mean of what variables hide.
+    fn uses(&mut self, value: &Value, mean: ExprId) {
+        if let Some(pair) = value.hidden {
+            let squares = value.squares.unwrap_or_else(|| self.size(pair));
+            self.ripples.push(Ripple { mean, pair, squares });
+        }
+        self.unsure |= value.unsure;
+    }
+
+    fn add_squares(&mut self, a: Option<ExprId>, b: Option<ExprId>) -> Option<ExprId> {
+        match (a, b) {
+            (Some(a), Some(b)) => Some(self.binary(BinaryOp::Add, a, b)),
+            (a, b) => a.or(b),
+        }
     }
 
     fn map(&mut self, value: &Value, mut change: impl FnMut(&mut Self, ExprId) -> ExprId) -> Value {
@@ -197,13 +307,21 @@ impl<'a> Rewriter<'a> {
         let waves = value.waves.iter();
         let waves = waves.map(|(k, (re, im))| (*k, (change(self, *re), change(self, *im))));
         let waves = waves.collect();
-        self.clean(Value { turn: value.turn, steady, waves })
+        let hidden = value.hidden.map(|(re, im)| (change(self, re), change(self, im)));
+        // A factor counts twice in a square, and a sign cancels.
+        let squares = value.squares.map(|id| {
+            let once = change(self, id);
+            change(self, once)
+        });
+        self.clean(Value { turn: value.turn, steady, waves, hidden, squares, unsure: value.unsure })
     }
 
     /// Leaves out what is zero.
     fn clean(&self, mut value: Value) -> Value {
         value.steady = value.steady.filter(|id| !self.is_zero(*id));
-        value.waves.retain(|_, (re, im)| !(self.is_zero(*re) && self.is_zero(*im)));
+        let zero = |(re, im): &Pair| self.is_zero(*re) && self.is_zero(*im);
+        value.waves.retain(|_, pair| !zero(pair));
+        value.hidden = value.hidden.filter(|pair| !zero(pair));
         value
     }
 
@@ -224,7 +342,13 @@ impl<'a> Rewriter<'a> {
                 waves.insert(*k, (join(self, a.0, b.0), join(self, a.1, b.1)));
             }
         }
-        self.clean(Value { turn: 0.0, steady, waves })
+        let hidden = (a.hidden.is_some() || b.hidden.is_some()).then(|| {
+            let (a, b) = (a.hidden.unwrap_or((zero, zero)), b.hidden.unwrap_or((zero, zero)));
+            (join(self, a.0, b.0), join(self, a.1, b.1))
+        });
+        let squares = self.add_squares(a.squares, b.squares);
+        let unsure = a.unsure || b.unsure;
+        self.clean(Value { turn: 0.0, steady, waves, hidden, squares, unsure })
     }
 
     pub fn sum(&mut self, op: BinaryOp, a: &Value, b: &Value) -> Value {
@@ -258,7 +382,7 @@ impl<'a> Rewriter<'a> {
             }
         }
         let (a, b) = (self.written(a), self.written(b));
-        let mut sum = Value::default();
+        let mut sum = self.hidden_product(&a, &b);
         let zero = self.zero();
         let list = |value: &Value| -> Vec<(u32, Pair)> {
             let steady = value.steady.map(|id| (0, (id, zero)));
@@ -274,6 +398,10 @@ impl<'a> Rewriter<'a> {
                 // Half of the product oscillates with the sum of the
                 // frequencies, the other half with their difference.
                 let half = (self.times(0.5, whole.0), self.times(0.5, whole.1));
+                if m + n == 2 {
+                    let size = self.size(half);
+                    sum.squares = self.add_squares(sum.squares, Some(size));
+                }
                 if m + n <= HIGHEST {
                     self.add_to(&mut sum, m + n, half);
                 } else {
@@ -286,6 +414,36 @@ impl<'a> Rewriter<'a> {
             }
         }
         self.clean(sum)
+    }
+
+    /// What a product has of the pulsations that its factors hide. One that
+    /// meets something that oscillates too would add to the result.
+    fn hidden_product(&mut self, a: &Value, b: &Value) -> Value {
+        let mut sum = Value { unsure: a.unsure || b.unsure, ..Value::default() };
+        for (own, other) in [(a, b), (b, a)] {
+            if own.pulsates() && (!other.waves.is_empty() || other.pulsates()) {
+                let mean = self.mean(own, 0.0);
+                self.uses(own, mean);
+            }
+            let Some(factor) = other.steady else { continue };
+            let scaled = own.squares.map(|id| {
+                let square = self.binary(BinaryOp::Multiply, factor, factor);
+                self.binary(BinaryOp::Multiply, id, square)
+            });
+            sum.squares = self.add_squares(sum.squares, scaled);
+            if let Some((re, im)) = own.hidden {
+                let re = self.binary(BinaryOp::Multiply, re, factor);
+                let im = self.binary(BinaryOp::Multiply, im, factor);
+                sum.hidden = Some(match sum.hidden {
+                    Some(old) => (
+                        self.binary(BinaryOp::Add, old.0, re),
+                        self.binary(BinaryOp::Add, old.1, im),
+                    ),
+                    None => (re, im),
+                });
+            }
+        }
+        sum
     }
 
     fn add_to(&mut self, sum: &mut Value, harmonic: u32, (re, im): Pair) {
@@ -306,7 +464,7 @@ impl<'a> Rewriter<'a> {
     /// The same with an even growth written out.
     fn written(&mut self, value: &Value) -> Value {
         let steady = self.mean(value, 0.0);
-        Value { waves: value.waves.clone(), ..self.steady(steady) }
+        Value { turn: 0.0, steady: self.steady(steady).steady, ..value.clone() }
     }
 
     /// The value of a variable, its rate, or what it was before an event.
@@ -352,7 +510,16 @@ impl<'a> Rewriter<'a> {
             }
             turn = 0.0;
         }
-        Value { turn, steady, waves }
+        let mut value = Value { turn, steady, waves, ..Value::default() };
+        match self.hidden.get(&(id, element, way == Use::Rate)) {
+            _ if way == Use::Previous => {}
+            Some(Hidden::Known { pair, squares }) => {
+                (value.hidden, value.squares) = (Some(*pair), Some(*squares));
+            }
+            Some(Hidden::Unsure) => value.unsure = true,
+            Some(Hidden::Nothing) | None => {}
+        }
+        value
     }
 
     fn evaluate(&mut self, id: ExprId) -> Value {
@@ -399,7 +566,7 @@ impl<'a> Rewriter<'a> {
             }
             Op::Binary(BinaryOp::Power, a, b)
                 if small_power(self.source.graph.as_constant(*b)).is_some()
-                    && !of(self, *a).waves.is_empty() =>
+                    && (!of(self, *a).waves.is_empty() || of(self, *a).pulsates()) =>
             {
                 let a = of(self, *a);
                 let count = small_power(self.source.graph.as_constant(*b)).unwrap_or(1);
@@ -438,7 +605,7 @@ impl<'a> Rewriter<'a> {
         let turn = self.turning.turns.get(id.index()).map_or(0.0, |turn| turn.rate);
         let mut level = |value: &Value| {
             let steady = self.mean(value, turn);
-            Value { waves: value.waves.clone(), ..self.steady(steady) }
+            Value { turn: 0.0, steady: self.steady(steady).steady, ..value.clone() }
         };
         let (a, b) = (level(a), level(b));
         let made = self.merge(&a, &b, |own, a, b| own.select(condition, a, b));
@@ -472,16 +639,30 @@ impl<'a> Rewriter<'a> {
         }
     }
 
+    /// The pulsation of an angle matters beside one radian.
+    fn shakes(&mut self, angle: &Value) {
+        let mean = self.graph.constant(1.0);
+        if let Some((pair, squares)) = self.pulsation(angle) {
+            self.ripples.push(Ripple { mean, pair, squares });
+        }
+        self.unsure |= angle.unsure;
+    }
+
     /// The sine or cosine of an angle.
     fn wave(&mut self, id: ExprId, op: UnaryOp, a: &Value) -> Value {
         let Some(Wave::Nominal { backwards }) = self.turning.waves.get(&id).copied() else {
             if self.turning.waves.get(&id) == Some(&Wave::Other) {
                 self.problems.push(Problem::Nonlinear);
             }
-            let a = self.flat(a, Problem::Nonlinear);
+            if a.waves.keys().any(|k| *k != 2) {
+                self.problems.push(Problem::Nonlinear);
+            }
+            self.shakes(a);
+            let a = self.mean(a, 0.0);
             let made = self.unary(op, a);
             return self.steady(made);
         };
+        self.shakes(a);
         if !a.waves.is_empty() {
             self.problems.push(Problem::Nonlinear);
         }

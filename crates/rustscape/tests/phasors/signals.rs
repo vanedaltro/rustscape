@@ -74,6 +74,22 @@ fn an_integral_over_a_window_of_any_length_is_exact() {
 }
 
 #[test]
+fn an_average_over_other_periods_than_those_of_the_source_alternates() {
+    let text = sensed(
+        "30",
+        "a = foundation.signal.periodic_operators.average(f0 = {50, 'Hz'});",
+        "connect(m.V, a.I);",
+    )
+    .replace("frequency = {50, 'Hz'}", "frequency = {52, 'Hz'}");
+    let both = Both::new(&build(&text, &[]), 50.0, &[], 0.1);
+    both.same_waves(&["a.O"], 0.021, 1e-4);
+    // The mean of a sine over a window T is smaller by sin(w T/2)/(w T/2).
+    let half = 52.0 * PI * 0.02;
+    let left = both.phasor.results().amplitude("a.O", None).unwrap();
+    close(*left.last().unwrap(), 100.0 * (half.sin() / half).abs(), 1e-3);
+}
+
+#[test]
 fn filters_pass_amplitudes() {
     let text = sensed(
         "0",

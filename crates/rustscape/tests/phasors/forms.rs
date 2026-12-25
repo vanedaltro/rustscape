@@ -272,6 +272,76 @@ fn a_pulsating_power_in_a_function_gives_a_warning() {
     close(run.value("x.y", None).unwrap(), 4.0, 1e-9);
 }
 
+/// The warnings about pulsations in a component with a wave `e` of size two.
+fn pulsations(variables: &str, equations: &str) -> Vec<String> {
+    let text = format!(
+        "variables
+           e = 0;
+           p = 0;
+           {variables}
+         end
+         equations
+           e == 2*sin(2*pi*{{50, 'Hz'}}*time);
+           p == e^2;
+           {equations}
+         end"
+    );
+    let run = run(&compiled(&build(&text, &[]), &phasor(50.0, &[])), &Options::until(0.1));
+    run.warnings().iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn a_variable_that_pulsates_gives_a_warning_where_it_matters() {
+    // By hand: e^2 = 2 - 2 cos(2 w t), so e^3 has the amplitude 6 and not the
+    // 4 that follows from the mean, and p > 3 holds in a third of the time.
+    let state = "w = {value = 2, priority = priority.high}; z = 0;";
+    let cases = [
+        ("z = 0;", "z == p*e;"),
+        ("z = 0;", "z == sqrt(1 + p);"),
+        ("z = 0;", "z == if p > 3, 1 else 0 end;"),
+        ("q = 0; z = 0;", "-2*q == 1 - p; z == q*e;"),
+        ("a = 0; b = 0; z = 0;", "a + b == p; a - 2*b == 1; z == a*e;"),
+        ("u = 0; r = 0; z = 0;", "u == 3 + sin(time/{1, 's'}); r*u == p; z == r*e;"),
+        // The filter leaves w = 2 - 2 cos(2 w t - b)/1.18.
+        (state, "{1, 'ms'}*der(w) == p - w; z == w*e;"),
+        (state, "{10, 's'}*der(w) == p - w; z == if der(w) > {0.1, '1/s'}, 1 else 0 end;"),
+    ];
+    for (variables, equations) in cases {
+        let found = pulsations(variables, equations);
+        assert_eq!(found.len(), 1, "{equations}: {found:?}");
+        assert!(found[0].contains("pulsates with twice the frequency"), "{}", found[0]);
+        assert!(!found[0].contains("quiet"), "{}", found[0]);
+    }
+}
+
+#[test]
+fn a_pulsation_that_does_not_matter_gives_no_warning() {
+    let state = "w = {value = 2, priority = priority.high}; z = 0;";
+    let cases = [
+        // Only added up.
+        ("z = 0;", "z == 3*p + 1;"),
+        // Smoothed by a large inertia.
+        (state, "{10, 's'}*der(w) == p - w; z == w*e;"),
+        // The sine and the cosine complete each other.
+        (
+            "c = 0; q = 0; s = 0; z = 0;",
+            "c == 2*cos(2*pi*{50, 'Hz'}*time); q == c^2; s == p + q; z == s*e + sqrt(s);",
+        ),
+    ];
+    for (variables, equations) in cases {
+        let found = pulsations(variables, equations);
+        assert!(found.is_empty(), "{equations}: {found:?}");
+    }
+}
+
+#[test]
+fn a_pulsation_of_unknown_size_gives_a_warning() {
+    let found =
+        pulsations("a = 0; b = 0; z = 0;", "a + b == p; a - b*(1 + time/{1, 's'}) == 1; z == a*e;");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("may pulsate with twice"), "{}", found[0]);
+}
+
 #[test]
 fn a_check_of_a_wave_is_left_out_with_a_warning() {
     let own = source("", "assert(v < {5, 'V'}, 'too high'); v == {20, 'V'}*sin(2*pi*f*time);");
