@@ -34,6 +34,8 @@ Files in Verilog-AMS with a digital and an analog part end in `.vams`. `run` wri
 
 `run` and `check` use [compiled compact models](osdi.md) with `--osdi FILE`. The file is native code and [runs with your rights](osdi.md#libraries-from-others); without this option, none is ever loaded. `--simulator-value NAME=NUMBER` answers models that ask for `$simparam("NAME")`, compiled or in Verilog-A.
 
+With `--phasor "50 Hz"`, `run` and `export` compute [amplitudes](phasors.md) instead of waves, and `--rotating NAME` names angles that turn with the network, also several times. A column `load.i` becomes `load.i.re` and `load.i.im`.
+
 `rustscape run` also takes a [SPICE netlist](spice.md): a file that ends in `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice` or `.cki`. It runs the analysis of the netlist, or the one that `--analysis` names, by its kind (`op`, `dc`, `ac`, `tran`) or its number. `--dialect` says which program it was written for, `--set load=4k7` changes a parameter of `.param` or the temperature `temp`, and `--library` allows including files from a directory.
 
 For all commands, the subcircuits of netlists below a directory, or of a netlist given with `--library`, are [components for models](spice.md#subcircuits-in-scape). `--dialect` counts for them too.

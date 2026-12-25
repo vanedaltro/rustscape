@@ -56,6 +56,16 @@ pub struct Compiler {
     pivot_tolerance: f64,
     input_derivatives: BTreeMap<String, Derivative>,
     nominals: Vec<(f64, Unit)>,
+    /// Not in units of older versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    phasor: Option<Amplitudes>,
+}
+
+/// Rewriting around one frequency.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Amplitudes {
+    frequency: f64,
+    rotating: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -82,6 +92,10 @@ impl From<&rustscape_compile::Options> for Compiler {
             pivot_tolerance: options.pivot_tolerance,
             input_derivatives: derivatives.collect(),
             nominals: options.nominals.clone(),
+            phasor: options
+                .phasor
+                .as_ref()
+                .map(|own| Amplitudes { frequency: own.frequency, rotating: own.rotating.clone() }),
         }
     }
 }
@@ -108,6 +122,10 @@ impl Compiler {
             pivot_tolerance: self.pivot_tolerance,
             input_derivatives: derivatives.collect(),
             nominals: self.nominals.clone(),
+            phasor: self.phasor.as_ref().map(|own| rustscape_compile::Phasor {
+                frequency: own.frequency,
+                rotating: own.rotating.clone(),
+            }),
         }
     }
 }

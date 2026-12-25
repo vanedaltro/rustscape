@@ -153,6 +153,55 @@ impl Results {
         Ok(series.si().iter().map(convert).collect::<Result<_, _>>()?)
     }
 
+    /// The nominal frequency in hertz, if the model was compiled with
+    /// [`phasor`](super::CompileOptions::phasor).
+    #[must_use]
+    pub fn phasor_frequency(&self) -> Option<f64> {
+        self.0.phasor_frequency()
+    }
+
+    /// The peak amplitude of a variable that alternates, such as `load.i`, at
+    /// each recorded time, in a unit or in SI units without one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the variable has no recorded amplitude, or the unit does not fit.
+    pub fn amplitude(&self, name: &str, unit: Option<&str>) -> Outcome<Vec<f64>> {
+        let values = self.0.amplitude(name)?;
+        self.in_unit(name, values, unit)
+    }
+
+    /// The phase of a variable that alternates, in radians: zero for
+    /// `sin(2*pi*f*time)`, and positive for what is ahead of it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the variable has no recorded amplitude.
+    pub fn phase(&self, name: &str) -> Outcome<Vec<f64>> {
+        Ok(self.0.phase(name)?)
+    }
+
+    /// The value at some times of a variable of the model without phasors, in a
+    /// unit or in SI units without one. Between recorded moments, amplitudes
+    /// are interpolated linearly.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the variable was not recorded, a time is outside the results or
+    /// the unit does not fit.
+    pub fn waveform(&self, name: &str, times: &[f64], unit: Option<&str>) -> Outcome<Vec<f64>> {
+        let values = self.0.waveform(name, times)?;
+        self.in_unit(name, values, unit)
+    }
+
+    /// Converts values of a variable, of which only parts may be recorded.
+    fn in_unit(&self, name: &str, values: Vec<f64>, unit: Option<&str>) -> Outcome<Vec<f64>> {
+        let Some(unit) = unit else { return Ok(values) };
+        let own = self.0.unit_of(name)?;
+        let convert = |value| super::quantity::from_si(name, own, value, Some(unit));
+        Ok(values.into_iter().map(convert).collect::<Result<_, _>>()?)
+    }
+
     /// The names of the modes that the values of a variable stand for, if it
     /// is the active mode of a chart: value 0 is the first of them.
     ///

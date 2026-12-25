@@ -147,7 +147,13 @@ impl Interface {
                 let Place::Symbol(id) = entry.place else { continue };
                 let info = model.symbol_info(id);
                 let whole = &model.model().variables[info.variable.index()].name;
-                if entry.name == *output || (info.order == 0 && whole == output) {
+                // What alternates is given by the parts of its amplitude.
+                let divided = model.phasors().is_some_and(|phasors| {
+                    let name = phasors.original_name(info.variable, &entry.name);
+                    let whole = phasors.part(info.variable).map(|part| &part.name);
+                    name.as_ref() == Some(output) || (info.order == 0 && whole == Some(output))
+                });
+                if entry.name == *output || (info.order == 0 && whole == output) || divided {
                     entry.causality = Causality::Output;
                     any = true;
                 }

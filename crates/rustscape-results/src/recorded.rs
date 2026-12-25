@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rustscape_compile::CompiledModel;
+use rustscape_compile::{CompiledModel, PhasorKind, Phasors};
 use rustscape_ir::Diagnostic;
 use rustscape_solve::{
     EventSource, ModeChange, Progress, RunStatistics, Sampling, Simulator, Trace,
@@ -96,23 +96,33 @@ impl Recording {
     /// Fails if a pattern matches nothing or the interval is not positive.
     pub fn attach(&self, simulator: &mut Simulator) -> Outcome<Results> {
         let model = simulator.model();
-        let mut symbols: Vec<(String, Column)> = describe(model, false);
+        let mut symbols: Vec<(String, Column, Part)> = describe(model, false);
         if symbols.is_empty() {
             // The analog part of a digital program can have only internal ones.
             symbols = describe(model, true);
         }
-        let names: Vec<&str> = symbols.iter().map(|(name, _)| name.as_str()).collect();
-        let chosen = self.selection.choose(&names)?;
+        // A part of an amplitude also goes by the name of the whole.
+        let names: Vec<Vec<&str>> = symbols
+            .iter()
+            .map(|(own, _, part)| {
+                let whole = part.iter().map(|(name, _)| name.as_str());
+                std::iter::once(own.as_str()).chain(whole).collect()
+            })
+            .collect();
+        self.selection.check(&names.concat())?;
+        let kept: Vec<bool> = names.iter().map(|names| self.selection.takes(names)).collect();
+        let chosen: Vec<&str> =
+            names.iter().zip(&kept).filter(|(_, kept)| **kept).map(|(names, _)| names[0]).collect();
         if chosen.is_empty() && !symbols.is_empty() {
             return Err(vec![
                 error("the selection leaves nothing to record").with_code("nothing-to-record"),
             ]);
         }
-        let columns: Vec<Column> = symbols
-            .iter()
-            .filter(|(name, _)| self.selection.contains(name))
-            .map(|(_, column)| column.clone())
-            .collect();
+        let kept = symbols.iter().zip(&kept).filter(|(_, kept)| **kept);
+        let (columns, parts) =
+            kept.map(|((_, column, part), _)| (column.clone(), part.clone())).unzip();
+        let columns: Vec<Column> = columns;
+        let frequency = model.phasors().map(Phasors::frequency);
         let model = model.model().name.clone();
         simulator.record(&chosen, self.sampling)?;
         Ok(Results {
@@ -128,12 +138,17 @@ impl Recording {
             reached: f64::NEG_INFINITY,
             skipped: Vec::new(),
             units: self.units.clone(),
+            parts,
+            frequency,
         })
     }
 }
 
+/// The name of the whole and what a variable is of it.
+type Part = Option<(String, PhasorKind)>;
+
 /// Everything that can be recorded. Names with `#` are internal.
-fn describe(model: &CompiledModel, internal: bool) -> Vec<(String, Column)> {
+fn describe(model: &CompiledModel, internal: bool) -> Vec<(String, Column, Part)> {
     let source = model.model();
     (0..model.symbol_count())
         .filter_map(|k| {
@@ -147,7 +162,11 @@ fn describe(model: &CompiledModel, internal: bool) -> Vec<(String, Column)> {
             let unit = if symbol.order == 0 { own.clone() } else { rate_unit(own, symbol.order) };
             let chart = source.charts.iter().find(|chart| chart.active == symbol.variable);
             let names = chart.map(|c| c.modes.iter().map(|mode| mode.name.clone()).collect());
-            Some((name.clone(), Column { name, unit, modes: names }))
+            let part = model.phasors().and_then(|phasors| {
+                let whole = phasors.original_name(symbol.variable, &name)?;
+                Some((whole, phasors.part(symbol.variable)?.kind))
+            });
+            Some((name.clone(), Column { name, unit, modes: names }, part))
         })
         .collect()
 }
@@ -288,6 +307,10 @@ pub struct Results {
     /// The last row, if it was not kept.
     skipped: Vec<f64>,
     units: Registry,
+    /// What each column is of a variable that was divided.
+    pub(crate) parts: Vec<Part>,
+    /// That of amplitudes, in hertz.
+    pub(crate) frequency: Option<f64>,
 }
 
 impl Results {
@@ -437,6 +460,8 @@ impl Results {
             reached: self.reached,
             skipped: self.skipped.clone(),
             units: self.units.clone(),
+            parts: self.parts.clone(),
+            frequency: self.frequency,
         })
     }
 
@@ -593,6 +618,12 @@ impl Results {
     /// Finds a recorded variable.
     fn position(&self, name: &str) -> Result<usize, Diagnostic> {
         self.columns.iter().position(|column| column.name == name).ok_or_else(|| {
+            if self.parts.iter().flatten().any(|(whole, _)| whole == name) {
+                let text = format!("it is recorded in parts, such as `{name}.re`");
+                return error(format!("nothing was recorded for `{name}`"))
+                    .with_code("unknown-name")
+                    .help(text);
+            }
             let known = self.columns.iter().map(|column| column.name.as_str());
             let message = unknown("nothing was recorded for", name, known);
             if message.help.is_some() {

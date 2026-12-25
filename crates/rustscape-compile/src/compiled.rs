@@ -9,6 +9,7 @@ use rustscape_units::Unit;
 
 use crate::fold::simplify;
 use crate::hybrid::is_chart_condition;
+use crate::phasor::{self, Phasor, Phasors};
 use crate::runtime::{NominalSource, Runtime};
 use crate::scalar::{Base, InputDerivative, Scalar, Symbol, SymbolId, SymbolKind};
 use crate::statistics::Entry;
@@ -37,6 +38,9 @@ pub struct Options {
     pub input_derivatives: BTreeMap<String, InputDerivative>,
     /// Typical sizes for variables that declare none, by unit.
     pub nominals: Vec<(f64, Unit)>,
+    /// Rewrites everything that alternates with one frequency as slowly
+    /// changing amplitudes, if given.
+    pub phasor: Option<Phasor>,
 }
 
 impl Default for Options {
@@ -48,6 +52,7 @@ impl Default for Options {
             pivot_tolerance: 0.05,
             input_derivatives: BTreeMap::new(),
             nominals: Vec::new(),
+            phasor: None,
         }
     }
 }
@@ -76,6 +81,7 @@ pub struct CompiledModel {
     base: Arc<Base>,
     settings: Settings,
     conditions: Vec<ExprId>,
+    phasors: Option<Phasors>,
     modes: Mutex<BTreeMap<Mode, Outcome>>,
 }
 
@@ -85,16 +91,24 @@ pub struct CompiledModel {
 ///
 /// Fails if an adjustable parameter does not exist or decides the shape of the
 /// model. Problems with the equations are reported by
-/// [`CompiledModel::system`], because they can differ between modes.
+/// [`CompiledModel::system`], because they can differ between modes. With
+/// [`Options::phasor`], fails if the model is not suited for amplitudes.
 pub fn compile(model: &Model, options: &Options) -> Result<CompiledModel, Vec<Diagnostic>> {
-    let base = Arc::new(Base::new(model, options)?);
+    let (base, phasors) = match &options.phasor {
+        None => (Base::new(model, options)?, None),
+        Some(phasor) => {
+            let (model, phasors) = phasor::transform(model, phasor, options)?;
+            (Base::new(&model, options)?, Some(phasors))
+        }
+    };
+    let base = Arc::new(base);
     let conditions = structural_conditions(&base);
     let settings = Settings {
         tearing: options.tearing,
         share_flows: options.share_flows,
         pivot_tolerance: options.pivot_tolerance,
     };
-    Ok(CompiledModel { base, settings, conditions, modes: Mutex::new(BTreeMap::new()) })
+    Ok(CompiledModel { base, settings, conditions, phasors, modes: Mutex::new(BTreeMap::new()) })
 }
 
 /// Conditions that choose between expressions with different unknowns. Other
@@ -226,6 +240,13 @@ impl CompiledModel {
     #[must_use]
     pub fn model(&self) -> &Model {
         &self.base.model
+    }
+
+    /// What the variables stand for, if the model was compiled with
+    /// [`Options::phasor`].
+    #[must_use]
+    pub fn phasors(&self) -> Option<&Phasors> {
+        self.phasors.as_ref()
     }
 
     /// The graph that holds the conditions.

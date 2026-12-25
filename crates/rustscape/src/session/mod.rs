@@ -182,11 +182,12 @@ pub use netlist::{Column, Computed, Netlist, Table};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
 pub use project::{Model, Project};
-pub use quantity::seconds;
+pub use quantity::{hertz, seconds};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 
 pub use crate::analysis::{Analysis, NoiseSource};
+pub use crate::compiler::Phasor;
 pub use crate::documentation::{Diagram, Pages};
 pub use crate::fmi::import::{
     Imported as Unit, Isolation, Kind as UnitKind, UnitOptions, UnitPort,

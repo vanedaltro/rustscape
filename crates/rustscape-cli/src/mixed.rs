@@ -7,14 +7,13 @@ use rustscape::digital::Engine;
 use rustscape::digital::wave::Format as Waveform;
 use rustscape::results::{ExportUnits, Selection};
 use rustscape::session::{
-    CompileOptions, CompiledModel, End, Link, MixedModel, MixedOptions, MixedSimulation, Options,
-    Project,
+    CompiledModel, End, Link, MixedModel, MixedOptions, MixedSimulation, Options, Project,
 };
 
 use crate::arguments::Arguments;
 use crate::digital::{Waves, paths, ticks};
 use crate::report::{complain, print};
-use crate::run::{fail, open, options, overrides, show, tables, target, tell};
+use crate::run::{compiling, fail, open, options, overrides, show, tables, target, tell};
 use crate::{Outcome, Verdict, check, files, refuse};
 
 /// Options that only such models have.
@@ -90,7 +89,7 @@ type Built = Result<MixedModel, rustscape::session::Error>;
 
 /// A program in Verilog-AMS.
 fn program(arguments: &Arguments, path: &OsStr, module: Option<&str>) -> Outcome<Built> {
-    for name in ["--digital", "--link"] {
+    for name in ["--digital", "--link", "--phasor", "--rotating"] {
         if arguments.has(name) {
             return refuse(format!("`{name}` is for models in Scape; this program has both parts"));
         }
@@ -118,6 +117,7 @@ fn coupled(arguments: &Arguments, path: &OsStr, component: Option<&str>) -> Outc
             return refuse(format!("`{name}` is for a program in Verilog-AMS"));
         }
     }
+    let compiling = compiling(arguments)?;
     let files = arguments.texts("--digital")?;
     if let Some(wrong) = files.iter().find(|file| !files::is_digital(Path::new(file))) {
         return refuse(format!("`{wrong}` is not in digital Verilog; such files end in `.v`"));
@@ -143,7 +143,7 @@ fn coupled(arguments: &Arguments, path: &OsStr, component: Option<&str>) -> Outc
     let links = arguments.texts("--link")?.into_iter().map(|text| link(text, &names));
     let links = links.collect::<Outcome<Vec<Link>>>()?;
     let model = project.model(Some(&name), &given);
-    Ok(model.and_then(|model| model.coupled(Some(&digital), &links, &CompileOptions::default())))
+    Ok(model.and_then(|model| model.coupled(Some(&digital), &links, &compiling)))
 }
 
 /// `TO=FROM`, `TO=FROM,LOW,HIGH`

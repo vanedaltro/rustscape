@@ -9,7 +9,7 @@ use rustscape::session::{
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::{number, time};
 use crate::report::print;
-use crate::run::{fail, model, tell};
+use crate::run::{PHASOR, compiling, fail, model, tell};
 use crate::{Outcome, Verdict, check, refuse};
 
 pub const COMMAND: Command = Command {
@@ -82,6 +82,8 @@ pub const COMMAND: Command = Command {
         ),
         Flag::list("--set", "NAME=VALUE", "change a parameter, as for `rustscape run`"),
         check::LIBRARY,
+        PHASOR[0],
+        PHASOR[1],
     ],
     notes: "\
 A unit contains the equations and a finished library that solves them, so no
@@ -156,7 +158,11 @@ fn options(arguments: &Arguments) -> Outcome<ExportOptions> {
         kinds: arguments.text("--kind")?.map(export_kinds).transpose()?.unwrap_or_default(),
         name: arguments.text("--name")?.map(str::to_owned),
         outputs: list("--with-output")?,
-        compile: CompileOptions { adjustable: list("--tunable")?, input_derivatives },
+        compile: CompileOptions {
+            adjustable: list("--tunable")?,
+            input_derivatives,
+            ..compiling(arguments)?
+        },
         run,
         runtimes: list("--runtime")?.into_iter().map(PathBuf::from).collect(),
     })

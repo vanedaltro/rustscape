@@ -463,7 +463,7 @@ impl Graph {
     }
 
     /// Adds the value of a variable before the current event.
-    pub(crate) fn previous(&mut self, atom: ExprId) -> ExprId {
+    pub fn previous(&mut self, atom: ExprId) -> ExprId {
         self.compute(Op::Previous(atom))
     }
 
@@ -482,7 +482,9 @@ impl Graph {
         self.compute(Op::Select(condition, yes, no))
     }
 
-    pub(crate) fn array(&mut self, shape: Shape, items: Vec<ExprId>) -> ExprId {
+    /// Adds an array from its elements in row order. Their number must be that of
+    /// the shape.
+    pub fn array(&mut self, shape: Shape, items: Vec<ExprId>) -> ExprId {
         debug_assert_eq!(shape.count(), items.len());
         self.compute(Op::Array(shape, items))
     }
@@ -495,11 +497,14 @@ impl Graph {
         self.compute(Op::Transpose(a))
     }
 
-    pub(crate) fn call(&mut self, host: HostId, arguments: Vec<ExprId>) -> ExprId {
+    /// Adds a call of a host function with a value for each argument.
+    pub fn call(&mut self, host: HostId, arguments: Vec<ExprId>) -> ExprId {
         self.compute(Op::Call(host, arguments))
     }
 
-    pub(crate) fn call_difference(
+    /// Adds the derivative of a host function by one argument, found by
+    /// numerical differencing.
+    pub fn call_difference(
         &mut self,
         host: HostId,
         argument: u32,

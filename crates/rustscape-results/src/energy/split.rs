@@ -413,8 +413,10 @@ impl Reversal {
 }
 
 impl Flow {
+    /// What the product of both variables counts for.
     pub fn sign(&self) -> f64 {
-        if self.outward { -1.0 } else { 1.0 }
+        let size = if self.alternates { 0.5 } else { 1.0 };
+        if self.outward { -size } else { size }
     }
 
     /// The power that enters the component here.

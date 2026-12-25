@@ -52,6 +52,8 @@ Every language meets at the equation model. Components from different languages 
 
 Front ends never depend on the solver, and the solver never depends on a language. The front end for Verilog uses the digital engine to calculate constant functions, so both follow the same rules. The engine knows neither the solver nor a language; what couples it to a solver stands above both, in `session` of the facade. There, the solver leads and goes back if a digital event within a step changes something for it.
 
+Before the structural analysis, `rustscape-compile` can rewrite a model [around one frequency](phasors.md), so that everything after it sees slowly changing amplitudes as ordinary variables.
+
 [The digital engine](language/verilog.md#the-engine) has its interface, and [mixed signals](language/mixed-signal.md#time-and-synchronisation) the rules for both.
 
 ## Main decisions

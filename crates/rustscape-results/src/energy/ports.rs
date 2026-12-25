@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use rustscape_compile::CompiledModel;
+use rustscape_compile::{CompiledModel, PhasorKind};
 use rustscape_ir::{
     BinaryOp, Component, ComponentId, ExprId, Library, Model, Op, Origin, UnaryOp, VariableId,
 };
@@ -16,6 +16,9 @@ pub(crate) struct Flow {
     pub across: usize,
     /// Whether the variable counts the flow out of the component.
     pub outward: bool,
+    /// Whether these are parts of amplitudes, whose mean power is half of the
+    /// product.
+    pub alternates: bool,
 }
 
 /// A kind of flow that takes no part in energy accounting, because no across
@@ -66,6 +69,22 @@ pub(crate) struct Balance<'a> {
     pub terms: Vec<(VariableId, bool)>,
 }
 
+/// The name that a variable has without phasors, and which part it is of that:
+/// 0 for one that does not alternate, else 1 or 2.
+pub(crate) fn whole(compiled: &CompiledModel, id: VariableId) -> (&str, u8) {
+    match compiled.phasors().and_then(|phasors| phasors.part(id)) {
+        None => (compiled.model().variables[id.index()].name.as_str(), 0),
+        Some(part) => {
+            let place = match part.kind {
+                PhasorKind::Real => 1,
+                PhasorKind::Imaginary => 2,
+                _ => 0,
+            };
+            (part.name.as_str(), place)
+        }
+    }
+}
+
 /// The path of the component that a variable belongs to.
 pub(crate) fn owner(name: &str) -> &str {
     name.rsplit_once('.').map_or("", |(path, _)| path)
@@ -107,6 +126,10 @@ pub(crate) fn balances(model: &Model) -> BTreeMap<&str, Vec<Balance<'_>>> {
     points
 }
 
+fn variable_at(index: usize) -> VariableId {
+    VariableId::from_index(u32::try_from(index).unwrap_or(u32::MAX))
+}
+
 /// The first symbol of each variable; its elements follow.
 pub(crate) fn first_symbols(compiled: &CompiledModel) -> Vec<usize> {
     let mut first = vec![0; compiled.model().variables.len()];
@@ -125,8 +148,8 @@ impl Ports {
         let first = first_symbols(compiled);
         let mut across: HashMap<&str, Vec<usize>> = HashMap::new();
         let points = balances(model);
-        for (index, variable) in model.variables.iter().enumerate() {
-            let point = owner(&variable.name);
+        for index in 0..model.variables.len() {
+            let point = owner(whole(compiled, variable_at(index)).0);
             if points.contains_key(point) {
                 across.entry(point).or_default().push(index);
             }
@@ -135,9 +158,14 @@ impl Ports {
         let mut ports = Self::default();
         for (point, list) in &points {
             let across = across.get(point).map_or(&[][..], Vec::as_slice);
+            if compiled.phasors().is_some() {
+                ports.add_parts(compiled, &first, list, across, watt);
+                continue;
+            }
+            let all: Vec<&Balance> = list.iter().collect();
             for (position, balance) in list.iter().enumerate() {
-                match partner(model, list, position, across, watt) {
-                    Some(partner) => ports.add(model, &first, balance, partner),
+                match partner(model, &all, position, across, watt) {
+                    Some(partner) => ports.add(compiled, &first, balance, partner),
                     None => ports.leave_out(model, balance, across, watt),
                 }
             }
@@ -145,10 +173,51 @@ impl Ports {
         ports
     }
 
-    fn add(&mut self, model: &Model, first: &[usize], balance: &Balance, across: usize) {
+    /// Pairs the parts of alternating quantities. Those of a flow go with those
+    /// of the same kind; a mean voltage and an alternating current have no mean
+    /// power.
+    fn add_parts(
+        &mut self,
+        compiled: &CompiledModel,
+        first: &[usize],
+        balances: &[Balance],
+        across: &[usize],
+        watt: Option<Dimension>,
+    ) {
+        let model = compiled.model();
+        let name = |index: usize| whole(compiled, variable_at(index));
+        let mut flows: Vec<&Balance> = Vec::new();
+        for balance in balances {
+            if flows.iter().all(|own| own.through != balance.through) {
+                flows.push(balance);
+            }
+        }
+        let mut single: Vec<usize> = Vec::new();
+        for index in across {
+            if single.iter().all(|own| name(*own).0 != name(*index).0) {
+                single.push(*index);
+            }
+        }
+        for (position, flow) in flows.iter().enumerate() {
+            let Some(partner) = partner(model, &flows, position, &single, watt) else {
+                self.leave_out(model, flow, &single, watt);
+                continue;
+            };
+            for balance in balances.iter().filter(|own| own.through == flow.through) {
+                let Some((id, _)) = balance.terms.first() else { continue };
+                let wanted = (name(partner).0, name(id.index()).1);
+                if let Some(partner) = across.iter().find(|index| name(**index) == wanted) {
+                    self.add(compiled, first, balance, *partner);
+                }
+            }
+        }
+    }
+
+    fn add(&mut self, compiled: &CompiledModel, first: &[usize], balance: &Balance, across: usize) {
         for &(id, outward) in &balance.terms {
-            let variable = &model.variables[id.index()];
-            let path = owner(&variable.name);
+            let variable = &compiled.model().variables[id.index()];
+            let (name, place) = whole(compiled, id);
+            let path = owner(name);
             if !self.flows.contains_key(path) {
                 self.origins.insert(path.to_owned(), variable.origin.clone());
             }
@@ -157,6 +226,7 @@ impl Ports {
                 through: first[id.index()] + element,
                 across: first[across] + element,
                 outward,
+                alternates: place != 0,
             }));
         }
     }
@@ -255,27 +325,27 @@ fn collect_domains(
 /// Other pairs count: a warm wire has a flow of heat and still an electrical power.
 fn partner(
     model: &Model,
-    balances: &[Balance],
+    balances: &[&Balance],
     position: usize,
     across: &[usize],
     watt: Option<Dimension>,
 ) -> Option<usize> {
     let flow =
         |balance: &Balance| balance.terms.first().map(|(id, _)| &model.variables[id.index()]);
-    let own = flow(&balances[position])?;
+    let own = flow(balances[position])?;
     let moves_matter = ["kg/s", "mol/s"].iter().any(|unit| {
         let unit = Registry::standard().parse(unit);
         unit.is_ok_and(|unit| unit.dimension() == own.unit.dimension())
     });
     let power = |other: &rustscape_ir::Variable| Some(other.unit.dimension()) == watt;
-    if moves_matter && balances.iter().filter_map(flow).any(power) {
+    if moves_matter && balances.iter().copied().filter_map(flow).any(power) {
         return None;
     }
     let like_own = |other: &rustscape_ir::Variable| {
         other.unit.is_commensurate(&own.unit) && other.shape == own.shape
     };
     let flows: Vec<usize> =
-        (0..balances.len()).filter(|k| flow(&balances[*k]).is_some_and(like_own)).collect();
+        (0..balances.len()).filter(|k| flow(balances[*k]).is_some_and(like_own)).collect();
     let across: Vec<usize> = across
         .iter()
         .copied()

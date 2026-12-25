@@ -69,3 +69,33 @@ fn mistakes_have_exit_codes() {
     here.run(&[&base[..], &["--tunable", "Q"]].concat()).with(1);
     here.run(&[&base[..], &["-o", "absent/x.fmu"]].concat()).with(2);
 }
+
+const NETWORK: &str = "component network
+  outputs
+    current = {0, 'A'};
+    lost = {0, 'W'};
+  end
+  components
+    s = foundation.electrical.sources.ac_voltage(amp = {100, 'V'}, frequency = {60, 'Hz'});
+    r = foundation.electrical.elements.resistor(R = {5, 'Ohm'});
+  end
+  equations
+    current == r.i;
+    lost == r.i*r.v;
+  end
+  connections
+    connect(s.p, r.p);
+    connect(s.n, r.n, *);
+  end
+end
+";
+
+#[test]
+fn a_unit_can_compute_amplitudes() {
+    let here = Directory::with(&[("network.scape", NETWORK)]);
+    here.write("fmu.so", runtime());
+    let base = ["export", "network.scape", "--runtime", "fmu.so"];
+    here.run(&[&base[..], &["--phasor", "60 Hz"]].concat()).with(0);
+    let refused = here.run(&[&base[..], &["--phasor", "50 Hz"]].concat()).with(1);
+    assert!(refused.errors.contains("phasor-frequency"), "{}", refused.errors);
+}

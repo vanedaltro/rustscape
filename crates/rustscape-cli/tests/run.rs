@@ -268,3 +268,32 @@ fn a_full_disk_is_reported() {
     let done = common::Done::from(done).with(2);
     assert!(done.errors.contains("cannot be written"), "{done:?}");
 }
+
+const NETWORK: &str = "component network
+  components
+    s = foundation.electrical.sources.ac_voltage(amp = {100, 'V'}, frequency = {60, 'Hz'});
+    r = foundation.electrical.elements.resistor(R = {5, 'Ohm'});
+  end
+  connections
+    connect(s.p, r.p);
+    connect(s.n, r.n, *);
+  end
+end
+";
+
+#[test]
+fn amplitudes_are_computed_around_a_frequency() {
+    let here = Directory::with(&[("network.scape", NETWORK), ("rc.scape", RC)]);
+    let run = |more: &[&str]| here.run(&[&["run", "network.scape", "--stop", "1"], more].concat());
+    let shown = run(&["--phasor", "60 Hz", "--record", "r.i"]).with(0);
+    close(shown.last("r.i.re [A]"), 20.0);
+    assert!(shown.last("r.i.im [A]").abs() < 1e-9);
+    run(&["--phasor", "60"]).with(0);
+    let wrong = run(&["--phasor", "50 Hz"]).with(1);
+    assert!(wrong.errors.contains("`s` has 60 Hz"), "{}", wrong.errors);
+    let wrong = run(&["--phasor", "60 Hz", "--rotating", "r.i"]).with(1);
+    assert!(wrong.errors.contains("phasor-angle"), "{}", wrong.errors);
+    for more in [&["--phasor", "60 V"][..], &["--phasor", "0"], &["--rotating", "r.i"]] {
+        run(more).with(2);
+    }
+}

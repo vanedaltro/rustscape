@@ -59,6 +59,7 @@ pub fn compile_options(given: RecordIn<rustscape_compile_options>) -> Outcome<Co
     Ok(CompileOptions {
         adjustable: adjustable.into_iter().map(str::to_owned).collect(),
         input_derivatives: rates.collect::<Outcome<_>>()?,
+        ..CompileOptions::default()
     })
 }
 
