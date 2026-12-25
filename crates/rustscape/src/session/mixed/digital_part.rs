@@ -69,13 +69,21 @@ impl MixedSimulation {
     }
 
     /// Ends what [`set_digital_value`](Self::set_digital_value) drives a net
-    /// with.
+    /// with. A net at a pin gets the level of the pin again.
     ///
     /// # Errors
     ///
     /// Fails if there is no net with this name.
     pub fn undrive_digital(&mut self, name: &str) -> Outcome<()> {
-        let value: Value = self.view()?.nothing_for(name)?;
+        let nothing: Value = self.view()?.nothing_for(name)?;
+        // A pin and values from outside share a driver, which the pin gets back.
+        let item = self.digital().and_then(|engine| engine.find(name));
+        let wire = self.model().coupling.driven.iter().find(|wire| Some(wire.item) == item);
+        let level = wire.and_then(|wire| self.level(wire.pin));
+        let value = match level {
+            Some(level) => self.view()?.number_for(name, f64::from(u8::from(level)))?,
+            None => nothing,
+        };
         self.set_digital(name, &value)
     }
 

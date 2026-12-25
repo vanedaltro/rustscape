@@ -536,6 +536,86 @@ struct Options {
   std::optional<std::uint64_t> memory_limit;
 };
 
+namespace detail {
+
+/// Options for the library. The original must stay alive.
+class RunChoices {
+ public:
+  explicit RunChoices(const Options &options)
+      : record_(options.record), without_(options.without) {
+    check(rustscape_options_init(&own_, sizeof own_));
+    own_.stop = options.stop;
+    own_.rtol = options.rtol;
+    own_.atol = options.atol;
+    own_.method = text(options.method);
+    own_.max_step = chosen(options.max_step);
+    own_.record = record_.data();
+    own_.record_count = record_.size();
+    own_.without = without_.data();
+    own_.without_count = without_.size();
+    own_.interval = chosen(options.interval);
+    own_.events = options.events ? 1 : 0;
+    own_.conserve_impulses = options.conserve_impulses ? 1 : 0;
+    own_.energy = options.energy ? 1 : 0;
+    // No memory at all is as little as one byte.
+    if (options.memory_limit) {
+      own_.memory_limit = *options.memory_limit == 0 ? 1 : *options.memory_limit;
+    }
+  }
+  RunChoices(const RunChoices &) = delete;
+  RunChoices &operator=(const RunChoices &) = delete;
+
+  const rustscape_options *get() const noexcept { return &own_; }
+
+ private:
+  Texts record_;
+  Texts without_;
+  rustscape_options own_{};
+};
+
+using Pair = std::pair<std::string, std::string>;
+
+/// Names with values for the library. The original must stay alive.
+class Pairs {
+ public:
+  explicit Pairs(const std::vector<Pair> &own)
+      : names_(own, [](const Pair &pair) -> const std::string & { return pair.first; }),
+        values_(own, [](const Pair &pair) -> const std::string & { return pair.second; }) {}
+
+  const char *const *names() const noexcept { return names_.data(); }
+  const char *const *values() const noexcept { return values_.data(); }
+  std::size_t size() const noexcept { return names_.size(); }
+
+ private:
+  Texts names_;
+  Texts values_;
+};
+
+/// Options for compiling. The original must stay alive.
+class CompileChoices {
+ public:
+  explicit CompileChoices(const CompileOptions &options)
+      : adjustable_(options.adjustable), derivatives_(options.input_derivatives) {
+    check(rustscape_compile_options_init(&own_, sizeof own_));
+    own_.adjustable = adjustable_.data();
+    own_.adjustable_count = adjustable_.size();
+    own_.input_derivative_names = derivatives_.names();
+    own_.input_derivative_values = derivatives_.values();
+    own_.input_derivative_count = derivatives_.size();
+  }
+  CompileChoices(const CompileChoices &) = delete;
+  CompileChoices &operator=(const CompileChoices &) = delete;
+
+  const rustscape_compile_options *get() const noexcept { return &own_; }
+
+ private:
+  Texts adjustable_;
+  Pairs derivatives_;
+  rustscape_compile_options own_{};
+};
+
+}  // namespace detail
+
 /// A list of numbers that belongs to results and keeps them alive.
 class Column : public Numbers {
  public:
@@ -753,6 +833,27 @@ class InputFunction {
 
  private:
   friend class Simulation;
+  friend class MixedSimulation;
+
+  /// Hands the function over with a function of the library.
+  template <typename Call>
+  void give(Call call) {
+    if (!value_) {
+      throw detail::simple_error("invalid-argument", "the function is empty");
+    }
+    rustscape_input_function own{};
+    detail::check(rustscape_input_function_init(&own, sizeof own));
+    own.value = detail::rustscape_hpp_value;
+    own.rate = rate_ ? detail::rustscape_hpp_rate : nullptr;
+    own.every = detail::chosen(every_);
+    own.continuous = continuous_ ? 1 : 0;
+    own.unit = detail::text_or_null(unit_);
+    own.release = detail::rustscape_hpp_release_functions;
+    // From here on it belongs to the library, even if the call fails.
+    own.user = new detail::TimeFunctions{std::move(value_), std::move(rate_)};
+    detail::check(call(&own));
+  }
+
   std::function<double(double)> value_;
   std::function<double(double)> rate_;
   std::optional<double> every_;
@@ -821,6 +922,7 @@ class Canceller {
  private:
   friend class Simulation;
   friend class DigitalSimulation;
+  friend class MixedSimulation;
   explicit Canceller(detail::CancellerHandle handle) : handle_(std::move(handle)) {}
   detail::CancellerHandle handle_;
 };
@@ -884,6 +986,63 @@ struct Summary {
   /// The same for people.
   std::string text;
 };
+
+namespace detail {
+
+using EnergyHandle = Handle<rustscape_energy, rustscape_energy_release>;
+using SummaryHandle = Handle<rustscape_summary, rustscape_summary_release>;
+
+inline Energy read(const EnergyHandle &handle) {
+  const auto convert = [](const rustscape_energy_account &own) {
+    EnergyAccount account{own.component,  own.resolved != 0, own.absorbed,  own.supplied,
+                          own.stored,     own.dissipated,    own.unresolved, own.exchanged,
+                          own.lost,       own.gained,        own.lowest,     std::nullopt};
+    if (own.mismatch == own.mismatch) {
+      account.mismatch = own.mismatch;
+    }
+    return account;
+  };
+  Energy energy;
+  std::size_t count = 0;
+  check(rustscape_energy_count(handle.get(), &count));
+  auto own = sized<rustscape_energy_account>();
+  for (std::size_t index = 0; index < count; ++index) {
+    check(rustscape_energy_get(handle.get(), index, &own));
+    energy.accounts.push_back(convert(own));
+  }
+  check(rustscape_energy_total(handle.get(), &own));
+  energy.total = convert(own);
+  const char *text = nullptr;
+  check(rustscape_energy_text(handle.get(), &text));
+  energy.text = text;
+  return energy;
+}
+
+inline Summary read(const SummaryHandle &handle) {
+  auto work = sized<rustscape_work>();
+  check(rustscape_summary_get(handle.get(), &work));
+  Summary summary;
+  summary.time = work.time;
+  summary.steps = work.steps;
+  summary.rejected_steps = work.rejected_steps;
+  summary.newton_iterations = work.newton_iterations;
+  summary.factorisations = work.factorisations;
+  summary.events = work.events;
+  summary.elapsed = work.elapsed;
+  std::size_t count = 0;
+  check(rustscape_summary_source_count(handle.get(), &count));
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = sized<rustscape_event_source>();
+    check(rustscape_summary_source(handle.get(), index, &own));
+    summary.sources.push_back({own.count, own.component, own.text});
+  }
+  const char *text = nullptr;
+  check(rustscape_summary_text(handle.get(), &text));
+  summary.text = text;
+  return summary;
+}
+
+}  // namespace detail
 
 /// How well one equation is satisfied.
 struct EquationCheck {
@@ -1409,21 +1568,9 @@ class Simulation {
   /// Lets a function supply an input, until the input is set again.
   void set_input_function(const std::string &name, InputFunction function) {
     const char *own_name = detail::text(name);
-    if (!function.value_) {
-      throw detail::simple_error("invalid-argument", "the function is empty");
-    }
-    rustscape_input_function own{};
-    detail::check(rustscape_input_function_init(&own, sizeof own));
-    own.value = detail::rustscape_hpp_value;
-    own.rate = function.rate_ ? detail::rustscape_hpp_rate : nullptr;
-    own.every = detail::chosen(function.every_);
-    own.continuous = function.continuous_ ? 1 : 0;
-    own.unit = detail::text_or_null(function.unit_);
-    own.release = detail::rustscape_hpp_release_functions;
-    // From here on it belongs to the library, even if the call fails.
-    own.user =
-        new detail::TimeFunctions{std::move(function.value_), std::move(function.rate_)};
-    detail::check(rustscape_simulation_set_input_function(native(), own_name, &own));
+    function.give([&](const rustscape_input_function *own) {
+      return rustscape_simulation_set_input_function(native(), own_name, own);
+    });
   }
 
   /// The same with a function that is sampled a hundred times until `stop`.
@@ -1527,9 +1674,17 @@ class Simulation {
   }
 
   /// The energy accounts so far, for a run with the option `energy`.
-  Energy energy() const;
+  Energy energy() const {
+    detail::EnergyHandle handle;
+    detail::check(rustscape_simulation_energy(native(), handle.out()));
+    return detail::read(handle);
+  }
   /// Steps, iterations, events and elapsed time so far.
-  Summary summary() const;
+  Summary summary() const {
+    detail::SummaryHandle handle;
+    detail::check(rustscape_simulation_summary(native(), handle.out()));
+    return detail::read(handle);
+  }
 
   /// Problems that did not prevent the run, with those of the model.
   std::vector<Message> warnings() const {
@@ -1598,6 +1753,7 @@ class Simulation {
 
  private:
   friend class CompiledModel;
+  friend class Netlist;
   friend struct OperatingPoint;
   friend struct detail::SampleCaller;
   using Handle = detail::Handle<rustscape_simulation, rustscape_simulation_release>;
@@ -1622,60 +1778,6 @@ struct OperatingPoint {
   /// The states with their rates of change for each second.
   std::vector<Quantity> rates;
 };
-
-inline Energy Simulation::energy() const {
-  detail::Handle<rustscape_energy, rustscape_energy_release> handle;
-  detail::check(rustscape_simulation_energy(native(), handle.out()));
-  const auto convert = [](const rustscape_energy_account &own) {
-    EnergyAccount account{own.component,  own.resolved != 0, own.absorbed,  own.supplied,
-                          own.stored,     own.dissipated,    own.unresolved, own.exchanged,
-                          own.lost,       own.gained,        own.lowest,     std::nullopt};
-    if (own.mismatch == own.mismatch) {
-      account.mismatch = own.mismatch;
-    }
-    return account;
-  };
-  Energy energy;
-  std::size_t count = 0;
-  detail::check(rustscape_energy_count(handle.get(), &count));
-  auto own = detail::sized<rustscape_energy_account>();
-  for (std::size_t index = 0; index < count; ++index) {
-    detail::check(rustscape_energy_get(handle.get(), index, &own));
-    energy.accounts.push_back(convert(own));
-  }
-  detail::check(rustscape_energy_total(handle.get(), &own));
-  energy.total = convert(own);
-  const char *text = nullptr;
-  detail::check(rustscape_energy_text(handle.get(), &text));
-  energy.text = text;
-  return energy;
-}
-
-inline Summary Simulation::summary() const {
-  detail::Handle<rustscape_summary, rustscape_summary_release> handle;
-  detail::check(rustscape_simulation_summary(native(), handle.out()));
-  auto work = detail::sized<rustscape_work>();
-  detail::check(rustscape_summary_get(handle.get(), &work));
-  Summary summary;
-  summary.time = work.time;
-  summary.steps = work.steps;
-  summary.rejected_steps = work.rejected_steps;
-  summary.newton_iterations = work.newton_iterations;
-  summary.factorisations = work.factorisations;
-  summary.events = work.events;
-  summary.elapsed = work.elapsed;
-  std::size_t count = 0;
-  detail::check(rustscape_summary_source_count(handle.get(), &count));
-  for (std::size_t index = 0; index < count; ++index) {
-    auto own = detail::sized<rustscape_event_source>();
-    detail::check(rustscape_summary_source(handle.get(), index, &own));
-    summary.sources.push_back({own.count, own.component, own.text});
-  }
-  const char *text = nullptr;
-  detail::check(rustscape_summary_text(handle.get(), &text));
-  summary.text = text;
-  return summary;
-}
 
 inline OperatingPoint Simulation::point(Handle rest, const PointHandle &report) {
   OperatingPoint point{Simulation(std::move(rest)), false, {}, {}};
@@ -2160,29 +2262,9 @@ class CompiledModel {
 
   /// Prepares a run. Nothing is computed until it starts.
   Simulation simulate(const Options &options = Options()) const {
-    const detail::Texts record(options.record);
-    const detail::Texts without(options.without);
-    rustscape_options own{};
-    detail::check(rustscape_options_init(&own, sizeof own));
-    own.stop = options.stop;
-    own.rtol = options.rtol;
-    own.atol = options.atol;
-    own.method = detail::text(options.method);
-    own.max_step = detail::chosen(options.max_step);
-    own.record = record.data();
-    own.record_count = record.size();
-    own.without = without.data();
-    own.without_count = without.size();
-    own.interval = detail::chosen(options.interval);
-    own.events = options.events ? 1 : 0;
-    own.conserve_impulses = options.conserve_impulses ? 1 : 0;
-    own.energy = options.energy ? 1 : 0;
-    // No memory at all is as little as one byte.
-    if (options.memory_limit) {
-      own.memory_limit = *options.memory_limit == 0 ? 1 : *options.memory_limit;
-    }
     Simulation simulation;
-    detail::check(rustscape_compiled_simulate(native(), &own, simulation.handle_.out()));
+    detail::check(rustscape_compiled_simulate(native(), detail::RunChoices(options).get(),
+                                              simulation.handle_.out()));
     return simulation;
   }
 
@@ -2190,9 +2272,56 @@ class CompiledModel {
 
  private:
   friend class Model;
+  friend class MixedModel;
   CompiledModel() = default;
   detail::Handle<rustscape_compiled, rustscape_compiled_release> handle_;
 };
+
+/// How to export a model as a simulation unit.
+struct ExportOptions {
+  /// `cs` for Co-Simulation, `me` for Model Exchange, `both`, or `auto` for all
+  /// that the model allows.
+  std::string kinds = "auto";
+  /// The name of the libraries in the unit. An empty one is made from that of the
+  /// model.
+  std::string name;
+  /// Variables that are outputs, besides the declared ones.
+  std::vector<std::string> outputs;
+  /// Which parameters are tunable, and what is known about rates of inputs.
+  CompileOptions compile;
+  /// The usual length of a run, and the settings of the solver for
+  /// Co-Simulation.
+  Options run;
+  /// Runtime libraries for the platforms on which the unit shall run. Without
+  /// any, it is the one beside this program.
+  std::vector<std::string> runtimes;
+};
+
+/// How to use a simulation unit.
+struct UnitOptions {
+  /// `me` for Model Exchange, `cs` for Co-Simulation, or `auto` for Model
+  /// Exchange if the unit has it.
+  std::string kind = "auto";
+  /// Seconds between two communication points of Co-Simulation.
+  std::optional<double> step;
+  /// The relative tolerance for a solver in the unit.
+  std::optional<double> tolerance;
+  /// Other variables of the unit that shall be outputs too.
+  std::vector<std::string> outputs;
+  /// Runs the unit in a process of its own, so that a crash of the unit is only
+  /// an error of the run.
+  bool isolate = false;
+  /// The program `rustscape` that hosts an isolated unit. An empty name stands
+  /// for the one beside this program or in the search path of the system.
+  std::string host;
+  /// How long an isolated unit may take for one answer in seconds. Without it,
+  /// this is a minute.
+  std::optional<double> time_limit;
+};
+
+class DigitalModel;
+class MixedModel;
+class Link;
 
 /// A component with everything it contains.
 class Model {
@@ -2211,28 +2340,43 @@ class Model {
 
   /// Prepares the model for running.
   CompiledModel compile(const CompileOptions &options = CompileOptions()) const {
-    using Pair = std::pair<std::string, std::string>;
-    const detail::Texts adjustable(options.adjustable);
-    const detail::Texts names(options.input_derivatives,
-                              [](const Pair &own) -> const std::string & { return own.first; });
-    const detail::Texts values(options.input_derivatives,
-                               [](const Pair &own) -> const std::string & { return own.second; });
-    rustscape_compile_options own{};
-    detail::check(rustscape_compile_options_init(&own, sizeof own));
-    own.adjustable = adjustable.data();
-    own.adjustable_count = adjustable.size();
-    own.input_derivative_names = names.data();
-    own.input_derivative_values = values.data();
-    own.input_derivative_count = names.size();
     CompiledModel compiled;
-    detail::check(rustscape_model_compile(native(), &own, compiled.handle_.out()));
+    detail::check(rustscape_model_compile(native(), detail::CompileChoices(options).get(),
+                                          compiled.handle_.out()));
     return compiled;
+  }
+
+  /// Connects the model with a design in digital Verilog, unless it is null, and
+  /// with pins, and compiles it.
+  MixedModel coupled(const DigitalModel *digital, const std::vector<Link> &links,
+                     const CompileOptions &options = CompileOptions()) const;
+
+  /// Writes the model as a unit of FMI 3.0, which other tools can run, to a file
+  /// that should end in `.fmu`. Returns what the user should know.
+  std::vector<Message> export_unit(const std::string &path,
+                                   const ExportOptions &options = ExportOptions()) const {
+    const detail::Texts outputs(options.outputs);
+    const detail::Texts runtimes(options.runtimes);
+    rustscape_export_options own{};
+    detail::check(rustscape_export_options_init(&own, sizeof own));
+    own.kinds = detail::text(options.kinds);
+    own.name = detail::text_or_null(options.name);
+    own.outputs = outputs.data();
+    own.output_count = outputs.size();
+    own.runtimes = runtimes.data();
+    own.runtime_count = runtimes.size();
+    detail::MessagesHandle notes;
+    detail::check(rustscape_model_export_unit(
+        native(), detail::text(path), &own, detail::CompileChoices(options.compile).get(),
+        detail::RunChoices(options.run).get(), notes.out()));
+    return detail::read(notes);
   }
 
   const rustscape_model *native() const noexcept { return handle_.get(); }
 
  private:
   friend class Project;
+  friend class Netlist;
   Model() = default;
   detail::Handle<rustscape_model, rustscape_model_release> handle_;
 };
@@ -2272,6 +2416,50 @@ struct Trace {
   std::vector<std::string> bits;
 };
 
+namespace detail {
+
+using SignalsHandle = Handle<rustscape_digital_signals, rustscape_digital_signals_release>;
+using TraceHandle = Handle<rustscape_trace, rustscape_trace_release>;
+
+inline std::vector<DigitalSignal> read(const SignalsHandle &handle) {
+  std::size_t count = 0;
+  check(rustscape_digital_signals_count(handle.get(), &count));
+  std::vector<DigitalSignal> list;
+  list.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = sized<rustscape_digital_signal>();
+    check(rustscape_digital_signals_get(handle.get(), index, &own));
+    DigitalSignal signal{own.name, own.kind, own.width, own.is_signed != 0, {}, {}};
+    if (own.is_vector != 0) {
+      signal.range = {own.first, own.last};
+    }
+    if (own.is_array != 0) {
+      signal.elements = {own.first_element, own.last_element};
+    }
+    list.push_back(std::move(signal));
+  }
+  return list;
+}
+
+inline Trace read(const TraceHandle &handle) {
+  const rustscape_trace *own = handle.get();
+  Trace trace{numbers(rustscape_trace_times, own),
+              numbers(rustscape_trace_values, own),
+              {}};
+  for (std::size_t index = 0; index < trace.times.size(); ++index) {
+    const char *bits = nullptr;
+    // Real numbers have no bits at all.
+    if (rustscape_trace_bits(own, index, &bits) != RUSTSCAPE_STATUS_OK) {
+      clear_last_error();
+      break;
+    }
+    trace.bits.emplace_back(bits);
+  }
+  return trace;
+}
+
+}  // namespace detail
+
 /// The state of a digital run at one moment.
 class DigitalSnapshot {
  public:
@@ -2289,25 +2477,9 @@ class DigitalSimulation {
  public:
   /// Every net, variable and named event.
   std::vector<DigitalSignal> signals() const {
-    detail::Handle<rustscape_digital_signals, rustscape_digital_signals_release> handle;
+    detail::SignalsHandle handle;
     detail::check(rustscape_digital_get_signals(native(), handle.out()));
-    std::size_t count = 0;
-    detail::check(rustscape_digital_signals_count(handle.get(), &count));
-    std::vector<DigitalSignal> list;
-    list.reserve(count);
-    for (std::size_t index = 0; index < count; ++index) {
-      auto own = detail::sized<rustscape_digital_signal>();
-      detail::check(rustscape_digital_signals_get(handle.get(), index, &own));
-      DigitalSignal signal{own.name, own.kind, own.width, own.is_signed != 0, {}, {}};
-      if (own.is_vector != 0) {
-        signal.range = {own.first, own.last};
-      }
-      if (own.is_array != 0) {
-        signal.elements = {own.first_element, own.last_element};
-      }
-      list.push_back(std::move(signal));
-    }
-    return list;
+    return detail::read(handle);
   }
 
   /// The shortest step of the design in seconds.
@@ -2402,22 +2574,9 @@ class DigitalSimulation {
 
   /// What was recorded of a net, a variable or an event so far.
   Trace trace(const std::string &name) const {
-    detail::Handle<rustscape_trace, rustscape_trace_release> handle;
+    detail::TraceHandle handle;
     detail::check(rustscape_digital_trace(native(), detail::text(name), handle.out()));
-    const rustscape_trace *own = handle.get();
-    Trace trace{detail::numbers(rustscape_trace_times, own),
-                detail::numbers(rustscape_trace_values, own),
-                {}};
-    for (std::size_t index = 0; index < trace.times.size(); ++index) {
-      const char *bits = nullptr;
-      // Real numbers have no bits at all.
-      if (rustscape_trace_bits(own, index, &bits) != RUSTSCAPE_STATUS_OK) {
-        clear_last_error();
-        break;
-      }
-      trace.bits.emplace_back(bits);
-    }
-    return trace;
+    return detail::read(handle);
   }
   /// Writes what was recorded so far to a file whose name ends in `.vcd` or
   /// `.fst`.
@@ -2469,8 +2628,576 @@ class DigitalModel {
 
  private:
   friend class Project;
+  friend class MixedModel;
   DigitalModel() = default;
   detail::Handle<rustscape_digital_model, rustscape_digital_model_release> handle_;
+};
+
+/// One end of a link between parts of a model, or of a pin.
+class End {
+ public:
+  /// A pin, which `MixedSimulation::exchange` drives and reads.
+  static End pin(std::string name) { return End("pin", std::move(name), 0.0, 0.0); }
+  /// A net or variable of the digital part by its path, such as `top.pwm`.
+  static End net(std::string path) { return End("net", std::move(path), 0.0, 0.0); }
+  /// An input of the analog part that has one of two values, in SI units.
+  static End levels(std::string input, double low, double high) {
+    return End("levels", std::move(input), low, high);
+  }
+  /// A variable of the analog part that is a level: one above `rising`, and zero
+  /// below `falling`, in SI units.
+  static End threshold(std::string variable, double rising, double falling) {
+    return End("threshold", std::move(variable), falling, rising);
+  }
+  static End threshold(std::string variable, double value) {
+    return threshold(std::move(variable), value, value);
+  }
+  /// A number in SI units: an input that gets the value of a digital vector or
+  /// real number, or a variable that the digital part reads.
+  static End number(std::string name) { return End("number", std::move(name), 0.0, 0.0); }
+
+ private:
+  friend class Link;
+  End(const char *kind, std::string name, double low, double high)
+      : kind_(kind), name_(std::move(name)), low_(low), high_(high) {}
+
+  rustscape_end native() const {
+    auto own = detail::sized<rustscape_end>();
+    own.kind = kind_;
+    own.name = detail::text(name_);
+    own.low = low_;
+    own.high = high_;
+    return own;
+  }
+
+  const char *kind_;
+  std::string name_;
+  double low_;
+  double high_;
+};
+
+/// A connection through which one end gets what another has.
+class Link {
+ public:
+  Link(End from, End to) : from_(std::move(from)), to_(std::move(to)) {}
+
+  /// Adds it to a list of the C interface.
+  void add_to(rustscape_links *links) const {
+    const rustscape_end from = from_.native(), to = to_.native();
+    detail::check(rustscape_links_add(links, &from, &to));
+  }
+
+ private:
+  End from_;
+  End to_;
+};
+
+namespace detail {
+
+using LinksHandle = Handle<rustscape_links, rustscape_links_release>;
+
+inline LinksHandle connect(const std::vector<Link> &links) {
+  LinksHandle handle;
+  check(rustscape_links_new(handle.out()));
+  for (const Link &link : links) {
+    link.add_to(handle.get());
+  }
+  return handle;
+}
+
+}  // namespace detail
+
+/// How to build a program with a digital and an analog part.
+struct MixedOptions {
+  /// The name of the `connectrules` that insert converters. An empty one stands
+  /// for the only ones.
+  std::string rules;
+  /// Gives each port of an instance its own converter.
+  bool detailed = false;
+  /// Connections that are not part of the program.
+  std::vector<Link> links;
+  CompileOptions compile;
+};
+
+/// A converter between nets of both parts.
+struct Converter {
+  /// Its path. Its nets and variables have names below it.
+  std::string path;
+  /// The `connectmodule`.
+  std::string module;
+  /// The rule that chose it, as it is written.
+  std::string rule;
+  /// `to-digital`, `to-analog` or `both`.
+  std::string flow;
+  /// The disciplines at its analog and at its digital side.
+  std::string analog;
+  std::string digital;
+  /// The net in the upper module.
+  std::string above;
+  /// The nets at the ports below.
+  std::vector<std::string> below;
+  /// Its parameters with their values.
+  std::vector<std::pair<std::string, std::string>> parameters;
+};
+
+/// A change of a pin.
+struct Edge {
+  /// In picoseconds since the beginning of the run.
+  std::uint64_t time = 0;
+  /// The position in `MixedModel::pins`.
+  std::size_t pin = 0;
+  bool level = false;
+};
+
+/// The state of a mixed run at one moment.
+class MixedSnapshot {
+ public:
+  const rustscape_mixed_snapshot *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class MixedSimulation;
+  MixedSnapshot() = default;
+  detail::Handle<rustscape_mixed_snapshot, rustscape_mixed_snapshot_release> handle_;
+};
+
+/// A run of a model with a digital and an analog part.
+class MixedSimulation {
+ public:
+  /// Finds the values at the start. Advancing does this too.
+  void start() { detail::check(rustscape_mixed_start(native())); }
+  /// Advances both parts to a time in seconds.
+  Progress advance_to(double time) {
+    std::int32_t progress = 0;
+    detail::check(rustscape_mixed_advance_to(native(), time, &progress));
+    return static_cast<Progress>(progress);
+  }
+  /// Advances by a time. A time of 0 does what follows from values that were set.
+  Progress advance_by(double time) {
+    std::int32_t progress = 0;
+    detail::check(rustscape_mixed_advance_by(native(), time, &progress));
+    return static_cast<Progress>(progress);
+  }
+  /// Advances to the `stop` time of the options.
+  Progress run() {
+    std::int32_t progress = 0;
+    detail::check(rustscape_mixed_run(native(), &progress));
+    return static_cast<Progress>(progress);
+  }
+  /// Lets everything happen that the analog part does at the end.
+  void finish() { detail::check(rustscape_mixed_finish(native())); }
+  /// The present time in seconds.
+  double time() const {
+    double time = 0.0;
+    detail::check(rustscape_mixed_time(native(), &time));
+    return time;
+  }
+
+  /// Advances to a time in picoseconds while the program changes pins at exact
+  /// times. Returns how the other pins have changed since the last call. If the
+  /// run pauses, finishes or is cancelled, `time` is earlier afterwards.
+  std::vector<Edge> exchange(const std::vector<Edge> &edges, std::uint64_t until) {
+    std::vector<rustscape_edge> given;
+    given.reserve(edges.size());
+    for (const Edge &edge : edges) {
+      given.push_back({edge.time, edge.pin, edge.level ? 1 : 0});
+    }
+    detail::Handle<rustscape_edges, rustscape_edges_release> handle;
+    detail::check(
+        rustscape_mixed_exchange(native(), given.data(), given.size(), until, handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_edges_count(handle.get(), &count));
+    std::vector<Edge> changed;
+    changed.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+      rustscape_edge own{};
+      detail::check(rustscape_edges_get(handle.get(), index, &own));
+      changed.push_back({own.time, own.pin, own.level != 0});
+    }
+    return changed;
+  }
+  /// The present level of a pin by its position.
+  bool level(std::size_t pin) const {
+    std::int32_t level = 0;
+    detail::check(rustscape_mixed_level(native(), pin, &level));
+    return level != 0;
+  }
+
+  /// Sets an input or adjustable parameter of the analog part from now on.
+  void set(const std::string &name, double value, const std::string &unit = {}) {
+    detail::check(
+        rustscape_mixed_set(native(), detail::text(name), value, detail::text_or_null(unit)));
+  }
+  /// Lets an input grow at a constant rate for each second.
+  void set_ramp(const std::string &name, double value, double rate, const std::string &unit = {}) {
+    detail::check(rustscape_mixed_set_ramp(native(), detail::text(name), value, rate,
+                                           detail::text_or_null(unit)));
+  }
+  /// Lets a function supply an input, until the input is set again.
+  void set_input_function(const std::string &name, InputFunction function) {
+    const char *own_name = detail::text(name);
+    function.give([&](const rustscape_input_function *own) {
+      return rustscape_mixed_set_input_function(native(), own_name, own);
+    });
+  }
+  void set_input_function(const std::string &name, std::function<double(double)> function) {
+    set_input_function(name, InputFunction(std::move(function)));
+  }
+  /// Supplies a function that equations of the analog part call, in SI units.
+  void set_function(const std::string &name, std::function<double(Numbers)> function) {
+    const char *own_name = detail::text(name);
+    if (!function) {
+      throw detail::simple_error("invalid-argument", "the function is empty");
+    }
+    auto *user = new detail::EquationFunction(std::move(function));
+    detail::check(rustscape_mixed_set_function(native(), own_name, detail::rustscape_hpp_equation,
+                                               user, detail::rustscape_hpp_release_equation));
+  }
+  /// The present value of a variable, input or parameter of the analog part.
+  double value(const std::string &name, const std::string &unit = {}) const {
+    double value = 0.0;
+    detail::check(rustscape_mixed_value(native(), detail::text(name), detail::text_or_null(unit),
+                                        &value));
+    return value;
+  }
+
+  /// Every net, variable and named event of the digital part.
+  std::vector<DigitalSignal> signals() const {
+    detail::SignalsHandle handle;
+    detail::check(rustscape_mixed_get_signals(native(), handle.out()));
+    return detail::read(handle);
+  }
+  /// The present value of a net or variable of the digital part. Throws with the
+  /// code `unknown-value` if some bits are `x` or `z`.
+  double digital_value(const std::string &name) const {
+    double value = 0.0;
+    detail::check(rustscape_mixed_digital_value(native(), detail::text(name), &value));
+    return value;
+  }
+  /// The present bits, the highest one first: `0`, `1`, `x` and `z`.
+  std::string digital_bits(const std::string &name) const {
+    std::size_t length = 0;
+    detail::check(rustscape_mixed_digital_bits(native(), detail::text(name), nullptr, 0, &length));
+    std::string bits(length, '\0');
+    detail::check(rustscape_mixed_digital_bits(native(), detail::text(name), bits.data(),
+                                               length + 1, nullptr));
+    return bits;
+  }
+  /// Gives a net or variable of the digital part a value from outside.
+  void set_digital(const std::string &name, double value) {
+    detail::check(rustscape_mixed_set_digital(native(), detail::text(name), value));
+  }
+  /// The same with one letter for each bit. A `z` does not drive a net.
+  void set_digital_bits(const std::string &name, const std::string &bits) {
+    detail::check(
+        rustscape_mixed_set_digital_bits(native(), detail::text(name), detail::text(bits)));
+  }
+  /// Ends what `set_digital` drives a net with.
+  void undrive_digital(const std::string &name) {
+    detail::check(rustscape_mixed_undrive_digital(native(), detail::text(name)));
+  }
+
+  /// Records nets and variables of the digital part from now on, by patterns such
+  /// as `top.**`. What was recorded before is lost.
+  void record_digital(const std::vector<std::string> &record,
+                      const std::vector<std::string> &without = {}) {
+    const detail::Texts wanted(record);
+    const detail::Texts unwanted(without);
+    detail::check(rustscape_mixed_record_digital(native(), wanted.data(), wanted.size(),
+                                                 unwanted.data(), unwanted.size()));
+  }
+  /// What was recorded of a net, a variable or an event of the digital part.
+  Trace trace(const std::string &name) const {
+    detail::TraceHandle handle;
+    detail::check(rustscape_mixed_trace(native(), detail::text(name), handle.out()));
+    return detail::read(handle);
+  }
+  /// Writes what was recorded of the digital part to a file whose name ends in
+  /// `.vcd` or `.fst`.
+  void save_digital(const std::string &path) const {
+    detail::check(rustscape_mixed_save_digital(native(), detail::text(path)));
+  }
+
+  /// The results of the analog part so far.
+  Results results() const {
+    detail::ResultsHandle handle;
+    detail::check(rustscape_mixed_results(native(), handle.out()));
+    return Results(std::move(handle));
+  }
+  /// The energy accounts of the analog part, for a run with the option `energy`.
+  Energy energy() const {
+    detail::EnergyHandle handle;
+    detail::check(rustscape_mixed_energy(native(), handle.out()));
+    return detail::read(handle);
+  }
+  /// What the solver of the analog part did.
+  Summary summary() const {
+    detail::SummaryHandle handle;
+    detail::check(rustscape_mixed_summary(native(), handle.out()));
+    return detail::read(handle);
+  }
+  /// Problems that did not prevent the run, with those of the model.
+  std::vector<Message> warnings() const {
+    return detail::ask<rustscape_messages, rustscape_mixed>(rustscape_mixed_warnings, native());
+  }
+  /// Takes what both parts have written since the start or the last call.
+  std::vector<ModelMessage> take_messages() {
+    detail::WrittenHandle handle;
+    detail::check(rustscape_mixed_take_messages(native(), handle.out()));
+    return detail::read(handle);
+  }
+
+  /// Something that stops this run from another thread.
+  Canceller canceller() const {
+    detail::CancellerHandle handle;
+    detail::check(rustscape_mixed_canceller(native(), handle.out()));
+    return Canceller(std::move(handle));
+  }
+  /// Saves the present state, with what was recorded until now.
+  MixedSnapshot snapshot() const {
+    MixedSnapshot snapshot;
+    detail::check(rustscape_mixed_take_snapshot(native(), snapshot.handle_.out()));
+    return snapshot;
+  }
+  /// Returns to a saved state, any number of times. Edges and messages that were
+  /// taken since then stay taken.
+  void restore(const MixedSnapshot &snapshot) {
+    detail::check(rustscape_mixed_restore(native(), snapshot.native()));
+  }
+
+  /// The object of the C interface.
+  rustscape_mixed *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class MixedModel;
+  MixedSimulation() = default;
+  detail::Handle<rustscape_mixed, rustscape_mixed_release> handle_;
+};
+
+/// A compiled model with a digital and an analog part. It never changes.
+class MixedModel {
+ public:
+  /// The analog part, which shows inputs, parameters, variables and functions.
+  CompiledModel analog() const {
+    CompiledModel analog;
+    detail::check(rustscape_mixed_model_analog(native(), analog.handle_.out()));
+    return analog;
+  }
+  /// The digital part, if there is one.
+  std::optional<DigitalModel> digital() const {
+    DigitalModel digital;
+    detail::check(rustscape_mixed_model_digital(native(), digital.handle_.out()));
+    if (!digital.handle_) {
+      return std::nullopt;
+    }
+    return digital;
+  }
+  /// The names of the pins, in the order that edges use.
+  std::vector<std::string> pins() const {
+    return detail::ask(rustscape_mixed_model_pins, native());
+  }
+  /// What is probably wrong but does not prevent using the model.
+  std::vector<Message> warnings() const {
+    return detail::ask(rustscape_mixed_model_warnings, native());
+  }
+
+  /// The converters that were inserted into a program in Verilog-AMS.
+  std::vector<Converter> converters() const {
+    detail::Handle<rustscape_converters, rustscape_converters_release> handle;
+    detail::check(rustscape_mixed_model_converters(native(), handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_converters_count(handle.get(), &count));
+    std::vector<Converter> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_converter>();
+      detail::check(rustscape_converters_get(handle.get(), index, &own));
+      Converter converter{own.path,   own.module,  own.rule,  own.flow, own.analog,
+                          own.digital, own.above, {},        {}};
+      const char *name = nullptr;
+      const char *value = nullptr;
+      for (std::size_t position = 0; position < own.below_count; ++position) {
+        detail::check(rustscape_converters_below(handle.get(), index, position, &name));
+        converter.below.emplace_back(name);
+      }
+      for (std::size_t position = 0; position < own.parameter_count; ++position) {
+        detail::check(
+            rustscape_converters_parameter(handle.get(), index, position, &name, &value));
+        converter.parameters.emplace_back(name, value);
+      }
+      list.push_back(std::move(converter));
+    }
+    return list;
+  }
+
+  /// Prepares a run.
+  MixedSimulation simulate(const Options &options = Options()) const {
+    MixedSimulation run;
+    detail::check(rustscape_mixed_model_simulate(native(), detail::RunChoices(options).get(),
+                                                 run.handle_.out()));
+    return run;
+  }
+
+  const rustscape_mixed_model *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Model;
+  friend class Project;
+  MixedModel() = default;
+  detail::Handle<rustscape_mixed_model, rustscape_mixed_model_release> handle_;
+};
+
+inline MixedModel Model::coupled(const DigitalModel *digital, const std::vector<Link> &links,
+                                 const CompileOptions &options) const {
+  MixedModel model;
+  detail::check(rustscape_model_couple(native(), digital == nullptr ? nullptr : digital->native(),
+                                       detail::connect(links).get(),
+                                       detail::CompileChoices(options).get(),
+                                       model.handle_.out()));
+  return model;
+}
+
+/// How a netlist is read.
+struct NetlistOptions {
+  /// The program that it was written for: `ngspice`, `ltspice` or `pspice`.
+  std::string dialect = "ngspice";
+  /// Directories from which files may be included, besides that of the netlist.
+  std::vector<std::string> libraries;
+  /// Other values for parameters of the circuit. `temp` is the temperature in
+  /// degrees Celsius.
+  std::vector<std::pair<std::string, std::string>> parameters;
+};
+
+/// The result of an analysis of a netlist, in columns of the same length.
+class Table {
+ public:
+  /// A column with its unit.
+  struct Head {
+    std::string name;
+    std::string unit;
+  };
+
+  /// The columns. The first have what was swept: the name of a source, or
+  /// `frequency`. A complex value has the columns `out.v.re` and `out.v.im`.
+  std::vector<Head> heads() const {
+    std::size_t count = 0;
+    detail::check(rustscape_table_size(native(), &count, nullptr));
+    std::vector<Head> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      const char *name = nullptr;
+      const char *unit = nullptr;
+      detail::check(rustscape_table_head(native(), index, &name, &unit));
+      list.push_back({name, unit});
+    }
+    return list;
+  }
+  /// The number of values in each column.
+  std::size_t size() const {
+    std::size_t rows = 0;
+    detail::check(rustscape_table_size(native(), nullptr, &rows));
+    return rows;
+  }
+  /// The values of a column. They belong to the table.
+  Numbers column(const std::string &name) const {
+    const double *values = nullptr;
+    std::size_t count = 0;
+    detail::check(rustscape_table_column(native(), detail::text(name), &values, &count));
+    return Numbers(values, count);
+  }
+  /// What looked suspicious during the analysis.
+  std::vector<Message> warnings() const { return detail::ask(rustscape_table_warnings, native()); }
+  /// Writes it to a file, whose name ends in `.csv`.
+  void save(const std::string &path) const {
+    detail::check(rustscape_table_save(native(), detail::text(path)));
+  }
+
+  const rustscape_table *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Netlist;
+  Table() = default;
+  detail::Handle<rustscape_table, rustscape_table_release> handle_;
+};
+
+/// A circuit from a SPICE netlist, which says itself what to compute. Analyses
+/// have their position in `analyses`.
+class Netlist {
+ public:
+  /// Reads a file.
+  static Netlist open(const std::string &path, const NetlistOptions &options = NetlistOptions()) {
+    return read(options, [&](const rustscape_netlist_options *own, rustscape_netlist **out) {
+      return rustscape_netlist_open(detail::text(path), own, out);
+    });
+  }
+  /// Reads a text. The name stands for its path in messages.
+  static Netlist from_text(const std::string &name, const std::string &text,
+                           const NetlistOptions &options = NetlistOptions()) {
+    return read(options, [&](const rustscape_netlist_options *own, rustscape_netlist **out) {
+      return rustscape_netlist_from_text(detail::text(name), detail::text(text), own, out);
+    });
+  }
+
+  /// The first line.
+  std::string title() const {
+    const char *title = nullptr;
+    detail::check(rustscape_netlist_title(native(), &title));
+    return title;
+  }
+  /// What was ignored or is probably wrong.
+  std::vector<Message> warnings() const {
+    return detail::ask(rustscape_netlist_warnings, native());
+  }
+  /// What the netlist asks to compute: `op`, `dc`, `ac` or `tran` for each
+  /// analysis.
+  std::vector<std::string> analyses() const {
+    return detail::ask(rustscape_netlist_analyses, native());
+  }
+  /// The circuit as a model for other uses. Waveforms count if the analysis is
+  /// `tran`, otherwise constant values.
+  Model model(std::size_t analysis) const {
+    Model model;
+    detail::check(rustscape_netlist_model(native(), analysis, model.handle_.out()));
+    return model;
+  }
+  /// Computes `op`, `dc` or `ac`. Options that still have their defaults are
+  /// those that the netlist asks for.
+  Table run(std::size_t analysis, const Options &options = Options()) const {
+    Table table;
+    detail::check(rustscape_netlist_run(native(), analysis, detail::RunChoices(options).get(),
+                                        table.handle_.out()));
+    return table;
+  }
+  /// Prepares the run of `tran`, which `Simulation::run` completes. `stop` always
+  /// comes from the netlist.
+  Simulation simulate(std::size_t analysis, const Options &options = Options()) const {
+    Simulation simulation;
+    detail::check(rustscape_netlist_simulate(native(), analysis,
+                                             detail::RunChoices(options).get(),
+                                             simulation.handle_.out()));
+    return simulation;
+  }
+
+  const rustscape_netlist *native() const noexcept { return handle_.get(); }
+
+ private:
+  Netlist() = default;
+
+  template <typename Call>
+  static Netlist read(const NetlistOptions &options, Call call) {
+    const detail::Texts libraries(options.libraries);
+    const detail::Pairs parameters(options.parameters);
+    rustscape_netlist_options own{};
+    detail::check(rustscape_netlist_options_init(&own, sizeof own));
+    own.dialect = detail::text(options.dialect);
+    own.libraries = libraries.data();
+    own.library_count = libraries.size();
+    own.parameter_names = parameters.names();
+    own.parameter_values = parameters.values();
+    own.parameter_count = parameters.size();
+    Netlist netlist;
+    detail::check(call(&own, netlist.handle_.out()));
+    return netlist;
+  }
+
+  detail::Handle<rustscape_netlist, rustscape_netlist_release> handle_;
 };
 
 /// Files, directories and texts with models. All paths are UTF-8.
@@ -2544,6 +3271,46 @@ class Project {
     return *this;
   }
 
+  /// Adds a robot from a file in URDF as a component with the name of the robot.
+  /// Each driven joint has a port with its name.
+  Project &add_robot(const std::string &path) {
+    detail::check(rustscape_project_add_robot(handle_.get(), detail::text(path)));
+    return *this;
+  }
+  /// Adds a simulation unit of FMI 2.0 or 3.0 as a component with this name, or
+  /// with that of the file if it is empty. Returns what the user should know.
+  /// Each run loads the library in it, which is code of others.
+  std::vector<Message> add_unit(const std::string &path, const std::string &name = {},
+                                const UnitOptions &options = UnitOptions()) {
+    const detail::Texts outputs(options.outputs);
+    rustscape_unit_options own{};
+    detail::check(rustscape_unit_options_init(&own, sizeof own));
+    own.kind = detail::text(options.kind);
+    own.step = detail::chosen(options.step);
+    own.tolerance = detail::chosen(options.tolerance);
+    own.outputs = outputs.data();
+    own.output_count = outputs.size();
+    own.isolate = options.isolate ? 1 : 0;
+    own.host = detail::text_or_null(options.host);
+    own.time_limit = detail::chosen(options.time_limit);
+    detail::MessagesHandle notes;
+    detail::check(rustscape_project_add_unit(handle_.get(), detail::text(path),
+                                             detail::text_or_null(name), &own, notes.out()));
+    return detail::read(notes);
+  }
+  /// Answers models in Verilog-A and compiled ones that ask the simulator for a
+  /// value with `$simparam`, such as `gmin`.
+  Project &set_simulator_value(const std::string &name, double value) {
+    detail::check(rustscape_project_set_simulator_value(handle_.get(), detail::text(name), value));
+    return *this;
+  }
+  /// Says for which program the netlists among the files were written: `ngspice`,
+  /// `ltspice` or `pspice`.
+  Project &set_dialect(const std::string &name) {
+    detail::check(rustscape_project_set_dialect(handle_.get(), detail::text(name)));
+    return *this;
+  }
+
   /// The names of all components that can be built.
   std::vector<std::string> components() const {
     return detail::ask(rustscape_project_components, native());
@@ -2555,14 +3322,11 @@ class Project {
   /// change parameters and start values, such as `{"R", "4.7 kOhm"}`.
   Model model(const std::string &component = {},
               const std::vector<std::pair<std::string, std::string>> &overrides = {}) const {
-    using Pair = std::pair<std::string, std::string>;
-    const detail::Texts names(overrides,
-                              [](const Pair &own) -> const std::string & { return own.first; });
-    const detail::Texts values(overrides,
-                               [](const Pair &own) -> const std::string & { return own.second; });
+    const detail::Pairs pairs(overrides);
     Model model;
-    detail::check(rustscape_project_model(native(), detail::text_or_null(component), names.data(),
-                                          values.data(), names.size(), model.handle_.out()));
+    detail::check(rustscape_project_model(native(), detail::text_or_null(component),
+                                          pairs.names(), pairs.values(), pairs.size(),
+                                          model.handle_.out()));
     return model;
   }
 
@@ -2579,14 +3343,36 @@ class Project {
   DigitalModel digital(
       const std::string &module = {},
       const std::vector<std::pair<std::string, std::string>> &overrides = {}) const {
-    using Pair = std::pair<std::string, std::string>;
-    const detail::Texts names(overrides,
-                              [](const Pair &own) -> const std::string & { return own.first; });
-    const detail::Texts values(overrides,
-                               [](const Pair &own) -> const std::string & { return own.second; });
+    const detail::Pairs pairs(overrides);
     DigitalModel model;
-    detail::check(rustscape_project_digital(native(), detail::text_or_null(module), names.data(),
-                                            values.data(), names.size(), model.handle_.out()));
+    detail::check(rustscape_project_digital(native(), detail::text_or_null(module),
+                                            pairs.names(), pairs.values(), pairs.size(),
+                                            model.handle_.out()));
+    return model;
+  }
+
+  /// Whether this is a program in Verilog-AMS with a digital and an analog part.
+  bool is_mixed() const {
+    std::int32_t mixed = 0;
+    detail::check(rustscape_project_is_mixed(native(), &mixed));
+    return mixed != 0;
+  }
+
+  /// Builds and compiles a program in Verilog-AMS. An empty name stands for all
+  /// modules that no other one uses.
+  MixedModel mixed(const std::string &module = {},
+                   const std::vector<std::pair<std::string, std::string>> &overrides = {},
+                   const MixedOptions &options = MixedOptions()) const {
+    const detail::Pairs pairs(overrides);
+    rustscape_mixed_options own{};
+    detail::check(rustscape_mixed_options_init(&own, sizeof own));
+    own.detailed = options.detailed ? 1 : 0;
+    own.rules = detail::text_or_null(options.rules);
+    MixedModel model;
+    detail::check(rustscape_project_mixed(
+        native(), detail::text_or_null(module), pairs.names(), pairs.values(), pairs.size(), &own,
+        detail::connect(options.links).get(), detail::CompileChoices(options.compile).get(),
+        model.handle_.out()));
     return model;
   }
 

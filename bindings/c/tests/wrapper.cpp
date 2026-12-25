@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
@@ -85,7 +86,9 @@ static_assert(moves_only<Project> && moves_only<Model> && moves_only<CompiledMod
 static_assert(moves_only<Simulation> && moves_only<Snapshot> && moves_only<Canceller>);
 static_assert(moves_only<Results> && moves_only<Linear> && moves_only<Design>);
 static_assert(moves_only<DigitalModel> && moves_only<DigitalSimulation>);
-static_assert(moves_only<DigitalSnapshot>);
+static_assert(moves_only<DigitalSnapshot> && moves_only<MixedSnapshot>);
+static_assert(moves_only<MixedModel> && moves_only<MixedSimulation>);
+static_assert(moves_only<Netlist> && moves_only<Table>);
 static_assert(std::is_nothrow_copy_constructible_v<Error>);
 
 // The name of a file is that of its component.
@@ -739,6 +742,108 @@ void refused_choices() {
   CHECK(run.sweep(design, {"level"}, sweep).at(0).outcome == SampleOutcome::done);
 }
 
+// 5 V charge 1 uF through 1 kilohm. The scenario has the rest.
+void mixed() {
+  const Project project = Project::open(SCENARIO "/charge.vams");
+  CHECK(project.is_mixed() && !project.is_digital());
+  MixedOptions options;
+  options.links = {{End::pin("go"), End::net("charge.go")}};
+  const MixedModel model = project.mixed("charge", {}, options);
+  const Converter own = model.converters().at(0);
+  CHECK(own.flow == "both" && own.analog == "electrical" && own.digital == "logic");
+  CHECK(own.below.size() == 1 && !own.parameters.empty() && !own.rule.empty());
+  CHECK(model.digital() && model.warnings().empty() && !model.analog().variables().empty());
+  Options run_options;
+  run_options.stop = 2e-3;
+  run_options.energy = true;
+  MixedSimulation run = model.simulate(run_options);
+  FAILS("invalid-request", run.trace("charge.go"));
+  run.start();
+  run.record_digital({"charge.*"}, {"charge.drive"});
+  run.set_digital("charge.go", 1.0);
+  CHECK(run.advance_to(1e-3) == Progress::reached);
+  CLOSE(run.value("out.V", "mV"), 5000.0 * (1.0 - std::exp(-1.0)), 1.0);
+  CHECK(run.digital_bits("charge.changes") == "0001" && !run.level(0));
+  run.undrive_digital("charge.go");
+  run.advance_by(0.0);
+  CHECK(run.digital_bits("charge.go") == "0");
+  FAILS("invalid-argument", run.level(1));
+  run.canceller().cancel();
+  CHECK(run.run() == Progress::cancelled);
+  CHECK(run.run() == Progress::reached);
+  run.finish();
+  CHECK(run.signals().size() >= 3 && run.trace("charge.go").bits.back() == "0");
+  run.save_digital("mixed.vcd");
+  CHECK(run.summary().steps > 0 && !run.energy().accounts.empty() && run.warnings().empty());
+  FAILS("invalid-request", Project::from_text("tank.scape", TANK).mixed());
+}
+
+void functions_in_coupled_runs() {
+  const Model tank = Project::from_text("tank.scape", TANK).model();
+  const MixedModel model =
+      tank.coupled(nullptr, {{End::threshold("level", 0.05), End::pin("full")}}, {{"drain"}, {}});
+  CHECK(!model.digital() && model.pins() == std::vector<std::string>{"full"});
+  MixedSimulation run = model.simulate(precise(100.0));
+  run.set_input_function("inflow", [](double) { return 0.002; });
+  run.set("drain", 50.0);
+  const std::vector<Edge> edges = run.exchange({}, 100000000000000);
+  // 0.05 = 0.1 (1 - exp(-t / 100))
+  CHECK(edges.size() == 1 && edges.at(0).level);
+  CLOSE(static_cast<double>(edges.at(0).time) * 1e-12, 100.0 * std::log(2.0), 1e-3);
+  CLOSE(run.value("level"), level(0.002, 50.0, 100.0), 1e-6);
+  run.set_input_function("inflow", [](double) -> double { throw std::range_error("dry"); });
+  try {
+    run.advance_by(1.0);
+    CHECK(false);
+  } catch (const std::range_error &error) {
+    CHECK(std::string(error.what()) == "dry");
+  }
+  FAILS("unknown-name", run.set_function("law", [](Numbers) { return 0.0; }));
+}
+
+void netlists() {
+  NetlistOptions options;
+  options.parameters = {{"r", "1k"}};
+  const Netlist netlist = Netlist::from_text(
+      "d.cir", "Divider\nv1 in 0 4\nr1 in out {r}\nr2 out 0 3k\n.param r=9k\n.op\n.end\n",
+      options);
+  CHECK(netlist.title() == "Divider" && netlist.warnings().empty());
+  CHECK(netlist.analyses() == std::vector<std::string>{"op"});
+  const Table table = netlist.run(0);
+  CLOSE(table.column("out.v")[0], 3.0, 1e-9);
+  CHECK(table.size() == 1 && table.warnings().empty());
+  table.save("divider.csv");
+  CLOSE(netlist.model(0).compile().simulate().operating_point().simulation.value("out.v"), 3.0,
+        1e-9);
+  FAILS("invalid-argument", netlist.run(1));
+  options.dialect = "other";
+  FAILS("invalid-setting", Netlist::open("d.cir", options));
+  FAILS("invalid-setting", Project().set_dialect("other"));
+}
+
+// The header of a library for Linux with the mark of the runtime. Nobody loads
+// it.
+void units() {
+  const std::string head("\177ELF\2\1\1\0\0\0\0\0\0\0\0\0\3\0\76\0", 20);
+  std::ofstream("fmu.so", std::ios::binary) << head << "rustscape-fmu-runtime-format-1;";
+  const Model tank = Project::from_text("tank.scape", TANK).model();
+  ExportOptions options;
+  options.runtimes = {"fmu.so"};
+  options.kinds = "cs";
+  options.name = "own";
+  static_cast<void>(tank.export_unit("tank.fmu", options));
+  options.kinds = "none";
+  FAILS("invalid-setting", tank.export_unit("tank.fmu", options));
+  Project project;
+  UnitOptions use;
+  use.step = 0.5;
+  use.isolate = true;
+  static_cast<void>(project.add_unit("tank.fmu", "part", use));
+  CHECK(project.components() == std::vector<std::string>{"part"});
+  use.time_limit = 0.0;
+  FAILS("invalid-setting", project.add_unit("tank.fmu", "other", use));
+}
+
 void threads() {
   // One model for several threads, and a run that another thread stops.
   const CompiledModel compiled = compile(TANK, {{"drain"}, {}});
@@ -804,6 +909,10 @@ int main() {
     verilog_a();
     digital();
     refused_choices();
+    mixed();
+    functions_in_coupled_runs();
+    netlists();
+    units();
     threads();
   } catch (const std::exception &error) {
     ++failures;

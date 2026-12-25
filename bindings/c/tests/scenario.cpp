@@ -57,6 +57,12 @@ class Record {
     }
   }
 
+  void edges(const std::vector<Edge> &edges) {
+    for (const Edge &own : edges) {
+      text_ << "text edge " << own.pin << ' ' << own.time << ' ' << own.level << '\n';
+    }
+  }
+
   std::string finish() const { return "rustscape-scenario 1\n" + text_.str() + "end\n"; }
 
  private:
@@ -388,6 +394,126 @@ void counter(Record &record, const std::string &directory) {
   record.text("level", run.bits("counter.level"));
 }
 
+std::string joined(const std::vector<std::string> &words) {
+  std::string text;
+  for (const std::string &word : words) {
+    text += (text.empty() ? "" : " ") + word;
+  }
+  return text;
+}
+
+Options exact(double stop, std::vector<std::string> names) {
+  Options own;
+  own.stop = stop;
+  own.rtol = 1e-8;
+  own.atol = 1e-10;
+  own.record = std::move(names);
+  return own;
+}
+
+void charge(Record &record, const std::string &directory) {
+  MixedOptions options;
+  options.links = {{End::pin("go"), End::net("charge.go")},
+                   {End::threshold("out.V", 2.5), End::pin("half")}};
+  const MixedModel model =
+      Project::open(directory + "/charge.vams").mixed("", {{"r1.r", "1900"}}, options);
+  record.section("mixed");
+  for (const Converter &own : model.converters()) {
+    record.text("converter", own.path + ' ' + own.module + ' ' + own.above);
+  }
+  record.text("pins", joined(model.pins()));
+  MixedSimulation run = model.simulate(exact(8e-3, {"out.V"}));
+  run.record_digital({"charge.*"});
+  std::vector<Edge> seen = run.exchange({{1000000000, 0, true}}, 2000000000);
+  record.messages(run.take_messages());
+  const MixedSnapshot snapshot = run.snapshot();
+  for (const Edge &own : run.exchange({}, 6000000000)) {
+    seen.push_back(own);
+  }
+  record.edges(seen);
+  record.value("out.V", run.value("out.V"));
+  record.value("changes", run.digital_value("charge.changes"));
+  run.restore(snapshot);
+  record.edges(run.exchange({{2500000000, 0, false}}, 5000000000));
+  const Progress progress = run.run();
+  record.ended(progress, run.time());
+  record.messages(run.take_messages());
+  const Results results = run.results();
+  record.column("time", results.times());
+  record.column("out.V", results.column("out.V"));
+  const Trace trace = run.trace("charge.go");
+  record.column("go.time", trace.times);
+  record.text("go", joined(trace.bits));
+  record.text("level", run.level(1));
+}
+
+void relay(Record &record, const std::string &directory) {
+  const DigitalModel digital = Project::open(directory + "/relay.v").digital();
+  const MixedModel model =
+      Project::open(directory + "/lag.scape")
+          .model()
+          .coupled(&digital, {{End::net("relay.on"), End::levels("u", 0.0, 1.0)},
+                              {End::threshold("v", 0.6, 0.4), End::net("relay.high")},
+                              {End::net("relay.on"), End::pin("on")}});
+  MixedSimulation run = model.simulate(exact(3e-3, {"**"}));
+  record.section("coupled");
+  record.edges(run.exchange({}, 2000000000));
+  record.value("v", run.value("v"));
+  record.value("switched", run.digital_value("relay.switched"));
+  run.set_digital_bits("relay.on", "0");
+  run.advance_by(1e-4);
+  record.value("v.later", run.value("v"));
+  record.text("on", run.digital_bits("relay.on"));
+}
+
+void filter(Record &record, const std::string &directory) {
+  NetlistOptions reading;
+  reading.dialect = "ltspice";
+  reading.parameters = {{"c", "2u"}};
+  const Netlist netlist = Netlist::open(directory + "/filter.cir", reading);
+  Options options;
+  options.record = {"out.v"};
+  record.section("netlist");
+  const std::vector<std::string> analyses = netlist.analyses();
+  for (std::size_t index = 0; index < analyses.size(); ++index) {
+    const std::string &name = analyses[index];
+    record.text("analysis", name);
+    if (name == "tran") {
+      Simulation run = netlist.simulate(index, options);
+      run.run();
+      const Results results = run.results();
+      record.column("tran.time", results.times());
+      record.column("tran.out.v", results.column("out.v"));
+    } else {
+      const Table table = netlist.run(index, options);
+      for (const Table::Head &head : table.heads()) {
+        record.column(name + '.' + head.name, table.column(head.name));
+      }
+    }
+  }
+}
+
+void parts(Record &record, const std::string &directory) {
+  Project project = Project::open(directory + "/swing.scape");
+  project.add_robot(directory + "/arm.urdf");
+  Options options;
+  options.stop = 2.0;
+  options.record = {"robot.hinge.q"};
+  Simulation run = project.model().compile().simulate(options);
+  run.run();
+  const Results results = run.results();
+  record.section("robot");
+  record.column("time", results.times());
+  record.column("robot.hinge.q", results.column("robot.hinge.q"));
+
+  Project probe = Project::open(directory + "/probe.scape");
+  probe.add_verilog(directory + "/leak.va").set_simulator_value("gmin", 0.001);
+  Simulation rest = probe.model().compile().simulate();
+  rest.start();
+  record.section("simulator-value");
+  record.value("source.i", rest.value("source.i"));
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -405,6 +531,10 @@ std::string compute(const std::string &directory) {
   sail(record, directory);
   bench(record, directory);
   counter(record, directory);
+  charge(record, directory);
+  relay(record, directory);
+  filter(record, directory);
+  parts(record, directory);
   return record.finish();
 }
 

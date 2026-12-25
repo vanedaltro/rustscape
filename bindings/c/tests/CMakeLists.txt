@@ -50,9 +50,11 @@ foreach(kind "" "_static")
   program(misuse${kind} rustscape::c${kind} misuse.c)
   program(verilog${kind} rustscape::c${kind} verilog.c)
   target_compile_definitions(verilog${kind} PRIVATE SCENARIO="${SCENARIO}")
+  program(mixed${kind} rustscape::c${kind} mixed.c)
+  target_compile_definitions(mixed${kind} PRIVATE SCENARIO="${SCENARIO}")
   program(wrapper${kind} rustscape::cpp${kind} wrapper.cpp second.cpp)
   target_compile_definitions(wrapper${kind} PRIVATE SCENARIO="${SCENARIO}")
-  foreach(name api misuse verilog wrapper)
+  foreach(name api misuse verilog mixed wrapper)
     # Each writes files, so each has a directory.
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/work/${name}${kind}")
     add_test(NAME ${name}${kind} COMMAND ${name}${kind}

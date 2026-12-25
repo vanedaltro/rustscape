@@ -9,7 +9,9 @@ use rustscape::session::{ExportOptions, Isolation, Outcome, UnitOptions, export_
 use crate::foreign::{In, Made, RecordIn, RecordOut, Text, Texts, Use};
 use crate::message::{Messages, rustscape_messages};
 use crate::model::rustscape_model;
-use crate::options::{compile_options, options, rustscape_compile_options, rustscape_options};
+use crate::options::{
+    compile_options, options as run_options, rustscape_compile_options, rustscape_options,
+};
 use crate::project::rustscape_project;
 use crate::status::{call, rustscape_status};
 
@@ -168,7 +170,7 @@ pub extern "C" fn rustscape_export_options_init(
 pub extern "C" fn rustscape_model_export_unit(
     model: In<rustscape_model>,
     path: Text,
-    export: RecordIn<rustscape_export_options>,
+    options: RecordIn<rustscape_export_options>,
     compile: RecordIn<rustscape_compile_options>,
     run: RecordIn<rustscape_options>,
     notes: Made<rustscape_messages>,
@@ -180,10 +182,10 @@ pub extern "C" fn rustscape_model_export_unit(
         let path = path.get("path")?;
         let mut wanted = ExportOptions {
             compile: compile_options(compile)?,
-            run: options(run)?,
+            run: run_options(run)?,
             ..ExportOptions::default()
         };
-        if let Some(own) = export.optional("export")? {
+        if let Some(own) = options.optional("options")? {
             wanted.kinds = own.kinds.optional("kinds")?.map_or(Ok(wanted.kinds), export_kinds)?;
             wanted.name = own.name.optional("name")?.map(str::to_owned);
             let outputs = own.outputs.get(own.output_count, "outputs")?;

@@ -193,6 +193,44 @@ typedef struct rustscape_digital_signal rustscape_digital_signal;
 /** What was recorded of a net or variable: every change, with the first value. */
 typedef struct rustscape_trace rustscape_trace;
 
+/** Connections that are not part of a model. */
+typedef struct rustscape_links rustscape_links;
+
+typedef struct rustscape_end rustscape_end;
+
+/** A model with both parts. It never changes. */
+typedef struct rustscape_mixed_model rustscape_mixed_model;
+
+typedef struct rustscape_mixed_options rustscape_mixed_options;
+
+/** The converters that connect nets of both parts. */
+typedef struct rustscape_converters rustscape_converters;
+
+typedef struct rustscape_converter rustscape_converter;
+
+/** A run of a model with both parts. */
+typedef struct rustscape_mixed rustscape_mixed;
+
+typedef struct rustscape_edge rustscape_edge;
+
+/** Changes of pins. */
+typedef struct rustscape_edges rustscape_edges;
+
+/** The state of a mixed run at one moment. */
+typedef struct rustscape_mixed_snapshot rustscape_mixed_snapshot;
+
+/** A circuit that was read from a netlist. It never changes. */
+typedef struct rustscape_netlist rustscape_netlist;
+
+typedef struct rustscape_netlist_options rustscape_netlist_options;
+
+/** The result of an analysis, in columns of the same length. */
+typedef struct rustscape_table rustscape_table;
+
+typedef struct rustscape_unit_options rustscape_unit_options;
+
+typedef struct rustscape_export_options rustscape_export_options;
+
 /* --------------------------------------------------------------------------
  * Errors.
  *
@@ -741,6 +779,33 @@ rustscape_status rustscape_project_add_discipline(
     rustscape_project *project,
     const char *name,
     const char *domain);
+
+/**
+ * Adds a robot from a file in URDF as a component with the name of the robot.
+ * Its first link is fixed to the ground, and each driven joint has a port with
+ * its name.
+ */
+rustscape_status rustscape_project_add_robot(
+    rustscape_project *project,
+    const char *path);
+
+/**
+ * Answers models in Verilog-A and compiled ones that ask the simulator for a
+ * value with `$simparam`, such as `gmin`. Without an answer, they use the default
+ * that they name themselves, or fail if there is none.
+ */
+rustscape_status rustscape_project_set_simulator_value(
+    rustscape_project *project,
+    const char *name,
+    double value);
+
+/**
+ * Says for which program the netlists among the files were written: `ngspice`,
+ * the default, `ltspice` or `pspice`.
+ */
+rustscape_status rustscape_project_set_dialect(
+    rustscape_project *project,
+    const char *name);
 
 /**
  * Declares a function that equations of components in Scape call by its name,
@@ -2582,6 +2647,721 @@ rustscape_status rustscape_trace_bits(
 
 /** Releases a trace. */
 rustscape_status rustscape_trace_release(rustscape_trace *trace);
+
+/* --------------------------------------------------------------------------
+ * Models with a digital and an analog part.
+ *
+ * A project whose file ends in `.vams` is a program in Verilog-AMS with both
+ * parts. `rustscape_model_couple` connects any other model with a design in
+ * digital Verilog and with pins, which the program drives and reads.
+ *
+ * Only one thread can use a run at a time, as with simulations.
+ * -------------------------------------------------------------------------- */
+
+/**
+ * One end of a link. Set `size` before using it.
+ *
+ * `kind` is one of these:
+ *
+ * - `pin`: a pin, which `rustscape_mixed_exchange` drives and reads. The model
+ *   gets a pin for each new name.
+ * - `net`: a net or variable of the digital part by its path, such as `top.pwm`.
+ * - `levels`: an input of the analog part that is `low` for zero and `high` for
+ *   one, in SI units.
+ * - `threshold`: a variable of the analog part, which is one above `high` and
+ *   zero below `low`, in SI units. Both can be the same.
+ * - `number`: a number in SI units: an input of the analog part that gets the
+ *   value of a digital vector or real number, or a variable that the digital
+ *   part reads.
+ */
+struct rustscape_end {
+  /** The size of this struct. */
+  size_t size;
+  /** What it is. */
+  const char *kind;
+  /** The name of the pin, net, input or variable. */
+  const char *name;
+  /** The lower value; other kinds do not use it. */
+  double low;
+  /** The higher value; other kinds do not use it. */
+  double high;
+};
+
+/** How nets of both parts are connected. */
+struct rustscape_mixed_options {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * 1 to give each port of an instance its own converter, 0 to share them, the
+   * default. Rules of the program can decide this too.
+   */
+  int32_t detailed;
+  /**
+   * The name of the `connectrules` that insert converters, or null for the
+   * only ones.
+   */
+  const char *rules;
+};
+
+/** A converter. Set `size` before asking for it. The texts belong to the list. */
+struct rustscape_converter {
+  /** The size of this struct. */
+  size_t size;
+  /** Its path. Its nets and variables have names below it. */
+  const char *path;
+  /** The `connectmodule`. */
+  const char *module;
+  /** The rule that chose it, as it is written. */
+  const char *rule;
+  /** Its direction: `to-digital`, `to-analog` or `both`. */
+  const char *flow;
+  /** The discipline at its analog side. */
+  const char *analog;
+  /** The discipline at its digital side. */
+  const char *digital;
+  /** The net in the upper module. */
+  const char *above;
+  /** How many nets share it at the ports below. */
+  size_t below_count;
+  /** How many parameters it has. */
+  size_t parameter_count;
+};
+
+/** A change of a pin. */
+struct rustscape_edge {
+  /** The time in picoseconds since the beginning of the run. */
+  uint64_t time;
+  /** The position of the pin in `rustscape_mixed_model_pins`. */
+  size_t pin;
+  /** The level from this time on, 0 or 1. */
+  int32_t level;
+};
+
+/** Makes an empty list of links. */
+rustscape_status rustscape_links_new(rustscape_links **links);
+
+/** Adds a link through which `to` gets what `from` has. */
+rustscape_status rustscape_links_add(
+    rustscape_links *links,
+    const rustscape_end *from,
+    const rustscape_end *to);
+
+/** Releases a list of links. Models that were made with it stay. */
+rustscape_status rustscape_links_release(rustscape_links *links);
+
+/**
+ * Gives 1 if a project is a program in Verilog-AMS with a digital and an analog
+ * part, otherwise 0.
+ */
+rustscape_status rustscape_project_is_mixed(
+    const rustscape_project *project,
+    int32_t *mixed);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_mixed_options_init(
+    rustscape_mixed_options *options,
+    size_t size);
+
+/**
+ * Builds and compiles a program in Verilog-AMS.
+ *
+ * If `module` is null, all modules that no other one uses are its uppermost
+ * ones. The parameters called `names` get the `values`, which are written as in
+ * the language; both lists have `count` entries. `options`, `links` and
+ * `compile` can be null.
+ */
+rustscape_status rustscape_project_mixed(
+    const rustscape_project *project,
+    const char *module,
+    const char *const *names,
+    const char *const *values,
+    size_t count,
+    const rustscape_mixed_options *options,
+    const rustscape_links *links,
+    const rustscape_compile_options *compile,
+    rustscape_mixed_model **model);
+
+/**
+ * Connects a model with a design in digital Verilog and with pins, and compiles
+ * it. `digital`, `links` and `compile` can be null.
+ */
+rustscape_status rustscape_model_couple(
+    const rustscape_model *model,
+    const rustscape_digital_model *digital,
+    const rustscape_links *links,
+    const rustscape_compile_options *compile,
+    rustscape_mixed_model **mixed);
+
+/**
+ * Gives the analog part as a compiled model, which shows its inputs, parameters,
+ * variables and functions.
+ */
+rustscape_status rustscape_mixed_model_analog(
+    const rustscape_mixed_model *model,
+    rustscape_compiled **analog);
+
+/** Gives the digital part, or null if there is none. */
+rustscape_status rustscape_mixed_model_digital(
+    const rustscape_mixed_model *model,
+    rustscape_digital_model **digital);
+
+/**
+ * Gives the names of the pins. Their positions are those that
+ * `rustscape_mixed_exchange` uses.
+ */
+rustscape_status rustscape_mixed_model_pins(
+    const rustscape_mixed_model *model,
+    rustscape_names **pins);
+
+/** Gives what is probably wrong but does not prevent using the model. */
+rustscape_status rustscape_mixed_model_warnings(
+    const rustscape_mixed_model *model,
+    rustscape_messages **messages);
+
+/** Releases a model. Runs of it stay. */
+rustscape_status rustscape_mixed_model_release(rustscape_mixed_model *model);
+
+/** Gives the converters that were inserted into a program in Verilog-AMS. */
+rustscape_status rustscape_mixed_model_converters(
+    const rustscape_mixed_model *model,
+    rustscape_converters **converters);
+
+/** Gives the number of converters. */
+rustscape_status rustscape_converters_count(
+    const rustscape_converters *converters,
+    size_t *count);
+
+/** Gives a converter. The first has the index 0. */
+rustscape_status rustscape_converters_get(
+    const rustscape_converters *converters,
+    size_t index,
+    rustscape_converter *converter);
+
+/** Gives the name of a net at the ports below a converter. */
+rustscape_status rustscape_converters_below(
+    const rustscape_converters *converters,
+    size_t index,
+    size_t position,
+    const char **net);
+
+/** Gives the name of a parameter of a converter and its value as a text. */
+rustscape_status rustscape_converters_parameter(
+    const rustscape_converters *converters,
+    size_t index,
+    size_t position,
+    const char **name,
+    const char **value);
+
+/** Releases a list of converters. */
+rustscape_status rustscape_converters_release(rustscape_converters *converters);
+
+/** Prepares a run. `options` can be null. */
+rustscape_status rustscape_mixed_model_simulate(
+    const rustscape_mixed_model *model,
+    const rustscape_options *options,
+    rustscape_mixed **run);
+
+/** Finds the values at the start. Advancing does this too. */
+rustscape_status rustscape_mixed_start(rustscape_mixed *run);
+
+/**
+ * Advances both parts to a time in seconds.
+ *
+ * `progress` gets one of `rustscape_progress`, and can be null.
+ */
+rustscape_status rustscape_mixed_advance_to(
+    rustscape_mixed *run,
+    double time,
+    int32_t *progress);
+
+/**
+ * Advances by a time in seconds, like `rustscape_mixed_advance_to`. A time of 0
+ * does what follows from values that were set.
+ */
+rustscape_status rustscape_mixed_advance_by(
+    rustscape_mixed *run,
+    double time,
+    int32_t *progress);
+
+/** Advances to the `stop` time of the options. */
+rustscape_status rustscape_mixed_run(rustscape_mixed *run, int32_t *progress);
+
+/** Lets everything happen that the analog part does at the end. */
+rustscape_status rustscape_mixed_finish(rustscape_mixed *run);
+
+/** Gives the present time in seconds. */
+rustscape_status rustscape_mixed_time(const rustscape_mixed *run, double *time);
+
+/**
+ * Sets an input or adjustable parameter of the analog part from now on. The
+ * value is in `unit`, or in SI units if it is null.
+ */
+rustscape_status rustscape_mixed_set(
+    rustscape_mixed *run,
+    const char *name,
+    double value,
+    const char *unit);
+
+/**
+ * Lets an input of the analog part grow from `value` at the constant `rate` a
+ * second, both in `unit` or in SI units.
+ */
+rustscape_status rustscape_mixed_set_ramp(
+    rustscape_mixed *run,
+    const char *name,
+    double value,
+    double rate,
+    const char *unit);
+
+/**
+ * Lets a function of the program supply an input of the analog part, like
+ * `rustscape_simulation_set_input_function`.
+ */
+rustscape_status rustscape_mixed_set_input_function(
+    rustscape_mixed *run,
+    const char *name,
+    const rustscape_input_function *function);
+
+/**
+ * Supplies a function that equations of the analog part call, like
+ * `rustscape_simulation_set_function`.
+ */
+rustscape_status rustscape_mixed_set_function(
+    rustscape_mixed *run,
+    const char *name,
+    rustscape_equation_function function,
+    void *user,
+    rustscape_release_function release);
+
+/**
+ * Gives the present value of a variable, input or parameter of the analog part,
+ * in `unit` or in SI units if it is null.
+ */
+rustscape_status rustscape_mixed_value(
+    const rustscape_mixed *run,
+    const char *name,
+    const char *unit,
+    double *value);
+
+/** Gives every net, variable and named event of the digital part. */
+rustscape_status rustscape_mixed_get_signals(
+    const rustscape_mixed *run,
+    rustscape_digital_signals **signals);
+
+/**
+ * Gives the present value of a net or variable of the digital part, like
+ * `rustscape_digital_value`.
+ */
+rustscape_status rustscape_mixed_digital_value(
+    const rustscape_mixed *run,
+    const char *name,
+    double *value);
+
+/**
+ * Copies the present bits of a net or variable of the digital part, like
+ * `rustscape_digital_bits`.
+ */
+rustscape_status rustscape_mixed_digital_bits(
+    const rustscape_mixed *run,
+    const char *name,
+    char *bits,
+    size_t capacity,
+    size_t *length);
+
+/**
+ * Gives a net or variable of the digital part a value from outside, like
+ * `rustscape_digital_set`. The run starts with this, if it has not yet.
+ */
+rustscape_status rustscape_mixed_set_digital(
+    rustscape_mixed *run,
+    const char *name,
+    double value);
+
+/**
+ * Like `rustscape_mixed_set_digital` with one letter for each bit, the highest
+ * one first: `0`, `1`, `x` or `z`. A `z` does not drive a net.
+ */
+rustscape_status rustscape_mixed_set_digital_bits(
+    rustscape_mixed *run,
+    const char *name,
+    const char *bits);
+
+/** Ends what `rustscape_mixed_set_digital` drives a net with. */
+rustscape_status rustscape_mixed_undrive_digital(
+    rustscape_mixed *run,
+    const char *name);
+
+/**
+ * Advances to a time in picoseconds while the program changes pins at exact
+ * times, and gives how the other pins have changed since the last call.
+ *
+ * `edges` has `count` changes between the present time and `until`. Those of pins
+ * that the model drives are ignored. If the program pauses or finishes, or
+ * someone cancels the run, `rustscape_mixed_time` is earlier than `until`. Edges
+ * that are still to come then wait for the next call.
+ */
+rustscape_status rustscape_mixed_exchange(
+    rustscape_mixed *run,
+    const rustscape_edge *edges,
+    size_t count,
+    uint64_t until,
+    rustscape_edges **changed);
+
+/** Gives the number of changes. */
+rustscape_status rustscape_edges_count(
+    const rustscape_edges *edges,
+    size_t *count);
+
+/** Gives a change. The first has the index 0. */
+rustscape_status rustscape_edges_get(
+    const rustscape_edges *edges,
+    size_t index,
+    rustscape_edge *edge);
+
+/** Releases a list of changes. */
+rustscape_status rustscape_edges_release(rustscape_edges *edges);
+
+/** Gives the present level of a pin, 0 or 1, by its position. */
+rustscape_status rustscape_mixed_level(
+    const rustscape_mixed *run,
+    size_t pin,
+    int32_t *level);
+
+/**
+ * Records nets and variables of the digital part from now on, by patterns such
+ * as `top.**`, except those of `without`. What was recorded before is lost.
+ */
+rustscape_status rustscape_mixed_record_digital(
+    rustscape_mixed *run,
+    const char *const *record,
+    size_t record_count,
+    const char *const *without,
+    size_t without_count);
+
+/** Gives what was recorded of a net, variable or event of the digital part. */
+rustscape_status rustscape_mixed_trace(
+    const rustscape_mixed *run,
+    const char *name,
+    rustscape_trace **trace);
+
+/**
+ * Writes what was recorded of the digital part to a file for viewers of
+ * waveforms, whose name ends in `.vcd` or `.fst`.
+ */
+rustscape_status rustscape_mixed_save_digital(
+    const rustscape_mixed *run,
+    const char *path);
+
+/** Gives what was recorded of the analog part so far. */
+rustscape_status rustscape_mixed_results(
+    const rustscape_mixed *run,
+    rustscape_results **results);
+
+/** Gives the energy that components of the analog part took and gave. */
+rustscape_status rustscape_mixed_energy(
+    const rustscape_mixed *run,
+    rustscape_energy **energy);
+
+/** Tells what the solver of the analog part did. */
+rustscape_status rustscape_mixed_summary(
+    const rustscape_mixed *run,
+    rustscape_summary **summary);
+
+/** Gives what looked suspicious in the analog part so far. */
+rustscape_status rustscape_mixed_warnings(
+    const rustscape_mixed *run,
+    rustscape_messages **messages);
+
+/**
+ * Takes what both parts have written since the start or the last call, as with
+ * `$display`.
+ */
+rustscape_status rustscape_mixed_take_messages(
+    rustscape_mixed *run,
+    rustscape_model_messages **messages);
+
+/** Makes a canceller for a run. Make it before the run begins. */
+rustscape_status rustscape_mixed_canceller(
+    const rustscape_mixed *run,
+    rustscape_canceller **canceller);
+
+/** Saves the present state with everything that was recorded. */
+rustscape_status rustscape_mixed_take_snapshot(
+    const rustscape_mixed *run,
+    rustscape_mixed_snapshot **snapshot);
+
+/**
+ * Returns to a saved state of a run of the same model, any number of times.
+ * Edges and messages that were taken since then stay taken.
+ */
+rustscape_status rustscape_mixed_restore(
+    rustscape_mixed *run,
+    const rustscape_mixed_snapshot *snapshot);
+
+/** Releases a snapshot. */
+rustscape_status rustscape_mixed_snapshot_release(
+    rustscape_mixed_snapshot *snapshot);
+
+/** Releases a run. Its results and snapshots stay. */
+rustscape_status rustscape_mixed_release(rustscape_mixed *run);
+
+/* --------------------------------------------------------------------------
+ * Analyses of SPICE netlists.
+ *
+ * A netlist says itself what to compute. `docs/spice.md` describes what is read
+ * and the names of voltages and currents. To use subcircuits as parts of models,
+ * add the file to a project instead.
+ * -------------------------------------------------------------------------- */
+
+/** How a netlist is read. */
+struct rustscape_netlist_options {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * The program that it was written for: `ngspice`, the default, `ltspice` or
+   * `pspice`.
+   */
+  const char *dialect;
+  /** Directories from which files may be included, besides that of the netlist. */
+  const char *const *libraries;
+  /** How many there are. */
+  size_t library_count;
+  /**
+   * Parameters of the circuit that get other values. `temp` is the temperature
+   * in degrees Celsius.
+   */
+  const char *const *parameter_names;
+  /** Their values, as in a netlist. */
+  const char *const *parameter_values;
+  /** How many there are. */
+  size_t parameter_count;
+};
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_netlist_options_init(
+    rustscape_netlist_options *options,
+    size_t size);
+
+/** Reads a netlist from a file. `options` can be null. */
+rustscape_status rustscape_netlist_open(
+    const char *path,
+    const rustscape_netlist_options *options,
+    rustscape_netlist **netlist);
+
+/**
+ * Reads a netlist from a text. `name` stands for its path in messages. `options`
+ * can be null.
+ */
+rustscape_status rustscape_netlist_from_text(
+    const char *name,
+    const char *text,
+    const rustscape_netlist_options *options,
+    rustscape_netlist **netlist);
+
+/** Gives the title, which is the first line. It belongs to the netlist. */
+rustscape_status rustscape_netlist_title(
+    const rustscape_netlist *netlist,
+    const char **title);
+
+/** Gives what was ignored or is probably wrong. */
+rustscape_status rustscape_netlist_warnings(
+    const rustscape_netlist *netlist,
+    rustscape_messages **messages);
+
+/**
+ * Gives what the netlist asks to compute, in its order: `op`, `dc`, `ac` or
+ * `tran` for each analysis. Other functions take the position in this list.
+ */
+rustscape_status rustscape_netlist_analyses(
+    const rustscape_netlist *netlist,
+    rustscape_names **names);
+
+/**
+ * Gives the circuit as a model for other uses. The waveforms of its sources count
+ * if the analysis is `tran`, otherwise their constant values.
+ */
+rustscape_status rustscape_netlist_model(
+    const rustscape_netlist *netlist,
+    size_t analysis,
+    rustscape_model **model);
+
+/**
+ * Computes an analysis `op`, `dc` or `ac`.
+ *
+ * Of the options, only the tolerances and the selections count. Those with the
+ * defaults of `rustscape_options_init` are replaced by what the netlist asks for;
+ * null does this for all.
+ */
+rustscape_status rustscape_netlist_run(
+    const rustscape_netlist *netlist,
+    size_t analysis,
+    const rustscape_options *options,
+    rustscape_table **table);
+
+/**
+ * Prepares the run of an analysis `tran`, which `rustscape_simulation_run`
+ * completes. It stands where its results begin.
+ *
+ * Options with the defaults of `rustscape_options_init` are replaced by what the
+ * netlist asks for; null does this for all. `stop` always comes from the netlist.
+ */
+rustscape_status rustscape_netlist_simulate(
+    const rustscape_netlist *netlist,
+    size_t analysis,
+    const rustscape_options *options,
+    rustscape_simulation **simulation);
+
+/** Releases a netlist. What was made from it stays. */
+rustscape_status rustscape_netlist_release(rustscape_netlist *netlist);
+
+/** Gives the number of columns and of values in each. */
+rustscape_status rustscape_table_size(
+    const rustscape_table *table,
+    size_t *columns,
+    size_t *rows);
+
+/**
+ * Gives the name and unit of a column. The first have what was swept: the name
+ * of a source, or `frequency`. A complex value of `ac` has the columns `out.v.re`
+ * and `out.v.im`.
+ */
+rustscape_status rustscape_table_head(
+    const rustscape_table *table,
+    size_t index,
+    const char **name,
+    const char **unit);
+
+/** Gives the values of a column by its name. They belong to the table. */
+rustscape_status rustscape_table_column(
+    const rustscape_table *table,
+    const char *name,
+    const double **values,
+    size_t *count);
+
+/** Gives what looked suspicious during the analysis. */
+rustscape_status rustscape_table_warnings(
+    const rustscape_table *table,
+    rustscape_messages **messages);
+
+/** Writes a table to a file, whose name ends in `.csv`. */
+rustscape_status rustscape_table_save(
+    const rustscape_table *table,
+    const char *path);
+
+/** Releases a table. */
+rustscape_status rustscape_table_release(rustscape_table *table);
+
+/* --------------------------------------------------------------------------
+ * Simulation units of FMI.
+ * -------------------------------------------------------------------------- */
+
+/** How to use a simulation unit. */
+struct rustscape_unit_options {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * The interface to use: `me` for Model Exchange, `cs` for Co-Simulation, or
+   * `auto`, the default, for Model Exchange if the unit has it.
+   */
+  const char *kind;
+  /**
+   * Seconds between two communication points of Co-Simulation, or 0 for what
+   * the unit suggests.
+   */
+  double step;
+  /**
+   * The relative tolerance for a solver in the unit, or 0 for what the unit
+   * suggests.
+   */
+  double tolerance;
+  /** Other variables of the unit that shall be outputs too. */
+  const char *const *outputs;
+  /** How many there are. */
+  size_t output_count;
+  /**
+   * 1 to run the unit in a process of its own, so that a crash of the unit is
+   * only an error of the run. The default is 0.
+   */
+  int32_t isolate;
+  /**
+   * The program `rustscape` that hosts an isolated unit, or null for the one
+   * beside this program or in the search path of the system.
+   */
+  const char *host;
+  /**
+   * How long an isolated unit may take for one answer in seconds, or 0 for a
+   * minute.
+   */
+  double time_limit;
+};
+
+/** How to export a model as a simulation unit. */
+struct rustscape_export_options {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * What the unit is for: `cs` for Co-Simulation, `me` for Model Exchange,
+   * `both`, or `auto`, the default, for all that the model allows.
+   */
+  const char *kinds;
+  /**
+   * The name of the libraries in the unit, or null for one made from that of
+   * the model.
+   */
+  const char *name;
+  /** Variables that are outputs, besides the declared ones. */
+  const char *const *outputs;
+  /** How many there are. */
+  size_t output_count;
+  /**
+   * Runtime libraries for the platforms on which the unit shall run. Without
+   * any, it is the one beside this program, for systems like this one.
+   */
+  const char *const *runtimes;
+  /** How many there are. */
+  size_t runtime_count;
+};
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_unit_options_init(
+    rustscape_unit_options *options,
+    size_t size);
+
+/**
+ * Adds a simulation unit of FMI 2.0 or 3.0 as a component.
+ *
+ * `name` is its name in models, or null for that of the file. `options` can be
+ * null. The file is read now, but nothing of it runs. Each run then loads the
+ * library in it, which is code of others with all rights of the program that
+ * hosts it. `notes` gets what the user should know, and can be null.
+ */
+rustscape_status rustscape_project_add_unit(
+    rustscape_project *project,
+    const char *path,
+    const char *name,
+    const rustscape_unit_options *options,
+    rustscape_messages **notes);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_export_options_init(
+    rustscape_export_options *options,
+    size_t size);
+
+/**
+ * Writes a model as a unit of FMI 3.0, which other tools can run.
+ *
+ * `path` should end in `.fmu`. `compile` says which parameters are tunable, and
+ * `run` has the usual length of a run and the settings of the solver for
+ * Co-Simulation. All three structs can be null. `notes` gets what the user should
+ * know, such as why Model Exchange is not possible, and can be null.
+ */
+rustscape_status rustscape_model_export_unit(
+    const rustscape_model *model,
+    const char *path,
+    const rustscape_export_options *options,
+    const rustscape_compile_options *compile,
+    const rustscape_options *run,
+    rustscape_messages **notes);
 
 /* --------------------------------------------------------------------------
  * The objects that a program holds.
