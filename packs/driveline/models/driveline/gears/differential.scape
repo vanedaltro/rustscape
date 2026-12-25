@@ -1,0 +1,61 @@
+component differential < driveline.heated
+    % Differential
+    % Drives two shafts that may turn at different speeds, as on the two sides of a
+    % car. Friction between the sides limits the slip if locking is greater than zero.
+    %
+    % Assumptions: the gears are rigid, without inertia or play. The final drive in
+    % front of the differential has the ratio and the losses.
+    % Equations: w_D = ratio * (w_A + w_B)/2. Each side gets half of the torque that
+    % passes the final drive. The friction moves up to locking/2 from the faster to
+    % the slower side; it follows tanh((w_A - w_B)/creep). Torques are positive if they
+    % act on the gears.
+    % Energy: makes heat of the losses in the final drive and of the friction.
+    % Limits: a locked differential creeps slowly instead of standing still.
+
+    nodes
+        D = foundation.mechanical.rotational.rotational;  % D:left
+        A = foundation.mechanical.rotational.rotational;  % A:right
+        B = foundation.mechanical.rotational.rotational;  % B:right
+    end
+
+    parameters
+        ratio = 4;               % Turns of D for one turn of both sides
+        efficiency = 0.97;       % Share of the power that the final drive passes on
+        locking = {0, 'N*m'};    % Largest difference between the torques of the sides
+        creep = {0.5, 'rad/s'};  % Difference of the speeds at which the friction builds up
+        slow = {0.1, 'rad/s'};   % Speed of D below which the losses fade out
+    end
+
+    variables
+        w = {0, 'rad/s'};   % Speed of D
+        dw = {0, 'rad/s'};  % Speed of A relative to B
+        t_D = {0, 'N*m'};   % Torque at the input
+        t_A = {0, 'N*m'};   % Torque at the side A
+        t_B = {0, 'N*m'};   % Torque at the side B
+    end
+
+    branches
+        t_D : D.t -> *;
+        t_A : A.t -> *;
+        t_B : B.t -> *;
+    end
+
+    intermediates(Access = private)
+        lost = driveline.gears.mesh_loss(t_D, w, efficiency, slow);
+        rubbing = locking * tanh(dw / creep);
+    end
+
+    equations
+        assert(ratio < 0 || ratio > 0, 'ratio must not be 0');
+        assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
+        assert(locking >= {0, 'N*m'}, 'locking must be 0 N*m or greater');
+        assert(creep > {0, 'rad/s'}, 'creep must be greater than 0 rad/s');
+        assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
+        w == D.w;
+        dw == A.w - B.w;
+        w == ratio * (A.w + B.w) / 2;
+        t_A == -ratio * (t_D - lost) / 2 + rubbing / 2;
+        t_B == -ratio * (t_D - lost) / 2 - rubbing / 2;
+        heat == lost * w + rubbing * dw / 2;
+    end
+end

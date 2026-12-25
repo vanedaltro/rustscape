@@ -1,0 +1,26 @@
+import foundation.mechanical.rotational.*;
+
+component closing_clutch
+    % A clutch that starts a machine
+    % The rotor of 0.2 kg*m^2 turns with 100 rad/s when the clutch begins to pass on
+    % 80 N*m to the resting load of 0.3 kg*m^2. Both have the same speed after
+    % 0.15 s. Half of the energy that the clutch passes on becomes heat.
+    %
+    % Run: 0.5 s
+    % Expect: rotor.w = 40.00 rad/s
+    % Expect: load.w = 40.00 rad/s
+    % Expect: mass.T = 20.600 degC
+    components
+        pedal = foundation.signal.sources.constant(c = 1);
+        rotor = inertia(inertia = {0.2, 'kg*m^2'}, w.value = {100, 'rad/s'});
+        clutch = driveline.clutches.disk_clutch(capacity = {100, 'N*m'}, slip_share = 0.8, heat_port = true);
+        load = inertia(inertia = {0.3, 'kg*m^2'});
+        mass = foundation.thermal.elements.mass(mass = {2, 'kg'}, sp_heat = {500, 'J/(kg*K)'}, T.value = {20, 'degC'});
+    end
+    connections
+        connect(pedal.y, clutch.u);
+        connect(rotor.J, clutch.R);
+        connect(clutch.C, load.I);
+        connect(clutch.H, mass.M);
+    end
+end

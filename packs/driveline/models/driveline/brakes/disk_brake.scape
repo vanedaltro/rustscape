@@ -1,0 +1,37 @@
+component disk_brake < driveline.friction_pair( ...
+    hold_ahead = hold_share * braking, hold_behind = hold_share * braking, ...
+    slide_ahead = braking, slide_behind = braking)
+    % Disk brake
+    % Two pads that a hydraulic pressure pushes against a disk. The disk turns with
+    % R, and C is the calliper.
+    %
+    % Assumptions: both pads press alike, the friction depends neither on speed nor
+    % on temperature, and nothing wears.
+    % Equations: torque = 2 * friction * p * piston_area * radius while the disk
+    % slips. At rest the brake holds hold_share times as much. A negative
+    % pressure counts as zero.
+    % Energy: makes heat of torque times speed, and none while it holds.
+    % Limits: the disk needs an inertia.
+
+    parameters
+        piston_area = {20, 'cm^2'};  % Area of the pistons on one side
+        radius = {0.12, 'm'};        % Mean radius at which the pads act
+        friction = 0.4;              % Friction coefficient of a slipping pad
+        hold_share = 1.1;            % Torque at rest relative to that while slipping
+    end
+
+    inputs
+        p = {0, 'bar'};  % Pressure in the calliper, p:left
+    end
+
+    intermediates(ExternalAccess = observe)
+        braking = 2 * friction * max(p, {0, 'bar'}) * piston_area * radius;  % Torque of a slipping disk
+    end
+
+    equations
+        assert(piston_area > {0, 'm^2'}, 'piston_area must be greater than 0 m^2');
+        assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
+        assert(friction > 0, 'friction must be greater than 0');
+        assert(hold_share >= 1, 'hold_share must be 1 or greater');
+    end
+end

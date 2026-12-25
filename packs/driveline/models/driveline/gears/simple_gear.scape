@@ -1,0 +1,56 @@
+component simple_gear < driveline.heated
+    % Gear pair with losses
+    % Two shafts whose speeds have a fixed ratio, with losses in the teeth and
+    % in the bearings.
+    %
+    % Assumptions: the gears are rigid, without inertia or play, and the case is
+    % fixed. The efficiency of the teeth is the same for all loads and both directions
+    % of the power.
+    % Equations: w_S = ratio * w_O. The bearings take bearing_drag * w_S from
+    % the input shaft. If power flows from S to O, the teeth pass on its share
+    % efficiency, so that t_O = -ratio * efficiency * (t_S - bearing_drag * w_S); if it flows from
+    % O to S, the teeth divide by the efficiency instead. A negative ratio
+    % turns the output the other way. Torques are positive if they act on the gears.
+    % Energy: makes heat of all losses.
+    % Limits: below about slow the losses of the teeth fade out, so the gears
+    % do not lock themselves, even if the efficiency is below one half.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;  % S:left
+        O = foundation.mechanical.rotational.rotational;  % O:right
+    end
+
+    parameters
+        ratio = 3;                        % Turns of S for one turn of O
+        efficiency = 0.98;                % Share of the power that the teeth pass on
+        bearing_drag = {0, 'N*m*s/rad'};  % Viscous drag of the bearings, at S
+        slow = {0.1, 'rad/s'};            % Speed of S below which the losses fade out
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed of S
+        t_S = {0, 'N*m'};  % Torque at the input shaft
+        t_O = {0, 'N*m'};  % Torque at the output shaft
+    end
+
+    branches
+        t_S : S.t -> *;
+        t_O : O.t -> *;
+    end
+
+    intermediates(Access = private)
+        teeth = t_S - bearing_drag * w;
+        lost = driveline.gears.mesh_loss(teeth, w, efficiency, slow);
+    end
+
+    equations
+        assert(ratio < 0 || ratio > 0, 'ratio must not be 0');
+        assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
+        assert(bearing_drag >= {0, 'N*m*s/rad'}, 'bearing_drag must be 0 N*m*s/rad or greater');
+        assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
+        w == S.w;
+        w == ratio * O.w;
+        t_O == -ratio * (teeth - lost);
+        heat == lost * w + bearing_drag * w^2;
+    end
+end

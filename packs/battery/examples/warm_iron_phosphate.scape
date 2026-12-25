@@ -1,0 +1,27 @@
+import foundation.electrical.elements.reference;
+
+component warm_iron_phosphate
+    % A cell with iron phosphate that warms up
+    % 15 A discharge the cell for five minutes in air of 25 degC. Its surface gives heat to
+    % the air through 10 K/W.
+    %
+    % Run: 300 s
+    % Expect: cell.level = 0.500
+
+    components
+        cell = battery.cells.lfp_cell(thermal_port = true);
+        load = foundation.electrical.sources.dc_current(i0 = {15, 'A'});
+        surface = foundation.thermal.elements.resistance(resistance = {10, 'K/W'});
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+        ground = reference;
+    end
+
+    connections
+        connect(cell.p, load.p);
+        connect(cell.n, load.n, ground.V);
+        connect(cell.H, surface.A);
+        connect(surface.B, air.B);
+        connect(air.A, zero.H);
+    end
+end

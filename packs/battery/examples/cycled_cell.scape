@@ -1,0 +1,21 @@
+import foundation.electrical.elements.reference;
+
+component cycled_cell
+    % A cell that ages over ten cycles
+    % A cycler charges and discharges a cell ten times. Each cycle wears it a little,
+    % and so does the time.
+    %
+    % Run: 60 hr
+    % Expect: cycler.cycles = 10
+
+    components
+        cell = battery.cells.cell(ageing = true, soc.value = 0.1);
+        cycler = battery.testing.cycler(count = 10);
+        ground = reference;
+    end
+
+    connections
+        connect(cell.p, cycler.p);
+        connect(cell.n, cycler.n, ground.V);
+    end
+end

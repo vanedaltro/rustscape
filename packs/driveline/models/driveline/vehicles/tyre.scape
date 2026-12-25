@@ -1,0 +1,73 @@
+component tyre < driveline.heated
+    % Tyre
+    % Turns the rotation of an axle A into a force on the hub P, by friction with the
+    % road. One tyre with the load of an axle can stand for all its wheels.
+    %
+    % Assumptions: the wheel runs straight ahead, and the force follows the slip
+    % at once. The inertia of the wheel is separate.
+    % Equations: the slip is k = (radius * w - v)/sqrt(v^2 + slow^2), where v is the speed
+    % of the hub. The force is
+    % load * peak * sin(shape * atan(s * k - curvature * (s * k - atan(s * k)))) with s = stiffness, the
+    % formula that E. Bakker, L. Nyborg and H. B. Pacejka published in 1987 (SAE paper
+    % 870421), without its shifts. The rolling resistance acts as the torque
+    % load * radius * (rolling + rolling_rise * v^2) against the rotation. A negative
+    % load counts as zero.
+    % Energy: makes heat of the slip and of the rolling resistance.
+    % Limits: a tyre at rest on a slope creeps slowly, because the force needs a slip.
+    % The defaults are typical of a car on a dry road.
+
+    nodes
+        A = foundation.mechanical.rotational.rotational;        % A:left
+        P = foundation.mechanical.translational.translational;  % P:right
+    end
+
+    parameters
+        radius = {0.31, 'm'};                % Rolling radius
+        stiffness = 10;                      % Factor B of the formula
+        shape = 1.9;                         % Factor C of the formula
+        peak = 1;                            % Factor D of the formula: largest force relative to the load
+        curvature = 0.97;                    % Factor E of the formula
+        rolling = 0.01;                      % Rolling resistance relative to the load
+        rolling_rise = {1.6e-6, 's^2/m^2'};  % Its increase with the square of the speed
+        slow = {0.5, 'm/s'};                 % Speed below which the slip is limited
+    end
+
+    inputs
+        load = {4000, 'N'};  % Force that presses the tyre onto the road, N:top
+    end
+
+    variables
+        k = 0;           % Slip; positive if the tyre drives
+        F = {0, 'N'};    % Force that drives the hub forward
+        t = {0, 'N*m'};  % Torque from the axle
+        f = {0, 'N'};    % Force from the hub into the tyre
+    end
+
+    branches
+        t : A.t -> *;
+        f : P.f -> *;
+    end
+
+    intermediates(Access = private)
+        w = A.w;
+        v = P.v;
+        pressed = max(load, {0, 'N'});
+        resistance = pressed * radius * (rolling + rolling_rise * v^2) * tanh(w * radius / slow);
+    end
+
+    equations
+        assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
+        assert(stiffness > 0, 'stiffness must be greater than 0');
+        assert(shape > 0, 'shape must be greater than 0');
+        assert(peak >= 0, 'peak must be 0 or greater');
+        assert(curvature <= 1, 'curvature must be 1 or less');
+        assert(rolling >= 0, 'rolling must be 0 or greater');
+        assert(rolling_rise >= {0, 's^2/m^2'}, 'rolling_rise must be 0 s^2/m^2 or greater');
+        assert(slow > {0, 'm/s'}, 'slow must be greater than 0 m/s');
+        k == (radius * w - v) / sqrt(v^2 + slow^2);
+        F == pressed * peak * sin(shape * atan(stiffness * k - curvature * (stiffness * k - atan(stiffness * k))));
+        f == -F;
+        t == radius * F + resistance;
+        heat == F * (radius * w - v) + resistance * w;
+    end
+end

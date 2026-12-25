@@ -1,0 +1,124 @@
+component pack
+    % Battery pack
+    % Modules in series, each on a plate that a coolant keeps at its temperature.
+    %
+    % Assumptions: those of module. The modules are joined without resistance other than that of
+    % their joints. Each plate has one temperature, and the port H is the coolant.
+    % The cells are numbered module by module, and in a module group by group, beginning
+    % at n.
+    % Equations: those of the modules, and plate_capacity * der(T) = heat of the module -
+    % (T - H.T)/plate_resistance for each plate. With balancing, all modules are led to the voltage
+    % of the lowest group of the whole pack.
+    % Energy: stores that of the cells, and makes heat, which flows out at H.
+    % Limits: the pack does not protect its cells. For a pack of equal cells with one
+    % temperature, cell with series and parallel is much faster.
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:right
+        H = foundation.thermal.thermal;        % H:bottom
+    end
+
+    parameters
+        modules = 2;                                                                                     % Modules in series
+        series = 4;                                                                                      % Groups in series in each module
+        parallel = 2;                                                                                    % Cells in each group
+        capacity = {5, 'A*hr'};                                                                          % Charge of a new cell
+        capacity_factors = ones(1, modules * series * parallel);                                         % Capacity of each cell relative to capacity
+        resistance_factors = ones(1, modules * series * parallel);                                       % Resistance of each cell relative to that of the tables
+        soc_start = ones(1, modules * series * parallel);                                                % State of charge of each cell at the start
+        soc_points = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];                          % States of charge of the tables
+        T_points = {[263.15, 283.15, 298.15, 318.15], 'K'};                                              % Temperatures of the tables
+        ocv = {[2.80, 3.20, 3.36, 3.50, 3.57, 3.63, 3.71, 3.83, 3.93, 4.03, 4.09, 4.19], 'V'};           % Voltage without current, at T_ref
+        entropy = {[-0.30, -0.25, -0.20, -0.10, 0, 0.05, 0.05, 0, -0.05, -0.05, -0.05, -0.05], 'mV/K'};  % Change of the voltage with temperature
+        R0 = {[ ...
+            75, 40, 27, 20; ...
+            68, 37, 25, 19; ...
+            64, 35, 24, 18; ...
+            60, 33, 23, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            58, 32, 22, 17; ...
+            59, 32, 22, 17; ...
+            60, 33, 23, 17], 'mOhm'};        % Resistance at once, by soc (rows) and temperature (columns)
+        R1 = R0 / 2;                         % Resistance of the fast pair, same order
+        R2 = R0 / 2;                         % Resistance of the slow pair, same order
+        C1 = {1000, 'F'};                    % Capacitor of the fast pair
+        C2 = {50000, 'F'};                   % Capacitor of the slow pair
+        v_max = {4.2, 'V'};                  % Highest voltage of a cell
+        v_min = {2.5, 'V'};                  % Lowest voltage of a cell
+        heat_capacity = {70, 'J/K'};         % Heat capacity of each cell
+        surface_resistance = {3, 'K/W'};     % From the inside of a cell to its surface
+        cycle_life = 800;                    % Full cycles to 80 % of the capacity, with ageing
+        calendar_life = {70000, 'hr'};       % Time to 80 % of the capacity at 298.15 K, with ageing
+        T_start = {298.15, 'K'};             % Temperature of the cells at the start
+        joint_resistance = {1, 'mOhm'};      % Resistance of the joints of each module
+        cooling_resistance = {3, 'K/W'};     % From the surface of each cell to the plate of its module
+        neighbour_resistance = {10, 'K/W'};  % Between neighbours of two groups
+        ageing = false;                      % Do the cells wear?
+        balancing = false;                   % Balance the groups with resistors?
+        bleed_R = {33, 'Ohm'};               % Resistor for each group
+        bleed_start = {10, 'mV'};            % Difference at which balancing starts
+        bleed_stop = {3, 'mV'};              % Difference at which it stops
+        plate_capacity = {500, 'J/K'};       % Heat capacity of the plate of each module
+        plate_resistance = {0.2, 'K/W'};     % From each plate to the coolant
+    end
+
+    parameters(ExternalAccess = observe)
+        count = series * parallel;  % Number of cells in each module
+    end
+
+    outputs
+        lowest = {0, 'V'};   % Voltage of the lowest group, low:top
+        highest = {0, 'V'};  % Voltage of the highest group, high:top
+    end
+
+    components
+        compare = battery.balancing.extremes(count = 2 * modules);
+    end
+
+    for k = 1:modules
+        components
+            part(k) = battery.packs.module(series = series, parallel = parallel, shared_reference = true, ...
+                capacity_factors = capacity_factors((k - 1) * count + 1:k * count), ...
+                resistance_factors = resistance_factors((k - 1) * count + 1:k * count), ...
+                soc_start = soc_start((k - 1) * count + 1:k * count), ...
+                capacity = capacity, soc_points = soc_points, T_points = T_points, ocv = ocv, ...
+                entropy = entropy, R0 = R0, R1 = R1, R2 = R2, C1 = C1, C2 = C2, v_max = v_max, ...
+                v_min = v_min, heat_capacity = heat_capacity, surface_resistance = surface_resistance, ...
+                cycle_life = cycle_life, calendar_life = calendar_life, T_start = T_start, ...
+                joint_resistance = joint_resistance, cooling_resistance = cooling_resistance, ...
+                neighbour_resistance = neighbour_resistance, ageing = ageing, balancing = balancing, ...
+                bleed_R = bleed_R, bleed_start = bleed_start, bleed_stop = bleed_stop);
+            plate(k) = foundation.thermal.elements.mass(mass = {1, 'kg'}, sp_heat = plate_capacity / {1, 'kg'}, T.value = T_start);
+            wall(k) = foundation.thermal.elements.resistance(resistance = plate_resistance);
+        end
+        connections
+            connect(part(k).H, plate(k).M, wall(k).A);
+            connect(wall(k).B, H);
+        end
+    end
+
+    for k = 1:modules - 1
+        connections
+            connect(part(k + 1).n, part(k).p);
+        end
+    end
+
+    if balancing
+        connections
+            connect(compare.lowest, part.reference);
+        end
+    end
+
+    connections
+        connect(p, part(modules).p);
+        connect(part(1).n, n);
+        connect([part.lowest, part.highest], compare.u);
+        connect(compare.lowest, lowest);
+        connect(compare.highest, highest);
+    end
+end

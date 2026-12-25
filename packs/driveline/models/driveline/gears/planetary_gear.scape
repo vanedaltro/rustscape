@@ -1,0 +1,59 @@
+component planetary_gear < driveline.heated
+    % Planetary gear set
+    % A sun gear and a ring gear with planets between them that sit on a carrier.
+    % Each of the three can be driven, held or loaded.
+    %
+    % Assumptions: the gears are rigid and have no play and no inertia, also the
+    % planets; the losses arise only in the teeth, as if the carrier stood still.
+    % Equations: with g = ring_teeth/sun_teeth, the speeds satisfy
+    % (1 + g) * w_C = w_S + g * w_R, which is the equation of Willis. Without losses
+    % t_R = g * t_S and t_C = -(1 + g) * t_S. The power in the teeth is that of the
+    % sun relative to the carrier, t_S * (w_S - w_C). Its share 1 - efficiency is lost, which
+    % lowers t_R; the three torques always add up to zero. Torques are positive if they
+    % act on the gears.
+    % Energy: makes heat of the losses.
+    % Limits: below about slow the losses of the teeth fade out.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;  % S:left
+        C = foundation.mechanical.rotational.rotational;  % C:right
+        R = foundation.mechanical.rotational.rotational;  % R:right
+    end
+
+    parameters
+        sun_teeth = 30;         % Teeth of the sun
+        ring_teeth = 75;        % Teeth of the ring
+        efficiency = 0.98;      % Share of the power that passes from sun to ring while the carrier rests
+        slow = {0.1, 'rad/s'};  % Relative speed below which the losses fade out
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed of the sun relative to the carrier
+        t_S = {0, 'N*m'};  % Torque at the sun
+        t_C = {0, 'N*m'};  % Torque at the carrier
+        t_R = {0, 'N*m'};  % Torque at the ring
+    end
+
+    branches
+        t_S : S.t -> *;
+        t_C : C.t -> *;
+        t_R : R.t -> *;
+    end
+
+    intermediates(Access = private)
+        g = ring_teeth / sun_teeth;
+        lost = driveline.gears.mesh_loss(t_S, w, efficiency, slow);
+    end
+
+    equations
+        assert(sun_teeth > 0, 'sun_teeth must be greater than 0');
+        assert(ring_teeth > sun_teeth, 'ring_teeth must be greater than sun_teeth');
+        assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
+        assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
+        w == S.w - C.w;
+        w == g * (C.w - R.w);
+        t_R == g * (t_S - lost);
+        t_S + t_C + t_R == {0, 'N*m'};
+        heat == lost * w;
+    end
+end

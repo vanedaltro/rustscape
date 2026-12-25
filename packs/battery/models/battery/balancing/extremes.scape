@@ -1,0 +1,24 @@
+component extremes
+    % Lowest and highest of several signals
+    % Compares the voltages of the groups of a module.
+    %
+    % Equations: lowest = min(u) and highest = max(u)
+
+    parameters
+        count = 2;  % Number of signals
+    end
+
+    inputs
+        u = {zeros(1, count), 'V'};  % u:left
+    end
+
+    outputs
+        lowest = {0, 'V'};   % min:right
+        highest = {0, 'V'};  % max:right
+    end
+
+    equations
+        lowest == min(u);
+        highest == max(u);
+    end
+end

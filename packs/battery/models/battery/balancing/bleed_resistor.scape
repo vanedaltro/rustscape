@@ -1,0 +1,71 @@
+component bleed_resistor < foundation.electrical.branch
+    % Bleed resistor for balancing
+    % Takes charge out of a group of cells whose voltage is too far above that of the
+    % lowest group.
+    %
+    % Assumptions: the switch has no resistance of its own and changes at once.
+    % Equations: the resistor is connected if v is above lowest + start and above v_least, until v
+    % falls below lowest + stop or v_least. While it is connected, i = v/R.
+    % Heat: v * i, which flows out at H if thermal_port is true.
+    % Energy: makes heat of all energy that it takes.
+
+    parameters
+        R = {33, 'Ohm'};       % Resistance
+        start = {10, 'mV'};    % Difference to the lowest group at which it is connected
+        stop = {3, 'mV'};      % Difference at which it is disconnected again
+        v_least = {3, 'V'};    % Voltage below which it is never connected
+        thermal_port = false;  % Give the heat to a thermal port H?
+    end
+
+    inputs
+        lowest = {0, 'V'};  % Voltage of the lowest group, low:left
+    end
+
+    outputs
+        measured = {0, 'V'};  % Voltage of this group, v:right
+        heat = {0, 'W'};      % Heat in the resistor, heat:right
+    end
+
+    equations
+        assert(R > {0, 'Ohm'}, 'R must be greater than 0 Ohm');
+        assert(start > stop && stop > {0, 'V'}, 'start must be greater than stop, and stop greater than 0 V');
+        measured == v;
+        heat == v * i;
+    end
+
+    modecharts(ExternalAccess = observe)
+        contact = modechart
+            modes
+                mode OPEN
+                    equations
+                        i == {0, 'A'};
+                    end
+                end
+                mode CLOSED
+                    equations
+                        v == R * i;
+                    end
+                end
+            end
+            transitions
+                OPEN -> CLOSED : v > lowest + start && v > v_least + {10, 'mV'};
+                CLOSED -> OPEN : v < lowest + stop || v < v_least;
+            end
+        end
+    end
+
+    if thermal_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        variables
+            Q = {0, 'W'};  % Heat flow from the port H into the resistor
+        end
+        branches
+            Q : H.Q -> *;
+        end
+        equations
+            Q == -heat;
+        end
+    end
+end

@@ -1,0 +1,71 @@
+component vehicle_body
+    % Body of a vehicle
+    % The mass of a vehicle that drives straight ahead, with drag, slope and the loads
+    % of its two axles.
+    %
+    % Assumptions: the body does not pitch, and the drag acts at the height of the
+    % centre of mass. The masses of the wheels belong to the body, their inertia
+    % does not.
+    % Equations: f = mass * der(v) + mass * gravity * sin(slope) + air_drag, where
+    % air_drag = air_density/2 * drag_area * u * |u| and u = v + wind. The load of the
+    % front axle is (mass * gravity * cos(slope) * to_rear - height * f)/(to_front + to_rear) and
+    % that of the rear axle the rest, so accelerating moves load to the rear.
+    % Energy: stores mass * v^2 / 2, makes heat of the drag, and on a slope takes up the
+    % work of its weight.
+    % Limits: a load can become negative if an axle would lift; the tyres then pass on
+    % no force.
+
+    nodes
+        H = foundation.mechanical.translational.translational;  % H:left
+    end
+
+    parameters
+        mass = {1400, 'kg'};            % Mass with load
+        drag_area = {0.65, 'm^2'};      % Drag coefficient times frontal area
+        air_density = {1.2, 'kg/m^3'};  % Density of the air
+        to_front = {1.1, 'm'};          % Distance from the centre of mass to the front axle
+        to_rear = {1.5, 'm'};           % Distance from the centre of mass to the rear axle
+        height = {0.55, 'm'};           % Height of the centre of mass
+        gravity = {9.81, 'm/s^2'};      % Acceleration of gravity
+    end
+
+    inputs
+        slope = {0, 'deg'};  % Angle of the road, positive uphill, slope:top
+        wind = {0, 'm/s'};   % Speed of the wind from the front, wind:top
+    end
+
+    outputs
+        load_front = {0, 'N'};  % Load of the front axle, NF:right
+        load_rear = {0, 'N'};   % Load of the rear axle, NR:right
+    end
+
+    variables
+        v = {value = {0, 'm/s'}, priority = priority.high};  % Speed
+        x = {value = {0, 'm'}, priority = priority.high};    % Distance along the road
+        f = {0, 'N'};                                        % Force that drives the body
+        air_drag = {0, 'N'};                                 % Drag of the air
+    end
+
+    branches
+        f : H.f -> *;
+    end
+
+    intermediates(Access = private)
+        u = v + wind;
+    end
+
+    equations
+        assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
+        assert(drag_area >= {0, 'm^2'}, 'drag_area must be 0 m^2 or greater');
+        assert(air_density >= {0, 'kg/m^3'}, 'air_density must be 0 kg/m^3 or greater');
+        assert(to_front > {0, 'm'} && to_rear > {0, 'm'}, 'to_front and to_rear must be greater than 0 m');
+        assert(height >= {0, 'm'}, 'height must be 0 m or greater');
+        assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or greater');
+        v == H.v;
+        der(x) == v;
+        air_drag == air_density / 2 * drag_area * u * abs(u);
+        f == mass * der(v) + mass * gravity * sin(slope) + air_drag;
+        load_front == (mass * gravity * cos(slope) * to_rear - height * f) / (to_front + to_rear);
+        load_front + load_rear == mass * gravity * cos(slope);
+    end
+end

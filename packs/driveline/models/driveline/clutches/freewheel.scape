@@ -1,0 +1,60 @@
+component freewheel < driveline.heated
+    % Freewheel
+    % A clutch that lets C run ahead of R but never lets R run ahead of C.
+    %
+    % Assumptions: it grips at once and without play, and has no largest torque.
+    % Equations: with w as the speed of R relative to C, t = drag * w as long as
+    % w is negative. Once R has caught up, w = 0 holds until the torque from R to C
+    % would become negative.
+    % Energy: makes heat of drag * w^2 while it runs free, and none while it grips.
+    % Limits: the run must not start with R ahead of C.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:left
+        C = foundation.mechanical.rotational.rotational;  % C:right
+    end
+
+    parameters
+        drag = {0.001, 'N*m*s/rad'};  % Viscous drag while it runs free
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed of R relative to C
+        t = {0, 'N*m'};    % Torque from R to C
+    end
+
+    branches
+        t : R.t -> C.t;
+    end
+
+    equations
+        assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or greater');
+        w == R.w - C.w;
+        heat == t * w;
+    end
+
+    equations(Initial = true)
+        assert(w <= {1e-9, 'rad/s'}, 'R must not be ahead of C at the start');
+    end
+
+    modecharts(ExternalAccess = observe)
+        rollers = modechart
+            modes
+                mode FREE
+                    equations
+                        t == drag * w;
+                    end
+                end
+                mode GRIPPING
+                    equations
+                        w == {0, 'rad/s'};
+                    end
+                end
+            end
+            transitions
+                FREE -> GRIPPING : w > {1e-9, 'rad/s'};
+                GRIPPING -> FREE : t < {0, 'N*m'};
+            end
+        end
+    end
+end

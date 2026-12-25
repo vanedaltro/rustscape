@@ -1,0 +1,23 @@
+import foundation.electrical.elements.reference;
+
+component balanced_module
+    % Balancing of a module with resistors
+    % One of three groups starts with more charge than the others. Its resistor takes the
+    % surplus of voltage away, while nothing else is connected.
+    %
+    % Run: 40 hr
+    % Expect: module.bleed(1).contact = 0
+
+    components
+        module = battery.packs.module(series = 3, parallel = 1, balancing = true, soc_start = [0.8, 0.75, 0.75]);
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+        ground = reference;
+    end
+
+    connections
+        connect(module.n, ground.V);
+        connect(module.H, air.B);
+        connect(air.A, zero.H);
+    end
+end

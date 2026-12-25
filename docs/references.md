@@ -48,6 +48,22 @@ IEEE Std 1364-2005 is the reference for the numbers of clauses and the rules of 
 | [FMI 3.0.2](https://fmi-standard.org/) | Open standard | Exchange format |
 | [OSDI in ngspice](https://github.com/ngspice/ngspice/tree/8d5146c3bafbe6c07e8e108a08111247a070b4e3/src/osdi) | MPL-2.0 | Facts about the interface of compiled models: order and types of the fields in 0.3, 0.4 and 0.5, and when a simulator calls what. The declarations in `rustscape-osdi` are our own; no code was copied, and no source of a compiler was read |
 
+## Vehicles and drives
+
+Used by the package `packs/driveline`:
+
+- Tyres: E. Bakker, L. Nyborg and H. B. Pacejka, *Tyre modelling for use in vehicle dynamics studies*, SAE paper 870421 (1987). Only the formula is used; the default coefficients are common textbook values for a dry road.
+- Belts and band brakes: the rope formula of L. Euler and J. A. Eytelwein. Planetary gears: the equation of R. Willis for the speeds, and the efficiency with a resting carrier for the losses. All of them are in textbooks of machine elements.
+- Fuel: the straight line of Willans between fuel and torque, as in L. Guzzella and C. H. Onder, *Introduction to Modeling and Control of Internal Combustion Engine Systems*, Springer (2010).
+
+## Batteries
+
+Used by the package `packs/battery`:
+
+- Heat of a cell: D. Bernardi, E. Pawlikowski and J. Newman, J. Electrochem. Soc. 132, 5 (1985), without the terms for mixing and phase changes.
+- Wear: capacity falls with a power of the charge that passed, as in J. Wang et al., J. Power Sources 196, 3942 (2011), and with the square root of time by the growth of a layer, as in M. Broussely et al., J. Power Sources 97-98, 13 (2001). The numbers are our own typical values.
+- Measured discharges: C.-H. Chen et al., J. Electrochem. Soc. 167, 080534 (2020), with the [data](https://doi.org/10.5281/zenodo.4032561) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `cargo xtask battery-data DIRECTORY` fetches them and writes the shortened copy `packs/battery/data/lg_m50.csv`.
+
 ## Fluids
 
 Default values of the fluid domains:

@@ -1,0 +1,45 @@
+component (Hidden = true) warm_body
+    % Temperature of a battery cell
+    % Collects the heat of a cell. With a thermal port it warms up and gives heat to the port; without
+    % one its temperature is fixed.
+
+    parameters
+        thermal_port = false;         % Does it warm up, with a thermal port H?
+        T_fixed = {298.15, 'K'};      % Temperature without a thermal port
+        heat_capacity = {70, 'J/K'};  % Heat capacity
+        resistance = {3, 'K/W'};      % From the inside to H
+    end
+
+    inputs
+        heat1 = {0, 'W'};  % q1:left
+        heat2 = {0, 'W'};  % q2:left
+        heat3 = {0, 'W'};  % q3:left
+        heat4 = {0, 'W'};  % q4:left
+    end
+
+    outputs
+        T = {298.15, 'K'};  % T:right
+    end
+
+    if thermal_port
+        nodes
+            H = foundation.thermal.thermal;  % H:bottom
+        end
+        variables
+            Q = {0, 'W'};  % Heat flow from the port H into the body
+        end
+        branches
+            Q : H.Q -> *;
+        end
+        equations
+            assert(heat_capacity > {0, 'J/K'}, 'heat_capacity must be greater than 0 J/K');
+            assert(resistance > {0, 'K/W'}, 'surface_resistance must be greater than 0 K/W');
+            Q == (H.T - T) / resistance;
+            heat_capacity * der(T) == heat1 + heat2 + heat3 + heat4 + Q;
+        end
+    else
+        equations
+            T == T_fixed;
+        end
+    end
+end

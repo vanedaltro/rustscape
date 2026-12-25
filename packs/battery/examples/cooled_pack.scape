@@ -1,0 +1,25 @@
+import foundation.electrical.elements.reference;
+
+component cooled_pack
+    % A pack of two modules with a coolant
+    % Two modules of eight cells give 10 A for half an hour. The state of charge falls by one half,
+    % and the plates are warmer than the coolant.
+    %
+    % Run: 1800 s
+    % Expect: pack.part(1).cell(1).level = 0.5000
+
+    components
+        pack = battery.packs.pack;
+        load = foundation.electrical.sources.dc_current(i0 = {10, 'A'});
+        coolant = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+        ground = reference;
+    end
+
+    connections
+        connect(pack.p, load.p);
+        connect(pack.n, load.n, ground.V);
+        connect(pack.H, coolant.B);
+        connect(coolant.A, zero.H);
+    end
+end

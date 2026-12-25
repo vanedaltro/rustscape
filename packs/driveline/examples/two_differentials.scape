@@ -1,0 +1,37 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.constant_torque;
+
+component two_differentials
+    % An open and a limited-slip differential
+    % Both drive two brakes, of which one is half as strong. The open differential gives
+    % both sides 19.4 N*m, so that the weaker one turns twice as fast. The
+    % other one moves 5 N*m to the slower side.
+    %
+    % Run: 1 s
+    % Expect: weak1.w = 19.40 rad/s
+    % Expect: strong1.w = 9.70 rad/s
+    % Expect: weak2.w = 14.40 rad/s
+    % Expect: strong2.w = 12.20 rad/s
+
+    components
+        push1 = constant_torque(t0 = {10, 'N*m'});
+        push2 = constant_torque(t0 = {10, 'N*m'});
+        open = driveline.gears.differential(ratio = 4, efficiency = 0.97);
+        limited = driveline.gears.differential(ratio = 4, efficiency = 0.97, locking = {10, 'N*m'});
+        weak1 = damper(D = {1, 'N*m*s/rad'});
+        strong1 = damper(D = {2, 'N*m*s/rad'});
+        weak2 = damper(D = {1, 'N*m*s/rad'});
+        strong2 = damper(D = {2, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(push1.R, open.D);
+        connect(push2.R, limited.D);
+        connect(open.A, weak1.R);
+        connect(open.B, strong1.R);
+        connect(limited.A, weak2.R);
+        connect(limited.B, strong2.R);
+        connect(push1.C, push2.C, weak1.C, strong1.C, weak2.C, strong2.C, frame.W);
+    end
+end
