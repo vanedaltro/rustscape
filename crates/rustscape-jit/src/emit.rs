@@ -113,12 +113,14 @@ pub(crate) fn function(
         rounds: can_round(),
     };
     writer.write(steps, first);
+    let tables =
+        writer.grids.tables().map(|table| listing.tables[table as usize].clone()).collect();
     let code = context.compile(isa, &mut ControlPlane::default());
     let code = code.map_err(|error| error.inner.to_string())?;
     if !code.buffer.relocs().is_empty() {
         return Err("this processor lacks an instruction".to_owned());
     }
-    let (rooms, tables) = (schedule.rooms.clone(), listing.tables.clone());
+    let rooms = schedule.rooms.clone();
     Ok(Function { bytes: code.code_buffer().to_vec(), rooms, tables })
 }
 

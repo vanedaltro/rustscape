@@ -3,6 +3,8 @@
 //! Pages can be written first and executed afterwards, never both at once.
 #![allow(unsafe_code)]
 
+use std::collections::HashSet;
+
 use region::{Allocation, Protection};
 use rustscape_ir::Table;
 
@@ -20,7 +22,7 @@ pub(crate) struct Code {
     /// How many numbers the functions may read and write.
     rooms: Rooms,
     /// The functions contain addresses of numbers in these tables.
-    _tables: Vec<Table>,
+    tables: Vec<Table>,
 }
 
 // SAFETY: `Code` owns its pages. After `new` nobody writes to them, so it does not
@@ -94,14 +96,11 @@ impl Code {
         let flushed =
             flushed.and_then(|()| wasmtime_internal_jit_icache_coherence::pipeline_flush_mt());
         flushed.map_err(|_| region::Error::UnmappedRegion)?;
-        // Functions of one program mostly have the same tables.
-        let mut tables: Vec<Table> = Vec::new();
-        for table in functions.iter().flat_map(Function::tables) {
-            if !tables.iter().any(|known| std::ptr::eq(known.axes(), table.axes())) {
-                tables.push(table.clone());
-            }
-        }
-        Ok(Self { pages, starts, rooms: rooms.clone(), _tables: tables })
+        // Functions of one program often read the same tables.
+        let mut known = HashSet::new();
+        let tables = functions.iter().flat_map(Function::tables);
+        let tables = tables.filter(|table| known.insert(table.axes().as_ptr())).cloned().collect();
+        Ok(Self { pages, starts, rooms: rooms.clone(), tables })
     }
 
     /// Runs one of the functions.
@@ -118,7 +117,7 @@ impl Code {
         // signature and follows the C convention of the platform. It reads only the
         // first numbers of `memory` and of the lists behind `addresses`, and writes
         // only the first ones of `memory`, as many as `rooms` says. All of these
-        // exist. It also reads numbers of the tables that `_tables` keeps and nobody
+        // exist. It also reads numbers of the tables that `tables` keeps and nobody
         // can change; the search in `grid.rs` ends in a cell of the table for every
         // coordinate. It calls only functions of `functions.rs`, which do not panic.
         // The code stays in place and unchanged as long as `self` lives.
@@ -134,14 +133,20 @@ impl Code {
 
 impl std::fmt::Debug for Code {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} functions in {} bytes", self.starts.len(), self.pages.len())
+        write!(
+            f,
+            "{} functions in {} bytes that read {} tables",
+            self.starts.len(),
+            self.pages.len(),
+            self.tables.len()
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use rustscape_compile::native::{Accelerator, Listing, Operand, Step};
-    use rustscape_ir::UnaryOp;
+    use rustscape_ir::{Extrapolation, Interpolation, Library, Partial, UnaryOp};
 
     use crate::Jit;
 
@@ -163,5 +168,28 @@ mod tests {
         let mut memory = [0.0];
         native.run(&[&[2.0]], &mut memory, None);
         assert_eq!(memory, [-2.0]);
+    }
+
+    /// Otherwise a program with many tables takes long to translate, because each of
+    /// its many functions would list all of them.
+    #[test]
+    fn code_keeps_each_table_that_it_reads_once() {
+        let make = |value: f64| {
+            let (axis, values) = ([0.0, 1.0, 2.0], [value, 1.0, 5.0]);
+            let (kind, outside) = (Interpolation::Smooth, Extrapolation::Linear);
+            Library::new().gridded_table(&[(&axis, "1")], (&values, "1"), kind, outside).unwrap()
+        };
+        let tables: Vec<_> = (0..300).map(|k| make(f64::from(k))).collect();
+        // The last table is not read, and the first one in every function.
+        let step = |k: u32| {
+            let table = if k.is_multiple_of(2) { 0 } else { k / 2 };
+            Step::Lookup(table, Partial::VALUE, vec![Operand::Given(0, k)])
+        };
+        let steps: Vec<Step> = (0..598).map(step).collect();
+        let results = (0..598).map(|k| (Operand::Step(k), k)).collect();
+        let program = Jit::new().translate(&Listing { tables, steps, results, scratch: 598 });
+        let code = program.unwrap().code.unwrap();
+        assert!(code.starts.len() > 1, "one function would show nothing");
+        assert_eq!(code.tables.len(), 299);
     }
 }

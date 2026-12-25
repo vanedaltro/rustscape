@@ -112,7 +112,13 @@ fn slow_operations(program: &Program) -> String {
 
 /// Measures a model and prints a line. Returns the factor.
 fn measure(name: &str, step: f64, model: &Arc<CompiledModel>) -> Option<f64> {
-    let plan = prepare(model, &Settings::new(step), &Initial::default()).ok()?;
+    let plan = match prepare(model, &Settings::new(step), &Initial::default()) {
+        Ok(plan) => plan,
+        Err(errors) => {
+            println!("{name:<26} left out: {}", errors[0].message);
+            return None;
+        }
+    };
     let mut run = Stepper::new(Arc::new(plan));
     (0..200).for_each(|_| {
         run.step();

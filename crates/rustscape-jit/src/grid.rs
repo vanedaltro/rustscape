@@ -6,7 +6,7 @@
 //! same breakpoints. And nothing branches: the search takes the same steps for
 //! every point, and what holds outside the data is computed and then chosen.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use cranelift_codegen::ir::condcodes::FloatCC;
 use cranelift_codegen::ir::types::{F64, I8, I64};
@@ -99,6 +99,14 @@ pub(crate) struct Memo {
     /// Interpolated along the last axes, by the first corner, the weights along
     /// these axes, and which number that belongs to the corner.
     parts: HashMap<(Value, Vec<usize>, i32), Value>,
+}
+
+impl Memo {
+    /// The tables with numbers that the function reads.
+    pub fn tables(&self) -> impl Iterator<Item = u32> + use<> {
+        // Every lookup first asks for the breakpoints of its table.
+        self.known.keys().map(|(table, _)| *table).collect::<BTreeSet<u32>>().into_iter()
+    }
 }
 
 /// A lookup being written.

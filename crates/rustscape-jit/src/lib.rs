@@ -71,7 +71,9 @@
 //! | 16 examples with 10 to 49 operations | 11 to 47 | 2.4 to 13, mean 6.2 |
 //! | 19 examples with fewer | 1 to 9 | 1.6 to 4.6, mean 3.2 |
 //!
-//! The geometric mean of all 79 examples is 7.2. Three things limit it:
+//! The geometric mean of these 79 examples is 7.2. Of the other seven, four have
+//! nothing to compute, and three cannot run at a fixed cost, which the benchmark
+//! needs. Three things limit it:
 //!
 //! - An evaluation has a fixed cost of about seven nanoseconds, in which bytecode
 //!   does two operations. A model with a few equations gains little.
@@ -89,8 +91,11 @@
 //! translation.
 //!
 //! Translation takes about three microseconds for each operation, and 30 to 200
-//! for each lookup in a table. It happens again for each combination of switches
-//! that occurs, and pays off in long runs.
+//! for each lookup in a table with one or two coordinates. Smooth tables with more
+//! take longer: about 0.3 ms with three coordinates and 1 ms with four. It happens
+//! again for each combination of switches that occurs, and pays off in long runs. A
+//! lookup alone has to be evaluated about a thousand to thirty thousand times
+//! before its translation has paid off.
 //!
 //! # Where native code is not possible
 //!
