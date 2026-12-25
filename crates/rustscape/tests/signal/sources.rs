@@ -52,6 +52,17 @@ fn short_pulses_are_not_missed_in_a_long_run() {
 }
 
 #[test]
+fn a_single_short_pulse_is_not_missed() {
+    // The steps before it are much longer than the pulse, and nothing else happens.
+    let parts = [
+        "p = pulse_train(t_delay = {5, 's'}, t_width = {1, 'ms'}, t_period = {1, 'hr'})",
+        "i = integrator",
+    ];
+    let found = course(&parts, &["p.y, i.u"], "i.y", &[4.9, 20.0]);
+    assert!(found[0].abs() < 1e-9 && (found[1] - 1e-3).abs() < 1e-7, "{found:?}");
+}
+
+#[test]
 fn a_clock_supplies_time() {
     follows(&["c = clock(t_start = {2, 's'})"], &[], "c.y", &[0.0, 5.0], |t| t - 2.0);
 }
