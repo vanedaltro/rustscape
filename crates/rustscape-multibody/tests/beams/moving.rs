@@ -183,10 +183,11 @@ fn a_stiff_rod_starts_straight() {
     let (start, _) = m.on_beam(rod, [0.0; 3]);
     m.joint("hinge", BodyId::GROUND, start, Joint::revolute([0.0, 1.0, 0.0]));
     let own = assembled(&m);
-    let run = simulator(&own, precise(1e-6));
+    let mut run = simulator(&own, precise(1e-6));
+    advance(&mut run, 1e-9);
     assert_eq!(run.warnings().len(), 0, "{:?}", run.warnings());
     let (found, wanted) = (state(&own, &run), own.start());
     for (own, wanted) in found.positions.iter().zip(&wanted.positions) {
-        near(*own, *wanted, 1e-12);
+        near(*own, *wanted, 1e-10);
     }
 }

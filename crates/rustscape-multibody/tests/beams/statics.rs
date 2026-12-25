@@ -218,9 +218,11 @@ fn a_film_shows_a_bent_beam() {
     }
 }
 
+type Change<'a> = &'a dyn Fn(&mut Beam);
+
 #[test]
 fn beams_that_cannot_be_are_refused() {
-    let found = |change: &dyn Fn(&mut Beam)| {
+    let found = |change: Change| {
         let mut beam = Beam::new(1.0, Profile::round(0.01), Material::steel());
         change(&mut beam);
         let (m, own) = held(beam);
@@ -230,7 +232,7 @@ fn beams_that_cannot_be_are_refused() {
         errors.first().map_or(String::new(), |error| error.message.clone())
     };
     assert_eq!(found(&|_| ()), "");
-    let cases: [(&dyn Fn(&mut Beam), &str); 9] = [
+    let cases: [(Change, &str); 9] = [
         (&|own| own.sections = 0, "1 to 100 sections, not 0"),
         (&|own| own.sections = usize::MAX, "1 to 100 sections"),
         (&|own| own.length = -1.0, "length"),

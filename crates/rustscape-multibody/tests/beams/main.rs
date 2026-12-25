@@ -38,7 +38,7 @@ fn moved(own: &Assembled, state: &State, step: &[f64]) -> State {
     let (mut k, mut v) = (0, 0);
     while k < names.len() {
         let q = &mut found.positions;
-        if names[k].ends_with(".Q0") {
+        if names[k].rsplit('.').next() == Some("Q0") {
             let old = Frame {
                 rotation: turn(&[q[k], q[k + 1], q[k + 2], q[k + 3]]),
                 ..Frame::identity()
