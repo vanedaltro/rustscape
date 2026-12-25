@@ -33,6 +33,10 @@ component dc_permanent_magnet < electrical.machines.machine
         i : p.i -> n.i;
     end
 
+    intermediates(Access = private, Energy = stored)
+        field = L_a * i^2 / 2;
+    end
+
     equations
         assert(R_a > {0, 'Ohm'}, 'R_a must be greater than 0 Ohm');
         assert(L_a > {0, 'H'}, 'L_a must be greater than 0 H');

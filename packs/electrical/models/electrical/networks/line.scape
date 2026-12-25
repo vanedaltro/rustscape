@@ -48,6 +48,14 @@ component line
         I_n = {[0, 0, 0], 'A'};                                    % Currents that enter at n
     end
 
+    intermediates(Access = private, Energy = stored)
+        coils = (L_1 * sum(I.^2) + L_c * sum(I)^2) / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R * len * sum(I.^2) + (R_0 - R) * len / 3 * sum(I)^2;
+    end
+
     branches
         I_p : p.I -> *;
         I_n : n.I -> *;
@@ -67,6 +75,9 @@ component line
         variables
             V_p = {value = {[0, 0, 0], 'V'}, priority = priority.low};  % Voltages of p to ground
             V_n = {value = {[0, 0, 0], 'V'}, priority = priority.low};  % Voltages of n to ground
+        end
+        intermediates(Access = private, Energy = stored)
+            capacitors = (C_1 * (sum(V_p.^2) + sum(V_n.^2)) + C_c * (sum(V_p)^2 + sum(V_n)^2)) / 4;
         end
         equations
             V_p == p.V;

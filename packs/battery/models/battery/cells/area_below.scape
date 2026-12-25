@@ -1,0 +1,19 @@
+function a = area_below(points, values, outside, x)
+    % Integral of a table
+    % The area below the straight lines between the values, from the first point to x.
+    % Beyond both ends the first and the last line go on if outside is 1, and the values
+    % stay if it is 0. The points rise or fall all the way.
+    definitions
+        first = points(1:end - 1);
+        second = points(2:end);
+        slopes = (values(2:end) - values(1:end - 1)) ./ (second - first);
+        % How far each interval is passed
+        inside = min(max(x, min(first, second)), max(first, second)) - first;
+        rising = sign(points(end) - points(1));
+        before = rising * min(rising * (x - points(1)), 0);
+        behind = rising * max(rising * (x - points(end)), 0);
+        a = sum(values(1:end - 1) .* inside + slopes .* inside.^2 / 2) ...
+            + values(1) * before + outside * slopes(1) * before^2 / 2 ...
+            + values(end) * behind + outside * slopes(end) * behind^2 / 2;
+    end
+end

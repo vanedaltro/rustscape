@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use rustscape_ir::{
-    BinaryOp, Diagnostic, Environment, Equation, ExprId, Graph, HostId, Model, Op, Origin,
-    ParameterId, Shape, Variable, VariableId, VariableKind,
+    BinaryOp, Diagnostic, EnergyTerm, Environment, Equation, ExprId, Graph, HostId, Model, Op,
+    Origin, ParameterId, Shape, Variable, VariableId, VariableKind,
 };
 
 use rustscape_units::Temperature;
@@ -12,7 +12,7 @@ use rustscape_units::Temperature;
 use crate::compiled::Options;
 use crate::fold::simplify;
 use crate::hybrid::{AlternativeMap, Expanded, expand_operators};
-use crate::runtime::{NominalSource, Runtime, Target};
+use crate::runtime::{EnergyPlan, NominalSource, Runtime, Target};
 
 /// A scalar quantity: one element of a variable, or a time derivative of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -349,7 +349,25 @@ impl Base {
             }
         }
         self.plan_hybrid(expanded, parameters)?;
-        self.plan_checks(parameters)
+        self.plan_checks(parameters)?;
+        // Last, because the number of symbols must not change any more.
+        for term in self.model.energies.clone() {
+            let mut wanted = vec![self.model.graph.elements(term.value)[0]];
+            wanted.extend(&term.waves);
+            let mut rates: Vec<SymbolId> = Vec::new();
+            let mut waves = self.import_with(&wanted, parameters, |symbols, symbol| {
+                let known = rates.iter().position(|other| *other == symbol);
+                let place = known.unwrap_or_else(|| {
+                    rates.push(symbol);
+                    rates.len() - 1
+                });
+                Ok(Some(SymbolId::new(symbols.list.len() + place)))
+            })?;
+            let value = waves.remove(0);
+            let EnergyTerm { owner, kind, origin, .. } = term;
+            self.runtime.energies.push(EnergyPlan { owner, kind, value, waves, rates, origin });
+        }
+        Ok(())
     }
 
     /// Copies expressions from the model, replacing elements and derivatives
@@ -358,6 +376,19 @@ impl Base {
         &mut self,
         roots: &[ExprId],
         parameters: &[ExprId],
+    ) -> Result<Vec<ExprId>, Vec<Diagnostic>> {
+        self.import_with(roots, parameters, |symbols, symbol| {
+            Ok(symbols.changes(symbol)?.then(|| symbols.derivative(symbol)))
+        })
+    }
+
+    /// Like [`Base::import`]. `rate` tells what stands for the derivative of a
+    /// symbol, or `None` for zero.
+    fn import_with(
+        &mut self,
+        roots: &[ExprId],
+        parameters: &[ExprId],
+        mut rate: impl FnMut(&mut Symbols, SymbolId) -> Result<Option<SymbolId>, Diagnostic>,
     ) -> Result<Vec<ExprId>, Vec<Diagnostic>> {
         let source = &self.model.graph;
         let symbols = &mut self.symbols;
@@ -376,9 +407,9 @@ impl Base {
                 Op::Derivative(of) => {
                     let Op::Variable(id) = source.op(*of) else { return None };
                     let symbol = symbols.find(*id, element);
-                    match symbols.changes(symbol) {
-                        Ok(true) => Some(symbols.derivative(symbol).expr(graph)),
-                        Ok(false) => Some(graph.constant(0.0)),
+                    match rate(symbols, symbol) {
+                        Ok(Some(rate)) => Some(rate.expr(graph)),
+                        Ok(None) => Some(graph.constant(0.0)),
                         Err(error) => {
                             errors.push(error);
                             Some(graph.constant(f64::NAN))

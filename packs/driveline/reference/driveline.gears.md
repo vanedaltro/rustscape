@@ -97,6 +97,14 @@ end
 
 ## `mesh_loss`
 
+Torque that a pair of teeth loses
+The share 1 - efficiency of the power t\*w that enters the teeth, as a torque
+at the speed w. If the power is negative, it leaves here, and the other side
+supplies it divided by the efficiency, so the share is 1/efficiency - 1. Near
+rest, below the speed `slow`, the loss fades out smoothly. Mean and half
+difference of both shares give this without a choice between two cases,
+which could not be made at rest.
+
 ```scape
 lost = mesh_loss(t, w, efficiency, slow)
 ```

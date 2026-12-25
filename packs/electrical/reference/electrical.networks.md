@@ -4,6 +4,11 @@
 
 ## `ahead`
 
+Angle by which one three-phase voltage is ahead of another
+x and y have the voltages of three phases at one moment. For balanced sine waves
+of one frequency the result is constant and lies between half a turn behind and
+half a turn ahead.
+
 ```scape
 a = ahead(x, y)
 ```
@@ -144,7 +149,7 @@ Energy: supplies what the network takes.
 | Parameter | Default | Unit | Meaning |
 | --- | --- | --- | --- |
 | `P` | `50` | `kW` | Power at nominal frequency |
-| `S_n` | `100` | `kV*A` | Nominal apparent power |
+| `S_n` | `100` | `kVA` | Nominal apparent power |
 | `V_n` | `400` | `V` | Voltage between phases, effective value |
 | `frequency` | `50` | `Hz` | Nominal frequency |
 | `shift` | `0` | `deg` | Phase of the first voltage at the start of the run |
@@ -162,13 +167,21 @@ Energy: supplies what the network takes.
 Equations:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    nothing = {0, 'J'};  % The states belong to its control
+end
+
+intermediates(Access = private, Energy = lost)
+    supply = -P_out;
+end
+
 branches
     I : p.I -> *;
     i_n : n.i -> *;
 end
 
 equations
-    assert(S_n > {0, 'V*A'} && V_n > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_n and frequency must be greater than 0');
+    assert(S_n > {0, 'VA'} && V_n > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_n and frequency must be greater than 0');
     assert(droop > 0, 'droop must be greater than 0');
     assert(T > {0, 's'}, 'T must be greater than 0 s');
     p.V - n.v == sqrt(2 / 3) * V_n * sin(2 * pi * frequency * time + shift + delta - [0, 2 * pi / 3, 4 * pi / 3]);
@@ -180,6 +193,12 @@ end
 ```
 
 ## `effective`
+
+Effective voltage between phases
+x has the voltages of three phases at one moment. For balanced sine waves the
+result is constant: the root of the sum of the squares of the voltages less
+their average. A millionth of the unit is added in the same way, so that the
+result can begin at zero.
 
 ```scape
 v = effective(x)
@@ -257,7 +276,7 @@ Energy: supplies what the network takes; R gives heat.
 | `V_n` | `400` | `V` | Voltage between phases without load, effective value |
 | `frequency` | `50` | `Hz` | Frequency |
 | `shift` | `0` | `deg` | Phase of the first voltage at the start of the run |
-| `S_k` | `10000` | `kV*A` | Short-circuit power |
+| `S_k` | `10000` | `kVA` | Short-circuit power |
 | `x_r` | `10` |  | Reactance of the grid for each ohm of its resistance |
 
 | Variable | Start | Unit | Meaning |
@@ -275,7 +294,7 @@ branches
 end
 
 equations
-    assert(V_n > {0, 'V'} && frequency > {0, 'Hz'} && S_k > {0, 'V*A'}, 'V_n, frequency and S_k must be greater than 0');
+    assert(V_n > {0, 'V'} && frequency > {0, 'Hz'} && S_k > {0, 'VA'}, 'V_n, frequency and S_k must be greater than 0');
     assert(x_r > 0, 'x_r must be greater than 0');
     E == sqrt(2 / 3) * V_n * sin(2 * pi * frequency * time + shift - [0, 2 * pi / 3, 4 * pi / 3]);
     p.V - n.v == E + R * I + L * der(I);
@@ -308,7 +327,7 @@ Energy: stores the fields; the resistances give heat.
 | Parameter | Default | Unit | Meaning |
 | --- | --- | --- | --- |
 | `P` | `100` | `kW` | Active power of all phases at V\_n |
-| `Q` | `0` | `kV*A` | Reactive power of all phases at V\_n |
+| `Q` | `0` | `kvar` | Reactive power of all phases at V\_n |
 | `V_n` | `400` | `V` | Nominal voltage between phases, effective value |
 | `frequency` | `50` | `Hz` | Nominal frequency |
 
@@ -409,6 +428,14 @@ The default values are typical of an overhead line for 110 kV.
 Equations:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    coils = (L_1 * sum(I.^2) + L_c * sum(I)^2) / 2;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = R * len * sum(I.^2) + (R_0 - R) * len / 3 * sum(I)^2;
+end
+
 branches
     I_p : p.I -> *;
     I_n : n.I -> *;
@@ -428,6 +455,9 @@ if B > {0, '1/(Ohm*km)'}
     variables
         V_p = {value = {[0, 0, 0], 'V'}, priority = priority.low};  % Voltages of p to ground
         V_n = {value = {[0, 0, 0], 'V'}, priority = priority.low};  % Voltages of n to ground
+    end
+    intermediates(Access = private, Energy = stored)
+        capacitors = (C_1 * (sum(V_p.^2) + sum(V_n.^2)) + C_c * (sum(V_p)^2 + sum(V_n)^2)) / 4;
     end
     equations
         V_p == p.V;
@@ -471,7 +501,7 @@ Energy: takes g P v^2/V\_n^2 at every moment.
 | Parameter | Default | Unit | Meaning |
 | --- | --- | --- | --- |
 | `P` | `100` | `kW` | Active power of all phases |
-| `Q` | `0` | `kV*A` | Reactive power of all phases, positive for a current that lags |
+| `Q` | `0` | `kvar` | Reactive power of all phases, positive for a current that lags |
 | `V_n` | `400` | `V` | Voltage between phases for which the load is prepared at the start, effective value |
 | `V_min` | `280` | `V` | Voltage between phases below which the load is an impedance, effective value |
 | `T` | `10` | `ms` | Time constant with which the load follows the voltage |
@@ -485,6 +515,14 @@ Energy: takes g P v^2/V\_n^2 at every moment.
 Equations:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    nothing = {0, 'J'};  % The time constant belongs to its control
+end
+
+intermediates(Access = private, Energy = lost)
+    taken = g * P * v2 / V_n^2;
+end
+
 branches
     I : p.I -> *;
 end
@@ -522,7 +560,7 @@ A^2 = a third of the sum of the squares of the currents less their average.
 | Output | Unit | Meaning |
 | --- | --- | --- |
 | `P` | `W` | P |
-| `Q` | `V*A` | Q |
+| `Q` | `var` | Q |
 | `V` | `V` | V |
 | `A` | `A` | A |
 
@@ -580,7 +618,7 @@ The default values are typical of a distribution transformer of 400 kV A.
 
 | Parameter | Default | Unit | Meaning |
 | --- | --- | --- | --- |
-| `S_n` | `400` | `kV*A` | Nominal apparent power |
+| `S_n` | `400` | `kVA` | Nominal apparent power |
 | `V_1` | `20` | `kV` | Nominal voltage of the first side between phases, effective value |
 | `V_2` | `0.4` | `kV` | Nominal voltage of the second side between phases, effective value |
 | `frequency` | `50` | `Hz` | Nominal frequency |
@@ -613,7 +651,7 @@ branches
 end
 
 equations
-    assert(S_n > {0, 'V*A'} && V_1 > {0, 'V'} && V_2 > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_1, V_2 and frequency must be greater than 0');
+    assert(S_n > {0, 'VA'} && V_1 > {0, 'V'} && V_2 > {0, 'V'} && frequency > {0, 'Hz'}, 'S_n, V_1, V_2 and frequency must be greater than 0');
     assert(r_k >= 0 && x_k > 0, 'r_k must be 0 or more and x_k greater than 0');
     assert(tap > 0, 'tap must be greater than 0');
     assert(p_0 >= 0 && (i_0 > p_0 || i_0 == 0 && p_0 == 0), 'p_0 must be 0 or more and i_0 greater than p_0, or both must be 0');
@@ -680,6 +718,8 @@ end
 ```
 
 ## `winding`
+
+How the three windings on one side of a transformer are connected
 
 | Choice | Value | Meaning |
 | --- | --- | --- |

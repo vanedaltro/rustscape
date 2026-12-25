@@ -121,8 +121,8 @@ does not.
 air\_drag = air\_density/2 \* drag\_area \* u \* \|u\| and u = v + wind. The load of the
 front axle is (mass \* gravity \* cos(slope) \* to\_rear - height \* f)/(to\_front + to\_rear) and
 that of the rear axle the rest, so accelerating moves load to the rear.
-Energy: stores mass \* v^2 / 2, makes heat of the drag, and on a slope takes up the
-work of its weight.
+Energy: stores mass \* v^2 / 2 and mass \* gravity \* climb, where der(climb) = v \* sin(slope),
+and makes heat of the drag.
 Limits: a load can become negative if an axle would lift; the tyres then pass on
 no force.
 
@@ -154,6 +154,7 @@ no force.
 | --- | --- | --- | --- |
 | `v` | `0` | `m/s` | Speed |
 | `x` | `0` | `m` | Distance along the road |
+| `climb` | `0` | `m` | Height gained since the start |
 | `f` | `0` | `N` | Force that drives the body |
 | `air_drag` | `0` | `N` | Drag of the air |
 
@@ -168,6 +169,15 @@ intermediates(Access = private)
     u = v + wind;
 end
 
+intermediates(Access = private, Energy = stored)
+    motion = mass * v^2 / 2;
+    weight = mass * gravity * climb;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = air_drag * v;
+end
+
 equations
     assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
     assert(drag_area >= {0, 'm^2'}, 'drag_area must be 0 m^2 or greater');
@@ -177,6 +187,7 @@ equations
     assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or greater');
     v == H.v;
     der(x) == v;
+    der(climb) == v * sin(slope);
     air_drag == air_density / 2 * drag_area * u * abs(u);
     f == mass * der(v) + mass * gravity * sin(slope) + air_drag;
     load_front == (mass * gravity * cos(slope) * to_rear - height * f) / (to_front + to_rear);

@@ -270,6 +270,7 @@ fn other_roots(model: &Model) -> Vec<ExprId> {
 fn deciding_roots(model: &Model) -> Vec<ExprId> {
     let mut roots: Vec<ExprId> = Vec::new();
     roots.extend(model.assertions.iter().map(|own| own.condition));
+    roots.extend(model.energies.iter().map(|own| own.value));
     for query in &model.queries {
         if let Op::Lookup(_, _, point) = model.graph.op(query.lookup) {
             roots.extend(point);

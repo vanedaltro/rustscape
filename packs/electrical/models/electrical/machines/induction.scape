@@ -47,6 +47,10 @@ component induction < electrical.machines.rotor_frame_machine
         i_r = {[0, 0], 'A'};                                         % Currents of the rotor along d and q
     end
 
+    intermediates(Access = private, Energy = stored)
+        field = (psi_d * i_dq0(1) + psi_q * i_dq0(2) + psi_0 * i_dq0(3) + sum(psi_r .* i_r)) / 2;
+    end
+
     equations
         assert(frequency > {0, 'Hz'}, 'frequency must be greater than 0 Hz');
         assert(R_s > {0, 'Ohm'} && R_r > {0, 'Ohm'}, 'R_s and R_r must be greater than 0 Ohm');

@@ -72,9 +72,10 @@ struct Elimination<'a> {
     /// What each removed base symbol equals.
     removed: HashMap<SymbolId, Affine>,
     known: HashMap<ExprId, bool>,
-    /// Base symbols whose derivatives matter, if these must not be replaced by
-    /// those of a function of time or of events.
-    integrated: Option<HashSet<SymbolId>>,
+    /// Base symbols whose derivatives matter.
+    integrated: HashSet<SymbolId>,
+    /// Whether no function of time or of events may replace these at all.
+    strict: bool,
 }
 
 /// Unknowns with this rank are never removed.
@@ -84,6 +85,11 @@ pub(crate) const ALWAYS: u8 = u8::MAX;
 /// `integrate`, an unknown whose derivative is used is not replaced by a known
 /// function: a formula with constant steps integrates the derivative of the
 /// function only roughly, and misses its jumps.
+///
+/// Such an unknown is never replaced by the difference between a known function
+/// and something that may jump. The voltage `v` of a capacitor behind a coil
+/// with `e(t) - v = l der(i)` must stay: with `der(i)` in its place, a step of
+/// `e` would move `v`.
 pub(crate) fn eliminate(
     graph: &mut Graph,
     symbols: &mut Symbols,
@@ -108,11 +114,11 @@ pub(crate) fn eliminate(
             occurrences.entry(base).or_default().push(index);
         }
     }
-    let integrated = integrate.then(|| {
-        occurrences.keys().copied().filter(|base| symbols.next(*base).is_some()).collect()
-    });
+    let integrated =
+        occurrences.keys().copied().filter(|base| symbols.next(*base).is_some()).collect();
     let (removed, known) = (HashMap::new(), HashMap::new());
-    let mut work = Elimination { graph, symbols, hosts, removed, known, integrated };
+    let mut work =
+        Elimination { graph, symbols, hosts, removed, known, integrated, strict: integrate };
     let mut queue: VecDeque<usize> = (0..equations.len()).collect();
     let mut queued = vec![true; equations.len()];
     let mut done = vec![false; equations.len()];
@@ -135,10 +141,8 @@ pub(crate) fn eliminate(
         value.add(&form, -1.0 / factor);
         value.symbols.remove(&target);
         let other = value.symbols.keys().next().map(|id| work.symbols.base(*id));
-        if let Some(integrated) = &mut work.integrated
-            && integrated.contains(&target)
-        {
-            integrated.extend(other);
+        if work.integrated.contains(&target) {
+            work.integrated.extend(other);
         }
         work.removed.insert(target, value);
         let mut affected = occurrences.remove(&target).unwrap_or_default();
@@ -174,14 +178,29 @@ impl Elimination<'_> {
         if ids.len() == 2 && self.symbols.base(ids[0]) == self.symbols.base(ids[1]) {
             return None;
         }
+        let varies = form.known.keys().any(|id| self.varies(*id));
         let fixed = |id: &SymbolId| {
-            !form.known.is_empty() && self.integrated.as_ref().is_some_and(|list| list.contains(id))
+            // What is integrated keeps its value while the known part jumps.
+            let steady = |other: &SymbolId| {
+                self.symbols.get(*other).order == 0 && self.integrated.contains(other)
+            };
+            let loose = varies && ids.iter().any(|other| other != id && !steady(other));
+            self.integrated.contains(id) && (loose || self.strict && !form.known.is_empty())
         };
         let removable =
             |id: &SymbolId| self.symbols.get(*id).order == 0 && keep(*id) != ALWAYS && !fixed(id);
-        ids.into_iter().filter(removable).min_by(|a, b| {
+        ids.iter().copied().filter(removable).min_by(|a, b| {
             let size = |id| form.symbols[id].abs();
             keep(*a).cmp(&keep(*b)).then(size(b).total_cmp(&size(a))).then(b.cmp(a))
+        })
+    }
+
+    /// Whether a known expression can change during a run.
+    fn varies(&self, id: ExprId) -> bool {
+        let mut parts = self.graph.reachable(&[id]).into_iter();
+        parts.any(|id| {
+            let op = self.graph.op(id);
+            matches!(op, Op::Time) || SymbolId::of(op).is_some()
         })
     }
 

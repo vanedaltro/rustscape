@@ -146,6 +146,7 @@ fn function(node: SyntaxNode<'_>) -> Function {
         outputs: list(SyntaxKind::Outputs),
         name: name_in(node),
         inputs: list(SyntaxKind::Inputs),
+        description: description(node),
         body,
         span: node.span(),
     }
@@ -156,6 +157,7 @@ fn enumeration(node: SyntaxNode<'_>) -> Enumeration {
     let mut found = Enumeration {
         name: name_in(node),
         base: node.child(SyntaxKind::Path).map(path),
+        description: description(node),
         members: Vec::new(),
         methods: Vec::new(),
         span: node.span(),

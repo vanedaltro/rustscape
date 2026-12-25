@@ -15,7 +15,7 @@ component grid
         V_n = {400, 'V'};        % Voltage between phases without load, effective value
         frequency = {50, 'Hz'};  % Frequency
         shift = {0, 'deg'};      % Phase of the first voltage at the start of the run
-        S_k = {10000, 'kV*A'};   % Short-circuit power
+        S_k = {10000, 'kVA'};    % Short-circuit power
         x_r = 10;                % Reactance of the grid for each ohm of its resistance
     end
 
@@ -41,7 +41,7 @@ component grid
     end
 
     equations
-        assert(V_n > {0, 'V'} && frequency > {0, 'Hz'} && S_k > {0, 'V*A'}, 'V_n, frequency and S_k must be greater than 0');
+        assert(V_n > {0, 'V'} && frequency > {0, 'Hz'} && S_k > {0, 'VA'}, 'V_n, frequency and S_k must be greater than 0');
         assert(x_r > 0, 'x_r must be greater than 0');
         E == sqrt(2 / 3) * V_n * sin(2 * pi * frequency * time + shift - [0, 2 * pi / 3, 4 * pi / 3]);
         p.V - n.v == E + R * I + L * der(I);

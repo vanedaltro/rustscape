@@ -17,6 +17,14 @@ component capacitor < foundation.electrical.branch
     vc = {value = {0, 'V'}, priority = priority.high};   % Voltage across the plates
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = c*vc^2/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = r*i^2 + g*vc^2;
+  end
+
   equations
     assert(c > {0, 'F'}, 'c must be greater than 0 F');
     assert(r >= {0, 'Ohm'}, 'r must be 0 Ohm or more');

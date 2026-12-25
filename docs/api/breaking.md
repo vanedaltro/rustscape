@@ -42,3 +42,8 @@ rules are in [api-stability.md](../api-stability.md).
 - `+ pub rustscape_ir::Op::DomainData(rustscape_ir::NodeRef, u32)`: tables whose data belong to the network of a fluid. Add a case for it, or `_`; no compiled model has it.
 - `+ pub rustscape_ir::Op::NetworkLookup(rustscape_ir::Interpolation, rustscape_ir::Extrapolation, alloc::vec::Vec<rustscape_ir::ExprId>, alloc::vec::Vec<rustscape_ir::ExprId>)`: tables whose data belong to the network of a fluid. Add a case for it, or `_`; no compiled model has it.
 - `+ pub rustscape_analysis::Experiment::prepare: core::option::Option<rustscape_analysis::Prepare>`: simulation units need a companion in every run of a study. Make an experiment with `Experiment::new`, or add `prepare: None`.
+- `+ pub rustscape_compile::Runtime::energies: alloc::vec::Vec<rustscape_compile::EnergyPlan>`: what a component says about its energy. Let the compiler make these plans, or give an empty list.
+- `+ pub rustscape_ir::Component::energies: alloc::vec::Vec<rustscape_ir::EnergyTerm>`: what a component says about its energy. Use `stores` and `loses` of the builder, or give an empty list.
+- `+ pub rustscape_ir::Model::energies: alloc::vec::Vec<rustscape_ir::EnergyTerm>`: what a component says about its energy. Use `stores` and `loses` of the builder, or give an empty list.
+- `+ pub rustscape_lang::syntax::ast::Enumeration::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>`: comments that describe a definition. The parser fills them in; give an empty list otherwise.
+- `+ pub rustscape_lang::syntax::ast::Function::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>`: comments that describe a definition. The parser fills them in; give an empty list otherwise.

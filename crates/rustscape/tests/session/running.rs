@@ -323,3 +323,73 @@ end
     let steps = run.results().len();
     assert!(steps < 5_000, "{steps} steps");
 }
+
+/// A source that steps to 12 at 1 ms, and what it feeds.
+fn stepped(kind: &str, unit: &str, parts: [&str; 2], joints: &str) -> String {
+    format!(
+        "import foundation.electrical.elements.*;
+         import foundation.electrical.sources.*;
+         component filter
+           components
+             jump = foundation.signal.sources.step(after = {{12, '{unit}'}}, t_step = {{1, 'ms'}});
+             s = {kind};
+             coil = inductor(l = {{1, 'mH'}});
+             store = capacitor(c = {{100, 'uF'}});
+             a = {};
+             b = {};
+             ground = reference;
+           end
+           connections
+             {joints}
+           end
+         end",
+        parts[0], parts[1]
+    )
+}
+
+#[test]
+fn a_step_does_not_move_what_is_stored_behind_a_filter() {
+    // A coil and then a capacitor with 5 Ohm beside it, and a capacitor and
+    // then a coil with 2 Ohm in series. Both are the same equation, whose
+    // solution is known: x'' + 2 d x' + p^2 x = p^2 x_end.
+    let voltage = stepped(
+        "controlled_voltage",
+        "V",
+        ["resistor(R = {5, 'Ohm'})", "resistor(R = {1, 'MOhm'})"],
+        "connect(jump.y, s.vT); connect(s.p, coil.p, b.p); connect(coil.n, store.p, a.p);
+         connect(s.n, store.n, a.n, b.n, ground.V);",
+    );
+    let current = stepped(
+        "controlled_current",
+        "A",
+        ["resistor(R = {2, 'Ohm'})", "resistor(R = {1, 'mOhm'})"],
+        "connect(jump.y, s.iT); connect(s.p, b.p); connect(b.n, ground.V);
+         connect(s.n, store.p, coil.p); connect(coil.n, a.p); connect(a.n, store.n, ground.V);",
+    );
+    let square = 1.0 / (1e-3 * 100e-6_f64);
+    let cases = [
+        (voltage, ["store.vc", "coil.i_L"], 1.0 / (2.0 * 5.0 * 100e-6)),
+        (current, ["coil.i_L", "store.vc"], 2.0 / (2.0 * 1e-3)),
+    ];
+    for (text, [slow, other], damping) in cases {
+        let project = Project::from_text("filter.scape", &text);
+        let model = project.model(Some("filter"), &[]).unwrap();
+        let model = model.compile(&CompileOptions::default()).unwrap();
+        for conserve_impulses in [false, true] {
+            let mut run = model.simulate(&Options { conserve_impulses, ..precise(2e-3) }).unwrap();
+            assert!(run.warnings().is_empty(), "{:?}", run.warnings());
+            // Just after the step, nothing that is stored has changed.
+            run.advance_to(1.0001e-3).unwrap();
+            for name in [slow, other] {
+                assert!(run.value(name, None).unwrap().abs() < 0.1, "{name} jumped");
+            }
+            run.run().unwrap();
+            assert!(run.warnings().is_empty(), "{:?}", run.warnings());
+            let pace = (square - damping * damping).sqrt();
+            let (sine, cosine) = (pace * 1e-3).sin_cos();
+            let left = (-damping * 1e-3).exp() * (cosine + damping / pace * sine);
+            let found = run.value(slow, None).unwrap();
+            close(found.abs(), 12.0 * (1.0 - left), 1e-4);
+        }
+    }
+}

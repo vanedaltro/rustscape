@@ -464,29 +464,51 @@ struct Linear {
     pivots: Vec<usize>,
 }
 
+/// The largest coefficient of a row and its column; the last of equal ones.
+fn largest(row: &[f64]) -> (f64, usize) {
+    let sizes = row.iter().enumerate().map(|(column, x)| (x.abs(), column));
+    sizes.fold((0.0, 0), |most, own| if own.0 >= most.0 { own } else { most })
+}
+
 impl Linear {
-    /// Removes each determined unknown from all rows but one.
+    /// Removes each determined unknown from all rows but one, the one with the
+    /// largest coefficient of all first.
+    ///
+    /// Most coefficients of a large component are zero. Rows and columns
+    /// without the present unknown therefore cost nothing, and only rows that
+    /// changed are searched for their largest coefficient again.
     fn eliminate(&mut self) {
-        let mut largest = 0.0_f64;
-        for step in 0..self.rows.len().min(self.width) {
-            let entries = (step..self.rows.len())
-                .flat_map(|row| (0..self.width).map(move |column| (row, column)));
-            let size = |(row, column): &(usize, usize)| self.rows[*row][*column].abs();
-            let Some(best) = entries.max_by(|a, b| size(a).total_cmp(&size(b))) else { return };
-            largest = largest.max(size(&best));
-            if size(&best) <= SINGULAR * largest {
+        let width = self.width;
+        let mut most: Vec<(f64, usize)> =
+            self.rows.iter().map(|row| largest(&row[..width])).collect();
+        let mut greatest = 0.0_f64;
+        let mut filled: Vec<(usize, f64)> = Vec::new();
+        for step in 0..self.rows.len().min(width) {
+            let open = most.iter().enumerate().skip(step);
+            let Some((row, &(size, column))) = open.max_by(|a, b| a.1.0.total_cmp(&b.1.0)) else {
+                return;
+            };
+            greatest = greatest.max(size);
+            if size <= SINGULAR * greatest {
                 return;
             }
-            let (row, column) = best;
             self.rows.swap(step, row);
+            most.swap(step, row);
             let pivot = self.rows[step][column];
             self.rows[step].iter_mut().for_each(|x| *x /= pivot);
-            let own = self.rows[step].clone();
+            filled.clear();
+            let own = self.rows[step].iter().copied().enumerate();
+            filled.extend(own.filter(|(_, x)| *x != 0.0));
             for (other, row) in self.rows.iter_mut().enumerate() {
                 let factor = row[column];
                 if other != step && factor != 0.0 {
-                    row.iter_mut().zip(&own).for_each(|(x, y)| *x -= factor * y);
+                    for (k, y) in &filled {
+                        row[*k] -= factor * y;
+                    }
                     row[column] = 0.0;
+                    if other > step {
+                        most[other] = largest(&row[..width]);
+                    }
                 }
             }
             self.pivots.push(column);

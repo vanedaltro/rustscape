@@ -8,7 +8,7 @@ use crate::graph::{
 };
 use crate::message::Message;
 use crate::model::{
-    Assertion, Component, Domain, Equation, Event, FlowEnd, Initial, Library, Model,
+    Assertion, Component, Domain, EnergyTerm, Equation, Event, FlowEnd, Initial, Library, Model,
     OperatorInstance, Parameter, Port, Priority, Query, ReferenceFlow, Variable, VariableKind,
 };
 use crate::network::{NetworkData, Tables};
@@ -181,6 +181,7 @@ impl<'a> Flattener<'a> {
                 events: Vec::new(),
                 assertions: Vec::new(),
                 queries: Vec::new(),
+                energies: Vec::new(),
                 operators: Vec::new(),
                 analog: crate::analog::Analog::default(),
                 hosts: library.hosts().to_vec(),
@@ -731,6 +732,11 @@ impl<'a> Flattener<'a> {
             &instance.path,
             map,
         );
+        self.model.energies.extend(component.energies.iter().map(|term| EnergyTerm {
+            owner: instance.path.clone(),
+            value: expr(term.value),
+            ..term.clone()
+        }));
         let charts = component.charts.iter();
         self.model.charts.extend(charts.map(|chart| chart.map(&instance.path, &expr, &variable)));
         self.model.operators.extend(component.operators.iter().map(|instance| {

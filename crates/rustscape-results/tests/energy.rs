@@ -447,6 +447,46 @@ fn what_cannot_be_split_is_said_so_and_can_be_declared() {
     assert!(error.contains("no port carries power into `d`"), "{error}");
 }
 
+/// A coil that says what it stores, `factor` times too much.
+fn talking_coil(kit: &mut Kit, factor: f64) -> ComponentId {
+    kit.dipole(kit.electrical, |c, drop, i| {
+        let own = c.variable("own", "A")?;
+        c.initial(&own, q(0.0, "A"), Priority::High)?;
+        c.equation(&own, i)?;
+        c.equation(drop, q(0.1, "H") * own.der() + q(2.0, "Ohm") * &own)?;
+        c.stores(q(factor * 0.05, "H") * &own * &own)?;
+        c.loses(q(2.0, "Ohm") * &own * &own)
+    })
+}
+
+#[test]
+fn a_component_can_say_what_it_stores() {
+    for (factor, right) in [(1.0, true), (1.05, false), (0.95, false)] {
+        let mut kit = Kit::new();
+        let coil = talking_coil(&mut kit, factor);
+        let circuit = series(&mut kit, 6.0, &[("coil", coil)]);
+        let mut run = kit.simulator(circuit, 1e-9);
+        let meter = EnergyMeter::new(run.model());
+        // Nothing is known about a run that it does not measure.
+        assert_eq!(text(&meter.doubts(&run)), "");
+        meter.attach(&mut run).unwrap();
+        run.advance(0.05).unwrap();
+        let doubts = text(&meter.doubts(&run));
+        assert_eq!(doubts.is_empty(), right, "{doubts}");
+        // i = 3 A (1 - e^(-20 t))
+        let current = 3.0 * (1.0 - f64::exp(-1.0));
+        let report = meter.report(&run).unwrap();
+        let own = report.account("coil").unwrap();
+        close(own.stored, factor * 0.05 * current * current, 1e-7);
+        assert_eq!(own.mismatch.unwrap() < 1e-8, right);
+        // An audit is stricter, and a user can still overrule the component.
+        let audit = || Audit::new(&kit.library, circuit).source("battery");
+        assert_eq!(audit().run(0.05).is_ok(), right);
+        let audit = audit().stores("coil", &["coil.own"], |x| 0.05 * x[0] * x[0]);
+        audit.run(0.05).unwrap();
+    }
+}
+
 #[test]
 fn an_open_division_of_a_flow_is_detected() {
     // Two resistors that meet at an inner capacitor: how the reversed current

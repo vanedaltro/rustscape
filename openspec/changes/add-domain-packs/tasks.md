@@ -23,4 +23,4 @@
 
 ## 5. System
 
-- [ ] 5.1 Verify an electric vehicle model using all three packs completes a standard drive cycle
+- [x] 5.1 Verify an electric vehicle model using all three packs completes a standard drive cycle

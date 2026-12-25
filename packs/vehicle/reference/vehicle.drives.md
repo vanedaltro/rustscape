@@ -106,6 +106,8 @@ end
 
 ## `detail`
 
+How closely the inverter and the machine are modelled
+
 | Choice | Value | Meaning |
 | --- | --- | --- |
 | `turns` | `1` | Averages over a turn of the field, for whole journeys |
@@ -166,6 +168,14 @@ The default values are typical of a car with 80 kW.
 Equations from `electrical.machines.machine`:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    motion = J * w_rotor^2 / 2;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = loss;
+end
+
 branches
     t : * -> R.t;
     t_case : * -> C.t;

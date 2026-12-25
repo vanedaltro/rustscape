@@ -17,6 +17,10 @@ The system SHALL simulate compatible networks as varying amplitudes and phases a
 - **WHEN** a power that pulsates at twice the chosen frequency changes the amplitudes noticeably
 - **THEN** the run neglects the pulsation and warns with the name of the part
 
+#### Scenario: Offset after a fault
+- **WHEN** a current has an offset that decays after a sudden change
+- **THEN** heat and energy accounts include all of its losses, and a non-linear use of such a mean warns with the name of the part
+
 ### Requirement: Compatibility check
 The system SHALL refuse networks unsuited to this mode and explain why.
 

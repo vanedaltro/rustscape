@@ -55,6 +55,18 @@ pub(super) fn waves(flows: &[Flow], crossings: &[Crossing], values: &[f64]) -> W
     [slow, sum]
 }
 
+/// The power into a store of which this oscillates, from its rate of change.
+pub(super) fn power(own: Waves, rate: Waves, speed: f64) -> Waves {
+    // The rate of P exp(h j a) is (dP/dt + h j w P) exp(h j a).
+    let part = |k: usize, pace: f64| [rate[k][0] - pace * own[k][1], rate[k][1] + pace * own[k][0]];
+    [part(0, speed), part(1, 2.0 * speed)]
+}
+
+/// The value at one moment.
+pub(super) fn now([slow, fast]: Waves, speed: f64, time: f64) -> f64 {
+    present(slow, 1, speed, time) + present(fast, 2, speed, time)
+}
+
 /// The rate of an amplitude in a motion at another pace.
 ///
 /// An amplitude `X` stands for a quantity with the rate `dX/dt + j w X`. At
@@ -141,9 +153,7 @@ impl Pulsations {
         if self.count != COUNT || length <= 0.0 {
             // A jump lasts no time. Its energy counts as a whole.
             let (time, weight, pairs) = self.list[0];
-            return pairs.map(|[slow, fast]| {
-                weight * (present(slow, 1, speed, time) + present(fast, 2, speed, time))
-            });
+            return pairs.map(|waves| weight * now(waves, speed, time));
         }
         let [.., begun] = ends;
         let begun = std::mem::replace(begun, 1.0) != 0.0;

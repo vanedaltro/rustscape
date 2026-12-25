@@ -1,6 +1,6 @@
 //! Attributes in the header of a section or definition.
 
-use rustscape_ir::{Diagnostic, Severity};
+use rustscape_ir::{Diagnostic, EnergyKind, Severity};
 
 use super::index::SourceFile;
 use crate::spelling::closest;
@@ -45,6 +45,8 @@ pub(super) struct Attributes {
     pub relative: bool,
     /// It takes values in any unit, not only in that of its default.
     pub any_unit: bool,
+    /// What it says about the energy of the component.
+    pub energy: Option<EnergyKind>,
 }
 
 impl Attributes {
@@ -58,6 +60,7 @@ impl Attributes {
         initial: false,
         relative: false,
         any_unit: false,
+        energy: None,
     };
 
     /// What the user of a model may do, if nothing else is said.
@@ -98,6 +101,7 @@ impl Place {
             Self::Members(MemberClass::Inputs | MemberClass::Outputs) => {
                 &["Access", VISIBLE, "Conversion"]
             }
+            Self::Members(MemberClass::Intermediates) => &["Access", VISIBLE, "Energy"],
             Self::Members(_)
             | Self::DomainMembers(MemberClass::Intermediates)
             | Self::ModeCharts => &["Access", VISIBLE],
@@ -138,8 +142,12 @@ pub(super) fn read(
             });
             continue;
         }
-        if name == "Unit" && file.parse.profile() == Profile::Compatible {
-            let message = "parameters with any unit cannot be declared in `.ssc` files";
+        let native = match name {
+            "Unit" => Some("parameters with any unit cannot be declared in `.ssc` files"),
+            "Energy" => Some("statements about energy cannot be made in `.ssc` files"),
+            _ => None,
+        };
+        if let Some(message) = native.filter(|_| file.parse.profile() == Profile::Compatible) {
             let error = file.error("scape-only", attribute.span, message, "is a feature of Scape");
             found.push(error.help("rename the file to `.scape`"));
             continue;
@@ -214,6 +222,13 @@ fn set(result: &mut Attributes, name: &str, value: Option<&str>) -> Result<(), &
             result.any_unit = match value {
                 Some("any") => true,
                 _ => return Err("`any`"),
+            }
+        }
+        "Energy" => {
+            result.energy = match value {
+                Some("stored") => Some(EnergyKind::Stored),
+                Some("lost") => Some(EnergyKind::Lost),
+                _ => return Err("`stored` or `lost`"),
             }
         }
         "Hidden" => result.hidden = truth?,

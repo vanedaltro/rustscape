@@ -38,6 +38,13 @@ Variables removed during simplification SHALL remain available in results under 
 - **WHEN** a resistor current is eliminated as an alias
 - **THEN** requesting it returns the correct trajectory
 
+### Requirement: States that keep their value
+Simplification SHALL NOT replace an integrated quantity by an expression that jumps while the quantity itself does not.
+
+#### Scenario: Step into a filter
+- **WHEN** a voltage steps into a coil that is followed by a capacitor
+- **THEN** the voltage of the capacitor and the current of the coil are the same before and after the step
+
 ### Requirement: Indeterminate flows
 When parallel lossless paths leave flows undetermined, the system SHALL choose the minimum-norm solution by default and report that it did so.
 

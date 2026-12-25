@@ -18,7 +18,7 @@ component power_meter
 
     outputs
         P = {0, 'W'};    % P:top
-        Q = {0, 'V*A'};  % Q:top
+        Q = {0, 'var'};  % Q:top
         V = {0, 'V'};    % V:top
         A = {0, 'A'};    % A:top
     end

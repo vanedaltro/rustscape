@@ -137,6 +137,8 @@ fn energy_accounts_use_the_mean_power() {
     let model = build(text, &[]);
     let options = Options { energy: true, ..narrow(0.4) };
     let run = run(&compiled(&model, &phasor(50.0, &[])), &options);
+    // What the coil says about its energy holds for the means as well.
+    assert!(run.warnings().is_empty(), "{:?}", run.warnings());
     let report = run.energy().unwrap();
     // At rest the mean of the square of the current is its mean squared and
     // half the square of its amplitude. The start changes little of that.

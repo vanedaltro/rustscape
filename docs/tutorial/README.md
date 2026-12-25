@@ -101,11 +101,11 @@ $ rustscape run circuit/rc.scape --stop "1 s" --output rc.csv --energy
 component    supplied/J      stored/J  dissipated/J  unresolved/J
 battery      8.10003e-5     0.00000e0     0.00000e0     0.00000e0
 series        0.00000e0     0.00000e0    4.05000e-5     0.00000e0
-store         0.00000e0    4.05003e-5     0.00000e0     0.00000e0
-total        8.10003e-5    4.05003e-5    4.05000e-5     0.00000e0
+store         0.00000e0    4.05000e-5   2.60333e-10     0.00000e0
+total        8.10003e-5    4.05000e-5    4.05003e-5     0.00000e0
 ```
 
-Half of the energy is lost in the resistor. That does not depend on the resistance; try it with `--set`. The file `rc.csv` opens in any spreadsheet. With `rc.parquet` instead, tools for data analysis read it with names and units.
+Half of the energy is lost in the resistor. That does not depend on the resistance; try it with `--set`. The capacitor has no losses. The tiny one in its row is the error of the solver, and it shrinks with `--rtol`. The file `rc.csv` opens in any spreadsheet. With `rc.parquet` instead, tools for data analysis read it with names and units.
 
 ## 2. A component of your own, and an event
 

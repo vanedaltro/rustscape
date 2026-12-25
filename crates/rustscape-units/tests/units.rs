@@ -58,6 +58,28 @@ fn coherent_si_units_agree() {
 }
 
 #[test]
+fn small_energies_and_the_powers_of_alternating_currents() {
+    for (from, to, wanted) in [
+        ("mJ", "J", 1e-3),
+        ("mJ", "uJ", 1e3),
+        ("uJ", "V*uA*s", 1.0),
+        ("VA", "W", 1.0),
+        ("kVA", "kV*A", 1.0),
+        ("MVA", "kW", 1e3),
+        ("var", "VA", 1.0),
+        ("kvar", "V*A", 1e3),
+        ("Mvar", "kvar", 1e3),
+    ] {
+        let actual = factor(from, to);
+        assert!(close(actual, wanted, 1e-15), "{from} is {actual} {to}");
+    }
+    // The case tells a million from a thousandth, and a volt-ampere from others.
+    for unknown in ["VAR", "Var", "KVA", "kVAr", "va"] {
+        assert!(Registry::standard().parse(unknown).is_err(), "{unknown}");
+    }
+}
+
+#[test]
 fn temperatures_convert_as_points_or_intervals() {
     let units = Registry::standard();
     let convert = |value: f64, from: &str, to: &str, kind| {

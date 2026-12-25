@@ -90,6 +90,8 @@ Members may be used before they are declared, in any order.
 
 `{4.7, 'kOhm'}` is a value with a unit. A parameter or variable has the unit and size of its declared value. Later values may have any unit of the same kind and are converted. Adding metres to seconds is an error, as is a plain number in the place of a quantity.
 
+Units are the names that the editor offers after `{1, '`, and their products, quotients and powers, such as `'N*m/rad'`. The case of letters counts. A prefix does not work with every unit: `mJ` and `kvar` exist, `kbar` does not. `VA` and `var`, with `kVA`, `MVA`, `kvar` and `Mvar`, are for apparent and reactive power. To the language they are the same kind as `W`, so nothing prevents a sum of `kvar` and `kW`.
+
 A value may be an array, as in `{[1, 2, 3], 'm'}`. In results the elements have names of their own: `x(1)`, or `x(2,1)` in a matrix.
 
 Temperatures in `degC` and `degF` are absolute, so `{20, 'degC'}` is 293.15 K. A section of parameters, variables or signals with `Conversion = relative` reads them as differences, so `{20, 'degC'}` is 20 K. This holds for values, limits and typical sizes, whether they come from the declaration, a parent or the user.
@@ -197,6 +199,7 @@ A plain value such as `x = {0, 'm'}` is a first guess. With `Event = true` a var
 |---|---|---|
 | `Access`, `ExternalAccess` | members | see above |
 | `Conversion` | parameters, variables, signals | `relative` reads temperatures as differences |
+| `Energy` | intermediates of components | `stored` or `lost`, for [energy accounts](#energy); a native addition |
 | `Event` | variables | changes only at events |
 | `Balancing` | variables of a domain | adds up to zero in a junction |
 | `Initial` | equations | holds only at the start |
@@ -372,6 +375,56 @@ end
 `Action` is a member of `simscape.enum.assert.action`: `error` stops the run, `warn` adds a warning to the results and goes on, `none` switches the check off. `Warn = true` means the same as `warn`. Without a message, the text shows the condition. A run that stops also tells the value and the limit of a variable that is compared. The condition is a single truth value; `all` and `any` join the elements of an array.
 
 A check in a branch of `if` or in a mode counts only while that part is active. One under `equations (Initial = true)` is made once, at the start. A domain can have checks too; they apply to every node of a network.
+
+### Energy
+
+An energy account tells how much of what enters at the ports of a component is stored and how much is lost. For most components the account finds this from the equations alone. It cannot if a component has both a state and signal inputs, and it can choose the wrong split if several losses act on a store. Such a component says itself what it stores and what it loses:
+
+```scape
+component vehicle_on_a_slope
+  nodes
+    H = foundation.mechanical.translational.translational;
+  end
+  inputs
+    slope = {0, 'rad'};
+  end
+  parameters
+    mass = {1200, 'kg'};
+    drag = {20, 'N*s/m'};
+    gravity = {9.81, 'm/s^2'};
+  end
+  variables
+    v = {value = {0, 'm/s'}, priority = priority.high};
+    climb = {value = {0, 'm'}, priority = priority.high};
+    f = {0, 'N'};
+  end
+  intermediates (Energy = stored)
+    motion = mass*v^2/2;
+    weight = mass*gravity*climb;
+  end
+  intermediates (Energy = lost)
+    friction = drag*v^2;
+  end
+  branches
+    f : H.f -> *;
+  end
+  equations
+    v == H.v;
+    der(climb) == v*sin(slope);
+    f == mass*der(v) + mass*gravity*sin(slope) + drag*v;
+  end
+end
+```
+
+- Everything in a section with `Energy = stored` is an energy, and everything with `Energy = lost` a power. Several members add up, with those of the components that are extended. Each is a single value. Otherwise they are ordinary intermediates, which equations can use.
+- A component says both or nothing (`incomplete-energy`). One that stores nothing says `{0, 'J'}`, one without losses `{0, 'W'}`.
+- A power counts as lost if it leaves in another way than through the ports. It is negative if it enters, like that of a source or of a signal that moves something. It can contain `der` of any variable or input, which the solver does not see; the stored energy cannot.
+- If a signal or an event changes the stored energy at once, the difference counts as lost or supplied. The lost power says nothing about this moment, so such a jump is not compared.
+- Only the ports that carry power count. Heat takes no part, and heat that a component gives off is a loss.
+
+Energy accounts compare this with the equations at every step. If what enters is not what is stored and lost, there is the warning `energy-mismatch` after the run, with the place in the file. It appears if more is missing than 1 % of the stored and lost amounts, 0.01 % of what passed the ports and a millionth of the largest store together. With a large `--rtol` or a method of low order, such as `backward-euler`, the errors of the solver can be that large although the statement is right; the warning then disappears with a smaller tolerance. A mistake that has no effect in a run is not found by it. A component without such ports gets the warning `energy-unused`. Runs without energy accounts are not affected.
+
+The attribute is a native addition.
 
 ### Tables
 

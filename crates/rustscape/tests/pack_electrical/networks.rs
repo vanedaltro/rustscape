@@ -4,7 +4,7 @@ use std::f64::consts::PI;
 
 use rustscape::solver::Settings;
 
-use crate::bench::{Bench, Run, balanced, close};
+use crate::bench::{Bench, Run, balanced, close, stated};
 use crate::phasor::Complex;
 
 const W: f64 = 100.0 * PI;
@@ -74,14 +74,20 @@ fn a_line_is_a_circuit_with_capacitors_at_its_ends() {
         let sum: f64 = x.iter().sum();
         one * x.iter().map(|x| x * x).sum::<f64>() + (zero - one) / 3.0 * sum * sum
     };
-    let audit = bench.audit().source("s").lossless("m");
-    let audit = audit
-        .stores("l", &NAMES, move |x| {
-            let ends = form(&x[3..6], 72.5e-6, 42.5e-6) + form(&x[6..], 72.5e-6, 42.5e-6);
-            (form(&x[..3], 19.5, 60.0) + ends) / W / 2.0
-        })
-        .dissipates("l", &NAMES, move |x| form(&x[..3], 6.0, 15.5));
-    balanced(&audit, 0.02);
+    let audit = || bench.audit().source("s").lossless("m");
+    stated(
+        audit,
+        "l",
+        |audit| {
+            audit
+                .stores("l", &NAMES, move |x| {
+                    let ends = form(&x[3..6], 72.5e-6, 42.5e-6) + form(&x[6..], 72.5e-6, 42.5e-6);
+                    (form(&x[..3], 19.5, 60.0) + ends) / W / 2.0
+                })
+                .dissipates("l", &NAMES, move |x| form(&x[..3], 6.0, 15.5))
+        },
+        0.02,
+    );
 }
 
 #[test]
@@ -242,8 +248,7 @@ fn a_load_of_constant_power_holds_it() {
         run.to(0.3);
         close(run.value("m.P"), share * 80e3, 1e-5);
         close(run.value("m.Q"), share * 60e3, 1e-5);
-        let audit = bench.audit().source("s").lossless("m").stores("load", &[], |_| 0.0);
-        balanced(&audit, 0.05);
+        balanced(&bench.audit().source("s").lossless("m"), 0.05);
     }
 }
 
@@ -294,7 +299,7 @@ fn droop_shares_power() {
     let before = run.to(0.4).value("d.delta");
     close(run.to(0.5).value("d.delta") - before, -W * 0.02 * 0.3 * 0.1, 1e-5);
     // The filter of the measured power holds no energy.
-    balanced(&bench.audit().source("d").stores("d", &[], |_| 0.0), 0.05);
+    balanced(&bench.audit().source("d"), 0.05);
 
     // Two of them share 120 kW evenly beyond their plans of 50 and 20 kW.
     let bench = Bench::new(

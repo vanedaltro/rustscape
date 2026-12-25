@@ -15,7 +15,7 @@ component impedance_load
 
     parameters
         P = {100, 'kW'};         % Active power of all phases at V_n
-        Q = {0, 'kV*A'};         % Reactive power of all phases at V_n
+        Q = {0, 'kvar'};         % Reactive power of all phases at V_n
         V_n = {400, 'V'};        % Nominal voltage between phases, effective value
         frequency = {50, 'Hz'};  % Nominal frequency
     end

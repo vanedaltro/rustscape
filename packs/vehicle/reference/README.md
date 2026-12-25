@@ -38,7 +38,7 @@ Uses: battery 0.1.0, driveline 0.1.0, electrical 0.1.0
 | Name | Meaning |
 | --- | --- |
 | [`averaged_inverter`](vehicle.drives.md#averaged_inverter) | Three-phase inverter, averaged over a turn of the field |
-| [`detail`](vehicle.drives.md#detail) |  |
+| [`detail`](vehicle.drives.md#detail) | How closely the inverter and the machine are modelled |
 | [`magnet_machine`](vehicle.drives.md#magnet_machine) | Permanent-magnet machine without sine waves |
 | [`traction_drive`](vehicle.drives.md#traction_drive) | Electric drive for a car |
 | [`two_axis`](vehicle.drives.md#two_axis) | Three phases seen from a rotor |

@@ -492,6 +492,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             self.note(result);
         }
         self.check_reached();
+        self.state_energies();
         self.relations();
         self.finish(file)
     }

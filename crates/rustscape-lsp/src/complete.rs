@@ -221,7 +221,7 @@ const DOMAIN_SECTIONS: [&str; 5] =
     ["equations", "intermediates", "nodes", "parameters", "variables"];
 
 /// Attributes in the header of a section with their values.
-const ATTRIBUTES: [(&str, &[&str]); 9] = [
+const ATTRIBUTES: [(&str, &[&str]); 10] = [
     ("Access", &["public", "protected", "private"]),
     ("ExternalAccess", &["modify", "observe", "none"]),
     ("Conversion", &["absolute", "relative"]),
@@ -231,6 +231,7 @@ const ATTRIBUTES: [(&str, &[&str]); 9] = [
     ("Hidden", &["true", "false"]),
     ("Propagation", &["propagates", "blocks"]),
     ("Unit", &["any"]),
+    ("Energy", &["stored", "lost"]),
 ];
 
 /// Which attributes a section or definition can have.
@@ -243,9 +244,8 @@ fn attributes_of(head: &str, in_domain: bool) -> &'static [&'static str] {
         ("variables", true) => &["Balancing"],
         ("variables", false) => &["Access", "ExternalAccess", "Event", "Conversion"],
         ("inputs" | "outputs", _) => &["Access", "ExternalAccess", "Conversion"],
-        ("nodes" | "components" | "intermediates" | "modecharts", false) => {
-            &["Access", "ExternalAccess"]
-        }
+        ("intermediates", false) => &["Access", "ExternalAccess", "Energy"],
+        ("nodes" | "components" | "modecharts", false) => &["Access", "ExternalAccess"],
         _ => &[],
     }
 }

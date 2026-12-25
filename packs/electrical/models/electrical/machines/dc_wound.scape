@@ -41,6 +41,10 @@ component dc_wound < electrical.machines.machine
         i_f : f.i -> g.i;
     end
 
+    intermediates(Access = private, Energy = stored)
+        field = (L_a * i^2 + L_f * i_f^2) / 2;
+    end
+
     equations
         assert(R_a > {0, 'Ohm'} && R_f > {0, 'Ohm'}, 'R_a and R_f must be greater than 0 Ohm');
         assert(L_a > {0, 'H'} && L_f > {0, 'H'}, 'L_a and L_f must be greater than 0 H');

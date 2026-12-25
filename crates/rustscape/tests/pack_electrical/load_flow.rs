@@ -9,6 +9,7 @@ use std::path::Path;
 
 use rustscape::compiler::{Options, compile};
 use rustscape::language::model::Project;
+use rustscape::results::{EnergyMeter, EnergyReport};
 use rustscape::solver::{Settings, Simulator};
 
 use crate::bench::text;
@@ -113,10 +114,17 @@ fn the_ieee_network_settles_at_the_published_load_flow() {
     let compiled = compile(&model, &Options::default()).unwrap_or_else(|e| panic!("{}", text(&e)));
     let settings = Settings { relative_tolerance: 1e-5, ..Settings::default() };
     let mut run = Simulator::new(compiled.into(), settings).unwrap();
-    run.advance(0.5).unwrap_or_else(|e| panic!("{}", text(&e)));
+    let meter = EnergyMeter::new(run.model());
+    meter.attach(&mut run).unwrap();
+    let mut advance = |time: f64| {
+        run.advance(time).unwrap_or_else(|e| panic!("{}", text(&e)));
+        meter.report(&run).unwrap()
+    };
+    let period = 1.0 / 60.0;
+    let (start, end) = (advance(0.5 - period), advance(0.5));
     assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
     let calculated = load_flow();
-    for (k, ((.., v, angle), own)) in (1..).zip(BUSES.iter().zip(calculated)) {
+    for (k, ((.., v, angle), own)) in (1..).zip(BUSES.iter().zip(&calculated)) {
         let found_v = run.value(&format!("V({k})")).unwrap();
         let found = run.value(&format!("angle({k})")).unwrap().to_degrees();
         // The archive rounds to 0.001 and 0.01 degrees; its voltages
@@ -127,4 +135,24 @@ fn the_ieee_network_settles_at_the_published_load_flow() {
         assert!((found_v - own.size()).abs() < 1e-4, "bus {k}: {found_v}, not {}", own.size());
         assert!((found - own_angle).abs() < 0.01, "bus {k}: {found}, not {own_angle}");
     }
+    // Every part knows what it stores, and agrees with its equations.
+    assert!(end.total().resolved, "{end}");
+    assert!(meter.doubts(&run).is_empty(), "{}", text(&meter.doubts(&run)));
+    // The mean power in MW that parts took in the last period.
+    let taken = |kind: &str| -> f64 {
+        let sum = |report: &EnergyReport| -> f64 {
+            let own = report.accounts.iter().filter(|own| own.component.starts_with(kind));
+            own.map(|own| own.dissipated - own.supplied).sum()
+        };
+        (sum(&end) - sum(&start)) / period / 1e6
+    };
+    let loads: f64 = BUSES.iter().map(|bus| bus.0).sum();
+    assert!((taken("load_") - loads).abs() < 1e-3 * loads, "{} MW", taken("load_"));
+    // The losses of the lines from the voltages of the load flow, R |I|^2.
+    let lost = |&(a, b, r, x, _, ratio): &(usize, usize, f64, f64, f64, f64)| {
+        let across = calculated[a - 1] / Complex(ratio, 0.0) - calculated[b - 1];
+        100.0 * r * (across / Complex(r, x)).size().powi(2)
+    };
+    let losses: f64 = BRANCHES.iter().map(lost).sum();
+    assert!((taken("line_") - losses).abs() < 2e-3 * losses, "{}, not {losses}", taken("line_"));
 }

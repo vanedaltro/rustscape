@@ -26,6 +26,15 @@ component variable_inductor < foundation.electrical.branch
     psi = {value = {0, 'Wb'}, nominal = {1, 'mWb'}};       % Flux linkage
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = psi*i_L/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = r*i_L^2;
+    moving = if L > L_min, i_L^2/2*der(L) else {0, 'W'} end;   % What changes the inductance
+  end
+
   equations
     assert(L_min > {0, 'H'}, 'L_min must be greater than 0 H');
     assert(r >= {0, 'Ohm'}, 'r must be 0 Ohm or more');

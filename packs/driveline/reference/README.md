@@ -48,7 +48,7 @@ Licence: MIT
 | Name | Meaning |
 | --- | --- |
 | [`differential`](driveline.gears.md#differential) | Differential |
-| [`mesh_loss`](driveline.gears.md#mesh_loss) |  |
+| [`mesh_loss`](driveline.gears.md#mesh_loss) | Torque that a pair of teeth loses |
 | [`planetary_gear`](driveline.gears.md#planetary_gear) | Planetary gear set |
 | [`simple_gear`](driveline.gears.md#simple_gear) | Gear pair with losses |
 

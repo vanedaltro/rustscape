@@ -35,6 +35,16 @@ component (Hidden = true) band_limited_amplifier
     i : out.i -> *;
   end
 
+  intermediates (Access = private, Energy = stored)
+    % The lag stands for the inside of the amplifier, which is no part of the circuit
+    nothing = {0, 'J'};
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = R_in*i_in^2 + R_out*i^2;
+    supply = x*i;   % What the supply takes; negative if it gives
+  end
+
   equations
     assert(gain > 0, 'gain must be greater than 0');
     assert(R_in > {0, 'Ohm'}, 'R_in must be greater than 0 Ohm');

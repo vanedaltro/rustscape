@@ -315,6 +315,65 @@ fn missing_descriptions_are_warnings() {
 }
 
 #[test]
+fn functions_and_enumerations_have_their_comments() {
+    let place = Place::new();
+    let function = "function [p, q] = shares(x)
+% How a power is shared
+% For a [plate](heaters.plate) with x from 0 to 1.
+%
+% Assumptions: none.
+  definitions
+    p = x;   % The first
+    q = 1 - x;
+  end
+end
+";
+    let enumeration = "enumeration metal
+% What a wire is made of
+% Copper is the usual one.
+  copper = 1   % Soft
+  nichrome = 2 % Hot
+end
+";
+    let class = "classdef mood < int32
+% How a heater feels
+  enumeration
+    calm (0)
+    angry (1)
+  end
+end
+";
+    place.write("models/heaters/shares.scape", function);
+    place.write("models/heaters/metal.scape", enumeration);
+    place.write("models/heaters/mood.m", class);
+    let pages = place.pages();
+    assert_eq!(pages.messages, []);
+    let page = text(&pages, "heaters.md");
+    for part in [
+        "## `shares`\n\nHow a power is shared\nFor a [plate](heaters.md#plate) with x from 0 to 1.\n\n\
+         **Assumptions:** none.\n\n```scape\n[p, q] = shares(x)\n```",
+        "## `metal`\n\nWhat a wire is made of\nCopper is the usual one.\n\n| Choice |",
+        "| `copper` | `1` | Soft |",
+        "## `mood`\n\nHow a heater feels\n",
+    ] {
+        assert!(page.contains(part), "no {part}\nin\n{page}");
+    }
+    let page = text(&pages, "README.md");
+    assert!(page.contains("| [`metal`](heaters.md#metal) | What a wire is made of |"), "{page}");
+
+    place.replace("models/heaters/shares.scape", "% How a power is shared\n", "");
+    place.replace(
+        "models/heaters/shares.scape",
+        "% For a [plate](heaters.plate) with x from 0 to 1.\n%\n% Assumptions: none.\n",
+        "",
+    );
+    let pages = place.pages();
+    let [message] = pages.messages.as_slice() else { panic!("{:?}", pages.messages) };
+    assert_eq!((code(message), message.severity), ("undocumented", Severity::Warning));
+    assert_eq!(place_of(message), ("shares.scape".to_owned(), 1));
+}
+
+#[test]
 fn models_with_errors_have_no_pages() {
     let place = Place::new();
     place.replace("models/heaters/plate.scape", "{0.5, 'W/K'}*T", "{0.5, 'W'}*T");

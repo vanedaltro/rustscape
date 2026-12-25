@@ -19,7 +19,7 @@ component power_load
 
     parameters
         P = {100, 'kW'};     % Active power of all phases
-        Q = {0, 'kV*A'};     % Reactive power of all phases, positive for a current that lags
+        Q = {0, 'kvar'};     % Reactive power of all phases, positive for a current that lags
         V_n = {400, 'V'};    % Voltage between phases for which the load is prepared at the start, effective value
         V_min = {280, 'V'};  % Voltage between phases below which the load is an impedance, effective value
         T = {10, 'ms'};      % Time constant with which the load follows the voltage
@@ -33,6 +33,14 @@ component power_load
         I = {[0, 0, 0], 'A'};                        % Currents into the phases
         g = {value = 1, priority = priority.high};   % Conductance, relative to that at V_n
         v2 = {value = {0, 'V^2'}, nominal = V_n^2};  % Square of the effective voltage between phases
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};  % The time constant belongs to its control
+    end
+
+    intermediates(Access = private, Energy = lost)
+        taken = g * P * v2 / V_n^2;
     end
 
     branches

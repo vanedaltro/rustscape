@@ -150,11 +150,14 @@ impl<'p> Part<'p> {
             Definition::Domain(own) => {
                 (own.description.as_slice(), domain(own, listing.parse, &mut missing))
             }
-            Definition::Enumeration(own) => ([].as_slice(), choices(own, listing.parse)),
-            Definition::Function(own) => ([].as_slice(), Content::Function(signature(own))),
+            Definition::Enumeration(own) => {
+                (own.description.as_slice(), choices(own, listing.parse))
+            }
+            Definition::Function(own) => {
+                (own.description.as_slice(), Content::Function(signature(own)))
+            }
         };
-        let describable = matches!(definition, Definition::Component(_) | Definition::Domain(_));
-        if description.is_empty() && describable {
+        if description.is_empty() {
             let text = format!("`{}` has no description", listing.name);
             let origin = listing.parse.origin(definition.name().span);
             missing.push(

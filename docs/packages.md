@@ -91,7 +91,7 @@ The models lie in a directory with the name of the package. The name has small l
 
 ## Reference pages
 
-`rustscape doc` writes a page for each area of a package into `reference`, or another directory with `--output`. The pages are Markdown and have, for every public component, its ports, parameters, units and equations, and a diagram if it consists of parts. Everything comes from the source: the first comment line below the header is the title, the next ones the description, and comments behind members describe them.
+`rustscape doc` writes a page for each area of a package into `reference`, or another directory with `--output`. The pages are Markdown and have, for every public component, its ports, parameters, units and equations, and a diagram if it consists of parts. Domains, functions and enumerations have entries too. Everything comes from the source: the first comment line below the header is the title, the next ones the description, and comments behind members describe them.
 
 ```matlab
 component valve

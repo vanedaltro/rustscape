@@ -21,8 +21,9 @@ Licence: MIT
 
 | Name | Meaning |
 | --- | --- |
+| [`area_below`](battery.cells.md#area_below) | Integral of a table |
 | [`cell`](battery.cells.md#cell) | Battery cell |
-| [`fade`](battery.cells.md#fade) |  |
+| [`fade`](battery.cells.md#fade) | Wear relative to that at the end of life |
 | [`lfp_cell`](battery.cells.md#lfp_cell) | Battery cell with iron phosphate |
 
 ## [battery.packs](battery.packs.md)

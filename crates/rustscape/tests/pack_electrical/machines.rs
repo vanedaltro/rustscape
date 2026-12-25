@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 use rustscape::results::Audit;
 use rustscape::solver::Settings;
 
-use crate::bench::{Bench, balanced, close, narrow};
+use crate::bench::{Bench, balanced, close, narrow, stated};
 use crate::phasor::Complex;
 
 /// Components that hold the speed of the machine `m`, and its supply.
@@ -52,11 +52,17 @@ fn a_machine_with_magnets_has_a_straight_torque_curve() {
         let field = 0.07 * (24.0 - 0.07 * speed) / 0.5;
         close(run.value("m.t_e"), field, 1e-6);
         close(run.value("m.t"), field - 1e-4 * speed, 1e-6);
-        let audit = bench.audit().source("s").source("drive");
-        let audit = audit
-            .stores("m", &["m.i", "m.w"], |x| 0.25e-3 * x[0] * x[0] + 0.005 * x[1] * x[1])
-            .dissipates("m", &["m.i", "m.w"], |x| 0.5 * x[0] * x[0] + 1e-4 * x[1] * x[1]);
-        balanced(&audit, 0.02);
+        let audit = || bench.audit().source("s").source("drive");
+        stated(
+            audit,
+            "m",
+            |audit| {
+                audit
+                    .stores("m", &["m.i", "m.w"], |x| 0.25e-3 * x[0] * x[0] + 0.005 * x[1] * x[1])
+                    .dissipates("m", &["m.i", "m.w"], |x| 0.5 * x[0] * x[0] + 1e-4 * x[1] * x[1])
+            },
+            0.02,
+        );
     }
 }
 
@@ -188,8 +194,8 @@ fn the_torque_of_an_induction_machine_is_that_of_its_circuit() {
     }
     for slip in [1.0, -0.05] {
         let bench = induction(slip);
-        let audit = bench.audit().source("s").source("drive");
-        balanced(&account(audit, 0.01, 0.0), 0.05);
+        let audit = || bench.audit().source("s").source("drive");
+        stated(audit, "m", |audit| account(audit, 0.01, 0.0), 0.05);
     }
 }
 
@@ -211,7 +217,8 @@ fn an_induction_machine_starts_and_finds_its_speed() {
     let slip = 1.0 - run.value("m.w") / (50.0 * PI);
     assert!((0.0..0.1).contains(&slip), "{slip}");
     close(circuit(slip).0, 20.0 + 0.01 * run.value("m.w"), 1e-5);
-    balanced(&account(bench.audit().source("s").source("brake"), 0.02, 0.01), 0.1);
+    let audit = || bench.audit().source("s").source("brake");
+    stated(audit, "m", |audit| account(audit, 0.02, 0.01), 0.1);
 }
 
 /// Steady state of a machine whose rotor turns at the frequency of the supply,
@@ -335,23 +342,32 @@ fn a_synchronous_machine_keeps_its_energy() {
     let one_field = 2.32 * 0.12 / 2.2;
     let one_d = 0.12 * 0.06 / 0.06;
     let one_q = 1.32 * 0.08 / 1.24;
-    let audit = bench.audit().source("s").source("e").source("drive");
-    let audit = audit
-        .stores("m", &NAMES, move |x| {
-            let (field, along) = (turns * x[3], x[0] + turns * x[3] + x[4]);
-            let stator = 0.08 * (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
-            let rotor = one_field * field * field + one_d * x[4] * x[4] + one_q * x[5] * x[5];
-            base * (stator + rotor + 2.32 * along * along + 1.32 * (x[1] + x[5]).powi(2)) / 2.0
-        })
-        .dissipates("m", &NAMES, move |x| {
-            let resistance = |own: f64, leakage: f64, time: f64| base * (own + leakage) / time;
-            let inner = 2.32 * one_field / (2.32 + one_field);
-            0.01 * BASE * (x[0] * x[0] + x[1] * x[1] + x[2] * x[2])
-                + resistance(2.32, one_field, 2.0) * (turns * x[3]).powi(2)
-                + resistance(inner, one_d, 0.02) * x[4] * x[4]
-                + resistance(1.32, one_q, 0.08) * x[5] * x[5]
-        });
-    balanced(&audit, 0.1);
+    let audit = || bench.audit().source("s").source("e").source("drive");
+    stated(
+        audit,
+        "m",
+        |audit| {
+            audit
+                .stores("m", &NAMES, move |x| {
+                    let (field, along) = (turns * x[3], x[0] + turns * x[3] + x[4]);
+                    let stator = 0.08 * (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+                    let rotor =
+                        one_field * field * field + one_d * x[4] * x[4] + one_q * x[5] * x[5];
+                    base * (stator + rotor + 2.32 * along * along + 1.32 * (x[1] + x[5]).powi(2))
+                        / 2.0
+                })
+                .dissipates("m", &NAMES, move |x| {
+                    let resistance =
+                        |own: f64, leakage: f64, time: f64| base * (own + leakage) / time;
+                    let inner = 2.32 * one_field / (2.32 + one_field);
+                    0.01 * BASE * (x[0] * x[0] + x[1] * x[1] + x[2] * x[2])
+                        + resistance(2.32, one_field, 2.0) * (turns * x[3]).powi(2)
+                        + resistance(inner, one_d, 0.02) * x[4] * x[4]
+                        + resistance(1.32, one_q, 0.08) * x[5] * x[5]
+                })
+        },
+        0.1,
+    );
 }
 
 /// The mean current along d in each period after a short circuit at the nominal

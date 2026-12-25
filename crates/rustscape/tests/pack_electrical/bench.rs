@@ -135,6 +135,25 @@ pub fn balanced(audit: &Audit, until: f64) -> EnergyReport {
     report
 }
 
+/// Demands that what the part `name` says itself about its energy closes its
+/// account, and that it is what `declare` adds to the audit.
+#[track_caller]
+pub fn stated<'l>(
+    audit: impl Fn() -> Audit<'l>,
+    name: &str,
+    declare: impl FnOnce(Audit<'l>) -> Audit<'l>,
+    until: f64,
+) {
+    let own = balanced(&audit(), until);
+    let wanted = balanced(&declare(audit()), until);
+    let [own, wanted] = [&own, &wanted].map(|report| report.account(name).unwrap());
+    let allowed = 1e-6 * wanted.exchanged;
+    assert!(own.mismatch.is_some(), "`{name}` says nothing");
+    for (own, wanted) in [(own.stored, wanted.stored), (own.dissipated, wanted.dissipated)] {
+        assert!((own - wanted).abs() <= allowed, "{own} J instead of {wanted} J");
+    }
+}
+
 /// Compares with a tolerance relative to the wanted value.
 #[track_caller]
 pub fn close(value: f64, wanted: f64, share: f64) {

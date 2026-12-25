@@ -57,7 +57,7 @@ On the urban cycle, with the defaults:
 | Machine | 6 % |
 | Disk brakes | 0.3 % |
 
-The tyres include their slip. The battery and its cables lose another 64 kJ, or 1.4 %, before the terminals. `rustscape run --energy` shows a similar table for any run, but takes several times as long. It has the losses of gears, tyres, brakes and inverter; body, machine and cells both store and lose energy, and what it cannot tell apart there is in its column `unresolved`.
+The tyres include their slip. The battery and its cables lose another 64 kJ, or 1.4 %, before the terminals. `rustscape run --energy` shows a similar table for any run, but takes several times as long. It also tells apart what body, machine and cells store and lose.
 
 ## How it was checked
 

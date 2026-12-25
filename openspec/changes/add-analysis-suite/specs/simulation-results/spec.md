@@ -47,3 +47,10 @@ Each run SHALL report steps, rejected steps, iterations, events and elapsed time
 #### Scenario: Slow model
 - **WHEN** a user inspects the summary
 - **THEN** the conditions that caused the most events are listed
+
+### Requirement: Energy accounts
+The system SHALL account for the energy that each component supplied, stored and dissipated. A component SHALL be able to state what it stores and loses.
+
+#### Scenario: Wrong statement
+- **WHEN** a component states a store that does not agree with its equations
+- **THEN** the run warns with the name of the component and the energy that is not explained

@@ -436,9 +436,10 @@ impl Simulator {
                 before.copy_from_slice(&self.state.values[..count]);
                 continue;
             }
-            match passage.filter(|passage| self.explains(&before, passage)) {
-                Some(passage) => self.tally_jump(&before, passage),
-                None => self.warn_guessed(&before, &states),
+            if let Some(passage) = passage.filter(|passage| self.explains(&before, passage)) {
+                self.tally_jump(&before, passage);
+            } else if let (Some(system), _, values, ..) = &old {
+                self.warn_guessed(&before, &states, (system, values));
             }
             return Ok(changed);
         }
@@ -723,8 +724,37 @@ impl Simulator {
         })
     }
 
-    /// States jumped to values that no impulse explains.
-    fn warn_guessed(&mut self, before: &[f64], states: &[usize]) {
+    /// Whether states jumped only because the event was found a little late:
+    /// had they moved at their old rates for this much less time, their jumps
+    /// would have changed by more than themselves. This finds what the
+    /// rates of the states that jumped do not show, such as a part that comes to
+    /// meet them fast and that the equations hold on to.
+    fn is_late(
+        &mut self,
+        (before, states): (&[f64], &[usize]),
+        (system, values): (&System, &[f64]),
+        late: f64,
+    ) -> bool {
+        let jumps: Vec<f64> = states.iter().map(|k| self.state.values[*k] - before[*k]).collect();
+        let mut earlier = before.to_vec();
+        for (k, value) in earlier.iter_mut().enumerate() {
+            let rate = system.derivative(system.symbol_at(k));
+            *value -= late * rate.and_then(|rate| values.get(rate.index())).unwrap_or(&0.0);
+        }
+        let saved = self.state.clone();
+        self.state.values[..before.len()].copy_from_slice(&earlier);
+        let solved = self.settle(self.current()).is_ok();
+        let reached = std::mem::replace(&mut self.state, saved).values;
+        solved
+            && states
+                .iter()
+                .zip(jumps)
+                .all(|(k, jump)| (jump - (reached[*k] - earlier[*k])).abs() >= jump.abs())
+    }
+
+    /// States jumped to values that no impulse explains. `old` is the system
+    /// before the jump with its values.
+    fn warn_guessed(&mut self, before: &[f64], states: &[usize], old: (&System, &[f64])) {
         // Small changes only correct the error with which the event was found:
         // until then a state moved at the old rate, although the new one counts.
         let late = 10.0 * self.settings.event_tolerance;
@@ -739,7 +769,9 @@ impl Simulator {
             return;
         }
         // Once is enough for a run with many jumps.
-        if self.warnings().iter().any(|warning| warning.message.starts_with(GUESSED)) {
+        if self.warnings().iter().any(|warning| warning.message.starts_with(GUESSED))
+            || self.is_late((before, states), old, late)
+        {
             return;
         }
         let message = format!(
