@@ -141,7 +141,7 @@ fn classify(turn: Turn, speed: f64) -> Wave {
 }
 
 /// The arguments of all sines and cosines.
-fn angles(graph: &Graph) -> Vec<(ExprId, ExprId)> {
+pub(super) fn angles(graph: &Graph) -> Vec<(ExprId, ExprId)> {
     let all = (0..graph.len()).filter_map(|index| u32::try_from(index).ok());
     all.map(ExprId::from_index)
         .filter_map(|id| match *graph.op(id) {
@@ -152,7 +152,7 @@ fn angles(graph: &Graph) -> Vec<(ExprId, ExprId)> {
 }
 
 /// Equations that say how a single variable grows: by a value or by its rate.
-fn definitions(source: &Source) -> Vec<(VariableId, Use, ExprId)> {
+pub(super) fn definitions(source: &Source) -> Vec<(VariableId, Use, ExprId)> {
     let mut list = Vec::new();
     for row in &source.rows {
         let literal = match row.from {
@@ -266,7 +266,7 @@ pub(super) fn analyse(source: &Source, phasor: &Phasor) -> Result<Turning, Vec<D
     Ok(turning)
 }
 
-fn variables(graph: &Graph, roots: &[ExprId]) -> HashSet<VariableId> {
+pub(super) fn variables(graph: &Graph, roots: &[ExprId]) -> HashSet<VariableId> {
     let all = graph.reachable(roots).into_iter();
     all.filter_map(|id| match graph.op(id) {
         Op::Variable(id) => Some(*id),
@@ -278,7 +278,7 @@ fn variables(graph: &Graph, roots: &[ExprId]) -> HashSet<VariableId> {
 /// A frequency for messages.
 pub(super) fn hertz(frequency: f64) -> String {
     let digits = format!("{frequency:.5e}").parse::<f64>().unwrap_or(frequency);
-    format!("{digits} Hz")
+    if digits < 1e7 { format!("{digits} Hz") } else { format!("{digits:e} Hz") }
 }
 
 impl Turning {

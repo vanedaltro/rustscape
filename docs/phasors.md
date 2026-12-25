@@ -158,6 +158,8 @@ Compiling fails if amplitudes cannot describe the model. The messages name the p
 
 Switching that a signal decides is fine: breakers, faults and tap changers, and controllers that sample slow signals, however fast. A check with `assert` about a wave is left out with the warning `phasor-unchecked`.
 
+For an angle named as rotating, the compiler cannot compare the nominal frequency with that of a source. If the angle turns more than twice as fast or slow at the start, or the frequency is above 100 kHz and the speed at the start is not known, compiling warns with `phasor-frequency`: with `1e6 Hz` in the place of `50 Hz`, each step is shorter than a microsecond and the run seems to stand still.
+
 There is one nominal frequency, and no harmonics beside it. Networks that are joined by converters with different frequencies cannot be transformed together. The frequency of a source has to be a number when compiling, so it cannot be an adjustable parameter.
 
 ## Accuracy and time

@@ -12,6 +12,7 @@
 mod build;
 mod decay;
 mod operators;
+mod pace;
 mod pulsation;
 mod source;
 mod support;
@@ -184,6 +185,7 @@ pub(crate) fn transform(
     let (mut model, phasors) = result.map_err(|errors| with_angles(errors, &source, &doubtful))?;
     let warnings = doubtful.iter().map(|id| slow_angle(&source.model, *id, Severity::Warning));
     model.warnings.extend(warnings);
+    model.warnings.extend(pace::warnings(&source, &turning, phasor));
     Ok((model, phasors))
 }
 
