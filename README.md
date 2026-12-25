@@ -2,6 +2,8 @@
 
 **Describe a machine as connected parts. Simulate it from Rust, C, C++, Python, Lua or the command line.**
 
+[Website](https://vanedaltro.github.io/rustscape/) with a motor that you can try
+
 [![CI](https://github.com/vanedaltro/rustscape/actions/workflows/ci.yml/badge.svg)](https://github.com/vanedaltro/rustscape/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
