@@ -70,10 +70,6 @@ intermediates
     share = 1;
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
 end
 
 equations
@@ -81,7 +77,7 @@ equations
     assert(Cd > 0, 'Cd must be greater than 0');
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
     mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
-    heat == mdot * (work_A - work_B);
+    heat == mdot * (A.w - B.w);
 end
 ```
 
@@ -424,10 +420,6 @@ intermediates
     share = 1;
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
 end
 
 equations
@@ -435,13 +427,21 @@ equations
     assert(Cd > 0, 'Cd must be greater than 0');
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
     mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
-    heat == mdot * (work_A - work_B);
+    heat == mdot * (A.w - B.w);
 end
 ```
 
 Equations:
 
 ```scape
+intermediates(Access = private, Energy = stored)
+    kept = {0, 'J'};
+end
+
+intermediates(Access = private, Energy = lost)
+    taken = heat;
+end
+
 equations
     assert(p_set >= {0, 'Pa'}, 'p_set must be 0 Pa or more');
     assert(p_range > {0, 'Pa'}, 'p_range must be greater than 0 Pa');
@@ -576,10 +576,6 @@ intermediates
     share = 1;
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
 end
 
 equations
@@ -587,7 +583,7 @@ equations
     assert(Cd > 0, 'Cd must be greater than 0');
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
     mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
-    heat == mdot * (work_A - work_B);
+    heat == mdot * (A.w - B.w);
 end
 ```
 
@@ -709,10 +705,6 @@ intermediates
     share = 1;
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
 end
 
 equations
@@ -720,7 +712,7 @@ equations
     assert(Cd > 0, 'Cd must be greater than 0');
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
     mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
-    heat == mdot * (work_A - work_B);
+    heat == mdot * (A.w - B.w);
 end
 ```
 

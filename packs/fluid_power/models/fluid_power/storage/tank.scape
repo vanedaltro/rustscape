@@ -1,4 +1,5 @@
-component tank < foundation.isothermal_liquid.volume(space = area * h, growth = area * rate, p.priority = priority.none)
+component tank < foundation.isothermal_liquid.volume(space = area * h, growth = area * rate, p.priority = priority.none, ...
+    given = (p - p_environment) * area * h / 2)
     % Tank with a level
     % An open tank from which a pump sucks and to which all liquid returns. All lines end below the surface.
     %

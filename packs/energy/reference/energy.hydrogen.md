@@ -98,10 +98,6 @@ intermediates(Access = private, Energy = stored)
     nothing = {0, 'J'};
 end
 
-intermediates(Access = private, Energy = lost)
-    taken = v * i;  % Leaves with the gases and as heat
-end
-
 equations
     assert(cells >= 1 && cells == round(cells), 'cells must be a whole number of 1 or more');
     assert(area > {0, 'cm^2'} && alpha > 0 && j_0 > {0, 'A/cm^2'}, 'area, alpha and j_0 must be greater than 0');
@@ -126,6 +122,9 @@ if gas_ports
         Phi_H2 = {value = {0, 'W'}, nominal = {30, 'W'}};           % Energy flow out of H2
         Phi_O2 = {value = {0, 'W'}, nominal = {30, 'W'}};           % Energy flow out of O2
     end
+    intermediates(Access = private, Energy = lost)
+        taken = v * i - Phi_H2 - Phi_O2;  % Heat, and what splits the water
+    end
     branches
         flow_H2 : * -> H2.mdot;
         flow_O2 : * -> O2.mdot;
@@ -144,6 +143,9 @@ if gas_ports
             + flow_O2 * O2.cp * ((if made > {0, 'mol/s'}, T else O2.T end) - {298.15, 'K'});
     end
 else
+    intermediates(Access = private, Energy = lost)
+        taken = v * i;  % Leaves with the gases and as heat
+    end
     equations
         p_H == p_hydrogen;
         p_O == x_O2 * p_oxygen;
@@ -285,10 +287,6 @@ intermediates(Access = private, Energy = stored)
     nothing = {0, 'J'};
 end
 
-intermediates(Access = private, Energy = lost)
-    taken = v * i;  % Leaves with the gases and as heat
-end
-
 equations
     assert(cells >= 1 && cells == round(cells), 'cells must be a whole number of 1 or more');
     assert(area > {0, 'cm^2'} && alpha > 0 && j_0 > {0, 'A/cm^2'}, 'area, alpha and j_0 must be greater than 0');
@@ -313,6 +311,9 @@ if gas_ports
         Phi_H2 = {value = {0, 'W'}, nominal = {30, 'W'}};           % Energy flow out of H2
         Phi_O2 = {value = {0, 'W'}, nominal = {30, 'W'}};           % Energy flow out of O2
     end
+    intermediates(Access = private, Energy = lost)
+        taken = v * i - Phi_H2 - Phi_O2;  % Heat, and what splits the water
+    end
     branches
         flow_H2 : * -> H2.mdot;
         flow_O2 : * -> O2.mdot;
@@ -331,6 +332,9 @@ if gas_ports
             + flow_O2 * O2.cp * ((if made > {0, 'mol/s'}, T else O2.T end) - {298.15, 'K'});
     end
 else
+    intermediates(Access = private, Energy = lost)
+        taken = v * i;  % Leaves with the gases and as heat
+    end
     equations
         p_H == p_hydrogen;
         p_O == x_O2 * p_oxygen;

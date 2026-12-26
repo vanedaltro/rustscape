@@ -35,6 +35,15 @@ component constant_volume_chamber
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
   end
 
+  intermediates (Access = private, Energy = stored)
+    % What its elasticity holds
+    elastic = mass*A.w - (p - A.p_atm)*volume;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    none = {0, 'W'};
+  end
+
   equations
     assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
     p == A.p;

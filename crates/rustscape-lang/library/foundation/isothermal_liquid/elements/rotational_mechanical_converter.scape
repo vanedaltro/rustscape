@@ -1,4 +1,5 @@
-component rotational_mechanical_converter < foundation.isothermal_liquid.volume(space = dead_volume + displacement*angle, growth = displacement*w)
+component rotational_mechanical_converter < foundation.isothermal_liquid.volume(space = dead_volume + displacement*angle, growth = displacement*w, ...
+    given = (p - p_environment)*space)
 % Rotational mechanical converter
 % A chamber with a vane. Pressure turns R forward against C, and the volume grows
 % as R turns forward. Exchange R and C for a chamber on the other side.

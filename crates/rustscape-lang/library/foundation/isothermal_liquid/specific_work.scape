@@ -1,0 +1,27 @@
+function work = specific_work(p, p_atm, rho_L_atm, beta_L_atm, beta_gain, air_fraction, rho_g_atm, polytropic_index)
+% Work that a mass of liquid can do by expanding to p_atm
+% The integral of dp/density from p_atm to p, with the density of
+% `foundation.isothermal_liquid.density`. Without friction, a machine needs exactly
+% this work to bring a mass of the liquid to the pressure p.
+  definitions
+    strain = (p - p_atm)/beta_L_atm;
+    ratio = air_fraction/(1 - air_fraction);
+    % Special cases, in which a power turns into a logarithm or an exponential function
+    constant = beta_gain < 1e-6;
+    one = abs(beta_gain - 1) < 1e-6;
+    gain = if constant, 1 else beta_gain end;
+    other = if constant || one, 2 else beta_gain end;
+    % Differences from 1 would lose the digits of a strain that is tiny. So this uses
+    % log(1 + x) = 2*atanh(x/(2 + x)) and exp(x) - 1 = 2*tanh(x/2)/(1 - tanh(x/2)).
+    logarithm = 2*atanh(gain*strain/(2 + gain*strain));
+    half = tanh(if constant, -strain/2 else (1 - 1/other)*logarithm/2 end);
+    power = 2*half/(1 - half);
+    liquid = if constant, -power elseif one, logarithm else power/(other - 1) end;
+    isothermal = abs(polytropic_index - 1) < 1e-6;
+    n = if isothermal, 2 else polytropic_index end;
+    % The solver may try a pressure below zero before the domain refuses it.
+    ratio_p = nozc(max(p/p_atm, 1e-9));
+    gas = if isothermal, log(ratio_p) else n/(n - 1)*(ratio_p^((n - 1)/n) - 1) end;
+    work = (beta_L_atm*liquid + ratio*p_atm*gas)/(rho_L_atm + ratio*rho_g_atm);
+  end
+end

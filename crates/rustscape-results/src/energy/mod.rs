@@ -23,7 +23,7 @@
 //!
 //! When something hits a stop or is connected suddenly, speeds or voltages jump.
 //! The energy exchanged is then the impulse times the mean of the values before
-//! and after. If the solver cannot tell the impulse, it warns, and the accounts
+//! and after, or what the store of a part says about it. If the solver cannot tell the impulse, it warns, and the accounts
 //! leave this moment out.
 //!
 //! In a model with amplitudes, the power is the mean over a period, and the
@@ -31,6 +31,9 @@
 
 mod audit;
 mod claim;
+mod direct;
+mod leap;
+mod linear;
 mod offset;
 mod part;
 pub(crate) mod ports;
@@ -51,7 +54,7 @@ pub use ports::LeftOut;
 pub use report::{EnergyAccount, EnergyReport};
 
 pub(crate) use claim::Rule;
-use claim::{Claim, Statements};
+use claim::{Boards, Claim, Statements};
 use part::{Part, Slot, Workspace, add_step};
 use ports::{Extras, Flow, Ports, Reference, owner};
 use split::{Split, rates, symbols_in};
@@ -68,6 +71,10 @@ const UNCERTAIN: f64 = 1e-4;
 /// The same relative to the largest amount that is stored: the solver keeps the
 /// states of a full store at rest only up to its tolerance.
 const RESTLESS: f64 = 1e-6;
+
+/// How much of the largest energy in the whole model is noise in each part. The
+/// little that a chamber at rest holds is a difference of rounded numbers.
+const NOISE: f64 = 1e-9;
 
 /// Measures the energy that each component exchanges during a run.
 ///
@@ -89,6 +96,9 @@ pub struct EnergyMeter {
     model: String,
     names: Arc<BTreeMap<String, usize>>,
     parts: Vec<Part>,
+    /// A number for the network of each part.
+    networks: Arc<Vec<usize>>,
+    boards: Arc<Boards>,
     extras: Extras,
     left_out: Vec<LeftOut>,
     /// Components that say something about their energy, but have no ports that
@@ -106,13 +116,22 @@ impl EnergyMeter {
     /// Finds the ports of all components of a model.
     #[must_use]
     pub fn new(model: &CompiledModel) -> Self {
-        let Ports { flows, mut crossings, mut swings, origins, references, extras, left_out } =
-            Ports::find(model);
+        let Ports {
+            flows,
+            mut crossings,
+            mut swings,
+            origins,
+            references,
+            points,
+            mut extras,
+            left_out,
+        } = Ports::find(model);
         let source = model.model();
         let equations = equations(model);
         let rates = rates(model);
+        extras.states = rates.iter().map(|(rate, state)| (*state, *rate)).collect();
         let speed = model.phasors().map_or(0.0, |phasors| TAU * phasors.frequency());
-        let mut statements = Statements::new(model);
+        let (mut statements, boards) = Statements::new(model);
         let mut parts = Vec::with_capacity(flows.len() + references.len());
         for (path, flows) in flows {
             let origin = origins[&path].clone();
@@ -134,12 +153,20 @@ impl EnergyMeter {
             parts.push(Part { reference: true, crossings, ..own });
         }
         parts.sort_by(|a, b| a.path.cmp(&b.path));
+        let place = |path: &String| {
+            let place = parts.partition_point(|own| own.path < *path);
+            parts.get(place).filter(|own| own.path == *path && !own.reference).map(|_| place)
+        };
+        let points = points.values().map(|point| point.iter().filter_map(place).collect());
+        let networks = Arc::new(leap::networks(parts.len(), points));
         let names = (0..model.symbol_count()).map(|k| (model.name(model.symbol_at(k)), k));
         Self {
             mark: new_mark(),
             model: source.name.clone(),
             names: Arc::new(names.collect()),
             parts,
+            networks,
+            boards: Arc::new(boards),
             extras,
             left_out,
             idle: statements.rest(),
@@ -219,14 +246,25 @@ impl EnergyMeter {
         if !same {
             return Err(error("the energy meter was made for another model"));
         }
-        let (parts, extras, own) = (self.parts.clone(), self.extras.clone(), self.mark);
-        let workspace = Mutex::new(Workspace::default());
+        let (parts, own) = (self.parts.clone(), self.mark);
+        let (extras, boards) = (self.extras.clone(), Arc::clone(&self.boards));
+        let networks = Arc::clone(&self.networks);
+        let fixed = simulator.settings().fixed_step.is_some();
+        let idle: Mutex<Vec<Workspace>> = Mutex::default();
         let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
-            // Another simulator with the same tally can be in it at the same
-            // moment. Nothing in it lasts from one step to the next.
-            match workspace.try_lock() {
-                Ok(mut own) => add_step(&parts, &extras, samples, totals, &mut own),
-                Err(_) => add_step(&parts, &extras, samples, totals, &mut Workspace::default()),
+            // Other simulators with the same tally can be in it at the same moment.
+            // Each takes any workspace, because none affects a result.
+            let taken = idle.lock().ok().and_then(|mut list| list.pop());
+            let mut workspace = taken.unwrap_or_default();
+            add_step(
+                (&parts, &networks),
+                (&extras, &boards),
+                (samples, fixed),
+                totals,
+                &mut workspace,
+            );
+            if let Ok(mut list) = idle.lock() {
+                list.push(workspace);
             }
             if let Some(mark) = totals.last_mut() {
                 // Totals of another meter can come from a snapshot.
@@ -296,12 +334,14 @@ impl EnergyMeter {
     /// Together they must explain what passed the ports in every step, apart
     /// from the errors of the solver. There is a warning if more is missing than
     /// 1 % of the changes that are declared plus 0.01 % of all energy that
-    /// passed the ports plus a millionth of the most that was stored, plus what
-    /// the solver may get wrong: in each step twice its relative tolerance of
+    /// passed the ports plus a millionth of the most that was stored plus a billionth
+    /// of the largest energy in any component, plus what the solver may get wrong: in each step twice its relative tolerance of
     /// that store. With a large tolerance and many steps, only large mistakes are
-    /// found. Nobody knows the errors of a run with fixed steps, which gets
-    /// warnings only about values that are infinite or not a number. A mistake
-    /// that made no difference in this run is not found.
+    /// found. In a run with fixed steps nobody holds the errors down. There, as much
+    /// may be missing in addition as the powers change within the steps, times the
+    /// length of each, and as the store would differ if all states had changed by the
+    /// integrals of their rates. A mistake that made no difference in this run is not
+    /// found.
     /// There is no warning about a simulator that this meter does not measure.
     #[must_use]
     pub fn doubts(&self, simulator: &Simulator) -> Vec<Diagnostic> {
@@ -312,11 +352,11 @@ impl EnergyMeter {
         let settings = simulator.settings();
         #[expect(clippy::cast_precision_loss, reason = "a count of steps is far below 2^53")]
         let steps = simulator.statistics().steps as f64;
-        let allowed = if settings.fixed_step.is_some() {
-            f64::INFINITY
-        } else {
-            2.0 * settings.relative_tolerance * steps
-        };
+        let allowed = 2.0 * settings.relative_tolerance * steps;
+        let sizes = self.parts(simulator.totals()).flat_map(|(_, totals)| {
+            [Slot::Level, Slot::Exchanged].map(|slot| totals[slot as usize])
+        });
+        let noise = NOISE * sizes.filter(|size| size.is_finite()).fold(0.0, f64::max);
         let parts = self.parts(simulator.totals()).zip(&report.accounts);
         for ((part, totals), account) in parts {
             let Some(mismatch) = account.mismatch else { continue };
@@ -324,7 +364,9 @@ impl EnergyMeter {
             let limit = DOUBTFUL * totals[Slot::Varied as usize]
                 + UNCERTAIN * account.exchanged
                 + RESTLESS * level
-                + if allowed.is_finite() { allowed * level } else { f64::INFINITY };
+                + allowed * level
+                + totals[Slot::Rough as usize]
+                + noise;
             // Also doubtful if something is infinite or not a number.
             if mismatch.is_finite() && mismatch <= limit {
                 continue;
@@ -338,7 +380,7 @@ impl EnergyMeter {
                 );
                 let help = "what enters at the ports must be the increase of what is stored plus \
                             what is lost; if it is, the steps of the solver are too coarse, so \
-                            lower the tolerance";
+                            lower the tolerance or the fixed step";
                 (text, help)
             } else {
                 let text = format!(

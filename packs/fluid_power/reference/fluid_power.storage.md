@@ -66,6 +66,20 @@ intermediates(Access = private)
     warming = (p_inside * rate - heat) / capacity;
     % The rate of p, written out: the solver would otherwise keep p on its equation by corrections.
     p_rate = p_inside * (warming / T + rate / (V_gas - V_liquid)) + resting * rate / softness;
+    pressed = nozc(max(-V_liquid / {1, 'ml'}, 0));
+end
+
+intermediates(Access = private, Energy = stored)
+    gas = capacity * T;
+    liquid = mass * A.w - (p - A.p_atm) * (dead_volume + V_liquid);
+    % The liquid counts from p_atm, but the gas from zero.
+    behind = -A.p_atm * V_liquid;
+    % The integral of the pressure in the resting bladder, which begins over 1 ml
+    bladder = {1, 'ml'}^2 / softness * (if nozc(pressed < 1), pressed^3 / 6 else (pressed^2 - pressed) / 2 + 1 / 6 end);
+end
+
+intermediates(Access = private, Energy = lost)
+    given = heat;
 end
 
 equations
@@ -166,10 +180,6 @@ end
 intermediates(Access = private)
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
     x = mdot / (rho * q_nominal);
     blocked = nozc(min(max(clogging, 0), 0.99));
 end
@@ -181,7 +191,7 @@ equations
     assert(area_bypass > {0, 'm^2'} && area_bypass < port_area, 'area_bypass must be above 0 m^2 and below port_area');
     assert(dp_bypass > dp_alarm && dp_alarm > dp_nominal, 'dp_alarm must be above dp_nominal, and dp_bypass above dp_alarm');
     dp == dp_nominal * x * (laminar_share * A.nu_atm / nu_nominal / (1 - blocked) + (1 - laminar_share) * sqrt(x^2 + 1e-6));
-    heat == mdot * (work_A - work_B) + bypass.heat;
+    heat == mdot * (A.w - B.w) + bypass.heat;
     alarm == (if dp > dp_alarm, 1 else 0 end);
 end
 ```
@@ -245,6 +255,16 @@ intermediates
   growth = {0, 'm^3/s'};
   [rho, softness] = foundation.isothermal_liquid.density(p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
       A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+  given = (p - A.p_atm)*space;
+end
+
+intermediates (Access = private, Energy = stored)
+  % The work that came with the liquid, less what it has done by growing
+  elastic = mass*A.w - given;
+end
+
+intermediates (Access = private, Energy = lost)
+  none = {0, 'W'};
 end
 
 equations

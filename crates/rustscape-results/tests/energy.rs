@@ -547,15 +547,57 @@ fn errors_of_the_solver_are_no_reason_to_doubt_a_component() {
             let doubts = swinging_circuit(1.0, settings(method, tolerance));
             assert_eq!(doubts, "", "{method:?} {tolerance}");
         }
-        let fixed_step = Some(2e-6);
-        let doubts = swinging_circuit(1.0, Settings { fixed_step, ..settings(method, 1e-6) });
-        assert_eq!(doubts, "", "{method:?}");
+        for step in [2e-4, 2e-5, 2e-6] {
+            let fixed = Settings { fixed_step: Some(step), ..settings(method, 1e-6) };
+            assert_eq!(swinging_circuit(1.0, fixed), "", "{method:?} {step}");
+        }
+    }
+    // Mistakes are found also with fixed steps, the smaller the shorter they are. One
+    // period is 199 us.
+    for (factor, step, method) in [
+        (2.0, 2e-6, Method::BackwardEuler),
+        (0.5, 2e-6, Method::BackwardEuler),
+        (2.0, 2e-6, bdf),
+        (1.05, 1e-7, Method::Trapezoidal),
+    ] {
+        let fixed = Settings { fixed_step: Some(step), ..settings(method, 1e-6) };
+        let doubts = swinging_circuit(factor, fixed);
+        let both = doubts.contains("`coil`") && doubts.contains("`store`");
+        assert!(both, "{method:?} {factor} {step}: {doubts}");
     }
     // A mistake of 5 % is still found, and a large one also with a large tolerance.
     for (factor, tolerance) in [(1.05, 1e-6), (0.95, 1e-6), (2.0, 1e-3)] {
         let doubts = swinging_circuit(factor, settings(bdf, tolerance));
         assert!(doubts.contains("`coil`") && doubts.contains("`store`"), "{doubts}");
     }
+}
+
+/// Steps ten times as long as the time constant miss so much of the integral that the
+/// charge would end below zero, where this store is not defined. It never gets there.
+#[test]
+fn a_store_need_not_be_defined_where_the_state_never_was() {
+    let mut kit = Kit::new();
+    let load = kit.resistor(1.0);
+    let store = kit.dipole(kit.electrical, |c, drop, i| {
+        let own = c.variable("own", "V")?;
+        c.initial(&own, q(1.0, "V"), Priority::High)?;
+        c.equation(&own, drop)?;
+        c.equation(i, q(0.01, "F") * own.der())?;
+        let root = (&own / q(1.0, "V")).apply(UnaryOp::Sqrt);
+        let square = &root * &root;
+        c.stores(q(0.005, "J") * &square * &square)?;
+        c.loses(q(0.0, "W"))
+    });
+    let circuit = series(&mut kit, 0.0, &[("load", load), ("store", store)]);
+    let fixed_step = Some(0.1);
+    let settings = Settings { method: Method::BackwardEuler, fixed_step, ..Settings::default() };
+    let mut run = kit.simulator_with(circuit, settings);
+    let meter = EnergyMeter::new(run.model());
+    meter.attach(&mut run).unwrap();
+    run.advance(1.0).unwrap();
+    assert_eq!(text(&meter.doubts(&run)), "");
+    let own = meter.report(&run).unwrap().account("store").unwrap().clone();
+    assert!((own.stored + 0.005).abs() < 1e-9 && own.mismatch.unwrap() > 1e-3, "{own:?}");
 }
 
 #[test]

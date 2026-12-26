@@ -114,7 +114,12 @@ fn a_compensated_pump_holds_its_pressure() {
     let account = report.account("x").unwrap();
     let work = report.account("shaft").unwrap().supplied;
     assert!(work > 1e4 && account.stored.abs() < 1e-9 * work, "{report}");
-    near(account.dissipated, work, 1e-6);
+    // It gives the rest to the oil, which loses it in the valves but for what the line holds.
+    let part = |name: &str| report.account(name).unwrap();
+    let line = part("line").stored;
+    let given = part("load").dissipated + part("relief").dissipated + line;
+    assert!(given > 0.5 * work && line > 0.0, "{report}");
+    near(account.dissipated, work - given, 1e-6);
 }
 
 #[test]

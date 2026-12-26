@@ -83,10 +83,6 @@ intermediates
     share = 1;
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
     mu = rho * A.nu_atm;
     [leak, rub] = fluid_power.machines.losses(dp, w, mu, displacement, leakage, drag, friction, no_load_torque, ...
         {1, 'bar'}, w_transition);
@@ -100,7 +96,7 @@ equations
     w == R.w - C.w;
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;
-    heat == t * w + mdot * (work_A - work_B);
+    heat == t * w + mdot * (A.w - B.w);
 end
 ```
 
@@ -112,7 +108,7 @@ intermediates(Access = private, Energy = stored)
 end
 
 intermediates(Access = private, Energy = lost)
-    taken = t * w;
+    taken = heat;
 end
 
 equations
@@ -212,10 +208,6 @@ intermediates
     share = 1;
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
     mu = rho * A.nu_atm;
     [leak, rub] = fluid_power.machines.losses(dp, w, mu, displacement, leakage, drag, friction, no_load_torque, ...
         {1, 'bar'}, w_transition);
@@ -229,7 +221,7 @@ equations
     w == R.w - C.w;
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;
-    heat == t * w + mdot * (work_A - work_B);
+    heat == t * w + mdot * (A.w - B.w);
 end
 ```
 
@@ -311,10 +303,6 @@ intermediates
     share = 1;
     [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-    work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-        A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
     mu = rho * A.nu_atm;
     [leak, rub] = fluid_power.machines.losses(dp, w, mu, displacement, leakage, drag, friction, no_load_torque, ...
         {1, 'bar'}, w_transition);
@@ -328,6 +316,6 @@ equations
     w == R.w - C.w;
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;
-    heat == t * w + mdot * (work_A - work_B);
+    heat == t * w + mdot * (A.w - B.w);
 end
 ```

@@ -23,10 +23,20 @@ component (Hidden = true) pipe_friction < foundation.isothermal_liquid.branch
     variables
       moving = {value = mdot_start, priority = priority.high, nominal = {0.1, 'kg/s'}};   % The mass flow as a state
     end
+    intermediates (Access = private)
+      friction = foundation.fluid.wall_friction(mdot, rho, rho*A.nu_atm, length, area, diameter, ...
+          roughness, shape_factor, Re_laminar, Re_turbulent);
+    end
+    % The kinetic energy is that of the density at p_atm.
+    intermediates (Access = private, Energy = stored)
+      motion = length/(2*area*A.rho_L_atm)*mdot^2;
+    end
+    intermediates (Access = private, Energy = lost)
+      warmth = mdot*(A.w - B.w) - mdot*(dp - friction)/A.rho_L_atm;
+    end
     equations
       moving == mdot;
-      dp == foundation.fluid.wall_friction(mdot, rho, rho*A.nu_atm, length, area, diameter, ...
-          roughness, shape_factor, Re_laminar, Re_turbulent) + length/area*der(moving);
+      dp == friction + length/area*der(moving);
     end
   else
     equations

@@ -5,7 +5,7 @@
 //! of them as a product of two values, accounts use some values more than the
 //! symbols of the model, see [`Extras`].
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::TAU;
 
 use rustscape_compile::{CompiledModel, PhasorKind};
@@ -50,6 +50,8 @@ pub(crate) struct Extras {
     /// Number of symbols in the model.
     pub symbols: usize,
     pub rates: Vec<Rate>,
+    /// Each symbol whose rate of change is another one, and that one.
+    pub states: Vec<(usize, usize)>,
     /// Whether anything uses the number one.
     pub direct: bool,
 }
@@ -177,6 +179,8 @@ pub(crate) struct Ports {
     /// What flows into references, by the path of the component that is one. A
     /// flow that is itself a power leaves the model there.
     pub references: BTreeMap<String, Reference>,
+    /// The components at each connection point that is no reference.
+    pub points: BTreeMap<String, BTreeSet<String>>,
     pub extras: Extras,
     pub left_out: Vec<LeftOut>,
 }
@@ -552,6 +556,10 @@ impl Ports {
             }
             if made.is_none() && crossing.is_none() {
                 continue;
+            }
+            if balance.reference.is_none() {
+                let point = self.points.entry(balance.point.to_owned()).or_default();
+                point.insert(path.to_owned());
             }
             self.origins.entry(path.to_owned()).or_insert_with(|| origin.clone());
             self.flows.entry(path.to_owned()).or_default().extend(made);

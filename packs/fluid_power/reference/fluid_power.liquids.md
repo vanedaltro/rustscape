@@ -55,6 +55,7 @@ Without friction, a machine needs exactly this work to bring a mass of the liqui
 A mass flow times the difference of this work is therefore the power that an element
 takes out of the liquid, however compressible the liquid is. For a stiff liquid it is
 close to the volume flow times the pressure difference.
+It is the variable `w` of every port of the domain foundation.isothermal\_liquid.isothermal\_liquid.
 
 ```scape
 work = specific_work(p, p_atm, rho_L_atm, beta_L_atm, beta_gain, air_fraction, rho_g_atm, polytropic_index)

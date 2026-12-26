@@ -163,6 +163,8 @@ fn hydrogen_fills_a_tank() {
     let warm = 35.0 * moles / 600.0 * (2.015_88e-3 * 14_290.0 + 31.9988e-3 / 2.0 * 919.0);
     let heat = 20.0 * volts * 100.0 - moles / 600.0 * JOINING - warm;
     near(run.value("x.heat"), heat, 1e-6);
+    // The gases leave through ports, so what they take is no loss.
+    run.audit(&["s"]);
 }
 
 #[test]
@@ -190,6 +192,7 @@ fn a_fuel_cell_empties_a_tank_and_takes_the_warmth_of_the_gas() {
     let brought = moles * (2.015_88e-3 * 14_290.0 * 21.85 - 31.9988e-3 / 2.0 * 919.0 * 18.15);
     let heat = moles * JOINING - volts * 50.0 + brought - moles * 75.3 * 35.0;
     near(run.value("x.heat"), heat, 1e-6);
+    run.audit(&["x", "tank", "store"]);
 }
 
 #[test]

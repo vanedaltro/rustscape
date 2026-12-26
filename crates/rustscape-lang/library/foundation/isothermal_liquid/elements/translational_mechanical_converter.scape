@@ -1,4 +1,5 @@
-component translational_mechanical_converter < foundation.isothermal_liquid.volume(space = dead_volume + area*x, growth = area*v)
+component translational_mechanical_converter < foundation.isothermal_liquid.volume(space = dead_volume + area*x, growth = area*v, ...
+    given = (p - p_environment)*space)
 % Translational mechanical converter
 % A cylinder with a piston. Pressure pushes R forward against C, and the volume
 % grows as R moves forward. Exchange R and C for a chamber on the other side.

@@ -91,6 +91,11 @@ pub(super) struct Turn {
 }
 
 impl Turn {
+    /// Whether it changes the value at a position.
+    pub fn changes(&self, place: usize) -> bool {
+        self.rates.contains(&Some(place))
+    }
+
     /// Corrects rates after all values were changed as if they did not turn.
     pub fn change(&self, values: &mut [f64], pace: f64) {
         let [re, im] = self.values.map(|k| values[k]);

@@ -55,8 +55,16 @@ The system SHALL account for the energy that each component supplied, stored and
 - **THEN** the run warns with the name of the component and the energy that is not explained
 
 #### Scenario: Wrong statement with fixed steps
-- **WHEN** the same component runs with steps of a fixed length, whose error is not known
-- **THEN** the run warns only if the energy is infinite or not a number
+- **WHEN** the same component runs with steps of a fixed length
+- **THEN** the run warns if more energy is missing than the usual limit and the estimated error of the steps together, so that shorter steps find smaller mistakes
+
+#### Scenario: Jump in a part that states its store
+- **WHEN** a flow and its across variable jump together in a part that states its store and loses nothing at that moment
+- **THEN** the part takes up the change of its store, the other parts of its network share the difference, and the sum closes
+
+#### Scenario: Energy of an isothermal liquid
+- **WHEN** a pump drives a motor through a liquid without a temperature
+- **THEN** the work of the pump is found again in the work of the motor, the stores and the losses, and the motor is no source
 
 #### Scenario: Heat between components
 - **WHEN** a resistor warms a body that is connected to a thermal reference

@@ -28,11 +28,13 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use rustscape_compile::{CompiledModel, SymbolKind};
-use rustscape_ir::{DEFAULT_SIZE_LIMIT, ExprId, Graph, Op, VariableId};
+use rustscape_ir::{DEFAULT_SIZE_LIMIT, ExprId, Graph, HostFunction, Op, VariableId};
 use rustscape_solve::Sample;
 use rustscape_solve::tape::{Inputs, Tape};
 
 use super::claim::{Local, atom};
+use super::direct::{self, Equations, Product, Row};
+use super::linear::Linear;
 use super::offset::{self, Turn, Waves};
 use super::ports::{Crossing, Flow};
 
@@ -42,8 +44,8 @@ const LIMIT: usize = 20;
 /// Relative error up to which an equation counts as satisfied.
 const EXACT: f64 = 1e-6;
 
-/// Pivots smaller than this, relative to the largest, count as zero.
-const SINGULAR: f64 = 1e-10;
+/// The same if only rounding errors may be left.
+const ROUNDING: f64 = 1e-13;
 
 /// Computes the power into a component with time reversed.
 pub(super) struct Reversal {
@@ -68,12 +70,20 @@ pub(super) struct Reversal {
     residuals: Tape,
     /// Derivatives of the equations by the symbols, with their places.
     slopes: Tape,
-    places: Vec<(usize, usize)>,
+    places: Vec<Place>,
     /// Flows with positions among the symbols of the component.
     flows: Vec<Flow>,
     crossings: Vec<Crossing>,
     /// The rates of amplitudes.
     turns: Vec<Turn>,
+    /// Whether only parameters and conditions decide the factors of the symbols.
+    linear: bool,
+    /// Whether the equations are linear at least in what follows from them, so that
+    /// they are solved in one step.
+    once: bool,
+    /// The flows as products, and the symbols that a power needs.
+    products: Vec<Product>,
+    wanted: Vec<usize>,
 }
 
 /// What is known about the way a component handles energy.
@@ -105,8 +115,27 @@ pub(super) struct Room {
     sizes: Vec<f64>,
     powers: Vec<(f64, f64)>,
     change: Vec<f64>,
+    /// The units of the unknowns in the system.
+    scales: Vec<f64>,
     work: Vec<f64>,
     system: Linear,
+}
+
+/// The solution of linear equations for the parameters and conditions of the last
+/// step. It depends on nothing else, so it makes no difference to a result
+/// whether it is computed again.
+#[derive(Default)]
+pub(super) struct Direct {
+    parameters: Vec<f64>,
+    held: Vec<f64>,
+    /// `None` before the first step.
+    found: Option<Found>,
+}
+
+enum Found {
+    Rows(Vec<Row>),
+    /// The values matter.
+    Nothing,
 }
 
 /// The undifferentiated symbol behind each derivative in the model.
@@ -201,6 +230,30 @@ impl Split {
     }
 }
 
+/// The numbers of an equation and a symbol.
+type Place = (usize, usize);
+
+/// The derivatives of equations by the symbols in them, each with the numbers of
+/// both. `None` if something cannot be differentiated.
+fn slopes(
+    graph: &mut Graph,
+    residuals: &[ExprId],
+    hosts: &[HostFunction],
+) -> Option<(Vec<ExprId>, Vec<Place>)> {
+    let (mut slopes, mut places) = (Vec::new(), Vec::new());
+    for (row, residual) in residuals.iter().enumerate() {
+        for symbol in symbols_in(graph, &[*residual]) {
+            let atom = atom(graph, symbol);
+            let slope = graph.differentiate(*residual, atom, hosts, DEFAULT_SIZE_LIMIT);
+            if let Some(slope) = slope.ok()?.expression {
+                slopes.push(slope);
+                places.push((row, symbol));
+            }
+        }
+    }
+    Some((slopes, places))
+}
+
 impl Reversal {
     /// `None` if the equations cannot be differentiated.
     fn new(
@@ -231,17 +284,7 @@ impl Reversal {
             .collect();
         let conditions: Vec<ExprId> = conditions.into_iter().collect();
         let hosts = &model.model().hosts;
-        let (mut slopes, mut places) = (Vec::new(), Vec::new());
-        for (row, residual) in residuals.iter().enumerate() {
-            for symbol in symbols_in(&graph, &[*residual]) {
-                let atom = atom(&mut graph, symbol);
-                let slope = graph.differentiate(*residual, atom, hosts, DEFAULT_SIZE_LIMIT);
-                if let Some(slope) = slope.ok()?.expression {
-                    slopes.push(slope);
-                    places.push((row, symbol));
-                }
-            }
-        }
+        let (slopes, places) = slopes(&mut graph, &residuals, hosts)?;
 
         let negated = |symbol: &usize| match rates.get(symbol) {
             // The rate of what is negated keeps its value.
@@ -263,7 +306,35 @@ impl Reversal {
         let size = |symbol: &usize| {
             if real(*symbol) { model.scaling(model.symbol_at(*symbol)).0 } else { 1.0 }
         };
+        let free: Vec<usize> = (0..count)
+            .filter(|k| unknown(symbols[*k]) && !integrated.contains(&symbols[*k]))
+            .collect();
+        let linear = direct::is_linear(&graph, &residuals, &conditions, |own| own.map(|_| false));
+        let once = direct::is_linear(&graph, &residuals, &conditions, |own| {
+            Some(own.is_none_or(|symbol| free.binary_search(&symbol).is_err()))
+        });
+        let flows: Vec<Flow> = flows
+            .iter()
+            .map(|flow| Flow {
+                through: local(flow.through),
+                across: local(flow.across),
+                cosines: flow.cosines.map(|(a, b)| (local(a), local(b))),
+                ..*flow
+            })
+            .collect();
+        let crossings: Vec<Crossing> = crossings
+            .iter()
+            .map(|own| Crossing { steady: local(own.steady), wave: own.wave.map(local), ..*own })
+            .collect();
+        let mut wanted: BTreeSet<usize> =
+            flows.iter().flat_map(|own| [own.through, own.across]).collect();
+        wanted.extend(flows.iter().filter_map(|own| own.cosines).flat_map(|(a, b)| [a, b]));
+        wanted.extend(crossings.iter().flat_map(|own| [own.steady, own.wave[0], own.wave[1]]));
         Some(Self {
+            linear,
+            once,
+            products: flows.iter().map(|own| (own.through, own.across, own.sign())).collect(),
+            wanted: wanted.into_iter().collect(),
             sizes: symbols.iter().map(size).collect(),
             negated: symbols.iter().map(negated).collect(),
             accelerations: (0..count)
@@ -272,31 +343,14 @@ impl Reversal {
                 })
                 .collect(),
             integrated: integrated.iter().copied().collect(),
-            free: (0..count)
-                .filter(|k| unknown(symbols[*k]) && !integrated.contains(&symbols[*k]))
-                .collect(),
+            free,
             rows: residuals.len(),
             conditions: tape(&conditions, &[]),
             residuals: tape(&residuals, &conditions),
             slopes: tape(&slopes, &conditions),
             places,
-            flows: flows
-                .iter()
-                .map(|flow| Flow {
-                    through: local(flow.through),
-                    across: local(flow.across),
-                    cosines: flow.cosines.map(|(a, b)| (local(a), local(b))),
-                    ..*flow
-                })
-                .collect(),
-            crossings: crossings
-                .iter()
-                .map(|own| Crossing {
-                    steady: local(own.steady),
-                    wave: own.wave.map(local),
-                    ..*own
-                })
-                .collect(),
+            flows,
+            crossings,
             turns: offset::turns(model, rates, &symbols, |base| {
                 parities.get(&base).copied().unwrap_or(false)
             }),
@@ -324,8 +378,24 @@ impl Reversal {
         sample: &Sample,
         (power, waves): (f64, Waves),
         check: bool,
-        room: &mut Room,
+        (room, direct): (&mut Room, &mut Direct),
     ) -> Option<(f64, Waves)> {
+        let kept = |reversed: f64, back: Waves| {
+            let kept = [0, 1].map(|h| [0, 1].map(|k| f64::midpoint(waves[h][k], -back[h][k])));
+            (f64::midpoint(power, -reversed), kept)
+        };
+        if self.linear {
+            self.load(sample, room);
+            if let Some(rows) = self.direct(sample, room, direct) {
+                let values = &mut room.values;
+                self.turn(values, -1.0);
+                for row in rows {
+                    row.set(values);
+                }
+                let (reversed, _, back) = self.sum(values);
+                return Some(kept(reversed, back));
+            }
+        }
         let mut half_difference = |pace: f64| {
             let (ahead, one, _) = self.power(sample, pace, true, room)?;
             let (back, other, _) = self.power(sample, -pace, true, room)?;
@@ -340,8 +410,74 @@ impl Reversal {
             }
         }
         let (reversed, _, back) = self.power(sample, -1.0, false, room)?;
-        let kept = [0, 1].map(|h| [0, 1].map(|k| f64::midpoint(waves[h][k], -back[h][k])));
-        Some((f64::midpoint(power, -reversed), kept))
+        Some(kept(reversed, back))
+    }
+
+    /// Copies what the component uses of a sample, and finds its conditions.
+    fn load(&self, sample: &Sample, room: &mut Room) {
+        let Room { values, parameters, held, work, .. } = room;
+        values.clear();
+        values.extend(self.symbols.iter().map(|k| sample.values[*k]));
+        parameters.clear();
+        parameters.extend(self.parameters.iter().map(|k| sample.parameters[*k]));
+        let (time, host) = (sample.time, sample.host);
+        let inputs = Inputs { time, symbols: values, parameters, fixed: &[], host };
+        self.conditions.run(&inputs, work, held);
+    }
+
+    /// Changes the direction or the pace of a motion in all values that are given.
+    fn turn(&self, values: &mut [f64], pace: f64) {
+        for (value, negated) in values.iter_mut().zip(&self.negated) {
+            if *negated {
+                *value *= pace;
+            }
+        }
+        for turn in &self.turns {
+            turn.change(values, pace);
+        }
+    }
+
+    /// The solution of linear equations with the parameters and conditions in the
+    /// room. `None` if the values must decide.
+    fn direct<'d>(
+        &self,
+        sample: &Sample,
+        room: &mut Room,
+        direct: &'d mut Direct,
+    ) -> Option<&'d [Row]> {
+        let Room { parameters, held, errors, slopes, change, work, .. } = room;
+        let current = direct.parameters == *parameters && direct.held == *held;
+        if direct.found.is_none() || !current {
+            direct.parameters.clone_from(parameters);
+            direct.held.clone_from(held);
+            change.clear();
+            change.resize(self.symbols.len(), 0.0);
+            let (time, host) = (sample.time, sample.host);
+            let inputs = Inputs { time, symbols: change, parameters, fixed: held, host };
+            self.residuals.run(&inputs, work, errors);
+            self.slopes.run(&inputs, work, slopes);
+            let sign = |k: usize| {
+                let special = self.free.binary_search(&k).is_ok()
+                    || self.accelerations.contains(&k)
+                    || self.turns.iter().any(|own| own.changes(k));
+                (!special).then_some(self.negated[k])
+            };
+            let negated: Vec<Option<bool>> = (0..self.symbols.len()).map(sign).collect();
+            let equations = Equations {
+                sizes: &self.sizes,
+                places: &self.places,
+                factors: slopes,
+                constants: errors,
+                free: &self.free,
+                negated: &negated,
+            };
+            let rows = equations.solve(&self.products, &self.wanted);
+            direct.found = Some(rows.map_or(Found::Nothing, Found::Rows));
+        }
+        match &direct.found {
+            Some(Found::Rows(rows)) => Some(rows),
+            _ => None,
+        }
     }
 
     /// The power into the component and the size of its parts, if it went
@@ -355,26 +491,15 @@ impl Reversal {
         steady: bool,
         room: &mut Room,
     ) -> Option<(f64, f64, Waves)> {
-        let Room { values, parameters, held, errors, slopes, sizes, powers, change, work, system } =
-            room;
-        values.clear();
-        values.extend(self.symbols.iter().map(|k| sample.values[*k]));
-        parameters.clear();
-        parameters.extend(self.parameters.iter().map(|k| sample.parameters[*k]));
+        self.load(sample, room);
+        let Room { values, parameters, held, errors, slopes, sizes, powers, .. } = room;
+        let Room { change, scales, work, system, .. } = room;
+        self.turn(values, pace);
         let mut run = |tape: &Tape, values: &[f64], fixed: &[f64], results: &mut Vec<f64>| {
             let inputs =
                 Inputs { time: sample.time, symbols: values, parameters, fixed, host: sample.host };
             tape.run(&inputs, work, results);
         };
-        run(&self.conditions, values, &[], held);
-        for (value, negated) in values.iter_mut().zip(&self.negated) {
-            if *negated {
-                *value *= pace;
-            }
-        }
-        for turn in &self.turns {
-            turn.change(values, pace);
-        }
         if steady {
             self.accelerations.iter().for_each(|symbol| values[*symbol] = 0.0);
         }
@@ -382,28 +507,30 @@ impl Reversal {
         for _ in 0..LIMIT {
             run(&self.residuals, values, held, errors);
             run(&self.slopes, values, held, slopes);
-            self.fill(system, values, errors, slopes)?;
+            // Must not depend on the iteration in a way that hides convergence.
+            scales.clear();
+            scales.extend(self.free.iter().map(|k| self.sizes[*k].max(values[*k].abs())));
+            self.fill(system, scales, errors, slopes)?;
             system.eliminate();
             system.solve(change);
             let size = change.iter().fold(0.0_f64, |size, x| size.max(x.abs()));
-            for (symbol, change) in self.free.iter().zip(&*change) {
-                values[*symbol] -= change * self.scale(*symbol, values);
+            for ((symbol, change), scale) in self.free.iter().zip(&*change).zip(&*scales) {
+                values[*symbol] -= change * scale;
             }
             // Converged, or only rounding errors are left.
-            if size <= 1e-13 || (size <= 1e-9 && size >= 0.5 * before) {
+            let done = size <= 1e-13 || (size <= 1e-9 && size >= 0.5 * before);
+            if done || self.once {
                 run(&self.residuals, values, held, errors);
-                let solved = self.is_solved(values, errors, slopes, sizes);
-                let unique = solved && self.is_unique(system, values, (powers, change));
-                return unique.then(|| self.sum(values));
+                let limit = if done { EXACT } else { ROUNDING };
+                let solved = self.is_solved(values, errors, (slopes, sizes), limit);
+                if solved || done {
+                    let unique = solved && self.is_unique(system, values, scales, (powers, change));
+                    return unique.then(|| self.sum(values));
+                }
             }
             before = size;
         }
         None
-    }
-
-    fn scale(&self, symbol: usize, values: &[f64]) -> f64 {
-        // Must not depend on the iteration in a way that hides convergence.
-        self.sizes[symbol].max(values[symbol].abs())
     }
 
     fn sum(&self, values: &[f64]) -> (f64, f64, Waves) {
@@ -418,7 +545,7 @@ impl Reversal {
     fn fill(
         &self,
         system: &mut Linear,
-        values: &[f64],
+        scales: &[f64],
         errors: &[f64],
         slopes: &[f64],
     ) -> Option<()> {
@@ -427,7 +554,7 @@ impl Reversal {
         let rows = &mut system.rows[..self.rows];
         for ((row, symbol), slope) in self.places.iter().zip(slopes) {
             if let Ok(column) = self.free.binary_search(symbol) {
-                rows[*row][column] = slope * self.scale(*symbol, values);
+                rows[*row][column] = slope * scales[column];
             }
         }
         for (row, error) in rows.iter_mut().zip(errors) {
@@ -447,15 +574,15 @@ impl Reversal {
         &self,
         values: &[f64],
         errors: &[f64],
-        slopes: &[f64],
-        sizes: &mut Vec<f64>,
+        (slopes, sizes): (&[f64], &mut Vec<f64>),
+        limit: f64,
     ) -> bool {
         sizes.clear();
         sizes.resize(self.rows, 0.0);
         for ((row, symbol), slope) in self.places.iter().zip(slopes) {
             sizes[*row] += slope.abs() * (values[*symbol].abs() + 1e-3 * self.sizes[*symbol]);
         }
-        errors.iter().zip(sizes).all(|(error, size)| error.abs() <= EXACT * *size)
+        errors.iter().zip(sizes).all(|(error, size)| error.abs() <= limit * *size)
     }
 
     /// Whether what the equations leave open makes no difference to the power.
@@ -463,6 +590,7 @@ impl Reversal {
         &self,
         system: &Linear,
         values: &[f64],
+        scales: &[f64],
         (slopes, direction): (&mut Vec<(f64, f64)>, &mut Vec<f64>),
     ) -> bool {
         slopes.clear();
@@ -477,8 +605,8 @@ impl Reversal {
         (0..system.width).filter(|column| !system.pivots.contains(column)).all(|column| {
             system.direction(column, direction);
             let (mut change, mut size) = (0.0, 0.0);
-            for (symbol, part) in self.free.iter().zip(&*direction) {
-                let part = part * self.scale(*symbol, values);
+            for ((symbol, part), scale) in self.free.iter().zip(&*direction).zip(scales) {
+                let part = part * scale;
                 change += slopes[*symbol].0 * part;
                 size += slopes[*symbol].1 * part.abs();
             }
@@ -497,105 +625,5 @@ impl Flow {
     /// The power that enters the component here.
     pub fn power(&self, values: &[f64]) -> f64 {
         self.sign() * values[self.through] * values[self.across]
-    }
-}
-
-/// Linear equations, of which there may be too few or too many. Each row ends
-/// with its right-hand side.
-#[derive(Default)]
-struct Linear {
-    /// Only the first `height` rows count. The others keep their memory.
-    rows: Vec<Vec<f64>>,
-    height: usize,
-    width: usize,
-    /// The column that each of the first rows determines.
-    pivots: Vec<usize>,
-    /// The largest coefficient of each row and its column.
-    most: Vec<(f64, usize)>,
-    filled: Vec<(usize, f64)>,
-}
-
-/// The largest coefficient of a row and its column; the last of equal ones.
-fn largest(row: &[f64]) -> (f64, usize) {
-    let sizes = row.iter().enumerate().map(|(column, x)| (x.abs(), column));
-    sizes.fold((0.0, 0), |most, own| if own.0 >= most.0 { own } else { most })
-}
-
-impl Linear {
-    /// Makes all coefficients zero.
-    fn clear(&mut self, height: usize, width: usize) {
-        (self.height, self.width) = (height, width);
-        self.pivots.clear();
-        if self.rows.len() < height {
-            self.rows.resize_with(height, Vec::new);
-        }
-        for row in &mut self.rows[..height] {
-            row.clear();
-            row.resize(width + 1, 0.0);
-        }
-    }
-
-    /// Removes each determined unknown from all rows but one, the one with the
-    /// largest coefficient of all first.
-    ///
-    /// Most coefficients of a large component are zero. Rows and columns
-    /// without the present unknown therefore cost nothing, and only rows that
-    /// changed are searched for their largest coefficient again.
-    fn eliminate(&mut self) {
-        let Self { rows, height, width, pivots, most, filled } = self;
-        let (rows, width) = (&mut rows[..*height], *width);
-        most.clear();
-        most.extend(rows.iter().map(|row| largest(&row[..width])));
-        let mut greatest = 0.0_f64;
-        for step in 0..rows.len().min(width) {
-            let open = most.iter().enumerate().skip(step);
-            let Some((row, &(size, column))) = open.max_by(|a, b| a.1.0.total_cmp(&b.1.0)) else {
-                return;
-            };
-            greatest = greatest.max(size);
-            if size <= SINGULAR * greatest {
-                return;
-            }
-            rows.swap(step, row);
-            most.swap(step, row);
-            let pivot = rows[step][column];
-            rows[step].iter_mut().for_each(|x| *x /= pivot);
-            filled.clear();
-            let own = rows[step].iter().copied().enumerate();
-            filled.extend(own.filter(|(_, x)| *x != 0.0));
-            for (other, row) in rows.iter_mut().enumerate() {
-                let factor = row[column];
-                if other != step && factor != 0.0 {
-                    for (k, y) in &*filled {
-                        row[*k] -= factor * y;
-                    }
-                    row[column] = 0.0;
-                    if other > step {
-                        most[other] = largest(&row[..width]);
-                    }
-                }
-            }
-            pivots.push(column);
-        }
-    }
-
-    /// The solution in which everything left open is zero.
-    fn solve(&self, solution: &mut Vec<f64>) {
-        solution.clear();
-        solution.resize(self.width, 0.0);
-        for (row, column) in self.rows.iter().zip(&self.pivots) {
-            solution[*column] = row[self.width];
-        }
-    }
-
-    /// How the unknowns can move with one that is left open, without changing
-    /// the equations.
-    fn direction(&self, column: usize, direction: &mut Vec<f64>) {
-        direction.clear();
-        direction.resize(self.width, 0.0);
-        direction[column] = 1.0;
-        for (row, pivot) in self.rows.iter().zip(&self.pivots) {
-            direction[*pivot] = -row[column];
-        }
     }
 }

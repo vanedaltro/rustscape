@@ -13,15 +13,11 @@ component (Hidden = true) piston_leak < foundation.isothermal_liquid.branch
     intermediates(Access = private)
         [rho, softness] = foundation.isothermal_liquid.density((A.p + B.p) / 2, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
             A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-        work_A = fluid_power.liquids.specific_work(A.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-            A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
-        work_B = fluid_power.liquids.specific_work(B.p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
-            A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
     end
 
     equations
         assert(conductance >= {0, 'm^3/(s*Pa)'}, 'the leak must be 0 or more');
         mdot == rho * conductance * dp;
-        heat == mdot * (work_A - work_B);
+        heat == mdot * (A.w - B.w);
     end
 end
