@@ -32,4 +32,31 @@ component variable_local_restriction < foundation.moist_air.branch
     assert(laminar_ratio > 0 && laminar_ratio < 1, 'laminar_ratio must be between 0 and 1');
     mdot == foundation.fluid.nozzle(A.p, B.p, A.rho, B.rho, A.kappa, B.kappa, Cd*area, laminar_ratio);
   end
+
+  faults
+    fault stuck
+    % The valve does not move any more
+      changes
+        area = frozen(area);
+      end
+    end
+    fault leaking
+    % Dirt or wear leaves a gap, also if the valve is closed
+      parameters
+        gap = {1e-6, 'm^2'};   % Area of the gap
+      end
+      changes
+        area = nozc(max(area, gap*severity));
+      end
+    end
+    fault clogged
+    % Dirt narrows the opening
+      parameters
+        share = 0.2;   % Area that is left, as a share
+      end
+      changes
+        area = area*(1 - (1 - share)*severity);
+      end
+    end
+  end
 end

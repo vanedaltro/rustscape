@@ -32,4 +32,16 @@ component rotational_converter < foundation.electrical.branch
     v == K*w;
     t == -K*i;
   end
+
+  faults
+    fault weakened
+    % The magnets lost a part of their field
+      parameters
+        share = 0.8;   % Field that is left, as a share
+      end
+      changes
+        K = K*(1 - (1 - share)*severity);
+      end
+    end
+  end
 end

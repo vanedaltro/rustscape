@@ -63,4 +63,20 @@ component supercapacitor < driveline.heated
         C_2 * der(v_2) == (v_1 - v_2) / R_2;
         heat == series * parallel * (R_1 * (i / parallel)^2 + (v_1 - v_2)^2 / R_2 + v_1^2 / R_leak);
     end
+
+    faults
+        fault aged
+            % Capacitance is lost, and the resistance has grown. The voltages stay, and the energy of the
+            % lost part counts as lost.
+            parameters
+                capacitance = 0.8;  % Capacitance that is left, as a share
+                resistance = 2;     % Resistance relative to that before
+            end
+            changes
+                C_0 = C_0 * capacitance;
+                C_v = C_v * capacitance;
+                R_1 = R_1 * resistance;
+            end
+        end
+    end
 end

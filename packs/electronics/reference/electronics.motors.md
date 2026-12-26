@@ -61,6 +61,21 @@ The default values are typical of a motor of 100 W for 24 V with 230 rpm/V.
 | `i_2` | `0` | `A` | Current into winding 2 |
 | `v_star` | `0` | `V` | Potential of the point in which the windings meet |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The bearings are dry and brake in proportion to the speed |
+| `worn.drag` | `1e-3` | `N*m*s/rad` | Friction besides D |
+| `seized` |  |  | The bearings jam and brake with a constant torque until the rotor rests. Near rest it creeps. The heat of the bearings counts as a loss of the machine. |
+| `seized.torque` | `10` | `N*m` | Friction besides D |
+| `seized.slow` | `0.1` | `rad/s` | Speed at which it has 76 % of this |
+| `weakened` |  |  | The magnets lost a part of their field |
+| `weakened.share` | `0.8` |  | Field that is left, as a share |
+| `lost_phase` |  |  | The way through one winding is interrupted. Its last current ends in the interruption, without an arc. |
+| `lost_phase.phase` | `1` |  | Number of the winding, 1, 2 or 3 |
+| `lost_phase.resistance` | `1e5` | `Ohm` | What is left of this way |
+| `lost_sensor` |  |  | One of the Hall sensors shows zero all the time |
+| `lost_sensor.sensor` | `1` |  | Number of the sensor, 1, 2 or 3 |
+
 Equations from `electrical.machines.machine`:
 
 ```scape
@@ -82,9 +97,9 @@ equations
     assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
     w_rotor == R.w;
     w == R.w - C.w;
-    J * der(w_rotor) == t_e - D * w - t;
-    t_case == D * w - t_e;
-    loss == P_copper + D * w^2;
+    turning : J * der(w_rotor) == t_e - D * w - t;
+    holding : t_case == D * w - t_e;
+    losses : loss == P_copper + D * w^2;
 end
 
 if heat_port
@@ -101,12 +116,38 @@ if heat_port
         Q == loss;
     end
 end
+
+faults
+    fault worn
+        % The bearings are dry and brake in proportion to the speed
+        parameters
+            drag = {1e-3, 'N*m*s/rad'};  % Friction besides D
+        end
+        changes
+            D = D + drag * severity;
+        end
+    end
+    fault seized
+        % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
+        % creeps. The heat of the bearings counts as a loss of the machine.
+        parameters
+            torque = {10, 'N*m'};   % Friction besides D
+            slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
+        end
+        equations
+            turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
+            holding : t_case == D * w + torque * tanh(w / slow) - t_e;
+            losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
+        end
+    end
+end
 ```
 
 Equations:
 
 ```scape
 intermediates(Access = private)
+    works = [1, 1, 1];  % 0 for a sensor without a signal
     shape = [electronics.motors.trapezoid(theta), electronics.motors.trapezoid(theta - 2 * pi / 3), electronics.motors.trapezoid(theta + 2 * pi / 3)];
 end
 
@@ -125,17 +166,56 @@ equations
     assert(K > {0, 'V*s/rad'}, 'K must be greater than 0 V*s/rad');
     der(theta) == pole_pairs * w;
     I == [i_1, i_2, -i_1 - i_2];
-    3 * v_star == sum(s.V) - K * w * sum(shape);
-    s.V(1) - v_star == R_s * i_1 + L_s * der(i_1) + K * w * shape(1);
-    s.V(2) - v_star == R_s * i_2 + L_s * der(i_2) + K * w * shape(2);
+    star : 3 * v_star == sum(s.V) - K * w * sum(shape);
+    winding_1 : s.V(1) - v_star == R_s * i_1 + L_s * der(i_1) + K * w * shape(1);
+    winding_2 : s.V(2) - v_star == R_s * i_2 + L_s * der(i_2) + K * w * shape(2);
     t_e == K * sum(shape .* I);
-    P_copper == R_s * sum(I.^2);
+    copper : P_copper == R_s * sum(I.^2);
     let
         seen = theta - hall_error - pi / 6;
     in
-        h(1) == (if sin(seen) > 0, 1 else 0 end);
-        h(2) == (if sin(seen - 2 * pi / 3) > 0, 1 else 0 end);
-        h(3) == (if sin(seen + 2 * pi / 3) > 0, 1 else 0 end);
+        h(1) == works(1) * (if sin(seen) > 0, 1 else 0 end);
+        h(2) == works(2) * (if sin(seen - 2 * pi / 3) > 0, 1 else 0 end);
+        h(3) == works(3) * (if sin(seen + 2 * pi / 3) > 0, 1 else 0 end);
+    end
+end
+
+faults
+    fault weakened
+        % The magnets lost a part of their field
+        parameters
+            share = 0.8;  % Field that is left, as a share
+        end
+        changes
+            K = K * (1 - (1 - share) * severity);
+        end
+    end
+    fault lost_phase
+        % The way through one winding is interrupted. Its last current ends in the interruption,
+        % without an arc.
+        parameters
+            phase = 1;                  % Number of the winding, 1, 2 or 3
+            resistance = {1e5, 'Ohm'};  % What is left of this way
+        end
+        equations
+            assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+            star : 3 * v_star == sum(s.V) - K * w * sum(shape) - resistance * sum(double([1, 2, 3] == phase) .* I);
+            winding_1 : s.V(1) - v_star == (R_s + resistance * double(phase == 1)) * i_1 + L_s * der(i_1) + K * w * shape(1);
+            winding_2 : s.V(2) - v_star == (R_s + resistance * double(phase == 2)) * i_2 + L_s * der(i_2) + K * w * shape(2);
+            copper : P_copper == R_s * sum(I.^2) + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
+        end
+    end
+    fault lost_sensor
+        % One of the Hall sensors shows zero all the time
+        parameters
+            sensor = 1;  % Number of the sensor, 1, 2 or 3
+        end
+        changes
+            works = double([1, 2, 3] ~= sensor);
+        end
+        equations
+            assert(sensor == 1 || sensor == 2 || sensor == 3, 'sensor must be 1, 2 or 3');
+        end
     end
 end
 ```
@@ -334,6 +414,16 @@ The default values are typical of a motor of 42 mm with 200 steps, 1.5 A and 0.4
 | `v_a` | `0` | `V` | Voltage of a\_p above a\_n |
 | `v_b` | `0` | `V` | Voltage of b\_p above b\_n |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The bearings are dry and brake in proportion to the speed |
+| `worn.drag` | `1e-3` | `N*m*s/rad` | Friction besides D |
+| `seized` |  |  | The bearings jam and brake with a constant torque until the rotor rests. Near rest it creeps. The heat of the bearings counts as a loss of the machine. |
+| `seized.torque` | `10` | `N*m` | Friction besides D |
+| `seized.slow` | `0.1` | `rad/s` | Speed at which it has 76 % of this |
+| `weakened` |  |  | The magnets lost a part of their field |
+| `weakened.share` | `0.8` |  | Field that is left, as a share |
+
 Equations from `electrical.machines.machine`:
 
 ```scape
@@ -355,9 +445,9 @@ equations
     assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
     w_rotor == R.w;
     w == R.w - C.w;
-    J * der(w_rotor) == t_e - D * w - t;
-    t_case == D * w - t_e;
-    loss == P_copper + D * w^2;
+    turning : J * der(w_rotor) == t_e - D * w - t;
+    holding : t_case == D * w - t_e;
+    losses : loss == P_copper + D * w^2;
 end
 
 if heat_port
@@ -372,6 +462,31 @@ if heat_port
     end
     equations
         Q == loss;
+    end
+end
+
+faults
+    fault worn
+        % The bearings are dry and brake in proportion to the speed
+        parameters
+            drag = {1e-3, 'N*m*s/rad'};  % Friction besides D
+        end
+        changes
+            D = D + drag * severity;
+        end
+    end
+    fault seized
+        % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
+        % creeps. The heat of the bearings counts as a loss of the machine.
+        parameters
+            torque = {10, 'N*m'};   % Friction besides D
+            slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
+        end
+        equations
+            turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
+            holding : t_case == D * w + torque * tanh(w / slow) - t_e;
+            losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
+        end
     end
 end
 ```
@@ -406,6 +521,19 @@ equations
     v_b == R_s * i_b + L_s * der(i_b) + K * w * cos(x);
     t_e == K * (i_b * cos(x) - i_a * sin(x)) - t_detent * sin(4 * x);
     P_copper == R_s * (i_a^2 + i_b^2);
+end
+
+faults
+    fault weakened
+        % The magnets lost a part of their field
+        parameters
+            share = 0.8;  % Field that is left, as a share
+        end
+        changes
+            K = K * share;
+            t_detent = t_detent * share^2;
+        end
+    end
 end
 ```
 

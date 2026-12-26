@@ -48,6 +48,18 @@ The default values are typical of a motor for 24 V and 100 W.
 | `i` | `0` | `A` | Current from p to n |
 | `v` | `0` | `V` | Voltage of p above n |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The bearings are dry and brake in proportion to the speed |
+| `worn.drag` | `1e-3` | `N*m*s/rad` | Friction besides D |
+| `seized` |  |  | The bearings jam and brake with a constant torque until the rotor rests. Near rest it creeps. The heat of the bearings counts as a loss of the machine. |
+| `seized.torque` | `10` | `N*m` | Friction besides D |
+| `seized.slow` | `0.1` | `rad/s` | Speed at which it has 76 % of this |
+| `weakened` |  |  | The magnets lost a part of their field |
+| `weakened.share` | `0.8` |  | Field that is left, as a share |
+| `shorted` |  |  | Some turns of the armature touch each other. Their own current is neglected. |
+| `shorted.share` | `0.1` |  | Share of the turns that is bridged |
+
 Equations from `electrical.machines.machine`:
 
 ```scape
@@ -69,9 +81,9 @@ equations
     assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
     w_rotor == R.w;
     w == R.w - C.w;
-    J * der(w_rotor) == t_e - D * w - t;
-    t_case == D * w - t_e;
-    loss == P_copper + D * w^2;
+    turning : J * der(w_rotor) == t_e - D * w - t;
+    holding : t_case == D * w - t_e;
+    losses : loss == P_copper + D * w^2;
 end
 
 if heat_port
@@ -86,6 +98,31 @@ if heat_port
     end
     equations
         Q == loss;
+    end
+end
+
+faults
+    fault worn
+        % The bearings are dry and brake in proportion to the speed
+        parameters
+            drag = {1e-3, 'N*m*s/rad'};  % Friction besides D
+        end
+        changes
+            D = D + drag * severity;
+        end
+    end
+    fault seized
+        % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
+        % creeps. The heat of the bearings counts as a loss of the machine.
+        parameters
+            torque = {10, 'N*m'};   % Friction besides D
+            slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
+        end
+        equations
+            turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
+            holding : t_case == D * w + torque * tanh(w / slow) - t_e;
+            losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
+        end
     end
 end
 ```
@@ -109,6 +146,29 @@ equations
     v == R_a * i + L_a * der(i) + K * w;
     t_e == K * i;
     P_copper == R_a * i^2;
+end
+
+faults
+    fault weakened
+        % The magnets lost a part of their field
+        parameters
+            share = 0.8;  % Field that is left, as a share
+        end
+        changes
+            K = K * (1 - (1 - share) * severity);
+        end
+    end
+    fault shorted
+        % Some turns of the armature touch each other. Their own current is neglected.
+        parameters
+            share = 0.1;  % Share of the turns that is bridged
+        end
+        changes
+            R_a = R_a * (1 - share);
+            L_a = L_a * (1 - share)^2;
+            K = K * (1 - share);
+        end
+    end
 end
 ```
 
@@ -165,6 +225,16 @@ The default values are typical of a motor for 220 V and 4 kW.
 | `i_f` | `0` | `A` | Current from f to g |
 | `v_f` | `0` | `V` | Voltage of f above g |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The bearings are dry and brake in proportion to the speed |
+| `worn.drag` | `1e-3` | `N*m*s/rad` | Friction besides D |
+| `seized` |  |  | The bearings jam and brake with a constant torque until the rotor rests. Near rest it creeps. The heat of the bearings counts as a loss of the machine. |
+| `seized.torque` | `10` | `N*m` | Friction besides D |
+| `seized.slow` | `0.1` | `rad/s` | Speed at which it has 76 % of this |
+| `shorted` |  |  | Some turns of the armature touch each other. Their own current is neglected. |
+| `shorted.share` | `0.1` |  | Share of the turns that is bridged |
+
 Equations from `electrical.machines.machine`:
 
 ```scape
@@ -186,9 +256,9 @@ equations
     assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
     w_rotor == R.w;
     w == R.w - C.w;
-    J * der(w_rotor) == t_e - D * w - t;
-    t_case == D * w - t_e;
-    loss == P_copper + D * w^2;
+    turning : J * der(w_rotor) == t_e - D * w - t;
+    holding : t_case == D * w - t_e;
+    losses : loss == P_copper + D * w^2;
 end
 
 if heat_port
@@ -203,6 +273,31 @@ if heat_port
     end
     equations
         Q == loss;
+    end
+end
+
+faults
+    fault worn
+        % The bearings are dry and brake in proportion to the speed
+        parameters
+            drag = {1e-3, 'N*m*s/rad'};  % Friction besides D
+        end
+        changes
+            D = D + drag * severity;
+        end
+    end
+    fault seized
+        % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
+        % creeps. The heat of the bearings counts as a loss of the machine.
+        parameters
+            torque = {10, 'N*m'};   % Friction besides D
+            slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
+        end
+        equations
+            turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
+            holding : t_case == D * w + torque * tanh(w / slow) - t_e;
+            losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
+        end
     end
 end
 ```
@@ -229,6 +324,20 @@ equations
     v_f == R_f * i_f + L_f * der(i_f);
     t_e == L_af * i_f * i;
     P_copper == R_a * i^2 + R_f * i_f^2;
+end
+
+faults
+    fault shorted
+        % Some turns of the armature touch each other. Their own current is neglected.
+        parameters
+            share = 0.1;  % Share of the turns that is bridged
+        end
+        changes
+            R_a = R_a * (1 - share);
+            L_a = L_a * (1 - share)^2;
+            L_af = L_af * (1 - share);
+        end
+    end
 end
 ```
 
@@ -301,6 +410,19 @@ The default values are typical of a motor for 400 V, 50 Hz and 4 kW.
 | `psi_r` | `[0, 0]` | `1 by 2 array Wb` | Flux through the rotor along d and q |
 | `i_r` | `[0, 0]` | `1 by 2 array A` | Currents of the rotor along d and q |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The bearings are dry and brake in proportion to the speed |
+| `worn.drag` | `1e-3` | `N*m*s/rad` | Friction besides D |
+| `seized` |  |  | The bearings jam and brake with a constant torque until the rotor rests. Near rest it creeps. The heat of the bearings counts as a loss of the machine. |
+| `seized.torque` | `10` | `N*m` | Friction besides D |
+| `seized.slow` | `0.1` | `rad/s` | Speed at which it has 76 % of this |
+| `lost_phase` |  |  | The way through one phase is interrupted. Its last current ends in the interruption, without an arc, and what remains there counts as a loss of the machine. |
+| `lost_phase.phase` | `1` |  | Number of the phase, 1, 2 or 3 |
+| `lost_phase.resistance` | `1e6` | `Ohm` | What is left of this way |
+| `broken_bars` |  |  | Some bars of the rotor are broken. This is spread over the whole rotor, so the torque does not pulsate. |
+| `broken_bars.factor` | `1.5` |  | Resistance of the rotor relative to that before |
+
 Equations from `electrical.machines.machine`:
 
 ```scape
@@ -322,9 +444,9 @@ equations
     assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
     w_rotor == R.w;
     w == R.w - C.w;
-    J * der(w_rotor) == t_e - D * w - t;
-    t_case == D * w - t_e;
-    loss == P_copper + D * w^2;
+    turning : J * der(w_rotor) == t_e - D * w - t;
+    holding : t_case == D * w - t_e;
+    losses : loss == P_copper + D * w^2;
 end
 
 if heat_port
@@ -339,6 +461,31 @@ if heat_port
     end
     equations
         Q == loss;
+    end
+end
+
+faults
+    fault worn
+        % The bearings are dry and brake in proportion to the speed
+        parameters
+            drag = {1e-3, 'N*m*s/rad'};  % Friction besides D
+        end
+        changes
+            D = D + drag * severity;
+        end
+    end
+    fault seized
+        % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
+        % creeps. The heat of the bearings counts as a loss of the machine.
+        parameters
+            torque = {10, 'N*m'};   % Friction besides D
+            slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
+        end
+        equations
+            turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
+            holding : t_case == D * w + torque * tanh(w / slow) - t_e;
+            losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
+        end
     end
 end
 ```
@@ -360,12 +507,28 @@ equations
     assert(pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number');
     i_n == -sum(I);
     der(theta) == w_e;
-    v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
+    terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
     I == electrical.frames.phases_from_rotor(i_dq0, theta);
     v_dq0(1) == R_1 * i_dq0(1) + der(psi_d) - w_e * psi_q;
     v_dq0(2) == R_1 * i_dq0(2) + der(psi_q) + w_e * psi_d;
     v_dq0(3) == R_1 * i_dq0(3) + der(psi_0);
     t_e == pole_pairs * (psi_d * i_dq0(2) - psi_q * i_dq0(1));
+end
+
+faults
+    fault lost_phase
+        % The way through one phase is interrupted. Its last current ends in the interruption,
+        % without an arc, and what remains there counts as a loss of the machine.
+        parameters
+            phase = 1;                  % Number of the phase, 1, 2 or 3
+            resistance = {1e6, 'Ohm'};  % What is left of this way
+        end
+        equations
+            assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+            terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v - resistance * double([1, 2, 3] == phase) .* I, theta);
+            losses : loss == P_copper + D * w^2 + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
+        end
+    end
 end
 ```
 
@@ -387,6 +550,18 @@ equations
     psi_r == L_m * i_dq0(1:2) + (L_lr + L_m) * i_r;
     der(psi_r) == -R_r * i_r;
     P_copper == R_s * sum(i_dq0.^2) + R_r * sum(i_r.^2);
+end
+
+faults
+    fault broken_bars
+        % Some bars of the rotor are broken. This is spread over the whole rotor, so the torque does not pulsate.
+        parameters
+            factor = 1.5;  % Resistance of the rotor relative to that before
+        end
+        changes
+            R_r = R_r * (1 + (factor - 1) * severity);
+        end
+    end
 end
 ```
 
@@ -450,6 +625,19 @@ The default values are typical of a servo motor of 1 kW.
 | `v_dq0` | `[0, 0, 0]` | `1 by 3 array V` | Voltages above n along d, along q, and in common |
 | `i_dq0` | `[0, 0, 0]` | `1 by 3 array A` | Currents along d, along q, and in common |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The bearings are dry and brake in proportion to the speed |
+| `worn.drag` | `1e-3` | `N*m*s/rad` | Friction besides D |
+| `seized` |  |  | The bearings jam and brake with a constant torque until the rotor rests. Near rest it creeps. The heat of the bearings counts as a loss of the machine. |
+| `seized.torque` | `10` | `N*m` | Friction besides D |
+| `seized.slow` | `0.1` | `rad/s` | Speed at which it has 76 % of this |
+| `lost_phase` |  |  | The way through one phase is interrupted. Its last current ends in the interruption, without an arc, and what remains there counts as a loss of the machine. |
+| `lost_phase.phase` | `1` |  | Number of the phase, 1, 2 or 3 |
+| `lost_phase.resistance` | `1e6` | `Ohm` | What is left of this way |
+| `weakened` |  |  | The magnets lost a part of their field |
+| `weakened.share` | `0.8` |  | Field that is left, as a share |
+
 Equations from `electrical.machines.machine`:
 
 ```scape
@@ -471,9 +659,9 @@ equations
     assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
     w_rotor == R.w;
     w == R.w - C.w;
-    J * der(w_rotor) == t_e - D * w - t;
-    t_case == D * w - t_e;
-    loss == P_copper + D * w^2;
+    turning : J * der(w_rotor) == t_e - D * w - t;
+    holding : t_case == D * w - t_e;
+    losses : loss == P_copper + D * w^2;
 end
 
 if heat_port
@@ -488,6 +676,31 @@ if heat_port
     end
     equations
         Q == loss;
+    end
+end
+
+faults
+    fault worn
+        % The bearings are dry and brake in proportion to the speed
+        parameters
+            drag = {1e-3, 'N*m*s/rad'};  % Friction besides D
+        end
+        changes
+            D = D + drag * severity;
+        end
+    end
+    fault seized
+        % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
+        % creeps. The heat of the bearings counts as a loss of the machine.
+        parameters
+            torque = {10, 'N*m'};   % Friction besides D
+            slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
+        end
+        equations
+            turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
+            holding : t_case == D * w + torque * tanh(w / slow) - t_e;
+            losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
+        end
     end
 end
 ```
@@ -509,12 +722,28 @@ equations
     assert(pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number');
     i_n == -sum(I);
     der(theta) == w_e;
-    v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
+    terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
     I == electrical.frames.phases_from_rotor(i_dq0, theta);
     v_dq0(1) == R_1 * i_dq0(1) + der(psi_d) - w_e * psi_q;
     v_dq0(2) == R_1 * i_dq0(2) + der(psi_q) + w_e * psi_d;
     v_dq0(3) == R_1 * i_dq0(3) + der(psi_0);
     t_e == pole_pairs * (psi_d * i_dq0(2) - psi_q * i_dq0(1));
+end
+
+faults
+    fault lost_phase
+        % The way through one phase is interrupted. Its last current ends in the interruption,
+        % without an arc, and what remains there counts as a loss of the machine.
+        parameters
+            phase = 1;                  % Number of the phase, 1, 2 or 3
+            resistance = {1e6, 'Ohm'};  % What is left of this way
+        end
+        equations
+            assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+            terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v - resistance * double([1, 2, 3] == phase) .* I, theta);
+            losses : loss == P_copper + D * w^2 + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
+        end
+    end
 end
 ```
 
@@ -534,6 +763,18 @@ equations
     psi_q == L_q * i_dq0(2);
     psi_0 == L_0 * i_dq0(3);
     P_copper == R_s * sum(i_dq0.^2);
+end
+
+faults
+    fault weakened
+        % The magnets lost a part of their field
+        parameters
+            share = 0.8;  % Field that is left, as a share
+        end
+        changes
+            psi_m = psi_m * (1 - (1 - share) * severity);
+        end
+    end
 end
 ```
 
@@ -628,6 +869,17 @@ salient poles.
 | `i_D` | `0` | `A` | Current of the damper along d |
 | `i_Q` | `0` | `A` | Current of the damper along q |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The bearings are dry and brake in proportion to the speed |
+| `worn.drag` | `1e-3` | `N*m*s/rad` | Friction besides D |
+| `seized` |  |  | The bearings jam and brake with a constant torque until the rotor rests. Near rest it creeps. The heat of the bearings counts as a loss of the machine. |
+| `seized.torque` | `10` | `N*m` | Friction besides D |
+| `seized.slow` | `0.1` | `rad/s` | Speed at which it has 76 % of this |
+| `lost_phase` |  |  | The way through one phase is interrupted. Its last current ends in the interruption, without an arc, and what remains there counts as a loss of the machine. |
+| `lost_phase.phase` | `1` |  | Number of the phase, 1, 2 or 3 |
+| `lost_phase.resistance` | `1e6` | `Ohm` | What is left of this way |
+
 Equations from `electrical.machines.machine`:
 
 ```scape
@@ -649,9 +901,9 @@ equations
     assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
     w_rotor == R.w;
     w == R.w - C.w;
-    J * der(w_rotor) == t_e - D * w - t;
-    t_case == D * w - t_e;
-    loss == P_copper + D * w^2;
+    turning : J * der(w_rotor) == t_e - D * w - t;
+    holding : t_case == D * w - t_e;
+    losses : loss == P_copper + D * w^2;
 end
 
 if heat_port
@@ -666,6 +918,31 @@ if heat_port
     end
     equations
         Q == loss;
+    end
+end
+
+faults
+    fault worn
+        % The bearings are dry and brake in proportion to the speed
+        parameters
+            drag = {1e-3, 'N*m*s/rad'};  % Friction besides D
+        end
+        changes
+            D = D + drag * severity;
+        end
+    end
+    fault seized
+        % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
+        % creeps. The heat of the bearings counts as a loss of the machine.
+        parameters
+            torque = {10, 'N*m'};   % Friction besides D
+            slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
+        end
+        equations
+            turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
+            holding : t_case == D * w + torque * tanh(w / slow) - t_e;
+            losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
+        end
     end
 end
 ```
@@ -687,12 +964,28 @@ equations
     assert(pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number');
     i_n == -sum(I);
     der(theta) == w_e;
-    v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
+    terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
     I == electrical.frames.phases_from_rotor(i_dq0, theta);
     v_dq0(1) == R_1 * i_dq0(1) + der(psi_d) - w_e * psi_q;
     v_dq0(2) == R_1 * i_dq0(2) + der(psi_q) + w_e * psi_d;
     v_dq0(3) == R_1 * i_dq0(3) + der(psi_0);
     t_e == pole_pairs * (psi_d * i_dq0(2) - psi_q * i_dq0(1));
+end
+
+faults
+    fault lost_phase
+        % The way through one phase is interrupted. Its last current ends in the interruption,
+        % without an arc, and what remains there counts as a loss of the machine.
+        parameters
+            phase = 1;                  % Number of the phase, 1, 2 or 3
+            resistance = {1e6, 'Ohm'};  % What is left of this way
+        end
+        equations
+            assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+            terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v - resistance * double([1, 2, 3] == phase) .* I, theta);
+            losses : loss == P_copper + D * w^2 + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
+        end
+    end
 end
 ```
 

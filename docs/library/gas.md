@@ -169,6 +169,11 @@ Example: [Two bottles that share their gas](#two-bottles-that-share-their-gas)
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `laminar_ratio` | `0.999` |  | Ratio of the pressures above which the flow is linear |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `clogged` | | | Dirt narrows the opening |
+| `clogged.share` | `0.2` |  | Area that is left, as a share |
+
 Example: [An ideal compressor that feeds a nozzle](#an-ideal-compressor-that-feeds-a-nozzle)
 
 ### `elements.pipe`
@@ -304,6 +309,14 @@ Example: [A pneumatic cylinder and a vane that press against springs](#a-pneumat
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `laminar_ratio` | `0.999` |  | Ratio of the pressures above which the flow is linear |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The valve does not move any more |
+| `leaking` | | | Dirt or wear leaves a gap, also if the valve is closed |
+| `leaking.gap` | `1e-6` | `m^2` | Area of the gap |
+| `clogged` | | | Dirt narrows the opening |
+| `clogged.share` | `0.2` |  | Area that is left, as a share |
+
 Example: [Two nozzles that blow compressed air into the room](#two-nozzles-that-blow-compressed-air-into-the-room)
 
 ## `foundation.gas.sensors`
@@ -324,6 +337,14 @@ Example: [Two nozzles that blow compressed air into the room](#two-nozzles-that-
 | `V` | output | `m^3/s` |
 | `E` | output | `W` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with a broken wire |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | M has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `kg/s` | Added to it |
+
 Example: [Two nozzles that blow compressed air into the room](#two-nozzles-that-blow-compressed-air-into-the-room)
 
 ### `sensors.pressure`
@@ -339,6 +360,14 @@ Example: [Two nozzles that blow compressed air into the room](#two-nozzles-that-
 | `A` | node | `foundation.gas.gas` |
 | `B` | node | `foundation.gas.gas` |
 | `S` | output | `Pa` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `Pa` | Added to it |
 
 Example: [Two nozzles that blow compressed air into the room](#two-nozzles-that-blow-compressed-air-into-the-room)
 
@@ -375,6 +404,14 @@ Example: [Sources of gas that follow signals](#sources-of-gas-that-follow-signal
 |---|---|---|
 | `A` | node | `foundation.gas.gas` |
 | `S` | output | `K` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `K` | Added to it |
 
 Example: [An ideal compressor that feeds a nozzle](#an-ideal-compressor-that-feeds-a-nozzle)
 

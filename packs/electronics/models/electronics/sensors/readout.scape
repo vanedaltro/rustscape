@@ -40,6 +40,40 @@ component readout < foundation.signal.sources.random_base
         assert(resolution > 0 * unit(u), 'resolution must be greater than 0');
         assert(highest > lowest, 'highest must be greater than lowest');
         assert(noise >= 0 * unit(u), 'noise must be 0 or more');
-        y == held;
+        reading : y == held;
+    end
+
+    faults
+        fault no_signal
+            % All readings are zero
+            equations
+                reading : y == 0 * unit(u);
+            end
+        end
+        fault stuck
+            % The latest reading stays
+            equations
+                reading : y == frozen(held);
+            end
+        end
+        fault biased
+            % The readings have a wrong scale and a wrong zero, also beyond the range
+            parameters
+                gain = 1.1;  % Factor for the readings
+                added = 0;   % Added to them, in the unit of the signal
+            end
+            equations
+                reading : y == held * (1 + (gain - 1) * severity) + added * severity * unit(u);
+            end
+        end
+        fault noisy
+            % The readings scatter
+            parameters
+                deviation = 0.01;  % Standard deviation besides noise, in the unit of the signal
+            end
+            changes
+                noise = sqrt(noise^2 + (deviation * severity * unit(u))^2);
+            end
+        end
     end
 end

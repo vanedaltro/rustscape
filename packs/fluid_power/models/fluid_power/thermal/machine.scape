@@ -42,4 +42,19 @@ component (Hidden = true) machine < foundation.thermal_liquid.branch(power = t *
         mdot == rho * (share * displacement * w + leak);
         t == rub - share * displacement * dp;
     end
+
+    faults
+        fault worn
+            % The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity.
+            parameters
+                leaks = 3;  % Leak relative to that before
+                rubs = 1;   % Friction relative to that before
+            end
+            changes
+                leakage = leakage * (1 + (leaks - 1) * severity);
+                drag = drag * (1 + (rubs - 1) * severity);
+                friction = friction * (1 + (rubs - 1) * severity);
+            end
+        end
+    end
 end

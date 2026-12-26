@@ -51,6 +51,14 @@ The default values are typical of a valve in a pipe of 10 mm.
 | `mdot` | `0` | `kg/s` | Mass flow from A to B |
 | `dp` | `0` | `Pa` | Pressure of A above B |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | It does not move any more |
+| `leaking` |  |  | Dirt or wear leaves a gap, also if it is closed |
+| `leaking.gap` | `0.02` |  | Share of the area that is always open |
+| `clogged` |  |  | Dirt narrows the way |
+| `clogged.left` | `0.2` |  | Area that is left, as a share |
+
 Equations from `foundation.isothermal_liquid.branch`:
 
 ```scape
@@ -82,6 +90,33 @@ equations
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
     mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
     heat == mdot * (work_A - work_B);
+end
+
+faults
+    fault stuck
+        % It does not move any more
+        changes
+            share = frozen(share);
+        end
+    end
+    fault leaking
+        % Dirt or wear leaves a gap, also if it is closed
+        parameters
+            gap = 0.02;  % Share of the area that is always open
+        end
+        changes
+            share = nozc(max(share, gap * severity));
+        end
+    end
+    fault clogged
+        % Dirt narrows the way
+        parameters
+            left = 0.2;  % Area that is left, as a share
+        end
+        changes
+            share = share * (1 - (1 - left) * severity);
+        end
+    end
 end
 ```
 
@@ -405,6 +440,16 @@ The default values are typical of a cartridge for 60 l/min.
 | `dp` | `0` | `Pa` | Pressure of A above B |
 | `y` | `0` |  | Position of the poppet |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | It does not move any more |
+| `leaking` |  |  | Dirt or wear leaves a gap, also if it is closed |
+| `leaking.gap` | `0.02` |  | Share of the area that is always open |
+| `clogged` |  |  | Dirt narrows the way |
+| `clogged.left` | `0.2` |  | Area that is left, as a share |
+| `weak_spring` |  |  | The spring lost a part of its force |
+| `weak_spring.part` | `0.8` |  | Opening pressure that is left, as a share |
+
 Equations from `foundation.isothermal_liquid.branch`:
 
 ```scape
@@ -437,6 +482,33 @@ equations
     mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
     heat == mdot * (work_A - work_B);
 end
+
+faults
+    fault stuck
+        % It does not move any more
+        changes
+            share = frozen(share);
+        end
+    end
+    fault leaking
+        % Dirt or wear leaves a gap, also if it is closed
+        parameters
+            gap = 0.02;  % Share of the area that is always open
+        end
+        changes
+            share = nozc(max(share, gap * severity));
+        end
+    end
+    fault clogged
+        % Dirt narrows the way
+        parameters
+            left = 0.2;  % Area that is left, as a share
+        end
+        changes
+            share = share * (1 - (1 - left) * severity);
+        end
+    end
+end
 ```
 
 Equations:
@@ -447,6 +519,18 @@ equations
     assert(p_range > {0, 'Pa'}, 'p_range must be greater than 0 Pa');
     assert(tau > {0, 's'}, 'tau must be greater than 0 s');
     tau * der(y) == fluid_power.valves.ramp((dp - p_set) / p_range) - y;
+end
+
+faults
+    fault weak_spring
+        % The spring lost a part of its force
+        parameters
+            part = 0.8;  % Opening pressure that is left, as a share
+        end
+        changes
+            p_set = p_set * (1 - (1 - part) * severity);
+        end
+    end
 end
 ```
 
@@ -557,6 +641,14 @@ Limits: it is tight if s is 0; then liquid behind it needs a chamber.
 | `mdot` | `0` | `kg/s` | Mass flow from A to B |
 | `dp` | `0` | `Pa` | Pressure of A above B |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | It does not move any more |
+| `leaking` |  |  | Dirt or wear leaves a gap, also if it is closed |
+| `leaking.gap` | `0.02` |  | Share of the area that is always open |
+| `clogged` |  |  | Dirt narrows the way |
+| `clogged.left` | `0.2` |  | Area that is left, as a share |
+
 Equations from `foundation.isothermal_liquid.branch`:
 
 ```scape
@@ -588,6 +680,33 @@ equations
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
     mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
     heat == mdot * (work_A - work_B);
+end
+
+faults
+    fault stuck
+        % It does not move any more
+        changes
+            share = frozen(share);
+        end
+    end
+    fault leaking
+        % Dirt or wear leaves a gap, also if it is closed
+        parameters
+            gap = 0.02;  % Share of the area that is always open
+        end
+        changes
+            share = nozc(max(share, gap * severity));
+        end
+    end
+    fault clogged
+        % Dirt narrows the way
+        parameters
+            left = 0.2;  % Area that is left, as a share
+        end
+        changes
+            share = share * (1 - (1 - left) * severity);
+        end
+    end
 end
 ```
 
@@ -690,6 +809,14 @@ The default values are typical of a seat valve of size 6, which is tight.
 | `mdot` | `0` | `kg/s` | Mass flow from A to B |
 | `dp` | `0` | `Pa` | Pressure of A above B |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | It does not move any more |
+| `leaking` |  |  | Dirt or wear leaves a gap, also if it is closed |
+| `leaking.gap` | `0.02` |  | Share of the area that is always open |
+| `clogged` |  |  | Dirt narrows the way |
+| `clogged.left` | `0.2` |  | Area that is left, as a share |
+
 Equations from `foundation.isothermal_liquid.branch`:
 
 ```scape
@@ -721,6 +848,33 @@ equations
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
     mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
     heat == mdot * (work_A - work_B);
+end
+
+faults
+    fault stuck
+        % It does not move any more
+        changes
+            share = frozen(share);
+        end
+    end
+    fault leaking
+        % Dirt or wear leaves a gap, also if it is closed
+        parameters
+            gap = 0.02;  % Share of the area that is always open
+        end
+        changes
+            share = nozc(max(share, gap * severity));
+        end
+    end
+    fault clogged
+        % Dirt narrows the way
+        parameters
+            left = 0.2;  % Area that is left, as a share
+        end
+        changes
+            share = share * (1 - (1 - left) * severity);
+        end
+    end
 end
 ```
 

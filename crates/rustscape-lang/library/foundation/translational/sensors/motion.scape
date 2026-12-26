@@ -13,7 +13,34 @@ component motion < foundation.translational.branch
 
   equations
     f == {0, 'N'};
-    V == v;
-    P == length;
+    reading_V : V == v;
+    reading_P : P == length;
+  end
+
+  faults
+    fault no_signal
+    % The signals are zero, as with a broken wire
+      equations
+        reading_V : V == {0, 'm/s'};
+        reading_P : P == {0, 'm'};
+      end
+    end
+    fault stuck
+    % The signals are as before, whatever happens
+      equations
+        reading_V : V == frozen(v);
+        reading_P : P == frozen(length);
+      end
+    end
+    fault biased
+    % V has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;            % Factor for the signal
+        offset = {0, 'm/s'};   % Added to it
+      end
+      equations
+        reading_V : V == v*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

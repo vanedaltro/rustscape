@@ -190,6 +190,13 @@ n\_1, R\_s and R\_sh from a data sheet, and energy.data\_sheets.solar\_module\_t
 | `T` | `298.15` | `K` | Temperature of the cells |
 | `Q` | `0` | `W` | Heat flow out of H |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `soiled` |  |  | Dirt or shade keeps light away. What the dirt takes up still warms the cells. |
+| `soiled.share` | `0.7` |  | Light that is left, as a share |
+| `open` |  |  | A connection between the cells is broken |
+| `open.resistance` | `1e6` | `Ohm` | What is left of the way through one cell |
+
 Equations from `foundation.electrical.branch`:
 
 ```scape
@@ -258,6 +265,27 @@ if thermal_port
 else
     inputs
         T = {298.15, 'K'};  % T:left
+    end
+end
+
+faults
+    fault soiled
+        % Dirt or shade keeps light away. What the dirt takes up still warms the cells.
+        parameters
+            share = 0.7;  % Light that is left, as a share
+        end
+        changes
+            g = g * (1 - (1 - share) * severity);
+        end
+    end
+    fault open
+        % A connection between the cells is broken
+        parameters
+            resistance = {1e6, 'Ohm'};  % What is left of the way through one cell
+        end
+        changes
+            R_s = resistance;
+        end
     end
 end
 ```

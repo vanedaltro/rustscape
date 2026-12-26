@@ -553,6 +553,13 @@ do not lock themselves, even if the efficiency is below one half.
 | `t_S` | `0` | `N*m` | Torque at the input shaft |
 | `t_O` | `0` | `N*m` | Torque at the output shaft |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `broken` |  |  | The teeth are gone, so the shafts turn freely |
+| `broken.loose` | `1e-6` | `N*m*s/rad` | What still holds loose ends, for the slip at S |
+| `worn` |  |  | The teeth are rough |
+| `worn.share` | `0.9` |  | Efficiency that is left, as a share |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -591,9 +598,34 @@ equations
     assert(bearing_drag >= {0, 'N*m*s/rad'}, 'bearing_drag must be 0 N*m*s/rad or greater');
     assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
     w == S.w;
-    w == ratio * O.w;
+    mesh : w == ratio * O.w;
     t_O == -ratio * (teeth - lost);
-    heat == lost * w + bearing_drag * w^2;
+    warming : heat == lost * w + bearing_drag * w^2;
+end
+
+faults
+    fault broken
+        % The teeth are gone, so the shafts turn freely
+        parameters
+            loose = {1e-6, 'N*m*s/rad'};  % What still holds loose ends, for the slip at S
+        end
+        changes
+            lost = {0, 'N*m'};
+        end
+        equations
+            mesh : teeth == loose * (w - ratio * O.w);
+            warming : heat == teeth * (w - ratio * O.w) + bearing_drag * w^2;
+        end
+    end
+    fault worn
+        % The teeth are rough
+        parameters
+            share = 0.9;  % Efficiency that is left, as a share
+        end
+        changes
+            efficiency = efficiency * (1 - (1 - share) * severity);
+        end
+    end
 end
 ```
 

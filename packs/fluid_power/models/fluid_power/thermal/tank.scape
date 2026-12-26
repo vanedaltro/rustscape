@@ -43,4 +43,16 @@ component tank < foundation.thermal_liquid.volume(space = area * h, growth = are
         p == p_environment + rho * gravity * h;
         level == h;
     end
+
+    faults
+        fault fan_stopped
+            % The walls are cooled by still air only, which this counts as a share of K
+            parameters
+                share = 0.3;  % Conductance that is left, as a share
+            end
+            changes
+                K = K * (1 - (1 - share) * severity);
+            end
+        end
+    end
 end

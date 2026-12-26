@@ -34,7 +34,7 @@ component three_phase_delta_load
     assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
     assert(L >= {0, 'H'}, 'L must be 0 H or more');
     assert(R > {0, 'Ohm'} || L > {0, 'H'}, 'R or L must be greater than 0');
-    V == p.V - [p.V(2), p.V(3), p.V(1)];
+    way : V == p.V - [p.V(2), p.V(3), p.V(1)];
     I == I_b - [I_b(3), I_b(1), I_b(2)];
   end
 
@@ -49,6 +49,20 @@ component three_phase_delta_load
   else
     equations
       V == R*I_b;
+    end
+  end
+
+  faults
+    fault lost_branch
+    % One branch is interrupted, without an arc
+      parameters
+        branch = 1;                  % Number of the branch, 1, 2 or 3
+        resistance = {1e6, 'Ohm'};   % What is left of it
+      end
+      equations
+        assert(branch == 1 || branch == 2 || branch == 3, 'branch must be 1, 2 or 3');
+        way : V == p.V - [p.V(2), p.V(3), p.V(1)] - resistance*double([1, 2, 3] == branch).*I_b;
+      end
     end
   end
 end

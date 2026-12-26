@@ -107,4 +107,25 @@ component cell < foundation.electrical.branch
             T = {298.15, 'K'};  % T:left
         end
     end
+
+    faults
+        fault soiled
+            % Dirt or shade keeps light away. What the dirt takes up still warms the cells.
+            parameters
+                share = 0.7;  % Light that is left, as a share
+            end
+            changes
+                g = g * (1 - (1 - share) * severity);
+            end
+        end
+        fault open
+            % A connection between the cells is broken
+            parameters
+                resistance = {1e6, 'Ohm'};  % What is left of the way through one cell
+            end
+            changes
+                R_s = resistance;
+            end
+        end
+    end
 end

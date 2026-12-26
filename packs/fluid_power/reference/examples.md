@@ -57,6 +57,38 @@ end
 
 After 1.5 s, `clamp.force` is 6.3e2 N.
 
+## Oil of a power unit whose cooling fails
+
+![Parts and connections](diagrams/examples.cooling_fails.svg)
+
+```scape
+component cooling_fails
+    % Oil of a power unit whose cooling fails
+    % A pump drives oil through a throttle, and all its power warms the oil until the tank gives off as much. The
+    % guide compares what a fan that stops, a worn pump and a clogged throttle do to the oil.
+    %
+    % 98 % of 12 l/min through 3.2 mm^2 need 38.5 bar and, with a friction of 4 bar, 0.85 kW at the shaft. At
+    % 20 W/K the oil becomes 43 K warmer than the room.
+    %
+
+    outputs
+        oil = {293.15, 'K'};  % Temperature of the oil in the tank
+        power = {0, 'W'};     % Power at the shaft
+    end
+
+    components
+        unit = fluid_power.systems.power_unit;
+    end
+
+    equations
+        oil == unit.T;
+        power == unit.work_in;
+    end
+end
+```
+
+After 20 hr, `unit.T` is 336 K.
+
 ## A pilot opens a check valve
 
 ![Parts and connections](diagrams/examples.held_load.svg)

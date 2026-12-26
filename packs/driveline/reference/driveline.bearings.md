@@ -65,6 +65,13 @@ The default values are those of a deep-groove ball bearing with grease, 25 mm bo
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The grease is used up or dirty, so all friction grows |
+| `worn.factor` | `5` |  | Friction relative to that before |
+| `seized` |  |  | The rolling elements jam. The bearing brakes with a constant torque and then holds the shaft. |
+| `seized.torque` | `50` | `N*m` | Friction besides that before |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -189,5 +196,31 @@ equations
     assert(nu_100 >= {2, 'mm^2/s'} && nu_40 > nu_100, 'nu_100 must be 2 mm^2/s or greater, and nu_40 above it, because oil is thinner at 100 degC');
     assert(start_share >= 1, 'start_share must be 1 or greater');
     assert(T >= {233.15, 'K'} && T <= {473.15, 'K'}, 'the temperature of the oil must be between 233 K and 473 K');
+end
+
+faults
+    fault worn
+        % The grease is used up or dirty, so all friction grows
+        parameters
+            factor = 5;  % Friction relative to that before
+        end
+        changes
+            thick = thick * (1 + (factor - 1) * severity);
+            churning = churning * (1 + (factor - 1) * severity);
+            rolling = rolling * (1 + (factor - 1) * severity);
+        end
+    end
+    fault seized
+        % The rolling elements jam. The bearing brakes with a constant torque and then holds the shaft.
+        parameters
+            torque = {50, 'N*m'};  % Friction besides that before
+        end
+        changes
+            hold_ahead = hold_ahead + torque;
+            hold_behind = hold_behind + torque;
+            slide_ahead = slide_ahead + torque;
+            slide_behind = slide_behind + torque;
+        end
+    end
 end
 ```

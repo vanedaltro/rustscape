@@ -202,6 +202,12 @@ Limits: the disk needs an inertia.
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `slipping` |  |  | Oil or heat took a part of the friction of the lining |
+| `slipping.share` | `0.4` |  | Friction that is left, as a share |
+| `stuck` |  |  | The pistons stay pressed as they are |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -308,5 +314,23 @@ equations
     assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
     assert(friction > 0, 'friction must be greater than 0');
     assert(hold_share >= 1, 'hold_share must be 1 or greater');
+end
+
+faults
+    fault slipping
+        % Oil or heat took a part of the friction of the lining
+        parameters
+            share = 0.4;  % Friction that is left, as a share
+        end
+        changes
+            friction = friction * (1 - (1 - share) * severity);
+        end
+    end
+    fault stuck
+        % The pistons stay pressed as they are
+        changes
+            braking = frozen(braking);
+        end
+    end
 end
 ```

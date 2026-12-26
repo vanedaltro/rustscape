@@ -334,7 +334,7 @@ The [roadmap](ROADMAP.md) has the order and what each release must show.
 ## Documentation
 
 - **Start here:** the [tutorial](docs/tutorial/README.md) goes from a circuit to a domain of your own
-- **Look it up:** [command line](docs/command-line.md), [language](docs/language/reference.md), [library](docs/library/README.md), [mechanisms and robots](docs/multibody.md), [SPICE](docs/spice.md), [FMI](docs/fmi.md), [compiled compact models](docs/osdi.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), [amplitudes of alternating networks](docs/phasors.md), [faults](docs/faults.md), and [what all languages share](docs/bindings.md)
+- **Look it up:** [command line](docs/command-line.md), [language](docs/language/reference.md), [library](docs/library/README.md), [mechanisms and robots](docs/multibody.md), [SPICE](docs/spice.md), [FMI](docs/fmi.md), [compiled compact models](docs/osdi.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), [amplitudes of alternating networks](docs/phasors.md), [faults](docs/faults.md) and [two studies of them](docs/fault-studies.md), and [what all languages share](docs/bindings.md)
 - **Before you depend on it:** [stability of the interface](docs/api-stability.md), [compatibility](docs/compatibility.md) with the Simscape language and Verilog-AMS, a [comparison with Simscape](docs/compared-with-simscape.md), and [references](docs/references.md)
 - **Take part:** [contributing](CONTRIBUTING.md) has the setup, checks and independence rules; `openspec/specs/` has the requirements that are met, and `openspec/changes/` the design and tasks of the steps that are not finished
 

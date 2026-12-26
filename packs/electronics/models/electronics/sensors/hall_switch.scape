@@ -50,6 +50,21 @@ component hall_switch
     equations
         assert(B_on > B_off, 'B_on must be greater than B_off');
         assert(t_delay > {0, 's'}, 't_delay must be greater than 0 s');
-        y == shown;
+        reading : y == shown;
+    end
+
+    faults
+        fault no_signal
+            % The output is zero all the time
+            equations
+                reading : y == 0;
+            end
+        end
+        fault stuck
+            % The output does not change any more
+            equations
+                reading : y == frozen(shown);
+            end
+        end
     end
 end

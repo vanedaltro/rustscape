@@ -24,12 +24,49 @@ component moisture
   end
 
   equations
-    RH == A.RH;
-    X == A.x_w;
-    Y == A.y_w;
-    W == A.x_w/(1 - A.x_w);
-    XG == A.x_g;
-    YG == A.y_g;
-    D == A.r_d;
+    reading_RH : RH == A.RH;
+    reading_X : X == A.x_w;
+    reading_Y : Y == A.y_w;
+    reading_W : W == A.x_w/(1 - A.x_w);
+    reading_XG : XG == A.x_g;
+    reading_YG : YG == A.y_g;
+    reading_D : D == A.r_d;
+  end
+
+  faults
+    fault no_signal
+    % The signals are zero, as with a broken wire
+      equations
+        reading_RH : RH == 0;
+        reading_X : X == 0;
+        reading_Y : Y == 0;
+        reading_W : W == 0;
+        reading_XG : XG == 0;
+        reading_YG : YG == 0;
+        reading_D : D == 0;
+      end
+    end
+    fault stuck
+    % The signals are as before, whatever happens
+      equations
+        reading_RH : RH == frozen(A.RH);
+        reading_X : X == frozen(A.x_w);
+        reading_Y : Y == frozen(A.y_w);
+        reading_W : W == frozen(A.x_w/(1 - A.x_w));
+        reading_XG : XG == frozen(A.x_g);
+        reading_YG : YG == frozen(A.y_g);
+        reading_D : D == frozen(A.r_d);
+      end
+    end
+    fault biased
+    % RH has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;   % Factor for the signal
+        offset = 0;   % Added to it
+      end
+      equations
+        reading_RH : RH == A.RH*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

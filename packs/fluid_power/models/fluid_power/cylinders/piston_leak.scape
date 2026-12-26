@@ -24,4 +24,16 @@ component (Hidden = true) piston_leak < foundation.isothermal_liquid.branch
         mdot == rho * conductance * dp;
         heat == mdot * (work_A - work_B);
     end
+
+    faults
+        fault worn
+            % The seal of the piston lets liquid pass
+            parameters
+                added = {1, 'ml/(s*bar)'};  % Flow for each pressure difference besides that before
+            end
+            changes
+                conductance = conductance + added * severity;
+            end
+        end
+    end
 end

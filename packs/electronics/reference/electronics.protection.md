@@ -164,6 +164,11 @@ finds the values of the coil from voltages and times.
 | `i_nc` | `0` | `A` | Current from c to nc |
 | `pulled` | `0` |  | 1 while the armature is pulled |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `welded` |  |  | The contact between c and no does not open any more. That to nc closes as before, so c may touch both. |
+| `dirty` |  |  | The contact between c and no does not conduct any more |
+
 Equations:
 
 ```scape
@@ -216,15 +221,30 @@ equations
     assert(G_open > {0, '1/Ohm'} && G_open * R_contact < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R_contact');
     v == p.v - n.v;
     v == R * i + L * der(i);
-    if touching && pulled > 0.5
+    making : if touching && pulled > 0.5
         v_no == R_contact * i_no;
     else
         i_no == G_open * v_no;
     end
-    if touching && pulled < 0.5
+    breaking : if touching && pulled < 0.5
         v_nc == R_contact * i_nc;
     else
         i_nc == G_open * v_nc;
+    end
+end
+
+faults
+    fault welded
+        % The contact between c and no does not open any more. That to nc closes as before, so c may touch both.
+        equations
+            making : v_no == R_contact * i_no;
+        end
+    end
+    fault dirty
+        % The contact between c and no does not conduct any more
+        equations
+            making : i_no == G_open * v_no;
+        end
     end
 end
 ```
@@ -362,6 +382,11 @@ electronics.data\_sheets.varistor\_exponent finds alpha from two points.
 | `i_o` | `0` | `A` | Current through the oxide |
 | `W` | `0` | `J` | Energy that became heat so far |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `aged` |  |  | Surges have lowered the voltage at which it conducts |
+| `aged.share` | `0.9` |  | Voltage that is left, as a share |
+
 Equations from `foundation.electrical.branch`:
 
 ```scape
@@ -397,5 +422,17 @@ equations
     i_o == I_1 * (v_o / V_1) * (abs(v_o) / V_1)^(alpha - 1);
     i == i_o + C * der(v_c);
     der(W) == warmth;
+end
+
+faults
+    fault aged
+        % Surges have lowered the voltage at which it conducts
+        parameters
+            share = 0.9;  % Voltage that is left, as a share
+        end
+        changes
+            V_1 = V_1 * (1 - (1 - share) * severity);
+        end
+    end
 end
 ```

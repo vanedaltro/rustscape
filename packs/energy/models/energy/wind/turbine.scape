@@ -53,4 +53,16 @@ component turbine < foundation.mechanical.rotational.branch
         power == -t * w;
         C_p == share;
     end
+
+    faults
+        fault iced
+            % Ice or dirt on the blades takes a part of the torque at every speed
+            parameters
+                left = 0.7;  % Torque that is left, as a share
+            end
+            changes
+                share = share * (1 - (1 - left) * severity);
+            end
+        end
+    end
 end

@@ -27,4 +27,16 @@ component local_restriction < foundation.gas.branch
     assert(laminar_ratio > 0 && laminar_ratio < 1, 'laminar_ratio must be between 0 and 1');
     mdot == foundation.fluid.nozzle(A.p, B.p, A.rho, B.rho, A.kappa, B.kappa, Cd*area, laminar_ratio);
   end
+
+  faults
+    fault clogged
+    % Dirt narrows the opening
+      parameters
+        share = 0.2;   % Area that is left, as a share
+      end
+      changes
+        area = area*(1 - (1 - share)*severity);
+      end
+    end
+  end
 end

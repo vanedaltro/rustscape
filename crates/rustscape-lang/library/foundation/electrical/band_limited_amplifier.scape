@@ -53,6 +53,34 @@ component (Hidden = true) band_limited_amplifier
     assert(v_min < v_max, 'v_min must be less than v_max');
     v == p.v - n.v;
     v == R_in*i_in;
-    out.v == x + R_out*i;
+    output_side : out.v == x + R_out*i;
+  end
+
+  faults
+    fault stuck
+    % The output keeps one voltage, whatever the inputs do
+      parameters
+        voltage = v_max;   % Voltage before the output resistance
+      end
+      changes
+        supply = voltage*i;
+      end
+      equations
+        output_side : out.v == voltage + R_out*i;
+      end
+    end
+    fault dead
+    % It has no supply. The output only loads the circuit, by no more than the leakage.
+      parameters
+        leakage = {1e-9, '1/Ohm'};   % What still conducts
+      end
+      changes
+        warmth = R_in*i_in^2 + leakage*out.v^2;
+        supply = {0, 'W'};
+      end
+      equations
+        output_side : i == leakage*out.v;
+      end
+    end
   end
 end

@@ -21,4 +21,16 @@ component mmf < foundation.magnetic.branch(mmf.nominal = {100, 'A'})
   equations
     mmf == mmf0;
   end
+
+  faults
+    fault weakened
+    % The magnet lost a part of its strength
+      parameters
+        share = 0.8;   % Strength that is left, as a share
+      end
+      changes
+        mmf0 = mmf0*(1 - (1 - share)*severity);
+      end
+    end
+  end
 end

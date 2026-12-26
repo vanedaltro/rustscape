@@ -13,6 +13,31 @@ component pressure < foundation.isothermal_liquid.branch
 
   equations
     mdot == {0, 'kg/s'};
-    S == dp;
+    reading : S == dp;
+  end
+
+  faults
+    fault no_signal
+    % The signal is zero, as with a broken wire
+      equations
+        reading : S == {0, 'Pa'};
+      end
+    end
+    fault stuck
+    % The signal is as before, whatever happens
+      equations
+        reading : S == frozen(dp);
+      end
+    end
+    fault biased
+    % The signal has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;           % Factor for the signal
+        offset = {0, 'Pa'};   % Added to it
+      end
+      equations
+        reading : S == dp*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

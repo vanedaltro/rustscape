@@ -46,9 +46,9 @@ component (Hidden = true) machine
         assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
         w_rotor == R.w;
         w == R.w - C.w;
-        J * der(w_rotor) == t_e - D * w - t;
-        t_case == D * w - t_e;
-        loss == P_copper + D * w^2;
+        turning : J * der(w_rotor) == t_e - D * w - t;
+        holding : t_case == D * w - t_e;
+        losses : loss == P_copper + D * w^2;
     end
 
     if heat_port
@@ -63,6 +63,31 @@ component (Hidden = true) machine
         end
         equations
             Q == loss;
+        end
+    end
+
+    faults
+        fault worn
+            % The bearings are dry and brake in proportion to the speed
+            parameters
+                drag = {1e-3, 'N*m*s/rad'};  % Friction besides D
+            end
+            changes
+                D = D + drag * severity;
+            end
+        end
+        fault seized
+            % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
+            % creeps. The heat of the bearings counts as a loss of the machine.
+            parameters
+                torque = {10, 'N*m'};   % Friction besides D
+                slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
+            end
+            equations
+                turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
+                holding : t_case == D * w + torque * tanh(w / slow) - t_e;
+                losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
+            end
         end
     end
 end

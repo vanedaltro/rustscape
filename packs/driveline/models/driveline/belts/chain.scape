@@ -72,7 +72,7 @@ component chain < driveline.heated
         assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
         assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
         der(x) == radius_A * A.w - radius_B * B.w;
-        let
+        pull : let
             [push, stored, lost] = driveline.contact(x, der(x), slack, stiffness, damping, soft);
         in
             F == push;
@@ -82,5 +82,20 @@ component chain < driveline.heated
         t_A == radius_A * F + rubbing;
         t_B == -radius_B * F;
         heat == warmth;
+    end
+
+    faults
+        fault torn
+            % The chain is gone. What it stored counts as lost.
+            equations
+                pull : let
+                    none = 0;
+                in
+                    F == {none, 'N'};
+                    stretched == {none, 'J'};
+                    rubbed == {none, 'W'};
+                end
+            end
+        end
     end
 end

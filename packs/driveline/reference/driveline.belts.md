@@ -50,6 +50,12 @@ Limits: the tension in the shafts is not computed.
 | `t_A` | `0` | `N*m` | Torque at the pulley A |
 | `t_B` | `0` | `N*m` | Torque at the pulley B |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `torn` |  |  | The belt is gone |
+| `slack` |  |  | The belt has become longer |
+| `slack.share` | `0.3` |  | Tension that is left, as a share |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -98,6 +104,24 @@ equations
     t_A == radius_A * F;
     t_B == -radius_B * F;
     heat == F * slip;
+end
+
+faults
+    fault torn
+        % The belt is gone
+        changes
+            limit = {0, 'N'};
+        end
+    end
+    fault slack
+        % The belt has become longer
+        parameters
+            share = 0.3;  % Tension that is left, as a share
+        end
+        changes
+            pretension = pretension * (1 - (1 - share) * severity);
+        end
+    end
 end
 ```
 
@@ -154,6 +178,10 @@ The default values are typical of a chain 08B with a pitch of 1/2 inch and 1 m b
 | `stretched` | `0` | `J` | Energy of the strands |
 | `rubbed` | `0` | `W` | Power of their dampers |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `torn` |  |  | The chain is gone. What it stored counts as lost. |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -203,7 +231,7 @@ equations
     assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
     assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
     der(x) == radius_A * A.w - radius_B * B.w;
-    let
+    pull : let
         [push, stored, lost] = driveline.contact(x, der(x), slack, stiffness, damping, soft);
     in
         F == push;
@@ -213,6 +241,21 @@ equations
     t_A == radius_A * F + rubbing;
     t_B == -radius_B * F;
     heat == warmth;
+end
+
+faults
+    fault torn
+        % The chain is gone. What it stored counts as lost.
+        equations
+            pull : let
+                none = 0;
+            in
+                F == {none, 'N'};
+                stretched == {none, 'J'};
+                rubbed == {none, 'W'};
+            end
+        end
+    end
 end
 ```
 
@@ -255,6 +298,10 @@ Energy: stores stiffness \* x^2 / 2 and makes heat of damping \* der(x)^2.
 | `t_A` | `0` | `N*m` | Torque at the pulley A |
 | `t_B` | `0` | `N*m` | Torque at the pulley B |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `torn` |  |  | The belt is gone. What it stored counts as lost. |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -288,9 +335,19 @@ equations
     assert(stiffness > {0, 'N/m'}, 'stiffness must be greater than 0 N/m');
     assert(damping >= {0, 'N*s/m'}, 'damping must be 0 N*s/m or greater');
     der(x) == radius_A * A.w - radius_B * B.w;
-    F == stiffness * x + damping * der(x);
+    pull : F == stiffness * x + damping * der(x);
     t_A == radius_A * F;
     t_B == -radius_B * F;
-    heat == damping * der(x)^2;
+    warming : heat == damping * der(x)^2;
+end
+
+faults
+    fault torn
+        % The belt is gone. What it stored counts as lost.
+        equations
+            pull : F == {0, 'N'};
+            warming : heat == {0, 'W'};
+        end
+    end
 end
 ```

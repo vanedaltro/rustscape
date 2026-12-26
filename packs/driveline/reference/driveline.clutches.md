@@ -203,6 +203,11 @@ The default values are typical of an industrial clutch with a dry lining.
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `slipping` |  |  | Oil or heat took a part of the friction of the lining |
+| `slipping.share` | `0.4` |  | Friction that is left, as a share |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -310,6 +315,19 @@ equations
     assert(friction > 0, 'friction must be greater than 0');
     assert(static_friction >= friction, 'static_friction must be friction or greater');
 end
+
+faults
+    fault slipping
+        % Oil or heat took a part of the friction of the lining
+        parameters
+            share = 0.4;  % Friction that is left, as a share
+        end
+        changes
+            friction = friction * (1 - (1 - share) * severity);
+            static_friction = static_friction * (1 - (1 - share) * severity);
+        end
+    end
+end
 ```
 
 ## `disk_clutch`
@@ -354,6 +372,12 @@ Limits: at least one of the shafts needs an inertia.
 | `Q` | `0` | `W` | Heat flow from the port H into the part |
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
+
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `slipping` |  |  | Oil or heat took a part of the friction of the lining |
+| `slipping.share` | `0.4` |  | Torque that is left, as a share |
+| `stuck` |  |  | It stays as far closed as it is |
 
 Equations from `driveline.heated`:
 
@@ -459,6 +483,24 @@ end
 equations
     assert(capacity > {0, 'N*m'}, 'capacity must be greater than 0 N*m');
     assert(slip_share > 0 && slip_share <= 1, 'slip_share must be greater than 0 and at most 1');
+end
+
+faults
+    fault slipping
+        % Oil or heat took a part of the friction of the lining
+        parameters
+            share = 0.4;  % Torque that is left, as a share
+        end
+        changes
+            capacity = capacity * (1 - (1 - share) * severity);
+        end
+    end
+    fault stuck
+        % It stays as far closed as it is
+        changes
+            pressed = frozen(pressed);
+        end
+    end
 end
 ```
 

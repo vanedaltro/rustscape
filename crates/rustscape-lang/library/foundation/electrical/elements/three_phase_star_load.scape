@@ -34,7 +34,7 @@ component three_phase_star_load
     assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
     assert(L >= {0, 'H'}, 'L must be 0 H or more');
     assert(R > {0, 'Ohm'} || L > {0, 'H'}, 'R or L must be greater than 0');
-    V == p.V - n.v;
+    way : V == p.V - n.v;
     i_n == -sum(I);
   end
 
@@ -49,6 +49,20 @@ component three_phase_star_load
   else
     equations
       V == R*I;
+    end
+  end
+
+  faults
+    fault lost_phase
+    % The way from one phase to the star point is interrupted, without an arc
+      parameters
+        phase = 1;                   % Number of the phase, 1, 2 or 3
+        resistance = {1e6, 'Ohm'};   % What is left of this way
+      end
+      equations
+        assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+        way : V == p.V - n.v - resistance*double([1, 2, 3] == phase).*I;
+      end
     end
   end
 end

@@ -109,6 +109,11 @@ The default values are typical of a small power unit with 40 l.
 | `h` | `level_start` | `m` | Level |
 | `rate` | `0` | `m/s` | Speed at which the level rises |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `fan_stopped` |  |  | The walls are cooled by still air only, which this counts as a share of K |
+| `fan_stopped.share` | `0.3` |  | Conductance that is left, as a share |
+
 Equations from `foundation.thermal_liquid.volume`:
 
 ```scape
@@ -170,6 +175,18 @@ equations
     p == p_environment + rho * gravity * h;
     level == h;
 end
+
+faults
+    fault fan_stopped
+        % The walls are cooled by still air only, which this counts as a share of K
+        parameters
+            share = 0.3;  % Conductance that is left, as a share
+        end
+        changes
+            K = K * (1 - (1 - share) * severity);
+        end
+    end
+end
 ```
 
 ## `throttle`
@@ -209,6 +226,14 @@ Limits: it is tight if s and leak are 0; then liquid behind it needs a chamber.
 | `Phi` | `0` | `W` | Energy flow into A |
 | `work` | `0` | `W` | Power given to the liquid |
 | `dp` | `0` | `Pa` | Pressure of A above B |
+
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | It does not move any more |
+| `leaking` |  |  | Dirt or wear leaves a gap, also if it is closed |
+| `leaking.gap` | `0.02` |  | Share of the area that is always open |
+| `clogged` |  |  | Dirt narrows the way |
+| `clogged.left` | `0.2` |  | Area that is left, as a share |
 
 Equations from `foundation.thermal_liquid.branch`:
 
@@ -251,13 +276,43 @@ end
 Equations from `fluid_power.thermal.path`:
 
 ```scape
+intermediates(Access = private)
+    share = leak + (1 - leak) * fluid_power.valves.ramp(s);  % Share of the area that is open
+end
+
 equations
     assert(area > {0, 'm^2'} && area < port_area, 'area must be above 0 m^2 and below port_area');
     assert(leak >= 0 && leak < 1, 'leak must be at least 0 and below 1');
     assert(Cd > 0, 'Cd must be greater than 0');
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
-    mdot == (leak + (1 - leak) * fluid_power.valves.ramp(s)) ...
-        * foundation.fluid.liquid_orifice(dp, rho, nu, area, port_area, Cd, Re_critical);
+    mdot == share * foundation.fluid.liquid_orifice(dp, rho, nu, area, port_area, Cd, Re_critical);
+end
+
+faults
+    fault stuck
+        % It does not move any more
+        changes
+            share = frozen(share);
+        end
+    end
+    fault leaking
+        % Dirt or wear leaves a gap, also if it is closed
+        parameters
+            gap = 0.02;  % Share of the area that is always open
+        end
+        changes
+            share = nozc(max(share, gap * severity));
+        end
+    end
+    fault clogged
+        % Dirt narrows the way
+        parameters
+            left = 0.2;  % Area that is left, as a share
+        end
+        changes
+            share = share * (1 - (1 - left) * severity);
+        end
+    end
 end
 ```
 
@@ -390,6 +445,12 @@ The default values are typical of an axial piston machine of 45 cm^3.
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity. |
+| `worn.leaks` | `3` |  | Leak relative to that before |
+| `worn.rubs` | `1` |  | Friction relative to that before |
+
 Equations from `foundation.thermal_liquid.branch`:
 
 ```scape
@@ -450,6 +511,21 @@ equations
     w == R.w - C.w;
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;
+end
+
+faults
+    fault worn
+        % The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity.
+        parameters
+            leaks = 3;  % Leak relative to that before
+            rubs = 1;   % Friction relative to that before
+        end
+        changes
+            leakage = leakage * (1 + (leaks - 1) * severity);
+            drag = drag * (1 + (rubs - 1) * severity);
+            friction = friction * (1 + (rubs - 1) * severity);
+        end
+    end
 end
 ```
 
@@ -508,6 +584,12 @@ The default values are typical of an axial piston machine of 45 cm^3.
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity. |
+| `worn.leaks` | `3` |  | Leak relative to that before |
+| `worn.rubs` | `1` |  | Friction relative to that before |
+
 Equations from `foundation.thermal_liquid.branch`:
 
 ```scape
@@ -568,5 +650,20 @@ equations
     w == R.w - C.w;
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;
+end
+
+faults
+    fault worn
+        % The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity.
+        parameters
+            leaks = 3;  % Leak relative to that before
+            rubs = 1;   % Friction relative to that before
+        end
+        changes
+            leakage = leakage * (1 + (leaks - 1) * severity);
+            drag = drag * (1 + (rubs - 1) * severity);
+            friction = friction * (1 + (rubs - 1) * severity);
+        end
+    end
 end
 ```

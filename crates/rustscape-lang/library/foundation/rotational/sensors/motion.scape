@@ -20,7 +20,7 @@ component motion < foundation.rotational.branch
 
   equations
     t == {0, 'N*m'};
-    W == w;
+    reading_W : W == w;
   end
 
   if wrap
@@ -31,18 +31,45 @@ component motion < foundation.rotational.branch
       turns == floor((theta_rel - wrap_from)/{2*pi, 'rad'});
     end
     events
-      when edge(A >= wrap_from + {2*pi, 'rad'})
+      when edge(theta_rel - turns*{2*pi, 'rad'} >= wrap_from + {2*pi, 'rad'})
         turns = turns + 1;
-      elsewhen edge(A < wrap_from - {1e-9, 'rad'})
+      elsewhen edge(theta_rel - turns*{2*pi, 'rad'} < wrap_from - {1e-9, 'rad'})
         turns = turns - 1;
       end
     end
     equations
-      A == theta_rel - turns*{2*pi, 'rad'};
+      reading_A : A == theta_rel - turns*{2*pi, 'rad'};
     end
   else
     equations
-      A == theta_rel;
+      reading_A : A == theta_rel;
+    end
+  end
+
+  faults
+    fault no_signal
+    % The signals are zero, as with a broken wire
+      equations
+        reading_W : W == {0, 'rad/s'};
+        reading_A : A == {0, 'rad'};
+      end
+    end
+    fault stuck
+    % The signals are as before, whatever happens
+      equations
+        reading_W : W == frozen(W);
+        reading_A : A == frozen(A);
+      end
+    end
+    fault biased
+    % W has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;              % Factor for the signal
+        offset = {0, 'rad/s'};   % Added to it
+      end
+      equations
+        reading_W : W == w*(1 + (gain - 1)*severity) + offset*severity;
+      end
     end
   end
 end

@@ -14,4 +14,16 @@ component damper < foundation.rotational.branch
     assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or greater');
     t == -D*w;
   end
+
+  faults
+    fault leaking
+    % The fluid is lost
+      parameters
+        share = 0.1;   % Damping that is left, as a share
+      end
+      changes
+        D = D*(1 - (1 - share)*severity);
+      end
+    end
+  end
 end

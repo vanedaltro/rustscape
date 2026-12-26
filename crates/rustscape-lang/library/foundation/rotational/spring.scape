@@ -14,6 +14,27 @@ component spring < foundation.rotational.branch
 
   equations
     assert(spr_rate > {0, 'N*m/rad'}, 'spr_rate must be greater than 0 N*m/rad');
-    t == spr_rate*(free_angle - theta_rel);
+    pull : t == spr_rate*(free_angle - theta_rel);
+  end
+
+  faults
+    fault broken
+    % It passes on almost nothing any more. What was stored counts as lost.
+      parameters
+        drag = {1e-6, 'N*m*s/rad'};   % What still holds loose ends
+      end
+      equations
+        pull : t == -drag*w;
+      end
+    end
+    fault weakened
+    % It is softer, and a part of what was stored counts as lost
+      parameters
+        share = 0.7;   % Spring rate that is left, as a share
+      end
+      changes
+        spr_rate = spr_rate*share;
+      end
+    end
   end
 end

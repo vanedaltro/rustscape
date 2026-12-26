@@ -212,6 +212,11 @@ The default values are typical of a switch for motors and doors.
 | `B_off` | `3` | `mT` | Flux density at which it turns off |
 | `t_delay` | `3` | `us` | Time until the output follows |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `no_signal` |  |  | The output is zero all the time |
+| `stuck` |  |  | The output does not change any more |
+
 Equations:
 
 ```scape
@@ -236,7 +241,22 @@ end
 equations
     assert(B_on > B_off, 'B_on must be greater than B_off');
     assert(t_delay > {0, 's'}, 't_delay must be greater than 0 s');
-    y == shown;
+    reading : y == shown;
+end
+
+faults
+    fault no_signal
+        % The output is zero all the time
+        equations
+            reading : y == 0;
+        end
+    end
+    fault stuck
+        % The output does not change any more
+        equations
+            reading : y == frozen(shown);
+        end
+    end
 end
 ```
 
@@ -619,6 +639,16 @@ Energy: exchanges none.
 | `second` | `mod(16807*(modulus - first), modulus)/modulus` |  |  |
 | `held` | `0 * unit(u)` |  | The latest reading |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `no_signal` |  |  | All readings are zero |
+| `stuck` |  |  | The latest reading stays |
+| `biased` |  |  | The readings have a wrong scale and a wrong zero, also beyond the range |
+| `biased.gain` | `1.1` |  | Factor for the readings |
+| `biased.added` | `0` |  | Added to them, in the unit of the signal |
+| `noisy` |  |  | The readings scatter |
+| `noisy.deviation` | `0.01` |  | Standard deviation besides noise, in the unit of the signal |
+
 Equations from `foundation.signal.discrete.sampled`:
 
 ```scape
@@ -671,7 +701,41 @@ equations
     assert(resolution > 0 * unit(u), 'resolution must be greater than 0');
     assert(highest > lowest, 'highest must be greater than lowest');
     assert(noise >= 0 * unit(u), 'noise must be 0 or more');
-    y == held;
+    reading : y == held;
+end
+
+faults
+    fault no_signal
+        % All readings are zero
+        equations
+            reading : y == 0 * unit(u);
+        end
+    end
+    fault stuck
+        % The latest reading stays
+        equations
+            reading : y == frozen(held);
+        end
+    end
+    fault biased
+        % The readings have a wrong scale and a wrong zero, also beyond the range
+        parameters
+            gain = 1.1;  % Factor for the readings
+            added = 0;   % Added to them, in the unit of the signal
+        end
+        equations
+            reading : y == held * (1 + (gain - 1) * severity) + added * severity * unit(u);
+        end
+    end
+    fault noisy
+        % The readings scatter
+        parameters
+            deviation = 0.01;  % Standard deviation besides noise, in the unit of the signal
+        end
+        changes
+            noise = sqrt(noise^2 + (deviation * severity * unit(u))^2);
+        end
+    end
 end
 ```
 
@@ -789,6 +853,15 @@ finds B from two points.
 | `Q` | `0` | `W` | Heat flow into H |
 | `R` | `10` | `kOhm` | Resistance |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `open` |  |  | A wire inside is broken |
+| `open.resistance` | `1e9` | `Ohm` | What is left of the way through it |
+| `shorted` |  |  | Its ends touch |
+| `shorted.resistance` | `1` | `mOhm` | Resistance of the short circuit |
+| `drifted` |  |  | Its resistance has moved away from the curve |
+| `drifted.factor` | `1.2` |  | Resistance relative to that before |
+
 Equations from `foundation.electrical.branch`:
 
 ```scape
@@ -821,9 +894,39 @@ equations
     assert(G_th > {0, 'W/K'} && C_th > {0, 'J/K'}, 'G_th and C_th must be greater than 0');
     assert(T > {1, 'K'}, 'T must stay above 1 K');
     R == R_25 * exp(B * (1 / T - 1 / {298.15, 'K'}));
-    v == R * i;
+    law : v == R * i;
     Q == G_th * (H.T - T);
     C_th * der(T) == v * i + Q;
+end
+
+faults
+    fault open
+        % A wire inside is broken
+        parameters
+            resistance = {1e9, 'Ohm'};  % What is left of the way through it
+        end
+        equations
+            law : v == resistance * i;
+        end
+    end
+    fault shorted
+        % Its ends touch
+        parameters
+            resistance = {1, 'mOhm'};  % Resistance of the short circuit
+        end
+        equations
+            law : v == resistance * i;
+        end
+    end
+    fault drifted
+        % Its resistance has moved away from the curve
+        parameters
+            factor = 1.2;  % Resistance relative to that before
+        end
+        changes
+            R_25 = R_25 * (1 + (factor - 1) * severity);
+        end
+    end
 end
 ```
 

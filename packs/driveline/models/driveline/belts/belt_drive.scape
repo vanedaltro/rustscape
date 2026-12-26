@@ -64,4 +64,22 @@ component belt_drive < driveline.heated
         t_B == -radius_B * F;
         heat == F * slip;
     end
+
+    faults
+        fault torn
+            % The belt is gone
+            changes
+                limit = {0, 'N'};
+            end
+        end
+        fault slack
+            % The belt has become longer
+            parameters
+                share = 0.3;  % Tension that is left, as a share
+            end
+            changes
+                pretension = pretension * (1 - (1 - share) * severity);
+            end
+        end
+    end
 end

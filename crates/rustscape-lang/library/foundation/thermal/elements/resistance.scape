@@ -14,4 +14,16 @@ component resistance < foundation.thermal.branch
     assert(resistance > {0, 'K/W'}, 'resistance must be greater than 0 K/W');
     T == resistance*Q;
   end
+
+  faults
+    fault loosened
+    % The parts do not touch well any more
+      parameters
+        factor = 5;   % Resistance relative to that before
+      end
+      changes
+        resistance = resistance*(1 + (factor - 1)*severity);
+      end
+    end
+  end
 end

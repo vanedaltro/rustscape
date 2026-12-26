@@ -143,6 +143,11 @@ The default values are typical of a return filter for 100 l/min.
 | --- | --- | --- |
 | `bypass` | [`fluid_power.valves.check_valve`](fluid_power.valves.md#check_valve) |  |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `clogged` |  |  | Dirt blocks the pores |
+| `clogged.share` | `0.9` |  | Share of the open pores that is blocked |
+
 Equations from `foundation.isothermal_liquid.branch`:
 
 ```scape
@@ -183,6 +188,18 @@ equations
     dp == dp_nominal * x * (laminar_share * A.nu_atm / nu_nominal / (1 - blocked) + (1 - laminar_share) * sqrt(x^2 + 1e-6));
     heat == mdot * (work_A - work_B) + bypass.heat;
     alarm == (if dp > dp_alarm, 1 else 0 end);
+end
+
+faults
+    fault clogged
+        % Dirt blocks the pores
+        parameters
+            share = 0.9;  % Share of the open pores that is blocked
+        end
+        changes
+            blocked = nozc(min(blocked + (1 - blocked) * share * severity, 0.99));
+        end
+    end
 end
 ```
 

@@ -27,4 +27,16 @@ component relief_valve < fluid_power.valves.restriction(share = y)
         assert(tau > {0, 's'}, 'tau must be greater than 0 s');
         tau * der(y) == fluid_power.valves.ramp((dp - p_set) / p_range) - y;
     end
+
+    faults
+        fault weak_spring
+            % The spring lost a part of its force
+            parameters
+                part = 0.8;  % Opening pressure that is left, as a share
+            end
+            changes
+                p_set = p_set * (1 - (1 - part) * severity);
+            end
+        end
+    end
 end

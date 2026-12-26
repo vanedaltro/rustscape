@@ -96,4 +96,29 @@ component friction
       end
     end
   end
+
+  faults
+    fault worn
+    % The surfaces are rough or dry, so all friction grows
+      parameters
+        factor = 3;   % Friction relative to that before
+      end
+      changes
+        brkwy_frc = brkwy_frc*(1 + (factor - 1)*severity);
+        Col_frc = Col_frc*(1 + (factor - 1)*severity);
+        visc_coef = visc_coef*(1 + (factor - 1)*severity);
+      end
+    end
+    fault seized
+    % The surfaces jam and brake with a large friction until they rest. The deformation of
+    % the parts is neglected.
+      parameters
+        force = {1000, 'N'};   % Friction besides that before
+      end
+      changes
+        brkwy_frc = brkwy_frc + force;
+        Col_frc = Col_frc + force;
+      end
+    end
+  end
 end

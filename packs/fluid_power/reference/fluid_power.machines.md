@@ -60,6 +60,12 @@ The default values are typical of an axial piston machine of 45 cm^3.
 | `t` | `0` | `N*m` | Torque from R to C |
 | `y` | `y_start` |  | Share of the displacement |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity. |
+| `worn.leaks` | `3` |  | Leak relative to that before |
+| `worn.rubs` | `1` |  | Friction relative to that before |
+
 Equations from `foundation.isothermal_liquid.branch`:
 
 ```scape
@@ -101,6 +107,21 @@ equations
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;
     heat == t * w + mdot * (work_A - work_B);
+end
+
+faults
+    fault worn
+        % The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity.
+        parameters
+            leaks = 3;  % Leak relative to that before
+            rubs = 1;   % Friction relative to that before
+        end
+        changes
+            leakage = leakage * (1 + (leaks - 1) * severity);
+            drag = drag * (1 + (rubs - 1) * severity);
+            friction = friction * (1 + (rubs - 1) * severity);
+        end
+    end
 end
 ```
 
@@ -189,6 +210,12 @@ The default values are typical of an axial piston machine of 45 cm^3.
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity. |
+| `worn.leaks` | `3` |  | Leak relative to that before |
+| `worn.rubs` | `1` |  | Friction relative to that before |
+
 Equations from `foundation.isothermal_liquid.branch`:
 
 ```scape
@@ -230,6 +257,21 @@ equations
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;
     heat == t * w + mdot * (work_A - work_B);
+end
+
+faults
+    fault worn
+        % The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity.
+        parameters
+            leaks = 3;  % Leak relative to that before
+            rubs = 1;   % Friction relative to that before
+        end
+        changes
+            leakage = leakage * (1 + (leaks - 1) * severity);
+            drag = drag * (1 + (rubs - 1) * severity);
+            friction = friction * (1 + (rubs - 1) * severity);
+        end
+    end
 end
 ```
 
@@ -288,6 +330,12 @@ The default values are typical of an axial piston machine of 45 cm^3.
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity. |
+| `worn.leaks` | `3` |  | Leak relative to that before |
+| `worn.rubs` | `1` |  | Friction relative to that before |
+
 Equations from `foundation.isothermal_liquid.branch`:
 
 ```scape
@@ -329,5 +377,20 @@ equations
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;
     heat == t * w + mdot * (work_A - work_B);
+end
+
+faults
+    fault worn
+        % The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure, speed and viscosity.
+        parameters
+            leaks = 3;  % Leak relative to that before
+            rubs = 1;   % Friction relative to that before
+        end
+        changes
+            leakage = leakage * (1 + (leaks - 1) * severity);
+            drag = drag * (1 + (rubs - 1) * severity);
+            friction = friction * (1 + (rubs - 1) * severity);
+        end
+    end
 end
 ```

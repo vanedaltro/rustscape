@@ -160,6 +160,11 @@ Example: [Water and carbon dioxide that people add to the air of a small room](#
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `laminar_ratio` | `0.999` |  | Ratio of the pressures above which the flow is linear |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `clogged` | | | Dirt narrows the opening |
+| `clogged.share` | `0.2` |  | Area that is left, as a share |
+
 Example: [Two nozzles that blow humid compressed air into the room](#two-nozzles-that-blow-humid-compressed-air-into-the-room)
 
 ### `elements.pipe`
@@ -335,6 +340,14 @@ Example: [A humid pneumatic cylinder and a vane that press against springs](#a-h
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `laminar_ratio` | `0.999` |  | Ratio of the pressures above which the flow is linear |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The valve does not move any more |
+| `leaking` | | | Dirt or wear leaves a gap, also if the valve is closed |
+| `leaking.gap` | `1e-6` | `m^2` | Area of the gap |
+| `clogged` | | | Dirt narrows the opening |
+| `clogged.share` | `0.2` |  | Area that is left, as a share |
+
 Example: [Two nozzles that blow humid compressed air into the room](#two-nozzles-that-blow-humid-compressed-air-into-the-room)
 
 ## `foundation.moist_air.sensors`
@@ -358,6 +371,14 @@ Example: [Two nozzles that blow humid compressed air into the room](#two-nozzles
 | `MG` | output | `kg/s` |
 | `MD` | output | `kg/s` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with a broken wire |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | M has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `kg/s` | Added to it |
+
 Example: [Two nozzles that blow humid compressed air into the room](#two-nozzles-that-blow-humid-compressed-air-into-the-room)
 
 ### `sensors.moisture`
@@ -379,6 +400,14 @@ Example: [Two nozzles that blow humid compressed air into the room](#two-nozzles
 | `YG` | output |  |
 | `D` | output |  |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with a broken wire |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | RH has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` |  | Added to it |
+
 Example: [Water and carbon dioxide that people add to the air of a small room](#water-and-carbon-dioxide-that-people-add-to-the-air-of-a-small-room)
 
 ### `sensors.pressure`
@@ -394,6 +423,14 @@ Example: [Water and carbon dioxide that people add to the air of a small room](#
 | `A` | node | `foundation.moist_air.moist_air` |
 | `B` | node | `foundation.moist_air.moist_air` |
 | `S` | output | `Pa` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `Pa` | Added to it |
 
 Example: [Two nozzles that blow humid compressed air into the room](#two-nozzles-that-blow-humid-compressed-air-into-the-room)
 
@@ -429,6 +466,14 @@ Example: [Sources of moist air](#sources-of-moist-air)
 |---|---|---|
 | `A` | node | `foundation.moist_air.moist_air` |
 | `S` | output | `K` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `K` | Added to it |
 
 Example: [Sources of moist air](#sources-of-moist-air)
 

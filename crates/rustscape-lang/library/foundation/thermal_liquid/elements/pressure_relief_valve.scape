@@ -33,4 +33,37 @@ component pressure_relief_valve < foundation.thermal_liquid.branch
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
     mdot == foundation.fluid.liquid_orifice(dp, rho, nu, area, port_area, Cd, Re_critical);
   end
+
+  faults
+    fault stuck
+    % The valve does not move any more
+      changes
+        area = frozen(area);
+      end
+    end
+    fault stuck_shut
+    % It does not open any more
+      changes
+        area = area_leak;
+      end
+    end
+    fault leaking
+    % Dirt or wear leaves a gap, also if the valve is closed
+      parameters
+        gap = {1e-6, 'm^2'};   % Area of the gap
+      end
+      changes
+        area = nozc(max(area, gap*severity));
+      end
+    end
+    fault weak_spring
+    % The spring lost a part of its force
+      parameters
+        share = 0.8;   % Opening pressure that is left, as a share
+      end
+      changes
+        dp_set = dp_set*(1 - (1 - share)*severity);
+      end
+    end
+  end
 end

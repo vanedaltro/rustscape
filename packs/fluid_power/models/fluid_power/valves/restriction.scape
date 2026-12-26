@@ -31,4 +31,31 @@ component (Hidden = true) restriction < foundation.isothermal_liquid.branch
         mdot == share * foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
         heat == mdot * (work_A - work_B);
     end
+
+    faults
+        fault stuck
+            % It does not move any more
+            changes
+                share = frozen(share);
+            end
+        end
+        fault leaking
+            % Dirt or wear leaves a gap, also if it is closed
+            parameters
+                gap = 0.02;  % Share of the area that is always open
+            end
+            changes
+                share = nozc(max(share, gap * severity));
+            end
+        end
+        fault clogged
+            % Dirt narrows the way
+            parameters
+                left = 0.2;  % Area that is left, as a share
+            end
+            changes
+                share = share * (1 - (1 - left) * severity);
+            end
+        end
+    end
 end

@@ -27,6 +27,11 @@ Motion along a line where every connection has a position as well as a velocity.
 |---|---|---|---|
 | `D` | `100` | `N*s/m` | Damping coefficient |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `leaking` | | | The fluid is lost |
+| `leaking.share` | `0.1` |  | Damping that is left, as a share |
+
 Example: [A mass that stands on a spring](#a-mass-that-stands-on-a-spring)
 
 ### `friction`
@@ -49,6 +54,13 @@ Example: [A mass that stands on a spring](#a-mass-that-stands-on-a-spring)
 | `Col_frc` | `20` | `N` | Coulomb friction force |
 | `visc_coef` | `100` | `N*s/m` | Viscous friction coefficient |
 | `model` | `foundation.enum.friction_model.smooth` |  | Behaviour at rest |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `worn` | | | The surfaces are rough or dry, so all friction grows |
+| `worn.factor` | `3` |  | Friction relative to that before |
+| `seized` | | | The surfaces jam and brake with a large friction until they rest. The deformation of the parts is neglected. |
+| `seized.force` | `1000` | `N` | Friction besides that before |
 
 Example: [A block that sticks, one that slides, and one that falls on a stop](#a-block-that-sticks-one-that-slides-and-one-that-falls-on-a-stop)
 
@@ -177,6 +189,13 @@ Example: [Two wagons that are pulled at a given velocity](#two-wagons-that-are-p
 | `spr_rate` | `1000` | `N/m` | Spring rate |
 | `free_length` | `0` | `m` | Length without force |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `broken` | | | It passes on almost nothing any more. What was stored counts as lost. |
+| `broken.drag` | `1e-6` | `N*s/m` | What still holds loose ends |
+| `weakened` | | | It is softer, and a part of what was stored counts as lost |
+| `weakened.share` | `0.7` |  | Spring rate that is left, as a share |
+
 Example: [A mass that stands on a spring](#a-mass-that-stands-on-a-spring)
 
 ### `translational`
@@ -224,6 +243,14 @@ Example: [A mass that stands on a spring](#a-mass-that-stands-on-a-spring)
 | `F` | node | `foundation.translational.translational` |
 | `S` | output | `N` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `N` | Added to it |
+
 Example: [A mass that stands on a spring](#a-mass-that-stands-on-a-spring)
 
 ### `sensors.motion`
@@ -240,6 +267,14 @@ Example: [A mass that stands on a spring](#a-mass-that-stands-on-a-spring)
 | `F` | node | `foundation.translational.translational` |
 | `V` | output | `m/s` |
 | `P` | output | `m` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with a broken wire |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | V has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `m/s` | Added to it |
 
 Example: [A mass that stands on a spring](#a-mass-that-stands-on-a-spring)
 

@@ -85,7 +85,7 @@ component breaker
             end
         end
         equations
-            let
+            contacts : let
                 on = [on_1, on_2, on_3];
             in
                 on .* (V - R_closed * I) + (1 - on) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
@@ -93,10 +93,19 @@ component breaker
         end
     else
         equations
-            if closed > 0.5
+            contacts : if closed > 0.5
                 phases .* (V - R_closed * I) + (1 - phases) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
             else
                 I == G_open * V;
+            end
+        end
+    end
+
+    faults
+        fault welded
+            % The contacts do not open any more
+            equations
+                contacts : phases .* (V - R_closed * I) + (1 - phases) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
             end
         end
     end

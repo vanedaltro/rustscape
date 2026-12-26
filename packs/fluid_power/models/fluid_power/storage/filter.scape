@@ -63,4 +63,16 @@ component filter < foundation.isothermal_liquid.branch
         heat == mdot * (work_A - work_B) + bypass.heat;
         alarm == (if dp > dp_alarm, 1 else 0 end);
     end
+
+    faults
+        fault clogged
+            % Dirt blocks the pores
+            parameters
+                share = 0.9;  % Share of the open pores that is blocked
+            end
+            changes
+                blocked = nozc(min(blocked + (1 - blocked) * share * severity, 0.99));
+            end
+        end
+    end
 end

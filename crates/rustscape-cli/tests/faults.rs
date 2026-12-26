@@ -44,13 +44,23 @@ const RC: &str = "component rc
 end
 ";
 
-/// Runs the commands of `docs/faults.md` with its models. With `UPDATE_GUIDE=1`,
-/// it writes what they print into the page.
 #[test]
 fn the_guide_shows_what_the_commands_print() {
-    let path = common::repository().join("docs/faults.md");
-    let page = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
     let here = Directory::new();
+    check_page("faults.md", 5, &here, &here.0);
+}
+
+/// The studies use the packages, and thus run in the folder of the repository.
+#[test]
+fn the_studies_of_the_guide_show_what_the_commands_print() {
+    check_page("fault-studies.md", 4, &Directory::new(), &common::repository());
+}
+
+/// Runs the commands of a page of the guide in a folder, with its models `here`. With
+/// `UPDATE_GUIDE=1`, it writes what they print into the page.
+fn check_page(name: &str, least: usize, here: &Directory, folder: &std::path::Path) {
+    let path = common::repository().join("docs").join(name);
+    let page = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
     let mut written = String::new();
     let mut commands = 0;
     for (index, part) in page.split("```").enumerate() {
@@ -71,7 +81,9 @@ fn the_guide_shows_what_the_commands_print() {
                     _ => vec![own],
                 })
                 .collect();
-            let done = here.run(&arguments);
+            let mut run = here.command();
+            let done =
+                common::Done::from(run.current_dir(folder).args(&arguments).output().unwrap());
             let output = format!("{}{}", done.output, done.errors);
             assert!(!output.contains("error["), "{command}\n{output}");
             written += &["console\n$ rustscape ", command, "\n", &output].concat();
@@ -80,7 +92,7 @@ fn the_guide_shows_what_the_commands_print() {
             written.push_str(part);
         }
     }
-    assert!(commands >= 5);
+    assert!(commands >= least);
     if std::env::var_os("UPDATE_GUIDE").is_some() {
         std::fs::write(&path, &written).unwrap();
         return;

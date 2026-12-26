@@ -53,6 +53,10 @@ where V is the voltage of p above n.
 | `on_2` | `0` |  | 1 while phase 2 conducts |
 | `on_3` | `0` |  | 1 while phase 3 conducts |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `welded` |  |  | The contacts do not open any more |
+
 Equations:
 
 ```scape
@@ -108,7 +112,7 @@ if at_zero
         end
     end
     equations
-        let
+        contacts : let
             on = [on_1, on_2, on_3];
         in
             on .* (V - R_closed * I) + (1 - on) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
@@ -116,10 +120,19 @@ if at_zero
     end
 else
     equations
-        if closed > 0.5
+        contacts : if closed > 0.5
             phases .* (V - R_closed * I) + (1 - phases) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
         else
             I == G_open * V;
+        end
+    end
+end
+
+faults
+    fault welded
+        % The contacts do not open any more
+        equations
+            contacts : phases .* (V - R_closed * I) + (1 - phases) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
         end
     end
 end

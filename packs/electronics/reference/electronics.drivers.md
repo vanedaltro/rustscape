@@ -131,6 +131,10 @@ The default values are typical of a small integrated driver.
 | `i_p` | `0` | `A` | Current into p |
 | `i_n` | `0` | `A` | Current into n |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `dead` |  |  | Both switches stay open, as without the voltage for their gates. The diodes still work. |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -159,6 +163,10 @@ branches
     i_n : n.i -> *;
 end
 
+intermediates(Access = private)
+    active = on;  % Above 0.5 while the switches work
+end
+
 intermediates(Access = private, Energy = stored)
     nothing = {0, 'J'};
 end
@@ -180,12 +188,21 @@ equations
         above = a.v - p.v;
         below = n.v - a.v;
     in
-        if on > 0.5
+        if active > 0.5
             a.v - n.v == s * (p.v - n.v) - R_on * i;
             i_p == s * i;
         else
             i_p == -(if above > V_diode, (above - V_diode) / R_diode else {0, 'A'} end) - G_off * above;
             i_n == (if below > V_diode, (below - V_diode) / R_diode else {0, 'A'} end) + G_off * below;
+        end
+    end
+end
+
+faults
+    fault dead
+        % Both switches stay open, as without the voltage for their gates. The diodes still work.
+        changes
+            active = 0;
         end
     end
 end

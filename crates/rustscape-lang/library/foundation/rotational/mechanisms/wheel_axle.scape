@@ -30,11 +30,30 @@ component wheel_axle
 
   equations
     assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
-    let
+    rim : let
       arm = if reversed, -radius else radius end;
     in
       P.v == arm*A.w;
       t == -arm*f;
+    end
+  end
+
+  faults
+    fault slipping
+    % The rope or road slips on the wheel. The friction does not depend on the load, and slow
+    % slip needs almost none.
+      parameters
+        grip = {100, 'N'};       % Friction at the rim
+        creep = {0.01, 'm/s'};   % Slip at which it has 76 % of this
+      end
+      equations
+        rim : let
+            arm = if reversed, -radius else radius end;
+          in
+            f == grip*tanh((P.v - arm*A.w)/creep);
+            t == -arm*f;
+          end
+      end
     end
   end
 end

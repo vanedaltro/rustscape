@@ -29,7 +29,19 @@ component gear_box
 
   equations
     assert(ratio < 0 || ratio > 0, 'ratio must not be 0');
-    S.w == ratio*O.w;
+    mesh : S.w == ratio*O.w;
     t_O == -ratio*t_S;
+  end
+
+  faults
+    fault broken
+    % The teeth are gone, so the shafts turn freely
+      parameters
+        drag = {1e-6, 'N*m*s/rad'};   % What still holds loose ends, for the slip at S
+      end
+      equations
+        mesh : t_S == drag*(S.w - ratio*O.w);
+      end
+    end
   end
 end

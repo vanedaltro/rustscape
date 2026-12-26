@@ -125,6 +125,7 @@ Licence: MIT
 
 - [Charge an accumulator quickly](examples.md#charge-an-accumulator-quickly)
 - [Clamp a workpiece with air](examples.md#clamp-a-workpiece-with-air)
+- [Oil of a power unit whose cooling fails](examples.md#oil-of-a-power-unit-whose-cooling-fails)
 - [A pilot opens a check valve](examples.md#a-pilot-opens-a-check-valve)
 - [A motor with hot oil](examples.md#a-motor-with-hot-oil)
 - [Pump and motor as a gear](examples.md#pump-and-motor-as-a-gear)

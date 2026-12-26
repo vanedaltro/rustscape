@@ -68,4 +68,17 @@ component stepper < electrical.machines.machine
         t_e == K * (i_b * cos(x) - i_a * sin(x)) - t_detent * sin(4 * x);
         P_copper == R_s * (i_a^2 + i_b^2);
     end
+
+    faults
+        fault weakened
+            % The magnets lost a part of their field
+            parameters
+                share = 0.8;  % Field that is left, as a share
+            end
+            changes
+                K = K * share;
+                t_detent = t_detent * share^2;
+            end
+        end
+    end
 end

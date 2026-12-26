@@ -56,4 +56,18 @@ component dc_wound < electrical.machines.machine
         t_e == L_af * i_f * i;
         P_copper == R_a * i^2 + R_f * i_f^2;
     end
+
+    faults
+        fault shorted
+            % Some turns of the armature touch each other. Their own current is neglected.
+            parameters
+                share = 0.1;  % Share of the turns that is bridged
+            end
+            changes
+                R_a = R_a * (1 - share);
+                L_a = L_a * (1 - share)^2;
+                L_af = L_af * (1 - share);
+            end
+        end
+    end
 end

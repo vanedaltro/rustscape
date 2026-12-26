@@ -97,6 +97,7 @@ Uses: battery 0.1.0, driveline 0.1.0, electrical 0.1.0
 
 - [Brushless motor with six steps](examples.md#brushless-motor-with-six-steps)
 - [Varistor and suppressor in a surge](examples.md#varistor-and-suppressor-in-a-surge)
+- [Motor of a fan that loses one of its three phases](examples.md#motor-of-a-fan-that-loses-one-of-its-three-phases)
 - [Gear motor with bridge, current sensor and encoder](examples.md#gear-motor-with-bridge-current-sensor-and-encoder)
 - [Light-emitting diode at a regulator](examples.md#light-emitting-diode-at-a-regulator)
 - [Four sensors that change a voltage or a current](examples.md#four-sensors-that-change-a-voltage-or-a-current)

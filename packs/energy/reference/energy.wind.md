@@ -108,6 +108,11 @@ lambda\_opt from the numbers of a data sheet.
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `iced` |  |  | Ice or dirt on the blades takes a part of the torque at every speed |
+| `iced.left` | `0.7` |  | Torque that is left, as a share |
+
 Equations from `foundation.mechanical.rotational.branch`:
 
 ```scape
@@ -146,5 +151,17 @@ equations
     t == -rho / 2 * pi * radius^3 * speed^2 * share / (ratio * lambda_opt);
     power == -t * w;
     C_p == share;
+end
+
+faults
+    fault iced
+        % Ice or dirt on the blades takes a part of the torque at every speed
+        parameters
+            left = 0.7;  % Torque that is left, as a share
+        end
+        changes
+            share = share * (1 - (1 - left) * severity);
+        end
+    end
 end
 ```

@@ -18,10 +18,31 @@ component diode < foundation.electrical.branch
     assert(Vf >= {0, 'V'}, 'Vf must be 0 V or more');
     assert(R_on > {0, 'Ohm'}, 'R_on must be greater than 0 Ohm');
     assert(G_off > {0, '1/Ohm'} && G_off*R_on <= 1, 'G_off must be greater than 0 1/Ohm and at most 1/R_on');
-    if v > Vf
+    law : if v > Vf
       v - Vf == R_on*(i - G_off*Vf);
     else
       i == G_off*v;
+    end
+  end
+
+  faults
+    fault open
+    % It never conducts
+      parameters
+        leakage = {1e-9, '1/Ohm'};   % What still conducts
+      end
+      equations
+        law : i == leakage*v;
+      end
+    end
+    fault shorted
+    % It conducts in both directions
+      parameters
+        resistance = {1, 'mOhm'};   % Resistance of the short circuit
+      end
+      equations
+        law : v == resistance*i;
+      end
     end
   end
 end

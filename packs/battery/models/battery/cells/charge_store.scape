@@ -53,11 +53,11 @@ component (Hidden = true) charge_store < foundation.electrical.branch
     equations
         assert(capacity > {0, 'C'}, 'capacity must be greater than 0 A*hr');
         current == i / parallel;
-        health * capacity * der(soc) == current;
+        charging : health * capacity * der(soc) == current;
         charge == soc * health * capacity;
         level == soc;
         v == series * (tablelookup(points, ocv, soc) + slope * (T - T_ref));
-        heat == series * parallel * T * slope * current;
+        warming : heat == series * parallel * T * slope * current;
     end
 
     if thermal_port
@@ -72,6 +72,20 @@ component (Hidden = true) charge_store < foundation.electrical.branch
         end
         equations
             Q == -heat;
+        end
+    end
+
+    faults
+        fault shorted
+            % Something conducts between the electrodes of each cell. The current through it
+            % depends on the voltage without a load, and all of it becomes heat here.
+            parameters
+                resistance = {1, 'Ohm'};  % Resistance of this path in one cell
+            end
+            equations
+                charging : health * capacity * der(soc) == current - v / series / resistance;
+                warming : heat == series * parallel * (T * slope * (current - v / series / resistance) + (v / series)^2 / resistance);
+            end
         end
     end
 end

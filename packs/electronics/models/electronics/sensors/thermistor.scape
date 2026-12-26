@@ -45,8 +45,38 @@ component thermistor < foundation.electrical.branch
         assert(G_th > {0, 'W/K'} && C_th > {0, 'J/K'}, 'G_th and C_th must be greater than 0');
         assert(T > {1, 'K'}, 'T must stay above 1 K');
         R == R_25 * exp(B * (1 / T - 1 / {298.15, 'K'}));
-        v == R * i;
+        law : v == R * i;
         Q == G_th * (H.T - T);
         C_th * der(T) == v * i + Q;
+    end
+
+    faults
+        fault open
+            % A wire inside is broken
+            parameters
+                resistance = {1e9, 'Ohm'};  % What is left of the way through it
+            end
+            equations
+                law : v == resistance * i;
+            end
+        end
+        fault shorted
+            % Its ends touch
+            parameters
+                resistance = {1, 'mOhm'};  % Resistance of the short circuit
+            end
+            equations
+                law : v == resistance * i;
+            end
+        end
+        fault drifted
+            % Its resistance has moved away from the curve
+            parameters
+                factor = 1.2;  % Resistance relative to that before
+            end
+            changes
+                R_25 = R_25 * (1 + (factor - 1) * severity);
+            end
+        end
     end
 end

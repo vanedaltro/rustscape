@@ -49,4 +49,16 @@ component varistor < foundation.electrical.branch
         i == i_o + C * der(v_c);
         der(W) == warmth;
     end
+
+    faults
+        fault aged
+            % Surges have lowered the voltage at which it conducts
+            parameters
+                share = 0.9;  % Voltage that is left, as a share
+            end
+            changes
+                V_1 = V_1 * (1 - (1 - share) * severity);
+            end
+        end
+    end
 end

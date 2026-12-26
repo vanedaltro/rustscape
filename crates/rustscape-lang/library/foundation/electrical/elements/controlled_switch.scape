@@ -20,10 +20,34 @@ component controlled_switch < foundation.electrical.branch
   equations
     assert(R_closed > {0, 'Ohm'}, 'R_closed must be greater than 0 Ohm');
     assert(G_open > {0, '1/Ohm'} && G_open*R_closed < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R_closed');
-    if vT > threshold
+    law : if vT > threshold
       v == R_closed*i;
     else
       i == G_open*v;
+    end
+  end
+
+  faults
+    fault stuck_open
+    % It does not close any more
+      equations
+        law : i == G_open*v;
+      end
+    end
+    fault stuck_closed
+    % It does not open any more
+      equations
+        law : v == R_closed*i;
+      end
+    end
+    fault worn
+    % The contacts are burnt. The resistance does not depend on the current.
+      parameters
+        factor = 10;   % Resistance of the closed switch relative to that before
+      end
+      changes
+        R_closed = R_closed*(1 + (factor - 1)*severity);
+      end
     end
   end
 end

@@ -51,6 +51,12 @@ a data sheet.
 | `v_1` | `0` | `V` | Voltage of the quick branch of a cell |
 | `v_2` | `0` | `V` | Voltage of the slow branch of a cell |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `aged` |  |  | Capacitance is lost, and the resistance has grown. The voltages stay, and the energy of the lost part counts as lost. |
+| `aged.capacitance` | `0.8` |  | Capacitance that is left, as a share |
+| `aged.resistance` | `2` |  | Resistance relative to that before |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -97,5 +103,21 @@ equations
     i / parallel == (C_0 + C_v * v_1) * der(v_1) + (v_1 - v_2) / R_2 + v_1 / R_leak;
     C_2 * der(v_2) == (v_1 - v_2) / R_2;
     heat == series * parallel * (R_1 * (i / parallel)^2 + (v_1 - v_2)^2 / R_2 + v_1^2 / R_leak);
+end
+
+faults
+    fault aged
+        % Capacitance is lost, and the resistance has grown. The voltages stay, and the energy of the
+        % lost part counts as lost.
+        parameters
+            capacitance = 0.8;  % Capacitance that is left, as a share
+            resistance = 2;     % Resistance relative to that before
+        end
+        changes
+            C_0 = C_0 * capacitance;
+            C_v = C_v * capacitance;
+            R_1 = R_1 * resistance;
+        end
+    end
 end
 ```
