@@ -21,8 +21,8 @@ A trial with the crate `monstertruck-io` 0.4.3 (Apache-2.0, only Rust, builds fo
 ## Decisions
 
 - **STEP first,** with the parts of AP203, AP214 and AP242 that describe solids, assemblies, names, colours and units.
-- **A library reads the records, our code makes the triangles.** Neighbouring faces share the points of their common edge, so a closed solid gives a closed mesh. If the library fails on files that others read, its reader is replaced too, behind the same interface.
-- **Mass comes from the surfaces,** by integrals over the faces, with an estimate of the error. A solid whose estimate is too large gives an error that names the face; mass and inertia can then be given by hand.
+- **Our own code reads the records and makes the triangles.** The parser below `monstertruck-io` ends the whole program on about 10,000 nested lists, so it cannot read files of strangers. Neighbouring faces share the points of their common edge, so a closed solid gives a closed mesh. Only the triangulation in the plane uses a library.
+- **Mass comes from the surfaces,** by integrals over the faces, with an estimate of the error. A solid whose estimate is above 0.1 percent of its volume gives an error that names the face; mass and inertia can then be given by hand.
 - **Frames name a feature by its geometry,** such as the axis of a hole near a point, and not by its number in the file, which changes with every export.
 - **Joints can be proposed.** Two parts that share the axis of a pin and a hole get a proposal of a hinge, which the user accepts or not. Nothing moves until a joint is stated.
 - **An assembly becomes a text** in the language of mechanisms, which the user keeps and changes. The geometry stays in the STEP file.

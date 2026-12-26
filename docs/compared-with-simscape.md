@@ -41,7 +41,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 
 | Subject | Simscape Multibody | rustscape | State |
 |---|---|---|---|
-| Shapes | STEP and STL files, extrusions, assemblies from CAD programs | Simple shapes, hulls, and meshes from STL, OBJ and glTF | STEP files and assemblies: planned |
+| Shapes | STEP and STL files, extrusions, assemblies from CAD programs | Simple shapes, hulls, and meshes from STL, OBJ and glTF. [Parts from STEP](cad.md) with their mass, so far only in Rust | STEP in models, and assemblies: planned |
 | Constraints | Gears of many kinds, belts, cables, screws, points on curves | Gears between joints, rods, screws, racks, belts, cables, points on curves | Bevel and worm gears: planned |
 | Contact | Between any convex shapes | Between simple shapes and hulls. With almost no braking, bounces between two solids do not keep their energy exactly | Better bounces: later |
 | Bodies that bend | Beams, plates, and bodies from finite elements | Beams, also with large bends | Plates and reduced bodies: planned |

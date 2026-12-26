@@ -1,6 +1,6 @@
 # Mechanisms and robots
 
-A mechanism has rigid bodies and elastic beams in space, joints between them, and contacts. Its joints have the same ports as a shaft or a slide of the [library](library/README.md), so an electric motor, a gear or a hydraulic cylinder drives an arm in one run, with one set of equations. A mechanism is a text like any other model, or is built in Rust, or read from a robot description in URDF. All three give the same equations.
+A mechanism has rigid bodies and elastic beams in space, joints between them, and contacts. Its joints have the same ports as a shaft or a slide of the [library](library/README.md), so an electric motor, a gear or a hydraulic cylinder drives an arm in one run, with one set of equations. A mechanism is a text like any other model, or is built in Rust, or read from a robot description in URDF. All three give the same equations. [Parts from CAD files](cad.md) give bodies their mass, shapes and frames in Rust.
 
 ## An arm in text
 

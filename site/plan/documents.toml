@@ -17,6 +17,7 @@ name = "Guides"
 about = "Robots, parts that fail, controller boards, networks, files of other programs, and five programming languages."
 pages = [
     "docs/multibody.md",
+    "docs/cad.md",
     "docs/faults.md",
     "docs/fault-studies.md",
     "docs/packages.md",

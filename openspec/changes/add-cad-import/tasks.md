@@ -2,10 +2,10 @@
 
 ## 1. Parts
 
-- [ ] 1.1 Read records, units, names and colours of STEP with limits, and verify with damaged files and public files of three CAD programs
-- [ ] 1.2 Make closed triangles of all common surfaces and verify volumes against another program
-- [ ] 1.3 Compute mass, centre and inertia with an estimate of the error and verify against closed forms
-- [ ] 1.4 Place frames on features and verify that a new export keeps them
+- [x] 1.1 Read records, units, names and colours of STEP with limits, and verify with damaged files and public files of three CAD programs
+- [x] 1.2 Make closed triangles of all common surfaces and verify volumes against another program
+- [x] 1.3 Compute mass, centre and inertia with an estimate of the error and verify against closed forms
+- [x] 1.4 Place frames on features and verify that a new export keeps them
 
 ## 2. Assemblies
 

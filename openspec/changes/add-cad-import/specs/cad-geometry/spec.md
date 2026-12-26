@@ -17,6 +17,10 @@ The system SHALL read solids from STEP files of AP203, AP214 and AP242 with thei
 - **WHEN** a file has a surface that cannot be read
 - **THEN** an error names the part and the surface, and nothing is left out silently
 
+#### Scenario: Shapes that are no solids
+- **WHEN** a file has sheets or wires beside its solids
+- **THEN** they are left out with a warning each
+
 #### Scenario: Broken file
 - **WHEN** a damaged or very large file is read
 - **THEN** an error follows within the limits of time and memory
