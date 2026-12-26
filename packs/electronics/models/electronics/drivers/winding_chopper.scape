@@ -35,9 +35,10 @@ component (Hidden = true) winding_chopper
             way = -1;
         elsewhen (initialevent && over < -1.5) || edge(over < -1.5)
             way = 1;
-        elsewhen (initialevent && over > 0.5) || edge(over > 0.5)
+            % The wanted current may also pass zero while the current is already too far off.
+        elsewhen (initialevent && over > 0.5) || edge(over > 0.5) || edge(over > 0.5 && back)
             way = if back, -1 else 0 end;
-        elsewhen (initialevent && over < -0.5) || edge(over < -0.5)
+        elsewhen (initialevent && over < -0.5) || edge(over < -0.5) || edge(over < -0.5 && ahead)
             way = if ahead, 1 else 0 end;
         elsewhen edge(over < 0.5 && way < -0.5 && ~back) || edge(over > -0.5 && way > 0.5 && ~ahead)
             way = 0;

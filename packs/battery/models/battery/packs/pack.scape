@@ -71,9 +71,8 @@ component pack
 
     parameters(ExternalAccess = observe)
         count = series * parallel;  % Number of cells in each module
-        % Number of modules
         length = checked(modules, modules * series * parallel <= 1000 || modules == inf || series == inf || parallel == inf, ...
-            'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones');
+            'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones');  % Number of modules
     end
 
     outputs

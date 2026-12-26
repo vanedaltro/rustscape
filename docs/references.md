@@ -173,7 +173,7 @@ The tests in `crates/rustscape/tests/pack_electronics/published.rs` compare part
 
 | Part | Source | Points | Deviation |
 |---|---|---|---|
-| Fuse | Littelfuse, *217 Series*, 2 A, with the gates of IEC 60127-2 | Melting integral and the time limits at 1.5, 2.1, 2.75, 4 and 10 times the current | Within all limits |
+| Fuse | Littelfuse, *217 Series* of 2019, 2 A, with the gates of IEC 60127-2 | Melting integral and the time limits at 1.5, 2.1, 2.75, 4 and 10 times the current | Within all limits |
 | Thermistor | Vishay, *NTCLE100E3*, 10 kOhm | Resistance at seven temperatures from -40 to 125 °C | Below 0.85 K from 0 to 100 °C, about 3 K at -40 °C, 1.4 K at 125 °C |
 | Suppressor | STMicroelectronics, *SMBJ12A* | Clamping voltage of a pulse of 1 ms and of 20 us | None for the pulse that gave the parameters; +62 % and -16 % for the other one |
 | Varistor | Bourns, *MOV-14D220K* | 1 mA, 10 A and four points read from the curve of the largest voltage | From two points -34 % at 140 A and -54 % at 900 A; within 25 % with a fitted resistance in series |

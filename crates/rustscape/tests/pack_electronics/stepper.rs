@@ -319,3 +319,26 @@ fn pulses_follow_the_pattern_of_the_averages() {
     let allowed = 1.5 * RIPPLE / PEAK / TEETH * DEGREES;
     assert!((pulses - averages).abs() < allowed, "{pulses} and {averages} degrees");
 }
+
+#[test]
+fn a_current_reaches_a_small_value_on_the_other_side_of_zero() {
+    // A step of 1/256 comes four times in a millisecond, and the pattern stops after 256 + n steps, where winding a
+    // should have -I_peak sin(90 deg n/256). A small current of the old direction still flows when that passes
+    // -ripple/2. The bridge must drive the current across zero, and then keep it within half the ripple.
+    for extra in [12.0, 16.0] {
+        let mut bench = quick(&stepping(
+            4000.0,
+            0.01 + (255.75 + extra) / 4000.0,
+            "model = electronics.drivers.detail.pulses, microsteps = 256",
+            "D = {2e-3, 'N*m*s/rad'}",
+            "",
+        ));
+        let wanted = -PEAK * f64::sin(PI / 2.0 * extra / 256.0);
+        bench.to(0.1).is("d.logic.count", 256.0 + extra, 0.0);
+        bench.is("d.logic.wanted.a", wanted, 1e-9);
+        for step in 0..10_u32 {
+            let current = bench.to(0.1 + 7e-4 * f64::from(step)).value("m.i_a");
+            assert!((current - wanted).abs() < 0.51 * RIPPLE, "{current} A instead of {wanted} A");
+        }
+    }
+}

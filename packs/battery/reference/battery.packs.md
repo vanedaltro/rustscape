@@ -72,7 +72,7 @@ more than 1000 are refused. battery.cells.cell with series and parallel stands f
 | `bleed_stop` | `3` | `mV` | Difference at which it stops |
 | `bleed_time` | `10` | `s` | Shortest time for which a resistor is connected |
 | `shared_reference` | `false` | `true or false` | Balance towards the voltage of the input reference? |
-| `count` | `checked(series * parallel, series * parallel <= 1000 \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  |  |
+| `count` | `checked(series * parallel, series * parallel <= 1000 \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  | Number of cells |
 | `rows` | `if count > 0, series else 0 end` |  | Groups in series that are built |
 
 | Part | Component | Meaning |
@@ -239,7 +239,7 @@ grows with the square of their number.
 | `plate_capacity` | `500` | `J/K` | Heat capacity of the plate of each module |
 | `plate_resistance` | `0.2` | `K/W` | From each plate to the coolant |
 | `count` | `series * parallel` |  | Number of cells in each module |
-| `length` | `checked(modules, modules * series * parallel <= 1000 \|\| modules == inf \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  |  |
+| `length` | `checked(modules, modules * series * parallel <= 1000 \|\| modules == inf \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  | Number of modules |
 
 | Part | Component | Meaning |
 | --- | --- | --- |

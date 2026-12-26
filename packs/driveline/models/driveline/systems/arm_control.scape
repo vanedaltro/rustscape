@@ -13,6 +13,7 @@ component (Hidden = true) arm_control
 
     outputs
         voltage = {0, 'V'};  % V:right
+        enough = 1;          % 1 if the thrust can carry the arm, ok:right
     end
 
     parameters
@@ -58,6 +59,7 @@ component (Hidden = true) arm_control
         assert(gain > {0, 'N*m/rad'}, 'gain must be greater than 0 N*m/rad');
         assert(t_integral > {0, 's'} && t_ahead >= {0, 's'} && t_follow > {0, 's'}, ...
             't_integral and t_follow must be greater than 0 s, and t_ahead not negative');
+        enough == (if most * len >= weight * cos(wanted), 1 else 0 end);
         der(goal) == rate;
         t_follow^2 * der(rate) == wanted - goal - 2 * t_follow * rate;
         t_filter * der(z) == e - z;

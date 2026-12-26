@@ -14,12 +14,13 @@ move the arm. The controller knows the angle, the weight of the arm and the numb
 **Equations:** those of its parts: driveline.loads.propeller, a direct-current motor, and an arm with its weight. The
 controller gives the torque of the weight at the present angle, corrected by gain (e + t\_ahead de/dt + integral of e/t\_integral),
 where e is the error. From the thrust F for it follows the voltage, a F + b sqrt(F). The arm follows the angle that is
-asked for through two filters with the time constant t\_follow.
+asked for through two filters with the time constant t\_follow. The gain of 75 1/s^2 times the inertia (load + rod/3) len^2 lets
+arms of every size answer alike.
 Energy: the source gives work, which warms the winding, moves the air and lifts the arm. power is that of
 the source, and propeller.wake that of the air.
 Limits: the propeller cannot push downward, so only the weight lowers the arm. The arm has no stops. Close to upright
 little weight is left to brake it: with the default values, the arm gets from hanging to 89 deg. An arm that shall go to 90 deg or
-beyond falls over the top and swings on, and there are warnings. With a shorter t\_follow, it goes over sooner.
+beyond falls over the top and swings on, and there are warnings. There is one too if the propeller is too weak for the angle. With a shorter t\_follow, it goes over sooner.
 The default values are typical of a small drone with four propellers of 10 inches.
 
 ![Parts and connections of `drone_arm`](diagrams/driveline.systems.drone_arm.svg)
@@ -45,7 +46,7 @@ The default values are typical of a small drone with four propellers of 10 inche
 | `resistance` | `0.1` | `Ohm` | Resistance of its winding |
 | `rotor` | `2.5e-5` | `kg*m^2` | Moment of inertia of rotor and propeller |
 | `diameter` | `254` | `mm` | Diameter of the propeller |
-| `gain` | `2.8` | `N*m/rad` | Gain of the controller |
+| `gain` | `{75, '1/s^2'} * (load + rod / 3) * len^2` | `kg*m^2*s^-2` | Gain of the controller, by default in proportion to the inertia of the arm |
 | `t_integral` | `0.6` | `s` | Its integral time |
 | `t_ahead` | `0.2` | `s` | Its derivative time |
 | `t_follow` | `0.4` | `s` | Time constant with which the arm follows the angle that is asked for |
@@ -75,6 +76,7 @@ end
 equations
     assert(wanted < {90, 'deg'} && wanted >= {-90, 'deg'}, 'the propeller only pushes upward, so the arm can only hold angles from -90 to below 90 degrees', Action = simscape.enum.assert.action.warn);
     assert(angle < {90, 'deg'} && angle > {-270, 'deg'}, 'the arm has fallen over the top, where the controller cannot hold it', Action = simscape.enum.assert.action.warn);
+    assert(controller.enough > 0.5, 'the propeller cannot lift the arm to the angle that is asked for, even with the whole supply', Action = simscape.enum.assert.action.warn);
     thrust == propeller.F;
     power == controller.voltage * motor.i;
 end

@@ -71,10 +71,9 @@ component module
     end
 
     parameters(ExternalAccess = observe)
-        % Number of cells
         count = checked(series * parallel, series * parallel <= 1000 || series == inf || parallel == inf, ...
-            'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones');
-        rows = if count > 0, series else 0 end;  % Groups in series that are built
+            'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones');  % Number of cells
+        rows = if count > 0, series else 0 end;                                                                                                        % Groups in series that are built
     end
 
     outputs

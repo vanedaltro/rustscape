@@ -10,7 +10,7 @@ fn melting(amperes: f64, most: f64) -> Option<f64> {
         "components
            s = foundation.electrical.sources.dc_current(i0 = {{{amperes}, 'A'}});
            beside = foundation.electrical.elements.resistor(R = {{1, 'MOhm'}});
-           f = electronics.protection.fuse(I2t = {{5.88, 'A^2*s'}}, I_min = {{3.55, 'A'}}, R = {{40, 'mOhm'}});
+           f = electronics.protection.fuse(I2t = {{5.73, 'A^2*s'}}, I_min = {{3.55, 'A'}}, R = {{41.6, 'mOhm'}});
            clock = foundation.signal.continuous.integrator;
            one = foundation.signal.sources.constant;
            count = foundation.signal.arithmetic.multiply;
@@ -33,7 +33,7 @@ fn melting(amperes: f64, most: f64) -> Option<f64> {
 
 #[test]
 fn a_fuse_keeps_the_times_of_its_standard() {
-    // A quick fuse for 2 A with a melting integral of 5.88 A^2*s. IEC 60127-2 lets it carry 1.5
+    // A quick fuse for 2 A with a melting integral of 5.73 A^2*s. IEC 60127-2 lets it carry 1.5
     // times its current for an hour, and ends 2.1 times within half an hour, so the smallest
     // current that melts it lies between 3 and 4.2 A; 3.55 A is the geometric mean.
     // After ten seconds the wire has the temperature that it keeps, 20 time constants.
