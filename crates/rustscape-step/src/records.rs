@@ -267,7 +267,7 @@ impl Reader<'_> {
             if inner {
                 if starts.len() > DEPTH {
                     let text = format!("more than {DEPTH} lists are inside each other");
-                    return Err(self.wrong(text));
+                    return Err(Diagnostic { code: Some("step-limit".into()), ..self.wrong(text) });
                 }
                 (value_next, may_close) = (true, true);
             } else {

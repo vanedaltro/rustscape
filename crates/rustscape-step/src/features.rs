@@ -25,8 +25,9 @@ pub enum FeatureKind {
     /// The axis of a cylinder, cone or another round face. The frame is in the
     /// middle of the face, with z along the axis.
     Axis,
-    /// A face. The frame is at the centre of its area, or the nearest point
-    /// of a curved one, with z out of the solid.
+    /// A face, with z out of the solid. The frame of a flat face is at the
+    /// centre of its area, and that of a curved one at its point nearest to
+    /// the given place.
     Face,
     /// A round edge. The frame is at its centre, with z along its axis.
     Circle,
@@ -219,9 +220,9 @@ pub(crate) fn find(solid: &Solid, name: &str, feature: &Feature) -> Result<Frame
     Ok(crate::shapes::frame(&axes))
 }
 
-/// The distance of a place from each face. Triangles find where, and the
-/// surface how far.
-fn far(solid: &Solid, own: &Measured, near: Vector) -> Result<Vec<f64>, Diagnostic> {
+/// How far a place is from each face, and the nearest point there. Triangles
+/// find where, and the surface how far.
+fn nearest(solid: &Solid, own: &Measured, near: Vector) -> Result<Vec<Near>, Diagnostic> {
     let triangles = solid.triangles()?;
     let mut found = vec![(f64::INFINITY, near); own.body.faces.len()];
     for (triangle, face) in triangles.all.iter().zip(&triangles.faces) {
@@ -233,16 +234,24 @@ fn far(solid: &Solid, own: &Measured, near: Vector) -> Result<Vec<f64>, Diagnost
     }
     let deviation = 2.0 * 1e-3 * own.body.size;
     let exact = found.into_iter().zip(&own.body.faces).map(|((far, foot), face)| {
-        if !far.is_finite() {
-            return far;
-        }
         let surface = &face.surface;
         let start = surface.project(foot, None);
-        let point = surface.point(surface.project(near, Some(start)));
+        let uv = surface.project(near, Some(start));
+        let point = surface.point(uv);
         // Beside its edges, a surface goes on but the face does not.
-        if distance(point, foot) <= deviation { distance(point, near) } else { far }
+        if far.is_finite() && distance(point, foot) <= deviation {
+            Near { far: distance(point, near), uv }
+        } else {
+            Near { far, uv: start }
+        }
     });
     Ok(exact.collect())
+}
+
+#[derive(Clone, Copy)]
+struct Near {
+    far: f64,
+    uv: [f64; 2],
 }
 
 /// The point of a triangle that is nearest to a place.
@@ -279,7 +288,7 @@ struct Round {
 }
 
 fn axes(solid: &Solid, own: &Measured, near: Vector) -> Result<Vec<Found>, Diagnostic> {
-    let far = far(solid, own, near)?;
+    let nearest = nearest(solid, own, near)?;
     let triangles = solid.triangles()?;
     let small = 1e-6 * own.body.size;
     let mut rounds: Vec<Round> = Vec::new();
@@ -300,7 +309,7 @@ fn axes(solid: &Solid, own: &Measured, near: Vector) -> Result<Vec<Found>, Diagn
         if from > to {
             continue;
         }
-        rounds.push(Round { origin, along, radius, from, to, far: far[k] });
+        rounds.push(Round { origin, along, radius, from, to, far: nearest[k].far });
     }
     // Halves of one cylinder are one, as are pieces that follow each other.
     let mut joined: Vec<Round> = Vec::new();
@@ -341,22 +350,19 @@ fn axes(solid: &Solid, own: &Measured, near: Vector) -> Result<Vec<Found>, Diagn
 }
 
 fn faces(solid: &Solid, own: &Measured, near: Vector) -> Result<Vec<Found>, Diagnostic> {
-    let far = far(solid, own, near)?;
-    let small = 1e-6 * own.body.size;
-    let found = own.body.faces.iter().zip(&own.sum.sides).zip(far).map(|((face, side), far)| {
-        let centre = side.centre;
-        let radius = face.surface.axis().and_then(|own| own.2);
-        // All around an axis, no point of the face is nearest to its centre.
-        if let Some((origin, along, _)) = face.surface.axis() {
-            let from = sub(centre, origin);
-            if length(sub(from, scale(along, dot(from, along)))) <= small {
-                return Found { origin: centre, along: Some(canonical(along)), radius, far };
-            }
-        }
-        let uv = face.surface.project(centre, None);
-        let normal = face.surface.normal(uv).unwrap_or([0.0, 0.0, 1.0]);
+    let nearest = nearest(solid, own, near)?;
+    let found = own.body.faces.iter().zip(&own.sum.sides).zip(nearest).map(|((face, side), at)| {
+        let surface = &face.surface;
+        // The centre of a round face would depend on how the file divides it.
+        let uv = if surface.is_plane() { surface.project(side.centre, None) } else { at.uv };
+        let normal = surface.normal(uv).unwrap_or([0.0, 0.0, 1.0]);
         let normal = if face.turned { scale(normal, -1.0) } else { normal };
-        Found { origin: face.surface.point(uv), along: Some(normal), radius, far }
+        Found {
+            origin: surface.point(uv),
+            along: Some(normal),
+            radius: surface.axis().and_then(|own| own.2),
+            far: at.far,
+        }
     });
     Ok(found.collect())
 }
