@@ -21,6 +21,7 @@ use rustscape_ir::{Diagnostic, ExprId, Priority, Stop};
 
 use crate::analog::{Analysis, Clocks, End};
 use crate::buffer::{Buffer, Mark};
+use crate::ceiling::Ceiling;
 use crate::companion::{Companion, Place};
 use crate::constrained::{Constrained, Goal};
 use crate::count::Counts;
@@ -215,6 +216,7 @@ pub(crate) struct State {
     /// Refined values are computed while it is above [`CALM`].
     pub strain: u32,
     pub lowering: Lowering,
+    pub ceiling: Ceiling,
     pub stretch: Stretch,
     pub turning: Turning,
     /// How many of the last events had no measurable time between them.
@@ -397,6 +399,7 @@ impl Simulator {
             crowded: 0,
             strain: 0,
             lowering: Lowering::default(),
+            ceiling: Ceiling::default(),
             stretch: Stretch::default(),
             turning: Turning::default(),
             stalled: 0,
@@ -1743,6 +1746,7 @@ impl Simulator {
     /// much shorter it must be.
     fn after_error(&mut self, errors: &Errors, again: bool) -> f64 {
         let order = self.state.order;
+        self.state.ceiling.reject();
         self.state.growing = false;
         self.state.hold = order + 1;
         if std::mem::take(&mut self.state.lowering.now) && order == 1 {
@@ -1979,10 +1983,14 @@ impl Simulator {
         }
         let [_, below, same, above] = errors.terms;
         let bdf = matches!(self.settings.method, Method::Bdf { .. });
+        self.state.ceiling.accept(length, order);
+        let most = self.state.ceiling.limit(most);
         let settled = self.state.at_order > order;
         let lower = bdf
             && (self.state.lowering.regret == 0 || order > 2)
-            && (errors.favour_lower(order) || settled && order > 1 && below <= same.min(above));
+            && (errors.favour_lower(order)
+                || order > most
+                || settled && order > 1 && below <= same.min(above));
         let regret = self.state.lowering.regret.saturating_sub(1);
         self.state.lowering = Lowering { now: lower, regret };
         if self.state.growing && !lower && errors.made <= 0.5 {
@@ -2227,6 +2235,7 @@ impl Simulator {
         self.state.history.restart(self.state.time, &self.state.values);
         self.restart_slopes();
         self.state.stretch.restart();
+        self.state.ceiling.restart();
         self.state.order = 1;
         self.state.at_order = 0;
         self.state.hold = 0;
