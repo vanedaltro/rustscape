@@ -533,6 +533,53 @@ fn what_a_gap_lets_pass_follows_from_the_usual_sizes_of_its_domain() {
     }
 }
 
+#[test]
+fn a_default_of_a_fault_can_follow_from_what_it_changes() {
+    let text = "component loop
+      parameters
+        k = 2;
+        c = 3*k;
+        a = 1;
+        b = 1;
+      end
+      variables
+        x = 0;
+        y = 0;
+      end
+      equations
+        x == k + 1000*c;
+        y == 100*a + b;
+      end
+      faults
+        fault moved
+          parameters
+            to = 5*c;
+          end
+          changes
+            k = k + to;
+          end
+        end
+        fault first
+          changes
+            a = 2*b;
+          end
+        end
+        fault second
+          changes
+            b = 3*a;
+          end
+        end
+      end
+    end";
+    let files = [("loop.scape", text)];
+    // The change sees healthy values, so k is 2 + 30, and c follows from it.
+    at(&started(&faulty_of(&files, "loop", &["moved"])), "x", 96_032.0, 1e-9);
+    at(&started(&faulty_of(&files, "loop", &["second"])), "y", 103.0, 1e-12);
+    // Two that need each other have no order.
+    let all = refused("cyclic-value", &files, "loop", &["first", "second"]);
+    assert!(all.contains("`a` -> `b`"), "{all}");
+}
+
 const HEAD: &str = "  faults\n    fault f\n";
 
 #[test]

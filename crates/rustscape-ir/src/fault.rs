@@ -496,10 +496,14 @@ struct Changes<'m> {
     model: &'m mut Model,
     changed: HashMap<ParameterId, ExprId>,
     affected: HashSet<ParameterId>,
-    /// The value now, and without its own change.
-    done: HashMap<(ParameterId, bool), ExprId>,
-    busy: Vec<(ParameterId, bool)>,
+    /// The values now, also as the change of a parameter sees them: for it, the
+    /// parameter itself and what follows from it are healthy.
+    done: HashMap<Seen, ExprId>,
+    busy: Vec<Seen>,
 }
+
+/// A parameter, and the one whose change is computed from it, if any.
+type Seen = (ParameterId, Option<ParameterId>);
 
 impl Changes<'_> {
     fn parameters_in(&self, root: ExprId) -> Vec<ParameterId> {
@@ -511,21 +515,24 @@ impl Changes<'_> {
         used.collect()
     }
 
-    /// The expression for a parameter, without its own change if `bare`.
-    fn value(&mut self, id: ParameterId, bare: bool) -> Result<ExprId, Diagnostic> {
-        if let Some(known) = self.done.get(&(id, bare)) {
+    /// The expression for a parameter, without the change of `healthy`.
+    fn value(
+        &mut self,
+        id: ParameterId,
+        healthy: Option<ParameterId>,
+    ) -> Result<ExprId, Diagnostic> {
+        if let Some(known) = self.done.get(&(id, healthy)) {
             return Ok(*known);
         }
-        let changed = self.changed.get(&id).copied().filter(|_| !bare);
+        let changed = self.changed.get(&id).copied().filter(|_| healthy != Some(id));
         let source = changed.or(self.model.parameters[id.index()].value);
         let own = self.model.graph.parameter(id);
         let Some(source) = source else { return Ok(own) };
         if changed.is_none() && !self.depends(source) {
             return Ok(own);
         }
-        if self.busy.contains(&(id, bare)) || self.busy.len() > 1000 {
-            let name_of =
-                |(id, _): &(ParameterId, bool)| self.model.parameters[id.index()].name.clone();
+        if self.busy.contains(&(id, healthy)) || self.busy.len() > 1000 {
+            let name_of = |(id, _): &Seen| self.model.parameters[id.index()].name.clone();
             let mut names: Vec<String> = self.busy.iter().map(name_of).collect();
             names.dedup();
             let message =
@@ -533,17 +540,17 @@ impl Changes<'_> {
             let origin = self.model.parameters[id.index()].origin.clone();
             return Err(Diagnostic::error("cyclic-value", message).at(&origin, "declared here"));
         }
-        self.busy.push((id, bare));
+        self.busy.push((id, healthy));
+        let healthy_inside = if changed.is_some() { Some(id) } else { healthy };
         let mut new = HashMap::new();
         for other in self.parameters_in(source) {
-            let itself = other == id && changed.is_some();
-            if itself || self.affected.contains(&other) {
-                new.insert(other, self.value(other, itself)?);
+            if self.affected.contains(&other) {
+                new.insert(other, self.value(other, healthy_inside)?);
             }
         }
         self.busy.pop();
         let value = replaced(self.model, source, &new, &mut HashMap::new());
-        self.done.insert((id, bare), value);
+        self.done.insert((id, healthy), value);
         Ok(value)
     }
 
@@ -593,7 +600,7 @@ impl Model {
         order.sort_unstable();
         let mut new = HashMap::new();
         for id in order {
-            new.insert(id, all.value(id, false)?);
+            new.insert(id, all.value(id, None)?);
             // Its place in the equations is taken by its definition, so that
             // another value would have no effect after compilation.
             all.model.parameters[id.index()].structural |= !all.changed.contains_key(&id);
