@@ -6,7 +6,7 @@ use gpui::{App, Bounds, Hsla, PathBuilder, Pixels, Window, fill, point, px, size
 
 use super::kept::Values;
 use super::plot::{self, Span};
-use crate::paint::{Place, label};
+use crate::paint::{self, Place, label};
 
 /// The height of the line with the names of the curves.
 const HEAD: Pixels = px(24.0);
@@ -150,6 +150,11 @@ impl Picture {
             // The text is at the side with more room.
             let is_left = at > area.center().x;
             let (place, by) = if is_left { (Place::Right, -6.0) } else { (Place::Left, 6.0) };
+            let wide = paint::width(&own.text, 11.0, window);
+            let left = at + px(by) - if is_left { wide } else { px(0.0) };
+            // Curves behind the words would make them hard to read.
+            let back = Bounds::new(point(left, line - px(7.0)), size(wide, px(14.0)));
+            window.paint_quad(fill(back, self.inks.ground.opacity(0.85)));
             label(&own.text, point(at + px(by), line), place, 11.0, self.inks.mark, window, cx);
             line += px(14.0);
         }

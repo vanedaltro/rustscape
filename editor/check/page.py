@@ -31,8 +31,8 @@ SETTINGS, ENERGY, MOTION, CSV = (502, 22), (152, 600), (205, 600), (1410, 602)
 FIXED_STEP = (890, 59)
 # The part "winding" of the first model with its first fault, and its beginning.
 WINDING, FIRST_FAULT, BEGINS = (920, 135), (1218, 313), (1364, 376)
-# The motor of the drive that loses a phase, and that fault.
-DRIVE, LOST_PHASE = (1044, 335), (1218, 500)
+# The motor of the drive that loses a phase. That fault is this far down the panel.
+DRIVE, LOST_PHASE, FAR = (1044, 335), (1218, 470), 700
 # The curves, and the stage and the buttons for moving bodies.
 CURVE, STAGE, PLAY = (700, 780), {"x": 10, "y": 620, "width": 700, "height": 240}, (22, 885)
 DIAGRAM = {"x": 645, "y": 85, "width": 550, "height": 440}
@@ -799,10 +799,12 @@ def motion(visit):
     mouse.click(*DRIVE)
     visit.until("seen.said.some((own) => own.request?.includes('\"faults\"'))")
     visit.settle()
+    mouse.move(1320, 300)
+    mouse.wheel(0, FAR)
     visit.picture("m5-drive")
     mouse.click(*LOST_PHASE)
     page.wait_for_timeout(200)
-    mouse.click(LOST_PHASE[0] + 146, LOST_PHASE[1] + 63)
+    mouse.click(LOST_PHASE[0] + 146, LOST_PHASE[1] + 81)
     page.keyboard.type("1 s")
     page.wait_for_timeout(100)
     count = visit.last("results")[1]
