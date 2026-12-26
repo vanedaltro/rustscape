@@ -184,7 +184,8 @@ impl ResultsView {
         if moves {
             cx.emit(Asked::Scene(which));
         }
-        self.choose(which, cx);
+        // Either run can end first. The one with faults is what somebody asked for.
+        self.choose(if self.faulty.is_some() { Which::Faulty } else { which }, cx);
     }
 
     /// Chooses the run that the pages for energy and motion show.

@@ -759,7 +759,8 @@ def motion(visit):
     page, mouse = visit.page, visit.page.mouse
     enter(visit)
     model(visit, "docs/examples/mechanisms/arm.scape")
-    stop_after(visit, "5 s")
+    # Slow browsers must not come to the end while the bodies move.
+    stop_after(visit, "20 s")
     visit.run("results")
     page.wait_for_timeout(300)
     mouse.click(*MOTION)

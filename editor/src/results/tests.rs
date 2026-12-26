@@ -39,6 +39,9 @@ fn a_run_with_faults_is_compared_with_the_healthy_one(cx: &mut TestAppContext) {
     assert_eq!(asked.take(), columns(Which::Healthy));
     view.update(cx, |own, cx| own.set(Which::Faulty, results(&["a", "b", "b.open"], 3), cx));
     assert_eq!(asked.take(), columns(Which::Faulty));
+    // The healthy run may end later. The other one is still what the pages show.
+    view.update(cx, |own, cx| own.set(Which::Healthy, results(&["a", "b"], 2), cx));
+    assert_eq!(asked.take(), columns(Which::Healthy));
     view.update(cx, |own, cx| {
         assert_eq!((own.which, own.runs().count()), (Which::Faulty, 2));
         assert_eq!(names(own), ["a", "b", "b.open"]);
