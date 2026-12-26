@@ -1326,6 +1326,7 @@ dependencies = [
 name = "rustscape-ir"
 version = "0.0.0"
 dependencies = [
+ "libm",
  "rustscape-units",
  "serde",
  "serde_json",

@@ -74,7 +74,7 @@ Whatever a program can do belongs into `rustscape::session` first, with the same
 
 A browser has no threads, clock, files, programs or libraries. Code that all targets share asks for them only where it can go on without them, as `crates/rustscape-solve/src/clock.rs` does.
 
-The examples of the page are listed in `site/run/examples.txt`. `just site-compare` runs all of them with the engine for the browser, in Node.js, and with the command line, and names the variable that differs most where it is by more than the tolerance. Some examples with many events do, because the two compute functions such as `exp` with different last digits. `site/check/page.py` uses the page in a real browser; it needs Playwright.
+The examples of the page are listed in `site/run/examples.txt`. `just site-compare` runs all of them with the engine for the browser, in Node.js, and with the command line, and names the variable that differs most where it is by more than the tolerance. None should: the engine computes functions such as `exp` with `libm` on every system, because those of the systems differ in their last digits. `node site/check/parts.mjs` tests parts of the page without a browser. `site/check/page.py` uses the page in a real browser; it needs Playwright.
 
 Pages load nothing from another host. Styles are in `site/style.css` for all pages.
 

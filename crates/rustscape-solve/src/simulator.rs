@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use rustscape_compile::{
     CompiledModel, Mode, Point, Runtime, Selection, SymbolId, SymbolKind, System,
 };
-use rustscape_ir::{Diagnostic, ExprId, Priority, Stop};
+use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Number as _, Priority, Stop};
 
 use crate::analog::{Analysis, Clocks, End};
 use crate::buffer::{Buffer, Mark};
@@ -1761,7 +1761,7 @@ impl Simulator {
             self.state.at_order = 0;
         }
         let power = -1.0 / as_float(order + 1);
-        (0.9 * (2.0 * errors.made + 1e-4).powf(power)).clamp(0.25, 0.9)
+        (0.9 * (2.0 * errors.made + 1e-4).binary(BinaryOp::Power, power)).clamp(0.25, 0.9)
     }
 
     /// Solves the equations at a new time and estimates the error. `short` is a
@@ -2012,7 +2012,7 @@ impl Simulator {
         } else {
             (term / as_float(new + 1), new + 1)
         };
-        let factor = (2.0 * error + 1e-4).powf(-1.0 / as_float(power));
+        let factor = (2.0 * error + 1e-4).binary(BinaryOp::Power, -1.0 / as_float(power));
         // Growing at once would often only repeat the rejected step.
         let held = self.state.hold > 0;
         self.state.hold = self.state.hold.saturating_sub(1);

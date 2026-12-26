@@ -240,7 +240,8 @@ fn programs_can_be_shared_and_given_up_in_any_order() {
                     for (k, native) in &own {
                         let mut memory = [0.0; 1];
                         native.run(&[&[0.25]], &mut memory, None);
-                        assert_eq!(memory[0].to_bits(), (0.25 + f64::from(*k)).exp().to_bits());
+                        let exact = (0.25 + f64::from(*k)).unary(UnaryOp::Exp);
+                        assert_eq!(memory[0].to_bits(), exact.to_bits());
                     }
                     own.swap_remove((thread * 7 + own.len() * 5) % own.len());
                     drop(make(99));

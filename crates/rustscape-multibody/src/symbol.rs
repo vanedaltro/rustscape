@@ -2,7 +2,7 @@
 
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
-use rustscape_ir::{BinaryOp, Expr, UnaryOp};
+use rustscape_ir::{BinaryOp, Expr, Number as _, UnaryOp};
 
 use crate::math::Scalar;
 
@@ -133,16 +133,16 @@ impl Scalar for Symbol {
         }
     }
     fn sin(self) -> Self {
-        self.unary(UnaryOp::Sin, f64::sin)
+        self.unary(UnaryOp::Sin, |x| x.unary(UnaryOp::Sin))
     }
     fn cos(self) -> Self {
-        self.unary(UnaryOp::Cos, f64::cos)
+        self.unary(UnaryOp::Cos, |x| x.unary(UnaryOp::Cos))
     }
     fn sqrt(self) -> Self {
         self.unary(UnaryOp::Sqrt, f64::sqrt)
     }
     fn atan2(self, cosine: Self) -> Self {
-        self.binary(BinaryOp::Atan2, &cosine, f64::atan2)
+        self.binary(BinaryOp::Atan2, &cosine, |s, c| s.binary(BinaryOp::Atan2, c))
     }
     fn max(self, other: Self) -> Self {
         self.binary(BinaryOp::Maximum, &other, f64::max)

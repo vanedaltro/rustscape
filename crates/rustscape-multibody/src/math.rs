@@ -12,6 +12,8 @@ use std::array::from_fn;
 use std::fmt::Debug;
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
+use rustscape_ir::{BinaryOp, Number as _, UnaryOp};
+
 /// A number, or an expression that stands for one.
 pub trait Scalar:
     Clone
@@ -66,16 +68,16 @@ impl Scalar for f64 {
         Some(*self)
     }
     fn sin(self) -> Self {
-        self.sin()
+        self.unary(UnaryOp::Sin)
     }
     fn cos(self) -> Self {
-        self.cos()
+        self.unary(UnaryOp::Cos)
     }
     fn sqrt(self) -> Self {
         self.sqrt()
     }
     fn atan2(self, cosine: Self) -> Self {
-        self.atan2(cosine)
+        self.binary(BinaryOp::Atan2, cosine)
     }
     fn max(self, other: Self) -> Self {
         self.max(other)

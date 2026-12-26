@@ -1,12 +1,15 @@
 //! Functions that native code calls: those of the bytecode, so that both give
 //! the same bits.
 
-use rustscape_ir::{BinaryOp, UnaryOp, erf, erfc, modulo};
+use rustscape_ir::{BinaryOp, Number, UnaryOp, erf, erfc, modulo};
 
 pub(crate) type Unary = extern "C" fn(f64) -> f64;
 pub(crate) type Binary = extern "C" fn(f64, f64) -> f64;
 
 macro_rules! shim {
+    (op $op:ident) => {
+        shim!(|x: f64| x.unary(UnaryOp::$op))
+    };
     ($function:expr) => {{
         extern "C" fn shim(x: f64) -> f64 {
             $function(x)
@@ -32,21 +35,21 @@ pub(crate) fn unary(op: UnaryOp) -> Option<Unary> {
         | UnaryOp::Sqrt => return None,
         UnaryOp::Floor => shim!(f64::floor),
         UnaryOp::Ceil => shim!(f64::ceil),
-        UnaryOp::Exp => shim!(f64::exp),
-        UnaryOp::Ln => shim!(f64::ln),
-        UnaryOp::Log10 => shim!(f64::log10),
-        UnaryOp::Sin => shim!(f64::sin),
-        UnaryOp::Cos => shim!(f64::cos),
-        UnaryOp::Tan => shim!(f64::tan),
-        UnaryOp::Asin => shim!(f64::asin),
-        UnaryOp::Acos => shim!(f64::acos),
-        UnaryOp::Atan => shim!(f64::atan),
-        UnaryOp::Sinh => shim!(f64::sinh),
-        UnaryOp::Cosh => shim!(f64::cosh),
-        UnaryOp::Tanh => shim!(f64::tanh),
-        UnaryOp::Asinh => shim!(f64::asinh),
-        UnaryOp::Acosh => shim!(f64::acosh),
-        UnaryOp::Atanh => shim!(f64::atanh),
+        UnaryOp::Exp => shim!(op Exp),
+        UnaryOp::Ln => shim!(op Ln),
+        UnaryOp::Log10 => shim!(op Log10),
+        UnaryOp::Sin => shim!(op Sin),
+        UnaryOp::Cos => shim!(op Cos),
+        UnaryOp::Tan => shim!(op Tan),
+        UnaryOp::Asin => shim!(op Asin),
+        UnaryOp::Acos => shim!(op Acos),
+        UnaryOp::Atan => shim!(op Atan),
+        UnaryOp::Sinh => shim!(op Sinh),
+        UnaryOp::Cosh => shim!(op Cosh),
+        UnaryOp::Tanh => shim!(op Tanh),
+        UnaryOp::Asinh => shim!(op Asinh),
+        UnaryOp::Acosh => shim!(op Acosh),
+        UnaryOp::Atanh => shim!(op Atanh),
         UnaryOp::Erf => shim!(erf),
         UnaryOp::Erfc => shim!(erfc),
     })
@@ -55,8 +58,8 @@ pub(crate) fn unary(op: UnaryOp) -> Option<Unary> {
 /// The function for an operation on two values that has no instruction.
 pub(crate) fn binary(op: BinaryOp) -> Option<Binary> {
     match op {
-        BinaryOp::Power => Some(shim!(f64::powf, 2)),
-        BinaryOp::Atan2 => Some(shim!(f64::atan2, 2)),
+        BinaryOp::Power => Some(shim!(|x: f64, y| x.binary(BinaryOp::Power, y), 2)),
+        BinaryOp::Atan2 => Some(shim!(|x: f64, y| x.binary(BinaryOp::Atan2, y), 2)),
         BinaryOp::Modulo => Some(shim!(modulo, 2)),
         _ => None,
     }

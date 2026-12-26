@@ -276,7 +276,7 @@ fn smooth_tables_are_the_same_to_the_last_bit() {
   end
   equations
     der(s) == {1, '1/s'};
-    x + 0.05*x^3 == s;
+    x + 0.05*x*x*x == s;
     y + 0.1*tablelookup(a, b, f, y, x, interpolation = smooth) == s + 1;
   end
 end

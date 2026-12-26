@@ -474,3 +474,28 @@ fn deep_expressions_do_not_exhaust_the_stack() {
     assert!((value(&model, slope.expression.unwrap(), 0.0, 1.0) - 2.0).abs() < 1e-12);
     assert!(model.dump().len() > 1000);
 }
+
+/// Results must not depend on the system, and in particular not on whether they
+/// come from a browser. These numbers are from `libm` 0.2.16 alone. The functions
+/// of macOS give another last digit for each of them.
+#[test]
+fn functions_give_the_same_bits_on_every_system() {
+    use rustscape_ir::Number as _;
+    let ones = [
+        (UnaryOp::Exp, 8.61, 0x40b5_6e3f_a959_2c62_u64),
+        (UnaryOp::Sin, 17.12, 0xbfef_98fa_842d_73a4),
+        (UnaryOp::Tan, 0.1, 0x3fb9_af88_7743_0b80),
+        (UnaryOp::Tanh, 0.47, 0x3fdc_0b75_2395_86ad),
+    ];
+    for (op, x, bits) in ones {
+        assert_eq!(x.unary(op).to_bits(), bits, "{op:?} of {x}");
+    }
+    let twos = [
+        (BinaryOp::Power, 6.02, 0x4024_a15b_004a_1738_u64),
+        (BinaryOp::Power, 7.13, 0x4029_b4ea_8152_1a02),
+        (BinaryOp::Atan2, 0.47, 0x3fd6_33e2_cb2e_21ee),
+    ];
+    for (op, x, bits) in twos {
+        assert_eq!(x.binary(op, 1.3).to_bits(), bits, "{op:?} of {x} and 1.3");
+    }
+}
