@@ -11,7 +11,7 @@ component accumulator
     % the stiffness 1/softness.
     % Energy: stores that of the gas, m c_v T, and a little in the resting bladder; heat is what the gas gives to its
     % surroundings.
-    % Limits: nitrogen above 200 bar is stiffer than a perfect gas. tau is typically 10 s to 100 s and grows
+    % Limits: above p_max it only gives a warning, and does not burst. Nitrogen above 200 bar is stiffer than a perfect gas. tau is typically 10 s to 100 s and grows
     % with the size.
     % The default values are typical of a bladder accumulator of 4 l.
 
@@ -31,6 +31,7 @@ component accumulator
         T_environment = {293.15, 'K'};  % Temperature of the surroundings
         V_start = {0, 'l'};             % Volume of liquid at the start, with the gas at T_environment
         dead_volume = {50, 'ml'};       % Volume of liquid that stays when it is empty
+        p_max = {330, 'bar'};           % Highest absolute pressure that is permitted
         softness = {0.05, 'ml/bar'};    % Volume by which the resting bladder gives way for each pressure
     end
 
@@ -69,7 +70,9 @@ component accumulator
         assert(dead_volume > {0, 'm^3'} && softness > {0, 'm^3/Pa'}, 'dead_volume and softness must be greater than 0');
         assert(dead_volume > softness * p_gas + {0.5, 'ml'}, ...
             'dead_volume must be greater than softness times p_gas and 0.5 ml, by which the resting bladder gives way');
+        assert(p_max > p_gas, 'p_max must be greater than p_gas');
         assert(V_liquid < 0.98 * V_gas, 'the accumulator is full');
+        assert(p <= p_max, 'the pressure in the accumulator is above p_max; a relief valve could limit it', Action = simscape.enum.assert.action.warn);
         p == A.p;
         p_inside * (V_gas - V_liquid) == p_gas * V_gas * T / T_environment;
         p == p_inside - missing / softness;

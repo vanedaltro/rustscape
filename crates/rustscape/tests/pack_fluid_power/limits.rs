@@ -13,6 +13,7 @@ const LOSSES: &[(&str, &str)] = &[
     ("efficiency_total = 0.97", "efficiency_total and efficiency_volumetric contradict"),
     ("viscous_share = 1.5", "viscous_share must be"),
     ("no_load_torque = {-1, 'N*m'}", "no_load_torque must be"),
+    ("p_max = {0, 'bar'}", "p_max must be"),
     ("w_transition = {0, 'rpm'}", "w_transition must be"),
 ];
 
@@ -117,6 +118,7 @@ const LIQUID: &[Case] = &[
             ("T_environment = {0, 'K'}", "T_environment must be"),
             ("V_start = {5, 'l'}", "V_start must be"),
             ("dead_volume = {0, 'l'}", "dead_volume and softness"),
+            ("p_max = {80, 'bar'}", "p_max must be"),
             // The bladder with 90 bar gives way by 4.5 ml and 0.5 ml of blending.
             ("dead_volume = {4.9, 'ml'}", "dead_volume must be greater than softness"),
         ],
@@ -143,6 +145,7 @@ const LIQUID: &[Case] = &[
             ("area_port = {1200, 'mm^2'}", "area_port must be"),
             ("cushion_length = {0.2, 'm'}", "cushion_length must be"),
             ("cushion_share = 0", "cushion_share must be"),
+            ("p_max = {0, 'bar'}", "p_max must be"),
             ("stroke = {0.3, 'm'}, x_start = {0.4, 'm'}", "x_start must be"),
         ],
     ),
@@ -232,6 +235,7 @@ const GAS: &[Case] = &[
             ("F_static = {5, 'N'}", "F_static not less"),
             ("cushion_length = {0.2, 'm'}", "cushion_length must be"),
             ("cushion_share = 2", "cushion_share must be"),
+            ("p_max = {0, 'bar'}", "p_max must be"),
         ],
     ),
     (

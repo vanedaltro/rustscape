@@ -16,6 +16,7 @@ mod limits;
 mod machines;
 mod oil;
 mod pneumatics;
+mod ratings;
 mod storage;
 mod thermal;
 mod valves;

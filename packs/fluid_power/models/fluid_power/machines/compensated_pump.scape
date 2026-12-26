@@ -14,6 +14,7 @@ component compensated_pump < fluid_power.machines.machine(leakage = k_leak, drag
     % Energy: turns the power of the shaft into that of the liquid; heat is the difference, which leaves the network.
     % Limits: without a flow, the pressure stays a little below p_set, where the pump covers its leak. If the flow
     % stops suddenly, the pressure rises above p_set until the pump has turned back, so a relief valve is needed.
+    % Above p_max at a port, the machine only gives a warning.
     % The default values are typical of an axial piston machine of 45 cm^3.
 
     parameters

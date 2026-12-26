@@ -24,65 +24,52 @@ component (Hidden = true) stepper_logic
         b2 = 0.5;  % b2:right
     end
 
-    variables(Event = true)
-        count = 0;  % Microsteps so far, forward minus backward
+    components
+        wanted = electronics.drivers.step_pattern(I_peak = I_peak, microsteps = microsteps, two_phase = two_phase);
+    end
+
+    connections
+        connect(step, wanted.step);
+        connect(dir, wanted.dir);
     end
 
     variables
-        wanted_a = {0, 'A'};  % Current that winding a should have
-        wanted_b = {0, 'A'};  % Current that winding b should have
-        u_a = 0;              % Share of the supply at winding a, from -1 to 1
-        u_b = 0;              % Share of the supply at winding b, from -1 to 1
-    end
-
-    events
-        when edge(step > 0.5)
-            count = count + (if dir > 0.5, 1 else -1 end);
-        end
+        count = 0;  % Microsteps so far, forward minus backward
     end
 
     equations
-        assert(microsteps >= 1 && microsteps == round(microsteps), 'microsteps must be a whole number of 1 or more');
-        assert(I_peak > {0, 'A'}, 'I_peak must be greater than 0 A');
         assert(ripple > {0, 'A'} && ripple < I_peak, 'ripple must be greater than 0 A and less than I_peak');
-        let
-            y = pi / 2 * count / microsteps + (if microsteps == 1 && two_phase, pi / 4 else 0 end);
-        in
-            wanted_a == I_peak * cos(y);
-            wanted_b == I_peak * sin(y);
-        end
-        a1 == (1 + u_a) / 2;
-        a2 == (1 - u_a) / 2;
-        b1 == (1 + u_b) / 2;
-        b2 == (1 - u_b) / 2;
+        count == wanted.count;
     end
 
     if model == electronics.drivers.detail.averages
+        intermediates
+            u_a = min(max((wanted.a - i_a) / ripple, -1), 1);  % Share of the supply at winding a
+            u_b = min(max((wanted.b - i_b) / ripple, -1), 1);  % Share of the supply at winding b
+        end
         equations
-            u_a == min(max((wanted_a - i_a) / ripple, -1), 1);
-            u_b == min(max((wanted_b - i_b) / ripple, -1), 1);
+            a1 == (1 + u_a) / 2;
+            a2 == (1 - u_a) / 2;
+            b1 == (1 + u_b) / 2;
+            b2 == (1 - u_b) / 2;
         end
     else
-        variables(Event = true, Access = private)
-            up_a = 1;  % Direction of the voltage at winding a
-            up_b = 1;  % Direction of the voltage at winding b
+        components
+            chop_a = electronics.drivers.winding_chopper(ripple = ripple);
+            chop_b = electronics.drivers.winding_chopper(ripple = ripple);
         end
-        events
-            % A current that is too large from the start on is no edge.
-            when (initialevent && i_a > wanted_a + ripple / 2) || edge(i_a > wanted_a + ripple / 2)
-                up_a = -1;
-            elsewhen edge(i_a < wanted_a - ripple / 2)
-                up_a = 1;
-            end
-            when (initialevent && i_b > wanted_b + ripple / 2) || edge(i_b > wanted_b + ripple / 2)
-                up_b = -1;
-            elsewhen edge(i_b < wanted_b - ripple / 2)
-                up_b = 1;
-            end
+        connections
+            connect(i_a, chop_a.i);
+            connect(i_b, chop_b.i);
+            connect(wanted.a, chop_a.wanted);
+            connect(wanted.b, chop_b.wanted);
         end
         equations
-            u_a == up_a;
-            u_b == up_b;
+            % With a voltage of 0, both ends of a winding lie at the negative supply.
+            a1 == max(chop_a.u, 0);
+            a2 == max(-chop_a.u, 0);
+            b1 == max(chop_b.u, 0);
+            b2 == max(-chop_b.u, 0);
         end
     end
 end

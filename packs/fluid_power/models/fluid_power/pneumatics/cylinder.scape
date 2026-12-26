@@ -14,6 +14,8 @@ component cylinder
     % Energy: stores that of the gas, and gives p times the rate of the volume to the piston and the surroundings.
     % Friction and stops make heat.
     % Limits: without a connection at H, heat only passes from one chamber to the other.
+    % Above p_max it only gives a warning. A loaded rod creeps with the smooth friction, and one that comes to rest needs very many steps with tight
+    % tolerances; the friction with a mode chart cures both.
     % The default values are typical of a cylinder with a bore of 40 mm.
 
     nodes
@@ -44,6 +46,7 @@ component cylinder
         cushion_share = 0.02;                           % Share of the port that is left at the end; 1 is no cushion
         R_wall = {2, 'K/W'};                            % Thermal resistance from the gas of each chamber to H
         p_environment = {101325, 'Pa'};                 % Pressure around the rod
+        p_max = {11, 'bar'};                            % Highest absolute pressure in the chambers that is permitted
         stiffness = {1e7, 'N/m'};                       % Stiffness of the ends
         damping = {1e4, 'N*s/m'};                       % Damping of the ends
         p_A_start = {101325, 'Pa'};                     % Pressure on the side of A at the start
@@ -90,5 +93,7 @@ component cylinder
         assert(F_sliding >= {0, 'N'} && F_static >= F_sliding, 'F_sliding must be 0 N or more, and F_static not less');
         assert(cushion_length > {0, 'm'} && cushion_length < stroke / 2, 'cushion_length must be above 0 m and below half of stroke');
         assert(cushion_share > 0 && cushion_share <= 1, 'cushion_share must be above 0 and at most 1');
+        assert(p_max > {0, 'Pa'}, 'p_max must be greater than 0 Pa');
+        assert(max(port_A.B.p, port_B.B.p) <= p_max, 'the pressure in the cylinder is above p_max', Action = simscape.enum.assert.action.warn);
     end
 end

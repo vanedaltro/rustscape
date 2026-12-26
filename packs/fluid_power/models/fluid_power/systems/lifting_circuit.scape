@@ -5,7 +5,7 @@ component lifting_circuit
     % position of the valve empties both lines into the tank. The oil returns through a filter.
     %
     % Assumptions: the motor keeps its speed, and the oil its temperature. The pipes are short: each is a volume
-    % without friction or inertia.
+    % without friction or inertia. The seals of the cylinder hold the load at rest until a force overcomes them.
     % Equations: those of its parts, and of the weight of the load.
     % Energy: the motor gives work, which lifts the load and otherwise becomes heat. work_in is its power and heat that of
     % all losses in the oil and at the seals, without the stops of the cylinder.
@@ -23,18 +23,19 @@ component lifting_circuit
     end
 
     parameters
-        load = {1000, 'kg'};              % Mass of the load
-        speed = {1500, 'rpm'};            % Speed of the motor
-        displacement = {16, 'cm^3/rev'};  % Displacement of the pump
-        p_pump = {110, 'bar'};            % Pressure at which the pump turns back
-        p_relief = {140, 'bar'};          % Pressure at which the relief valve begins to open
-        p_hold = {70, 'bar'};             % Pressure at which the counterbalance valve opens without a pilot
-        pilot_ratio = 1.5;                % Its pilot ratio; a high one makes the load jerk
-        area_valve = {12, 'mm^2'};        % Area of each way of the proportional valve
-        bore = {50, 'mm'};                % Diameter of the piston
-        rod = {28, 'mm'};                 % Diameter of the rod
-        stroke = {0.6, 'm'};              % Stroke of the cylinder
-        x_start = {0.05, 'm'};            % Height at the start
+        load = {1000, 'kg'};                                  % Mass of the load
+        speed = {1500, 'rpm'};                                % Speed of the motor
+        displacement = {16, 'cm^3/rev'};                      % Displacement of the pump
+        p_pump = {110, 'bar'};                                % Pressure at which the pump turns back
+        p_relief = {140, 'bar'};                              % Pressure at which the relief valve begins to open
+        p_hold = {70, 'bar'};                                 % Pressure at which the counterbalance valve opens without a pilot
+        pilot_ratio = 1.5;                                    % Its pilot ratio; a high one makes the load jerk
+        area_valve = {12, 'mm^2'};                            % Area of each way of the proportional valve
+        bore = {50, 'mm'};                                    % Diameter of the piston
+        rod = {28, 'mm'};                                     % Diameter of the rod
+        stroke = {0.6, 'm'};                                  % Stroke of the cylinder
+        x_start = {0.05, 'm'};                                % Height at the start
+        friction = foundation.enum.friction_model.modechart;  % Behaviour of the friction in the cylinder at rest
     end
 
     components(ExternalAccess = observe)
@@ -54,7 +55,7 @@ component lifting_circuit
             p.value = {2, 'bar'});  % at(5, 2)
         holder = fluid_power.valves.counterbalance_valve(p_set = p_hold, p_range = {30, 'bar'}, ...
             pilot_ratio = pilot_ratio, area = {15, 'mm^2'});  % at(6, 4)
-        cylinder = fluid_power.cylinders.cylinder(bore = bore, rod = rod, stroke = stroke, x_start = x_start, ...
+        cylinder = fluid_power.cylinders.cylinder(bore = bore, rod = rod, stroke = stroke, model = friction, x_start = x_start, ...
             p_A_start = {101325, 'Pa'} + load * {9.81, 'm/s^2'} / (pi * bore^2 / 4), p_B_start = {1.01325, 'bar'});  % at(7, 3)
         weight = foundation.mechanical.translational.weighted_mass(mass = load, x.value = x_start);                  % at(8, 3)
     end

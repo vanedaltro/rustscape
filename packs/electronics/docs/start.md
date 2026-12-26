@@ -36,7 +36,7 @@ The package uses the packages `electrical`, `driveline` and `battery`, and takes
 
 ## Averages or pulses
 
-Each bridge computes the average voltage of its pulses, or every pulse with `model = electronics.drivers.detail.pulses`. Averages take far fewer steps and are right for speeds, currents and heat. Take pulses for the ripple of the current. Both agree if the current does not vanish between two pulses.
+Each bridge computes the average voltage of its pulses, or every pulse with `model = electronics.drivers.detail.pulses`. Averages take far fewer steps and are right for speeds, currents and heat. Take pulses for the ripple of the current. Both agree if the current does not vanish between two pulses. A [stepper_driver](electronics.drivers.stepper_driver) lets the current run freely between its pulses, and reverses the supply only when the current is far too large; it still needs about 60,000 steps for a tenth of a second, against a few thousand with averages.
 
 ## Numbers from data sheets
 

@@ -163,13 +163,14 @@ fn start(p: f64, volume: f64) -> [f64; 2] {
     [mass, mass * (CP - R) * ROOM]
 }
 
+/// The separate calculation has the smooth friction.
 #[test]
 fn a_clamping_cycle_agrees_with_a_separate_calculation() {
     let settings =
         Settings { relative_tolerance: 1e-6, absolute_tolerance: 1e-8, ..Settings::default() };
     let circuit = "components
            u = SS.pulse_train(t_width = {0.7, 's'}, t_period = {3, 's'}, t_delay = {0.1, 's'});
-           x = F.systems.clamping_cycle;
+           x = F.systems.clamping_cycle(friction = foundation.enum.friction_model.smooth);
          end
          connections
            connect(u.y, x.u);

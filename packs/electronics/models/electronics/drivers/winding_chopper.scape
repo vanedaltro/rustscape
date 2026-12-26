@@ -1,0 +1,50 @@
+component (Hidden = true) winding_chopper
+    % Two-point control of the current in a winding
+    % Chooses for a full bridge between the supply, its reverse and a winding that both low switches short.
+    %
+    % The supply builds a current up. Once the current is ripple/2 too large, the bridge shorts the winding and the current runs
+    % freely, until it is ripple/2 too small. Only a current that is still 1.5 ripple too large meets the reversed supply.
+
+    inputs
+        i = {0, 'A'};       % i:left
+        wanted = {0, 'A'};  % set:left
+    end
+
+    outputs
+        u = 0;  % Voltage at the winding: 1 for the supply, -1 for its reverse, 0 for a short circuit, u:right
+    end
+
+    parameters
+        ripple = {0.1, 'A'};  % Width of the band around the wanted current
+    end
+
+    variables(Event = true, Access = private)
+        way = 1;  % Chosen voltage
+    end
+
+    intermediates(Access = private)
+        over = (i - wanted) / ripple;
+        % A current inside the band around 0 needs no voltage.
+        ahead = wanted > ripple / 2;
+        back = wanted < -ripple / 2;
+    end
+
+    events
+        % A current that is far off from the start on is no edge.
+        when (initialevent && over > 1.5) || edge(over > 1.5)
+            way = -1;
+        elsewhen (initialevent && over < -1.5) || edge(over < -1.5)
+            way = 1;
+        elsewhen (initialevent && over > 0.5) || edge(over > 0.5)
+            way = if back, -1 else 0 end;
+        elsewhen (initialevent && over < -0.5) || edge(over < -0.5)
+            way = if ahead, 1 else 0 end;
+        elsewhen edge(over < 0.5 && way < -0.5 && ~back) || edge(over > -0.5 && way > 0.5 && ~ahead)
+            way = 0;
+        end
+    end
+
+    equations
+        u == way;
+    end
+end

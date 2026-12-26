@@ -12,6 +12,7 @@ component variable_motor < fluid_power.thermal.machine(leakage = k_leak, drag = 
     % fluid_power.data_sheets.motor_losses finds the coefficients from the efficiencies.
     % Energy: takes the power of the shaft out of the liquid, so all losses warm it.
     % Limits: the liquid at each port needs a chamber or a reservoir.
+    % Above p_max at a port, the machine only gives a warning.
     % The default values are typical of an axial piston machine of 45 cm^3.
 
     inputs

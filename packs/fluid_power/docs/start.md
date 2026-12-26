@@ -58,6 +58,8 @@ There are functions for the opening of a valve from [Kv](fluid_power.data_sheets
 - A small volume between two stiff valves makes a run slow. Take the volume that the pipe really has.
 - A pilot-operated check valve with a throttle behind it needs more pilot pressure, because the pressure in front of the throttle also pushes it shut.
 - A counterbalance valve with a high pilot ratio makes a load jerk on its way down.
+- Accumulators, cylinders, pumps and motors have a rated pressure `p_max`. Above it they give a warning but do not burst, so the run goes on. Put a relief valve where a pump can work against closed valves.
+- A cylinder that is loaded at rest creeps with its smooth friction, and takes many steps when the tolerances are tight. With `model = foundation.enum.friction_model.modechart` it stands still. The systems of this package use that. Something with a mass must then be connected to the rod.
 - A compensated pump needs a relief valve: it turns back only after the flow has stopped.
 - A small volume of air that empties quickly becomes very cold. The run stops below 200 K; connect its walls to the room.
 

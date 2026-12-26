@@ -12,6 +12,7 @@ component variable_pump < fluid_power.machines.machine(leakage = k_leak, drag = 
     % fluid_power.data_sheets.pump_losses finds the coefficients from the efficiencies.
     % Energy: turns the power of the shaft into that of the liquid; heat is the difference, which leaves the network.
     % Limits: the liquid at each port needs a chamber or a reservoir.
+    % Above p_max at a port, the machine only gives a warning.
     % The default values are typical of an axial piston machine of 45 cm^3.
 
     inputs
