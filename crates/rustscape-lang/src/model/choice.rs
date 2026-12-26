@@ -118,6 +118,18 @@ fn outside_brackets(text: &str) -> impl Iterator<Item = (usize, char)> + '_ {
     })
 }
 
+/// Splits faults that act together, as in `lamp.open + coil.short`.
+fn together(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (at, _) in outside_brackets(text).filter(|(_, c)| *c == '+') {
+        parts.push(&text[start..at]);
+        start = at + 1;
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
 /// Splits at commas that are in no bracket.
 fn arguments(text: &str) -> Vec<&str> {
     let mut parts = Vec::new();
@@ -180,7 +192,9 @@ impl Session<'_> {
         let mut found = Choices::default();
         let mut failed = false;
         for text in texts {
-            failed |= self.choose(file, text.trim(), &mut found).is_err();
+            for part in together(text) {
+                failed |= self.choose(file, part.trim(), &mut found).is_err();
+            }
         }
         let mut seen: Vec<&str> = Vec::new();
         for own in &found.all {

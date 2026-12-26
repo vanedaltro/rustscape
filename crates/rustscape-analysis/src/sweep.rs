@@ -44,6 +44,15 @@ impl Stop {
         self.0.stopped.load(Ordering::SeqCst)
     }
 
+    /// Does work with a run that [`stop`](Self::stop) also ends. `thread` tells
+    /// the runs of a study apart that are computed at the same time.
+    pub fn during<T>(&self, thread: usize, run: Cancel, work: impl FnOnce() -> T) -> T {
+        self.enter(thread, run);
+        let result = work();
+        self.leave(thread);
+        result
+    }
+
     fn enter(&self, thread: usize, run: Cancel) {
         let mut runs = lock(&self.0.runs);
         if self.is_stopped() {
@@ -183,7 +192,32 @@ pub fn sweep_owned<T: Send>(
 ) -> Outcome<Vec<Sample<T>>> {
     design.check(&experiment.model)?;
     experiment.simulator()?;
-    let count = design.len();
+    let mut samples = in_parallel(design.len(), options, |index, thread| {
+        let values = design.sample(index)?;
+        let values: Vec<(String, f64)> = design.names().iter().cloned().zip(values).collect();
+        let result = if options.stop.is_stopped() {
+            Completion::Cancelled
+        } else {
+            attempt(experiment, &values, options, thread, &compute)
+        };
+        Some(Sample { index, values, result })
+    });
+    samples.sort_by_key(|sample| sample.index);
+    Ok(samples)
+}
+
+/// Calls a function for each number below `count` on several threads, with the
+/// number of the thread, and returns the results in no certain order. A thread
+/// takes the next number when it is done with one, and stops at `None`.
+///
+/// The threads tell `options.progress` when a number is done, and note in
+/// `options.stop` if the program is interrupted; it is up to the function to
+/// return quickly then.
+pub fn in_parallel<T: Send>(
+    count: usize,
+    options: &SweepOptions,
+    compute: impl Fn(usize, usize) -> Option<T> + Sync,
+) -> Vec<T> {
     let available = || thread::available_parallelism().map_or(1, usize::from);
     let threads = if options.threads == 0 { available() } else { options.threads };
     let threads = threads.clamp(1, count.clamp(1, MOST_THREADS));
@@ -192,14 +226,10 @@ pub fn sweep_owned<T: Send>(
         let mut own = Vec::new();
         loop {
             let index = next.fetch_add(1, Ordering::Relaxed);
-            let Some(values) = design.sample(index) else { return own };
-            let values: Vec<(String, f64)> = design.names().iter().cloned().zip(values).collect();
-            let result = if options.stop.is_stopped() {
-                Completion::Cancelled
-            } else {
-                attempt(experiment, &values, options, thread, &compute)
+            let Some(result) = (index < count).then(|| compute(index, thread)).flatten() else {
+                return own;
             };
-            own.push(Sample { index, values, result });
+            own.push(result);
             if is_interrupted() {
                 options.stop.stop();
             }
@@ -239,8 +269,7 @@ pub fn sweep_owned<T: Send>(
             }
         }
     });
-    samples.sort_by_key(|sample| sample.index);
-    Ok(samples)
+    samples
 }
 
 /// Computes one sample.

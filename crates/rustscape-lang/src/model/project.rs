@@ -251,7 +251,8 @@ impl Project {
     ///
     /// Each fault is a text such as `lamp.drift(factor = 3, from = 2 ms)`,
     /// `open(coil.p)` or `touch(a.p, b.n, from = lamp.i > {2, 'A'})`; see
-    /// `docs/faults.md`. The model has a mode chart for each. Without faults,
+    /// `docs/faults.md`. One text can have several, with ` + ` between them. The
+    /// model has a mode chart for each fault, with its name. Without faults,
     /// the result is that of [`Project::model`].
     ///
     /// # Errors
@@ -359,12 +360,7 @@ fn build(
         if session.reports.has_errors() {
             return Err(Reported);
         }
-        if let Some(choice) = choices.parts.first() {
-            let message = format!("`{name}` states no faults");
-            let error = Diagnostic::error("unknown-fault", message);
-            let help = "it is in another language; `open` and `touch` work with its connections";
-            return Err(session.report(error.at(&choice.origin(), "is chosen here").help(help)));
-        }
+        session.no_faults(file, &choices.parts)?;
         return session.flat_with(file, made.component, &choices);
     }
     let compiled = compiled_with(session, name, overrides, choices.parts.clone())?;

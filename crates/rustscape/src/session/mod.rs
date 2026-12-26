@@ -99,6 +99,12 @@
 //! # Ok::<(), rustscape::session::Error>(())
 //! ```
 //!
+//! # Faults
+//!
+//! [`Project::model_with_faults`] builds a model in which parts fail or wires
+//! open during the run, and [`Project::fault_study`] compares many such faults
+//! with the healthy model. See `docs/faults.md`.
+//!
 //! # Functions of the program
 //!
 //! An input can follow a function. If it fails, the run stops and the error
@@ -152,6 +158,7 @@ mod digital_run;
 mod error;
 mod explain;
 mod export;
+mod faults;
 mod functions;
 mod mixed;
 mod netlist;
@@ -176,6 +183,7 @@ pub use digital::DigitalModel;
 pub use digital_run::{DigitalOptions, DigitalSignal, DigitalSimulation, DigitalSnapshot, Trace};
 pub use error::{Error, Outcome, level, readable, sample_failed, severity};
 pub use export::{ExportOptions, export_kinds, unit_kind};
+pub use faults::{Fault, FaultCase, FaultChange, FaultStudy, FaultTable};
 pub use functions::{HostFunction, InputFunction};
 pub use mixed::{
     Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
@@ -197,6 +205,7 @@ pub use crate::fmi::import::{
     Imported as Unit, Isolation, Kind as UnitKind, UnitOptions, UnitPort,
 };
 pub use crate::fmi::{Export, Kinds};
+pub use crate::language::model::ChosenFault;
 pub use crate::osdi::Library as CompiledModels;
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
 pub use crate::solver::{ModelMessage, RunProfile, StartCause, StartProblem, interruptible};

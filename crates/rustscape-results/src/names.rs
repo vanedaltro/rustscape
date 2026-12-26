@@ -25,6 +25,8 @@ use rustscape_ir::{Diagnostic, Severity};
 pub struct Selection {
     wanted: Vec<String>,
     unwanted: Vec<String>,
+    /// Exact names that are chosen in any case.
+    kept: Vec<String>,
 }
 
 impl Default for Selection {
@@ -44,7 +46,7 @@ impl Selection {
     #[must_use]
     pub fn new(patterns: &[&str]) -> Self {
         let wanted = patterns.iter().map(ToString::to_string).collect();
-        Self { wanted, unwanted: Vec::new() }
+        Self { wanted, unwanted: Vec::new(), kept: Vec::new() }
     }
 
     /// Leaves out the variables that match one of these patterns.
@@ -54,11 +56,19 @@ impl Selection {
         self
     }
 
+    /// Also chooses the variables with these exact names, whatever the patterns
+    /// say.
+    #[must_use]
+    pub fn keeping(mut self, names: impl IntoIterator<Item = String>) -> Self {
+        self.kept.extend(names);
+        self
+    }
+
     /// Whether a name is chosen.
     #[must_use]
     pub fn contains(&self, name: &str) -> bool {
         let any = |patterns: &[String]| patterns.iter().any(|pattern| matches(pattern, name));
-        any(&self.wanted) && !any(&self.unwanted)
+        any(&self.wanted) && !any(&self.unwanted) || self.kept.iter().any(|own| own == name)
     }
 
     /// Whether something with several names is chosen, by any of them.
@@ -66,7 +76,8 @@ impl Selection {
         let any = |patterns: &[String]| {
             patterns.iter().any(|pattern| names.iter().any(|name| matches(pattern, name)))
         };
-        any(&self.wanted) && !any(&self.unwanted)
+        let kept = || self.kept.iter().any(|own| names.contains(&own.as_str()));
+        any(&self.wanted) && !any(&self.unwanted) || kept()
     }
 
     /// The chosen names, in their order.

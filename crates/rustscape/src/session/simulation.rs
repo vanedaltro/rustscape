@@ -131,7 +131,8 @@ impl Simulation {
         options: Options,
         mut run: Simulator,
     ) -> Messages<Self> {
-        let recording = options.recording();
+        let faults = model.source().faults().iter().map(|own| own.name.clone());
+        let recording = options.recording(faults);
         let results = Arc::new(recording.attach(&mut run)?);
         if options.energy {
             model.meter().attach(&mut run).map_err(one)?;
@@ -164,7 +165,9 @@ impl Simulation {
 
     /// An error of this simulation, with source lines and the present time.
     pub(super) fn explain(&self, errors: impl Into<Error>) -> Error {
-        self.model.source().explain(errors).at_time(self.time())
+        let error: Error = errors.into();
+        let error = error.with_faults(self.state_of_faults());
+        self.model.source().explain(error).at_time(self.time())
     }
 
     /// The model.

@@ -209,14 +209,18 @@ fn comment(token: SyntaxToken<'_>) -> Comment {
 
 /// The comment lines between the header of a definition and what follows them.
 fn description(node: SyntaxNode<'_>) -> Vec<Comment> {
+    // A comment next to the header does not describe the definition.
+    first_comments(node, 0)
+}
+
+/// The comments at the begin of a body, if at least one line has ended before.
+fn first_comments(node: SyntaxNode<'_>, mut line_ends: usize) -> Vec<Comment> {
     let Some(body) = node.child(SyntaxKind::Body) else { return Vec::new() };
     let mut comments = Vec::new();
-    let mut line_ends = 0;
     for token in body.tokens() {
         match token.kind() {
             SyntaxKind::Newline => line_ends += 1,
             SyntaxKind::Whitespace => continue,
-            // A comment next to the header does not describe the definition.
             SyntaxKind::LineComment if line_ends > 0 => {
                 comments.push(comment(token));
                 line_ends = 0;
@@ -407,7 +411,8 @@ fn fault(node: SyntaxNode<'_>) -> Option<Fault> {
     let of = |kind| items(node).filter(move |child| child.kind() == kind);
     Some(Fault {
         name: name_in(node),
-        description: description(node),
+        // Next to the name, there is room for a short one.
+        description: first_comments(node, 1),
         parameters: of(SyntaxKind::MemberSection).flat_map(items).filter_map(member).collect(),
         changes: of(SyntaxKind::ChangeSection).flat_map(items).filter_map(assignment).collect(),
         equations: of(SyntaxKind::EquationSection).map(|n| block(n, statement)).collect(),

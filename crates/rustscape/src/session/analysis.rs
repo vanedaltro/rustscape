@@ -372,6 +372,16 @@ pub struct SweepOptions {
     pub progress: Option<Progress>,
 }
 
+impl SweepOptions {
+    pub(super) fn for_analysis(&self) -> analysis::SweepOptions {
+        analysis::SweepOptions {
+            threads: self.threads,
+            progress: self.progress.clone(),
+            stop: self.stop.clone(),
+        }
+    }
+}
+
 /// How a sample of a study ended.
 #[derive(Debug, Clone)]
 pub enum SampleOutcome<T> {
@@ -798,11 +808,7 @@ impl Simulation {
         compute: impl Fn(&mut Simulation) -> Outcome<T> + Sync,
     ) -> Outcome<Vec<Sample<T>>> {
         let experiment = self.experiment().map_err(|errors| self.explain(errors))?;
-        let own = analysis::SweepOptions {
-            threads: options.threads,
-            progress: options.progress.clone(),
-            stop: options.stop.clone(),
-        };
+        let own = options.for_analysis();
         let (model, mut supplied) = (self.model().clone(), self.supplied.clone());
         supplied.release(design.names().iter().map(String::as_str));
         let samples = analysis::sweep_owned(&experiment, design, &own, |run| {
