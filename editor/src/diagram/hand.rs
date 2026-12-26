@@ -11,7 +11,7 @@ use serde_json::json;
 use super::grid::{self, Cell};
 use super::picture::Ghosts;
 use super::view::DiagramView;
-use super::{Area, End, Item, Spot};
+use super::{Area, Diagram, End, Item, Spot};
 
 /// How near to a wire the mouse has to be, in pixels.
 const NEAR: f32 = 6.0;
@@ -50,7 +50,56 @@ pub enum Hand {
     Wire { from: End, to: Spot, goal: Option<Goal> },
 }
 
+impl Hand {
+    /// The same in a newer diagram, where things have other numbers. If what the
+    /// mouse holds is gone, it holds nothing.
+    pub(super) fn followed(self, old: &Diagram, new: &Diagram) -> Self {
+        let block = |own| match old.same(Item::Block(own), new) {
+            Some(Item::Block(own)) => Some(own),
+            _ => None,
+        };
+        let followed = match self {
+            Self::Free | Self::Pan { .. } => Some(self),
+            Self::Press { from, item, port } => old.same(item, new).and_then(|item| {
+                let port = port.map(|own| old.same_end(own, new));
+                port.is_none_or(|own| own.is_some()).then(|| Self::Press {
+                    from,
+                    item,
+                    port: port.flatten(),
+                })
+            }),
+            Self::Move { from, block: own, by } => {
+                block(own).map(|block| Self::Move { from, block, by })
+            }
+            Self::Frame { from, to, before } => {
+                let before = before.into_iter().filter_map(|own| old.same(own, new)).collect();
+                Some(Self::Frame { from, to, before })
+            }
+            Self::Wire { from, to, goal } => old.same_end(from, new).map(|from| {
+                let goal = goal.and_then(|own| match own {
+                    Goal::Port(own) => old.same_end(own, new).map(Goal::Port),
+                    Goal::Wire(own) => match old.same(Item::Wire(own), new) {
+                        Some(Item::Wire(own)) => Some(Goal::Wire(own)),
+                        _ => None,
+                    },
+                });
+                Self::Wire { from, to, goal }
+            }),
+        };
+        followed.unwrap_or_default()
+    }
+}
+
 impl DiagramView {
+    /// Blocks that the mouse moves do not go where others are by now.
+    pub(super) fn keep_free(&mut self) {
+        let blocks = self.chosen_blocks();
+        let (cells, taken) = (self.cells_of(&blocks), self.taken(&blocks));
+        if let Hand::Move { by, .. } = &mut self.hand {
+            *by = grid::free(&cells, *by, &taken).unwrap_or((0, 0));
+        }
+    }
+
     fn near(&self, pixels: f32) -> f32 {
         pixels / self.camera.zoom
     }
@@ -63,17 +112,21 @@ impl DiagramView {
         self.diagram.hit(self.camera.grid(at), self.near(NEAR))
     }
 
-    /// Where a wire from a port would end. One that fits is taken before others.
+    /// Where a wire from a port would end: at the port below the mouse, or else
+    /// at one nearby that fits, at a wire, and at last at any port nearby.
     fn goal(&self, from: End, at: Spot) -> Option<Goal> {
-        let spot = self.camera.grid(at);
-        let near = self.port(at, GOAL).filter(|own| *own != from);
-        if let Some(own) = near {
-            return Some(Goal::Port(own));
-        }
-        match self.diagram.hit(spot, self.near(NEAR)) {
+        let (spot, far) = (self.camera.grid(at), self.near(GOAL));
+        let port = |far, wanted: &dyn Fn(End) -> bool| {
+            self.diagram.port_where(spot, far, |own| own != from && wanted(own)).map(Goal::Port)
+        };
+        let wire = || match self.hit(at) {
             Some(Item::Wire(own)) => Some(Goal::Wire(own)),
             _ => None,
-        }
+        };
+        port(self.near(PORT), &|_| true)
+            .or_else(|| port(far, &|own| self.diagram.fits(from, own)))
+            .or_else(wire)
+            .or_else(|| port(far, &|_| true))
     }
 
     pub(super) fn mouse_down(

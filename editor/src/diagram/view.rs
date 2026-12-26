@@ -155,7 +155,8 @@ impl DiagramView {
                 if self.is_naming(*number) {
                     self.end_naming(window, cx);
                 }
-                if !names.is_empty() {
+                // While the mouse holds something, that stays selected.
+                if !names.is_empty() && self.hand == Hand::Free {
                     let is_new = |own: &Block| names.contains(&own.name);
                     let blocks = self.diagram.blocks().iter().enumerate();
                     let new = blocks.filter(|(_, own)| is_new(own));
@@ -193,7 +194,10 @@ impl DiagramView {
         let (new, grid) = sheet.as_deref().map_or_else(Default::default, grid::diagram);
         let shown = document.shown().map(str::to_owned);
         let mut selected = BTreeSet::new();
+        let mut hand = Hand::Free;
         if self.shown == shown {
+            // An answer does not take away what the mouse holds.
+            hand = std::mem::take(&mut self.hand).followed(&self.diagram, &new);
             selected =
                 self.selected.iter().filter_map(|own| self.diagram.same(*own, &new)).collect();
         } else {
@@ -204,22 +208,22 @@ impl DiagramView {
             self.camera = Camera::default();
             self.fitted = true;
         }
-        // Its numbers belong to the old diagram.
-        self.let_go();
+        self.hand = hand;
         (self.below, self.over) = (None, None);
         self.diagram = Rc::new(new);
         self.grid = grid;
         self.sheet = sheet;
         self.selected = selected;
+        self.keep_free();
         cx.emit(Chosen);
-        if self.fitted {
+        if self.fitted && self.hand == Hand::Free {
             self.fit(cx);
         }
         cx.notify();
     }
 
     /// Selects some things and nothing else.
-    pub(super) fn select(&mut self, new: BTreeSet<Item>, cx: &mut Context<Self>) {
+    pub fn select(&mut self, new: BTreeSet<Item>, cx: &mut Context<Self>) {
         if self.selected != new {
             self.selected = new;
             cx.emit(Chosen);
@@ -289,6 +293,14 @@ impl DiagramView {
         self.waiting.push(Waiting { number, at, ghosts });
         cx.notify();
         number
+    }
+
+    /// Says beside a block why something was not done to it.
+    pub fn tell(&mut self, block: &str, why: SharedString, cx: &mut Context<Self>) {
+        let own = self.diagram.blocks().iter().find(|own| own.name == block);
+        let at = own.map_or_else(|| self.middle(), Block::middle);
+        self.trouble.get_or_insert((at, why));
+        cx.notify();
     }
 
     /// The middle of the first thing that is selected.
@@ -407,7 +419,7 @@ impl DiagramView {
         Some((grid::block(&own), cell))
     }
 
-    fn put(&mut self, component: &str, at: Spot, cx: &mut Context<Self>) {
+    pub(super) fn put(&mut self, component: &str, at: Spot, cx: &mut Context<Self>) {
         let Some((block, cell)) = self.landing(component, at) else { return };
         let place = self.grid.place(cell, block.size);
         let at = self.grid.middle(cell);

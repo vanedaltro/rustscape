@@ -1,15 +1,16 @@
 //! The panel with the parameters of the selected part, and with what the library
 //! says about a component.
 //!
-//! A value goes into the text as soon as its field is left or Enter is pressed.
-//! The engine checks it, and what it says stands below the field.
+//! A value goes into the text as soon as its line is left or Enter is pressed.
+//! The engine checks it, and what it says stands below the field. If another
+//! part is selected by then, the diagram says it beside the part.
 
 use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FontWeight, Render, SharedString, Subscription,
-    Window, div, prelude::*, px,
+    AnyElement, App, Context, Entity, EventEmitter, Focusable as _, FontWeight, Render,
+    SharedString, Subscription, Window, div, prelude::*, px,
 };
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::input::{Input, InputEvent, InputState};
@@ -101,23 +102,35 @@ fn paragraphs(text: &str) -> Vec<String> {
     all
 }
 
+/// A value and its unit, as they are written.
+type Pair = (String, String);
+
+/// What the fields show for a value of the text.
+fn shown(given: Option<&Pair>) -> Pair {
+    let (value, unit) = given.cloned().unwrap_or_default();
+    (if value.contains('\n') { plain(&value) } else { value }, unit)
+}
+
 /// A parameter with its fields.
 struct Line {
     field: Field,
     /// Its value and unit in the text, or nothing if the default holds.
-    given: Option<(String, String)>,
+    given: Option<Pair>,
     value: Entity<InputState>,
     unit: Entity<InputState>,
-    /// What stood in both fields when they were filled.
-    filled: (String, String),
-    /// The change with the last value.
+    /// What stands in both fields as long as nobody writes there.
+    filled: Pair,
+    /// What stood there when the last change was asked for. It can have been
+    /// refused.
+    asked: Option<Pair>,
+    /// That change, until it has its answer.
     number: Option<u64>,
     trouble: Option<SharedString>,
     _heard: [Subscription; 2],
 }
 
 impl Line {
-    fn written(&self, cx: &App) -> (String, String) {
+    fn written(&self, cx: &App) -> Pair {
         let text = |own: &Entity<InputState>| own.read(cx).value().trim().to_owned();
         (text(&self.value), text(&self.unit))
     }
@@ -127,13 +140,21 @@ impl Line {
         self.given.as_ref().is_some_and(|own| own.0.contains('\n'))
     }
 
-    fn fill(&mut self, given: Option<(String, String)>, window: &mut Window, cx: &mut App) {
+    /// Takes the value that is in the text now. What somebody has written since
+    /// the last change was asked for stays in the fields.
+    fn take(&mut self, given: Option<Pair>, window: &mut Window, cx: &mut App) {
+        let is_touched = self.written(cx) != *self.asked.as_ref().unwrap_or(&self.filled);
+        self.filled = shown(given.as_ref());
         self.given = given;
-        let (value, unit) = self.given.clone().unwrap_or_default();
-        let value = if self.is_long() { plain(&value) } else { value };
+        (self.asked, self.trouble) = (None, None);
+        if !is_touched {
+            self.fill(self.filled.clone(), window, cx);
+        }
+    }
+
+    fn fill(&self, (value, unit): Pair, window: &mut Window, cx: &mut App) {
         self.value.update(cx, |own, cx| own.set_value(value, window, cx));
         self.unit.update(cx, |own, cx| own.set_value(unit, window, cx));
-        self.filled = self.written(cx);
     }
 }
 
@@ -149,6 +170,9 @@ pub struct Parameters {
     /// Whether the catalogue knew the part when the lines were made.
     known: bool,
     lines: Vec<Line>,
+    /// Changes without an answer whose lines are gone: their numbers with the
+    /// names of the part and the parameter.
+    left: Vec<(u64, String, String)>,
     /// The component from the palette that is shown.
     about: Option<String>,
     _heard: [Subscription; 3],
@@ -168,7 +192,9 @@ impl Parameters {
             cx.subscribe_in(&diagram, window, |own, _, _: &Chosen, window, cx| {
                 own.follow(window, cx);
             }),
-            cx.subscribe_in(&document, window, |own, _, news, _, cx| own.hear(news, cx)),
+            cx.subscribe_in(&document, window, |own, _, news, _, cx| {
+                own.hear(news, cx);
+            }),
             cx.observe_in(&catalogue, window, |own, _, window, cx| {
                 if !own.known {
                     own.follow(window, cx);
@@ -176,8 +202,18 @@ impl Parameters {
                 cx.notify();
             }),
         ];
-        let (block, count, known, lines, about) = (None, 0, true, Vec::new(), None);
-        Self { document, diagram, catalogue, block, count, known, lines, about, _heard: heard }
+        Self {
+            document,
+            diagram,
+            catalogue,
+            block: None,
+            count: 0,
+            known: true,
+            lines: Vec::new(),
+            left: Vec::new(),
+            about: None,
+            _heard: heard,
+        }
     }
 
     /// Shows what the library says about a component.
@@ -192,10 +228,18 @@ impl Parameters {
             News::Refused { number, why } => Some((number, Some(why.clone()))),
             News::Messages | News::Diagram => None,
         };
-        if let Some((number, trouble)) = ended
-            && let Some(own) = self.lines.iter_mut().find(|own| own.number == Some(*number))
-        {
+        let Some((number, trouble)) = ended else {
+            cx.notify();
+            return;
+        };
+        if let Some(own) = self.lines.iter_mut().find(|own| own.number == Some(*number)) {
             (own.number, own.trouble) = (None, trouble);
+        } else if let Some(place) = self.left.iter().position(|own| own.0 == *number) {
+            let (_, block, name) = self.left.remove(place);
+            if let Some(why) = trouble {
+                let why = format!("{name} of {block} was not changed. {why}");
+                self.diagram.update(cx, |own, cx| own.tell(&block, why.into(), cx));
+            }
         }
         cx.notify();
     }
@@ -208,21 +252,24 @@ impl Parameters {
             self.about = None;
         }
         let new = if self.count == 1 { parts.pop() } else { None };
-        let same = |own: &SheetBlock, new: &SheetBlock| {
-            own.name == new.name && own.component == new.component
-        };
         let is_same = match (&self.block, &new) {
-            (Some(own), Some(new)) => same(own, new) && self.known,
+            (Some(own), Some(new)) => own.name == new.name && own.component == new.component,
             (None, None) => true,
             _ => false,
         };
         if !is_same {
-            // Nothing that somebody has written is lost.
-            for number in 0..self.lines.len() {
-                self.commit(number, cx);
-            }
+            self.leave(cx);
+        }
+        if !is_same || !self.known {
             let fields = new.as_ref().map_or_default(|own| self.fields(own, cx));
-            self.lines = fields.into_iter().map(|own| Self::line(own, window, cx)).collect();
+            // When the catalogue arrives, somebody may be writing in one of them.
+            let mut old = std::mem::take(&mut self.lines);
+            let line = |field: Field| match old.iter().position(|own| own.field.name == field.name)
+            {
+                Some(place) => Self::described(old.swap_remove(place), field, window, cx),
+                None => Self::line(field, window, cx),
+            };
+            self.lines = fields.into_iter().map(line).collect();
         }
         self.block = new;
         let settings = self.block.as_ref().map_or_default(|own| own.settings.clone());
@@ -230,11 +277,29 @@ impl Parameters {
             let given = settings.iter().find(|given| given.name == own.field.name);
             let given = given.map(|own| split(&own.value));
             if own.given != given {
-                own.trouble = None;
-                own.fill(given, window, cx);
+                own.take(given, window, cx);
             }
         }
         cx.notify();
+    }
+
+    /// Writes everything into the text that stands in the fields.
+    pub fn commit_all(&mut self, cx: &mut Context<Self>) {
+        for number in 0..self.lines.len() {
+            self.commit(number, false, cx);
+        }
+    }
+
+    /// Gives up the lines of the part. Nothing that somebody has written is lost.
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        let Some(block) = self.block.as_ref().map(|own| own.name.clone()) else { return };
+        let sheet = self.document.read(cx).sheet();
+        if sheet.is_some_and(|own| own.blocks.iter().any(|own| own.name == block)) {
+            self.commit_all(cx);
+        }
+        for own in self.lines.drain(..) {
+            self.left.extend(own.number.map(|number| (number, block.clone(), own.field.name)));
+        }
     }
 
     /// The parameters of a part, or as long as nobody knows them those that the
@@ -260,58 +325,86 @@ impl Parameters {
         let hint = unit(&field.kind).to_owned();
         let unit = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let heard = [&value, &unit].map(|input| {
-            cx.subscribe(input, |own, input, event, cx| {
-                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                    let is_it = |own: &Line| own.value == input || own.unit == input;
-                    if let Some(number) = own.lines.iter().position(is_it) {
-                        own.commit(number, cx);
+            cx.subscribe_in(input, window, |own, input, event, window, cx| {
+                let is_it = |own: &Line| own.value == *input || own.unit == *input;
+                let Some(number) = own.lines.iter().position(is_it) else { return };
+                let line = &own.lines[number];
+                match event {
+                    InputEvent::PressEnter { .. } => own.commit(number, true, cx),
+                    // From the value to its unit, somebody is still in the line.
+                    InputEvent::Blur
+                        if ![&line.value, &line.unit]
+                            .iter()
+                            .any(|own| own.focus_handle(cx).is_focused(window)) =>
+                    {
+                        own.commit(number, false, cx);
                     }
+                    _ => {}
                 }
             })
         });
-        let filled = Default::default();
-        Line { field, given: None, value, unit, filled, number: None, trouble: None, _heard: heard }
+        Line {
+            field,
+            given: None,
+            value,
+            unit,
+            filled: Pair::default(),
+            asked: None,
+            number: None,
+            trouble: None,
+            _heard: heard,
+        }
     }
 
-    /// Writes what stands in the fields of a line into the text.
-    fn commit(&mut self, number: usize, cx: &mut Context<Self>) {
-        let Some(own) = self.lines.get_mut(number) else { return };
+    /// A line whose parameter the catalogue has described by now.
+    fn described(mut own: Line, field: Field, window: &mut Window, cx: &mut App) -> Line {
+        let hints = [plain(&field.value), unit(&field.kind).to_owned()];
+        for (input, hint) in [&own.value, &own.unit].into_iter().zip(hints) {
+            input.update(cx, |own, cx| own.set_placeholder(hint, window, cx));
+        }
+        own.field = field;
+        own
+    }
+
+    /// Writes what stands in the fields of a line into the text. What was
+    /// refused is tried `again` only if somebody wants it.
+    fn commit(&mut self, number: usize, again: bool, cx: &mut Context<Self>) {
+        let Some(own) = self.lines.get_mut(number).filter(|own| !own.is_long()) else { return };
         let written = own.written(cx);
-        if written == own.filled || own.is_long() {
-            own.trouble = own.trouble.take().filter(|_| written != own.filled);
+        if own.number.is_none() && written == own.filled {
+            (own.asked, own.trouble) = (None, None);
             cx.notify();
             return;
         }
-        let (value, mut unit_text) = written.clone();
-        if value.is_empty() {
-            // Only the unit was changed: the default value gets it.
-            let is_unit = !unit_text.is_empty() && own.given.is_none();
-            let default = plain(&own.field.value);
-            if is_unit && is_number(&default) {
-                self.set(number, Some((default, unit_text)), written, cx);
-            } else {
-                self.set(number, None, written, cx);
-            }
+        if own.asked.as_ref() == Some(&written) && (own.number.is_some() || !again) {
             return;
         }
-        if unit_text.is_empty() && is_number(&value) {
-            unit(&own.field.kind).clone_into(&mut unit_text);
+        let (value, mut unit_text) = written;
+        if !value.is_empty() {
+            if unit_text.is_empty() && is_number(&value) {
+                unit(&own.field.kind).clone_into(&mut unit_text);
+            }
+            self.set(number, Some((value, unit_text)), cx);
+            return;
         }
-        self.set(number, Some((value, unit_text)), written, cx);
+        // Only the unit was changed: the default value gets it.
+        let default = plain(&own.field.value);
+        let is_unit = !unit_text.is_empty() && own.given.is_none();
+        if is_unit && !is_number(&default) {
+            own.trouble = Some("Write a value for this unit".into());
+            cx.notify();
+            return;
+        }
+        self.set(number, is_unit.then_some((default, unit_text)), cx);
     }
 
     /// Asks for a value with its unit, or for the default.
-    fn set(
-        &mut self,
-        number: usize,
-        value: Option<(String, String)>,
-        written: (String, String),
-        cx: &mut Context<Self>,
-    ) {
+    fn set(&mut self, number: usize, value: Option<Pair>, cx: &mut Context<Self>) {
         let (Some(block), Some(own)) = (&self.block, self.lines.get_mut(number)) else { return };
-        if value.is_none() && own.given.is_none() {
-            (own.filled, own.trouble) = (written, None);
-            cx.notify();
+        own.trouble = None;
+        cx.notify();
+        if value.is_none() && own.given.is_none() && own.number.is_none() {
+            own.asked = None;
             return;
         }
         let mut action = json!({"act": "set", "block": block.name, "parameter": own.field.name});
@@ -321,21 +414,16 @@ impl Parameters {
                 action["unit"] = Value::from(unit);
             }
         }
-        // The same is not asked for again when the field is left.
-        own.filled = written;
-        own.trouble = None;
+        own.asked = Some(own.written(cx));
         own.number = Some(self.document.update(cx, |own, cx| own.change(vec![action.into()], cx)));
-        cx.notify();
     }
 
     /// Goes back to the default of a parameter.
     fn reset(&mut self, number: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(own) = self.lines.get_mut(number) else { return };
-        let given = own.given.clone();
+        let Some(own) = self.lines.get(number) else { return };
         // A value that was refused goes away, and the field is empty at once.
-        own.fill(None, window, cx);
-        own.given = given;
-        self.set(number, None, Default::default(), cx);
+        own.fill(Pair::default(), window, cx);
+        self.set(number, None, cx);
     }
 
     #[cfg(test)]
@@ -351,7 +439,7 @@ impl Parameters {
         let own = &self.lines[number];
         own.value.update(cx, |own, cx| own.set_value(value.to_owned(), window, cx));
         own.unit.update(cx, |own, cx| own.set_value(unit.to_owned(), window, cx));
-        self.commit(number, cx);
+        self.commit(number, false, cx);
     }
 
     #[cfg(test)]
@@ -406,7 +494,7 @@ impl Parameters {
                         move |_, _, cx| {
                             let value = Some((value.clone(), String::new()));
                             let _ = view.update(cx, |own, cx| {
-                                own.set(number, value, Default::default(), cx);
+                                own.set(number, value, cx);
                             });
                         },
                     ))

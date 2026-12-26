@@ -109,6 +109,15 @@ pub fn parts(text: &str) -> Vec<Part> {
     found
 }
 
+/// A text with nothing in the places of its comments.
+pub fn without_comments(text: &str) -> String {
+    let mut own = text.to_owned();
+    for (range, _) in parts(text).into_iter().rev().filter(|own| own.1 == COMMENT) {
+        own.replace_range(range, "");
+    }
+    own
+}
+
 /// Words that begin what a text defines.
 const DEFINITIONS: [&str; 5] = ["component", "domain", "enumeration", "function", "mechanism"];
 
@@ -290,6 +299,12 @@ fn cover(parts: &[Part], range: &Range<usize>) -> Vec<(Range<usize>, Option<&'st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_is_left_without_its_comments() {
+        let text = "a = '%'; % \u{fc} b\n%{\nc\n%}\nd";
+        assert_eq!(without_comments(text), "a = '%'; \n\n\n\nd");
+    }
 
     fn named(text: &str) -> Vec<(&str, &str)> {
         parts(text).into_iter().map(|(range, name)| (&text[range], name)).collect()

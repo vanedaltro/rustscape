@@ -65,6 +65,8 @@ pub struct Shell {
     heavy: bool,
     /// Counts the runs, so that an old wish to stop does not end a new one.
     run: usize,
+    /// Whether to run as soon as the text has the last change.
+    waits: bool,
     said: SharedString,
     /// The text of the last run, which its messages belong to.
     ran: String,
@@ -86,6 +88,12 @@ impl Shell {
         (&self.diagram, &self.palette, &self.parameters)
     }
 
+    /// The text of the last run.
+    #[cfg(test)]
+    pub fn ran(&self) -> &str {
+        &self.ran
+    }
+
     /// The window with its first model.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let document = cx.new(|cx| Document::new(FIRST, window, cx));
@@ -101,6 +109,12 @@ impl Shell {
                 News::Messages => {
                     let messages = document.read(cx).messages();
                     own.results.update(cx, |own, cx| own.set_messages(messages, cx));
+                    cx.notify();
+                }
+                News::Done { .. } if own.waits && !document.read(cx).is_changing() => own.start(cx),
+                News::Refused { .. } if own.waits => {
+                    own.waits = false;
+                    own.said = "Not run, since the last change was refused".into();
                     cx.notify();
                 }
                 // The panels hear these themselves.
@@ -138,6 +152,7 @@ impl Shell {
             state: State::Idle,
             heavy: false,
             run: 0,
+            waits: false,
             said: "Ready".into(),
             ran: String::new(),
             done: 0.0,
@@ -149,6 +164,19 @@ impl Shell {
         if self.state != State::Idle {
             return;
         }
+        // A value whose field was not left yet belongs to the model too.
+        self.parameters.update(cx, Parameters::commit_all);
+        if self.document.read(cx).is_changing() {
+            self.waits = true;
+            self.said = "Waiting for the last change".into();
+            cx.notify();
+            return;
+        }
+        self.start(cx);
+    }
+
+    fn start(&mut self, cx: &mut Context<Self>) {
+        self.waits = false;
         let plan = Plan {
             text: self.document.read(cx).now().to_owned(),
             stop: self.stop.read(cx).value().trim().to_owned(),

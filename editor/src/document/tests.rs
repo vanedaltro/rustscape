@@ -145,6 +145,46 @@ fn components_of_parts_are_shown_for_reading(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_new_model_is_shown_whatever_was_shown_before(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let name = "foundation.mechanical.rotational.damper".to_owned();
+    let document = desk.document.clone();
+    desk.cx.update(|_, cx| document.update(cx, |own, cx| own.show(Some(name), cx)));
+    desk.settle();
+    desk.renew();
+    assert!(desk.read(|own, _| own.shown().is_none() && own.is_changeable()));
+    assert_eq!(desk.blocks().len(), 0);
+}
+
+/// Places in lines with letters of several bytes, and lines with two marks at
+/// their end.
+#[gpui::test]
+fn changes_are_right_beside_any_letters(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    for text in [
+        "component a\n    components\n        r = foundation.electrical.elements.resistor; % \u{1f50b} \u{fc}\n    end\nend\n",
+        "component a\r\n    components\r\n        r = foundation.electrical.elements.resistor; % \u{1f50b} \u{fc}\r\n    end\r\nend\r\n",
+    ] {
+        let editor = desk.text();
+        desk.cx.update(|window, cx| editor.update(cx, |own, cx| own.replace_all(text, window, cx)));
+        desk.settle();
+        let first = desk.now();
+        assert_eq!(desk.blocks(), ["r"], "{first:?}");
+        desk.change(json!({"act": "move", "places": [["r", [2, 3]]]}));
+        desk.until(|own, _| !own.is_changing());
+        desk.change(json!({"act": "set", "block": "r", "parameter": "R", "value": "{5, 'Ohm'}"}));
+        desk.until(|own, _| !own.is_changing());
+        let wanted = first
+            .replace("resistor;", "resistor(R = {5, 'Ohm'});")
+            .replace("\u{fc}", "\u{fc} at(2, 3)");
+        assert_eq!(desk.now(), wanted);
+        desk.undo();
+        desk.undo();
+        assert_eq!(desk.now(), first);
+    }
+}
+
+#[gpui::test]
 fn proposals_come_while_typing_and_replace_the_word(cx: &mut TestAppContext) {
     let mut desk = open(cx);
     let text = desk.text();

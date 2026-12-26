@@ -207,3 +207,59 @@ fn what_the_mouse_began_can_be_ended_by_a_key(cx: &mut TestAppContext) {
     desk.answered();
     assert_eq!(desk.now(), before);
 }
+
+/// Somebody is faster than the engine: what the mouse holds is not lost.
+#[gpui::test]
+fn an_answer_does_not_take_a_wire_from_the_mouse(cx: &mut TestAppContext) {
+    let mut desk = circuit(cx);
+    let (none, left) = (Modifiers::default(), MouseButton::Left);
+    let (from, to) = (desk.place("dc_voltage.p"), desk.place("resistor.p"));
+    desk.cx.simulate_mouse_move(from, None, none);
+    desk.cx.simulate_mouse_down(from, left, none);
+    desk.cx.simulate_mouse_move(to, left, none);
+    // The blocks have other numbers after this.
+    desk.change(serde_json::json!({"act": "remove", "blocks": ["inductor"]}));
+    desk.until(|own, _| !own.is_changing());
+    assert_eq!(desk.blocks().len(), 3);
+    desk.cx.simulate_mouse_up(to, left, none);
+    desk.answered();
+    assert_eq!((wires(&mut desk), desk.trouble()), (1, None), "{}", desk.now());
+}
+
+#[gpui::test]
+fn an_answer_does_not_change_what_is_moved(cx: &mut TestAppContext) {
+    let mut desk = circuit(cx);
+    let (none, left) = (Modifiers::default(), MouseButton::Left);
+    let old = cell(&mut desk, "inductor");
+    let (from, to) = (desk.place("resistor"), desk.cell((3, 3)));
+    desk.cx.simulate_mouse_move(from, None, none);
+    desk.cx.simulate_mouse_down(from, left, none);
+    desk.cx.simulate_mouse_move(to, left, none);
+    let diagram = desk.panels().0;
+    // A new part, which would be selected otherwise, comes to the same cell.
+    desk.cx.update(|_, cx| {
+        let at = diagram.read(cx).drawn().1.middle((3, 3));
+        diagram.update(cx, |own, cx| own.put(GROUND, at, cx));
+    });
+    desk.answered();
+    desk.cx.simulate_mouse_up(to, left, none);
+    desk.answered();
+    let new = cell(&mut desk, "resistor");
+    let other = cell(&mut desk, "reference2");
+    assert_ne!((new.0, new.1), (1, 0), "it was moved");
+    assert_eq!((other.0, other.1), (3, 3));
+    assert_ne!((new.0, new.1), (3, 3), "not upon the other one");
+    assert_eq!(cell(&mut desk, "inductor"), old);
+}
+
+/// Words of a comment are no names, so parts that were cut keep theirs.
+#[gpui::test]
+fn cut_parts_come_back_with_their_names(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let names = desk.blocks();
+    desk.click("rotor", Modifiers::default());
+    desk.keys("mod-a mod-x");
+    assert!(desk.blocks().is_empty(), "{}", desk.now());
+    desk.keys("mod-v");
+    assert_eq!((desk.blocks(), wires(&mut desk)), (names, 7), "{}", desk.now());
+}

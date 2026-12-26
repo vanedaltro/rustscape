@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::grid::Cell;
 use crate::document::Act;
 use crate::engine::{BlockKind, Sheet, SheetBlock};
+use crate::scape;
 
 /// A part as it was when it was copied.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,7 +43,7 @@ fn part(own: &SheetBlock) -> Part {
     }
 }
 
-/// Whether a text has a name as a whole word.
+/// Whether a text without comments has a name as a whole word.
 fn uses(text: &str, name: &str) -> bool {
     text.split(|own: char| !own.is_alphanumeric() && own != '_').any(|own| own == name)
 }
@@ -111,13 +112,14 @@ impl Clip {
                 }),
             ];
         }
+        let code = scape::without_comments(text);
         let add = |(own, cell): (&Part, &Cell)| -> Act {
             let mut action = json!({
                 "act": "add", "component": own.component, "place": cell, "turn": own.turn,
                 "parameters": own.settings
             });
             // Otherwise the engine finds a free name.
-            if !uses(text, &own.name) {
+            if !uses(&code, &own.name) {
                 action["name"] = json!(own.name);
             }
             action.into()
@@ -203,7 +205,7 @@ mod tests {
         let known = actions(own.paste(&sheet(), "", &cells), &["b2", "a2"]);
         assert_eq!(known[0], json!({"act": "copy", "blocks": ["b", "a"]}));
         assert_eq!(known[1], json!({"act": "move", "places": [["b2", [1, 1]], ["a2", [2, 1]]]}));
-        let gone = actions(own.paste(&Sheet::default(), "x = a + 1", &cells), &["b", "a2"]);
+        let gone = actions(own.paste(&Sheet::default(), "x = a + 1 % and b", &cells), &["b", "a2"]);
         assert_eq!((&gone[0]["name"], &gone[1]["name"]), (&json!("b"), &Value::Null));
         assert_eq!(gone[2], json!({"act": "connect", "ends": ["a2.p", "b.p", "*"]}));
     }

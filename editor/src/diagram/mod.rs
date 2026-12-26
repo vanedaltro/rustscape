@@ -245,6 +245,11 @@ impl Diagram {
 
     /// The nearest port that is not further away than `near`.
     pub fn port_at(&self, at: Spot, near: f32) -> Option<End> {
+        self.port_where(at, near, |_| true)
+    }
+
+    /// The nearest of the ports that are wanted.
+    pub fn port_where(&self, at: Spot, near: f32, wanted: impl Fn(End) -> bool) -> Option<End> {
         let ports = self.blocks.iter().enumerate().flat_map(|(block, own)| {
             own.ports
                 .iter()
@@ -253,7 +258,7 @@ impl Diagram {
         });
         ports
             .map(|(spot, end)| ((spot.0 - at.0).hypot(spot.1 - at.1), end))
-            .filter(|(far, _)| *far <= near)
+            .filter(|(far, end)| *far <= near && wanted(*end))
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, end)| end)
     }
@@ -398,6 +403,14 @@ impl Diagram {
         }
     }
 
+    /// The same port in a newer diagram.
+    pub fn same_end(&self, end: End, new: &Self) -> Option<End> {
+        let Item::Block(block) = self.same(Item::Block(end.block), new)? else { return None };
+        let name = &self.port(end)?.name;
+        let port = new.blocks[block].ports.iter().position(|own| own.name == *name)?;
+        Some(End { block, port })
+    }
+
     /// The area of all blocks with their names, or nothing without blocks.
     pub fn area(&self) -> Option<Area> {
         // Letters are narrower than a step at any size.
@@ -479,6 +492,7 @@ mod tests {
         let end = |block| End { block, port: 0 };
         assert_eq!(own.port_at((8.3, 2.2), 0.5), Some(end(0)));
         assert_eq!(own.port_at((9.0, 2.2), 0.5), None);
+        assert_eq!(own.port_where((8.3, 2.2), 20.0, |own| own != end(0)), Some(end(1)));
         assert!(!own.fits(end(0), end(1)), "they are joined already");
         assert_eq!(own.main_end(0).unwrap(), "a.p");
         let mut blocks = own.blocks.clone();
@@ -517,5 +531,8 @@ mod tests {
         assert_eq!(old.same(Item::Block(0), &new), Some(Item::Block(2)));
         assert_eq!(old.same(Item::Wire(0), &new), Some(Item::Wire(0)));
         assert_eq!(old.same(Item::Wire(0), &Diagram::default()), None);
+        let end = |block| End { block, port: 0 };
+        assert_eq!(old.same_end(end(0), &new), Some(end(2)));
+        assert_eq!(old.same_end(end(0), &Diagram::default()), None);
     }
 }

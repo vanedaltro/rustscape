@@ -394,6 +394,11 @@ impl Document {
         self.last
     }
 
+    /// Whether changes were asked for that have no answer yet.
+    pub fn is_changing(&self) -> bool {
+        self.changing.is_some() || !self.changes.is_empty()
+    }
+
     /// Why the diagram cannot be changed, also not a moment later.
     fn unchangeable(&self) -> Option<SharedString> {
         if self.component.is_some() {
@@ -502,6 +507,8 @@ impl Document {
 
     /// Begins a new model. This is one step for undo, so nothing is lost.
     pub fn renew(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Its own diagram is what somebody wants to begin with.
+        self.show(None, cx);
         self.text.update(cx, |text, cx| {
             text.begin_undo_group();
             text.replace_all(EMPTY, window, cx);
